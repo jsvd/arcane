@@ -5,10 +5,12 @@
  */
 
 /**
- * Standard 8-directional enum for character facing.
+ * Standard 8-directional enum for character/sprite facing.
  * Useful for sprite animation selection and AI pathfinding.
+ *
+ * Note: Distinct from procgen's `Direction` (cardinal directions for WFC adjacency).
  */
-export enum Direction {
+export enum SpriteDirection {
   NW = 0,  // Northwest (up-left)
   N = 1,   // North (up)
   NE = 2,  // Northeast (up-right)
@@ -18,6 +20,11 @@ export enum Direction {
   S = 6,   // South (down)
   SE = 7,  // Southeast (down-right)
 }
+
+/**
+ * Backwards compatibility alias: Direction = SpriteDirection
+ */
+export type Direction = SpriteDirection;
 
 /**
  * Direction mapping options
@@ -60,9 +67,9 @@ export function mapScreenDirectionToSprite(
   moveX: number,
   moveY: number,
   options?: DirectionMapOptions,
-): Direction {
+): SpriteDirection {
   const style = options?.style ?? 'screen-aligned';
-  const defaultDir = options?.defaultDir ?? Direction.S;
+  const defaultDir = options?.defaultDir ?? SpriteDirection.S;
 
   // Clamp to -1, 0, 1
   const x = moveX > 0 ? 1 : moveX < 0 ? -1 : 0;
@@ -72,18 +79,18 @@ export function mapScreenDirectionToSprite(
     // WASD follows screen directions: W=up, A=left, S=down, D=right
     if (y < 0) {
       // Moving up on screen
-      if (x > 0) return Direction.NE; // Up-right
-      if (x < 0) return Direction.NW; // Up-left
-      return Direction.N; // Pure up
+      if (x > 0) return SpriteDirection.NE; // Up-right
+      if (x < 0) return SpriteDirection.NW; // Up-left
+      return SpriteDirection.N; // Pure up
     } else if (y > 0) {
       // Moving down on screen
-      if (x > 0) return Direction.SE; // Down-right
-      if (x < 0) return Direction.SW; // Down-left
-      return Direction.S; // Pure down
+      if (x > 0) return SpriteDirection.SE; // Down-right
+      if (x < 0) return SpriteDirection.SW; // Down-left
+      return SpriteDirection.S; // Pure down
     } else {
       // No vertical movement
-      if (x > 0) return Direction.E; // Pure right
-      if (x < 0) return Direction.W; // Pure left
+      if (x > 0) return SpriteDirection.E; // Pure right
+      if (x < 0) return SpriteDirection.W; // Pure left
       return defaultDir; // No input
     }
   } else {
@@ -91,63 +98,63 @@ export function mapScreenDirectionToSprite(
     // W (up) → NE, A (left) → NW, S (down) → SW, D (right) → SE
     if (y < 0) {
       // Moving up (north on grid)
-      if (x > 0) return Direction.NE; // NE
-      if (x < 0) return Direction.NW; // NW
-      return Direction.NE; // Pure up-grid = NE
+      if (x > 0) return SpriteDirection.NE; // NE
+      if (x < 0) return SpriteDirection.NW; // NW
+      return SpriteDirection.NE; // Pure up-grid = NE
     } else if (y > 0) {
       // Moving down (south on grid)
-      if (x > 0) return Direction.SE; // SE
-      if (x < 0) return Direction.SW; // SW
-      return Direction.SW; // Pure down-grid = SW
+      if (x > 0) return SpriteDirection.SE; // SE
+      if (x < 0) return SpriteDirection.SW; // SW
+      return SpriteDirection.SW; // Pure down-grid = SW
     } else {
       // No vertical movement
-      if (x > 0) return Direction.SE; // Right = SE
-      if (x < 0) return Direction.NW; // Left = NW
+      if (x > 0) return SpriteDirection.SE; // Right = SE
+      if (x < 0) return SpriteDirection.NW; // Left = NW
       return defaultDir; // No input
     }
   }
 }
 
 /**
- * Convert a Direction to a readable name.
- * @param dir - Direction enum value
+ * Convert a SpriteDirection to a readable name.
+ * @param dir - SpriteDirection enum value
  * @returns Human-readable direction name
  */
-export function directionName(dir: Direction): string {
-  const names: Record<Direction, string> = {
-    [Direction.NW]: 'NW',
-    [Direction.N]: 'N',
-    [Direction.NE]: 'NE',
-    [Direction.W]: 'W',
-    [Direction.E]: 'E',
-    [Direction.SW]: 'SW',
-    [Direction.S]: 'S',
-    [Direction.SE]: 'SE',
+export function directionName(dir: SpriteDirection): string {
+  const names: Record<SpriteDirection, string> = {
+    [SpriteDirection.NW]: 'NW',
+    [SpriteDirection.N]: 'N',
+    [SpriteDirection.NE]: 'NE',
+    [SpriteDirection.W]: 'W',
+    [SpriteDirection.E]: 'E',
+    [SpriteDirection.SW]: 'SW',
+    [SpriteDirection.S]: 'S',
+    [SpriteDirection.SE]: 'SE',
   };
   return names[dir] ?? 'Unknown';
 }
 
 /**
  * Get the opposite direction.
- * @param dir - Direction to reverse
+ * @param dir - SpriteDirection to reverse
  * @returns The opposite direction
  *
  * @example
- * const opposite = oppositeDirection(Direction.N); // Direction.S
+ * const opposite = oppositeDirection(SpriteDirection.N); // SpriteDirection.S
  */
-export function oppositeDirection(dir: Direction): Direction {
-  return (dir + 4) % 8;
+export function oppositeDirection(dir: SpriteDirection): SpriteDirection {
+  return (dir + 4) % 8 as SpriteDirection;
 }
 
 /**
  * Rotate a direction clockwise by 45 degrees.
- * @param dir - Direction to rotate
+ * @param dir - SpriteDirection to rotate
  * @param steps - Number of 45-degree steps (default: 1)
  * @returns The rotated direction
  *
  * @example
- * const rotated = rotateDirection(Direction.N, 2); // Direction.E
+ * const rotated = rotateDirection(SpriteDirection.N, 2); // SpriteDirection.E
  */
-export function rotateDirection(dir: Direction, steps: number = 1): Direction {
-  return (dir + steps) % 8;
+export function rotateDirection(dir: SpriteDirection, steps: number = 1): SpriteDirection {
+  return (dir + steps) % 8 as SpriteDirection;
 }

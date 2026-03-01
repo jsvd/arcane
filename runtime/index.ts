@@ -55,5 +55,47 @@ export * from "./testing/index.ts";
 // Game helpers (convenience layer)
 export * from "./game/index.ts";
 
-// Input
-export * from "./input/index.ts";
+// Input (explicit re-export to avoid Direction naming conflict with procgen)
+export {
+  parseBinding,
+  createInputMap,
+  setActionBindings,
+  removeActionBinding,
+  getActionBindings,
+  getActionNames,
+  isActionDown,
+  isActionPressed,
+  getActionValue,
+  createInputBuffer,
+  bufferAction,
+  checkCombo,
+  consumeCombo,
+  updateInputBuffer,
+} from "./input/actions.ts";
+export type {
+  InputSource,
+  InputBinding,
+  ActionDef,
+  InputMapDef,
+  InputMap,
+  ResolvedAction,
+  GamepadButton,
+  GamepadAxis,
+  TouchRegion,
+  BufferEntry,
+  ComboDef,
+  GamepadInfo,
+  TouchPoint,
+  SwipeGesture,
+  PinchGesture,
+} from "./input/types.ts";
+export type { InputPoller, InputBuffer } from "./input/actions.ts";
+export type { DirectionMapOptions } from "./input/direction.ts";
+export {
+  SpriteDirection,
+  mapScreenDirectionToSprite,
+  directionName,
+  oppositeDirection,
+  rotateDirection,
+} from "./input/direction.ts";
+export { WASD_ARROWS } from "./input/presets.ts";

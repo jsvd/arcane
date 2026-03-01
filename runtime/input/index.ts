@@ -57,9 +57,10 @@ export {
   updateInputBuffer,
 } from "./actions.ts";
 
-// Direction helpers
+// Direction helpers (for sprite/character facing)
 export {
-  Direction,
+  SpriteDirection,
+  Direction, // Backwards compatibility alias
   mapScreenDirectionToSprite,
   directionName,
   oppositeDirection,

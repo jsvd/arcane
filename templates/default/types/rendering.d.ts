@@ -1070,8 +1070,14 @@ declare module "@arcane/runtime/rendering" {
    * @example
    * // Zoomed-in camera
    * setCamera(player.x, player.y, 2.0);
+   *
+   * @example
+   * // Disable rounding for smooth isometric follow (no pixel-aligned snapping)
+   * setCamera(player.x, player.y, 1, { disableRounding: true });
    */
-  export declare function setCamera(x: number, y: number, zoom?: number): void;
+  export declare function setCamera(x: number, y: number, zoom?: number, options?: {
+      disableRounding?: boolean;
+  }): void;
   /**
    * Get the current camera state (position and zoom).
    * Returns the viewport top-left position and zoom.

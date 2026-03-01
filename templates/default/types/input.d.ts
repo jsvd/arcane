@@ -245,6 +245,94 @@ declare module "@arcane/runtime/input" {
   export declare function updateInputBuffer(buffer: InputBuffer, map: InputMap, time: number, poller?: InputPoller): void;
 
   /**
+   * Direction helpers for game development.
+   * Provides utilities for mapping input to character facing directions,
+   * supporting both screen-aligned (WASD) and grid-aligned (isometric) controls.
+   */
+  /**
+   * Standard 8-directional enum for character/sprite facing.
+   * Useful for sprite animation selection and AI pathfinding.
+   *
+   * Note: Distinct from procgen's `Direction` (cardinal directions for WFC adjacency).
+   */
+  export declare enum SpriteDirection {
+      NW = 0,// Northwest (up-left)
+      N = 1,// North (up)
+      NE = 2,// Northeast (up-right)
+      W = 3,// West (left)
+      E = 4,// East (right)
+      SW = 5,// Southwest (down-left)
+      S = 6,// South (down)
+      SE = 7
+  }
+  /**
+   * Backwards compatibility alias: Direction = SpriteDirection
+   */
+  export type Direction = SpriteDirection;
+  /**
+   * Direction mapping options
+   */
+  export type DirectionMapOptions = {
+      /** 'screen-aligned': WASD follows arrow key directions (W=up, S=down, A=left, D=right)
+       *  'grid-aligned': WASD follows isometric grid directions (W=NE, D=SE, etc.)
+       *  Default: 'screen-aligned'
+       */
+      style?: 'screen-aligned' | 'grid-aligned';
+      /** Optional current direction to return if no input. Default: Direction.S */
+      defaultDir?: Direction;
+  };
+  /**
+   * Map input movement to a character facing direction.
+   * Useful for isometric games, top-down games, or any game with 8-directional sprites.
+   *
+   * @param moveX - Input X (-1 = left, 0 = none, 1 = right)
+   * @param moveY - Input Y (-1 = up, 0 = none, 1 = down)
+   * @param options - Mapping style and defaults
+   * @returns Direction enum value for sprite selection
+   *
+   * @example
+   * // Screen-aligned (WASD follows keyboard directions)
+   * const dir = mapScreenDirectionToSprite(moveX, moveY, { style: 'screen-aligned' });
+   * // W (up) → Direction.N, D (right) → Direction.E, etc.
+   *
+   * @example
+   * // Grid-aligned (for isometric tile-based games)
+   * const dir = mapScreenDirectionToSprite(moveX, moveY, { style: 'grid-aligned' });
+   * // W (up) → Direction.NE, D (right) → Direction.SE, etc.
+   *
+   * @example
+   * // Use with animation system
+   * const spriteDir = mapScreenDirectionToSprite(input.moveX, input.moveY);
+   * const animFrame = getAnimationFrame(spriteDir, isMoving);
+   */
+  export declare function mapScreenDirectionToSprite(moveX: number, moveY: number, options?: DirectionMapOptions): SpriteDirection;
+  /**
+   * Convert a SpriteDirection to a readable name.
+   * @param dir - SpriteDirection enum value
+   * @returns Human-readable direction name
+   */
+  export declare function directionName(dir: SpriteDirection): string;
+  /**
+   * Get the opposite direction.
+   * @param dir - SpriteDirection to reverse
+   * @returns The opposite direction
+   *
+   * @example
+   * const opposite = oppositeDirection(SpriteDirection.N); // SpriteDirection.S
+   */
+  export declare function oppositeDirection(dir: SpriteDirection): SpriteDirection;
+  /**
+   * Rotate a direction clockwise by 45 degrees.
+   * @param dir - SpriteDirection to rotate
+   * @param steps - Number of 45-degree steps (default: 1)
+   * @returns The rotated direction
+   *
+   * @example
+   * const rotated = rotateDirection(SpriteDirection.N, 2); // SpriteDirection.E
+   */
+  export declare function rotateDirection(dir: SpriteDirection, steps?: number): SpriteDirection;
+
+  /**
    * Input map presets for common control schemes.
    *
    * Presets are {@link InputMapDef} objects that can be passed directly

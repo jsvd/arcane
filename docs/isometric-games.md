@@ -88,7 +88,7 @@ Map keyboard input to visual directions on screen:
 - **D** (right) → Character faces right-up (NE)
 
 ```typescript
-import { mapScreenDirectionToSprite, Direction } from "@arcane/runtime/input";
+import { mapScreenDirectionToSprite, SpriteDirection } from "@arcane/runtime/input";
 import { createInputMap, isActionDown } from "@arcane/runtime/input";
 
 const inputMap = createInputMap({ up: ["w"], down: ["s"], left: ["a"], right: ["d"] });
@@ -103,7 +103,7 @@ game.onFrame((ctx) => {
   // Map input to character facing direction
   const direction = mapScreenDirectionToSprite(moveX, moveY, {
     style: 'screen-aligned',
-    defaultDir: Direction.S,
+    defaultDir: SpriteDirection.S,
   });
 
   // Select sprite based on direction
