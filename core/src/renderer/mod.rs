@@ -432,6 +432,20 @@ impl Renderer {
             (0, 0, base_width, base_height)
         };
 
+        // Auto-downscale if capture would exceed 10MB hard limit
+        let max_size_bytes = 10_000_000;
+        let estimated = opts.estimate_size(read_w, read_h);
+        let final_scale = if estimated > max_size_bytes {
+            // Scale factor to fit within limit: new_size ≈ old_size * scale²
+            let ratio = max_size_bytes as f32 / estimated as f32;
+            let auto_scale = (ratio.sqrt() * opts.scale).clamp(0.1, 1.0);
+            eprintln!("[capture] Frame would be {:.1}MB, auto-downscaling from {:.1}x to {:.1}x",
+                      estimated as f32 / 1_000_000.0, opts.scale, auto_scale);
+            auto_scale
+        } else {
+            opts.scale
+        };
+
         let width = read_w;
         let height = read_h;
         let bytes_per_pixel: u32 = 4;
@@ -503,12 +517,12 @@ impl Renderer {
         drop(data);
         buffer.unmap();
 
-        // Apply scaling if requested
-        let (final_pixels, final_width, final_height) = if (opts.scale - 1.0).abs() > 0.01 {
+        // Apply scaling if requested (or auto-downscaled)
+        let (final_pixels, final_width, final_height) = if (final_scale - 1.0).abs() > 0.01 {
             // Use the `image` crate to load, scale, and extract pixels
             let img = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(width, height, pixels.clone())?;
-            let scaled_w = (width as f32 * opts.scale).ceil() as u32;
-            let scaled_h = (height as f32 * opts.scale).ceil() as u32;
+            let scaled_w = (width as f32 * final_scale).ceil() as u32;
+            let scaled_h = (height as f32 * final_scale).ceil() as u32;
             if scaled_w == 0 || scaled_h == 0 {
                 return None;
             }

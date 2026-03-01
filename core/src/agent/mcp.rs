@@ -622,7 +622,7 @@ mod tests {
 
     #[test]
     fn tool_count() {
-        assert_eq!(MCP_TOOLS.len(), 12);
+        assert_eq!(MCP_TOOLS.len(), 13);
     }
 
     #[test]

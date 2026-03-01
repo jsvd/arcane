@@ -291,8 +291,8 @@ describe("Property: entity count is stable", () => {
 // --- MCP Tool Definitions ---
 
 describe("MCP: tool catalog", () => {
-  it("exposes 10 tools for agent interaction", () => {
-    assert.equal(MCP_TOOLS.length, 10);
+  it("exposes 11 tools for agent interaction", () => {
+    assert.equal(MCP_TOOLS.length, 11);
   });
 
   it("can build requests for each tool", () => {
