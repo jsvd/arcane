@@ -106,7 +106,29 @@ fn parse_route(method: &str, url: &str, body: &str) -> Option<InspectorRequest> 
         ("GET", "/actions") => Some(InspectorRequest::ListActions),
         ("GET", "/history") => Some(InspectorRequest::GetHistory),
         ("GET", "/frame_stats") => Some(InspectorRequest::GetFrameStats),
-        ("GET", "/capture") => Some(InspectorRequest::CaptureFrame),
+        ("GET", "/capture") => {
+            // Parse optional query parameters: ?scale=0.5&regionX=0&regionY=0&regionWidth=400&regionHeight=300
+            let scale = (url
+                .split('?')
+                .nth(1)
+                .and_then(|qs| extract_query_number(qs, "scale"))
+                .unwrap_or(1.0) as f32)
+                .clamp(0.1, 1.0);
+
+            let region_x = url.split('?').nth(1).and_then(|qs| extract_query_number(qs, "regionX")).and_then(|n| Some(n as u32));
+            let region_y = url.split('?').nth(1).and_then(|qs| extract_query_number(qs, "regionY")).and_then(|n| Some(n as u32));
+            let region_w = url.split('?').nth(1).and_then(|qs| extract_query_number(qs, "regionWidth")).and_then(|n| Some(n as u32));
+            let region_h = url.split('?').nth(1).and_then(|qs| extract_query_number(qs, "regionHeight")).and_then(|n| Some(n as u32));
+
+            let region = match (region_x, region_y, region_w, region_h) {
+                (Some(x), Some(y), Some(w), Some(h)) if w > 0 && h > 0 => Some((x, y, w, h)),
+                _ => None,
+            };
+
+            Some(InspectorRequest::CaptureFrame {
+                options: crate::agent::CaptureFrameOptions { scale, region },
+            })
+        }
         ("POST", "/action") => {
             // Parse action name and payload from JSON body
             // Simple JSON parsing: {"name": "...", "payload": ...}
@@ -126,6 +148,14 @@ fn parse_route(method: &str, url: &str, body: &str) -> Option<InspectorRequest> 
         }
         _ => None,
     }
+}
+
+fn extract_query_number(query_string: &str, param_name: &str) -> Option<f64> {
+    let pattern = format!("{}=", param_name);
+    let start = query_string.find(&pattern)?;
+    let rest = &query_string[start + pattern.len()..];
+    let end = rest.find(|c: char| c == '&').unwrap_or(rest.len());
+    rest[..end].parse::<f64>().ok()
 }
 
 fn parse_action_body(body: &str) -> (String, String) {

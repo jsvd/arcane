@@ -3,6 +3,39 @@ pub mod mcp;
 
 use std::sync::mpsc;
 
+/// Options for frame capture to control file size.
+#[derive(Debug, Clone)]
+pub struct CaptureFrameOptions {
+    /// Scale factor: 0.5 = 50% resolution. Default: 1.0.
+    pub scale: f32,
+    /// Region to capture: (x, y, width, height). If None, captures full frame.
+    pub region: Option<(u32, u32, u32, u32)>,
+}
+
+impl Default for CaptureFrameOptions {
+    fn default() -> Self {
+        Self {
+            scale: 1.0,
+            region: None,
+        }
+    }
+}
+
+impl CaptureFrameOptions {
+    /// Estimate PNG size in bytes (rough heuristic: 1-2 bytes per pixel after compression).
+    pub fn estimate_size(&self, base_width: u32, base_height: u32) -> usize {
+        let (w, h) = if let Some((_, _, rw, rh)) = self.region {
+            (rw, rh)
+        } else {
+            (base_width, base_height)
+        };
+        let scaled_w = (w as f32 * self.scale).ceil() as usize;
+        let scaled_h = (h as f32 * self.scale).ceil() as usize;
+        // Rough estimate: 4 bytes per pixel before compression, ~1-2 bytes after
+        (scaled_w * scaled_h * 2) + 1024 // +1KB for headers
+    }
+}
+
 /// Requests the inspector HTTP server can send to the game loop.
 #[derive(Debug)]
 pub enum InspectorRequest {
@@ -15,7 +48,7 @@ pub enum InspectorRequest {
     Simulate { action: String },
     GetHistory,
     GetFrameStats,
-    CaptureFrame,
+    CaptureFrame { options: CaptureFrameOptions },
 }
 
 /// Response from the game loop back to the inspector HTTP server.
@@ -133,8 +166,24 @@ mod tests {
             },
             InspectorRequest::GetHistory,
             InspectorRequest::GetFrameStats,
-            InspectorRequest::CaptureFrame,
+            InspectorRequest::CaptureFrame { options: CaptureFrameOptions::default() },
         ];
         assert_eq!(requests.len(), 11);
+    }
+
+    #[test]
+    fn capture_frame_options_estimate_size() {
+        let opts = CaptureFrameOptions { scale: 0.5, region: None };
+        // 800x600 at 50% = 400x300 = ~240k + 1KB
+        let size = opts.estimate_size(800, 600);
+        assert!(size > 200_000 && size < 300_000);
+    }
+
+    #[test]
+    fn capture_frame_options_with_region() {
+        let opts = CaptureFrameOptions { scale: 1.0, region: Some((0, 0, 400, 300)) };
+        // 400x300 = ~240k + 1KB
+        let size = opts.estimate_size(800, 600);
+        assert!(size > 200_000 && size < 300_000);
     }
 }

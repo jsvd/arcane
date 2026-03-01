@@ -120,6 +120,36 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
       required: ["name"],
     },
   },
+  {
+    name: "capture_frame",
+    description: "Capture the current rendered frame as a PNG image (with optional scaling to reduce file size)",
+    inputSchema: {
+      type: "object",
+      properties: {
+        scale: {
+          type: "number",
+          description: "Scale factor (0.1-1.0). Default 1.0. Use 0.5 to reduce file size to ~25%.",
+          default: 1.0,
+        },
+        regionX: {
+          type: "integer",
+          description: "Region crop X coordinate (optional)",
+        },
+        regionY: {
+          type: "integer",
+          description: "Region crop Y coordinate (optional)",
+        },
+        regionWidth: {
+          type: "integer",
+          description: "Region crop width (optional)",
+        },
+        regionHeight: {
+          type: "integer",
+          description: "Region crop height (optional)",
+        },
+      },
+    },
+  },
 ];
 
 /** MCP JSON-RPC request. */

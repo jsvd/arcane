@@ -694,9 +694,10 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
         // Poll inspector requests (if inspector is active)
         if let Some(ref rx) = inspector_rx {
             while let Ok((req, resp_tx)) = rx.try_recv() {
-                if matches!(req, arcane_core::agent::InspectorRequest::CaptureFrame) {
+                if let arcane_core::agent::InspectorRequest::CaptureFrame { options } = &req {
                     // Defer: set capture flag, store sender for window.rs to complete
                     if let Some(ref mut renderer) = state.renderer {
+                        renderer.capture_options = options.clone();
                         renderer.capture_pending = true;
                         state.pending_capture_tx = Some(resp_tx);
                     } else {
@@ -714,9 +715,10 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
         // Poll MCP requests (if MCP server is active)
         if let Some(ref rx) = mcp_rx {
             while let Ok((req, resp_tx)) = rx.try_recv() {
-                if matches!(req, arcane_core::agent::InspectorRequest::CaptureFrame) {
+                if let arcane_core::agent::InspectorRequest::CaptureFrame { options } = &req {
                     // Defer: set capture flag, store sender for window.rs to complete
                     if let Some(ref mut renderer) = state.renderer {
+                        renderer.capture_options = options.clone();
                         renderer.capture_pending = true;
                         state.pending_capture_tx = Some(resp_tx);
                     } else {
@@ -832,7 +834,7 @@ fn process_inspector_request(
                 "{{\"frame_time_ms\":{frame_time_ms:.2},\"draw_calls\":{draw_calls},\"fps\":{fps:.1}}}"
             ))
         }
-        InspectorRequest::CaptureFrame => {
+        InspectorRequest::CaptureFrame { .. } => {
             // Should be handled as a deferred capture in the polling loop.
             // If we get here, it means capture was routed incorrectly.
             InspectorResponse::error(500, "Frame capture must be deferred to render loop".into())

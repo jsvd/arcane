@@ -166,6 +166,8 @@ pub struct Renderer {
     pub mouse_pos: [f32; 2],
     /// When true, the next render_frame() will capture the surface to a PNG.
     pub capture_pending: bool,
+    /// Options for the pending frame capture (scale, region, etc.).
+    pub capture_options: crate::agent::CaptureFrameOptions,
     /// PNG bytes from the last capture (taken by the frame callback).
     pub capture_result: Option<Vec<u8>>,
 }
@@ -211,6 +213,7 @@ impl Renderer {
             delta_time: 0.0,
             mouse_pos: [0.0, 0.0],
             capture_pending: false,
+            capture_options: crate::agent::CaptureFrameOptions::default(),
             capture_result: None,
         })
     }
@@ -382,7 +385,8 @@ impl Renderer {
         // Capture the rendered frame if requested (before present consumes the surface)
         if self.capture_pending {
             self.capture_pending = false;
-            self.capture_result = self.capture_surface(&output.texture);
+            let opts = self.capture_options.clone();
+            self.capture_result = self.capture_surface(&output.texture, &opts);
         }
 
         output.present();
@@ -411,10 +415,25 @@ impl Renderer {
 
     // ── Frame capture ─────────────────────────────────────────────────────
 
-    /// Copy the surface texture to a CPU-side PNG. Returns None on failure.
-    fn capture_surface(&self, texture: &wgpu::Texture) -> Option<Vec<u8>> {
-        let width = self.gpu.config.width;
-        let height = self.gpu.config.height;
+    /// Copy the surface texture to a CPU-side PNG with optional scaling. Returns None on failure.
+    fn capture_surface(&self, texture: &wgpu::Texture, opts: &crate::agent::CaptureFrameOptions) -> Option<Vec<u8>> {
+        let base_width = self.gpu.config.width;
+        let base_height = self.gpu.config.height;
+
+        // Apply region cropping first
+        let (read_x, read_y, read_w, read_h) = if let Some((x, y, w, h)) = opts.region {
+            // Clamp region to texture bounds
+            let x = x.min(base_width);
+            let y = y.min(base_height);
+            let w = w.min(base_width - x);
+            let h = h.min(base_height - y);
+            (x, y, w, h)
+        } else {
+            (0, 0, base_width, base_height)
+        };
+
+        let width = read_w;
+        let height = read_h;
         let bytes_per_pixel: u32 = 4;
         let unpadded_bytes_per_row = width * bytes_per_pixel;
         let padded_bytes_per_row = ((unpadded_bytes_per_row + 255) / 256) * 256;
@@ -434,7 +453,7 @@ impl Renderer {
             wgpu::TexelCopyTextureInfo {
                 texture,
                 mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
+                origin: wgpu::Origin3d { x: read_x, y: read_y, z: 0 },
                 aspect: wgpu::TextureAspect::All,
             },
             wgpu::TexelCopyBufferInfo {
@@ -484,11 +503,27 @@ impl Renderer {
         drop(data);
         buffer.unmap();
 
+        // Apply scaling if requested
+        let (final_pixels, final_width, final_height) = if (opts.scale - 1.0).abs() > 0.01 {
+            // Use the `image` crate to load, scale, and extract pixels
+            let img = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(width, height, pixels.clone())?;
+            let scaled_w = (width as f32 * opts.scale).ceil() as u32;
+            let scaled_h = (height as f32 * opts.scale).ceil() as u32;
+            if scaled_w == 0 || scaled_h == 0 {
+                return None;
+            }
+            let scaled = image::imageops::resize(&img, scaled_w, scaled_h, image::imageops::FilterType::Gaussian);
+            let scaled_pixels = scaled.into_raw();
+            (scaled_pixels, scaled_w, scaled_h)
+        } else {
+            (pixels, width, height)
+        };
+
         // Encode to PNG using the `image` crate
         use image::ImageEncoder;
         let mut png_bytes = Vec::new();
         let encoder = image::codecs::png::PngEncoder::new(&mut png_bytes);
-        if encoder.write_image(&pixels, width, height, image::ExtendedColorType::Rgba8).is_err() {
+        if encoder.write_image(&final_pixels, final_width, final_height, image::ExtendedColorType::Rgba8).is_err() {
             return None;
         }
 

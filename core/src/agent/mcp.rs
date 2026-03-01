@@ -74,8 +74,8 @@ static MCP_TOOLS: &[McpTool] = &[
     },
     McpTool {
         name: "capture_frame",
-        description: "Capture the current rendered frame as a PNG image",
-        input_schema: r#"{"type":"object","properties":{}}"#,
+        description: "Capture the current rendered frame as a PNG image (with optional scaling to reduce file size)",
+        input_schema: r#"{"type":"object","properties":{"scale":{"type":"number","description":"Scale factor (0.1-1.0). Default 1.0. Use 0.5 to reduce file size to ~25%.","default":1.0},"regionX":{"type":"integer","description":"Region crop X coordinate (optional)"},"regionY":{"type":"integer","description":"Region crop Y coordinate (optional)"},"regionWidth":{"type":"integer","description":"Region crop width (optional)"},"regionHeight":{"type":"integer","description":"Region crop height (optional)"}}}"#,
     },
 ];
 
@@ -289,7 +289,23 @@ fn call_tool(name: &str, arguments: &str, request_tx: &RequestSender, reload_fla
             }
         }
         "get_frame_stats" => InspectorRequest::GetFrameStats,
-        "capture_frame" => InspectorRequest::CaptureFrame,
+        "capture_frame" => {
+            let scale = extract_json_number(arguments, "scale").unwrap_or(1.0) as f32;
+            let scale = scale.clamp(0.1, 1.0);
+            let region_x = extract_json_number(arguments, "regionX").and_then(|n| Some(n as u32));
+            let region_y = extract_json_number(arguments, "regionY").and_then(|n| Some(n as u32));
+            let region_w = extract_json_number(arguments, "regionWidth").and_then(|n| Some(n as u32));
+            let region_h = extract_json_number(arguments, "regionHeight").and_then(|n| Some(n as u32));
+
+            let region = match (region_x, region_y, region_w, region_h) {
+                (Some(x), Some(y), Some(w), Some(h)) if w > 0 && h > 0 => Some((x, y, w, h)),
+                _ => None,
+            };
+
+            InspectorRequest::CaptureFrame {
+                options: crate::agent::CaptureFrameOptions { scale, region },
+            }
+        }
         _ => {
             return ToolResult::Text(json_encode(&format!("Unknown tool: {name}")));
         }
@@ -434,6 +450,20 @@ fn extract_json_string(json: &str, key: &str) -> Option<String> {
             Some(val)
         }
     }
+}
+
+fn extract_json_number(json: &str, key: &str) -> Option<f64> {
+    let pattern = format!("\"{}\"", key);
+    let start = json.find(&pattern)?;
+    let rest = &json[start + pattern.len()..];
+    let rest = rest.trim_start();
+    let rest = rest.strip_prefix(':')?;
+    let rest = rest.trim_start();
+
+    let end = rest
+        .find(|c: char| c == ',' || c == '}' || c == ']' || c.is_whitespace())
+        .unwrap_or(rest.len());
+    rest[..end].parse::<f64>().ok()
 }
 
 fn extract_json_value(json: &str, key: &str) -> Option<String> {
