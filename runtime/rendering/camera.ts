@@ -61,13 +61,22 @@ let currentBounds: CameraBounds | null = null;
  * @example
  * // Zoomed-in camera
  * setCamera(player.x, player.y, 2.0);
+ *
+ * @example
+ * // Disable rounding for smooth isometric follow (no pixel-aligned snapping)
+ * setCamera(player.x, player.y, 1, { disableRounding: true });
  */
-export function setCamera(x: number, y: number, zoom: number = 1): void {
+export function setCamera(
+  x: number,
+  y: number,
+  zoom: number = 1,
+  options?: { disableRounding?: boolean },
+): void {
   if (!hasRenderOps) return;
 
-  // Round to pixel boundaries to prevent sub-pixel jitter.
-  let finalX = Math.round(x);
-  let finalY = Math.round(y);
+  // Round to pixel boundaries to prevent sub-pixel jitter (unless disabled for isometric).
+  let finalX = options?.disableRounding ? x : Math.round(x);
+  let finalY = options?.disableRounding ? y : Math.round(y);
 
   // Apply bounds clamping on the TS side to match what the GPU will use.
   // Without this, getCamera() would return the unclamped value while the GPU

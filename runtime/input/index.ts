@@ -38,6 +38,8 @@ export type {
 
 export type { InputPoller, InputBuffer } from "./actions.ts";
 
+export type { DirectionMapOptions } from "./direction.ts";
+
 export {
   parseBinding,
   createInputMap,
@@ -54,6 +56,15 @@ export {
   consumeCombo,
   updateInputBuffer,
 } from "./actions.ts";
+
+// Direction helpers
+export {
+  Direction,
+  mapScreenDirectionToSprite,
+  directionName,
+  oppositeDirection,
+  rotateDirection,
+} from "./direction.ts";
 
 // Presets
 export { WASD_ARROWS } from "./presets.ts";
