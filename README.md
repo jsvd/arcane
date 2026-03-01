@@ -137,7 +137,7 @@ Scaffolded projects include:
 
 ## Status
 
-**v0.23.1** — 2346 TS (Node) + 2349 (V8) + 387 Rust tests passing.
+**v0.24.0** — TAS bot session, input sequence builder, recording serialization. 2380 TS (Node) + 2383 (V8) + 387 Rust tests passing.
 
 **Next:** See [roadmap](https://github.com/jsvd/arcane/blob/main/docs/roadmap.md) backlog.
 

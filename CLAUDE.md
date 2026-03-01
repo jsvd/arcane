@@ -4,7 +4,7 @@
 
 Arcane is a code-first, test-native, agent-native 2D game engine. Rust core for performance, TypeScript scripting for game logic.
 
-**Current status: v0.23.1 — Demo fixes, legacy code cleanup, ctx.vpW/vpH shorthand. 2346 TS (Node) + 2349 (V8) + 387 Rust tests passing. Phases 0-28 complete.**
+**Current status: v0.24.0 — TAS bot session, input sequence builder, recording serialization. 2380 TS (Node) + 2383 (V8) + 387 Rust tests passing. Phases 0-28 complete.**
 
 ## Repository Structure
 

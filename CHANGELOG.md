@@ -2,6 +2,17 @@
 
 All notable changes to Arcane are documented here.
 
+## [0.24.0] - 2026-03-01
+
+### Added
+- **TAS bot session** — `createTASSession()` wraps a pure update function with frame stepping, named checkpoints (save/load), isolated branching, and BFS goal search (`findInput()`) for deterministic gameplay exploration
+- **Input sequence builder** — `inputSequence()` fluent DSL for constructing frame-by-frame input: `.hold()`, `.press()`, `.combo()`, `.wait()`, `.click()`, `.repeat()`, `.append()`
+- **Recording serialization** — `serializeRecording()` / `deserializeRecording()` for persisting replay recordings as JSON
+
+### Fixed
+- Asset skill files now use built-in `arcane catalog` instead of external tool references
+- README doc links use absolute GitHub URLs for correct rendering on crates.io and npm
+
 ## [0.23.1] - 2026-02-28
 
 ### Added

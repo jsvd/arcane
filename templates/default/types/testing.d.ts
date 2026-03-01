@@ -859,6 +859,194 @@ declare module "@arcane/runtime/testing" {
   export declare function emptySnapshot(frame?: number): WorldSnapshot;
 
   /**
+   * TAS (Tool-Assisted Speedrun) session — frame stepping, checkpoints,
+   * branching, input builder DSL, and goal search.
+   *
+   * Builds on the replay and snapshot primitives to provide a workflow-level
+   * abstraction for deterministic bot-style gameplay exploration.
+   *
+   * @example
+   * ```ts
+   * import { createTASSession, inputSequence } from "../testing/tas.ts";
+   *
+   * const session = createTASSession(initialState, updateFn);
+   *
+   * // Build an input sequence with fluent DSL
+   * const combo = inputSequence()
+   *   .hold("ArrowRight", 10)
+   *   .press("Space")
+   *   .wait(5)
+   *   .press("Space")
+   *   .frames();
+   *
+   * // Step through with checkpoints
+   * session.stepN(combo);
+   * session.save("after-combo");
+   *
+   * // Branch to explore an alternative
+   * const altResult = session.branch((alt) => {
+   *   alt.step(emptyFrame({ keysPressed: ["h"] }));
+   *   return alt.state;
+   * });
+   *
+   * // Find shortest input to reach a goal
+   * const solution = session.findInput({
+   *   goal: (s) => s.player.x >= 500,
+   *   maxFrames: 60,
+   *   inputs: [
+   *     emptyFrame({ keysDown: ["ArrowRight"] }),
+   *     emptyFrame({ keysDown: ["ArrowLeft"] }),
+   *     emptyFrame({ keysPressed: ["Space"] }),
+   *   ],
+   * });
+   * ```
+   */
+  /** Fluent builder for constructing input frame sequences. */
+  export type InputSequenceBuilder = {
+      /** Press a key for one frame (appears in keysPressed and keysDown). */
+      press(key: string): InputSequenceBuilder;
+      /** Hold a key down for N frames (appears in keysDown each frame). */
+      hold(key: string, frames: number): InputSequenceBuilder;
+      /** Press multiple keys simultaneously for one frame. */
+      combo(keys: readonly string[]): InputSequenceBuilder;
+      /** Hold multiple keys simultaneously for N frames. */
+      holdCombo(keys: readonly string[], frames: number): InputSequenceBuilder;
+      /** Insert N empty frames (no input). */
+      wait(frames: number): InputSequenceBuilder;
+      /** Move mouse to position for one frame. */
+      click(x: number, y: number): InputSequenceBuilder;
+      /** Append another sequence's frames to this one. */
+      append(other: InputSequenceBuilder): InputSequenceBuilder;
+      /** Repeat the current sequence N times. */
+      repeat(times: number): InputSequenceBuilder;
+      /** Build the final InputFrame array. */
+      frames(): InputFrame[];
+      /** Build a Recording from the frame array. */
+      recording<S>(): Recording<S>;
+  };
+  /**
+   * Create a fluent input sequence builder.
+   *
+   * Use method chaining to describe frame-by-frame input, then call
+   * `.frames()` to get the InputFrame array or `.recording()` to get
+   * a Recording ready for replay.
+   *
+   * @example
+   * ```ts
+   * const seq = inputSequence()
+   *   .hold("ArrowRight", 10)
+   *   .press("Space")
+   *   .wait(3)
+   *   .combo(["ArrowRight", "Space"])
+   *   .frames();
+   * ```
+   */
+  export declare function inputSequence(): InputSequenceBuilder;
+  /** A named save point in a TAS session. */
+  export type Checkpoint<S> = Readonly<{
+      /** Checkpoint name. */
+      name: string;
+      /** Frame number when saved. */
+      frame: number;
+      /** Deep clone of the game state at this point. */
+      state: S;
+      /** Input history up to this point. */
+      inputHistory: readonly InputFrame[];
+  }>;
+  /** Options for creating a TAS session. */
+  export type TASSessionOptions = Readonly<{
+      /** Maximum frames for goal search (safety limit). Default: 1000. */
+      maxSearchFrames?: number;
+  }>;
+  /** Options for the goal search. */
+  export type GoalSearchOptions<S> = Readonly<{
+      /** Predicate: return true when the desired state is reached. */
+      goal: (state: S) => boolean;
+      /** Maximum frames to search before giving up. */
+      maxFrames: number;
+      /** Possible inputs to try at each frame (BFS over these). */
+      inputs: readonly InputFrame[];
+  }>;
+  /** A TAS session for frame-by-frame game exploration. */
+  export type TASSession<S> = {
+      /** Current game state (read-only snapshot). */
+      readonly state: S;
+      /** Current frame number. */
+      readonly frame: number;
+      /** Advance one frame with the given input (or an empty frame). */
+      step(input?: InputFrame): S;
+      /** Advance N frames using an array of inputs. */
+      stepN(inputs: readonly InputFrame[]): S;
+      /** Advance N frames repeating the same input each frame. */
+      fastForward(frames: number, input?: InputFrame): S;
+      /** Save a named checkpoint at the current state. */
+      save(name: string): Checkpoint<S>;
+      /** Restore to a previously saved checkpoint. */
+      load(name: string): S;
+      /** List all checkpoint names. */
+      listCheckpoints(): string[];
+      /**
+       * Run a function in an isolated branch.
+       * The branch gets a cloned session; the parent is unaffected.
+       */
+      branch<R>(fn: (session: TASSession<S>) => R): R;
+      /**
+       * BFS to find the shortest input sequence reaching a goal state.
+       * Returns the input array, or null if not reachable within maxFrames.
+       */
+      findInput(opts: GoalSearchOptions<S>): InputFrame[] | null;
+      /** Get all inputs applied so far (for building a Recording). */
+      getInputHistory(): InputFrame[];
+      /** Build a Recording from the session's input history. */
+      getRecording(): Recording<S>;
+      /** Number of frames since a named checkpoint. */
+      framesSince(checkpointName: string): number;
+  };
+  /**
+   * Create a TAS session for frame-by-frame game exploration.
+   *
+   * Wraps a pure update function with checkpoints, branching, and search.
+   * All state is managed internally — the session owns a deep clone of
+   * the initial state and advances it purely via the update function.
+   *
+   * @param initialState - Starting game state (deep cloned internally).
+   * @param updateFn - Pure update function: (state, input) => newState.
+   * @param options - Session configuration.
+   * @returns A TASSession handle.
+   *
+   * @example
+   * ```ts
+   * const session = createTASSession({ x: 0, hp: 100 }, (state, input) => {
+   *   let x = state.x;
+   *   if (input.keysDown.includes("ArrowRight")) x += 5;
+   *   return { ...state, x };
+   * });
+   *
+   * session.step(emptyFrame({ keysDown: ["ArrowRight"] }));
+   * session.save("start");
+   * session.fastForward(10, emptyFrame({ keysDown: ["ArrowRight"] }));
+   * // state.x is now 55
+   * session.load("start");
+   * // state.x is back to 5
+   * ```
+   */
+  export declare function createTASSession<S>(initialState: S, updateFn: UpdateFn<S>, options?: TASSessionOptions): TASSession<S>;
+  /**
+   * Serialize a Recording to a JSON string for persistence.
+   *
+   * @param recording - The recording to serialize.
+   * @returns JSON string.
+   */
+  export declare function serializeRecording<S>(recording: Recording<S>): string;
+  /**
+   * Deserialize a Recording from a JSON string.
+   *
+   * @param json - JSON string from serializeRecording().
+   * @returns Parsed Recording.
+   */
+  export declare function deserializeRecording<S>(json: string): Recording<S>;
+
+  /**
    * Draw call capture and visual assertion helpers.
    *
    * Captures the *intent* of draw calls (what the game code asked to render)
@@ -1127,141 +1315,5 @@ declare module "@arcane/runtime/testing" {
    * // { total: 15, sprite: 10, text: 3, rect: 2, ... }
    */
   export declare function getDrawCallSummary(): Record<string, number>;
-
-  // =========================================================================
-  // TAS (Tool-Assisted Speedrun) Session
-  // =========================================================================
-
-  /**
-   * TAS (Tool-Assisted Speedrun) session — frame stepping, checkpoints,
-   * branching, input builder DSL, and goal search.
-   *
-   * Builds on the replay and snapshot primitives to provide a workflow-level
-   * abstraction for deterministic bot-style gameplay exploration.
-   */
-
-  /** Fluent builder for constructing input frame sequences. */
-  interface InputSequenceBuilder {
-    /** Press a key for one frame (appears in keysPressed and keysDown). */
-    press(key: string): InputSequenceBuilder;
-    /** Hold a key down for N frames (appears in keysDown each frame). */
-    hold(key: string, frames: number): InputSequenceBuilder;
-    /** Press multiple keys simultaneously for one frame. */
-    combo(keys: readonly string[]): InputSequenceBuilder;
-    /** Hold multiple keys simultaneously for N frames. */
-    holdCombo(keys: readonly string[], frames: number): InputSequenceBuilder;
-    /** Insert N empty frames (no input). */
-    wait(frames: number): InputSequenceBuilder;
-    /** Move mouse to position for one frame. */
-    click(x: number, y: number): InputSequenceBuilder;
-    /** Append another sequence's frames to this one. */
-    append(other: InputSequenceBuilder): InputSequenceBuilder;
-    /** Repeat the current sequence N times. */
-    repeat(times: number): InputSequenceBuilder;
-    /** Build the final InputFrame array. */
-    frames(): InputFrame[];
-    /** Build a Recording from the frame array. */
-    recording<S>(): Recording<S>;
-  }
-
-  /**
-   * Create a fluent input sequence builder.
-   *
-   * @example
-   * ```ts
-   * const seq = inputSequence()
-   *   .hold("ArrowRight", 10)
-   *   .press("Space")
-   *   .wait(3)
-   *   .combo(["ArrowRight", "Space"])
-   *   .frames();
-   * ```
-   */
-  export declare function inputSequence(): InputSequenceBuilder;
-
-  /** A named save point in a TAS session. */
-  type Checkpoint<S> = Readonly<{
-    name: string;
-    frame: number;
-    state: S;
-    inputHistory: readonly InputFrame[];
-  }>;
-
-  /** Options for creating a TAS session. */
-  type TASSessionOptions = Readonly<{
-    /** Maximum frames for goal search (safety limit). Default: 1000. */
-    maxSearchFrames?: number;
-  }>;
-
-  /** Options for the goal search. */
-  type GoalSearchOptions<S> = Readonly<{
-    /** Predicate: return true when the desired state is reached. */
-    goal: (state: S) => boolean;
-    /** Maximum frames to search before giving up. */
-    maxFrames: number;
-    /** Possible inputs to try at each frame (BFS over these). */
-    inputs: readonly InputFrame[];
-  }>;
-
-  /** A TAS session for frame-by-frame game exploration. */
-  interface TASSession<S> {
-    /** Current game state (read-only snapshot). */
-    readonly state: S;
-    /** Current frame number. */
-    readonly frame: number;
-    /** Advance one frame with the given input (or an empty frame). */
-    step(input?: InputFrame): S;
-    /** Advance N frames using an array of inputs. */
-    stepN(inputs: readonly InputFrame[]): S;
-    /** Advance N frames repeating the same input each frame. */
-    fastForward(frames: number, input?: InputFrame): S;
-    /** Save a named checkpoint at the current state. */
-    save(name: string): Checkpoint<S>;
-    /** Restore to a previously saved checkpoint. */
-    load(name: string): S;
-    /** List all checkpoint names. */
-    listCheckpoints(): string[];
-    /** Run a function in an isolated branch. The branch gets a cloned session; the parent is unaffected. */
-    branch<R>(fn: (session: TASSession<S>) => R): R;
-    /** BFS to find the shortest input sequence reaching a goal state. Returns the input array, or null if not reachable within maxFrames. */
-    findInput(opts: GoalSearchOptions<S>): InputFrame[] | null;
-    /** Get all inputs applied so far. */
-    getInputHistory(): InputFrame[];
-    /** Build a Recording from the session's input history. */
-    getRecording(): Recording<S>;
-    /** Number of frames since a named checkpoint. */
-    framesSince(checkpointName: string): number;
-  }
-
-  /**
-   * Create a TAS session for frame-by-frame game exploration.
-   *
-   * @param initialState - Starting game state (deep cloned internally).
-   * @param updateFn - Pure update function: (state, input) => newState.
-   * @param options - Session configuration.
-   *
-   * @example
-   * ```ts
-   * const session = createTASSession({ x: 0 }, (state, input) => {
-   *   let x = state.x;
-   *   if (input.keysDown.includes("ArrowRight")) x += 5;
-   *   return { ...state, x };
-   * });
-   * session.save("start");
-   * session.fastForward(10, emptyFrame({ keysDown: ["ArrowRight"] }));
-   * session.load("start"); // rewind
-   * ```
-   */
-  export declare function createTASSession<S>(
-    initialState: S,
-    updateFn: UpdateFn<S>,
-    options?: TASSessionOptions,
-  ): TASSession<S>;
-
-  /** Serialize a Recording to a JSON string for persistence. */
-  export declare function serializeRecording<S>(recording: Recording<S>): string;
-
-  /** Deserialize a Recording from a JSON string. */
-  export declare function deserializeRecording<S>(json: string): Recording<S>;
 
 }
