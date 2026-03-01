@@ -1,246 +1,96 @@
 ---
 name: sound
-description: Find and setup sounds from Asset Palace. Downloads packs, generates audio code. Usage: /sound explosion effects, /sound background music
-allowed-tools: Read, Grep, Glob, Bash, WebFetch
+description: Launch built-in sound catalog browser. User selects sounds, you generate audio code.
+allowed-tools: Bash, Read
 ---
 
-# /sound - Find and setup sounds from Asset Palace
+# /sound - Sound Catalog Browser
 
-You are helping a game developer find and use sound effects and music in their Arcane game.
-
-## What You Do
-
-1. **Search** Asset Palace for sound packs matching the user's needs
-2. **Download** the pack if not already present in `assets/`
-3. **Generate** TypeScript code to load and play the sounds
-
-## Asset Palace Location
-
-Asset Palace repository: https://github.com/jsvd/asset_palace
-
-```
-sounds/
-  kenney/              # Kenney.nl packs
-    impact-sounds.json
-    interface-sounds.json
-    music-jingles.json
-    ...
-  opengameart/         # OpenGameArt packs
-  _index.json          # Pack catalog
-```
+Launches Arcane's built-in sound catalog. User selects sounds in their browser, you generate the code.
 
 ## Workflow
 
-### Step 1: Check if pack already downloaded
+### Step 1: Launch Sound Catalog
 
-Before downloading, check if the pack exists:
+Run `arcane catalog --sounds`:
 
 ```bash
-ls assets/ 2>/dev/null
-test -d assets/<pack-id> && test -f assets/<pack-id>.json && echo "EXISTS"
+arcane catalog --sounds
 ```
 
-If exists, skip download and use existing files.
+**Tell the user:**
+> Opening sound catalog in your browser. Browse packs, download, select sounds, then click "Copy & Close" when done.
 
-### Step 2: Search for packs
+The command blocks until the user finishes, then outputs JSON to stdout.
 
-Fetch and search Asset Palace for matching sound packs:
+### Step 2: Parse Selection & Generate Code
 
-```bash
-# Get pack index
-curl -s "https://raw.githubusercontent.com/jsvd/asset_palace/main/sounds/kenney/_index.json"
+The catalog outputs JSON describing the selected sounds. Parse it and generate TypeScript:
 
-# Or fetch a specific pack definition
-curl -s "https://raw.githubusercontent.com/jsvd/asset_palace/main/sounds/kenney/impact-sounds.json"
-```
-
-Look at:
-- Pack names and descriptions
-- `sounds` object keys (sound names)
-- `tags` object for categories like "explosion", "ui", "music", "ambient"
-
-### Step 3: Download if needed
+**Step 3: Copy assets** from cache to project:
 
 ```bash
-# Create assets directory
 mkdir -p assets
-
-# Get the pack definition
-curl -o assets/impact-sounds.json \
-  "https://raw.githubusercontent.com/jsvd/asset_palace/main/sounds/kenney/impact-sounds.json"
-
-# Read downloadUrl from JSON and fetch the pack
-DOWNLOAD_URL=$(cat assets/impact-sounds.json | grep -o '"downloadUrl"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/.*"\([^"]*\)"$/\1/')
-curl -L -o /tmp/sounds.zip "$DOWNLOAD_URL"
-unzip -o /tmp/sounds.zip -d assets/impact-sounds/
-rm /tmp/sounds.zip
+cp -r "/Users/you/.cache/arcane/packs/impact-sounds" "assets/impact-sounds"
 ```
 
-### Step 4: Find matching sounds
-
-Read the pack JSON and find sounds matching the user's request:
-
-```json
-{
-  "id": "impact-sounds",
-  "primaryDir": "Audio",
-  "sounds": {
-    "explosion-01": { "file": "explosion_01.wav" },
-    "explosion-02": { "file": "explosion_02.wav" },
-    "laser-shoot": { "file": "laserShoot.wav" }
-  },
-  "tags": {
-    "explosion": ["explosion-01", "explosion-02"],
-    "weapon": ["laser-shoot"]
-  }
-}
-```
-
-### Step 5: Generate code
-
-Provide ready-to-use TypeScript:
+**Step 4: Generate TypeScript:**
 
 ```typescript
-import { loadSound, playSound, playMusic, crossfadeMusic } from "@arcane/runtime/rendering";
+import { loadSound, playSound, playMusic } from "@arcane/runtime/rendering";
 
 // Load sound effects (cached by path)
-const explosionSfx = loadSound("assets/impact-sounds/Audio/explosion_01.wav");
+const explosion1 = loadSound("assets/impact-sounds/Audio/explosion_01.wav");
+const explosion2 = loadSound("assets/impact-sounds/Audio/explosion_02.wav");
 const laserSfx = loadSound("assets/impact-sounds/Audio/laserShoot.wav");
 
-// Play one-shot sound effect
-playSound(explosionSfx);
+// Play one-shot sound
+playSound(explosion1);
 
-// Play with options
+// Play with variation
 playSound(laserSfx, { volume: 0.7, pitchVariation: 0.1 });
 
-// Music — pass path directly, not a SoundId
+// Play music (pass path string, not SoundId)
 playMusic("assets/music-loops/track_01.ogg", 0.5);
 ```
 
-## Output Format
+## Audio API Patterns
 
-Always provide:
-
-1. **Pack name** and what sounds it contains
-2. **Sound names** matching the request (with file format)
-3. **Download commands** (only if pack not already present)
-4. **Complete TypeScript code** ready to copy-paste
-
-## Example Interaction
-
-**User:** `/sound I need explosion and laser sound effects`
-
-**Response:**
-
-Found **impact-sounds** (Kenney) with matching sounds:
-
-**Explosions:**
-- `explosion-01` (explosion_01.wav)
-- `explosion-02` (explosion_02.wav)
-- `explosion-03` (explosion_03.wav)
-
-**Lasers/Weapons:**
-- `laser-shoot` (laserShoot.wav)
-- `laser-large` (laserLarge.wav)
-
-```bash
-# Download (run once)
-mkdir -p assets
-curl -o assets/impact-sounds.json "https://raw.githubusercontent.com/jsvd/asset_palace/main/sounds/kenney/impact-sounds.json"
-curl -L -o /tmp/impacts.zip "https://kenney.nl/media/pages/assets/impact-sounds/..."
-unzip -o /tmp/impacts.zip -d assets/impact-sounds/
-```
-
+**Randomize variations:**
 ```typescript
-import { loadSound, playSound } from "@arcane/runtime/rendering";
-
-// Load sounds at startup
-const explosion1 = loadSound("assets/impact-sounds/Audio/explosion_01.wav");
-const explosion2 = loadSound("assets/impact-sounds/Audio/explosion_02.wav");
-const explosion3 = loadSound("assets/impact-sounds/Audio/explosion_03.wav");
-const laserSfx = loadSound("assets/impact-sounds/Audio/laserShoot.wav");
-
-// Play with randomization
-function playExplosion() {
-  const sounds = [explosion1, explosion2, explosion3];
-  const idx = Math.floor(Math.random() * sounds.length);
-  playSound(sounds[idx], { volume: 0.8, pitchVariation: 0.15 });
-}
-
-// Play laser
-playSound(laserSfx, { volume: 0.6 });
+const explosions = [loadSound("assets/sfx/exp1.wav"), loadSound("assets/sfx/exp2.wav")];
+playSound(explosions[Math.floor(Math.random() * explosions.length)]);
 ```
 
-## Common Audio Patterns
-
-### Multiple Variations (Randomize)
-
-```typescript
-const explosions = [
-  loadSound("assets/impact-sounds/Audio/explosion_01.wav"),
-  loadSound("assets/impact-sounds/Audio/explosion_02.wav"),
-  loadSound("assets/impact-sounds/Audio/explosion_03.wav"),
-];
-
-function playExplosion() {
-  const idx = Math.floor(Math.random() * explosions.length);
-  playSound(explosions[idx], { pitchVariation: 0.1 });
-}
-```
-
-### Spatial Audio
-
+**Spatial audio:**
 ```typescript
 import { playSoundAt, setListenerPosition, updateSpatialAudio } from "@arcane/runtime/rendering";
 
-// In onFrame:
 setListenerPosition(player.x, player.y);
-updateSpatialAudio();
-
-// Play sound at world position (auto-pans based on listener)
-playSoundAt(explosionSfx, { x: enemy.x, y: enemy.y, maxDistance: 500 });
+updateSpatialAudio(); // call every frame
+playSoundAt(sfx, { x: enemy.x, y: enemy.y, maxDistance: 500 });
 ```
 
-### Music & Crossfade
-
+**Music crossfade:**
 ```typescript
 import { playMusic, crossfadeMusic } from "@arcane/runtime/rendering";
 
-// Start menu music (pass path directly, not a SoundId)
 playMusic("assets/music/menu.ogg", 0.6);
-
-// Crossfade to battle music (duration in ms, default 2000)
-crossfadeMusic("assets/music/battle.ogg", 2000, 0.7);
+crossfadeMusic("assets/music/battle.ogg", 2000, 0.7); // 2s fade
 ```
 
-### Bus Mixing
-
+**Bus mixing:**
 ```typescript
-import { setBusVolume, playSound } from "@arcane/runtime/rendering";
+import { setBusVolume } from "@arcane/runtime/rendering";
 
-// Set category volumes
 setBusVolume("sfx", 0.8);
 setBusVolume("music", 0.5);
-setBusVolume("ambient", 0.3);
-
-// Play on specific bus
-playSound(explosionSfx, { bus: "sfx" });
+playSound(sfx, { bus: "sfx" });
 ```
 
-### Sound Pooling (Limit Concurrent)
+## Notes
 
-```typescript
-import { setPoolConfig } from "@arcane/runtime/rendering";
-
-// Limit to 3 simultaneous instances, stop oldest when exceeded
-setPoolConfig(laserSfx, { maxInstances: 3, policy: "oldest" });
-```
-
-## Important Notes
-
-- Paths are relative to entry file. If entry is `src/visual.ts`, use `../assets/` or absolute paths.
-- `loadSound()` caches by path — calling twice returns the same handle.
-- `playMusic()` and `crossfadeMusic()` take a **path string**, not a SoundId.
-- Supported formats: `.wav`, `.ogg`, `.mp3`, `.flac`
-- Use `pitchVariation` for natural-sounding repeated effects (e.g., footsteps, gunfire).
-- Call `updateSpatialAudio()` every frame when using spatial audio.
+- Sounds are cached in `~/.cache/arcane/packs/`, copy to `assets/` for bundling
+- `loadSound()` caches by path
+- `playMusic()` and `crossfadeMusic()` take path strings, not SoundId
+- Supported: `.wav`, `.ogg`, `.mp3`, `.flac`

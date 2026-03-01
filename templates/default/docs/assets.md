@@ -4,31 +4,24 @@
 
 ## Finding Assets with Skills
 
-Use the built-in skills to find and setup game assets:
+Use the built-in skills to browse and setup game assets:
 
 ```
-/sprite player spaceship        # Find sprite packs with spaceships
-/sprite dungeon tiles enemies   # Find dungeon-themed sprites
-/sound explosion laser          # Find explosion and laser sound effects
-/sound background music         # Find music tracks
+/sprite      # Open sprite catalog browser
+/sound       # Open sound catalog browser
 ```
 
 The skills will:
-1. Open a visual browser UI to search and preview asset packs
-2. Download packs on click if not already present
-3. Let you select sprites/sounds from multiple packs in one session (persistent cart)
-4. Generate ready-to-use TypeScript code from your selections
+1. Launch `arcane catalog` which opens a visual browser UI
+2. Let you download packs, browse, and select sprites/sounds
+3. Generate ready-to-use TypeScript code from your selections
+4. Copy assets from cache to your project's `assets/` directory
 
-## Asset Palace
+## Built-in Asset Catalog
 
-[Asset Palace](https://github.com/jsvd/asset_palace) is a metadata catalog of CC0 game assets. It contains JSON definitions mapping sprite names to pixel coordinates and sound names to file paths.
+Arcane includes a built-in catalog of CC0 (public domain) game assets, primarily from **Kenney.nl**. Assets are downloaded to `~/.cache/arcane/packs/` and then copied to your project.
 
-Supported sources:
-- **Kenney.nl** — High-quality 2D assets (most common)
-- **OpenGameArt** — Community-contributed assets
-- **itch.io** — Indie game assets
-
-All assets are CC0 (public domain) — use freely in any project.
+All assets are CC0 — use freely in any project.
 
 ## Manual Asset Setup
 
@@ -39,7 +32,7 @@ If you prefer to set up assets manually:
 ```typescript
 import { loadAtlasFromDef } from "@arcane/runtime/rendering";
 
-// Define sprites (coordinates from Asset Palace JSON or measured manually)
+// Define sprites (coordinates from catalog or measured manually)
 const atlas = loadAtlasFromDef({
   id: "my-sprites",
   primarySheet: "spritesheet.png",
