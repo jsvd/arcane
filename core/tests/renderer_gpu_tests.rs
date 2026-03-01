@@ -2,7 +2,7 @@
 //!
 //! These tests require a GPU and are marked `#[ignore]` for CI.
 //! Run locally with: `cargo test --lib -p arcane-core -- --ignored`
-//! Or with coverage: `./run-coverage-rust.sh --gpu`
+//! Or with coverage: `./scripts/run-coverage-rust.sh --gpu`
 
 use arcane_core::renderer::camera::Camera2D;
 use arcane_core::renderer::postprocess::EffectType;

@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - run: ./run-tests.sh
+      - run: ./scripts/run-tests.sh
 
   rust-tests:
     name: Rust tests

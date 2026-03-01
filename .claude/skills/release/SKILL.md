@@ -57,7 +57,7 @@ Only include sections that have content. Use the git log to identify all changes
 Run all three test suites and capture the pass counts:
 
 ```bash
-./run-tests.sh 2>&1 | tail -3          # Node TS tests
+./scripts/run-tests.sh 2>&1 | tail -3          # Node TS tests
 cargo run -- test 2>&1 | tail -3        # V8 TS tests
 cargo test --workspace 2>&1 | tail -3   # Rust tests
 cargo check --no-default-features 2>&1 | tail -3  # Headless check

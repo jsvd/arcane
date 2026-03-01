@@ -61,7 +61,7 @@ If you add, remove, or modify any exported function signatures:
 
 After any change, run:
 ```bash
-./run-tests.sh
+./scripts/run-tests.sh
 cargo run -- test
 ```
 

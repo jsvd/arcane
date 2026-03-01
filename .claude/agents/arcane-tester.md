@@ -17,15 +17,15 @@ You are the testing specialist for the Arcane game engine.
 
 | Suite | Command | What it tests |
 |-------|---------|---------------|
-| Node TS | `./run-tests.sh` | Runtime modules, demos, packages |
+| Node TS | `./scripts/run-tests.sh` | Runtime modules, demos |
 | V8 TS | `cargo run -- test` | Same tests running inside deno_core V8 |
 | Rust | `cargo test --workspace` | Core engine, physics, renderer, scripting ops |
 | Headless | `cargo check --no-default-features` | Compiles without renderer feature |
 
 You can run a subset of Node tests:
 ```bash
-./run-tests.sh runtime/state/*.test.ts    # just state tests
-./run-tests.sh demos/**/*.test.ts         # just demo tests
+./scripts/run-tests.sh runtime/state/*.test.ts    # just state tests
+./scripts/run-tests.sh demos/**/*.test.ts         # just demo tests
 ```
 
 ## Writing tests

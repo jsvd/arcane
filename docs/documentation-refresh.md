@@ -29,20 +29,13 @@ Check every definition against the actual codebase:
 
 The project README is the first thing users and LLMs see. Check:
 
-- **Test counts**: Run all three test suites (`./run-tests.sh`, `cargo run -- test`, `cargo test --workspace`) and update the numbers.
+- **Test counts**: Run all three test suites (`./scripts/run-tests.sh`, `cargo run -- test`, `cargo test --workspace`) and update the numbers.
 - **Demo count and list**: `ls demos/` and compare against what's listed. New demos get added; removed demos get dropped.
 - **Feature list**: Does the "Current features" section reflect everything that's been built? Missing features = invisible features.
 - **Status line**: Does it reference the correct current phase?
 - **Quick Start**: Do the commands actually work? Are package names correct?
 
-## 4. Check package READMEs
-
-> **Note:** As of v0.11.0, the npm packages (`@arcane-engine/runtime`, `@arcane-engine/create`) are deprecated. The CLI binary embeds the runtime. These READMEs are only relevant for users on older versions.
-
-- `packages/runtime/README.md` — deprecated, points users to `cargo install arcane-engine`
-- `packages/create/README.md` — deprecated, points users to `arcane new`
-
-## 5. Audit scaffolding template
+## 4. Audit scaffolding template
 
 These files ship with every new project created via `arcane new`. They are the primary reference for LLMs building games. Files live in `templates/default/`.
 
@@ -71,19 +64,19 @@ If stale, commit the updated files.
 - `templates/default/src/game.test.ts` — Same check.
 - `templates/default/package.json` — Correct runtime dependency version?
 
-## 6. Update `CONTRIBUTING.md`
+## 5. Update `CONTRIBUTING.md`
 
 - Are build/test instructions accurate?
 - Are prerequisite versions correct?
 - Do all referenced files and paths still exist?
 
-## 7. Update `CLAUDE.md`
+## 6. Update `CLAUDE.md`
 
 - **Test counts** in the status line
 - **Repository Structure** tree — does it list all current directories and key files? Remove deleted entries, add new ones.
 - **File descriptions** — are they accurate?
 
-## 8. Cross-cut checks
+## 7. Cross-cut checks
 
 After all updates, do a final sweep:
 
@@ -94,6 +87,6 @@ grep -rn '\[.*\](.*\.md)' docs/ README.md CONTRIBUTING.md CLAUDE.md templates/de
 
 Fix any broken references introduced during the refresh.
 
-## 9. Commit
+## 8. Commit
 
 Stage all changed files. Single commit with a summary of what was updated/removed/added.

@@ -224,7 +224,10 @@ arcane/
 ├── templates/
 │   └── default/                   — Scaffolded project template (AGENTS.md, docs/, types/)
 ├── scripts/
-│   └── generate-declarations.sh   — Generates per-module .d.ts files from runtime source JSDoc
+│   ├── generate-declarations.sh   — Generates per-module .d.ts files from runtime source JSDoc
+│   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
+│   ├── run-coverage.sh            — Node TS tests with V8 coverage
+│   └── run-coverage-rust.sh       — Rust tests with cargo-llvm-cov coverage
 ```
 
 ## Conventions
@@ -274,7 +277,7 @@ Read `docs/engineering-philosophy.md` first. It governs everything else.
 - All state management functions are pure: state in, state out.
 - TS files use `.ts` extension imports (no bundler).
 - Test files import from `runtime/testing/harness.ts` (not `node:test`/`node:assert` directly).
-- Tests must pass in both Node (`./run-tests.sh`) and V8 (`cargo run -- test`).
+- Tests must pass in both Node (`./scripts/run-tests.sh`) and V8 (`cargo run -- test`).
 - Pin exact versions of deno_core and deno_ast to avoid API churn.
 - Renderer is behind `renderer` Cargo feature (default on). Headless: `--no-default-features`.
 - Rendering API functions are no-ops in headless mode (safe to import anywhere).

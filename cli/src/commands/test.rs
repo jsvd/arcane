@@ -116,7 +116,7 @@ fn walk_dir(dir: &PathBuf, files: &mut Vec<PathBuf>) -> anyhow::Result<()> {
         let entry = entry?;
         let path = entry.path();
 
-        // Skip target/, node_modules/, .git/, packages/ (contains symlinks back to runtime/)
+        // Skip target/, node_modules/, .git/, etc.
         if path.is_dir() {
             // Never follow symlinks — avoids cycles and double-counting
             if path.is_symlink() {
@@ -127,7 +127,6 @@ fn walk_dir(dir: &PathBuf, files: &mut Vec<PathBuf>) -> anyhow::Result<()> {
             if name == "target"
                 || name == "node_modules"
                 || name == "templates"
-                || name == "packages"
                 || name == "tools"
                 || name.starts_with('.')
             {

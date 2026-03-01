@@ -13,7 +13,7 @@ Complete the phase transition for Phase $ARGUMENTS.
 Run all four verification steps and capture exact counts:
 
 ```bash
-./run-tests.sh 2>&1
+./scripts/run-tests.sh 2>&1
 cargo run -- test 2>&1
 cargo test --workspace 2>&1
 cargo check --no-default-features 2>&1

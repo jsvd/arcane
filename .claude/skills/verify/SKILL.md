@@ -12,7 +12,7 @@ Run these sequentially — each step must pass before proceeding.
 
 ### 1. Node TS tests
 ```bash
-./run-tests.sh 2>&1
+./scripts/run-tests.sh 2>&1
 ```
 Extract pass/fail from `ℹ tests N` / `ℹ pass N` / `ℹ fail N`.
 

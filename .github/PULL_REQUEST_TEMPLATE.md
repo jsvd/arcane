@@ -28,7 +28,7 @@ List the key changes in this PR:
 
 How has this been tested?
 
-- [ ] TypeScript tests (Node): `./run-tests.sh`
+- [ ] TypeScript tests (Node): `./scripts/run-tests.sh`
 - [ ] TypeScript tests (V8): `cargo run -- test`
 - [ ] Rust tests: `cargo test --workspace`
 - [ ] Type checking: `tsc --noEmit`

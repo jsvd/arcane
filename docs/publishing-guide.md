@@ -19,7 +19,7 @@ Add a `## [X.Y.Z] - YYYY-MM-DD` section at the top of `CHANGELOG.md`. Use `git l
 ### 2. Run full test suite
 
 ```bash
-./run-tests.sh              # Node TS tests
+./scripts/run-tests.sh      # Node TS tests
 cargo run -- test            # V8 TS tests
 cargo test --workspace       # Rust tests
 cargo check --no-default-features  # Headless check

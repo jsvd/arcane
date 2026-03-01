@@ -103,13 +103,13 @@ Agents are defined in `AGENTS.md` files. Each handles a specific domain.
 
 #### `ts-runtime` — TypeScript Runtime Agent
 - **When**: Working on anything under `runtime/` — state, rendering, physics, UI, scenes, procgen, testing
-- **Tools**: `./run-tests.sh` (Node), `cargo run -- test` (V8)
+- **Tools**: `./scripts/run-tests.sh` (Node), `cargo run -- test` (V8)
 - **Knowledge**: TypeScript patterns, functional state management, zero-dependency constraint
 - **File scope**: `runtime/**/*.ts`, `package.json`, `tsconfig.json`
 
 #### `test` — Test Agent
 - **When**: Writing or running tests for any layer
-- **Tools**: `arcane test` (headless V8), `cargo test` (Rust), `./run-tests.sh` (Node)
+- **Tools**: `arcane test` (headless V8), `cargo test` (Rust), `./scripts/run-tests.sh` (Node)
 - **Knowledge**: Testing patterns for game logic, state-based testing, deterministic test seeds, property-based testing, snapshot-replay
 - **File scope**: `**/*.test.ts`, `core/**/tests/**`
 

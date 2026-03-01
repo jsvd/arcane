@@ -1,5 +1,7 @@
 # Rust
-/target/
+cli/target/
+core/target/
+target/
 **/*.rs.bk
 *.pdb
 

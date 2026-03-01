@@ -107,7 +107,7 @@ Arcane is agent-native, but human-usable. You don't need to work like an agent.
 
 ```bash
 # TypeScript tests via Node
-./run-tests.sh
+./scripts/run-tests.sh
 
 # TypeScript tests via V8 (embedded in Rust)
 cargo run -- test

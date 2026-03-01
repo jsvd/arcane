@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Run Rust tests with coverage using cargo-llvm-cov.
 # Requires: cargo install cargo-llvm-cov
-# Usage: ./run-coverage-rust.sh [--html] [--gpu] [--all]
-#   ./run-coverage-rust.sh          # text summary (skips GPU tests)
-#   ./run-coverage-rust.sh --html   # HTML report in target/llvm-cov/html/
-#   ./run-coverage-rust.sh --gpu    # only GPU tests (requires display)
-#   ./run-coverage-rust.sh --all    # all tests including GPU
+# Usage: ./scripts/run-coverage-rust.sh [--html] [--gpu] [--all]
+#   ./scripts/run-coverage-rust.sh          # text summary (skips GPU tests)
+#   ./scripts/run-coverage-rust.sh --html   # HTML report in target/llvm-cov/html/
+#   ./scripts/run-coverage-rust.sh --gpu    # only GPU tests (requires display)
+#   ./scripts/run-coverage-rust.sh --all    # all tests including GPU
 
 set -euo pipefail
 

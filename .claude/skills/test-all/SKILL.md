@@ -12,7 +12,7 @@ Run these commands **sequentially** (each depends on the previous to give a clea
 
 ### 1. Node TS tests
 ```bash
-./run-tests.sh 2>&1
+./scripts/run-tests.sh 2>&1
 ```
 Extract the total pass/fail count from the output. Node's test runner prints a summary like `# tests N` / `# pass N` / `# fail N`.
 

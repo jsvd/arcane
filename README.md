@@ -147,7 +147,7 @@ Scaffolded projects include:
 # Prerequisites: Rust 1.75+, Node.js 24+
 
 cargo build --release           # Build
-./run-tests.sh                  # TS tests in Node
+./scripts/run-tests.sh          # TS tests in Node
 cargo run -- test               # TS tests in V8
 cargo test --workspace          # Rust tests
 cargo check --no-default-features  # Verify headless
