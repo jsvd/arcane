@@ -2,6 +2,20 @@
 
 All notable changes to Arcane are documented here.
 
+## [0.25.0] - 2026-03-01
+
+### Added
+- **Multi-cell sprite selection** — catalog sheet viewer now supports click-and-drag to select rectangular regions of contiguous grid cells for non-square sprites; stores correct pixel width/height, shows combined preview, auto-replaces overlapping selections
+- **~30 new asset packs** — expanded catalog.json with additional Kenney packs (platformer, shooter, puzzle, UI, nature, vehicles, and more)
+
+### Fixed
+- `arcane test` type checking no longer requires `@types/node` to be installed; ambient `runtime/env.d.ts` provides type declarations for shared globals (`console`, `crypto`, `setTimeout`, `node:test`, `node:assert`)
+
+### Removed
+- Stale `packages/` directory (deprecated npm packages)
+- Stale `mcp/` directory (superseded by built-in `arcane catalog`)
+- Root-level convenience scripts (consolidated into `scripts/`)
+
 ## [0.24.0] - 2026-03-01
 
 ### Added

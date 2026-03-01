@@ -20,9 +20,10 @@
     "target": "es2022",
     "lib": ["es2022"],
 
-    "types": ["node"]
+    "types": []
   },
   "include": [
+    "runtime/env.d.ts",
     "runtime/*/index.ts",
     "runtime/testing/harness.ts"
   ],

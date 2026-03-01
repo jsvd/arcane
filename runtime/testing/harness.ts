@@ -99,9 +99,11 @@ interface Assert {
 // Environment detection
 // ---------------------------------------------------------------------------
 
+const _g = globalThis as Record<string, unknown>;
 const isNode =
-  typeof globalThis.process !== "undefined" &&
-  typeof globalThis.process.versions?.node === "string";
+  typeof _g.process !== "undefined" &&
+  typeof (_g.process as Record<string, unknown>)?.versions === "object" &&
+  typeof ((_g.process as Record<string, Record<string, unknown>>)?.versions?.node) === "string";
 
 // ---------------------------------------------------------------------------
 // V8 standalone implementations
