@@ -141,6 +141,7 @@
     cursor: grab;
   }
   .canvas-area.dragging { cursor: grabbing; }
+  .canvas-area.selecting, .canvas-area.selecting canvas { cursor: crosshair; }
   .canvas-area.shift-mode { cursor: crosshair; }
 
   .canvas-wrap {
@@ -457,7 +458,7 @@
     <div class="preview-section">
       <canvas id="preview" width="96" height="96"></canvas>
       <div class="preview-detail">
-        <div id="previewInfo">Hover a tile</div>
+        <div id="previewInfo">Click tile or drag to select region</div>
       </div>
     </div>
 
@@ -737,9 +738,14 @@ const MIN_ZOOM = 1;
 const MAX_ZOOM = 8;
 let currentSheetPath = packMeta.sheetPath || '';
 
-// Map key: "col,row" -> { col, row, name }
+// Map key: "col,row" (top-left) -> { col, row, colSpan, rowSpan, name }
 const selected = new Map();
 let hoverCell = null;
+
+// Drag selection for multi-cell regions
+let dragStart = null;   // { col, row } or null
+let dragCurrent = null; // { col, row } or null
+let isDragSelecting = false;
 
 // Image
 const img = new Image();
@@ -891,8 +897,11 @@ function restoreFromCart() {
       if (cell <= 0) continue;
       var col = Math.round((s.x - offsetX) / cell);
       var row = Math.round((s.y - offsetY) / cell);
+      // Derive colSpan/rowSpan from stored w/h
+      var colSpan = cell > 0 ? Math.max(1, Math.round(((s.w || tileSize) + spacingVal) / cell)) : 1;
+      var rowSpan = cell > 0 ? Math.max(1, Math.round(((s.h || tileSize) + spacingVal) / cell)) : 1;
       var key = cellKey(col, row);
-      selected.set(key, { col: col, row: row, name: name });
+      selected.set(key, { col: col, row: row, colSpan: colSpan, rowSpan: rowSpan, name: name });
     }
   }
 }
@@ -938,6 +947,43 @@ function pixelToCell(imgX, imgY) {
 }
 
 function cellKey(col, row) { return col + ',' + row; }
+
+// Find which selection region contains the given cell, or null
+function findRegionAtCell(col, row) {
+  for (const [key, sel] of selected) {
+    var cs = sel.colSpan || 1;
+    var rs = sel.rowSpan || 1;
+    if (col >= sel.col && col < sel.col + cs &&
+        row >= sel.row && row < sel.row + rs) {
+      return key;
+    }
+  }
+  return null;
+}
+
+// Compute normalized drag rectangle from dragStart/dragCurrent
+function dragRect() {
+  if (!dragStart || !dragCurrent) return null;
+  var c0 = Math.min(dragStart.col, dragCurrent.col);
+  var r0 = Math.min(dragStart.row, dragCurrent.row);
+  var c1 = Math.max(dragStart.col, dragCurrent.col);
+  var r1 = Math.max(dragStart.row, dragCurrent.row);
+  return { col: c0, row: r0, colSpan: c1 - c0 + 1, rowSpan: r1 - r0 + 1 };
+}
+
+// Remove any existing selections that overlap a rectangle
+function removeOverlapping(col, row, colSpan, rowSpan) {
+  var toRemove = [];
+  for (const [key, sel] of selected) {
+    var sc = sel.colSpan || 1;
+    var sr = sel.rowSpan || 1;
+    if (sel.col < col + colSpan && sel.col + sc > col &&
+        sel.row < row + rowSpan && sel.row + sr > row) {
+      toRemove.push(key);
+    }
+  }
+  toRemove.forEach(function(k) { selected.delete(k); });
+}
 
 // ── Rendering ──
 function render() {
@@ -1004,42 +1050,79 @@ function render() {
 
   for (const [, sel] of selected) {
     const p = cellToPixel(sel.col, sel.row);
+    const sw = ((sel.colSpan || 1) * cell - spacingVal) * zoom;
+    const sh = ((sel.rowSpan || 1) * cell - spacingVal) * zoom;
     ctx.fillStyle = 'rgba(74,222,128,0.3)';
-    ctx.fillRect(p.x * zoom, p.y * zoom, tileSize * zoom, tileSize * zoom);
+    ctx.fillRect(p.x * zoom, p.y * zoom, sw, sh);
     ctx.strokeStyle = '#4ade80';
     ctx.lineWidth = 2;
-    ctx.strokeRect(p.x * zoom, p.y * zoom, tileSize * zoom, tileSize * zoom);
+    ctx.strokeRect(p.x * zoom, p.y * zoom, sw, sh);
   }
 
-  if (hoverCell) {
-    const p = cellToPixel(hoverCell.col, hoverCell.row);
-    ctx.fillStyle = 'rgba(233,69,96,0.25)';
-    ctx.fillRect(p.x * zoom, p.y * zoom, tileSize * zoom, tileSize * zoom);
+  // Draw drag-in-progress rectangle
+  const dr = dragRect();
+  if (dr) {
+    const dp = cellToPixel(dr.col, dr.row);
+    const dw = (dr.colSpan * cell - spacingVal) * zoom;
+    const dh = (dr.rowSpan * cell - spacingVal) * zoom;
+    ctx.fillStyle = 'rgba(233,69,96,0.3)';
+    ctx.fillRect(dp.x * zoom, dp.y * zoom, dw, dh);
     ctx.strokeStyle = '#e94560';
     ctx.lineWidth = 2;
-    ctx.strokeRect(p.x * zoom + 1, p.y * zoom + 1, tileSize * zoom - 2, tileSize * zoom - 2);
+    ctx.strokeRect(dp.x * zoom, dp.y * zoom, dw, dh);
+  }
+
+  if (hoverCell && !isDragSelecting) {
+    var hoverRegion = findRegionAtCell(hoverCell.col, hoverCell.row);
+    if (hoverRegion) {
+      var hsel = selected.get(hoverRegion);
+      var hp = cellToPixel(hsel.col, hsel.row);
+      var hw = ((hsel.colSpan || 1) * cell - spacingVal) * zoom;
+      var hh = ((hsel.rowSpan || 1) * cell - spacingVal) * zoom;
+      ctx.fillStyle = 'rgba(233,69,96,0.25)';
+      ctx.fillRect(hp.x * zoom, hp.y * zoom, hw, hh);
+      ctx.strokeStyle = '#e94560';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(hp.x * zoom + 1, hp.y * zoom + 1, hw - 2, hh - 2);
+    } else {
+      const p = cellToPixel(hoverCell.col, hoverCell.row);
+      ctx.fillStyle = 'rgba(233,69,96,0.25)';
+      ctx.fillRect(p.x * zoom, p.y * zoom, tileSize * zoom, tileSize * zoom);
+      ctx.strokeStyle = '#e94560';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(p.x * zoom + 1, p.y * zoom + 1, tileSize * zoom - 2, tileSize * zoom - 2);
+    }
   }
 }
 
-function renderPreview(col, row) {
+function renderPreview(col, row, colSpan, rowSpan) {
   if (!imgLoaded) return;
+  colSpan = colSpan || 1;
+  rowSpan = rowSpan || 1;
   const p = cellToPixel(col, row);
+  const cellStride = tileSize + spacingVal;
+  const srcW = colSpan * cellStride - spacingVal;
+  const srcH = rowSpan * cellStride - spacingVal;
   const maxDim = 96;
-  const previewZoom = Math.max(1, Math.floor(maxDim / tileSize));
-  const size = tileSize * previewZoom;
-  previewCanvas.width = size;
-  previewCanvas.height = size;
+  const previewZoom = Math.max(1, Math.floor(Math.min(maxDim / srcW, maxDim / srcH)));
+  const drawW = srcW * previewZoom;
+  const drawH = srcH * previewZoom;
+  previewCanvas.width = drawW;
+  previewCanvas.height = drawH;
   previewCtx.imageSmoothingEnabled = false;
-  previewCtx.clearRect(0, 0, size, size);
-  previewCtx.drawImage(img, p.x, p.y, tileSize, tileSize, 0, 0, size, size);
-  previewInfo.textContent = tileSize + 'x' + tileSize + ' @ (' + p.x + ',' + p.y + ') [' + col + ',' + row + ']';
+  previewCtx.clearRect(0, 0, drawW, drawH);
+  previewCtx.drawImage(img, p.x, p.y, srcW, srcH, 0, 0, drawW, drawH);
+  var label = srcW + 'x' + srcH + ' @ (' + p.x + ',' + p.y + ')';
+  if (colSpan > 1 || rowSpan > 1) label += ' [' + colSpan + 'x' + rowSpan + ' cells]';
+  else label += ' [' + col + ',' + row + ']';
+  previewInfo.textContent = label;
 }
 
 function clearPreview() {
   previewCanvas.width = 96;
   previewCanvas.height = 96;
   previewCtx.clearRect(0, 0, 96, 96);
-  previewInfo.textContent = 'Hover a tile';
+  previewInfo.textContent = 'Click tile or drag to select region';
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -1060,15 +1143,18 @@ function syncCartFromLocal() {
   }
 
   // Add current selections for this sheet
+  var cellStride = tileSize + spacingVal;
   for (const [, sel] of selected) {
     var p = cellToPixel(sel.col, sel.row);
+    var cs = sel.colSpan || 1;
+    var rs = sel.rowSpan || 1;
     updatedSprites[sel.name] = {
       type: 'sheet',
       sheetPath: currentSheetPath,
       x: p.x,
       y: p.y,
-      w: tileSize,
-      h: tileSize
+      w: cs * cellStride - spacingVal,
+      h: rs * cellStride - spacingVal
     };
   }
 
@@ -1230,9 +1316,27 @@ canvas.addEventListener('mousemove', function(e) {
   if (isPanning || isShiftDragging) return;
   const { imgX, imgY } = canvasMouseCoords(e);
   const cell = pixelToCell(imgX, imgY);
+
+  // During drag selection, update the drag rectangle
+  if (isDragSelecting && cell) {
+    dragCurrent = cell;
+    const dr = dragRect();
+    if (dr) renderPreview(dr.col, dr.row, dr.colSpan, dr.rowSpan);
+    hoverCell = null;
+    render();
+    return;
+  }
+
   if (cell) {
     hoverCell = cell;
-    renderPreview(cell.col, cell.row);
+    // Show multi-cell preview when hovering existing region
+    var regionKey = findRegionAtCell(cell.col, cell.row);
+    if (regionKey) {
+      var sel = selected.get(regionKey);
+      renderPreview(sel.col, sel.row, sel.colSpan, sel.rowSpan);
+    } else {
+      renderPreview(cell.col, cell.row);
+    }
   } else {
     hoverCell = null;
     clearPreview();
@@ -1241,7 +1345,7 @@ canvas.addEventListener('mousemove', function(e) {
 });
 
 canvas.addEventListener('mouseleave', function() {
-  if (!isPanning && !isShiftDragging) {
+  if (!isPanning && !isShiftDragging && !isDragSelecting) {
     hoverCell = null;
     clearPreview();
     render();
@@ -1272,18 +1376,20 @@ canvas.addEventListener('mousedown', function(e) {
   const { imgX, imgY } = canvasMouseCoords(e);
   const cell = pixelToCell(imgX, imgY);
   if (cell) {
-    const key = cellKey(cell.col, cell.row);
-    if (selected.has(key)) {
-      selected.delete(key);
+    // Click inside an existing region → deselect it
+    var regionKey = findRegionAtCell(cell.col, cell.row);
+    if (regionKey) {
+      selected.delete(regionKey);
+      syncCartFromLocal();
+      render();
     } else {
-      selected.set(key, {
-        col: cell.col,
-        row: cell.row,
-        name: 'sprite-' + cell.col + '-' + cell.row
-      });
+      // Start drag selection
+      isDragSelecting = true;
+      dragStart = cell;
+      dragCurrent = cell;
+      canvasArea.classList.add('selecting');
+      render();
     }
-    syncCartFromLocal();
-    render();
   } else {
     isPanning = true;
     panStartX = e.clientX;
@@ -1297,7 +1403,22 @@ canvas.addEventListener('mousedown', function(e) {
 });
 
 document.addEventListener('mousemove', function(e) {
-  if (isPanning) {
+  if (isDragSelecting) {
+    // Continue drag even outside canvas (clamp to grid bounds)
+    const rect = canvas.getBoundingClientRect();
+    const imgX = (e.clientX - rect.left) / zoom;
+    const imgY = (e.clientY - rect.top) / zoom;
+    const cell = pixelToCell(
+      Math.max(offsetX, Math.min(imgX, img.naturalWidth - 1)),
+      Math.max(offsetY, Math.min(imgY, img.naturalHeight - 1))
+    );
+    if (cell) {
+      dragCurrent = cell;
+      const dr = dragRect();
+      if (dr) renderPreview(dr.col, dr.row, dr.colSpan, dr.rowSpan);
+      render();
+    }
+  } else if (isPanning) {
     const dx = e.clientX - panStartX;
     const dy = e.clientY - panStartY;
     canvasArea.scrollLeft = scrollStartX - dx;
@@ -1315,6 +1436,27 @@ document.addEventListener('mousemove', function(e) {
 });
 
 document.addEventListener('mouseup', function() {
+  if (isDragSelecting) {
+    var dr = dragRect();
+    if (dr) {
+      // Remove any existing selections that overlap
+      removeOverlapping(dr.col, dr.row, dr.colSpan, dr.rowSpan);
+      var name;
+      if (dr.colSpan === 1 && dr.rowSpan === 1) {
+        name = 'sprite-' + dr.col + '-' + dr.row;
+      } else {
+        name = 'sprite-' + dr.col + '-' + dr.row + '-' + dr.colSpan + 'x' + dr.rowSpan;
+      }
+      var key = cellKey(dr.col, dr.row);
+      selected.set(key, { col: dr.col, row: dr.row, colSpan: dr.colSpan, rowSpan: dr.rowSpan, name: name });
+      syncCartFromLocal();
+    }
+    isDragSelecting = false;
+    dragStart = null;
+    dragCurrent = null;
+    canvasArea.classList.remove('selecting');
+    render();
+  }
   if (isPanning) {
     isPanning = false;
     canvasArea.classList.remove('dragging');
