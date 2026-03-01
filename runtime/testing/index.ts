@@ -73,6 +73,21 @@ export type {
   PropertyResult,
 } from "./property.ts";
 
+// TAS (Tool-Assisted Speedrun) session
+export {
+  inputSequence,
+  createTASSession,
+  serializeRecording,
+  deserializeRecording,
+} from "./tas.ts";
+export type {
+  InputSequenceBuilder,
+  Checkpoint,
+  TASSessionOptions,
+  GoalSearchOptions,
+  TASSession,
+} from "./tas.ts";
+
 // Draw call capture & visual assertions
 export {
   enableDrawCallCapture,
