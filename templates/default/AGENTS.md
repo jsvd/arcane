@@ -186,6 +186,6 @@ The skills search Asset Palace, download packs to `assets/`, and generate ready-
 
 **IMPORTANT:** `arcane` is a native Rust binary — **never** use `npx arcane`, `node arcane`, or `npm run arcane`.
 
-**MCP / hot_reload:** If `hot_reload` returns `{"ok":false,"error":"Game window is not running..."}`, start the dev server with `arcane dev src/visual.ts` and retry.
+**MCP / hot_reload:** If `hot_reload` returns `{"ok":false,"error":"Game window is not running..."}`, run `/start` to launch the game and retry.
 
-**MCP state looks empty?** Likely a TS error preventing `initGame()` from running. Check the `arcane dev` terminal for errors.
+**MCP state looks empty?** Likely a TS error preventing `initGame()` from running. Run `/check` to see the error, fix it, then `/start` again.
