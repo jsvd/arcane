@@ -5,14 +5,14 @@ A 2D game built with [Arcane](https://github.com/jsvd/arcane) — an agent-nativ
 ## Getting Started
 
 ```bash
-# Start the game (Claude Code: /start)
+# Start the game (Agents: /start)
 arcane dev
 
 # Run tests
 arcane test
 ```
 
-**In Claude Code**, use `/start` instead of `arcane dev`. The skill detects existing instances and prevents duplicate starts.
+**In agent environments** (Claude Code, Cursor, etc.), use `/start` instead of `arcane dev`. The skill detects existing instances and prevents duplicate starts.
 
 ## Project Structure
 
@@ -39,7 +39,7 @@ arcane test
 
 ## Development
 
-**In Claude Code:**
+**In agent environments** (Claude Code, Cursor, etc.):
 - `/start` — Ensure the game is running (detects existing instance, prevents duplicate starts)
 - `/check` — Type-check and test after code changes
 - `/sprite` and `/sound` — Find and setup game assets
@@ -58,7 +58,7 @@ arcane inspect src/visual.ts "player" # Query specific state
 arcane dev --inspector 4321          # HTTP inspector
 ```
 
-When using Claude Code, use the MCP tools through `/start` — they're available automatically.
+When using agent environments, the MCP tools are available through `/start` automatically.
 
 ## Game Assets
 

@@ -37,7 +37,7 @@ Imports use `@arcane/runtime/{module}`:
 
 **Visual richness should permeate the development process, this is a game for humans.** A game with good mechanics but flat visuals feels unfinished. Add particles, glows, multiple layers, and shape variety as you build.
 
-### The Iteration Cycle
+### The Iteration Cycle (Agent Environments)
 
 1. **Write a change**
 2. **Run `/check`** — catches type errors immediately (hot-reload fails silently on TS errors)
@@ -45,7 +45,7 @@ Imports use `@arcane/runtime/{module}`:
 4. **Write a test** — Arcane games are code-first; test more than a typical game. Each `foo.ts` should have a `foo.test.ts`
 5. **Commit** — small, working increments
 
-**Note:** `/start` detects existing game instances via MCP port file and only launches a new one if needed. Safe to call repeatedly.
+**Note:** `/start` detects existing game instances via MCP port file and only launches a new one if needed. Safe to call repeatedly in agent environments (Claude Code, Cursor, etc.).
 
 ## Coordinate System
 
@@ -55,7 +55,7 @@ Imports use `@arcane/runtime/{module}`:
 
 ### Engine Gotchas
 
-**0. CLI vs Claude Code** — `arcane` is a native Rust binary, not an npm package. From a terminal: use `arcane dev`, `arcane test` directly. **In Claude Code**: use `/start`, `/check`, `/test-all` skills instead — they handle duplication prevention and unified reporting.
+**0. CLI vs Agent Environments** — `arcane` is a native Rust binary, not an npm package. From a terminal: use `arcane dev`, `arcane test` directly. **In agent environments** (Claude Code, Cursor, etc.): use `/start`, `/check`, `/test-all` skills instead — they handle duplication prevention and unified reporting.
 
 **1. Camera setup for scrolling games** — Default camera at (0,0) shows world from top-left. For player-following games, use `followTargetSmooth(player.x, player.y)` every frame.
 

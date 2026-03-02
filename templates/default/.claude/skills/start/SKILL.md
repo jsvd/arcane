@@ -1,10 +1,10 @@
 ---
 name: start
-description: Ensure the game is running. Detects an existing instance via MCP port file; only starts a new one if needed. Prevents duplicate engine starts.
+description: Ensure the game is running. Detects existing instance via MCP port file; only starts new one if needed. Prevents duplicate engine starts in agent environments.
 allowed-tools: Bash
 ---
 
-Ensure the game is running so the user can see their work. This skill checks for an existing game instance via the `.arcane/mcp-port` file and only launches `arcane dev` if needed. Safe to call repeatedly — it will detect and skip duplicate starts.
+Ensure the game is running so the user can see their work. This skill checks for an existing game instance via the `.arcane/mcp-port` file and only launches `arcane dev` if needed. Safe to call repeatedly in agent environments (Claude Code, Cursor, etc.) — it will detect and skip duplicate starts.
 
 ## When to Use
 

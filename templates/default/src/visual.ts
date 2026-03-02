@@ -1,11 +1,12 @@
 /**
  * {{PROJECT_NAME}} - Visual Layer
  *
- * Entry point for game startup (run via `arcane dev` or `/start` in Claude Code).
+ * Entry point for game startup (run via `arcane dev` from terminal, or `/start` in agent environments).
  * Thin orchestrator: bootstrap, input, frame loop. Delegates rendering to render.ts.
  * Game logic lives in game.ts — import pure functions from there.
  *
- * In Claude Code: use `/start` to run the game. It detects existing instances and prevents duplicate starts.
+ * In agent environments (Claude Code, Cursor, etc.): use `/start` to run the game.
+ * It detects existing instances and prevents duplicate starts.
  */
 
 import { createGame } from "@arcane/runtime/game";
