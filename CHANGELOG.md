@@ -2,6 +2,16 @@
 
 All notable changes to Arcane are documented here.
 
+## [0.25.2] - 2026-03-02
+
+### Added
+- **`/ci-check` skill** — automated GitHub Actions CI status checking, error diagnosis, and fix suggestions; identifies common patterns (type conflicts, test mismatches, stale declarations) and recommends remediation
+
+### Changed
+- **Template scaffolding** — updated to recommend `/start`, `/check`, `/sprite`, `/sound` skills in agent environments (Claude Code, Cursor, etc.) instead of raw `arcane dev` commands
+- **Agent environment terminology** — use inclusive language across documentation to acknowledge multiple AI-native development tools (Claude Code, Cursor, etc.) support the same skill format
+- **MCP troubleshooting** — updated template guides to reference `/start` and `/check` skills for error resolution instead of manual terminal commands
+
 ## [0.25.1] - 2026-03-01
 
 ### Added

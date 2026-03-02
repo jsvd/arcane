@@ -137,7 +137,7 @@ Scaffolded projects include:
 
 ## Status
 
-**v0.25.1** — Isometric game development improvements (camera rounding control, direction mapping), capture_frame auto-downscaling. 2380 TS (Node) + 2383 (V8) + 387 Rust tests passing.
+**v0.25.2** — Agent environment improvements: `/ci-check` skill for CI diagnostics, template scaffolding updated to promote skills in agent IDEs. 2380 TS (Node) + 2383 (V8) + 389 Rust tests passing.
 
 **Next:** See [roadmap](https://github.com/jsvd/arcane/blob/main/docs/roadmap.md) backlog.
 
