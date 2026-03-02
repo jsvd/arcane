@@ -41,9 +41,11 @@ Imports use `@arcane/runtime/{module}`:
 
 1. **Write a change**
 2. **Run `/check`** — catches type errors immediately (hot-reload fails silently on TS errors)
-3. **Verify visually** — run `/start` to ensure the game window is open; hot-reload picks up saved files automatically
+3. **Verify visually** — run `/start` to ensure the game window is open; hot-reload picks up saved files automatically within ~200ms
 4. **Write a test** — Arcane games are code-first; test more than a typical game. Each `foo.ts` should have a `foo.test.ts`
 5. **Commit** — small, working increments
+
+**Note:** `/start` detects existing game instances via MCP port file and only launches a new one if needed. Safe to call repeatedly.
 
 ## Coordinate System
 
@@ -53,7 +55,7 @@ Imports use `@arcane/runtime/{module}`:
 
 ### Engine Gotchas
 
-**0. Using `npx arcane`** — `arcane` is a native Rust binary, not an npm package. Always use `arcane` directly: `arcane dev`, `arcane test`.
+**0. CLI vs Claude Code** — `arcane` is a native Rust binary, not an npm package. From a terminal: use `arcane dev`, `arcane test` directly. **In Claude Code**: use `/start`, `/check`, `/test-all` skills instead — they handle duplication prevention and unified reporting.
 
 **1. Camera setup for scrolling games** — Default camera at (0,0) shows world from top-left. For player-following games, use `followTargetSmooth(player.x, player.y)` every frame.
 

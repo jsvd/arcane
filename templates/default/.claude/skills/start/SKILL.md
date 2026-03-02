@@ -1,10 +1,10 @@
 ---
 name: start
-description: Ensure the game is running. Detects an existing arcane dev instance or starts one.
+description: Ensure the game is running. Detects an existing instance via MCP port file; only starts a new one if needed. Prevents duplicate engine starts.
 allowed-tools: Bash
 ---
 
-Ensure `arcane dev` is running so the user can see their game. This skill detects an already-running instance via the MCP port file and only launches a new one if needed.
+Ensure the game is running so the user can see their work. This skill checks for an existing game instance via the `.arcane/mcp-port` file and only launches `arcane dev` if needed. Safe to call repeatedly — it will detect and skip duplicate starts.
 
 ## When to Use
 
@@ -57,11 +57,11 @@ for i in $(seq 1 30); do
     fi
   fi
 done
-echo "ERROR: Game did not start within 15 seconds. Check for errors in arcane dev."
+echo "ERROR: Game did not start within 15 seconds. Likely a TypeScript compilation error."
 exit 1
 ```
 
 ### 4. Report to user
 
-- On success: confirm the game window is open
-- On failure: tell the user to check for TypeScript errors (`/check`) or try running `arcane dev src/visual.ts` manually in a terminal
+- On success: confirm the game window is open and ready
+- On failure: tell the user to run `/check` to identify TypeScript errors, then retry `/start`
