@@ -357,6 +357,24 @@ export function followTargetSmooth(
   let newX = camX + (desiredX - camX) * lerpFactor;
   let newY = camY + (desiredY - camY) * lerpFactor;
 
+  // Minimum approach speed prevents sluggish final convergence.
+  // Exponential smoothing gets arbitrarily slow near the target;
+  // this ensures the last few pixels close in bounded time (~1px/frame at 60fps).
+  const minStep = 120 * dt; // 120 world-units/sec (~2px/frame at 60fps)
+  const remainX = desiredX - camX;
+  const remainY = desiredY - camY;
+  const remainDist = Math.sqrt(remainX * remainX + remainY * remainY);
+  const moveX = newX - camX;
+  const moveY = newY - camY;
+  const moveDist = Math.sqrt(moveX * moveX + moveY * moveY);
+
+  if (moveDist < minStep && remainDist > minStep) {
+    // Exponential is too slow — advance at minimum speed toward target
+    const scale = minStep / remainDist;
+    newX = camX + remainX * scale;
+    newY = camY + remainY * scale;
+  }
+
   // Snap to target when within threshold to prevent infinite approaching
   const dx = newX - desiredX;
   const dy = newY - desiredY;
