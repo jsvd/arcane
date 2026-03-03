@@ -28,6 +28,13 @@ import type {
   ComboDef,
 } from "./types.ts";
 
+import {
+  isKeyDown as inputIsKeyDown,
+  isKeyPressed as inputIsKeyPressed,
+  isMouseButtonDown as inputIsMouseButtonDown,
+  isMouseButtonPressed as inputIsMouseButtonPressed,
+} from "../rendering/input.ts";
+
 // --- Polling functions (injected for testability) ---
 
 /** Input polling interface. Allows mocking for tests. */
@@ -43,20 +50,16 @@ export interface InputPoller {
   getTouchPosition(): { x: number; y: number } | null;
 }
 
-/** Default poller: wires into the real rendering/input ops. */
+/** Default poller: delegates keyboard/mouse through rendering/input.ts
+ *  (which respects InputOverride), gamepad/touch through direct ops. */
 function getDefaultPoller(): InputPoller {
-  // Lazy import to avoid circular deps and allow headless usage
-  let _input: any = null;
-  function input() {
-    if (!_input) {
-      // Dynamic lookup — these may not exist in headless
+  // Gamepad/touch remain direct ops (not overridable via InputOverride)
+  let _gamepadTouchOps: any = null;
+  function gamepadTouchOps() {
+    if (!_gamepadTouchOps) {
       const g = globalThis as any;
       const ops = g.Deno?.core?.ops;
-      _input = {
-        isKeyDown: ops?.op_is_key_down ? (k: string) => ops.op_is_key_down(k) : () => false,
-        isKeyPressed: ops?.op_is_key_pressed ? (k: string) => ops.op_is_key_pressed(k) : () => false,
-        isMouseButtonDown: ops?.op_is_mouse_button_down ? (b: number) => ops.op_is_mouse_button_down(b) : () => false,
-        isMouseButtonPressed: ops?.op_is_mouse_button_pressed ? (b: number) => ops.op_is_mouse_button_pressed(b) : () => false,
+      _gamepadTouchOps = {
         isGamepadButtonDown: ops?.op_is_gamepad_button_down ? (b: string) => ops.op_is_gamepad_button_down(b) : () => false,
         isGamepadButtonPressed: ops?.op_is_gamepad_button_pressed ? (b: string) => ops.op_is_gamepad_button_pressed(b) : () => false,
         getGamepadAxis: ops?.op_get_gamepad_axis ? (a: string) => ops.op_get_gamepad_axis(a) : () => 0,
@@ -67,19 +70,19 @@ function getDefaultPoller(): InputPoller {
         } : () => null,
       };
     }
-    return _input;
+    return _gamepadTouchOps;
   }
 
   return {
-    isKeyDown: (k) => input().isKeyDown(k),
-    isKeyPressed: (k) => input().isKeyPressed(k),
-    isMouseButtonDown: (b) => input().isMouseButtonDown(b),
-    isMouseButtonPressed: (b) => input().isMouseButtonPressed(b),
-    isGamepadButtonDown: (b) => input().isGamepadButtonDown(b),
-    isGamepadButtonPressed: (b) => input().isGamepadButtonPressed(b),
-    getGamepadAxis: (a) => input().getGamepadAxis(a),
-    isTouchActive: () => input().isTouchActive(),
-    getTouchPosition: () => input().getTouchPosition(),
+    isKeyDown: (k) => inputIsKeyDown(k),
+    isKeyPressed: (k) => inputIsKeyPressed(k),
+    isMouseButtonDown: (b) => inputIsMouseButtonDown(b),
+    isMouseButtonPressed: (b) => inputIsMouseButtonPressed(b),
+    isGamepadButtonDown: (b) => gamepadTouchOps().isGamepadButtonDown(b),
+    isGamepadButtonPressed: (b) => gamepadTouchOps().isGamepadButtonPressed(b),
+    getGamepadAxis: (a) => gamepadTouchOps().getGamepadAxis(a),
+    isTouchActive: () => gamepadTouchOps().isTouchActive(),
+    getTouchPosition: () => gamepadTouchOps().getTouchPosition(),
   };
 }
 
