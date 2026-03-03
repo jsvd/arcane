@@ -2,6 +2,22 @@
 
 All notable changes to Arcane are documented here.
 
+## [0.26.0] - 2026-03-03
+
+### Added
+- **Live debug session** — `createDebugSession()` with per-frame probes, scripted input injection, measurement windows, and analysis helpers (`detectJumps`, `maxDrift`, `isStable`) for programmatic runtime debugging
+- **Debug script builder** — fluent DSL (`debugScript().holdKey("d", 60).release().measure("post-stop", 180, "camera").build()`) for composing input injection sequences with wait, measure, log, and completion callbacks
+- **Input override layer** — `setInputOverride()` / `clearInputOverride()` intercept keyboard, mouse, and button queries to return synthetic values; enables headless input injection without Rust changes
+- **Action map override support** — default input poller routes through the override layer so `isActionDown()` respects injected input automatically
+
+### Changed
+- **Isometric dungeon camera test** — rewritten from 150-line ad-hoc state machine to ~30 lines using the debug session API
+
+### Fixed
+- **Camera smooth follow convergence** — added 120 units/sec minimum approach speed to prevent sluggish final-pixel convergence from exponential smoothing decay
+- **Camera sub-pixel jitter** — internal `_smoothCamX/_smoothCamY` tracking avoids `getCamera()` rounding feedback loop that caused delayed 1px jumps at rounding boundaries
+- **Camera snap threshold** — bumped from 0.1 to 0.5 for sub-pixel mode to prevent 188-frame settle times
+
 ## [0.25.2] - 2026-03-02
 
 ### Added

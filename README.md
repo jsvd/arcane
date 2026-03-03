@@ -142,7 +142,7 @@ Scaffolded projects include:
 
 ## Status
 
-**v0.25.2** — Agent environment improvements: `/ci-check` skill for CI diagnostics, template scaffolding updated to promote skills in agent IDEs. 2380 TS (Node) + 2383 (V8) + 389 Rust tests passing.
+**v0.26.0** — Live debug sessions: programmatic input injection, frame probes, measurement windows, and analysis helpers. Camera smooth follow convergence fixes. 2418 TS (Node) + 2421 (V8) + 389 Rust tests passing.
 
 **Next:** See [roadmap](https://github.com/jsvd/arcane/blob/main/docs/roadmap.md) backlog.
 

@@ -6,6 +6,134 @@
 
 declare module "@arcane/runtime/testing" {
   /**
+   * Live debug session — input injection + frame probes + analysis.
+   *
+   * Provides programmatic input injection into a live game loop and
+   * per-frame probe sampling with analysis helpers.
+   *
+   * @example
+   * const debug = createDebugSession();
+   * debug.probe("camera", () => { const c = getCamera(); return { x: c.x, y: c.y }; });
+   *
+   * debug.run(debugScript()
+   *   .holdKey("d", 60)
+   *   .release()
+   *   .measure("post-stop", 180, "camera")
+   *   .onComplete((s) => {
+   *     const cam = s.getMeasurement("post-stop", "camera");
+   *     console.log(`Jumps: ${detectJumps(cam, 0.5).length}`);
+   *   })
+   *   .build());
+   */
+  /** A named per-frame sampler that captures a value each frame. */
+  export interface Probe<T = any> {
+      name: string;
+      sampler: () => T;
+      history: T[];
+  }
+  /** A single step in a debug script. */
+  export type DebugStep = {
+      type: "inject";
+      override: InputOverride;
+  } | {
+      type: "wait";
+      frames: number;
+  } | {
+      type: "measure";
+      label: string;
+      frames: number;
+      probeName?: string;
+  } | {
+      type: "log";
+      message: string;
+  } | {
+      type: "callback";
+      fn: (session: DebugSession) => void;
+  };
+  /** A complete debug script: ordered steps + completion callback. */
+  export interface DebugScript {
+      steps: DebugStep[];
+      onComplete?: (session: DebugSession) => void;
+  }
+  /** A detected position jump between consecutive frames. */
+  export interface Jump {
+      frame: number;
+      distance: number;
+      dx: number;
+      dy: number;
+  }
+  /** Live debug session with frame probes and scripted input injection. */
+  export interface DebugSession {
+      /** Register a per-frame probe sampler. */
+      probe<T>(name: string, sampler: () => T): void;
+      /** Get full history for a named probe. */
+      getHistory<T = any>(name: string): T[];
+      /** Get the probe slice captured during a measurement window. */
+      getMeasurement<T = any>(label: string, probeName: string): T[];
+      /** Start executing a debug script. */
+      run(script: DebugScript): void;
+      /** Advance one frame: sample probes, advance script. Call from onFrame. */
+      update(): void;
+      /** Whether a script is currently running. */
+      readonly running: boolean;
+      /** Current frame count since session creation. */
+      readonly frame: number;
+  }
+  /**
+   * Create a new debug session.
+   */
+  export declare function createDebugSession(): DebugSession;
+  /** Fluent builder for debug scripts. */
+  export interface DebugScriptBuilder {
+      /** Hold a key for N frames (injects keysDown + keysPressed on first frame, then keysDown only). */
+      holdKey(key: string, frames: number): DebugScriptBuilder;
+      /** Hold multiple keys for N frames. */
+      holdKeys(keys: string[], frames: number): DebugScriptBuilder;
+      /** Press a key for exactly 1 frame (keysDown + keysPressed), then release. */
+      pressKey(key: string): DebugScriptBuilder;
+      /** Click at a screen position (MouseLeft press for 1 frame, then release). */
+      click(x: number, y: number): DebugScriptBuilder;
+      /** Clear all input overrides. */
+      release(): DebugScriptBuilder;
+      /** Wait N frames with no input changes. */
+      wait(frames: number): DebugScriptBuilder;
+      /** Wait N frames while recording a measurement window for a probe. */
+      measure(label: string, frames: number, probeName?: string): DebugScriptBuilder;
+      /** Log a message (advances immediately). */
+      log(message: string): DebugScriptBuilder;
+      /** Register a completion callback. */
+      onComplete(fn: (session: DebugSession) => void): DebugScriptBuilder;
+      /** Build the final DebugScript. */
+      build(): DebugScript;
+  }
+  /**
+   * Create a debug script builder with a fluent DSL.
+   */
+  export declare function debugScript(): DebugScriptBuilder;
+  /**
+   * Detect frame-to-frame position jumps in a series of {x, y} samples.
+   * Returns all jumps where distance exceeds the threshold.
+   */
+  export declare function detectJumps(samples: readonly {
+      x: number;
+      y: number;
+  }[], threshold: number): Jump[];
+  /**
+   * Maximum distance any sample drifted from the first sample.
+   */
+  export declare function maxDrift(samples: readonly {
+      x: number;
+      y: number;
+  }[]): number;
+  /**
+   * Check if all samples remain within threshold distance of the first sample.
+   */
+  export declare function isStable(samples: readonly {
+      x: number;
+      y: number;
+  }[], threshold: number): boolean;
+
+  /**
    * Universal test harness for Arcane — works in both Node.js and V8 (deno_core).
    *
    * In **Node mode**: delegates to `node:test` and `node:assert`.

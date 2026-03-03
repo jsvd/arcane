@@ -1077,6 +1077,7 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function setCamera(x: number, y: number, zoom?: number, options?: {
       disableRounding?: boolean;
+      skipBounds?: boolean;
   }): void;
   /**
    * Get the current camera state (position and zoom).
@@ -1154,13 +1155,20 @@ declare module "@arcane/runtime/rendering" {
    *   - 0.001: very fast (nearly instant)
    *   - 0.1: smooth (default)
    *   - 0.5: slow/cinematic
+   * @param options - Optional: disableRounding for sub-pixel isometric smoothness.
    *
    * @example
    * onFrame(() => {
    *   followTargetSmooth(player.x, player.y, 1, 0.1);
    * });
+   *
+   * @example
+   * // Isometric games: disable rounding for smooth sub-pixel follow
+   * followTargetSmooth(player.x, player.y, 1, 0.05, { disableRounding: true });
    */
-  export declare function followTargetSmooth(targetX: number, targetY: number, zoom?: number, smoothness?: number): void;
+  export declare function followTargetSmooth(targetX: number, targetY: number, zoom?: number, smoothness?: number, options?: {
+      disableRounding?: boolean;
+  }): void;
   /**
    * Smoothly animate the camera zoom to a target level over a duration.
    * Uses the tweening system for frame-rate independent animation.
@@ -1198,10 +1206,18 @@ declare module "@arcane/runtime/rendering" {
    * inside the game loop via {@link updateCameraTracking}.
    *
    * @param getTarget - Getter returning the target position `{ x, y }`.
-   * @param opts - Optional zoom (number or getter) and smoothness.
+   * @param opts - Optional zoom (number or getter), smoothness, and rounding control.
    *
    * @example
    * trackTarget(() => ({ x: player.x, y: player.y }), { zoom: 1, smoothness: 0.1 });
+   *
+   * @example
+   * // Isometric: disable rounding for smooth sub-pixel follow
+   * trackTarget(() => ({ x: player.x, y: player.y }), {
+   *   zoom: 2,
+   *   smoothness: 0.05,
+   *   disableRounding: true
+   * });
    */
   export declare function trackTarget(getTarget: () => {
       x: number;
@@ -1209,6 +1225,7 @@ declare module "@arcane/runtime/rendering" {
   }, opts?: {
       zoom?: number | (() => number);
       smoothness?: number;
+      disableRounding?: boolean;
   }): void;
   /**
    * Stop declarative camera tracking. The camera will remain at its
@@ -1824,6 +1841,48 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function hexVertices(cx: number, cy: number, size: number, orientation: HexOrientation): [number, number][];
 
+  /**
+   * Synthetic input frame for input injection.
+   * When active, input functions return values from this override
+   * instead of reading from Rust ops.
+   */
+  export interface InputOverride {
+      /** Keys currently held down. */
+      keysDown?: readonly string[];
+      /** Keys newly pressed this frame. */
+      keysPressed?: readonly string[];
+      /** Mouse position in screen pixels. */
+      mouseX?: number;
+      /** Mouse position in screen pixels. */
+      mouseY?: number;
+      /** Mouse button names currently held: "MouseLeft", "MouseRight", "MouseMiddle". */
+      mouseButtonsDown?: readonly string[];
+      /** Mouse button names newly pressed this frame. */
+      mouseButtonsPressed?: readonly string[];
+  }
+  /**
+   * Set synthetic input override. While active, all input query functions
+   * (isKeyDown, isKeyPressed, getMousePosition, isMouseButtonDown, isMouseButtonPressed)
+   * return values from this override instead of reading real input.
+   */
+  export declare function setInputOverride(override: InputOverride): void;
+  /**
+   * Clear the input override, restoring real input reading.
+   */
+  export declare function clearInputOverride(): void;
+  /**
+   * Get the current input override, or null if none is active.
+   */
+  export declare function getInputOverride(): InputOverride | null;
+  /**
+   * Normalize key name to canonical format.
+   * Accepts:
+   * - Lowercase letters: "a" → "a" ✓
+   * - Uppercase letters: "A" → "a"
+   * - DOM codes: "KeyA" → "a", "KeyR" → "r"
+   * - Mixed case: "SPACE" / "space" → "Space"
+   */
+  export declare function normalizeKeyName(key: string): KeyName;
   /**
    * Check if a key is currently held down (returns true every frame while held).
    * Returns false in headless mode.
