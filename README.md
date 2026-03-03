@@ -1,5 +1,10 @@
 # Arcane
 
+[![CI](https://github.com/jsvd/arcane/actions/workflows/ci.yml/badge.svg)](https://github.com/jsvd/arcane/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/arcane-engine.svg)](https://crates.io/crates/arcane-engine)
+[![docs.rs](https://docs.rs/arcane-core/badge.svg)](https://docs.rs/arcane-core)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+
 **A code-first, test-native, agent-native 2D game engine.**
 
 Rust core for performance. TypeScript scripting for game logic — the layer AI agents write.
