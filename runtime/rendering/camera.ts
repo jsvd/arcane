@@ -70,18 +70,23 @@ export function setCamera(
   x: number,
   y: number,
   zoom: number = 1,
-  options?: { disableRounding?: boolean },
+  options?: { disableRounding?: boolean; skipBounds?: boolean },
 ): void {
   if (!hasRenderOps) return;
+
+  // Reset smooth tracking state when setCamera is called directly (not from followTargetSmooth)
+  if (!options?.skipBounds) {
+    _smoothCamX = NaN;
+    _smoothCamY = NaN;
+  }
 
   // Round to pixel boundaries to prevent sub-pixel jitter (unless disabled for isometric).
   let finalX = options?.disableRounding ? x : Math.round(x);
   let finalY = options?.disableRounding ? y : Math.round(y);
 
   // Apply bounds clamping on the TS side to match what the GPU will use.
-  // Without this, getCamera() would return the unclamped value while the GPU
-  // uses the clamped value, causing screenSpace/parallax sprites to jitter.
-  if (currentBounds !== null) {
+  // Skip if bounds were already applied (e.g., in followTargetSmooth).
+  if (currentBounds !== null && !options?.skipBounds) {
     const vp = getViewportInternal();
     const visW = vp.width / zoom;
     const visH = vp.height / zoom;
@@ -89,18 +94,21 @@ export function setCamera(
     const boundsW = currentBounds.maxX - currentBounds.minX;
     const boundsH = currentBounds.maxY - currentBounds.minY;
 
+    // Respect disableRounding option in bounds clamping to prevent jumps
+    const roundFn = options?.disableRounding ? (n: number) => n : Math.round;
+
     // If visible area wider than bounds, center on bounds
     if (visW >= boundsW) {
-      finalX = Math.round(currentBounds.minX + (boundsW - visW) / 2);
+      finalX = roundFn(currentBounds.minX + (boundsW - visW) / 2);
     } else {
-      finalX = Math.round(Math.max(currentBounds.minX, Math.min(currentBounds.maxX - visW, finalX)));
+      finalX = roundFn(Math.max(currentBounds.minX, Math.min(currentBounds.maxX - visW, finalX)));
     }
 
     // If visible area taller than bounds, center on bounds
     if (visH >= boundsH) {
-      finalY = Math.round(currentBounds.minY + (boundsH - visH) / 2);
+      finalY = roundFn(currentBounds.minY + (boundsH - visH) / 2);
     } else {
-      finalY = Math.round(Math.max(currentBounds.minY, Math.min(currentBounds.maxY - visH, finalY)));
+      finalY = roundFn(Math.max(currentBounds.minY, Math.min(currentBounds.maxY - visH, finalY)));
     }
   }
 
@@ -247,22 +255,41 @@ export function getCameraDeadzone(): CameraDeadzone | null {
  *   - 0.001: very fast (nearly instant)
  *   - 0.1: smooth (default)
  *   - 0.5: slow/cinematic
+ * @param options - Optional: disableRounding for sub-pixel isometric smoothness.
  *
  * @example
  * onFrame(() => {
  *   followTargetSmooth(player.x, player.y, 1, 0.1);
  * });
+ *
+ * @example
+ * // Isometric games: disable rounding for smooth sub-pixel follow
+ * followTargetSmooth(player.x, player.y, 1, 0.05, { disableRounding: true });
  */
 export function followTargetSmooth(
   targetX: number,
   targetY: number,
   zoom: number = 1,
   smoothness: number = 0.1,
+  options?: { disableRounding?: boolean },
 ): void {
-  const cam = getCamera();
+  const disableRounding = options?.disableRounding ?? false;
   const vp = getViewportInternal();
   const halfVisW = vp.width / (2 * zoom);
   const halfVisH = vp.height / (2 * zoom);
+
+  // Use internal sub-pixel position to avoid getCamera() rounding feedback loop.
+  // getCamera() always rounds, so reading it back each frame causes delayed 1px jumps
+  // when sub-pixel drift crosses a rounding boundary.
+  let camX: number, camY: number;
+  if (isNaN(_smoothCamX)) {
+    const cam = getCamera();
+    camX = cam.x;
+    camY = cam.y;
+  } else {
+    camX = _smoothCamX;
+    camY = _smoothCamY;
+  }
 
   // Desired camera top-left that centers the target
   let desiredX = targetX - halfVisW;
@@ -270,9 +297,8 @@ export function followTargetSmooth(
 
   // Apply deadzone logic
   if (currentDeadzone) {
-    // Viewport center in world space
-    const viewCenterX = cam.x + halfVisW;
-    const viewCenterY = cam.y + halfVisH;
+    const viewCenterX = camX + halfVisW;
+    const viewCenterY = camY + halfVisH;
 
     const halfW = currentDeadzone.width / 2;
     const halfH = currentDeadzone.height / 2;
@@ -285,18 +311,41 @@ export function followTargetSmooth(
     if (targetY < cy - halfH) cy = targetY + halfH;
     else if (targetY > cy + halfH) cy = targetY - halfH;
 
-    // Convert viewport center back to top-left
     desiredX = cx - halfVisW;
     desiredY = cy - halfVisH;
   }
 
-  // Round the desired position to prevent chasing sub-pixel targets
-  const roundedDesiredX = Math.round(desiredX);
-  const roundedDesiredY = Math.round(desiredY);
+  // Apply bounds to desired position FIRST so we smooth toward the achievable target
+  if (currentBounds !== null) {
+    const visW = vp.width / zoom;
+    const visH = vp.height / zoom;
+    const boundsW = currentBounds.maxX - currentBounds.minX;
+    const boundsH = currentBounds.maxY - currentBounds.minY;
 
-  // If already at the rounded target, don't move at all
-  if (cam.x === roundedDesiredX && cam.y === roundedDesiredY) {
-    // Already there - don't change anything (prevents micro-oscillation)
+    if (visW >= boundsW) {
+      desiredX = currentBounds.minX + (boundsW - visW) / 2;
+    } else {
+      desiredX = Math.max(currentBounds.minX, Math.min(currentBounds.maxX - visW, desiredX));
+    }
+
+    if (visH >= boundsH) {
+      desiredY = currentBounds.minY + (boundsH - visH) / 2;
+    } else {
+      desiredY = Math.max(currentBounds.minY, Math.min(currentBounds.maxY - visH, desiredY));
+    }
+  }
+
+  // For pixel-aligned games, round the desired position
+  if (!disableRounding) {
+    desiredX = Math.round(desiredX);
+    desiredY = Math.round(desiredY);
+  }
+
+  // If already at target, don't move at all
+  const tolerance = disableRounding ? 0.01 : 0;
+  if (Math.abs(camX - desiredX) <= tolerance && Math.abs(camY - desiredY) <= tolerance) {
+    _smoothCamX = desiredX;
+    _smoothCamY = desiredY;
     return;
   }
 
@@ -305,18 +354,31 @@ export function followTargetSmooth(
   const clampedSmoothness = Math.max(0.001, Math.min(smoothness, 0.999));
   const lerpFactor = 1 - Math.pow(clampedSmoothness, dt);
 
-  const newX = cam.x + (roundedDesiredX - cam.x) * lerpFactor;
-  const newY = cam.y + (roundedDesiredY - cam.y) * lerpFactor;
+  let newX = camX + (desiredX - camX) * lerpFactor;
+  let newY = camY + (desiredY - camY) * lerpFactor;
 
-  // Snap to target when within 1 pixel to prevent infinite approaching
-  const distToTargetX = Math.abs(newX - roundedDesiredX);
-  const distToTargetY = Math.abs(newY - roundedDesiredY);
-  const snapThreshold = 1.0;
+  // Snap to target when within threshold to prevent infinite approaching
+  const dx = newX - desiredX;
+  const dy = newY - desiredY;
+  const distToTarget = Math.sqrt(dx * dx + dy * dy);
+  const snapThreshold = disableRounding ? 0.5 : 1.0;
 
-  const finalX = distToTargetX < snapThreshold ? roundedDesiredX : Math.round(newX);
-  const finalY = distToTargetY < snapThreshold ? roundedDesiredY : Math.round(newY);
+  const snapped = distToTarget < snapThreshold;
+  if (snapped) {
+    newX = desiredX;
+    newY = desiredY;
+  }
 
-  setCamera(finalX, finalY, zoom);
+  // Store sub-pixel position for next frame (never round — preserves accumulation)
+  _smoothCamX = newX;
+  _smoothCamY = newY;
+
+  // Round only for the GPU call to keep pixel-aligned rendering
+  const gpuX = disableRounding ? newX : Math.round(newX);
+  const gpuY = disableRounding ? newY : Math.round(newY);
+
+  // Skip bounds in setCamera since we already applied them
+  setCamera(gpuX, gpuY, zoom, { disableRounding, skipBounds: true });
 }
 
 /**
@@ -397,10 +459,15 @@ export function zoomToPoint(
 
 // --- Declarative camera tracking ---
 
+/** Internal sub-pixel camera position for smooth follow (avoids getCamera() rounding feedback). */
+let _smoothCamX = NaN;
+let _smoothCamY = NaN;
+
 /** Module-level state for trackTarget(). */
 let _trackingTarget: (() => { x: number; y: number }) | null = null;
 let _trackingZoom: number | (() => number) = 1;
 let _trackingSmoothness = 0.1;
+let _trackingDisableRounding = false;
 
 /**
  * Set up declarative camera tracking. The camera will automatically follow
@@ -410,18 +477,27 @@ let _trackingSmoothness = 0.1;
  * inside the game loop via {@link updateCameraTracking}.
  *
  * @param getTarget - Getter returning the target position `{ x, y }`.
- * @param opts - Optional zoom (number or getter) and smoothness.
+ * @param opts - Optional zoom (number or getter), smoothness, and rounding control.
  *
  * @example
  * trackTarget(() => ({ x: player.x, y: player.y }), { zoom: 1, smoothness: 0.1 });
+ *
+ * @example
+ * // Isometric: disable rounding for smooth sub-pixel follow
+ * trackTarget(() => ({ x: player.x, y: player.y }), {
+ *   zoom: 2,
+ *   smoothness: 0.05,
+ *   disableRounding: true
+ * });
  */
 export function trackTarget(
   getTarget: () => { x: number; y: number },
-  opts?: { zoom?: number | (() => number); smoothness?: number },
+  opts?: { zoom?: number | (() => number); smoothness?: number; disableRounding?: boolean },
 ): void {
   _trackingTarget = getTarget;
   _trackingZoom = opts?.zoom ?? 1;
   _trackingSmoothness = opts?.smoothness ?? 0.1;
+  _trackingDisableRounding = opts?.disableRounding ?? false;
 }
 
 /**
@@ -430,6 +506,8 @@ export function trackTarget(
  */
 export function stopTracking(): void {
   _trackingTarget = null;
+  _smoothCamX = NaN;
+  _smoothCamY = NaN;
 }
 
 /**
@@ -451,7 +529,9 @@ export function updateCameraTracking(): void {
   if (_trackingTarget === null) return;
   const target = _trackingTarget();
   const zoom = typeof _trackingZoom === "function" ? _trackingZoom() : _trackingZoom;
-  followTargetSmooth(target.x, target.y, zoom, _trackingSmoothness);
+  followTargetSmooth(target.x, target.y, zoom, _trackingSmoothness, {
+    disableRounding: _trackingDisableRounding,
+  });
 }
 
 /**
