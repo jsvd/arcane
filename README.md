@@ -142,7 +142,7 @@ Scaffolded projects include:
 
 ## Status
 
-**v0.26.0** — Live debug sessions: programmatic input injection, frame probes, measurement windows, and analysis helpers. Camera smooth follow convergence fixes. 2418 TS (Node) + 2421 (V8) + 389 Rust tests passing.
+**v0.26.1** — Fix Direction export for V8 module loader; larger asset catalog preview for small sprites. 2418 TS (Node) + 2421 (V8) + 389 Rust tests passing.
 
 **Next:** See [roadmap](https://github.com/jsvd/arcane/blob/main/docs/roadmap.md) backlog.
 

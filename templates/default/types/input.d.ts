@@ -267,7 +267,9 @@ declare module "@arcane/runtime/input" {
   }
   /**
    * Backwards compatibility alias: Direction = SpriteDirection
+   * Exported as both value (so Direction.N works) and type.
    */
+  export declare const Direction: typeof SpriteDirection;
   export type Direction = SpriteDirection;
   /**
    * Direction mapping options

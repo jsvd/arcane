@@ -2,6 +2,14 @@
 
 All notable changes to Arcane are documented here.
 
+## [0.26.1] - 2026-03-03
+
+### Fixed
+- **Direction export crash** — `Direction` was a type-only alias re-exported as a value, causing V8 module loader to fail on scaffolded projects importing from `@arcane/runtime/input`
+
+### Changed
+- **Asset catalog preview** — sprites 32px or smaller now render at 192px preview (was 96px), making small pixel art easier to inspect
+
 ## [0.26.0] - 2026-03-03
 
 ### Added
