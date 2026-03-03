@@ -175,7 +175,8 @@ export function createDebugSession(): DebugSession {
       }
     }
 
-    // All steps exhausted — script complete
+    // All steps exhausted — script complete, restore real input
+    clearInputOverride();
     const script = currentScript;
     isRunning = false;
     currentScript = null;

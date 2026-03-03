@@ -66,14 +66,10 @@ describe("debug session", () => {
       // Frame 2: still waiting
       session.update();
 
-      // Frame 3: wait finishes, release clears override
+      // Frame 3: wait finishes, release + completion clears override
       session.update();
-      assert.ok(getInputOverride() !== null, "override should be set (cleared values)");
-      assert.ok(getInputOverride()!.keysDown!.length === 0, "keysDown should be empty after release");
-
-      // Script should be done now
+      assert.ok(getInputOverride() === null, "override should be cleared after script completion");
       assert.ok(session.running === false, "should not be running after completion");
-      clearInputOverride();
     });
 
     it("executes pressKey (1 frame then release)", () => {
