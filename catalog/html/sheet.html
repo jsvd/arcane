@@ -573,16 +573,17 @@ function renderGallery() {
       if (img.complete && img.naturalWidth > 0) {
         var w = img.naturalWidth;
         var h = img.naturalHeight;
-        var scale = Math.min(96 / w, 96 / h);
+        var maxDim = Math.max(w, h) <= 32 ? 192 : 96;
+        var scale = Math.min(maxDim / w, maxDim / h);
         var drawW = w * scale;
         var drawH = h * scale;
-        var offsetX = (96 - drawW) / 2;
-        var offsetY = (96 - drawH) / 2;
+        var offsetX = (maxDim - drawW) / 2;
+        var offsetY = (maxDim - drawH) / 2;
 
-        previewCanvas.width = 96;
-        previewCanvas.height = 96;
+        previewCanvas.width = maxDim;
+        previewCanvas.height = maxDim;
         previewCtx.imageSmoothingEnabled = false;
-        previewCtx.clearRect(0, 0, 96, 96);
+        previewCtx.clearRect(0, 0, maxDim, maxDim);
         previewCtx.drawImage(img, 0, 0, w, h, offsetX, offsetY, drawW, drawH);
         previewInfo.textContent = sprite.name + ' (' + w + 'x' + h + ')';
       }
@@ -1103,7 +1104,7 @@ function renderPreview(col, row, colSpan, rowSpan) {
   const cellStride = tileSize + spacingVal;
   const srcW = colSpan * cellStride - spacingVal;
   const srcH = rowSpan * cellStride - spacingVal;
-  const maxDim = 96;
+  const maxDim = Math.max(srcW, srcH) <= 32 ? 192 : 96;
   const previewZoom = Math.max(1, Math.floor(Math.min(maxDim / srcW, maxDim / srcH)));
   const drawW = srcW * previewZoom;
   const drawH = srcH * previewZoom;
