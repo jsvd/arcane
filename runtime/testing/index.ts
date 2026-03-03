@@ -88,6 +88,26 @@ export type {
   TASSession,
 } from "./tas.ts";
 
+// Debug session (live input injection + frame probes)
+export {
+  createDebugSession,
+  debugScript,
+  detectJumps,
+  maxDrift,
+  isStable,
+} from "./debug.ts";
+export type {
+  InputOverride,
+} from "../rendering/input.ts";
+export type {
+  Probe,
+  DebugStep,
+  DebugScript,
+  Jump,
+  DebugSession,
+  DebugScriptBuilder,
+} from "./debug.ts";
+
 // Draw call capture & visual assertions
 export {
   enableDrawCallCapture,
