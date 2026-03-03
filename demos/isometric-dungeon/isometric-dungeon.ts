@@ -23,43 +23,28 @@ import {
   trackTarget,
   getMouseWorldPosition,
   getViewportSize,
+  isoToWorld,
+  worldToIso,
+  worldToGrid,
+  isoDepthLayer,
 } from "../../runtime/rendering/index.ts";
+import type { IsoConfig } from "../../runtime/rendering/index.ts";
 import { findPath } from "../../runtime/pathfinding/index.ts";
 import type { PathGrid } from "../../runtime/pathfinding/index.ts";
 import { updateTweens } from "../../runtime/tweening/index.ts";
 import { createGame, createSpriteGroup, drawSpriteGroup, getSpritePart } from "../../runtime/game/index.ts";
 import { drawLine, rgb } from "../../runtime/ui/index.ts";
+import { updateCameraTest } from "./camera-test.ts";
 
 // --- Isometric constants ---
-const TILE_W = 64; // Diamond width
-const TILE_H = 32; // Diamond height (half of width)
 const MAP_W = 16;
 const MAP_H = 16;
 
-// --- Coordinate transforms ---
-
-function isoToWorld(gx: number, gy: number): { x: number; y: number } {
-  return {
-    x: (gx - gy) * (TILE_W / 2),
-    y: (gx + gy) * (TILE_H / 2),
-  };
-}
-
-function worldToIso(wx: number, wy: number): { x: number; y: number } {
-  return {
-    x: (wx / (TILE_W / 2) + wy / (TILE_H / 2)) / 2,
-    y: (wy / (TILE_H / 2) - wx / (TILE_W / 2)) / 2,
-  };
-}
-
-function worldToGrid(wx: number, wy: number): { x: number; y: number } {
-  const iso = worldToIso(wx, wy + TILE_H / 2);
-  return { x: Math.floor(iso.x), y: Math.floor(iso.y) };
-}
-
-function depthLayer(gy: number): number {
-  return Math.floor(gy * 10);
-}
+// Isometric tile configuration
+const ISO_CONFIG: IsoConfig = {
+  tileW: 64,  // Diamond width
+  tileH: 32,  // Diamond height (half of width)
+};
 
 // --- Textures (expanded palette) ---
 // Floor
@@ -199,20 +184,20 @@ const player = {
   speed: 150,
 };
 
-const startWorld = isoToWorld(player.gx, player.gy);
+const startWorld = isoToWorld(player.gx, player.gy, ISO_CONFIG);
 player.x = startWorld.x;
 player.y = startWorld.y;
 
 // --- Camera setup ---
 
-const mapCenter = isoToWorld(MAP_W / 2, MAP_H / 2);
+const mapCenter = isoToWorld(MAP_W / 2, MAP_H / 2, ISO_CONFIG);
 const isoVp = getViewportSize();
 setCamera(mapCenter.x - isoVp.width / 2, mapCenter.y - isoVp.height / 2, 1.0);
 
-const topCorner = isoToWorld(0, 0);
-const rightCorner = isoToWorld(MAP_W, 0);
-const bottomCorner = isoToWorld(MAP_W, MAP_H);
-const leftCorner = isoToWorld(0, MAP_H);
+const topCorner = isoToWorld(0, 0, ISO_CONFIG);
+const rightCorner = isoToWorld(MAP_W, 0, ISO_CONFIG);
+const bottomCorner = isoToWorld(MAP_W, MAP_H, ISO_CONFIG);
+const leftCorner = isoToWorld(0, MAP_H, ISO_CONFIG);
 
 setCameraBounds({
   minX: leftCorner.x - 100,
@@ -227,7 +212,7 @@ let currentZoom = 1.0;
 function handleInput(): void {
   if (isMouseButtonPressed(0)) {
     const mouseWorld = getMouseWorldPosition();
-    const grid = worldToGrid(mouseWorld.x, mouseWorld.y);
+    const grid = worldToGrid(mouseWorld.x, mouseWorld.y, ISO_CONFIG);
     if (grid.x >= 0 && grid.x < MAP_W && grid.y >= 0 && grid.y < MAP_H) {
       if (isWalkable(grid.x, grid.y)) {
         const result = findPath(
@@ -252,7 +237,7 @@ function handleInput(): void {
     currentZoom = 1.0;
     player.gx = 1;
     player.gy = 1;
-    const resetWorld = isoToWorld(1, 1);
+    const resetWorld = isoToWorld(1, 1, ISO_CONFIG);
     player.x = resetWorld.x;
     player.y = resetWorld.y;
     player.path = [];
@@ -268,7 +253,7 @@ function updatePlayer(dt: number): void {
   if (player.path.length === 0) return;
 
   const next = player.path[0];
-  const nextWorld = isoToWorld(next.x, next.y);
+  const nextWorld = isoToWorld(next.x, next.y, ISO_CONFIG);
   const dx = nextWorld.x - player.x;
   const dy = nextWorld.y - player.y;
   const dist = Math.sqrt(dx * dx + dy * dy);
@@ -296,29 +281,34 @@ function checkCoins(): void {
 }
 
 // Declarative camera tracking — zoom is a getter since user can change it
-trackTarget(() => ({ x: player.x, y: player.y }), { zoom: () => currentZoom, smoothness: 0.05 });
+// Use disableRounding: true for smooth sub-pixel isometric camera follow
+trackTarget(() => ({ x: player.x, y: player.y }), {
+  zoom: () => currentZoom,
+  smoothness: 0.05,
+  disableRounding: true,
+});
 
 // =====================================================================
 // Detailed rendering — each element composed of many small sprites
 // =====================================================================
 
 function drawIsoFloor(gx: number, gy: number): void {
-  const world = isoToWorld(gx, gy);
-  const layer = depthLayer(gy);
-  const baseX = world.x - TILE_W / 2;
-  const baseY = world.y - TILE_H / 2;
+  const world = isoToWorld(gx, gy, ISO_CONFIG);
+  const layer = isoDepthLayer(gy);
+  const baseX = world.x - ISO_CONFIG.tileW / 2;
+  const baseY = world.y - ISO_CONFIG.tileH / 2;
   const tex = (gx + gy) % 2 === 0 ? TEX_FLOOR_A : TEX_FLOOR_B;
 
   // Base fill
-  drawSprite({ textureId: tex, x: baseX, y: baseY, w: TILE_W, h: TILE_H, layer });
+  drawSprite({ textureId: tex, x: baseX, y: baseY, w: ISO_CONFIG.tileW, h: ISO_CONFIG.tileH, layer });
 
   // Stone edge lines (left and bottom edges of diamond — darker grout)
-  drawSprite({ textureId: TEX_FLOOR_EDGE, x: baseX, y: baseY, w: TILE_W, h: 1, layer: layer + 1 });
-  drawSprite({ textureId: TEX_FLOOR_EDGE, x: baseX, y: baseY, w: 1, h: TILE_H, layer: layer + 1 });
+  drawSprite({ textureId: TEX_FLOOR_EDGE, x: baseX, y: baseY, w: ISO_CONFIG.tileW, h: 1, layer: layer + 1 });
+  drawSprite({ textureId: TEX_FLOOR_EDGE, x: baseX, y: baseY, w: 1, h: ISO_CONFIG.tileH, layer: layer + 1 });
 
   // Highlight edge (top-right — catches light)
-  drawSprite({ textureId: TEX_FLOOR_HI, x: baseX + TILE_W - 1, y: baseY, w: 1, h: TILE_H, layer: layer + 1, opacity: 0.4 });
-  drawSprite({ textureId: TEX_FLOOR_HI, x: baseX, y: baseY + TILE_H - 1, w: TILE_W, h: 1, layer: layer + 1, opacity: 0.4 });
+  drawSprite({ textureId: TEX_FLOOR_HI, x: baseX + ISO_CONFIG.tileW - 1, y: baseY, w: 1, h: ISO_CONFIG.tileH, layer: layer + 1, opacity: 0.4 });
+  drawSprite({ textureId: TEX_FLOOR_HI, x: baseX, y: baseY + ISO_CONFIG.tileH - 1, w: ISO_CONFIG.tileW, h: 1, layer: layer + 1, opacity: 0.4 });
 
   // Deterministic cracks and pebbles using tile hash
   const h1 = hashTile(gx, gy, 1);
@@ -347,17 +337,17 @@ function drawIsoFloor(gx: number, gy: number): void {
 }
 
 function drawWall(gx: number, gy: number): void {
-  const world = isoToWorld(gx, gy);
-  const layer = depthLayer(gy);
+  const world = isoToWorld(gx, gy, ISO_CONFIG);
+  const layer = isoDepthLayer(gy);
   const wallH = 32;
-  const frontX = world.x - TILE_W / 2;
+  const frontX = world.x - ISO_CONFIG.tileW / 2;
   const frontY = world.y - wallH;
-  const topX = world.x - TILE_W / 2;
-  const topY = world.y - TILE_H / 2 - wallH;
+  const topX = world.x - ISO_CONFIG.tileW / 2;
+  const topY = world.y - ISO_CONFIG.tileH / 2 - wallH;
 
   // --- Wall front face: brick pattern ---
   // Base dark fill
-  drawSprite({ textureId: TEX_MORTAR, x: frontX, y: frontY, w: TILE_W, h: wallH, layer: layer + 1 });
+  drawSprite({ textureId: TEX_MORTAR, x: frontX, y: frontY, w: ISO_CONFIG.tileW, h: wallH, layer: layer + 1 });
 
   // Brick rows (4 rows of bricks)
   const brickH = 6;
@@ -367,10 +357,10 @@ function drawWall(gx: number, gy: number): void {
     const brickW = 14;
     const offset = row % 2 === 0 ? 0 : brickW / 2 + 1;
 
-    for (let bx = 0; bx < TILE_W; bx += brickW + 2) {
+    for (let bx = 0; bx < ISO_CONFIG.tileW; bx += brickW + 2) {
       const x = frontX + bx + offset;
-      const w = Math.min(brickW, frontX + TILE_W - x);
-      if (w <= 0 || x >= frontX + TILE_W) continue;
+      const w = Math.min(brickW, frontX + ISO_CONFIG.tileW - x);
+      if (w <= 0 || x >= frontX + ISO_CONFIG.tileW) continue;
 
       // Alternate brick colors based on position
       const h = hashTile(gx * 10 + bx, gy * 10 + row, 7);
@@ -388,23 +378,23 @@ function drawWall(gx: number, gy: number): void {
   drawSprite({ textureId: TEX_WALL_SHADOW, x: frontX, y: frontY, w: 2, h: wallH, layer: layer + 3, opacity: 0.5 });
 
   // --- Wall top face ---
-  drawSprite({ textureId: TEX_WALL_TOP_A, x: topX, y: topY, w: TILE_W, h: TILE_H, layer: layer + 4 });
+  drawSprite({ textureId: TEX_WALL_TOP_A, x: topX, y: topY, w: ISO_CONFIG.tileW, h: ISO_CONFIG.tileH, layer: layer + 4 });
 
   // Top surface detail: two-tone pattern
-  drawSprite({ textureId: TEX_WALL_TOP_B, x: topX + 4, y: topY + 2, w: TILE_W - 8, h: TILE_H - 4, layer: layer + 5 });
+  drawSprite({ textureId: TEX_WALL_TOP_B, x: topX + 4, y: topY + 2, w: ISO_CONFIG.tileW - 8, h: ISO_CONFIG.tileH - 4, layer: layer + 5 });
 
   // Top edge highlight
-  drawSprite({ textureId: TEX_WALL_TOP_EDGE, x: topX, y: topY, w: TILE_W, h: 1, layer: layer + 6, opacity: 0.5 });
-  drawSprite({ textureId: TEX_WALL_TOP_EDGE, x: topX + TILE_W - 1, y: topY, w: 1, h: TILE_H, layer: layer + 6, opacity: 0.3 });
+  drawSprite({ textureId: TEX_WALL_TOP_EDGE, x: topX, y: topY, w: ISO_CONFIG.tileW, h: 1, layer: layer + 6, opacity: 0.5 });
+  drawSprite({ textureId: TEX_WALL_TOP_EDGE, x: topX + ISO_CONFIG.tileW - 1, y: topY, w: 1, h: ISO_CONFIG.tileH, layer: layer + 6, opacity: 0.3 });
 }
 
 function drawCrate(gx: number, gy: number): void {
-  const world = isoToWorld(gx, gy);
-  const layer = depthLayer(gy);
+  const world = isoToWorld(gx, gy, ISO_CONFIG);
+  const layer = isoDepthLayer(gy);
   const crateH = 24;
   const inset = 8;
-  const cx = world.x - TILE_W / 2 + inset;
-  const cw = TILE_W - inset * 2;
+  const cx = world.x - ISO_CONFIG.tileW / 2 + inset;
+  const cw = ISO_CONFIG.tileW - inset * 2;
 
   // Floor under crate
   drawIsoFloor(gx, gy);
@@ -433,13 +423,13 @@ function drawCrate(gx: number, gy: number): void {
   drawSprite({ textureId: TEX_WOOD_DARK, x: cx, y: world.y - 2, w: cw, h: 2, layer: layer + 3, opacity: 0.5 });
 
   // --- Top face ---
-  const topY = world.y - TILE_H / 2 - crateH + 4;
-  drawSprite({ textureId: TEX_CRATE_TOP_A, x: cx, y: topY, w: cw, h: TILE_H - 4, layer: layer + 6 });
+  const topY = world.y - ISO_CONFIG.tileH / 2 - crateH + 4;
+  drawSprite({ textureId: TEX_CRATE_TOP_A, x: cx, y: topY, w: cw, h: ISO_CONFIG.tileH - 4, layer: layer + 6 });
 
   // Top plank lines
   for (let i = 0; i < 3; i++) {
     const lx = cx + 4 + i * 15;
-    drawSprite({ textureId: TEX_CRATE_TOP_B, x: lx, y: topY + 1, w: 1, h: TILE_H - 6, layer: layer + 7, opacity: 0.4 });
+    drawSprite({ textureId: TEX_CRATE_TOP_B, x: lx, y: topY + 1, w: 1, h: ISO_CONFIG.tileH - 6, layer: layer + 7, opacity: 0.4 });
   }
 
   // Top highlight edge
@@ -447,7 +437,7 @@ function drawCrate(gx: number, gy: number): void {
 
   // Cross brace on top
   const crossLen = cw - 6;
-  drawSprite({ textureId: TEX_WOOD_DARK, x: cx + 3, y: topY + (TILE_H - 4) / 2 - 1, w: crossLen, h: 2, layer: layer + 8, opacity: 0.5 });
+  drawSprite({ textureId: TEX_WOOD_DARK, x: cx + 3, y: topY + (ISO_CONFIG.tileH - 4) / 2 - 1, w: crossLen, h: 2, layer: layer + 8, opacity: 0.5 });
 }
 
 // --- Player sprite group ---
@@ -562,8 +552,8 @@ function render(): void {
   // 2. Path preview (diamond dots)
   for (let i = 0; i < player.path.length; i++) {
     const step = player.path[i];
-    const world = isoToWorld(step.x, step.y);
-    const layer = depthLayer(step.y) + 3;
+    const world = isoToWorld(step.x, step.y, ISO_CONFIG);
+    const layer = isoDepthLayer(step.y) + 3;
     const pulse = 0.3 + Math.sin(time * 4 + i * 0.5) * 0.15;
     drawSprite({ textureId: TEX_PATH_DOT, x: world.x - 4, y: world.y - 4, w: 8, h: 4, layer, opacity: pulse });
     drawSprite({ textureId: TEX_PATH_DOT, x: world.x - 2, y: world.y - 6, w: 4, h: 2, layer, opacity: pulse * 0.7 });
@@ -573,36 +563,36 @@ function render(): void {
   // 3. Coins
   for (const coin of coins) {
     if (coin.collected) continue;
-    const world = isoToWorld(coin.gx, coin.gy);
-    const layer = depthLayer(coin.gy) + 4;
+    const world = isoToWorld(coin.gx, coin.gy, ISO_CONFIG);
+    const layer = isoDepthLayer(coin.gy) + 4;
     drawCoin(world.x, world.y, layer, time, coin.gx * 1.7 + coin.gy * 2.3);
   }
 
   // 4. Player
-  const playerIso = worldToIso(player.x, player.y);
-  const playerLayer = depthLayer(playerIso.y) + 5;
+  const playerIso = worldToIso(player.x, player.y, ISO_CONFIG);
+  const playerLayer = isoDepthLayer(playerIso.y) + 5;
   drawPlayer(player.x, player.y, playerLayer, time);
 
   // 5. Mouse hover highlight
   const mouseWorld = getMouseWorldPosition();
-  const hoverGrid = worldToGrid(mouseWorld.x, mouseWorld.y);
+  const hoverGrid = worldToGrid(mouseWorld.x, mouseWorld.y, ISO_CONFIG);
   if (hoverGrid.x >= 0 && hoverGrid.x < MAP_W && hoverGrid.y >= 0 && hoverGrid.y < MAP_H) {
-    const hWorld = isoToWorld(hoverGrid.x, hoverGrid.y);
+    const hWorld = isoToWorld(hoverGrid.x, hoverGrid.y, ISO_CONFIG);
     const walk = isWalkable(hoverGrid.x, hoverGrid.y);
     const tint = walk
       ? { r: 0.3, g: 1.0, b: 0.3, a: 0.2 }
       : { r: 1.0, g: 0.3, b: 0.3, a: 0.2 };
 
     // Diamond fill
-    const hx = hWorld.x - TILE_W / 2;
-    const hy = hWorld.y - TILE_H / 2;
-    drawSprite({ textureId: TEX_WHITE, x: hx, y: hy, w: TILE_W, h: TILE_H, layer: 9000, tint });
+    const hx = hWorld.x - ISO_CONFIG.tileW / 2;
+    const hy = hWorld.y - ISO_CONFIG.tileH / 2;
+    drawSprite({ textureId: TEX_WHITE, x: hx, y: hy, w: ISO_CONFIG.tileW, h: ISO_CONFIG.tileH, layer: 9000, tint });
     // Diamond outline using drawLine (proper diamond edges)
     const lineColor = { r: tint.r, g: tint.g, b: tint.b, a: tint.a * 2 };
     const cx = hWorld.x;
     const cy = hWorld.y;
-    const hw = TILE_W / 2;
-    const hh = TILE_H / 2;
+    const hw = ISO_CONFIG.tileW / 2;
+    const hh = ISO_CONFIG.tileH / 2;
     drawLine(cx, cy - hh, cx + hw, cy, { color: lineColor, layer: 9001 }); // top -> right
     drawLine(cx + hw, cy, cx, cy + hh, { color: lineColor, layer: 9001 }); // right -> bottom
     drawLine(cx, cy + hh, cx - hw, cy, { color: lineColor, layer: 9001 }); // bottom -> left
@@ -671,4 +661,7 @@ game.onFrame((ctx) => {
   updatePlayer(ctx.dt);
   checkCoins();
   render();
+
+  // Camera jump measurement (logs to console when test completes)
+  updateCameraTest();
 });
