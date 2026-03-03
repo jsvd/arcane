@@ -30,6 +30,7 @@ export {
 } from "./camera.ts";
 
 // Input
+export type { InputOverride } from "./input.ts";
 export {
   isKeyDown,
   isKeyPressed,
@@ -41,6 +42,11 @@ export {
   setBackgroundColor,
   screenToWorld,
   getMouseWorldPosition,
+  // Input override (debug/testing)
+  setInputOverride,
+  clearInputOverride,
+  getInputOverride,
+  normalizeKeyName,
   // Gamepad
   getGamepadCount,
   isGamepadConnected,

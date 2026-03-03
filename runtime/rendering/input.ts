@@ -9,6 +9,59 @@ const hasViewportOp =
   typeof (globalThis as any).Deno !== "undefined" &&
   typeof (globalThis as any).Deno?.core?.ops?.op_get_viewport_size === "function";
 
+// --- Input Override Layer ---
+
+/**
+ * Synthetic input frame for input injection.
+ * When active, input functions return values from this override
+ * instead of reading from Rust ops.
+ */
+export interface InputOverride {
+  /** Keys currently held down. */
+  keysDown?: readonly string[];
+  /** Keys newly pressed this frame. */
+  keysPressed?: readonly string[];
+  /** Mouse position in screen pixels. */
+  mouseX?: number;
+  /** Mouse position in screen pixels. */
+  mouseY?: number;
+  /** Mouse button names currently held: "MouseLeft", "MouseRight", "MouseMiddle". */
+  mouseButtonsDown?: readonly string[];
+  /** Mouse button names newly pressed this frame. */
+  mouseButtonsPressed?: readonly string[];
+}
+
+const MOUSE_BUTTON_MAP: Record<string, number> = {
+  MouseLeft: 0,
+  MouseRight: 1,
+  MouseMiddle: 2,
+};
+
+let _inputOverride: InputOverride | null = null;
+
+/**
+ * Set synthetic input override. While active, all input query functions
+ * (isKeyDown, isKeyPressed, getMousePosition, isMouseButtonDown, isMouseButtonPressed)
+ * return values from this override instead of reading real input.
+ */
+export function setInputOverride(override: InputOverride): void {
+  _inputOverride = override;
+}
+
+/**
+ * Clear the input override, restoring real input reading.
+ */
+export function clearInputOverride(): void {
+  _inputOverride = null;
+}
+
+/**
+ * Get the current input override, or null if none is active.
+ */
+export function getInputOverride(): InputOverride | null {
+  return _inputOverride;
+}
+
 /**
  * Normalize key name to canonical format.
  * Accepts:
@@ -17,7 +70,7 @@ const hasViewportOp =
  * - DOM codes: "KeyA" → "a", "KeyR" → "r"
  * - Mixed case: "SPACE" / "space" → "Space"
  */
-function normalizeKeyName(key: string): KeyName {
+export function normalizeKeyName(key: string): KeyName {
   // Handle DOM-style codes like "KeyA", "KeyR"
   if (key.startsWith("Key") && key.length === 4) {
     return key[3].toLowerCase() as KeyName;
@@ -87,6 +140,10 @@ function normalizeKeyName(key: string): KeyName {
  * }
  */
 export function isKeyDown(key: string): boolean {
+  if (_inputOverride) {
+    const norm = normalizeKeyName(key);
+    return _inputOverride.keysDown?.some((k) => normalizeKeyName(k) === norm) ?? false;
+  }
   if (!hasRenderOps) return false;
   return (globalThis as any).Deno.core.ops.op_is_key_down(normalizeKeyName(key));
 }
@@ -108,6 +165,10 @@ export function isKeyDown(key: string): boolean {
  * }
  */
 export function isKeyPressed(key: string): boolean {
+  if (_inputOverride) {
+    const norm = normalizeKeyName(key);
+    return _inputOverride.keysPressed?.some((k) => normalizeKeyName(k) === norm) ?? false;
+  }
   if (!hasRenderOps) return false;
   return (globalThis as any).Deno.core.ops.op_is_key_pressed(normalizeKeyName(key));
 }
@@ -121,6 +182,9 @@ export function isKeyPressed(key: string): boolean {
  * @returns Mouse position in screen pixels.
  */
 export function getMousePosition(): MousePosition {
+  if (_inputOverride) {
+    return { x: _inputOverride.mouseX ?? 0, y: _inputOverride.mouseY ?? 0 };
+  }
   if (!hasRenderOps) return { x: 0, y: 0 };
   const [x, y] = (globalThis as any).Deno.core.ops.op_get_mouse_position();
   return { x, y };
@@ -144,6 +208,11 @@ export function getMousePosition(): MousePosition {
  * }
  */
 export function isMouseButtonDown(button: number): boolean {
+  if (_inputOverride) {
+    return _inputOverride.mouseButtonsDown?.some(
+      (name) => MOUSE_BUTTON_MAP[name] === button,
+    ) ?? false;
+  }
   if (!hasRenderOps) return false;
   return (globalThis as any).Deno.core.ops.op_is_mouse_button_down(button);
 }
@@ -167,6 +236,11 @@ export function isMouseButtonDown(button: number): boolean {
  * }
  */
 export function isMouseButtonPressed(button: number): boolean {
+  if (_inputOverride) {
+    return _inputOverride.mouseButtonsPressed?.some(
+      (name) => MOUSE_BUTTON_MAP[name] === button,
+    ) ?? false;
+  }
   if (!hasRenderOps) return false;
   return (globalThis as any).Deno.core.ops.op_is_mouse_button_pressed(button);
 }
