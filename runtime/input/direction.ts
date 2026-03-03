@@ -23,7 +23,9 @@ export enum SpriteDirection {
 
 /**
  * Backwards compatibility alias: Direction = SpriteDirection
+ * Exported as both value (so Direction.N works) and type.
  */
+export const Direction = SpriteDirection;
 export type Direction = SpriteDirection;
 
 /**
