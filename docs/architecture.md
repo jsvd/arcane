@@ -110,6 +110,23 @@ The TypeScript runtime is where games are built. It runs in two modes:
 - Query API for filtering and selecting entities
 - Observation/subscription system
 
+#### Transaction isolation
+
+[`transaction`](../runtime/state/transaction.ts) computes one diff from the original state to the final result. [`dispatch`](../runtime/state/store.ts) publishes that result on success, records one history entry, refreshes affected indexes and notifies observers. If a mutation throws, the store keeps the original state and publishes nothing.
+
+| Operation | Data exposed to the callback | What commits |
+| --- | --- | --- |
+| `set`, `push`, `removeKey` | No callback | A path copy with the requested change |
+| `update` | A writable copy of the selected value | The return value, which can be the edited copy |
+| `removeWhere` | A separate copy of each item | Only the removal decision. Compare IDs when matching objects |
+| Custom `Mutation.apply` in a transaction | A writable copy of the whole current state | The returned state |
+
+Prefer `update("player.hp", ...)` for frequent edits. A scalar needs no draft. An object update copies the selected subtree, preserving aliases inside it. A reference outside that path still points to the original object. Custom callbacks can reach any path, so their cost scales with the whole state. Measure with `node scripts/bench-transaction.mjs`, optionally passing a baseline checkout directory.
+
+Drafts support acyclic plain records and arrays. Copying a class instance, Map, Set, accessor or cycle fails the transaction. Treat inputs, committed values and snapshots as read-only outside a callback. Never keep a draft to edit later. Direct calls to a custom `apply` bypass the transaction boundary. Functions retain their identity. A callback that advances a live RNG, writes through a captured reference or performs I/O changes something outside the draft. Defer effects until commit and use explicit PRNG state when rollback matters.
+
+Writable copies let a transform edit its input and return it. Freezing the original would change caller-owned objects and reject those edits. Restricting transactions to built-in primitives would break games such as the [card battler](../demos/card-battler/card-battler.ts) that define their own mutations.
+
 ### Systems (`runtime/systems/`)
 - Declarative system/rule definitions
 - The `extend` pattern for customization
