@@ -1,0 +1,54 @@
+# A six-turn encounter
+
+Use this [#43 baseline](https://github.com/jsvd/arcane/issues/43) to compare a rule change with the same inputs. The fixture calls the existing `movePlayer` for movement, combat and stairs. Only this fixture adds equipment and Focus. The original demo and gameplay rules stay unchanged.
+
+## Run from the repository root
+
+```sh
+node --test demos/roguelike/*.test.ts
+node scripts/check-encounter.mjs
+cargo run -- dev demos/roguelike/encounter-visual.ts
+```
+
+The first command checks the expected trace and the generated control. The second runs headlessly, sends keys through Arcane's input override, checks the submitted HUD text and prints one JSON record per action. The third opens the native viewer. Use **Space** to advance, **Tab** to switch routes and restart, and **R** to restart the selected route. The viewer stops at step six.
+
+## Expected trace
+
+The fixed 12 × 7 room has a wall border and stairs at (5,4). The hero and a single visible skeleton start seven tiles apart, just outside the six-tile pursuit range. Both stay on row 3 until escape. The RNG starts at seed 1. Equipping the sword and activating Focus each consume one wait. Focus adds two attack points for the next four turns.
+
+| Turn | Input | Hero x | Enemy x | Attack | Focus left | Ordered events |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| 0 | Start | 2 | 9 | 5 | 0 | Dagger equipped, hero 20 HP, skeleton 10 HP |
+| 1 | Equip | 2 | 9 | 6 | 0 | Equip sword |
+| 2 | Focus | 2 | 9 | 8 | 4 | Focus begins |
+| 3 | Right | 3 | 8 | 8 | 3 | Hero moves, skeleton pursues |
+| 4 | Right | 4 | 7 | 8 | 2 | Hero moves, skeleton pursues. Reload here |
+| 5 | Right | 5 | 6 | 8 | 1 | Hero moves, skeleton pursues |
+| 6A | Right | 5 | 6 | 6 | 0 | Deal 8, take 4, Focus ends. Hero 16 HP, skeleton 2 HP |
+| 6B | Down | 5 | 6 | 6 | 0 | Step onto stairs, win before retaliation, Focus ends. HP stays 20 and 10 |
+
+The [test](encounter.test.ts) also checks a normal generated game at seed 1 with unique spawns. Seed 2 is the separate [overlap reproduction](https://github.com/jsvd/arcane/issues/21). At the baseline revision, enemy_27 and enemy_28 share (33,36). That defect is deliberately outside this fixture.
+
+## Reload at turn four
+
+Switch to Escape, step four times, then save a harmless comment change in [encounter-visual.ts](encounter-visual.ts). On a successful reload, expect Damage at step zero, a dagger, no Focus, initial positions and empty events. Restore the comment and replay the four inputs to return to the checkpoint. The test reconstructs the prefix and compares the continued state with an uninterrupted run. It does not depend on snapshot restoration.
+
+**Evidence boundary.** Node re-evaluation of the visual entry resets the HUD. The [native reload path](../../cli/src/commands/dev.rs) drops the isolate after the type check and executes the entry again. File texture IDs and tilemaps can outlive that isolate. The encounter lives in module variables and has no restore hook. Native window and file-watcher behavior still need a graphics-host check.
+
+The fixed route consumes no randomness. The headless script advances a disposable checkpoint RNG once and compares its cursor with a fresh seed. Recreating the room starts the stream over. Matching the untouched starting cursor would not establish preservation. JSON cloning of live RNG handles is tracked in [#12](https://github.com/jsvd/arcane/issues/12).
+
+## Two isolated edits
+
+Baseline engine [v0.26.1](https://github.com/jsvd/arcane/tree/b0a82cbdc354f8f12b1b68486f00688c3dfa3bbe), Node 24.24.0 on Linux x64, TypeScript 5.9.3 for explicit strict checks. This is the Arcane pilot for [#38](https://github.com/jsvd/arcane/issues/38). It makes no comparison with other stacks.
+
+Two fresh GPT-6.2 Sol sessions at medium reasoning each received the same local game and runtime subset, a 120-second budget and a request to change only `roguelike.ts` and smoke-test with Node. The second started from the first edit. The encounter and original roguelike tests were held out until after editing. Elapsed edit time runs from the session's first timestamp to the modified file's last write. Setup and verification are excluded.
+
+| Change in a disposable copy | Edit time | Diff | First divergence | Damage / Escape at turn 6 |
+| --- | ---: | --- | --- | --- |
+| Unchanged | — | — | None | 16 HP playing / 20 HP won |
+| Raise pursuit radius from 6 to 7 | 9.77 s | +1 −1 | Turn 1 vs baseline. Skeleton moves during equip | 16 HP playing / 16 HP playing |
+| Keep radius 7. Retreat one tile on the dominant axis below 25% HP, wait if blocked | 24.02 s | +21 −24 | Turn 5 vs radius 7. Wounded skeleton retreats instead of hitting | 20 HP playing / 20 HP playing |
+
+Only the enemy turn in [roguelike.ts](roguelike.ts) changed. The radius session consulted dungeon, visibility and state APIs and completed its smoke test in 26.92 s including editing. The retreat session stopped after writing the edit. The coordinator checked movement, adjacency and range separately. No end-to-end time for that session or token totals were available.
+
+Both edits left the 28 original tests green. The two fixed trace assertions and the generated control caught changes in both copies. Both prefix replay tests still passed. Replaying a changed rule consistently can still produce the wrong outcome. Recovery consisted of discarding the two copies and rerunning the untouched baseline. No expected values were updated.
