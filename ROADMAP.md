@@ -1,0 +1,75 @@
+# Arcane roadmap
+
+**[Open the live queue](https://github.com/jsvd/arcane/issues/4)** · [Suggest a change or record a decision](https://github.com/jsvd/arcane/issues/55) · [Contributor handoff](AGENTS.md)
+
+Arcane should keep the tenth gameplay change affordable. Follow one encounter from an ordinary playthrough to a reproducible failure, a rule change and a comparison across revisions. Preserve the simple 2D workflow throughout.
+
+## Choosing the next task
+
+Issue [#4](https://github.com/jsvd/arcane/issues/4) owns the current focus, task order and milestone status. Individual issues own their acceptance criteria and evidence. This page describes what each milestone should demonstrate. Update it when those goals change. Day-to-day progress belongs in [#4](https://github.com/jsvd/arcane/issues/4).
+
+The starting fixture is [#43](https://github.com/jsvd/arcane/issues/43). Record both damage and escape in the existing roguelike before changing its rules. Capture a reload point, the seed, events, HP, ordered actions and the cost of a small edit. Use [#38](https://github.com/jsvd/arcane/issues/38) for the measurement approach. Repeat with the same fixture in later milestones.
+
+## Milestones
+
+### M1 · Establish trust
+
+[Correctness audit](https://github.com/jsvd/arcane/issues/56)
+
+**Entry** — Start on the existing roguelike before changing its behavior.
+
+**Exit** — A fresh checkout reproduces damage and escape. Failed mutations leave state intact, RNG previews match execution, committed actions are observable, truncated searches are explicit, and the spawn sweep passes. Independent tests catch the known failures.
+
+Parallel GPU investigation under [#56](https://github.com/jsvd/arcane/issues/56) — [#59](https://github.com/jsvd/arcane/issues/59) and [#60](https://github.com/jsvd/arcane/issues/60). Record missing hardware as unverified. Resolve these before extending GI in [#29](https://github.com/jsvd/arcane/issues/29). They do not block the simulation work.
+
+### M2 · Decide the architecture
+
+[Architecture review](https://github.com/jsvd/arcane/issues/39)
+
+**Entry** — Once [#43](https://github.com/jsvd/arcane/issues/43) is reproducible, gather measurements alongside M1. Review the RFC after M1 evidence is available.
+
+**Exit** — [#46](https://github.com/jsvd/arcane/issues/46) records the decision, trade-offs, migration and rollback plan. [#53](https://github.com/jsvd/arcane/issues/53) fixes the experiment goals before tuning. Record which work proceeds, changes or stops.
+
+Use the [#38](https://github.com/jsvd/arcane/issues/38) protocol from the baseline onward. Run the broader comparison separately. Feed [#61](https://github.com/jsvd/arcane/issues/61) into the state review if retention affects the measurements.
+
+### M3 · Build the simulation foundations
+
+[Game systems](https://github.com/jsvd/arcane/issues/5)
+
+**Entry** — Use the accepted scope of [#46](https://github.com/jsvd/arcane/issues/46) and the M1 regression suite.
+
+**Exit** — One action produces the same event trace across supported input paths and hosts. A migrated save resumes correctly. Contract results state assumptions and bounds. Export the reference game’s system manifest.
+
+### M4 · Explain and reverse a change
+
+[Agent introspection](https://github.com/jsvd/arcane/issues/40)
+
+**Entry** — Use the M3 manifest, deterministic steps and restorable state.
+
+**Exit** — A fresh agent explains a hit, identifies affected tests, forks before detection, survives a bad reload, compares two rule versions and returns to the intact parent.
+
+### M5 · Evaluate improvements
+
+[Improvement pilot](https://github.com/jsvd/arcane/issues/42)
+
+**Entry** — Use [#53](https://github.com/jsvd/arcane/issues/53)’s frozen criteria and M4’s isolated branches. Check prerequisites before running [#54](https://github.com/jsvd/arcane/issues/54).
+
+**Exit** — A bounded run rejects a bad control, preserves the original and supplies playable evidence or a justified no-improvement result. Report tests, bounded results and proof scope separately. A human chooses whether to apply a candidate.
+
+Optional Rust verification study — [#19](https://github.com/jsvd/arcane/issues/19). If [#18](https://github.com/jsvd/arcane/issues/18) recommends deferral, record what that blocks in [#20](https://github.com/jsvd/arcane/issues/20) and [#54](https://github.com/jsvd/arcane/issues/54) and revise scope explicitly.
+
+### M6 · Expand and ship a 2.5D game
+
+[Delivery and maintenance](https://github.com/jsvd/arcane/issues/10)
+
+**Entry** — Use the reviewed architecture and tested game loop. Move independent work forward only when its prerequisites and rationale are recorded in [#4](https://github.com/jsvd/arcane/issues/4).
+
+**Exit** — The same two-storey encounter works natively and in a browser. Publish compatible saves, replay comparisons, visual evidence, measured costs and known limitations after successive changes.
+
+Optional experiments — [#29](https://github.com/jsvd/arcane/issues/29) after the GPU investigation and [#33](https://github.com/jsvd/arcane/issues/33) after [#32](https://github.com/jsvd/arcane/issues/32). A documented decision to defer is a valid research outcome.
+
+## Decisions and evidence
+
+Use [#55](https://github.com/jsvd/arcane/issues/55) for proposals and maintainer decisions, including the trade-off, evidence and what would change the recommendation. Treat the choice between an incremental upgrade and a breaking release as open until [#46](https://github.com/jsvd/arcane/issues/46). A proposed proof backend or rendering technique can be rejected on evidence.
+
+The [phase archive](docs/roadmap.md) preserves the original implementation notes, historical priorities and deferred ideas. Check the [correctness audit](https://github.com/jsvd/arcane/issues/56) before relying on a historical feature claim.

@@ -1,50 +1,14 @@
 # Development Workflow
 
-How we actually use Claude Code to build Arcane efficiently. This is the operational playbook — not what we build, but how we wield the tools.
+Read [AGENTS.md](../AGENTS.md) for the engine workflow and [#4](https://github.com/jsvd/arcane/issues/4) for the current focus. The collaboration patterns below are optional.
 
 ## Model Selection
 
-Not every task needs the same model. Using the right model for the task saves time, money, and context window.
-
-| Model | When to Use | Examples |
-|---|---|---|
-| **Opus** | Architecture decisions, complex system design, tricky debugging, cross-cutting changes, anything that requires holding a lot of context at once | Designing the state transaction system, debugging a subtle Rust↔V8 bridge issue, reviewing whether a change is consistent across 5 docs |
-| **Sonnet** | Most implementation work — clear requirements, well-scoped tasks, straightforward coding | Implementing a specific system rule, writing tests for a defined behavior, routine refactoring |
-| **Haiku** | Quick tasks with narrow scope — lookups, simple edits, formatting, running commands | Searching for a function definition, fixing a typo, running the test suite, checking types, generating boilerplate |
-
-**Rule of thumb:** Start with Sonnet. Escalate to Opus when you're stuck, when the problem spans multiple systems, or when a design decision has long-term consequences. Drop to Haiku for the small stuff.
-
-**Don't use Opus for:**
-- Writing straightforward implementations from clear specs
-- Running tests or builds
-- Simple file edits
-
-**Don't use Haiku for:**
-- Anything requiring judgment about architecture or trade-offs
-- Code that other systems will depend on heavily
-- First-time implementations of core patterns (the pattern needs to be right)
+Choose a tool that can run the relevant checks. For a cross-runtime change, prioritize access to both hosts and a reproducible trace. For a shader fix, arrange GPU evidence. For an architecture decision, compare measured alternatives and ask for independent review. Document gaps when a tool is unavailable.
 
 ## Agent Teams
 
-### What Agent Teams Are
-
-Agent teams let a lead Claude Code session spawn multiple teammate sessions that coordinate via a shared task list and messaging. The lead designs and decomposes work; teammates claim tasks, implement them independently, and report back. All sessions share the same repository and branch.
-
-```
-                  ┌─────────────┐
-                  │  Team Lead  │
-                  │ (Opus/main) │
-                  └──────┬──────┘
-            ┌────────────┼────────────┐
-            ▼            ▼            ▼
-     ┌────────────┐┌────────────┐┌────────────┐
-     │ Teammate A ││ Teammate B ││ Teammate C │
-     │  (Sonnet)  ││  (Sonnet)  ││  (Sonnet)  │
-     └────────────┘└────────────┘└────────────┘
-            │            │            │
-            └────────────┼────────────┘
-                    Shared Task List
-```
+When coordinating multiple sessions, assign one owner per file, agree on the interfaces first and name the person responsible for integrating and testing the result. A single contributor can follow the same issue sequence.
 
 ### Subagents vs Agent Teams vs Worktrees
 
@@ -83,7 +47,7 @@ Good teammate tasks:
 
 ### Model Selection for Teammates
 
-The lead typically runs on Opus (coordination, design decisions). Teammates run on Sonnet (implementation) or Haiku (simple tasks). Match the model to the task complexity — see the [Model Selection](#model-selection) table above.
+Choose roles by the checks each contributor can perform.
 
 ## Parallel Development with Git Worktrees
 
@@ -160,7 +124,7 @@ The architecture naturally splits into independent workstreams. In general:
 
 ### What Must Be Sequential
 
-- **Core patterns first.** The state tree type system, the transaction model, the query API — these set patterns everything else follows. Get these right with Opus before parallelizing the work that depends on them.
+- **Core patterns first.** The state tree type system, the transaction model, the query API — these set patterns everything else follows. Validate these interfaces before parallelizing the work that depends on them.
 - **Integration after parallel work.** After two branches develop independently, merging and integration testing happens sequentially on the main worktree.
 - **Design decisions that affect multiple systems.** If a choice in the state system affects how other systems work, that decision must be made before both systems are built in parallel.
 
@@ -169,20 +133,20 @@ The architecture naturally splits into independent workstreams. In general:
 Most efficient pattern for a phase:
 
 ```
-1. DESIGN (sequential, Opus)
+1. DESIGN (sequential)
    Define the interfaces, types, and patterns for this phase.
    This is the "fork point" — everything downstream depends on this.
 
-2. IMPLEMENT (parallel, Sonnet)
+2. IMPLEMENT (parallel)
    Fork into worktrees or spawn an agent team. Each implements against the defined interfaces.
    Worktrees: independent branches, independent sessions.
    Agent teams: shared branch, coordinated via task list, file ownership per teammate.
 
-3. INTEGRATE (sequential, Opus)
+3. INTEGRATE (sequential)
    Merge branches. Run integration tests. Fix conflicts.
    Verify the pieces actually work together.
 
-4. VERIFY (parallel, Sonnet/Haiku)
+4. VERIFY (parallel)
    Run full test suite, check docs, audit for consistency.
 ```
 
@@ -190,21 +154,13 @@ Most efficient pattern for a phase:
 
 ### Starting a Session
 
-Every Claude Code session should begin with orientation:
-
-1. Read `CLAUDE.md` (automatic — it's the project instructions)
-2. Check git status — what branch, what's changed, what's in progress
-3. Check the current phase in `docs/roadmap.md`
-4. Read the relevant design doc for the current task
+1. Read [AGENTS.md](../AGENTS.md) and check the branch, working tree and work already in progress.
+2. Follow the specific assignment or the current focus in [#4](https://github.com/jsvd/arcane/issues/4). Confirm dependencies and acceptance criteria.
+3. Read the relevant design notes and reproduce the starting behavior.
 
 ### Ending a Session
 
-Before ending a session:
-
-1. Commit all work (even if WIP — use a `wip:` prefix)
-2. Run tests to confirm nothing is broken
-3. If work is unfinished, leave a clear note in the commit message about what's next
-4. If a design question surfaced, document it as an issue or TODO
+Verify the change before submitting it. Keep unrelated work separate. Record the revision, checks, unresolved questions and next action on the task or in the handoff. Propose sequencing changes in [#55](https://github.com/jsvd/arcane/issues/55).
 
 ### Context Window Efficiency
 
@@ -220,7 +176,7 @@ The context window is finite. Treat it like a resource:
 
 ### Right-Sized Tasks
 
-A good task for one Claude Code session:
+A good task for one session:
 - Has clear acceptance criteria
 - Touches 1-5 files
 - Can be completed and tested in one sitting
@@ -246,9 +202,9 @@ If you can't write the acceptance criteria for a task on one screen, it's too bi
 
 For unfamiliar territory (new library, new pattern, uncertain design):
 
-1. **Spike** (Opus, exploratory, throwaway) — build the smallest possible thing that proves the approach works. Don't worry about quality.
+1. **Spike** (exploratory, throwaway) — build the smallest possible thing that proves the approach works. Don't worry about quality.
 2. **Evaluate** — does this actually work? Are there surprises? Does the design doc need updating?
-3. **Build** (Sonnet, production quality) — now build it properly, informed by what you learned.
+3. **Build** (production quality) — now build it properly, informed by what you learned.
 
 The spike is disposable. Its only purpose is knowledge. Don't polish spikes.
 
@@ -273,12 +229,12 @@ Subagent B: Research approach 2, find examples, identify trade-offs
 Main agent: Compare results, decide, implement
 ```
 
-Don't serialize research. Parallelize it with subagents, then synthesize.
+Parallel research is useful when the questions are independent and reviewers have the tools to check their results.
 
 ## Checklist: Before Starting a New Phase
 
-- [ ] Review roadmap deliverables and success criteria for the phase
+- [ ] Review the [milestone criteria](../ROADMAP.md) and current tasks in [#4](https://github.com/jsvd/arcane/issues/4)
 - [ ] Identify independent workstreams (what can be parallelized)
-- [ ] Design core interfaces first (sequential, Opus) before forking into parallel work
+- [ ] Design core interfaces first (sequential) before forking into parallel work
 - [ ] Create worktrees or agent team as appropriate for the parallelism level
 - [ ] Ensure CI passes before starting

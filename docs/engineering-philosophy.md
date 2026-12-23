@@ -195,16 +195,16 @@ How we ensure work achieves what we want, at every level:
 - Design documents updated if the feature changes architecture
 
 ### Per-Phase Verification
-- All phase deliverables are complete (see [roadmap.md](roadmap.md))
+- Check the [milestone exit criteria](../ROADMAP.md) and link evidence in [#4](https://github.com/jsvd/arcane/issues/4)
 - Success criteria for the phase are met
 - Integration tests verify systems work together, not just individually
 - Agent tooling review — are the current agents/skills/tools still appropriate? (see [agent-tooling.md](agent-tooling.md))
 - Technical debt inventory — what shortcuts were taken? Which need addressing before the next phase?
 
 ### Per-Project Verification (Ongoing)
-- The showcase game (Phase 6) is the ultimate verification — if the engine can't build a real game, it doesn't work
-- Dogfooding: building Arcane with Arcane's own tools validates the agent-native thesis
-- If an agent struggles to use an API, the API is wrong — not the agent
+- Re-run the same [encounter](https://github.com/jsvd/arcane/issues/43) across changes. Keep pre-change recordings and measure maintenance cost separately from setup.
+- Challenge important guarantees with independent expected results. Include a known failure and verify the test catches it.
+- Treat recurring agent mistakes as evidence to investigate API design, documentation, tooling and test coverage.
 
 ---
 
@@ -216,10 +216,10 @@ Arcane code has a consistent personality. When in doubt about how to write somet
 - Errors say what went wrong and what to do about it: `"Cannot attack: target 'goblin_3' is out of range (distance: 7, weapon range: 5)"` — not `"Invalid target"`
 - Functions that can fail return Result types, not exceptions
 - Limitations are documented, not hidden
-- **Agents are honest about their capabilities**: Never propose features based on unverified abilities. If you cannot meaningfully process screenshots, don't claim you can. If uncertain, ask first. See [Agent Capabilities](agent-tooling.md#agent-capabilities-and-limitations).
+- **Agents are honest about their capabilities**: Never propose features based on unverified abilities. If you cannot meaningfully process screenshots, don't claim you can. Test the capability on a small fixture and report gaps. See [Agent Capabilities](agent-tooling.md#agent-capabilities-and-limitations).
 
 ### Predictable
-- Same input → same output, always (deterministic simulation)
+- For deterministic gameplay, fix the starting state, RNG, inputs, tick schedule and game revision. Test supported hosts and report the first divergence.
 - No hidden global state that changes behavior
 - Side effects are explicit and at the edges, not buried in helpers
 - If a function is called `getX`, it only gets — it never modifies

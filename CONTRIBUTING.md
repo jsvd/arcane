@@ -7,14 +7,15 @@ Arcane is built by humans and AI agents working together. This guide covers both
 Read these first:
 - [README.md](README.md) — what Arcane is
 - [docs/engineering-philosophy.md](docs/engineering-philosophy.md) — how we build (The Three Laws, Definition of Done)
-- [CLAUDE.md](CLAUDE.md) — agent-specific instructions
+- [AGENTS.md](AGENTS.md) — selecting, verifying and handing off engine work
+- [CLAUDE.md](CLAUDE.md) — code map and conventions
 
 ## The Contribution Workflow
 
 ### 1. Pick or Propose Work
 
-- Check the roadmap ([docs/roadmap.md](docs/roadmap.md)) for current phase priorities
-- Open an issue describing what you want to do *before* building it
+- Check [issue #4](https://github.com/jsvd/arcane/issues/4) for current work and [ROADMAP.md](ROADMAP.md) for milestone goals.
+- Reuse the matching issue. For new scope, discuss priorities in [#55](https://github.com/jsvd/arcane/issues/55) and open an issue before implementation.
 - For bugs: describe the actual vs expected behavior, with steps to reproduce
 - For features: describe the user-facing behavior, not the implementation
 
@@ -57,7 +58,7 @@ This is not optional. It's how we verify work achieves what we want.
 You are a first-class contributor. The codebase is designed for you.
 
 **How to orient yourself:**
-1. Read `CLAUDE.md` — it's your entry point
+1. Read [AGENTS.md](AGENTS.md) and check the selected issue for active work
 2. Read `docs/engineering-philosophy.md` — it governs your work
 3. Read the relevant design doc for whatever you're building
 4. Check `docs/glossary.md` if terminology is unclear
@@ -76,10 +77,10 @@ You are a first-class contributor. The codebase is designed for you.
 
 **Working as a teammate:**
 - Check the shared task list for assigned or available work
-- Claim unblocked tasks, prefer lowest ID first
+- Follow the active milestone order in [#4](https://github.com/jsvd/arcane/issues/4) and check dependencies before taking a task
 - Own your files — don't edit files another teammate is working on
 - Message the lead when blocked or when a task surfaces new work
-- Mark tasks completed when done, then check for next available work
+- Link verification evidence and record the next ready task after landing
 
 ## For Humans
 
@@ -88,7 +89,7 @@ Arcane is agent-native, but human-usable. You don't need to work like an agent.
 **Quick start:**
 1. Read the README
 2. Look at examples in the design docs
-3. Pick something from the roadmap
+3. Check the [current focus](https://github.com/jsvd/arcane/issues/4)
 4. Ask questions in issues — the design docs explain *what* but sometimes not *why*
 
 **Where humans add the most value:**

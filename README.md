@@ -7,27 +7,21 @@
 
 **A code-first, test-native, agent-native 2D game engine.**
 
-Rust core for performance. TypeScript scripting for game logic — the layer AI agents write.
+Arcane combines a Rust runtime with TypeScript game logic. Its goal is to keep an existing game easy for people and coding agents to change across many development sessions.
 
-## The Problem
+**Developing the engine?** Read [AGENTS.md](AGENTS.md) and check [the current task](https://github.com/jsvd/arcane/issues/4). The [roadmap](ROADMAP.md) explains the milestones.
 
-Every major game engine — Godot, Unity, Unreal — was designed around one assumption: a human sitting in front of a visual editor. AI coding agents invert this. They are code-first, CLI-first, text-first. The mismatch is architectural, not just a tooling gap.
+## Why Arcane
 
-Arcane asks: *"What would a game engine look like if it was built for an intelligence that thinks in text, operates at superhuman speed, but can't see?"*
+Changing the distance at which an enemy attacks should be easy to evaluate. Start from the same encounter, inspect what happened to the player, and compare the outcome after the edit. The [reference encounter](https://github.com/jsvd/arcane/issues/43) defines how we will measure that workflow.
 
-## Core Principles
+## What works today
 
-**Code-is-the-scene.** No visual editor. No `.tscn` files. Scenes, worlds, and entities are defined in TypeScript. Code is the source of truth.
+- Define scenes and rules in TypeScript. Run pure gameplay tests without a window or GPU.
+- Register game state and actions for inspection through the CLI and MCP. Projects can use the state store or supply their own accessors.
+- Record inputs, check properties and sample frame data. Combine these measurements with visual checks for rendering changes.
 
-**Game-is-a-database.** The entire game state is a queryable, observable, transactional data store. Not objects scattered across a scene tree.
-
-**Testing-first.** Game logic runs headless — pure TypeScript, no GPU, no window. Tests execute instantly. The engine provides performance, not correctness.
-
-**Agent-native.** A built-in protocol lets AI agents query game state, execute actions, "see" the game as text, and iterate at superhuman speed.
-
-## The Analogy
-
-Rails for games. Rails didn't beat Java by being more powerful — it beat it by being opinionated and productive. Arcane doesn't beat Unity by being more capable. It beats Unity by being the engine an AI agent can actually use.
+The [correctness audit](https://github.com/jsvd/arcane/issues/56) tracks limitations in rollback, simulated actions, search completeness and lighting. Cross-revision comparisons and state-preserving hot reload are [planned work](https://github.com/jsvd/arcane/issues/41).
 
 ## What It Looks Like
 
@@ -58,7 +52,7 @@ export function takeDamage(state: GameState, amount: number): GameState {
   return { ...state, hp: Math.max(0, state.hp - amount) };
 }
 
-// game.test.ts — runs headless, instant, no GPU
+// game.test.ts — runs headless without a GPU
 import { describe, it, assert } from "@arcane/runtime/testing";
 describe("combat", () => {
   it("damage reduces hp", () => {
@@ -70,7 +64,7 @@ describe("combat", () => {
 
 ## Target Games
 
-2D games: RPGs, roguelikes, tactics, adventure, platformers. The sweet spot where agents can author everything except pixel art.
+2D games: RPGs, roguelikes, tactics, adventure, platformers.
 
 ## Target Audience
 
@@ -88,7 +82,7 @@ arcane new my-game && cd my-game
 arcane dev
 ```
 
-Edit `src/visual.ts`, save, see changes in ~100ms. No restart needed.
+Save changes to `src/visual.ts` to reload the game. Reloading can reset gameplay state.
 
 ## Features
 
@@ -112,7 +106,7 @@ Edit `src/visual.ts`, save, see changes in ~100ms. No restart needed.
 
 **Testing**: Headless execution, snapshot replay, property-based testing, shrinking
 
-**Agent Protocol**: MCP server (10 tools), HTTP inspector, `describe`/`inspect` CLI
+**Agent Protocol**: MCP server, HTTP inspector, `describe`/`inspect` CLI
 
 ## CLI Commands
 
@@ -134,7 +128,7 @@ arcane dev demos/roguelike/roguelike-visual.ts
 
 ## For AI Agents
 
-Arcane includes an MCP server that works with Claude Code, Cursor, and VS Code. Tools: `get_state`, `execute_action`, `step_frames`, `describe_game`, `run_tests`, and more.
+Use `tools/list` to discover the running [MCP server](docs/agent-tooling.md#available-tools). Registered tools include `get_state`, `execute_action`, `describe_state`, `capture_frame` and `run_tests`.
 
 Scaffolded projects include:
 - `AGENTS.md` — Full development guide with working code patterns
@@ -142,20 +136,18 @@ Scaffolded projects include:
 
 ## Status
 
-**v0.26.1** — Fix Direction export for V8 module loader; larger asset catalog preview for small sprites. 2418 TS (Node) + 2421 (V8) + 389 Rust tests passing.
-
-**Next:** See [roadmap](https://github.com/jsvd/arcane/blob/main/docs/roadmap.md) backlog.
+See the [changelog](CHANGELOG.md) for released changes and [issue #4](https://github.com/jsvd/arcane/issues/4) for the current focus.
 
 ## Development
 
 ```bash
-# Prerequisites: Rust 1.75+, Node.js 24+
+# Prerequisites: Rust stable, Node.js 24+
 
 cargo build --release           # Build
 ./scripts/run-tests.sh          # TS tests in Node
 cargo run -- test               # TS tests in V8
 cargo test --workspace          # Rust tests
-cargo check --no-default-features  # Verify headless
+cargo check -p arcane-core --no-default-features  # Verify headless
 ```
 
 ## Documentation
@@ -163,7 +155,7 @@ cargo check --no-default-features  # Verify headless
 - [Architecture](https://github.com/jsvd/arcane/blob/main/docs/architecture.md) — Two-layer design, Rust core, TypeScript runtime
 - [API Design](https://github.com/jsvd/arcane/blob/main/docs/api-design.md) — Naming conventions, error handling
 - [Glossary](https://github.com/jsvd/arcane/blob/main/docs/glossary.md) — Canonical definitions for all terms
-- [Roadmap](https://github.com/jsvd/arcane/blob/main/docs/roadmap.md) — Development plan and backlog
+- [Roadmap](ROADMAP.md) — Milestone goals and exit criteria
 - [Contributing](https://github.com/jsvd/arcane/blob/main/CONTRIBUTING.md) — How to contribute (humans and agents)
 
 ## License

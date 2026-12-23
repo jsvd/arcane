@@ -1,4 +1,6 @@
-# Roadmap
+# Phase archive · 0–28
+
+> **Historical record through v0.26.1.** For current work, open [issue #4](https://github.com/jsvd/arcane/issues/4) and the [milestone guide](../ROADMAP.md). The priorities, proposed work, test counts and completion claims below reflect the original plan. Check the [correctness audit](https://github.com/jsvd/arcane/issues/56) before treating a feature as verified.
 
 ## The Bootstrap Philosophy
 
