@@ -9,7 +9,8 @@ import { createError } from "./error.ts";
  * - `type` - Mutation kind: "set", "update", "push", or "remove".
  * - `path` - Dot-separated path to the target value (e.g., "player.hp").
  * - `description` - Human-readable description of what this mutation does.
- * - `apply` - Pure function that takes state and returns new state with the mutation applied.
+ * - `apply` - Function that returns state with the mutation applied. {@link transaction}
+ *   passes a mutable draft to custom implementations.
  */
 export type Mutation<S> = Readonly<{
   type: string;
@@ -19,6 +20,14 @@ export type Mutation<S> = Readonly<{
 }>;
 
 // --- Core mutation primitives ---
+
+// Trust the actual function rather than metadata that custom mutations can also use.
+const builtInApplies = new WeakSet<object>();
+
+function registerBuiltIn<S>(mutation: Mutation<S>): Mutation<S> {
+  builtInApplies.add(mutation.apply);
+  return mutation;
+}
 
 /**
  * Create a mutation that sets a value at a dot-separated path.
@@ -36,36 +45,36 @@ export type Mutation<S> = Readonly<{
  * ]);
  */
 export function set<S>(path: string, value: unknown): Mutation<S> {
-  return {
+  return registerBuiltIn<S>({
     type: "set",
     path,
     description: `Set ${path} to ${JSON.stringify(value)}`,
     apply: (state: S) => setAtPath(state, path, value) as S,
-  };
+  });
 }
 
 /**
  * Create a mutation that updates a value at a path using a transform function.
- * The function receives the current value and returns the new value.
+ * The function receives a draft of the current value and returns its replacement.
  * Pure function — returns a Mutation object, does not modify state directly.
  *
  * @param path - Dot-separated path to the value (e.g., "player.hp").
- * @param fn - Transform function: receives the current value, returns the new value.
+ * @param fn - Transform that can edit and return the draft, or return a replacement.
  * @returns A Mutation that can be applied in a transaction.
  */
 export function update<S>(
   path: string,
   fn: (current: unknown) => unknown,
 ): Mutation<S> {
-  return {
+  return registerBuiltIn<S>({
     type: "update",
     path,
     description: `Update ${path}`,
     apply: (state: S) => {
       const current = getAtPath(state, path);
-      return setAtPath(state, path, fn(current)) as S;
+      return setAtPath(state, path, fn(copyDraft(current))) as S;
     },
-  };
+  });
 }
 
 /**
@@ -77,7 +86,7 @@ export function update<S>(
  * @returns A Mutation that can be applied in a transaction.
  */
 export function push<S>(path: string, item: unknown): Mutation<S> {
-  return {
+  return registerBuiltIn<S>({
     type: "push",
     path,
     description: `Push item onto ${path}`,
@@ -88,12 +97,13 @@ export function push<S>(path: string, item: unknown): Mutation<S> {
       }
       return setAtPath(state, path, [...arr, item]) as S;
     },
-  };
+  });
 }
 
 /**
  * Create a mutation that removes items from an array at a path where the predicate returns true.
  * Throws during application if the value at the path is not an array.
+ * The predicate receives a detached item. Edits to the item are discarded.
  *
  * @param path - Dot-separated path to the array.
  * @param predicate - Function that returns true for items to remove.
@@ -103,7 +113,7 @@ export function removeWhere<S>(
   path: string,
   predicate: (item: unknown) => boolean,
 ): Mutation<S> {
-  return {
+  return registerBuiltIn<S>({
     type: "remove",
     path,
     description: `Remove matching items from ${path}`,
@@ -115,10 +125,10 @@ export function removeWhere<S>(
       return setAtPath(
         state,
         path,
-        arr.filter((item) => !predicate(item)),
+        arr.filter((item) => !predicate(copyDraft(item))),
       ) as S;
     },
-  };
+  });
 }
 
 /**
@@ -135,7 +145,7 @@ export function removeKey<S>(path: string): Mutation<S> {
   const key = segments.pop()!;
   const parentPath = segments.join(".");
 
-  return {
+  return registerBuiltIn<S>({
     type: "remove",
     path,
     description: `Remove key "${key}" from ${parentPath || "root"}`,
@@ -149,7 +159,7 @@ export function removeKey<S>(path: string): Mutation<S> {
       const { [key]: _, ...rest } = parent as Record<string, unknown>;
       return (parentPath ? setAtPath(state, parentPath, rest) : rest) as S;
     },
-  };
+  });
 }
 
 // --- Diff ---
@@ -212,8 +222,11 @@ export type TransactionResult<S> = Readonly<{
 
 /**
  * Apply mutations atomically to state. All succeed or all roll back.
- * Pure function — returns a new state without modifying the original.
  * If any mutation throws, the entire transaction fails and the original state is returned.
+ * Mutation callbacks receive drafts of plain objects and arrays. Drafts do not support
+ * cycles, accessors or objects with custom prototypes.
+ * Functions in state are shared. Access to their properties and closures, captured
+ * references to state, and other external effects are outside the rollback contract.
  *
  * @param state - The current state to apply mutations to.
  * @param mutations - Ordered list of mutations to apply. Created via {@link set}, {@link update}, etc.
@@ -235,7 +248,10 @@ export function transaction<S>(
   try {
     let current = state;
     for (const mutation of mutations) {
-      current = mutation.apply(current);
+      const apply = mutation.apply;
+      current = builtInApplies.has(apply)
+        ? apply(current)
+        : Reflect.apply(apply, mutation, [copyDraft(current)]);
     }
 
     const diff = computeDiff(state, current);
@@ -278,6 +294,52 @@ export function computeDiff<S>(before: S, after: S): Diff {
 }
 
 // --- Internal helpers ---
+
+function copyDraft<T>(value: T, copies?: WeakMap<object, object | null>): T {
+  // Functions are opaque behavior. Their properties and closures are outside the draft.
+  if (typeof value !== "object" || value === null) return value;
+
+  copies ??= new WeakMap();
+  const previous = copies.get(value);
+  if (previous === null) {
+    throw new Error("Cannot draft cyclic transaction state");
+  }
+  if (previous !== undefined) return previous as T;
+
+  const prototype = Object.getPrototypeOf(value);
+  const isArray = Array.isArray(value);
+  if (
+    isArray
+      ? prototype !== Array.prototype
+      : prototype !== Object.prototype && prototype !== null
+  ) {
+    throw new Error("Transaction callbacks require plain objects and arrays");
+  }
+
+  const draft: object = isArray ? new Array(value.length) : Object.create(prototype);
+  copies.set(value, null);
+  for (const key of Reflect.ownKeys(value)) {
+    if (isArray && key === "length") continue;
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
+    if (!Object.hasOwn(descriptor, "value")) {
+      throw new Error(`Cannot draft accessor property "${String(key)}"`);
+    }
+    const draftValue = copyDraft(descriptor.value, copies);
+    // Define shadowed keys explicitly to avoid invoking inherited setters.
+    if (descriptor.enumerable && !(key in draft)) {
+      (draft as Record<PropertyKey, unknown>)[key] = draftValue;
+    } else {
+      Object.defineProperty(draft, key, {
+        value: draftValue,
+        enumerable: descriptor.enumerable,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
+  copies.set(value, draft);
+  return draft as T;
+}
 
 function diffRecursive(
   before: unknown,

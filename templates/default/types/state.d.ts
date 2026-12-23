@@ -511,7 +511,8 @@ declare module "@arcane/runtime/state" {
    * - `type` - Mutation kind: "set", "update", "push", or "remove".
    * - `path` - Dot-separated path to the target value (e.g., "player.hp").
    * - `description` - Human-readable description of what this mutation does.
-   * - `apply` - Pure function that takes state and returns new state with the mutation applied.
+   * - `apply` - Function that returns state with the mutation applied. {@link transaction}
+   *   passes a mutable draft to custom implementations.
    */
   export type Mutation<S> = Readonly<{
       type: string;
@@ -537,11 +538,11 @@ declare module "@arcane/runtime/state" {
   export declare function set<S>(path: string, value: unknown): Mutation<S>;
   /**
    * Create a mutation that updates a value at a path using a transform function.
-   * The function receives the current value and returns the new value.
+   * The function receives a draft of the current value and returns its replacement.
    * Pure function — returns a Mutation object, does not modify state directly.
    *
    * @param path - Dot-separated path to the value (e.g., "player.hp").
-   * @param fn - Transform function: receives the current value, returns the new value.
+   * @param fn - Transform that can edit and return the draft, or return a replacement.
    * @returns A Mutation that can be applied in a transaction.
    */
   export declare function update<S>(path: string, fn: (current: unknown) => unknown): Mutation<S>;
@@ -557,6 +558,7 @@ declare module "@arcane/runtime/state" {
   /**
    * Create a mutation that removes items from an array at a path where the predicate returns true.
    * Throws during application if the value at the path is not an array.
+   * The predicate receives a detached item. Edits to the item are discarded.
    *
    * @param path - Dot-separated path to the array.
    * @param predicate - Function that returns true for items to remove.
@@ -625,8 +627,11 @@ declare module "@arcane/runtime/state" {
   }>;
   /**
    * Apply mutations atomically to state. All succeed or all roll back.
-   * Pure function — returns a new state without modifying the original.
    * If any mutation throws, the entire transaction fails and the original state is returned.
+   * Mutation callbacks receive drafts of plain objects and arrays. Drafts do not support
+   * cycles, accessors or objects with custom prototypes.
+   * Functions in state are shared. Access to their properties and closures, captured
+   * references to state, and other external effects are outside the rollback contract.
    *
    * @param state - The current state to apply mutations to.
    * @param mutations - Ordered list of mutations to apply. Created via {@link set}, {@link update}, etc.
