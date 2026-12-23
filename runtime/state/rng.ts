@@ -39,6 +39,28 @@ export interface Rng {
   fork(): Rng;
 }
 
+const rngMethods = new WeakMap<object, Readonly<Rng>>();
+
+/** Identify handles created by this module. */
+export function isRng(value: unknown): value is Rng {
+  return typeof value === "object" && value !== null && rngMethods.has(value);
+}
+
+export function _getRngSnapshot(rng: Rng): PRNGState {
+  return _getRngMethods(rng).snapshot();
+}
+
+export function _getRngMethods(rng: Rng): Readonly<Rng> {
+  return rngMethods.get(rng)!;
+}
+
+export function _sameRngState(a: Rng, b: Rng): boolean {
+  const left = _getRngSnapshot(a);
+  const right = _getRngSnapshot(b);
+  return Object.is(left.seed, right.seed) && left.s0 === right.s0 &&
+    left.s1 === right.s1 && left.s2 === right.s2 && left.s3 === right.s3;
+}
+
 /**
  * Create a mutable PRNG wrapper.
  *
@@ -50,7 +72,7 @@ export function createRng(seedOrState: number | PRNGState): Rng {
     ? seedPrng(seedOrState)
     : seedOrState;
 
-  return {
+  const rng: Rng = {
     int(min: number, max: number): number {
       const [v, next] = randomInt(state, min, max);
       state = next;
@@ -89,4 +111,6 @@ export function createRng(seedOrState: number | PRNGState): Rng {
       return createRng(childSeed);
     },
   };
+  rngMethods.set(rng, Object.freeze({ ...rng }));
+  return rng;
 }

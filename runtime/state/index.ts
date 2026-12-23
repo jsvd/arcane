@@ -20,7 +20,10 @@ export {
 
 // Mutable PRNG wrapper
 export type { Rng } from "./rng.ts";
-export { createRng } from "./rng.ts";
+export { createRng, isRng } from "./rng.ts";
+
+// Logical snapshots
+export { cloneSnapshot, decodeSnapshot, encodeSnapshot } from "./snapshot-codec.ts";
 
 // Transactions
 export type {
