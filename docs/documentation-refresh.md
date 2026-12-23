@@ -14,7 +14,7 @@ Read every file in `docs/` one by one. For each file, check:
 **Decision per file:**
 - **Keep as-is** — accurate and useful
 - **Update** — useful but has stale content (wrong APIs, missing new features, inaccurate descriptions)
-- **Remove** — historical planning, completed scoping, or actively misleading (wrong APIs with no salvageable structure)
+- **Remove** — obsolete instructions with no remaining value. Preserve the [phase archive](roadmap.md) and its historical links.
 
 After removals, grep all remaining markdown files for broken cross-references and fix them.
 
@@ -29,10 +29,10 @@ Check every definition against the actual codebase:
 
 The project README is the first thing users and LLMs see. Check:
 
-- **Test counts**: Run all three test suites (`./scripts/run-tests.sh`, `cargo run -- test`, `cargo test --workspace`) and update the numbers.
+- **Test evidence** — Link measured results to the tested revision on the relevant issue. Keep volatile totals out of onboarding docs.
 - **Demo count and list**: `ls demos/` and compare against what's listed. New demos get added; removed demos get dropped.
 - **Feature list**: Does the "Current features" section reflect everything that's been built? Missing features = invisible features.
-- **Status line**: Does it reference the correct current phase?
+- **Navigation** — Confirm [#4](https://github.com/jsvd/arcane/issues/4) points to the current task and [ROADMAP.md](../ROADMAP.md) reflects agreed milestone changes.
 - **Quick Start**: Do the commands actually work? Are package names correct?
 
 ## 4. Audit scaffolding template
@@ -40,7 +40,7 @@ The project README is the first thing users and LLMs see. Check:
 These files ship with every new project created via `arcane new`. They are the primary reference for LLMs building games. Files live in `templates/default/`.
 
 ### `templates/default/AGENTS.md`
-The main LLM development guide. Check:
+This guide ships with games. Keep engine repository priorities in the root [AGENTS.md](../AGENTS.md). Check:
 - **Composition Patterns section**: Does it cover all major engine features? Each pattern should have a working copy-paste code snippet. Missing pattern = LLMs won't know the feature exists.
 - **Module import list**: Does it list all available modules? (Compare against `runtime/*/index.ts`)
 - **API Reference section**: Does it mention per-module `types/*.d.ts` files?
@@ -72,7 +72,7 @@ If stale, commit the updated files.
 
 ## 6. Update `CLAUDE.md`
 
-- **Test counts** in the status line
+- **Contributor entry point** — Check the link to [AGENTS.md](../AGENTS.md) and verify that the game template remains separate.
 - **Repository Structure** tree — does it list all current directories and key files? Remove deleted entries, add new ones.
 - **File descriptions** — are they accurate?
 

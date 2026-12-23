@@ -158,7 +158,7 @@ For performance-critical paths, bulk submission is available:
 - `registerAgent()` installs `globalThis.__arcaneAgent` with `getState`, `setState`, `describe`, `listActions`, `executeAction`, `simulate`, `rewind`, `captureSnapshot`
 - Rust evaluates TS expressions via `eval_to_string` to interact with the agent
 - HTTP inspector (`--inspector <port>` on `arcane dev`) polls requests in the frame callback
-- **MCP server** (`--mcp <port>` on `arcane dev`): JSON-RPC 2.0 protocol with 10 tools — `get_state`, `describe_state`, `list_actions`, `execute_action`, `inspect_scene`, `capture_snapshot`, `simulate_action`, `rewind_state`, `hot_reload`, `get_history`
+- **MCP server** — `arcane dev` starts JSON-RPC on an automatic port. Use `--mcp-port <port>` or `--no-mcp`. See the [tool reference](agent-tooling.md#available-tools) and query `tools/list` for the running version.
 
 ## Directory Structure
 

@@ -4,13 +4,15 @@
 
 Arcane is a code-first, test-native, agent-native 2D game engine. Rust core for performance, TypeScript scripting for game logic.
 
-**Current status: v0.26.1 — Fix Direction export for V8 module loader; larger asset catalog preview for small sprites. 2418 TS (Node) + 2421 (V8) + 389 Rust tests passing. Phases 0-28 complete.**
+Follow [AGENTS.md](AGENTS.md) for issue selection, verification and handoff. [Issue #4](https://github.com/jsvd/arcane/issues/4) sets the current focus. Use this file for the code map and engineering conventions.
 
 ## Repository Structure
 
 ```
 arcane/
 ├── README.md                      — Vision, elevator pitch, quick overview
+├── AGENTS.md                     — Engine contributor workflow
+├── ROADMAP.md                    — Milestones and exit criteria
 ├── CLAUDE.md                      — You are here
 ├── CONTRIBUTING.md                — How to contribute (humans and agents)
 ├── LICENSE                        — Apache 2.0
@@ -24,7 +26,7 @@ arcane/
 │   ├── world-authoring.md         — Code-defined scenes, worlds, tilemaps
 │   ├── agent-tooling.md           — Claude Code agents, skills, MCP tools
 │   ├── development-workflow.md    — Parallel dev, model selection, worktrees
-│   ├── roadmap.md                 — Phased development plan
+│   ├── roadmap.md                 — Historical phase archive
 │   ├── technical-decisions.md     — ADR-style decision log
 │   ├── documentation-refresh.md   — Checklist for auditing and refreshing all docs
 │   ├── publishing-guide.md        — crates.io release process and checklist
@@ -264,8 +266,8 @@ Read `docs/engineering-philosophy.md` first. It governs everything else.
 ## Key Design Principles
 
 1. **Code-is-the-scene** — No visual editor. Scenes are TypeScript code.
-2. **Game-is-a-database** — State is queryable, transactional, observable.
-3. **Testing-first** — Game logic runs headless. Tests are instant.
+2. **State inspection** — Register the state the game exposes. Check transaction and observer behavior for each mutation path.
+3. **Testing-first** — Game logic runs headless. Test rendering separately.
 4. **Agent-native** — Built-in protocol for AI agent interaction.
 5. **Explicit over implicit** — No hidden state, no singletons, no magic strings.
 6. **Functional core** — State in, state out. Pure functions for game logic.
@@ -274,7 +276,7 @@ Read `docs/engineering-philosophy.md` first. It governs everything else.
 
 - TypeScript code lives under `runtime/`. Rust code under `core/` and `cli/`.
 - TS runtime has zero external dependencies. Rust crates use deno_core, deno_ast, clap, tokio, anyhow, wgpu, winit, image, bytemuck, notify, tiny_http, rodio.
-- All state management functions are pure: state in, state out.
+- Keep transition functions pure. The store, RNG wrapper and host resources can be mutable. See [the audit](https://github.com/jsvd/arcane/issues/56).
 - TS files use `.ts` extension imports (no bundler).
 - Test files import from `runtime/testing/harness.ts` (not `node:test`/`node:assert` directly).
 - Tests must pass in both Node (`./scripts/run-tests.sh`) and V8 (`cargo run -- test`).

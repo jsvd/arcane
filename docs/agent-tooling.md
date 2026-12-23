@@ -1,6 +1,6 @@
 # Agent Tooling
 
-How Claude Code develops Arcane: the agents, CLI tools, and MCP server that support development.
+Start with [the engine contributor guide](../AGENTS.md). The examples below describe tools and roles that may be available in a particular development environment.
 
 ## Philosophy
 
@@ -13,60 +13,17 @@ Arcane is built by AI agents. The tooling for building Arcane should itself be a
 
 ## Agent Capabilities and Limitations
 
-**CRITICAL: Agents must understand and respect their own limitations.**
+Check what the current session can capture and inspect. Use a small scene with a known result before relying on a new tool. A screenshot command can work even if the agent has no image input. A capable agent can still lack access to a GPU.
 
-### Verify Before Proposing
+| Question | Evidence to collect |
+| --- | --- |
+| Did damage apply exactly once? | Compare committed state, history and observer counts on the same tick. |
+| Was the correct sprite submitted? | Assert on captured draw commands and their ordering. |
+| Did the wall actually hide the actor? | Compare rendered frames or selected GPU pixels with a known scene. Record backend and tolerances. |
+| Did each lighting pass use its intended level? | Capture per-pass parameters and intermediate textures. See [#59](https://github.com/jsvd/arcane/issues/59) and [#60](https://github.com/jsvd/arcane/issues/60). |
+| Did the sound play at the right moment? | Trace the audio event against the tick and inspect recorded output when available. Ask a listener to judge the mix. |
 
-Before proposing any feature that relies on agent capabilities, the agent MUST verify those capabilities are real and functional:
-
-1. **Visual/perceptual features**: Agents have limited ability to process visual output (screenshots, rendered graphics). Do NOT propose features like:
-   - Screenshot analysis for visual regression testing
-   - "Giving Claude eyes" to verify rendering
-   - Image-based debugging or validation
-   - Any feature claiming the agent can meaningfully interpret rendered game output
-
-2. **Audio processing**: Agents cannot meaningfully process audio output
-
-3. **Real-time interaction**: Agents work asynchronously, not in real-time game loops
-
-### What Works: Structured Data, Not Perception
-
-Agents excel at processing **structured data**:
-- JSON state exports
-- Text descriptions of game state
-- Render command logs (what was drawn, where, with what parameters)
-- Test assertions about game logic
-- API call traces
-
-Agents fail at processing **perceptual output**:
-- Screenshots of rendered frames
-- Audio recordings
-- "Does this look right?" questions about visuals
-
-### Feasibility Check Required
-
-When planning features for agent use, include a feasibility check:
-
-1. **Can the agent actually use this?** Test with a realistic example
-2. **Does this rely on unverified capabilities?** If yes, verify or pivot
-3. **Is there a structured alternative?** Prefer structured data over perception
-4. **Has this pattern worked before?** Reference prior successful patterns
-
-### When Uncertain: Ask First
-
-If uncertain whether a capability exists or works:
-1. **Ask the user** before implementing
-2. **Prototype a minimal test** to verify the capability
-3. **Document the limitation** if the capability doesn't exist
-4. **Propose alternatives** that don't rely on unverified capabilities
-
-### Lesson Learned: Screenshot API
-
-**Proposed**: Add `/screenshot` endpoint so Claude can "see" rendered game output and verify visual changes.
-
-**Why it failed**: Agent claimed ability to process screenshots without verification. The feature was non-functional for its intended use case.
-
-**Better approach**: Export render commands as structured data (draw call capture) so agents can validate what was drawn without needing visual perception. Human verifies visual output looks correct.
+For a missing capability, report the skipped check, the evidence you gathered instead and the uncertainty that remains. Use scripted inputs for frame-sensitive interactions. Pair subjective visual or audio judgments with a human playtest.
 
 ## Agent Teams
 
@@ -148,14 +105,14 @@ All engine operations are available as CLI commands:
 
 | Agent | Model | Description |
 |---|---|---|
-| `arcane-tester` | Sonnet | Read-only test runner. Runs suites, writes tests, diagnoses failures. |
+| `arcane-tester` | Sonnet | Runs suites and reports failures. |
 | `arcane-api` | Sonnet | Read-only API expert. Answers "how do I...?" questions, recommends patterns, warns about gotchas. |
 | `rust-engine` | Inherited | Rust core specialist. deno_core rules, feature gating, render bridge. |
 | `ts-runtime` | Inherited | TS runtime specialist. Zero-dependency, dual-runtime, coordinate system. |
 
 ## MCP Server
 
-The MCP (Model Context Protocol) server runs alongside `arcane dev` by default. It implements JSON-RPC 2.0 and exposes 10 tools for AI agents to inspect and control a running game.
+The MCP (Model Context Protocol) server runs alongside `arcane dev` by default. It implements JSON-RPC 2.0 and exposes tools for AI agents to inspect and control a running game.
 
 ### Starting the MCP Server
 
@@ -177,17 +134,21 @@ The server responds to standard MCP protocol messages: `initialize`, `tools/list
 
 ### Available Tools
 
+Check `tools/list` against the [server definitions](../core/src/agent/mcp.rs) for the running version. Preview and rewind depend on the state codec. See [#12](https://github.com/jsvd/arcane/issues/12) for the RNG limitation.
+
 | Tool | Description | Input |
 |---|---|---|
 | `get_state` | Get full game state or a nested path | `{ path?: string }` |
 | `describe_state` | Human-readable text description of game state | `{ verbosity?: "minimal" \| "normal" \| "detailed" }` |
 | `list_actions` | List all available actions the agent can take | *none* |
-| `execute_action` | Execute a registered game action | `{ name: string, payload?: string }` |
+| `execute_action` | Execute a registered game action | `{ name: string, args?: object }` |
 | `inspect_scene` | Query a specific dot-path in the state tree | `{ path: string }` |
-| `capture_snapshot` | Capture the full game state for later comparison | *none* |
-| `simulate_action` | "What if" — simulate an action without mutating state | `{ action: string }` |
-| `rewind_state` | Rewind to a previous state (if history is available) | `{ steps?: number }` |
-| `get_history` | Get the action/state history | *none* |
+| `capture_snapshot` | Capture a snapshot of registered game state | *none* |
+| `simulate_action` | Preview a registered action on a cloned state | `{ name: string, args?: object }` |
+| `rewind` | Restore the snapshot taken at agent registration | *none* |
+| `run_tests` | Run the game tests | *none* |
+| `get_frame_stats` | Inspect timing and draw statistics | *none* |
+| `capture_frame` | Capture a PNG, optionally scaled or cropped | `{ scale?, regionX?, regionY?, regionWidth?, regionHeight? }` |
 | `hot_reload` | Trigger a hot-reload of the game script | *none* |
 
 ### Example: Agent Interaction
@@ -200,7 +161,7 @@ curl -X POST http://localhost:3001 -d '{"jsonrpc":"2.0","id":1,"method":"tools/l
 curl -X POST http://localhost:3001 -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_state","arguments":{}}}'
 
 # Execute an action
-curl -X POST http://localhost:3001 -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"execute_action","arguments":{"name":"attack","payload":"{\"target\":\"goblin_1\"}"}}}'
+curl -X POST http://localhost:3001 -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"execute_action","arguments":{"name":"attack","args":{"target":"goblin_1"}}}}'
 ```
 
 ### Architecture
@@ -208,9 +169,9 @@ curl -X POST http://localhost:3001 -d '{"jsonrpc":"2.0","id":3,"method":"tools/c
 ```
 Agent (Claude Code / HTTP client)
     ↓ JSON-RPC 2.0 over HTTP
-MCP Server (core/agent/mcp.rs, tiny_http)
+MCP Server (core/src/agent/mcp.rs, tiny_http)
     ↓ channel message
-Frame callback (cli/commands/dev.rs)
+Frame callback (cli/src/commands/dev.rs)
     ↓ eval_to_string
 globalThis.__arcaneAgent (runtime/agent/protocol.ts)
     ↓ response
@@ -264,7 +225,7 @@ At each review:
 | Initial agent definitions | Project bootstrap |
 | Add agent teams guidance | Enable coordinated multi-session development |
 | `/sprite` and `/sound` agentic skills | Asset discovery via Asset Palace catalog |
-| MCP server: 10 tools, JSON-RPC 2.0 | Live game interaction for AI agents |
+| MCP server, JSON-RPC 2.0 | Live game interaction for AI agents |
 | Snapshot-replay + property-based testing | Determinism testing, automated regression |
 | WFC procedural generation with constraints | Code-defined level generation |
 | Radiance Cascades GI + advanced lighting | 2D global illumination, emissive surfaces |
