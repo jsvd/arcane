@@ -123,9 +123,30 @@ The TypeScript runtime is where games are built. It runs in two modes:
 
 Prefer `update("player.hp", ...)` for frequent edits. A scalar needs no draft. An object update copies the selected subtree, preserving aliases inside it. A reference outside that path still points to the original object. Custom callbacks can reach any path, so their cost scales with the whole state. Measure with `node scripts/bench-transaction.mjs`, optionally passing a baseline checkout directory.
 
-Drafts support acyclic plain records and arrays. Copying a class instance, Map, Set, accessor or cycle fails the transaction. Treat inputs, committed values and snapshots as read-only outside a callback. Never keep a draft to edit later. Direct calls to a custom `apply` bypass the transaction boundary. Functions retain their identity. A callback that advances a live RNG, writes through a captured reference or performs I/O changes something outside the draft. Defer effects until commit and use explicit PRNG state when rollback matters.
+Drafts support acyclic plain records and arrays. Copying a class instance, Map, Set, accessor or cycle fails the transaction. Treat inputs, committed values and snapshots as read-only outside a callback. Never keep a draft to edit later. Direct calls to a custom `apply` bypass the transaction boundary. Arcane RNG handles in a draft have their own cursors. Other functions retain their identity. Writing through a captured reference or performing I/O changes something outside the draft. Defer those effects until commit.
 
 Writable copies let a transform edit its input and return it. Freezing the original would change caller-owned objects and reject those edits. Restricting transactions to built-in primitives would break games such as the [card battler](../demos/card-battler/card-battler.ts) that define their own mutations.
+
+#### Logical snapshots
+
+Use [the state codec](../runtime/state/snapshot-codec.ts) for a game state that will resume execution. Replay, property checks, TAS checkpoints, agent simulation and rewind all use the same copy rules. A restored RNG continues from the saved cursor. Creating another RNG from the seed would repeat earlier draws.
+
+```ts
+import { createRng, encodeSnapshot, decodeSnapshot } from "@arcane/runtime/state";
+
+const game = { rng: createRng(7), turn: 1 };
+game.rng.int(1, 20);
+const saved = encodeSnapshot(game);
+const left = decodeSnapshot<typeof game>(saved);
+const right = decodeSnapshot<typeof game>(saved);
+const roll = left.rng.int(1, 20); // right still has its original cursor
+```
+
+- `cloneSnapshot(game)` creates an independent in-memory branch. Multiple references to the same object or RNG remain shared inside that branch.
+- `encodeSnapshot` writes JSON with format `arcane.snapshot`, version `1` and tagged data. It supports plain records, dense arrays, strings, booleans, finite numbers, null, explicit undefined and Arcane RNG handles. Keep callbacks, texture IDs and other host resources outside logical state and reconnect them after restore. A numeric resource ID is indistinguishable from a game number.
+- Capture rejects cycles, non-finite numbers, accessors and unsupported values with a path such as `$.enemies[1].hp`. Decode validates the envelope, tags, references and RNG words. The generic type argument describes the expected game schema. Validate game-specific fields before replacing live state.
+- For recordings, use `serializeRecording` and `deserializeRecording`. The latter also reads valid unversioned JSON recordings. A method or cursor already discarded by an older JSON writer cannot be recovered. Decode into a temporary value and retain the original bytes until validation succeeds.
+- [WorldSnapshot](../runtime/testing/snapshot.ts) is a separate subsystem format. Pass `rng.snapshot()` to its `prng` field. To include logical state in its JSON-only `userData`, pass the string returned by `encodeSnapshot` and decode it on restore. Native physics snapshots, inspector JSON and file-watcher reloads have separate lifecycles.
 
 ### Systems (`runtime/systems/`)
 - Declarative system/rule definitions
