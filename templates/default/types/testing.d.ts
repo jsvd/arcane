@@ -1167,7 +1167,7 @@ declare module "@arcane/runtime/testing" {
    */
   export declare function serializeRecording<S>(recording: Recording<S>): string;
   /**
-   * Deserialize a Recording from a JSON string.
+   * Deserialize a versioned Recording or a legacy plain JSON recording.
    *
    * @param json - JSON string from serializeRecording().
    * @returns Parsed Recording.

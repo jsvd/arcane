@@ -9,6 +9,7 @@ import {
   type PropertyConfig,
 } from "./property.ts";
 import { seed as seedFn } from "../state/prng.ts";
+import { createRng } from "../state/rng.ts";
 
 // --- Test state and update function ---
 
@@ -81,6 +82,37 @@ describe("checkProperty", () => {
     assert.ok(result.failure !== undefined);
     assert.ok(result.failure!.violationFrame >= 0);
     assert.ok(result.failure!.violationState!.hp > 100);
+  });
+
+  it("preserves independent RNGs in the original and shrunk failures", () => {
+    const rng = createRng(1);
+    rng.float();
+    rng.float();
+    const start = rng.snapshot();
+    const control = createRng(start);
+    const expected = Array.from({ length: 3 }, () => control.int(1, 100));
+
+    const result = checkProperty({
+      name: "roll limit",
+      seed: 1,
+      framesPerRun: 6,
+      initialState: { rng, rolls: [] as number[] },
+      update: (s) => ({ ...s, rolls: [...s.rolls, s.rng.int(1, 100)] }),
+      invariant: (s) => s.rolls.length < 3,
+      generator: randomActions([]),
+    });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.failure!.violationFrame, 2);
+    assert.equal(result.shrunkFailure!.inputs.length, 3);
+    const original = result.failure!.violationState!;
+    const shrunk = result.shrunkFailure!.violationState!;
+    assert.deepEqual(original.rolls, expected);
+    assert.deepEqual(shrunk.rolls, expected);
+    assert.deepEqual(original.rng.snapshot(), control.snapshot());
+    assert.equal(original.rng.int(1, 100), createRng(control.snapshot()).int(1, 100));
+    assert.deepEqual(shrunk.rng.snapshot(), control.snapshot());
+    assert.deepEqual(rng.snapshot(), start);
   });
 
   it("is deterministic — same seed produces same result", () => {

@@ -42,16 +42,10 @@
  * ```
  */
 
+import { isRng } from "../state/rng.ts";
+import { cloneSnapshot, _decodeSnapshotEnvelope, encodeSnapshot } from "../state/snapshot-codec.ts";
 import type { InputFrame, Recording, UpdateFn } from "./replay.ts";
 import { createRecording, emptyFrame } from "./replay.ts";
-
-// ---------------------------------------------------------------------------
-// Deep clone helper
-// ---------------------------------------------------------------------------
-
-function deepClone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value));
-}
 
 // =========================================================================
 // Input Sequence Builder (fluent DSL)
@@ -273,14 +267,22 @@ export function createTASSession<S>(
   updateFn: UpdateFn<S>,
   options: TASSessionOptions = {},
 ): TASSession<S> {
-  let currentState = deepClone(initialState);
+  let currentState = cloneSnapshot(initialState);
   let currentFrame = 0;
   const inputHistory: InputFrame[] = [];
   const checkpoints = new Map<string, Checkpoint<S>>();
 
+  function advance(input: InputFrame): void {
+    const frame = cloneSnapshot(input);
+    const nextState = cloneSnapshot(updateFn(cloneSnapshot(currentState), frame));
+    currentState = nextState;
+    inputHistory.push(frame);
+    currentFrame++;
+  }
+
   const session: TASSession<S> = {
     get state(): S {
-      return deepClone(currentState);
+      return cloneSnapshot(currentState);
     },
 
     get frame(): number {
@@ -288,41 +290,34 @@ export function createTASSession<S>(
     },
 
     step(input?: InputFrame): S {
-      const frame = input ?? emptyFrame();
-      currentState = updateFn(currentState, frame);
-      inputHistory.push(frame);
-      currentFrame++;
-      return deepClone(currentState);
+      advance(input ?? emptyFrame());
+      return cloneSnapshot(currentState);
     },
 
     stepN(inputs: readonly InputFrame[]): S {
       for (const input of inputs) {
-        currentState = updateFn(currentState, input);
-        inputHistory.push(input);
-        currentFrame++;
+        advance(input);
       }
-      return deepClone(currentState);
+      return cloneSnapshot(currentState);
     },
 
     fastForward(frames: number, input?: InputFrame): S {
       const frame = input ?? emptyFrame();
       for (let i = 0; i < frames; i++) {
-        currentState = updateFn(currentState, frame);
-        inputHistory.push(frame);
-        currentFrame++;
+        advance(frame);
       }
-      return deepClone(currentState);
+      return cloneSnapshot(currentState);
     },
 
     save(name: string): Checkpoint<S> {
-      const checkpoint: Checkpoint<S> = {
+      const checkpoint = cloneSnapshot<Checkpoint<S>>({
         name,
         frame: currentFrame,
-        state: deepClone(currentState),
-        inputHistory: inputHistory.map((f) => ({ ...f })),
-      };
+        state: currentState,
+        inputHistory,
+      });
       checkpoints.set(name, checkpoint);
-      return checkpoint;
+      return cloneSnapshot(checkpoint);
     },
 
     load(name: string): S {
@@ -330,11 +325,12 @@ export function createTASSession<S>(
       if (!checkpoint) {
         throw new Error(`Checkpoint "${name}" not found`);
       }
-      currentState = deepClone(checkpoint.state);
-      currentFrame = checkpoint.frame;
+      const restored = cloneSnapshot(checkpoint);
+      currentState = restored.state;
+      currentFrame = restored.frame;
       inputHistory.length = 0;
-      inputHistory.push(...checkpoint.inputHistory.map((f) => ({ ...f })));
-      return deepClone(currentState);
+      for (const frame of restored.inputHistory) inputHistory.push(frame);
+      return cloneSnapshot(currentState);
     },
 
     listCheckpoints(): string[] {
@@ -342,12 +338,7 @@ export function createTASSession<S>(
     },
 
     branch<R>(fn: (session: TASSession<S>) => R): R {
-      const branchSession = createTASSession(
-        deepClone(currentState),
-        updateFn,
-        options,
-      );
-      return fn(branchSession);
+      return fn(createTASSession(currentState, updateFn, options));
     },
 
     findInput(opts: GoalSearchOptions<S>): InputFrame[] | null {
@@ -357,20 +348,20 @@ export function createTASSession<S>(
       );
 
       // Check if goal is already satisfied
-      if (opts.goal(currentState)) {
+      if (opts.goal(cloneSnapshot(currentState))) {
         return [];
       }
 
       // BFS: each node is (state, inputsSoFar)
       type Node = { state: S; inputs: InputFrame[] };
-      let frontier: Node[] = [{ state: deepClone(currentState), inputs: [] }];
+      let frontier: Node[] = [{ state: currentState, inputs: [] }];
 
       for (let depth = 0; depth < maxFrames; depth++) {
         const nextFrontier: Node[] = [];
 
         for (const node of frontier) {
           for (const input of opts.inputs) {
-            const newState = updateFn(deepClone(node.state), input);
+            const newState = updateFn(cloneSnapshot(node.state), input);
             const newInputs = [...node.inputs, input];
 
             if (opts.goal(newState)) {
@@ -394,11 +385,11 @@ export function createTASSession<S>(
     },
 
     getInputHistory(): InputFrame[] {
-      return inputHistory.map((f) => ({ ...f }));
+      return cloneSnapshot(inputHistory);
     },
 
     getRecording(): Recording<S> {
-      return createRecording<S>(inputHistory);
+      return createRecording<S>(cloneSnapshot(inputHistory));
     },
 
     framesSince(checkpointName: string): number {
@@ -424,19 +415,74 @@ export function createTASSession<S>(
  * @returns JSON string.
  */
 export function serializeRecording<S>(recording: Recording<S>): string {
-  return JSON.stringify(recording);
+  const json = encodeSnapshot(recording);
+  validateRecording(recording);
+  return json;
 }
 
 /**
- * Deserialize a Recording from a JSON string.
+ * Deserialize a versioned Recording or a legacy plain JSON recording.
  *
  * @param json - JSON string from serializeRecording().
  * @returns Parsed Recording.
  */
 export function deserializeRecording<S>(json: string): Recording<S> {
-  const parsed = JSON.parse(json);
-  if (!Array.isArray(parsed.frames)) {
-    throw new Error("Invalid recording: missing frames array");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    throw new Error("Invalid recording at $: expected valid JSON");
   }
-  return parsed as Recording<S>;
+  const versioned = isRecord(parsed) && (Object.hasOwn(parsed, "format") || Object.hasOwn(parsed, "version"));
+  const recording = versioned ? _decodeSnapshotEnvelope(parsed) : parsed;
+  validateRecording<S>(recording);
+  return versioned ? recording : cloneSnapshot(recording);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value) && !isRng(value);
+}
+
+function invalidRecording(path: string, expectation: string): never {
+  throw new Error(`Invalid recording at ${path}: ${expectation}`);
+}
+
+function validateRecording<S>(value: unknown): asserts value is Recording<S> {
+  if (!isRecord(value)) invalidRecording("$", "expected an object");
+  const { frames, snapshots, frameCount, defaultDt } = value;
+  if (!Array.isArray(frames)) invalidRecording("$.frames", "expected an array");
+  if (!Array.isArray(snapshots)) invalidRecording("$.snapshots", "expected an array");
+  if (frameCount !== frames.length) invalidRecording("$.frameCount", `expected ${frames.length}`);
+  if (!Number.isFinite(defaultDt)) invalidRecording("$.defaultDt", "expected a finite number");
+
+  for (let i = 0; i < frames.length; i++) {
+    const frame: unknown = frames[i];
+    const path = `$.frames[${i}]`;
+    if (!isRecord(frame)) invalidRecording(path, "expected an object");
+    for (const key of ["keysDown", "keysPressed"] as const) {
+      const keys = frame[key];
+      if (!Array.isArray(keys)) invalidRecording(`${path}.${key}`, "expected a string array");
+      for (let j = 0; j < keys.length; j++) {
+        if (typeof keys[j] !== "string") invalidRecording(`${path}.${key}[${j}]`, "expected a string");
+      }
+    }
+    for (const key of ["mouseX", "mouseY"] as const) {
+      if (!Number.isFinite(frame[key])) invalidRecording(`${path}.${key}`, "expected a finite number");
+    }
+    if (frame.dt !== undefined && !Number.isFinite(frame.dt)) {
+      invalidRecording(`${path}.dt`, "expected a finite number");
+    }
+  }
+
+  for (let i = 0; i < snapshots.length; i++) {
+    const snapshot: unknown = snapshots[i];
+    const path = `$.snapshots[${i}]`;
+    if (!isRecord(snapshot)) invalidRecording(path, "expected an object");
+    const { frame, timestamp } = snapshot;
+    if (typeof frame !== "number" || !Number.isInteger(frame) || frame < 0 || frame > frames.length) {
+      invalidRecording(`${path}.frame`, `expected an integer between 0 and ${frames.length}`);
+    }
+    if (!Number.isFinite(timestamp)) invalidRecording(`${path}.timestamp`, "expected a finite number");
+    if (!Object.hasOwn(snapshot, "state")) invalidRecording(`${path}.state`, "missing state");
+  }
 }

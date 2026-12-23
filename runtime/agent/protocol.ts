@@ -6,16 +6,13 @@ import type {
   SimulateResult,
   SnapshotData,
   DescribeOptions,
+  ActionHandler,
 } from "./types.ts";
 import { defaultDescribe } from "./describe.ts";
 import { get } from "../state/query.ts";
+import { cloneSnapshot } from "../state/snapshot-codec.ts";
 
 declare const globalThis: { __arcaneAgent?: AgentProtocol<unknown> };
-
-/** Deep clone a value via JSON round-trip */
-function deepClone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value));
-}
 
 /**
  * Register this game with Arcane's agent protocol.
@@ -61,14 +58,15 @@ export function registerAgent<S>(config: AgentConfig<S>): AgentProtocol<S> {
     ? (s: S) => config.store.replaceState(s)
     : config.setState;
 
-  // Capture initial state for rewind
-  const initialSnapshot: SnapshotData<S> = {
-    state: deepClone(getState()),
-    timestamp: Date.now(),
-  };
+  const initialState = cloneSnapshot(getState());
 
   const actions = config.actions ?? {};
   const describeFn = config.describe ?? defaultDescribe;
+
+  function applyAction(action: { handler: ActionHandler<S> }, args: Record<string, unknown>): S {
+    const workingState = cloneSnapshot(getState());
+    return cloneSnapshot(action.handler(workingState, args));
+  }
 
   const protocol: AgentProtocol<S> = {
     name: config.name,
@@ -109,7 +107,7 @@ export function registerAgent<S>(config: AgentConfig<S>): AgentProtocol<S> {
       }
 
       try {
-        const newState = action.handler(getState(), args);
+        const newState = applyAction(action, args);
         setState(newState);
         return { ok: true, state: newState };
       } catch (e) {
@@ -133,8 +131,7 @@ export function registerAgent<S>(config: AgentConfig<S>): AgentProtocol<S> {
       }
 
       try {
-        const cloned = deepClone(getState());
-        const newState = action.handler(cloned, args);
+        const newState = applyAction(action, args);
         return { ok: true, state: newState };
       } catch (e) {
         return { ok: false, state: getState(), error: `Simulation failed: ${(e as Error).message}` };
@@ -142,13 +139,13 @@ export function registerAgent<S>(config: AgentConfig<S>): AgentProtocol<S> {
     },
 
     rewind(): S {
-      setState(deepClone(initialSnapshot.state));
-      return deepClone(initialSnapshot.state);
+      setState(cloneSnapshot(initialState));
+      return cloneSnapshot(initialState);
     },
 
     captureSnapshot(): SnapshotData<S> {
       return {
-        state: deepClone(getState()),
+        state: cloneSnapshot(getState()),
         timestamp: Date.now(),
       };
     },

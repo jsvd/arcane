@@ -35,7 +35,7 @@ Switch to Escape, step four times, then save a harmless comment change in [encou
 
 **Evidence boundary.** Node re-evaluation of the visual entry resets the HUD. The [native reload path](../../cli/src/commands/dev.rs) drops the isolate after the type check and executes the entry again. File texture IDs and tilemaps can outlive that isolate. The encounter lives in module variables and has no restore hook. Native window and file-watcher behavior still need a graphics-host check.
 
-The fixed route consumes no randomness. The headless script advances a disposable checkpoint RNG once and compares its cursor with a fresh seed. Recreating the room starts the stream over. Matching the untouched starting cursor would not establish preservation. JSON cloning of live RNG handles is tracked in [#12](https://github.com/jsvd/arcane/issues/12).
+The fixed route consumes no randomness. The headless script advances a disposable checkpoint RNG once and compares its cursor with a fresh seed. Recreating the room starts the stream over. Matching the untouched starting cursor would not establish preservation. The separate [snapshot tests](snapshot.test.ts) explicitly restore both outcomes from turn four and compare 100 RNG-driven moves from a generated dungeon with uninterrupted play. These use the [logical snapshot codec](../../docs/architecture.md#logical-snapshots). Saving the entry file still restarts the encounter.
 
 ## Two isolated edits
 

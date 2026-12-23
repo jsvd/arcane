@@ -19,6 +19,9 @@
  * ```
  */
 
+import { _sameRngState, isRng } from "../state/rng.ts";
+import { cloneSnapshot } from "../state/snapshot-codec.ts";
+
 /** A single frame of recorded input. */
 export type InputFrame = Readonly<{
   /** Keys held down during this frame. */
@@ -114,76 +117,39 @@ export type DiffResult<S> = Readonly<{
 /** Game update function — takes current state and input, returns new state. */
 export type UpdateFn<S> = (state: S, input: InputFrame) => S;
 
-/** Deep clone via JSON round-trip. */
-function deepClone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value));
-}
+/** Compare snapshot data and report the paths where it diverges. */
+function findDifferingPaths(a: unknown, b: unknown, prefix = "", paths: string[] = []): string[] {
+  if (Object.is(a, b)) return paths;
 
-/** Deep equality check. */
-function deepEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (a === null || b === null) return false;
-  if (typeof a !== typeof b) return false;
-  if (typeof a !== "object") return false;
-
-  const aObj = a as Record<string, unknown>;
-  const bObj = b as Record<string, unknown>;
-  const aIsArr = Array.isArray(a);
-  const bIsArr = Array.isArray(b);
-  if (aIsArr !== bIsArr) return false;
-
-  if (aIsArr) {
-    const aArr = a as unknown[];
-    const bArr = b as unknown[];
-    if (aArr.length !== bArr.length) return false;
-    for (let i = 0; i < aArr.length; i++) {
-      if (!deepEqual(aArr[i], bArr[i])) return false;
-    }
-    return true;
+  const aIsRng = isRng(a);
+  const bIsRng = isRng(b);
+  if (aIsRng || bIsRng) {
+    if (!(aIsRng && bIsRng && _sameRngState(a, b))) paths.push(prefix || "<root>");
+    return paths;
   }
 
-  const aKeys = Object.keys(aObj).sort();
-  const bKeys = Object.keys(bObj).sort();
-  if (aKeys.length !== bKeys.length) return false;
-  for (let i = 0; i < aKeys.length; i++) {
-    if (aKeys[i] !== bKeys[i]) return false;
-  }
-  for (const key of aKeys) {
-    if (!deepEqual(aObj[key], bObj[key])) return false;
-  }
-  return true;
-}
-
-/** Find differing paths between two objects. */
-function findDifferingPaths(
-  a: unknown,
-  b: unknown,
-  prefix: string = "",
-): string[] {
-  if (a === b) return [];
-  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") {
-    return prefix ? [prefix] : ["<root>"];
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object" ||
+      Array.isArray(a) !== Array.isArray(b)) {
+    paths.push(prefix || "<root>");
+    return paths;
   }
 
   const aObj = a as Record<string, unknown>;
   const bObj = b as Record<string, unknown>;
   const allKeys = new Set([...Object.keys(aObj), ...Object.keys(bObj)]);
-  const paths: string[] = [];
+  const previousDifferences = paths.length;
 
   for (const key of allKeys) {
     const path = prefix ? `${prefix}.${key}` : key;
-    if (!(key in aObj)) {
+    if (!Object.hasOwn(aObj, key) || !Object.hasOwn(bObj, key)) {
       paths.push(path);
-    } else if (!(key in bObj)) {
-      paths.push(path);
-    } else if (!deepEqual(aObj[key], bObj[key])) {
-      if (typeof aObj[key] === "object" && aObj[key] !== null &&
-          typeof bObj[key] === "object" && bObj[key] !== null) {
-        paths.push(...findDifferingPaths(aObj[key], bObj[key], path));
-      } else {
-        paths.push(path);
-      }
+    } else {
+      findDifferingPaths(aObj[key], bObj[key], path, paths);
     }
+  }
+
+  if (paths.length === previousDifferences && Array.isArray(a) && Array.isArray(b) && a.length !== b.length) {
+    paths.push(prefix ? `${prefix}.length` : "length");
   }
 
   return paths;
@@ -216,7 +182,7 @@ export function startRecording<S = unknown>(defaultDt: number = 1 / 60): Recordi
     captureSnapshot(state: S): void {
       snapshots.push({
         frame: currentFrame,
-        state: deepClone(state),
+        state: cloneSnapshot(state),
         timestamp: Date.now() - startTime,
       });
     },
@@ -272,7 +238,7 @@ export function replay<S>(
   initialState: S,
   options: ReplayOptions<S> = {},
 ): ReplayResult<S> {
-  let state = deepClone(initialState);
+  let state = cloneSnapshot(initialState);
   const assertions = options.assertFrame
     ? Array.isArray(options.assertFrame)
       ? options.assertFrame
@@ -319,8 +285,8 @@ export function replay<S>(
 
   // Check expected final state
   if (options.expectedFinalState !== undefined) {
-    if (!deepEqual(state, options.expectedFinalState)) {
-      const paths = findDifferingPaths(state, options.expectedFinalState);
+    const paths = findDifferingPaths(state, options.expectedFinalState);
+    if (paths.length > 0) {
       return {
         ok: false,
         finalState: state,
@@ -357,8 +323,8 @@ export function diffReplays<S>(
   updateFn: UpdateFn<S>,
   initialState: S,
 ): DiffResult<S> {
-  let stateA = deepClone(initialState);
-  let stateB = deepClone(initialState);
+  let stateA = cloneSnapshot(initialState);
+  let stateB = cloneSnapshot(initialState);
 
   const maxFrames = Math.max(recordingA.frameCount, recordingB.frameCount);
 
@@ -370,13 +336,14 @@ export function diffReplays<S>(
       stateB = updateFn(stateB, recordingB.frames[i]);
     }
 
-    if (!deepEqual(stateA, stateB)) {
+    const differingPaths = findDifferingPaths(stateA, stateB);
+    if (differingPaths.length > 0) {
       return {
         identical: false,
         divergenceFrame: i,
-        stateA: deepClone(stateA),
-        stateB: deepClone(stateB),
-        differingPaths: findDifferingPaths(stateA, stateB),
+        stateA: cloneSnapshot(stateA),
+        stateB: cloneSnapshot(stateB),
+        differingPaths,
       };
     }
   }

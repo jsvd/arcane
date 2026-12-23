@@ -134,7 +134,7 @@ The server responds to standard MCP protocol messages: `initialize`, `tools/list
 
 ### Available Tools
 
-Check `tools/list` against the [server definitions](../core/src/agent/mcp.rs) for the running version. Preview and rewind depend on the state codec. See [#12](https://github.com/jsvd/arcane/issues/12) for the RNG limitation.
+Check `tools/list` against the [server definitions](../core/src/agent/mcp.rs) for the running version. Preview and rewind use the [logical snapshot codec](architecture.md#logical-snapshots) to preserve Arcane RNG cursors. Inspector responses are JSON for display. To save resumable state in TypeScript, use `encodeSnapshot(agent.captureSnapshot().state)`.
 
 | Tool | Description | Input |
 |---|---|---|

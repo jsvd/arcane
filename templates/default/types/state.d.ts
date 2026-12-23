@@ -417,6 +417,8 @@ declare module "@arcane/runtime/state" {
       /** Fork: create an independent child Rng seeded from this one's current state. */
       fork(): Rng;
   }
+  /** Identify handles created by this module. */
+  export declare function isRng(value: unknown): value is Rng;
   /**
    * Create a mutable PRNG wrapper.
    *
@@ -424,6 +426,13 @@ declare module "@arcane/runtime/state" {
    * @returns A mutable Rng handle.
    */
   export declare function createRng(seedOrState: number | PRNGState): Rng;
+
+  /** Encode logical state and Arcane RNG handles for deterministic restoration. */
+  export declare function encodeSnapshot(value: unknown): string;
+  /** Read a versioned snapshot and reconstruct independent logical state. */
+  export declare function decodeSnapshot<T>(json: string): T;
+  /** Copy logical state with the same validation and RNG semantics as a saved snapshot. */
+  export declare function cloneSnapshot<T>(value: T): T;
 
   /**
    * The game store: central coordination point for state management.
@@ -630,8 +639,8 @@ declare module "@arcane/runtime/state" {
    * If any mutation throws, the entire transaction fails and the original state is returned.
    * Mutation callbacks receive drafts of plain objects and arrays. Drafts do not support
    * cycles, accessors or objects with custom prototypes.
-   * Functions in state are shared. Access to their properties and closures, captured
-   * references to state, and other external effects are outside the rollback contract.
+   * Arcane RNG handles use independent cursors. Other functions in state are shared.
+   * Captured references, closure state and external effects are outside rollback.
    *
    * @param state - The current state to apply mutations to.
    * @param mutations - Ordered list of mutations to apply. Created via {@link set}, {@link update}, etc.

@@ -32,6 +32,7 @@
  */
 
 import { seed, randomInt, randomFloat, randomPick, type PRNGState } from "../state/prng.ts";
+import { cloneSnapshot, encodeSnapshot } from "../state/snapshot-codec.ts";
 import type { InputFrame } from "./replay.ts";
 
 /** A generator produces a random InputFrame from a PRNG state. */
@@ -166,13 +167,13 @@ function runSequence<S>(
   invariant: Invariant<S>,
   inputs: readonly InputFrame[],
 ): { ok: boolean; violationFrame: number; violationState?: S } {
-  let state = deepClone(initialState);
+  let state = cloneSnapshot(initialState);
 
   for (let i = 0; i < inputs.length; i++) {
     state = update(state, inputs[i]);
 
     if (!invariant(state, i)) {
-      return { ok: false, violationFrame: i, violationState: deepClone(state) };
+      return { ok: false, violationFrame: i, violationState: cloneSnapshot(state) };
     }
   }
 
@@ -446,13 +447,8 @@ export function assertProperty<S>(config: PropertyConfig<S>): void {
     throw new Error(
       `Property "${config.name}" violated at frame ${failure.violationFrame}` +
       (result.shrunkFailure ? ` (shrunk from ${result.failure!.inputs.length} to ${failure.inputs.length} frames)` : "") +
-      `\nState: ${JSON.stringify(failure.violationState)}` +
+      `\nState: ${encodeSnapshot(failure.violationState)}` +
       `\nMinimal input sequence (${failure.inputs.length} frames):\n${inputSummary}`,
     );
   }
-}
-
-/** Deep clone via JSON round-trip. */
-function deepClone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value));
 }

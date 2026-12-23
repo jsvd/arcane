@@ -1,5 +1,6 @@
 import type { ArcaneError } from "./error.ts";
 import { createError } from "./error.ts";
+import { createRng, isRng, _getRngSnapshot, _sameRngState } from "./rng.ts";
 
 /**
  * A mutation: a named, describable, applicable state change.
@@ -225,8 +226,8 @@ export type TransactionResult<S> = Readonly<{
  * If any mutation throws, the entire transaction fails and the original state is returned.
  * Mutation callbacks receive drafts of plain objects and arrays. Drafts do not support
  * cycles, accessors or objects with custom prototypes.
- * Functions in state are shared. Access to their properties and closures, captured
- * references to state, and other external effects are outside the rollback contract.
+ * Arcane RNG handles use independent cursors. Other functions in state are shared.
+ * Captured references, closure state and external effects are outside rollback.
  *
  * @param state - The current state to apply mutations to.
  * @param mutations - Ordered list of mutations to apply. Created via {@link set}, {@link update}, etc.
@@ -306,6 +307,13 @@ function copyDraft<T>(value: T, copies?: WeakMap<object, object | null>): T {
   }
   if (previous !== undefined) return previous as T;
 
+  // Copying only the methods would share the live cursor and lose the handle's identity.
+  if (isRng(value)) {
+    const draft = createRng(copyDraft(_getRngSnapshot(value), copies));
+    copies.set(value, draft);
+    return draft as T;
+  }
+
   const prototype = Object.getPrototypeOf(value);
   const isArray = Array.isArray(value);
   if (
@@ -348,6 +356,14 @@ function diffRecursive(
   entries: DiffEntry[],
 ): void {
   if (before === after) return;
+
+  // A restored RNG has fresh methods. Compare the stream position as one logical value.
+  if (isRng(before) && isRng(after)) {
+    if (!_sameRngState(before, after)) {
+      entries.push({ path: path || "root", from: before, to: after });
+    }
+    return;
+  }
 
   if (
     typeof before !== "object" ||
