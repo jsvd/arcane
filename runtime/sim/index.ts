@@ -30,3 +30,6 @@ export type {
 } from "./recording.ts";
 export type { Difference } from "./compare.ts";
 export { cos, sin } from "./trig.ts";
+export { describeGame } from "./manifest.ts";
+export type { ManifestOptions, GameManifest } from "./manifest.ts";
+export { parseManifest } from "./manifest-schema.ts";

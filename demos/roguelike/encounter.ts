@@ -193,3 +193,17 @@ export function eventText(event: EventOf<typeof encounter>): string {
     case "escaped": return "You descend the stairs... You win!";
   }
 }
+
+/** The status panel as text. The manifest calls it too, to see which fields the screen reads. */
+export function statusText(state: Encounter) {
+  const { player, entities, phase, turn } = state.game;
+  const enemy = entities.find(({ type, hp }) => type === "enemy" && hp > 0);
+  const focus = focusLeft(state);
+  return {
+    turn: `Turn ${turn} / ${phase === "won" ? "Escaped" : phase === "dead" ? "Defeated" : "Playing"}`,
+    hp: `HP ${player.hp}/${player.maxHp}`,
+    weapon: `${state.equipment}  /  ATK ${attackOf(state)}`,
+    focus: focus > 0 ? `${focus} ${focus === 1 ? "turn" : "turns"} remaining` : "Inactive",
+    skeleton: enemy ? `${enemy.hp}/${enemy.maxHp} HP` : "Defeated",
+  };
+}

@@ -1,6 +1,7 @@
 // Set while `setup` and `step` run a game's rules. Functions that read something outside the world
 // refuse to run then. Their answers cannot be recorded, so no replay could be trusted.
-export const _ruleScope = { active: false };
+type RuleScope = { active: boolean };
+export const _ruleScope: RuleScope = { active: false };
 
 function refuse(call: string, why: string): void {
   if (_ruleScope.active) throw new Error(`${call}() cannot be used in a rule. ${why}`);
