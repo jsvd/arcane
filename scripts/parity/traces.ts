@@ -9,6 +9,7 @@ import { clips, newPuppet, parts, standOf } from "../../demos/marionette/marione
 import { hunt, MOVERS } from "../../demos/two-storey-ruin/hunt.ts";
 import { encounter as gatehouse } from "../../demos/two-storey-encounter/encounter.ts";
 import { ruin } from "../../demos/two-storey-ruin/ruin.ts";
+import { platformer } from "../../demos/platformer/platformer.ts";
 import { towerDefense } from "../../demos/tower-defense/tower-defense.ts";
 import { cos, createRecorder, decodeRecording, defineGame, encodeRecording, fork, legalActions, replay, sin, step } from "../../runtime/sim/index.ts";
 import type { ActionOf, NewWorld, ReplayResult, SimGame, StateOf } from "../../runtime/sim/index.ts";
@@ -310,8 +311,12 @@ export const traces: Record<string, Trace> = {
     ...(rng.int(1, 5) === 1 ? [{ type: "kick" } as const] : []),
   ]),
   "tower defense": trace(towerDefense, { seed: 1 }, 2_500, (rng) => [
-    { type: "startWave" },
-    { type: "placeTower", x: rng.int(0, 14), y: rng.int(0, 9), tower: rng.pick(["arrow", "slow", "splash"] as const) },
+    { type: "startWave" } as const,
+    { type: "placeTower", x: rng.int(0, 14), y: rng.int(0, 9), tower: rng.pick(["arrow", "slow", "splash"] as const) } as const,
     ...(rng.int(1, 200) === 1 ? [{ type: "restart" } as const] : []),
+  ]),
+  "platformer": trace(platformer, { seed: 1 }, 1_500, (rng, i) => [
+    ...(i % 90 < 80 ? [{ type: "move", direction: i % 700 < 400 ? "right" : "left" } as const] : []),
+    ...(rng.int(1, 20) === 1 ? [{ type: "jump" } as const] : []),
   ]),
 };
