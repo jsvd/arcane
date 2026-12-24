@@ -31,6 +31,7 @@ arcane/
 │   ├── code-map.md                — You are here
 │   ├── architecture.md            — Two-layer design (Rust + TypeScript)
 │   ├── rfcs/0001-one-step.md      — RFC 1: why rules run in one step, the migration and how to undo it
+│   ├── rfcs/0002-physics-in-the-world.md — RFC 2, proposed: rigid bodies as part of a game's state
 │   ├── simulation.md              — defineGame() and step(): guarantees, order, limits
 │   ├── spatial.md                 — Height, stacked surfaces, intervals, ties, movement, projection
 │   ├── browser.md                 — Building a game for browsers: what works, what does not, what was checked
@@ -411,6 +412,7 @@ arcane/
 │   ├── inbetween/                 — Rejected prototype for middle frames of sprites, and its test character: see docs/audits
 │   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits
 │   ├── layers/                    — Rejected prototype that splits a picture into layers, meshes from alpha, and its test character: see docs/audits
+│   ├── physics/                   — Prototype of RFC 2: rigid bodies in the state, a game that uses them, and the comparison with Rust
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
 │   ├── prove-transfer.mjs         — Optional: proves the rule in demos/verified-transfer with a pinned Z3
 │   ├── run-gpu-tests.sh           — Ignored renderer tests; needs a GPU or software Vulkan
