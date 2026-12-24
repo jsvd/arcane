@@ -339,7 +339,7 @@ impl PhysicsWorld {
         }
 
         // Sleep update (once per frame)
-        update_sleep(&mut self.bodies, &self.contacts, self.gravity, fixed_dt);
+        update_sleep(&mut self.bodies, &self.contacts, &self.constraints, self.gravity, fixed_dt);
     }
 
     pub fn add_body(
@@ -444,6 +444,9 @@ impl PhysicsWorld {
     }
 
     pub fn set_angular_velocity(&mut self, id: BodyId, av: f32) {
+        if self.get_body(id).is_some_and(|body| body.body_type == BodyType::Kinematic && body.angular_velocity != av) {
+            self.wake_connected(id);
+        }
         if let Some(body) = self.get_body_mut(id) {
             body.angular_velocity = av;
             body.sleeping = false;
@@ -478,6 +481,10 @@ impl PhysicsWorld {
     }
 
     pub fn set_collision_layers(&mut self, id: BodyId, layer: u16, mask: u16) {
+        // It may let go of what sleeps on it, or fall through what it sleeps on
+        if self.get_body(id).is_some_and(|body| (body.layer, body.mask) != (layer, mask)) {
+            self.wake_connected(id);
+        }
         if let Some(body) = self.get_body_mut(id) {
             body.layer = layer;
             body.mask = mask;
