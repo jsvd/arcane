@@ -8,7 +8,7 @@
 //! 2. Ray-march pass (per cascade): probes cast rays through the scene
 //! 3. Merge passes: upper cascades merge into lower (propagates far-field radiance)
 //! 4. Finalize pass: cascade 0 probes sum rays, produces light texture
-//! 5. Composition: sprite shader reads light texture to modulate output
+//! 5. Composition: a fullscreen pass brightens the rendered frame by the light texture
 
 use bytemuck::{Pod, Zeroable};
 
