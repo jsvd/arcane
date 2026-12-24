@@ -1,5 +1,5 @@
-import { createRoguelikeGame, movePlayer } from "./roguelike.ts";
-import type { Direction, RoguelikeState } from "./roguelike.ts";
+import { generatedRoguelike } from "./generated.ts";
+import type { Direction } from "./roguelike.ts";
 import { WALL, FLOOR, CORRIDOR, STAIRS_DOWN } from "./dungeon.ts";
 import {
   setCamera, isKeyPressed,
@@ -8,10 +8,13 @@ import {
 } from "../../runtime/rendering/index.ts";
 import { Colors } from "../../runtime/ui/index.ts";
 import { rgb } from "../../runtime/ui/types.ts";
+import { registerAgent } from "../../runtime/agent/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
+import { createWorld, step } from "../../runtime/sim/index.ts";
+import type { StepResult } from "../../runtime/sim/index.ts";
 
 const TILE_SIZE = 16;
-const SEED = 12345;
+const DUNGEON = 12345;
 
 // Colors for tiles
 const COL_WALL = rgb(60, 60, 80);
@@ -22,33 +25,19 @@ const COL_PLAYER = rgb(60, 180, 255);
 const COL_ENEMY = rgb(255, 60, 60);
 const COL_EXPLORED = rgb(40, 40, 55);
 
-let state = createRoguelikeGame(SEED);
+let world = createWorld(generatedRoguelike, { seed: 1, options: { dungeon: DUNGEON } });
 
-// --- Game setup ---
-const game = createGame({ name: "roguelike", autoClear: true });
+/** The only place where the live world changes, for keys and agents. */
+function commit(result: StepResult<typeof generatedRoguelike>): void {
+  world = result.world;
+}
 
-game.state<RoguelikeState>({
-  get: () => state,
-  set: (s) => { state = s; },
-  describe: (s, opts) => {
-    if (opts.verbosity === "minimal") {
-      return `Turn ${s.turn}, HP: ${s.player.hp}/${s.player.maxHp}, Phase: ${s.phase}`;
-    }
-    const alive = s.entities.filter((e) => e.hp > 0).length;
-    return `Turn ${s.turn} | HP: ${s.player.hp}/${s.player.maxHp} | Pos: (${s.player.pos.x},${s.player.pos.y}) | Enemies alive: ${alive} | Phase: ${s.phase}`;
-  },
-  actions: {
-    move: {
-      handler: (s, args) => movePlayer(s, (args.direction as Direction) ?? "wait"),
-      description: "Move the player in a direction",
-      args: [{ name: "direction", type: "string", description: "up, down, left, right, or wait" }],
-    },
-    wait: {
-      handler: (s) => movePlayer(s, "wait"),
-      description: "Wait one turn",
-    },
-  },
+registerAgent({
+  game: generatedRoguelike, world: () => world, commit,
+  describe: (s) => `Turn ${s.turn} | HP: ${s.player.hp}/${s.player.maxHp} | Pos: (${s.player.pos.x},${s.player.pos.y}) | Enemies alive: ${s.entities.filter((e) => e.hp > 0).length} | Phase: ${s.phase}`,
 });
+
+const game = createGame({ name: "roguelike" });
 
 // Input mapping
 const KEY_MAP: Record<string, Direction> = {
@@ -67,12 +56,9 @@ game.onFrame((ctx) => {
   const { vpW, vpH } = ctx;
 
   // Handle input
-  for (const [key, dir] of Object.entries(KEY_MAP)) {
-    if (isKeyPressed(key)) {
-      state = movePlayer(state, dir);
-      break;
-    }
-  }
+  const pressed = Object.keys(KEY_MAP).find(isKeyPressed);
+  if (pressed) commit(step(generatedRoguelike, world, [{ type: "move", direction: KEY_MAP[pressed] }]));
+  const { state } = world;
 
   // Camera follows player (center player in viewport)
   const zoom = 2;

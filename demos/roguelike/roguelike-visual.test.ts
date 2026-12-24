@@ -4,16 +4,16 @@ import { describe, it, assert } from "../../runtime/testing/harness.ts";
 import { playFrame } from "../../runtime/testing/frames.ts";
 import type { AgentProtocol } from "../../runtime/agent/index.ts";
 import { isWalkable } from "./dungeon.ts";
-import type { Direction, RoguelikeState } from "./roguelike.ts";
+import type { Direction, Level } from "./roguelike.ts";
 
 const host = globalThis as unknown as {
-  __arcaneAgent: AgentProtocol<RoguelikeState>;
+  __arcaneAgent: AgentProtocol<Level>;
 };
 
 const STEPS: [Direction, number, number][] = [["up", 0, -1], ["down", 0, 1], ["left", -1, 0], ["right", 1, 0]];
 
 /** First step of a shortest path to any living enemy. */
-function towardEnemy({ player, entities, dungeon }: RoguelikeState): Direction {
+function towardEnemy({ player, entities, dungeon }: Level): Direction {
   const queue: { x: number; y: number; first?: Direction }[] = [{ ...player.pos }];
   const seen = new Set([`${player.pos.x},${player.pos.y}`]);
   for (const node of queue) {
