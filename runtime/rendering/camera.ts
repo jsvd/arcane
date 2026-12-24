@@ -1,19 +1,8 @@
 import type { CameraState } from "./types.ts";
 import { tween } from "../tweening/tween.ts";
-import { getDeltaTime } from "./loop.ts";
+import { frameInput } from "../host/frame.ts";
 import { getCameraShakeOffset } from "../tweening/helpers.ts";
 import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
-
-const hasViewportOp =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_get_viewport_size === "function";
-
-/** Get viewport size for internal use (avoids circular import with input.ts). */
-function getViewportInternal(): { width: number; height: number } {
-  if (!hasViewportOp) return { width: 800, height: 600 };
-  const [w, h] = (globalThis as any).Deno.core.ops.op_get_viewport_size();
-  return { width: w, height: h };
-}
 
 /** Camera bounds: world-space limits the camera cannot exceed. */
 export type CameraBounds = {
@@ -39,7 +28,7 @@ let currentBounds: CameraBounds | null = null;
 function clampToBounds({ x, y, zoom }: CameraState): CameraState {
   if (!currentBounds) return { x, y, zoom };
   const { minX, minY, maxX, maxY } = currentBounds;
-  const { width, height } = getViewportInternal();
+  const { width, height } = frameInput().viewport;
   const clamp = (value: number, min: number, max: number, visible: number) =>
     visible >= max - min
       ? min + (max - min - visible) / 2
@@ -120,7 +109,7 @@ export function followTarget(
   targetY: number,
   zoom: number = 1,
 ): void {
-  const vp = getViewportInternal();
+  const vp = frameInput().viewport;
   const halfVisW = vp.width / (2 * zoom);
   const halfVisH = vp.height / (2 * zoom);
 
@@ -235,7 +224,7 @@ export function followTargetSmooth(
   options?: { disableRounding?: boolean },
 ): void {
   const disableRounding = options?.disableRounding ?? false;
-  const vp = getViewportInternal();
+  const vp = frameInput().viewport;
   const halfVisW = vp.width / (2 * zoom);
   const halfVisH = vp.height / (2 * zoom);
 
@@ -293,7 +282,7 @@ export function followTargetSmooth(
   }
 
   // Frame-rate independent exponential smoothing
-  const dt = getDeltaTime();
+  const dt = frameInput().dt;
   const clampedSmoothness = Math.max(0.001, Math.min(smoothness, 0.999));
   const lerpFactor = 1 - Math.pow(clampedSmoothness, dt);
 

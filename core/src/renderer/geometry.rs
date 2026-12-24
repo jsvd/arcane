@@ -2,46 +2,11 @@
 /// without textures, using a single TriangleList pipeline.
 ///
 /// Lines are expanded into quads (2 triangles) on the CPU side.
-///
-/// ## Integration (Phase 2 — renderer/mod.rs + dev.rs)
-///
-/// In `Renderer`:
-/// ```text
-/// pub geometry: GeometryBatch,
-/// ```
-///
-/// In `Renderer::new()`:
-/// ```text
-/// let geometry = GeometryBatch::new(&gpu, sprites.camera_bind_group_layout());
-/// // NOTE: GeometryBatch shares the camera bind group from SpritePipeline.
-/// ```
-///
-/// In the frame callback (dev.rs), after sprite render:
-/// ```text
-/// // Drain GeoState commands
-/// let geo_cmds: Vec<GeoCommand> = {
-///     let geo = op_state.borrow::<Rc<RefCell<GeoState>>>();
-///     let mut gs = geo.borrow_mut();
-///     std::mem::take(&mut gs.commands)
-/// };
-///
-/// // Feed commands into GeometryBatch
-/// for cmd in &geo_cmds {
-///     match cmd {
-///         GeoCommand::Triangle { x1,y1,x2,y2,x3,y3,r,g,b,a,.. } =>
-///             renderer.geometry.add_triangle(*x1,*y1,*x2,*y2,*x3,*y3,*r,*g,*b,*a),
-///         GeoCommand::LineSeg { x1,y1,x2,y2,thickness,r,g,b,a,.. } =>
-///             renderer.geometry.add_line(*x1,*y1,*x2,*y2,*thickness,*r,*g,*b,*a),
-///     }
-/// }
-///
-/// // Flush geometry (renders after sprites, no clear)
-/// renderer.geometry.flush(&renderer.gpu, &mut encoder, &view, &sprites.camera_bind_group());
-/// ```
 
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 
+use super::frame::GeoCommand;
 use super::gpu::GpuContext;
 
 /// Per-vertex data for the geometry pipeline: position + RGBA color.
@@ -276,7 +241,7 @@ impl GeometryBatch {
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
         camera_bind_group: &wgpu::BindGroup,
-        commands: &[crate::scripting::geometry_ops::GeoCommand],
+        commands: &[GeoCommand],
         clear_color: Option<wgpu::Color>,
     ) {
         if commands.is_empty() {
@@ -287,7 +252,7 @@ impl GeometryBatch {
         let mut verts: Vec<GeoVertex> = Vec::new();
         for cmd in commands {
             match cmd {
-                crate::scripting::geometry_ops::GeoCommand::Triangle {
+                GeoCommand::Triangle {
                     x1, y1, x2, y2, x3, y3, r, g, b, a, ..
                 } => {
                     let color = [*r, *g, *b, *a];
@@ -295,7 +260,7 @@ impl GeometryBatch {
                     verts.push(GeoVertex { position: [*x2, *y2], color });
                     verts.push(GeoVertex { position: [*x3, *y3], color });
                 }
-                crate::scripting::geometry_ops::GeoCommand::LineSeg {
+                GeoCommand::LineSeg {
                     x1, y1, x2, y2, thickness, r, g, b, a, ..
                 } => {
                     let dx = x2 - x1;

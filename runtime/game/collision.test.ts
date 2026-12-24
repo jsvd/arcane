@@ -4,7 +4,6 @@ import {
   onBodyCollision,
   onCollision,
   removeBodyCollisions,
-  processCollisions,
 } from "./collision.ts";
 
 describe("collision registry", () => {
@@ -46,12 +45,5 @@ describe("collision registry", () => {
     assert.equal(reg._bodyCallbacks.has(1), false);
     assert.equal(reg._pairCallbacks.size, 1);
     assert.ok(reg._pairCallbacks.has("2_3"), "unrelated pair should remain");
-  });
-
-  it("processCollisions should be callable with no contacts (headless)", () => {
-    const reg = createCollisionRegistry();
-    onBodyCollision(reg, 1, () => {});
-    processCollisions(reg);
-    assert.ok(true, "no crash with empty contacts");
   });
 });

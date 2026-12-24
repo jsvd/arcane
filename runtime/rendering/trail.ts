@@ -150,7 +150,6 @@ export function updateTrail(trail: Trail, x: number, y: number, dt: number = 1 /
 
 /**
  * Draw the trail as a series of rotated sprite quads connecting adjacent points.
- * No-op in headless mode (drawSprite is no-op).
  *
  * @param trail - The trail instance.
  */

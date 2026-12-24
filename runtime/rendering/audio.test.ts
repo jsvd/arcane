@@ -16,71 +16,131 @@ import {
   setPoolConfig,
   setInstanceVolume,
 } from "./audio.ts";
+import { recordFrame } from "../testing/frames.ts";
 
-describe("audio", () => {
-  it("loadSound returns 0 in headless mode", () => {
-    assert.equal(loadSound("test.wav"), 0);
+const commands = (run: () => void) => recordFrame(run).audio;
+
+describe("audio commands", () => {
+  it("name a sound by its path", () => {
+    const id = loadSound("test.wav");
+    assert.equal(loadSound("test.wav"), id);
+    assert.notEqual(loadSound("other.wav"), id);
   });
 
-  it("playSound returns unique InstanceId in headless mode", () => {
+  it("go to the host with the frame, once and in order", () => {
+    const sound = loadSound("test.wav");
+    let first = 0;
+    const sent = commands(() => {
+      first = playSound(sound, { volume: 0.5, loop: true, pan: -0.5, pitch: 1.2, lowPassFreq: 900, reverb: 0.3 });
+      setInstanceVolume(first, 0.25);
+      stopInstance(first);
+      setBusVolume("ambient", 0.75);
+      setVolume(0.9);
+      stopAll();
+    });
+    assert.deepEqual(sent, [
+      {
+        type: "play", sound, instance: first, volume: 0.5, loop: true, bus: "sfx", pan: -0.5, pitch: 1.2,
+        lowPassFreq: 900, reverb: 0.3, reverbDelay: 50,
+      },
+      { type: "instanceVolume", instance: first, volume: 0.25 },
+      { type: "stop", instance: first },
+      { type: "busVolume", bus: "ambient", volume: 0.75 },
+      { type: "masterVolume", volume: 0.9 },
+      { type: "stopAll" },
+    ]);
+    assert.deepEqual(commands(() => {}), []);
+    setBusVolume("ambient", 1);
+  });
+
+  it("place a sound and move it with the listener", () => {
+    setListenerPosition(5, 6);
+    let instance = 0;
+    const [play] = commands(() => { instance = playSoundAt(3, { x: 10, y: 20, bus: "voice" }); });
+    assert.deepEqual(play, {
+      type: "playAt", sound: 3, instance, volume: 1, loop: false, bus: "voice", pitch: 1,
+      x: 10, y: 20, listenerX: 5, listenerY: 6,
+    });
+    setListenerPosition(7, 8);
+    assert.deepEqual(commands(updateSpatialAudio), [
+      { type: "move", instances: [{ instance, x: 10, y: 20 }], listenerX: 7, listenerY: 8 },
+    ]);
+    stopInstance(instance);
+    assert.deepEqual(commands(updateSpatialAudio).filter((c) => c.type === "move"), []);
+    setListenerPosition(0, 0);
+  });
+
+  it("keep a full pool at its size", () => {
+    const [oldest, reject] = [loadSound("pool-a.wav"), loadSound("pool-b.wav")];
+    setPoolConfig(oldest, { maxInstances: 1, policy: "oldest" });
+    setPoolConfig(reject, { maxInstances: 1, policy: "reject" });
+    const kinds = (sound: number) => commands(() => { playSound(sound); playSound(sound); }).map((c) => c.type);
+    assert.deepEqual(kinds(oldest), ["play", "stop", "play"]);
+    assert.deepEqual(kinds(reject), ["play"]);
+  });
+});
+
+describe("audio", () => {
+
+  it("playSound returns unique InstanceId", () => {
     const id1 = playSound(0);
     const id2 = playSound(0);
     assert.ok(id1 > 0, "First instance ID should be positive");
     assert.ok(id2 > id1, "Instance IDs should increment");
   });
 
-  it("playSound with options does not throw in headless mode", () => {
+  it("playSound with options does not throw", () => {
     playSound(1, { volume: 0.5, loop: true, bus: "sfx", pan: -0.5, pitch: 1.2 });
     playSound(1, { pitchVariation: 0.1, lowPassFreq: 1000, reverb: 0.3, reverbDelay: 100 });
   });
 
-  it("playMusic returns InstanceId in headless mode", () => {
+  it("playMusic returns InstanceId", () => {
     const id = playMusic("music.ogg", 0.8);
     assert.ok(id > 0, "Music instance ID should be positive");
   });
 
-  it("playSoundAt returns unique InstanceId in headless mode", () => {
+  it("playSoundAt returns unique InstanceId", () => {
     const id1 = playSoundAt(0, { x: 100, y: 200 });
     const id2 = playSoundAt(0, { x: 150, y: 250, volume: 0.7 });
     assert.ok(id1 > 0, "First spatial instance ID should be positive");
     assert.ok(id2 > id1, "Spatial instance IDs should increment");
   });
 
-  it("playSoundAt with spatial options does not throw in headless mode", () => {
+  it("playSoundAt with spatial options does not throw", () => {
     playSoundAt(1, { x: 50, y: 100, maxDistance: 400, refDistance: 30 });
   });
 
-  it("crossfadeMusic returns InstanceId in headless mode", () => {
+  it("crossfadeMusic returns InstanceId", () => {
     const id = crossfadeMusic("new-music.ogg", 1500, 0.9);
     assert.ok(id > 0, "Crossfade music instance ID should be positive");
   });
 
-  it("crossfadeMusic with defaults does not throw in headless mode", () => {
+  it("crossfadeMusic with defaults does not throw", () => {
     crossfadeMusic("default-music.ogg");
   });
 
-  it("stopInstance does not throw in headless mode", () => {
+  it("stopInstance does not throw", () => {
     const id = playSound(0);
     stopInstance(id);
     stopInstance(9999);
   });
 
-  it("stopSound does not throw in headless mode", () => {
+  it("stopSound does not throw", () => {
     stopSound(0);
     stopSound(42);
   });
 
-  it("stopAll does not throw in headless mode", () => {
+  it("stopAll does not throw", () => {
     stopAll();
   });
 
-  it("setVolume does not throw in headless mode", () => {
+  it("setVolume does not throw", () => {
     setVolume(0.5);
     setVolume(0);
     setVolume(1);
   });
 
-  it("setBusVolume updates local state in headless mode", () => {
+  it("setBusVolume updates what getBusVolume returns", () => {
     setBusVolume("sfx", 0.7);
     assert.equal(getBusVolume("sfx"), 0.7);
   });
@@ -110,12 +170,12 @@ describe("audio", () => {
     assert.equal(getBusVolume("voice"), 0.4);
   });
 
-  it("setListenerPosition does not throw in headless mode", () => {
+  it("setListenerPosition does not throw", () => {
     setListenerPosition(100, 200);
     setListenerPosition(-50, 300);
   });
 
-  it("updateSpatialAudio does not throw in headless mode", () => {
+  it("updateSpatialAudio does not throw", () => {
     updateSpatialAudio();
   });
 
@@ -126,12 +186,12 @@ describe("audio", () => {
     updateSpatialAudio();
   });
 
-  it("setPoolConfig does not throw in headless mode", () => {
+  it("setPoolConfig does not throw", () => {
     setPoolConfig(0, { maxInstances: 3, policy: "oldest" });
     setPoolConfig(1, { maxInstances: 1, policy: "reject" });
   });
 
-  it("setInstanceVolume does not throw in headless mode", () => {
+  it("setInstanceVolume does not throw", () => {
     const id = playSound(0);
     setInstanceVolume(id, 0.5);
     setInstanceVolume(id, 1.0);

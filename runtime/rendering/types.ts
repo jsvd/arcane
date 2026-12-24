@@ -1,6 +1,6 @@
 /**
  * Opaque handle to a loaded texture. Returned by {@link loadTexture} or {@link createSolidTexture}.
- * A value of 0 means "no texture" (headless mode fallback).
+ * IDs start at 1.
  */
 export type TextureId = number;
 

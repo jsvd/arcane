@@ -1,5 +1,4 @@
 import type { TilemapId, TilemapOptions } from "./types.ts";
-import { _logDrawCall } from "../testing/visual.ts";
 import { getViewportSize } from "./input.ts";
 import { getCamera } from "./camera.ts";
 import { _activeTargetSize } from "./rendertarget.ts";
@@ -468,7 +467,6 @@ export function drawTilemap(
   layer: number = 0,
 ): void {
   const { textureId, width, height, tileSize, atlasColumns, atlasRows, tiles } = tilemapOf(id);
-  _logDrawCall({ type: "tilemap", tilemapId: id, x, y, layer });
 
   const target = _activeTargetSize();
   const view = target ? { x: 0, y: 0, zoom: 1 } : getCamera();

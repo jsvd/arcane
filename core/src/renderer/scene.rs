@@ -1,12 +1,15 @@
+use super::camera::Camera2D;
+use super::frame::{GeoCommand, Pass};
 use super::geometry::GeometryBatch;
+use super::lighting::LightingUniform;
 use super::radiance::RadiancePipeline;
+use super::rendertarget::RenderTargetStore;
 use super::sdf::{SdfCommand, SdfPipelineStore};
 use super::shader::ShaderStore;
 use super::sprite::{sort_sprites, SpriteCommand, SpritePipeline};
 use super::texture::TextureStore;
-use crate::scripting::geometry_ops::GeoCommand;
 
-/// The commands of one frame and the pipelines that draw them.
+/// The pipelines that draw the passes of a frame.
 pub struct Scene<'a> {
     pub device: &'a wgpu::Device,
     pub queue: &'a wgpu::Queue,
@@ -15,51 +18,73 @@ pub struct Scene<'a> {
     pub sprites: &'a SpritePipeline,
     pub geometry: &'a mut GeometryBatch,
     pub sdf: &'a mut SdfPipelineStore,
-    pub sprite_commands: &'a mut [SpriteCommand],
-    pub geo_commands: &'a mut [GeoCommand],
-    /// Always in world space.
-    pub sdf_commands: &'a mut [SdfCommand],
 }
 
 impl Scene<'_> {
-    /// Draw the world, add global illumination to it, then draw screen space on top.
-    /// Each of the two spaces is drawn in layer order. Lighting and GI only reach the world.
-    pub fn render(
-        mut self,
-        encoder: &mut wgpu::CommandEncoder,
-        target: &wgpu::TextureView,
-        clear_color: wgpu::Color,
-        gi: Option<&RadiancePipeline>,
-    ) {
-        sort_sprites(self.sprite_commands);
-        self.geo_commands.sort_by_key(|c| (c.screen_space(), c.layer()));
-        self.sdf_commands.sort_by_key(|c| c.layer);
-
-        self.render_space(false, encoder, target, Some(clear_color));
-        if let Some(gi) = gi {
-            gi.compose(encoder, target);
-        }
-        self.render_space(true, encoder, target, None);
+    /// Point the camera and set the lights for the next [`render`](Self::render). This writes to
+    /// buffers that all pending work shares, so submit the encoder of the last one first.
+    pub fn prepare(&self, camera: &Camera2D, lighting: &LightingUniform) {
+        self.sprites.prepare(self.device, self.queue, camera, lighting);
+        self.sdf.prepare(self.queue, camera, 0.0);
     }
 
-    fn render_space(
-        &mut self,
-        screen_space: bool,
-        encoder: &mut wgpu::CommandEncoder,
-        target: &wgpu::TextureView,
-        mut clear_color: Option<wgpu::Color>,
-    ) {
-        let sprite_split = self.sprite_commands.partition_point(|c| !c.screen_space);
-        let geo_split = self.geo_commands.partition_point(|c| !c.screen_space());
-        let (sprites, geo, sdf) = if screen_space {
-            (&self.sprite_commands[sprite_split..], &self.geo_commands[geo_split..], &[][..])
-        } else {
-            (&self.sprite_commands[..sprite_split], &self.geo_commands[..geo_split], &*self.sdf_commands)
-        };
+    /// Draw the passes that go into render targets. Each target starts out transparent and shows
+    /// its whole area from the corner, whatever the window's camera does.
+    pub fn render_targets(&mut self, targets: &RenderTargetStore, passes: &mut [Pass], lighting: &LightingUniform) {
+        for passes in passes.chunk_by_mut(|a, b| a.target == b.target) {
+            let Some(id) = passes[0].target else { continue };
+            let (Some(view), Some((width, height))) = (targets.get_view(id), targets.get_dims(id)) else { continue };
+            self.prepare(&Camera2D::for_target(width, height), lighting);
+            let mut encoder = self.device.create_command_encoder(
+                &wgpu::CommandEncoderDescriptor { label: Some("render_target_encoder") },
+            );
+            self.render(passes, &mut encoder, view, wgpu::Color::TRANSPARENT, None);
+            self.queue.submit([encoder.finish()]);
+        }
+    }
 
-        let mut schedule = build_render_schedule(sprites, geo, sdf);
+    /// Clear a surface and draw its passes in order. Global illumination is added to the world,
+    /// so it goes in before the first pass in screen space. Lighting never reaches screen space.
+    pub fn render(
+        &mut self,
+        passes: &mut [Pass],
+        encoder: &mut wgpu::CommandEncoder,
+        surface: &wgpu::TextureView,
+        clear_color: wgpu::Color,
+        mut gi: Option<&RadiancePipeline>,
+    ) {
+        let mut clear_color = Some(clear_color);
+        if passes.first().is_none_or(|pass| pass.screen_space) {
+            // Without a world the surface still needs its clear, also for GI to light it.
+            self.render_pass(&mut Pass::default(), encoder, surface, &mut clear_color);
+        }
+        for pass in passes {
+            if pass.screen_space {
+                if let Some(gi) = gi.take() {
+                    gi.compose(encoder, surface);
+                }
+            }
+            self.render_pass(pass, encoder, surface, &mut clear_color);
+        }
+        if let Some(gi) = gi {
+            gi.compose(encoder, surface);
+        }
+    }
+
+    /// Draw one pass in layer order.
+    fn render_pass(
+        &mut self,
+        pass: &mut Pass,
+        encoder: &mut wgpu::CommandEncoder,
+        surface: &wgpu::TextureView,
+        clear_color: &mut Option<wgpu::Color>,
+    ) {
+        sort_sprites(&mut pass.sprites);
+        pass.shapes.sort_by_key(|c| c.layer());
+        pass.sdf.sort_by_key(|c| c.layer);
+
+        let mut schedule = build_render_schedule(&pass.sprites, &pass.shapes, &pass.sdf);
         if schedule.is_empty() && clear_color.is_some() {
-            // Nothing to draw, but the target still needs its clear.
             schedule.push(RenderOp::Sprites { start: 0, end: 0 });
         }
         for op in schedule {
@@ -67,14 +92,14 @@ impl Scene<'_> {
             match op {
                 RenderOp::Sprites { start, end } => self.sprites.render(
                     self.device, self.queue, self.textures, self.shaders,
-                    &sprites[start..end], target, encoder, clear,
+                    &pass.sprites[start..end], pass.screen_space, surface, encoder, clear,
                 ),
                 RenderOp::Geometry { start, end } => self.geometry.flush_commands(
-                    self.device, encoder, target,
-                    self.sprites.camera_bind_group(screen_space), &geo[start..end], clear,
+                    self.device, encoder, surface,
+                    self.sprites.camera_bind_group(pass.screen_space), &pass.shapes[start..end], clear,
                 ),
                 RenderOp::Sdf { start, end } => {
-                    self.sdf.render(self.device, encoder, target, &sdf[start..end], clear)
+                    self.sdf.render(self.device, encoder, surface, &pass.sdf[start..end], clear)
                 }
             }
         }
@@ -165,14 +190,14 @@ mod tests {
             tint_r: 1.0, tint_g: 1.0, tint_b: 1.0, tint_a: 1.0,
             rotation: 0.0, origin_x: 0.5, origin_y: 0.5,
             flip_x: false, flip_y: false, opacity: 1.0,
-            blend_mode: 0, shader_id: 0, screen_space: false,
+            blend_mode: 0, shader_id: 0,
         }
     }
 
     fn geo(layer: i32) -> GeoCommand {
         GeoCommand::Triangle {
             x1: 0.0, y1: 0.0, x2: 16.0, y2: 0.0, x3: 8.0, y3: 16.0,
-            r: 1.0, g: 1.0, b: 1.0, a: 1.0, layer, screen_space: false,
+            r: 1.0, g: 1.0, b: 1.0, a: 1.0, layer,
         }
     }
 

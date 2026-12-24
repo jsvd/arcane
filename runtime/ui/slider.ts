@@ -257,7 +257,6 @@ export function updateSlider(
 
 /**
  * Draw the slider. Call after updateSlider() each frame.
- * No-op in headless mode.
  *
  * @param sl - The slider state to draw.
  */

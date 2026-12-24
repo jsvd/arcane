@@ -7,7 +7,7 @@
 declare module "@arcane/runtime/rendering" {
   /**
    * Opaque handle to a loaded texture. Returned by {@link loadTexture} or {@link createSolidTexture}.
-   * A value of 0 means "no texture" (headless mode fallback).
+   * IDs start at 1.
    */
   export type TextureId = number;
   /**
@@ -706,7 +706,7 @@ declare module "@arcane/runtime/rendering" {
 
   /**
    * Opaque handle to a loaded sound. Returned by {@link loadSound}.
-   * A value of 0 means "no sound" (headless mode fallback).
+   * IDs start at 1.
    */
   export type SoundId = number;
   /**
@@ -764,7 +764,6 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Load a sound file (WAV, OGG, MP3). Returns an opaque sound handle.
    * Caches by path -- loading the same path twice returns the same handle.
-   * Returns 0 in headless mode.
    *
    * @param path - File path to an audio file (relative to game entry file or absolute).
    * @returns Sound handle for use with playSound(), stopSound().
@@ -772,7 +771,6 @@ declare module "@arcane/runtime/rendering" {
   export declare function loadSound(path: string): SoundId;
   /**
    * Play a loaded sound effect and return an instance ID for later control.
-   * No-op in headless mode (but still returns a unique InstanceId).
    *
    * @param id - Sound handle from loadSound().
    * @param options - Volume, loop, bus, pan, pitch, effects settings.
@@ -799,12 +797,10 @@ declare module "@arcane/runtime/rendering" {
   export declare function stopSound(_id: SoundId): void;
   /**
    * Stop all currently playing sounds and music.
-   * No-op in headless mode.
    */
   export declare function stopAll(): void;
   /**
    * Set the master volume for all audio output.
-   * No-op in headless mode.
    *
    * @param volume - Master volume level, 0.0 (mute) to 1.0 (full). Values outside this range are not clamped.
    */
@@ -812,7 +808,6 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Play a sound at a specific world position with spatial audio.
    * Volume automatically attenuates based on distance from listener.
-   * No-op in headless mode (but still returns a unique InstanceId).
    *
    * @param id - Sound handle from loadSound().
    * @param options - Spatial position, volume, loop, and other settings.
@@ -822,7 +817,6 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Crossfade from current music to a new track.
    * Tweens the old music volume down and new music volume up over the specified duration.
-   * No-op in headless mode (but still returns a unique InstanceId).
    *
    * @param path - File path to the new music file.
    * @param duration - Crossfade duration in milliseconds. Default: 2000.
@@ -832,7 +826,6 @@ declare module "@arcane/runtime/rendering" {
   export declare function crossfadeMusic(path: string, duration?: number, volume?: number): InstanceId;
   /**
    * Stop a specific sound instance.
-   * No-op in headless mode.
    *
    * @param instanceId - Instance ID from playSound() or playSoundAt().
    */
@@ -840,7 +833,6 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Set the volume of a specific audio bus.
    * Affects all sounds currently playing or that will play on this bus.
-   * No-op in headless mode (but still updates local state).
    *
    * @param bus - Audio bus identifier.
    * @param volume - Bus volume level, 0.0 (mute) to 1.0 (full).
@@ -856,7 +848,6 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Set the listener position for spatial audio calculations.
    * Typically this should match the camera position or player position.
-   * No-op in headless mode (but still updates local state).
    *
    * @param x - Listener X position in world coordinates.
    * @param y - Listener Y position in world coordinates.
@@ -865,7 +856,6 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Update spatial audio for all active spatial instances.
    * Should be called once per frame (typically in onFrame callback) if using spatial audio.
-   * No-op in headless mode.
    */
   export declare function updateSpatialAudio(): void;
   /**
@@ -879,7 +869,6 @@ declare module "@arcane/runtime/rendering" {
   export declare function setPoolConfig(id: SoundId, config: PoolConfig): void;
   /**
    * Set the volume of a specific sound instance.
-   * No-op in headless mode.
    *
    * @param instanceId - Instance ID from playSound() or playSoundAt().
    * @param volume - Volume level, 0.0 (mute) to 1.0 (full).
@@ -1465,7 +1454,6 @@ declare module "@arcane/runtime/rendering" {
   export declare function updateFloatingTexts(dt: number): void;
   /**
    * Draw all active floating texts. Call once per frame after update.
-   * No-op in headless mode (drawText is no-op).
    */
   export declare function drawFloatingTexts(): void;
   /**
@@ -1889,7 +1877,6 @@ declare module "@arcane/runtime/rendering" {
   export declare function normalizeKeyName(key: string): KeyName;
   /**
    * Check if a key is currently held down (returns true every frame while held).
-   * Returns false in headless mode.
    *
    * Key names are normalized automatically, so you can use any of these formats:
    * - Letters: `"a"`, `"A"`, `"KeyA"` → all normalize to `"a"`
@@ -1915,7 +1902,6 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Check if a key was pressed this frame (transitioned from up to down).
    * Unlike {@link isKeyDown}, this returns true only on the first frame the key is pressed.
-   * Returns false in headless mode.
    *
    * Valid key names are automatically normalized (see {@link isKeyDown} for details).
    *
@@ -1933,7 +1919,6 @@ declare module "@arcane/runtime/rendering" {
    * Get the text typed this frame, as the keyboard layout and Shift produce it:
    * `"a"`, `"A"`, `"!"`. A held key repeats. Usually empty or one character long.
    * Keys that type nothing, such as Enter, Backspace and Ctrl+C, are left out.
-   * Returns `""` in headless mode.
    *
    * @returns The text typed since the last frame.
    *
@@ -1945,7 +1930,6 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Get the current mouse position in screen/window coordinates (pixels).
    * (0, 0) is the top-left corner of the window.
-   * Returns `{ x: 0, y: 0 }` in headless mode.
    * Use {@link getMouseWorldPosition} for world-space coordinates.
    *
    * @returns Mouse position in screen pixels.
@@ -1953,7 +1937,6 @@ declare module "@arcane/runtime/rendering" {
   export declare function getMousePosition(): MousePosition;
   /**
    * Check if a mouse button is currently held down (returns true every frame while held).
-   * Returns false in headless mode.
    *
    * Button numbers:
    * - 0 = Left mouse button
@@ -1972,7 +1955,6 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Check if a mouse button was pressed this frame (transitioned from up to down).
    * Unlike {@link isMouseButtonDown}, this returns true only on the first frame the button is pressed.
-   * Returns false in headless mode.
    *
    * Button numbers:
    * - 0 = Left mouse button
@@ -1992,7 +1974,6 @@ declare module "@arcane/runtime/rendering" {
    * Get the current viewport size in logical pixels (DPI-independent).
    * On a 2x Retina display with an 800x600 window, this returns `{ width: 800, height: 600 }`,
    * not the physical pixel dimensions.
-   * Returns `{ width: 800, height: 600 }` in headless mode.
    *
    * @returns Viewport dimensions in logical pixels.
    */
@@ -2002,13 +1983,11 @@ declare module "@arcane/runtime/rendering" {
   };
   /**
    * Get the display scale factor (e.g. 2.0 on Retina/HiDPI, 1.0 on standard displays).
-   * Returns 1.0 in headless mode.
    */
   export declare function getScaleFactor(): number;
   /**
    * Set the background/clear color for the render pass.
    * Default is dark blue-gray (0.1, 0.1, 0.15).
-   * No-op in headless mode.
    *
    * Accepts any object with r, g, b properties (0.0-1.0 floats), including
    * the Color type returned by `rgb()`. Alpha is ignored.
@@ -2038,22 +2017,18 @@ declare module "@arcane/runtime/rendering" {
   export declare function getMouseWorldPosition(): MousePosition;
   /**
    * Get the number of connected gamepads.
-   * Returns 0 in headless mode.
    */
   export declare function getGamepadCount(): number;
   /**
    * Get the name of the primary (first connected) gamepad.
-   * Returns empty string if no gamepad connected or in headless mode.
    */
   export declare function getGamepadName(): string;
   /**
    * Check if a gamepad is connected.
-   * Returns false in headless mode.
    */
   export declare function isGamepadConnected(): boolean;
   /**
    * Check if a gamepad button is currently held down.
-   * Returns false in headless mode.
    *
    * Button names (Xbox layout as canonical):
    * - Face buttons: `"A"`, `"B"`, `"X"`, `"Y"`
@@ -2069,7 +2044,6 @@ declare module "@arcane/runtime/rendering" {
   export declare function isGamepadButtonDown(button: string): boolean;
   /**
    * Check if a gamepad button was pressed this frame.
-   * Returns false in headless mode.
    *
    * @param button - Gamepad button name string (same as {@link isGamepadButtonDown}).
    * @returns true if the button was just pressed this frame.
@@ -2077,7 +2051,6 @@ declare module "@arcane/runtime/rendering" {
   export declare function isGamepadButtonPressed(button: string): boolean;
   /**
    * Get a gamepad axis value.
-   * Returns 0 in headless mode.
    *
    * Axis names:
    * - `"LeftStickX"` — Left stick horizontal (-1 = left, 1 = right)
@@ -2093,17 +2066,14 @@ declare module "@arcane/runtime/rendering" {
   export declare function getGamepadAxis(axis: string): number;
   /**
    * Get the number of active touch points.
-   * Returns 0 in headless mode.
    */
   export declare function getTouchCount(): number;
   /**
    * Check if any touch input is currently active.
-   * Returns false in headless mode.
    */
   export declare function isTouchActive(): boolean;
   /**
    * Get the screen position of a touch point by index.
-   * Returns `{ x: 0, y: 0 }` if not found or in headless mode.
    *
    * @param index - Touch point index (0 for primary touch).
    * @returns Touch position in screen pixels.
@@ -2597,34 +2567,6 @@ declare module "@arcane/runtime/rendering" {
    * Reset juice state. For testing only.
    */
 
-  /** Everything that lights a frame. Ambient light and GI settings stay. The lists start empty every frame. */
-  export type Lighting = {
-      ambient: {
-          r: number;
-          g: number;
-          b: number;
-      };
-      pointLights: PointLight[];
-      directionalLights: Required<DirectionalLightOptions>[];
-      spotLights: Required<SpotLightOptions>[];
-      emissives: Required<EmissiveOptions>[];
-      occluders: OccluderOptions[];
-      gi: Required<GIQualityOptions> & {
-          enabled: boolean;
-          intensity: number;
-      };
-  };
-  /** A light that shines in all directions. */
-  export type PointLight = {
-      x: number;
-      y: number;
-      radius: number;
-      r: number;
-      g: number;
-      b: number;
-      intensity: number;
-  };
-  /** @internal What the next frame is lit with. */
   /**
    * Set the ambient light color applied to all sprites.
    * (1, 1, 1) = full white (no darkening, the default).
@@ -2853,10 +2795,9 @@ declare module "@arcane/runtime/rendering" {
   export declare function setDayNightCycle(options: DayNightOptions): void;
 
   /**
-   * Register a callback to be called every frame by the Arcane renderer.
+   * Register a callback to be called every frame.
    * Only one callback can be active -- calling onFrame() again replaces the previous one.
-   * The callback is invoked by the Rust game loop (not by requestAnimationFrame).
-   * No-op in headless mode (the callback is stored but never invoked).
+   * The window calls it once per displayed frame. In a test, `playFrame()` calls it.
    *
    * @param callback - Function to call each frame. Use {@link getDeltaTime} inside for timing.
    *
@@ -2868,10 +2809,10 @@ declare module "@arcane/runtime/rendering" {
    * });
    */
   export declare function onFrame(callback: () => void): void;
+  /** @internal Hand everything drawn since the last call to the host. */
   /**
    * Get the time elapsed since the last frame, in seconds.
    * Typical values: ~0.016 at 60fps, ~0.033 at 30fps.
-   * Returns 0 in headless mode.
    *
    * @returns Delta time in seconds (fractional).
    */
@@ -2958,7 +2899,6 @@ declare module "@arcane/runtime/rendering" {
    * The texture is divided into a 3x3 grid based on `border` insets. Corners
    * are drawn at fixed size, edges stretch, and the center fills the remainder.
    *
-   * No-op in headless mode (drawSprite is a no-op).
    *
    * @param textureId - Texture handle from loadTexture().
    * @param x - X position (world or screen-space).
@@ -3154,8 +3094,6 @@ declare module "@arcane/runtime/rendering" {
    *
    * The render target is cleared to transparent black before each render pass.
    *
-   * Returns 0 in headless mode.
-   *
    * @param width  Width in pixels
    * @param height Height in pixels
    * @returns Handle usable as both RenderTargetId and TextureId
@@ -3175,7 +3113,7 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function createRenderTarget(width: number, height: number): RenderTargetId;
   /**
-   * Route subsequent `drawSprite()` and `drawTilemap()` calls into this render target.
+   * Draw into this render target from here until `endRenderTarget()`: sprites, tilemaps, text and shapes.
    *
    * Coordinate system inside the target: `(0, 0)` = top-left corner.
    * Unlike the main surface, the camera transform is not applied inside a render target.
@@ -4012,7 +3950,6 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Queue a sprite to be drawn this frame.
    * Must be called every frame -- sprites are not persisted between frames.
-   * No-op in headless mode (safe to import in game logic).
    *
    * @param opts - Sprite rendering options (position, size, texture, layer, UV, tint).
    *
@@ -4036,19 +3973,10 @@ declare module "@arcane/runtime/rendering" {
    * });
    */
   export declare function drawSprite(opts: SpriteOptions): void;
-  /** @internal Queue one tile: an unrotated, untinted world-space sprite. */
+  /** @internal Draw one tile: an unrotated, untinted world-space sprite. */
   /**
-   * Flush the sprite batch buffer to the Rust renderer.
-   * Called automatically by clearSprites() at the frame boundary.
-   * Can also be called manually if needed (e.g., mid-frame flush).
-   */
-  /**
-   * Clear all queued sprites for this frame.
-   * Normally not needed -- the renderer clears automatically at frame start.
-   * No-op in headless mode.
-   *
-   * When batch mode is active, flushes the accumulated batch to Rust first,
-   * then clears the Rust-side sprite command list.
+   * Take back the sprites, tiles and text drawn so far in this frame. Shapes stay.
+   * Every frame starts empty, so this is rarely needed.
    */
   export declare function clearSprites(): void;
 
@@ -4131,7 +4059,7 @@ declare module "@arcane/runtime/rendering" {
   };
   /** Options for {@link drawText} and {@link measureText}. */
   export type TextOptions = {
-      /** Font to use. Default: built-in 8x8 CP437 bitmap font via getDefaultFont(). */
+      /** Bitmap font to use, such as {@link getDefaultFont}. Default: the built-in MSDF font. */
       font?: BitmapFont;
       /** MSDF font to use. When set, uses resolution-independent SDF rendering. Overrides `font`. */
       msdfFont?: MSDFFont;
@@ -4168,6 +4096,7 @@ declare module "@arcane/runtime/rendering" {
       /** Total height in pixels (glyphH * scale). */
       height: number;
   };
+  /** @internal Free the pool slots for the next frame. */
   /**
    * Create a bitmap font descriptor from a texture atlas.
    * The atlas should contain a grid of equally-sized glyphs in ASCII order.
@@ -4232,7 +4161,7 @@ declare module "@arcane/runtime/rendering" {
   export declare function measureText(text: string, options?: TextOptions): TextMeasurement;
   /**
    * Draw a text string using the sprite pipeline (one sprite per character).
-   * Must be called every frame. No-op in headless mode.
+   * Must be called every frame.
    *
    * When `msdfFont` is specified in options, uses MSDF rendering for
    * resolution-independent text with optional outline and shadow effects.
@@ -4315,8 +4244,7 @@ declare module "@arcane/runtime/rendering" {
 
   /**
    * Load a texture from a PNG file path. Returns an opaque texture handle.
-   * Caches by path -- loading the same path twice returns the same handle.
-   * Returns 0 (no texture) in headless mode.
+   * Caches by path and filtering -- loading the same one twice returns the same handle.
    *
    * @param path - File path to a PNG image (relative to project root).
    * @param options - Optional texture loading options.
@@ -4341,7 +4269,6 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Create a 1x1 solid-color texture. Useful for rectangles, placeholder sprites,
    * and UI elements. Cached by name -- creating the same name twice returns the same handle.
-   * Returns 0 (no texture) in headless mode.
    *
    * @param name - Unique name for caching (e.g. "red", "health-green").
    * @param color - Color with 0.0-1.0 RGBA components. Use rgb() to create from 0-255 values.
@@ -4355,7 +4282,6 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Upload a raw RGBA pixel buffer as a texture. Cached by name --
    * uploading the same name twice returns the existing handle.
-   * Returns 0 (no texture) in headless mode.
    *
    * @param name - Unique name for caching (e.g. "__circle_64").
    * @param w - Texture width in pixels.
@@ -4719,7 +4645,6 @@ declare module "@arcane/runtime/rendering" {
   export declare function updateTrail(trail: Trail, x: number, y: number, dt?: number): void;
   /**
    * Draw the trail as a series of rotated sprite quads connecting adjacent points.
-   * No-op in headless mode (drawSprite is no-op).
    *
    * @param trail - The trail instance.
    */
@@ -4929,7 +4854,6 @@ declare module "@arcane/runtime/rendering" {
   export declare function updateTypewriter(tw: Typewriter, dt: number): void;
   /**
    * Draw the typewriter's currently visible text.
-   * No-op in headless mode (drawText is no-op).
    *
    * @param tw - The typewriter instance.
    * @param x - X position.

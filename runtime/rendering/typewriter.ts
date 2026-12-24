@@ -160,7 +160,6 @@ export function updateTypewriter(tw: Typewriter, dt: number): void {
 
 /**
  * Draw the typewriter's currently visible text.
- * No-op in headless mode (drawText is no-op).
  *
  * @param tw - The typewriter instance.
  * @param x - X position.

@@ -7,12 +7,7 @@
 import "./visual-polish.ts";
 
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
-import {
-  enableDrawCallCapture,
-  disableDrawCallCapture,
-  getDrawCalls,
-  clearDrawCalls,
-} from "../../runtime/testing/visual.ts";
+import { recordFrame } from "../../runtime/testing/frames.ts";
 
 // Phase 22: Screen Transitions
 import {
@@ -100,24 +95,18 @@ describe("Visual Polish Demo Integration", () => {
 
   describe("Nine-slice panel rendering", () => {
     it("draws a 9-piece panel", () => {
-      enableDrawCallCapture();
-      clearDrawCalls();
-      drawNineSlice(1, 50, 50, 200, 100, {
+      const { sprites } = recordFrame(() => drawNineSlice(1, 50, 50, 200, 100, {
         border: 16,
         layer: 80,
         textureWidth: 64,
         textureHeight: 64,
-      });
-      assert.equal(getDrawCalls().length, 9);
-      disableDrawCallCapture();
+      }));
+      assert.equal(sprites.length, 9);
     });
   });
 
   describe("Trail renderer workflow", () => {
     it("creates trail, adds points, draws segments", () => {
-      enableDrawCallCapture();
-      clearDrawCalls();
-
       const trail = createTrail({ minDistance: 0 });
       updateTrail(trail, 0, 0, 0.01);
       updateTrail(trail, 50, 0, 0.01);
@@ -125,13 +114,10 @@ describe("Visual Polish Demo Integration", () => {
 
       assert.equal(getTrailPointCount(trail), 3);
 
-      drawTrail(trail);
-      assert.equal(getDrawCalls().length, 2); // 3 points = 2 segments
+      assert.equal(recordFrame(() => drawTrail(trail)).sprites.length, 2); // 3 points = 2 segments
 
       clearTrail(trail);
       assert.equal(getTrailPointCount(trail), 0);
-
-      disableDrawCallCapture();
     });
   });
 
@@ -206,10 +192,7 @@ describe("Visual Polish Demo Integration", () => {
 
   describe("Sprite shadows", () => {
     it("draws shadow sprite below main sprite", () => {
-      enableDrawCallCapture();
-      clearDrawCalls();
-
-      drawSprite({
+      const { sprites } = recordFrame(() => drawSprite({
         textureId: 1,
         x: 100,
         y: 100,
@@ -217,15 +200,9 @@ describe("Visual Polish Demo Integration", () => {
         h: 32,
         layer: 5,
         shadow: { offsetX: 3, offsetY: 6, scaleY: 0.4 },
-      });
-
-      const calls = getDrawCalls();
-      assert.equal(calls.length, 2);
+      }));
       // Shadow at layer 4, main at layer 5
-      assert.equal((calls[0] as any).layer, 4);
-      assert.equal((calls[1] as any).layer, 5);
-
-      disableDrawCallCapture();
+      assert.deepEqual(sprites.map((s) => s.layer), [4, 5]);
     });
   });
 });

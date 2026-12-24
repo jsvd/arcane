@@ -1,14 +1,13 @@
 import "./roguelike-visual.ts";
 
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
-import { enableDrawCallCapture, disableDrawCallCapture, getDrawCalls } from "../../runtime/testing/visual.ts";
+import { playFrame } from "../../runtime/testing/frames.ts";
 import type { AgentProtocol } from "../../runtime/agent/index.ts";
 import { isWalkable } from "./dungeon.ts";
 import type { Direction, RoguelikeState } from "./roguelike.ts";
 
 const host = globalThis as unknown as {
   __arcaneAgent: AgentProtocol<RoguelikeState>;
-  __frameCallback: () => void;
 };
 
 const STEPS: [Direction, number, number][] = [["up", 0, -1], ["down", 0, 1], ["left", -1, 0], ["right", 1, 0]];
@@ -31,18 +30,12 @@ function towardEnemy({ player, entities, dungeon }: RoguelikeState): Direction {
   return "wait";
 }
 
-function drawnLabels(): string[] {
-  enableDrawCallCapture();
-  host.__frameCallback();
-  const labels = getDrawCalls().flatMap((c) => (c.type === "label" ? [c.content] : []));
-  disableDrawCallCapture();
-  return labels;
-}
+const drawnTexts = () => playFrame().texts.map((text) => text.content);
 
 describe("roguelike defeat screen", () => {
   it("appears once the hero dies, and not before", () => {
     const agent = host.__arcaneAgent;
-    assert.ok(!drawnLabels().some((t) => t.startsWith("DEFEATED")));
+    assert.ok(!drawnTexts().some((t) => t.startsWith("DEFEATED")));
 
     // Walking from fight to fight is more than the starting HP can take.
     for (let i = 0; i < 500 && agent.getState().phase === "playing"; i++) {
@@ -50,6 +43,6 @@ describe("roguelike defeat screen", () => {
     }
 
     assert.equal(agent.getState().phase, "dead");
-    assert.ok(drawnLabels().some((t) => t.startsWith("DEFEATED")));
+    assert.ok(drawnTexts().some((t) => t.startsWith("DEFEATED")));
   });
 });

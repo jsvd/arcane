@@ -1,43 +1,22 @@
 import { assert, describe, it } from "../testing/harness.ts";
+import { playFrame, type DrawnSprite } from "../testing/frames.ts";
+import * as T from "./tilemap.ts";
+import { setCamera, setCameraBounds } from "./camera.ts";
+import { onFrame } from "./loop.ts";
+import { drawSprite } from "./sprites.ts";
+import { beginRenderTarget, createRenderTarget, endRenderTarget } from "./rendertarget.ts";
 
-// The modules look for the ops when they load, so the stand-ins must exist first.
-type Tile = { target: number | null; texture: number; x: number; y: number; layer: number; uv: number[] };
-let sent: Tile[] = [];
-let target: number | null = null;
-const deno = ((globalThis as any).Deno ??= {});
-Object.assign(((deno.core ??= {}).ops ??= {}), {
-  op_submit_sprite_batch(bytes: Uint8Array) {
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    for (let at = 0; at < bytes.byteLength; at += 84) {
-      const f32 = (slot: number) => view.getFloat32(at + slot * 4, true);
-      sent.push({
-        target, texture: view.getUint32(at, true), x: f32(1), y: f32(2),
-        layer: view.getInt32(at + 20, true), uv: [f32(6), f32(7), f32(8), f32(9)],
-      });
-    }
-  },
-  op_get_viewport_size: () => [1000, 700],
-  op_create_render_target: () => 7,
-  op_begin_render_target: (id: number) => { target = id; },
-  op_end_render_target: () => { target = null; },
-});
-const T = await import("./tilemap.ts");
-const { setCamera, setCameraBounds } = await import("./camera.ts");
-const { _flushSpriteBatch, drawSprite } = await import("./sprites.ts");
-const { beginRenderTarget, createRenderTarget, endRenderTarget } = await import("./rendertarget.ts");
-
-function draw(fn: () => void): Tile[] {
-  sent = [];
-  fn();
-  _flushSpriteBatch();
-  return sent;
+/** Draw in a window of 1000 by 700. */
+function draw(fn: () => void): DrawnSprite[] {
+  onFrame(fn);
+  return playFrame({ viewport: { width: 1000, height: 700, scale: 1 } }).sprites;
 }
 
 const createMap = (width: number, height: number) =>
   T.createTilemap({ textureId: 3, width, height, tileSize: 16, atlasColumns: 4, atlasRows: 2 });
 
 /** First and last column, first and last row, and the number of tiles. */
-function extent(tiles: Tile[]): number[] {
+function extent(tiles: DrawnSprite[]): number[] {
   const columns = tiles.map((t) => t.x / 16);
   const rows = tiles.map((t) => t.y / 16);
   return [Math.min(...columns), Math.max(...columns), Math.min(...rows), Math.max(...rows), tiles.length];
@@ -70,11 +49,15 @@ describe("drawTilemap", () => {
     T.setTile(map, 0, 0, 1);
     T.setTile(map, 1, 0, 2);
     T.setTile(map, 0, 1, 7); // third column of the second row
-    assert.deepEqual(draw(() => T.drawTilemap(map, 100, 50, -3)), [
-      { target: null, texture: 3, x: 100, y: 50, layer: -3, uv: [0, 0, 0.25, 0.5] },
-      { target: null, texture: 3, x: 116, y: 50, layer: -3, uv: [0.25, 0, 0.25, 0.5] },
-      { target: null, texture: 3, x: 100, y: 66, layer: -3, uv: [0.5, 0.5, 0.25, 0.5] },
+    const tiles = draw(() => T.drawTilemap(map, 100, 50, -3));
+    assert.deepEqual(tiles.map(({ x, y, uv }) => [x, y, uv.x, uv.y]), [
+      [100, 50, 0, 0],
+      [116, 50, 0.25, 0],
+      [100, 66, 0.5, 0.5],
     ]);
+    for (const { textureId, w, h, layer, uv, opacity, screenSpace } of tiles) {
+      assert.deepEqual([textureId, w, h, layer, uv.w, uv.h, opacity, screenSpace], [3, 16, 16, -3, 0.25, 0.5, 1, false]);
+    }
   });
 
   const large = createMap(100, 100);
@@ -96,6 +79,14 @@ describe("drawTilemap", () => {
     setCamera(0, 0);
   });
 
+  it("keeps the order in which tiles and sprites were drawn", () => {
+    const map = createMap(1, 1);
+    T.setTile(map, 0, 0, 1);
+    const sprite = (x: number) => drawSprite({ textureId: 3, x, y: 0, w: 8, h: 8 });
+    const order = draw(() => { sprite(1); T.drawTilemap(map, 2); sprite(3); T.drawTilemap(map, 4); });
+    assert.deepEqual(order.map((s) => s.x), [1, 2, 3, 4]);
+  });
+
   it("draws into a render target what fits there, and sprites with it", () => {
     const minimap = createRenderTarget(64, 40);
     setCamera(800, 800);
@@ -108,15 +99,16 @@ describe("drawTilemap", () => {
       drawSprite({ textureId: 4, x: 0, y: 0, w: 8, h: 8 });
     });
     setCamera(0, 0);
-    assert.deepEqual(extent(all.filter((t) => t.texture === 3 && t.target === minimap)), [0, 3, 0, 2, 4 * 3]);
-    const sprites = all.filter((t) => t.texture !== 3).map((t) => [t.texture, t.target]);
-    assert.deepEqual(sprites, [[1, null], [2, minimap], [4, null]]);
+    assert.deepEqual(extent(all.filter((t) => t.textureId === 3 && t.target === minimap)), [0, 3, 0, 2, 4 * 3]);
+    const sprites = all.filter((t) => t.textureId !== 3).map((t) => [t.textureId, t.target]);
+    // Targets come first, because the window may show them
+    assert.deepEqual(sprites, [[2, minimap], [1, null], [4, null]]);
   });
 
   it("shows the current frame of an animated tile, and keeps the tile that was set", () => {
     const map = createMap(1, 1);
     T.setTile(map, 0, 0, 5);
-    const column = () => draw(() => T.drawTilemap(map))[0].uv[0] * 4;
+    const column = () => draw(() => T.drawTilemap(map))[0].uv.x * 4;
     T.registerAnimatedTile(5, [5, 6, 7], 0.25);
     assert.equal(column(), 0);
     T.updateAnimatedTiles(0.3);

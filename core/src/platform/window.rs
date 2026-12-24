@@ -11,7 +11,7 @@ use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 use winit::window::{Window, WindowId};
 
-use crate::renderer::Renderer;
+use crate::renderer::{Frame, Renderer};
 
 use super::input::{key_names, InputState};
 use super::touch::{TouchState, TouchPhase};
@@ -21,10 +21,8 @@ pub struct RenderState {
     pub renderer: Option<Renderer>,
     pub input: InputState,
     pub touch: TouchState,
-    pub sprite_commands: Vec<crate::renderer::SpriteCommand>,
-    pub camera_x: f32,
-    pub camera_y: f32,
-    pub camera_zoom: f32,
+    /// What the frame callback wants drawn.
+    pub frame: Frame,
     /// Seconds since the previous frame, at most 0.25, for the game.
     pub delta_time: f64,
     /// Seconds since the previous frame, as measured.
@@ -39,10 +37,7 @@ impl RenderState {
             renderer: None,
             input: InputState::default(),
             touch: TouchState::default(),
-            sprite_commands: Vec::new(),
-            camera_x: 0.0,
-            camera_y: 0.0,
-            camera_zoom: 1.0,
+            frame: Frame::default(),
             delta_time: 0.0,
             frame_interval: 0.0,
             pending_capture_tx: None,
@@ -58,8 +53,7 @@ pub struct DevConfig {
     pub height: u32,
 }
 
-/// Callback invoked each frame to run the TS step function.
-/// Returns the list of sprite commands to render.
+/// Runs the game for one frame and leaves what it draws in [`RenderState::frame`].
 pub type FrameCallback = Box<dyn FnMut(&mut RenderState) -> Result<()>>;
 
 struct AppState {
@@ -217,7 +211,6 @@ impl ApplicationHandler for AppState {
                     state.frame_interval = interval;
                 }
 
-                // Run the TS frame callback (calls ops that populate sprite_commands)
                 {
                     let mut state = self.render_state.borrow_mut();
                     if let Err(e) = (self.frame_callback)(&mut state) {
@@ -232,22 +225,11 @@ impl ApplicationHandler for AppState {
                     state.touch.begin_frame();
                 }
 
-                // Transfer sprite commands and camera to renderer, then render
                 {
                     let mut state = self.render_state.borrow_mut();
-                    // Extract values before borrowing renderer mutably
-                    let cam_x = state.camera_x;
-                    let cam_y = state.camera_y;
-                    let cam_zoom = state.camera_zoom;
-                    let commands = std::mem::take(&mut state.sprite_commands);
-
+                    let frame = std::mem::take(&mut state.frame);
                     if let Some(ref mut renderer) = state.renderer {
-                        renderer.camera.x = cam_x;
-                        renderer.camera.y = cam_y;
-                        renderer.camera.zoom = cam_zoom;
-                        renderer.frame_commands = commands;
-
-                        if let Err(e) = renderer.render_frame() {
+                        if let Err(e) = renderer.render_frame(frame) {
                             eprintln!("Render error: {e}");
                         }
 

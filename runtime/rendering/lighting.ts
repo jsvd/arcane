@@ -1,35 +1,4 @@
-/** Everything that lights a frame. Ambient light and GI settings stay. The lists start empty every frame. */
-export type Lighting = {
-  ambient: { r: number; g: number; b: number };
-  pointLights: PointLight[];
-  directionalLights: Required<DirectionalLightOptions>[];
-  spotLights: Required<SpotLightOptions>[];
-  emissives: Required<EmissiveOptions>[];
-  occluders: OccluderOptions[];
-  gi: Required<GIQualityOptions> & { enabled: boolean; intensity: number };
-};
-
-/** A light that shines in all directions. */
-export type PointLight = {
-  x: number;
-  y: number;
-  radius: number;
-  r: number;
-  g: number;
-  b: number;
-  intensity: number;
-};
-
-/** @internal What the next frame is lit with. */
-export const _lighting: Lighting = {
-  ambient: { r: 1, g: 1, b: 1 },
-  pointLights: [],
-  directionalLights: [],
-  spotLights: [],
-  emissives: [],
-  occluders: [],
-  gi: { enabled: false, intensity: 1, probeSpacing: 8, interval: 4, cascadeCount: 4 },
-};
+import { draft } from "../host/frame.ts";
 
 // --- Ambient and point lights ---
 
@@ -47,7 +16,7 @@ export const _lighting: Lighting = {
  * @param b - Blue channel, 0.0-1.0 (ignored if first arg is Color).
  */
 export function setAmbientLight(rOrColor: number | { r: number; g: number; b: number }, g?: number, b?: number): void {
-  _lighting.ambient = typeof rOrColor === "object"
+  draft.lighting.ambient = typeof rOrColor === "object"
     ? { r: rOrColor.r, g: rOrColor.g, b: rOrColor.b }
     : { r: rOrColor, g: g ?? 1, b: b ?? 1 };
 }
@@ -74,7 +43,7 @@ export function addPointLight(
   b: number = 1,
   intensity: number = 1,
 ): void {
-  _lighting.pointLights.push({ x, y, radius, r, g, b, intensity });
+  draft.lighting.pointLights.push({ x, y, radius, r, g, b, intensity });
 }
 
 /**
@@ -82,9 +51,9 @@ export function addPointLight(
  * Every frame starts without lights, so this is rarely needed.
  */
 export function clearLights(): void {
-  _lighting.pointLights = [];
-  _lighting.directionalLights = [];
-  _lighting.spotLights = [];
+  draft.lighting.pointLights = [];
+  draft.lighting.directionalLights = [];
+  draft.lighting.spotLights = [];
 }
 
 // --- Global Illumination (Radiance Cascades) ---
@@ -96,7 +65,7 @@ export function clearLights(): void {
  * Existing point lights and ambient light continue to work alongside GI.
  */
 export function enableGlobalIllumination(): void {
-  _lighting.gi.enabled = true;
+  draft.lighting.gi.enabled = true;
 }
 
 /**
@@ -104,7 +73,7 @@ export function enableGlobalIllumination(): void {
  * Falls back to the basic point-light system.
  */
 export function disableGlobalIllumination(): void {
-  _lighting.gi.enabled = false;
+  draft.lighting.gi.enabled = false;
 }
 
 /**
@@ -114,7 +83,7 @@ export function disableGlobalIllumination(): void {
  * @param intensity - GI brightness, 0.0+. Default: 1.0.
  */
 export function setGIIntensity(intensity: number): void {
-  _lighting.gi.intensity = intensity;
+  draft.lighting.gi.intensity = intensity;
 }
 
 /** Options for GI quality. */
@@ -141,7 +110,7 @@ export interface GIQualityOptions {
  * @param options - Settings to change. The others keep their value.
  */
 export function setGIQuality(options: GIQualityOptions): void {
-  const { gi } = _lighting;
+  const { gi } = draft.lighting;
   gi.probeSpacing = options.probeSpacing || gi.probeSpacing;
   gi.interval = options.interval || gi.interval;
   gi.cascadeCount = options.cascadeCount || gi.cascadeCount;
@@ -179,14 +148,14 @@ export interface EmissiveOptions {
  */
 export function addEmissive(options: EmissiveOptions): void {
   const { x, y, width, height, r = 1, g = 1, b = 1, intensity = 1 } = options;
-  _lighting.emissives.push({ x, y, width, height, r, g, b, intensity });
+  draft.lighting.emissives.push({ x, y, width, height, r, g, b, intensity });
 }
 
 /**
  * Clear all emissive surfaces for this frame.
  */
 export function clearEmissives(): void {
-  _lighting.emissives = [];
+  draft.lighting.emissives = [];
 }
 
 // --- Occluders ---
@@ -213,14 +182,14 @@ export interface OccluderOptions {
  */
 export function addOccluder(options: OccluderOptions): void {
   const { x, y, width, height } = options;
-  _lighting.occluders.push({ x, y, width, height });
+  draft.lighting.occluders.push({ x, y, width, height });
 }
 
 /**
  * Clear all occluders for this frame.
  */
 export function clearOccluders(): void {
-  _lighting.occluders = [];
+  draft.lighting.occluders = [];
 }
 
 // --- Directional Lights ---
@@ -248,7 +217,7 @@ export interface DirectionalLightOptions {
  */
 export function addDirectionalLight(options: DirectionalLightOptions): void {
   const { angle, r = 1, g = 1, b = 1, intensity = 1 } = options;
-  _lighting.directionalLights.push({ angle, r, g, b, intensity });
+  draft.lighting.directionalLights.push({ angle, r, g, b, intensity });
 }
 
 // --- Spot Lights ---
@@ -283,7 +252,7 @@ export interface SpotLightOptions {
  */
 export function addSpotLight(options: SpotLightOptions): void {
   const { x, y, angle, spread = 0.5, range = 200, r = 1, g = 1, b = 1, intensity = 1 } = options;
-  _lighting.spotLights.push({ x, y, angle, spread, range, r, g, b, intensity });
+  draft.lighting.spotLights.push({ x, y, angle, spread, range, r, g, b, intensity });
 }
 
 // --- Color Temperature Presets ---

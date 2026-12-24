@@ -17,10 +17,8 @@ export type {
   StorageBackend,
 } from "./types.ts";
 
-export {
-  createMemoryStorage,
-  createFileStorage,
-} from "./storage.ts";
+export { createMemoryStorage } from "./storage.ts";
+export { createFileStorage } from "./file-storage.ts";
 
 export { createSaveStore } from "./save.ts";
 

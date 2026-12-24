@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use anyhow::Context;
@@ -7,6 +7,7 @@ use deno_core::JsRuntime;
 use deno_core::ModuleSpecifier;
 use deno_core::OpState;
 use deno_core::RuntimeOptions;
+use deno_error::JsErrorBox;
 
 use super::{ImportMap, TsModuleLoader};
 
@@ -18,10 +19,40 @@ pub struct ArcaneRuntime {
 /// Newtype to store eval results in OpState.
 struct AgentEvalResult(String);
 
+/// Paths in a script are relative to this folder: the one of its entry file.
+pub(super) struct BaseDir(pub PathBuf);
+
 deno_core::extension!(
     arcane_ext,
-    ops = [op_crypto_random_uuid, op_agent_store_eval_result],
+    ops = [op_crypto_random_uuid, op_agent_store_eval_result, op_read_text],
 );
+
+/// The extensions that every runtime has, with or without a window: helpers and physics.
+pub(super) fn base_extensions() -> Vec<deno_core::Extension> {
+    vec![arcane_ext::init(), super::physics_ops::physics_ext::init()]
+}
+
+/// Set up what [`base_extensions`] needs.
+pub(super) fn prepare(runtime: &mut JsRuntime, base_dir: PathBuf) {
+    {
+        let state = runtime.op_state();
+        let mut state = state.borrow_mut();
+        state.put(BaseDir(base_dir));
+        state.put(Rc::new(RefCell::new(super::physics_ops::PhysicsState(None))));
+    }
+    runtime
+        .execute_script("<crypto_polyfill>", CRYPTO_POLYFILL)
+        .expect("Failed to install crypto polyfill");
+}
+
+/// Read a text file of the game, such as font metrics.
+#[deno_core::op2]
+#[string]
+fn op_read_text(state: &mut OpState, #[string] path: &str) -> Result<String, JsErrorBox> {
+    let path = state.borrow::<BaseDir>().0.join(path);
+    std::fs::read_to_string(&path)
+        .map_err(|e| JsErrorBox::generic(format!("cannot read {}: {e}", path.display())))
+}
 
 /// Polyfill for `crypto.randomUUID()` which deno_core's V8 doesn't provide.
 #[deno_core::op2]
@@ -41,7 +72,7 @@ fn op_agent_store_eval_result(state: &mut OpState, #[string] value: &str) {
 }
 
 /// Generate a v4 UUID string.
-pub(super) fn generate_uuid() -> String {
+fn generate_uuid() -> String {
     let mut bytes = [0u8; 16];
     getrandom(&mut bytes);
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -86,31 +117,23 @@ if (typeof globalThis.crypto.randomUUID !== "function") {
 impl ArcaneRuntime {
     /// Create a new runtime with the TypeScript module loader and polyfills.
     pub fn new() -> Self {
-        Self::new_with_import_map(ImportMap::new())
+        Self::new_with_import_map(ImportMap::new(), PathBuf::from("."))
     }
 
     /// Create a new runtime with a custom import map for module resolution.
-    pub fn new_with_import_map(import_map: ImportMap) -> Self {
-        let runtime = JsRuntime::new(RuntimeOptions {
+    /// Files that the game reads are relative to `base_dir`.
+    pub fn new_with_import_map(import_map: ImportMap, base_dir: PathBuf) -> Self {
+        Self::create(import_map, base_dir, base_extensions())
+    }
+
+    fn create(import_map: ImportMap, base_dir: PathBuf, extensions: Vec<deno_core::Extension>) -> Self {
+        let mut runtime = JsRuntime::new(RuntimeOptions {
             module_loader: Some(Rc::new(TsModuleLoader::with_import_map(import_map))),
-            extensions: vec![arcane_ext::init(), super::physics_ops::physics_ext::init()],
+            extensions,
             ..Default::default()
         });
-
-        let mut rt = Self { runtime };
-
-        // Store physics state in op_state
-        {
-            let op_state = rt.runtime.op_state();
-            op_state
-                .borrow_mut()
-                .put(Rc::new(RefCell::new(super::physics_ops::PhysicsState(None))));
-        }
-
-        rt.runtime
-            .execute_script("<crypto_polyfill>", CRYPTO_POLYFILL)
-            .expect("Failed to install crypto polyfill");
-        rt
+        prepare(&mut runtime, base_dir);
+        Self { runtime }
     }
 
     /// Execute an inline script (not a module).
@@ -158,8 +181,6 @@ impl ArcaneRuntime {
     }
 
     /// Create a runtime with the render bridge extension for `arcane dev`.
-    /// Includes both crypto polyfill and render ops.
-    #[cfg(feature = "renderer")]
     #[cfg(feature = "renderer")]
     pub fn new_with_render_bridge(
         bridge: Rc<RefCell<super::render_ops::RenderBridgeState>>,
@@ -172,35 +193,12 @@ impl ArcaneRuntime {
         bridge: Rc<RefCell<super::render_ops::RenderBridgeState>>,
         import_map: ImportMap,
     ) -> Self {
-        let runtime = JsRuntime::new(RuntimeOptions {
-            module_loader: Some(Rc::new(TsModuleLoader::with_import_map(import_map))),
-            extensions: vec![
-                arcane_ext::init(),
-                super::render_ops::render_ext::init(),
-                super::physics_ops::physics_ext::init(),
-                super::geometry_ops::geometry_ext::init(),
-                super::target_ops::target_ext::init(),
-                super::sdf_ops::sdf_ext::init(),
-            ],
-            ..Default::default()
-        });
-
-        let mut rt = Self { runtime };
-
-        // Store bridge state and physics state in op_state
-        {
-            let op_state = rt.runtime.op_state();
-            let mut state = op_state.borrow_mut();
-            state.put(bridge);
-            state.put(Rc::new(RefCell::new(super::physics_ops::PhysicsState(None))));
-            state.put(Rc::new(RefCell::new(super::geometry_ops::GeoState::new())));
-            state.put(Rc::new(RefCell::new(super::target_ops::TargetState::new())));
-            state.put(Rc::new(RefCell::new(super::sdf_ops::SdfState::new())));
-        }
-
-        rt.runtime
-            .execute_script("<crypto_polyfill>", CRYPTO_POLYFILL)
-            .expect("Failed to install crypto polyfill");
+        let mut extensions = base_extensions();
+        extensions.push(super::render_ops::render_ext::init());
+        extensions.push(super::frame_ops::frame_ext::init());
+        let base_dir = bridge.borrow().base_dir.clone();
+        let rt = Self::create(import_map, base_dir, extensions);
+        rt.runtime.op_state().borrow_mut().put(bridge);
         rt
     }
 

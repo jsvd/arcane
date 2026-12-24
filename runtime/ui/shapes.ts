@@ -2,10 +2,8 @@
  * Shape drawing primitives: circle, ellipse, ring, line, triangle, arc,
  * sector, capsule, and polygon.
  *
- * When running with the renderer (`arcane dev`), shapes are drawn via the
- * geometry GPU pipeline (op_geo_triangle / op_geo_line) for efficient
- * triangle-list rendering. In headless mode, all functions are no-ops
- * (after logging draw calls for visual testing).
+ * Every shape becomes triangles or thick lines in the frame. A window draws them in the geometry
+ * pipeline.
  *
  * @example
  * ```ts
@@ -18,24 +16,57 @@
  */
 
 import type { Color, ShapeOptions, LineOptions, ArcOptions, SectorOptions, EllipseOptions, RingOptions, CapsuleOptions, PolygonOptions } from "./types.ts";
-import { _logDrawCall } from "../testing/visual.ts";
 import { _warnColor } from "./colors.ts";
 import { resolveScreenSpace } from "../rendering/context.ts";
-
-// --- Detect geometry ops availability ---
-
-const _ops = (globalThis as any).Deno?.core?.ops;
-const hasGeoOps =
-  typeof _ops?.op_geo_triangle === "function";
+import { drawPass } from "../host/frame.ts";
 
 const WHITE: Color = { r: 1, g: 1, b: 1, a: 1 };
 
 // Number of segments for circle approximation (64 gives smooth circles)
 const CIRCLE_SEGMENTS = 64;
 
+// Layout of a shape, which op_submit_shapes in geometry_ops.rs reads:
+// kind, layer, r, g, b, a, then the corners of a triangle or the ends and thickness of a line.
+const TRIANGLE = 0;
+const LINE = 1;
+
+function pushTriangle(
+  x1: number, y1: number, x2: number, y2: number, x3: number, y3: number,
+  r: number, g: number, b: number, a: number, layer: number, screenSpace: boolean,
+): void {
+  pushShape(TRIANGLE, x1, y1, x2, y2, x3, y3, r, g, b, a, layer, screenSpace);
+}
+
+function pushLine(
+  x1: number, y1: number, x2: number, y2: number, thickness: number,
+  r: number, g: number, b: number, a: number, layer: number, screenSpace: boolean,
+): void {
+  pushShape(LINE, x1, y1, x2, y2, thickness, 0, r, g, b, a, layer, screenSpace);
+}
+
+function pushShape(
+  kind: number, p0: number, p1: number, p2: number, p3: number, p4: number, p5: number,
+  r: number, g: number, b: number, a: number, layer: number, screenSpace: boolean,
+): void {
+  const { shapes } = drawPass(screenSpace);
+  const i = shapes.add();
+  const { floats } = shapes;
+  floats[i] = kind;
+  floats[i + 1] = layer;
+  floats[i + 2] = r;
+  floats[i + 3] = g;
+  floats[i + 4] = b;
+  floats[i + 5] = a;
+  floats[i + 6] = p0;
+  floats[i + 7] = p1;
+  floats[i + 8] = p2;
+  floats[i + 9] = p3;
+  floats[i + 10] = p4;
+  floats[i + 11] = p5;
+}
+
 /**
  * Draw a filled circle as a triangle fan via the geometry pipeline.
- * No-op in headless mode.
  *
  * @param cx - Center X position.
  * @param cy - Center Y position.
@@ -54,17 +85,7 @@ export function drawCircle(
   const layer = options?.layer ?? 0;
   const ss = resolveScreenSpace(options?.screenSpace);
 
-  _logDrawCall({
-    type: "circle",
-    cx,
-    cy,
-    radius,
-    layer,
-    screenSpace: ss,
-  } as any);
-
   _warnColor(options?.color, "drawCircle");
-  if (!hasGeoOps) return;
 
   const color = options?.color ?? WHITE;
   const r = color.r;
@@ -76,7 +97,7 @@ export function drawCircle(
   for (let i = 0; i < CIRCLE_SEGMENTS; i++) {
     const a0 = step * i;
     const a1 = step * (i + 1);
-    _ops.op_geo_triangle(
+    pushTriangle(
       cx, cy,
       cx + Math.cos(a0) * radius, cy + Math.sin(a0) * radius,
       cx + Math.cos(a1) * radius, cy + Math.sin(a1) * radius,
@@ -88,7 +109,6 @@ export function drawCircle(
 
 /**
  * Draw a filled ellipse as a triangle fan via the geometry pipeline.
- * No-op in headless mode.
  *
  * @param cx - Center X position.
  * @param cy - Center Y position.
@@ -109,17 +129,6 @@ export function drawEllipse(
   const layer = options?.layer ?? 0;
   const ss = resolveScreenSpace(options?.screenSpace);
 
-  _logDrawCall({
-    type: "ellipse",
-    cx,
-    cy,
-    rx,
-    ry,
-    layer,
-    screenSpace: ss,
-  } as any);
-
-  if (!hasGeoOps) return;
 
   const color = options?.color ?? WHITE;
   const r = color.r;
@@ -131,7 +140,7 @@ export function drawEllipse(
   for (let i = 0; i < CIRCLE_SEGMENTS; i++) {
     const a0 = step * i;
     const a1 = step * (i + 1);
-    _ops.op_geo_triangle(
+    pushTriangle(
       cx, cy,
       cx + Math.cos(a0) * rx, cy + Math.sin(a0) * ry,
       cx + Math.cos(a1) * rx, cy + Math.sin(a1) * ry,
@@ -144,7 +153,6 @@ export function drawEllipse(
 /**
  * Draw a filled ring (annulus) via the geometry pipeline.
  * The ring is the area between innerRadius and outerRadius.
- * No-op in headless mode.
  *
  * @param cx - Center X position.
  * @param cy - Center Y position.
@@ -165,17 +173,6 @@ export function drawRing(
   const layer = options?.layer ?? 0;
   const ss = resolveScreenSpace(options?.screenSpace);
 
-  _logDrawCall({
-    type: "ring",
-    cx,
-    cy,
-    innerRadius,
-    outerRadius,
-    layer,
-    screenSpace: ss,
-  } as any);
-
-  if (!hasGeoOps) return;
 
   const color = options?.color ?? WHITE;
   const r = color.r;
@@ -203,14 +200,13 @@ export function drawRing(
     const iy1 = cy + sin1 * innerRadius;
 
     // Two triangles per segment: (outer0, outer1, inner0) and (inner0, outer1, inner1)
-    _ops.op_geo_triangle(ox0, oy0, ox1, oy1, ix0, iy0, r, g, b, a, layer, ss);
-    _ops.op_geo_triangle(ix0, iy0, ox1, oy1, ix1, iy1, r, g, b, a, layer, ss);
+    pushTriangle(ox0, oy0, ox1, oy1, ix0, iy0, r, g, b, a, layer, ss);
+    pushTriangle(ix0, iy0, ox1, oy1, ix1, iy1, r, g, b, a, layer, ss);
   }
 }
 
 /**
  * Draw a line between two points as a thick quad via the geometry pipeline.
- * No-op in headless mode.
  *
  * @param x1 - Start X.
  * @param y1 - Start Y.
@@ -232,22 +228,10 @@ export function drawLine(
   const layer = options?.layer ?? 0;
   const ss = resolveScreenSpace(options?.screenSpace);
 
-  _logDrawCall({
-    type: "line",
-    x1,
-    y1,
-    x2,
-    y2,
-    thickness,
-    layer,
-    screenSpace: ss,
-  } as any);
-
   _warnColor(options?.color, "drawLine");
-  if (!hasGeoOps) return;
 
   const color = options?.color ?? WHITE;
-  _ops.op_geo_line(
+  pushLine(
     x1, y1, x2, y2, thickness,
     color.r, color.g, color.b, color.a ?? 1,
     layer, ss,
@@ -256,7 +240,6 @@ export function drawLine(
 
 /**
  * Draw a filled triangle via the geometry pipeline (single triangle).
- * No-op in headless mode.
  *
  * @param x1 - First vertex X.
  * @param y1 - First vertex Y.
@@ -281,23 +264,10 @@ export function drawTriangle(
   const layer = options?.layer ?? 0;
   const ss = resolveScreenSpace(options?.screenSpace);
 
-  _logDrawCall({
-    type: "triangle",
-    x1,
-    y1,
-    x2,
-    y2,
-    x3,
-    y3,
-    layer,
-    screenSpace: ss,
-  } as any);
-
   _warnColor(options?.color, "drawTriangle");
-  if (!hasGeoOps) return;
 
   const color = options?.color ?? WHITE;
-  _ops.op_geo_triangle(
+  pushTriangle(
     x1, y1, x2, y2, x3, y3,
     color.r, color.g, color.b, color.a ?? 1,
     layer, ss,
@@ -306,7 +276,6 @@ export function drawTriangle(
 
 /**
  * Draw an arc (partial circle outline) using line segments.
- * No-op in headless mode.
  *
  * Angles are in radians, measured clockwise from the positive X axis.
  *
@@ -334,19 +303,6 @@ export function drawArc(
   const ss = resolveScreenSpace(options?.screenSpace);
   const thickness = options?.thickness ?? 2;
 
-  _logDrawCall({
-    type: "arc",
-    cx,
-    cy,
-    radius,
-    startAngle,
-    endAngle,
-    thickness,
-    layer,
-    screenSpace: ss,
-  } as any);
-
-  if (!hasGeoOps) return;
 
   const color = options?.color ?? WHITE;
   const r = color.r;
@@ -366,7 +322,7 @@ export function drawArc(
     const nextX = cx + Math.cos(angle) * radius;
     const nextY = cy + Math.sin(angle) * radius;
 
-    _ops.op_geo_line(prevX, prevY, nextX, nextY, thickness, r, g, b, a, layer, ss);
+    pushLine(prevX, prevY, nextX, nextY, thickness, r, g, b, a, layer, ss);
 
     prevX = nextX;
     prevY = nextY;
@@ -375,7 +331,6 @@ export function drawArc(
 
 /**
  * Draw a filled sector (pie/cone shape) using a triangle fan.
- * No-op in headless mode.
  *
  * Angles are in radians, measured clockwise from the positive X axis.
  *
@@ -402,18 +357,6 @@ export function drawSector(
   const layer = options?.layer ?? 0;
   const ss = resolveScreenSpace(options?.screenSpace);
 
-  _logDrawCall({
-    type: "sector",
-    cx,
-    cy,
-    radius,
-    startAngle,
-    endAngle,
-    layer,
-    screenSpace: ss,
-  } as any);
-
-  if (!hasGeoOps) return;
 
   const color = options?.color ?? WHITE;
   const r = color.r;
@@ -428,7 +371,7 @@ export function drawSector(
   for (let i = 0; i < segments; i++) {
     const a0 = startAngle + step * i;
     const a1 = startAngle + step * (i + 1);
-    _ops.op_geo_triangle(
+    pushTriangle(
       cx, cy,
       cx + Math.cos(a0) * radius, cy + Math.sin(a0) * radius,
       cx + Math.cos(a1) * radius, cy + Math.sin(a1) * radius,
@@ -440,7 +383,6 @@ export function drawSector(
 
 /**
  * Draw a filled capsule (rectangle with half-circle caps).
- * No-op in headless mode.
  *
  * The capsule extends from (x1,y1) to (x2,y2) with the given radius.
  *
@@ -465,18 +407,6 @@ export function drawCapsule(
   const layer = options?.layer ?? 0;
   const ss = resolveScreenSpace(options?.screenSpace);
 
-  _logDrawCall({
-    type: "capsule",
-    x1,
-    y1,
-    x2,
-    y2,
-    radius,
-    layer,
-    screenSpace: ss,
-  } as any);
-
-  if (!hasGeoOps) return;
 
   const color = options?.color ?? WHITE;
   const r = color.r;
@@ -496,7 +426,7 @@ export function drawCapsule(
     for (let i = 0; i < CIRCLE_SEGMENTS; i++) {
       const a0 = step * i;
       const a1 = step * (i + 1);
-      _ops.op_geo_triangle(
+      pushTriangle(
         x1, y1,
         x1 + Math.cos(a0) * radius, y1 + Math.sin(a0) * radius,
         x1 + Math.cos(a1) * radius, y1 + Math.sin(a1) * radius,
@@ -519,8 +449,8 @@ export function drawCapsule(
   const rx4 = x2 + nx * radius;
   const ry4 = y2 + ny * radius;
 
-  _ops.op_geo_triangle(rx1, ry1, rx2, ry2, rx3, ry3, r, g, b, a, layer, ss);
-  _ops.op_geo_triangle(rx1, ry1, rx3, ry3, rx4, ry4, r, g, b, a, layer, ss);
+  pushTriangle(rx1, ry1, rx2, ry2, rx3, ry3, r, g, b, a, layer, ss);
+  pushTriangle(rx1, ry1, rx3, ry3, rx4, ry4, r, g, b, a, layer, ss);
 
   // Half-circle cap at (x1, y1): faces away from (x2, y2)
   const halfSegs = CIRCLE_SEGMENTS / 2;
@@ -531,7 +461,7 @@ export function drawCapsule(
   for (let i = 0; i < halfSegs; i++) {
     const a0 = baseAngle + capStep * i;
     const a1 = baseAngle + capStep * (i + 1);
-    _ops.op_geo_triangle(
+    pushTriangle(
       x1, y1,
       x1 + Math.cos(a0) * radius, y1 + Math.sin(a0) * radius,
       x1 + Math.cos(a1) * radius, y1 + Math.sin(a1) * radius,
@@ -543,7 +473,7 @@ export function drawCapsule(
   for (let i = 0; i < halfSegs; i++) {
     const a0 = baseAngle + Math.PI + capStep * i;
     const a1 = baseAngle + Math.PI + capStep * (i + 1);
-    _ops.op_geo_triangle(
+    pushTriangle(
       x2, y2,
       x2 + Math.cos(a0) * radius, y2 + Math.sin(a0) * radius,
       x2 + Math.cos(a1) * radius, y2 + Math.sin(a1) * radius,
@@ -554,7 +484,6 @@ export function drawCapsule(
 
 /**
  * Draw a filled rectangle via two triangles in the geometry pipeline.
- * No-op in headless mode.
  *
  * This is the geometry-pipeline equivalent of drawRect() but uses layer 0
  * by default (same as other shapes), not layer 90.
@@ -578,18 +507,7 @@ export function drawRectangle(
   const layer = options?.layer ?? 0;
   const ss = resolveScreenSpace(options?.screenSpace);
 
-  _logDrawCall({
-    type: "rectangle",
-    x,
-    y,
-    w,
-    h,
-    layer,
-    screenSpace: ss,
-  } as any);
-
   _warnColor(options?.color, "drawRectangle");
-  if (!hasGeoOps) return;
 
   const color = options?.color ?? WHITE;
   const r = color.r;
@@ -599,13 +517,12 @@ export function drawRectangle(
 
 
   // Two triangles: (p0, p1, p2) and (p0, p2, p3)
-  _ops.op_geo_triangle(x, y, x + w, y, x + w, y + h, r, g, b, a, layer, ss);
-  _ops.op_geo_triangle(x, y, x + w, y + h, x, y + h, r, g, b, a, layer, ss);
+  pushTriangle(x, y, x + w, y, x + w, y + h, r, g, b, a, layer, ss);
+  pushTriangle(x, y, x + w, y + h, x, y + h, r, g, b, a, layer, ss);
 }
 
 /**
  * Draw a filled convex polygon via triangle fan.
- * No-op in headless mode.
  *
  * Vertices should be in order (CW or CCW). The polygon is triangulated
  * as a fan from the first vertex.
@@ -623,15 +540,8 @@ export function drawPolygon(
   const layer = options?.layer ?? 0;
   const ss = resolveScreenSpace(options?.screenSpace);
 
-  _logDrawCall({
-    type: "polygon",
-    vertices,
-    layer,
-    screenSpace: ss,
-  } as any);
-
   _warnColor(options?.color, "drawPolygon");
-  if (!hasGeoOps || vertices.length < 3) return;
+  if (vertices.length < 3) return;
 
   const color = options?.color ?? WHITE;
   const r = color.r;
@@ -643,6 +553,6 @@ export function drawPolygon(
   for (let i = 1; i < vertices.length - 1; i++) {
     const [x2, y2] = vertices[i];
     const [x3, y3] = vertices[i + 1];
-    _ops.op_geo_triangle(fx, fy, x2, y2, x3, y3, r, g, b, a, layer, ss);
+    pushTriangle(fx, fy, x2, y2, x3, y3, r, g, b, a, layer, ss);
   }
 }

@@ -7,7 +7,7 @@
 use arcane_core::renderer::camera::Camera2D;
 use arcane_core::renderer::postprocess::EffectType;
 use arcane_core::renderer::test_harness::{clear_target, TestGpu};
-use arcane_core::scripting::geometry_ops::GeoCommand;
+use arcane_core::renderer::GeoCommand;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // TextureStore tests
@@ -277,12 +277,12 @@ fn test_flush_commands_with_layer_sorting() {
         GeoCommand::Triangle {
             x1: 0.0, y1: 0.0, x2: 64.0, y2: 0.0, x3: 32.0, y3: 64.0,
             r: 1.0, g: 0.0, b: 0.0, a: 1.0,
-            layer: 0, screen_space: false,
+            layer: 0,
         },
         GeoCommand::Triangle {
             x1: 16.0, y1: 16.0, x2: 48.0, y2: 16.0, x3: 32.0, y3: 48.0,
             r: 0.0, g: 1.0, b: 0.0, a: 1.0,
-            layer: 1, screen_space: false, // Higher layer, renders on top
+            layer: 1, // Higher layer, renders on top
         },
     ];
 
@@ -582,6 +582,7 @@ fn test_sprite_render_white_sprite() {
         &textures,
         &shaders,
         &commands,
+        false,
         &target.view,
         &mut encoder,
         Some(wgpu::Color::BLACK),
@@ -641,6 +642,7 @@ fn test_sprite_render_with_tint() {
         &textures,
         &shaders,
         &commands,
+        false,
         &target.view,
         &mut encoder,
         Some(wgpu::Color::BLACK),
@@ -905,7 +907,7 @@ fn make_sprite(tex_id: u32, x: f32, y: f32, w: f32, h: f32, layer: i32) -> arcan
         tint_r: 1.0, tint_g: 1.0, tint_b: 1.0, tint_a: 1.0,
         rotation: 0.0, origin_x: 0.5, origin_y: 0.5,
         flip_x: false, flip_y: false, opacity: 1.0,
-        blend_mode: 0, shader_id: 0, screen_space: false,
+        blend_mode: 0, shader_id: 0,
     }
 }
 
@@ -935,7 +937,7 @@ fn test_sprite_opacity_half() {
     );
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &[cmd], &target.view, &mut encoder, Some(wgpu::Color::BLACK),
+        &[cmd], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK),
     );
     gpu.queue.submit(std::iter::once(encoder.finish()));
 
@@ -976,7 +978,7 @@ fn test_sprite_flip_x() {
     );
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &[cmd], &target.view, &mut encoder, Some(wgpu::Color::BLACK),
+        &[cmd], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK),
     );
     gpu.queue.submit(std::iter::once(encoder.finish()));
 
@@ -1017,7 +1019,7 @@ fn test_sprite_flip_y() {
     );
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &[cmd], &target.view, &mut encoder, Some(wgpu::Color::BLACK),
+        &[cmd], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK),
     );
     gpu.queue.submit(std::iter::once(encoder.finish()));
 
@@ -1066,11 +1068,11 @@ fn test_sprite_layer_ordering() {
     // Render layer 0 first, then layer 1
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &commands[0..1], &target.view, &mut encoder, Some(wgpu::Color::BLACK),
+        &commands[0..1], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK),
     );
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &commands[1..2], &target.view, &mut encoder, None,
+        &commands[1..2], false, &target.view, &mut encoder, None,
     );
     gpu.queue.submit(std::iter::once(encoder.finish()));
 
@@ -1109,7 +1111,7 @@ fn test_sprite_rotation() {
     );
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &[cmd], &target.view, &mut encoder, Some(wgpu::Color::BLACK),
+        &[cmd], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK),
     );
     gpu.queue.submit(std::iter::once(encoder.finish()));
 
@@ -1274,7 +1276,7 @@ fn test_texture_overwrite() {
 // ═══════════════════════════════════════════════════════════════════════════
 
 use arcane_core::renderer::{
-    EmissiveSurface, LightingState, PointLight, RadianceState, Scene, SpriteCommand,
+    EmissiveSurface, LightingState, Pass, PointLight, RadianceState, Scene, SpriteCommand,
 };
 
 const GRAY: [f32; 4] = [0.4, 0.4, 0.4, 1.0];
@@ -1290,12 +1292,11 @@ const TINT_SHADER: u32 = 2;
 /// Not at the origin and zoomed, so world units and screen pixels differ.
 const CAMERA: [f32; 3] = [100.0, 50.0, 2.0];
 
-/// A quad at `x, y, w, h` in screen pixels, submitted in either space.
+/// A quad at `x, y, w, h` in screen pixels, for a pass in either space.
 fn quad(screen_space: bool, [x, y, w, h]: [f32; 4], color: [f32; 4], layer: i32) -> SpriteCommand {
     let [x, y, w, h] = place(screen_space, [x, y, w, h]);
     let mut cmd = make_sprite(WHITE_TEX, x, y, w, h, layer);
     [cmd.tint_r, cmd.tint_g, cmd.tint_b, cmd.tint_a] = color;
-    cmd.screen_space = screen_space;
     cmd
 }
 
@@ -1311,7 +1312,7 @@ fn place(screen_space: bool, [x, y, w, h]: [f32; 4]) -> [f32; 4] {
 /// The half of a rectangle above its falling diagonal.
 fn geo(screen_space: bool, rect: [f32; 4], [r, g, b, a]: [f32; 4], layer: i32) -> GeoCommand {
     let [x, y, w, h] = place(screen_space, rect);
-    GeoCommand::Triangle { x1: x, y1: y, x2: x + w, y2: y, x3: x + w, y3: y + h, r, g, b, a, layer, screen_space }
+    GeoCommand::Triangle { x1: x, y1: y, x2: x + w, y2: y, x3: x + w, y3: y + h, r, g, b, a, layer }
 }
 
 /// A square that covers the whole view, in the world.
@@ -1359,14 +1360,12 @@ impl Shot {
     }
 }
 
+fn pass(screen_space: bool, sprites: Vec<SpriteCommand>, shapes: Vec<GeoCommand>, sdf: Vec<SdfCommand>) -> Pass {
+    Pass { target: None, screen_space, sprites, shapes, sdf }
+}
+
 /// Draw a 64×64 frame the way `Renderer::render_frame` does.
-fn shoot(
-    mut sprites: Vec<SpriteCommand>,
-    mut geo: Vec<GeoCommand>,
-    mut sdf: Vec<SdfCommand>,
-    lighting: &LightingState,
-    gi: Option<&RadianceState>,
-) -> Shot {
+fn shoot(mut passes: Vec<Pass>, lighting: &LightingState, gi: Option<&RadianceState>) -> Shot {
     let gpu = TestGpu::new().expect("Failed to create GPU context");
     let pipeline = gpu.create_sprite_pipeline();
     let mut geometry = gpu.create_geometry_batch();
@@ -1406,11 +1405,8 @@ fn shoot(
         sprites: &pipeline,
         geometry: &mut geometry,
         sdf: &mut sdf_pipeline,
-        sprite_commands: &mut sprites,
-        geo_commands: &mut geo,
-        sdf_commands: &mut sdf,
     }
-    .render(&mut encoder, &target.view, wgpu::Color::BLACK, gi.map(|_| &radiance));
+    .render(&mut passes, &mut encoder, &target.view, wgpu::Color::BLACK, gi.map(|_| &radiance));
     gpu.queue.submit([encoder.finish()]);
     let pixels = target.read_pixels(&gpu).expect("Failed to read pixels");
     Shot { target, pixels }
@@ -1418,16 +1414,15 @@ fn shoot(
 
 /// A rect, text and a custom shader: world on the top half, screen space below.
 /// Their centres are at x = 8, 24 and 40.
-fn hud_and_world() -> Vec<SpriteCommand> {
-    let mut commands = vec![];
-    for (screen_space, y) in [(false, 0.0), (true, 32.0)] {
-        for (i, shader_id) in [0, MSDF_SHADER, TINT_SHADER].into_iter().enumerate() {
+fn hud_and_world() -> Vec<Pass> {
+    [(false, 0.0), (true, 32.0)].map(|(screen_space, y)| {
+        let items = [0, MSDF_SHADER, TINT_SHADER].into_iter().enumerate().map(|(i, shader_id)| {
             let mut cmd = quad(screen_space, [16.0 * i as f32, y, 16.0, 32.0], GRAY, 90);
             cmd.shader_id = shader_id;
-            commands.push(cmd);
-        }
-    }
-    commands
+            cmd
+        });
+        pass(screen_space, items.collect(), vec![], vec![])
+    }).to_vec()
 }
 
 const HUD_ITEMS: [(&str, u32); 3] = [("rect", 8), ("text", 24), ("custom shader", 40)];
@@ -1435,7 +1430,7 @@ const HUD_ITEMS: [(&str, u32); 3] = [("rect", 8), ("text", 24), ("custom shader"
 #[test]
 #[ignore] // requires GPU
 fn screen_space_is_unlit_without_ambient_light() {
-    let shot = shoot(hud_and_world(), vec![], vec![], &dark(), None);
+    let shot = shoot(hud_and_world(), &dark(), None);
     for (name, x) in HUD_ITEMS {
         shot.check(&format!("world {name}"), x, 16, [0, 0, 0, 255]);
         shot.check(&format!("screen {name}"), x, 48, GRAY_PX);
@@ -1450,7 +1445,7 @@ fn point_lights_do_not_reach_screen_space() {
     lighting.lights.push(PointLight {
         x: CAMERA[0] + 16.0, y: CAMERA[1] + 16.0, radius: 1000.0, r: 1.0, g: 0.0, b: 0.0, intensity: 1.0,
     });
-    let shot = shoot(hud_and_world(), vec![], vec![], &lighting, None);
+    let shot = shoot(hud_and_world(), &lighting, None);
     for (name, x) in &HUD_ITEMS[..2] {
         shot.check(&format!("world {name}"), *x, 16, [102, 0, 0, 255]);
         shot.check(&format!("screen {name}"), *x, 48, GRAY_PX);
@@ -1464,18 +1459,18 @@ fn gi_reaches_the_world_and_not_screen_space() {
     let bright = LightingState::default();
     let lit = [122, 102, 102, 255]; // 102 * 1.2
 
-    let shot = shoot(hud_and_world(), vec![], vec![], &bright, Some(&gi));
+    let shot = shoot(hud_and_world(), &bright, Some(&gi));
     for (name, x) in HUD_ITEMS {
         shot.check(&format!("world {name}"), x, 16, lit);
         shot.check(&format!("screen {name}"), x, 48, GRAY_PX);
     }
 
     // Shapes and SDFs never had sprite lighting, but GI does tint them in the world.
-    let shapes = vec![
-        geo(false, [0.0, 0.0, 32.0, 32.0], GRAY, 1),
-        geo(true, [0.0, 32.0, 32.0, 32.0], GRAY, 1),
+    let passes = vec![
+        pass(false, vec![], vec![geo(false, [0.0, 0.0, 32.0, 32.0], GRAY, 1)], vec![sdf(GRAY, 0)]),
+        pass(true, vec![], vec![geo(true, [0.0, 32.0, 32.0, 32.0], GRAY, 1)], vec![]),
     ];
-    let shot = shoot(vec![], shapes, vec![sdf(GRAY, 0)], &bright, Some(&gi));
+    let shot = shoot(passes, &bright, Some(&gi));
     shot.check("world shape", 24, 8, lit);
     shot.check("screen shape", 24, 40, GRAY_PX);
     shot.check("world SDF", 48, 48, lit);
@@ -1484,11 +1479,11 @@ fn gi_reaches_the_world_and_not_screen_space() {
 #[test]
 #[ignore] // requires GPU
 fn translucent_hud_blends_over_the_lit_world() {
-    let sprites = vec![
-        quad(true, [0.0, 0.0, 32.0, 64.0], [1.0, 0.0, 0.0, 0.5], 90),
-        quad(false, [0.0, 0.0, 64.0, 64.0], GRAY, 0),
+    let passes = vec![
+        pass(false, vec![quad(false, [0.0, 0.0, 64.0, 64.0], GRAY, 0)], vec![], vec![]),
+        pass(true, vec![quad(true, [0.0, 0.0, 32.0, 64.0], [1.0, 0.0, 0.0, 0.5], 90)], vec![], vec![]),
     ];
-    let shot = shoot(sprites, vec![], vec![], &LightingState::default(), Some(&red_gi()));
+    let shot = shoot(passes, &LightingState::default(), Some(&red_gi()));
     shot.check("lit world", 48, 32, [122, 102, 102, 255]);
     // Half red over the lit world. GI over the finished frame would give red 214.
     shot.check("panel", 16, 32, [188, 51, 51, 255]);
@@ -1499,13 +1494,13 @@ fn translucent_hud_blends_over_the_lit_world() {
 fn screen_space_covers_the_world_at_any_layer() {
     let left = [0.0, 0.0, 32.0, 64.0];
     let all = [0.0, 0.0, 64.0, 64.0];
-    let screen = quad(true, left, RED, 0);
-    for (name, sprites, geo, sdf) in [
-        ("sprite", vec![screen.clone(), quad(false, all, BLUE, 100)], vec![], vec![]),
-        ("shape", vec![screen.clone()], vec![geo(false, [-64.0, 0.0, 128.0, 64.0], BLUE, 100)], vec![]),
-        ("SDF", vec![screen.clone()], vec![], vec![sdf(BLUE, 100)]),
+    for (name, world) in [
+        ("sprite", pass(false, vec![quad(false, all, BLUE, 100)], vec![], vec![])),
+        ("shape", pass(false, vec![], vec![geo(false, [-64.0, 0.0, 128.0, 64.0], BLUE, 100)], vec![])),
+        ("SDF", pass(false, vec![], vec![], vec![sdf(BLUE, 100)])),
     ] {
-        let shot = shoot(sprites, geo, sdf, &LightingState::default(), None);
+        let screen = pass(true, vec![quad(true, left, RED, 0)], vec![], vec![]);
+        let shot = shoot(vec![world, screen], &LightingState::default(), None);
         shot.check(&format!("screen sprite over world {name}"), 16, 4, RED_PX);
         shot.check(&format!("world {name} beside it"), 48, 4, BLUE_PX);
     }
@@ -1517,13 +1512,13 @@ fn layers_order_items_within_each_space() {
     let triangle = [0.0, 0.0, 64.0, 64.0];
     for screen_space in [false, true] {
         for (sprite_layer, geo_layer, want) in [(1, 2, BLUE_PX), (2, 1, RED_PX)] {
-            let shot = shoot(
+            let both = pass(
+                screen_space,
                 vec![quad(screen_space, [0.0, 0.0, 64.0, 64.0], RED, sprite_layer)],
                 vec![geo(screen_space, triangle, BLUE, geo_layer)],
                 vec![],
-                &LightingState::default(),
-                None,
             );
+            let shot = shoot(vec![both], &LightingState::default(), None);
             let name = format!("screen_space {screen_space}, sprite {sprite_layer}, shape {geo_layer}");
             shot.check(&name, 48, 16, want);
         }
@@ -1533,7 +1528,90 @@ fn layers_order_items_within_each_space() {
 #[test]
 #[ignore] // requires GPU
 fn a_frame_without_world_content_is_still_cleared_before_the_hud() {
-    let shot = shoot(vec![quad(true, [0.0, 0.0, 32.0, 64.0], RED, 90)], vec![], vec![], &dark(), Some(&red_gi()));
+    let hud = pass(true, vec![quad(true, [0.0, 0.0, 32.0, 64.0], RED, 90)], vec![], vec![]);
+    let shot = shoot(vec![hud], &dark(), Some(&red_gi()));
     shot.check("hud", 16, 32, RED_PX);
     shot.check("background", 48, 32, [0, 0, 0, 255]);
+}
+
+#[test]
+#[ignore] // requires GPU
+fn a_later_pass_covers_an_earlier_one_at_any_layer() {
+    let all = [0.0, 0.0, 64.0, 64.0];
+    let left = [0.0, 0.0, 32.0, 64.0];
+    let passes = vec![
+        pass(false, vec![quad(false, all, BLUE, 100)], vec![], vec![]),
+        pass(false, vec![quad(false, left, RED, -100)], vec![], vec![]),
+    ];
+    let shot = shoot(passes, &LightingState::default(), None);
+    shot.check("second pass", 16, 32, RED_PX);
+    shot.check("first pass beside it", 48, 32, BLUE_PX);
+}
+
+#[test]
+#[ignore] // requires GPU
+fn each_render_target_shows_its_own_area_and_takes_every_kind_of_draw() {
+    let gpu = TestGpu::new().expect("Failed to create GPU context");
+    let pipeline = gpu.create_sprite_pipeline();
+    let mut geometry = gpu.create_geometry_batch();
+    let mut sdf_pipeline = gpu.create_sdf_pipeline();
+    let mut textures = gpu.create_texture_store();
+    textures.upload_raw(
+        &gpu.device, &gpu.queue, &pipeline.texture_bind_group_layout, WHITE_TEX, &[255; 4], 1, 1,
+    );
+    let shaders = gpu.create_shader_store();
+    let mut targets = arcane_core::renderer::RenderTargetStore::new();
+    let mut draw = |id: u32, size: f32| {
+        targets.create(&gpu.device, id, size as u32, size as u32, gpu.format);
+        // The top half is red in the world, the bottom left quarter blue on the screen,
+        // and a green triangle fills the upper right of the other quarter.
+        let half = size / 2.0;
+        let mut world = make_sprite(WHITE_TEX, 0.0, 0.0, size, half, 0);
+        [world.tint_r, world.tint_g, world.tint_b] = [1.0, 0.0, 0.0];
+        let mut screen = make_sprite(WHITE_TEX, 0.0, half, half, half, 0);
+        [screen.tint_r, screen.tint_g, screen.tint_b] = [0.0, 0.0, 1.0];
+        let triangle = GeoCommand::Triangle {
+            x1: half, y1: half, x2: size, y2: half, x3: size, y3: size, r: 0.0, g: 1.0, b: 0.0, a: 1.0, layer: 0,
+        };
+        [
+            Pass { target: Some(id), screen_space: false, sprites: vec![world], shapes: vec![triangle], sdf: vec![] },
+            Pass { target: Some(id), screen_space: true, sprites: vec![screen], shapes: vec![], sdf: vec![] },
+        ]
+    };
+    // Two sizes in one frame. Each needs a camera of its own.
+    let mut passes: Vec<Pass> = [draw(7, 64.0), draw(8, 16.0)].concat();
+    Scene {
+        device: &gpu.device,
+        queue: &gpu.queue,
+        textures: &textures,
+        shaders: &shaders,
+        sprites: &pipeline,
+        geometry: &mut geometry,
+        sdf: &mut sdf_pipeline,
+    }
+    .render_targets(&targets, &mut passes, &LightingState::default().to_uniform());
+
+    // Copy each target into one that can be read, by drawing it as a sprite.
+    for (id, size) in [(7, 64), (8, 16)] {
+        textures.register_render_target(
+            &gpu.device, &pipeline.texture_bind_group_layout, id, targets.get_view(id).unwrap(), size, size,
+        );
+        let target = gpu.create_target(size, size);
+        pipeline.prepare(
+            &gpu.device, &gpu.queue, &Camera2D::for_target(size, size), &LightingState::default().to_uniform(),
+        );
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        let copy = make_sprite(id, 0.0, 0.0, size as f32, size as f32, 0);
+        pipeline.render(
+            &gpu.device, &gpu.queue, &textures, &shaders, &[copy], false, &target.view, &mut encoder,
+            Some(wgpu::Color::WHITE),
+        );
+        gpu.queue.submit([encoder.finish()]);
+        let shot = Shot { pixels: target.read_pixels(&gpu).unwrap(), target };
+        let at = |eighths: u32| size * eighths / 8;
+        shot.check(&format!("world of target {id}"), at(6), at(2), RED_PX);
+        shot.check(&format!("screen of target {id}"), at(2), at(6), BLUE_PX);
+        shot.check(&format!("shape in target {id}"), at(7), at(5), [0, 255, 0, 255]);
+        shot.check(&format!("nothing in target {id}"), at(5), at(7), [255; 4]);
+    }
 }

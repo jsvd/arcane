@@ -1,0 +1,120 @@
+import type { AudioBusName, AudioCommand, FrameOutput, Host, SdfShape } from "./types.ts";
+import type { Physics } from "./physics.ts";
+
+/** The operations of core/src/scripting/render_ops.rs, by name. */
+type Ops = Record<string, (...args: any[]) => any>;
+
+/** The host that `arcane dev` provides: a window, a GPU, sound and files, all behind Rust. */
+export function createNativeHost(ops: Ops, physics: Physics): Host {
+  return {
+    readFrame: () => ops.op_read_frame(),
+    submitFrame: (frame) => submitFrame(ops, frame),
+    load(asset) {
+      switch (asset.type) {
+        case "image": return ops.op_load_texture(asset.path, asset.filtering === "linear");
+        case "color": return ops.op_create_solid_texture(asset.name, asset.r, asset.g, asset.b, asset.a);
+        case "pixels": return ops.op_upload_rgba_texture(asset.name, asset.width, asset.height, asset.rgba);
+        case "bitmap-font": return ops.op_create_font_texture();
+        case "msdf-atlas":
+          return asset.path === undefined ? ops.op_create_msdf_builtin_atlas() : ops.op_load_msdf_atlas(asset.path);
+        case "target": return ops.op_create_render_target(asset.width, asset.height);
+        case "shader": return ops.op_create_shader(asset.name, asset.source);
+        case "msdf-shader": return ops.op_create_msdf_shader();
+        case "effect": return ops.op_add_effect(asset.effect);
+        case "sound": return ops.op_load_sound(asset.path);
+      }
+    },
+    release(kind, id) {
+      if (kind === "target") ops.op_destroy_render_target(id);
+      else ops.op_remove_effect(id);
+    },
+    readText: ops.op_read_text,
+    storage: {
+      write: (key, value) => { named(() => ops.op_save_file(key, value)); },
+      read: (key) => named(() => ops.op_load_file(key)),
+      remove: (key) => { named(() => ops.op_delete_file(key)); },
+      list: () => ops.op_list_save_files(),
+    },
+    physics,
+  };
+}
+
+/** Rust rejects a key with a TypeError. Name it, so that a save store can tell it from a failed disk. */
+function named<T>(call: () => T): T {
+  try {
+    return call();
+  } catch (error) {
+    if (error instanceof TypeError) error.name = "InvalidKeyError";
+    throw error;
+  }
+}
+
+function submitFrame(ops: Ops, frame: FrameOutput): void {
+  const { camera, background, shaderParams, effectParams } = frame;
+  ops.op_set_camera(camera.x, camera.y, camera.zoom);
+  ops.op_set_background_color(background.r, background.g, background.b);
+
+  const { ambient, gi, pointLights, directionalLights, spotLights, emissives, occluders } = frame.lighting;
+  ops.op_set_ambient_light(ambient.r, ambient.g, ambient.b);
+  ops.op_set_gi(gi.enabled, gi.intensity, gi.probeSpacing, gi.interval, gi.cascadeCount);
+  for (const l of pointLights) ops.op_add_point_light(l.x, l.y, l.radius, l.r, l.g, l.b, l.intensity);
+  for (const l of directionalLights) ops.op_add_directional_light(l.angle, l.r, l.g, l.b, l.intensity);
+  for (const l of spotLights) ops.op_add_spot_light(l.x, l.y, l.angle, l.spread, l.range, l.r, l.g, l.b, l.intensity);
+  for (const e of emissives) ops.op_add_emissive(e.x, e.y, e.width, e.height, e.r, e.g, e.b, e.intensity);
+  for (const o of occluders) ops.op_add_occluder(o.x, o.y, o.width, o.height);
+
+  for (let i = 0; i < shaderParams.length; i += 6) {
+    ops.op_set_shader_param(shaderParams[i], shaderParams[i + 1], shaderParams[i + 2],
+      shaderParams[i + 3], shaderParams[i + 4], shaderParams[i + 5]);
+  }
+  for (let i = 0; i < effectParams.length; i += 6) {
+    ops.op_set_effect_param(effectParams[i], effectParams[i + 1], effectParams[i + 2],
+      effectParams[i + 3], effectParams[i + 4], effectParams[i + 5]);
+  }
+
+  for (const pass of frame.passes) {
+    ops.op_begin_pass(pass.target ?? 0, pass.space === "screen"); // No target has ID 0
+    if (pass.sprites.length) ops.op_submit_sprite_batch(bytes(pass.sprites));
+    if (pass.shapes.length) ops.op_submit_shapes(bytes(pass.shapes));
+    for (const shape of pass.sdf) ops.op_submit_sdf(shape.expr, bytes(packSdf(shape)));
+  }
+
+  for (const command of frame.audio) submitAudio(ops, command);
+}
+
+function bytes({ buffer, byteOffset, byteLength }: Float32Array): Uint8Array {
+  return new Uint8Array(buffer, byteOffset, byteLength);
+}
+
+// The numbers that Rust knows these by
+const FILLS: Record<SdfShape["fill"], number> = {
+  solid: 0, outline: 1, solid_outline: 2, gradient: 3, glow: 4, cosine_palette: 5,
+};
+const BUSES: Record<AudioBusName, number> = { sfx: 0, music: 1, ambient: 2, voice: 3 };
+
+/** The layout that op_submit_sdf reads. */
+function packSdf(s: SdfShape): Float32Array {
+  return new Float32Array([
+    FILLS[s.fill], ...s.color, ...s.color2, s.fillParam, s.gradientScale,
+    s.x, s.y, s.bounds, s.layer, s.rotation, s.scale, s.opacity, ...s.palette,
+  ]);
+}
+
+function submitAudio(ops: Ops, c: AudioCommand): void {
+  switch (c.type) {
+    case "play":
+      return ops.op_play_sound_ex(c.sound, c.instance, c.volume, c.loop, BUSES[c.bus], c.pan, c.pitch,
+        c.lowPassFreq, c.reverb, c.reverbDelay);
+    case "playAt":
+      return ops.op_play_sound_spatial(c.sound, c.instance, c.volume, c.loop, BUSES[c.bus], c.pitch,
+        c.x, c.y, c.listenerX, c.listenerY);
+    case "move":
+      return ops.op_update_spatial_positions(
+        c.instances.flatMap(({ instance, x, y }) => [instance, x, y]), c.listenerX, c.listenerY);
+    case "stop": return ops.op_stop_instance(c.instance);
+    case "stopAll": return ops.op_stop_all_sounds();
+    case "instanceVolume": return ops.op_set_instance_volume(c.instance, c.volume);
+    case "busVolume": return ops.op_set_bus_volume(BUSES[c.bus], c.volume);
+    case "masterVolume": return ops.op_set_master_volume(c.volume);
+  }
+}

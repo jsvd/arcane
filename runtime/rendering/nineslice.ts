@@ -85,7 +85,6 @@ function normalizeBorder(border: number | NineSliceBorder): NineSliceBorder {
  * The texture is divided into a 3x3 grid based on `border` insets. Corners
  * are drawn at fixed size, edges stretch, and the center fills the remainder.
  *
- * No-op in headless mode (drawSprite is a no-op).
  *
  * @param textureId - Texture handle from loadTexture().
  * @param x - X position (world or screen-space).

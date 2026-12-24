@@ -1,13 +1,16 @@
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use arcane_core::audio::{self, AudioCommand, AudioSender};
+use arcane_core::audio;
 use arcane_core::platform::window::{DevConfig, RenderState};
-use arcane_core::scripting::render_ops::{BridgeAudioCommand, RenderBridgeState};
+use arcane_core::platform::{GamepadAxis, GamepadButton, GamepadManager};
+use arcane_core::scripting::frame_ops::{FrameInput, Gamepad, Mouse, Point, Viewport};
+use arcane_core::scripting::render_ops::RenderBridgeState;
 use arcane_core::scripting::ArcaneRuntime;
 
 use super::{create_import_map, type_check};
@@ -132,7 +135,7 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
     }
 
     // Initialize gamepad manager (gilrs)
-    let mut gamepad_manager = arcane_core::platform::GamepadManager::new();
+    let mut gamepad_manager = GamepadManager::new();
 
     // Create the render state for the window
     let render_state = Rc::new(RefCell::new(RenderState::new()));
@@ -143,21 +146,6 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
 
     // Frame callback: sync input → call TS → collect sprite commands
     let frame_callback = Box::new(move |state: &mut RenderState| -> Result<()> {
-        // Sync viewport (logical pixels), scale factor, and clear color between renderer and bridge.
-        if let Some(ref mut renderer) = state.renderer {
-            let mut bridge = bridge_for_loop.borrow_mut();
-            bridge.viewport_width = renderer.camera.viewport_size[0];
-            bridge.viewport_height = renderer.camera.viewport_size[1];
-            bridge.scale_factor = renderer.scale_factor;
-            // Sync clear color from bridge → renderer (TS can set it via op)
-            renderer.clear_color = bridge.clear_color;
-
-            // Sync built-in shader uniform sources to renderer
-            renderer.elapsed_time = bridge.elapsed_time as f32;
-            renderer.delta_time = bridge.delta_time as f32;
-            renderer.mouse_pos = [bridge.mouse_x, bridge.mouse_y];
-        }
-
         // Check for hung frame recovery (watchdog triggered)
         if frame_hung.swap(false, Ordering::SeqCst) {
             eprintln!("[watchdog] Recovering from hung frame, forcing reload...");
@@ -192,64 +180,15 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
             return Ok(());
         };
 
-        // Sync input state to the bridge so TS ops can read it
         {
             let mut bridge = bridge_for_loop.borrow_mut();
-            bridge.keys_down = state.input.keys_down.clone();
-            bridge.keys_pressed = state.input.keys_pressed.clone();
-            bridge.typed_text = state.input.typed_text.clone();
-            bridge.mouse_x = state.input.mouse_x;
-            bridge.mouse_y = state.input.mouse_y;
-            bridge.mouse_buttons_down = state.input.mouse_buttons.clone();
-            bridge.mouse_buttons_pressed = state.input.mouse_buttons_pressed.clone();
-            bridge.delta_time = state.delta_time;
+            bridge.input = frame_input(state, gamepad_manager.as_mut());
             bridge.elapsed_time += state.delta_time;
-        }
-
-        // Poll gamepad state and sync to bridge
-        if let Some(ref mut gpm) = gamepad_manager {
-            gpm.begin_frame();
-            gpm.update();
-
-            let mut bridge = bridge_for_loop.borrow_mut();
-            bridge.gamepad_count = gpm.connected_count;
-
-            // Sync primary gamepad state
-            let primary = gpm.primary();
-            bridge.gamepad_name = primary.name.clone();
-            bridge.gamepad_buttons_down.clear();
-            bridge.gamepad_buttons_pressed.clear();
-            for btn in &primary.buttons_down {
-                bridge.gamepad_buttons_down.insert(btn.as_str().to_string());
-            }
-            for btn in &primary.buttons_pressed {
-                bridge.gamepad_buttons_pressed.insert(btn.as_str().to_string());
-            }
-            bridge.gamepad_axes.clear();
-            use arcane_core::platform::GamepadAxis;
-            let axes = [
-                (GamepadAxis::LeftStickX, "LeftStickX"),
-                (GamepadAxis::LeftStickY, "LeftStickY"),
-                (GamepadAxis::RightStickX, "RightStickX"),
-                (GamepadAxis::RightStickY, "RightStickY"),
-                (GamepadAxis::LeftTrigger, "LeftTrigger"),
-                (GamepadAxis::RightTrigger, "RightTrigger"),
-            ];
-            for (axis, name) in axes {
-                let val = primary.get_axis(axis);
-                if val.abs() > 0.001 {
-                    bridge.gamepad_axes.insert(name.to_string(), val);
-                }
-            }
-        }
-
-        // Sync touch state to bridge
-        {
-            let mut bridge = bridge_for_loop.borrow_mut();
-            bridge.touch_count = state.touch.count() as u32;
-            bridge.touch_points.clear();
-            for point in &state.touch.points {
-                bridge.touch_points.push((point.id, point.x, point.y));
+            // Built-in uniforms of custom shaders
+            if let Some(ref mut renderer) = state.renderer {
+                renderer.elapsed_time = bridge.elapsed_time as f32;
+                renderer.delta_time = state.delta_time as f32;
+                renderer.mouse_pos = [state.input.mouse_x, state.input.mouse_y];
             }
         }
 
@@ -266,10 +205,9 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
         // Store frame profiling stats in bridge
         {
             let mut bridge = bridge_for_loop.borrow_mut();
-            let draw_calls = bridge.sprite_commands.len();
             bridge.frame_interval_ms = state.frame_interval * 1000.0;
             bridge.script_time_ms = frame_elapsed_ms;
-            bridge.draw_call_count = draw_calls;
+            bridge.draw_call_count = bridge.frame.passes.iter().map(|pass| pass.sprites.len()).sum();
         }
 
         // Warn on slow frames (>32ms = below 30fps)
@@ -290,356 +228,19 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
             eprintln!("[frame] Error: {e}");
         }
 
-        // Process any pending texture loads
-        let pending_textures: Vec<(String, u32)> = {
-            let mut bridge = bridge_for_loop.borrow_mut();
-            std::mem::take(&mut bridge.texture_load_queue)
-        };
-
-        if let Some(ref mut renderer) = state.renderer {
-            for (path, id) in pending_textures {
-                if path.starts_with("__solid__:") {
-                    // Parse solid color: __solid__:name:r:g:b:a
-                    let parts: Vec<&str> = path.splitn(6, ':').collect();
-                    if parts.len() == 6 {
-                        let r = parts[2].parse::<u8>().unwrap_or(255);
-                        let g = parts[3].parse::<u8>().unwrap_or(255);
-                        let b = parts[4].parse::<u8>().unwrap_or(255);
-                        let a = parts[5].parse::<u8>().unwrap_or(255);
-                        // Use upload_raw with the bridge-assigned ID to avoid ID mismatch
-                        renderer.textures.upload_raw(
-                            &renderer.gpu.device, &renderer.gpu.queue,
-                            &renderer.sprites.texture_bind_group_layout,
-                            id,
-                            &[r, g, b, a],
-                            1,
-                            1,
-                        );
-                    }
-                } else {
-                    // For file textures, also use upload_raw with pre-assigned ID
-                    match std::fs::read(&path) {
-                        Ok(img_data) => match image::load_from_memory(&img_data) {
-                            Ok(img) => {
-                                let rgba = img.to_rgba8();
-                                let (w, h) = rgba.dimensions();
-                                renderer.textures.upload_raw(
-                                    &renderer.gpu.device, &renderer.gpu.queue,
-                                    &renderer.sprites.texture_bind_group_layout,
-                                    id,
-                                    &rgba,
-                                    w,
-                                    h,
-                                );
-                            }
-                            Err(e) => eprintln!("Failed to decode texture {path}: {e}"),
-                        },
-                        Err(e) => eprintln!("Failed to read texture {path}: {e}"),
-                    }
-                }
-            }
-        }
-
-        // Process pending texture loads with linear filtering
-        let pending_textures_linear: Vec<(String, u32)> = {
-            let mut bridge = bridge_for_loop.borrow_mut();
-            std::mem::take(&mut bridge.texture_load_queue_linear)
-        };
-
-        if let Some(ref mut renderer) = state.renderer {
-            for (path, id) in pending_textures_linear {
-                if path.starts_with("__solid__:") {
-                    // Parse solid color: __solid__:name:r:g:b:a
-                    let parts: Vec<&str> = path.splitn(6, ':').collect();
-                    if parts.len() == 6 {
-                        let r = parts[2].parse::<u8>().unwrap_or(255);
-                        let g = parts[3].parse::<u8>().unwrap_or(255);
-                        let b = parts[4].parse::<u8>().unwrap_or(255);
-                        let a = parts[5].parse::<u8>().unwrap_or(255);
-                        renderer.textures.upload_raw_linear(
-                            &renderer.gpu.device, &renderer.gpu.queue,
-                            &renderer.sprites.texture_bind_group_layout,
-                            id,
-                            &[r, g, b, a],
-                            1,
-                            1,
-                        );
-                    }
-                } else {
-                    match std::fs::read(&path) {
-                        Ok(img_data) => match image::load_from_memory(&img_data) {
-                            Ok(img) => {
-                                let rgba = img.to_rgba8();
-                                let (w, h) = rgba.dimensions();
-                                renderer.textures.upload_raw_linear(
-                                    &renderer.gpu.device, &renderer.gpu.queue,
-                                    &renderer.sprites.texture_bind_group_layout,
-                                    id,
-                                    &rgba,
-                                    w,
-                                    h,
-                                );
-                            }
-                            Err(e) => eprintln!("Failed to decode texture {path}: {e}"),
-                        },
-                        Err(e) => eprintln!("Failed to read texture {path}: {e}"),
-                    }
-                }
-            }
-        }
-
-        // Process raw RGBA texture uploads (from op_upload_rgba_texture)
-        let pending_raw_textures: Vec<(u32, u32, u32, Vec<u8>)> = {
-            let mut bridge = bridge_for_loop.borrow_mut();
-            std::mem::take(&mut bridge.raw_texture_upload_queue)
-        };
-
-        if let Some(ref mut renderer) = state.renderer {
-            for (tex_id, w, h, pixels) in pending_raw_textures {
-                renderer.textures.upload_raw(
-                    &renderer.gpu.device, &renderer.gpu.queue,
-                    &renderer.sprites.texture_bind_group_layout,
-                    tex_id,
-                    &pixels,
-                    w,
-                    h,
-                );
-            }
-        }
-
-        // Process font texture creation requests
-        let pending_fonts: Vec<u32> = {
-            let mut bridge = bridge_for_loop.borrow_mut();
-            std::mem::take(&mut bridge.font_texture_queue)
-        };
-
-        if let Some(ref mut renderer) = state.renderer {
-            for font_tex_id in pending_fonts {
-                let (pixels, width, height) =
-                    arcane_core::renderer::font::generate_builtin_font();
-                renderer.textures.upload_raw(
-                    &renderer.gpu.device, &renderer.gpu.queue,
-                    &renderer.sprites.texture_bind_group_layout,
-                    font_tex_id,
-                    &pixels,
-                    width,
-                    height,
-                );
-            }
-        }
-
-        // Process MSDF builtin font texture creation requests
-        let pending_msdf_builtin: Vec<u32> = {
-            let mut bridge = bridge_for_loop.borrow_mut();
-            std::mem::take(&mut bridge.msdf_builtin_queue)
-        };
-
-        if let Some(ref mut renderer) = state.renderer {
-            for tex_id in pending_msdf_builtin {
-                let (pixels, width, height) =
-                    arcane_core::renderer::msdf::generate_builtin_msdf_font();
-                renderer.textures.upload_raw_linear(
-                    &renderer.gpu.device, &renderer.gpu.queue,
-                    &renderer.sprites.texture_bind_group_layout,
-                    tex_id,
-                    &pixels,
-                    width,
-                    height,
-                );
-            }
-        }
-
-        // Process MSDF texture loads (needs linear format, not sRGB)
-        let pending_msdf_textures: Vec<(String, u32)> = {
-            let mut bridge = bridge_for_loop.borrow_mut();
-            std::mem::take(&mut bridge.msdf_texture_load_queue)
-        };
-
-        if let Some(ref mut renderer) = state.renderer {
-            for (path, id) in pending_msdf_textures {
-                match std::fs::read(&path) {
-                    Ok(img_data) => match image::load_from_memory(&img_data) {
-                        Ok(img) => {
-                            let rgba = img.to_rgba8();
-                            let (w, h) = rgba.dimensions();
-                            renderer.textures.upload_raw_linear(
-                                &renderer.gpu.device, &renderer.gpu.queue,
-                                &renderer.sprites.texture_bind_group_layout,
-                                id,
-                                &rgba,
-                                w,
-                                h,
-                            );
-                        }
-                        Err(e) => eprintln!("Failed to decode MSDF texture {path}: {e}"),
-                    },
-                    Err(e) => eprintln!("Failed to read MSDF texture {path}: {e}"),
-                }
-            }
-        }
-
-        // Process MSDF shader creation requests
-        let pending_msdf_shaders: Vec<u32> = {
-            let mut bridge = bridge_for_loop.borrow_mut();
-            std::mem::take(&mut bridge.msdf_shader_queue)
-        };
-
-        if let Some(ref mut renderer) = state.renderer {
-            for id in pending_msdf_shaders {
-                let source = arcane_core::renderer::msdf::MSDF_FRAGMENT_SOURCE;
-                renderer.shaders.create(&renderer.gpu.device, id, "msdf", source);
-            }
-        }
-
-        // Process custom shader creation requests
-        let pending_shaders: Vec<(u32, String, String)> = {
-            let mut bridge = bridge_for_loop.borrow_mut();
-            std::mem::take(&mut bridge.shader_create_queue)
-        };
-
-        // Process shader param updates
-        let shader_params: Vec<(u32, u32, [f32; 4])> = {
-            let mut bridge = bridge_for_loop.borrow_mut();
-            std::mem::take(&mut bridge.shader_param_queue)
-        };
-
-        if let Some(ref mut renderer) = state.renderer {
-            for (id, name, source) in pending_shaders {
-                renderer.shaders.create(&renderer.gpu.device, id, &name, &source);
-            }
-            for (shader_id, index, values) in shader_params {
-                renderer
-                    .shaders
-                    .set_param(shader_id, index, values[0], values[1], values[2], values[3]);
-            }
-        }
-
-        // Process post-process effect queue
-        let pending_effects: Vec<(u32, String)> = {
-            let mut bridge = bridge_for_loop.borrow_mut();
-            std::mem::take(&mut bridge.effect_create_queue)
-        };
-        let effect_params: Vec<(u32, u32, [f32; 4])> = {
-            let mut bridge = bridge_for_loop.borrow_mut();
-            std::mem::take(&mut bridge.effect_param_queue)
-        };
-        let effect_removes: Vec<u32> = {
-            let mut bridge = bridge_for_loop.borrow_mut();
-            std::mem::take(&mut bridge.effect_remove_queue)
-        };
-        let effect_clear = {
-            let mut bridge = bridge_for_loop.borrow_mut();
-            std::mem::replace(&mut bridge.effect_clear, false)
-        };
-
-        if let Some(ref mut renderer) = state.renderer {
-            if effect_clear {
-                renderer.postprocess.clear();
-            }
-            for id in effect_removes {
-                renderer.postprocess.remove(id);
-            }
-            for (id, type_name) in pending_effects {
-                if let Some(effect_type) =
-                    arcane_core::renderer::postprocess::EffectType::from_str(&type_name)
-                {
-                    renderer
-                        .postprocess
-                        .add(&renderer.gpu.device, id, effect_type);
-                }
-            }
-            for (effect_id, index, values) in effect_params {
-                renderer.postprocess.set_param(
-                    effect_id,
-                    index,
-                    values[0],
-                    values[1],
-                    values[2],
-                    values[3],
-                );
-            }
-        }
-
-        // Drain audio commands from bridge and send to audio thread
-        let audio_cmds: Vec<BridgeAudioCommand> = {
-            let mut bridge = bridge_for_loop.borrow_mut();
-            std::mem::take(&mut bridge.audio_commands)
-        };
-
-        for cmd in audio_cmds {
-            let _ = process_audio_command(&audio_tx, cmd, &bridge_for_loop);
-        }
-
-        // Drain geometry commands from GeoState and pass to renderer
-        {
-            use arcane_core::scripting::geometry_ops::GeoState;
-            let geo_cmds = {
-                let op_state = rt.inner().op_state();
-                let op_state = op_state.borrow();
-                let geo = op_state.borrow::<Rc<RefCell<GeoState>>>();
-                std::mem::take(&mut geo.borrow_mut().commands)
-            };
-            if let Some(ref mut renderer) = state.renderer {
-                renderer.set_geo_commands(geo_cmds);
-            }
-        }
-
-        // Drain SDF commands from SdfState and pass to renderer
-        {
-            use arcane_core::scripting::sdf_ops::SdfState;
-            let sdf_cmds = {
-                let op_state = rt.inner().op_state();
-                let op_state = op_state.borrow();
-                let sdf = op_state.borrow::<Rc<RefCell<SdfState>>>();
-                std::mem::take(&mut sdf.borrow_mut().commands)
-            };
-            if let Some(ref mut renderer) = state.renderer {
-                renderer.set_sdf_commands(sdf_cmds);
-            }
-        }
-
-        // Process render targets: create/destroy GPU resources, render target sprite queues
-        {
-            use arcane_core::scripting::target_ops::TargetState;
-
-            // Drain create/destroy/render queues from TargetState
-            let (create_queue, target_sprite_queues, destroy_queue) = {
-                let op_state = rt.inner().op_state();
-                let op_state = op_state.borrow();
-                let ts = op_state.borrow::<Rc<RefCell<TargetState>>>();
-                let mut ts = ts.borrow_mut();
-                (
-                    std::mem::take(&mut ts.create_queue),
-                    std::mem::take(&mut ts.target_sprite_queues),
-                    std::mem::take(&mut ts.destroy_queue),
-                )
-            };
-
-            if let Some(ref mut renderer) = state.renderer {
-                for (id, w, h) in create_queue {
-                    renderer.create_render_target(id, w, h);
-                }
-                renderer.render_targets_prepass(target_sprite_queues);
-                for id in destroy_queue {
-                    renderer.destroy_render_target(id);
-                }
-            }
-        }
-
-        // Collect sprite commands and lighting from bridge
+        // Take what the game asked for and what it drew
         {
             let mut bridge = bridge_for_loop.borrow_mut();
-            state.sprite_commands.append(&mut bridge.sprite_commands);
-            state.camera_x = bridge.camera_x;
-            state.camera_y = bridge.camera_y;
-            state.camera_zoom = bridge.camera_zoom;
-
-            let lighting = std::mem::take(&mut bridge.lighting);
-            let radiance = std::mem::take(&mut bridge.radiance);
+            let requests = std::mem::take(&mut bridge.requests);
             if let Some(ref mut renderer) = state.renderer {
-                renderer.lighting = lighting;
-                renderer.radiance_state = radiance;
+                for request in requests {
+                    renderer.handle(request);
+                }
             }
+            for command in bridge.audio.drain(..) {
+                let _ = audio_tx.send(command);
+            }
+            state.frame = std::mem::take(&mut bridge.frame);
         }
 
         // Poll inspector requests (if inspector is active)
@@ -693,6 +294,65 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
     // Clean up MCP port file on exit
     cleanup_mcp_port_file();
     Ok(())
+}
+
+/// What the next frame reads. Lists are sorted, so that the order of a hash set does not show.
+fn frame_input(state: &RenderState, gamepads: Option<&mut GamepadManager>) -> FrameInput {
+    fn sorted<T: Ord>(items: impl IntoIterator<Item = T>) -> Vec<T> {
+        let mut items: Vec<T> = items.into_iter().collect();
+        items.sort();
+        items
+    }
+    let input = &state.input;
+    FrameInput {
+        dt: state.delta_time,
+        viewport: state.renderer.as_ref().map_or(FrameInput::default().viewport, |renderer| Viewport {
+            width: renderer.camera.viewport_size[0],
+            height: renderer.camera.viewport_size[1],
+            scale: renderer.scale_factor,
+        }),
+        keys_down: sorted(input.keys_down.iter().cloned()),
+        keys_pressed: sorted(input.keys_pressed.iter().cloned()),
+        typed_text: input.typed_text.clone(),
+        mouse: Mouse {
+            x: input.mouse_x,
+            y: input.mouse_y,
+            down: sorted(input.mouse_buttons.iter().copied()),
+            pressed: sorted(input.mouse_buttons_pressed.iter().copied()),
+        },
+        gamepad: gamepads.map(read_gamepad).unwrap_or_default(),
+        touches: state.touch.points.iter().map(|touch| Point { x: touch.x, y: touch.y }).collect(),
+    }
+}
+
+fn read_gamepad(gamepads: &mut GamepadManager) -> Gamepad {
+    gamepads.begin_frame();
+    gamepads.update();
+    let primary = gamepads.primary();
+    let names = |buttons: &HashSet<GamepadButton>| {
+        let mut names: Vec<String> = buttons.iter().map(|button| button.as_str().to_string()).collect();
+        names.sort();
+        names
+    };
+    let axes = [
+        (GamepadAxis::LeftStickX, "LeftStickX"),
+        (GamepadAxis::LeftStickY, "LeftStickY"),
+        (GamepadAxis::RightStickX, "RightStickX"),
+        (GamepadAxis::RightStickY, "RightStickY"),
+        (GamepadAxis::LeftTrigger, "LeftTrigger"),
+        (GamepadAxis::RightTrigger, "RightTrigger"),
+    ];
+    Gamepad {
+        count: gamepads.connected_count,
+        name: primary.name.clone(),
+        down: names(&primary.buttons_down),
+        pressed: names(&primary.buttons_pressed),
+        axes: axes
+            .into_iter()
+            .map(|(axis, name)| (name.to_string(), primary.get_axis(axis)))
+            .filter(|(_, value)| value.abs() > 0.001)
+            .collect(),
+    }
 }
 
 /// Process a single inspector request. Requests that need the window are handled here.
@@ -751,115 +411,6 @@ fn write_error_snapshot(snapshot_json: &str, error_msg: &str) {
     }
 }
 
-/// Process a bridge audio command and send it to the audio thread.
-fn process_audio_command(
-    audio_tx: &AudioSender,
-    cmd: BridgeAudioCommand,
-    bridge: &Rc<RefCell<RenderBridgeState>>,
-) -> Result<()> {
-    match cmd {
-        BridgeAudioCommand::LoadSound { id, path } => match std::fs::read(&path) {
-            Ok(data) => {
-                let _ = audio_tx.send(AudioCommand::LoadSound { id, data });
-            }
-            Err(e) => {
-                let _ = bridge;
-                eprintln!("[audio] Failed to read sound file {path}: {e}");
-            }
-        },
-        BridgeAudioCommand::StopAll => {
-            let _ = audio_tx.send(AudioCommand::StopAll);
-        }
-        BridgeAudioCommand::SetMasterVolume { volume } => {
-            let _ = audio_tx.send(AudioCommand::SetMasterVolume { volume });
-        }
-
-        // Phase 20: New instance-based commands
-        BridgeAudioCommand::PlaySoundEx {
-            sound_id,
-            instance_id,
-            volume,
-            looping,
-            bus,
-            pan,
-            pitch,
-            low_pass_freq,
-            reverb_mix,
-            reverb_delay_ms,
-        } => {
-            if let Some(bus_enum) = arcane_core::audio::AudioBus::from_u32(bus) {
-                let _ = audio_tx.send(AudioCommand::PlaySoundEx {
-                    sound_id,
-                    instance_id,
-                    volume,
-                    looping,
-                    bus: bus_enum,
-                    pan,
-                    pitch,
-                    low_pass_freq,
-                    reverb_mix,
-                    reverb_delay_ms,
-                });
-            }
-        }
-
-        BridgeAudioCommand::PlaySoundSpatial {
-            sound_id,
-            instance_id,
-            volume,
-            looping,
-            bus,
-            pitch,
-            source_x,
-            source_y,
-            listener_x,
-            listener_y,
-        } => {
-            if let Some(bus_enum) = arcane_core::audio::AudioBus::from_u32(bus) {
-                let _ = audio_tx.send(AudioCommand::PlaySoundSpatial {
-                    sound_id,
-                    instance_id,
-                    volume,
-                    looping,
-                    bus: bus_enum,
-                    pitch,
-                    source_x,
-                    source_y,
-                    listener_x,
-                    listener_y,
-                });
-            }
-        }
-
-        BridgeAudioCommand::StopInstance { instance_id } => {
-            let _ = audio_tx.send(AudioCommand::StopInstance { instance_id });
-        }
-
-        BridgeAudioCommand::SetInstanceVolume { instance_id, volume } => {
-            let _ = audio_tx.send(AudioCommand::SetInstanceVolume { instance_id, volume });
-        }
-
-        BridgeAudioCommand::SetInstancePitch { instance_id, pitch } => {
-            let _ = audio_tx.send(AudioCommand::SetInstancePitch { instance_id, pitch });
-        }
-
-        BridgeAudioCommand::UpdateSpatialPositions { updates, listener_x, listener_y } => {
-            let _ = audio_tx.send(AudioCommand::UpdateSpatialPositions {
-                updates,
-                listener_x,
-                listener_y,
-            });
-        }
-
-        BridgeAudioCommand::SetBusVolume { bus, volume } => {
-            if let Some(bus_enum) = arcane_core::audio::AudioBus::from_u32(bus) {
-                let _ = audio_tx.send(AudioCommand::SetBusVolume { bus: bus_enum, volume });
-            }
-        }
-    }
-    Ok(())
-}
-
 /// Write the MCP port to `.arcane/mcp-port` for discovery by the stdio bridge.
 fn write_mcp_port_file(port: u16) {
     let dir = std::path::PathBuf::from(".arcane");
@@ -893,36 +444,8 @@ fn reload_runtime(
     // This is the key fix: ensures only one isolate exists on the thread at a time.
     *runtime = None;
 
-    // Reset transient bridge state but preserve ID mappings.
-    // We reuse the same Rc so the new runtime's ops write to the same bridge
-    // that the frame callback reads from.
-    {
-        let mut b = bridge.borrow_mut();
-        b.sprite_commands.clear();
-        b.texture_load_queue.clear();
-        b.texture_load_queue_linear.clear();
-        b.raw_texture_upload_queue.clear();
-        b.font_texture_queue.clear();
-        b.audio_commands.clear();
-        b.shader_create_queue.clear();
-        b.shader_param_queue.clear();
-        b.effect_create_queue.clear();
-        b.effect_param_queue.clear();
-        b.effect_remove_queue.clear();
-        b.effect_clear = true;
-        b.elapsed_time = 0.0;
-        b.msdf_builtin_queue.clear();
-        b.msdf_shader_queue.clear();
-        b.msdf_texture_load_queue.clear();
-
-        // Clear solid texture cache so they can be recreated with new colors.
-        // Keep file texture cache to avoid re-uploading large images.
-        b.texture_path_to_id.retain(|k, _| !k.starts_with("__solid__"));
-
-        // Clear sound cache for the same reason (allow sound changes on reload).
-        // Sound files are typically small, so reloading is cheap.
-        b.sound_path_to_id.clear();
-    }
+    // The new runtime writes to the same bridge that the frame callback reads from.
+    bridge.borrow_mut().reload();
 
     // Create new runtime with the SAME bridge Rc and import map
     let import_map = create_import_map(base_dir);

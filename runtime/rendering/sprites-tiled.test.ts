@@ -1,76 +1,22 @@
-/**
- * Test drawSprite() with tileW/tileH options
- */
-
-import { it, assert } from "../testing/harness.ts";
+import { describe, it, assert } from "../testing/harness.ts";
+import { recordFrame } from "../testing/frames.ts";
 import { drawSprite } from "./sprites.ts";
-import { getDrawCalls, clearDrawCalls, enableDrawCallCapture } from "../testing/visual.ts";
 
-it("drawSprite with tileW/tileH renders tiled UV", () => {
-  enableDrawCallCapture();
-  clearDrawCalls();
+describe("drawSprite with tileW and tileH", () => {
+  const drawn = (w: number, h: number, tile: { tileW?: number; tileH?: number }) =>
+    recordFrame(() => drawSprite({ textureId: 1, x: 7, y: 9, w, h, ...tile })).sprites[0];
 
-  drawSprite({
-    textureId: 1,
-    x: 0,
-    y: 0,
-    w: 320,
-    h: 240,
-    tileW: 16,
-    tileH: 16,
+  it("repeats the texture over the same area", () => {
+    const { x, y, w, h, uv } = drawn(320, 240, { tileW: 16, tileH: 16 });
+    assert.deepEqual([x, y, w, h], [7, 9, 320, 240]);
+    assert.deepEqual(uv, { x: 0, y: 0, w: 20, h: 15 });
   });
 
-  const calls = getDrawCalls();
-  const call = calls[calls.length - 1];
-  assert.equal(call?.type, "sprite", "Should log a sprite draw call");
-
-  if (call?.type === "sprite") {
-    assert.equal(call.x, 0, "X should be 0");
-    assert.equal(call.y, 0, "Y should be 0");
-    assert.equal(call.w, 320, "Width should be 320");
-    assert.equal(call.h, 240, "Height should be 240");
-  }
-});
-
-it("drawSprite tiling defaults to full area when only one dimension set", () => {
-  enableDrawCallCapture();
-  clearDrawCalls();
-
-  drawSprite({
-    textureId: 2,
-    x: 100,
-    y: 100,
-    w: 64,
-    h: 64,
-    tileW: 32,
+  it("stretches along the axis without a tile size", () => {
+    assert.deepEqual(drawn(64, 64, { tileW: 32 }).uv, { x: 0, y: 0, w: 2, h: 1 });
   });
 
-  const calls = getDrawCalls();
-  const call = calls[calls.length - 1];
-  assert.equal(call?.type, "sprite", "Should log a sprite draw call");
-
-  if (call?.type === "sprite") {
-    assert.equal(call.w, 64, "Width should be 64");
-    assert.equal(call.h, 64, "Height should be 64");
-  }
-});
-
-it("drawSprite tiling handles non-integer tile counts", () => {
-  enableDrawCallCapture();
-  clearDrawCalls();
-
-  // 100x100 area with 32x32 tiles = 3.125 x 3.125 repeats
-  drawSprite({
-    textureId: 3,
-    x: 0,
-    y: 0,
-    w: 100,
-    h: 100,
-    tileW: 32,
-    tileH: 32,
+  it("cuts the last tile short", () => {
+    assert.deepEqual(drawn(100, 100, { tileW: 32, tileH: 32 }).uv, { x: 0, y: 0, w: 3.125, h: 3.125 });
   });
-
-  const calls = getDrawCalls();
-  const call = calls[calls.length - 1];
-  assert.equal(call?.type, "sprite", "Should log a sprite draw call");
 });

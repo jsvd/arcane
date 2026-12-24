@@ -1,10 +1,12 @@
 import type { TextureId } from "./types.ts";
 import { drawSprite } from "./sprites.ts";
 import { getViewportSize } from "./input.ts";
-import { _logDrawCall } from "../testing/visual.ts";
 import { resolveScreenSpace } from "./context.ts";
 import { builtinMetrics, parseMetrics } from "./msdf-metrics.ts";
 import type { MSDFMetrics } from "./msdf-metrics.ts";
+import { drawPass } from "../host/frame.ts";
+import { host } from "../host/index.ts";
+import { setShaderParam } from "./shader.ts";
 
 // --- Types ---
 
@@ -88,7 +90,7 @@ export type MSDFFont = MSDFMetrics & {
 
 /** Options for {@link drawText} and {@link measureText}. */
 export type TextOptions = {
-  /** Font to use. Default: built-in 8x8 CP437 bitmap font via getDefaultFont(). */
+  /** Bitmap font to use, such as {@link getDefaultFont}. Default: the built-in MSDF font. */
   font?: BitmapFont;
   /** MSDF font to use. When set, uses resolution-independent SDF rendering. Overrides `font`. */
   msdfFont?: MSDFFont;
@@ -126,20 +128,6 @@ export type TextMeasurement = {
   /** Total height in pixels (glyphH * scale). */
   height: number;
 };
-
-// --- Render ops detection ---
-
-const hasRenderOps =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_submit_sprite_batch === "function";
-
-const hasFontOp =
-  typeof (globalThis as any).Deno?.core?.ops?.op_create_font_texture ===
-  "function";
-
-const hasMsdfOps =
-  typeof (globalThis as any).Deno?.core?.ops?.op_create_msdf_builtin_font ===
-  "function";
 
 // --- Module state ---
 
@@ -182,14 +170,11 @@ function msdfParamKey(
   return `${spr}|${ow},${or},${og},${ob},${oa}|${sx},${sy},${ss},${sr},${sg},${sb},${sa}`;
 }
 
-/** Reset the per-frame MSDF param cache. Called at frame start. */
-function resetMSDFParamCache(): void {
+/** @internal Free the pool slots for the next frame. */
+export function _resetTextShaders(): void {
   msdfParamCache.clear();
   msdfNextPoolSlot = 0;
 }
-
-// Register reset callback on globalThis so loop.ts can call it without circular imports
-(globalThis as any).__arcane_reset_msdf_cache = resetMSDFParamCache;
 
 // --- Bitmap font functions ---
 
@@ -224,29 +209,7 @@ export function loadFont(
 export function getDefaultFont(): BitmapFont {
   if (defaultFont !== null) return defaultFont;
 
-  if (hasFontOp) {
-    const textureId: TextureId = (
-      globalThis as any
-    ).Deno.core.ops.op_create_font_texture();
-    defaultFont = {
-      textureId,
-      glyphW: 8,
-      glyphH: 8,
-      columns: 16,
-      rows: 6,
-      firstChar: 32,
-    };
-  } else {
-    defaultFont = {
-      textureId: 0,
-      glyphW: 8,
-      glyphH: 8,
-      columns: 16,
-      rows: 6,
-      firstChar: 32,
-    };
-  }
-
+  defaultFont = loadFont(host.load({ type: "bitmap-font" }), 8, 8, 16, 6);
   return defaultFont;
 }
 
@@ -270,15 +233,13 @@ export function getDefaultFont(): BitmapFont {
 export function getDefaultMSDFFont(): MSDFFont {
   if (defaultMsdfFont !== null) return defaultMsdfFont;
 
-  const textureId = hasMsdfOps ? (globalThis as any).Deno.core.ops.op_create_msdf_builtin_atlas() : 0;
-  defaultMsdfFont = createMSDFFont(textureId, builtinMetrics());
+  defaultMsdfFont = createMSDFFont(host.load({ type: "msdf-atlas" }), builtinMetrics());
   return defaultMsdfFont;
 }
 
 function createMSDFFont(textureId: TextureId, metrics: MSDFMetrics): MSDFFont {
   if (msdfShaderPool.length === 0) {
-    msdfShaderPool = Array.from({ length: SHADER_POOL_SIZE }, () =>
-      hasMsdfOps ? (globalThis as any).Deno.core.ops.op_create_msdf_shader() : 0);
+    msdfShaderPool = Array.from({ length: SHADER_POOL_SIZE }, () => host.load({ type: "msdf-shader" }));
   }
   return { ...metrics, textureId, shaderId: msdfShaderPool[0], shaderPool: msdfShaderPool };
 }
@@ -303,16 +264,8 @@ export function loadMSDFFont(
   atlasPath: string,
   metrics: string,
 ): MSDFFont {
-  const json = metrics.trimStart().startsWith("{") ? metrics : readText(metrics);
-  const parsed = parseMetrics(json);
-  const textureId = hasMsdfOps ? (globalThis as any).Deno.core.ops.op_load_msdf_atlas(atlasPath) : 0;
-  return createMSDFFont(textureId, parsed);
-}
-
-function readText(path: string): string {
-  const read = (globalThis as any).Deno?.core?.ops?.op_read_text;
-  if (!read) throw new Error(`Cannot read ${path} here. Pass the metrics as text.`);
-  return read(path);
+  const parsed = parseMetrics(metrics.trimStart().startsWith("{") ? metrics : host.readText(metrics));
+  return createMSDFFont(host.load({ type: "msdf-atlas", path: atlasPath }), parsed);
 }
 
 /** Characters that the font does not have are skipped. */
@@ -375,7 +328,7 @@ export function measureText(
 
 /**
  * Draw a text string using the sprite pipeline (one sprite per character).
- * Must be called every frame. No-op in headless mode.
+ * Must be called every frame.
  *
  * When `msdfFont` is specified in options, uses MSDF rendering for
  * resolution-independent text with optional outline and shadow effects.
@@ -431,17 +384,6 @@ export function drawText(
     ? options
     : { ...options, msdfFont: getDefaultMSDFFont() };
 
-  _logDrawCall({
-    type: "text",
-    content: text,
-    x: alignedX,
-    y,
-    scale: effectiveOptions.scale ?? 1,
-    layer: effectiveOptions.layer ?? 100,
-    screenSpace: resolveScreenSpace(options?.screenSpace),
-  });
-  if (!hasRenderOps) return;
-
   if (effectiveOptions.msdfFont) {
     drawMSDFTextInternal(text, alignedX, y, effectiveOptions);
     return;
@@ -454,10 +396,12 @@ export function drawText(
   const screenSpace = resolveScreenSpace(options?.screenSpace);
 
   const maxChar = font.columns * font.rows;
+  let content = "";
 
   for (let i = 0; i < text.length; i++) {
     const charCode = text.charCodeAt(i) - font.firstChar;
     if (charCode < 0 || charCode >= maxChar) continue;
+    content += text[i];
 
     const col = charCode % font.columns;
     const row = Math.floor(charCode / font.columns);
@@ -483,6 +427,12 @@ export function drawText(
       screenSpace,
     });
   }
+  noteText(content, alignedX, y, scale, layer, screenSpace);
+}
+
+/** Record what the glyphs that were just drawn say, without the characters that the font lacks. */
+function noteText(content: string, x: number, y: number, scale: number, layer: number, screenSpace: boolean): void {
+  if (content) drawPass(screenSpace).texts.push({ content, x, y, scale, layer });
 }
 
 // --- MSDF internal drawing ---
@@ -517,45 +467,11 @@ function drawMSDFTextInternal(
   const key = msdfParamKey(screenPxRange, outline, shadow);
   let poolIndex = msdfParamCache.get(key);
   if (poolIndex === undefined) {
-    poolIndex = msdfNextPoolSlot % pool.length;
-    msdfNextPoolSlot++;
+    poolIndex = msdfNextPoolSlot++ % pool.length;
     msdfParamCache.set(key, poolIndex);
+    setTextShaderParams(pool[poolIndex], msdfFont, screenPxRange, outline, shadow);
   }
   const sid = pool[poolIndex];
-
-  // Set MSDF shader parameters
-  const hasShaderParamOp =
-    typeof (globalThis as any).Deno?.core?.ops?.op_set_shader_param ===
-    "function";
-
-  if (hasShaderParamOp) {
-    const setParam = (
-      globalThis as any
-    ).Deno.core.ops.op_set_shader_param;
-
-    // Slot 0: [distance_range, font_size_px, screen_px_range, _pad]
-    setParam(sid, 0, msdfFont.distanceRange, msdfFont.fontSize, Math.max(screenPxRange, 1.0), 0);
-
-    // Slot 1: outline [width, r, g, b]
-    if (outline) {
-      setParam(sid, 1, outline.width, outline.color.r, outline.color.g, outline.color.b);
-      // Slot 2: outline [a, _, _, _]
-      setParam(sid, 2, outline.color.a, 0, 0, 0);
-    } else {
-      setParam(sid, 1, 0, 0, 0, 0);
-      setParam(sid, 2, 0, 0, 0, 0);
-    }
-
-    // Slot 3: shadow [offset_x, offset_y, softness, _]
-    if (shadow) {
-      setParam(sid, 3, shadow.offsetX, shadow.offsetY, shadow.softness ?? 1.0, 0);
-      // Slot 4: shadow [r, g, b, a]
-      setParam(sid, 4, shadow.color.r, shadow.color.g, shadow.color.b, shadow.color.a);
-    } else {
-      setParam(sid, 3, 0, 0, 0, 0);
-      setParam(sid, 4, 0, 0, 0, 0);
-    }
-  }
 
   // Get glyph metrics
   const glyphs = getMSDFGlyphs(msdfFont, text);
@@ -609,6 +525,25 @@ function drawMSDFTextInternal(
 
     cursorX += g.advance * scale;
   }
+  noteText(String.fromCodePoint(...glyphs.map((g) => g.char)), x, y, scale, layer, screenSpace);
+}
+
+/** The slots that shaders/msdf.wgsl reads. A width or color of 0 turns an effect off. */
+function setTextShaderParams(
+  shader: number,
+  font: MSDFFont,
+  screenPxRange: number,
+  outline: TextOutline | undefined,
+  shadow: TextShadow | undefined,
+): void {
+  const off: Color = { r: 0, g: 0, b: 0, a: 0 };
+  const o = outline ?? { width: 0, color: off };
+  const s = shadow ?? { offsetX: 0, offsetY: 0, softness: 0, color: off };
+  setShaderParam(shader, 0, font.distanceRange, font.fontSize, Math.max(screenPxRange, 1));
+  setShaderParam(shader, 1, o.width, o.color.r, o.color.g, o.color.b);
+  setShaderParam(shader, 2, o.color.a);
+  setShaderParam(shader, 3, s.offsetX, s.offsetY, s.softness ?? 1);
+  setShaderParam(shader, 4, s.color.r, s.color.g, s.color.b, s.color.a);
 }
 
 // --- Text layout ---

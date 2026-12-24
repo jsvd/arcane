@@ -49,6 +49,7 @@ MODULES=(
   "procgen:Procedural Generation"
   "agent:Agent"
   "testing:Testing"
+  "host:Host"
 )
 
 for entry in "${MODULES[@]}"; do
@@ -81,6 +82,10 @@ for entry in "${MODULES[@]}"; do
     for f in "$module_dir"/*.d.ts; do
       bn=$(basename "$f")
       if [ "$bn" = "index.d.ts" ] || [ "$bn" = "types.d.ts" ]; then
+        continue
+      fi
+      # Games see the host only through types that other modules mention
+      if [ "$dir" = "host" ] && [ "$bn" != "physics.d.ts" ]; then
         continue
       fi
       dts_files+=("$f")

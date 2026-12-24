@@ -1,19 +1,11 @@
 import type { TextureId } from "./types.ts";
 import type { Color } from "../ui/types.ts";
+import { host } from "../host/index.ts";
 import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
-
-const hasRenderOps =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_load_texture === "function";
-
-const hasUploadOp =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_upload_rgba_texture === "function";
 
 /**
  * Load a texture from a PNG file path. Returns an opaque texture handle.
- * Caches by path -- loading the same path twice returns the same handle.
- * Returns 0 (no texture) in headless mode.
+ * Caches by path and filtering -- loading the same one twice returns the same handle.
  *
  * @param path - File path to a PNG image (relative to project root).
  * @param options - Optional texture loading options.
@@ -36,18 +28,12 @@ export function loadTexture(
   path: string,
   options?: { filtering?: "nearest" | "linear" }
 ): TextureId {
-  if (!hasRenderOps) return 0;
-  const filtering = options?.filtering ?? "nearest";
-  if (filtering === "linear") {
-    return (globalThis as any).Deno.core.ops.op_load_texture_linear(path);
-  }
-  return (globalThis as any).Deno.core.ops.op_load_texture(path);
+  return host.load({ type: "image", path, filtering: options?.filtering ?? "nearest" });
 }
 
 /**
  * Create a 1x1 solid-color texture. Useful for rectangles, placeholder sprites,
  * and UI elements. Cached by name -- creating the same name twice returns the same handle.
- * Returns 0 (no texture) in headless mode.
  *
  * @param name - Unique name for caching (e.g. "red", "health-green").
  * @param color - Color with 0.0-1.0 RGBA components. Use rgb() to create from 0-255 values.
@@ -61,18 +47,16 @@ export function createSolidTexture(
   name: string,
   color: Color,
 ): TextureId {
-  if (!hasRenderOps) return 0;
   const r = Math.round(color.r * 255);
   const g = Math.round(color.g * 255);
   const b = Math.round(color.b * 255);
   const a = Math.round((color.a ?? 1) * 255);
-  return (globalThis as any).Deno.core.ops.op_create_solid_texture(name, r, g, b, a);
+  return host.load({ type: "color", name, r, g, b, a });
 }
 
 /**
  * Upload a raw RGBA pixel buffer as a texture. Cached by name --
  * uploading the same name twice returns the existing handle.
- * Returns 0 (no texture) in headless mode.
  *
  * @param name - Unique name for caching (e.g. "__circle_64").
  * @param w - Texture width in pixels.
@@ -86,8 +70,7 @@ export function uploadRgbaTexture(
   h: number,
   pixels: Uint8Array,
 ): TextureId {
-  if (!hasUploadOp) return 0;
-  return (globalThis as any).Deno.core.ops.op_upload_rgba_texture(name, w, h, pixels);
+  return host.load({ type: "pixels", name, width: w, height: h, rgba: pixels });
 }
 
 // --- Async preloading ---
