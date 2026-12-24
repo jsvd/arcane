@@ -41,6 +41,8 @@ The folder `build-<hash>` is named after its contents, so a browser never mixes 
 | Saves | `localStorage`, apart for each path on a site | A browser can delete them, and holds about 5 MB for a site |
 | Images | Decoded by the browser | They appear when they have arrived. Nothing waits for them |
 
+A page knows when the game runs: the first frame leaves the [performance mark](https://developer.mozilla.org/docs/Web/API/Performance/mark) `arcane:first-frame`.
+
 ## What does not work
 
 | Feature | What the player gets | The build says |

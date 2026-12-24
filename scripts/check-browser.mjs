@@ -78,8 +78,10 @@ const played = {
     const moves = ["Tab", ...ground, ...stairs, "Tab", "Tab", ...above];
 
     const page = await browser.open({ touch: true });
+    if (process.env.THROTTLE) await page.call("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
     await page.go(`${server.url}/games/hunt/`);
-    await page.frames(5);
+    // Before that nothing listens, and on a slow machine it takes a while
+    await page.until("performance.getEntriesByName('arcane:first-frame').length", "the first frame of the public build");
     assert.equal(await page.evaluate("document.querySelector('#message').hidden"), true);
     assert.deepEqual(await page.evaluate("Object.keys(window).filter((name) => /arcane/i.test(name))"), []);
     for (const move of moves) {

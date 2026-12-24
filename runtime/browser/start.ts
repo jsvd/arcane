@@ -128,8 +128,11 @@ export async function start({ load, files, texts, shaders, glyphs, debug }: Game
       console.error(error);
       return stop(`The game stopped. ${error}`);
     }
+    if (!firstFrame) {
+      firstFrame = performance.now();
+      performance.mark("arcane:first-frame");
+    }
     if (debug) {
-      firstFrame ||= performance.now();
       scriptTimes.push(performance.now() - before);
       if (scriptTimes.length > 600) scriptTimes.shift();
     }
