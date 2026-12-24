@@ -63,13 +63,13 @@ class Records {
     this.ints = new Int32Array(this.floats.buffer);
   }
 
-  /** Make room for one more record and return where it starts. Read `floats` and `ints` after this. */
-  add(): number {
+  /** Make room for more records and return where they start. Read `floats` and `ints` after this. */
+  add(count = 1): number {
     const start = this.length;
-    this.length += this.stride;
+    this.length += this.stride * count;
     if (this.length > this.floats.length) {
       const old = this.floats;
-      this.floats = new Float32Array(old.length * 2);
+      this.floats = new Float32Array(Math.max(old.length * 2, this.length));
       this.floats.set(old);
       this.ints = new Int32Array(this.floats.buffer);
     }
@@ -83,6 +83,7 @@ class Records {
 
 class PassDraft {
   readonly sprites = new Records(SPRITE_STRIDE);
+  readonly vertices = new Records(2);
   readonly shapes = new Records(SHAPE_STRIDE);
   sdf: SdfShape[] = [];
   texts: TextRun[] = [];
@@ -93,6 +94,7 @@ class PassDraft {
 
   clearSprites(): void {
     this.sprites.length = 0;
+    this.vertices.length = 0;
     this.texts = [];
   }
 
@@ -103,7 +105,8 @@ class PassDraft {
   }
 
   finish(): Draws {
-    return { sprites: this.sprites.used(), shapes: this.shapes.used(), sdf: this.sdf, texts: this.texts };
+    const { sprites, vertices, shapes, sdf, texts } = this;
+    return { sprites: sprites.used(), vertices: vertices.used(), shapes: shapes.used(), sdf, texts };
   }
 }
 

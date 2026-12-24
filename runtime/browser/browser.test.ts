@@ -1,6 +1,7 @@
 import { assert, describe, it } from "../testing/harness.ts";
 import { recordFrame } from "../testing/frames.ts";
 import * as agent from "../agent/index.ts";
+import { HAS_MESH } from "../host/layout.ts";
 import { createHeadlessHost, IDLE_INPUT } from "../host/headless.ts";
 import { host } from "../host/index.ts";
 import type { Asset, AudioCommand, FrameOutput, Pass } from "../host/types.ts";
@@ -111,10 +112,10 @@ describe("the draw calls of a browser", () => {
     assert.deepEqual(batches.map(({ kind }) => kind), ["sprites", "sprites", "shapes"]);
   });
 
-  it("leave out a kind of sprite that only a newer engine knows", () => {
+  it("leave out meshes", () => {
     const sprites = new Float32Array(42);
-    new Int32Array(sprites.buffer)[17] = 1 << 31;
-    const pass: Pass = { target: null, space: "world", masks: [], sprites, shapes: new Float32Array(0), sdf: [], texts: [] };
+    new Int32Array(sprites.buffer)[17] = HAS_MESH;
+    const pass: Pass = { target: null, space: "world", masks: [], sprites, vertices: new Float32Array(0), shapes: new Float32Array(0), sdf: [], texts: [] };
     const [batch, ...more] = planPass(pass, new Floats(), new Floats());
     assert.deepEqual([batch.count, more.length], [1, 0]);
   });
@@ -284,13 +285,15 @@ describe("the host of a page", () => {
 
   it("names assets, draws and sounds that it has never heard of", () => {
     const { host, said } = createPage();
-    host.load({ type: "mesh" } as unknown as Asset);
-    assert.deepEqual(said, ['assets of type "mesh"']);
+    host.load({ type: "hologram" } as unknown as Asset);
+    assert.deepEqual(said, ['assets of type "hologram"']);
     const { frame } = plan(() => at(1));
     const [pass] = frame.passes;
-    const newer = { ...frame, passes: [{ ...pass, vertices: new Float32Array(2), empty: [] } as Pass], audio: [{ type: "sing" } as unknown as AudioCommand] };
-    assert.deepEqual(unsupportedInFrame(newer).map(({ feature }) => feature), ['draws of the kind "vertices"', 'the sound command "sing"']);
+    const newer = { ...frame, passes: [{ ...pass, smoke: new Float32Array(2), empty: [] } as Pass], audio: [{ type: "sing" } as unknown as AudioCommand] };
+    assert.deepEqual(unsupportedInFrame(newer).map(({ feature }) => feature), ['draws of the kind "smoke"', 'the sound command "sing"']);
     assert.deepEqual(unsupportedInFrame(frame), []);
+    const bent = { ...frame, passes: [{ ...pass, vertices: new Float32Array(2) }] };
+    assert.deepEqual(unsupportedInFrame(bent).map(({ feature }) => feature), ["meshes"]);
   });
 
   it("answers from the text files of the build, and says how to add one", () => {

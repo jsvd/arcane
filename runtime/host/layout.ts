@@ -13,3 +13,5 @@ export const TRANSLUCENT = 8;
 /** Two bits of blend mode, and the material above them, so that they take no slots of their own. */
 export const BLEND_SHIFT = 4;
 export const MATERIAL_SHIFT = 6;
+/** The top bit. The sprite is a mesh, and the slots of its UVs say which. */
+export const HAS_MESH = 1 << 31;

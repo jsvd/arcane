@@ -48,6 +48,7 @@ The folder `build-<hash>` is named after its contents, so a browser never mixes 
 | Rigid body physics | Nothing: the game does not start | An error. `--allow` does not help |
 | `withMask()` | The masked draws, whole | `masks` |
 | `createMaterial()` | The sprites without relief and glow | `materials` |
+| `drawMesh()` | Nothing, so characters with bones do not show | `meshes` |
 | Post-processing effects | The picture without them | `effects` |
 | Render targets | Nothing where they would be shown | `render targets` |
 | SDF shapes | Nothing | `sdf` |

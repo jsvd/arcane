@@ -37,7 +37,11 @@ function commit(result: StepResult<typeof game>): void {
 
 const act = (action: ActionOf<typeof game>): void => commit(step(game, recorder.world, [action]));
 
-registerAgent({ game, world: () => recorder.world, commit, recording: () => recorder.recording(), evidence });
+registerAgent({
+  game, world: () => recorder.world, commit, recording: () => recorder.recording(), evidence,
+  // After an edit the game goes on where it was. The recording starts again from there.
+  restore: (world) => { recorder = createRecorder(game, { world }); },
+});
 
 app.onFrame(({ dt, vpW, vpH }) => {
   if (isKeyPressed("Space")) act({ type: "attack" });

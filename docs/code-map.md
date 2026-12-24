@@ -84,6 +84,7 @@ arcane/
 │   │   │   ├── depth_stencil.rs   — Masks and depth: the attachment, stencil states, ranks of depths
 │   │   │   ├── sprite.rs          — SpritePipeline: instanced quad rendering + lighting
 │   │   │   ├── material.rs        — Materials: pipelines and bindings of sprites with normal and emissive maps
+│   │   │   ├── mesh.rs            — MeshData, MeshUse: textured triangles that a sprite has instead of its quad
 │   │   │   ├── texture.rs         — TextureStore: handle-based texture loading + raw upload
 │   │   │   ├── camera.rs          — Camera2D: position, zoom, view/proj matrix
 │   │   │   ├── lighting.rs        — LightingState, PointLight, LightingUniform for GPU
@@ -246,6 +247,7 @@ arcane/
 │   │   ├── lighting.ts            — setAmbientLight(), addPointLight(), clearLights()
 │   │   ├── texture.ts             — loadTexture(), createSolidTexture(), preloadAssets(), isTextureLoaded(), getLoadingProgress()
 │   │   ├── material.ts            — createMaterial(): normal and emissive maps for sprites
+│   │   ├── mesh.ts                — drawMesh(): textured triangles, with vertices that may move
 │   │   ├── loop.ts                — onFrame(), getDeltaTime()
 │   │   ├── text.ts                — drawText(), measureText(), loadFont(), getDefaultFont(), MSDF font support, wrapText(), drawTextWrapped(), drawTextAligned()
 │   │   ├── msdf-metrics.ts        — Glyph sizes of the built-in font, or read from the JSON of an atlas
@@ -313,6 +315,11 @@ arcane/
 │   │   ├── level.ts               — compileLevel(), levelProblems(): see docs/world-authoring.md
 │   │   ├── decoration.ts          — Seeded decoration that rules never see
 │   │   └── index.ts               — Barrel export
+│   ├── rig/                       — Characters with bones, without a window: see docs/architecture.md
+│   │   ├── types.ts               — Skeleton, Mesh, Clip, Pose, Placement and how they are written down
+│   │   ├── compile.ts             — compileSkeleton(), compileMesh(), compileClip(): refuse mistakes with their place
+│   │   ├── pose.ts                — samplePose(), blendPoses(), placeBones(), placeSocket(), deformMesh()
+│   │   └── index.ts               — Barrel export
 │   ├── pathfinding/
 │   │   ├── types.ts               — PathGrid, PathOptions, PathResult, SearchResult
 │   │   ├── astar.ts               — findPath() on square grids
@@ -368,6 +375,7 @@ arcane/
 │   ├── juice-showcase/            — Phase 9 demo: tweening, particles, camera shake
 │   ├── key-puzzle/                — Dead end found by a search of every state, and the level that fixes it
 │   ├── knight/                    — Character drawn as text, built by runtime/assets, with a mirrored attack
+│   ├── marionette/                — Puppet of bones and meshes: blending, a sword or torch in its hand, depth
 │   ├── lighting-showcase/         — Phase 19 demo: point/directional/spot lights, GI, day/night
 │   ├── menu-flow/                 — Phase 10 demo: scene management, save/load, menu flow
 │   ├── msdf-text-showcase/        — MSDF text rendering: outlines, shadows, crisp scaling

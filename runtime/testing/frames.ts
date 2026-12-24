@@ -14,7 +14,7 @@ import { headless } from "../host/index.ts";
 import type { HeadlessHost } from "../host/headless.ts";
 import { IDLE_INPUT } from "../host/headless.ts";
 import {
-  BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, MATERIAL_SHIFT, SHAPE_STRIDE, SPRITE_STRIDE, TRANSLUCENT,
+  BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, SHAPE_STRIDE, SPRITE_STRIDE, TRANSLUCENT,
 } from "../host/layout.ts";
 import type { AudioCommand, Draws, FrameInput, FrameOutput, Lighting, Pass, SdfShape } from "../host/types.ts";
 import { _finishFrame } from "../rendering/loop.ts";
@@ -34,6 +34,7 @@ export type DrawnMask = {
   inverted: boolean;
   /** What makes the area. */
   sprites: DrawnSprite[];
+  meshes: DrawnMesh[];
   shapes: DrawnShape[];
   /** The mask that this one is nested in. */
   within?: DrawnMask;
@@ -68,6 +69,21 @@ export type DrawnSprite = DrawnIn & {
   material?: { normal: number; emissive: number; emissiveIntensity: number };
 };
 
+/** One mesh of `drawMesh()`, where it ended up: turned, scaled, mirrored and deformed. */
+export type DrawnMesh = Omit<DrawnSprite, "w" | "h" | "uv" | "originX" | "originY" | "flipX" | "flipY"> & {
+  /** The same mesh has the same ID in every frame. */
+  meshId: number;
+  /** Below 0 if the mesh is mirrored. */
+  scaleX: number;
+  scaleY: number;
+  /** Whether the draw brought positions of its own. A mesh at rest does not. */
+  deformed: boolean;
+  /** Where each vertex is, in the units of `x` and `y`. */
+  vertices: [number, number][];
+  /** Three vertices for each triangle. */
+  triangles: [number, number, number][];
+};
+
 /** One triangle, or one line with a thickness. Circles and other shapes are made of these. */
 export type DrawnShape = DrawnIn & {
   type: "triangle" | "line";
@@ -94,6 +110,7 @@ export type DrawnText = DrawnIn & {
  */
 export type RecordedFrame = {
   sprites: DrawnSprite[];
+  meshes: DrawnMesh[];
   shapes: DrawnShape[];
   texts: DrawnText[];
   sdf: (SdfShape & DrawnIn)[];
@@ -168,7 +185,8 @@ function decode(host: HeadlessHost, frame: FrameOutput): RecordedFrame {
     camera, background, lighting, audio,
     shaderParams: params(frame.shaderParams),
     effectParams: params(frame.effectParams),
-    sprites: all((draws) => decodeSprites(host, draws.sprites)),
+    sprites: all((draws) => decodeSprites(host, draws)),
+    meshes: all((draws) => decodeMeshes(host, draws)),
     shapes: all((draws) => decodeShapes(draws.shapes)),
     texts: all((draws) => [...draws.texts]),
     sdf: all((draws) => [...draws.sdf]),
@@ -184,7 +202,9 @@ function decodeMasks(host: HeadlessHost, pass: Pass): (DrawnIn & { draws: Draws 
     masks.push({
       inverted,
       sprites: spaces.flatMap(({ draws, screenSpace }) =>
-        decodeSprites(host, draws.sprites).map((sprite) => ({ ...sprite, screenSpace, target }))),
+        decodeSprites(host, draws).map((sprite) => ({ ...sprite, screenSpace, target }))),
+      meshes: spaces.flatMap(({ draws, screenSpace }) =>
+        decodeMeshes(host, draws).map((mesh) => ({ ...mesh, screenSpace, target }))),
       shapes: spaces.flatMap(({ draws, screenSpace }) =>
         decodeShapes(draws.shapes).map((shape) => ({ ...shape, screenSpace, target }))),
       ...(within !== null && { within: masks[within] }),
@@ -197,16 +217,46 @@ function decodeMasks(host: HeadlessHost, pass: Pass): (DrawnIn & { draws: Draws 
   ];
 }
 
-function decodeSprites(host: HeadlessHost, floats: Float32Array): Omit<DrawnSprite, keyof DrawnIn>[] {
+/** Records of sprites or of meshes. They share one buffer, because they are drawn in one order. */
+function recordsOf({ sprites: floats }: Draws, meshes: boolean) {
   const ints = new Uint32Array(floats.buffer, floats.byteOffset, floats.length);
-  return Array.from({ length: floats.length / SPRITE_STRIDE }, (_, index) => {
-    const i = index * SPRITE_STRIDE;
+  const starts = Array.from({ length: floats.length / SPRITE_STRIDE }, (_, index) => index * SPRITE_STRIDE)
+    .filter((i) => ((ints[i + 17] & HAS_MESH) !== 0) === meshes);
+  return { floats, ints, starts };
+}
+
+function decodeMeshes(host: HeadlessHost, draws: Draws): Omit<DrawnMesh, keyof DrawnIn>[] {
+  const { ints, starts } = recordsOf(draws, true);
+  return decodeRecords(host, draws, true).map(({ w, h, uv, originX, originY, flipX, flipY, ...mesh }, n) => {
+    const [meshId, first] = ints.subarray(starts[n] + 6);
+    const { positions, indices } = host.mesh(meshId)!;
+    const local = first === 0 ? positions : draws.vertices.subarray((first - 1) * 2, (first - 1) * 2 + positions.length);
+    const [c, s] = [Math.cos(mesh.rotation), Math.sin(mesh.rotation)];
+    return {
+      ...mesh, meshId, scaleX: w, scaleY: h, deformed: first !== 0,
+      vertices: Array.from({ length: local.length / 2 }, (_, i): [number, number] => {
+        const [x, y] = [local[i * 2] * w, local[i * 2 + 1] * h];
+        return [mesh.x + x * c - y * s, mesh.y + x * s + y * c];
+      }),
+      triangles: Array.from({ length: indices.length / 3 }, (_, i): [number, number, number] =>
+        [indices[i * 3], indices[i * 3 + 1], indices[i * 3 + 2]]),
+    };
+  });
+}
+
+function decodeSprites(host: HeadlessHost, draws: Draws): Omit<DrawnSprite, keyof DrawnIn>[] {
+  return decodeRecords(host, draws, false);
+}
+
+function decodeRecords(host: HeadlessHost, draws: Draws, meshes: boolean): Omit<DrawnSprite, keyof DrawnIn>[] {
+  const { floats, ints, starts } = recordsOf(draws, meshes);
+  return starts.map((i) => {
     const asset = host.texture(ints[i]);
     const color = asset?.type === "color"
       ? { r: asset.r / 255, g: asset.g / 255, b: asset.b / 255, a: asset.a / 255 }
       : undefined;
     const flags = ints[i + 17];
-    const materialId = flags >>> MATERIAL_SHIFT;
+    const materialId = (flags & ~HAS_MESH) >>> MATERIAL_SHIFT;
     const material = host.material(materialId);
     return {
       textureId: ints[i],
@@ -291,8 +341,8 @@ export function assertTextDrawn(frame: RecordedFrame, content: string, filter: D
 }
 
 /**
- * Throw if a sprite covers a point. The point is in the units of the sprites: world units, or
- * viewport pixels for those in screen space. Rotation is ignored.
+ * Throw if a sprite or a mesh covers a point. The point is in the units of the draws: world units, or
+ * viewport pixels for those in screen space. The rotation of sprites is ignored.
  *
  * @example
  * assertNothingDrawnAt(frame, 500, 500);
@@ -300,4 +350,13 @@ export function assertTextDrawn(frame: RecordedFrame, content: string, filter: D
 export function assertNothingDrawnAt(frame: RecordedFrame, x: number, y: number): void {
   const hit = frame.sprites.find((s) => x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h);
   if (hit) throw new Error(`A sprite covers (${x}, ${y}): at (${hit.x}, ${hit.y}), ${hit.w} by ${hit.h}`);
+  const mesh = frame.meshes.find(({ vertices, triangles }) => triangles.some((corners) => {
+    // On which side of each edge the point is
+    const sides = corners.map((corner, i) => {
+      const [[ax, ay], [bx, by]] = [vertices[corner], vertices[corners[(i + 1) % 3]]];
+      return (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+    });
+    return sides.some((side) => side !== 0) && (sides.every((side) => side >= 0) || sides.every((side) => side <= 0));
+  }));
+  if (mesh) throw new Error(`A mesh covers (${x}, ${y}): with its origin at (${mesh.x}, ${mesh.y})`);
 }

@@ -701,6 +701,7 @@ declare module "@arcane/runtime/testing" {
       inverted: boolean;
       /** What makes the area. */
       sprites: DrawnSprite[];
+      meshes: DrawnMesh[];
       shapes: DrawnShape[];
       /** The mask that this one is nested in. */
       within?: DrawnMask;
@@ -752,6 +753,20 @@ declare module "@arcane/runtime/testing" {
           emissiveIntensity: number;
       };
   };
+  /** One mesh of `drawMesh()`, where it ended up: turned, scaled, mirrored and deformed. */
+  export type DrawnMesh = Omit<DrawnSprite, "w" | "h" | "uv" | "originX" | "originY" | "flipX" | "flipY"> & {
+      /** The same mesh has the same ID in every frame. */
+      meshId: number;
+      /** Below 0 if the mesh is mirrored. */
+      scaleX: number;
+      scaleY: number;
+      /** Whether the draw brought positions of its own. A mesh at rest does not. */
+      deformed: boolean;
+      /** Where each vertex is, in the units of `x` and `y`. */
+      vertices: [number, number][];
+      /** Three vertices for each triangle. */
+      triangles: [number, number, number][];
+  };
   /** One triangle, or one line with a thickness. Circles and other shapes are made of these. */
   export type DrawnShape = DrawnIn & {
       type: "triangle" | "line";
@@ -781,6 +796,7 @@ declare module "@arcane/runtime/testing" {
    */
   export type RecordedFrame = {
       sprites: DrawnSprite[];
+      meshes: DrawnMesh[];
       shapes: DrawnShape[];
       texts: DrawnText[];
       sdf: (SdfShape & DrawnIn)[];
@@ -852,8 +868,8 @@ declare module "@arcane/runtime/testing" {
    */
   export declare function assertTextDrawn(frame: RecordedFrame, content: string, filter?: DrawnFilter): void;
   /**
-   * Throw if a sprite covers a point. The point is in the units of the sprites: world units, or
-   * viewport pixels for those in screen space. Rotation is ignored.
+   * Throw if a sprite or a mesh covers a point. The point is in the units of the draws: world units, or
+   * viewport pixels for those in screen space. The rotation of sprites is ignored.
    *
    * @example
    * assertNothingDrawnAt(frame, 500, 500);

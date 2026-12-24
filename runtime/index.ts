@@ -31,6 +31,9 @@ export * from "./physics/index.ts";
 // Height and stacked surfaces
 export * from "./spatial/index.ts";
 
+// Meshes, bones and poses
+export * from "./rig/index.ts";
+
 // Pathfinding
 export * from "./pathfinding/index.ts";
 

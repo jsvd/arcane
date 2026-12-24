@@ -11,7 +11,7 @@ use deno_core::OpState;
 
 use super::render_ops::RenderBridgeState;
 use crate::renderer::{
-    Area, DirectionalLight, EmissiveSurface, GeoCommand, Mask, Occluder, Pass, PointLight, SdfCommand, SdfFill,
+    Area, DirectionalLight, EmissiveSurface, GeoCommand, Mask, MeshUse, Occluder, Pass, PointLight, SdfCommand, SdfFill,
     SpotLight, SpriteCommand,
 };
 
@@ -206,6 +206,8 @@ fn with_pass(state: &mut OpState, add: impl FnOnce(&mut Pass)) {
 /// Layout: [texture_id, x, y, w, h, layer, uv_x, uv_y, uv_w, uv_h,
 ///          tint_r, tint_g, tint_b, tint_a, rotation, origin_x, origin_y,
 ///          flags, opacity, depth, shader_id]
+/// With a mesh, uv_x is its ID, uv_y says where its vertices begin, from 1, or is 0 for its own, and the
+/// other two are not used.
 pub const SPRITE_STRIDE: usize = 21;
 
 /// Bits of the `flags` slot. Matches runtime/host/frame.ts.
@@ -216,9 +218,17 @@ const FLAG_TRANSLUCENT: u32 = 8;
 /// Two bits of blend mode, and the material above them.
 const BLEND_SHIFT: u32 = 4;
 const MATERIAL_SHIFT: u32 = 6;
+/// The top bit, above the material.
+const FLAG_MESH: u32 = 1 << 31;
 
-fn parse_sprite(s: &[f32]) -> SpriteCommand {
+/// `vertices` is how many of them the pass had before those that came with this sprite.
+fn parse_sprite(s: &[f32], vertices: u32) -> SpriteCommand {
     let flags = s[17].to_bits();
+    let mesh = (flags & FLAG_MESH != 0).then(|| MeshUse {
+        id: s[6].to_bits(),
+        first_vertex: s[7].to_bits().checked_sub(1).map(|first| first + vertices),
+    });
+    let uv = if mesh.is_some() { [0.0, 0.0, 1.0, 1.0] } else { [s[6], s[7], s[8], s[9]] };
     SpriteCommand {
         texture_id: s[0].to_bits(),
         x: s[1],
@@ -226,10 +236,10 @@ fn parse_sprite(s: &[f32]) -> SpriteCommand {
         w: s[3],
         h: s[4],
         layer: s[5].to_bits() as i32,
-        uv_x: s[6],
-        uv_y: s[7],
-        uv_w: s[8],
-        uv_h: s[9],
+        uv_x: uv[0],
+        uv_y: uv[1],
+        uv_w: uv[2],
+        uv_h: uv[3],
         tint_r: s[10],
         tint_g: s[11],
         tint_b: s[12],
@@ -242,18 +252,21 @@ fn parse_sprite(s: &[f32]) -> SpriteCommand {
         opacity: s[18],
         blend_mode: (flags >> BLEND_SHIFT & 3) as u8,
         shader_id: s[20].to_bits(),
-        material_id: flags >> MATERIAL_SHIFT,
+        material_id: (flags & !FLAG_MESH) >> MATERIAL_SHIFT,
         depth: (flags & FLAG_DEPTH != 0).then_some(s[19]),
         translucent: flags & FLAG_TRANSLUCENT != 0,
         mask: 0,
+        mesh,
     }
 }
 
+/// `vertices` holds the positions of deformed meshes, two floats each.
 #[deno_core::op2(fast)]
-fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8]) {
+fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8], #[buffer] vertices: &[u8]) {
     with_pass(state, |pass| {
-        let mask = pass.masks.len() as u32;
-        pass.sprites.extend(records(data, SPRITE_STRIDE).map(|s| SpriteCommand { mask, ..parse_sprite(s) }));
+        let (mask, before) = (pass.masks.len() as u32, pass.vertices.len() as u32);
+        pass.sprites.extend(records(data, SPRITE_STRIDE).map(|s| SpriteCommand { mask, ..parse_sprite(s, before) }));
+        pass.vertices.extend(points(vertices));
     });
 }
 
@@ -263,21 +276,28 @@ fn records(data: &[u8], stride: usize) -> std::slice::ChunksExact<'_, f32> {
     floats.chunks_exact(stride)
 }
 
+fn points(data: &[u8]) -> impl Iterator<Item = [f32; 2]> + '_ {
+    records(data, 2).map(|point| [point[0], point[1]])
+}
+
 /// Add a mask to the pass that was started last. The draws that follow in this pass are limited to it.
-/// `within` is an earlier mask of the pass, counted from 1, or 0. The buffers are its area: sprites and
-/// shapes in the world, then on the screen.
+/// `within` is an earlier mask of the pass, counted from 1, or 0. The buffers are its area: sprites, vertices
+/// of their meshes and shapes in the world, then on the screen.
 #[deno_core::op2(fast)]
 fn op_add_mask(
-    state: &mut OpState, within: u32, inverted: bool, #[buffer] world_sprites: &[u8], #[buffer] world_shapes: &[u8],
-    #[buffer] screen_sprites: &[u8], #[buffer] screen_shapes: &[u8],
+    state: &mut OpState, within: u32, inverted: bool,
+    #[buffer] world_sprites: &[u8], #[buffer] world_vertices: &[u8], #[buffer] world_shapes: &[u8],
+    #[buffer] screen_sprites: &[u8], #[buffer] screen_vertices: &[u8], #[buffer] screen_shapes: &[u8],
 ) {
-    let area = |sprites, shapes| Area {
-        sprites: records(sprites, SPRITE_STRIDE).map(parse_sprite).collect(),
+    let area = |sprites, vertices, shapes| Area {
+        sprites: records(sprites, SPRITE_STRIDE).map(|s| parse_sprite(s, 0)).collect(),
+        vertices: points(vertices).collect(),
         shapes: records(shapes, SHAPE_STRIDE).map(|s| parse_shape(s, 0)).collect(),
     };
     with_pass(state, |pass| {
         let within = within.min(pass.masks.len() as u32);
-        let (world, screen) = (area(world_sprites, world_shapes), area(screen_sprites, screen_shapes));
+        let world = area(world_sprites, world_vertices, world_shapes);
+        let screen = area(screen_sprites, screen_vertices, screen_shapes);
         pass.masks.push(Mask { within, inverted, world, screen });
     });
 }
@@ -389,14 +409,30 @@ mod tests {
             (64 * 77 + 16 * 2 + 15, [true; 3], Some(19.0), 2, 77),
         ] {
             slots[17] = f32::from_bits(bits);
-            let c = parse_sprite(&slots);
+            let c = parse_sprite(&slots, 100);
             assert_eq!([c.flip_x, c.flip_y, c.translucent], flags, "flags {bits}");
             assert_eq!((c.depth, c.blend_mode, c.material_id), (depth, blend, material), "flags {bits}");
             assert_eq!((c.texture_id, c.layer, c.shader_id, c.mask), (7, -3, 9, 0));
+            assert_eq!(c.mesh, None);
             assert_eq!([c.x, c.y, c.w, c.h], [1.0, 2.0, 3.0, 4.0]);
             assert_eq!([c.uv_x, c.uv_y, c.uv_w, c.uv_h], [6.0, 7.0, 8.0, 9.0]);
             assert_eq!([c.tint_r, c.tint_g, c.tint_b, c.tint_a], [10.0, 11.0, 12.0, 13.0]);
             assert_eq!([c.rotation, c.origin_x, c.origin_y, c.opacity], [14.0, 15.0, 16.0, 18.0]);
+        }
+    }
+
+    /// A mesh takes the slots of the UVs. The largest material that fits next to its bit is 2^25 - 1.
+    #[test]
+    fn parse_sprite_reads_a_mesh() {
+        let mut slots: Vec<f32> = (0..SPRITE_STRIDE).map(|i| i as f32).collect();
+        slots[6] = f32::from_bits(5);
+        for (first, want) in [(0, None), (1, Some(100)), (8, Some(107))] {
+            slots[7] = f32::from_bits(first);
+            slots[17] = f32::from_bits((1 << 31) + 64 * ((1 << 25) - 1) + 16 + 4);
+            let c = parse_sprite(&slots, 100);
+            assert_eq!(c.mesh, Some(MeshUse { id: 5, first_vertex: want }));
+            assert_eq!([c.uv_x, c.uv_y, c.uv_w, c.uv_h], [0.0, 0.0, 1.0, 1.0]);
+            assert_eq!((c.material_id, c.blend_mode, c.depth, c.flip_x), ((1 << 25) - 1, 1, Some(19.0), false));
         }
     }
 

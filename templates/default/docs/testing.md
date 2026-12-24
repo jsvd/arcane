@@ -189,13 +189,14 @@ assertTextDrawn(playFrame({ dt: 0.5 }), "Level 1");
 | Field | Contents |
 |---|---|
 | `sprites` | Position, size, layer, tint, UV and so on. Rectangles, bars and panels are sprites with a `color`. Tiles and glyphs are here too |
+| `meshes` | What `drawMesh()` drew. `vertices` is where each one ended up, after deforming, mirroring and turning. The same mesh keeps its `meshId` |
 | `texts` | `content`, `x`, `y`, `scale`, `layer`. Characters that the font lacks are missing |
 | `shapes` | The triangles and lines that circles and other shapes are made of |
 | `sdf` | SDF shapes |
 | `camera`, `background`, `lighting` | As they were at the end of the frame |
 | `shaderParams`, `effectParams`, `audio` | Writes and sound commands of this frame, in order |
 
-Every sprite, text and shape says whether it is in `screenSpace` and which render `target` it went to (`null` for the window). Lists are in drawing order. These are plain arrays, so use `filter`, `length` and `find`.
+Every sprite, mesh, text and shape says whether it is in `screenSpace` and which render `target` it went to (`null` for the window). Lists are in drawing order. These are plain arrays, so use `filter`, `length` and `find`.
 
 ```typescript
 assertSpriteDrawn(frame, { textureId: hero, x: 100 });  // a sprite with these fields

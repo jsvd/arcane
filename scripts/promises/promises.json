@@ -576,6 +576,12 @@
         "scripts/promises/inventory.test.ts > shows assumptions that came and went"
       ]
     },
+    "blend-keeps-old-pose": {
+      "breaks": "A bone that only the old motion moves stays there after the blend",
+      "caughtBy": [
+        "runtime/rig/rig.test.ts > goes from the attack to idling, and to rest where idling says nothing"
+      ]
+    },
     "blocked-left-out": {
       "breaks": "The completion rate leaves out blocked levels and crashes",
       "caughtBy": [
@@ -593,6 +599,12 @@
       "breaks": "The order of the data decides which of two volumes at the same distance is hit first",
       "caughtBy": [
         "runtime/spatial/trace.test.ts > sorts by distance, then by ID, for any order of the data"
+      ]
+    },
+    "bones-in-a-circle": {
+      "breaks": "Bones that hang on each other in a circle are not reported",
+      "caughtBy": [
+        "runtime/rig/rig.test.ts > says which bones are missing, repeated or in a circle"
       ]
     },
     "bottomless-drop": {
@@ -660,12 +672,6 @@
       "breaks": "Two games on one site list each other's saves",
       "caughtBy": [
         "runtime/browser/browser.test.ts > are apart from other games of the same site"
-      ]
-    },
-    "browser-unsupported-built": {
-      "breaks": "A game that a browser cannot show is packaged without a word",
-      "caughtBy": [
-        "scripts/build-browser.test.mjs > stops at what a browser cannot show, until that is allowed"
       ]
     },
     "budget-is-defeat": {
@@ -1103,6 +1109,19 @@
       "breaks": "A sprite with a custom shader is recorded with a material that is not drawn",
       "caughtBy": [
         "runtime/rendering/material.test.ts > is left out where a shader decides the look, and for the shadow"
+      ]
+    },
+    "mesh-uploaded-every-frame": {
+      "breaks": "Every draw loads the triangles of a mesh again",
+      "caughtBy": [
+        "runtime/rendering/mesh.test.ts > loads a mesh once, however often it is drawn",
+        "runtime/rig/rig.test.ts > bring only new positions when they move"
+      ]
+    },
+    "meshes-share-vertices": {
+      "breaks": "Every deformed mesh of a frame is drawn with the vertices of the first one",
+      "caughtBy": [
+        "runtime/rendering/mesh.test.ts > keeps the vertices of each draw apart, in every place that can be drawn into"
       ]
     },
     "missing-part-unnoticed": {
@@ -1623,6 +1642,13 @@
         "demos/two-storey-ruin/navigation.test.ts > gives the same path for any order of the data, and says when it stopped early"
       ]
     },
+    "sword-not-mirrored": {
+      "breaks": "What a mirrored character holds turns the wrong way",
+      "caughtBy": [
+        "runtime/rig/rig.test.ts > mirrors, scales and turns the socket",
+        "runtime/rig/rig.test.ts > holds a sword where the drawn hand is, in any pose"
+      ]
+    },
     "target-in-window": {
       "breaks": "Draws for a render target go to the window, as sprites did before #81",
       "caughtBy": [
@@ -1799,6 +1825,12 @@
       "breaks": "A recording is played with whatever revision the game has",
       "caughtBy": [
         "runtime/sim/recording.test.ts > another game, revision or rate, and says which"
+      ]
+    },
+    "wrong-weights-accepted": {
+      "breaks": "A vertex whose weights do not add up to 1 is accepted, so it lags behind its bones",
+      "caughtBy": [
+        "runtime/rig/rig.test.ts > says which triangles and weights are wrong"
       ]
     }
   }

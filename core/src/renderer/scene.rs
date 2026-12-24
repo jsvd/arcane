@@ -124,7 +124,7 @@ impl Scene<'_> {
                 RenderOp::Sprites { start, end } => {
                     self.sprites.render(
                         self.device, self.queue, self.textures, self.shaders,
-                        &pass.sprites[start..end], pass.screen_space, surface.color, encoder, clear,
+                        &pass.sprites[start..end], &pass.vertices, pass.screen_space, surface.color, encoder, clear,
                         gi.and_then(RadiancePipeline::light),
                     );
                 }
@@ -185,8 +185,8 @@ impl Scene<'_> {
                 match *op {
                     RenderOp::Sprites { start, end } => {
                         self.sprites.draw(
-                            self.device, self.textures, self.shaders, &pass.sprites[start..end], pass.screen_space,
-                            &mut render_pass, stencil, gi.and_then(RadiancePipeline::light),
+                            self.device, self.textures, self.shaders, &pass.sprites[start..end], &pass.vertices,
+                            pass.screen_space, &mut render_pass, stencil, gi.and_then(RadiancePipeline::light),
                         );
                     }
                     RenderOp::Geometry { start, end } => self.geometry.draw(
@@ -216,7 +216,8 @@ impl Scene<'_> {
             let stencil = if mask.inverted { Stencil::Remove } else { Stencil::Add };
             for (screen_space, area) in [(false, &mask.world), (true, &mask.screen)] {
                 self.sprites.draw(
-                    self.device, self.textures, self.shaders, &area.sprites, screen_space, render_pass, stencil, None,
+                    self.device, self.textures, self.shaders, &area.sprites, &area.vertices, screen_space, render_pass,
+                    stencil, None,
                 );
                 let camera = self.sprites.camera_bind_group(screen_space);
                 self.geometry.draw(self.device, render_pass, camera, &area.shapes, stencil);
@@ -355,7 +356,7 @@ mod tests {
             tint_r: 1.0, tint_g: 1.0, tint_b: 1.0, tint_a: 1.0,
             rotation: 0.0, origin_x: 0.5, origin_y: 0.5,
             flip_x: false, flip_y: false, opacity: 1.0,
-            blend_mode: 0, shader_id: 0, material_id: 0, depth: None, translucent: false, mask: 0,
+            blend_mode: 0, shader_id: 0, material_id: 0, depth: None, translucent: false, mask: 0, mesh: None,
         }
     }
 

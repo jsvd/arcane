@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use arcane_core::audio::{AudioBus, AudioCommand};
-use arcane_core::renderer::{GeoCommand, Material, Request, Sampling, SdfFill, TextureSource};
+use arcane_core::renderer::{GeoCommand, Material, MeshData, MeshUse, Request, Sampling, SdfFill, TextureSource};
 use arcane_core::scripting::frame_ops::{Gamepad, Mouse, Point, Viewport};
 use arcane_core::scripting::render_ops::RenderBridgeState;
 use arcane_core::scripting::ArcaneRuntime;
@@ -18,9 +18,13 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 fn start(bridge: &Rc<RefCell<RenderBridgeState>>) -> ArcaneRuntime {
+    start_file(bridge, "one-frame.ts")
+}
+
+fn start_file(bridge: &Rc<RefCell<RenderBridgeState>>, name: &str) -> ArcaneRuntime {
     let mut runtime = ArcaneRuntime::new_with_render_bridge(bridge.clone());
     let tokio = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    tokio.block_on(runtime.execute_file(&fixture("one-frame.ts"))).unwrap();
+    tokio.block_on(runtime.execute_file(&fixture(name))).unwrap();
     runtime
 }
 
@@ -99,6 +103,40 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
     assert!(matches!(material, Request::Material { id: 1, material: Material { normal: 4, emissive: 5, emissive_intensity: 0.5 } }));
     // The sound file is missing, so only the command to play it is left.
     assert!(matches!(&b.audio[..], [AudioCommand::PlaySoundEx { sound_id: 1, bus: AudioBus::Music, pan: -1.0, .. }]));
+}
+
+#[test]
+fn a_mesh_is_loaded_once_and_only_its_vertices_come_with_each_frame() {
+    let bridge = Rc::new(RefCell::new(RenderBridgeState::new(PathBuf::from("/game"))));
+    let mut runtime = start_file(&bridge, "one-mesh.ts");
+    for frame in 0..2 {
+        bridge.borrow_mut().frame = Default::default();
+        runtime.execute_script_string("<frame>", "globalThis.__frameCallback()").unwrap();
+        let b = bridge.borrow();
+        let [pass] = &b.frame.passes[..] else { panic!("{:?}", b.frame.passes) };
+        let [still, first, sprite, second, masked] = &pass.sprites[..] else { panic!("{:?}", pass.sprites) };
+        let mesh = |first_vertex| Some(MeshUse { id: 1, first_vertex });
+        assert_eq!([still.mesh, first.mesh, sprite.mesh, second.mesh], [mesh(None), mesh(Some(0)), None, mesh(Some(3))]);
+        // Mirrored by a negative width, around the origin of the mesh
+        assert_eq!([still.x, still.y, still.w, still.h, still.rotation], [5.0, 6.0, -2.0, 2.0, 0.5]);
+        assert_eq!([still.origin_x, still.origin_y, still.uv_x, still.uv_y, still.uv_w, still.uv_h], [0.0, 0.0, 0.0, 0.0, 1.0, 1.0]);
+        assert_eq!((still.layer, still.depth, still.flip_x, still.material_id), (3, Some(1.5), false, 0));
+        // Those in the mask come after the two in the pass
+        assert_eq!((masked.mesh, masked.mask), (mesh(Some(6)), 1));
+        let at = |x| [[x, 1.0], [x, 2.0], [x, 3.0]];
+        assert_eq!(pass.vertices, [at(1.0), at(2.0), at(5.0)].concat());
+        // The area has a list of its own
+        let area = &pass.masks[0].screen;
+        assert_eq!([area.sprites[0].mesh, area.sprites[1].mesh], [mesh(Some(0)), mesh(Some(3))]);
+        assert_eq!(area.vertices, [at(3.0), at(4.0)].concat());
+
+        let [Request::Texture { .. }, Request::Mesh { id: 1, mesh }] = &b.requests[..] else { panic!("frame {frame}: {:?}", b.requests) };
+        assert_eq!(*mesh, MeshData {
+            positions: vec![[0.0, 0.0], [10.0, 0.0], [0.0, 20.0]],
+            uvs: vec![[0.0, 0.0], [1.0, 0.0], [0.0, 0.5]],
+            indices: vec![0, 1, 2],
+        });
+    }
 }
 
 #[test]

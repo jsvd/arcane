@@ -10,20 +10,20 @@ const GREEN: [f32; 4] = [0.0, 1.0, 0.0, 1.0];
 const BARS: u32 = 60;
 
 /// Everything that draws, kept from frame to frame like in a game.
-struct Game {
-    stage: Stage,
+pub(super) struct Game {
+    pub stage: Stage,
     sdf: SdfPipelineStore,
     radiance: RadiancePipeline,
     effects: PostProcessPipeline,
     targets: RenderTargetStore,
     attachment: Attachment,
-    depth_stencil: bool,
+    pub depth_stencil: bool,
     /// Where the world is seen from.
     x: f32,
 }
 
 impl Game {
-    fn new() -> Self {
+    pub fn new() -> Self {
         let mut stage = Stage::new();
         assert!(stage.gpu.depth_stencil, "every WebGPU driver has the format");
         stage.texture(WHITE_TEX, [1, 1], &[[255; 4]], COLOR).unwrap();
@@ -46,7 +46,7 @@ impl Game {
     }
 
     /// Draw a frame in the order of `Renderer::render_frame`: render targets, GI, passes, effects.
-    fn frame(&mut self, size: [u32; 2], passes: &[Pass], gi: Option<&RadianceState>) -> Shot {
+    pub fn frame(&mut self, size: [u32; 2], passes: &[Pass], gi: Option<&RadianceState>) -> Shot {
         let mut passes = passes.to_vec();
         let Stage { gpu, sprites, textures, shaders } = &self.stage;
         let lighting = LightingState::default();
@@ -77,7 +77,7 @@ impl Game {
         Shot { pixels: window.read_pixels(gpu).unwrap(), target: window }
     }
 
-    fn draw(&mut self, passes: &[Pass]) -> Shot {
+    pub fn draw(&mut self, passes: &[Pass]) -> Shot {
         self.frame([64, 64], passes, None)
     }
 
@@ -90,7 +90,7 @@ impl Game {
 }
 
 /// A sprite in pixels. The camera is not zoomed, so world units are pixels too.
-fn rect(at: [f32; 4], color: [f32; 4], layer: i32, depth: impl Into<Option<f32>>) -> SpriteCommand {
+pub(super) fn rect(at: [f32; 4], color: [f32; 4], layer: i32, depth: impl Into<Option<f32>>) -> SpriteCommand {
     let [x, y, w, h] = at;
     let [tint_r, tint_g, tint_b, tint_a] = color;
     SpriteCommand { tint_r, tint_g, tint_b, tint_a, depth: depth.into(), ..make_sprite(WHITE_TEX, x, y, w, h, layer) }
@@ -100,7 +100,7 @@ fn within(mask: u32, sprite: SpriteCommand) -> SpriteCommand {
     SpriteCommand { mask, ..sprite }
 }
 
-fn world(sprites: Vec<SpriteCommand>, masks: Vec<Mask>) -> Pass {
+pub(super) fn world(sprites: Vec<SpriteCommand>, masks: Vec<Mask>) -> Pass {
     Pass { masks, ..pass(false, sprites, vec![], vec![]) }
 }
 
@@ -108,9 +108,9 @@ fn screen(sprites: Vec<SpriteCommand>, masks: Vec<Mask>) -> Pass {
     Pass { masks, ..pass(true, sprites, vec![], vec![]) }
 }
 
-fn mask(around: u32, inverted: bool, areas: &[[f32; 4]]) -> Mask {
+pub(super) fn mask(around: u32, inverted: bool, areas: &[[f32; 4]]) -> Mask {
     let sprites = areas.iter().map(|area| rect(*area, RED, 0, None)).collect();
-    Mask { within: around, inverted, world: Area { sprites, shapes: vec![] }, screen: Area::default() }
+    Mask { within: around, inverted, world: Area { sprites, ..Area::default() }, screen: Area::default() }
 }
 
 // ── The scene of the issue ─────────────────────────────────────────────────
