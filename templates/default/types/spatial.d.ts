@@ -238,6 +238,7 @@ declare module "@arcane/runtime/spatial" {
       /** Who has to be able to get from the entrance to every exit. */
       walker: Mover;
       entrance: PlaceSource<Id>;
+      /** Every place that the walker has to be able to reach from the entrance: ways out, and what it must fetch, such as a key. */
       exits: readonly PlaceSource<Id>[];
       /** Other places that the rules know by name. */
       places?: readonly PlaceSource<Id>[];

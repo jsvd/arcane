@@ -35,9 +35,9 @@ export const gatehouseSource = {
   }],
   walker: { height: 96, uses: ["stairs"] },
   entrance: { id: "hero", room: "ground", at: [0, 4] },
-  exits: [{ id: "gate", room: "ground", at: [2, 4] }],
+  // The guard has the key, so the hero has to be able to get there too
+  exits: [{ id: "gate", room: "ground", at: [2, 4] }, { id: "guard", room: "upper", at: [0, 1] }],
   places: [
-    { id: "guard", room: "upper", at: [0, 1] },
     { id: "bat", room: "upper", at: [4, 4] },
     { id: "crack", room: "upper", at: [3, 1] },
   ],

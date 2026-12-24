@@ -108,13 +108,13 @@ The hero has one thing in hand: the sword does 2, bare hands do 1, and the shiel
 
 Found while making and changing this game. Each entry was worked around here.
 
+[#139](https://github.com/jsvd/arcane/issues/139) closed three more. `inReach` says who can hit whom, also at the height of a head. The key is checked by listing the guard as an exit in [level.ts](level.ts). `cutaway` keeps the floor under the hero, but `openView` still decides when the steps have to be seen.
+
 | Missing | What it cost here |
 | --- | --- |
-| **Moving a level that saves contain.** The [guide](../../docs/spatial.md#data) says to keep a space that can change in the state. Then every change of the building needs a migration with a copy of the new one, and new places for everyone in it | Half of [saves.ts](saves.ts), and a test over all pairs of places |
-| **Who can reach whom.** There is no query for "beside" with height | `beside` in [encounter.ts](encounter.ts). The first version let the bat fly into the hero's head |
-| **A lock in level data.** `compileLevel` checks that an exit can be reached, and knows no doors or keys | The gate is a tile with a rule. That the key can be had is only shown by the routes |
+| **Moving a level that saves contain.** The [guide](../../docs/spatial.md#data) says to keep a space that can change in the state. Then every change of the building needs a migration with a copy of the new one, and new places for everyone in it | Half of [saves.ts](saves.ts), and a test over all pairs of places. A general "nearest free place" was tried and left out: it saved 10 lines, still needed the copy, and put a hero who was half way up the stairs on the ground |
+| **A lock in level data.** `compileLevel` checks the way to the key and to the gate, each from the entrance. It does not know that the one opens the other | The gate is a tile with a rule |
 | **One migration for a reload and a file.** `registerAgent` migrates the state, a save file of a world needs a wrapper | A few lines in saves.ts, as in the takeover guide |
-| **A cutaway that knows where the player walks.** It opens every floor before a thing that has to be seen, also the one under the hero | `openView` in [encounter-view.ts](encounter-view.ts) had to be rewritten when the stairs moved |
 | **Drawing a space.** Boxes, order, cutaway and picking are there, but each game joins them itself. This one borrows `drawBox` from the ruin | About 100 lines, much like [ruin-view.ts](../two-storey-ruin/ruin-view.ts) |
 | **Old inputs on new rules.** `replay` refuses them, which is right, and `arcane call` stops at the first refused action | `traceOf` in [evidence.ts](evidence.ts), and the comparison in history.test.ts |
 | **A goal search with the actions of each state.** `findActions` needs a fixed list of moves | The routes were found with a throwaway search. It took a minute for 144,000 states |
