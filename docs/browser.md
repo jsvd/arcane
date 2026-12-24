@@ -69,7 +69,7 @@ A game that is played with taps, or not on phones, needs none of this.
 
 ### Gamepads
 
-Names, the triggers' points of 0.75 and 0.65, and the first gamepad of several are those of the native window. The values follow the [input guide](../templates/default/docs/input.md): a stick is **negative upwards**, and triggers have an axis. According to the source of its library, the native window gives sticks that are positive upwards, and no axes for triggers. That was not tried with a gamepad.
+Names, the triggers' points of 0.75 and 0.65, and the first gamepad of several are those of the native window. The values follow the [input guide](../templates/default/docs/input.md): a stick is **negative upwards**, and triggers have an axis. According to the source of its library, the native window gives sticks that are positive upwards, and no axes for triggers. That was not tried with a gamepad. A browser is asked once for each frame, so a press that begins and ends between two frames is not seen.
 
 ## What does not work
 

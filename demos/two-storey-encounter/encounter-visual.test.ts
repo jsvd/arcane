@@ -1,4 +1,5 @@
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
+import { headless } from "../../runtime/host/index.ts";
 import { assertTextDrawn, playFrame } from "../../runtime/testing/index.ts";
 import type { AgentProtocol } from "../../runtime/agent/index.ts";
 import { createWorld } from "../../runtime/sim/index.ts";
@@ -45,6 +46,15 @@ const lines = (actions: readonly Action[], act: (action: Action) => unknown): st
   return [now(), ...actions.map((action) => { act(action); return now(); })];
 };
 const byKey = (action: Action) => key(keyFor(action, agent.captureSnapshot().state.hero.at));
+/** The button of a gamepad for each key. */
+const PAD: Record<string, string> = {
+  ArrowRight: "DPadRight", ArrowDown: "DPadDown", ArrowLeft: "DPadLeft", ArrowUp: "DPadUp", a: "X", b: "Y", e: "A", g: "B",
+  "1": "LeftBumper", "2": "RightBumper", x: "RightTrigger", Space: "LeftTrigger",
+};
+const byPad = (action: Action) => {
+  const pressed = [PAD[keyFor(action, agent.captureSnapshot().state.hero.at)]];
+  playFrame({ gamepad: { count: 1, name: "test", down: pressed, pressed, axes: {} } });
+};
 const byAgent = ({ type, ...args }: Action) => assert.equal(agent.executeAction(type, JSON.stringify(args)).status, "committed");
 /** Only the mouse, as far as it goes. */
 const byMouse = (action: Action) => {
@@ -57,13 +67,22 @@ const byMouse = (action: Action) => {
 
 describe("the gatehouse in a window", () => {
   for (const name of Object.keys(routes) as Route[]) {
-    it(`gives the same "${name}" with the keys, the mouse, an agent and step() alone`, () => {
+    it(`gives the same "${name}" with the keys, a gamepad, the mouse, an agent and step() alone`, () => {
       const expected = traceOf(routes[name]);
       assert.deepEqual(lines(routes[name], byKey), expected);
+      assert.deepEqual(lines(routes[name], byPad), expected);
       assert.deepEqual(lines(routes[name], byAgent), expected);
       assert.deepEqual(lines(routes[name], byMouse), expected);
     });
   }
+
+  it("has a button on a phone for every key", () => {
+    playFrame({});
+    const { buttons, directions } = headless!.lastFrame!.touchControls;
+    const keys = [...buttons.map((button) => button.key), ...Object.values(directions)];
+    const needed = Object.values(routes).flat().filter(({ type }) => type !== "walk").map((action) => keyFor(action, { gx: 0, gy: 0 }));
+    for (const key of [...needed, "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Tab", "s", "l", "r"]) assert.ok(keys.includes(key), key);
+  });
 
   it("says how it ended", () => {
     lines(routes.fight, byKey);

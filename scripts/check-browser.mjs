@@ -211,6 +211,7 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     const page = await open("/tools/platformer/", { width: 390, height: 844, touch: true });
     const frame = "(({ keysDown, touches, mouse }) => ({ keysDown, touches, mouse: mouse.pressed }))(__arcanePage.host.readFrame())";
     const player = agent("inspect('player')");
+    await page.until(`${player}.onGround`, "the player to land");
     const boxes = "[document.querySelector('canvas'), ...document.querySelectorAll('nav button')].map((e) => e.getBoundingClientRect().toJSON())";
     const keys = async () => (await page.evaluate(frame)).keysDown;
     const middle = async (key) => {
@@ -243,9 +244,7 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     await page.touches("touchStart", [right]);
     await page.frames(3);
     await page.touches("touchStart", [right, jump]);
-    await page.frames(3);
-    const moved = await page.evaluate(player);
-    assert.ok(moved.x > start.x + 5 && moved.y < start.y - 5, `from ${start.x}, ${start.y} to ${moved.x}, ${moved.y}`);
+    await page.until(`(({ x, y }) => x > ${start.x} + 5 && y < ${start.y} - 5)(${player})`, "a jump to the right", 10);
     // The game sees keys, and neither a finger nor a mouse. Only now, because this takes the presses of a frame away
     assert.deepEqual(await page.evaluate(frame), { keysDown: ["d", "Space"], touches: [], mouse: [] });
 
@@ -292,15 +291,12 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
       axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) },
       navigator.getGamepads = () => [null, window.pad])`);
     const player = agent("inspect('player')");
+    await page.until(`${player}.onGround`, "the player to land");
     const start = await page.evaluate(player);
     await page.evaluate("void (window.pad.axes[0] = -1)");
-    await page.frames(5);
-    const walked = await page.evaluate(player);
-    assert.ok(walked.x < start.x - 5, `from ${start.x} to ${walked.x}`);
+    await page.until(`${player}.x < ${start.x} - 5`, "a step to the left", 10);
     await page.evaluate("void (window.pad.axes[0] = 0, window.pad.buttons[0] = { pressed: true, value: 1 })");
-    await page.frames(3);
-    const jumped = await page.evaluate(player);
-    assert.ok(jumped.y < walked.y - 5, `from ${walked.y} to ${jumped.y}`);
+    await page.until(`${player}.vy < 0 && ${player}.y < ${start.y} - 5`, "a jump", 10);
     // A frame that must not read gamepads plays on without them
     await page.evaluate("void (navigator.getGamepads = () => { throw new Error('denied'); })");
     await page.frames(2);
