@@ -1,3 +1,4 @@
+pub mod call;
 pub mod test;
 pub mod dev;
 pub mod describe;
@@ -10,7 +11,26 @@ pub mod mcp_bridge;
 pub mod catalog;
 pub mod screenshot;
 use std::path::Path;
-use arcane_core::scripting::ImportMap;
+
+use anyhow::{Context, Result};
+use arcane_core::scripting::{ArcaneRuntime, ImportMap};
+
+/// Type-check an entry file and run it without a window, for commands that then look at the game.
+pub fn load_headless(entry: &str) -> Result<ArcaneRuntime> {
+    let entry_path =
+        std::fs::canonicalize(entry).with_context(|| format!("Cannot find entry file: {entry}"))?;
+    if !type_check::should_skip_type_check() {
+        type_check::check_types(&entry_path)?;
+    }
+    let working_dir = std::env::current_dir().unwrap_or_else(|_| Path::new(".").to_path_buf());
+    let base_dir = entry_path.parent().unwrap_or(Path::new(".")).to_path_buf();
+    let mut runtime = ArcaneRuntime::new_with_import_map(create_import_map(&working_dir), base_dir);
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(runtime.execute_file(&entry_path))?;
+    Ok(runtime)
+}
 
 /// Create an import map for resolving @arcane/runtime imports to the actual runtime files.
 /// Used by dev, test, describe, and inspect commands.

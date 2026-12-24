@@ -105,6 +105,7 @@ arcane/
 │           ├── dev.rs             — `arcane dev` — window + game loop + hot-reload + inspector + audio
 │           ├── describe.rs        — `arcane describe` — text description of game state
 │           ├── inspect.rs         — `arcane inspect` — query specific state paths
+│           ├── call.rs            — `arcane call` — MCP tools without a window
 │           ├── check.rs           — `arcane check` — fast type-check
 │           └── catalog.rs         — `arcane catalog` — visual asset browser with persistent cart
 ├── runtime/
@@ -234,6 +235,7 @@ arcane/
 │   │   ├── types.ts               — AgentConfig, ActionInfo, DescribeOptions, etc.
 │   │   ├── protocol.ts            — registerAgent(), AgentProtocol on globalThis
 │   │   ├── sim.ts                 — Agent adapter for games that run on step()
+│   │   ├── adapter.ts, request.ts, view.ts — Adapter interface, request checks and results, selected state
 │   │   ├── describe.ts            — Default text description renderer (minimal/normal/detailed)
 │   │   ├── mcp.ts                 — MCP tool definitions, request builders
 │   │   ├── index.ts               — Barrel export
@@ -288,6 +290,7 @@ arcane/
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
 │   ├── prove-transfer.mjs         — Optional: proves the rule in demos/verified-transfer with a pinned Z3
 │   ├── run-gpu-tests.sh           — Ignored renderer tests; needs a GPU or software Vulkan
+│   ├── check-agent-window.mjs     — Plays frames in a real window and compares pictures with ticks
 │   ├── smoke-demos.sh             — Starts every visual demo under Xvfb and checks that it renders
 │   ├── run-coverage.sh            — Node TS tests with V8 coverage
 │   └── run-coverage-rust.sh       — Rust tests with cargo-llvm-cov coverage

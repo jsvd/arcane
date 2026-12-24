@@ -5,6 +5,11 @@ All notable changes to Arcane are documented here.
 ## [Unreleased]
 
 ### Added
+- **Legal actions for agents** — `list_actions` says whether each action can run now, with which arguments, and why not. It asks the same check as a player's input
+- **Ticks and stale actions** — agent results, observations and pictures say which tick they belong to. An action that names another `tick` or `world` than the live one is rejected with the code `stale`
+- **`observe` and `play_frames`** — an agent reads the last frame with its input, the last held keys, the game's `probes` and only the parts of the state it names. Or it runs frames with given keys and mouse, and gets every frame with its tick, changes and probes, and a picture of the last one. See [Agent tooling](docs/agent-tooling.md#example-mcp-session)
+- **`arcane call`** — the MCP tools without a window, for scripts and CI
+- **Agent in the encounter viewer** — [encounter-visual.ts](demos/roguelike/encounter-visual.ts) registers one, as an example of a turn-based game on `step`
 - **Recorded frames in tests** — `recordFrame(draw)` returns everything that a function draws: sprites, text, shapes, SDF, camera, lights, shader parameters and sounds. `playFrame(input)` runs the game's `onFrame` callback once with the keys, mouse and time you give it. Both work in Node and `arcane test`. See [Testing](templates/default/docs/testing.md)
 - **Physics in `arcane test`** — rigid bodies, joints, raycasts and contacts are simulated there. They used to do nothing
 - **`step`** — `defineGame()`, `createWorld()` and `step()` in `@arcane/runtime/sim`. A game is data plus typed actions, ordered systems and reactions to events. One function applies them for keys, agents, previews and tests. An illegal action is refused with a reason, a throwing rule changes nothing, and rules that edit their input are caught. See [Simulation](docs/simulation.md)
@@ -109,6 +114,9 @@ All notable changes to Arcane are documented here.
 - **Physics snapshot ops** — internal Rust operations that no game could call. Their format lost joints, sleep and rotation
 
 ### Changed
+- **Breaking: agent action results** — `execute_action` and `simulate_action` return `status`, `tick`, `events` and `changes` instead of the whole state. Name the parts you want in `paths`. A rejected action has a `code`. `list_actions` returns `{ tick, world, actions }`. `SimulateResult` is now `ActionResult`
+- **Requests of agents are answered before a frame** — so the frame shows what they did. They used to run between drawing and display, so a picture asked for right after an action showed the game before it
+- **Isometric dungeon** — W, A, S and D walk. The demo no longer takes the input away for its first four seconds to run a camera test. That test held a key which the demo did not read, so it measured nothing. It is now [camera-stop.test.ts](demos/isometric-dungeon/camera-stop.test.ts)
 - **Breaking: assertions take a frame** — `assertSpriteDrawn(frame, filter)`, `assertTextDrawn(frame, content, filter)` and `assertNothingDrawnAt(frame, x, y)`
 - **Breaking: physics throws in Node** — every physics function says that Node has no physics. It used to return 0 and stand still, so tests passed on nothing. Run such tests with `arcane test`
 - **Breaking: `getCamera()`** — returns the camera that is shown, held within its bounds, with the exact zoom. The `skipBounds` option of `setCamera()` is gone

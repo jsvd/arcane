@@ -4,6 +4,7 @@ pub mod local_http;
 pub mod mcp;
 
 use std::sync::mpsc;
+use std::time::Duration;
 
 use deno_core::serde_json::{Value, json};
 
@@ -46,15 +47,27 @@ pub enum InspectorRequest {
     Health,
     GetState { path: Option<String> },
     Describe { verbosity: Option<String> },
-    ListActions,
-    /// `args` is the text of a JSON object.
-    ExecuteAction { name: String, args: String },
-    SimulateAction { name: String, args: String },
+    /// Answered by `request` of the game's agent, which also checks the parameters. `method` is one of
+    /// `list_actions`, `execute_action`, `simulate_action` and `observe`. `params` is JSON text.
+    Agent { method: &'static str, params: String },
+    /// `play_frames` of the game's agent, and a picture of the last frame if `capture` is set.
+    PlayFrames { params: String, capture: Option<CaptureFrameOptions> },
     Rewind,
     CaptureSnapshot,
     HotReload,
     GetFrameStats,
     CaptureFrame { options: CaptureFrameOptions },
+}
+
+impl InspectorRequest {
+    /// How long a server waits for the game loop.
+    pub fn timeout(&self) -> Duration {
+        match self {
+            // Up to 1200 frames, and the first one of a game can be slow.
+            Self::PlayFrames { .. } => Duration::from_secs(60),
+            _ => Duration::from_secs(10),
+        }
+    }
 }
 
 /// Response from the game loop back to the inspector HTTP server.
@@ -63,6 +76,8 @@ pub struct InspectorResponse {
     pub status: u16,
     pub content_type: String,
     pub body: String,
+    /// A PNG in base64. The body then says which frame it shows.
+    pub image: Option<String>,
 }
 
 impl InspectorResponse {
@@ -71,6 +86,7 @@ impl InspectorResponse {
             status: 200,
             content_type: "application/json".into(),
             body,
+            image: None,
         }
     }
 
@@ -79,7 +95,20 @@ impl InspectorResponse {
             status: 200,
             content_type: "text/plain".into(),
             body,
+            image: None,
         }
+    }
+
+    /// The request makes no sense for any game.
+    pub fn bad_request(message: &str) -> Self {
+        Self { status: 400, ..Self::json(json!({ "code": "bad-request", "error": message }).to_string()) }
+    }
+
+    /// There is no window or GPU to take a picture of.
+    pub fn no_picture() -> Self {
+        let error = "Cannot capture a picture: this game runs without a window. Nothing was done. \
+                     Use arcane dev, or leave out the capture";
+        Self { status: 501, ..Self::json(json!({ "code": "unsupported", "error": error }).to_string()) }
     }
 
     pub fn error(status: u16, message: String) -> Self {
@@ -87,30 +116,38 @@ impl InspectorResponse {
             status,
             content_type: "application/json".into(),
             body: json!({ "error": message }).to_string(),
+            image: None,
         }
     }
 }
 
-/// Read the `{"name", "args"}` object that execute and simulate both take.
-/// Returns the name and the JSON text of `args`.
-fn parse_action(value: &Value) -> Result<(String, String), String> {
-    let object = value
-        .as_object()
-        .ok_or("Expected an object with \"name\" and optional \"args\"")?;
-    if let Some(key) = object.keys().find(|k| *k != "name" && *k != "args") {
-        return Err(format!("Unknown field \"{key}\". Expected \"name\" and \"args\""));
+/// A picture that the window has to take after the next frame is drawn.
+pub struct PendingCapture {
+    pub sender: ResponseSender,
+    /// What to answer once there is a picture. Without it, the answer is an observation of the frame.
+    pub response: Option<InspectorResponse>,
+}
+
+/// Read `play_frames` parameters. `capture` and `scale` are for the window, the rest is for the game.
+fn parse_play(mut params: Value) -> Result<InspectorRequest, InspectorResponse> {
+    let bad = |message: &str| Err(InspectorResponse::bad_request(message));
+    let mut capture = None;
+    if let Some(object) = params.as_object_mut() {
+        let scale = object.remove("scale");
+        match object.remove("capture") {
+            None | Some(Value::Bool(false)) if scale.is_some() => return bad("\"scale\" needs \"capture\": true"),
+            None | Some(Value::Bool(false)) => {}
+            Some(Value::Bool(true)) => {
+                let scale = scale.unwrap_or(json!(1.0));
+                match scale.as_f64().filter(|scale| (0.1..=1.0).contains(scale)) {
+                    Some(scale) => capture = Some(CaptureFrameOptions { scale: scale as f32, region: None }),
+                    None => return bad("\"scale\" must be a number from 0.1 to 1"),
+                }
+            }
+            Some(_) => return bad("\"capture\" must be true or false"),
+        }
     }
-    let name = object
-        .get("name")
-        .and_then(Value::as_str)
-        .filter(|name| !name.is_empty())
-        .ok_or("\"name\" must be a non-empty string")?;
-    let args = match object.get("args") {
-        None | Some(Value::Null) => "{}".to_string(),
-        Some(args @ Value::Object(_)) => args.to_string(),
-        Some(_) => return Err("\"args\" must be an object".to_string()),
-    };
-    Ok((name.to_string(), args))
+    Ok(InspectorRequest::PlayFrames { params: params.to_string(), capture })
 }
 
 /// Sender half: used by the game loop to respond to inspector requests.
@@ -183,22 +220,15 @@ mod tests {
             InspectorRequest::Describe {
                 verbosity: Some("full".into()),
             },
-            InspectorRequest::ListActions,
-            InspectorRequest::ExecuteAction {
-                name: "move".into(),
-                args: "{}".into(),
-            },
+            InspectorRequest::Agent { method: "list_actions", params: "{}".into() },
+            InspectorRequest::PlayFrames { params: "{}".into(), capture: None },
             InspectorRequest::Rewind,
-            InspectorRequest::SimulateAction {
-                name: "attack".into(),
-                args: "{}".into(),
-            },
             InspectorRequest::CaptureSnapshot,
             InspectorRequest::HotReload,
             InspectorRequest::GetFrameStats,
             InspectorRequest::CaptureFrame { options: CaptureFrameOptions::default() },
         ];
-        assert_eq!(requests.len(), 12);
+        assert_eq!(requests.len(), 11);
     }
 
     #[test]

@@ -220,8 +220,9 @@ fn proxy_request(port: u16, json_body: &str) -> Result<String> {
         TcpStream::connect_timeout(&addr.parse()?, Duration::from_secs(2))
             .context("Cannot connect to MCP server")?;
 
+    // Longer than the server waits for the game, so that its answer says what went wrong
     stream
-        .set_read_timeout(Some(Duration::from_secs(30)))
+        .set_read_timeout(Some(Duration::from_secs(70)))
         .ok();
 
     // Write HTTP POST request

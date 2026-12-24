@@ -18,6 +18,20 @@ function explain(error: unknown): string {
   return edited ? `it edited its input (${message}). Return a new object, as in { ...state, hp: 1 }` : message;
 }
 
+// Why an action cannot run in a state, or null. Keys, agents and lists of legal actions all ask this.
+export function _refusal(
+  game: AnyGame, state: unknown, type: string, args: Readonly<Record<string, unknown>>,
+): Readonly<{ code: "unknown-action" | "invalid-arguments" | "unavailable"; reason: string }> | null {
+  if (!Object.hasOwn(game.actions, type)) {
+    return { code: "unknown-action", reason: `Unknown action ${_show(type)}. Use ${Object.keys(game.actions).join(", ")}` };
+  }
+  const rule = game.actions[type];
+  const problem = _valueProblem(rule.args ?? {}, args);
+  if (problem) return { code: "invalid-arguments", reason: `${type}: ${problem}` };
+  const available = rule.available?.(state, args) ?? true;
+  return available === true ? null : { code: "unavailable", reason: available };
+}
+
 /**
  * Apply actions to a world and return the next one. The given world does not change.
  *
@@ -102,18 +116,6 @@ export function _runStep<G extends AnyGame>(
     }
   }
 
-  /** Return why the action cannot run, or null. */
-  function refusal(type: string, args: Readonly<Record<string, unknown>>): string | null {
-    if (!Object.hasOwn(game.actions, type)) {
-      return `Unknown action ${_show(type)}. Use ${Object.keys(game.actions).join(", ")}`;
-    }
-    const rule = game.actions[type];
-    const problem = _valueProblem(rule.args ?? {}, args);
-    if (problem) return `${type}: ${problem}`;
-    const available = rule.available?.(state, args) ?? true;
-    return available === true ? null : available;
-  }
-
   const nested = _ruleScope.active;
   _ruleScope.active = true;
   try {
@@ -121,7 +123,7 @@ export function _runStep<G extends AnyGame>(
     actions.forEach((action, index) => {
       const { type, ...args } = action as { type: string };
       running = `Action "${type}"`;
-      const reason = refusal(type, args);
+      const reason = _refusal(game, state, type, args)?.reason ?? null;
       if (reason !== null) {
         rejected.push({ index, action, reason });
         return;

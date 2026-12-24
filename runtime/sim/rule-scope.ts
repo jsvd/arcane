@@ -3,6 +3,17 @@
 type RuleScope = { active: boolean };
 export const _ruleScope: RuleScope = { active: false };
 
+// Call part of a game outside a step, such as a guard, with the same limits as inside one.
+export function _asRule<T>(run: () => T): T {
+  const nested = _ruleScope.active;
+  _ruleScope.active = true;
+  try {
+    return run();
+  } finally {
+    _ruleScope.active = nested;
+  }
+}
+
 function refuse(call: string, why: string): void {
   if (_ruleScope.active) throw new Error(`${call}() cannot be used in a rule. ${why}`);
 }

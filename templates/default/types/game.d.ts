@@ -333,6 +333,8 @@ declare module "@arcane/runtime/game" {
               description?: string;
           }>;
       }>;
+      /** Optional measurements for agents, such as `camera: getCamera`. */
+      probes?: Record<string, () => unknown>;
   };
   /** Object returned by createGame(). */
   export type Game = {

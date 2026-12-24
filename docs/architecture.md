@@ -240,9 +240,10 @@ States are merged only when their [logical snapshots](#logical-snapshots) are id
 
 ### Agent Protocol (`runtime/agent/`)
 - Games that run on [`step`](simulation.md) pass `game`, `world` and `commit`. An agent action is then the same step as a key press
-- `registerAgent()` installs `globalThis.__arcaneAgent` with `getState`, `inspect`, `describe`, `listActions`, `executeAction`, `simulateAction`, `rewind`, `captureSnapshot`
+- `registerAgent()` installs `globalThis.__arcaneAgent` with `getState`, `inspect`, `describe`, `listActions`, `executeAction`, `simulateAction`, `observe`, `play`, `rewind`, `captureSnapshot`, and `request` for tools
+- Every observation has the tick, input and probes of one frame. An action can name the [tick it was decided for](agent-tooling.md#ticks-and-stale-actions)
 - Rust evaluates TS expressions via `eval_to_string` to interact with the agent
-- HTTP inspector (`--inspector <port>` on `arcane dev`) polls requests in the frame callback
+- HTTP inspector (`--inspector <port>` on `arcane dev`) answers requests before each frame
 - **MCP server** — `arcane dev` starts JSON-RPC on an automatic port. Use `--mcp-port <port>` or `--no-mcp`. See the [tool reference](agent-tooling.md#available-tools) and query `tools/list` for the running version.
 
 | | `game` | `getState` / `setState` |
@@ -251,6 +252,8 @@ States are merged only when their [logical snapshots](#logical-snapshots) are id
 | Preview, unknown action, invalid arguments, refusal, rule or handler error | `commit` is not called | `setState` is not called |
 | Rewind | One `commit` call with the first world and no events | One `setState` call, indistinguishable from an action |
 | What changed | The step's events, also in the result | The game's responsibility |
+| Legal actions | Listed by the check that every step makes | Unknown until simulated |
+| Tick | `world.tick`, and a hash of the world | Counts every frame and every write, because either may change the state |
 
 The second column is for demos that change variables from a frame callback. It cannot guarantee what `step` does:
 
@@ -364,6 +367,7 @@ arcane/
 │       ├── test.rs          # arcane test (V8 headless test runner)
 │       ├── describe.rs      # arcane describe (text state description)
 │       ├── inspect.rs       # arcane inspect (query state paths)
+│       ├── call.rs          # arcane call (MCP tools without a window)
 │       ├── init.rs          # arcane init (initialize project in current dir)
 │       ├── new.rs           # arcane new (create new project directory)
 │       ├── mcp_bridge.rs    # arcane mcp (stdio MCP bridge)

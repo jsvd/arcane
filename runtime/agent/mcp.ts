@@ -5,7 +5,7 @@
  * The MCP server runs on the Rust side (`core/src/agent/mcp.rs`), but this module
  * defines the tool schemas and provides a client helper for testing.
  *
- * To start the MCP server: `arcane dev entry.ts --mcp 4322`
+ * To start the MCP server: `arcane dev entry.ts --mcp-port 4322`
  *
  * @example
  * ```ts
@@ -28,19 +28,14 @@ export type McpToolDef = Readonly<{
   inputSchema: Record<string, unknown>;
 }>;
 
-/** Complete list of MCP tools exposed by the Arcane MCP server. */
+/** The tools of the Arcane MCP server, as in `core/src/agent/mcp.rs`. A Rust test compares the two. */
 export const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: "get_state",
     description: "Get the full game state or a specific path within it",
     inputSchema: {
       type: "object",
-      properties: {
-        path: {
-          type: "string",
-          description: "Optional dot-separated path (e.g. 'player.hp')",
-        },
-      },
+      properties: { path: { type: "string", description: "Optional dot-separated path (e.g. 'player.hp')" } },
     },
   },
   {
@@ -49,27 +44,30 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
     inputSchema: {
       type: "object",
       properties: {
-        verbosity: {
-          type: "string",
-          enum: ["minimal", "normal", "detailed"],
-          description: "Detail level",
-        },
+        verbosity: { type: "string", enum: ["minimal", "normal", "detailed"], description: "Detail level" },
       },
     },
   },
   {
     name: "list_actions",
-    description: "List all available agent actions with descriptions and argument schemas",
+    description: "List the game's actions with their arguments, whether each can run now, and why not",
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "execute_action",
-    description: "Execute a named agent action with optional arguments",
+    description: "Execute an action, by the rules that a player's input follows. Returns committed or rejected, the tick, events and changes",
     inputSchema: {
       type: "object",
       properties: {
         name: { type: "string", description: "Action name" },
         args: { type: "object", description: "Optional action arguments" },
+        tick: { type: "integer", description: "Reject the request as stale if the game is not at this tick" },
+        world: { type: "string", description: "The same for the world that observe returned" },
+        paths: {
+          type: "array",
+          items: { type: "string" },
+          description: "Parts of the state to return, e.g. ['hero.hp', 'enemies.goblin']. Also limits the listed changes",
+        },
       },
       required: ["name"],
     },
@@ -79,12 +77,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
     description: "Query a specific value in the game state by dot-path",
     inputSchema: {
       type: "object",
-      properties: {
-        path: {
-          type: "string",
-          description: "Dot-separated state path (e.g. 'player.inventory')",
-        },
-      },
+      properties: { path: { type: "string", description: "Dot-separated state path (e.g. 'player.inventory')" } },
       required: ["path"],
     },
   },
@@ -110,43 +103,111 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
   },
   {
     name: "simulate_action",
-    description: "Simulate an action without committing state changes",
+    description: "Preview an action without changing the game. Returns simulated or rejected, events and changes",
     inputSchema: {
       type: "object",
       properties: {
         name: { type: "string", description: "Action name" },
         args: { type: "object", description: "Optional action arguments" },
+        tick: { type: "integer", description: "Reject the request as stale if the game is not at this tick" },
+        world: { type: "string", description: "The same for the world that observe returned" },
+        paths: {
+          type: "array",
+          items: { type: "string" },
+          description: "Parts of the state to return, e.g. ['hero.hp', 'enemies.goblin']. Also limits the listed changes",
+        },
       },
       required: ["name"],
     },
   },
   {
+    name: "observe",
+    description: "Look at the last frame: its tick, input, last held keys and probes, and the parts of the state you name",
+    inputSchema: {
+      type: "object",
+      properties: {
+        paths: {
+          type: "array",
+          items: { type: "string" },
+          description: "Parts of the state to return, e.g. ['hero.hp', 'enemies.goblin']. Also limits the listed changes",
+        },
+        probes: {
+          type: "array",
+          items: { type: "string" },
+          description: "Names of the probes to read. Default: all",
+        },
+      },
+    },
+  },
+  {
+    name: "play_frames",
+    description: "Run frames now with the given keys and mouse, at 60 per second of game time. Returns every frame with its tick, input, changes and probes, and optionally a picture of the last one",
+    inputSchema: {
+      type: "object",
+      properties: {
+        steps: {
+          type: "array",
+          description: "Played in order, at most 1200 frames in all",
+          items: {
+            type: "object",
+            properties: {
+              frames: { type: "integer", minimum: 1 },
+              keys: { type: "array", items: { type: "string" }, description: "Keys held during these frames" },
+              mouse: {
+                type: "object",
+                properties: {
+                  x: { type: "number" },
+                  y: { type: "number" },
+                  buttons: {
+                    type: "array",
+                    items: { type: "integer" },
+                    description: "0 left, 1 right, 2 middle",
+                  },
+                },
+                required: ["x", "y"],
+              },
+            },
+            required: ["frames"],
+          },
+        },
+        capture: { type: "boolean", description: "Also return a PNG of the last frame. Needs a window" },
+        scale: { type: "number", description: "Scale of the PNG (0.1-1.0)" },
+        tick: { type: "integer", description: "Reject the request as stale if the game is not at this tick" },
+        world: { type: "string", description: "The same for the world that observe returned" },
+        paths: {
+          type: "array",
+          items: { type: "string" },
+          description: "Parts of the state to return, e.g. ['hero.hp', 'enemies.goblin']. Also limits the listed changes",
+        },
+        probes: {
+          type: "array",
+          items: { type: "string" },
+          description: "Names of the probes to read. Default: all",
+        },
+      },
+      required: ["steps"],
+    },
+  },
+  {
+    name: "get_frame_stats",
+    description: "Get statistics of the last frame: FPS, milliseconds between frames, milliseconds in the game script, draw calls",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
     name: "capture_frame",
-    description: "Capture the current rendered frame as a PNG image (with optional scaling to reduce file size)",
+    description: "Capture the next rendered frame as a PNG image, with the tick, input and probes it belongs to",
     inputSchema: {
       type: "object",
       properties: {
         scale: {
           type: "number",
           description: "Scale factor (0.1-1.0). Default 1.0. Use 0.5 to reduce file size to ~25%.",
-          default: 1.0,
+          default: 1,
         },
-        regionX: {
-          type: "integer",
-          description: "Region crop X coordinate (optional)",
-        },
-        regionY: {
-          type: "integer",
-          description: "Region crop Y coordinate (optional)",
-        },
-        regionWidth: {
-          type: "integer",
-          description: "Region crop width (optional)",
-        },
-        regionHeight: {
-          type: "integer",
-          description: "Region crop height (optional)",
-        },
+        regionX: { type: "integer", description: "Region crop X coordinate (optional)" },
+        regionY: { type: "integer", description: "Region crop Y coordinate (optional)" },
+        regionWidth: { type: "integer", description: "Region crop width (optional)" },
+        regionHeight: { type: "integer", description: "Region crop height (optional)" },
       },
     },
   },
