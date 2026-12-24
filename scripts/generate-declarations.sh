@@ -133,6 +133,13 @@ for entry in "${MODULES[@]}"; do
       echo ""
     done
 
+    # What the index passes on from other modules, and what it renames. The host stays hidden, see above.
+    if [ "$dir" != "host" ]; then
+      sed -nE 's#^(export .*\}) from "\.\./([a-z]+)/.*#  \1 from "@arcane/runtime/\2";#p' "$module_dir/index.d.ts"
+      sed -nE '/^export .*\} from "\.\//s/^export (type )?\{ (.*[^,]),? \} from.*/, \1\2/p' "$module_dir/index.d.ts" |
+        awk -F', ' '{ type = $2 ~ /^type / ? "type " : ""; for (i = 2; i <= NF; i++) if ($i ~ / as /) { sub(/^type /, "", $i); print "  export " type "{ " $i " };" } }'
+    fi
+
     echo "}"
   } > "$out_file"
 

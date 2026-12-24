@@ -73,6 +73,7 @@ They take a list of volumes, so solids and actors can be asked together: `occupa
 | `clearance(volumes, area, z)` | The free height above an area and what limits it, or null under the open sky |
 | `supports(volume, area)` | Whether an area lies fully on a surface |
 | `pickSurfaces(volumes, px, py, view)` | The surfaces drawn at a pixel, nearest first |
+| `pickSpots(volumes, px, py, view)` | The same as [spots](#picking), and counting the sides of volumes |
 
 Each looks at every volume. With 1,000 of them, a query takes 4 to 11 µs and a pick 70 µs. Medians with Node 24 on a shared two-core machine.
 
@@ -245,7 +246,57 @@ The half tile is there because `isoToWorld(gx, gy)` is the middle of a tile. At 
 
 Pixels here are the ones that `drawSprite` and `getMouseWorldPosition()` use. The camera is applied after them, so it has no effect on any answer.
 
-`pickSurfaces` lists all candidates, so a game can take the first or let the player choose a floor. A higher surface is nearer to the viewer. Only tops count: a pixel on the side of a wall gives the floors behind it.
+### What is in front
+
+```ts
+const open = cutaway(level.solids, [body(hero)], VIEW);
+const things = [...open.solids.flatMap(tileParts), body(hero), body(troll)];
+drawOrder(things, VIEW).forEach((depth, i) => drawThing(things[i], { layer: 1, depth }));
+```
+
+`drawOrder(boxes, view)` gives each box a number, and a nearer one has a greater number. It is the [`depth`](architecture.md#masks-and-depth) of its sprite. Shapes have no depth, but take it as a layer.
+
+| Thing | Its box | Its sprite |
+| --- | --- | --- |
+| Floor, wall, stairs | One for each of its `tileParts`, because a sprite has one depth | A tile with sides, or only the top |
+| Actor | Stands on its feet, as wide as its body and as high as its sprite | Any image. What sticks out of the box is ordered like the rest |
+| Tall prop, such as a tree or a gate | Its foot on the ground, and its full height. Cut it if it is longer than a tile | Pixels that are left out show what is behind |
+| Mark on a floor | Flat: `bottom` and `top` are the height of the floor | Translucent, so it is blended over the floor |
+
+- **Two boxes are compared only if a pixel shows both.** The box that a line from the viewer meets first is in front. So height, row and place within a tile all count, and an actor can be between two tiles.
+- **The camera is not an input.** Moving or zooming it cannot change the order.
+- Boxes that share space, such as an actor in a doorway curtain, are ordered by their middles.
+- Three long boxes can hide each other in a circle. No order is right then, and one of them is drawn wrong. The parts of floors and walls are too short for that in practice. It did not happen in the random worlds of the tests.
+- Text, shapes and the HUD go on a layer above, or in screen space, which is above every layer.
+
+### Cutaway
+
+`cutaway(solids, show, view)` takes out each part that hides one of the boxes in `show`. `solids` has holes in those places and the same IDs. `cut` has the parts, to be drawn faded or not at all. The space of the rules does not change.
+
+The box decides how much is opened. A larger one opens more around the actor, and the upper half of a body leaves low walls alone.
+
+### Picking
+
+| | `pickSpots` | `pickSurfaces` |
+| --- | --- | --- |
+| Gives | Spots, `{ surface, gx, gy }`, for `stepProblem` and `findSpacePath` | Surfaces, and the exact point |
+| Counts | Everything that is drawn: tops, sides and the inside of holes | Only tops. A pixel on the side of a wall gives the floors behind it |
+
+Both list all candidates, nearest first. The first is what the player sees. For a floor that the player chose, look for its ID in the list. A spot can be a place where nobody can stand, such as the top of a wall. `spotProblem` says so.
+
+**Pick from what is drawn.** Give `pickSpots` the solids of the cutaway, and clicks go through what was taken out. To keep something clickable that is only faded, such as stairs, add its parts from `cut`. The [ruin](../demos/two-storey-ruin/ruin-view.ts) does that.
+
+The edge between two tiles belongs to one of them, as in [every query](#edges-ties-and-tolerance). A side is found by going back in whole units, so its outline can be off by one unit, which is half a pixel with tiles 64 wide.
+
+### Cost of drawing
+
+| Level | Parts | `tileParts` | `drawOrder` | `cutaway` | `pickSpots` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| The ruin and an actor | 57 | 0.04 ms | 0.05 ms | 0.03 ms | 0.01 ms |
+| Two floors of 20 × 20, 40 walls | 833 | 0.2 ms | 1.2 ms | 0.2 ms | 0.01 ms |
+| Two floors of 32 × 32, 64 walls | 2,105 | 0.5 ms | 4 ms | 0.5 ms | 0.02 ms |
+
+CPU time, medians with Node 24 on a busy two-core machine. In a large level, order only the parts that are in view.
 
 ## From pixel elevation
 
@@ -257,15 +308,17 @@ top = elevation * TILE_UNITS / view.tileZ;
 
 With `tileZ: 64` a unit is one pixel, so every whole elevation converts. With `tileZ: 32`, 24 pixels are 48 units. The sprite position stays the same: `spaceToPixels` of the middle of the tile at `top` is where `drawIsoTilemap` puts the middle of the tile's sprite. Decide on `bottom` too. It is what someone below hits their head on.
 
-Drawing order is not part of this module. `isoDepthLayer` still sorts by row and knows no height. A sprite can have a [`depth`](architecture.md#masks-and-depth), which may be any finite number, so units of the space work as they are. It is one number for the whole sprite, so a floor has to be drawn tile by tile. Stacked rendering is [#32](https://github.com/jsvd/arcane/issues/32).
+`isoDepthLayer` and `drawIsoTilemap` sort by row and know no height. They are enough for a flat map and have not changed. A flat map that is drawn with `drawOrder` instead has the same pixels.
 
 ## The two-storey ruin
 
 [ruin.ts](../demos/two-storey-ruin/ruin.ts) is a 5 by 5 level, written [as data](world-authoring.md#levels-as-data), with two floors, stairs, a stairwell, a hole and a low wall. Navigation, sight, rendering and authoring use this one level, so that their answers can be compared. Its tests for [space](../demos/two-storey-ruin/ruin.test.ts) and for [lines](../demos/two-storey-ruin/sight.test.ts) have the expected values written out, and [navigation.test.ts](../demos/two-storey-ruin/navigation.test.ts) has the lengths of paths counted by hand.
 
-[hunt.ts](../demos/two-storey-ruin/hunt.ts) is a small game on it. [hunt-visual.ts](../demos/two-storey-ruin/hunt-visual.ts) shows it in a window, drawn from the space in its state. The hero walks, drops through holes and breaks floors. The ghoul hunts it over the stairs. The raven flies and gets in the way.
+[hunt.ts](../demos/two-storey-ruin/hunt.ts) is a small game on it. [hunt-visual.ts](../demos/two-storey-ruin/hunt-visual.ts) is played in a window with the keys or the mouse. It is drawn from the space in its state, and what hides an actor or the stairs is faded. Tab chooses a floor. The hero walks, drops through holes and breaks floors. The ghoul hunts it over the stairs. The raven flies and gets in the way.
 
 The queries are also compared with a [second implementation](../runtime/spatial/reference.test.ts) that counts unit cubes, in 400 random worlds. Movement is compared with [one](../runtime/spatial/movement-reference.test.ts) that pushes bodies through cubes in 200 random levels: every step, every reachable place and every path. Lines are compared with [another one](../runtime/spatial/trace-reference.test.ts) that only asks whether single points are inside, with whole numbers of any size: 6,000 lines in 500 small worlds, and 500 lines at the limit whose crossings almost coincide. The [parity check](simulation.md#the-same-result-in-every-host) runs them in Node and embedded V8.
+
+Drawing order, cutaway and picking are compared with [lines of sight in small steps](../runtime/spatial/iso-stack-reference.test.ts) through 80 random worlds. [bridge.ts](../demos/two-storey-ruin/bridge.ts) has two people who cross at one tile, over and under a bridge. Its [three reference frames](../demos/two-storey-ruin/bridge-frames.ts) are text, made by lines of sight. `node scripts/check-stacked-floors.mjs` finds them in a real window with three cameras each. It also compares a flat map with `drawIsoTilemap` pixel by pixel, and clicks through the ruin.
 
 ## Limits
 
@@ -277,3 +330,5 @@ The queries are also compared with a [second implementation](../runtime/spatial/
 - Lines are straight and have no width. A thrown arc is several lines. A thick projectile needs more than one line too.
 - There is no field of view for a whole level. [fov.ts](../demos/roguelike/fov.ts) in the roguelike demo does that for a flat grid, by its own rules.
 - Only the diamond isometric view has a projection.
+- One depth for a sprite means that an image wider than its box can cover a neighbor wrongly.
+- Neighboring sprites can show hairlines when a pixel of the window falls exactly on the edge between two pixels of the image. That depends on the zoom: the ruin has some at 1.7 and none at 1.8. A whole zoom with the camera at whole numbers has none.

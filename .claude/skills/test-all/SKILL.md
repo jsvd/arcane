@@ -1,56 +1,30 @@
 ---
 name: test-all
-description: Run all Arcane test suites (Node TS, V8 TS, Rust) and the headless compilation check. Reports a unified summary with pass counts.
+description: Run all Arcane test suites (Node TS, V8 TS, Rust), the type check and the headless build. Reports what passed, failed, was skipped or did not run.
 allowed-tools: Bash
 ---
 
-Run all four Arcane verification steps and report a unified summary.
+Run the tests of the Arcane engine and report the result. Needs Node 24 and the repository root.
 
-## Steps
-
-Run these commands **sequentially** (each depends on the previous to give a clear report):
-
-### 1. Node TS tests
 ```bash
-./scripts/run-tests.sh 2>&1
-```
-Extract the total pass/fail count from the output. Node's test runner prints a summary like `# tests N` / `# pass N` / `# fail N`.
-
-### 2. V8 TS tests
-```bash
-cargo run -- test 2>&1
-```
-Extract the pass/fail count. The V8 runner prints `X passed, Y failed` at the end.
-
-### 3. Rust tests
-```bash
-cargo test --workspace 2>&1
-```
-Extract the summary line (`test result: ok. N passed; 0 failed`).
-
-### 4. Headless compilation check
-```bash
-cargo check --no-default-features 2>&1
-```
-This verifies the engine compiles without the `renderer` feature (headless mode). Report pass/fail.
-
-## Output Format
-
-After all four complete, print a summary table:
-
-```
-## Test Results
-
-| Suite            | Passed | Failed | Status |
-|------------------|--------|--------|--------|
-| TS (Node)        |   XXXX |      0 | pass   |
-| TS (V8)          |   XXXX |      0 | pass   |
-| Rust             |    XXX |      0 | pass   |
-| Headless check   |      — |      — | pass   |
-
-**Total: XXXX TS (Node) + XXXX (V8) + XXX Rust tests passing.**
+node scripts/verify.mjs types node rust headless v8 parity
 ```
 
-If any suite fails, show the failure output and mark the status as **FAIL**.
+It runs every check, also after a failure, prints one line for each, and exits with 1 if one failed. Give it enough time: Rust and the engine binary may have to be built. Do not pipe it, because a pipe hides the exit code. Full logs are in `target/verify/`.
 
-The "Total" line format matters — it's copy-pasted into CLAUDE.md, README.md, and MEMORY.md status lines.
+| Name | Command behind it |
+|---|---|
+| `types` | `tsc -p tsconfig.json` with a pinned version. The only check of types. Node and V8 ignore them |
+| `node` | `./scripts/run-tests.sh` |
+| `rust` | `cargo test --workspace` |
+| `headless` | `cargo check -p arcane-core --no-default-features`, and a look that the renderer's packages are gone |
+| `v8` | `cargo run -- test`, or the same with `ARCANE_BIN` |
+| `parity` | `node scripts/check-parity.mjs` |
+
+## Report
+
+Give the revision that it prints, and its summary: passed, failed, skipped and not run, by name. For a failure, show the output it printed. If you fix something, run it again.
+
+A skipped check is not a pass. `types` is skipped when `tsc` cannot be had or `ARCANE_SKIP_TYPE_CHECK` is set. Say so.
+
+These checks do not look at pictures. `node scripts/verify.mjs gpu windows` does, with a GPU or Mesa's software Vulkan. For all checks, use `/verify`.

@@ -2980,10 +2980,6 @@ declare module "@arcane/runtime/rendering" {
       /** By Unicode code point. */
       glyphs: ReadonlyMap<number, MSDFGlyph>;
   };
-  /** The atlas that core/src/renderer/msdf.rs generates: ASCII 32 to 127 in 16 columns and 6 rows. */
-  export declare function builtinMetrics(): MSDFMetrics;
-  /** Read the JSON that msdf-bmfont or msdf-atlas-gen writes next to an atlas. */
-  export declare function parseMetrics(json: string): MSDFMetrics;
 
   /**
    * Nine-slice sprite rendering.
@@ -5052,4 +5048,9 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function isTypewriterComplete(tw: Typewriter): boolean;
 
+  export { rgb } from "@arcane/runtime/ui";
+  export type { Color } from "@arcane/runtime/ui";
+  export { drawCircle, drawLine, drawTriangle, drawArc, drawSector } from "@arcane/runtime/ui";
+  export { shakeCamera, getCameraShakeOffset, flashScreen, drawScreenFlash } from "@arcane/runtime/tweening";
+  export type { Vec2 as SdfVec2 };
 }

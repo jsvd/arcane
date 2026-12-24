@@ -63,7 +63,7 @@ The renderer depends on wgpu, winit, and a GPU. CI runners and headless test env
 
 ### Rationale
 - Minimal ceremony: `#[cfg(feature = "renderer")]` on module declarations.
-- CI adds one job: `cargo check --no-default-features` to verify headless compiles.
+- CI adds one job: `cargo check --no-default-features` to verify headless compiles. *Superseded: use `cargo check -p arcane-core --no-default-features`. For the whole workspace the CLI turns the renderer back on.*
 - Existing tests don't need the GPU — `arcane test` runs in headless V8.
 - Renderer tests are marked `#[ignore]`. A separate CI job runs them on Mesa's software Vulkan with `scripts/run-gpu-tests.sh`.
 
@@ -342,3 +342,25 @@ For depth: a range that the game sets up, or ranks.
 - Drawing all masks once would be cheaper with many masks on many layers. Nothing needs that yet.
 - A range fails when a level grows or two depths come close. Ranks cannot.
 - Cutouts are fully opaque. Only that makes the result independent of the order. It also makes sorting a complete substitute where the attachment is missing, and tests compare the two byte for byte.
+
+---
+
+## ADR-026: Compare Boxes to Order Stacked Floors
+
+### Context
+Isometric levels with bridges and roofs need an order for tiles, walls and actors at any height. A sprite has one depth for all its pixels.
+
+### Options
+1. **A formula** from x, y and z to a depth. It is cheap, and each sprite needs only its own position.
+2. **Rows of tiles, then height.** This is what the ruin did.
+3. **Compare the boxes** that a pixel shows together, and sort by the result.
+4. **A depth for each pixel**, in the shader.
+
+### Decision
+**Compare the boxes** (`drawOrder` in `runtime/spatial/iso-stack.ts`). Floors and walls are cut into tiles first.
+
+### Rationale
+- No formula works for every pair. A roof one tile to the south hides a person, and a person on that roof is in front of it. A wall on the west edge of a tile is behind who stands there, and one on the east edge is in front.
+- Rows fail for a bat beside a wall on the same tile, and for an actor between two tiles.
+- Depth per pixel needs a depth image for every sprite, and changes the renderer. The comparison needs neither, and is exact for boxes.
+- It costs more than a formula: 1.2 ms for 833 parts. If that becomes too much, the parts of the solids can keep their order while only actors are sorted in.

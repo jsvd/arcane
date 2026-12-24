@@ -15,6 +15,9 @@ import {
   updateCameraTracking,
 } from "./camera.ts";
 import { screenToWorld } from "./input.ts";
+import { drawSprite } from "./sprites.ts";
+import { hud } from "../game/hud.ts";
+import { recordFrame } from "../testing/frames.ts";
 
 describe("camera", () => {
   describe("setCamera / getCamera", () => {
@@ -32,6 +35,48 @@ describe("camera", () => {
     it("moves what screenToWorld returns", () => {
       setCamera(100, 50, 2);
       assert.deepEqual(screenToWorld(400, 300), { x: 300, y: 200 });
+      setCamera(0, 0);
+    });
+  });
+
+  // The examples in templates/default/docs/coordinates.md. scripts/check-camera-window.mjs looks at real pixels.
+  describe("where a world point lands on screen", () => {
+    /** Draw a sprite at a world point, and say where it lands in a view of 800 by 600 at zoom 1. */
+    function onScreen(x: number, y: number): { x: number; y: number } {
+      const { camera, sprites } = recordFrame(() => drawSprite({ textureId: 1, x, y, w: 32, h: 32 }));
+      assert.equal(camera.zoom, 1);
+      return { x: sprites[0].x - camera.x, y: sprites[0].y - camera.y };
+    }
+
+    it("with a zero camera, the origin is the top-left corner and not the center", () => {
+      setCamera(0, 0);
+      assert.deepEqual(onScreen(0, 0), { x: 0, y: 0 });
+      assert.deepEqual(screenToWorld(0, 0), { x: 0, y: 0 });
+      assert.deepEqual(screenToWorld(400, 300), { x: 400, y: 300 });
+    });
+
+    it("scrolling moves the world the other way", () => {
+      setCamera(200, 100);
+      assert.deepEqual(onScreen(200, 100), { x: 0, y: 0 });
+      assert.deepEqual(onScreen(210, 120), { x: 10, y: 20 });
+      setCamera(0, 0);
+    });
+
+    it("a followed target is in the center", () => {
+      followTarget(1000, 700);
+      assert.deepEqual(getCamera(), { x: 600, y: 400, zoom: 1 });
+      assert.deepEqual(onScreen(1000, 700), { x: 400, y: 300 });
+      setCamera(0, 0);
+    });
+
+    it("a HUD stays where it is", () => {
+      const places = [[0, 0], [200, 100]].map(([x, y]) => {
+        setCamera(x, y);
+        const [{ content: _, ...place }] = recordFrame(() => hud.text("HP 10", 10, 10)).texts;
+        return place;
+      });
+      assert.deepEqual(places[1], places[0]);
+      assert.deepEqual([places[0].x, places[0].y, places[0].screenSpace], [10, 10, true]);
       setCamera(0, 0);
     });
   });

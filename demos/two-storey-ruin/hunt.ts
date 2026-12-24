@@ -27,7 +27,7 @@ const playing = ({ phase }: Hunt) => phase === "playing" || "The hunt is over";
 const spotArgs = { surface: "string", gx: "int", gy: "int" } as const;
 
 /** Everyone else, as obstacles. */
-const others = (state: Hunt, ...except: Actor[]): Volume[] => (Object.keys(MOVERS) as Actor[])
+export const others = (state: Hunt, ...except: Actor[]): Volume[] => (Object.keys(MOVERS) as Actor[])
   .filter((id) => !except.includes(id))
   .map((id) => ({ id, ...bodyAt(state.space, MOVERS[id], state[id]) }));
 

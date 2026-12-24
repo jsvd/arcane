@@ -157,7 +157,10 @@ impl Session {
             // It also checks files that the game does not load, so the sources do not tell whether to try again.
             type_check::check_types(&self.entry).map_err(|error| (format!("{error:#}"), None))?;
         }
-        let kept = if reset { Err("it was asked to".to_string()) } else { self.keep_world() };
+        // Nothing was read yet, so the same code is tried again once the reason is gone.
+        let kept = if reset { Err("it was asked to".to_string()) } else {
+            self.keep_world().map_err(|reason| (format!("{reason}. {HOW_TO_RESET}"), None))?
+        };
         let had_frames = has_frames(&mut self.runtime);
 
         let bridge: Bridge = Rc::new(RefCell::new(self.bridge.borrow().trial()));
@@ -186,15 +189,22 @@ impl Session {
     }
 
     /// The world of the running game as text, or why it has none that new code could go on from.
-    fn keep_world(&mut self) -> Result<String, String> {
+    /// The outer error says why the running game must not be replaced now.
+    fn keep_world(&mut self) -> Result<Result<String, String>, String> {
         let script = r#"globalThis.__arcaneAgent?.keepWorld?.() ?? '{"error":"it registers no agent"}'"#;
         let (answer, stopped) =
             self.watchdog.run(self.limits.frame, &mut self.runtime, |runtime| ask(runtime, script));
         if stopped {
-            return Err("its world could not be read in time".into());
+            return Ok(Err("its world could not be read in time".into()));
         }
-        let answer = answer?;
-        Ok(answer["kept"].as_str().ok_or("its agent gave no world")?.to_string())
+        let answer = match answer {
+            Ok(answer) => answer,
+            Err(reason) => return Ok(Err(reason)),
+        };
+        if let Some(reason) = answer["refused"].as_str() {
+            return Err(reason.to_string());
+        }
+        Ok(answer["kept"].as_str().map(str::to_string).ok_or_else(|| "its agent gave no world".into()))
     }
 
     /// Where the game is, or null without an agent.
@@ -494,6 +504,23 @@ registerAgent({{ game, world: () => world, commit }});
         let (_, body) = game.reload();
         assert_eq!(body["state"], "reset");
         assert!(body["reason"].as_str().unwrap().contains("does not run on step"), "{body}");
+    }
+
+    #[test]
+    fn a_branch_is_not_reloaded_and_the_same_edit_loads_once_it_is_gone() {
+        let extra = "globalThis.branches = { branch: 'retreat' };\n\
+            registerAgent({ game, world: () => world, commit, branches });";
+        let mut game = Game::start(&code(1, extra));
+        game.hit();
+        game.write(&code(5, extra));
+        for _ in 0..2 {
+            let (status, answer) = game.reload();
+            assert_eq!((status, answer["status"].as_str()), (422, Some("refused")));
+            assert!(answer["error"].as_str().unwrap().contains("branch \"retreat\" is live"), "{answer}");
+        }
+        game.eval("String(branches.branch = null)");
+        let (_, answer) = game.reload();
+        assert_eq!((&answer["status"], &answer["state"], &answer["tick"]), (&json!("reloaded"), &json!("kept"), &json!(1)));
     }
 
     #[test]

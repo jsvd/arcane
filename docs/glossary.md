@@ -95,6 +95,9 @@ The free height above an area, up to the lowest volume over it. An actor exactly
 **Spot**
 A place for an actor in a level with height: a tile and the surface that its feet are level with. Spots above each other on one tile are different. See [Movement](spatial.md#movement).
 
+**Cutaway**
+A view of a level without the parts of roofs and walls that hide an actor. Rules never see it. See [Cutaway](spatial.md#cutaway).
+
 **Level source**
 A level as an author writes it: a legend, rooms with maps, blocks, connections, named places and decoration, as plain data. `compileLevel()` checks it and makes the space that rules and drawing share. See [Levels as Data](world-authoring.md#levels-as-data).
 

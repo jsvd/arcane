@@ -99,11 +99,12 @@ All engine operations are available as CLI commands:
 
 | Skill | Description |
 |---|---|
-| `/test-all` | Run all 4 test suites (Node, V8, Rust, headless check) and report a unified summary |
-| `/phase-complete [N] [name]` | Phase transition checklist: run tests, discover new files, regenerate declarations, update status lines |
-| `/api-sync` | Regenerate `arcane.d.ts` from runtime source and check for drift |
-| `/release X.Y.Z` | Full release workflow: changelog, version bump, tests, commit, tag, push, crates.io publish, GitHub release |
-| `/verify` | Run all tests, regenerate declarations, type-check scaffolded project. The "did I break anything?" button |
+| `/test-all` | Run the tests in Node, embedded V8 and Rust, the type check, host parity and the headless build, and report what passed, failed or was skipped |
+| `/phase-complete [M4]` | Compare a milestone's exit criteria with evidence, run the checks, and prepare the update of [#4](https://github.com/jsvd/arcane/issues/4) |
+| `/api-sync` | Regenerate `templates/default/types/*.d.ts` from runtime source and check for drift |
+| `/release X.Y.Z` | Follow the [publishing guide](publishing-guide.md): version, notes, preflight and pull request, then after approval the tag, crates.io and GitHub release |
+| `/ci-check` | What CI found for a commit, and the first cause of each failure |
+| `/verify` | Run the checks of CI with `scripts/verify.mjs`. The "did I break anything?" button |
 
 ### Custom Agents
 
@@ -154,6 +155,9 @@ Check `tools/list` against the [server definitions](../core/src/agent/mcp.rs) fo
 | `understand` | [Outline the rules](#questions-about-the-rules) | `{ paths?, limit?, text? }` |
 | `explain` | Why a field changed in a tick, with the frames that ended with it. Or its known writers | `{ field, tick?, run?, writers?, paths?, limit?, text? }` |
 | `impact` | What a change can reach, and which tests to run first | `{ target, paths?, limit?, text? }` |
+| `compare_branches` | [Play two sets of rules](#comparing-rules-in-a-running-game) from the same tick, on the side | `{ branches, tick?, inputs?, refused?, policy?, field?, manifests?, limit?, text? }` |
+| `resume_branch` | Make one of them the live game | `{ branch, tick? }` |
+| `discard_branches` | Go back to the game from before | *none* |
 | `inspect_scene` | Query a specific dot-path in the state tree | `{ path: string }` |
 | `capture_snapshot` | Capture a snapshot of registered game state | *none* |
 | `rewind` | Restore the snapshot taken at agent registration | *none* |
@@ -337,6 +341,50 @@ An answer refers to the rules as they are loaded now. If a recorded run plays di
 
 [explain-benchmark.md](audits/explain-benchmark.md) is the plan for measuring whether this helps an agent. It has not been run.
 
+### Comparing rules in a running game
+
+A game on `step` can offer other rules. An agent compares them from any tick of the live game, and a person or the agent then plays on in either branch. What a comparison holds is in [Simulation](simulation.md#two-sets-of-rules-from-one-tick).
+
+```bash
+arcane call demos/roguelike/encounter-visual.ts \
+  execute_action '{"name":"equip"}' execute_action '{"name":"focus"}' \
+  compare_branches '{"branches":["unchanged",{"rules":"retreat","options":{"retreatBelow":4}}],"policy":"fighter","field":"game.player.hp","text":true}' \
+  resume_branch '{"branch":"retreat"}' \
+  execute_action '{"name":"move","args":{"direction":"right"}}' \
+  discard_branches
+```
+
+- Both start at `tick`, by default the live one. The inputs are what the live game did after that tick, or `inputs`, or the choices of a `policy`.
+- `resume_branch` starts at the first tick that differs, unless you name one. Keys and `execute_action` then play that branch, by its rules. Call it again for the other branch, or to start the same one anew.
+- **The game from before waits.** `discard_branches` goes back to it, with the same world and recording. If steps of a branch went into it because of a wrong `commit`, they are taken back and it says so.
+- **Its save files are safe.** While a branch is live, `createFileStorage()` refuses to write and remove.
+- **A reload is refused** while a branch is live, because new code could not get the game that waits. Discard, then call `hot_reload`.
+- `manifests` adds the two files that another process can play again.
+
+**Pictures of the same tick.** Resume each branch at the tick and call `capture_frame`. Its answer has the `tick` and the `world`. [check-branches.mjs](../scripts/check-branches.mjs) does this for five turns, plays on with keys, and checks that the run and its save file are as they were: `node scripts/check-branches.mjs <folder>` keeps the pictures.
+
+Create the session once and give it to every `registerAgent`:
+
+```typescript
+let branch: LiveBranch<typeof encounter> | null = null;
+const live = () => branch ?? main;                    // main: { game: encounter, recorder }
+const branches = createBranchSession<typeof encounter>({
+  rules: { make: encounterWith, sets: { unchanged: {}, retreat: { retreatBelow: 3 } } },
+  policies: [fighter],
+  live,
+  show(next) { branch = next; register(); },          // null: back to main
+});
+function register() {
+  registerAgent({
+    game: live().game, world: () => live().recorder.world, branches,
+    commit: (result) => live().recorder.record(result),
+    recording: () => live().recorder.recording(),
+  });
+}
+```
+
+Keys can call `branches.compare()`, `resume()` and `discard()` too. In the [encounter viewer](../demos/roguelike/encounter-visual.ts), C compares, 1 and 2 take over a branch, and X discards.
+
 ### Failures
 
 A tool that fails still answers with a result. `isError` is true and the text is JSON with an `error` string:
@@ -349,7 +397,7 @@ curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params
 {"jsonrpc":"2.0","result":{"content":[{"type":"text","text":"{\"code\":\"bad-request\",\"error\":\"\\\"args\\\" must be an object\"}"}],"isError":true},"id":7}
 ```
 
-Other codes are `unsupported`, for something this host or game cannot do, `not-found` and `ambiguous` for a target of `impact`, and those of a rejected action. `run_tests` returns its output as plain text. An unknown tool or method, or a message that is not JSON, gets a JSON-RPC `error` instead of a result.
+Other codes are `refused`, for a comparison or branch that cannot be, `unsupported`, for something this host or game cannot do, `not-found` and `ambiguous` for a target of `impact`, and those of a rejected action. `run_tests` returns its output as plain text. An unknown tool or method, or a message that is not JSON, gets a JSON-RPC `error` instead of a result.
 
 ### HTTP inspector
 

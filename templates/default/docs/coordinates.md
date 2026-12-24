@@ -29,7 +29,7 @@ The camera defines what part of the world is visible. `setCamera(x, y)` position
 No setup needed — sprites at positive coordinates appear on screen by default.
 
 ```typescript
-import { setCamera, getCamera, getViewportSize } from "@arcane/runtime/rendering";
+import { drawSprite, setCamera } from "@arcane/runtime/rendering";
 
 // Draw a sprite 10px from the top-left corner — just works
 drawSprite({ textureId: tex, x: 10, y: 10, w: 32, h: 32 });
@@ -37,6 +37,22 @@ drawSprite({ textureId: tex, x: 10, y: 10, w: 32, h: 32 });
 // Scroll the camera to show a different part of the world
 setCamera(200, 100);  // viewport top-left now at world (200, 100)
 ```
+
+### Where a World Point Lands
+
+At zoom 1 and without bounds, the place on screen is the world point minus the camera. In a window of 800 by 600:
+
+```typescript
+import { followTarget, setCamera } from "@arcane/runtime/rendering";
+import { hud } from "@arcane/runtime/game";
+
+setCamera(0, 0);           // world (0, 0) is in the top-left corner, not in the center
+setCamera(200, 100);       // world (210, 120) is at (10, 20) on screen
+followTarget(1000, 700);   // world (1000, 700) is at (400, 300), the center. The camera is at (600, 400)
+hud.text("HP 10", 10, 10); // always at (10, 10) on screen, whatever the camera does
+```
+
+`followTarget()` subtracts half the viewport for you. If everything is off by half a window, some code does it a second time, or treats the camera position as the center.
 
 ## Viewport Size
 
