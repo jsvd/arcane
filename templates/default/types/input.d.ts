@@ -334,9 +334,9 @@ declare module "@arcane/runtime/input" {
    */
   export declare function oppositeDirection(dir: SpriteDirection): SpriteDirection;
   /**
-   * Rotate a direction clockwise by 45 degrees.
+   * Rotate a direction clockwise in 45-degree steps.
    * @param dir - SpriteDirection to rotate
-   * @param steps - Number of 45-degree steps (default: 1)
+   * @param steps - Whole number of steps, negative for counter-clockwise (default: 1)
    * @returns The rotated direction
    *
    * @example

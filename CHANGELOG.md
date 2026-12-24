@@ -5,6 +5,7 @@ All notable changes to Arcane are documented here.
 ## [Unreleased]
 
 ### Fixed
+- **Direction turning** — `rotateDirection()` and `oppositeDirection()` added to the enum value, which is not in compass order, so turning north by two steps gave west. Negative steps could also return a value outside the enum
 - **Global illumination** — light now travels as far as `cascadeCount` allows and stops at occluders on the way. Every compute pass used to run with the settings of cascade 0, and merging lost the distant light. Scenes with GI look brighter and cost more GPU time, mostly in the last cascade
 - **GI quality changes** — `setGIQuality()` takes full effect while the game runs. The cascade textures used to keep their first size
 
