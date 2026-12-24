@@ -653,7 +653,7 @@
     "browser-new-draw-garbled": {
       "breaks": "A mesh is drawn as a sprite with wrong UVs, because the host does not know its flag",
       "caughtBy": [
-        "runtime/browser/browser.test.ts > leave out a kind of sprite that only a newer engine knows"
+        "runtime/browser/browser.test.ts > leave out meshes"
       ]
     },
     "browser-new-draw-silent": {
@@ -672,6 +672,12 @@
       "breaks": "Two games on one site list each other's saves",
       "caughtBy": [
         "runtime/browser/browser.test.ts > are apart from other games of the same site"
+      ]
+    },
+    "browser-unsupported-built": {
+      "breaks": "A game that a browser cannot show is packaged without a word",
+      "caughtBy": [
+        "scripts/build-browser.test.mjs > stops at what a browser cannot show, until that is allowed"
       ]
     },
     "budget-is-defeat": {

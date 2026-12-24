@@ -1767,7 +1767,7 @@ const faults = [
     file: "runtime/browser/plan.ts",
     from: ".filter((at) => ints[at + 17] >= 0)",
     to: "",
-    caughtBy: [[BROWSER, "leave out a kind of sprite that only a newer engine knows", /2/]],
+    caughtBy: [[BROWSER, "leave out meshes", /2/]],
   },
   {
     name: "browser-new-draw-silent",
@@ -1775,7 +1775,7 @@ const faults = [
     file: "runtime/browser/unsupported.ts",
     from: "if (!PASS_FIELDS.includes(field) && !empty)",
     to: "if (false)",
-    caughtBy: [[BROWSER, "names assets, draws and sounds that it has never heard of", /vertices/]],
+    caughtBy: [[BROWSER, "names assets, draws and sounds that it has never heard of", /smoke/]],
   },
   {
     name: "browser-saves-shared",
@@ -1800,6 +1800,8 @@ const faults = [
     from: "if (refused.length) {",
     to: "if (false) {",
     caughtBy: [[BROWSER_BUILD, "stops at what a browser cannot show, until that is allowed", /Missing expected exception/]],
+  },
+  {
     name: "wrong-weights-accepted",
     breaks: "A vertex whose weights do not add up to 1 is accepted, so it lags behind its bones",
     file: "runtime/rig/compile.ts",
