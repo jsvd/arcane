@@ -1,0 +1,9 @@
+{
+  "rest": {},
+  "reach": {
+    "upperArm": { "rotation": -1.25 },
+    "forearm": { "rotation": -0.45 },
+    "hem": { "rotation": -0.07 },
+    "head": { "rotation": 0.06 }
+  }
+}
