@@ -67,34 +67,7 @@ export function createRoguelikeGame(gameSeed: number): RoguelikeState {
     name: "Hero",
   };
 
-  // Place enemies in other rooms
-  const entities: Entity[] = [];
-  let enemyId = 0;
-  for (let i = 1; i < dungeon.rooms.length; i++) {
-    const room = dungeon.rooms[i];
-
-    // 1-2 enemies per room
-    const numEnemies = rng.int(1, 2);
-
-    for (let j = 0; j < numEnemies; j++) {
-      const ex = rng.int(room.x, room.x + room.w - 1);
-      const ey = rng.int(room.y, room.y + room.h - 1);
-
-      const kind = rng.pick(["goblin", "rat", "skeleton"] as const);
-
-      const stats = ENEMY_STATS[kind];
-      entities.push({
-        id: `enemy_${enemyId++}`,
-        type: "enemy",
-        pos: { x: ex, y: ey },
-        hp: stats.hp,
-        maxHp: stats.hp,
-        attack: stats.attack,
-        glyph: stats.glyph,
-        name: kind,
-      });
-    }
-  }
+  const entities = spawnEnemies(rng, dungeon, playerPos);
 
   const fov = computeFOV(dungeon, playerPos.x, playerPos.y, 8);
 
@@ -108,6 +81,57 @@ export function createRoguelikeGame(gameSeed: number): RoguelikeState {
     rng,
     phase: "playing",
   };
+}
+
+/**
+ * Place one or two enemies in every room after the first, never two on a tile.
+ * A spawn whose room has no free walkable tile is skipped.
+ */
+export function spawnEnemies(rng: Rng, dungeon: DungeonMap, hero: Vec2): Entity[] {
+  const enemies: Entity[] = [];
+  for (const room of dungeon.rooms.slice(1)) {
+    const numEnemies = rng.int(1, 2);
+
+    for (let j = 0; j < numEnemies; j++) {
+      // Draw before looking for a free tile, so that a taken tile or a skipped
+      // spawn does not shift the random stream.
+      const ex = rng.int(room.x, room.x + room.w - 1);
+      const ey = rng.int(room.y, room.y + room.h - 1);
+      const kind = rng.pick(["goblin", "rat", "skeleton"] as const);
+
+      const taken = [hero, ...enemies.map(e => e.pos)];
+      const pos = freeTile(dungeon, room, { x: ex, y: ey }, taken);
+      if (!pos) continue;
+
+      const stats = ENEMY_STATS[kind];
+      enemies.push({
+        id: `enemy_${enemies.length}`,
+        type: "enemy",
+        pos,
+        hp: stats.hp,
+        maxHp: stats.hp,
+        attack: stats.attack,
+        glyph: stats.glyph,
+        name: kind,
+      });
+    }
+  }
+  return enemies;
+}
+
+/** First free walkable tile of the room, scanning rows from `from` and wrapping once. */
+function freeTile(dungeon: DungeonMap, room: Room, from: Vec2, taken: Vec2[]): Vec2 | null {
+  const cells = room.w * room.h;
+  const start = (from.y - room.y) * room.w + (from.x - room.x);
+  for (let i = 0; i < cells; i++) {
+    const cell = (start + i) % cells;
+    const x = room.x + (cell % room.w);
+    const y = room.y + Math.floor(cell / room.w);
+    if (isWalkable(dungeon.tiles[y][x]) && !taken.some(p => p.x === x && p.y === y)) {
+      return { x, y };
+    }
+  }
+  return null;
 }
 
 function roomCenter(room: Room): Vec2 {
