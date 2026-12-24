@@ -13,15 +13,18 @@ import { movementProblems, policies, startState, steps } from "../trial.ts";
 export const inContact = ({ player, entities: [skeleton], phase }: Level): boolean =>
   phase === "playing" && skeleton.hp > 0 && steps(player.pos, skeleton.pos) <= 1;
 
+/** What the room takes from the brief. */
+export type Room = Pick<Experiment, "encounter">;
+
 /** The room with one set of rules. A seed gives the same start as a trial of the experiment. */
-export function pursuitWith(experiment: Experiment, rules: EnemyRules) {
+export function pursuitWith(room: Room, rules: EnemyRules) {
   return checked(defineGame({
     id: "pursuit",
     // One revision for each set of rules, so that a recording of one is refused by the others
     revision: 1 + rules.alertRadius * 10 + rules.restEvery,
     turnBased: true,
     setup(rng): Level {
-      const { rng: _, ...level } = startState(experiment, rng as Rng);
+      const { rng: _, ...level } = startState(room as Experiment, rng as Rng);
       return level;
     },
     actions: {
