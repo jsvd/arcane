@@ -1,5 +1,6 @@
 // Node 24. Measures the methods of docs/audits/lighting-elevation.md and draws its pictures.
 // node scripts/lighting/evaluate.mjs [folder for the result, default docs/audits/lighting-elevation]
+// node scripts/lighting/evaluate.mjs --pictures      only draws, after a full run
 //
 // The brute-force references take most of the time, about five minutes on two cores, and as long again for the rest. They are kept in
 // LIGHT_CACHE, by default a folder in the system's temporary folder. Delete it after changing the scene.
@@ -20,6 +21,7 @@ import { drawPictures } from "./pictures.mjs";
 export const SAMPLES = 256;
 const cache = process.env.LIGHT_CACHE ?? join(tmpdir(), "arcane-light-references");
 const fitted = JSON.parse(readFileSync(new URL("fitted.json", import.meta.url), "utf8"));
+const home = fileURLToPath(new URL("../../docs/audits/lighting-elevation", import.meta.url));
 const size = WIDTH * HEIGHT;
 
 /** Frames that show the same have one reference, and so has a frame that only the camera changes. */
@@ -195,9 +197,11 @@ if (!isMainThread) {
     if (job === "reference") loadReference(play(variant)[frame], seed);
     parentPort.postMessage(job === "measure" ? measure(variant) : null);
   });
+} else if (process.argv[2] === "--pictures") {
+  drawPictures(home, { METHODS, loadReference });
 } else {
   mkdirSync(cache, { recursive: true });
-  const folder = process.argv[2] ?? fileURLToPath(new URL("../../docs/audits/lighting-elevation", import.meta.url));
+  const folder = process.argv[2] ?? home;
   mkdirSync(folder, { recursive: true });
   const seen = new Set();
   const jobs = VARIANTS.flatMap((variant) => play(variant).flatMap((shot, frame) => {

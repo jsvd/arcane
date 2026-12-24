@@ -37,8 +37,8 @@ function difference(state, light, right) {
   return pixels;
 }
 
-/** Put pictures in rows, each cut to `part` and enlarged by a whole number. */
-function sheet(file, rows, { x = 4, y = 0, width = WIDTH - 8, height = HEIGHT, scale = 1 } = {}) {
+/** Put pictures in rows, each cut to a part and enlarged by a whole number. `bits` drops the lowest ones, which makes the file smaller. */
+function sheet(file, rows, { x = 4, y = 0, width = WIDTH - 8, height = HEIGHT, scale = 1, bits = 0xff } = {}) {
   const [w, h] = [width * scale + SPACE, height * scale + SPACE];
   const size = { width: w * rows[0].length - SPACE, height: h * rows.length - SPACE };
   const data = new Uint8Array(size.width * size.height * 4).fill(255);
@@ -47,7 +47,7 @@ function sheet(file, rows, { x = 4, y = 0, width = WIDTH - 8, height = HEIGHT, s
       for (let px = 0; px < width * scale; px++) {
         const from = ((y + Math.floor(py / scale)) * WIDTH + x + Math.floor(px / scale)) * 3;
         const to = ((j * h + py) * size.width + i * w + px) * 4;
-        for (let c = 0; c < 3; c++) data[to + c] = picture[from + c];
+        for (let c = 0; c < 3; c++) data[to + c] = picture[from + c] & bits;
       }
     }
   }));
@@ -75,12 +75,12 @@ export function drawPictures(folder, { METHODS, loadReference }) {
     const shot = shotsOf[variant][frame];
     const right = loadReference(shot).light;
     return [...columns, "one-cascade"].map((name) => difference(shot.state, at(name, variant, frame), right));
-  }));
+  }), { bits: 0xf0 });
   const moments = [0, 12, 16, 22, 27, 32];
   sheet(join(folder, "sequence.png"), [null, "floors", "shadow-rays", "split"].map((name) => moments.map((i) => {
     const shot = shotsOf.opening[i];
     return lit(shot.state, name ? at(name, "opening", i) : loadReference(shot).light);
-  })));
+  })), { bits: 0xfc });
 
   const start = shotsOf.closed[0];
   const calm = loadReference(start).light;

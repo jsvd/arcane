@@ -34,6 +34,7 @@
     "wrong": 41.95,
     "wrongInShade": 45.41,
     "wrongShielded": 46.31,
+    "wrongInRoom": 44.05,
     "flicker": {
      "still": {
       "mean": 0,
@@ -58,8 +59,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 17.65,
-     "p95": 34.91
+     "median": 13.47,
+     "p95": 23.73
     }
    },
    "engine-gi": {
@@ -69,6 +70,7 @@
     "wrong": 41.41,
     "wrongInShade": 50.42,
     "wrongShielded": 50.77,
+    "wrongInRoom": 48.26,
     "flicker": {
      "still": {
       "mean": 0,
@@ -93,8 +95,8 @@
     "bytes": 2765000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 100.7,
-     "p95": 332.5
+     "median": 65.62,
+     "p95": 224.5
     }
    },
    "normals": {
@@ -104,6 +106,7 @@
     "wrong": 41.28,
     "wrongInShade": 43.44,
     "wrongShielded": 44.78,
+    "wrongInRoom": 41.52,
     "flicker": {
      "still": {
       "mean": 0,
@@ -128,8 +131,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 31.95,
-     "p95": 51.42
+     "median": 22.78,
+     "p95": 28.66
     }
    },
    "relief": {
@@ -139,6 +142,7 @@
     "wrong": 40.78,
     "wrongInShade": 42.39,
     "wrongShielded": 44.38,
+    "wrongInRoom": 40.17,
     "flicker": {
      "still": {
       "mean": 0,
@@ -163,8 +167,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 41.96,
-     "p95": 78.85
+     "median": 34.15,
+     "p95": 49.47
     }
    },
    "unshadowed": {
@@ -174,6 +178,7 @@
     "wrong": 24.17,
     "wrongInShade": 45.34,
     "wrongShielded": 50.14,
+    "wrongInRoom": 47,
     "flicker": {
      "still": {
       "mean": 0,
@@ -198,8 +203,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 38.61,
-     "p95": 57.89
+     "median": 36.59,
+     "p95": 52.67
     }
    },
    "floors": {
@@ -209,6 +214,7 @@
     "wrong": 10.12,
     "wrongInShade": 15.3,
     "wrongShielded": 7.459,
+    "wrongInRoom": 8.261,
     "flicker": {
      "still": {
       "mean": 0,
@@ -233,8 +239,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 24.87,
-     "p95": 37.31
+     "median": 20.58,
+     "p95": 38.76
     }
    },
    "shadow-rays": {
@@ -244,6 +250,7 @@
     "wrong": 9.967,
     "wrongInShade": 14.95,
     "wrongShielded": 7.459,
+    "wrongInRoom": 7.816,
     "flicker": {
      "still": {
       "mean": 0,
@@ -268,8 +275,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 45.29,
-     "p95": 79.02
+     "median": 34.47,
+     "p95": 47.37
     }
    },
    "split": {
@@ -279,6 +286,7 @@
     "wrong": 2.788,
     "wrongInShade": 3.714,
     "wrongShielded": 1.672,
+    "wrongInRoom": 1.976,
     "flicker": {
      "still": {
       "mean": 0,
@@ -308,8 +316,8 @@
     "bytes": 6051000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 274,
-     "p95": 664.3
+     "median": 254.5,
+     "p95": 487.4
     }
    },
    "one-cascade": {
@@ -319,6 +327,7 @@
     "wrong": 2.418,
     "wrongInShade": 2.858,
     "wrongShielded": 2.228,
+    "wrongInRoom": 2.579,
     "flicker": {
      "still": {
       "mean": 0,
@@ -345,8 +354,8 @@
     "bytes": 707700,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 182.4,
-     "p95": 241.9
+     "median": 214.6,
+     "p95": 252.3
     }
    },
    "split-blend": {
@@ -356,6 +365,7 @@
     "wrong": 3.137,
     "wrongInShade": 4.077,
     "wrongShielded": 1.824,
+    "wrongInRoom": 2.272,
     "flicker": {
      "still": {
       "mean": 0.1393,
@@ -385,8 +395,8 @@
     "bytes": 6051000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 232.8,
-     "p95": 326.1
+     "median": 318,
+     "p95": 687.3
     }
    },
    "one-cascade-blend": {
@@ -396,6 +406,7 @@
     "wrong": 2.386,
     "wrongInShade": 2.525,
     "wrongShielded": 1.707,
+    "wrongInRoom": 2.11,
     "flicker": {
      "still": {
       "mean": 0.4062,
@@ -422,8 +433,8 @@
     "bytes": 707700,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 165.9,
-     "p95": 215.6
+     "median": 232.2,
+     "p95": 372
     }
    },
    "split-one-height": {
@@ -433,6 +444,7 @@
     "wrong": 11.46,
     "wrongInShade": 20.38,
     "wrongShielded": 28.81,
+    "wrongInRoom": 23.84,
     "flicker": {
      "still": {
       "mean": 0,
@@ -462,8 +474,8 @@
     "bytes": 4071000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 140.2,
-     "p95": 241.7
+     "median": 330.5,
+     "p95": 541.6
     }
    },
    "split-paper": {
@@ -473,6 +485,7 @@
     "wrong": 3.72,
     "wrongInShade": 5.117,
     "wrongShielded": 1.821,
+    "wrongInRoom": 2.09,
     "flicker": {
      "still": {
       "mean": 0,
@@ -502,8 +515,8 @@
     "bytes": 3799000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 111.2,
-     "p95": 224
+     "median": 368.3,
+     "p95": 502.3
     }
    },
    "split-finds-torch": {
@@ -513,6 +526,7 @@
     "wrong": 25.12,
     "wrongInShade": 9.355,
     "wrongShielded": 2.309,
+    "wrongInRoom": 7.932,
     "flicker": {
      "still": {
       "mean": 0,
@@ -542,8 +556,8 @@
     "bytes": 6051000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 198,
-     "p95": 463.3
+     "median": 199.3,
+     "p95": 351.6
     }
    },
    "no-sharing": {
@@ -553,6 +567,7 @@
     "wrong": 11.46,
     "wrongInShade": 13.49,
     "wrongShielded": 12.87,
+    "wrongInRoom": 17.4,
     "flicker": {
      "still": {
       "mean": 0,
@@ -577,8 +592,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 135.2,
-     "p95": 160.4
+     "median": 103.5,
+     "p95": 169.4
     }
    }
   },
@@ -591,6 +606,7 @@
     "rays": 0.0625,
     "split": {
      "wrong": 6.463,
+     "inRoom": 5.757,
      "pan": {
       "mean": 1.552,
       "p99": 14.84
@@ -598,6 +614,7 @@
     },
     "oneCascade": {
      "wrong": 7.721,
+     "inRoom": 8.892,
      "pan": {
       "mean": 1.432,
       "p99": 19.25
@@ -609,6 +626,7 @@
     "rays": 0.25,
     "split": {
      "wrong": 3.831,
+     "inRoom": 2.21,
      "pan": {
       "mean": 0.65,
       "p99": 5.726
@@ -616,6 +634,7 @@
     },
     "oneCascade": {
      "wrong": 4.425,
+     "inRoom": 4.648,
      "pan": {
       "mean": 1.079,
       "p99": 10.99
@@ -627,6 +646,7 @@
     "rays": 1,
     "split": {
      "wrong": 3.469,
+     "inRoom": 1.762,
      "pan": {
       "mean": 0.1965,
       "p99": 1.782
@@ -634,6 +654,7 @@
     },
     "oneCascade": {
      "wrong": 2.654,
+     "inRoom": 2.331,
      "pan": {
       "mean": 0.4698,
       "p99": 3.886
@@ -641,6 +662,7 @@
     },
     "noSharing": {
      "wrong": 13.42,
+     "inRoom": 17.3,
      "pan": {
       "mean": 7.86,
       "p99": 81.25
@@ -651,6 +673,7 @@
     "rays": 2,
     "split": {
      "wrong": 3.506,
+     "inRoom": 1.768,
      "pan": {
       "mean": 0.1088,
       "p99": 0.8995
@@ -658,6 +681,7 @@
     },
     "oneCascade": {
      "wrong": 2.38,
+     "inRoom": 1.973,
      "pan": {
       "mean": 0.3189,
       "p99": 2.41
@@ -665,6 +689,7 @@
     },
     "noSharing": {
      "wrong": 12.25,
+     "inRoom": 15.79,
      "pan": {
       "mean": 7.762,
       "p99": 62.4
@@ -675,6 +700,7 @@
     "rays": 4,
     "split": {
      "wrong": 3.519,
+     "inRoom": 1.756,
      "pan": {
       "mean": 0.08459,
       "p99": 0.9404
@@ -682,6 +708,7 @@
     },
     "oneCascade": {
      "wrong": 2.17,
+     "inRoom": 1.7,
      "pan": {
       "mean": 0.1958,
       "p99": 1.553
@@ -689,6 +716,7 @@
     },
     "noSharing": {
      "wrong": 10.69,
+     "inRoom": 13.79,
      "pan": {
       "mean": 7.195,
       "p99": 46.42
@@ -699,6 +727,7 @@
     "rays": 8,
     "split": {
      "wrong": 3.536,
+     "inRoom": 1.775,
      "pan": {
       "mean": 0.06096,
       "p99": 0.4707
@@ -706,6 +735,7 @@
     },
     "oneCascade": {
      "wrong": 2.096,
+     "inRoom": 1.6,
      "pan": {
       "mean": 0.1411,
       "p99": 0.978
@@ -713,6 +743,7 @@
     },
     "noSharing": {
      "wrong": 8.751,
+     "inRoom": 11.28,
      "pan": {
       "mean": 6.443,
       "p99": 35.21
@@ -768,6 +799,7 @@
     "wrong": 41.45,
     "wrongInShade": 45.14,
     "wrongShielded": 46.22,
+    "wrongInRoom": 43.53,
     "flicker": {
      "still": {
       "mean": 0,
@@ -792,8 +824,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 20.61,
-     "p95": 33.63
+     "median": 13.61,
+     "p95": 25.8
     }
    },
    "engine-gi": {
@@ -803,6 +835,7 @@
     "wrong": 40.59,
     "wrongInShade": 50.57,
     "wrongShielded": 51.36,
+    "wrongInRoom": 48.17,
     "flicker": {
      "still": {
       "mean": 0,
@@ -827,8 +860,8 @@
     "bytes": 2765000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 128.3,
-     "p95": 211.8
+     "median": 97.32,
+     "p95": 239.8
     }
    },
    "normals": {
@@ -838,6 +871,7 @@
     "wrong": 40.9,
     "wrongInShade": 43.24,
     "wrongShielded": 44.81,
+    "wrongInRoom": 41,
     "flicker": {
      "still": {
       "mean": 0,
@@ -862,8 +896,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 28.23,
-     "p95": 48.06
+     "median": 23.09,
+     "p95": 31.16
     }
    },
    "relief": {
@@ -873,6 +907,7 @@
     "wrong": 40.43,
     "wrongInShade": 42.15,
     "wrongShielded": 44.37,
+    "wrongInRoom": 39.55,
     "flicker": {
      "still": {
       "mean": 0,
@@ -897,8 +932,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 56.53,
-     "p95": 90.93
+     "median": 23.84,
+     "p95": 44.67
     }
    },
    "unshadowed": {
@@ -908,6 +943,7 @@
     "wrong": 21.9,
     "wrongInShade": 43.94,
     "wrongShielded": 48.86,
+    "wrongInRoom": 45.37,
     "flicker": {
      "still": {
       "mean": 0,
@@ -932,8 +968,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 38.02,
-     "p95": 63.42
+     "median": 23.11,
+     "p95": 31.39
     }
    },
    "floors": {
@@ -943,6 +979,7 @@
     "wrong": 9.892,
     "wrongInShade": 15.55,
     "wrongShielded": 6.28,
+    "wrongInRoom": 7.548,
     "flicker": {
      "still": {
       "mean": 0,
@@ -967,8 +1004,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 20.47,
-     "p95": 44.77
+     "median": 24.01,
+     "p95": 45.36
     }
    },
    "shadow-rays": {
@@ -978,6 +1015,7 @@
     "wrong": 9.572,
     "wrongInShade": 14.82,
     "wrongShielded": 5.652,
+    "wrongInRoom": 6.571,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1002,8 +1040,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 51.28,
-     "p95": 66.03
+     "median": 27.85,
+     "p95": 45.47
     }
    },
    "split": {
@@ -1013,6 +1051,7 @@
     "wrong": 3.037,
     "wrongInShade": 4.088,
     "wrongShielded": 1.907,
+    "wrongInRoom": 2.215,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1042,8 +1081,8 @@
     "bytes": 6158000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 241.7,
-     "p95": 409.6
+     "median": 292,
+     "p95": 481.4
     }
    },
    "one-cascade": {
@@ -1053,6 +1092,7 @@
     "wrong": 2.654,
     "wrongInShade": 3.096,
     "wrongShielded": 2.467,
+    "wrongInRoom": 2.855,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1079,8 +1119,8 @@
     "bytes": 711400,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 187.2,
-     "p95": 298.5
+     "median": 235.4,
+     "p95": 354.6
     }
    },
    "split-blend": {
@@ -1090,6 +1130,7 @@
     "wrong": 3.468,
     "wrongInShade": 4.653,
     "wrongShielded": 2.396,
+    "wrongInRoom": 2.771,
     "flicker": {
      "still": {
       "mean": 0.1502,
@@ -1119,8 +1160,8 @@
     "bytes": 6158000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 161.1,
-     "p95": 322.1
+     "median": 385.1,
+     "p95": 628.9
     }
    },
    "one-cascade-blend": {
@@ -1130,6 +1171,7 @@
     "wrong": 2.741,
     "wrongInShade": 2.981,
     "wrongShielded": 2.376,
+    "wrongInRoom": 2.657,
     "flicker": {
      "still": {
       "mean": 0.4042,
@@ -1156,8 +1198,8 @@
     "bytes": 711400,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 242.2,
-     "p95": 355.5
+     "median": 208.1,
+     "p95": 339.3
     }
    },
    "split-one-height": {
@@ -1167,6 +1209,7 @@
     "wrong": 10.08,
     "wrongInShade": 18.52,
     "wrongShielded": 27.31,
+    "wrongInRoom": 21.81,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1196,8 +1239,8 @@
     "bytes": 4159000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 383.5,
-     "p95": 424
+     "median": 255.4,
+     "p95": 528.5
     }
    },
    "split-paper": {
@@ -1207,6 +1250,7 @@
     "wrong": 4.004,
     "wrongInShade": 5.728,
     "wrongShielded": 2.207,
+    "wrongInRoom": 2.333,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1236,8 +1280,8 @@
     "bytes": 3795000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 257,
-     "p95": 439
+     "median": 309,
+     "p95": 493.6
     }
    },
    "split-finds-torch": {
@@ -1247,6 +1291,7 @@
     "wrong": 26.54,
     "wrongInShade": 10.65,
     "wrongShielded": 3.701,
+    "wrongInRoom": 9.471,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1276,8 +1321,8 @@
     "bytes": 6158000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 257,
-     "p95": 400
+     "median": 216.4,
+     "p95": 417.4
     }
    },
    "no-sharing": {
@@ -1287,6 +1332,7 @@
     "wrong": 12.04,
     "wrongInShade": 15.08,
     "wrongShielded": 15.31,
+    "wrongInRoom": 20.1,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1311,8 +1357,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 126.3,
-     "p95": 207
+     "median": 113.7,
+     "p95": 138.7
     }
    }
   },
@@ -1325,6 +1371,7 @@
     "rays": 0.0625,
     "split": {
      "wrong": 6.31,
+     "inRoom": 5.402,
      "pan": {
       "mean": 1.567,
       "p99": 15.82
@@ -1332,6 +1379,7 @@
     },
     "oneCascade": {
      "wrong": 7.471,
+     "inRoom": 8.801,
      "pan": {
       "mean": 1.704,
       "p99": 21.04
@@ -1343,6 +1391,7 @@
     "rays": 0.25,
     "split": {
      "wrong": 4.242,
+     "inRoom": 2.424,
      "pan": {
       "mean": 0.6754,
       "p99": 5.597
@@ -1350,6 +1399,7 @@
     },
     "oneCascade": {
      "wrong": 4.26,
+     "inRoom": 4.471,
      "pan": {
       "mean": 1.069,
       "p99": 10.54
@@ -1361,6 +1411,7 @@
     "rays": 1,
     "split": {
      "wrong": 3.922,
+     "inRoom": 2.014,
      "pan": {
       "mean": 0.2072,
       "p99": 1.777
@@ -1368,6 +1419,7 @@
     },
     "oneCascade": {
      "wrong": 2.879,
+     "inRoom": 2.568,
      "pan": {
       "mean": 0.4649,
       "p99": 3.694
@@ -1375,6 +1427,7 @@
     },
     "noSharing": {
      "wrong": 15.83,
+     "inRoom": 21.38,
      "pan": {
       "mean": 8.906,
       "p99": 81.5
@@ -1385,6 +1438,7 @@
     "rays": 2,
     "split": {
      "wrong": 3.963,
+     "inRoom": 2.02,
      "pan": {
       "mean": 0.1212,
       "p99": 0.8562
@@ -1392,6 +1446,7 @@
     },
     "oneCascade": {
      "wrong": 2.582,
+     "inRoom": 2.16,
      "pan": {
       "mean": 0.32,
       "p99": 2.554
@@ -1399,6 +1454,7 @@
     },
     "noSharing": {
      "wrong": 14,
+     "inRoom": 18.91,
      "pan": {
       "mean": 8.793,
       "p99": 63.27
@@ -1409,6 +1465,7 @@
     "rays": 4,
     "split": {
      "wrong": 4.006,
+     "inRoom": 2.043,
      "pan": {
       "mean": 0.1038,
       "p99": 0.9325
@@ -1416,6 +1473,7 @@
     },
     "oneCascade": {
      "wrong": 2.422,
+     "inRoom": 1.941,
      "pan": {
       "mean": 0.1992,
       "p99": 1.476
@@ -1423,6 +1481,7 @@
     },
     "noSharing": {
      "wrong": 11.46,
+     "inRoom": 15.48,
      "pan": {
       "mean": 8.056,
       "p99": 48.34
@@ -1433,6 +1492,7 @@
     "rays": 8,
     "split": {
      "wrong": 4.003,
+     "inRoom": 2.035,
      "pan": {
       "mean": 0.06792,
       "p99": 0.472
@@ -1440,6 +1500,7 @@
     },
     "oneCascade": {
      "wrong": 2.364,
+     "inRoom": 1.858,
      "pan": {
       "mean": 0.137,
       "p99": 1.014
@@ -1447,6 +1508,7 @@
     },
     "noSharing": {
      "wrong": 8.502,
+     "inRoom": 11.48,
      "pan": {
       "mean": 6.819,
       "p99": 37.16
@@ -1502,6 +1564,7 @@
     "wrong": 38.93,
     "wrongInShade": 38.98,
     "wrongShielded": 43.2,
+    "wrongInRoom": 36.34,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1526,8 +1589,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 27.3,
-     "p95": 38.97
+     "median": 25.95,
+     "p95": 36.98
     }
    },
    "engine-gi": {
@@ -1537,6 +1600,7 @@
     "wrong": 38.39,
     "wrongInShade": 43.31,
     "wrongShielded": 47.53,
+    "wrongInRoom": 39.86,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1561,8 +1625,8 @@
     "bytes": 2765000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 74.82,
-     "p95": 137.9
+     "median": 100.2,
+     "p95": 208.2
     }
    },
    "normals": {
@@ -1572,6 +1636,7 @@
     "wrong": 38.26,
     "wrongInShade": 37.29,
     "wrongShielded": 41.66,
+    "wrongInRoom": 34.26,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1596,8 +1661,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 38.04,
-     "p95": 49.08
+     "median": 24.81,
+     "p95": 43.63
     }
    },
    "relief": {
@@ -1607,6 +1672,7 @@
     "wrong": 37.77,
     "wrongInShade": 36.39,
     "wrongShielded": 41.26,
+    "wrongInRoom": 33.14,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1631,8 +1697,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 28.78,
-     "p95": 55.48
+     "median": 33.44,
+     "p95": 55.84
     }
    },
    "unshadowed": {
@@ -1642,6 +1708,7 @@
     "wrong": 23.88,
     "wrongInShade": 38.95,
     "wrongShielded": 46.79,
+    "wrongInRoom": 38.79,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1666,8 +1733,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 20,
-     "p95": 34.73
+     "median": 25.71,
+     "p95": 35.97
     }
    },
    "floors": {
@@ -1677,6 +1744,7 @@
     "wrong": 11.33,
     "wrongInShade": 15.85,
     "wrongShielded": 4.799,
+    "wrongInRoom": 10.21,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1701,8 +1769,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 18.65,
-     "p95": 28.63
+     "median": 25.17,
+     "p95": 46.7
     }
    },
    "shadow-rays": {
@@ -1712,6 +1780,7 @@
     "wrong": 9.585,
     "wrongInShade": 12.63,
     "wrongShielded": 4.799,
+    "wrongInRoom": 6.218,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1736,8 +1805,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 32.07,
-     "p95": 40.55
+     "median": 60.6,
+     "p95": 92.28
     }
    },
    "split": {
@@ -1747,6 +1816,7 @@
     "wrong": 2.626,
     "wrongInShade": 3.277,
     "wrongShielded": 1.31,
+    "wrongInRoom": 1.746,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1776,8 +1846,8 @@
     "bytes": 6063000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 227.2,
-     "p95": 365.4
+     "median": 385.6,
+     "p95": 670
     }
    },
    "one-cascade": {
@@ -1787,6 +1857,7 @@
     "wrong": 2.143,
     "wrongInShade": 2.37,
     "wrongShielded": 1.732,
+    "wrongInRoom": 2.024,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1813,8 +1884,8 @@
     "bytes": 666700,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 181.1,
-     "p95": 320
+     "median": 324.3,
+     "p95": 472
     }
    },
    "split-blend": {
@@ -1824,6 +1895,7 @@
     "wrong": 2.986,
     "wrongInShade": 3.615,
     "wrongShielded": 1.42,
+    "wrongInRoom": 2.024,
     "flicker": {
      "still": {
       "mean": 0.1438,
@@ -1853,8 +1925,8 @@
     "bytes": 6063000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 233.7,
-     "p95": 394.1
+     "median": 208.3,
+     "p95": 517.6
     }
    },
    "one-cascade-blend": {
@@ -1864,6 +1936,7 @@
     "wrong": 2.124,
     "wrongInShade": 2.078,
     "wrongShielded": 1.255,
+    "wrongInRoom": 1.63,
     "flicker": {
      "still": {
       "mean": 0.3623,
@@ -1890,8 +1963,8 @@
     "bytes": 666700,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 90.91,
-     "p95": 120.1
+     "median": 153.9,
+     "p95": 167.7
     }
    },
    "split-one-height": {
@@ -1901,6 +1974,7 @@
     "wrong": 10.41,
     "wrongInShade": 16,
     "wrongShielded": 26.13,
+    "wrongInRoom": 17.75,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1930,8 +2004,8 @@
     "bytes": 4105000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 111,
-     "p95": 199.6
+     "median": 177,
+     "p95": 247.3
     }
    },
    "split-paper": {
@@ -1941,6 +2015,7 @@
     "wrong": 3.518,
     "wrongInShade": 4.403,
     "wrongShielded": 1.421,
+    "wrongInRoom": 1.846,
     "flicker": {
      "still": {
       "mean": 0,
@@ -1970,8 +2045,8 @@
     "bytes": 3720000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 109.5,
-     "p95": 200.5
+     "median": 119,
+     "p95": 281.4
     }
    },
    "split-finds-torch": {
@@ -1981,6 +2056,7 @@
     "wrong": 22.63,
     "wrongInShade": 7.101,
     "wrongShielded": 1.965,
+    "wrongInRoom": 5.396,
     "flicker": {
      "still": {
       "mean": 0,
@@ -2010,8 +2086,8 @@
     "bytes": 6063000,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 95.01,
-     "p95": 164
+     "median": 151.5,
+     "p95": 264.3
     }
    },
    "no-sharing": {
@@ -2021,6 +2097,7 @@
     "wrong": 12.58,
     "wrongInShade": 14.95,
     "wrongShielded": 16.33,
+    "wrongInRoom": 18.5,
     "flicker": {
      "still": {
       "mean": 0,
@@ -2045,8 +2122,8 @@
     "bytes": 0,
     "pixelsWithoutProbe": 0,
     "scriptMs": {
-     "median": 44.44,
-     "p95": 53.95
+     "median": 88.28,
+     "p95": 104.3
     }
    }
   },
@@ -2059,6 +2136,7 @@
     "rays": 0.0625,
     "split": {
      "wrong": 5.756,
+     "inRoom": 5.011,
      "pan": {
       "mean": 1.54,
       "p99": 15.51
@@ -2066,6 +2144,7 @@
     },
     "oneCascade": {
      "wrong": 6.974,
+     "inRoom": 7.756,
      "pan": {
       "mean": 1.486,
       "p99": 18.52
@@ -2077,6 +2156,7 @@
     "rays": 0.25,
     "split": {
      "wrong": 3.391,
+     "inRoom": 1.96,
      "pan": {
       "mean": 0.7299,
       "p99": 5.836
@@ -2084,6 +2164,7 @@
     },
     "oneCascade": {
      "wrong": 3.738,
+     "inRoom": 3.757,
      "pan": {
       "mean": 1.139,
       "p99": 9.985
@@ -2095,6 +2176,7 @@
     "rays": 1,
     "split": {
      "wrong": 3.129,
+     "inRoom": 1.651,
      "pan": {
       "mean": 0.236,
       "p99": 1.838
@@ -2102,6 +2184,7 @@
     },
     "oneCascade": {
      "wrong": 2.238,
+     "inRoom": 1.875,
      "pan": {
       "mean": 0.4644,
       "p99": 3.547
@@ -2109,6 +2192,7 @@
     },
     "noSharing": {
      "wrong": 15.14,
+     "inRoom": 18.73,
      "pan": {
       "mean": 8.638,
       "p99": 80.55
@@ -2119,6 +2203,7 @@
     "rays": 2,
     "split": {
      "wrong": 3.182,
+     "inRoom": 1.683,
      "pan": {
       "mean": 0.1234,
       "p99": 1.044
@@ -2126,6 +2211,7 @@
     },
     "oneCascade": {
      "wrong": 1.982,
+     "inRoom": 1.555,
      "pan": {
       "mean": 0.3191,
       "p99": 2.105
@@ -2133,6 +2219,7 @@
     },
     "noSharing": {
      "wrong": 13.71,
+     "inRoom": 16.97,
      "pan": {
       "mean": 8.776,
       "p99": 61.72
@@ -2143,6 +2230,7 @@
     "rays": 4,
     "split": {
      "wrong": 3.214,
+     "inRoom": 1.698,
      "pan": {
       "mean": 0.09329,
       "p99": 1.02
@@ -2150,6 +2238,7 @@
     },
     "oneCascade": {
      "wrong": 1.816,
+     "inRoom": 1.347,
      "pan": {
       "mean": 0.196,
       "p99": 1.312
@@ -2157,6 +2246,7 @@
     },
     "noSharing": {
      "wrong": 11.54,
+     "inRoom": 14.28,
      "pan": {
       "mean": 8.33,
       "p99": 45.65
@@ -2167,6 +2257,7 @@
     "rays": 8,
     "split": {
      "wrong": 3.218,
+     "inRoom": 1.7,
      "pan": {
       "mean": 0.06021,
       "p99": 0.5245
@@ -2174,6 +2265,7 @@
     },
     "oneCascade": {
      "wrong": 1.762,
+     "inRoom": 1.276,
      "pan": {
       "mean": 0.1389,
       "p99": 0.8389
@@ -2181,6 +2273,7 @@
     },
     "noSharing": {
      "wrong": 8.804,
+     "inRoom": 10.89,
      "pan": {
       "mean": 7.377,
       "p99": 35.07
