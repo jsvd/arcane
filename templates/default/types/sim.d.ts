@@ -221,15 +221,17 @@ declare module "@arcane/runtime/sim" {
       expected: unknown;
       actual: unknown;
   }>;
+  type Values = Readonly<Record<string, unknown>>;
   /** Return the first difference between two worlds, or null. The state comes before the random cursor. */
   /** A short name for everything in a world. Equal worlds have equal hashes in every host. */
+  export {};
 
   /**
    * Check a game and put its rules in order. Types are inferred, so no generics are needed.
    * Systems and reactions run in the order given by `after`, then by ID. The order of the
    * lists has no effect.
    *
-   * @throws Error listing every duplicate ID, unknown reference, order cycle and bad field.
+   * @throws Error listing every duplicate ID, unknown reference, order cycle and bad field, with the lines of the rules.
    *
    * @example
    * const skirmish = defineGame({
@@ -289,6 +291,217 @@ declare module "@arcane/runtime/sim" {
    * step(game, world, [{ type: "hit" }]); // Throws: … broke an invariant: "hp-in-range" (revision 1): the goblin has -2 HP
    */
   export declare function checked<G extends AnyGame>(game: G): G;
+  export {};
+
+  type Described = Omit<GameManifest, "problems" | "unknown">;
+  /** A path that a view is declared to read. */
+  type DeclaredRead = Readonly<{
+      by: string;
+      path: string;
+  }>;
+  export {};
+
+  /**
+   * Read a manifest from JSON text, for example in a tool or a CI job.
+   *
+   * @throws Error if the text has another format or version, a field that does not fit, or a name that
+   *   nothing in it defines.
+   */
+  export declare function parseManifest(json: string): GameManifest;
+
+  /**
+   * Where a rule is written, as "file:line", relative to the folder of the file that calls `defineGame`.
+   * The line is the first one in the rule that uses its input. Null means that it could not be found.
+   */
+  type Place = string | null;
+  /**
+   * What something is and its ID: "action:move", "guard:move", "system:enemies", "reaction:loot", "view:hud" or
+   * "invariant:hp". In `about` also "event:damage", "run:escape" or "game:dungeon".
+   */
+  type Ref = string;
+  /** How often something ran in each run. Empty means never, so nothing is known about what it does. */
+  type Calls = Readonly<Record<string, number>>;
+  /** Something that reads a field. */
+  type Reader = Readonly<{
+      by: Ref;
+      /** "observed" means seen in the listed runs. "declared" means that someone wrote it down. */
+      basis: "observed" | "declared";
+      /** The object was copied or passed on as a whole. Which of its fields matter is unknown. */
+      whole?: true;
+      /** The first line that read it. */
+      at: Place;
+      /** The runs in which it was seen. */
+      runs?: readonly string[];
+  }>;
+  /** Something that changed a field. */
+  type Writer = Readonly<{
+      by: Ref;
+      basis: "observed";
+      runs: readonly string[];
+  }>;
+  /** "inferred" means that the rule's own text names the event. It may emit it under conditions that no run met. */
+  type Emitter = Readonly<{
+      by: Ref;
+      basis: "observed" | "inferred";
+      runs?: readonly string[];
+  }>;
+  type Problem = Readonly<{
+      kind: "undeclared-order" | "event-cycle" | "unresolved-path";
+      message: string;
+      /** What it is about, and where each of them is. */
+      about: readonly Ref[];
+      at: readonly Place[];
+      /** The fields or events involved. */
+      names: readonly string[];
+  }>;
+  /**
+   * What a game consists of and what its rules were seen to do. It is plain data for tools, and the same
+   * game and runs always give the same text. Observed entries are never complete: they cover the listed runs only.
+   */
+  export type GameManifest = Readonly<{
+      format: "arcane.manifest";
+      version: 1;
+      game: string;
+      revision: number;
+      turnBased: boolean;
+      /** Ticks per second, or null for a game without fixed ticks. */
+      tickRate: number | null;
+      /** Where `defineGame` is called. */
+      source: Place;
+      /** By name. */
+      actions: readonly Readonly<{
+          id: string;
+          description: string;
+          args: Fields;
+          source: Place;
+          calls: Calls;
+          /** `available`, or null if the action can always be used. */
+          guard: Readonly<{
+              source: Place;
+              calls: Calls;
+          }> | null;
+      }>[];
+      /** In the order in which they run. */
+      systems: readonly Readonly<{
+          id: string;
+          after: readonly string[];
+          source: Place;
+          calls: Calls;
+      }>[];
+      /** In the order in which they run. Only the order within one event matters. */
+      reactions: readonly Readonly<{
+          id: string;
+          on: string;
+          after: readonly string[];
+          source: Place;
+          calls: Calls;
+      }>[];
+      /** By name. `reactions` is in the order in which they run. */
+      events: readonly Readonly<{
+          id: string;
+          fields: Fields;
+          emitters: readonly Emitter[];
+          reactions: readonly string[];
+      }>[];
+      /** By ID. What an invariant reads is what it protects. */
+      invariants: readonly Readonly<{
+          id: string;
+          revision: number;
+          description: string;
+          source: Place;
+          calls: Calls;
+      }>[];
+      /** Code outside the game that looks at its state. */
+      views: readonly Readonly<{
+          id: string;
+          source: Place;
+          calls: Calls;
+      }>[];
+      /** Fields with a known reader or writer. "[*]" is any entry of a list. */
+      paths: readonly Readonly<{
+          path: string;
+          readers: readonly Reader[];
+          writers: readonly Writer[];
+      }>[];
+      /** What was played to observe the rules. */
+      runs: readonly Readonly<{
+          id: string;
+          ticks: number;
+          actions: Calls;
+          test: string | null;
+      }>[];
+      /** Things that are probably mistakes. */
+      problems: readonly Problem[];
+      /** What the manifest cannot tell. It is never empty. */
+      unknown: readonly Readonly<{
+          about: Ref;
+          reason: string;
+      }>[];
+  }>;
+  export type ManifestOptions<G extends AnyGame> = Readonly<{
+      /**
+       * Recordings to play, by name. Their steps show which fields each rule reads and writes. `test` names a test
+       * file that plays the same run, relative to the game's file. It is copied, not checked.
+       */
+      runs?: Readonly<Record<string, Readonly<{
+          recording: Recording<G>;
+          test?: string;
+      }>>>;
+      /**
+       * Code outside the game that looks at the state, by name. Give the function that the screen calls, and
+       * it is called with every world of the runs to see what it reads. If there is none, list the paths.
+       */
+      views?: Readonly<Record<string, ((state: StateOf<G>) => unknown) | readonly string[]>>;
+  }>;
+  /**
+   * Describe a game: its actions, its rules in the order they run, its events, and who reads and writes each field.
+   *
+   * Without options nothing is played. Each rule is only called with an input that throws on first use, to
+   * find its line. Give `runs` to see what the rules do, and `views` to include the screen.
+   *
+   * @throws Error if a recording does not play the same with these rules.
+   *
+   * @example
+   * const manifest = describeGame(encounter, {
+   *   runs: { damage: { recording, test: "encounter.test.ts" } },
+   *   views: { status: statusText },
+   * });
+   * const hp = manifest.paths.find(({ path }) => path === "state.game.player.hp");
+   * hp.writers; // [{ by: "system:enemies", basis: "observed", runs: ["damage"] }]
+   */
+  export declare function describeGame<G extends AnyGame>(game: G, options?: ManifestOptions<G>): GameManifest;
+  export {};
+
+  /** Something seen of one rule, guard, view or invariant, in the named runs. */
+  type Seen<T> = T & {
+      by: string;
+      runs: Set<string>;
+  };
+  type SeenRead = Seen<{
+      path: string;
+      whole: boolean;
+      at: string | null;
+  }>;
+  type Observer = Readonly<{
+      /** Name the run that the next calls belong to. */
+      begin(name: string): void;
+      /** The same game, with every rule watched. */
+      watched<G extends AnyGame>(game: G): G;
+      /** Call something that only looks at states, such as a view. */
+      look(by: string, view: (track: (state: unknown) => unknown) => unknown): void;
+      /** Fields that were read, one entry per rule and field. `at` is the first line that read it. */
+      reads(): readonly SeenRead[];
+      writes(): readonly Seen<{
+          path: string;
+      }>[];
+      emits(): readonly Seen<{
+          event: string;
+      }>[];
+      /** How often each rule ran, by run. */
+      calls: ReadonlyMap<string, Readonly<Record<string, number>>>;
+      /** Rules whose reads could not be followed, with the reason. */
+      untracked: ReadonlyMap<string, string>;
+  }>;
   export {};
 
   /** How a run starts: a new world, or an existing one such as a loaded save or a fork. */
@@ -405,6 +618,25 @@ declare module "@arcane/runtime/sim" {
       to?: number;
   }>): ReplayResult<G>;
 
+  type RuleScope = {
+      active: boolean;
+  };
+  export {};
+
+  type Frame = Readonly<{
+      url: string;
+      line: number;
+  }>;
+  /** Finds places in one game. Null means unknown. */
+  type Finder = Readonly<{
+      /** Where the game is defined. */
+      source: string | null;
+      /** Where a rule starts. */
+      of(rule: unknown): string | null;
+      /** The innermost line of the game that is running now. */
+      reading(): string | null;
+  }>;
+  export {};
 
   /**
    * Apply actions to a world and return the next one. The given world does not change.

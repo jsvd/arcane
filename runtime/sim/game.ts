@@ -1,40 +1,48 @@
 import { seed as seedCursor } from "../state/prng.ts";
 import { createRng } from "../state/rng.ts";
 import { _ruleScope } from "./rule-scope.ts";
+import { _callerFrame, _DEFINED_AT, _placesOf } from "./source.ts";
 import type { AnyGame, Fields, NewWorld, SimGame, StateOf, World } from "./types.ts";
 import { _seal, _show } from "./values.ts";
 
-type Ordered = Readonly<{ id: string; after?: readonly string[]; on?: PropertyKey }>;
+type Ordered = Readonly<{ id: string; after?: readonly string[]; on?: PropertyKey; run: unknown }>;
+/** Say where rules are, as the end of a message. */
+type See = (...rules: readonly Readonly<{ run: unknown }>[]) => string;
 
 const list = (names: readonly string[]): string => names.length ? names.join(", ") : "none";
 
-/** Follow `after` from a rule that cannot be placed until an ID repeats. */
-function findCycle(stuck: readonly Ordered[]): string {
+/** Follow `after` from a rule that cannot be placed until an ID repeats. The first ID is also the last. */
+function findCycle(stuck: readonly Ordered[]): string[] {
   const path: string[] = [];
   let id = stuck[0].id;
   while (!path.includes(id)) {
     path.push(id);
     id = stuck.find((rule) => rule.id === id)!.after!.find((before) => stuck.some((rule) => rule.id === before))!;
   }
-  return [...path.slice(path.indexOf(id)), id].map(_show).join(" after ");
+  return [...path.slice(path.indexOf(id)), id];
 }
 
 /** Sort by `after`, then by ID, so the order of the list has no effect. */
-function order<R extends Ordered>(kind: "System" | "Reaction", rules: readonly R[], problems: string[]): readonly R[] {
+function order<R extends Ordered>(
+  kind: "System" | "Reaction", rules: readonly R[], problems: string[], see: See,
+): readonly R[] {
   const byId = new Map<string, R>();
   for (const rule of rules) {
-    if (byId.has(rule.id)) problems.push(`${kind} ID "${rule.id}" is used twice. Rename one`);
+    const other = byId.get(rule.id);
+    if (other) problems.push(`${kind} ID "${rule.id}" is used twice. Rename one${see(other, rule)}`);
     byId.set(rule.id, rule);
   }
   const before = problems.length;
-  for (const { id, after = [], on } of rules) {
+  for (const rule of rules) {
+    const { id, after = [], on } = rule;
     for (const name of after) {
       const other = byId.get(name);
       if (!other) {
-        problems.push(`${kind} "${id}" is after "${name}", which does not exist. Known: ${list([...byId.keys()].sort())}`);
+        problems.push(`${kind} "${id}" is after "${name}", which does not exist. ` +
+          `Known: ${list([...byId.keys()].sort())}${see(rule)}`);
       } else if (other.on !== on) {
         problems.push(`Reaction "${id}" is after "${name}", but they react to different events ` +
-          `("${String(on)}" and "${String(other.on)}"). Remove it: order only matters within one event`);
+          `("${String(on)}" and "${String(other.on)}"). Remove it: order only matters within one event${see(rule, other)}`);
       }
     }
   }
@@ -46,7 +54,9 @@ function order<R extends Ordered>(kind: "System" | "Reaction", rules: readonly R
   while (pending.length > 0) {
     const next = pending.findIndex(({ after = [] }) => after.every((id) => placed.has(id)));
     if (next < 0) {
-      problems.push(`${kind} order has a cycle: ${findCycle(pending)}. Remove one "after"`);
+      const cycle = findCycle(pending);
+      problems.push(`${kind} order has a cycle: ${cycle.map(_show).join(" after ")}. ` +
+        `Remove one "after"${see(...cycle.slice(1).map((id) => byId.get(id)!))}`);
       return rules;
     }
     const [rule] = pending.splice(next, 1);
@@ -71,7 +81,7 @@ function checkFields(owner: string, fields: Fields, reserved: readonly string[],
  * Systems and reactions run in the order given by `after`, then by ID. The order of the
  * lists has no effect.
  *
- * @throws Error listing every duplicate ID, unknown reference, order cycle and bad field.
+ * @throws Error listing every duplicate ID, unknown reference, order cycle and bad field, with the lines of the rules.
  *
  * @example
  * const skirmish = defineGame({
@@ -97,6 +107,11 @@ export function defineGame<S, const A, const E extends { readonly [type: string]
   game: SimGame<S, A, E, O>,
 ): SimGame<S, A, E, O> {
   const problems: string[] = [];
+  const definedAt = _callerFrame();
+  const see: See = (...rules) => {
+    const places = rules.map(({ run }) => _placesOf({ [_DEFINED_AT]: definedAt }).of(run)).filter((place) => place !== null);
+    return places.length ? `. See ${[...new Set(places)].join(", ")}` : "";
+  };
   const events: Readonly<Record<string, Fields>> = game.events ?? {};
   for (const [name, { args = {} }] of Object.entries<{ args?: Fields }>(game.actions)) {
     checkFields(`Action "${name}"`, args, ["type"], problems);
@@ -104,9 +119,10 @@ export function defineGame<S, const A, const E extends { readonly [type: string]
   for (const [type, fields] of Object.entries(events)) {
     checkFields(`Event "${type}"`, fields, ["type", "cause"], problems);
   }
-  for (const { id, on } of game.reactions ?? []) {
-    if (!Object.hasOwn(events, on)) {
-      problems.push(`Reaction "${id}" is on "${String(on)}", which is not an event. Known: ${list(Object.keys(events))}`);
+  for (const rule of game.reactions ?? []) {
+    if (!Object.hasOwn(events, rule.on)) {
+      problems.push(`Reaction "${rule.id}" is on "${String(rule.on)}", which is not an event. ` +
+        `Known: ${list(Object.keys(events))}${see(rule)}`);
     }
   }
   const invariants = new Set<string>();
@@ -121,10 +137,10 @@ export function defineGame<S, const A, const E extends { readonly [type: string]
     }
     if (game.turnBased) problems.push("A game cannot have both turnBased and tickRate. Remove one");
   }
-  const systems = order("System", game.systems ?? [], problems);
-  const reactions = order("Reaction", game.reactions ?? [], problems);
+  const systems = order("System", game.systems ?? [], problems, see);
+  const reactions = order("Reaction", game.reactions ?? [], problems, see);
   if (problems.length > 0) throw new Error(`Game "${game.id}" has problems:\n- ${problems.join("\n- ")}`);
-  return Object.freeze({ ...game, systems, reactions });
+  return Object.freeze({ ...game, systems, reactions, [_DEFINED_AT]: definedAt });
 }
 
 /**

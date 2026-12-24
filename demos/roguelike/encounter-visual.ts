@@ -3,7 +3,7 @@ import { isKeyPressed } from "../../runtime/rendering/index.ts";
 import { drawRect, rgb } from "../../runtime/ui/index.ts";
 import { STAIRS_DOWN, WALL } from "./dungeon.ts";
 import { step } from "../../runtime/sim/index.ts";
-import { attackOf, createEncounter, encounter, eventText, focusLeft, reloadStep, routes } from "./encounter.ts";
+import { createEncounter, encounter, eventText, focusLeft, reloadStep, routes, statusText } from "./encounter.ts";
 
 const ink = rgb(232, 240, 244);
 const muted = rgb(157, 177, 192);
@@ -47,11 +47,11 @@ game.onFrame(({ vpW, vpH }) => {
     hud.text(value, x(px), y(py), { tint, scale: size * scale });
 
   const { tick, state } = world;
-  const { dungeon, player, entities, phase, turn } = state.game;
+  const { dungeon, player, entities } = state.game;
   const enemy = entities.find((entity) => entity.type === "enemy" && entity.hp > 0);
   const length = routes[route].length;
   const atReload = tick === reloadStep;
-  const effectTurns = focusLeft(state);
+  const status = statusText(state);
 
   label("Roguelike encounter", 24, 25, ink, 3);
   label(`${route === "damage" ? "Damage" : "Escape"} route  /  Step ${tick} of ${length}`, 24, 61, muted);
@@ -86,18 +86,17 @@ game.onFrame(({ vpW, vpH }) => {
   label("> Stairs", 296, 393, gold);
 
   rect(504, 108, 272, 320, surface);
-  label(`Turn ${turn} / ${phase === "won" ? "Escaped" : phase === "dead" ? "Defeated" : "Playing"}`, 520, 127, muted);
-  label(`HP ${player.hp}/${player.maxHp}`, 520, 161, ink, 2);
+  label(status.turn, 520, 127, muted);
+  label(status.hp, 520, 161, ink, 2);
   hud.bar(x(520), y(192), player.hp / player.maxHp, {
     width: 240 * scale, height: 7 * scale, fillColor: hero, bgColor: floor,
   });
   label("Equipment", 520, 224, muted);
-  label(`${state.equipment}  /  ATK ${attackOf(state)}`, 520, 245);
+  label(status.weapon, 520, 245);
   label("Focus", 520, 283, muted);
-  label(effectTurns > 0 ? `${effectTurns} ${effectTurns === 1 ? "turn" : "turns"} remaining` : "Inactive",
-    520, 304, effectTurns > 0 ? gold : ink);
+  label(status.focus, 520, 304, focusLeft(state) > 0 ? gold : ink);
   label("Skeleton", 520, 342, muted);
-  label(enemy ? `${enemy.hp}/${enemy.maxHp} HP` : "Defeated", 520, 363, foe);
+  label(status.skeleton, 520, 363, foe);
 
   rect(24, 444, 752, 94, surface);
   label("Events", 40, 456, muted);

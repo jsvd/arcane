@@ -29,6 +29,14 @@ The fixed 12 × 7 room has a wall border and stairs at (5,4). The hero and a sin
 
 The [test](encounter.test.ts) also checks a normal generated game at seed 1 with unique spawns. Seed 2 is the separate [overlap reproduction](https://github.com/jsvd/arcane/issues/21). At the baseline revision, enemy_27 and enemy_28 share (33,36). That defect is deliberately outside this fixture.
 
+## Who changes what
+
+[encounter.manifest.json](encounter.manifest.json) lists the encounter's rules, events and fields, with who reads and writes each field on the two routes. [How to read it](../../docs/simulation.md#manifest). It holds line numbers, so it changes with most edits to `encounter.ts`, `roguelike.ts` or `fov.ts`. A test fails until it is current:
+
+```sh
+node scripts/update-manifest.mjs   # then review the diff
+```
+
 ## Reload at turn four
 
 Switch to Escape, step four times, then save a harmless comment change in [encounter-visual.ts](encounter-visual.ts). On a successful reload, expect Damage at step zero, a dagger, no Focus, initial positions and empty events. Restore the comment and replay the four inputs to return to the checkpoint. The test reconstructs the prefix and compares the continued state with an uninterrupted run. It does not depend on snapshot restoration.
