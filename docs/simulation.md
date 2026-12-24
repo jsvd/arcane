@@ -70,7 +70,56 @@ Tick 4: state.gold is 57, but the recording has 58. Actions of this tick: [{"typ
 
 Worlds are equal when a rule that reads them would see the same values. `0` and `-0` differ. Key order, sharing and fields that are `undefined` do not count.
 
-**Cost.** Hashing follows what a tick changed, like freezing. For breakout it adds about 5 µs per tick. When 1,000 entities all move it takes 1 to 2 ms, and for 10,000 at least 10 ms, so use `hashes: false` with a `checkpointEvery` of a second or more there. Ten minutes of breakout with an action in every tick take 2.9 MB, or 15.7 MB with a checkpoint at every tick. Measured with Node 24 on a busy two-core machine.
+### How long a recorder keeps
+
+`createRecorder(game, start, { keep })` bounds the action log, the hashes and the checkpoints together. Nothing of a dropped tick stays behind.
+
+| | |
+| --- | --- |
+| Default | The last 36,000 ticks, which is ten minutes at 60 per second |
+| `keep: 600` | At least the last 600. Ticks go in blocks of a tenth, or of `checkpointEvery` if that is more, so up to one block more are held |
+| `keep: "all"` | A full recording. It has to be asked for. Sessions and `checkRandomPlay` do so, because what they report must start at the beginning |
+| `clear()` | Drops everything up to the latest world |
+| `first` | The tick where a recording made now would start |
+
+A recording needs a world to start from, so a bounded recorder keeps one per block. After ticks were dropped, `start` is such a world and `missing: { from, to }` names the ticks that are gone. The rest is in order and replays with every tick checked. A complete recording has no `missing`. Asking for a dropped tick is an error that says so, and a [manifest](#manifest) made from such a run lists the gap under `unknown`.
+
+Dropping changes no result. A recording that was returned earlier keeps its ticks. A world that someone kept can still be gone back to with `rewind`, but the recording then starts at the last tick that is left before it.
+
+One simulated hour at 60 ticks per second, with an action in every tick, and a game that replaces a list of 8,192 numbers in each of 8,000 ticks:
+
+| Game | Recorder | Ticks held | Heap after collection | Step early / late | p99 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| One number changes | None | 0 | 1.2 MiB | 1.2 / 1.4 µs | 6 µs |
+| | Default | 36,000 | 8.9 MiB | 4.0 / 4.3 µs | 21 µs |
+| | `keep: "all"` | 216,000 | 44.7 MiB | 6.8 / 5.5 µs | 31 µs |
+| Breakout | None | 0 | 0.6 MiB | 6.6 / 6.7 µs | 27 µs |
+| | Default | 36,000 | 8.2 MiB | 19 / 33 µs | 108 µs |
+| | `keep: 600` | 600 | 1.7 MiB | 20 / 20 µs | 109 µs |
+| | `keep: "all"` | 216,000 | 44.0 MiB | 19 / 20 µs | 112 µs |
+| A new list each tick | None | 0 | 0.4 MiB | 620 / 622 µs | 5 ms |
+| | `keep: "all"` | 8,000 | 2.0 MiB | 1,075 / 1,053 µs | 9 ms |
+| | `keep: "all", checkpointEvery: 60` | 8,000 | 27.0 MiB | 1,094 / 1,071 µs | 9 ms |
+
+- A tick costs about 210 bytes whatever the size of the state, because only checkpoints hold worlds. A full recording grows by 44 MiB an hour.
+- A step does not get slower as the recording grows. Differences between rows of one game are noise of a busy machine. The extra time of a recorder is hashing.
+- A step that drops a block takes 15 to 33 µs with the default bound.
+- The bound counts ticks, not bytes. A game with large checkpoints or long texts in its actions needs a smaller `keep`.
+
+`node scripts/bench-recording.mjs keep`, medians of three runs with Node 24 on a shared two-core machine with a load of 12.8.
+
+**What else grows.** Looked for with this change:
+
+| Holds | Bound |
+| --- | --- |
+| Ticker | Key presses since the last tick, and part of a tick |
+| Agent on `step` | The first world, for `rewind` |
+| Positions of sounds | The latest 256 and every loop. It used to be every sound of the game, sent to the host on each frame |
+| Draw-call capture, for tests | 100,000 calls, or `enableDrawCallCapture({ limit })`. Reading a log that lost calls throws |
+| Named worlds of a session, probes of a debug session | None. They live as long as the session |
+| One texture for each color given to `drawSprite` or `drawRect` | **None.** A color that changes on every frame makes a new texture each time. Use `tint` or `opacity` for fades |
+
+**Cost.** Hashing follows what a tick changed, like freezing. For breakout it adds about 5 µs per tick. When 1,000 entities all move it takes 1 to 2 ms, and for 10,000 at least 10 ms, so use `hashes: false` with a `checkpointEvery` of a second or more there. As text, ten minutes of breakout with an action in every tick take 2.9 MB, or 15.7 MB with a checkpoint at every tick. Measured with Node 24 on a busy two-core machine.
 
 [`createTASSession`](../runtime/testing/tas.ts) plays a game tick by tick with named checkpoints, branches and a search for the shortest way to a goal. What it plays is a recording too.
 

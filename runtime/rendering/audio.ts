@@ -77,12 +77,28 @@ const BUS_MAP: Record<AudioBus, number> = {
 
 /** Module state for instance tracking */
 let nextInstanceId = 1;
-const activeInstances = new Map<InstanceId, { soundId: SoundId; bus: AudioBus; startTime: number }>();
+const activeInstances = new Map<InstanceId, { soundId: SoundId; loop: boolean; startTime: number }>();
 const poolConfigs = new Map<SoundId, PoolConfig>();
 const busVolumes = new Map<AudioBus, number>();
 let listenerX = 0;
 let listenerY = 0;
-const spatialInstances = new Map<InstanceId, { x: number; y: number }>();
+const spatialInstances = new Map<InstanceId, { x: number; y: number; loop: boolean }>();
+
+/**
+ * Remember a sound. The host does not say when one ends, so without a limit every shot of a long game
+ * would stay here, and its position would be sent on each frame. Loops go on, so they are never forgotten.
+ */
+const MAX_REMEMBERED = 256;
+function remember<T extends { loop: boolean }>(instances: Map<InstanceId, T>, id: InstanceId, instance: T): void {
+  instances.set(id, instance);
+  if (instances.size <= MAX_REMEMBERED) return;
+  for (const [oldest, { loop }] of instances) {
+    if (loop) continue;
+    instances.delete(oldest);
+    return;
+  }
+}
+
 let currentMusicInstance: InstanceId = 0;
 
 // Initialize bus volumes to 1.0
@@ -115,9 +131,9 @@ export function loadSound(path: string): SoundId {
 export function playSound(id: SoundId, options?: PlayOptions): InstanceId {
   const instanceId = nextInstanceId++;
   const bus = options?.bus ?? "sfx";
-  const startTime = Date.now();
+  const loop_ = options?.loop ?? false;
 
-  activeInstances.set(instanceId, { soundId: id, bus, startTime });
+  remember(activeInstances, instanceId, { soundId: id, loop: loop_, startTime: Date.now() });
 
   if (!hasRenderOps) return instanceId;
 
@@ -152,7 +168,6 @@ export function playSound(id: SoundId, options?: PlayOptions): InstanceId {
   }
 
   const volume = options?.volume ?? 1.0;
-  const loop_ = options?.loop ?? false;
   const pan = options?.pan ?? 0.0;
   let pitch = options?.pitch ?? 1.0;
   const pitchVariation = options?.pitchVariation ?? 0.0;
@@ -215,6 +230,8 @@ export function stopSound(_id: SoundId): void {
  * No-op in headless mode.
  */
 export function stopAll(): void {
+  activeInstances.clear();
+  spatialInstances.clear();
   if (!hasRenderOps) return;
   (globalThis as any).Deno.core.ops.op_stop_all_sounds();
 }
@@ -242,15 +259,14 @@ export function setVolume(volume: number): void {
 export function playSoundAt(id: SoundId, options: SpatialOptions): InstanceId {
   const instanceId = nextInstanceId++;
   const bus = options?.bus ?? "sfx";
-  const startTime = Date.now();
+  const loop_ = options?.loop ?? false;
 
-  activeInstances.set(instanceId, { soundId: id, bus, startTime });
-  spatialInstances.set(instanceId, { x: options.x, y: options.y });
+  remember(activeInstances, instanceId, { soundId: id, loop: loop_, startTime: Date.now() });
+  remember(spatialInstances, instanceId, { x: options.x, y: options.y, loop: loop_ });
 
   if (!hasRenderOps) return instanceId;
 
   const volume = options?.volume ?? 1.0;
-  const loop_ = options?.loop ?? false;
   let pitch = options?.pitch ?? 1.0;
   const pitchVariation = options?.pitchVariation ?? 0.0;
 

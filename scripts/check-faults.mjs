@@ -15,6 +15,7 @@ const PLAY = "demos/roguelike/play-contract.test.ts";
 const MIGRATION = "runtime/persistence/migration.test.ts";
 const SIM = "runtime/sim/sim.test.ts";
 const RECORDING = "runtime/sim/recording.test.ts";
+const RETENTION = "runtime/sim/retention.test.ts";
 const MANIFEST = "runtime/sim/manifest.test.ts";
 const TICKER = "runtime/sim/ticker.test.ts";
 const SIM_AGENT = "runtime/agent/sim.test.ts";
@@ -421,6 +422,51 @@ const faults = [
       [RECORDING, "native physics is refused, with what to do instead", /did not fail/],
       [RECORDING, "so are the clock, input, camera, window size and GPU resources", /did not fail/],
     ],
+  },
+  {
+    name: "endless-recorder",
+    breaks: "A recorder keeps every tick whatever its bound, as before #61",
+    file: "runtime/sim/recording.ts",
+    from: "latest = add(applied, latest);\n      drop();",
+    to: "latest = add(applied, latest);",
+    caughtBy: [[RETENTION, "never holds fewer ticks than asked for, and never many more", /keep 1: 3 at tick 3/]],
+  },
+  {
+    name: "short-recorder",
+    breaks: "A recorder drops ticks that it was asked to keep",
+    file: "runtime/sim/recording.ts",
+    from: "earliest(latest, world.tick - keep)",
+    to: "earliest(latest, world.tick)",
+    caughtBy: [[RETENTION, "never holds fewer ticks than asked for, and never many more", /keep \d+: \d+ at tick \d+/]],
+  },
+  {
+    name: "partial-as-complete",
+    breaks: "A recording does not say that its first ticks were dropped",
+    file: "runtime/sim/recording.ts",
+    from: "...(partial ? { missing: { from: startTick + 1, to: first } } : {}),",
+    to: "",
+    caughtBy: [
+      [RETENTION, "holds the last ticks in order, says which are missing, and still replays", /undefined/],
+    ],
+  },
+  {
+    name: "shared-history",
+    breaks: "A caller can change the recorder through a step result or a recording",
+    file: "runtime/sim/recording.ts",
+    from: "Object.freeze([...actions])",
+    to: "actions",
+    caughtBy: [
+      [RETENTION, "cannot change what the recorder holds", /./],
+      [RETENTION, "cannot change it through a step result either", /./],
+    ],
+  },
+  {
+    name: "partial-draw-log",
+    breaks: "Assertions pass on a draw log that lost calls",
+    file: "runtime/testing/visual.ts",
+    from: "if (log.dropped > 0) {",
+    to: "if (false) {",
+    caughtBy: [["runtime/testing/visual.test.ts", "holds a limited number of calls, and refuses to pass off a part as the whole", /./]],
   },
   {
     name: "shared-edge",

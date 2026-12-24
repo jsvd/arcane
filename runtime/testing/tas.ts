@@ -154,7 +154,7 @@ function findActions<G extends AnyGame>(
  * Start a session at a new world or at an existing one.
  *
  * @param start - `{ seed, options }` for a new world, or `{ world }`.
- * @param options - What the recording keeps for checking a replay.
+ * @param options - What the recording keeps. A session keeps every tick unless `keep` says otherwise.
  *
  * @example
  * const session = createTASSession(encounter, { seed: 1 });
@@ -166,7 +166,7 @@ function findActions<G extends AnyGame>(
 export function createTASSession<G extends AnyGame>(
   game: G, start: StartOf<G>, options: RecorderOptions = {},
 ): TASSession<G> {
-  const recorder = createRecorder(game, start, options);
+  const recorder = createRecorder(game, start, { keep: "all", ...options });
   const saved = new Map<string, World<StateOf<G>>>();
 
   function advance(actions: readonly ActionOf<G>[] = []): StepResult<G> {

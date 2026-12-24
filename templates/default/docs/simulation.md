@@ -212,6 +212,7 @@ it("replays the bug report", () => {
 - **Raise `revision`** when a rule change makes old recordings play differently. `replay` refuses another revision instead of guessing.
 - **`divergence`** names the first tick that differs and its actions. Record with `{ checkpointEvery: 1 }` to also get the field and both values.
 - `replay(game, recording, { to: 40 })` stops at tick 40, to look at the world there.
+- **A recorder keeps the last 36,000 ticks,** ten minutes at 60 per second. After that a recording starts from a later world, and `missing` says which ticks are gone. Use `{ keep: "all" }` for a whole run, or a smaller number. `recorder.clear()` drops everything before now.
 - After an undo, call `recorder.rewind(world)`. After loading a save, start a new one: `createRecorder(game, { world })`.
 - To check that your rules do not read anything outside the state, replay a recording right after making it.
 
