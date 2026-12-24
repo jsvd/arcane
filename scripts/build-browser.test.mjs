@@ -81,16 +81,16 @@ describe("a browser build", () => {
   });
 
   it("stops at what a browser cannot show, until that is allowed", () => {
-    const entry = game(drawing("R.withMask(() => {}, () => R.drawText('x', 0, 0));", "R.enableGlobalIllumination();"));
+    const entry = game(drawing("", "R.addPostProcessEffect('crt');\nR.enableGlobalIllumination();"));
     assert.throws(() => buildBrowser({ entry }), (error) => {
       assert.match(error.message, /^A browser cannot show everything/);
-      assert.match(error.message, /masks: withMask\(\) does not limit anything/);
-      assert.match(error.message, /--allow "masks" --allow "gi"/);
+      assert.match(error.message, /effects: Post-processing effects are left out/);
+      assert.match(error.message, /--allow "effects" --allow "gi"/);
       return true;
     });
-    assert.throws(() => buildBrowser({ entry, allow: ["masks"] }), /gi: Global illumination/);
-    const { unsupported } = buildBrowser({ entry, allow: ["masks", "gi"] });
-    assert.deepEqual(unsupported.map(({ feature }) => feature), ["masks", "gi"]);
+    assert.throws(() => buildBrowser({ entry, allow: ["effects"] }), /gi: Global illumination/);
+    const { unsupported } = buildBrowser({ entry, allow: ["effects", "gi"] });
+    assert.deepEqual(unsupported.map(({ feature }) => feature), ["effects", "gi"]);
   });
 
   it("refuses physics, and an entry that shows nothing", () => {

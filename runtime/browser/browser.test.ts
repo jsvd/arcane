@@ -1,7 +1,6 @@
 import { assert, describe, it } from "../testing/harness.ts";
 import { recordFrame } from "../testing/frames.ts";
 import * as agent from "../agent/index.ts";
-import { HAS_MESH } from "../host/layout.ts";
 import { createHeadlessHost, IDLE_INPUT } from "../host/headless.ts";
 import { host } from "../host/index.ts";
 import type { Asset, AudioCommand, FrameOutput, Pass } from "../host/types.ts";
@@ -13,8 +12,8 @@ import { createPageHost } from "./host.ts";
 import type { PageParts } from "./host.ts";
 import { keyNames, PageInput } from "./input.ts";
 import * as noAgent from "./no-agent.ts";
-import { CORNER_FLOATS, Floats, INSTANCE_FLOATS, planPass, viewMatrix } from "./plan.ts";
-import type { Batch } from "./plan.ts";
+import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, planPass, viewMatrix } from "./plan.ts";
+import type { Batch, Step } from "./plan.ts";
 import { createWebStorage } from "./storage.ts";
 import type { WebStorage } from "./storage.ts";
 import { unsupportedInFrame } from "./unsupported.ts";
@@ -22,23 +21,24 @@ import { unsupportedInFrame } from "./unsupported.ts";
 /** What the renderer makes of something that is drawn. */
 function plan(draw: () => void) {
   const { submitFrame } = host;
-  const instances = new Floats();
-  const corners = new Floats();
-  let batches: Batch[] = [];
+  const numbers = new FrameNumbers();
+  let steps: Step[] = [];
   let frame!: FrameOutput;
   // The buffers of a frame are used again, so plan it while it is submitted
   host.submitFrame = (given) => {
     submitFrame.call(host, given);
     frame = given;
-    batches = given.passes.flatMap((pass) => planPass(pass, instances, corners));
+    steps = given.passes.flatMap((pass) => planPass(pass, numbers));
   };
   try {
     recordFrame(draw);
   } finally {
     host.submitFrame = submitFrame;
   }
-  return { batches, instances, corners, frame };
+  return { steps, batches: steps.flatMap(({ batches }) => batches), ...numbers, frame };
 }
+/** The batches of sprites. */
+const spriteBatches = (batches: Batch[]) => batches.filter((batch) => batch.kind === "sprites");
 /** x of each sprite in the order that it is drawn. */
 const order = ({ instances }: ReturnType<typeof plan>) =>
   Array.from({ length: instances.length / INSTANCE_FLOATS }, (_, i) => instances.data[i * INSTANCE_FLOATS]);
@@ -62,17 +62,24 @@ describe("the draw calls of a browser", () => {
     ]);
   });
 
-  it("draw sprites with a depth from far to near, over those without one", () => {
+  it("draw sprites with a depth over those without one, first those that are cut out", () => {
     const planned = plan(() => {
       at(1, { depth: 5 });
       at(2, { depth: -1, textureId: black });
       at(3, { depth: 5, opacity: 0.5 });
       at(4);
       at(5, { depth: 7 });
+      at(6, { depth: 0, translucent: true });
+      at(7, { depth: 1e9, layer: -1 });
     });
-    assert.deepEqual(order(planned), [4, 2, 1, 3, 5]);
-    // Only an opaque sprite with a depth is cut out
-    assert.deepEqual(planned.batches.map((batch) => batch.kind === "sprites" && batch.cutout), [false, true, true, false, true]);
+    // The depth buffer hides what is behind a cutout. What is translucent goes from far to near
+    assert.deepEqual(order(planned), [7, 4, 1, 5, 2, 6, 3]);
+    assert.deepEqual(spriteBatches(planned.batches).map(({ phase, count }) => [phase, count]),
+      [["cutout", 1], ["flat", 1], ["cutout", 2], ["cutout", 1], ["translucent", 2]]);
+    assert.deepEqual(planned.steps.map(({ attached, fresh }) => [attached, fresh]), [[true, true]]);
+    // Greater is nearer, and a higher layer is in front of all of a lower one
+    const depths = Array.from({ length: 7 }, (_, i) => planned.instances.data[i * INSTANCE_FLOATS + 15] * 2 ** 23);
+    assert.deepEqual(depths, [1, 0, 4, 5, 2, 3, 4]);
   });
 
   it("have a batch for each blend mode, and none but alpha for a custom shader", () => {
@@ -82,7 +89,20 @@ describe("the draw calls of a browser", () => {
       at(2, { blendMode: "additive" });
       at(3, { blendMode: "multiply", shaderId });
     });
-    assert.deepEqual(batches.map((batch) => batch.kind === "sprites" && [batch.blend, batch.shader]), [[1, 0], [3, 0], [0, shaderId]]);
+    assert.deepEqual(spriteBatches(batches).map(({ blend, shader }) => [blend, shader]), [[1, 0], [3, 0], [0, shaderId]]);
+  });
+
+  it("have a batch for each material, and none for a custom shader", () => {
+    const materialId = R.createMaterial({ emissiveIntensity: 7 });
+    const shaderId = R.createShaderFromSource("plan", "");
+    const { batches } = plan(() => {
+      at(1, { materialId });
+      at(2);
+      at(3, { materialId });
+      at(4, { materialId, shaderId });
+    });
+    assert.deepEqual(spriteBatches(batches).map(({ material, shader, count }) => [material, shader, count]),
+      [[0, 0, 1], [materialId, 0, 2], [0, shaderId, 1]]);
   });
 
   it("carry flips in the UVs and opacity in the tint", () => {
@@ -100,7 +120,7 @@ describe("the draw calls of a browser", () => {
       at(2);
       at(3, { tileH: 8 });
     });
-    assert.deepEqual(batches.map((batch) => batch.kind === "sprites" && [batch.repeat, batch.count]), [[true, 1], [false, 1], [true, 2]]);
+    assert.deepEqual(spriteBatches(batches).map(({ repeat, count }) => [repeat, count]), [[true, 1], [false, 1], [true, 2]]);
     const uvSizes = Array.from({ length: 4 }, (_, i) => [...instances.data.subarray(i * INSTANCE_FLOATS + 6, i * INSTANCE_FLOATS + 8)]);
     assert.deepEqual(uvSizes, [[2, 4], [1, 1], [2, 4], [1, 1]]); // The shadow is half as high, and so are its tiles
   });
@@ -115,21 +135,66 @@ describe("the draw calls of a browser", () => {
     assert.deepEqual([...corners.data.subarray(2, 6)], [1, 0, 0, 1]);
   });
 
-  it("show what a mask holds, after other draws of the layer", () => {
-    const { batches, instances } = plan(() => {
-      R.withMask(() => at(9), () => { at(1); drawCircle(0, 0, 5); });
+  /** What each batch does, as text such as "inside 2 at 7,8": its x values, and shapes as their corners. */
+  const story = ({ steps, instances }: ReturnType<typeof plan>) => steps.map(({ batches }) => batches.map((batch) => {
+    const what = batch.kind === "shapes" ? `${batch.count} corners`
+      : `at ${Array.from({ length: batch.count }, (_, i) => instances.data[(batch.first + i) * INSTANCE_FLOATS])}`;
+    return `${batch.stencil} ${batch.reference} ${what}`;
+  }));
+
+  it("put a mask into the stencil before what it limits", () => {
+    const planned = plan(() => {
+      R.withMask(() => at(9), () => { at(1); drawLine(0, 0, 9, 0); });
       at(2, { textureId: black });
     });
-    assert.deepEqual([...instances.data.filter((_, i) => i < instances.length && i % INSTANCE_FLOATS === 0)], [2, 1]);
-    assert.deepEqual(batches.map(({ kind }) => kind), ["sprites", "sprites", "shapes"]);
+    assert.deepEqual(story(planned), [["add 1 at 9", "ignore 1 at 2", "inside 2 at 1", "inside 2 6 corners"]]);
+    assert.equal(planned.steps[0].attached, true);
+    assert.equal(plan(() => at(1)).steps[0].attached, false);
   });
 
-  it("leave out meshes", () => {
-    const sprites = new Float32Array(42);
-    new Int32Array(sprites.buffer)[17] = HAS_MESH;
-    const pass: Pass = { target: null, space: "world", masks: [], sprites, vertices: new Float32Array(0), shapes: new Float32Array(0), sdf: [], texts: [] };
-    const [batch, ...more] = planPass(pass, new Floats(), new Floats());
-    assert.deepEqual([batch.count, more.length], [1, 0]);
+  it("count nested masks, and take an inverted one out", () => {
+    const planned = plan(() => {
+      R.withMask(() => at(11), () => {
+        R.withMask(() => { at(12); at(13, { screenSpace: true, blendMode: "screen" }); }, () => {
+          R.withMask(() => drawLine(0, 0, 9, 0), () => at(1), { invert: true });
+        });
+      });
+    });
+    assert.deepEqual(story(planned), [["add 1 at 11", "add 2 at 12", "add 2 at 13", "remove 3 6 corners", "inside 3 at 1"]]);
+    const area = planned.steps[0].batches[2];
+    assert.deepEqual([area.space, area.kind === "sprites" && area.blend], ["screen", 0]);
+  });
+
+  it("hold one mask at a time, and draw it again when another was in between", () => {
+    const planned = plan(() => {
+      R.withMask(() => at(11), () => { at(1, { layer: 1 }); at(4, { layer: 4, depth: 1 }); });
+      at(2, { layer: 2 });
+      R.withMask(() => at(12), () => at(3, { layer: 3 }));
+    });
+    assert.deepEqual(story(planned), [
+      ["add 1 at 11", "inside 2 at 1", "ignore 1 at 2"], ["add 1 at 12", "inside 2 at 3"], ["add 1 at 11", "inside 2 at 4"],
+    ]);
+    assert.deepEqual(planned.steps.map(({ fresh }) => fresh), [true, false, false]); // Depths last for the pass
+  });
+
+  it("know which mesh to draw, and where its vertices are", () => {
+    const mesh = { positions: new Float32Array(6), uvs: new Float32Array(6), indices: new Uint16Array([0, 1, 2]) };
+    const planned = plan(() => {
+      R.withMask(() => R.drawMesh(mesh, { textureId: white, x: 5, y: 0, vertices: new Float32Array([1, 2, 3, 4, 5, 6]) }), () => {
+        R.drawMesh(mesh, { textureId: white, x: 6, y: 7, scale: 2, flipX: true });
+        R.drawMesh(mesh, { textureId: white, x: 8, y: 7, vertices: new Float32Array([7, 8, 9, 10, 11, 12]) });
+      });
+      at(1);
+    });
+    const batches = spriteBatches(planned.batches);
+    const id = batches[0].mesh;
+    assert.ok(id > 0);
+    assert.deepEqual(batches.map(({ stencil, mesh, vertex, count }) => [stencil, mesh, vertex, count]),
+      [["add", id, 3, 1], ["ignore", 0, -1, 1], ["inside", id, -1, 1], ["inside", id, 0, 1]]);
+    assert.deepEqual([...planned.vertices.data.subarray(0, planned.vertices.length)], [7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6]);
+    // Place and scale take the slots of a sprite, and the UVs of a mesh are its own
+    const at6 = batches[2].first * INSTANCE_FLOATS;
+    assert.deepEqual([...planned.instances.data.subarray(at6, at6 + 8)], [6, 7, -2, 2, 0, 0, 1, 1]);
   });
 
   it("use a view with the camera in the top left corner", () => {
@@ -290,6 +355,10 @@ describe("the host of a page", () => {
       renderer: {
         addPixels: (id, { width, height }) => { calls.push(["pixels", id, width, height]); },
         addImage: () => {},
+        addMaterial: (id, { normal }) => { calls.push(["material", id, normal]); },
+        addMesh: (id, { indices }) => { calls.push(["mesh", id, indices.length]); },
+        addTarget: (id, width, height) => { calls.push(["target", id, width, height]); },
+        removeTarget: (id) => { calls.push(["remove target", id]); },
         addShader: (id, name) => { calls.push(["shader", id, name]); },
         render: () => { calls.push(["render"]); },
       },
@@ -304,14 +373,21 @@ describe("the host of a page", () => {
     { type: "color", name: "red", r: 255, g: 0, b: 0, a: 255 }, { type: "image", path: "a.png", filtering: "nearest" },
     { type: "color", name: "red", r: 255, g: 0, b: 0, a: 255 }, { type: "bitmap-font" }, { type: "msdf-atlas" },
     { type: "shader", name: "s", source: "" }, { type: "msdf-shader" }, { type: "sound", path: "a.wav" },
-    { type: "target", width: 1, height: 1 }, { type: "effect", effect: "crt" },
+    { type: "material", normal: 1, emissive: 0, emissiveIntensity: 1 }, { type: "target", width: 2, height: 3 },
+    { type: "mesh", positions: new Float32Array(6), uvs: new Float32Array(6), indices: new Uint16Array(3) }, { type: "effect", effect: "crt" },
   ];
 
   it("gives the IDs of the other hosts and makes each asset once", () => {
     const { host, calls } = createPage();
     const other = createHeadlessHost({});
     assert.deepEqual(assets.map((asset) => host.load(asset)), assets.map((asset) => other.load(asset)));
-    assert.deepEqual(calls, [["pixels", 1, 1, 1], ["pixels", 3, 128, 48], ["pixels", 4, 256, 96], ["shader", 1, "s"], ["shader", 2, "msdf"]]);
+    assert.deepEqual(calls, [["pixels", 1, 1, 1], ["pixels", 3, 128, 48], ["pixels", 4, 256, 96], ["shader", 1, "s"], ["shader", 2, "msdf"], ["material", 1, 1], ["target", 5, 2, 3], ["mesh", 1, 3]]);
+  });
+
+  it("frees a render target", () => {
+    const { host, calls } = createPage();
+    host.release("target", host.load({ type: "target", width: 8, height: 8 }));
+    assert.deepEqual(calls, [["target", 1, 8, 8], ["remove target", 1]]);
   });
 
   it("takes smooth images as colors, and only raw ones as values", async () => {
@@ -339,7 +415,7 @@ describe("the host of a page", () => {
     R.disableGlobalIllumination();
     host.submitFrame(frame);
     host.submitFrame(frame);
-    assert.deepEqual(said, ["render targets", "effects", "masks", "gi"]);
+    assert.deepEqual(said, ["effects", "gi"]);
     assert.equal(calls.filter(([name]) => name === "render").length, 2);
   });
 
@@ -352,8 +428,6 @@ describe("the host of a page", () => {
     const newer = { ...frame, passes: [{ ...pass, smoke: new Float32Array(2), empty: [] } as Pass], audio: [{ type: "sing" } as unknown as AudioCommand] };
     assert.deepEqual(unsupportedInFrame(newer).map(({ feature }) => feature), ['draws of the kind "smoke"', 'the sound command "sing"']);
     assert.deepEqual(unsupportedInFrame(frame), []);
-    const bent = { ...frame, passes: [{ ...pass, vertices: new Float32Array(2) }] };
-    assert.deepEqual(unsupportedInFrame(bent).map(({ feature }) => feature), ["meshes"]);
   });
 
   it("answers from the text files of the build, and says how to add one", () => {

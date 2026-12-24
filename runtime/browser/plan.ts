@@ -1,16 +1,44 @@
 /**
- * Turns a pass into draw calls: the order of the native renderer, and the numbers that its shaders read.
- * See sort_sprites_by_depth in sprite.rs and build_render_schedule in scene.rs. Nothing here needs a GPU.
+ * Turns a pass into draw calls: the order, masks and depths of the native renderer, and the numbers that its
+ * shaders read. See scene.rs, sprite.rs and depth_stencil.rs. Nothing here needs a GPU.
  */
-import { BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, REPEAT, SHAPE_STRIDE, SPRITE_STRIDE, TRANSLUCENT } from "../host/layout.ts";
-import type { Pass } from "../host/types.ts";
+import {
+  BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, REPEAT, SHAPE_STRIDE, SPRITE_STRIDE, TRANSLUCENT,
+} from "../host/layout.ts";
+import type { Draws, Pass } from "../host/types.ts";
+
+/** `flat` has no depth. A pixel of a `cutout` is opaque or absent. `translucent` sprites are drawn from far to near. */
+export type Phase = "flat" | "cutout" | "translucent";
+
+/**
+ * What a draw does with the mask in the stencil: there is none, ignore it, stay inside, or show nothing and
+ * keep only these pixels in the mask, or take them out.
+ */
+export type Stencil = "absent" | "ignore" | "inside" | "add" | "remove";
+
+/** What sprites need to be in one draw call. IDs are 0 for none. */
+type SpriteState = {
+  texture: number; repeat: boolean; shader: number; blend: number; phase: Phase; material: number; mesh: number;
+  /** Where the vertices of a deformed mesh begin in the frame, or -1 for those of the mesh itself. */
+  vertex: number;
+};
+
+/** Where a draw shows. A pixel inside of its mask has the `reference` in the stencil. */
+type Place = { space: Pass["space"]; stencil: Stencil; reference: number };
 
 /** Draws that need no other pipeline or binding in between. `first` counts sprites or corners of the frame. */
-export type Batch =
-  | { kind: "sprites"; first: number; count: number; texture: number; repeat: boolean; shader: number; blend: number; cutout: boolean }
-  | { kind: "shapes"; first: number; count: number };
+export type Batch = Place & { first: number; count: number }
+  & ({ kind: "sprites" } & SpriteState | { kind: "shapes" });
 
-/** Floats per sprite instance: position, size, UV corner, UV size, tint, rotation, origin and an unused depth. */
+/** Draws that share a depth-stencil attachment, if they have one. The stencil holds one mask at most. */
+export type Step = {
+  attached: boolean;
+  /** The first of a pass. Its depths are forgotten before. */
+  fresh: boolean;
+  batches: Batch[];
+};
+
+/** Floats per sprite instance: position, size, UV corner, UV size, tint, rotation, origin and depth. */
 export const INSTANCE_FLOATS = 16;
 /** Floats per corner of a shape: position and color. */
 export const CORNER_FLOATS = 6;
@@ -21,96 +49,190 @@ export class Floats {
   length = 0;
 
   push(...values: number[]): void {
-    if (this.length + values.length > this.data.length) {
+    this.append(values);
+  }
+
+  append(values: ArrayLike<number>): void {
+    const length = this.length + values.length;
+    if (length > this.data.length) {
       const old = this.data;
-      this.data = new Float32Array(old.length * 2);
+      this.data = new Float32Array(Math.max(old.length * 2, length));
       this.data.set(old);
     }
     this.data.set(values, this.length);
-    this.length += values.length;
+    this.length = length;
   }
 }
 
-/** Buffers of several draws, one after the other. Without masks, that of the pass itself. */
-function join(buffers: Float32Array[]): Float32Array {
-  if (buffers.length === 1) return buffers[0];
-  const all = new Float32Array(buffers.reduce((sum, { length }) => sum + length, 0));
-  let at = 0;
-  for (const buffer of buffers) {
-    all.set(buffer, at);
-    at += buffer.length;
+/** What the shaders of a frame read. */
+export class FrameNumbers {
+  instances = new Floats();
+  corners = new Floats();
+  /** x and y of each vertex of the deformed meshes. */
+  vertices = new Floats();
+
+  clear(): void {
+    this.instances.length = this.corners.length = this.vertices.length = 0;
   }
-  return all;
 }
+
+/** The stencil starts at 1. A mask adds 1 inside, and an inverted one puts 0 there, which no reference is. */
+export const STENCIL_START = 1;
+/** Distinct depths in one pass. Each of them has a value of its own in 24 bits. */
+const DEPTH_STEPS = 2 ** 23;
+const PHASES: readonly Phase[] = ["flat", "cutout", "translucent"];
 
 /** Add a pass to the numbers of a frame, and return its draw calls in order. */
-export function planPass(pass: Pass, instances: Floats, corners: Floats): Batch[] {
-  const all = [pass, ...pass.masks.map(({ draws }) => draws)];
-  const sprites = join(all.map((draws) => draws.sprites));
-  const ints = new Int32Array(sprites.buffer, sprites.byteOffset, sprites.length);
-  const shapes = join(all.map((draws) => draws.shapes));
-  /** Masks do not limit anything here, but their draws keep the place that they have among others. */
-  const masks = all.flatMap((draws, mask) => all.length === 1 ? [] : Array(draws.sprites.length / SPRITE_STRIDE).fill(mask));
-  const maskOf = (at: number): number => masks[at / SPRITE_STRIDE] ?? 0;
-
-  const blendOf = (at: number) => (ints[at + 17] >> BLEND_SHIFT) & 3;
-  const hasDepth = (at: number) => (ints[at + 17] & HAS_DEPTH) !== 0;
-  /** 0 without a depth, 1 for a cutout, 2 for a translucent sprite. */
-  const phaseOf = (at: number) => !hasDepth(at) ? 0
-    : ints[at + 17] & TRANSLUCENT || blendOf(at) || ints[at + 20] || sprites[at + 13] * sprites[at + 18] < 1 ? 2 : 1;
-
-  // The top bit marks a kind of draw that only newer engines have
-  const known = Array.from({ length: sprites.length / SPRITE_STRIDE }, (_, i) => i * SPRITE_STRIDE).filter((at) => ints[at + 17] >= 0);
-  const order = known.sort((a, b) =>
-    ints[a + 5] - ints[b + 5]
-    || Number(hasDepth(a)) - Number(hasDepth(b))
-    || (hasDepth(a) ? sprites[a + 19] - sprites[b + 19] : 0)
-    || phaseOf(a) - phaseOf(b)
-    || maskOf(a) - maskOf(b)
-    || ints[a + 20] - ints[b + 20]
-    || blendOf(a) - blendOf(b)
-    || ints[a] - ints[b]
-    || (ints[a + 17] & REPEAT) - (ints[b + 17] & REPEAT));
-  // Array.sort is stable, so shapes of a mask stay behind those before it
-  const shapeOrder = Array.from({ length: shapes.length / SHAPE_STRIDE }, (_, i) => i * SHAPE_STRIDE)
-    .sort((a, b) => shapes[a + 1] - shapes[b + 1]);
-
-  const batches: Batch[] = [];
-  let shape = 0;
-  /** Shapes come after the sprites of their layer and before those of the next. */
-  const addShapes = (below: number) => {
-    const first = corners.length / CORNER_FLOATS;
-    while (shape < shapeOrder.length && shapes[shapeOrder[shape] + 1] < below) addShape(shapes, shapeOrder[shape++], corners);
-    const count = corners.length / CORNER_FLOATS - first;
-    if (count) batches.push({ kind: "shapes", first, count });
-  };
-
-  for (const at of order) {
-    addShapes(ints[at + 5]);
-    const texture = ints[at];
-    const repeat = (ints[at + 17] & REPEAT) !== 0;
-    const shader = ints[at + 20];
-    const blend = shader ? 0 : blendOf(at); // A custom shader has no other blend mode
-    const cutout = phaseOf(at) === 1;
-    const last = batches.at(-1);
-    if (last?.kind === "sprites" && last.texture === texture && last.repeat === repeat && last.shader === shader
-      && last.blend === blend && last.cutout === cutout) last.count++;
-    else batches.push({ kind: "sprites", first: instances.length / INSTANCE_FLOATS, count: 1, texture, repeat, shader, blend, cutout });
-    addSprite(sprites, ints[at + 17], at, instances);
+export function planPass(pass: Pass, numbers: FrameNumbers): Step[] {
+  const { space, masks } = pass;
+  const items = sortDraws([pass, ...masks.map(({ draws }) => draws)], numbers);
+  const attached = masks.length > 0 || items.some(({ depth }) => depth > 0);
+  /** Where the draws of each mask go. Those without a mask come first. */
+  const places: Place[] = [{ space, stencil: attached ? "ignore" : "absent", reference: STENCIL_START }];
+  for (const { within, inverted } of masks) {
+    const reference = (within === null ? STENCIL_START : places[within + 1].reference) + (inverted ? 0 : 1);
+    places.push({ space, stencil: "inside", reference });
   }
-  addShapes(Infinity);
+
+  const steps: (Step & { mask: number })[] = [];
+  for (const item of items) {
+    let step = steps.at(-1);
+    // A step has room for one mask, wherever in it the mask is first used
+    if (!step || (item.mask && step.mask && item.mask !== step.mask)) {
+      steps.push(step = { attached, fresh: !step, batches: [], mask: 0 });
+    }
+    step.mask ||= item.mask;
+    addDraw(step.batches, item, places[item.mask], numbers);
+  }
+  for (const step of steps) step.batches.unshift(...planMask(masks, step.mask, places, numbers));
+  return steps;
+}
+
+/** Draw a mask into a fresh stencil, after those that it lies in. */
+function planMask(masks: Pass["masks"], id: number, places: Place[], numbers: FrameNumbers): Batch[] {
+  if (id === 0) return [];
+  const { within, inverted, area } = masks[id - 1];
+  const outer = within === null ? 0 : within + 1;
+  const batches = planMask(masks, outer, places, numbers);
+  for (const space of ["world", "screen"] as const) {
+    const place: Place = { space, stencil: inverted ? "remove" : "add", reference: places[outer].reference };
+    for (const item of sortDraws([area[space]], numbers)) addDraw(batches, item, place, numbers);
+  }
   return batches;
 }
 
-function addSprite(s: Float32Array, flags: number, at: number, instances: Floats): void {
-  const [u, v, w, h] = [s[at + 6], s[at + 7], s[at + 8], s[at + 9]];
+/** A draw of a pass: where it is in its buffer, and what orders it. */
+type Item = {
+  kind: Batch["kind"]; data: Float32Array; ints: Int32Array; at: number;
+  /** Its mask counted from 1, or 0. */
+  mask: number;
+  /** For the depth buffer: greater is nearer. 0 without a depth. */
+  depth: number;
+  state?: SpriteState;
+};
+
+/** The order of the native renderer: layers, in each of them sprites and then shapes. */
+function sortDraws(all: readonly Draws[], numbers: FrameNumbers): Item[] {
+  const sprites: (Item & { state: SpriteState })[] = [];
+  const shapes: Item[] = [];
+  all.forEach((draws, mask) => {
+    const ints = new Int32Array(draws.sprites.buffer, draws.sprites.byteOffset, draws.sprites.length);
+    const vertices = numbers.vertices.length / 2;
+    for (let at = 0; at < ints.length; at += SPRITE_STRIDE) {
+      sprites.push({ kind: "sprites", data: draws.sprites, ints, at, mask, depth: 0, state: spriteState(draws.sprites, ints, at, vertices) });
+    }
+    if (draws.vertices.length) numbers.vertices.append(draws.vertices);
+    for (let at = 0; at < draws.shapes.length; at += SHAPE_STRIDE) {
+      shapes.push({ kind: "shapes", data: draws.shapes, ints, at, mask, depth: 0 });
+    }
+  });
+  rankDepths(sprites.filter(({ state }) => state.phase !== "flat"));
+  sprites.sort((a, b) =>
+    layerOf(a) - layerOf(b)
+    || PHASES.indexOf(a.state.phase) - PHASES.indexOf(b.state.phase)
+    || (a.state.phase === "translucent" ? a.depth - b.depth : 0)
+    || a.mask - b.mask
+    || a.state.shader - b.state.shader
+    || a.state.blend - b.state.blend
+    || a.state.texture - b.state.texture
+    || a.state.material - b.state.material
+    || Number(a.state.repeat) - Number(b.state.repeat));
+  shapes.sort((a, b) => layerOf(a) - layerOf(b) || a.mask - b.mask);
+  return merge(sprites, shapes);
+}
+
+const layerOf = ({ kind, data, ints, at }: Item) => kind === "sprites" ? ints[at + 5] : data[at + 1];
+
+/** Two sorted lists in the order of their layers. In a layer, the first list comes first. */
+function merge(first: Item[], second: Item[]): Item[] {
+  if (!first.length || !second.length) return first.length ? first : second;
+  const all: Item[] = [];
+  let next = 0;
+  for (const item of first) {
+    while (next < second.length && layerOf(second[next]) < layerOf(item)) all.push(second[next++]);
+    all.push(item);
+  }
+  return all.concat(second.slice(next));
+}
+
+function spriteState(data: Float32Array, ints: Int32Array, at: number, vertices: number): SpriteState {
+  const flags = ints[at + 17];
+  const shader = ints[at + 20];
+  const blend = (flags >> BLEND_SHIFT) & 3;
+  const isMesh = (flags & HAS_MESH) !== 0;
+  const phase = !(flags & HAS_DEPTH) ? "flat"
+    : flags & TRANSLUCENT || blend || shader || data[at + 13] * data[at + 18] < 1 ? "translucent" : "cutout";
+  return {
+    texture: ints[at], repeat: (flags & REPEAT) !== 0, shader, blend, phase,
+    material: (flags & ~HAS_MESH) >>> MATERIAL_SHIFT, mesh: isMesh ? ints[at + 6] : 0,
+    vertex: isMesh && ints[at + 7] ? vertices + ints[at + 7] - 1 : -1,
+  };
+}
+
+/** Give each layer and depth a value of its own for the depth buffer. A higher layer is in front of all lower ones. */
+function rankDepths(sprites: Item[]): void {
+  const depthOf = ({ data, at }: Item) => data[at + 19];
+  let rank = 0;
+  let last: Item | undefined;
+  for (const item of [...sprites].sort((a, b) => layerOf(a) - layerOf(b) || depthOf(a) - depthOf(b))) {
+    if (!last || layerOf(last) !== layerOf(item) || depthOf(last) !== depthOf(item)) rank++;
+    item.depth = rank / DEPTH_STEPS;
+    last = item;
+  }
+}
+
+/** Add an item to the last batch, or to a new one if that needs something else. */
+function addDraw(batches: Batch[], item: Item, place: Place, { instances, corners }: FrameNumbers): void {
+  const { space, stencil, reference } = place;
+  const last = batches.at(-1);
+  const follows = last?.kind === item.kind && last.space === space && last.stencil === stencil && last.reference === reference;
+  if (item.kind === "shapes") {
+    const first = corners.length / CORNER_FLOATS;
+    addShape(item.data, item.at, corners);
+    const count = corners.length / CORNER_FLOATS - first;
+    if (follows) last.count += count;
+    else if (count) batches.push({ kind: "shapes", ...place, first, count });
+    return;
+  }
+  let state = item.state!;
+  if (stencil === "add" || stencil === "remove") state = { ...state, shader: 0, blend: 0, phase: "flat", material: 0 };
+  else if (state.shader) state = { ...state, blend: 0, material: 0 }; // A custom shader decides the look
+  if (follows && (Object.keys(state) as (keyof SpriteState)[]).every((key) => (last as SpriteState)[key] === state[key])) last.count++;
+  else batches.push({ kind: "sprites", ...place, first: instances.length / INSTANCE_FLOATS, count: 1, ...state });
+  addSprite(item, state.phase === "flat" ? 0 : item.depth, instances);
+}
+
+function addSprite({ data: s, ints, at, state }: Item, depth: number, instances: Floats): void {
+  const flags = ints[at + 17];
+  // The slots of the UVs say which mesh it is
+  const [u, v, w, h] = state!.mesh ? [0, 0, 1, 1] : [s[at + 6], s[at + 7], s[at + 8], s[at + 9]];
   const flipX = flags & FLIP_X;
   const flipY = flags & FLIP_Y;
   instances.push(
     s[at + 1], s[at + 2], s[at + 3], s[at + 4],
     flipX ? u + w : u, flipY ? v + h : v, flipX ? -w : w, flipY ? -h : h,
     s[at + 10], s[at + 11], s[at + 12], s[at + 13] * s[at + 18],
-    s[at + 14], s[at + 15], s[at + 16], 0, // The order takes care of the depth
+    s[at + 14], s[at + 15], s[at + 16], depth,
   );
 }
 

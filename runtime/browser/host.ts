@@ -60,6 +60,9 @@ export function createPageHost(page: PageParts): Host {
       case "msdf-atlas":
         if (asset.path === undefined) return renderer.addPixels(id, distanceFont(page.glyphs), distances);
         return loadImage(id, asset.path, distances);
+      case "material": return renderer.addMaterial(id, asset);
+      case "mesh": return renderer.addMesh(id, asset);
+      case "target": return renderer.addTarget(id, asset.width, asset.height);
       case "shader": return renderer.addShader(id, asset.name, asset.source);
       case "msdf-shader": return renderer.addShader(id, "msdf");
       case "sound": return audio.add(id, page.fetchFile(asset.path).then((file) => file.arrayBuffer()), asset.path);
@@ -81,7 +84,10 @@ export function createPageHost(page: PageParts): Host {
       loaded.add(key);
       return id;
     },
-    release: (kind, id) => ids.release(kind, id),
+    release(kind, id) {
+      ids.release(kind, id);
+      if (kind === "target") renderer.removeTarget(id);
+    },
     readText(path) {
       const text = page.texts.get(path);
       if (text === undefined) throw new Error(`"${path}" is not in this build. Build it with --include ${path}`);

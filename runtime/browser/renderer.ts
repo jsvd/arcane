@@ -1,24 +1,28 @@
 /**
  * Draws frames with WebGPU and the WGSL of the native renderer. The order of draws comes from plan.ts.
- * TypeScript 5.9 has no types for WebGPU, and the engine takes no dependencies, so GPU objects are `any`.
  */
-import type { FrameInput, FrameOutput, Lighting } from "../host/types.ts";
+import type { FrameInput, FrameOutput, Lighting, MaterialAsset, MeshAsset } from "../host/types.ts";
 import type { Pixels } from "./font.ts";
-import { CORNER_FLOATS, Floats, INSTANCE_FLOATS, planPass, viewMatrix } from "./plan.ts";
-import type { Batch } from "./plan.ts";
-
-type Gpu = any;
+import {
+  COPY_DST, createTools, FRAGMENT, INDEX_BUFFER, RENDER_ATTACHMENT, TEXTURE_BINDING, TEXTURE_COPY_DST, UNIFORM, VERTEX, VERTEX_BUFFER,
+} from "./gpu.ts";
+import type { Gpu, Uniform } from "./gpu.ts";
+import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, planPass, STENCIL_START, viewMatrix } from "./plan.ts";
+import type { Batch, Floats, Phase, Stencil, Step } from "./plan.ts";
 
 /** Files in core/src/renderer/shaders. */
-export type Shaders = { sprite: string; geom: string; msdf: string };
+export type Shaders = { sprite: string; material: string; geom: string; msdf: string };
 
 /** How a shader reads an image. */
 type Sampling = { smooth: boolean; srgb: boolean };
 
-// Values of GPUBufferUsage, GPUShaderStage and GPUTextureUsage
-const COPY_DST = 8, VERTEX_BUFFER = 32, UNIFORM = 64;
-const VERTEX = 1, FRAGMENT = 2;
-const TEXTURE_COPY_DST = 2, TEXTURE_BINDING = 4, RENDER_ATTACHMENT = 16;
+/** What is drawn into, in device pixels. */
+type Surface = {
+  view: Gpu; width: number; height: number;
+  /** For masks and depth. Made when they are first drawn, and again when the size changes. */
+  depths?: Gpu;
+};
+type Buffers = { instances: Gpu; corners: Gpu; vertices: Gpu };
 
 const MAX_LIGHTS = 8;
 /** Of a custom shader: 2 built in and 14 of the game, four numbers each. */
@@ -33,6 +37,43 @@ const BLENDS = [
   { color: { srcFactor: "dst", dstFactor: "one-minus-src-alpha" }, alpha: { srcFactor: "dst-alpha", dstFactor: "one-minus-src-alpha" } },
   { color: { srcFactor: "one", dstFactor: "one-minus-src" }, alpha: over },
 ];
+
+/** Clears the surface, which every frame needs. */
+const NOTHING: Step = { attached: false, fresh: true, batches: [] };
+
+const DEPTH_STENCIL = "depth24plus-stencil8";
+
+const isArea = (stencil: Stencil) => stencil === "add" || stencil === "remove";
+
+/** As `Stencil::state` in depth_stencil.rs. */
+function depthStencil(stencil: Stencil, phase: Phase) {
+  if (stencil === "absent") return undefined;
+  const face = {
+    compare: stencil === "ignore" ? "always" : "equal",
+    passOp: stencil === "add" ? "increment-clamp" : stencil === "remove" ? "zero" : "keep",
+  };
+  return {
+    format: DEPTH_STENCIL, stencilFront: face, stencilBack: face,
+    depthWriteEnabled: phase === "cutout", depthCompare: phase === "flat" ? "always" : "greater-equal",
+  };
+}
+
+/** Places of numbers that follow each other in a vertex buffer. */
+function attributes(firstLocation: number, ...floats: number[]) {
+  let offset = 0;
+  return floats.map((count, i) => {
+    const attribute = { shaderLocation: firstLocation + i, offset, format: `float32x${count}` };
+    offset += count * 4;
+    return attribute;
+  });
+}
+
+const INSTANCES = { arrayStride: INSTANCE_FLOATS * 4, stepMode: "instance", attributes: attributes(2, 2, 2, 2, 2, 4, 4) };
+/** A corner of the unit square is its own UV. */
+const SPRITE_BUFFERS = [{ arrayStride: 8, attributes: [...attributes(0, 2), ...attributes(1, 2)] }, INSTANCES];
+/** The UVs of a mesh are apart, so that its positions can change alone. */
+const MESH_BUFFERS = [{ arrayStride: 8, attributes: attributes(0, 2) }, INSTANCES, { arrayStride: 8, attributes: attributes(1, 2) }];
+const SHAPE_BUFFERS = [{ arrayStride: CORNER_FLOATS * 4, attributes: attributes(0, 2, 4) }];
 
 /** The WGSL around the fragment shader of a game, as `build_custom_wgsl` in shader.rs. */
 export function customShader(sprite: string, fragment: string): string {
@@ -54,94 +95,99 @@ export interface Renderer {
   addPixels(id: number, pixels: Pixels, sampling: Sampling): void;
   /** An ImageBitmap that was decoded without changing its colors. */
   addImage(id: number, image: { width: number; height: number }, sampling: Sampling): void;
+  /** Its textures may still be on their way. */
+  addMaterial(id: number, material: MaterialAsset): void;
+  addMesh(id: number, mesh: MeshAsset): void;
+  addTarget(id: number, width: number, height: number): void;
+  removeTarget(id: number): void;
   /** Without a source, the text shader. */
   addShader(id: number, name: string, source?: string): void;
   render(frame: FrameOutput, input: FrameInput): void;
 }
 
 export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, shaders: Shaders, fail: (message: string) => void): Renderer {
-  const format = gpu.getPreferredCanvasFormat();
+  const canvasFormat = gpu.getPreferredCanvasFormat();
   // Shaders give linear light, as in the native window
-  const viewFormat = `${format}-srgb`;
+  const format = `${canvasFormat}-srgb`;
   const context = canvas.getContext("webgpu");
-  context.configure({ device, format, viewFormats: [viewFormat], alphaMode: "opaque" });
+  context.configure({ device, format: canvasFormat, viewFormats: [format], alphaMode: "opaque" });
 
-  const uniformLayout = (visibility: number) =>
-    device.createBindGroupLayout({ entries: [{ binding: 0, visibility, buffer: {} }] });
-  const cameraLayout = uniformLayout(VERTEX);
-  const lightingLayout = uniformLayout(FRAGMENT);
-  const paramsLayout = uniformLayout(FRAGMENT);
-  const textureLayout = device.createBindGroupLayout({
-    entries: [{ binding: 0, visibility: FRAGMENT, texture: {} }, { binding: 1, visibility: FRAGMENT, sampler: {} }],
-  });
-  const layout = (...bindGroupLayouts: Gpu[]) => device.createPipelineLayout({ bindGroupLayouts });
-  const spriteLayout = layout(cameraLayout, textureLayout, lightingLayout);
-  const customLayout = layout(cameraLayout, textureLayout, lightingLayout, paramsLayout);
-
-  /** A buffer that a shader reads as a whole. */
-  const uniform = (floats: number, bindLayout: Gpu) => {
-    const buffer = device.createBuffer({ size: floats * 4, usage: UNIFORM | COPY_DST });
-    return { buffer, group: device.createBindGroup({ layout: bindLayout, entries: [{ binding: 0, resource: { buffer } }] }) };
-  };
-  const space = () => ({ camera: uniform(16, cameraLayout), lighting: uniform(4 + MAX_LIGHTS * 8, lightingLayout) });
-  const spaces = { world: space(), screen: space() };
-
-  /** Compile WGSL. The browser reports its errors later. */
-  const compile = (name: string, code: string) => {
-    const module = device.createShaderModule({ code });
-    module.getCompilationInfo().then(({ messages }: Gpu) => {
-      for (const { type, message, lineNum } of messages) {
-        if (type === "error") fail(`The shader "${name}" does not compile. Line ${lineNum}: ${message}`);
-      }
-    }, () => {}); // The device is gone, which the page reports
-    return module;
+  const { bind, bindLayout, compile, filled, pipelineLayout, uniform } = createTools(device, fail);
+  const cameraLayout = bindLayout(VERTEX, "buffer");
+  const lightingLayout = bindLayout(FRAGMENT, "buffer");
+  const paramsLayout = bindLayout(FRAGMENT, "buffer");
+  const textureLayout = bindLayout(FRAGMENT, "texture", "sampler");
+  const materialLightingLayout = bindLayout(FRAGMENT, "buffer", "texture", "sampler");
+  const materialLayout = bindLayout(FRAGMENT, "texture", "texture", "buffer");
+  const layouts = {
+    shape: pipelineLayout(cameraLayout),
+    sprite: pipelineLayout(cameraLayout, textureLayout, lightingLayout),
+    custom: pipelineLayout(cameraLayout, textureLayout, lightingLayout, paramsLayout),
+    material: pipelineLayout(cameraLayout, textureLayout, materialLightingLayout, materialLayout),
   };
   const spriteModule = compile("sprite", shaders.sprite);
   const shapeModule = compile("geom", shaders.geom);
+  /** Compiled for the first sprite with a material. */
+  let materialModule: Gpu;
 
-  const attributes = (firstLocation: number, ...floats: number[]) => {
-    let offset = 0;
-    return floats.map((count, i) => {
-      const attribute = { shaderLocation: firstLocation + i, offset, format: `float32x${count}` };
-      offset += count * 4;
-      return attribute;
-    });
+  /** What a material has where it says nothing: a flat surface that does not glow. */
+  const texel = (...rgba: number[]) => {
+    const texture = device.createTexture({ size: [1, 1], format: "rgba8unorm", usage: TEXTURE_BINDING | TEXTURE_COPY_DST });
+    device.queue.writeTexture({ texture }, new Uint8Array(rgba), {}, [1, 1]);
+    return texture.createView();
   };
-  const pipeline = (pipelineLayout: Gpu, module: Gpu, entryPoint: string, blend: number, buffers: Gpu[]) =>
-    device.createRenderPipeline({
-      layout: pipelineLayout,
-      vertex: { module, entryPoint: "vs_main", buffers },
-      fragment: { module, entryPoint, targets: [{ format: viewFormat, blend: BLENDS[blend] }] },
-      primitive: { topology: "triangle-list" },
-    });
-  const spriteBuffers = [
-    // A corner of the unit square is its own UV
-    { arrayStride: 8, attributes: [0, 1].map((shaderLocation) => ({ shaderLocation, offset: 0, format: "float32x2" })) },
-    { arrayStride: INSTANCE_FLOATS * 4, stepMode: "instance", attributes: attributes(2, 2, 2, 2, 2, 4, 4) },
-  ];
-  const shapePipeline = pipeline(layout(cameraLayout), shapeModule, "fs_main", 0,
-    [{ arrayStride: CORNER_FLOATS * 4, attributes: attributes(0, 2, 4) }]);
+  const flat = texel(128, 128, 255, 255);
+  const black = texel(0, 0, 0, 0);
+  const smoothSampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
 
-  type Shader = { module: Gpu; params: Float32Array; uniform: { buffer: Gpu; group: Gpu } };
+  const space = () => {
+    const lighting = uniform(4 + MAX_LIGHTS * 8, lightingLayout);
+    return {
+      camera: uniform(16, cameraLayout), lighting,
+      /** The same lights for sprites with a material, and the light of GI, which there is none of. */
+      materialLighting: bind(materialLightingLayout, { buffer: lighting.buffer }, black, smoothSampler),
+    };
+  };
+  const spaces = { world: space(), screen: space() };
+
+  // --- Pipelines, made when they are first needed ---
+
+  type Look = { stencil: Stencil; phase?: Phase; blend?: number };
+  const createPipeline = (layout: Gpu, module: Gpu, [vertex, fragment]: string[], buffers: Gpu[], { stencil, phase = "flat", blend = 0 }: Look) =>
+    device.createRenderPipeline({
+      layout,
+      vertex: { module, entryPoint: vertex, buffers },
+      fragment: { module, entryPoint: fragment, targets: [{ format, blend: BLENDS[blend], writeMask: isArea(stencil) ? 0 : 0xf }] },
+      primitive: { topology: "triangle-list" },
+      depthStencil: depthStencil(stencil, phase),
+    });
+  type Shader = { module: Gpu; params: Float32Array; uniform: Uniform };
   const custom = new Map<number, Shader>();
   const modules = new Map<string, Gpu>();
   const pipelines = new Map<string, Gpu>();
-  const spritePipeline = ({ shader, blend, cutout }: Batch & { kind: "sprites" }) => {
-    const key = `${shader} ${blend} ${cutout}`;
+  const pipelineOf = (batch: Batch, hasMaterial = false) => {
+    const { stencil } = batch;
+    const key = batch.kind === "shapes" ? `shapes ${stencil}`
+      : `${hasMaterial || batch.shader} ${batch.blend} ${batch.phase} ${stencil} ${batch.mesh > 0}`;
     let found = pipelines.get(key);
-    if (!found) {
-      found = shader
-        ? pipeline(customLayout, custom.get(shader)!.module, "fs_main", blend, spriteBuffers)
-        : pipeline(spriteLayout, spriteModule, cutout ? "fs_cutout" : "fs_main", blend, spriteBuffers);
-      pipelines.set(key, found);
-    }
+    if (!found) pipelines.set(key, found = batch.kind === "shapes" ? shapePipeline(stencil) : spritePipeline(batch, hasMaterial));
     return found;
   };
+  const shapePipeline = (stencil: Stencil) =>
+    createPipeline(layouts.shape, shapeModule, ["vs_main", isArea(stencil) ? "fs_area" : "fs_main"], SHAPE_BUFFERS, { stencil });
+  const spritePipeline = (batch: Batch & { kind: "sprites" }, hasMaterial: boolean) => {
+    const buffers = batch.mesh ? MESH_BUFFERS : SPRITE_BUFFERS;
+    if (batch.shader) return createPipeline(layouts.custom, custom.get(batch.shader)!.module, ["vs_main", "fs_main"], buffers, batch);
+    const isCutout = batch.phase === "cutout" || isArea(batch.stencil);
+    if (!hasMaterial) return createPipeline(layouts.sprite, spriteModule, ["vs_main", isCutout ? "fs_cutout" : "fs_main"], buffers, batch);
+    materialModule ??= compile("material", shaders.sprite + shaders.material);
+    const fragment = `fs_material${batch.mesh ? "_mesh" : ""}${isCutout ? "_cutout" : ""}`;
+    return createPipeline(layouts.material, materialModule, ["vs_material", fragment], buffers, batch);
+  };
 
-  const corners = new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]);
-  const quad = device.createBuffer({ size: corners.byteLength, usage: VERTEX_BUFFER | COPY_DST });
-  device.queue.writeBuffer(quad, 0, corners);
+  // --- Buffers ---
 
+  const quad = filled(VERTEX_BUFFER, new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]));
   /** The numbers of a frame in a buffer that grows. */
   const vertexBuffer = () => {
     let buffer: Gpu = null;
@@ -156,32 +202,42 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, shaders: Shad
   };
   const uploadInstances = vertexBuffer();
   const uploadCorners = vertexBuffer();
-  const instances = new Floats();
-  const shapeCorners = new Floats();
+  const uploadVertices = vertexBuffer();
+  const numbers = new FrameNumbers();
 
-  /** Bind groups by texture: one that goes on with the pixels at the edge, and one that repeats the texture. */
-  const textures = new Map<number, { clamped: Gpu; repeated: Gpu }>();
-  /** Make a texture and let `fill` write its pixels. */
-  const addTexture = (id: number, width: number, height: number, { smooth, srgb }: Sampling, fill: (texture: Gpu) => void) => {
+  // --- What the game loaded ---
+
+  /** Textures with a bind group that goes on with the pixels at the edge, and one that repeats the texture. */
+  const textures = new Map<number, { view: Gpu; clamped: Gpu; repeated: Gpu }>();
+  /** Each of them is a texture too. */
+  const targets = new Map<number, Surface & { texture: Gpu }>();
+  const meshes = new Map<number, { positions: Gpu; uvs: Gpu; indices: Gpu; count: number }>();
+  const materials = new Map<number, MaterialAsset & { group?: Gpu }>();
+  const bindMaterial = (material: MaterialAsset & { group?: Gpu }) => {
+    if (material.group) return material.group;
+    const intensity = filled(UNIFORM, new Float32Array([material.emissiveIntensity, 0, 0, 0]));
+    const channel = (id: number, absent: Gpu) => textures.get(id)?.view ?? absent;
+    return material.group = bind(materialLayout, channel(material.normal, flat), channel(material.emissive, black), { buffer: intensity });
+  };
+
+  const addTexture = (id: number, width: number, height: number, format: string, filter: "linear" | "nearest") => {
     const max = device.limits.maxTextureDimension2D;
     if (width < 1 || height < 1 || width > max || height > max) {
-      return fail(`Texture ${id} is ${width}x${height}. Each side has to be from 1 to ${max} pixels`);
+      fail(`Texture ${id} is ${width}x${height}. Each side has to be from 1 to ${max} pixels`);
+      return null;
     }
-    const texture = device.createTexture({
-      size: [width, height], format: srgb ? "rgba8unorm-srgb" : "rgba8unorm",
-      usage: TEXTURE_BINDING | TEXTURE_COPY_DST | RENDER_ATTACHMENT,
-    });
-    fill(texture);
-    const filter = smooth ? "linear" : "nearest";
-    const bind = (address: string) => device.createBindGroup({
-      layout: textureLayout,
-      entries: [
-        { binding: 0, resource: texture.createView() },
-        { binding: 1, resource: device.createSampler({ magFilter: filter, minFilter: filter, addressModeU: address, addressModeV: address }) },
-      ],
-    });
-    textures.set(id, { clamped: bind("clamp-to-edge"), repeated: bind("repeat") });
+    const texture = device.createTexture({ size: [width, height], format, usage: TEXTURE_BINDING | TEXTURE_COPY_DST | RENDER_ATTACHMENT });
+    const view = texture.createView();
+    const bindTexture = (address: string) =>
+      bind(textureLayout, view, device.createSampler({ magFilter: filter, minFilter: filter, addressModeU: address, addressModeV: address }));
+    textures.set(id, { view, clamped: bindTexture("clamp-to-edge"), repeated: bindTexture("repeat") });
+    for (const material of materials.values()) if ([material.normal, material.emissive].includes(id)) material.group = undefined;
+    return texture;
   };
+  const addColors = (id: number, { width, height }: { width: number; height: number }, { smooth, srgb }: Sampling) =>
+    addTexture(id, width, height, srgb ? "rgba8unorm-srgb" : "rgba8unorm", smooth ? "linear" : "nearest");
+
+  // --- What a frame sets ---
 
   const setLights = (target: Gpu, { ambient, pointLights }: Pick<Lighting, "ambient" | "pointLights">) => {
     const lights = pointLights.slice(0, MAX_LIGHTS);
@@ -206,17 +262,106 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, shaders: Shad
     }
   };
 
+  // --- Drawing ---
+
+  const attachment = (surface: Surface) => {
+    const { width, height, depths } = surface;
+    if (depths?.width !== width || depths.height !== height) {
+      depths?.destroy();
+      surface.depths = device.createTexture({ size: [width, height], format: DEPTH_STENCIL, usage: RENDER_ATTACHMENT });
+    }
+    return surface.depths.createView();
+  };
+
+  /** Clear a surface and draw into it. Steps without masks and depth share a render pass. */
+  const drawSteps = (encoder: Gpu, surface: Surface, clearValue: Gpu, steps: Step[], buffers: Buffers) => {
+    let pass: Gpu;
+    let hasAttachment = false;
+    for (const step of steps.length ? steps : [NOTHING]) {
+      if (!pass || hasAttachment || step.attached) {
+        const loadOp = pass ? "load" : "clear";
+        pass?.end();
+        hasAttachment = step.attached;
+        pass = encoder.beginRenderPass({
+          colorAttachments: [{ view: surface.view, clearValue, loadOp, storeOp: "store" }],
+          depthStencilAttachment: step.attached ? {
+            view: attachment(surface), depthClearValue: 0, depthLoadOp: step.fresh ? "clear" : "load", depthStoreOp: "store",
+            stencilClearValue: STENCIL_START, stencilLoadOp: "clear", stencilStoreOp: "discard",
+          } : undefined,
+        });
+      }
+      drawStep(pass, step, buffers);
+    }
+    pass.end();
+  };
+
+  const drawStep = (pass: Gpu, { attached, batches }: Step, { instances, corners, vertices }: Buffers) => {
+    for (const batch of batches) {
+      const { camera, lighting, materialLighting } = spaces[batch.space];
+      if (attached) pass.setStencilReference(batch.reference);
+      pass.setBindGroup(0, camera.group);
+      if (batch.kind === "shapes") {
+        pass.setPipeline(pipelineOf(batch));
+        pass.setVertexBuffer(0, corners);
+        pass.draw(batch.count, 1, batch.first);
+        continue;
+      }
+      const texture = textures.get(batch.texture);
+      const mesh = meshes.get(batch.mesh);
+      if (!texture || (batch.shader && !custom.has(batch.shader))) continue; // Not loaded yet
+      const material = materials.get(batch.material);
+      pass.setPipeline(pipelineOf(batch, material !== undefined));
+      pass.setBindGroup(1, batch.repeat ? texture.repeated : texture.clamped);
+      pass.setBindGroup(2, material ? materialLighting : lighting.group);
+      if (batch.shader) pass.setBindGroup(3, custom.get(batch.shader)!.uniform.group);
+      else if (material) pass.setBindGroup(3, bindMaterial(material));
+      pass.setVertexBuffer(1, instances);
+      if (!mesh) {
+        pass.setVertexBuffer(0, quad);
+        pass.draw(6, batch.count, 0, batch.first);
+        continue;
+      }
+      if (batch.vertex < 0) pass.setVertexBuffer(0, mesh.positions);
+      else pass.setVertexBuffer(0, vertices, batch.vertex * 8);
+      pass.setVertexBuffer(2, mesh.uvs);
+      pass.setIndexBuffer(mesh.indices, "uint16");
+      pass.drawIndexed(mesh.count, batch.count, 0, 0, batch.first);
+    }
+  };
+
+  const window: Surface = { view: null, width: 0, height: 0 };
+
   return {
     addPixels(id, { width, height, rgba }, sampling) {
       if (rgba.length !== width * height * 4) {
         return fail(`Texture ${id} has ${rgba.length} bytes, not four per pixel for ${width}x${height}`);
       }
-      addTexture(id, width, height, sampling, (texture) =>
-        device.queue.writeTexture({ texture }, rgba, { bytesPerRow: width * 4 }, [width, height]));
+      const texture = addColors(id, { width, height }, sampling);
+      if (texture) device.queue.writeTexture({ texture }, rgba, { bytesPerRow: width * 4 }, [width, height]);
     },
     addImage(id, image, sampling) {
-      addTexture(id, image.width, image.height, sampling, (texture) =>
-        device.queue.copyExternalImageToTexture({ source: image }, { texture }, [image.width, image.height]));
+      const texture = addColors(id, image, sampling);
+      if (texture) device.queue.copyExternalImageToTexture({ source: image }, { texture }, [image.width, image.height]);
+    },
+    addMaterial(id, material) {
+      materials.set(id, { ...material });
+    },
+    addMesh(id, { positions, uvs, indices }) {
+      meshes.set(id, {
+        positions: filled(VERTEX_BUFFER, positions), uvs: filled(VERTEX_BUFFER, uvs),
+        indices: filled(INDEX_BUFFER, indices), count: indices.length,
+      });
+    },
+    addTarget(id, width, height) {
+      const texture = addTexture(id, width, height, format, "linear");
+      if (texture) targets.set(id, { texture, view: texture.createView(), width, height });
+    },
+    removeTarget(id) {
+      const target = targets.get(id);
+      target?.texture.destroy();
+      target?.depths?.destroy();
+      targets.delete(id);
+      textures.delete(id);
     },
     addShader(id, name, source = shaders.msdf) {
       let module = modules.get(source);
@@ -225,49 +370,36 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, shaders: Shad
     },
 
     render({ camera, background, lighting, passes, shaderParams }, input) {
-      const { viewport } = input;
-      instances.length = 0;
-      shapeCorners.length = 0;
-      // Render targets are not supported. What goes into one must not end up in the window
-      const planned = passes.filter(({ target }) => target === null)
-        .map((pass) => ({ space: spaces[pass.space], batches: planPass(pass, instances, shapeCorners) }));
-
-      device.queue.writeBuffer(spaces.world.camera.buffer, 0, viewMatrix(camera, viewport));
-      device.queue.writeBuffer(spaces.screen.camera.buffer, 0, viewMatrix({ x: 0, y: 0, zoom: 1 }, viewport));
+      numbers.clear();
+      // The passes of a render target follow each other, and those of the window come last
+      const surfaces: { target: number | null; steps: Step[] }[] = [];
+      for (const pass of passes) {
+        if (surfaces.at(-1)?.target !== pass.target) surfaces.push({ target: pass.target, steps: [] });
+        surfaces.at(-1)!.steps.push(...planPass(pass, numbers));
+      }
+      if (surfaces.at(-1)?.target !== null) surfaces.push({ target: null, steps: [] });
+      const buffers = {
+        instances: uploadInstances(numbers.instances), corners: uploadCorners(numbers.corners), vertices: uploadVertices(numbers.vertices),
+      };
       setLights(spaces.world.lighting.buffer, lighting);
       setParams(shaderParams, input);
-      const instanceBuffer = uploadInstances(instances);
-      const cornerBuffer = uploadCorners(shapeCorners);
 
-      const encoder = device.createCommandEncoder();
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [{
-          view: context.getCurrentTexture().createView({ format: viewFormat }),
-          clearValue: { ...background, a: 1 }, loadOp: "clear", storeOp: "store",
-        }],
-      });
-      for (const { space: { camera: view, lighting: light }, batches } of planned) {
-        pass.setBindGroup(0, view.group);
-        for (const batch of batches) {
-          if (batch.kind === "shapes") {
-            pass.setPipeline(shapePipeline);
-            pass.setVertexBuffer(0, cornerBuffer);
-            pass.draw(batch.count, 1, batch.first);
-            continue;
-          }
-          const texture = textures.get(batch.texture);
-          if (!texture || (batch.shader && !custom.has(batch.shader))) continue; // Not loaded yet
-          pass.setPipeline(spritePipeline(batch));
-          pass.setBindGroup(1, batch.repeat ? texture.repeated : texture.clamped);
-          pass.setBindGroup(2, light.group);
-          if (batch.shader) pass.setBindGroup(3, custom.get(batch.shader)!.uniform.group);
-          pass.setVertexBuffer(0, quad);
-          pass.setVertexBuffer(1, instanceBuffer);
-          pass.draw(6, batch.count, 0, batch.first);
-        }
+      const shown = context.getCurrentTexture();
+      Object.assign(window, { view: shown.createView({ format }), width: shown.width, height: shown.height });
+      const corner = { x: 0, y: 0, zoom: 1 };
+      for (const { target, steps } of surfaces) {
+        const surface = target === null ? window : targets.get(target);
+        if (!surface) continue;
+        // A target shows its whole area from the corner, whatever the camera does, and starts out transparent
+        const [view, size, clear] = target === null ? [camera, input.viewport, { ...background, a: 1 }]
+          : [corner, surface, { r: 0, g: 0, b: 0, a: 0 }];
+        device.queue.writeBuffer(spaces.world.camera.buffer, 0, viewMatrix(view, size));
+        device.queue.writeBuffer(spaces.screen.camera.buffer, 0, viewMatrix(corner, size));
+        const encoder = device.createCommandEncoder();
+        drawSteps(encoder, surface, clear, steps, buffers);
+        // The next surface has another camera in the same buffer
+        device.queue.submit([encoder.finish()]);
       }
-      pass.end();
-      device.queue.submit([encoder.finish()]);
     },
   };
 }

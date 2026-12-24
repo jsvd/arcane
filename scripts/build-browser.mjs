@@ -104,7 +104,7 @@ export function buildBrowser({ entry, title = "Arcane", include = [], allow = []
   }
 
   files.set("native.js", `// From core/src/renderer
-export const shaders = ${JSON.stringify({ sprite: shader("sprite"), geom: shader("geom"), msdf: shader("msdf") })};
+export const shaders = ${JSON.stringify({ sprite: shader("sprite"), material: shader("material"), geom: shader("geom"), msdf: shader("msdf") })};
 export const glyphs = "${builtInGlyphs()}";
 `);
   files.set("main.js", `import { start } from "./${places.get(join(runtime, "browser/start.ts"))}";
