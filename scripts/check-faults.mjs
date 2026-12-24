@@ -940,8 +940,8 @@ const faults = [
     name: "holes-one-by-one",
     breaks: "Two holes that open an area together leave it blocked",
     file: "runtime/spatial/query.ts",
-    from: "part.y0 < part.y1 && remains(part, holes, i + 1)",
-    to: "part.y0 < part.y1",
+    from: "_cutOut(area, holes[i]).some((part) => remains(part, holes, i + 1))",
+    to: "_cutOut(area, holes[i]).length > 0",
     caughtBy: [[SPATIAL, "count together, also where they overlap", /grate/], [CUBES, /random worlds/, /occupants|clearance/]],
   },
   {
