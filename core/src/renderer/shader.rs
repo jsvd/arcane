@@ -189,7 +189,7 @@ impl ShaderStore {
         // Never drawn as a cutout or a mask, because the source may use any alpha
         let shader = SpriteShader::new(
             device, "custom_shader", self.pipeline_layout.clone(), shader_module, ["vs_main", "fs_main", "fs_main"],
-            self.surface_format, BLEND_ALPHA..=BLEND_ALPHA,
+            ["fs_main", "fs_main"], self.surface_format, BLEND_ALPHA..=BLEND_ALPHA,
         );
 
         // Create uniform buffer (zero-initialized)

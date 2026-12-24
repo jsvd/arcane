@@ -110,7 +110,7 @@ fn screen(sprites: Vec<SpriteCommand>, masks: Vec<Mask>) -> Pass {
 
 fn mask(around: u32, inverted: bool, areas: &[[f32; 4]]) -> Mask {
     let sprites = areas.iter().map(|area| rect(*area, RED, 0, None)).collect();
-    Mask { within: around, inverted, world: Area { sprites, shapes: vec![] }, screen: Area::default() }
+    Mask { within: around, inverted, world: Area { sprites, ..Area::default() }, screen: Area::default() }
 }
 
 // ── The scene of the issue ─────────────────────────────────────────────────

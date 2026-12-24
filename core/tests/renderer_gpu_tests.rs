@@ -582,6 +582,7 @@ fn test_sprite_render_white_sprite() {
         &textures,
         &shaders,
         &commands,
+        &[],
         false,
         &target.view,
         &mut encoder,
@@ -642,6 +643,7 @@ fn test_sprite_render_with_tint() {
         &textures,
         &shaders,
         &commands,
+        &[],
         false,
         &target.view,
         &mut encoder,
@@ -907,7 +909,7 @@ fn make_sprite(tex_id: u32, x: f32, y: f32, w: f32, h: f32, layer: i32) -> arcan
         tint_r: 1.0, tint_g: 1.0, tint_b: 1.0, tint_a: 1.0,
         rotation: 0.0, origin_x: 0.5, origin_y: 0.5,
         flip_x: false, flip_y: false, opacity: 1.0,
-        blend_mode: 0, shader_id: 0, material_id: 0, depth: None, translucent: false, mask: 0,
+        blend_mode: 0, shader_id: 0, material_id: 0, depth: None, translucent: false, mask: 0, mesh: None,
     }
 }
 
@@ -937,7 +939,7 @@ fn test_sprite_opacity_half() {
     );
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &[cmd], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK), None,
+        &[cmd], &[], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK), None,
     );
     gpu.queue.submit(std::iter::once(encoder.finish()));
 
@@ -978,7 +980,7 @@ fn test_sprite_flip_x() {
     );
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &[cmd], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK), None,
+        &[cmd], &[], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK), None,
     );
     gpu.queue.submit(std::iter::once(encoder.finish()));
 
@@ -1019,7 +1021,7 @@ fn test_sprite_flip_y() {
     );
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &[cmd], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK), None,
+        &[cmd], &[], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK), None,
     );
     gpu.queue.submit(std::iter::once(encoder.finish()));
 
@@ -1068,11 +1070,11 @@ fn test_sprite_layer_ordering() {
     // Render layer 0 first, then layer 1
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &commands[0..1], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK), None,
+        &commands[0..1], &[], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK), None,
     );
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &commands[1..2], false, &target.view, &mut encoder, None, None,
+        &commands[1..2], &[], false, &target.view, &mut encoder, None, None,
     );
     gpu.queue.submit(std::iter::once(encoder.finish()));
 
@@ -1111,7 +1113,7 @@ fn test_sprite_rotation() {
     );
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &[cmd], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK), None,
+        &[cmd], &[], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK), None,
     );
     gpu.queue.submit(std::iter::once(encoder.finish()));
 
@@ -1361,7 +1363,7 @@ impl Shot {
 }
 
 fn pass(screen_space: bool, sprites: Vec<SpriteCommand>, shapes: Vec<GeoCommand>, sdf: Vec<SdfCommand>) -> Pass {
-    Pass { target: None, screen_space, sprites, shapes, sdf, masks: vec![] }
+    Pass { target: None, screen_space, sprites, shapes, sdf, masks: vec![], vertices: vec![] }
 }
 
 /// Draw a 64×64 frame the way `Renderer::render_frame` does.
@@ -1616,7 +1618,7 @@ fn each_render_target_shows_its_own_area_and_takes_every_kind_of_draw() {
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         let copy = make_sprite(id, 0.0, 0.0, size as f32, size as f32, 0);
         pipeline.render(
-            &gpu.device, &gpu.queue, &textures, &shaders, &[copy], false, &target.view, &mut encoder,
+            &gpu.device, &gpu.queue, &textures, &shaders, &[copy], &[], false, &target.view, &mut encoder,
             Some(wgpu::Color::WHITE), None,
         );
         gpu.queue.submit([encoder.finish()]);
@@ -2045,10 +2047,10 @@ fn a_thousand_sprites_stay_in_one_batch_per_material() {
     // Camera and lights take two bindings. A batch takes one for its texture and one for its material.
     // The first material in a pass takes one more for its lights, and so does the way back.
     for (name, sprites, want) in [
-        ("no material", scene(&|_| 0), SpriteStats { draws: 1, pipelines: 1, bind_groups: 3 }),
-        ("one material", scene(&|_| 1), SpriteStats { draws: 1, pipelines: 1, bind_groups: 5 }),
-        ("every second", scene(&|i| i % 2), SpriteStats { draws: 2, pipelines: 2, bind_groups: 6 }),
-        ("four materials", scene(&|i| 1 + i % 4), SpriteStats { draws: 4, pipelines: 1, bind_groups: 11 }),
+        ("no material", scene(&|_| 0), SpriteStats { draws: 1, pipelines: 1, bind_groups: 3, vertex_bytes: 0 }),
+        ("one material", scene(&|_| 1), SpriteStats { draws: 1, pipelines: 1, bind_groups: 5, vertex_bytes: 0 }),
+        ("every second", scene(&|i| i % 2), SpriteStats { draws: 2, pipelines: 2, bind_groups: 6, vertex_bytes: 0 }),
+        ("four materials", scene(&|i| 1 + i % 4), SpriteStats { draws: 4, pipelines: 1, bind_groups: 11, vertex_bytes: 0 }),
     ] {
         let (mut record, mut total) = (Vec::new(), Vec::new());
         for _ in 0..120 {
@@ -2057,7 +2059,7 @@ fn a_thousand_sprites_stay_in_one_batch_per_material() {
             sort_sprites(&mut sprites);
             let mut encoder = gpu.device.create_command_encoder(&Default::default());
             let stats = stage.sprites.render(
-                &gpu.device, &gpu.queue, &stage.textures, &stage.shaders, &sprites, false, &target.view, &mut encoder,
+                &gpu.device, &gpu.queue, &stage.textures, &stage.shaders, &sprites, &[], false, &target.view, &mut encoder,
                 Some(wgpu::Color::BLACK), None,
             );
             let commands = encoder.finish();

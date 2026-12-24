@@ -50,6 +50,8 @@ pub struct Pass {
     pub sdf: Vec<SdfCommand>,
     /// Draws refer to these by their `mask`. Layers order masked draws like any other.
     pub masks: Vec<Mask>,
+    /// Positions of deformed meshes. Sprites say where theirs begin.
+    pub vertices: Vec<[f32; 2]>,
 }
 
 /// An area that limits draws. What it shows does not matter, only which pixels are covered with an
@@ -68,6 +70,8 @@ pub struct Mask {
 pub struct Area {
     pub sprites: Vec<SpriteCommand>,
     pub shapes: Vec<GeoCommand>,
+    /// As in [`Pass`].
+    pub vertices: Vec<[f32; 2]>,
 }
 
 impl Pass {
