@@ -60,6 +60,9 @@ const KNIGHT = "demos/knight/knight.test.ts";
 const PROMISES = "scripts/promises/inventory.test.ts";
 const RELOAD = "runtime/agent/reload.test.ts";
 const PULL_REQUEST = "scripts/promises/pull-request.test.ts";
+const BRANCHES = "runtime/testing/branches.test.ts";
+const ENCOUNTER_BRANCHES = "demos/roguelike/branches.test.ts";
+const BRANCH_SESSION = "runtime/agent/branches.test.ts";
 
 const faults = [
   {
@@ -1460,6 +1463,70 @@ const faults = [
     from: "if (_hashWorld(config.world()) !== _hashWorld(world)) {",
     to: "if (false) {",
     caughtBy: [[RELOAD, "notices when the world did not become the live one", /.*/]],
+  },
+  {
+    name: "branches-from-elsewhere",
+    breaks: "The two branches do not start in the shared world",
+    file: "runtime/testing/branches.ts",
+    from: "fork(parent, from, plan.tick, name)",
+    to: "fork(parent, from, plan.tick - 1, name)",
+    caughtBy: [[ENCOUNTER_BRANCHES, "finds no difference between the usual rules and themselves, or the run that they came from", /.*/]],
+  },
+  {
+    name: "difference-reported-late",
+    breaks: "The first tick that differs is passed over",
+    file: "runtime/testing/branches.ts",
+    from: "if (_hashWorld(a[i]) === _hashWorld(b[i])) continue;",
+    to: "if (i < 2 || _hashWorld(a[i]) === _hashWorld(b[i])) continue;",
+    caughtBy: [[ENCOUNTER_BRANCHES, "shows that a skeleton with short sight does not follow at turn 3", /4/]],
+  },
+  {
+    name: "refused-input-unreported",
+    breaks: "An input that one branch refused leaves no reason",
+    file: "runtime/testing/branches.ts",
+    from: "refused.push(...result.rejected",
+    to: "[].push(...result.rejected",
+    caughtBy: [[ENCOUNTER_BRANCHES, "records an input that only one branch refuses, and how that branch went on", /.*/]],
+  },
+  {
+    name: "control-not-played",
+    breaks: "Rules that do not repeat themselves are compared as if they did",
+    file: "runtime/testing/branches.ts",
+    from: "[a.worlds, again.worlds]",
+    to: "[a.worlds, a.worlds]",
+    caughtBy: [[BRANCHES, "say that the control failed when the same rules do not play the same twice", /.*/]],
+  },
+  {
+    name: "manifest-place-unchecked",
+    breaks: "Manifests whose branches part elsewhere count as reproduced",
+    file: "runtime/testing/branches.ts",
+    from: "if (JSON.stringify(saved) !== JSON.stringify(place(first))) {",
+    to: "if (false) {",
+    caughtBy: [[BRANCHES, "are refused when the rules, the files or the place where they part changed", /Missing expected exception/]],
+  },
+  {
+    name: "branch-steps-stay-in-parent",
+    breaks: "Steps of a branch stay in the game that waited",
+    file: "runtime/agent/branches.ts",
+    from: "    recorder.rewind(world);\n",
+    to: "",
+    caughtBy: [[BRANCH_SESSION, "takes back steps that a wrong commit put into the game that waits", /.*/]],
+  },
+  {
+    name: "branch-overwrites-save",
+    breaks: "A branch can write over the save files of the game that waits",
+    file: "runtime/persistence/file-storage.ts",
+    from: "if (_branchScope.live === null) return;",
+    to: "if (true) return;",
+    caughtBy: [[BRANCH_SESSION, "keeps the save files of the game that waits", /.*/]],
+  },
+  {
+    name: "reload-drops-parent",
+    breaks: "A reload during a branch loses the game that waits",
+    file: "runtime/agent/reload.ts",
+    from: "if (branch) throw new BusyError",
+    to: "if (false) throw new BusyError",
+    caughtBy: [[BRANCH_SESSION, "refuses a reload, which would lose the game that waits", /.*/]],
   },
 ];
 

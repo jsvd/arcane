@@ -5,12 +5,18 @@
 // Import from: @arcane/runtime/agent
 
 declare module "@arcane/runtime/agent" {
+  import type { ActionOf } from "@arcane/runtime/sim";
+  import type { AnyGame } from "@arcane/runtime/sim";
+  import type { BranchComparison } from "@arcane/runtime/testing";
   import type { Explanation } from "@arcane/runtime/sim";
   import type { FrameInput } from "@arcane/runtime/host";
   import type { GameManifest } from "@arcane/runtime/sim";
   import type { ManifestOptions } from "@arcane/runtime/sim";
   import type { Path } from "@arcane/runtime/sim";
+  import type { Policy } from "@arcane/runtime/testing";
+  import type { Recorder } from "@arcane/runtime/sim";
   import type { Recording } from "@arcane/runtime/sim";
+  import type { RuleOptions } from "@arcane/runtime/testing";
   import type { SaveStoreConfig } from "@arcane/runtime/persistence";
   import type { SimGame } from "@arcane/runtime/sim";
   import type { StateOf } from "@arcane/runtime/sim";
@@ -280,6 +286,8 @@ declare module "@arcane/runtime/agent" {
        * `explain` answer from them. Called once, at the first question. Without it, who reads and writes what is unknown.
        */
       evidence?: () => ManifestOptions<G>;
+      /** Other rules to compare the live game with. Create it once with `createBranchSession`, and give the same one each time. */
+      branches?: BranchSession<G>;
       /** Optional custom describe function. */
       describe?: DescribeFn<StateOf<G>>;
       /** Measurements that are not in the state, such as `camera: getCamera`. They must not change anything. */
@@ -323,12 +331,16 @@ declare module "@arcane/runtime/agent" {
       play: (steps: readonly PlayStep[], options?: ObserveOptions, expected?: Expected) => PlayResult;
       /**
        * Answer a request of a tool such as MCP: `list_actions`, `execute_action`, `simulate_action`, `observe`,
-       * `play_frames`, `understand`, `explain` or `impact`, with its parameters as JSON. Returns an HTTP status of three digits, then JSON.
+       * `play_frames`, `understand`, `explain`, `impact`, `compare_branches`, `resume_branch` or `discard_branches`, with its
+       * parameters as JSON. Returns an HTTP status of three digits, then JSON.
        */
       request: (method: string, paramsJson: string) => string;
       /** Restore the state captured at registerAgent() time. */
       rewind: () => S;
-      /** For `arcane dev`: the live world as JSON for the next code, `{ kept }` or `{ error }`. */
+      /**
+       * For `arcane dev`: the live world as JSON for the next code, `{ kept }`. Or `{ error }` if there is none to go on
+       * from, and `{ refused }` if new code must not run now.
+       */
       keepWorld: () => string;
       /** For `arcane dev`: go on from what `keepWorld` kept. Returns `{}` or `{ error }` as JSON. */
       restoreWorld: (kept: string) => string;
@@ -364,7 +376,12 @@ declare module "@arcane/runtime/agent" {
       reload?: ReloadHandler;
       /** Answer `understand`, `explain` or `impact`. Only for games on `step`. */
       ask?(method: string, question: Question): Reply;
+      /** Answer `compare_branches`, `resume_branch` or `discard_branches`. Only for games with `branches`. */
+      branch?(method: string, params: BranchParams): Reply;
   }>;
+  /** The running game must not be replaced now. Any other error of `keep` means that a new game starts. */
+  export declare class BusyError extends Error {
+  }
   /** Both throw with the reason if they cannot. */
   export type ReloadHandler = Readonly<{
       /** The live world as text. */
@@ -412,6 +429,100 @@ declare module "@arcane/runtime/agent" {
           writes: number;
       }>;
   }>;
+
+  /** Rules by name, all made by one function, so that another process can make them again from their options. */
+  export type RuleSets<G extends AnyGame> = Readonly<{
+      /** Return the game with these options. Rules that play differently need another `id` or `revision`. */
+      make(options: any): G;
+      /** Options by name. Have one for the rules as they are, such as `unchanged: {}`. */
+      sets: Readonly<Record<string, RuleOptions>>;
+  }>;
+  /** A branch that becomes the live game. */
+  export type LiveBranch<G extends AnyGame> = Readonly<{
+      name: string;
+      game: G;
+      recorder: Recorder<G>;
+  }>;
+  export type BranchSessionConfig<G extends AnyGame> = Readonly<{
+      rules: RuleSets<G>;
+      /** The game that is played now, and its recorder. */
+      live(): Readonly<{
+          game: G;
+          recorder: Recorder<G>;
+      }>;
+      /**
+       * Play this branch from now on: draw its world, commit steps to its recorder, and call `registerAgent` with its
+       * game. Null: go back to the run from before, with the same recorder.
+       */
+      show(branch: LiveBranch<G> | null): void;
+      /** Players for `policy` and `refused`. */
+      policies?: readonly Policy<G>[];
+      /** As in {@link BranchPlan}. */
+      ended?(state: StateOf<G>): "won" | "lost" | null;
+      /** Steps that a policy may play. Default: 200. */
+      maxSteps?: number;
+  }>;
+  /** A name of `rules.sets`, or that with other options or another name for the branch. */
+  export type BranchChoice = string | Readonly<{
+      rules: string;
+      options?: RuleOptions;
+      name?: string;
+  }>;
+  /** What to compare, by name. */
+  export type BranchRequest<G extends AnyGame> = Readonly<{
+      /** Two sets of rules. The second of two equal names gets a `-2`. */
+      branches: readonly [BranchChoice, BranchChoice];
+      /** Where both start. Default: the live tick. */
+      tick?: number;
+      /** The actions of each tick, the same for both. Default: what the live game did after that tick. */
+      inputs?: readonly (readonly ActionOf<G>[])[];
+      /** What to do when a branch refuses an input: `"stop"`, the default, `"skip"` or the ID of a policy. */
+      refused?: string;
+      /** Let this policy play both branches instead of fixed inputs. */
+      policy?: string;
+      /** The field to explain, as in `state.hero.hp`. */
+      field?: string;
+  }>;
+  /** Comparisons of the live game with other rules. */
+  export type BranchSession<G extends AnyGame> = Readonly<{
+      /** The last comparison, until the branches are discarded. */
+      comparison: BranchComparison<G> | null;
+      /** The name of the branch that is the live game, or null. */
+      branch: string | null;
+      /** Play two branches on the side. The live game does not change. */
+      compare(request: BranchRequest<G>): BranchComparison<G>;
+      /**
+       * Make a branch the live game at a tick. Default: the first one that differs, or else the last. Calling it
+       * again starts that branch or the other one anew. Until `discard`, file storage refuses to write.
+       */
+      resume(name: string, tick?: number): void;
+      /** Drop both branches and go back to the game that was live before, which is as it was. */
+      discard(): void;
+  }>;
+  /** The parameters of the three tools, already checked for their types. */
+  export type BranchParams = BranchRequest<any> & Readonly<{
+      branch: string;
+      manifests?: boolean;
+      limit?: number;
+      text?: boolean;
+  }>;
+  /**
+   * Compare the live game with other rules. Create one session when the game loads and give it to every
+   * `registerAgent`, as `branches`. Keys can call the same functions as agents.
+   *
+   * @example
+   * let branch: LiveBranch<typeof skirmish> | null = null;
+   * const live = () => branch ?? main;           // main: { game: skirmish, recorder }
+   * const branches = createBranchSession<typeof skirmish>({
+   *   rules: { make: skirmishWith, sets: { unchanged: {}, tough: { goblinHp: 12 } } },
+   *   live,
+   *   show(next) { branch = next; register(); }, // registerAgent({ game: live().game, …, branches })
+   * });
+   * branches.compare({ branches: ["unchanged", "tough"], tick: 4 });
+   * branches.resume("tough");
+   * branches.discard();
+   */
+  export declare function createBranchSession<G extends AnyGame>(config: BranchSessionConfig<G>): BranchSession<G>;
 
   /** Default describe function that summarizes game state at the given verbosity */
   export declare function defaultDescribe(state: unknown, options: DescribeOptions): string;
