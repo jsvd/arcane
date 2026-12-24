@@ -99,16 +99,16 @@ describe("a browser build", () => {
   });
 
   it("stops at what a browser cannot show, until that is allowed", () => {
-    const entry = game(drawing("", "R.addPostProcessEffect('glitter');\nR.enableGlobalIllumination();"));
+    const entry = game(drawing("", "R.addPostProcessEffect('glitter');\nR.addPostProcessEffect('dust');"));
     assert.throws(() => buildBrowser({ entry }), (error) => {
       assert.match(error.message, /^A browser cannot show everything/);
       assert.match(error.message, /the effect "glitter": The browser host does not know it/);
-      assert.match(error.message, /--allow "the effect \\"glitter\\"" --allow "gi"/);
+      assert.match(error.message, /--allow "the effect \\"glitter\\"" --allow "the effect \\"dust\\""/);
       return true;
     });
-    assert.throws(() => buildBrowser({ entry, allow: ['the effect "glitter"'] }), /gi: Global illumination/);
-    const { unsupported } = buildBrowser({ entry, allow: ['the effect "glitter"', "gi"] });
-    assert.deepEqual(unsupported.map(({ feature }) => feature), ['the effect "glitter"', "gi"]);
+    assert.throws(() => buildBrowser({ entry, allow: ['the effect "glitter"'] }), /the effect "dust"/);
+    const { unsupported } = buildBrowser({ entry, allow: ['the effect "glitter"', 'the effect "dust"'] });
+    assert.deepEqual(unsupported.map(({ feature }) => feature), ['the effect "glitter"', 'the effect "dust"']);
   });
 
   it("refuses physics, and an entry that shows nothing", () => {

@@ -1837,12 +1837,60 @@ const faults = [
     caughtBy: [[BROWSER, "hold one mask at a time, and draw it again when another was in between", /./]],
   },
   {
+    name: "browser-mesh-garbled",
+    breaks: "A mesh is drawn with its ID as a texture coordinate",
+    file: "runtime/browser/plan.ts",
+    from: "state!.mesh ? [0, 0, 1, 1]",
+    to: "false ? [0, 0, 1, 1]",
+    caughtBy: [[BROWSER, "know which mesh to draw, and where its vertices are", /./]],
+  },
+  {
     name: "browser-new-draw-silent",
     breaks: "A kind of draw that a browser host has never heard of disappears without a word",
     file: "runtime/browser/unsupported.ts",
-    from: "if (!PASS_FIELDS.includes(field) && !empty)",
-    to: "if (false)",
+    from: "check(draws, PASS_FIELDS",
+    to: "check({}, PASS_FIELDS",
     caughtBy: [[BROWSER, "names assets, draws and sounds that it has never heard of", /smoke/]],
+  },
+  {
+    name: "browser-new-light-silent",
+    breaks: "A kind of light that a browser host has never heard of shines nowhere without a word",
+    file: "runtime/browser/unsupported.ts",
+    from: "  check(frame.lighting, LIGHTING_FIELDS",
+    to: "  check({}, LIGHTING_FIELDS",
+    caughtBy: [[BROWSER, "says once what it cannot do, and goes on", /fog/]],
+  },
+  {
+    name: "browser-gi-zoom",
+    breaks: "Global illumination in a browser gets brighter with the zoom",
+    file: "runtime/browser/radiance.ts",
+    from: "scene[at] += r * intensity / zoom;",
+    to: "scene[at] += r * intensity;",
+    caughtBy: [[BROWSER, "has emission and what stops light, for each pixel of the view", /./]],
+  },
+  {
+    name: "browser-sdf-garbled",
+    breaks: "An SDF expression with a dollar sign is replaced by something else",
+    file: "runtime/browser/sdf.ts",
+    from: "() => shape.expr",
+    to: "shape.expr",
+    caughtBy: [[BROWSER, "has the expression as it is, and numbers as Rust writes them", /the expression was changed/]],
+  },
+  {
+    name: "browser-shaders-old",
+    breaks: "A shader of the native renderer changes, and browser builds keep the old one",
+    file: "core/src/renderer/shaders/geom.wgsl",
+    from: "    out.color = vertex.color;",
+    to: "    out.color = vertex.color * 0.5;",
+    caughtBy: [[BROWSER_BUILD, "is up to date", /generate-native\.mjs/]],
+  },
+  {
+    name: "browser-publishes-anything",
+    breaks: "A build publishes files from outside the project",
+    file: "runtime/browser/build.mjs",
+    from: "if (!inside(loaded[i], project))",
+    to: "if (false)",
+    caughtBy: [[BROWSER_BUILD, "refuses a game that loads what is not there, or lies outside", /Missing expected exception/]],
   },
   {
     name: "browser-saves-shared",
@@ -2031,7 +2079,7 @@ const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
 const folders = [
   "runtime", "scripts", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle",
-  "demos/two-storey-ruin", "demos/two-storey-encounter", "demos/verified-transfer", "demos/knight",
+  "demos/two-storey-ruin", "demos/two-storey-encounter", "demos/verified-transfer", "demos/knight", "templates",
   "core/src/renderer", // Shaders and the font, which a browser build takes from there
 ];
 for (const dir of folders) cpSync(join(root, dir), join(copy, dir), { recursive: true });

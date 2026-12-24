@@ -769,9 +769,15 @@
       ]
     },
     "browser-depth-ignored": {
-      "breaks": "Sprites with a depth are drawn in the order of their textures in a browser",
+      "breaks": "All sprites with a depth are equally near in a browser",
       "caughtBy": [
-        "runtime/browser/browser.test.ts > draw sprites with a depth from far to near, over those without one"
+        "runtime/browser/browser.test.ts > draw sprites with a depth over those without one, first those that are cut out"
+      ]
+    },
+    "browser-gi-zoom": {
+      "breaks": "Global illumination in a browser gets brighter with the zoom",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > has emission and what stops light, for each pixel of the view"
       ]
     },
     "browser-key-stuck": {
@@ -780,10 +786,22 @@
         "runtime/browser/browser.test.ts > does not leave a key down when Shift changes in between"
       ]
     },
-    "browser-new-draw-garbled": {
-      "breaks": "A mesh is drawn as a sprite with wrong UVs, because the host does not know its flag",
+    "browser-mask-too-late": {
+      "breaks": "A mask limits nothing in a browser, because it is drawn after what it should limit",
       "caughtBy": [
-        "runtime/browser/browser.test.ts > leave out meshes"
+        "runtime/browser/browser.test.ts > put a mask into the stencil before what it limits"
+      ]
+    },
+    "browser-masks-mixed": {
+      "breaks": "Two masks share a stencil, so draws show where either of them is",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > hold one mask at a time, and draw it again when another was in between"
+      ]
+    },
+    "browser-mesh-garbled": {
+      "breaks": "A mesh is drawn with its ID as a texture coordinate",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > know which mesh to draw, and where its vertices are"
       ]
     },
     "browser-new-draw-silent": {
@@ -792,16 +810,40 @@
         "runtime/browser/browser.test.ts > names assets, draws and sounds that it has never heard of"
       ]
     },
+    "browser-new-light-silent": {
+      "breaks": "A kind of light that a browser host has never heard of shines nowhere without a word",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > says once what it cannot do, and goes on"
+      ]
+    },
     "browser-press-lost": {
       "breaks": "A key or click that ends before the next frame does nothing in a browser",
       "caughtBy": [
         "runtime/browser/browser.test.ts > sees a press that ended before the frame"
       ]
     },
+    "browser-publishes-anything": {
+      "breaks": "A build publishes files from outside the project",
+      "caughtBy": [
+        "scripts/build-browser.test.mjs > refuses a game that loads what is not there, or lies outside"
+      ]
+    },
     "browser-saves-shared": {
       "breaks": "Two games on one site list each other's saves",
       "caughtBy": [
         "runtime/browser/browser.test.ts > are apart from other games of the same site"
+      ]
+    },
+    "browser-sdf-garbled": {
+      "breaks": "An SDF expression with a dollar sign is replaced by something else",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > has the expression as it is, and numbers as Rust writes them"
+      ]
+    },
+    "browser-shaders-old": {
+      "breaks": "A shader of the native renderer changes, and browser builds keep the old one",
+      "caughtBy": [
+        "scripts/build-browser.test.mjs > is up to date"
       ]
     },
     "browser-unsupported-built": {

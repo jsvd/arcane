@@ -2,6 +2,7 @@
 //
 //   node scripts/check-browser.mjs             controls, saves, sound, messages, and whole games against Node
 //   node scripts/check-browser.mjs --native    only compare pictures with those of the native window
+//   node scripts/check-browser.mjs --demos     only build every demo that opens a window, and look for errors
 //   node scripts/check-browser.mjs --timings   only measure download, cold start and frames
 //                       --only=<text>        only checks with this in their name
 //
@@ -40,7 +41,7 @@ const builds = {
   "/tools/hunt/": build(HUNT, { debug: true }),
   "/tools/breakout/": build("demos/breakout/breakout-visual.ts", { debug: true }),
   "/tools/sprites/": build("demos/sprite-demo/sprite-demo.ts", { debug: true }),
-  "/tools/lights/": build("demos/lighting-showcase/lighting-showcase.ts", { debug: true, allow: ["gi"] }),
+  "/tools/unknown/": build("scripts/browser/unknown.ts", { debug: true, allow: ['the effect "glitter"'] }),
   "/tools/replay/": build("scripts/browser/replay.ts", { debug: true }),
 };
 /** Still pictures. Each is compared with the native window. */
@@ -53,6 +54,7 @@ const READY = "window.__arcanePage?.firstFrame > 0";
 
 /** Open a debug build and wait for its first frame. */
 async function open(path, options) {
+  builds[path].get("index.html"); // An error in a build belongs to this check, and not to the server
   const page = await browser.open(options);
   await page.go(server.url + path);
   await page.until(READY, `the first frame of ${path}`);
@@ -221,15 +223,11 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
   },
 
   async "what a browser cannot show is said"() {
-    const page = await open("/tools/lights/");
-    for (const key of ["b", "4"]) {
-      await page.key(key, { code: "" });
-      await page.frames(3);
-    }
+    const page = await open("/tools/unknown/");
+    await page.evaluate("void window.dispatchEvent(new Event('gamepadconnected'))");
     const said = await page.evaluate("__arcanePage.unsupported.map(({ feature }) => feature)");
-    assert.ok(said.includes("effects") && said.includes("gi"), said.join());
+    assert.deepEqual(said.sort(), ["gamepads", 'the effect "glitter"']);
     for (const feature of said) assert.ok(page.log.some((line) => line.startsWith(`warning: [arcane] Not supported in a browser: ${feature}.`)), feature);
-    assert.equal(new Set(said).size, said.length, "each is said once");
     await closeClean(page);
 
     const bare = await launch();
@@ -301,6 +299,39 @@ for (const name of SCENES) native[`${name} looks like in the native window`] = a
   return `${far} of ${theirs.width * theirs.height} pixels differ by more than 8 of 255, the most by ${most}`;
 };
 
+/** Demos that players cannot get, and the reason that the build gives. docs/browser.md names them. */
+const NOT_BUILT = {
+  "demos/physics-playground/physics-playground.ts": /There is no physics in Node and in a browser/,
+  "demos/roguelike/encounter-visual.ts": /--debug/,
+};
+const demos = {};
+// As scripts/smoke-demos.sh finds them
+const entries = globSync("demos/**/*.ts", { cwd: root }).filter((path) => !path.endsWith(".test.ts")
+  && /^\s*(\w+\.)?(onFrame|startSceneManager)\(/m.test(readFileSync(join(root, path), "utf8"))).sort();
+for (const entry of entries) demos[entry] = async () => {
+  const refused = NOT_BUILT[entry];
+  const publicBuild = build(entry);
+  if (refused) assert.throws(() => publicBuild.get("index.html"), refused);
+  else publicBuild.get("index.html");
+  if (/physics/.test(refused)) return "not built";
+  const path = `/${entry}/`;
+  builds[path] = build(entry, { debug: true });
+  const page = await open(path);
+  // Global illumination takes seconds for each frame on a CPU
+  await page.evaluate(`new Promise((done) => {
+    let left = 20; const end = performance.now() + 5000;
+    const next = () => left-- && performance.now() < end ? requestAnimationFrame(next) : done(); next(); })`);
+  const png = await page.screenshot();
+  if (pictures) writeFileSync(join(pictures, `${entry.replaceAll("/", "-")}.png`), png);
+  const { at, width, height } = picture(png);
+  const colors = new Set();
+  for (let y = 0; y < height; y += 7) for (let x = 0; x < width; x += 7) colors.add(at(x, y).join());
+  assert.ok(colors.size > 1, "the picture has one color");
+  assert.deepEqual(await page.evaluate("__arcanePage.unsupported"), []);
+  await closeClean(page);
+  return refused && "only with --debug";
+};
+
 const timings = {};
 for (const path of ["hunt", "breakout", "sprites"]) timings[path] = async () => {
   builds[`/tools/${path}/`].get("index.html"); // Building takes time too
@@ -333,7 +364,8 @@ function picture(png) {
 let failed = 0;
 try {
   const only = process.argv.find((arg) => arg.startsWith("--only="))?.slice(7) ?? "";
-  for (const [name, check] of Object.entries(process.argv.includes("--native") ? native : process.argv.includes("--timings") ? timings : played)) {
+  for (const [name, check] of Object.entries(process.argv.includes("--native") ? native
+    : process.argv.includes("--demos") ? demos : process.argv.includes("--timings") ? timings : played)) {
     if (!name.includes(only)) continue;
     try {
       const note = await check();

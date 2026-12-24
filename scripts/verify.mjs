@@ -69,7 +69,7 @@ export const checks = [
       ${build}./scripts/smoke-demos.sh && node scripts/check-agent-window.mjs &&
       node scripts/check-camera-window.mjs && node scripts/check-stacked-floors.mjs &&
       node scripts/check-reload.mjs && node scripts/check-branches.mjs && node scripts/check-two-storey.mjs --window &&
-      node scripts/check-browser.mjs --native`,
+      node scripts/check-browser.mjs --native && node scripts/check-browser.mjs --demos`,
   },
 ];
 

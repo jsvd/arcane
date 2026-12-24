@@ -84,7 +84,7 @@ export class FrameNumbers {
 export const STENCIL_START = 1;
 /** Distinct depths in one pass. Each of them has a value of its own in 24 bits. */
 const DEPTH_STEPS = 2 ** 23;
-const PHASES: readonly Phase[] = ["flat", "cutout", "translucent"];
+const PHASE_ORDER: Record<Phase, number> = { flat: 0, cutout: 1, translucent: 2 };
 
 /** Add a pass to the numbers of a frame, and return its draw calls in order. */
 export function planPass(pass: Pass, numbers: FrameNumbers): Step[] {
@@ -158,7 +158,7 @@ function sortDraws(all: readonly Draws[], numbers: FrameNumbers): Item[] {
   rankDepths(sprites.filter(({ state }) => state.phase !== "flat"));
   sprites.sort((a, b) =>
     a.layer - b.layer
-    || PHASES.indexOf(a.state.phase) - PHASES.indexOf(b.state.phase)
+    || PHASE_ORDER[a.state.phase] - PHASE_ORDER[b.state.phase]
     || (a.state.phase === "translucent" ? a.depth - b.depth : 0)
     || a.mask - b.mask
     || a.state.shader - b.state.shader
@@ -208,6 +208,10 @@ function rankDepths(sprites: Item[]): void {
   }
 }
 
+const sameState = (a: SpriteState, b: SpriteState) =>
+  a.texture === b.texture && a.repeat === b.repeat && a.shader === b.shader && a.blend === b.blend && a.phase === b.phase
+  && a.material === b.material && a.mesh === b.mesh && a.vertex === b.vertex;
+
 /** Add an item to the last batch, or to a new one if that needs something else. */
 function addDraw(batches: Batch[], item: Item, place: Place, { instances, corners, sdf }: FrameNumbers): void {
   const { space, stencil, reference } = place;
@@ -231,7 +235,7 @@ function addDraw(batches: Batch[], item: Item, place: Place, { instances, corner
   let state = item.state!;
   if (stencil === "add" || stencil === "remove") state = { ...state, shader: 0, blend: 0, phase: "flat", material: 0 };
   else if (state.shader) state = { ...state, blend: 0, material: 0 }; // A custom shader decides the look
-  if (follows && (Object.keys(state) as (keyof SpriteState)[]).every((key) => (last as SpriteState)[key] === state[key])) last.count++;
+  if (follows && last.kind === "sprites" && sameState(last, state)) last.count++;
   else batches.push({ kind: "sprites", ...place, first: instances.length / INSTANCE_FLOATS, count: 1, ...state });
   addSprite(item, state.phase === "flat" ? 0 : item.depth, instances);
 }

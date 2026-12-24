@@ -14,6 +14,7 @@ import { keyNames, PageInput } from "./input.ts";
 import * as noAgent from "./no-agent.ts";
 import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, planPass, viewMatrix } from "./plan.ts";
 import type { Batch, Step } from "./plan.ts";
+import { cascadeSize, fillScene } from "./radiance.ts";
 import { SDF_FLOATS, sdfInstance, sdfKey, sdfShader } from "./sdf.ts";
 import { createWebStorage } from "./storage.ts";
 import type { WebStorage } from "./storage.ts";
@@ -256,6 +257,41 @@ describe("the shader of an SDF shape", () => {
   });
 });
 
+describe("what light meets", () => {
+  const frame = (draw: () => void) => plan(draw).frame.lighting;
+
+  it("has emission and what stops light, for each pixel of the view", () => {
+    const lighting = frame(() => {
+      R.addEmissive({ x: 10.5, y: 0, width: 1, height: 0.5, r: 1, g: 0.5, b: 0, intensity: 3 });
+      R.addOccluder({ x: 11, y: -5, width: 100, height: 6 });
+    });
+    const scene = new Float32Array(4 * 2 * 4).fill(9);
+    fillScene(scene, 4, 2, lighting, { x: 10, y: 0, zoom: 2 });
+    const rows = [0, 1].map((y) => [0, 1, 2, 3].map((x) => [...scene.subarray((y * 4 + x) * 4, (y * 4 + x + 1) * 4)].join()));
+    // A pixel covers half a unit, so it has half of the light
+    assert.deepEqual(rows, [["0,0,0,0", "1.5,0.75,0,0", "1.5,0.75,0,1", "0,0,0,1"], ["0,0,0,0", "0,0,0,0", "0,0,0,1", "0,0,0,1"]]);
+  });
+
+  it("makes discs of point lights and spot lights, and adds them up", () => {
+    const lighting = frame(() => {
+      R.addPointLight(4, 4, 30, 1, 0, 0, 2); // A tenth of the radius
+      R.addSpotLight({ x: 4, y: 4, angle: 0, r: 0, g: 1, b: 0 });
+    });
+    const scene = new Float32Array(8 * 8 * 4);
+    fillScene(scene, 8, 8, lighting, { x: 0, y: 0, zoom: 1 });
+    const row = (y: number, channel: number) => Array.from({ length: 8 }, (_, x) => scene[(y * 8 + x) * 4 + channel]).join("");
+    assert.deepEqual([0, 1, 2, 3, 4, 6, 7].map((y) => row(y, 0)),
+      ["00000000", "00222200", "02222220", "02222220", "02222220", "00222200", "00000000"]);
+    assert.equal(row(3, 1), "01111110");
+  });
+
+  it("has room for the rays of every cascade", () => {
+    // Few probes far apart need more room than many close ones, because their number is rounded up
+    assert.deepEqual(cascadeSize(800, 600, 8, 1), [200, 150]);
+    assert.deepEqual(cascadeSize(800, 600, 8, 4), [208, 160]);
+  });
+});
+
 describe("the input of a page", () => {
   const viewport = { width: 100, height: 100, scale: 1 };
   const read = (input: PageInput) => input.read(0.016, viewport);
@@ -469,9 +505,12 @@ describe("the host of a page", () => {
     const { frame } = plan(() => { R.enableGlobalIllumination(); R.withMask(() => at(1), () => at(2)); });
     R.disableGlobalIllumination();
     host.submitFrame(frame);
-    host.submitFrame(frame);
-    assert.deepEqual(said, ["gi"]);
-    assert.equal(calls.filter(([name]) => name === "render").length, 2);
+    assert.deepEqual(said, []);
+    const newer = { ...frame, lighting: { ...frame.lighting, fog: [1] }, weather: "rain", nothing: null };
+    host.submitFrame(newer);
+    host.submitFrame(newer);
+    assert.deepEqual(said, ['"weather" of a frame', 'lights of the kind "fog"']);
+    assert.equal(calls.filter(([name]) => name === "render").length, 3);
   });
 
   it("names assets, draws and sounds that it has never heard of", () => {
