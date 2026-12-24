@@ -37,36 +37,33 @@ for (const path of globSync("core/src/scripting/*.rs")) {
   }
 }
 
-/** Extensions a function passes to the runtime it creates. */
+/** Ops of the extensions that a function names. */
 const registered = (path, start) => {
   const code = read(path);
   const from = code.indexOf(start);
-  return new Set([...code.slice(from).match(/extensions: vec!\[([^\]]*)\]/)[1].matchAll(/(\w+_ext)::init/g)]
+  return new Set([...code.slice(from, code.indexOf("\n}\n", from)).matchAll(/(\w+_ext)::init/g)]
     .flatMap(([, extension]) => extensions.get(extension)));
 };
 const hosts = {
-  test: registered("core/src/scripting/test_runner.rs", "async fn run_test_file_async"),
-  describe: registered("core/src/scripting/runtime.rs", "pub fn new_with_import_map"),
-  dev: registered("core/src/scripting/runtime.rs", "pub fn new_with_render_bridge_and_import_map"),
+  describe: registered("core/src/scripting/runtime.rs", "fn base_extensions()"),
 };
+
+hosts.test = hosts.describe.union(registered("core/src/scripting/test_runner.rs", "async fn run_test_file_async"));
+hosts.dev = hosts.describe.union(registered("core/src/scripting/runtime.rs", "pub fn new_with_render_bridge_and_import_map"));
 
 const runtimeFiles = globSync("runtime/**/*.ts").filter((path) => !path.endsWith(".test.ts"));
 const callers = (name) => runtimeFiles.filter((path) => new RegExp(`\\b${name}\\b`).test(read(path)));
 
 // First match wins. The last column is a judgement, not something the source can tell.
 const groups = [
-  ["Input", /key|typed|mouse|gamepad|touch/, "DOM events, Gamepad API"],
-  ["Frame clock and viewport", /delta_time|viewport|scale_factor/, "requestAnimationFrame, ResizeObserver"],
-  ["Camera, background", /camera|background/, "Plain TypeScript state"],
-  ["Sprites", /sprite_batch|clear_sprites/, "WebGPU. The packed buffer can be used as it is"],
-  ["Shapes and SDF", /op_geo|op_sdf/, "WebGPU. The WGSL can be reused"],
-  ["Tilemaps", /tile/, "Plain TypeScript, drawn as sprites"],
-  ["Lighting and GI", /light|_gi|emissive|occluder/, "WebGPU. GI needs compute"],
+  ["Frame input", /read_frame/, "DOM events, Gamepad API, requestAnimationFrame, ResizeObserver"],
+  ["Passes of sprites, shapes and SDF", /begin_pass|op_submit/, "WebGPU. The packed buffers and the WGSL can be used as they are"],
+  ["Camera and background", /camera|background/, "WebGPU uniforms"],
+  ["Lighting and GI", /light|_gi$|emissive|occluder/, "WebGPU. GI needs compute"],
   ["Shaders, effects, targets", /shader|effect|render_target/, "WebGPU. The WGSL can be reused"],
-  ["Textures", /texture/, "fetch and createImageBitmap, both asynchronous"],
-  ["Text", /msdf/, "Plain TypeScript metrics, WGSL shader"],
-  ["Audio", /sound|volume|pitch|instance|spatial/, "Web Audio, after a user gesture"],
-  ["Persistence", /file/, "localStorage. IndexedDB would break the synchronous API"],
+  ["Textures and fonts", /texture|atlas/, "fetch and createImageBitmap, both asynchronous"],
+  ["Audio", /sound|volume|instance|spatial/, "Web Audio, after a user gesture"],
+  ["Files", /file|read_text/, "localStorage. IndexedDB would break the synchronous API"],
   ["Physics", null, "Compile the Rust module to WebAssembly"],
   ["Agent, tests, UUID", /agent|report_test|uuid/, "Built in or trivial"],
 ];
@@ -96,19 +93,18 @@ console.log();
 
 claim("N1", "every op belongs to one group", members.get(undefined)?.map(({ name }) => name) ?? [], []);
 claim("N2", "ops per host", { all: ops.size, test: hosts.test.size, describe: hosts.describe.size, dev: hosts.dev.size },
-  { all: 108, test: 2, describe: 25, dev: 106 });
-claim("N3", "arcane test has no physics, and arcane describe does",
-  [hosts.test.has("op_physics_step"), hosts.describe.has("op_physics_step")], [false, true]);
+  { all: 68, test: 27, describe: 26, dev: 67 });
+claim("N3", "fixed: arcane test has the same physics as arcane describe",
+  [hosts.test.has("op_physics_step"), hosts.describe.has("op_physics_step")], [true, true]);
 
-const sniffed = runtimeFiles.flatMap((path) =>
-  [...read(path).matchAll(/ops\?\.(op_\w+)\s*===\s*"function"/g)].map(([, name]) => [path, name]));
-claim("N4", "engine modules detect the host by looking for one op each",
-  { checks: sniffed.length, modules: new Set(sniffed.map(([path]) => path)).size, ops: new Set(sniffed.map(([, name]) => name)).size },
-  { checks: 29, modules: 19, ops: 23 });
+const engineHosts = runtimeFiles.filter((path) => /\bDeno\??\./.test(read(path)));
+claim("N4", "fixed: one module looks for the native engine, by two ops", {
+  engineHosts, looksFor: [...read("runtime/host/index.ts").matchAll(/ops\?\.(op_\w+)\s*\?/g)].map(([, name]) => name),
+}, { engineHosts: ["runtime/host/index.ts"], looksFor: ["op_create_physics_world", "op_read_frame"] });
 
-claim("N5", "ops in arcane dev that no runtime module calls. The host itself uses the first two",
+claim("N5", "fixed: every op in arcane dev has a caller. The Rust side of the host uses these two",
   [...hosts.dev].filter((name) => callers(name).length === 0),
-  ["op_crypto_random_uuid", "op_agent_store_eval_result", "op_set_instance_pitch", "op_sdf_clear"]);
+  ["op_crypto_random_uuid", "op_agent_store_eval_result"]);
 claim("N7", "the physics module depends only on std and itself",
   [...new Set(globSync("core/src/physics/*.rs").flatMap((path) => [...read(path).matchAll(/^use (\w+)/gm)].map(([, crate]) => crate)))].sort(),
   ["std", "super"]);
@@ -147,23 +143,24 @@ if (bench) {
 
 const observed = (pick) => Object.fromEntries(Object.entries(probe).map(([host, result]) => [host, pick(result)]));
 const expected = (values) => Object.fromEntries(Object.entries(values).filter(([host]) => host in probe));
-const headless = (fallback, dev) => ({ node: fallback, test: fallback, describe: fallback, dev });
+const everywhere = (value) => expected({ node: value, test: value, describe: value, dev: value });
 
-claim("F1", "a camera that was set reads back as the origin, so screenToWorld is wrong without a window",
-  observed(({ camera, corner }) => [camera.x, camera.y, camera.zoom, corner.x]), expected(headless([0, 0, 1, 0], [100, 50, 2, 100])));
-claim("F2", "bodies share ID 0 and never move where physics is missing. 0 is also a valid body",
-  observed(({ bodies, fell, x, hit }) => ({ bodies, fell, x, hit })),
+claim("F1", "fixed: a camera that was set reads back, so screenToWorld is right in every host",
+  observed(({ camera, corner }) => [camera.x, camera.y, camera.zoom, corner.x]), everywhere([100, 50, 2, 100]));
+const simulated = { bodies: [0, 1], fell: true, x: 50, hit: 0 };
+claim("F2", "fixed: bodies move, or the call says that there is no physics",
+  observed(({ physics }) => physics),
   expected({
-    node: { bodies: [0, 0], fell: false, x: 0, hit: null }, test: { bodies: [0, 0], fell: false, x: 0, hit: null },
-    describe: { bodies: [0, 1], fell: true, x: 50, hit: 0 }, dev: { bodies: [0, 1], fell: true, x: 50, hit: 0 },
+    node: "There is no physics in Node. It is part of the Arcane engine: use `arcane test` or `arcane dev`.",
+    test: simulated, describe: simulated, dev: simulated,
   }));
-claim("F3", "tiles that were set read back as empty", observed(({ tile }) => tile), expected(headless(0, 7)));
-claim("F4", "every texture has ID 0", observed(({ textures }) => textures), expected(headless([0, 0], [1, 2])));
-claim("F5", "a save key with a dot is accepted in memory and rejected on disk",
-  observed(({ saves }) => saves), expected(headless(
-    { dotted: "saved", dashed: "saved", missing: null }, { dotted: "rejected", dashed: "saved", missing: null })));
-claim("F6", "no frame runs and the clock stands still without a window",
-  observed(({ frames, dt }) => [frames, dt]), expected(headless([0, 0], [3, 0.0167])));
+claim("F3", "fixed: tiles that were set read back", observed(({ tile }) => tile), everywhere(7));
+claim("F4", "fixed: every texture has an ID of its own", observed(({ textures }) => textures), everywhere([1, 2]));
+claim("F5", "fixed: a save key with a dot is rejected in memory as on disk",
+  observed(({ saves }) => saves), everywhere({ dotted: "rejected", dashed: "saved", missing: null }));
+claim("F6", "without a window a frame runs only when something asks for one, such as playFrame() in a test",
+  observed(({ frames, dt }) => [frames, dt]),
+  expected({ node: [0, 0], test: [0, 0], describe: [0, 0], dev: [3, 0.0167] }));
 claim("F8", "embedded V8 lacks globals that Node and browsers have", observed(({ globals }) => globals.length),
   expected({ node: 6, test: 0, describe: 0, dev: 0 }));
 

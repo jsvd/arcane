@@ -2,6 +2,8 @@
 
 For [#44](https://github.com/jsvd/arcane/issues/44). It feeds the decision in [#46](https://github.com/jsvd/arcane/issues/46) and follows the [state audit](state-ownership.md). Timings are from revision `bae18d6` plus this branch, 24 December 2026. Claims and comparisons were rerun on `2adb7ad`. A host is whatever runs a game's TypeScript and carries out what it asks for: today Node, embedded V8 or a window.
 
+> **Built since, 24 December 2026.** The [recommendation](#recommendation) is implemented in [#81](https://github.com/jsvd/arcane/issues/81). [After the change](#after-the-change) has the new counts and timings, and the [architecture](../architecture.md#hosts-runtimehost) describes the result. The rest of this page is the measurement that led to it, at the revisions named above. The probes in `audit-host.mjs` now check what replaced each finding.
+
 ## Conclusions
 
 1. **Keep Rust with embedded V8, and split it off behind one small host interface.** Speed gives no reason to replace it. An idle roguelike frame spends about 90 µs in script, of which about 11 µs is crossing into Rust.
@@ -18,9 +20,11 @@ Bracketed IDs are probes in `audit-host.mjs`. They assert what the code does tod
 cargo build --release -p arcane-engine && cargo build --release -p arcane-core --example host_bench
 export ARCANE=target/release/arcane HOST_BENCH=target/release/examples/host_bench
 node scripts/audit-host.mjs --ops        # inventory, claims N and F. Runs in Node alone without the two variables
-node scripts/compare-hosts.mjs           # prototypes against the unchanged engine, all demos
+node scripts/compare-hosts.mjs           # the same demos on the native and the headless host
 node scripts/bench-host.mjs raw.json     # measurements. Needs Linux, xvfb-run and a Vulkan driver
 ```
+
+The prototypes compared here are at [`82c1a21`](https://github.com/jsvd/arcane/tree/82c1a21/scripts/host).
 
 [host_bench.rs](../../core/examples/host_bench.rs) runs an unmodified game on the real ops and repeats the steps of `dev.rs` around it. [Raw samples](host-boundaries-raw.json.gz) are gzipped JSON.
 
@@ -132,7 +136,7 @@ Every start and reload transpiles every module again. There is no cache. Reloads
 
 Per frame, the engine makes from 19 calls (isometric dungeon) to 533 (hex strategy). Sprites already cross in one call. The frequent ones are `op_get_camera`, once or twice for each glyph and screen-space sprite, `op_geo_triangle` and `op_set_shader_param`.
 
-[host.ts](../../scripts/host/host.ts) reads all input in one call before the game's callback and submits all output after it. [native.ts](../../scripts/host/native.ts) connects it to Rust with two extra ops. Games and engine modules are unmodified.
+[host.ts](https://github.com/jsvd/arcane/blob/82c1a21/scripts/host/host.ts) reads all input in one call before the game's callback and submits all output after it. [native.ts](https://github.com/jsvd/arcane/blob/82c1a21/scripts/host/native.ts) connects it to Rust with two extra ops. Games and engine modules are unmodified.
 
 | Scene | Calls | Script, unchanged | Run medians | Script, batched | Run medians |
 | --- | ---: | ---: | --- | ---: | --- |
@@ -162,7 +166,7 @@ The existing batch is worth keeping. With one crossing per sprite, 10,000 take 1
 
 ## Prototype 2: a host without Rust
 
-[memory.ts](../../scripts/host/memory.ts) implements the same interface in 49 lines and runs in Node. It hands out IDs, holds the camera and knows the font's metrics. It draws nothing.
+[memory.ts](https://github.com/jsvd/arcane/blob/82c1a21/scripts/host/memory.ts) implements the same interface in 49 lines and runs in Node. It hands out IDs, holds the camera and knows the font's metrics. It draws nothing.
 
 | | |
 | --- | --- |
@@ -214,6 +218,32 @@ interface Host {
 | [#25](https://github.com/jsvd/arcane/issues/25) materials | Make a material a resource with an ID, loaded like a texture. Do not add fields to the 22-value sprite record. Each batch creates its own GPU buffer, so measure batches, not calls |
 | [#26](https://github.com/jsvd/arcane/issues/26) depth and stencil | Make `FrameOutput` an ordered list of passes first. Today tilemaps reach the queue at once and sprites at the end of the frame, so draw order between them is lost and a mask has nowhere to start or stop |
 | [#36](https://github.com/jsvd/arcane/issues/36) browser | Implement `Host`, starting with the roguelike, which calls 15 ops today. Compare its frames with the memory host before drawing anything. The WGSL, sprite buffer and synchronous saves carry over |
+
+## After the change
+
+24 December 2026, [#81](https://github.com/jsvd/arcane/issues/81), compared with `82c1a21`. Same machine.
+
+**What each host has.** 68 ops instead of 108, 67 of them in `arcane dev`. `arcane test` has 27 and `describe` 26, both with physics [N2, N3]. One module looks for the native engine, where 21 did [N4]. A test fails if another one does.
+
+**Same frames.** 30 demo programs submit the same frames on three hosts: native, headless in embedded V8 and headless in Node, for 120 frames with keys. The physics playground runs on the first two only, because Node has no physics. Numbers are compared as the 32-bit ones that Rust receives. `Math.sin` differs between the two V8 versions in the last digits of a double. As a control, a headless window 4 pixels wider is reported at the first frame.
+
+**Same drawing as before.** 29 of these programs gave Rust the same sprites, shapes, lights, shader parameters and camera as `82c1a21`, in the same order, for 60 frames with keys. The other is breakout, which was rewritten in between.
+
+**Cost.** Script time per frame, p50 / p95, from 40 alternating runs of 600 frames after 300 of warm-up. Other work was running on the machine, so the lowest run median is given too.
+
+| Scene | Calls | Before | Lowest | After | Lowest |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Roguelike | 37 → 20 | 130 / 219 µs | 80 | 129 / 260 µs | 81 |
+| Hex strategy, 508 triangles | 532 → 20 | 233 / 401 µs | 127 | 222 / 419 µs | 117 |
+| Fixed encounter | 107 → 22 | 132 / 282 µs | 105 | 122 / 258 µs | 89 |
+| Tilemap showcase | 238 → 24 | 120 / 235 µs | 96 | 85 / 178 µs | 71 |
+| 1,000 sprites | 1 → 7 | 41 / 89 µs | 37 | 47 / 100 µs | 41 |
+| 10,000 sprites | 1 → 7 | 532 / 4,452 µs | 411 | 546 / 3,624 µs | 419 |
+
+- **A small fixed cost was added.** Every frame now reads all its input, 3 to 7 µs, and sends camera, lights and background even if nothing changed. A scene that did neither pays 4 to 6 µs more. That shows at 1,000 sprites and is 0.04% of a 60 Hz frame.
+- **Handing over the queues got cheaper.** Rust used to move the sprites into a second list after the script: 45 µs at 10,000 sprites, now under 1 µs. It is not part of the script time above.
+- **Tiles** are packed in TypeScript now. The tilemap showcase still got faster, because setting and reading a tile no longer crosses into Rust.
+- Sorting, encoding and presenting did not change beyond the noise. That was measured in a window on a software GPU, which says nothing about real hardware.
 
 ## Found nearby
 

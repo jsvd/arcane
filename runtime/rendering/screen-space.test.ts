@@ -1,71 +1,22 @@
-/**
- * What the renderer receives for each screen-space helper. The render ops are
- * replaced with recorders before the modules load, so their real draw paths run.
- */
+/** What reaches the host for each screen-space helper. */
 import { describe, it, assert } from "../testing/harness.ts";
+import { recordFrame } from "../testing/frames.ts";
+import * as R from "./index.ts";
+import * as UI from "../ui/index.ts";
+import { hud } from "../game/hud.ts";
+import { flashScreen } from "../tweening/helpers.ts";
 
-type Submitted = { x: number; y: number; w: number; h: number; layer: number; screenSpace: boolean };
+type Submitted = { x: number; y: number; w: number; h: number; screenSpace: boolean };
 
-const CAMERA = [100, 50, 2];
-const SPRITE_STRIDE = 21;
-const FLAGS_SLOT = 17;
-const FLAG_SCREEN_SPACE = 4;
+R.setCamera(100, 50, 2);
 
-let submitted: Submitted[] = [];
-
-const g = globalThis as any;
-g.Deno ??= {};
-g.Deno.core ??= {};
-g.Deno.core.ops ??= {};
-Object.assign(g.Deno.core.ops, {
-  op_submit_sprite_batch(bytes: Uint8Array) {
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    for (let at = 0; at < bytes.byteLength; at += SPRITE_STRIDE * 4) {
-      const f32 = (slot: number) => view.getFloat32(at + slot * 4, true);
-      submitted.push({
-        x: f32(1), y: f32(2), w: f32(3), h: f32(4),
-        layer: view.getInt32(at + 20, true),
-        screenSpace: (view.getUint32(at + FLAGS_SLOT * 4, true) & FLAG_SCREEN_SPACE) !== 0,
-      });
-    }
-  },
-  op_geo_triangle(
-    x: number, y: number, _x2: number, _y2: number, _x3: number, _y3: number,
-    _r: number, _g: number, _b: number, _a: number, layer: number, screenSpace: boolean,
-  ) {
-    submitted.push({ x, y, w: 0, h: 0, layer, screenSpace });
-  },
-  op_geo_line(
-    x: number, y: number, _x2: number, _y2: number, thickness: number,
-    _r: number, _g: number, _b: number, _a: number, layer: number, screenSpace: boolean,
-  ) {
-    submitted.push({ x, y, w: thickness, h: 0, layer, screenSpace });
-  },
-  op_get_camera: () => CAMERA,
-  op_get_viewport_size: () => [800, 600],
-  op_create_solid_texture: () => 1,
-  op_load_texture: () => 1,
-  op_create_font_texture: () => 2,
-  op_create_msdf_builtin_font: () => JSON.stringify({ fontId: 1, textureId: 3, shaderId: 7, shaderPool: [7, 8] }),
-  op_get_msdf_font_info: () => JSON.stringify({ fontSize: 8, lineHeight: 8, distanceRange: 4 }),
-  op_get_msdf_glyphs: (_font: number, chars: string) =>
-    JSON.stringify([...chars].map((c) => ({
-      char: c.charCodeAt(0), uv: [0, 0, 1, 1], advance: 8, width: 8, height: 8, offsetX: 0, offsetY: 0,
-    }))),
-  op_set_shader_param: () => {},
-});
-
-const R = await import("./index.ts");
-const S = await import("./sprites.ts");
-const UI = await import("../ui/index.ts");
-const { hud } = await import("../game/hud.ts");
-const { flashScreen } = await import("../tweening/helpers.ts");
-
+/** Sprites, and shapes by their first point with the thickness as their width. */
 function submit(draw: () => void): Submitted[] {
-  submitted = [];
-  draw();
-  S._flushSpriteBatch();
-  return submitted;
+  const { sprites, shapes } = recordFrame(draw);
+  return [
+    ...sprites,
+    ...shapes.map(({ points: [[x, y]], thickness, screenSpace }) => ({ x, y, w: thickness, h: 0, screenSpace })),
+  ];
 }
 
 function assertAll(items: Submitted[], screenSpace: boolean): void {

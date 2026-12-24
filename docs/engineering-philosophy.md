@@ -80,16 +80,17 @@ Tests are not a box to check. They are the proof that the system works. Every be
 **The Problem:** Game logic tests pass, but the game crashes on visual rendering.
 
 This happens because:
-- Tests run **headless** (no GPU, no rendering)
-- Rendering API calls are **not validated** in tests
+- Tests run **headless** (no GPU)
+- A test sees what was submitted, not what the GPU made of it
 - Type errors only appear at **runtime** in V8
 
 **The Solution:** Three layers of protection:
 
-1. **Headless No-ops** (Testing)
-   - All rendering API calls are safe no-ops in headless mode — tests import rendering modules without a GPU
+1. **Recorded Frames** (Testing)
+   - Rendering functions work without a window. The headless [host](architecture.md#hosts-runtimehost) keeps the camera, tiles, IDs and the frame that was drawn
    - Test game logic separately from visual output (pure functions in `game.ts`, rendering in `visual.ts`)
-   - V8 test runner (`arcane test`) validates that rendering calls don't throw
+   - Check drawing with `recordFrame()` and `playFrame()` from `@arcane/runtime/testing`
+   - What a host cannot do throws. A silent zero would make a test pass for the wrong reason
 
 2. **Runtime Validation** (Development)
    - Color values are validated via `warnColor()` — logs warning if any channel > 1.0
@@ -115,7 +116,7 @@ export function takeDamage(state: GameState, amount: number): GameState {
 import { drawSprite, drawText, setCamera } from "@arcane/runtime/rendering";
 import { takeDamage } from "./game.ts";
 
-// game.test.ts (headless — rendering imports are safe no-ops)
+// game.test.ts (headless — rendering imports work without a window)
 import { describe, it, assert } from "@arcane/runtime/testing";
 import { takeDamage } from "./game.ts";
 

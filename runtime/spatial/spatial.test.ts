@@ -3,8 +3,7 @@ import {
   createIsoTilemap, drawIsoTilemap, screenToIso, setIsoTile, setIsoTileTexture, worldToGrid,
 } from "../rendering/index.ts";
 import { createWorld, defineGame } from "../sim/index.ts";
-import { clearDrawCalls, disableDrawCallCapture, enableDrawCallCapture, findDrawCalls } from "../testing/visual.ts";
-import type { SpriteDrawCall } from "../testing/visual.ts";
+import { recordFrame } from "../testing/frames.ts";
 import {
   clearance, occupants, pickSurfaces, pixelsToSpace, spaceProblems, spaceToPixels, supports, surfaceBelow, tileArea,
 } from "./index.ts";
@@ -98,14 +97,7 @@ describe("flat and elevated isometric maps", () => {
     const map = createIsoTilemap({ width: 6, height: 5, tileW: 100, tileH: 51 });
     setIsoTileTexture(map, 1, 7);
     for (let gy = 0; gy < 5; gy++) for (let gx = 0; gx < 6; gx++) setIsoTile(map, gx, gy, 1, elevation(gx, gy));
-    enableDrawCallCapture();
-    clearDrawCalls();
-    try {
-      drawIsoTilemap(map);
-      return (findDrawCalls({ type: "sprite" }) as SpriteDrawCall[]).map(({ x, y }) => ({ x, y }));
-    } finally {
-      disableDrawCallCapture();
-    }
+    return recordFrame(() => drawIsoTilemap(map)).sprites.map(({ x, y }) => ({ x, y }));
   };
   const projected = (height: (gx: number, gy: number) => number) =>
     Array.from({ length: 30 }, (_, i) => {

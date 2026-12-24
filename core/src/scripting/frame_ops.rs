@@ -1,0 +1,400 @@
+//! The two values that cross the boundary every frame: what the game reads and what it shows.
+//! They mirror `FrameInput` and `FrameOutput` in runtime/host/types.ts. The other side of these
+//! ops is runtime/host/native.ts.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use deno_core::serde::Serialize;
+use deno_core::OpState;
+
+use super::render_ops::RenderBridgeState;
+use crate::renderer::{
+    DirectionalLight, EmissiveSurface, GeoCommand, Occluder, Pass, PointLight, SdfCommand, SdfFill,
+    SpotLight, SpriteCommand,
+};
+
+type Bridge = Rc<RefCell<RenderBridgeState>>;
+
+// --- Input ---
+
+/// Everything a frame may read. Lists of keys and buttons are sorted, so equal input is equal data.
+#[derive(Clone, Debug, Serialize)]
+#[serde(crate = "deno_core::serde", rename_all = "camelCase")]
+pub struct FrameInput {
+    /// Seconds since the previous frame.
+    pub dt: f64,
+    pub viewport: Viewport,
+    pub keys_down: Vec<String>,
+    pub keys_pressed: Vec<String>,
+    pub typed_text: String,
+    pub mouse: Mouse,
+    pub gamepad: Gamepad,
+    pub touches: Vec<Point>,
+}
+
+/// Logical pixels, and how many device pixels one of them covers.
+#[derive(Clone, Debug, Serialize)]
+#[serde(crate = "deno_core::serde")]
+pub struct Viewport {
+    pub width: f32,
+    pub height: f32,
+    pub scale: f32,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(crate = "deno_core::serde")]
+pub struct Mouse {
+    pub x: f32,
+    pub y: f32,
+    pub down: Vec<u8>,
+    pub pressed: Vec<u8>,
+}
+
+/// The first gamepad. `count` covers all of them.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(crate = "deno_core::serde")]
+pub struct Gamepad {
+    pub count: u32,
+    pub name: String,
+    pub down: Vec<String>,
+    pub pressed: Vec<String>,
+    /// Axes that are not at rest.
+    pub axes: BTreeMap<String, f32>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(crate = "deno_core::serde")]
+pub struct Point {
+    pub x: f32,
+    pub y: f32,
+}
+
+impl Default for FrameInput {
+    fn default() -> Self {
+        Self {
+            dt: 0.0,
+            viewport: Viewport { width: 800.0, height: 600.0, scale: 1.0 },
+            keys_down: Vec::new(),
+            keys_pressed: Vec::new(),
+            typed_text: String::new(),
+            mouse: Mouse::default(),
+            gamepad: Gamepad::default(),
+            touches: Vec::new(),
+        }
+    }
+}
+
+#[deno_core::op2]
+#[serde]
+fn op_read_frame(state: &mut OpState) -> FrameInput {
+    state.borrow::<Bridge>().borrow().input.clone()
+}
+
+// --- Camera, background and lights ---
+
+#[deno_core::op2(fast)]
+fn op_set_camera(state: &mut OpState, x: f64, y: f64, zoom: f64) {
+    let frame = &mut state.borrow::<Bridge>().borrow_mut().frame;
+    frame.camera_x = x as f32;
+    frame.camera_y = y as f32;
+    frame.camera_zoom = zoom as f32;
+}
+
+/// Channels from 0.0 to 1.0.
+#[deno_core::op2(fast)]
+fn op_set_background_color(state: &mut OpState, r: f64, g: f64, b: f64) {
+    state.borrow::<Bridge>().borrow_mut().frame.clear_color = [r as f32, g as f32, b as f32, 1.0];
+}
+
+#[deno_core::op2(fast)]
+fn op_set_ambient_light(state: &mut OpState, r: f64, g: f64, b: f64) {
+    state.borrow::<Bridge>().borrow_mut().frame.lighting.ambient = [r as f32, g as f32, b as f32];
+}
+
+#[deno_core::op2(fast)]
+fn op_set_gi(
+    state: &mut OpState, enabled: bool, intensity: f64, probe_spacing: f64, interval: f64, cascade_count: u32,
+) {
+    let radiance = &mut state.borrow::<Bridge>().borrow_mut().frame.radiance;
+    radiance.enabled = enabled;
+    radiance.gi_intensity = intensity as f32;
+    radiance.probe_spacing = Some(probe_spacing as f32);
+    radiance.interval = Some(interval as f32);
+    radiance.cascade_count = Some(cascade_count);
+}
+
+#[deno_core::op2(fast)]
+fn op_add_point_light(
+    state: &mut OpState, x: f64, y: f64, radius: f64, r: f64, g: f64, b: f64, intensity: f64,
+) {
+    state.borrow::<Bridge>().borrow_mut().frame.lighting.lights.push(PointLight {
+        x: x as f32, y: y as f32, radius: radius as f32,
+        r: r as f32, g: g as f32, b: b as f32, intensity: intensity as f32,
+    });
+}
+
+#[deno_core::op2(fast)]
+fn op_add_directional_light(state: &mut OpState, angle: f64, r: f64, g: f64, b: f64, intensity: f64) {
+    state.borrow::<Bridge>().borrow_mut().frame.radiance.directional_lights.push(DirectionalLight {
+        angle: angle as f32, r: r as f32, g: g as f32, b: b as f32, intensity: intensity as f32,
+    });
+}
+
+#[deno_core::op2(fast)]
+fn op_add_spot_light(
+    state: &mut OpState, x: f64, y: f64, angle: f64, spread: f64, range: f64, r: f64, g: f64, b: f64, intensity: f64,
+) {
+    state.borrow::<Bridge>().borrow_mut().frame.radiance.spot_lights.push(SpotLight {
+        x: x as f32, y: y as f32, angle: angle as f32, spread: spread as f32, range: range as f32,
+        r: r as f32, g: g as f32, b: b as f32, intensity: intensity as f32,
+    });
+}
+
+#[deno_core::op2(fast)]
+fn op_add_emissive(
+    state: &mut OpState, x: f64, y: f64, w: f64, h: f64, r: f64, g: f64, b: f64, intensity: f64,
+) {
+    state.borrow::<Bridge>().borrow_mut().frame.radiance.emissives.push(EmissiveSurface {
+        x: x as f32, y: y as f32, width: w as f32, height: h as f32,
+        r: r as f32, g: g as f32, b: b as f32, intensity: intensity as f32,
+    });
+}
+
+#[deno_core::op2(fast)]
+fn op_add_occluder(state: &mut OpState, x: f64, y: f64, w: f64, h: f64) {
+    state.borrow::<Bridge>().borrow_mut().frame.radiance.occluders.push(Occluder {
+        x: x as f32, y: y as f32, width: w as f32, height: h as f32,
+    });
+}
+
+/// Set a vec4 slot of a custom shader.
+#[deno_core::op2(fast)]
+fn op_set_shader_param(state: &mut OpState, shader_id: u32, slot: u32, x: f64, y: f64, z: f64, w: f64) {
+    let value = [x as f32, y as f32, z as f32, w as f32];
+    state.borrow::<Bridge>().borrow_mut().frame.shader_params.push((shader_id, slot, value));
+}
+
+/// Set a vec4 slot of a post-process effect. Slots 0 to 3.
+#[deno_core::op2(fast)]
+fn op_set_effect_param(state: &mut OpState, effect_id: u32, slot: u32, x: f64, y: f64, z: f64, w: f64) {
+    let value = [x as f32, y as f32, z as f32, w as f32];
+    state.borrow::<Bridge>().borrow_mut().frame.effect_params.push((effect_id, slot, value));
+}
+
+// --- Passes ---
+
+/// Start a pass. The draws that follow belong to it. `target` 0 is the window.
+#[deno_core::op2(fast)]
+fn op_begin_pass(state: &mut OpState, target: u32, screen_space: bool) {
+    state.borrow::<Bridge>().borrow_mut().frame.passes.push(Pass {
+        target: (target != 0).then_some(target),
+        screen_space,
+        ..Default::default()
+    });
+}
+
+/// Run `add` on the pass that was started last.
+fn with_pass(state: &mut OpState, add: impl FnOnce(&mut Pass)) {
+    if let Some(pass) = state.borrow::<Bridge>().borrow_mut().frame.passes.last_mut() {
+        add(pass);
+    }
+}
+
+/// Number of four-byte values per sprite in the batch buffer.
+/// Layout: [texture_id, x, y, w, h, layer, uv_x, uv_y, uv_w, uv_h,
+///          tint_r, tint_g, tint_b, tint_a, rotation, origin_x, origin_y,
+///          flags, opacity, blend_mode, shader_id]
+pub const SPRITE_STRIDE: usize = 21;
+
+/// Bits of the `flags` slot. Matches runtime/host/frame.ts.
+const FLAG_FLIP_X: u32 = 1;
+const FLAG_FLIP_Y: u32 = 2;
+
+fn parse_sprite(s: &[f32]) -> SpriteCommand {
+    let flags = s[17].to_bits();
+    SpriteCommand {
+        texture_id: s[0].to_bits(),
+        x: s[1],
+        y: s[2],
+        w: s[3],
+        h: s[4],
+        layer: s[5].to_bits() as i32,
+        uv_x: s[6],
+        uv_y: s[7],
+        uv_w: s[8],
+        uv_h: s[9],
+        tint_r: s[10],
+        tint_g: s[11],
+        tint_b: s[12],
+        tint_a: s[13],
+        rotation: s[14],
+        origin_x: s[15],
+        origin_y: s[16],
+        flip_x: flags & FLAG_FLIP_X != 0,
+        flip_y: flags & FLAG_FLIP_Y != 0,
+        opacity: s[18],
+        blend_mode: (s[19] as u8).min(3),
+        shader_id: s[20].to_bits(),
+    }
+}
+
+#[deno_core::op2(fast)]
+fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8]) {
+    let floats: &[f32] = bytemuck::cast_slice(data);
+    with_pass(state, |pass| pass.sprites.extend(floats.chunks_exact(SPRITE_STRIDE).map(parse_sprite)));
+}
+
+/// Number of floats per shape: kind, layer, r, g, b, a, then the corners of a triangle (kind 0),
+/// or the two ends of a line, its thickness and a 0 (kind 1). Matches runtime/ui/shapes.ts.
+const SHAPE_STRIDE: usize = 12;
+
+fn parse_shape(s: &[f32]) -> GeoCommand {
+    let (layer, r, g, b, a) = (s[1] as i32, s[2], s[3], s[4], s[5]);
+    let (x1, y1, x2, y2) = (s[6], s[7], s[8], s[9]);
+    if s[0] == 0.0 {
+        GeoCommand::Triangle { x1, y1, x2, y2, x3: s[10], y3: s[11], r, g, b, a, layer }
+    } else {
+        GeoCommand::LineSeg { x1, y1, x2, y2, thickness: s[10], r, g, b, a, layer }
+    }
+}
+
+#[deno_core::op2(fast)]
+fn op_submit_shapes(state: &mut OpState, #[buffer] data: &[u8]) {
+    let floats: &[f32] = bytemuck::cast_slice(data);
+    with_pass(state, |pass| pass.shapes.extend(floats.chunks_exact(SHAPE_STRIDE).map(parse_shape)));
+}
+
+/// Number of floats per SDF shape: fill type, color (4), second color (4), fill parameter, gradient
+/// scale, x, y, bounds, layer, rotation, scale, opacity, cosine palette a, b, c and d (3 each).
+/// Matches `packSdf` in runtime/host/native.ts.
+const SDF_FLOATS: usize = 30;
+
+fn parse_sdf(sdf_expr: &str, s: &[f32; SDF_FLOATS]) -> SdfCommand {
+    let color = [s[1], s[2], s[3], s[4]];
+    let color2 = [s[5], s[6], s[7], s[8]];
+    let (param, gradient_scale) = (s[9], s[10]);
+    let palette = |i: usize| [s[18 + 3 * i], s[19 + 3 * i], s[20 + 3 * i]];
+    let fill = match s[0] as u32 {
+        1 => SdfFill::Outline { color, thickness: param },
+        2 => SdfFill::SolidWithOutline { fill: color, outline: color2, thickness: param },
+        3 => SdfFill::Gradient { from: color, to: color2, angle: param, scale: gradient_scale },
+        4 => SdfFill::Glow { color, intensity: param },
+        5 => SdfFill::CosinePalette { a: palette(0), b: palette(1), c: palette(2), d: palette(3) },
+        _ => SdfFill::Solid { color },
+    };
+    SdfCommand {
+        sdf_expr: sdf_expr.to_string(),
+        fill,
+        x: s[11],
+        y: s[12],
+        bounds: s[13],
+        layer: s[14] as i32,
+        rotation: s[15],
+        scale: s[16],
+        opacity: s[17],
+    }
+}
+
+/// `expr` is WGSL that gives the distance at a point `p`.
+#[deno_core::op2(fast)]
+fn op_submit_sdf(state: &mut OpState, #[string] expr: &str, #[buffer] data: &[u8]) {
+    if let Ok(floats) = bytemuck::cast_slice::<u8, f32>(data).try_into() {
+        with_pass(state, |pass| pass.sdf.push(parse_sdf(expr, floats)));
+    }
+}
+
+deno_core::extension!(
+    frame_ext,
+    ops = [
+        op_read_frame,
+        op_set_camera,
+        op_set_background_color,
+        op_set_ambient_light,
+        op_set_gi,
+        op_add_point_light,
+        op_add_directional_light,
+        op_add_spot_light,
+        op_add_emissive,
+        op_add_occluder,
+        op_set_shader_param,
+        op_set_effect_param,
+        op_begin_pass,
+        op_submit_sprite_batch,
+        op_submit_shapes,
+        op_submit_sdf,
+    ],
+);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_sprite_reads_every_slot() {
+        let mut slots: Vec<f32> = (0..SPRITE_STRIDE).map(|i| i as f32).collect();
+        slots[0] = f32::from_bits(7);
+        slots[5] = f32::from_bits(-3i32 as u32);
+        slots[19] = 2.0;
+        slots[20] = f32::from_bits(9);
+        // Bits as sprites.ts writes them: 1 flips x, 2 flips y.
+        for (bits, flags) in [(0, [false, false]), (1, [true, false]), (2, [false, true]), (3, [true, true])] {
+            slots[17] = f32::from_bits(bits);
+            let c = parse_sprite(&slots);
+            assert_eq!([c.flip_x, c.flip_y], flags, "flags {bits}");
+            assert_eq!((c.texture_id, c.layer, c.blend_mode, c.shader_id), (7, -3, 2, 9));
+            assert_eq!([c.x, c.y, c.w, c.h], [1.0, 2.0, 3.0, 4.0]);
+            assert_eq!([c.uv_x, c.uv_y, c.uv_w, c.uv_h], [6.0, 7.0, 8.0, 9.0]);
+            assert_eq!([c.tint_r, c.tint_g, c.tint_b, c.tint_a], [10.0, 11.0, 12.0, 13.0]);
+            assert_eq!([c.rotation, c.origin_x, c.origin_y, c.opacity], [14.0, 15.0, 16.0, 18.0]);
+        }
+    }
+
+    #[test]
+    fn parse_shape_reads_triangles_and_lines() {
+        let mut slots: Vec<f32> = (0..SHAPE_STRIDE).map(|i| i as f32).collect();
+        slots[0] = 0.0;
+        slots[1] = -4.0;
+        assert_eq!(
+            parse_shape(&slots),
+            GeoCommand::Triangle {
+                x1: 6.0, y1: 7.0, x2: 8.0, y2: 9.0, x3: 10.0, y3: 11.0, r: 2.0, g: 3.0, b: 4.0, a: 5.0, layer: -4,
+            }
+        );
+        slots[0] = 1.0;
+        assert_eq!(
+            parse_shape(&slots),
+            GeoCommand::LineSeg {
+                x1: 6.0, y1: 7.0, x2: 8.0, y2: 9.0, thickness: 10.0, r: 2.0, g: 3.0, b: 4.0, a: 5.0, layer: -4,
+            }
+        );
+    }
+
+    #[test]
+    fn parse_sdf_reads_every_fill() {
+        let mut slots = [0.0; SDF_FLOATS];
+        for (i, slot) in slots.iter_mut().enumerate() {
+            *slot = i as f32;
+        }
+        let (first, second) = ([1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 8.0]);
+        let mut fill = |kind: f32| {
+            slots[0] = kind;
+            let c = parse_sdf("length(p)", &slots);
+            assert_eq!(c.sdf_expr, "length(p)");
+            assert_eq!((c.x, c.y, c.bounds, c.layer), (11.0, 12.0, 13.0, 14));
+            assert_eq!((c.rotation, c.scale, c.opacity), (15.0, 16.0, 17.0));
+            c.fill
+        };
+        assert!(matches!(fill(0.0), SdfFill::Solid { color } if color == first));
+        assert!(matches!(fill(1.0), SdfFill::Outline { color, thickness } if color == first && thickness == 9.0));
+        assert!(matches!(fill(2.0), SdfFill::SolidWithOutline { fill, outline, thickness }
+            if fill == first && outline == second && thickness == 9.0));
+        assert!(matches!(fill(3.0), SdfFill::Gradient { from, to, angle, scale }
+            if from == first && to == second && angle == 9.0 && scale == 10.0));
+        assert!(matches!(fill(4.0), SdfFill::Glow { color, intensity } if color == first && intensity == 9.0));
+        assert!(matches!(fill(5.0), SdfFill::CosinePalette { a, b, c, d }
+            if a == [18.0, 19.0, 20.0] && b == [21.0, 22.0, 23.0] && c == [24.0, 25.0, 26.0] && d == [27.0, 28.0, 29.0]));
+        assert!(matches!(fill(99.0), SdfFill::Solid { .. }));
+    }
+}

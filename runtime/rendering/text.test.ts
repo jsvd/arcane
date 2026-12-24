@@ -11,13 +11,16 @@ import {
   drawTextAligned,
 } from "./text.ts";
 import type { BitmapFont, MSDFFont, TextOutline, TextShadow, TextAlign, TextLayoutOptions } from "./text.ts";
-import {
-  enableDrawCallCapture,
-  disableDrawCallCapture,
-  getDrawCalls,
-  clearDrawCalls,
-} from "../../runtime/testing/visual.ts";
-import type { TextDrawCall } from "../../runtime/testing/visual.ts";
+import { recordFrame } from "../testing/frames.ts";
+
+const FONT_JSON = JSON.stringify({
+  info: { size: 48 },
+  common: { lineHeight: 60, scaleW: 256, scaleH: 256 },
+  chars: [
+    { id: 65, x: 0, y: 0, width: 32, height: 54, xadvance: 30 },
+    { id: 66, x: 32, y: 0, width: 32, height: 54, xadvance: 20 },
+  ],
+});
 
 describe("text", () => {
   it("loadFont creates BitmapFont with correct fields", () => {
@@ -73,7 +76,6 @@ describe("text", () => {
   });
 
   it("drawText doesn't throw in headless mode", () => {
-    // In headless (Node/V8 test runner), drawText is a no-op
     drawText("Hello, world!", 10, 20);
     drawText("Test", 0, 0, { scale: 2, layer: 50 });
     assert.ok(true, "drawText completed without error");
@@ -106,19 +108,13 @@ describe("text", () => {
 
 describe("text alignment", () => {
   it("default alignment is left (no offset)", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawText("Hello", 100, 50);
-    const calls = getDrawCalls().filter((c) => c.type === "text") as TextDrawCall[];
+    const calls = recordFrame(() => drawText("Hello", 100, 50)).texts;
     assert.equal(calls.length, 1);
     assert.equal(calls[0].x, 100, "left-aligned text should start at original x");
-    clearDrawCalls();
 
-    drawText("Hello", 100, 50, { align: "left" });
-    const calls2 = getDrawCalls().filter((c) => c.type === "text") as TextDrawCall[];
+    const calls2 = recordFrame(() => drawText("Hello", 100, 50, { align: "left" })).texts;
     assert.equal(calls2.length, 1);
     assert.equal(calls2[0].x, 100, "explicit left alignment should start at original x");
-    disableDrawCallCapture();
   });
 
   it("center alignment offsets by half the measured width", () => {
@@ -127,14 +123,10 @@ describe("text alignment", () => {
     // "Hello" = 5 chars * 8px = 40px wide
     assert.equal(m.width, 40);
 
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawText(text, 100, 50, { align: "center" });
-    const calls = getDrawCalls().filter((c) => c.type === "text") as TextDrawCall[];
+    const calls = recordFrame(() => drawText(text, 100, 50, { align: "center" })).texts;
     assert.equal(calls.length, 1);
     // center align at x=100: effective x = 100 - 40/2 = 80
     assert.equal(calls[0].x, 80, "center-aligned text should be offset by half width");
-    disableDrawCallCapture();
   });
 
   it("right alignment offsets by the full measured width", () => {
@@ -142,14 +134,10 @@ describe("text alignment", () => {
     const m = measureText(text);
     assert.equal(m.width, 40);
 
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawText(text, 100, 50, { align: "right" });
-    const calls = getDrawCalls().filter((c) => c.type === "text") as TextDrawCall[];
+    const calls = recordFrame(() => drawText(text, 100, 50, { align: "right" })).texts;
     assert.equal(calls.length, 1);
     // right align at x=100: effective x = 100 - 40 = 60
     assert.equal(calls[0].x, 60, "right-aligned text should be offset by full width");
-    disableDrawCallCapture();
   });
 
   it("center alignment with scale factor", () => {
@@ -158,14 +146,10 @@ describe("text alignment", () => {
     // 2 chars * 8px * scale 2 = 32
     assert.equal(m.width, 32);
 
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawText(text, 200, 50, { scale: 2, align: "center" });
-    const calls = getDrawCalls().filter((c) => c.type === "text") as TextDrawCall[];
+    const calls = recordFrame(() => drawText(text, 200, 50, { scale: 2, align: "center" })).texts;
     assert.equal(calls.length, 1);
     // center at x=200: effective x = 200 - 32/2 = 184
     assert.equal(calls[0].x, 184, "center-aligned scaled text should use scaled width");
-    disableDrawCallCapture();
   });
 
   it("right alignment with MSDF font", () => {
@@ -175,14 +159,10 @@ describe("text alignment", () => {
     // 4 chars * 8px advance = 32
     assert.equal(m.width, 32);
 
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawText(text, 100, 50, { msdfFont: font, align: "right" });
-    const calls = getDrawCalls().filter((c) => c.type === "text") as TextDrawCall[];
+    const calls = recordFrame(() => drawText(text, 100, 50, { msdfFont: font, align: "right" })).texts;
     assert.equal(calls.length, 1);
     // right align at x=100: effective x = 100 - 32 = 68
     assert.equal(calls[0].x, 68, "right-aligned MSDF text should be offset by full width");
-    disableDrawCallCapture();
   });
 
   it("center alignment with MSDF font", () => {
@@ -192,14 +172,10 @@ describe("text alignment", () => {
     // 6 chars * 8px advance = 48
     assert.equal(m.width, 48);
 
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawText(text, 100, 50, { msdfFont: font, align: "center" });
-    const calls = getDrawCalls().filter((c) => c.type === "text") as TextDrawCall[];
+    const calls = recordFrame(() => drawText(text, 100, 50, { msdfFont: font, align: "center" })).texts;
     assert.equal(calls.length, 1);
     // center at x=100: effective x = 100 - 48/2 = 76
     assert.equal(calls[0].x, 76, "center-aligned MSDF text should be offset by half width");
-    disableDrawCallCapture();
   });
 
   it("alignment with empty string is a no-op", () => {
@@ -214,7 +190,6 @@ describe("text alignment", () => {
 describe("msdf text", () => {
   it("getDefaultMSDFFont returns a font with expected properties", () => {
     const font = getDefaultMSDFFont();
-    assert.equal(typeof font.fontId, "number");
     assert.equal(typeof font.textureId, "number");
     assert.equal(typeof font.shaderId, "number");
     assert.equal(font.fontSize, 8);
@@ -230,7 +205,6 @@ describe("msdf text", () => {
 
   it("MSDFFont has all required fields", () => {
     const font = getDefaultMSDFFont();
-    assert.ok("fontId" in font, "should have fontId");
     assert.ok("textureId" in font, "should have textureId");
     assert.ok("shaderId" in font, "should have shaderId");
     assert.ok("fontSize" in font, "should have fontSize");
@@ -241,7 +215,7 @@ describe("msdf text", () => {
   it("measureText with MSDF font returns correct dimensions", () => {
     const font = getDefaultMSDFFont();
     const m = measureText("Hello", { msdfFont: font });
-    // Headless mode: each glyph advance = fontSize = 8, 5 chars = 40
+    // Each glyph advances 8, 5 chars = 40
     assert.equal(m.width, 40);
     assert.equal(m.height, 8); // lineHeight = 8
   });
@@ -312,12 +286,11 @@ describe("msdf text", () => {
     assert.ok(true, "drawText with outline + shadow completed without error");
   });
 
-  it("loadMSDFFont returns dummy in headless mode", () => {
-    const font = loadMSDFFont("nonexistent.png", "{}");
-    assert.equal(typeof font.fontId, "number");
-    assert.equal(typeof font.textureId, "number");
-    assert.equal(typeof font.shaderId, "number");
-    assert.equal(font.fontSize, 32);
+  it("loadMSDFFont measures with the metrics it was given", () => {
+    const font = loadMSDFFont("atlas.png", FONT_JSON);
+    assert.equal(font.fontSize, 48);
+    // "A" advances 30 and "B" 20. "?" is not in the font.
+    assert.deepEqual(measureText("AB?A", { msdfFont: font, scale: 0.5 }), { width: 40, height: 30 });
   });
 
   it("bitmap drawText still works unchanged", () => {
@@ -329,8 +302,7 @@ describe("msdf text", () => {
     assert.ok(true, "all bitmap drawText variants completed without error");
   });
 
-  it("measureText without MSDF uses bitmap path", () => {
-    // Without msdfFont, should use the bitmap font measurement
+  it("measureText measures the built-in font by default", () => {
     const m = measureText("Test");
     assert.equal(m.width, 32); // 4 * 8
     assert.equal(m.height, 8);
@@ -379,11 +351,10 @@ describe("msdf text", () => {
     assert.equal(font.shaderId, font.shaderPool[0]);
   });
 
-  it("loadMSDFFont headless returns shaderPool with one entry", () => {
-    const font = loadMSDFFont("nonexistent.png", "{}");
-    assert.ok(Array.isArray(font.shaderPool), "shaderPool should be an array");
-    assert.equal(font.shaderPool.length, 1);
-    assert.equal(font.shaderPool[0], 0);
+  it("all fonts share one pool of 8 shaders", () => {
+    const font = loadMSDFFont("atlas.png", FONT_JSON);
+    assert.equal(font.shaderPool.length, 8);
+    assert.deepEqual(font.shaderPool, getDefaultMSDFFont().shaderPool);
   });
 
   it("multiple drawText calls with different outline params don't throw", () => {
@@ -490,13 +461,10 @@ describe("drawTextWrapped", () => {
   });
 
   it("captures draw calls with correct y offsets", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     // "AA BB" at scale 1 with 8px font, maxWidth 24
     // "AA" = 16px fits in 24, "AA BB" = 40px doesn't
     // Should draw 2 lines
-    drawTextWrapped("AA BB", 10, 10, { maxWidth: 24 });
-    const calls = getDrawCalls().filter((c) => c.type === "text") as TextDrawCall[];
+    const calls = recordFrame(() => drawTextWrapped("AA BB", 10, 10, { maxWidth: 24 })).texts;
     assert.equal(calls.length, 2);
     assert.equal(calls[0].content, "AA");
     assert.equal(calls[1].content, "BB");
@@ -508,7 +476,6 @@ describe("drawTextWrapped", () => {
       Math.abs(calls[1].y - expectedY) < 0.01,
       `expected y near ${expectedY}, got ${calls[1].y}`,
     );
-    disableDrawCallCapture();
   });
 });
 
@@ -519,36 +486,24 @@ describe("drawTextAligned", () => {
   });
 
   it("left alignment: text starts at x", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawTextAligned("Hi", 10, 20, 200, { layoutAlign: "left" });
-    const calls = getDrawCalls().filter((c) => c.type === "text") as TextDrawCall[];
+    const calls = recordFrame(() => drawTextAligned("Hi", 10, 20, 200, { layoutAlign: "left" })).texts;
     assert.equal(calls.length, 1);
     assert.equal(calls[0].x, 10);
-    disableDrawCallCapture();
   });
 
   it("center alignment: text is centered in box", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     // "Hi" = 16px wide, box width = 200
     // center x = 10 + (200 - 16) / 2 = 10 + 92 = 102
-    drawTextAligned("Hi", 10, 20, 200, { layoutAlign: "center" });
-    const calls = getDrawCalls().filter((c) => c.type === "text") as TextDrawCall[];
+    const calls = recordFrame(() => drawTextAligned("Hi", 10, 20, 200, { layoutAlign: "center" })).texts;
     assert.equal(calls.length, 1);
     assert.equal(calls[0].x, 102);
-    disableDrawCallCapture();
   });
 
   it("right alignment: text is right-aligned in box", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     // "Hi" = 16px wide, box width = 200
     // right x = 10 + 200 - 16 = 194
-    drawTextAligned("Hi", 10, 20, 200, { layoutAlign: "right" });
-    const calls = getDrawCalls().filter((c) => c.type === "text") as TextDrawCall[];
+    const calls = recordFrame(() => drawTextAligned("Hi", 10, 20, 200, { layoutAlign: "right" })).texts;
     assert.equal(calls.length, 1);
     assert.equal(calls[0].x, 194);
-    disableDrawCallCapture();
   });
 });

@@ -1,0 +1,117 @@
+//! What crosses the host boundary in a frame: from the game's drawing functions in TypeScript,
+//! through runtime/host/native.ts and the ops, into the values that the renderer takes.
+
+#![cfg(feature = "renderer")]
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use arcane_core::audio::{AudioBus, AudioCommand};
+use arcane_core::renderer::{GeoCommand, Request, SdfFill, TextureSource};
+use arcane_core::scripting::frame_ops::{Gamepad, Mouse, Point, Viewport};
+use arcane_core::scripting::render_ops::RenderBridgeState;
+use arcane_core::scripting::ArcaneRuntime;
+
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name)
+}
+
+fn start(bridge: &Rc<RefCell<RenderBridgeState>>) -> ArcaneRuntime {
+    let mut runtime = ArcaneRuntime::new_with_render_bridge(bridge.clone());
+    let tokio = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    tokio.block_on(runtime.execute_file(&fixture("one-frame.ts"))).unwrap();
+    runtime
+}
+
+#[test]
+fn a_frame_reaches_the_renderer_whole_and_in_order() {
+    let bridge = Rc::new(RefCell::new(RenderBridgeState::new(PathBuf::from("/game"))));
+    let mut runtime = start(&bridge);
+    runtime.execute_script_string("<frame>", "globalThis.__frameCallback()").unwrap();
+    let b = bridge.borrow();
+    let frame = &b.frame;
+
+    assert_eq!((frame.camera_x, frame.camera_y, frame.camera_zoom), (10.0, 20.0, 2.0));
+    assert_eq!(frame.clear_color, [0.25, 0.5, 0.75, 1.0]);
+    assert_eq!(frame.lighting.ambient, [0.5, 0.25, 0.125]);
+    let p = &frame.lighting.lights[0];
+    assert_eq!([p.x, p.y, p.radius, p.r, p.g, p.b, p.intensity], [1.0, 2.0, 3.0, 0.5, 0.25, 1.0, 4.0]);
+    let gi = &frame.radiance;
+    assert_eq!((gi.enabled, gi.gi_intensity), (true, 1.0));
+    assert_eq!((gi.probe_spacing, gi.interval, gi.cascade_count), (Some(16.0), Some(4.0), Some(4)));
+    let d = &gi.directional_lights[0];
+    assert_eq!([d.angle, d.r, d.g, d.b, d.intensity], [1.5, 0.5, 1.0, 1.0, 1.0]);
+    let s = &gi.spot_lights[0];
+    assert_eq!([s.x, s.y, s.angle, s.spread, s.range], [1.0, 2.0, 3.0, 4.0, 5.0]);
+    assert_eq!([s.r, s.g, s.b, s.intensity], [1.0, 0.5, 1.0, 6.0]);
+    let e = &gi.emissives[0];
+    assert_eq!([e.x, e.y, e.width, e.height, e.r, e.g, e.b, e.intensity], [1.0, 2.0, 3.0, 4.0, 1.0, 1.0, 0.5, 7.0]);
+    let o = &gi.occluders[0];
+    assert_eq!([o.x, o.y, o.width, o.height], [5.0, 6.0, 7.0, 8.0]);
+    assert_eq!(frame.shader_params, [(1, 3, [1.0, 2.0, 3.0, 4.0])]);
+    assert_eq!(frame.effect_params, [(1, 1, [0.5, 0.0, 0.0, 0.0])]);
+
+    // The color is texture 1, the image 2 and the target 3.
+    let [target, world, screen] = &frame.passes[..] else { panic!("{:?}", frame.passes) };
+    assert_eq!((target.target, target.screen_space), (Some(3), false));
+    assert_eq!((target.sprites[0].texture_id, target.sprites[0].w), (1, 32.0));
+    assert_eq!((world.target, world.screen_space), (None, false));
+    let [sprite] = &world.sprites[..] else { panic!() };
+    assert_eq!([sprite.x, sprite.y, sprite.w, sprite.h], [5.0, 6.0, 7.0, 8.0]);
+    assert_eq!((sprite.texture_id, sprite.shader_id, sprite.blend_mode, sprite.flip_y), (2, 1, 1, false));
+    let line = GeoCommand::LineSeg {
+        x1: 1.0, y1: 2.0, x2: 3.0, y2: 4.0, thickness: 5.0, r: 0.0, g: 1.0, b: 0.0, a: 1.0, layer: 6,
+    };
+    assert_eq!(world.shapes, [line]);
+    assert!(matches!(world.sdf[0].fill, SdfFill::Glow { color: [0.0, 0.0, 1.0, 1.0], intensity: 2.0 }));
+    assert_eq!((world.sdf[0].x, world.sdf[0].y, world.sdf[0].layer), (1.0, 2.0, 9));
+    assert_eq!((screen.target, screen.screen_space), (None, true));
+    assert_eq!((screen.sprites[0].layer, screen.sprites[0].flip_y), (-5, true));
+
+    // Requests, in the order in which the game made them.
+    let [color, image, target, shader, effect] = &b.requests[..] else { panic!("{:?}", b.requests) };
+    assert!(matches!(color, Request::Texture { id: 1, linear: false, source: TextureSource::Pixels { rgba, .. } }
+        if *rgba == [255, 0, 0, 128]));
+    assert!(matches!(image, Request::Texture { id: 2, linear: false, source: TextureSource::File(path) }
+        if Path::new(path) == Path::new("/game/hero.png")));
+    assert!(matches!(target, Request::Target { id: 3, width: 32, height: 16 }));
+    assert!(matches!(shader, Request::Shader { id: 1, source, .. } if source == "source"));
+    assert!(matches!(effect, Request::Effect { id: 1, name } if name == "crt"));
+    // The sound file is missing, so only the command to play it is left.
+    assert!(matches!(&b.audio[..], [AudioCommand::PlaySoundEx { sound_id: 1, bus: AudioBus::Music, pan: -1.0, .. }]));
+}
+
+#[test]
+fn the_game_reads_the_input_of_its_frame() {
+    let bridge = Rc::new(RefCell::new(RenderBridgeState::new(PathBuf::from("/game"))));
+    let mut runtime = start(&bridge);
+    {
+        let input = &mut bridge.borrow_mut().input;
+        input.dt = 0.25;
+        input.viewport = Viewport { width: 1000.0, height: 700.0, scale: 2.0 };
+        input.keys_down = vec!["Shift".into(), "a".into()];
+        input.keys_pressed = vec!["a".into()];
+        input.typed_text = "é".into();
+        input.mouse = Mouse { x: 1.5, y: 2.5, down: vec![0, 2], pressed: vec![2] };
+        input.gamepad = Gamepad {
+            count: 1,
+            name: "Pad".into(),
+            down: vec!["A".into()],
+            pressed: vec![],
+            axes: [("LeftStickX".to_string(), -0.5)].into(),
+        };
+        input.touches = vec![Point { x: 3.0, y: 4.0 }];
+    }
+    runtime.execute_script_string("<frame>", "globalThis.__frameCallback()").unwrap();
+    // The keys and shapes of FrameInput in runtime/host/types.ts
+    assert_eq!(
+        runtime.eval_to_string("seen").unwrap(),
+        concat!(
+            r#"[{"dt":0.25,"viewport":{"width":1000,"height":700,"scale":2},"keysDown":["Shift","a"],"#,
+            r#""keysPressed":["a"],"typedText":"é","mouse":{"x":1.5,"y":2.5,"down":[0,2],"pressed":[2]},"#,
+            r#""gamepad":{"count":1,"name":"Pad","down":["A"],"pressed":[],"axes":{"LeftStickX":-0.5}},"#,
+            r#""touches":[{"x":3,"y":4}]},true]"#,
+        )
+    );
+}

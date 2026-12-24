@@ -1,12 +1,9 @@
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
 import { drawRect, drawPanel, drawBar, drawLabel } from "./primitives.ts";
 import { rgb } from "./types.ts";
-import {
-  enableDrawCallCapture,
-  disableDrawCallCapture,
-  getDrawCalls,
-  clearDrawCalls,
-} from "../testing/visual.ts";
+import { recordFrame, type DrawnSprite } from "../testing/frames.ts";
+
+const place = ({ x, y, w, h, layer }: DrawnSprite) => [x, y, w, h, layer];
 
 describe("rgb helper", () => {
   it("should normalize 0-255 values to 0.0-1.0 range", () => {
@@ -110,161 +107,68 @@ describe("ui primitives", () => {
   });
 });
 
-describe("drawRect visual capture", () => {
-  it("logs rect with correct fields", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawRect(10, 20, 100, 50);
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
-    assert.equal(rects.length, 1);
-    const call = rects[0] as any;
-    assert.equal(call.x, 10);
-    assert.equal(call.y, 20);
-    assert.equal(call.w, 100);
-    assert.equal(call.h, 50);
-    disableDrawCallCapture();
+describe("what drawRect draws", () => {
+  it("is one white quad on layer 90 in the world", () => {
+    const { sprites } = recordFrame(() => drawRect(10, 20, 100, 50));
+    assert.deepEqual(sprites.map(place), [[10, 20, 100, 50, 90]]);
+    assert.deepEqual([sprites[0].screenSpace, sprites[0].color], [false, rgb(255, 255, 255)]);
   });
 
-  it("default layer 90 and screenSpace false", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawRect(0, 0, 50, 50);
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
-    assert.equal(rects.length, 1);
-    const call = rects[0] as any;
-    assert.equal(call.layer, 90);
-    assert.equal(call.screenSpace, false);
-    disableDrawCallCapture();
-  });
-
-  it("custom layer and screenSpace", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawRect(0, 0, 50, 50, { layer: 42, screenSpace: true });
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
-    const call = rects[0] as any;
-    assert.equal(call.layer, 42);
-    assert.equal(call.screenSpace, true);
-    disableDrawCallCapture();
+  it("takes a layer and screen space", () => {
+    const { sprites } = recordFrame(() => drawRect(0, 0, 50, 50, { layer: 42, screenSpace: true }));
+    assert.deepEqual([sprites[0].layer, sprites[0].screenSpace], [42, true]);
   });
 });
 
-describe("drawPanel visual capture", () => {
-  it("logs panel with correct fields", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawPanel(10, 20, 200, 100);
-    const calls = getDrawCalls();
-    const panels = calls.filter((c: any) => c.type === "panel");
-    assert.equal(panels.length, 1);
-    const call = panels[0] as any;
-    assert.equal(call.x, 10);
-    assert.equal(call.y, 20);
-    assert.equal(call.w, 200);
-    assert.equal(call.h, 100);
-    assert.equal(call.borderWidth, 2);
-    disableDrawCallCapture();
+describe("what drawPanel draws", () => {
+  it("is a fill inside four borders of 2 pixels, one layer up", () => {
+    const { sprites } = recordFrame(() => drawPanel(10, 20, 200, 100));
+    assert.deepEqual(sprites.map(place), [
+      [12, 22, 196, 96, 90],
+      [10, 20, 200, 2, 91],
+      [10, 118, 200, 2, 91],
+      [10, 22, 2, 96, 91],
+      [208, 22, 2, 96, 91],
+    ]);
   });
 
-  it("custom borderWidth", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawPanel(0, 0, 100, 50, { borderWidth: 5 });
-    const calls = getDrawCalls();
-    const panels = calls.filter((c: any) => c.type === "panel");
-    assert.equal((panels[0] as any).borderWidth, 5);
-    disableDrawCallCapture();
-  });
-
-  it("default layer 90", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawPanel(0, 0, 100, 50);
-    const calls = getDrawCalls();
-    const panels = calls.filter((c: any) => c.type === "panel");
-    assert.equal((panels[0] as any).layer, 90);
-    disableDrawCallCapture();
+  it("takes a border width", () => {
+    const { sprites } = recordFrame(() => drawPanel(0, 0, 100, 50, { borderWidth: 5 }));
+    assert.deepEqual(place(sprites[0]), [5, 5, 90, 40, 90]);
   });
 });
 
-describe("drawBar visual capture", () => {
-  it("logs bar with correct fields", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawBar(10, 20, 100, 16, 0.75);
-    const calls = getDrawCalls();
-    const bars = calls.filter((c: any) => c.type === "bar");
-    assert.equal(bars.length, 1);
-    const call = bars[0] as any;
-    assert.equal(call.x, 10);
-    assert.equal(call.y, 20);
-    assert.equal(call.w, 100);
-    assert.equal(call.h, 16);
-    assert.equal(call.fillRatio, 0.75);
-    disableDrawCallCapture();
+describe("what drawBar draws", () => {
+  const bar = (ratio: number, options = {}) => recordFrame(() => drawBar(10, 20, 100, 16, ratio, options)).sprites;
+
+  it("is a background and a fill as wide as the ratio", () => {
+    assert.deepEqual(bar(0.75).map(place), [[10, 20, 100, 16, 90], [10, 20, 75, 16, 91]]);
+    assert.equal(bar(0.75)[0].screenSpace, false);
   });
 
-  it("fillRatio clamped to 0-1 in log", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawBar(0, 0, 100, 10, 2.0);
-    const calls = getDrawCalls();
-    const bars = calls.filter((c: any) => c.type === "bar");
-    assert.equal((bars[0] as any).fillRatio, 1.0, "fillRatio clamped to 1");
-    clearDrawCalls();
-    drawBar(0, 0, 100, 10, -0.5);
-    const calls2 = getDrawCalls();
-    const bars2 = calls2.filter((c: any) => c.type === "bar");
-    assert.equal((bars2[0] as any).fillRatio, 0, "fillRatio clamped to 0");
-    disableDrawCallCapture();
+  it("keeps the ratio between 0 and 1", () => {
+    assert.equal(bar(2)[1].w, 100);
+    assert.equal(bar(-0.5).length, 1);
   });
 
-  it("default layer 90 and screenSpace false", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawBar(0, 0, 100, 10, 0.5);
-    const calls = getDrawCalls();
-    const bars = calls.filter((c: any) => c.type === "bar");
-    assert.equal((bars[0] as any).layer, 90);
-    assert.equal((bars[0] as any).screenSpace, false);
-    disableDrawCallCapture();
+  it("keeps the fill inside a border", () => {
+    const sprites = bar(0.5, { borderColor: rgb(255, 255, 255), borderWidth: 2 });
+    assert.deepEqual(place(sprites[1]), [12, 22, 48, 12, 91]);
+    assert.equal(sprites.length, 6);
   });
 });
 
-describe("drawLabel visual capture", () => {
-  it("logs label with correct content", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawLabel("Score: 42", 10, 20);
-    const calls = getDrawCalls();
-    const labels = calls.filter((c: any) => c.type === "label");
-    assert.equal(labels.length, 1);
-    assert.equal((labels[0] as any).content, "Score: 42");
-    disableDrawCallCapture();
-  });
-
-  it("default scale 1, layer 90, screenSpace false", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawLabel("test", 0, 0);
-    const calls = getDrawCalls();
-    const labels = calls.filter((c: any) => c.type === "label");
-    assert.equal((labels[0] as any).scale, 1);
-    assert.equal((labels[0] as any).layer, 90);
-    assert.equal((labels[0] as any).screenSpace, false);
-    disableDrawCallCapture();
+describe("what drawLabel draws", () => {
+  it("is a panel around the text", () => {
+    const { texts, sprites } = recordFrame(() => drawLabel("Score: 42", 10, 20));
+    assert.deepEqual(texts, [
+      { content: "Score: 42", x: 14, y: 24, scale: 1, layer: 93, screenSpace: false, target: null },
+    ]);
+    // 9 characters of 8 pixels, 4 pixels of padding and 1 of border on each side
+    assert.deepEqual(place(sprites[0]), [11, 21, 78, 14, 90]);
   });
 
   it("custom scale propagated", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
-    drawLabel("big", 0, 0, { scale: 3 });
-    const calls = getDrawCalls();
-    const labels = calls.filter((c: any) => c.type === "label");
-    assert.equal((labels[0] as any).scale, 3);
-    disableDrawCallCapture();
+    assert.equal(recordFrame(() => drawLabel("big", 0, 0, { scale: 3 })).texts[0].scale, 3);
   });
 });

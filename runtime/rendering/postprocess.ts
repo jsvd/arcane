@@ -34,13 +34,13 @@
  * // Effects applied in order: bloom first, then vignette
  */
 
+import { draft } from "../host/frame.ts";
+import { host } from "../host/index.ts";
+
 /** Opaque handle to a post-process effect. */
 export type EffectId = number;
 
-// Detect if we're running inside the Arcane renderer (V8 with render ops).
-const hasRenderOps =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_add_effect === "function";
+const active = new Set<EffectId>();
 
 /**
  * Add a post-process effect. Effects are applied in the order they are added.
@@ -51,8 +51,9 @@ const hasRenderOps =
 export function addPostProcessEffect(
   effect: "bloom" | "blur" | "vignette" | "crt",
 ): EffectId {
-  if (!hasRenderOps) return 0;
-  return (globalThis as any).Deno.core.ops.op_add_effect(effect);
+  const id = host.load({ type: "effect", effect });
+  active.add(id);
+  return id;
 }
 
 /**
@@ -74,15 +75,7 @@ export function setEffectParam(
   z: number = 0,
   w: number = 0,
 ): void {
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_set_effect_param(
-    effectId,
-    index,
-    x,
-    y,
-    z,
-    w,
-  );
+  draft.effectParams.push(effectId, index, x, y, z, w);
 }
 
 /**
@@ -91,14 +84,12 @@ export function setEffectParam(
  * @param effectId - Effect handle to remove.
  */
 export function removeEffect(effectId: EffectId): void {
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_remove_effect(effectId);
+  if (active.delete(effectId)) host.release("effect", effectId);
 }
 
 /**
  * Remove all post-process effects, restoring direct-to-screen rendering.
  */
 export function clearEffects(): void {
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_clear_effects();
+  for (const id of [...active]) removeEffect(id);
 }

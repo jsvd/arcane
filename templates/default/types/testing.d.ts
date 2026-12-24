@@ -7,10 +7,14 @@
 declare module "@arcane/runtime/testing" {
   import type { ActionOf } from "@arcane/runtime/sim";
   import type { AnyGame } from "@arcane/runtime/sim";
+  import type { AudioCommand } from "@arcane/runtime/host";
+  import type { FrameInput } from "@arcane/runtime/host";
   import type { InputOverride } from "@arcane/runtime/rendering";
+  import type { Lighting } from "@arcane/runtime/host";
   import type { NewWorld } from "@arcane/runtime/sim";
   import type { RecorderOptions } from "@arcane/runtime/sim";
   import type { Recording } from "@arcane/runtime/sim";
+  import type { SdfShape } from "@arcane/runtime/host";
   import type { StartOf } from "@arcane/runtime/sim";
   import type { StateOf } from "@arcane/runtime/sim";
   import type { StepResult } from "@arcane/runtime/sim";
@@ -273,6 +277,157 @@ declare module "@arcane/runtime/testing" {
       export: string;
       note?: string;
   }>): Failure;
+
+  /** Where something was drawn. */
+  export type DrawnIn = {
+      /** True if it is in viewport pixels, unlit and on top of the world. */
+      screenSpace: boolean;
+      /** The render target it went into, or null for the window. */
+      target: number | null;
+  };
+  /** One textured quad: a sprite, a glyph, a tile or a part of a UI widget. */
+  export type DrawnSprite = DrawnIn & {
+      textureId: number;
+      /** The color of a solid texture, 0.0-1.0. Undefined for images. */
+      color?: {
+          r: number;
+          g: number;
+          b: number;
+          a: number;
+      };
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      layer: number;
+      uv: {
+          x: number;
+          y: number;
+          w: number;
+          h: number;
+      };
+      tint: {
+          r: number;
+          g: number;
+          b: number;
+          a: number;
+      };
+      rotation: number;
+      originX: number;
+      originY: number;
+      flipX: boolean;
+      flipY: boolean;
+      opacity: number;
+      blendMode: "alpha" | "additive" | "multiply" | "screen";
+      shaderId: number;
+  };
+  /** One triangle, or one line with a thickness. Circles and other shapes are made of these. */
+  export type DrawnShape = DrawnIn & {
+      type: "triangle" | "line";
+      /** Three corners or two ends. */
+      points: [number, number][];
+      /** 0 for a triangle. */
+      thickness: number;
+      color: {
+          r: number;
+          g: number;
+          b: number;
+          a: number;
+      };
+      layer: number;
+  };
+  /** One drawn text. Its glyphs are also in the frame's sprites. Characters that the font lacks are missing. */
+  export type DrawnText = DrawnIn & {
+      content: string;
+      x: number;
+      y: number;
+      scale: number;
+      layer: number;
+  };
+  /**
+   * One frame as the host received it. Lists are in submission order: render targets, then the world,
+   * then screen space. Within each of them, layers decide what covers what.
+   */
+  export type RecordedFrame = {
+      sprites: DrawnSprite[];
+      shapes: DrawnShape[];
+      texts: DrawnText[];
+      sdf: (SdfShape & DrawnIn)[];
+      camera: {
+          x: number;
+          y: number;
+          zoom: number;
+      };
+      background: {
+          r: number;
+          g: number;
+          b: number;
+      };
+      lighting: Lighting;
+      /** Writes to shaders and post-processing effects, in order. */
+      shaderParams: DrawnParam[];
+      effectParams: DrawnParam[];
+      audio: readonly AudioCommand[];
+  };
+  /** One parameter write. `id` is the shader or the effect. */
+  export type DrawnParam = {
+      id: number;
+      slot: number;
+      values: number[];
+  };
+  /**
+   * Run drawing code and return the frame it makes. What was drawn before the call is not in it.
+   *
+   * @example
+   * const frame = recordFrame(() => drawSprite({ textureId: hero, x: 10, y: 20, w: 16, h: 16 }));
+   * assertSpriteDrawn(frame, { x: 10, y: 20 });
+   */
+  export declare function recordFrame(draw: () => void): RecordedFrame;
+  /**
+   * Run one frame of the game that was registered with `onFrame()`, and return what it draws.
+   *
+   * @param input - What the frame reads. By default 1/60 s pass and no key is held or pressed.
+   *
+   * @example
+   * await import("./my-game.ts");
+   * playFrame({ keysPressed: ["Enter"] });
+   * assertTextDrawn(playFrame(), "Level 1");
+   */
+  export declare function playFrame(input?: Partial<FrameInput>): RecordedFrame;
+  /** Fields that have to match. Numbers match within 0.001, because sprites hold 32-bit numbers. */
+  export type DrawnFilter = {
+      x?: number;
+      y?: number;
+      w?: number;
+      h?: number;
+      layer?: number;
+      scale?: number;
+      textureId?: number;
+      screenSpace?: boolean;
+      target?: number | null;
+  };
+  /**
+   * Throw unless a sprite matches the filter.
+   *
+   * @example
+   * assertSpriteDrawn(frame, { textureId: playerTexture, layer: 1 });
+   */
+  export declare function assertSpriteDrawn(frame: RecordedFrame, filter?: DrawnFilter): void;
+  /**
+   * Throw unless a drawn text contains `content` and matches the filter.
+   *
+   * @example
+   * assertTextDrawn(frame, "HP 10", { screenSpace: true });
+   */
+  export declare function assertTextDrawn(frame: RecordedFrame, content: string, filter?: DrawnFilter): void;
+  /**
+   * Throw if a sprite covers a point. The point is in the units of the sprites: world units, or
+   * viewport pixels for those in screen space. Rotation is ignored.
+   *
+   * @example
+   * assertNothingDrawnAt(frame, 500, 500);
+   */
+  export declare function assertNothingDrawnAt(frame: RecordedFrame, x: number, y: number): void;
 
   /**
    * Universal test harness for Arcane — works in both Node.js and V8 (deno_core).
@@ -645,281 +800,5 @@ declare module "@arcane/runtime/testing" {
 
   /** The version of the engine in reports. `scripts/bump-version.sh` changes it with the crates. */
   export declare const ENGINE_VERSION = "0.26.1";
-
-  /**
-   * Draw call capture and visual assertion helpers.
-   *
-   * Captures the *intent* of draw calls (what the game code asked to render)
-   * as structured data. Works in both headless and renderer modes — captures
-   * happen at the TS level before the Rust op boundary.
-   *
-   * ## Usage
-   *
-   * ```typescript
-   * import { enableDrawCallCapture, disableDrawCallCapture, getDrawCalls, clearDrawCalls } from "@arcane/runtime/testing";
-   *
-   * enableDrawCallCapture();
-   * // ... run one frame of game logic ...
-   * const calls = getDrawCalls();
-   * // calls is an array of DrawCall objects describing everything drawn
-   * disableDrawCallCapture();
-   * ```
-   *
-   * ## Visual Assertions
-   *
-   * ```typescript
-   * import { assertSpriteDrawn, assertTextDrawn, assertDrawCallCount } from "@arcane/runtime/testing";
-   *
-   * assertSpriteDrawn({ x: 100, y: 200 });           // at least one sprite at (100, 200)
-   * assertTextDrawn("HP: 10");                         // text containing "HP: 10" was drawn
-   * assertDrawCallCount("sprite", 5);                  // exactly 5 sprites drawn
-   * ```
-   */
-  /** Discriminated union of all captured draw call types. */
-  export type DrawCall = SpriteDrawCall | TextDrawCall | RectDrawCall | PanelDrawCall | BarDrawCall | LabelDrawCall | TilemapDrawCall | CircleDrawCall | LineDrawCall | TriangleDrawCall;
-  /** A drawSprite() call. */
-  export type SpriteDrawCall = {
-      type: "sprite";
-      textureId: number;
-      x: number;
-      y: number;
-      w: number;
-      h: number;
-      layer: number;
-      rotation: number;
-      flipX: boolean;
-      flipY: boolean;
-      opacity: number;
-      blendMode: string;
-      shaderId: number;
-      screenSpace: boolean;
-  };
-  /** A drawText() call (the full text, not individual glyph sprites). */
-  export type TextDrawCall = {
-      type: "text";
-      content: string;
-      x: number;
-      y: number;
-      scale: number;
-      layer: number;
-      screenSpace: boolean;
-  };
-  /** A drawRect() call. */
-  export type RectDrawCall = {
-      type: "rect";
-      x: number;
-      y: number;
-      w: number;
-      h: number;
-      layer: number;
-      screenSpace: boolean;
-  };
-  /** A drawPanel() call. */
-  export type PanelDrawCall = {
-      type: "panel";
-      x: number;
-      y: number;
-      w: number;
-      h: number;
-      layer: number;
-      screenSpace: boolean;
-      borderWidth: number;
-  };
-  /** A drawBar() call. */
-  export type BarDrawCall = {
-      type: "bar";
-      x: number;
-      y: number;
-      w: number;
-      h: number;
-      fillRatio: number;
-      layer: number;
-      screenSpace: boolean;
-  };
-  /** A drawLabel() call. */
-  export type LabelDrawCall = {
-      type: "label";
-      content: string;
-      x: number;
-      y: number;
-      scale: number;
-      layer: number;
-      screenSpace: boolean;
-  };
-  /** A drawTilemap() call. */
-  export type TilemapDrawCall = {
-      type: "tilemap";
-      tilemapId: number;
-      x: number;
-      y: number;
-      layer: number;
-  };
-  /** A drawCircle() call. */
-  export type CircleDrawCall = {
-      type: "circle";
-      cx: number;
-      cy: number;
-      radius: number;
-      layer: number;
-      screenSpace: boolean;
-  };
-  /** A drawLine() call. */
-  export type LineDrawCall = {
-      type: "line";
-      x1: number;
-      y1: number;
-      x2: number;
-      y2: number;
-      thickness: number;
-      layer: number;
-      screenSpace: boolean;
-  };
-  /** A drawTriangle() call. */
-  export type TriangleDrawCall = {
-      type: "triangle";
-      x1: number;
-      y1: number;
-      x2: number;
-      y2: number;
-      x3: number;
-      y3: number;
-      layer: number;
-      screenSpace: boolean;
-  };
-  /** Filter criteria for finding draw calls. All fields are optional — only specified fields are matched. */
-  export type DrawCallFilter = {
-      type?: DrawCall["type"];
-      x?: number;
-      y?: number;
-      w?: number;
-      h?: number;
-      layer?: number;
-      textureId?: number;
-      content?: string;
-      screenSpace?: boolean;
-      /** Match x/y within this tolerance (default: 0.001). */
-      tolerance?: number;
-  };
-  /**
-   * Enable draw call capture. All subsequent drawSprite/drawText/drawRect/etc.
-   * calls will be logged as structured DrawCall objects. Works in headless mode.
-   *
-   * Call {@link getDrawCalls} to retrieve captured calls.
-   * Call {@link clearDrawCalls} between frames to reset.
-   * Call {@link disableDrawCallCapture} to stop capturing.
-   *
-   * @param options.limit - Most calls to hold. Later ones are dropped, and reading the log then throws
-   *   until it is cleared, because an assertion on part of a log proves nothing. Default: 100,000.
-   */
-  export declare function enableDrawCallCapture({ limit }?: {
-      limit?: number;
-  }): void;
-  /**
-   * Disable draw call capture and clear the log.
-   */
-  export declare function disableDrawCallCapture(): void;
-  /**
-   * Get all draw calls captured since the last {@link clearDrawCalls} or
-   * {@link enableDrawCallCapture}. Returns a copy of the array.
-   *
-   * @returns Array of DrawCall objects, or empty array if capture is not enabled.
-   * @throws Error if there were more calls than the capture may hold.
-   */
-  export declare function getDrawCalls(): DrawCall[];
-  /**
-   * Clear all captured draw calls without disabling capture.
-   * Call this between frames to see only the current frame's draws.
-   */
-  export declare function clearDrawCalls(): void;
-  /**
-   * Find all captured draw calls matching the given filter.
-   * Returns an empty array if none match or capture is not enabled.
-   *
-   * @param filter - Criteria to match against. All specified fields must match.
-   * @returns Matching DrawCall objects.
-   *
-   * @example
-   * const sprites = findDrawCalls({ type: "sprite", layer: 1 });
-   * const hudText = findDrawCalls({ type: "text", screenSpace: true });
-   */
-  export declare function findDrawCalls(filter: DrawCallFilter): DrawCall[];
-  /**
-   * Assert that at least one sprite was drawn matching the given filter.
-   * Throws with a descriptive message if no matching sprite is found.
-   *
-   * @param filter - Optional criteria. If omitted, asserts any sprite was drawn.
-   *
-   * @example
-   * assertSpriteDrawn({ x: 100, y: 200 });
-   * assertSpriteDrawn({ textureId: playerTex, layer: 1 });
-   */
-  export declare function assertSpriteDrawn(filter?: Omit<DrawCallFilter, "type">): void;
-  /**
-   * Assert that text containing the given content was drawn.
-   * Matches against both drawText() and drawLabel() calls.
-   *
-   * @param content - Substring to search for in drawn text.
-   * @param filter - Additional filter criteria (layer, screenSpace, etc.).
-   *
-   * @example
-   * assertTextDrawn("HP: 10");
-   * assertTextDrawn("Score", { screenSpace: true });
-   */
-  export declare function assertTextDrawn(content: string, filter?: Omit<DrawCallFilter, "type" | "content">): void;
-  /**
-   * Assert the exact number of draw calls of a given type.
-   *
-   * @param type - Draw call type to count.
-   * @param expected - Expected count.
-   *
-   * @example
-   * assertDrawCallCount("sprite", 5);
-   * assertDrawCallCount("text", 2);
-   */
-  export declare function assertDrawCallCount(type: DrawCall["type"], expected: number): void;
-  /**
-   * Assert that no draw calls overlap a given point (within tolerance).
-   * Checks sprites, rects, panels, and bars for bounding box containment.
-   *
-   * @param x - World X coordinate.
-   * @param y - World Y coordinate.
-   * @param tolerance - Padding around the point. Default: 0.
-   *
-   * @example
-   * assertNothingDrawnAt(500, 500); // no sprites/rects cover this point
-   */
-  export declare function assertNothingDrawnAt(x: number, y: number, tolerance?: number): void;
-  /**
-   * Assert that at least one draw call exists on the given layer.
-   *
-   * @param layer - Layer number to check.
-   *
-   * @example
-   * assertLayerHasDrawCalls(0);  // ground layer has something
-   * assertLayerHasDrawCalls(90); // UI layer has something
-   */
-  export declare function assertLayerHasDrawCalls(layer: number): void;
-  /**
-   * Assert that a draw call of the given type was drawn in screen space (HUD).
-   * Only applies to types that support screenSpace: text, rect, panel, bar, label.
-   *
-   * @param type - Draw call type.
-   *
-   * @example
-   * assertScreenSpaceDrawn("text");  // at least one HUD text
-   * assertScreenSpaceDrawn("bar");   // at least one HUD bar
-   */
-  export declare function assertScreenSpaceDrawn(type: "text" | "rect" | "panel" | "bar" | "label"): void;
-  /**
-   * Get a summary of all captured draw calls, grouped by type.
-   * Useful for debugging and logging.
-   *
-   * @returns Object with type counts and total.
-   *
-   * @example
-   * const summary = getDrawCallSummary();
-   * // { total: 15, sprite: 10, text: 3, rect: 2, ... }
-   */
-  export declare function getDrawCallSummary(): Record<string, number>;
 
 }

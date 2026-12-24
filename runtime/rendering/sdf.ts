@@ -51,6 +51,8 @@
  * ```
  */
 
+import { drawPass } from "../host/frame.ts";
+
 // -------------------------------------------------------------------------
 // Vec2 shorthand
 // -------------------------------------------------------------------------
@@ -1651,97 +1653,53 @@ export function clearSdfEntities(): void {
  * });
  */
 export function flushSdfEntities(): void {
-  // Check if ops are available (headless mode check)
-  const ops = (globalThis as any).Deno?.core?.ops;
-
-  if (!ops?.op_sdf_draw) {
-    return;
-  }
-
   for (const [_id, entity] of sdfEntities) {
     const { fill, position, layer, bounds, wgsl } = entity;
 
     // Default values
-    let fillType = 0;
     let color: [number, number, number, number] = [1, 1, 1, 1];
     let color2: [number, number, number, number] = [0, 0, 0, 0];
     let fillParam = 0;
 
     // Parse fill - use explicit type narrowing
     if (fill.type === "solid") {
-      fillType = 0;
       color = parseColor((fill as SolidFill).color);
     } else if (fill.type === "outline") {
-      fillType = 1;
       color = parseColor((fill as OutlineFill).color);
       fillParam = (fill as OutlineFill).thickness;
     } else if (fill.type === "solid_outline") {
-      fillType = 2;
       color = parseColor((fill as SolidOutlineFill).fill);
       color2 = parseColor((fill as SolidOutlineFill).outline);
       fillParam = (fill as SolidOutlineFill).thickness;
     } else if (fill.type === "gradient") {
-      fillType = 3;
       color = parseColor((fill as GradientFill).from);
       color2 = parseColor((fill as GradientFill).to);
       fillParam = ((fill as GradientFill).angle * Math.PI) / 180;
     } else if (fill.type === "glow") {
-      fillType = 4;
       color = parseColor((fill as GlowFill).color);
       // Convert spread (pixels) to intensity (decay rate)
       // intensity = 30.0 / spread for tighter glow (exp(-1) at spread/30 pixels)
       const spread = (fill as GlowFill).spread;
       fillParam = 30.0 / spread;
-    } else if (fill.type === "cosine_palette") {
-      fillType = 5;
     }
 
-    // Call the op
-    ops.op_sdf_draw(
-      wgsl,
-      fillType,
-      color[0],
-      color[1],
-      color[2],
-      color[3],
-      color2[0],
-      color2[1],
-      color2[2],
-      color2[3],
+    const palette = fill.type === "cosine_palette" ? fill as CosinePaletteFill : null;
+    drawPass(false).sdf.push({
+      expr: wgsl,
+      fill: fill.type,
+      color,
+      color2,
       fillParam,
-      position.x,
-      position.y,
+      gradientScale: fill.type === "gradient" ? (fill as GradientFill).scale : 1,
+      palette: palette ? [...palette.a, ...palette.b, ...palette.c, ...palette.d] : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      x: position.x,
+      y: position.y,
       bounds,
       layer,
-      entity.rotation,
-      entity.scale,
-      entity.opacity,
-    );
-
-    // Set gradient scale for gradient fills
-    if (fill.type === "gradient") {
-      const gradientFill = fill as GradientFill;
-      ops.op_sdf_set_gradient_scale(gradientFill.scale);
-    }
-
-    // Set palette params for cosine palette fills
-    if (fill.type === "cosine_palette") {
-      const palette = fill as CosinePaletteFill;
-      ops.op_sdf_set_palette(
-        palette.a[0],
-        palette.a[1],
-        palette.a[2],
-        palette.b[0],
-        palette.b[1],
-        palette.b[2],
-        palette.c[0],
-        palette.c[1],
-        palette.c[2],
-        palette.d[0],
-        palette.d[1],
-        palette.d[2],
-      );
-    }
+      rotation: entity.rotation,
+      scale: entity.scale,
+      opacity: entity.opacity,
+    });
   }
 }
 

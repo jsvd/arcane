@@ -1,9 +1,10 @@
+mod frame;
 mod gpu;
+mod requests;
 mod scene;
 mod sprite;
 mod texture;
 pub mod camera;
-mod tilemap;
 mod lighting;
 pub mod font;
 pub mod msdf;
@@ -16,14 +17,14 @@ pub mod sdf;
 // Test harness is always public for integration tests
 pub mod test_harness;
 
+pub use frame::{Frame, GeoCommand, Pass};
 pub use gpu::GpuContext;
+pub use requests::{Request, TextureSource};
 pub use scene::Scene;
-pub use sprite::{SpriteCommand, SpritePipeline};
+pub use sprite::{sort_sprites, SpriteCommand, SpritePipeline};
 pub use texture::{TextureId, TextureStore};
 pub use camera::Camera2D;
-pub use tilemap::{Tilemap, TilemapStore};
 pub use lighting::{LightingState, LightingUniform, PointLight, LightData, MAX_LIGHTS};
-pub use msdf::{MsdfFont, MsdfFontStore, MsdfGlyph};
 pub use shader::ShaderStore;
 pub use postprocess::PostProcessPipeline;
 pub use radiance::{RadiancePipeline, RadianceState, EmissiveSurface, Occluder, DirectionalLight, SpotLight};
@@ -31,38 +32,7 @@ pub use geometry::GeometryBatch;
 pub use rendertarget::RenderTargetStore;
 pub use sdf::{SdfPipelineStore, SdfCommand, SdfFill};
 
-use crate::scripting::geometry_ops::GeoCommand;
-use crate::scripting::sdf_ops::SdfDrawCommand;
 use anyhow::Result;
-
-/// Convert a scripting-layer SdfDrawCommand to a rendering-layer SdfCommand.
-fn convert_sdf_draw_command(c: SdfDrawCommand) -> SdfCommand {
-    let fill = match c.fill_type {
-        0 => SdfFill::Solid { color: c.color },
-        1 => SdfFill::Outline { color: c.color, thickness: c.fill_param },
-        2 => SdfFill::SolidWithOutline { fill: c.color, outline: c.color2, thickness: c.fill_param },
-        3 => SdfFill::Gradient { from: c.color, to: c.color2, angle: c.fill_param, scale: c.gradient_scale },
-        4 => SdfFill::Glow { color: c.color, intensity: c.fill_param },
-        5 => SdfFill::CosinePalette {
-            a: [c.palette_params[0], c.palette_params[1], c.palette_params[2]],
-            b: [c.palette_params[3], c.palette_params[4], c.palette_params[5]],
-            c: [c.palette_params[6], c.palette_params[7], c.palette_params[8]],
-            d: [c.palette_params[9], c.palette_params[10], c.palette_params[11]],
-        },
-        _ => SdfFill::Solid { color: c.color },
-    };
-    SdfCommand {
-        sdf_expr: c.sdf_expr,
-        fill,
-        x: c.x,
-        y: c.y,
-        bounds: c.bounds,
-        layer: c.layer,
-        rotation: c.rotation,
-        scale: c.scale,
-        opacity: c.opacity,
-    }
-}
 
 /// Top-level renderer that owns the GPU context, sprite pipeline, and textures.
 pub struct Renderer {
@@ -73,23 +43,13 @@ pub struct Renderer {
     pub postprocess: PostProcessPipeline,
     pub textures: TextureStore,
     pub camera: Camera2D,
-    pub lighting: LightingState,
     pub radiance: RadiancePipeline,
-    pub radiance_state: RadianceState,
     /// Off-screen render targets (owns the GPU textures; bind groups in TextureStore).
     pub render_targets: RenderTargetStore,
-    /// Sprite commands queued for the current frame.
-    pub frame_commands: Vec<SpriteCommand>,
-    /// Geometry commands queued for the current frame (drained from GeoState).
-    pub geo_commands: Vec<GeoCommand>,
-    /// SDF commands queued for the current frame (drained from SdfState).
-    pub sdf_commands: Vec<SdfCommand>,
     /// SDF pipeline store for rendering signed distance field shapes.
     pub sdf_pipeline: SdfPipelineStore,
     /// Display scale factor (e.g. 2.0 on Retina). Used to convert physical → logical pixels.
     pub scale_factor: f32,
-    /// Clear color for the render pass background. Default: dark blue-gray.
-    pub clear_color: [f32; 4],
     /// Elapsed time in seconds (accumulated, for shader built-ins).
     pub elapsed_time: f32,
     /// Frame delta time in seconds (for shader built-ins).
@@ -130,17 +90,11 @@ impl Renderer {
             shaders,
             postprocess,
             radiance: radiance_pipeline,
-            radiance_state: RadianceState::new(),
             textures,
             camera,
-            lighting: LightingState::default(),
             render_targets: RenderTargetStore::new(),
-            frame_commands: Vec::new(),
-            geo_commands: Vec::new(),
-            sdf_commands: Vec::new(),
             sdf_pipeline,
             scale_factor,
-            clear_color: [0.1, 0.1, 0.15, 1.0],
             elapsed_time: 0.0,
             delta_time: 0.0,
             mouse_pos: [0.0, 0.0],
@@ -150,26 +104,20 @@ impl Renderer {
         })
     }
 
-    /// Set geometry commands for the current frame (drained from GeoState in dev.rs).
-    pub fn set_geo_commands(&mut self, cmds: Vec<GeoCommand>) {
-        self.geo_commands = cmds;
-    }
-
-    /// Set SDF commands for the current frame.
-    /// Converts SdfDrawCommand (from scripting ops) to SdfCommand (for rendering).
-    pub fn set_sdf_commands(&mut self, cmds: Vec<SdfDrawCommand>) {
-        self.sdf_commands = cmds.into_iter().map(convert_sdf_draw_command).collect();
-    }
-
-    /// Draw the queued commands (see [`Scene::render`]), apply post-processing and present.
-    pub fn render_frame(&mut self) -> Result<()> {
+    /// Draw a frame (see [`Scene`]), apply post-processing and present it.
+    pub fn render_frame(&mut self, mut frame: Frame) -> Result<()> {
         let output = self.gpu.surface.get_current_texture()?;
         let view = output.texture.create_view(&wgpu::TextureViewDescriptor::default());
 
-        let mut encoder = self.gpu.device.create_command_encoder(
-            &wgpu::CommandEncoderDescriptor { label: Some("frame_encoder") },
-        );
-
+        self.camera.x = frame.camera_x;
+        self.camera.y = frame.camera_y;
+        self.camera.zoom = frame.camera_zoom;
+        for (id, slot, [x, y, z, w]) in frame.shader_params {
+            self.shaders.set_param(id, slot, x, y, z, w);
+        }
+        for (id, slot, [x, y, z, w]) in frame.effect_params {
+            self.postprocess.set_param(id, slot, x, y, z, w);
+        }
         // Flush custom shader uniforms with auto-injected built-ins
         self.shaders.flush(
             &self.gpu.queue,
@@ -179,31 +127,8 @@ impl Renderer {
             self.mouse_pos,
         );
 
-        let lighting_uniform = self.lighting.to_uniform();
-        let clear_color = wgpu::Color {
-            r: self.clear_color[0] as f64,
-            g: self.clear_color[1] as f64,
-            b: self.clear_color[2] as f64,
-            a: self.clear_color[3] as f64,
-        };
-
-        // Write camera + lighting uniforms once for the whole frame
-        self.sprites.prepare(&self.gpu.device, &self.gpu.queue, &self.camera, &lighting_uniform);
-        self.sdf_pipeline.prepare(&self.gpu.queue, &self.camera, 0.0);
-
-        // Run radiance cascade GI compute pass (if enabled)
-        let gi_active = self.radiance.compute(
-            &self.gpu.device,
-            &self.gpu.queue,
-            &mut encoder,
-            &self.radiance_state,
-            &self.lighting,
-            &self.camera,
-        );
-
-        let has_effects = self.postprocess.has_effects();
-        let target = if has_effects { self.postprocess.sprite_target(&self.gpu) } else { &view };
-        Scene {
+        let lighting_uniform = frame.lighting.to_uniform();
+        let mut scene = Scene {
             device: &self.gpu.device,
             queue: &self.gpu.queue,
             textures: &self.textures,
@@ -211,11 +136,30 @@ impl Renderer {
             sprites: &self.sprites,
             geometry: &mut self.geometry,
             sdf: &mut self.sdf_pipeline,
-            sprite_commands: &mut self.frame_commands,
-            geo_commands: &mut self.geo_commands,
-            sdf_commands: &mut self.sdf_commands,
-        }
-        .render(&mut encoder, target, clear_color, gi_active.then_some(&self.radiance));
+        };
+        let window_start = frame.passes.partition_point(|pass| pass.target.is_some());
+        let (target_passes, window_passes) = frame.passes.split_at_mut(window_start);
+        scene.render_targets(&self.render_targets, target_passes, &lighting_uniform);
+
+        let mut encoder = self.gpu.device.create_command_encoder(
+            &wgpu::CommandEncoderDescriptor { label: Some("frame_encoder") },
+        );
+        scene.prepare(&self.camera, &lighting_uniform);
+
+        // Run radiance cascade GI compute pass (if enabled)
+        let gi_active = self.radiance.compute(
+            &self.gpu.device,
+            &self.gpu.queue,
+            &mut encoder,
+            &frame.radiance,
+            &frame.lighting,
+            &self.camera,
+        );
+
+        let has_effects = self.postprocess.has_effects();
+        let target = if has_effects { self.postprocess.sprite_target(&self.gpu) } else { &view };
+        let [r, g, b, a] = frame.clear_color.map(f64::from);
+        scene.render(window_passes, &mut encoder, target, wgpu::Color { r, g, b, a }, gi_active.then_some(&self.radiance));
         if has_effects {
             self.postprocess.apply(&self.gpu, &mut encoder, &view);
         }
@@ -230,10 +174,6 @@ impl Renderer {
         }
 
         output.present();
-
-        self.frame_commands.clear();
-        self.geo_commands.clear();
-        self.sdf_commands.clear();
         Ok(())
     }
 
@@ -406,128 +346,5 @@ impl Renderer {
     pub fn destroy_render_target(&mut self, id: u32) {
         self.render_targets.destroy(id);
         self.textures.unregister_render_target(id);
-    }
-
-    /// Render sprite commands into each queued render target (off-screen pre-pass).
-    ///
-    /// Call this BEFORE `render_frame()` so targets are ready as sprite inputs.
-    /// Uses a separate command encoder + GPU submit to avoid ordering conflicts.
-    pub fn render_targets_prepass(
-        &mut self,
-        target_queues: std::collections::HashMap<u32, Vec<SpriteCommand>>,
-    ) {
-        if target_queues.is_empty() {
-            return;
-        }
-
-        let mut encoder = self.gpu.device.create_command_encoder(
-            &wgpu::CommandEncoderDescriptor { label: Some("rt_encoder") },
-        );
-        let lighting_uniform = self.lighting.to_uniform();
-
-        for (target_id, mut cmds) in target_queues {
-            let view = self.render_targets.get_view(target_id);
-            let dims = self.render_targets.get_dims(target_id);
-            if let (Some(view), Some((tw, th))) = (view, dims) {
-                sprite::sort_sprites(&mut cmds);
-                let target_camera = Camera2D::for_target(tw, th);
-                self.sprites.prepare(&self.gpu.device, &self.gpu.queue, &target_camera, &lighting_uniform);
-                self.sprites.render(
-                    &self.gpu.device,
-                    &self.gpu.queue,
-                    &self.textures,
-                    &self.shaders,
-                    &cmds,
-                    view,
-                    &mut encoder,
-                    Some(wgpu::Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }),
-                );
-            }
-        }
-
-        self.gpu.queue.submit(std::iter::once(encoder.finish()));
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn sdf_draw(fill_type: u32) -> SdfDrawCommand {
-        SdfDrawCommand {
-            sdf_expr: "length(p) - 10.0".to_string(),
-            fill_type,
-            color: [1.0, 0.0, 0.0, 1.0],
-            color2: [0.0, 1.0, 0.0, 1.0],
-            fill_param: 2.0,
-            palette_params: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1.0, 1.0, 1.0, 0.0, 0.33, 0.67],
-            gradient_scale: 1.5,
-            x: 10.0, y: 20.0, bounds: 30.0, layer: 5,
-            rotation: 0.1, scale: 2.0, opacity: 0.8,
-        }
-    }
-
-    // ── convert_sdf_draw_command tests ───────────────────────────────────
-
-    #[test]
-    fn test_convert_sdf_solid() {
-        let cmd = convert_sdf_draw_command(sdf_draw(0));
-        assert!(matches!(cmd.fill, SdfFill::Solid { color } if color == [1.0, 0.0, 0.0, 1.0]));
-    }
-
-    #[test]
-    fn test_convert_sdf_outline() {
-        let cmd = convert_sdf_draw_command(sdf_draw(1));
-        assert!(matches!(cmd.fill, SdfFill::Outline { color, thickness }
-            if color == [1.0, 0.0, 0.0, 1.0] && thickness == 2.0));
-    }
-
-    #[test]
-    fn test_convert_sdf_solid_with_outline() {
-        let cmd = convert_sdf_draw_command(sdf_draw(2));
-        assert!(matches!(cmd.fill, SdfFill::SolidWithOutline { fill, outline, thickness }
-            if fill == [1.0, 0.0, 0.0, 1.0] && outline == [0.0, 1.0, 0.0, 1.0] && thickness == 2.0));
-    }
-
-    #[test]
-    fn test_convert_sdf_gradient() {
-        let cmd = convert_sdf_draw_command(sdf_draw(3));
-        assert!(matches!(cmd.fill, SdfFill::Gradient { from, to, angle, scale }
-            if from == [1.0, 0.0, 0.0, 1.0] && to == [0.0, 1.0, 0.0, 1.0]
-            && angle == 2.0 && scale == 1.5));
-    }
-
-    #[test]
-    fn test_convert_sdf_glow() {
-        let cmd = convert_sdf_draw_command(sdf_draw(4));
-        assert!(matches!(cmd.fill, SdfFill::Glow { color, intensity }
-            if color == [1.0, 0.0, 0.0, 1.0] && intensity == 2.0));
-    }
-
-    #[test]
-    fn test_convert_sdf_cosine_palette() {
-        let cmd = convert_sdf_draw_command(sdf_draw(5));
-        assert!(matches!(cmd.fill, SdfFill::CosinePalette { a, b, c, d }
-            if a == [0.5, 0.5, 0.5] && b == [0.5, 0.5, 0.5]
-            && c == [1.0, 1.0, 1.0] && d == [0.0, 0.33, 0.67]));
-    }
-
-    #[test]
-    fn test_convert_sdf_unknown_fallback() {
-        let cmd = convert_sdf_draw_command(sdf_draw(99));
-        assert!(matches!(cmd.fill, SdfFill::Solid { color } if color == [1.0, 0.0, 0.0, 1.0]));
-    }
-
-    #[test]
-    fn test_convert_sdf_field_passthrough() {
-        let cmd = convert_sdf_draw_command(sdf_draw(0));
-        assert_eq!(cmd.sdf_expr, "length(p) - 10.0");
-        assert_eq!(cmd.x, 10.0);
-        assert_eq!(cmd.y, 20.0);
-        assert_eq!(cmd.bounds, 30.0);
-        assert_eq!(cmd.layer, 5);
-        assert_eq!(cmd.rotation, 0.1);
-        assert_eq!(cmd.scale, 2.0);
-        assert_eq!(cmd.opacity, 0.8);
     }
 }

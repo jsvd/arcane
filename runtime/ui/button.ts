@@ -199,7 +199,6 @@ export function updateButton(
 
 /**
  * Draw the button. Call after updateButton() each frame.
- * No-op in headless mode.
  *
  * @param btn - The button state to draw.
  */

@@ -1,6 +1,10 @@
 import { describe, it, assert } from "../testing/harness.ts";
-import { createMemoryStorage, createFileStorage } from "./storage.ts";
+import { createMemoryStorage } from "./storage.ts";
+import { createFileStorage } from "./file-storage.ts";
 import { createSaveStore } from "./save.ts";
+import type { StorageBackend } from "./types.ts";
+import { createNativeHost } from "../host/native.ts";
+import type { Physics } from "../host/physics.ts";
 
 describe("createMemoryStorage", () => {
   it("write then read returns same value", () => {
@@ -59,46 +63,46 @@ describe("createMemoryStorage", () => {
 });
 
 describe("createFileStorage", () => {
-  it("falls back to memory in headless", () => {
-    const s = createFileStorage();
-    s.write("test", "hello");
-    assert.equal(s.read("test"), "hello");
-  });
-
-  it("all operations work in headless fallback", () => {
+  it("keeps files in memory on the headless host, for everyone who asks", () => {
     const s = createFileStorage();
     s.write("a", "1");
     s.write("b", "2");
-    assert.equal(s.read("a"), "1");
+    assert.equal(createFileStorage().read("a"), "1");
     s.remove("a");
     assert.equal(s.read("a"), null);
-    const keys = s.list();
-    assert.equal(keys.length, 1);
-    assert.ok(keys.includes("b"));
+    assert.deepEqual(s.list(), ["b"]);
+    s.remove("b");
+  });
+
+  it("refuses the keys that a file on disk cannot have", () => {
+    const s = createFileStorage();
+    for (const key of ["slot.1", "../x", "my slot", ""]) {
+      for (const run of [() => s.write(key, "v"), () => s.read(key), () => s.remove(key)]) {
+        let name = "no error";
+        try { run(); } catch (error) { name = (error as Error).name; }
+        assert.equal(name, "InvalidKeyError", key);
+      }
+    }
+    s.write("día_2-b", "ok");
+    s.remove("día_2-b");
   });
 });
 
-describe("createFileStorage with host ops", () => {
+describe("the save files of the native host", () => {
   /** Run with host ops that behave like the Rust ops in core/src/scripting/save_files.rs. */
-  function withOps(files: Map<string, string>, run: (storage: ReturnType<typeof createFileStorage>) => void): void {
-    const g = globalThis as { Deno?: unknown };
-    const original = g.Deno;
+  function withOps(files: Map<string, string>, run: (storage: StorageBackend) => void): void {
     const checked = (key: string) => {
       if (!/^[\w-]+$/.test(key)) throw new TypeError(`invalid save key "${key}"`);
       if (key === "locked") throw new Error("cannot reach the disk");
       return key;
     };
-    g.Deno = { core: { ops: {
+    const ops = {
       op_save_file: (key: string, value: string) => { files.set(checked(key), value); },
       op_load_file: (key: string) => files.get(checked(key)) ?? null,
       op_delete_file: (key: string) => { files.delete(checked(key)); },
       op_list_save_files: () => [...files.keys()],
-    } } };
-    try {
-      run(createFileStorage());
-    } finally {
-      g.Deno = original;
-    }
+    };
+    run(createNativeHost(ops, {} as Physics).storage);
   }
 
   it("tells a missing file from an empty one", () => {

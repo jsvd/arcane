@@ -1,15 +1,10 @@
 import { describe, it, assert } from "../testing/harness.ts";
+import { recordFrame } from "../testing/frames.ts";
 import {
   drawNineSlice,
   _getNineSliceSpriteCount,
 } from "./nineslice.ts";
 import type { NineSliceBorder } from "./nineslice.ts";
-import {
-  enableDrawCallCapture,
-  disableDrawCallCapture,
-  getDrawCalls,
-  clearDrawCalls,
-} from "../testing/visual.ts";
 
 describe("Nine-Slice Sprites", () => {
   describe("_getNineSliceSpriteCount", () => {
@@ -56,125 +51,76 @@ describe("Nine-Slice Sprites", () => {
   });
 
   describe("drawNineSlice", () => {
-    it("emits correct number of draw calls (headless capture)", () => {
-      enableDrawCallCapture();
-      clearDrawCalls();
-
-      drawNineSlice(1, 100, 50, 200, 100, {
+    it("emits correct number of sprites", () => {
+      const frame = recordFrame(() => drawNineSlice(1, 100, 50, 200, 100, {
         border: 16,
         textureWidth: 64,
         textureHeight: 64,
-      });
+      }));
+      assert.equal(frame.sprites.length, 9);
 
-      const calls = getDrawCalls();
-      assert.equal(calls.length, 9);
-
-      // All should be sprites
-      for (const call of calls) {
-        assert.equal(call.type, "sprite");
-      }
-
-      disableDrawCallCapture();
+      // Together they cover the panel
+      assert.equal(frame.sprites.reduce((area, { w, h }) => area + w * h, 0), 200 * 100);
+      assert.equal(Math.min(...frame.sprites.map((s) => s.x)), 100);
+      assert.equal(Math.max(...frame.sprites.map((s) => s.y + s.h)), 150);
     });
 
     it("emits correct UV for top-left corner", () => {
-      enableDrawCallCapture();
-      clearDrawCalls();
-
-      drawNineSlice(1, 0, 0, 200, 100, {
+      const frame = recordFrame(() => drawNineSlice(1, 0, 0, 200, 100, {
         border: 16,
         textureWidth: 64,
         textureHeight: 64,
-      });
-
-      const calls = getDrawCalls();
-      // First call should be the top-left corner
-      const topLeft = calls[0] as any;
-      assert.equal(topLeft.type, "sprite");
-      // In headless mode, drawSprite logs don't include UV info, but
-      // we can verify that we got the right number of sprites
-      assert.equal(calls.length, 9);
-
-      disableDrawCallCapture();
+      }));
+      // 16 of 64 pixels in each direction
+      const topLeft = frame.sprites[0];
+      assert.deepEqual([topLeft.x, topLeft.y, topLeft.w, topLeft.h], [0, 0, 16, 16]);
+      assert.deepEqual(topLeft.uv, { x: 0, y: 0, w: 0.25, h: 0.25 });
+      assert.equal(frame.sprites.length, 9);
     });
 
     it("handles per-edge border", () => {
-      enableDrawCallCapture();
-      clearDrawCalls();
-
-      drawNineSlice(1, 0, 0, 300, 200, {
+      const frame = recordFrame(() => drawNineSlice(1, 0, 0, 300, 200, {
         border: { top: 8, bottom: 12, left: 10, right: 14 },
         textureWidth: 128,
         textureHeight: 128,
-      });
-
-      const calls = getDrawCalls();
-      assert.equal(calls.length, 9);
-      disableDrawCallCapture();
+      }));
+      assert.equal(frame.sprites.length, 9);
     });
 
     it("skips zero-sized slices", () => {
-      enableDrawCallCapture();
-      clearDrawCalls();
-
       // Panel exactly 2x border wide => no center column
-      drawNineSlice(1, 0, 0, 32, 200, {
+      const frame = recordFrame(() => drawNineSlice(1, 0, 0, 32, 200, {
         border: 16,
         textureWidth: 64,
         textureHeight: 64,
-      });
-
-      const calls = getDrawCalls();
-      assert.equal(calls.length, 6); // 4 corners + 2 side edges
-
-      disableDrawCallCapture();
+      }));
+      assert.equal(frame.sprites.length, 6); // 4 corners + 2 side edges
     });
 
     it("draws with custom layer and opacity", () => {
-      enableDrawCallCapture();
-      clearDrawCalls();
-
-      drawNineSlice(1, 0, 0, 200, 100, {
+      const frame = recordFrame(() => drawNineSlice(1, 0, 0, 200, 100, {
         border: 16,
         layer: 50,
         opacity: 0.5,
         textureWidth: 64,
         textureHeight: 64,
-      });
-
-      const calls = getDrawCalls();
-      assert.ok(calls.length > 0);
-      for (const call of calls) {
-        if (call.type === "sprite") {
-          assert.equal(call.layer, 50);
-          assert.equal(call.opacity, 0.5);
-        }
+      }));
+      assert.equal(frame.sprites.length, 9);
+      for (const sprite of frame.sprites) {
+        assert.equal(sprite.layer, 50);
+        assert.equal(sprite.opacity, 0.5);
       }
-
-      disableDrawCallCapture();
     });
 
     it("uses default texture dimensions when not specified", () => {
-      enableDrawCallCapture();
-      clearDrawCalls();
-
       // Should not throw with default 256x256 texture assumption
-      drawNineSlice(1, 0, 0, 200, 100, { border: 16 });
-
-      const calls = getDrawCalls();
-      assert.equal(calls.length, 9);
-      disableDrawCallCapture();
+      const frame = recordFrame(() => drawNineSlice(1, 0, 0, 200, 100, { border: 16 }));
+      assert.equal(frame.sprites.length, 9);
     });
 
     it("handles zero border (single center sprite)", () => {
-      enableDrawCallCapture();
-      clearDrawCalls();
-
-      drawNineSlice(1, 0, 0, 200, 100, { border: 0 });
-
-      const calls = getDrawCalls();
-      assert.equal(calls.length, 1); // Just the center
-      disableDrawCallCapture();
+      const frame = recordFrame(() => drawNineSlice(1, 0, 0, 200, 100, { border: 0 }));
+      assert.equal(frame.sprites.length, 1); // Just the center
     });
   });
 });

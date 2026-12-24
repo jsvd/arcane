@@ -39,7 +39,7 @@ types/scenes.d.ts       — scene management, transitions
 types/persistence.d.ts  — save/load, autosave, migrations
 types/procgen.d.ts      — WFC, constraints, validation
 types/agent.d.ts        — agent protocol, MCP tools
-types/testing.d.ts      — test harness, random play, replay, draw call capture
+types/testing.d.ts      — test harness, random play, replay, recorded frames
 ```
 
 ### 2. Module name only — show full declarations

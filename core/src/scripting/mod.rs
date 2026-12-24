@@ -9,13 +9,7 @@ mod save_files;
 pub mod render_ops;
 
 #[cfg(feature = "renderer")]
-pub mod geometry_ops;
-
-#[cfg(feature = "renderer")]
-pub mod target_ops;
-
-#[cfg(feature = "renderer")]
-pub mod sdf_ops;
+pub mod frame_ops;
 
 pub use module_loader::{ImportMap, TsModuleLoader};
 pub use runtime::ArcaneRuntime;

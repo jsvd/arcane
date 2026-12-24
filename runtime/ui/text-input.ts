@@ -209,7 +209,6 @@ export function updateTextInput(
 
 /**
  * Draw the text input. Call after updateTextInput() each frame.
- * No-op in headless mode.
  *
  * @param ti - The text input state to draw.
  * @param time - Current time in seconds (for cursor blink animation).

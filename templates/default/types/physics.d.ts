@@ -202,12 +202,10 @@ declare module "@arcane/runtime/physics" {
    */
   /**
    * Create a rigid body in the physics world.
-   * Returns a BodyId for future reference. Returns 0 in headless mode.
    */
   export declare function createBody(def: BodyDef): BodyId;
   /**
    * Destroy a body, removing it from the physics world.
-   * No-op in headless mode.
    */
   export declare function destroyBody(id: BodyId): void;
   /**
@@ -217,45 +215,38 @@ declare module "@arcane/runtime/physics" {
   export declare function getBodyState(id: BodyId): BodyState;
   /**
    * Set a body's linear velocity. Wakes the body if sleeping.
-   * No-op in headless mode.
    */
   export declare function setBodyVelocity(id: BodyId, vx: number, vy: number): void;
   /**
    * Set a body's angular velocity. Wakes the body if sleeping.
-   * No-op in headless mode.
    */
   export declare function setBodyAngularVelocity(id: BodyId, av: number): void;
   /**
    * Apply a force to a body (accumulated over the frame). Wakes the body.
-   * No-op in headless mode.
    */
   export declare function applyForce(id: BodyId, fx: number, fy: number): void;
   /**
    * Apply an instant impulse to a body (directly modifies velocity). Wakes the body.
-   * No-op in headless mode.
    */
   export declare function applyImpulse(id: BodyId, ix: number, iy: number): void;
   /**
    * Teleport a body to a new position. Wakes the body.
-   * No-op in headless mode.
    */
   export declare function setBodyPosition(id: BodyId, x: number, y: number): void;
   /**
    * Set collision filtering layers for a body.
    * Two bodies collide if (a.layer & b.mask) != 0 AND (b.layer & a.mask) != 0.
-   * No-op in headless mode.
    */
   export declare function setCollisionLayers(id: BodyId, layer: number, mask: number): void;
   /**
    * Set a kinematic body's velocity for physics-driven movement.
    * Alias for setBodyVelocity, semantically for kinematic bodies.
-   * No-op in headless mode.
    */
   export declare function setKinematicVelocity(id: BodyId, vx: number, vy: number): void;
   /**
    * Get the state of all bodies in the physics world in a single call.
    * Much more efficient than calling getBodyState() per body when you have many bodies.
-   * Returns an empty array in headless mode or if no physics world exists.
+   * Returns an empty array if no physics world exists.
    *
    * @returns Array of BodyState objects for every active body in the world.
    */
@@ -291,7 +282,6 @@ declare module "@arcane/runtime/physics" {
   }
   /**
    * Create a distance joint that maintains a fixed distance between two bodies.
-   * Returns a ConstraintId for future reference. Returns 0 in headless mode.
    */
   export declare function createDistanceJoint(bodyA: BodyId, bodyB: BodyId, distance: number): ConstraintId;
   /**
@@ -304,7 +294,7 @@ declare module "@arcane/runtime/physics" {
    * @param bodyB Second body
    * @param distance Target rest distance between body centers
    * @param params Soft constraint parameters (frequency and damping)
-   * @returns ConstraintId for future reference. Returns 0 in headless mode.
+   * @returns ConstraintId for future reference.
    *
    * @example
    * // Bouncy rope between two bodies
@@ -322,7 +312,6 @@ declare module "@arcane/runtime/physics" {
   export declare function createSoftDistanceJoint(bodyA: BodyId, bodyB: BodyId, distance: number, params: SoftConstraintParams): ConstraintId;
   /**
    * Create a revolute (hinge) joint at a pivot point between two bodies.
-   * Returns a ConstraintId for future reference. Returns 0 in headless mode.
    */
   export declare function createRevoluteJoint(bodyA: BodyId, bodyB: BodyId, pivotX: number, pivotY: number): ConstraintId;
   /**
@@ -336,7 +325,7 @@ declare module "@arcane/runtime/physics" {
    * @param pivotX Pivot X coordinate in world space
    * @param pivotY Pivot Y coordinate in world space
    * @param params Soft constraint parameters (frequency and damping)
-   * @returns ConstraintId for future reference. Returns 0 in headless mode.
+   * @returns ConstraintId for future reference.
    *
    * @example
    * // Shock-absorbing car wheel mount
@@ -348,19 +337,16 @@ declare module "@arcane/runtime/physics" {
   export declare function createSoftRevoluteJoint(bodyA: BodyId, bodyB: BodyId, pivotX: number, pivotY: number, params: SoftConstraintParams): ConstraintId;
   /**
    * Remove a constraint from the physics world.
-   * No-op in headless mode.
    */
   export declare function removeConstraint(id: ConstraintId): void;
 
   /**
    * Query all bodies overlapping an axis-aligned bounding box.
-   * Returns an empty array in headless mode.
    */
   export declare function queryAABB(minX: number, minY: number, maxX: number, maxY: number): BodyId[];
   /**
    * Cast a ray and return the first hit, or null if nothing hit.
    * Direction does not need to be normalized.
-   * Returns null in headless mode.
    *
    * @param originX - Ray origin X.
    * @param originY - Ray origin Y.
@@ -371,7 +357,6 @@ declare module "@arcane/runtime/physics" {
   export declare function raycast(originX: number, originY: number, dirX: number, dirY: number, maxDistance?: number): RayHit | null;
   /**
    * Get all contacts from the last physics step.
-   * Returns an empty array in headless mode.
    */
   export declare function getContacts(): Contact[];
   /**
@@ -389,7 +374,7 @@ declare module "@arcane/runtime/physics" {
    * **Note:** Sleeping bodies don't generate manifolds (performance optimization).
    * Wake a body with `applyImpulse(body, 0, 0)` if you need its manifolds.
    *
-   * @returns Array of contact manifolds. Empty in headless mode.
+   * @returns Array of contact manifolds.
    *
    * @example
    * // Draw contact points for debugging
@@ -408,18 +393,18 @@ declare module "@arcane/runtime/physics" {
   /**
    * Create a physics world with gravity.
    * Call once before creating bodies. Default gravity is (0, 9.81) -- downward.
-   * No-op in headless mode.
+   *
+   * Physics runs in `arcane dev`, `arcane test`, `describe` and `inspect`. Node has none, and every
+   * physics function throws there.
    */
   export declare function createPhysicsWorld(options?: PhysicsWorldOptions): void;
   /**
    * Advance the physics simulation by dt seconds.
    * Uses fixed timestep internally (1/60s) with accumulator.
-   * No-op in headless mode.
    */
   export declare function stepPhysics(dt: number): void;
   /**
    * Destroy the physics world, freeing all bodies and constraints.
-   * No-op in headless mode.
    */
   export declare function destroyPhysicsWorld(): void;
 

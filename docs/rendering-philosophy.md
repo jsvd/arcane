@@ -10,7 +10,9 @@ Arcane has two GPU rendering pipelines that run each frame:
 
 2. **Geometry pipeline** — Colored triangles and thick lines with no textures. Every shape primitive (circle, polygon, arc, etc.) goes through this path. Commands are `GeoCommand` enums with vertex positions, color, and layer.
 
-Both pipelines share the same camera uniform (view-projection matrix). Within each [space](#screen-space-vs-world-space) they are **interleaved by layer** — a geometry circle at layer 1 renders before a sprite at layer 5. Before this fix, all geometry always rendered on top of all sprites regardless of layer values.
+Both pipelines share the same camera uniform (view-projection matrix). Within each [space](#screen-space-vs-world-space) they are **interleaved by layer** — a geometry circle at layer 1 renders before a sprite at layer 5. 
+
+Both pipelines draw into [passes](architecture.md#rendering-pipeline--pass-order). A pass belongs to the window or to a render target.
 
 ### What Goes Through Each Pipeline
 
@@ -70,6 +72,8 @@ Custom shaders follow the same rules. In screen space the `lighting` uniform is 
 | drawCircle, drawLine, drawTriangle, drawRectangle, all shapes | drawAnimatedSprite (always world) |
 | drawText, drawTextWrapped, drawTextAligned, drawTypewriter | SDF shapes (always world) |
 | drawNineSlice, atlas.draw | |
+
+Everything between `beginRenderTarget()` and `endRenderTarget()` goes into that target: sprites, text, tilemaps, shapes and SDF. Inside a target, `(0, 0)` is its top-left corner in both spaces, and nothing is lit by GI.
 
 **The `hud.*` helpers** force `screenSpace: true` automatically, so `hud.text("Score", 10, 10)` renders at screen pixel (10, 10) regardless of camera position.
 
@@ -171,17 +175,16 @@ Common mistake: passing 0-255 integers directly where 0.0-1.0 is expected. `setB
 
 Two font systems:
 
-1. **Bitmap font** (CP437 8x8) — Built-in, pixel-perfect at small sizes, aliased when scaled up. Used by `drawText()` by default.
+1. **Bitmap font** (CP437 8x8) — Built-in, pixel-perfect at small sizes, aliased when scaled up. Used by passing the `font` option to `drawText()`.
 
-2. **MSDF font** — Resolution-independent signed distance field. Crisp at any size. Supports outlines and shadows. Used by passing `msdfFont` option to `drawText()`.
+2. **MSDF font** — Resolution-independent signed distance field. Crisp at any size. Supports outlines and shadows. Used by default. Pass `msdfFont` for a font of your own.
 
 ```ts
-// Bitmap (default) — good for pixel art games
-drawText("Score: 100", 10, 10, { scale: 2 });
+// Bitmap — good for pixel art games
+drawText("Score: 100", 10, 10, { font: getDefaultFont(), scale: 2 });
 
-// MSDF — good for polished/readable text
-const font = getDefaultMSDFFont();
-drawText("Score: 100", 10, 10, { msdfFont: font, scale: 24 });
+// MSDF (default) — good for polished/readable text
+drawText("Score: 100", 10, 10, { scale: 2 });
 ```
 
 MSDF is significantly higher quality. Use it for anything player-facing that should look good.
@@ -194,7 +197,7 @@ Games built by agents often look like simple colored polygons because:
 
 1. **No textures loaded** — Agent defaults to `drawSprite({ color })` which creates 1x1 solid textures. Everything is flat rectangles.
 
-2. **No MSDF text** — Default bitmap font is 8x8 pixels. At scale 1 it's tiny. At scale 4 it's blocky. Switching to MSDF makes text crisp instantly.
+2. **Bitmap text** — The bitmap font is 8x8 pixels. At scale 1 it's tiny. At scale 4 it's blocky. The default MSDF font stays crisp.
 
 3. **No post-processing** — The engine supports bloom, blur, vignette, CRT, and custom shaders. These add visual polish but agents don't know to use them.
 
@@ -204,7 +207,7 @@ Games built by agents often look like simple colored polygons because:
 
 ### Quick Visual Upgrade Checklist
 
-- [ ] Use MSDF font for text: `drawText("...", x, y, { msdfFont: getDefaultMSDFFont(), scale: 24 })`
+- [ ] Keep the default MSDF font for text, unless the game has pixel art
 - [ ] Load actual sprite textures instead of solid colors
 - [ ] Set explicit layers for all draw calls
 - [ ] Use `followTargetSmooth()` instead of static camera
@@ -283,16 +286,17 @@ All three tiers get auto-injected built-in uniforms: `shader_params.time`, `.del
 
 ```
 TypeScript Game Code
-  ├── drawSprite() → op_draw_sprite → SpriteCommand → SpritePipeline (GPU)
-  ├── drawCircle() → op_geo_triangle × 64 → GeoCommand → GeometryBatch (GPU)
-  ├── drawText()   → glyph sprites → SpriteCommand → SpritePipeline (GPU)
-  └── hud.*()      → drawText/drawRect/etc. with screenSpace: true
+  ├── drawSprite()  → 21 values in the pass's sprite buffer
+  ├── drawTilemap() → one sprite per visible tile
+  ├── drawText()    → one sprite per glyph
+  ├── drawCircle()  → 64 triangles in the pass's shape buffer
+  └── hud.*()       → drawText/drawRect/etc. with screenSpace: true
 
-Frame Rendering:
-  1. Sort sprite, geometry and SDF commands by space, then by layer
-  2. World: merge the lists by layer (sprites first at same layer), one GPU render pass per block
-  3. Apply global illumination (if enabled)
-  4. Screen space: the same merge, with a fixed camera and no lighting
-  5. Apply post-processing effects (if any)
+At the end of the frame, passes in order:
+  1. Render targets, in the order the game began them
+  2. World of the window: merge sprites, shapes and SDF by layer (sprites first at the same layer)
+  3. Global illumination over the world (if enabled)
+  4. Screen space of the window: the same merge, with a fixed camera and no lighting
+  5. Post-processing effects (if any)
   6. Present frame
 ```

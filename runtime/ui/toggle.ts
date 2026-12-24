@@ -174,7 +174,6 @@ export function updateCheckbox(
 
 /**
  * Draw the checkbox. Call after updateCheckbox() each frame.
- * No-op in headless mode.
  *
  * @param cb - The checkbox state to draw.
  */
@@ -403,7 +402,6 @@ export function updateRadioGroup(
 
 /**
  * Draw the radio group. Call after updateRadioGroup() each frame.
- * No-op in headless mode.
  *
  * @param rg - The radio group state to draw.
  */

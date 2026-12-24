@@ -1,0 +1,235 @@
+import { assert, describe, it } from "../testing/harness.ts";
+import { playFrame, recordFrame } from "../testing/frames.ts";
+import { headless, host } from "./index.ts";
+import { createHeadlessHost } from "./headless.ts";
+import { createNativeHost } from "./native.ts";
+import type { Physics } from "./physics.ts";
+import * as R from "../rendering/index.ts";
+import { drawCircle, drawLine } from "../ui/shapes.ts";
+import { clearSdfEntities, flushSdfEntities, sdfCircle, sdfEntity } from "../rendering/sdf.ts";
+import { createInputMap, getActionValue, isActionDown, isActionPressed } from "../input/actions.ts";
+
+/** Node only: `arcane test` cannot list files. */
+const fs = (globalThis as any).process?.getBuiltinModule("node:fs");
+
+describe("the host boundary", () => {
+  if (fs) {
+    it("is the only place that knows the native engine", () => {
+      const files: string[] = fs.globSync("runtime/**/*.ts").filter((path: string) => !path.endsWith(".test.ts"));
+      assert.ok(files.length > 100);
+      const offenders = files.filter((path) => /\bDeno\??\.|\bops\??\.op_/.test(fs.readFileSync(path, "utf8")));
+      assert.deepEqual(offenders.sort(), [
+        "runtime/host/index.ts", "runtime/host/native-physics.ts", "runtime/host/native.ts",
+      ]);
+    });
+  }
+
+  it("is a headless host in tests", () => {
+    assert.ok(headless !== null && host === headless);
+  });
+});
+
+describe("frame input", () => {
+  it("is one value per frame, which every reader sees until the next one", () => {
+    const touches = [{ x: 9, y: 8 }, { x: 7, y: 6 }];
+    const read = () => ({
+      dt: R.getDeltaTime(),
+      viewport: R.getViewportSize(), scale: R.getScaleFactor(),
+      keys: [R.isKeyDown("a"), R.isKeyPressed("a"), R.isKeyPressed("Space"), R.isKeyDown("b")],
+      typed: R.getTypedText(),
+      mouse: R.getMousePosition(), world: R.getMouseWorldPosition(),
+      buttons: [R.isMouseButtonDown(0), R.isMouseButtonDown(1), R.isMouseButtonPressed(0)],
+      pad: [R.getGamepadCount(), R.getGamepadName(), R.isGamepadButtonDown("A"), R.isGamepadButtonPressed("A"),
+        R.getGamepadAxis("LeftStickX"), R.getGamepadAxis("LeftStickY")],
+      touch: [R.getTouchCount(), R.isTouchActive(), R.getTouchPosition(1), R.getTouchPosition(5)],
+    });
+    let seen: unknown;
+    R.onFrame(() => { seen = read(); });
+    R.setCamera(100, 0, 2);
+    playFrame({
+      dt: 0.25, viewport: { width: 400, height: 300, scale: 2 }, keysDown: ["a"], keysPressed: ["Space"],
+      typedText: "é ", mouse: { x: 20, y: 30, down: [0], pressed: [] },
+      gamepad: { count: 2, name: "Pad", down: ["A"], pressed: [], axes: { LeftStickX: -0.5 } }, touches,
+    });
+    const expected = {
+      dt: 0.25, viewport: { width: 400, height: 300 }, scale: 2,
+      keys: [true, false, true, false], typed: "é ",
+      mouse: { x: 20, y: 30 }, world: { x: 110, y: 15 }, buttons: [true, false, false],
+      pad: [2, "Pad", true, false, -0.5, 0],
+      touch: [2, true, { x: 7, y: 6 }, { x: 0, y: 0 }],
+    };
+    assert.deepEqual(seen, expected);
+    assert.deepEqual(read(), expected); // An agent that looks between frames
+    playFrame();
+    assert.deepEqual([R.getDeltaTime(), R.isKeyDown("a"), R.isTouchActive()], [1 / 60, false, false]);
+    R.setCamera(0, 0);
+  });
+
+  it("reaches actions bound to gamepads and touch", () => {
+    const map = createInputMap({
+      jump: ["GamepadA"], tap: [{ type: "touch" }],
+      move: { bindings: [{ type: "gamepadAxis", axis: "LeftStickX", direction: 1 }], analog: true },
+    });
+    let seen: unknown;
+    R.onFrame(() => {
+      seen = [isActionDown("jump", map), isActionPressed("jump", map), isActionDown("tap", map), getActionValue("move", map)];
+    });
+    playFrame({
+      gamepad: { count: 1, name: "", down: ["A"], pressed: ["A"], axes: { LeftStickX: 0.75 } }, touches: [{ x: 1, y: 1 }],
+    });
+    assert.deepEqual(seen, [true, true, true, 0.75]);
+    playFrame();
+    assert.deepEqual(seen, [false, false, false, 0]);
+  });
+});
+
+describe("a frame", () => {
+  it("carries the camera, background and lights of the moment it ends", () => {
+    const frame = recordFrame(() => {
+      R.setCamera(3.6, -2, 1.5);
+      R.setBackgroundColor({ r: 0.1, g: 0.2, b: 0.3 });
+      R.setAmbientLight(0.5, 0.25, 0.125);
+      R.addPointLight(1, 2, 3, 0.1, 0.2, 0.3, 4);
+      R.addDirectionalLight({ angle: 1 });
+      R.addSpotLight({ x: 1, y: 2, angle: 3, r: undefined });
+      R.addEmissive({ x: 1, y: 2, width: 3, height: 4, g: 0.5 });
+      R.addOccluder({ x: 5, y: 6, width: 7, height: 8 });
+      R.enableGlobalIllumination();
+      R.setGIIntensity(2);
+      R.setGIQuality({ interval: 6 });
+    });
+    assert.deepEqual(frame.camera, { x: 4, y: -2, zoom: 1.5 });
+    assert.deepEqual(frame.background, { r: 0.1, g: 0.2, b: 0.3 });
+    assert.deepEqual(frame.lighting, {
+      ambient: { r: 0.5, g: 0.25, b: 0.125 },
+      gi: { enabled: true, intensity: 2, probeSpacing: 8, interval: 6, cascadeCount: 4 },
+      pointLights: [{ x: 1, y: 2, radius: 3, r: 0.1, g: 0.2, b: 0.3, intensity: 4 }],
+      directionalLights: [{ angle: 1, r: 1, g: 1, b: 1, intensity: 1 }],
+      spotLights: [{ x: 1, y: 2, angle: 3, spread: 0.5, range: 200, r: 1, g: 1, b: 1, intensity: 1 }],
+      emissives: [{ x: 1, y: 2, width: 3, height: 4, r: 1, g: 0.5, b: 1, intensity: 1 }],
+      occluders: [{ x: 5, y: 6, width: 7, height: 8 }],
+    });
+
+    // Lights belong to one frame. The rest stays, and the recorded frame does not change.
+    const next = recordFrame(() => {
+      R.addPointLight(9, 9, 9);
+      R.addDirectionalLight({ angle: 1 });
+      R.clearLights();
+      R.disableGlobalIllumination();
+    });
+    const { ambient, gi, ...lists } = next.lighting;
+    assert.deepEqual([ambient, gi.enabled, gi.interval], [{ r: 0.5, g: 0.25, b: 0.125 }, false, 6]);
+    assert.ok(Object.values(lists).every((list) => list.length === 0));
+    assert.equal(frame.lighting.gi.enabled, true);
+    R.setGIIntensity(1);
+    R.setGIQuality({ interval: 4 });
+    R.setAmbientLight(1, 1, 1);
+    R.setCamera(0, 0);
+  });
+
+  it("holds what was drawn before an error, and leaves nothing for the next one", () => {
+    const draw = (x: number) => R.drawSprite({ textureId: 1, x, y: 0, w: 8, h: 8 });
+    R.onFrame(() => { draw(1); throw new Error("broken game"); });
+    assert.throws(() => playFrame(), /broken game/);
+    const texturesAndPlaces = () => [...headless!.lastFrame!.passes[0].sprites].filter((_, i) => i % 21 === 1);
+    assert.deepEqual(texturesAndPlaces(), [1]);
+    R.onFrame(() => draw(2));
+    assert.deepEqual(playFrame().sprites.map((s) => s.x), [2]);
+  });
+
+  it("drops the window's sprites and text on clearSprites, and keeps shapes", () => {
+    const frame = recordFrame(() => {
+      R.drawText("old", 0, 0);
+      R.drawText("old", 0, 0, { screenSpace: true });
+      drawLine(0, 0, 1, 1);
+      R.clearSprites();
+      R.drawText("new", 0, 0);
+    });
+    assert.deepEqual([frame.texts.map((t) => t.content), frame.sprites.length, frame.shapes.length], [["new"], 3, 1]);
+  });
+
+  it("says only what the font can show", () => {
+    const { texts } = recordFrame(() => {
+      R.drawText("5 → 3", 0, 0);
+      R.drawText("→", 0, 0);
+      R.drawText("a→b", 0, 0, { font: R.getDefaultFont() });
+    });
+    assert.deepEqual(texts.map((t) => t.content), ["5  3", "ab"]);
+  });
+
+  it("sets the parameters of the text shader once for each look", () => {
+    const outline = { width: 1, color: { r: 1, g: 0, b: 0, a: 1 } };
+    const frame = recordFrame(() => {
+      R.drawText("a", 0, 0);
+      R.drawText("b", 0, 0, { outline });
+      R.drawText("c", 0, 0);
+    });
+    const [plain, outlined, again] = frame.sprites.map((s) => s.shaderId);
+    assert.ok(plain === again && plain !== outlined);
+    assert.equal(frame.shaderParams.length, 10); // Five slots each
+    const slots = (id: number) => frame.shaderParams.filter((p) => p.id === id).map((p) => p.values);
+    // Distance range 4 at font size 8 covers 8 pixels at scale 1
+    assert.deepEqual(slots(plain), [[4, 8, 8, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+    assert.deepEqual(slots(outlined), [[4, 8, 8, 0], [1, 1, 0, 0], [1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+  });
+});
+
+describe("the headless host", () => {
+  it("gives out IDs like the native one", () => {
+    const h = createHeadlessHost({});
+    const image = (path: string, filtering: "nearest" | "linear") => h.load({ type: "image", path, filtering });
+    assert.deepEqual([
+      image("a.png", "nearest"), image("b.png", "nearest"), image("a.png", "nearest"), image("a.png", "linear"),
+      h.load({ type: "target", width: 1, height: 1 }), h.load({ type: "target", width: 1, height: 1 }),
+      h.load({ type: "msdf-atlas" }), h.load({ type: "msdf-atlas" }),
+    ], [1, 2, 1, 3, 4, 5, 6, 6]);
+    assert.deepEqual([
+      h.load({ type: "shader", name: "x", source: "" }), h.load({ type: "shader", name: "x", source: "" }),
+      h.load({ type: "msdf-shader" }), h.load({ type: "effect", effect: "crt" }),
+      h.load({ type: "sound", path: "a.ogg" }), h.load({ type: "sound", path: "a.ogg" }),
+    ], [1, 2, 3, 1, 1, 1]);
+  });
+});
+
+describe("the native host", () => {
+  /** Ops that write down how they are called. Buffers are copied, because the engine uses them again. */
+  function recorder() {
+    const log: [string, ...unknown[]][] = [];
+    const ops = new Proxy({}, {
+      get: (_, name: string) => (...args: unknown[]) => {
+        log.push([name, ...args.map((arg) => arg instanceof Uint8Array ? arg.slice() : arg)]);
+        return 0;
+      },
+    });
+    return { log, native: createNativeHost(ops, {} as Physics) };
+  }
+
+  it("submits passes in order, each with its own draws", () => {
+    const target = R.createRenderTarget(8, 8);
+    clearSdfEntities();
+    sdfEntity({ shape: sdfCircle(5), fill: { type: "solid", color: "#ff0000" }, position: { x: 1, y: 2 }, layer: 3 });
+    recordFrame(() => {
+      R.drawSprite({ textureId: 1, x: 0, y: 0, w: 8, h: 8, screenSpace: true });
+      R.drawSprite({ textureId: 1, x: 0, y: 0, w: 8, h: 8 });
+      R.drawSprite({ textureId: 1, x: 0, y: 0, w: 8, h: 8 });
+      flushSdfEntities();
+      R.beginRenderTarget(target);
+      drawCircle(0, 0, 1);
+      R.endRenderTarget();
+    });
+    clearSdfEntities();
+    const { log, native } = recorder();
+    native.submitFrame(headless!.lastFrame!);
+    const draws = log.slice(log.findIndex(([name]) => name === "op_begin_pass"));
+    assert.deepEqual(draws.map(([name, a, b]) =>
+      [name, a instanceof Uint8Array ? a.length / 4 : a, b instanceof Uint8Array ? b.length / 4 : b]), [
+      ["op_begin_pass", target, false],
+      ["op_submit_shapes", 64 * 12, undefined],
+      ["op_begin_pass", 0, false],
+      ["op_submit_sprite_batch", 2 * 21, undefined],
+      ["op_submit_sdf", draws.find(([name]) => name === "op_submit_sdf")![1], 30],
+      ["op_begin_pass", 0, true],
+      ["op_submit_sprite_batch", 21, undefined],
+    ]);
+  });
+});

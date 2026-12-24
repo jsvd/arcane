@@ -52,32 +52,20 @@ export type {
   DebugScriptBuilder,
 } from "./debug.ts";
 
-// Draw call capture & visual assertions
+// What a frame draws
 export {
-  enableDrawCallCapture,
-  disableDrawCallCapture,
-  getDrawCalls,
-  clearDrawCalls,
-  findDrawCalls,
+  recordFrame,
+  playFrame,
   assertSpriteDrawn,
   assertTextDrawn,
-  assertDrawCallCount,
   assertNothingDrawnAt,
-  assertLayerHasDrawCalls,
-  assertScreenSpaceDrawn,
-  getDrawCallSummary,
-} from "./visual.ts";
+} from "./frames.ts";
 export type {
-  DrawCall,
-  SpriteDrawCall,
-  TextDrawCall,
-  RectDrawCall,
-  PanelDrawCall,
-  BarDrawCall,
-  LabelDrawCall,
-  TilemapDrawCall,
-  CircleDrawCall,
-  LineDrawCall,
-  TriangleDrawCall,
-  DrawCallFilter,
-} from "./visual.ts";
+  RecordedFrame,
+  DrawnSprite,
+  DrawnShape,
+  DrawnText,
+  DrawnIn,
+  DrawnParam,
+  DrawnFilter,
+} from "./frames.ts";

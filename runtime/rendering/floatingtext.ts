@@ -215,7 +215,6 @@ export function updateFloatingTexts(dt: number): void {
 
 /**
  * Draw all active floating texts. Call once per frame after update.
- * No-op in headless mode (drawText is no-op).
  */
 export function drawFloatingTexts(): void {
   for (const inst of instances) {

@@ -108,61 +108,56 @@ const played = defineGame({
 });
 ```
 
-## Visual Testing (Draw Call Capture)
+## Testing What Is Drawn
 
-Test rendering output without a GPU. Captures draw call intent as structured data.
+Drawing works in tests, without a window or GPU. `recordFrame()` runs your drawing code and returns the frame it makes.
 
 ```typescript
-import { describe, it, assert } from "@arcane/runtime/testing";
-import {
-  enableDrawCallCapture, disableDrawCallCapture,
-  getDrawCalls, clearDrawCalls, findDrawCalls,
-  assertSpriteDrawn, assertTextDrawn, assertDrawCallCount,
-  assertNothingDrawnAt, assertLayerHasDrawCalls, assertScreenSpaceDrawn,
-  getDrawCallSummary,
-} from "@arcane/runtime/testing";
-import { drawSprite, drawText } from "@arcane/runtime/rendering";
-import { drawBar } from "@arcane/runtime/ui";
+import { describe, it, assert, recordFrame, assertTextDrawn } from "@arcane/runtime/testing";
+import { renderHUD } from "./render.ts";
 
-describe("HUD rendering", () => {
-  it("shows health bar when player is damaged", () => {
-    enableDrawCallCapture();
+describe("HUD", () => {
+  it("shows half a health bar at half health", () => {
+    const frame = recordFrame(() => renderHUD({ hp: 5, maxHp: 10 }));
 
-    const state = { hp: 5, maxHp: 10 };
-    renderHUD(state);
-
-    assertTextDrawn("HP");
-    const bars = findDrawCalls({ type: "bar" });
-    assert.equal(bars.length, 1);
-    if (bars[0].type === "bar") {
-      assert.equal(bars[0].fillRatio, 0.5);
-    }
-
-    disableDrawCallCapture();
+    assertTextDrawn(frame, "HP 5", { screenSpace: true });
+    const [background, fill] = frame.sprites.filter((sprite) => sprite.color);
+    assert.equal(fill.w, background.w / 2);
   });
 });
 ```
 
-### Capture API
+`playFrame()` runs your game's `onFrame` callback once, with the input you give it:
 
 ```typescript
-enableDrawCallCapture();           // start capturing
-disableDrawCallCapture();          // stop capturing
+import { playFrame, assertTextDrawn } from "@arcane/runtime/testing";
 
-getDrawCalls();                    // all draw calls this frame
-getDrawCallSummary();              // { total: 4, sprite: 2, text: 1, bar: 1 }
-clearDrawCalls();                  // reset between frames. Reading throws after 100,000 calls without it
-
-findDrawCalls({ type: "sprite" });               // filter by type
-findDrawCalls({ type: "text", screenSpace: true }); // filter by property
-findDrawCalls({ x: 100, y: 200 });               // filter by position
-
-assertSpriteDrawn({ textureId: 1 });
-assertTextDrawn("HP: 10");
-assertDrawCallCount("sprite", 2);
-assertNothingDrawnAt(500, 500);
-assertLayerHasDrawCalls(1);
-assertScreenSpaceDrawn("text");
+await import("./visual.ts");                           // calls onFrame() or createGame()
+playFrame({ keysPressed: ["Enter"] });                 // 1/60 s passes, unless you set dt
+assertTextDrawn(playFrame({ dt: 0.5 }), "Level 1");
 ```
 
-When a visual assertion fails, use `getDrawCallSummary()` or `getDrawCalls()` to dump the full frame for inspection.
+### What a frame holds
+
+| Field | Contents |
+|---|---|
+| `sprites` | Position, size, layer, tint, UV and so on. Rectangles, bars and panels are sprites with a `color`. Tiles and glyphs are here too |
+| `texts` | `content`, `x`, `y`, `scale`, `layer`. Characters that the font lacks are missing |
+| `shapes` | The triangles and lines that circles and other shapes are made of |
+| `sdf` | SDF shapes |
+| `camera`, `background`, `lighting` | As they were at the end of the frame |
+| `shaderParams`, `effectParams`, `audio` | Writes and sound commands of this frame, in order |
+
+Every sprite, text and shape says whether it is in `screenSpace` and which render `target` it went to (`null` for the window). Lists are in drawing order. These are plain arrays, so use `filter`, `length` and `find`.
+
+```typescript
+assertSpriteDrawn(frame, { textureId: hero, x: 100 });  // a sprite with these fields
+assertTextDrawn(frame, "HP: 10");                       // a text that contains this
+assertNothingDrawnAt(frame, 500, 500);                  // no sprite, tile or letter covers this point
+```
+
+The camera, tilemaps and lights also answer in tests: `getCamera()` returns what `setCamera()` set, within the bounds. A test does not see pixels, so check shaders and lighting in `arcane dev`.
+
+## Physics
+
+[Rigid body physics](physics.md) runs in `arcane test`. Node does not have it, and every physics function throws there.

@@ -1,23 +1,8 @@
 import type { CameraState } from "./types.ts";
 import { tween } from "../tweening/tween.ts";
-import { getDeltaTime } from "./loop.ts";
+import { frameInput } from "../host/frame.ts";
 import { getCameraShakeOffset } from "../tweening/helpers.ts";
 import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
-
-const hasRenderOps =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_set_camera === "function";
-
-const hasViewportOp =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_get_viewport_size === "function";
-
-/** Get viewport size for internal use (avoids circular import with input.ts). */
-function getViewportInternal(): { width: number; height: number } {
-  if (!hasViewportOp) return { width: 800, height: 600 };
-  const [w, h] = (globalThis as any).Deno.core.ops.op_get_viewport_size();
-  return { width: w, height: h };
-}
 
 /** Camera bounds: world-space limits the camera cannot exceed. */
 export type CameraBounds = {
@@ -35,20 +20,36 @@ export type CameraDeadzone = {
   height: number;
 };
 
-// Module-level state for deadzone and bounds
+let camera: CameraState = { x: 0, y: 0, zoom: 1 };
 let currentDeadzone: CameraDeadzone | null = null;
 let currentBounds: CameraBounds | null = null;
+
+/** Move a camera so that what it shows stays within the bounds. Centers it if the bounds are smaller. */
+function clampToBounds({ x, y, zoom }: CameraState): CameraState {
+  if (!currentBounds) return { x, y, zoom };
+  const { minX, minY, maxX, maxY } = currentBounds;
+  const { width, height } = frameInput().viewport;
+  const clamp = (value: number, min: number, max: number, visible: number) =>
+    visible >= max - min
+      ? min + (max - min - visible) / 2
+      : Math.max(min, Math.min(max - visible, value));
+  return {
+    x: clamp(x, minX, maxX, width / zoom),
+    y: clamp(y, minY, maxY, height / zoom),
+    zoom,
+  };
+}
 
 /**
  * Set the camera position and zoom level.
  * The camera position is the world coordinate that appears at the viewport top-left corner.
- * No-op in headless mode.
+ * With {@link setCameraBounds}, the camera stops at the bounds.
  *
  * **Default camera is (0, 0)** — world origin at the top-left of the screen.
  * `setCamera(0, 0)` gives standard web-like coordinates.
  *
- * @param x - Camera top-left X in world units.
- * @param y - Camera top-left Y in world units.
+ * @param x - Camera top-left X in world units. Rounded to a whole unit unless `disableRounding` is set.
+ * @param y - Camera top-left Y in world units. Rounded like `x`.
  * @param zoom - Zoom level. 1.0 = default, >1.0 = zoomed in, <1.0 = zoomed out. Default: 1.
  *
  * @example
@@ -71,64 +72,23 @@ export function setCamera(
   x: number,
   y: number,
   zoom: number = 1,
-  options?: { disableRounding?: boolean; skipBounds?: boolean },
+  options?: { disableRounding?: boolean },
 ): void {
-  if (!hasRenderOps) return;
-
-  // Reset smooth tracking state when setCamera is called directly (not from followTargetSmooth)
-  if (!options?.skipBounds) {
-    _smoothCamX = NaN;
-    _smoothCamY = NaN;
-  }
-
-  // Round to pixel boundaries to prevent sub-pixel jitter (unless disabled for isometric).
-  let finalX = options?.disableRounding ? x : Math.round(x);
-  let finalY = options?.disableRounding ? y : Math.round(y);
-
-  // Apply bounds clamping on the TS side to match what the GPU will use.
-  // Skip if bounds were already applied (e.g., in followTargetSmooth).
-  if (currentBounds !== null && !options?.skipBounds) {
-    const vp = getViewportInternal();
-    const visW = vp.width / zoom;
-    const visH = vp.height / zoom;
-
-    const boundsW = currentBounds.maxX - currentBounds.minX;
-    const boundsH = currentBounds.maxY - currentBounds.minY;
-
-    // Respect disableRounding option in bounds clamping to prevent jumps
-    const roundFn = options?.disableRounding ? (n: number) => n : Math.round;
-
-    // If visible area wider than bounds, center on bounds
-    if (visW >= boundsW) {
-      finalX = roundFn(currentBounds.minX + (boundsW - visW) / 2);
-    } else {
-      finalX = roundFn(Math.max(currentBounds.minX, Math.min(currentBounds.maxX - visW, finalX)));
-    }
-
-    // If visible area taller than bounds, center on bounds
-    if (visH >= boundsH) {
-      finalY = roundFn(currentBounds.minY + (boundsH - visH) / 2);
-    } else {
-      finalY = roundFn(Math.max(currentBounds.minY, Math.min(currentBounds.maxY - visH, finalY)));
-    }
-  }
-
-  (globalThis as any).Deno.core.ops.op_set_camera(finalX, finalY, zoom);
+  // Smooth following starts over from here
+  _smoothCamX = NaN;
+  _smoothCamY = NaN;
+  // Whole units prevent sub-pixel jitter
+  camera = options?.disableRounding ? { x, y, zoom } : { x: Math.round(x), y: Math.round(y), zoom };
 }
 
 /**
- * Get the current camera state (position and zoom).
- * Returns the viewport top-left position and zoom.
- * Returns `{ x: 0, y: 0, zoom: 1 }` in headless mode.
+ * Get the camera as the renderer uses it: after rounding, and moved to fit the bounds.
  *
  * @returns Current camera top-left position and zoom level.
  */
 export function getCamera(): CameraState {
   _refuseDeviceInRule("getCamera");
-  if (!hasRenderOps) return { x: 0, y: 0, zoom: 1 };
-  const [x, y, zoom] = (globalThis as any).Deno.core.ops.op_get_camera();
-  // Round to ensure pixel-aligned values (guards against f32/f64 precision drift)
-  return { x: Math.round(x), y: Math.round(y), zoom };
+  return clampToBounds(camera);
 }
 
 /**
@@ -149,7 +109,7 @@ export function followTarget(
   targetY: number,
   zoom: number = 1,
 ): void {
-  const vp = getViewportInternal();
+  const vp = frameInput().viewport;
   const halfVisW = vp.width / (2 * zoom);
   const halfVisH = vp.height / (2 * zoom);
 
@@ -182,7 +142,7 @@ export function followTarget(
  * Set world-space bounds that the camera cannot exceed.
  * The camera is clamped so the visible area stays within these bounds.
  * If the visible area is larger than the bounds, the camera centers on the bounds.
- * Bounds are enforced on the Rust/GPU side every frame.
+ * They also apply when only the window size changes.
  *
  * @param bounds - World-space limits, or `null` to clear bounds.
  *
@@ -195,17 +155,8 @@ export function followTarget(
  * setCameraBounds(null);
  */
 export function setCameraBounds(bounds: CameraBounds | null): void {
-  // Cache bounds locally for TS-side clamping in setCamera()
+  camera = getCamera(); // Lifting the bounds leaves the camera where they held it
   currentBounds = bounds;
-
-  if (!hasRenderOps) return;
-  if (bounds) {
-    (globalThis as any).Deno.core.ops.op_set_camera_bounds(
-      bounds.minX, bounds.minY, bounds.maxX, bounds.maxY,
-    );
-  } else {
-    (globalThis as any).Deno.core.ops.op_clear_camera_bounds();
-  }
 }
 
 /**
@@ -214,10 +165,7 @@ export function setCameraBounds(bounds: CameraBounds | null): void {
  * @returns Current bounds or null.
  */
 export function getCameraBounds(): CameraBounds | null {
-  if (!hasRenderOps) return null;
-  const arr: number[] = (globalThis as any).Deno.core.ops.op_get_camera_bounds();
-  if (arr.length === 0) return null;
-  return { minX: arr[0], minY: arr[1], maxX: arr[2], maxY: arr[3] };
+  return currentBounds;
 }
 
 /**
@@ -276,12 +224,11 @@ export function followTargetSmooth(
   options?: { disableRounding?: boolean },
 ): void {
   const disableRounding = options?.disableRounding ?? false;
-  const vp = getViewportInternal();
+  const vp = frameInput().viewport;
   const halfVisW = vp.width / (2 * zoom);
   const halfVisH = vp.height / (2 * zoom);
 
-  // Use internal sub-pixel position to avoid getCamera() rounding feedback loop.
-  // getCamera() always rounds, so reading it back each frame causes delayed 1px jumps
+  // Continue from the exact position. The rounded one would cause delayed 1px jumps
   // when sub-pixel drift crosses a rounding boundary.
   let camX: number, camY: number;
   if (isNaN(_smoothCamX)) {
@@ -317,25 +264,8 @@ export function followTargetSmooth(
     desiredY = cy - halfVisH;
   }
 
-  // Apply bounds to desired position FIRST so we smooth toward the achievable target
-  if (currentBounds !== null) {
-    const visW = vp.width / zoom;
-    const visH = vp.height / zoom;
-    const boundsW = currentBounds.maxX - currentBounds.minX;
-    const boundsH = currentBounds.maxY - currentBounds.minY;
-
-    if (visW >= boundsW) {
-      desiredX = currentBounds.minX + (boundsW - visW) / 2;
-    } else {
-      desiredX = Math.max(currentBounds.minX, Math.min(currentBounds.maxX - visW, desiredX));
-    }
-
-    if (visH >= boundsH) {
-      desiredY = currentBounds.minY + (boundsH - visH) / 2;
-    } else {
-      desiredY = Math.max(currentBounds.minY, Math.min(currentBounds.maxY - visH, desiredY));
-    }
-  }
+  // Smooth toward the position that the bounds allow
+  ({ x: desiredX, y: desiredY } = clampToBounds({ x: desiredX, y: desiredY, zoom }));
 
   // For pixel-aligned games, round the desired position
   if (!disableRounding) {
@@ -352,7 +282,7 @@ export function followTargetSmooth(
   }
 
   // Frame-rate independent exponential smoothing
-  const dt = getDeltaTime();
+  const dt = frameInput().dt;
   const clampedSmoothness = Math.max(0.001, Math.min(smoothness, 0.999));
   const lerpFactor = 1 - Math.pow(clampedSmoothness, dt);
 
@@ -389,16 +319,9 @@ export function followTargetSmooth(
     newY = desiredY;
   }
 
-  // Store sub-pixel position for next frame (never round — preserves accumulation)
+  setCamera(newX, newY, zoom, { disableRounding });
   _smoothCamX = newX;
   _smoothCamY = newY;
-
-  // Round only for the GPU call to keep pixel-aligned rendering
-  const gpuX = disableRounding ? newX : Math.round(newX);
-  const gpuY = disableRounding ? newY : Math.round(newY);
-
-  // Skip bounds in setCamera since we already applied them
-  setCamera(gpuX, gpuY, zoom, { disableRounding, skipBounds: true });
 }
 
 /**

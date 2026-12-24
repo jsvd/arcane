@@ -37,7 +37,7 @@ These are non-negotiable project rules:
    - Import with `.ts` extensions (`import { foo } from './bar.ts'`)
    - Use the universal test harness: `import { describe, it, assert } from '@arcane/runtime/testing'`
 
-3. **Rendering ops are no-ops in headless mode.** Functions like `drawSprite()`, `setCamera()`, etc. call `Deno.core.ops.op_*` which only exist when the renderer feature is active. In headless/test mode, these are safe no-ops. Design accordingly.
+3. **Go through the host.** Engine code never looks at `Deno.core.ops`. Drawing adds to the frame in `runtime/host/frame.ts`, input comes from `frameInput()`, and everything else goes through `host` in `runtime/host/index.ts`. A test checks this. Keep state in TypeScript, so that reading it back works without a window. What the headless host cannot do must throw.
 
 4. **Pure functions for game logic.** State in, state out. Side effects only at boundaries (rendering, input, audio). Game logic must be testable without a window.
 

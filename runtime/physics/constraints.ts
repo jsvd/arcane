@@ -1,9 +1,5 @@
 import type { BodyId, ConstraintId } from "./types.ts";
-import { _refusePhysicsInRule } from "../sim/rule-scope.ts";
-
-const hasPhysicsOps =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_create_physics_world === "function";
+import { requirePhysics } from "../host/index.ts";
 
 /**
  * Soft constraint parameters for spring-like behavior.
@@ -34,12 +30,9 @@ export interface SoftConstraintParams {
 
 /**
  * Create a distance joint that maintains a fixed distance between two bodies.
- * Returns a ConstraintId for future reference. Returns 0 in headless mode.
  */
 export function createDistanceJoint(bodyA: BodyId, bodyB: BodyId, distance: number): ConstraintId {
-  _refusePhysicsInRule("createDistanceJoint");
-  if (!hasPhysicsOps) return 0;
-  return (globalThis as any).Deno.core.ops.op_create_distance_joint(bodyA, bodyB, distance);
+  return requirePhysics("createDistanceJoint").createDistanceJoint(bodyA, bodyB, distance);
 }
 
 /**
@@ -52,7 +45,7 @@ export function createDistanceJoint(bodyA: BodyId, bodyB: BodyId, distance: numb
  * @param bodyB Second body
  * @param distance Target rest distance between body centers
  * @param params Soft constraint parameters (frequency and damping)
- * @returns ConstraintId for future reference. Returns 0 in headless mode.
+ * @returns ConstraintId for future reference.
  *
  * @example
  * // Bouncy rope between two bodies
@@ -73,25 +66,14 @@ export function createSoftDistanceJoint(
   distance: number,
   params: SoftConstraintParams
 ): ConstraintId {
-  _refusePhysicsInRule("createSoftDistanceJoint");
-  if (!hasPhysicsOps) return 0;
-  return (globalThis as any).Deno.core.ops.op_create_soft_distance_joint(
-    bodyA,
-    bodyB,
-    distance,
-    params.frequencyHz,
-    params.dampingRatio
-  );
+  return requirePhysics("createSoftDistanceJoint").createDistanceJoint(bodyA, bodyB, distance, params);
 }
 
 /**
  * Create a revolute (hinge) joint at a pivot point between two bodies.
- * Returns a ConstraintId for future reference. Returns 0 in headless mode.
  */
 export function createRevoluteJoint(bodyA: BodyId, bodyB: BodyId, pivotX: number, pivotY: number): ConstraintId {
-  _refusePhysicsInRule("createRevoluteJoint");
-  if (!hasPhysicsOps) return 0;
-  return (globalThis as any).Deno.core.ops.op_create_revolute_joint(bodyA, bodyB, pivotX, pivotY);
+  return requirePhysics("createRevoluteJoint").createRevoluteJoint(bodyA, bodyB, pivotX, pivotY);
 }
 
 /**
@@ -105,7 +87,7 @@ export function createRevoluteJoint(bodyA: BodyId, bodyB: BodyId, pivotX: number
  * @param pivotX Pivot X coordinate in world space
  * @param pivotY Pivot Y coordinate in world space
  * @param params Soft constraint parameters (frequency and damping)
- * @returns ConstraintId for future reference. Returns 0 in headless mode.
+ * @returns ConstraintId for future reference.
  *
  * @example
  * // Shock-absorbing car wheel mount
@@ -121,24 +103,12 @@ export function createSoftRevoluteJoint(
   pivotY: number,
   params: SoftConstraintParams
 ): ConstraintId {
-  _refusePhysicsInRule("createSoftRevoluteJoint");
-  if (!hasPhysicsOps) return 0;
-  return (globalThis as any).Deno.core.ops.op_create_soft_revolute_joint(
-    bodyA,
-    bodyB,
-    pivotX,
-    pivotY,
-    params.frequencyHz,
-    params.dampingRatio
-  );
+  return requirePhysics("createSoftRevoluteJoint").createRevoluteJoint(bodyA, bodyB, pivotX, pivotY, params);
 }
 
 /**
  * Remove a constraint from the physics world.
- * No-op in headless mode.
  */
 export function removeConstraint(id: ConstraintId): void {
-  _refusePhysicsInRule("removeConstraint");
-  if (!hasPhysicsOps) return;
-  (globalThis as any).Deno.core.ops.op_remove_constraint(id);
+  requirePhysics("removeConstraint").removeConstraint(id);
 }

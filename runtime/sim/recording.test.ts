@@ -1,5 +1,6 @@
 import { describe, it, assert } from "../testing/harness.ts";
 import { registerAgent } from "../agent/protocol.ts";
+import { host } from "../host/index.ts";
 import { createBody, getBodyState, raycast, stepPhysics } from "../physics/index.ts";
 import { getCamera, getDeltaTime, getViewportSize, isKeyDown, isTextureLoaded } from "../rendering/index.ts";
 import { createRng } from "../state/rng.ts";
@@ -423,7 +424,9 @@ describe("rules cannot reach outside the world", () => {
       assert.match(message(call), new RegExp(
         `^System "peek" failed: ${name}\\(\\) cannot be used in a rule\\. Native physics keeps its bodies outside the world, ` +
         "so saves and recordings miss them\\. Keep positions in the state and use aabbOverlap"));
-      call(); // Allowed outside the rules, also after a step that threw.
+      // Outside the rules the host answers again, also after a step that threw.
+      if (host.physics) call();
+      else assert.match(failure(call), /^There is no physics in Node/);
     }
   });
 

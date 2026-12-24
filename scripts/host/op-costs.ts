@@ -10,10 +10,8 @@ let sink: unknown;
 Object.assign(globalThis, {
   jsCall() { for (let i = 0; i < CALLS; i++) sink = plain(i, 2, 1); },
   setCamera() { for (let i = 0; i < CALLS; i++) ops.op_set_camera(i, 2, 1); },
-  isKeyDown() { for (let i = 0; i < CALLS; i++) sink = ops.op_is_key_down("ArrowLeft"); },
-  getCamera() { for (let i = 0; i < CALLS; i++) sink = ops.op_get_camera(); },
-  submitSprite() { for (let i = 0; i < CALLS; i++) ops.op_submit_sprite_batch(sprite); },
-  triangle() { for (let i = 0; i < CALLS; i++) ops.op_geo_triangle(0, 0, 9, 0, 0, 9, 1, 1, 1, 1, 0); },
+  submitSprite() { ops.op_begin_pass(0, false); for (let i = 0; i < CALLS; i++) ops.op_submit_sprite_batch(sprite); },
   shaderParam() { for (let i = 0; i < CALLS; i++) ops.op_set_shader_param(1, 0, 1, 1, 1, 1); },
+  readFrame() { for (let i = 0; i < CALLS; i++) sink = ops.op_read_frame(); },
 });
 onFrame(() => sink);
