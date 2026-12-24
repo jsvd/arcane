@@ -2,46 +2,23 @@
 // node scripts/lighting/evaluate.mjs [folder for the result, default docs/audits/lighting-elevation]
 // node scripts/lighting/evaluate.mjs --pictures      only draws, after a full run
 //
-// The brute-force references take most of the time, about five minutes on two cores, and as long again for the rest. They are kept in
-// LIGHT_CACHE, by default a folder in the system's temporary folder. Delete it after changing the scene.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { availableParallelism, tmpdir } from "node:os";
+// The brute-force references take most of the time, about five minutes on two cores, and as long again for the rest. See references.mjs.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
+import { isMainThread, parentPort, Worker } from "node:worker_threads";
 import { play, VARIANTS } from "./balcony.ts";
 import { gather, SplitCascades } from "./cascades.ts";
 import { engineGi } from "./engine-gi.ts";
-import { flicker, regionsOf, stray, wrong } from "./measure.ts";
+import { behindWall, flicker, poolOf, regionsOf, stray, wrong } from "./measure.ts";
 import { directAt, engine, floors, shadowRays, unshadowed } from "./methods.ts";
-import { reference } from "./reference.ts";
+import { keyOf, loadReference, SAMPLES } from "./references.mjs";
 import { HEIGHT, surfacesOf, WIDTH } from "./view.ts";
 import { drawPictures } from "./pictures.mjs";
 
-export const SAMPLES = 256;
-const cache = process.env.LIGHT_CACHE ?? join(tmpdir(), "arcane-light-references");
 const fitted = JSON.parse(readFileSync(new URL("fitted.json", import.meta.url), "utf8"));
 const home = fileURLToPath(new URL("../../docs/audits/lighting-elevation", import.meta.url));
-const size = WIDTH * HEIGHT;
-
-/** Frames that show the same have one reference, and so has a frame that only the camera changes. */
-const keyOf = ({ state: { torch, hero, variant } }, seed = 0) => `${variant}-${torch.x}-${hero.x}-${hero.y}-${SAMPLES}-${seed}.bin`;
-
-export function loadReference(shot, seed = 0) {
-  const file = join(cache, keyOf(shot, seed));
-  if (!existsSync(file)) {
-    const { direct, bounce } = reference(surfacesOf(shot.state), shot.state, SAMPLES, seed);
-    const both = new Float32Array(size * 2);
-    both.set(direct);
-    both.set(bounce, size);
-    writeFileSync(`${file}.${process.pid}.${workerData?.id}`, both);
-    renameSync(`${file}.${process.pid}.${workerData?.id}`, file);
-  }
-  const bytes = readFileSync(file);
-  const both = new Float32Array(bytes.buffer, bytes.byteOffset, size * 2);
-  const [direct, bounce] = [both.slice(0, size), both.slice(size)];
-  return { direct, bounce, light: direct.map((light, i) => light + bounce[i]) };
-}
 
 /** Name → a function that makes one run through the frames. Only the prototype with `keep` remembers a frame. */
 export const METHODS = {
@@ -79,18 +56,9 @@ function measure(variant) {
   const rights = shots.map((shot) => loadReference(shot));
   const regions = views.map((view, i) => regionsOf(view, rights[i]));
   const noShade = closed.map((shot) => loadReference(shot));
-  // Where the opening lets the torch in, and where the thin wall keeps it out
   const closedViews = closed.map(({ state }) => surfacesOf(state));
-  const pools = shots.map((_, i) => {
-    const onFloor = (view) => new Set(view.pixels.filter((_, k) => !view.storeys[k]));
-    const [now, before] = [onFloor(views[i]), onFloor(closedViews[i])];
-    return regions[i].all.filter((p) => now.has(p) && before.has(p) && rights[i].direct[p] > 0 && noShade[i].direct[p] === 0);
-  });
-  const behind = shots.map((_, i) => views[i].pixels.reduce((found, pixel, k) => {
-    const [x, y, z] = views[i].points.subarray(k * 3, k * 3 + 3);
-    if (y > 250 && z < 1 && x > 72 && x < 248 && rights[i].direct[pixel] === 0 && noShade[i].direct[pixel] > 0) found.push(pixel);
-    return found;
-  }, []));
+  const pools = shots.map((_, i) => poolOf(regions[i], [views[i], closedViews[i]], [rights[i], noShade[i]]));
+  const behind = shots.map((_, i) => behindWall(views[i], [rights[i], noShade[i]]));
   // Pixels that show the same point of the same surface in both frames, and whose light stays
   const steady = shots.map((_, i) => i === 0 ? [] : regions[i].all.filter((pixel) =>
     rights[i].light[pixel] === rights[i - 1].light[pixel]));
@@ -200,7 +168,6 @@ if (!isMainThread) {
 } else if (process.argv[2] === "--pictures") {
   drawPictures(home, { METHODS, loadReference });
 } else {
-  mkdirSync(cache, { recursive: true });
   const folder = process.argv[2] ?? home;
   mkdirSync(folder, { recursive: true });
   const seen = new Set();
@@ -209,7 +176,7 @@ if (!isMainThread) {
     seen.add(keyOf(shot));
     return [{ job: "reference", variant, frame, seed: 0 }];
   }).concat({ job: "reference", variant, frame: 24, seed: 1 }));
-  const workers = Array.from({ length: Math.min(availableParallelism(), 8) }, (_, id) => new Worker(new URL(import.meta.url), { workerData: { id } }));
+  const workers = Array.from({ length: Math.min(availableParallelism(), 8) }, () => new Worker(new URL(import.meta.url)));
   const run = async (list) => {
     const answers = [];
     let next = 0;

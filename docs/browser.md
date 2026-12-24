@@ -55,6 +55,7 @@ A page knows when the game runs: the first frame leaves the [performance mark](h
 | Render targets | Nothing where they would be shown | `render targets` |
 | SDF shapes | Nothing | `sdf` |
 | Global illumination, directional and spot lights | Ambient and point lights only | `gi` |
+| `lightSpace()` | The sprites as without it, fully lit unless the game sets ambient or point lights | `space light` |
 | Gamepads | No input | Nothing. The console says so when one is connected |
 | Text input on a phone | No keyboard opens | Nothing |
 | Reverb | None, as in the native player | Nothing |

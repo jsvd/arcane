@@ -280,6 +280,28 @@ const flicker = 1.0 + Math.sin(totalTime * 8) * 0.1;
 addPointLight(fireX, fireY, 80 * flicker, 1.0, 0.6, 0.2, flicker);
 ```
 
+### Light on Several Floors
+
+`addPointLight()` knows no height, so a lamp upstairs lights the cellar too. For [levels with stacked floors](grids.md), `lightSpace()` gives lamps a height, and floors and walls stop their light. It lights only sprites that say where they are.
+
+```typescript
+import { drawSprite, lightSpace } from "@arcane/runtime/rendering";
+
+// In onFrame. `part` is a piece from tileParts(), `hero` a body from bodyAt()
+drawSprite({ ...floorSprite, depth, inSpace: part });
+drawSprite({ ...heroSprite, depth, inSpace: { ...hero, upright: true } });
+const { leftOut } = lightSpace({
+  solids: [...level.solids, hero], view: VIEW, shadows: "rays",  // or "floors": cheaper, light goes through walls
+  ambient: { r: 0.1, g: 0.1, b: 0.2 },
+  lights: [{ x: 96, y: 96, z: 280, radius: 640, g: 0.7, b: 0.4, intensity: 3 }],
+});
+```
+
+- `x`, `y`, `z` and `radius` are units of space, 64 to a tile. Intensity 1 is full light one tile away.
+- Give it all solids, also those that a cutaway hides. A frame takes 8 lamps and 256 boxes, and `leftOut` counts the rest.
+- It was not timed on real graphics cards. Give players a key to switch it off: skip the call, and everything is lit as before.
+- It decides nothing. Use `checkLine()` in a rule for who sees whom.
+
 ## Materials: Normal Maps and Glow
 
 A material gives a sprite relief under point lights, and pixels that glow in the dark. Many sprites can share one.
