@@ -599,6 +599,24 @@
         "runtime/spatial/movement-reference.test.ts > /random levels/"
       ]
     },
+    "branch-overwrites-save": {
+      "breaks": "A branch can write over the save files of the game that waits",
+      "caughtBy": [
+        "runtime/agent/branches.test.ts > keeps the save files of the game that waits"
+      ]
+    },
+    "branch-steps-stay-in-parent": {
+      "breaks": "Steps of a branch stay in the game that waited",
+      "caughtBy": [
+        "runtime/agent/branches.test.ts > takes back steps that a wrong commit put into the game that waits"
+      ]
+    },
+    "branches-from-elsewhere": {
+      "breaks": "The two branches do not start in the shared world",
+      "caughtBy": [
+        "demos/roguelike/branches.test.ts > finds no difference between the usual rules and themselves, or the run that they came from"
+      ]
+    },
     "budget-is-defeat": {
       "breaks": "A game that ran out of steps counts as lost",
       "caughtBy": [
@@ -616,6 +634,12 @@
       "caughtBy": [
         "runtime/spatial/iso-stack.test.ts > gives what is seen on the sides of a wall, a floor and a hole",
         "runtime/spatial/iso-stack-reference.test.ts > agree in 80 random worlds"
+      ]
+    },
+    "control-not-played": {
+      "breaks": "Rules that do not repeat themselves are compared as if they did",
+      "caughtBy": [
+        "runtime/testing/branches.test.ts > say that the control failed when the same rules do not play the same twice"
       ]
     },
     "copied-means-unused": {
@@ -661,6 +685,12 @@
       "breaks": "The room of an object is not checked",
       "caughtBy": [
         "runtime/spatial/level.test.ts > finds a block in a room that does not exist"
+      ]
+    },
+    "difference-reported-late": {
+      "breaks": "The first tick that differs is passed over",
+      "caughtBy": [
+        "demos/roguelike/branches.test.ts > shows that a skeleton with short sight does not follow at turn 3"
       ]
     },
     "dropped-means-unchanged": {
@@ -999,6 +1029,12 @@
         "runtime/sim/manifest.test.ts > gives the same text for the same registrations in another order"
       ]
     },
+    "manifest-place-unchecked": {
+      "breaks": "Manifests whose branches part elsewhere count as reproduced",
+      "caughtBy": [
+        "runtime/testing/branches.test.ts > are refused when the rules, the files or the place where they part changed"
+      ]
+    },
     "material-beside-shader": {
       "breaks": "A sprite with a custom shader is recorded with a material that is not drawn",
       "caughtBy": [
@@ -1164,6 +1200,12 @@
         "runtime/sim/sim.test.ts > rejects an illegal action without a draw and runs the others"
       ]
     },
+    "refused-input-unreported": {
+      "breaks": "An input that one branch refused leaves no reason",
+      "caughtBy": [
+        "demos/roguelike/branches.test.ts > records an input that only one branch refuses, and how that branch went on"
+      ]
+    },
     "registration-order": {
       "breaks": "Undeclared order follows the lists instead of the IDs",
       "caughtBy": [
@@ -1175,6 +1217,12 @@
       "breaks": "New code goes on from a world that breaks one of its invariants",
       "caughtBy": [
         "runtime/agent/reload.test.ts > refuses a state that the checks or invariants of the new code reject"
+      ]
+    },
+    "reload-drops-parent": {
+      "breaks": "A reload during a branch loses the game that waits",
+      "caughtBy": [
+        "runtime/agent/branches.test.ts > refuses a reload, which would lose the game that waits"
       ]
     },
     "reload-hides-new-field": {

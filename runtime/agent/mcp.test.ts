@@ -8,8 +8,8 @@ import {
 } from "./mcp.ts";
 
 describe("MCP tool definitions", () => {
-  it("defines 19 tools", () => {
-    assert.equal(MCP_TOOLS.length, 19);
+  it("defines 22 tools", () => {
+    assert.equal(MCP_TOOLS.length, 22);
   });
 
   it("all tools have name, description, and inputSchema", () => {

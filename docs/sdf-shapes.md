@@ -1125,8 +1125,7 @@ const flag = sdfUnion(
 
 - SDF entities sharing the same shape + fill are instanced into a **single draw call**. Drawing 100 trees with the same SDF = 1 draw call.
 - Each unique (expression, fill) pair compiles to its own WGSL shader and render pipeline. Aim for **fewer than 100 unique SDF expressions** per scene.
-- Simple shapes (`sdfCircle`, `sdfBox`) evaluate in nanoseconds per pixel. They are extremely fast.
-- Complex compositions (10+ operations) are still fast for decoration and terrain. The GPU evaluates SDF math efficiently.
+- The GPU evaluates the whole expression for every pixel of the shape's bounds. So a composition of 10 operations costs more than a circle, and a large shape more than a small one. No measurement on real hardware is recorded.
 - Use `sdfRepeat()` for tiled patterns (e.g., a grid of dots) instead of creating separate entities.
 - Pipeline compilation happens once and is cached by hash. Subsequent frames reuse the cached pipeline.
 

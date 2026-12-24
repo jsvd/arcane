@@ -181,8 +181,8 @@ describe("Invariants: random play", () => {
 // --- MCP Tool Definitions ---
 
 describe("MCP: tool catalog", () => {
-  it("exposes 19 tools for agent interaction", () => {
-    assert.equal(MCP_TOOLS.length, 19);
+  it("exposes 22 tools for agent interaction", () => {
+    assert.equal(MCP_TOOLS.length, 22);
   });
 
   it("can build requests for each tool", () => {

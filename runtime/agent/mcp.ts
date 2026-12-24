@@ -252,6 +252,64 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
     },
   },
   {
+    name: "compare_branches",
+    description: "Play two sets of rules from the same tick of the live game, on the side. Returns the first tick and fields that differ, why, changed actions, refused inputs, how each ended and the results of the invariants. The live game does not change",
+    inputSchema: {
+      type: "object",
+      properties: {
+        branches: {
+          type: "array",
+          minItems: 2,
+          maxItems: 2,
+          items: {
+            oneOf: [
+              { type: "string" },
+              {
+                type: "object",
+                properties: { rules: { type: "string" }, options: { type: "object" }, name: { type: "string" } },
+                required: ["rules"],
+              },
+            ],
+          },
+          description: "Two names of rules, e.g. ['unchanged', {rules: 'retreat', options: {retreatBelow: 4}}]",
+        },
+        tick: { type: "integer", description: "Where both start. Default: the live tick" },
+        inputs: {
+          type: "array",
+          items: { type: "array", items: { type: "object" } },
+          description: "The actions of each tick, the same for both. Default: what the live game did after that tick",
+        },
+        refused: {
+          type: "string",
+          description: "What to do when a branch refuses an input: 'stop' (default), 'skip', or the name of a policy that plays on",
+        },
+        policy: { type: "string", description: "Let this policy play both branches and react to each, instead of fixed inputs" },
+        field: { type: "string", description: "The field to explain at the first difference. Default: the first one that differs" },
+        manifests: { type: "boolean", description: "Also return a manifest of each branch, to replay in another process" },
+        limit: { type: "integer", minimum: 1, description: "Entries per list. Default 20. `more` counts the rest" },
+        text: { type: "boolean", description: "Answer with short text instead of JSON" },
+      },
+      required: ["branches"],
+    },
+  },
+  {
+    name: "resume_branch",
+    description: "Make a branch of the last comparison the live game, so that a person or an agent plays on with its rules. The parent game waits unchanged, and saving is refused",
+    inputSchema: {
+      type: "object",
+      properties: {
+        branch: { type: "string", description: "Name of the branch" },
+        tick: { type: "integer", description: "Default: the first tick that differs, or the last one" },
+      },
+      required: ["branch"],
+    },
+  },
+  {
+    name: "discard_branches",
+    description: "Drop both branches and go on with the parent game, where it was",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
     name: "get_frame_stats",
     description: "Get statistics of the last frame: FPS, milliseconds between frames, milliseconds in the game script, draw calls. Also the textures on the GPU, the revision of the code and whether the game is paused",
     inputSchema: { type: "object", properties: {} },

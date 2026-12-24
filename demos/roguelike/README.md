@@ -10,7 +10,7 @@ node scripts/check-encounter.mjs
 cargo run -- dev demos/roguelike/encounter-visual.ts
 ```
 
-The first command checks the expected trace and the generated control. The second runs headlessly, plays the viewer frame by frame with key presses, checks the HUD text it draws and prints one JSON record per action. The third opens the native viewer. Use **Space** to advance, **Tab** to switch routes and restart, and **R** to restart the selected route. **F** [forks](../../docs/simulation.md#seek-and-fork) onto the other route, one turn back if this one is complete, and **B** shows the next branch. The viewer stops at step six.
+The first command checks the expected trace and the generated control. The second runs headlessly, plays the viewer frame by frame with key presses, checks the HUD text it draws and prints one JSON record per action. The third opens the native viewer. Use **Space** to advance, **Tab** to switch routes and restart, and **R** to restart the selected route. **F** [forks](../../docs/simulation.md#seek-and-fork) onto the other route, one turn back if this one is complete, and **B** shows the next branch. A route ends at step six. **C** [compares other rules](#other-rules-for-the-skeleton).
 
 ## Saved failures
 
@@ -37,6 +37,27 @@ node scripts/compare-policies.mjs --seeds 40 --out /tmp/corpus
 ```
 
 This changes the hero's attack from 5 to 6 and compares the same seeds. [What the numbers mean, and a larger run](../../docs/simulation.md#comparing-versions-of-a-game). Damage can pass the hero's 20 HP, because the last hit does not stop at zero. `collapsedRoguelike` closes corridor tiles, so some of its levels are blocked and must be replaced.
+
+## Other rules for the skeleton
+
+[encounter-rules.ts](encounter-rules.ts) makes the encounter with a shorter `alertRadius`, or with a skeleton that steps back when it has fewer HP than `retreatBelow`. They are examples for the tool, not proposals. Tuning the enemy is the [experiment](experiments/README.md).
+
+```sh
+node scripts/compare-branches.mjs --rules short-sight
+node scripts/compare-branches.mjs --rules retreat --field state.game.player.hp --out /tmp/branches
+node scripts/compare-branches.mjs --rules retreat --policy fighter
+node scripts/compare-branches.mjs --rules unchanged     # the control: nothing differs
+```
+
+From turn 2 with the rest of the damage route:
+
+| Rules | First difference | At turn 6: hero x, HP, skeleton x, HP |
+| --- | --- | --- |
+| Usual | None | 5, 16, 6, 2 |
+| `alertRadius` 4 | Turn 3: the skeleton stays at 9 | 6, 20, 7, 10 |
+| `retreatBelow` 3 | Turn 6: it has 2 HP and steps back instead of hitting | 5, 20, 7, 2 |
+
+In the viewer, **C** plays the rest of the route with the usual and the next other rules and shows the first difference. **1** or **2** takes over that branch there. Then the arrow keys move, **E** draws the sword and **Q** is Focus. **X** drops both and goes back to the run, which waited. [What agents can do with it](../../docs/agent-tooling.md#comparing-rules-in-a-running-game).
 
 ## Expected trace
 

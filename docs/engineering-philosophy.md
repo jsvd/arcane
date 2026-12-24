@@ -20,7 +20,7 @@ Every piece of work in Arcane must satisfy three questions, in order:
 
 ### 1. Is it correct?
 
-Does it do what it claims to do? Not "does it seem to work" — does it *provably* work? Correctness is verified by tests, not by inspection. If you can't write a test for it, you don't understand it well enough to ship it.
+Does it do what it claims to do, and what shows it? Correctness is checked by running the code, not by reading it. If you can't write a test for it, you don't understand it well enough to ship it. A passing test covers the cases it ran. [What a check shows](verification.md) says which claim each kind of evidence supports.
 
 Correctness includes:
 - Behavior matches specification
@@ -50,13 +50,26 @@ Minimality includes:
 
 **Priority order matters.** Never sacrifice correctness for clarity. Never sacrifice clarity for minimality. A correct, clear, slightly verbose solution beats a minimal but cryptic one.
 
+### Can the next person change it?
+
+The three laws look at the code as it is. A game is also changed again and again, by people who were not there before. So ask four questions about a change to a rule. They are not a fourth law: a "no" is usually a sign that the change is unclear or too large.
+
+| Question | Try it on the [encounter](../demos/roguelike/README.md) | A bad sign |
+|---|---|---|
+| **Observability.** Can they find the rule behind a hit? | `arcane explain game.player.hp --run damage --entry demos/roguelike/encounter-visual.ts` answers `20 -> 16  system:enemies  encounter.ts:111` | The attribution is `unknown` or `incomplete`, or the answer takes a search of the source |
+| **Evolvability.** Can they change it without a rewrite? | The diff has the rule, its tests and its revision | Callers, the renderer or unrelated rules had to change too |
+| **Regressions.** Can they measure what else changed? | Tests, [saved failures](simulation.md#saved-failures), [promises](reviewing-promises.md) and [the same seeds before and after](simulation.md#comparing-versions-of-a-game) | An expected value was updated without a reason |
+| **Recovery.** Can they get the original back? | [`fork`](simulation.md#seek-and-fork) leaves the parent run as it was. The old commit plays the old recording. [Old saves](save-migrations.md) load | The change overwrote the only copy of a recording or a save |
+
+One good answer is an example. Whether the tenth change is still as cheap as the first is measured in [#38](https://github.com/jsvd/arcane/issues/38), which [has not been run](verification.md#can-the-next-person-change-it).
+
 ---
 
 ## Development Principles
 
-### Tests Are Proof, Not Ceremony
+### Tests Are Evidence, Not Ceremony
 
-Tests are not a box to check. They are the proof that the system works. Every behavior that matters has a test. Every bug that's fixed gets a regression test. Tests run fast — if a test suite takes more than a few seconds, something is wrong.
+Tests are not a box to check. They are the evidence that the system works in the cases they cover. They are not a proof. Every behavior that matters has a test. Every bug that's fixed gets a regression test, and the test must fail on the old code. A single test file runs in seconds, so that it can run after every edit.
 
 **What to test:**
 - Every system rule in isolation
@@ -182,7 +195,7 @@ Blame is useless. Debugging is valuable. Root causes matter more than symptoms.
 
 ## Verification Framework
 
-How we ensure work achieves what we want, at every level:
+How we check that work achieves what we want, at every level. Report each result with [what it shows and what it does not](verification.md#reporting):
 
 ### Per-Commit Verification
 - All existing tests pass
@@ -232,7 +245,7 @@ Arcane code has a consistent personality. When in doubt about how to write somet
 - Error messages are one sentence, not paragraphs
 
 ### Welcoming
-- Getting started is fast — `arcane create my-game` and you're building
+- Getting started is fast — `arcane new my-game` and you're building
 - Examples use real game scenarios, not `foo`/`bar`
 - Documentation assumes you're smart but new to this specific system
 - The happy path is obvious; advanced usage is discoverable

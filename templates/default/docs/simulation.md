@@ -149,7 +149,7 @@ Pass the window size this way too, because rules cannot read it.
 
 ## Real-time games
 
-Declare `tickRate` and let a ticker turn frame time into ticks. The rules then run at 60 ticks per second on every screen, and the same actions always give the same game.
+Declare `tickRate` and let a ticker turn frame time into ticks. The rules then run at 60 ticks per second at any frame rate from 12 up. Below that the game slows down. The same actions in the same ticks give the same game.
 
 ```typescript
 import { createTicker, createWorld, defineGame, step } from "@arcane/runtime/sim";
@@ -266,6 +266,8 @@ branches.delete("jump early");                        // forget the branch
 - `encodeRecording(live.recording())` of a branch is complete. It holds the world where it began and `start.lineage`, the forks that led to it.
 - Both throw, and change nothing, for a tick that is not in the recording or was dropped, for rules with another `revision` or another result, and while a native physics world exists.
 - Give each branch its own ticker, and register the agent again after a switch if it should `rewind` to the start of that branch.
+
+To try another rule from a tick you already played, use `compareBranches` from `@arcane/runtime/testing`. It plays both versions with the same inputs, or lets a scripted player react to each, and names the first tick and field that differ and the rule that changed it. Give `registerAgent` a `createBranchSession`, and an agent can compare rules in the running game while you take over either branch. Your run waits, and its save files cannot be written meanwhile.
 
 ## Say what must always hold
 

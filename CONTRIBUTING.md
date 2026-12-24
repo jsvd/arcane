@@ -45,6 +45,7 @@ This is not optional. It's how we verify work achieves what we want.
 - New tests cover the new behavior
 - Type-checking and linting pass
 - Acceptance criteria are all satisfied
+- The result is reported with its limits, skipped checks and a failing control. See [What a check shows](docs/verification.md#reporting)
 - Design documents updated if architecture changed
 
 ### 5. Submit

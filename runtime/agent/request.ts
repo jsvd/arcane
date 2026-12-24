@@ -3,6 +3,7 @@ import { _errorMessage } from "../sim/values.ts";
 import { _listChanges, _view } from "./adapter.ts";
 import type { Adapter } from "./adapter.ts";
 import type { Question } from "./ask.ts";
+import type { BranchParams } from "./branches.ts";
 import type { ActionResult, AgentProtocol, PlayResult, PlayStep, Probes } from "./types.ts";
 
 /** Frames in one request: 20 seconds of game time. */
@@ -20,13 +21,22 @@ const METHODS: Readonly<Record<string, readonly string[]>> = {
   understand: ["paths", "limit", "text"],
   explain: ["field", "tick", "run", "writers", "paths", "limit", "text"],
   impact: ["target", "paths", "limit", "text"],
+  compare_branches: ["branches", "tick", "inputs", "refused", "policy", "field", "manifests", "limit", "text"],
+  resume_branch: ["branch", "tick"],
+  discard_branches: [],
 };
 const QUESTIONS = ["understand", "explain", "impact"];
+const BRANCHES = ["compare_branches", "resume_branch", "discard_branches"];
 
 const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
 const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
 const isList = <T>(value: unknown, is: (item: unknown) => item is T): value is readonly T[] =>
   Array.isArray(value) && value.every(is);
+
+const isAction = (value: unknown): value is Params => _isObject(value) && isText(value.type);
+const isBranch = (value: unknown): boolean => isText(value) || (_isObject(value) && isText(value.rules) &&
+  (value.name === undefined || isText(value.name)) && (value.options === undefined || (_isObject(value.options) && !Array.isArray(value.options))) &&
+  Object.keys(value).every((key) => ["rules", "options", "name"].includes(key)));
 
 /** Say what is wrong with the parameters, or return null. */
 function problem(method: string, params: unknown): string | null {
@@ -38,19 +48,30 @@ function problem(method: string, params: unknown): string | null {
     return `Unknown field ${JSON.stringify(extra)}. ${known.length ? `Expected ${known.join(", ")}` : "There are none"}`;
   }
   const { name, args, tick, world, paths, probes, steps, field, target, run, limit, writers, text } = params;
+  const { branches, branch, inputs, refused, policy, manifests } = params;
   if (known.includes("name") && !isText(name)) return '"name" must be a non-empty string';
   if (args !== undefined && (!_isObject(args) || Array.isArray(args))) return '"args" must be an object';
   if (tick !== undefined && !isCount(tick)) return '"tick" must be a whole number from 0';
   if (world !== undefined && !isText(world)) return '"world" must be the text that an observation gave';
   if (paths !== undefined && !isList(paths, isText)) return '"paths" must be a list of paths, such as ["player.hp"]';
   if (probes !== undefined && !isList(probes, isText)) return '"probes" must be a list of names';
-  if (known.includes("field") && !isText(field)) return '"field" must be a path, such as "player.hp"';
+  if (method === "compare_branches" ? field !== undefined && !isText(field) : known.includes("field") && !isText(field)) return '"field" must be a path, such as "player.hp"';
   if (known.includes("target") && !isText(target)) return '"target" must be a field, rule or event, such as "player.hp" or "event:damage"';
   if (run !== undefined && !isText(run)) return '"run" must be the name of a run';
   if (limit !== undefined && !(isCount(limit) && limit > 0)) return '"limit" must be a whole number from 1';
   if (![undefined, true, false].includes(writers as boolean)) return '"writers" must be true or false';
   if (![undefined, true, false].includes(text as boolean)) return '"text" must be true or false';
   if (writers && (tick !== undefined || run !== undefined)) return '"writers" covers every run, so it takes no "tick" or "run"';
+  if (known.includes("branches") && !(Array.isArray(branches) && branches.length === 2 && branches.every(isBranch))) {
+    return '"branches" must be two names of rules, or {"rules", "options", "name"}, such as ["unchanged", "retreat"]';
+  }
+  if (known.includes("branch") && !isText(branch)) return '"branch" must be the name of a branch';
+  if (inputs !== undefined && !isList(inputs, (actions): actions is unknown => isList(actions, isAction))) {
+    return '"inputs" must be a list of ticks, each a list of actions, such as [[{"type":"jump"}],[]]';
+  }
+  if (refused !== undefined && !isText(refused)) return '"refused" must be "stop", "skip" or the name of a policy';
+  if (policy !== undefined && !isText(policy)) return '"policy" must be the name of a policy';
+  if (![undefined, true, false].includes(manifests as boolean)) return '"manifests" must be true or false';
   return known.includes("steps") ? stepsProblem(steps) : null;
 }
 
@@ -107,6 +128,14 @@ export function _answer<S>(
       return reply(501, { code: "unsupported", error: `This game does not run on step, so its rules are unknown. ${method} needs defineGame()` });
     }
     const { status, body } = adapter.ask(method, params as Question);
+    return reply(status, body);
+  }
+
+  if (BRANCHES.includes(method)) {
+    if (!adapter.branch) {
+      return reply(501, { code: "unsupported", error: `This game has no other rules to compare. ${method} needs "branches" in registerAgent` });
+    }
+    const { status, body } = adapter.branch(method, params as BranchParams);
     return reply(status, body);
   }
 

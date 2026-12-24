@@ -33,7 +33,7 @@ const act = (state: Encounter, direction: Direction): Encounter =>
 const playing = ({ game }: Encounter) => game.phase === "playing" || "The encounter is over";
 
 /** The shared roguelike rules report only text, so read hits and moves from the change. */
-function report(before: Level, after: Level, ctx: RuleContext<typeof events>): void {
+export function report(before: Level, after: Level, ctx: RuleContext<typeof events>): void {
   const actors = [["hero", before.player, after.player], ["skeleton", before.entities[0], after.entities[0]]] as const;
   for (const [name, from, to] of actors) {
     if (from.pos.x !== to.pos.x || from.pos.y !== to.pos.y) ctx.emit("moved", { who: name });

@@ -226,7 +226,7 @@ Particles are simulated in TypeScript only. Sprites are batched since then, so a
 
 ## ADR-020: One Step for Every Game Rule
 
-**Provisional, 24 December 2026.** [RFC 1](rfcs/0001-one-step.md) has the evidence, alternatives and rollback plan.
+**Accepted, 24 December 2026.** Extensions by separate modules are still open in [#122](https://github.com/jsvd/arcane/issues/122). [RFC 1](rfcs/0001-one-step.md) has the evidence, alternatives and rollback plan.
 
 ### Context
 Two of 31 demos use the store. Its observers depend on registration order and run after the commit. No logical tick exists, and headless runs silently skip native work.

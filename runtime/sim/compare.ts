@@ -45,17 +45,17 @@ export function _worldDifference(expected: World<unknown>, actual: World<unknown
     _difference(expected.tick, actual.tick, "tick");
 }
 
-// Report the path of every field that differs. An object that is new or gone is one path. `pathOf` names a field.
+// Report the path and both values of every field that differs. An object that is new or gone is one path. `pathOf` names a field.
 export function _changesBetween(
   before: unknown, after: unknown, path: string,
-  pathOf: (path: string, owner: object, key: string) => string, report: (path: string) => void,
+  pathOf: (path: string, owner: object, key: string) => string, report: (path: string, before: unknown, after: unknown) => void,
 ): void {
   if (Object.is(before, after)) return;
-  if (!_isObject(before) || !_isObject(after) || Array.isArray(before) !== Array.isArray(after)) return report(path);
+  if (!_isObject(before) || !_isObject(after) || Array.isArray(before) !== Array.isArray(after)) return report(path, before, after);
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
     _changesBetween(before[key], after[key], pathOf(path, before, key), pathOf, report);
   }
-  if (before.length !== after.length && Array.isArray(before)) report(pathOf(path, before, "length"));
+  if (before.length !== after.length && Array.isArray(before)) report(pathOf(path, before, "length"), before.length, after.length);
 }
 
 const TAGS = { array: 1, record: 2, object: 3, number: 4, string: 5, boolean: 6, null: 7, undefined: 8 };

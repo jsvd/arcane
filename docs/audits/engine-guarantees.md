@@ -4,7 +4,7 @@ For [#62](https://github.com/jsvd/arcane/issues/62). It feeds the decision in [#
 
 **Updated 24 December 2026, after the store was removed.** The player, agent, preview and rewind contracts now run on [`step`](../simulation.md). Rows and cases about observers, transactions and the component index were replaced or dropped.
 
-**A green run means the examples below behave as stated.** It proves nothing for other games, inputs or state sizes.
+**A green run means the examples below behave as stated.** It proves nothing for other games, inputs or state sizes. [What a check shows](../verification.md) compares the kinds of evidence.
 
 ## Tested guarantees
 
@@ -31,7 +31,7 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | The same actions per tick give the same world at any frame rate, with stalls and pauses | [ticker.test.ts](../../runtime/sim/ticker.test.ts): a plain loop of steps. [breakout.test.ts](../../demos/breakout/breakout.test.ts) | Five cadences, 200 ticks. Four for breakout, 600 ticks | `repeated-press`, `endless-catch-up` |
 | A replay reports the first tick, field, values and actions that differ | [recording.test.ts](../../runtime/sim/recording.test.ts): changed rules with the difference worked out by hand | One game, six ticks | `unhashed-cursor`, `refusal-overlooked`, `mixed-branches` |
 | A recording is refused with the wrong rules, and rules cannot read devices or native physics | Same file | Wrong ID, revision and rate. Nine functions | `wrong-rules-replayed`, `rules-read-devices` |
-| Node and embedded V8 give the same state after every tick | [check-parity.mjs](../../scripts/check-parity.mjs): the world of every tick, recorded in Node | 20 runs of nine games, 3,998 ticks, Linux x64 | None. A control with its last bit changed runs each time |
+| Node and embedded V8 give the same state after every tick | [check-parity.mjs](../../scripts/check-parity.mjs): the world of every tick, recorded in Node | 21 runs of ten games, 4,198 ticks, Linux x64 | None. A control with its last bit changed runs each time |
 | A refused action changes nothing in a step | [invariants.test.ts](../../runtime/sim/invariants.test.ts): results changed by hand. `engine.rejection-is-atomic` in random play | Card battler, encounter and structured template, 100 random games each | `refusal-costs-a-turn`, `refusal-spends-dice` |
 | An invariant means the same in a live step and in random play | [random-play.test.ts](../../runtime/testing/random-play.test.ts): the found and the shortened game, saved, loaded, replayed and finished with `checked` | One game with a known shortest failure | `unchecked-live-step` |
 | A check that never applied or did not finish is not a pass, and only a proof is `proved` | [report.test.ts](../../runtime/testing/report.test.ts): every method with every cause | 4 methods, 5 causes | `vacuous-pass`, `unfinished-pass`, `tested-is-proved` |
@@ -59,7 +59,7 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Tier | Command | CPU time | In CI |
 | --- | --- | ---: | --- |
 | Fast | `node --test runtime/testing/contracts.test.ts demos/roguelike/play-contract.test.ts` | 1 s | Yes, in the Node and V8 jobs |
-| Faults | `node scripts/check-faults.mjs [name...]` | 130 s for 99 faults | Yes, own job |
+| Faults | `node scripts/check-faults.mjs [name...]` | 86 s for 162 faults, wall time in CI at `1bc8667` | Yes, own job |
 | Promises | `node scripts/check-promises.mjs` | 2 s | Yes, own job. [What it compares](../reviewing-promises.md) |
 | Suite, Node | `./scripts/run-tests.sh` | 38 s | Yes |
 | Suite, V8 | `cargo run -- test` | 134 s, build excluded | Yes |
@@ -83,7 +83,7 @@ Each fault must fail a named test with a named message, after the same tests pas
 | --- | --- | --- | --- |
 | Node 24.24.0, Linux x64 | Run | Run | Pass |
 | Embedded V8, Linux x64 | Run | Not run. Failure messages differ | Pass |
-| GPU | Not applicable | None defined | 49 renderer tests pass on lavapipe, a software adapter. **Real hardware skipped** |
+| GPU | Not applicable | None defined | 91 renderer tests pass on lavapipe, a software adapter, in CI at `1bc8667`. **Real hardware skipped** |
 | macOS, Windows, browser | — | — | **Skipped.** No host available |
 | Sound | — | — | **Skipped.** No device available |
 
@@ -102,5 +102,8 @@ IDs refer to probes in [audit-state.mjs](../../scripts/audit-state.mjs).
 
 - **Any unbounded claim about the game.** The [transfer rule](verified-transfer.md) is proved as formulas, and its code is tested. Search results hold for the listed inputs, the tick limit and rules that read only their arguments. A finished `checkReachableStates` covers every state from one start with the dice of one seed.
 - **Randomness quality.** The first 24 die rolls for seed 7 match an outside calculation. Nothing tests distribution.
-- **Equal results in every host.** The 20 runs were compared on Linux x64 only. [Numbers](../simulation.md#numbers) lists what may differ elsewhere.
+- **Equal results in every host.** The 21 runs were compared on Linux x64 only. [Numbers](../simulation.md#numbers) lists what may differ elsewhere.
+- **Fast bodies in native physics.** They can pass through thin walls. The Rust test has one ball at 600 units per second. In a trial at `1bc8667`, a ball of radius 5 passed a wall 2 units wide at 2,000 units per second from one of three starts, and at 6,000 from all three. It was stopped at 1,500 and below.
+- **Time on a physical GPU.** No measurement is recorded. See [what a rendering check shows](../rendering-philosophy.md#what-a-rendering-check-shows).
+- **That games stay easy to change.** [#38](https://github.com/jsvd/arcane/issues/38) has not been run.
 - **Test completeness.** The faults were chosen by hand from past defects and likely mistakes, so they say nothing about faults nobody tried.
