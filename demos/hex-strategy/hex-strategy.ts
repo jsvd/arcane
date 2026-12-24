@@ -17,7 +17,6 @@ import {
   isKeyPressed,
   isMouseButtonPressed,
   createSolidTexture,
-  drawText,
   followTargetSmooth,
   getMouseWorldPosition,
   getViewportSize,
@@ -34,7 +33,7 @@ import { findHexPath, hexReachable, reachableToArray } from "../../runtime/pathf
 import type { HexCoord, HexConfig } from "../../runtime/rendering/index.ts";
 import type { HexPathGrid } from "../../runtime/pathfinding/index.ts";
 import { updateTweens } from "../../runtime/tweening/index.ts";
-import { createGame } from "../../runtime/game/index.ts";
+import { createGame, hud } from "../../runtime/game/index.ts";
 import { rgb, drawPolygon } from "../../runtime/ui/index.ts";
 
 // --- Hex config ---
@@ -406,16 +405,9 @@ function drawHoverHighlight(): void {
 }
 
 function drawHUD(): void {
-  const cam = getCamera();
-  const scale = 1 / cam.zoom;
-  const hudX = cam.x;
-  const hudY = cam.y;
-
   // HUD background
-  const bgW = 280 * scale;
-  const bgH = 52 * scale;
-  drawSprite({ textureId: TEX_BLACK, x: hudX + 5 * scale, y: hudY + 5 * scale, w: bgW + 2 * scale, h: bgH + 2 * scale, layer: 9499, opacity: 0.6 });
-  drawSprite({ textureId: TEX_HUD_BG, x: hudX + 6 * scale, y: hudY + 6 * scale, w: bgW, h: bgH, layer: 9500, opacity: 0.85 });
+  drawSprite({ textureId: TEX_BLACK, x: 5, y: 5, w: 282, h: 54, layer: 90, opacity: 0.6, screenSpace: true });
+  drawSprite({ textureId: TEX_HUD_BG, x: 6, y: 6, w: 280, h: 52, layer: 91, opacity: 0.85, screenSpace: true });
 
   const playerUnits = units.filter((u) => u.team === "player");
   const unmoved = playerUnits.filter((u) => !u.moved).length;
@@ -423,11 +415,7 @@ function drawHUD(): void {
     ? `Selected: Unit (mv=${selectedUnit.movement})`
     : `Turn ${turn} | ${unmoved}/${playerUnits.length} units ready`;
 
-  drawText(statusText, hudX + 12 * scale, hudY + 12 * scale, {
-    scale,
-    layer: 9600,
-    tint: { r: 1, g: 1, b: 1, a: 1 },
-  });
+  hud.text(statusText, 12, 12, { scale: 1 });
 
   // Terrain info
   const mouseWorld = getMouseWorldPosition();
@@ -435,9 +423,8 @@ function drawHUD(): void {
   const t = terrain.get(hexKey(hoverHex.q, hoverHex.r));
   const terrainText = t ? `Hex(${hoverHex.q},${hoverHex.r}) ${t} cost=${TERRAIN_COST[t]}` : "";
 
-  drawText(terrainText, hudX + 12 * scale, hudY + 28 * scale, {
-    scale: scale * 0.8,
-    layer: 9600,
+  hud.text(terrainText, 12, 28, {
+    scale: 0.8,
     tint: { r: 0.7, g: 0.7, b: 0.7, a: 1 },
   });
 }

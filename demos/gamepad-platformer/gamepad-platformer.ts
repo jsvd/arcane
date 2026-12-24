@@ -249,10 +249,7 @@ game.onFrame((ctx) => {
 
   // Rebind screen overlay
   if (showRebind) {
-    drawSprite({
-      textureId: createSolidTexture("overlay", rgb(0, 0, 0, 180)),
-      x: 0, y: 0, w: vpw, h: vph, layer: 100,
-    });
+    hud.overlay(rgb(0, 0, 0, 180), { layer: 100 });
     hud.text("REBIND CONTROLS", vpw / 2 - 60, 100, { layer: 110 });
     hud.text("(rebinding UI placeholder)", vpw / 2 - 80, 140, { scale: 1, layer: 110 });
     hud.text("Press R to close", vpw / 2 - 50, 180, { scale: 1, layer: 110 });
