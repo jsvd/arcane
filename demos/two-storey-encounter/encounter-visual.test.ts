@@ -1,0 +1,100 @@
+import { describe, it, assert } from "../../runtime/testing/harness.ts";
+import { assertTextDrawn, playFrame } from "../../runtime/testing/index.ts";
+import type { AgentProtocol } from "../../runtime/agent/index.ts";
+import { createWorld } from "../../runtime/sim/index.ts";
+import { spaceToPixels } from "../../runtime/spatial/index.ts";
+import type { Spot } from "../../runtime/spatial/index.ts";
+import { encounter } from "./encounter.ts";
+import type { Actor, Encounter } from "./encounter.ts";
+import { VIEW } from "./encounter-view.ts";
+import { traceLine, traceOf } from "./evidence.ts";
+import { keyFor, routes } from "./routes.ts";
+import type { Action, Route } from "./routes.ts";
+
+await import("./encounter-visual.ts");
+const { __arcaneAgent: agent } = globalThis as unknown as { __arcaneAgent: AgentProtocol<Encounter> };
+
+const HEIGHTS: Record<string, number> = { ground: 0, "stairs.1": 48, "stairs.2": 96, "stairs.3": 144, upper: 192 };
+const key = (name: string) => playFrame({ keysPressed: [name] });
+/** The mouse `up` units above a point of a tile. */
+function mouseAt({ surface, gx, gy }: Spot, [x0, y0]: readonly number[], up: number, pressed: number[]) {
+  const { x, y } = spaceToPixels(gx * 64 + x0, gy * 64 + y0, HEIGHTS[surface] + up, VIEW);
+  const { camera } = playFrame({});
+  return playFrame({ mouse: { x: (x - camera.x) * camera.zoom, y: (y - camera.y) * camera.zoom, down: [], pressed } });
+}
+/** Look for a part of something that can be seen, with Tab for the other views, and click it. */
+function click(target: Spot | Actor, spot: Spot, up = 0) {
+  for (let tabs = 0; tabs < 3; tabs++) {
+    for (const point of up ? [[32, 32]] : [[10, 10], [10, 54], [54, 10], [54, 54]]) {
+      mouseAt(spot, point, up, []);
+      if (JSON.stringify(agent.observe({ probes: ["pointed"] }).probes.pointed) === JSON.stringify(target)) return mouseAt(spot, point, up, [0]);
+    }
+    key("Tab");
+  }
+  throw new Error(`No view shows ${JSON.stringify(target)} at ${JSON.stringify(spot)} in turn ${now()}`);
+}
+const { rng } = createWorld(encounter, { seed: 1 });
+const now = () => {
+  const { state, tick } = agent.captureSnapshot();
+  return traceLine({ tick, state, rng });
+};
+
+/** Play a route in one way, and return the line of each turn. */
+const lines = (actions: readonly Action[], act: (action: Action) => unknown): string[] => {
+  key("r");
+  return [now(), ...actions.map((action) => { act(action); return now(); })];
+};
+const byKey = (action: Action) => key(keyFor(action, agent.captureSnapshot().state.hero.at));
+const byAgent = ({ type, ...args }: Action) => assert.equal(agent.executeAction(type, JSON.stringify(args)).status, "committed");
+/** Only the mouse, as far as it goes. */
+const byMouse = (action: Action) => {
+  const { hero, guard } = agent.captureSnapshot().state;
+  if (action.type === "walk") return click({ surface: action.surface, gx: action.gx, gy: action.gy }, action);
+  if (action.type === "attack" && action.target === "bat") return click("bat", agent.captureSnapshot().state.bat.at, 16);
+  if (action.type === "attack" || action.type === "steal") return click("guard", guard.at, guard.dazed ? 16 : 56);
+  return action.type === "leave" ? click("hero", hero.at, 48) : byKey(action);
+};
+
+describe("the gatehouse in a window", () => {
+  for (const name of Object.keys(routes) as Route[]) {
+    it(`gives the same "${name}" with the keys, the mouse, an agent and step() alone`, () => {
+      const expected = traceOf(routes[name]);
+      assert.deepEqual(lines(routes[name], byKey), expected);
+      assert.deepEqual(lines(routes[name], byAgent), expected);
+      assert.deepEqual(lines(routes[name], byMouse), expected);
+    });
+  }
+
+  it("says how it ended", () => {
+    lines(routes.fight, byKey);
+    const won = playFrame({});
+    for (const text of ["You are out", "Hero 2/6  sword", "Guard 0/6", "The gate opens"]) assertTextDrawn(won, text, { screenSpace: true });
+    lines(routes.defeat, byKey);
+    assertTextDrawn(playFrame({}), "The hero is dead", { screenSpace: true });
+    assertTextDrawn(key("r"), "Hero 6/6  sword", { screenSpace: true });
+  });
+
+  it("goes on from a save in the middle of the fight, to the same end", () => {
+    lines(routes.fight.slice(0, 11), byKey);
+    assertTextDrawn(key("s"), "Saved", { screenSpace: true });
+    const saved = agent.getState();
+    // Play on badly and start over. The save does not care
+    key("Space");
+    key("r");
+    assert.equal(now(), traceOf([])[0]);
+    assertTextDrawn(key("l"), "Loaded", { screenSpace: true });
+    assert.deepEqual(agent.getState(), saved);
+    routes.fight.slice(11).forEach(byKey);
+    assert.equal(now(), traceOf(routes.fight).at(-1));
+    key("r");
+  });
+
+  it("tells the player and the agent why something does not work", () => {
+    key("r");
+    assertTextDrawn(key("g"), "The gate is somewhere else", { screenSpace: true });
+    assert.equal(agent.executeAction("leave").error, "The gate is somewhere else");
+    const leave = agent.listActions().find(({ name }) => name === "leave")!;
+    assert.deepEqual([leave.availability, leave.reason], ["unavailable", "The gate is somewhere else"]);
+    assert.equal(now(), traceOf([])[0]);
+  });
+});

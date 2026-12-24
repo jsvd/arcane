@@ -74,6 +74,10 @@ const ENCOUNTER_BRANCHES = "demos/roguelike/branches.test.ts";
 const BROWSER = "runtime/browser/browser.test.ts";
 const BROWSER_BUILD = "scripts/build-browser.test.mjs";
 const BRANCH_SESSION = "runtime/agent/branches.test.ts";
+const GATEHOUSE = "demos/two-storey-encounter/encounter.test.ts";
+const GATEHOUSE_HISTORY = "demos/two-storey-encounter/history.test.ts";
+const GATEHOUSE_SAVES = "demos/two-storey-encounter/saves.test.ts";
+const GATEHOUSE_WINDOW = "demos/two-storey-encounter/encounter-visual.test.ts";
 
 const faults = [
   {
@@ -1863,6 +1867,109 @@ const faults = [
     to: "first = 1;",
     caughtBy: [[MESH, "keeps the vertices of each draw apart, in every place that can be drawn into", /./]],
   },
+  {
+    name: "gatehouse-gate-without-key",
+    breaks: "The hero leaves the gatehouse without the key",
+    file: "demos/two-storey-encounter/encounter.ts",
+    from: 'return state.key === "hero" || "The gate is locked, and the hero does not have the key";',
+    to: "return true;",
+    caughtBy: [
+      [GATEHOUSE, "keeps the gate shut without the key", /The hero left without the key/],
+      [GATEHOUSE, "keeps its promises in random games", /./],
+    ],
+  },
+  {
+    name: "gatehouse-key-in-the-air",
+    breaks: "A key stays where the floor under it broke",
+    file: "demos/two-storey-encounter/encounter.ts",
+    from: 'const key = typeof state.key === "object" && same(state.key, places.crack) ? below : state.key;',
+    to: "const { key } = state;",
+    caughtBy: [[GATEHOUSE, "drops the key with the floor that it lies on", /The key lies in the air/]],
+  },
+  {
+    name: "gatehouse-one-hand",
+    breaks: "Taking the shield puts the sword away, as before revision 2 of the gatehouse",
+    file: "demos/two-storey-encounter/encounter.ts",
+    from: "equipment: { ...state.hero.equipment, [SLOTS[item]]: item }",
+    to: "equipment: { hand: null, arm: null, [SLOTS[item]]: item }",
+    caughtBy: [
+      [GATEHOUSE, "wears the shield beside the sword, so the same fight costs half", /./],
+      [GATEHOUSE_HISTORY, 'plays "shield" of revision 1 as README.md says', /./],
+    ],
+  },
+  {
+    name: "gatehouse-save-gains-sword",
+    breaks: "A hero who had put the sword away for the shield gets it back by loading a save",
+    file: "demos/two-storey-encounter/saves.ts",
+    from: 'hand: equipped === "sword" ? "sword" : null,',
+    to: 'hand: "sword",',
+    caughtBy: [
+      [GATEHOUSE_HISTORY, "goes on from the saves of revision 1", /shield from turn 12/],
+      [GATEHOUSE_SAVES, /version 1 held/, /./],
+    ],
+  },
+  {
+    name: "gatehouse-saves-keep-old-places",
+    breaks: "Old saves get the new building, but whoever was on the stairs stays in the air",
+    file: "demos/two-storey-encounter/saves.ts",
+    from: "return step ? { surface: `stairs.${step}`, gx: step, gy: 0 } : spot;",
+    to: "return spot;",
+    caughtBy: [
+      [GATEHOUSE_HISTORY, "goes on from the saves of revision 1", /encounter.everyone-fits/],
+      [GATEHOUSE_SAVES, /anywhere in the old one/, /encounter.everyone-fits/],
+    ],
+  },
+  {
+    name: "gatehouse-two-on-one-step",
+    breaks: "Moving the stairs puts the hero and the guard on one step",
+    file: "demos/two-storey-encounter/saves.ts",
+    from: "const meet = guard.hp > 0 &&",
+    to: "const meet = false &&",
+    caughtBy: [[GATEHOUSE_SAVES, /anywhere in the old one/, /is in the way/]],
+  },
+  {
+    name: "gatehouse-two-names-for-a-step",
+    breaks: "A step can be named after a wall of the same height, and then a key that lies there is not found",
+    file: "demos/two-storey-encounter/encounter.ts",
+    from: "return supports(floor, tileArea(to.gx, to.gy)) || ",
+    to: "return true || ",
+    caughtBy: [[GATEHOUSE, "knows a step by one name only, although the low wall is as high", /./]],
+  },
+  {
+    name: "gatehouse-bat-through-the-head",
+    breaks: "The bat only bites a hero at the end of its step, so it flies into a hero who stands on the stairs",
+    file: "demos/two-storey-encounter/encounter.ts",
+    from: 'if (enemy === "guard") return stepProblem(space, MOVERS.guard, at, hero.at) === null;',
+    to: "return stepProblem(space, MOVERS[enemy], at, hero.at) === null;",
+    caughtBy: [
+      ["demos/two-storey-encounter/failures.test.ts", /who reaches up to the floor above/, /./],
+      [GATEHOUSE, "keeps its promises in random games", /./],
+    ],
+  },
+  {
+    name: "gatehouse-guard-into-bat",
+    breaks: "The guard looks for its way without the bat, and walks into it",
+    file: "demos/two-storey-encounter/encounter.ts",
+    from: 'guard.at, goal, { obstacles: others(state, "guard", "hero") });',
+    to: "guard.at, goal);",
+    caughtBy: [[GATEHOUSE, "makes the guard go around the bat", /is in the way/]],
+  },
+  {
+    name: "gatehouse-bat-on-someone",
+    breaks: "Old saves get the bat on its perch, also when someone stands there",
+    file: "demos/two-storey-encounter/saves.ts",
+    from: "const at = [4, 3, 2].map(",
+    to: "const at = [4].map(",
+    caughtBy: [[GATEHOUSE_SAVES, "puts the bat of version 4 on its perch, or beside it if someone is there", /./]],
+  },
+  {
+    name: "gatehouse-step-hides-guard",
+    breaks: "A click on the guard behind a faded step hits the step",
+    file: "demos/two-storey-encounter/encounter-view.ts",
+    from: "if (actor && actor in MOVERS) return actor as Actor;",
+    to: "",
+    caughtBy: [[GATEHOUSE_WINDOW, /same "trick"/, /./]],
+  },
 ];
 
 // For check-promises.mjs, which notices when a fault or one of its tests is gone.
@@ -1875,7 +1982,7 @@ if (process.argv[2] === "--list") {
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
-for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer", "demos/knight"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
+for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin", "demos/two-storey-encounter", "demos/verified-transfer", "demos/knight"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer", "scripts"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 // Shaders and the font, which a browser build takes from there

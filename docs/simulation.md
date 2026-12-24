@@ -9,6 +9,7 @@
 | [Roguelike encounter](../demos/roguelike/encounter.ts) | Existing rules wrapped as actions and ordered systems. [Armor and poison](../demos/roguelike/modules) join it as [modules](#modules) |
 | [Sokoban](../demos/sokoban/sokoban.ts) | Undo by keeping old worlds. The level is a start option. [Goal search](../demos/sokoban/session.test.ts) finds the solution |
 | [Hunt](../demos/two-storey-ruin/hunt.ts) | Walking, flying and pathfinding over two floors that can break |
+| [Two-storey encounter](../demos/two-storey-encounter/README.md) | A whole small game that is changed again and again, with the saves and recordings of every old revision |
 | [Key puzzle](../demos/key-puzzle/key-puzzle.ts) | A dead end that only a [search of every state](#every-reachable-state) finds, and the level that fixes it |
 | [Breakout](../demos/breakout/breakout.ts) | A real-time game on [fixed ticks](#fixed-ticks) |
 | [Verified transfer](../demos/verified-transfer/bank.ts) | A rule written as data, with a [proof](audits/verified-transfer.md) of its promises. An experiment, not a pattern to copy |
@@ -190,14 +191,14 @@ A checkpoint shares everything that did not change with its neighbours. So the p
 
 ## The same result in every host
 
-Rules run in Node during tests and in embedded V8 in `arcane test` and `arcane dev`. One command plays 21 seeded runs in both and compares the state after every tick:
+Rules run in Node during tests and in embedded V8 in `arcane test` and `arcane dev`. One command plays the same seeded runs in both and compares the state after every tick:
 
 ```sh
 cargo build -p arcane-engine
 node scripts/check-parity.mjs     # ARCANE_BIN names another binary
 ```
 
-The [runs](../scripts/parity/traces.ts) cover the encounter, card battler, sokoban, the generated roguelike, breakout, a walker, the hunt and random lines of sight in the [two-storey ruin](spatial.md#the-two-storey-ruin) and a stress test for numbers. A control with one number changed in its last bit must be reported with its tick, field and actions. CI runs it in the V8 job.
+The [runs](../scripts/parity/traces.ts) cover the encounter, card battler, sokoban, the generated roguelike, breakout, a walker, the hunt, the two-storey encounter and random lines of sight in the [two-storey ruin](spatial.md#the-two-storey-ruin) and a stress test for numbers. A control with one number changed in its last bit must be reported with its tick, field and actions. CI runs it in the V8 job.
 
 ### Numbers
 
