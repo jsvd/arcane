@@ -369,7 +369,7 @@ Isometric levels with bridges and roofs need an order for tiles, walls and actor
 
 ## ADR-027: Break APIs Until 1.0, With a Note
 
-**Proposed, 24 December 2026,** for [#113](https://github.com/jsvd/arcane/issues/113). It writes down how the engine has been changed since #88.
+**Accepted, 24 December 2026,** by the maintainer, for [#113](https://github.com/jsvd/arcane/issues/113). It writes down how the engine has been changed since #88.
 
 ### Context
 [API design](api-design.md) promised that every old API stays for one phase beside the new one. No change of December 2026 did that, and phases have ended. A contributor could not follow both the page and the code.
