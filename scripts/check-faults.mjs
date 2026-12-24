@@ -1157,6 +1157,18 @@ const faults = [
     ],
   },
   {
+    name: "opens-the-floor-underfoot",
+    breaks: "The cutaway opens the floor under the hero when someone is behind it",
+    file: "runtime/spatial/iso-stack.ts",
+    from: "part.top === bottom && _overlap(part.area, area)",
+    to: "false && _overlap(part.area, area) && bottom",
+    caughtBy: [
+      [STACK, "keeps the floor under someone on the bridge, and opens the rest", /./],
+      ["demos/two-storey-encounter/encounter-visual.test.ts", "opens the floor before the guard and the bat, but not under the hero", /./],
+      ["demos/two-storey-ruin/hunt-visual.test.ts", "opens the floor before the ghoul, but not under the hero", /./],
+    ],
+  },
+  {
     name: "click-behind-the-wall",
     breaks: "A click on the side of a wall selects the floor that the wall hides",
     file: "runtime/spatial/iso-stack.ts",

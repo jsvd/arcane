@@ -1489,6 +1489,14 @@
         "demos/key-puzzle/key-puzzle.test.ts > can be won, but not from every state: the chest takes the only key"
       ]
     },
+    "opens-the-floor-underfoot": {
+      "breaks": "The cutaway opens the floor under the hero when someone is behind it",
+      "caughtBy": [
+        "runtime/spatial/iso-stack.test.ts > keeps the floor under someone on the bridge, and opens the rest",
+        "demos/two-storey-encounter/encounter-visual.test.ts > opens the floor before the guard and the bat, but not under the hero",
+        "demos/two-storey-ruin/hunt-visual.test.ts > opens the floor before the ghoul, but not under the hero"
+      ]
+    },
     "other-code-is-proved": {
       "breaks": "An action without its guards counts as made from the rule",
       "caughtBy": [

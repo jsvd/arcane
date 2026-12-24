@@ -47,7 +47,7 @@ export function openRuin(state: Hunt, floor: Floor): Cutaway {
   const { solids } = state.space;
   if (floor === "upper") return { solids: [...solids], cut: [] };
   const steps = solids.filter(isStep).map((step) => ({ ...step, bottom: step.top }));
-  const open = cutaway(solids, [...actorsOf(state), ...steps], RUIN_VIEW);
+  const open = cutaway(solids, [...actorsOf(state), ...steps], RUIN_VIEW, [drawnBody(state, "hero")]);
   if (floor === "auto") return open;
   return {
     solids: open.solids.map((solid) => solid.id === "upper" ? { ...solid, holes: [solid.area] } : solid),

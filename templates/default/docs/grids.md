@@ -132,6 +132,7 @@ const onGround = spots.find(({ surface }) => surface === "yard");  // If the pla
 
 - The box of an actor stands on its feet and is as high as its sprite. For a tall prop it is the same.
 - Holes in an image show what is behind. An image with smooth edges needs `translucent: true`.
+- To show others besides the hero, use `cutaway(solids, [hero, guard], VIEW, [hero])`. The last list keeps the floor under the hero, also if the guard is behind it.
 - Clicks go through what `cutaway` took out, because `pickSpots` gets the solids that are left.
 - The camera has no effect on the order. The HUD in screen space is always above.
 

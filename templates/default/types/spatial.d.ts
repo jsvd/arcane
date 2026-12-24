@@ -106,11 +106,13 @@ declare module "@arcane/runtime/spatial" {
    *
    * This is only for the view. Rules keep using the whole space.
    *
+   * @param keepUnder - Who has to stand on something, such as the hero. The parts under their feet stay, whatever they hide.
+   *
    * @example
    * const { solids, cut } = cutaway(space.solids, [heroBody], view);
    * const [clicked] = pickSpots(solids, mouse.x, mouse.y, view); // What is cut away is clicked through.
    */
-  export declare function cutaway<V extends Volume>(solids: readonly V[], show: readonly Box[], view: IsoView): Cutaway<V>;
+  export declare function cutaway<V extends Volume>(solids: readonly V[], show: readonly Box[], view: IsoView, keepUnder?: readonly Box[]): Cutaway<V>;
   /**
    * What is drawn at a pixel, nearest to the viewer first, as spots for `stepProblem` and `findSpacePath`.
    * Sides count too: a click on the edge of a floor gives that floor, and the tile that the edge belongs to.

@@ -276,6 +276,8 @@ drawOrder(things, VIEW).forEach((depth, i) => drawThing(things[i], { layer: 1, d
 
 `cutaway(solids, show, view)` takes out each part that hides one of the boxes in `show`. `solids` has holes in those places and the same IDs. `cut` has the parts, to be drawn faded or not at all. The space of the rules does not change.
 
+**Name the hero in the last argument,** as in `cutaway(solids, [hero, guard], view, [hero])`, when it can stand before something that has to be seen. The part under its feet then stays, and hides a piece of what is behind it. Without it the hero can stand on a floor that is drawn faded and that clicks go through. Tiles beside the hero can still open. The [gatehouse](../demos/two-storey-encounter/encounter-view.ts) does not ask for its stairs to be shown while the hero is upstairs, for that reason.
+
 The box decides how much is opened. A larger one opens more around the actor, and the upper half of a body leaves low walls alone.
 
 ### Picking

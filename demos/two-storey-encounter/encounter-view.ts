@@ -62,7 +62,7 @@ export function openView(state: Encounter, floor: Floor): Cutaway {
     ...(state.hero.at.surface === "upper" ? [] : solids.filter(isStep).map((step) => ({ ...step, bottom: step.top }))),
     ...(typeof state.key === "object" ? [onFloor(state, state.key, 16)] : []),
   ];
-  const open = cutaway(solids, show, VIEW);
+  const open = cutaway(solids, show, VIEW, [drawnBody(state, "hero")]);
   if (floor === "auto") return { solids: open.solids, cut: [...open.cut, ...wall] };
   return {
     solids: open.solids.map((solid) => solid.id === "upper" ? { ...solid, holes: [solid.area] } : solid),

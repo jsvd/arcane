@@ -111,6 +111,17 @@ describe("cutaway", () => {
     assert.deepEqual(opened([]), []);
   });
 
+  it("keeps the floor under someone on the bridge, and opens the rest", () => {
+    // Someone under the bridge at (2, 2) needs the tiles 2, 3 and 4 open, as above.
+    const under = actor("guard", 2, 2, 0);
+    const openedFor = (...stands: Volume[]) => cutaway(solids, [under, ...stands], view, stands).cut.map(({ area }) => area.y0 / T);
+    assert.deepEqual(openedFor(), [2, 3, 4]);
+    assert.deepEqual(openedFor(actor("hero", 3, 3, 128)), [2, 4]);
+    // In the air over the bridge, or on the ground below it, nobody stands on it.
+    assert.deepEqual(openedFor(actor("bat", 3, 3, 144)), [2, 3, 4]);
+    assert.deepEqual(cutaway(solids, [under], view, [actor("hero", 3, 3, 0)]).cut.length, 3);
+  });
+
   it("changes nothing that hides nobody, and leaves the space alone", () => {
     const before = JSON.stringify(solids);
     const opened = cutaway(solids, [actor("hero", 2, 2, 0)], view);
