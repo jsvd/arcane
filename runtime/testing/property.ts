@@ -9,7 +9,7 @@
  * @example
  * ```ts
  * import { property, randomKeys, checkProperty } from "../testing/property.ts";
- * import type { InputFrame } from "../testing/replay.ts";
+ * import type { InputFrame } from "../testing/property.ts";
  *
  * type State = { hp: number; maxHp: number; x: number };
  *
@@ -33,7 +33,18 @@
 
 import { seed, randomInt, randomFloat, randomPick, type PRNGState } from "../state/prng.ts";
 import { cloneSnapshot, encodeSnapshot } from "../state/snapshot-codec.ts";
-import type { InputFrame } from "./replay.ts";
+
+/** The input of one frame. */
+export type InputFrame = Readonly<{
+  /** Keys held down during this frame. */
+  keysDown: readonly string[];
+  /** Keys newly pressed this frame. */
+  keysPressed: readonly string[];
+  /** Mouse X position in screen pixels. */
+  mouseX: number;
+  /** Mouse Y position in screen pixels. */
+  mouseY: number;
+}>;
 
 /** A generator produces a random InputFrame from a PRNG state. */
 export type InputGenerator = (rng: PRNGState) => [InputFrame, PRNGState];

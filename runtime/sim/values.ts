@@ -50,8 +50,8 @@ function sealProblem(value: unknown): string | null {
 
 // Freeze a state, and refuse what a save could not keep. A frozen object counts as checked,
 // so the cost follows what a rule changed, not the size of the state.
-export function _seal<T>(state: T): T {
-  const problem = sealProblem(state);
-  if (problem) throw new Error(`state${problem}`);
-  return state;
+export function _seal<T>(value: T, name = "state"): T {
+  const problem = sealProblem(value);
+  if (problem) throw new Error(`${name}${problem}`);
+  return value;
 }

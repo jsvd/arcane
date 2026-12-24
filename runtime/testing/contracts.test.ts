@@ -5,16 +5,17 @@
 import { describe, it, assert } from "./harness.ts";
 import { registerAgent } from "../agent/protocol.ts";
 import { createSaveStore } from "../persistence/save.ts";
+import { defineGame, replay } from "../sim/index.ts";
+import type { World } from "../sim/index.ts";
 import { createRng, createStore } from "../state/index.ts";
 import type { GameStore, Rng } from "../state/index.ts";
-import { createRecording, emptyFrame, replay } from "./replay.ts";
-import type { InputFrame } from "./replay.ts";
 import { createTASSession } from "./tas.ts";
 
 // --- Fixture: a corridor with the hero at 0, a rat at 2 and stairs at 3 ---
 
 type Unit = { x: number; hp: number };
 type Corridor = { rng: Rng; units: { hero: Unit; rat?: Unit }; phase: "playing" | "won" };
+type Place = Omit<Corridor, "rng">;
 type Action = "step" | "feint";
 
 const start = (): Corridor => ({
@@ -24,17 +25,35 @@ const start = (): Corridor => ({
 });
 
 /** Step moves or attacks for 1d6. Feint wastes a die. A living rat next to the hero then hits for 2 on 4+. */
-function act(s: Corridor, action: Action): Corridor {
-  if (s.phase !== "playing") return s;
+function turn(s: Place, action: Action, rng: Pick<Rng, "int">): Place {
   const hero = { ...s.units.hero };
   let rat = s.units.rat && { ...s.units.rat };
-  if (action === "feint") s.rng.int(1, 6);
-  else if (rat && rat.x === hero.x + 1) rat.hp -= s.rng.int(1, 6);
+  if (action === "feint") rng.int(1, 6);
+  else if (rat && rat.x === hero.x + 1) rat.hp -= rng.int(1, 6);
   else hero.x++;
   if (rat && rat.hp <= 0) rat = undefined;
-  if (rat && rat.x === hero.x + 1 && s.rng.int(1, 6) >= 4) hero.hp -= 2;
-  return { rng: s.rng, units: rat ? { hero, rat } : { hero }, phase: hero.x === 3 ? "won" : "playing" };
+  if (rat && rat.x === hero.x + 1 && rng.int(1, 6) >= 4) hero.hp -= 2;
+  return { units: rat ? { hero, rat } : { hero }, phase: hero.x === 3 ? "won" : "playing" };
 }
+
+const act = (s: Corridor, action: Action): Corridor =>
+  s.phase === "playing" ? { ...turn(s, action, s.rng), rng: s.rng } : s;
+
+/** The same rules for `step`, which keeps the random cursor in the world. */
+const corridor = defineGame({
+  id: "corridor",
+  revision: 1,
+  turnBased: true,
+  setup: (): Place => ({ units: start().units, phase: "playing" }),
+  actions: {
+    step: { description: "Move or attack", available, run: (s, _args, ctx) => turn(s, "step", ctx.rng) },
+    feint: { description: "Waste a die", available, run: (s, _args, ctx) => turn(s, "feint", ctx.rng) },
+  },
+});
+function available({ phase }: Place): true | string {
+  return phase === "playing" || "The corridor is behind you";
+}
+const withRng = ({ state, rng }: World<Place>): Corridor => ({ ...state, rng: createRng(rng) });
 
 /**
  * First 1d6 rolls for seed 7, computed outside the engine by a Python transcription of
@@ -89,9 +108,6 @@ function play(agent: ReturnType<typeof agentFor>, action: Action): void {
   assert.ok(result.ok, result.error);
 }
 
-const press = (action: Action) => emptyFrame({ keysPressed: [action] });
-const update = (s: Corridor, frame: InputFrame) => act(s, frame.keysPressed[0] as Action);
-
 describe("one hand-calculated trace", () => {
   it("holds for player dispatches", () => {
     const store = createStore(start());
@@ -119,14 +135,14 @@ describe("one hand-calculated trace", () => {
     assert.deepEqual(notices, NOTICES, "observers saw a different fight");
   });
 
-  it("holds for a replay and for a frame-stepped session", () => {
-    const session = createTASSession(start(), update);
-    TRACE.forEach((row, i) => assertRow(session.step(press("step")), row, `frame ${i}`));
-    const result = replay(createRecording<Corridor>(TRACE.map(() => press("step"))), update, start(), {
-      assertFrame: TRACE.map((row, frame) => ({ frame, check: (s: Corridor) => assertRow(s, row, `replay ${frame}`) })),
+  it("holds for a session played tick by tick and for the replay of its recording", () => {
+    const session = createTASSession(corridor, { seed: 7 });
+    TRACE.forEach((row, i) => assertRow(withRng(session.step([{ type: "step" }]).world), row, `tick ${i + 1}`));
+    TRACE.forEach((row, i) => {
+      const { world, divergence } = replay(corridor, session.recording(), { to: i + 1 });
+      assert.equal(divergence, null);
+      assertRow(withRng(world), row, `replay to ${i + 1}`);
     });
-    assert.equal(result.error, undefined);
-    assert.equal(result.framesPlayed, 6);
   });
 
   it("holds when every turn is saved, loaded and resumed in a new store", () => {
@@ -177,8 +193,8 @@ describe("search against exhaustive enumeration", () => {
   const sequences = (length: number) => Array.from({ length: 2 ** length }, (_, code) =>
     Array.from({ length }, (_, i): Action => (code >> i) & 1 ? "feint" : "step"));
 
-  const unhurt = (s: Corridor) => s.phase === "won" && s.units.hero.hp === 6;
-  const inputs = [press("step"), press("feint")];
+  const unhurt = (s: Place) => s.phase === "won" && s.units.hero.hp === 6;
+  const moves = [[{ type: "step" }], [{ type: "feint" }]] as const;
 
   it("finds a shortest unhurt win that an agent can then play in the live store", () => {
     // The direct route is hit once, as in TRACE. Three feints line up two misses and a kill in two hits.
@@ -190,14 +206,14 @@ describe("search against exhaustive enumeration", () => {
     const store = createStore(start());
     const notices = watch(store);
     const agent = agentFor(store);
-    const session = createTASSession(store.getState() as Corridor, update);
+    const session = createTASSession(corridor, { seed: 7 });
 
-    assert.equal(session.findInput({ goal: unhurt, inputs, maxFrames: shortest - 1 }).status, "not-within-frames",
+    assert.equal(session.findActions({ goal: unhurt, moves, maxTicks: shortest - 1 }).status, "not-within-ticks",
       "search claims a win that enumeration rules out");
-    const result = session.findInput({ goal: unhurt, inputs, maxFrames: 10 });
+    const result = session.findActions({ goal: unhurt, moves, maxTicks: 10 });
     assert.equal(result.status, "found", "search missed a win that enumeration found");
     if (result.status !== "found") return;
-    const plan = result.inputs.map((frame) => frame.keysPressed[0] as Action);
+    const plan = result.ticks.map(([{ type }]) => type);
     assert.equal(plan.length, shortest, "search found a longer win than enumeration");
     assert.equal(outcome(plan), 6, "the plan does not win unhurt under the hand model");
 
@@ -209,11 +225,11 @@ describe("search against exhaustive enumeration", () => {
   });
 
   it("never reports a win as out of reach when a limit cut the search short", () => {
-    const session = createTASSession(start(), update);
+    const session = createTASSession(corridor, { seed: 7 });
     const seen = new Set<string>();
     for (let maxStates = 1; maxStates <= 151; maxStates += 10) {
-      const { status } = session.findInput({ goal: unhurt, inputs, maxFrames: 8, maxStates });
-      assert.ok(status !== "not-within-frames", `limit ${maxStates}: reported a reachable win as out of reach`);
+      const { status } = session.findActions({ goal: unhurt, moves, maxTicks: 8, maxStates });
+      assert.ok(status !== "not-within-ticks", `limit ${maxStates}: reported a reachable win as out of reach`);
       seen.add(status);
     }
     assert.deepEqual([...seen], ["incomplete", "found"]);

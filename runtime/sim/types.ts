@@ -68,21 +68,27 @@ export type ReactionRule<S, E> = {
  * @typeParam S - The state, taken from `setup`.
  * @typeParam A - Argument fields by action name.
  * @typeParam E - Fields by event type.
+ * @typeParam O - What `setup` needs to know besides the seed, such as a level.
  */
-export type SimGame<S, A, E> = Readonly<{
+export type SimGame<S, A, E, O = any> = Readonly<{
   id: string;
   /** Raise it when a rule change makes old recordings play differently. */
   revision: number;
   /** Events the rules can emit, with their fields. */
   events?: E;
-  /** Return the first state. Write it above the rules, because their state type comes from here. */
-  setup(rng: RuleContext<E>["rng"]): S;
+  /**
+   * Return the first state. Write it above the rules, because their state type comes from here.
+   * Options are plain data, so a recording can start the same game again.
+   */
+  setup(rng: RuleContext<E>["rng"], options: O): S;
   /** Actions by name. */
   actions: { readonly [K in keyof A]: ActionRule<NoInfer<S>, A[K], E> };
   systems?: readonly SystemRule<NoInfer<S>, E>[];
   reactions?: readonly ReactionRule<NoInfer<S>, E>[];
   /** Time passes only when an action applies. A step without one returns the same world. */
   turnBased?: boolean;
+  /** Ticks per second of a real-time game. Rules may rely on it. They never see the real clock. */
+  tickRate?: number;
   /** Events allowed in one step. More than this makes the step throw. Default: 1000. */
   maxEvents?: number;
 }>;
@@ -105,10 +111,18 @@ export type Cause =
 type GameEvent<E, K extends keyof E = keyof E> =
   { [T in K]: Readonly<{ type: T; cause: Cause }> & ValuesOf<E[T]> }[K];
 
-type AnyGame = SimGame<any, any, any>;
+/** Any game. For functions that work with all of them. */
+export type AnyGame = SimGame<any, any, any>;
 
 /** The state of a game: `StateOf<typeof game>`. */
 export type StateOf<G> = G extends SimGame<infer S, any, any> ? S : never;
+
+/** The start options of a game: `OptionsOf<typeof game>`. */
+export type OptionsOf<G> = G extends SimGame<any, any, any, infer O> ? O : never;
+
+/** How a new world starts. `options` is required when `setup` needs it. */
+export type NewWorld<G> = Readonly<{ seed: number } &
+  (undefined extends OptionsOf<G> ? { options?: OptionsOf<G> } : { options: OptionsOf<G> })>;
 
 /** Every action of a game, as `{ type, ...args }`: `ActionOf<typeof game>`. */
 export type ActionOf<G> = G extends SimGame<any, infer A, any>
@@ -131,6 +145,8 @@ export type StepResult<G extends AnyGame = AnyGame> = Readonly<{
   world: World<StateOf<G>>;
   /** What happened, in order. */
   events: readonly EventOf<G>[];
+  /** Actions that ran, in order. A recording keeps these. */
+  applied: readonly ActionOf<G>[];
   /** Actions that did not run. */
   rejected: readonly Rejection<G>[];
 }>;

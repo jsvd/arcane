@@ -1,5 +1,6 @@
 import type { TextureId } from "./types.ts";
 import type { Color } from "../ui/types.ts";
+import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
 
 const hasRenderOps =
   typeof (globalThis as any).Deno !== "undefined" &&
@@ -130,6 +131,7 @@ export async function preloadAssets(paths: string[]): Promise<void> {
  * @returns True if the texture has been loaded.
  */
 export function isTextureLoaded(path: string): boolean {
+  _refuseDeviceInRule("isTextureLoaded");
   return loadedPaths.has(path);
 }
 
@@ -140,5 +142,6 @@ export function isTextureLoaded(path: string): boolean {
  * @returns Progress ratio between 0.0 and 1.0.
  */
 export function getLoadingProgress(): number {
+  _refuseDeviceInRule("getLoadingProgress");
   return loadingProgress;
 }

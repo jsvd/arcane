@@ -1,22 +1,16 @@
 /**
  * Agent Testing Demo — Phase 17
  *
- * Demonstrates snapshot-replay testing, property-based testing,
- * and MCP tool definitions.
+ * Demonstrates recordings, property-based testing and MCP tool definitions.
  *
  * Run: node --test --experimental-strip-types demos/agent-testing/agent-testing.test.ts
  * Also: cargo run -- test demos/agent-testing/
  */
 
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
-import {
-  startRecording,
-  stopRecording,
-  replay,
-  diffReplays,
-  createRecording,
-  emptyFrame,
-} from "../../runtime/testing/replay.ts";
+import { decodeRecording, defineGame, encodeRecording, replay } from "../../runtime/sim/index.ts";
+import type { ActionOf } from "../../runtime/sim/index.ts";
+import { createTASSession } from "../../runtime/testing/tas.ts";
 import {
   checkProperty,
   assertProperty,
@@ -30,7 +24,7 @@ import {
   getToolDef,
 } from "../../runtime/agent/mcp.ts";
 import { registerAgent } from "../../runtime/agent/protocol.ts";
-import type { InputFrame } from "../../runtime/testing/replay.ts";
+import type { InputFrame } from "../../runtime/testing/property.ts";
 
 // --- Game state for demo ---
 
@@ -101,106 +95,54 @@ function gameUpdate(state: DemoState, input: InputFrame): DemoState {
   return { ...state, player, score, entities };
 }
 
-// --- Snapshot-Replay Tests ---
+// --- Recordings ---
 
-describe("Replay: record and replay gameplay", () => {
-  it("records movement and replays deterministically", () => {
-    const recording = createRecording<DemoState>([
-      emptyFrame({ keysDown: ["ArrowRight"] }),
-      emptyFrame({ keysDown: ["ArrowRight"] }),
-      emptyFrame({ keysDown: ["ArrowRight"] }),
-      emptyFrame({ keysDown: ["ArrowDown"] }),
-      emptyFrame({ keysDown: ["ArrowDown"] }),
-    ]);
-
-    const result = replay(recording, gameUpdate, INITIAL_STATE);
-    assert.ok(result.ok);
-    assert.equal(result.finalState.player.x, 115); // 100 + 3*5
-    assert.equal(result.finalState.player.y, 110); // 100 + 2*5
-  });
-
-  it("replaying twice produces identical results", () => {
-    const recording = createRecording<DemoState>([
-      emptyFrame({ keysDown: ["ArrowRight"] }),
-      emptyFrame({ keysPressed: ["Space"] }),
-      emptyFrame({ keysDown: ["ArrowUp", "ArrowRight"] }),
-      emptyFrame({ keysPressed: ["h"] }),
-      emptyFrame({ keysDown: ["ArrowDown"] }),
-    ]);
-
-    const r1 = replay(recording, gameUpdate, INITIAL_STATE);
-    const r2 = replay(recording, gameUpdate, INITIAL_STATE);
-    assert.deepEqual(r1.finalState, r2.finalState);
-  });
-
-  it("asserts player reaches target position", () => {
-    const recording = createRecording<DemoState>([
-      emptyFrame({ keysDown: ["ArrowRight"] }),
-      emptyFrame({ keysDown: ["ArrowRight"] }),
-      emptyFrame({ keysDown: ["ArrowRight"] }),
-    ]);
-
-    const result = replay(recording, gameUpdate, INITIAL_STATE, {
-      assertFrame: { frame: 2, check: (s) => s.player.x === 115 },
-    });
-    assert.ok(result.ok);
-  });
-
-  it("expected final state comparison works", () => {
-    const recording = createRecording<DemoState>([
-      emptyFrame({ keysPressed: ["d"] }),
-    ]);
-
-    const result = replay(recording, gameUpdate, INITIAL_STATE, {
-      expectedFinalState: {
-        ...INITIAL_STATE,
-        player: { ...INITIAL_STATE.player, hp: 85 },
-      },
-    });
-    assert.ok(result.ok);
-  });
+/** The same rules as a game for `step`. One key is one action. */
+const demo = defineGame({
+  id: "agent-testing",
+  revision: 1,
+  tickRate: 60,
+  setup: () => INITIAL_STATE,
+  actions: {
+    hold: {
+      description: "Hold an arrow key for one tick",
+      args: { key: ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] },
+      run: (s, { key }) => gameUpdate(s, { keysDown: [key], keysPressed: [], mouseX: 0, mouseY: 0 }),
+    },
+    press: {
+      description: "Press a key",
+      args: { key: ["Space", "h", "d"] },
+      run: (s, { key }) => gameUpdate(s, { keysDown: [], keysPressed: [key], mouseX: 0, mouseY: 0 }),
+    },
+  },
 });
+type Action = ActionOf<typeof demo>;
+const [right, left, down, hurt]: Action[] = [
+  { type: "hold", key: "ArrowRight" }, { type: "hold", key: "ArrowLeft" }, { type: "hold", key: "ArrowDown" },
+  { type: "press", key: "d" },
+];
 
-describe("Replay: session recording", () => {
-  it("starts and stops a recording session with snapshots", () => {
-    const session = startRecording<DemoState>();
+describe("Recording: play, save and replay", () => {
+  it("replays a saved run to the same world", () => {
+    const session = createTASSession(demo, { seed: 1 });
+    session.play([[right], [right, hurt], [right], [down], [], [down]]);
+    assert.equal(session.state.player.x, 115); // 100 + 3*5
+    assert.equal(session.state.player.y, 110); // 100 + 2*5
+    assert.equal(session.state.player.hp, 85);
 
-    session.recordFrame(emptyFrame({ keysDown: ["ArrowRight"] }));
-    session.captureSnapshot({ ...INITIAL_STATE, player: { ...INITIAL_STATE.player, x: 105 } });
-    session.recordFrame(emptyFrame({ keysDown: ["ArrowRight"] }));
-    session.recordFrame(emptyFrame({ keysPressed: ["Space"] }));
-
-    const rec = stopRecording(session);
-    assert.equal(rec.frameCount, 3);
-    assert.equal(rec.snapshots.length, 1);
-    assert.equal(rec.snapshots[0].frame, 1);
-    assert.equal(rec.snapshots[0].state.player.x, 105);
-  });
-});
-
-describe("Replay: diffing", () => {
-  it("detects identical replays", () => {
-    const rec = createRecording<DemoState>([
-      emptyFrame({ keysDown: ["ArrowRight"] }),
-      emptyFrame({ keysDown: ["ArrowRight"] }),
-    ]);
-    const diff = diffReplays(rec, rec, gameUpdate, INITIAL_STATE);
-    assert.ok(diff.identical);
+    const recording = decodeRecording<typeof demo>(encodeRecording(session.recording()));
+    const { world, divergence } = replay(demo, recording);
+    assert.equal(divergence, null);
+    assert.deepEqual(world, session.world);
+    assert.equal(replay(demo, recording, { to: 3 }).world.state.player.x, 115);
   });
 
-  it("detects divergence point between different inputs", () => {
-    const recA = createRecording<DemoState>([
-      emptyFrame({ keysDown: ["ArrowRight"] }),
-      emptyFrame({ keysDown: ["ArrowRight"] }),
-    ]);
-    const recB = createRecording<DemoState>([
-      emptyFrame({ keysDown: ["ArrowRight"] }),
-      emptyFrame({ keysDown: ["ArrowLeft"] }),
-    ]);
-    const diff = diffReplays(recA, recB, gameUpdate, INITIAL_STATE);
-    assert.equal(diff.identical, false);
-    assert.equal(diff.divergenceFrame, 1);
-    assert.ok(diff.differingPaths.length > 0);
+  it("names the tick and the field when an action was changed", () => {
+    const session = createTASSession(demo, { seed: 1 }, { checkpointEvery: 1 });
+    session.play([[right], [right]]);
+    const { divergence } = replay(demo, { ...session.recording(), ticks: [[right], [left]] });
+    assert.equal(divergence?.tick, 2);
+    assert.deepEqual(divergence?.difference, { path: "state.player.x", expected: 110, actual: 100 });
   });
 });
 

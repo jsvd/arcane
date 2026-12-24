@@ -11,7 +11,7 @@ import { registerAgent } from "../runtime/agent/index.ts";
 import { createSaveStore } from "../runtime/persistence/save.ts";
 import { clearInputOverride, setInputOverride } from "../runtime/rendering/input.ts";
 import { createRng, createStore, push, removeWhere, set, transaction, update } from "../runtime/state/index.ts";
-import { createRecording, emptyFrame, replay } from "../runtime/testing/replay.ts";
+import { createRecorder, defineGame, replay, step } from "../runtime/sim/index.ts";
 import { clearDrawCalls, disableDrawCallCapture, enableDrawCallCapture, getDrawCalls } from "../runtime/testing/visual.ts";
 import { createRoguelikeGame, movePlayer } from "../demos/roguelike/roguelike.ts";
 
@@ -268,23 +268,36 @@ claim("H2", "reapplying recorded mutations does not reproduce a draw from a capt
 
 // --- Replay (P) ---
 
-const frames = createRecording([emptyFrame(), emptyFrame()], 1 / 30);
+const ids = (nextId) => defineGame({
+  id: "ids", revision: 1, tickRate: 30, setup: () => ({ ids: [] }), actions: {},
+  systems: [{ id: "add", run: (s) => ({ ids: [...s.ids, nextId(s)] }) }],
+});
+const pure = ids((s) => s.ids.length);
+const record = (game) => {
+  const recorder = createRecorder(game, { seed: 1 }, { checkpointEvery: 1 });
+  for (let i = 0; i < 2; i++) recorder.record(step(game, recorder.world, []));
+  return recorder.recording();
+};
+const refusal = (run) => {
+  try {
+    return run();
+  } catch (error) {
+    return error.message;
+  }
+};
 
-claim("P1", "replay does not apply defaultDt to a frame without dt", () => {
-  const seen = [];
-  replay(frames, (state, input) => { seen.push(input.dt === undefined); return state; }, {});
-  return seen;
-}, [true, true]);
+claim("P1", "fixed: a recording keeps the tick rate, and a replay refuses another one",
+  () => refusal(() => replay({ ...pure, tickRate: 60 }, record(pure))).includes("the game now has tickRate 60"), true);
 
-claim("P2", "an assertion past the last frame is skipped and the replay passes",
-  () => replay(frames, (state) => state, {}, { assertFrame: { frame: 99, check: () => false } }).ok, true);
+claim("P2", "fixed: a replay refuses a tick past the end",
+  () => refusal(() => replay(pure, record(pure), { to: 99 })), "Cannot stop at tick 99. This recording covers ticks 0 to 2");
 
-claim("P3", "an update that reads module state replays differently the second time", () => {
+claim("P3", "fixed: a rule that reads module state is reported at its first tick", () => {
   let nextId = 0;
-  const step = (state) => ({ ids: [...state.ids, nextId++] });
-  const first = replay(frames, step, { ids: [] }).finalState;
-  return replay(frames, step, { ids: [] }, { expectedFinalState: first }).ok;
-}, false);
+  const { tick, difference } = replay(ids(() => 0), record(ids(() => nextId++))).divergence;
+  const counting = ids(() => nextId++);
+  return [tick, difference.path, replay(counting, record(counting)).divergence.tick];
+}, [2, "state.ids[1]", 1]);
 
 claim("P4", "inspector JSON shows an RNG in the state as an empty object", () => {
   const protocol = registerAgent({ name: "probe", getState: () => ({ rng: createRng(1) }), setState() {} });

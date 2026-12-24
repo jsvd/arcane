@@ -5,12 +5,20 @@
 // Import from: @arcane/runtime/testing
 
 declare module "@arcane/runtime/testing" {
+  import type { ActionOf } from "@arcane/runtime/sim";
   import type { AnimationId } from "@arcane/runtime/rendering";
   import type { AnimationState } from "@arcane/runtime/rendering";
+  import type { AnyGame } from "@arcane/runtime/sim";
   import type { BlendState } from "@arcane/runtime/rendering";
   import type { FSMState } from "@arcane/runtime/rendering";
   import type { InputOverride } from "@arcane/runtime/rendering";
   import type { PRNGState } from "@arcane/runtime/state";
+  import type { RecorderOptions } from "@arcane/runtime/sim";
+  import type { Recording } from "@arcane/runtime/sim";
+  import type { StartOf } from "@arcane/runtime/sim";
+  import type { StateOf } from "@arcane/runtime/sim";
+  import type { StepResult } from "@arcane/runtime/sim";
+  import type { World } from "@arcane/runtime/sim";
   /**
    * Live debug session — input injection + frame probes + analysis.
    *
@@ -260,7 +268,7 @@ declare module "@arcane/runtime/testing" {
    * @example
    * ```ts
    * import { property, randomKeys, checkProperty } from "../testing/property.ts";
-   * import type { InputFrame } from "../testing/replay.ts";
+   * import type { InputFrame } from "../testing/property.ts";
    *
    * type State = { hp: number; maxHp: number; x: number };
    *
@@ -281,6 +289,17 @@ declare module "@arcane/runtime/testing" {
    * });
    * ```
    */
+  /** The input of one frame. */
+  export type InputFrame = Readonly<{
+      /** Keys held down during this frame. */
+      keysDown: readonly string[];
+      /** Keys newly pressed this frame. */
+      keysPressed: readonly string[];
+      /** Mouse X position in screen pixels. */
+      mouseX: number;
+      /** Mouse Y position in screen pixels. */
+      mouseY: number;
+  }>;
   /** A generator produces a random InputFrame from a PRNG state. */
   export type InputGenerator = (rng: PRNGState) => [InputFrame, PRNGState];
   /** An invariant function — returns true if the state is valid, false if violated. */
@@ -387,238 +406,6 @@ declare module "@arcane/runtime/testing" {
    * @throws Error if the invariant is violated.
    */
   export declare function assertProperty<S>(config: PropertyConfig<S>): void;
-
-  /**
-   * Snapshot-Replay Testing — record, replay, and diff deterministic game sessions.
-   *
-   * Records frame-by-frame input events and state snapshots, then replays them
-   * deterministically. Supports assertion at specific frames and replay diffing.
-   *
-   * Works in both Node and V8 environments (headless-compatible).
-   *
-   * @example
-   * ```ts
-   * const recording = startRecording();
-   * recording.recordFrame({ keysDown: ["ArrowRight"], keysPressed: [], mouseX: 0, mouseY: 0 });
-   * recording.recordFrame({ keysDown: [], keysPressed: ["Space"], mouseX: 100, mouseY: 50 });
-   * const data = stopRecording(recording);
-   *
-   * const result = replay(data, myUpdateFn, myInitState, {
-   *   assertFrame: { frame: 1, check: (state) => state.x > 0 },
-   * });
-   * ```
-   */
-  /** A single frame of recorded input. */
-  export type InputFrame = Readonly<{
-      /** Keys held down during this frame. */
-      keysDown: readonly string[];
-      /** Keys newly pressed this frame (just-pressed). */
-      keysPressed: readonly string[];
-      /** Mouse X position in screen pixels. */
-      mouseX: number;
-      /** Mouse Y position in screen pixels. */
-      mouseY: number;
-      /** Delta time for this frame in seconds. If omitted, defaults to 1/60. */
-      dt?: number;
-  }>;
-  /** A state snapshot captured at a specific frame. */
-  export type StateSnapshot<S = unknown> = Readonly<{
-      /** Frame number when this snapshot was captured. */
-      frame: number;
-      /** Deep clone of the game state. */
-      state: S;
-      /** Timestamp in milliseconds (relative to recording start). */
-      timestamp: number;
-  }>;
-  /** Complete recording data — input frames and optional state snapshots. */
-  export type Recording<S = unknown> = Readonly<{
-      /** Ordered list of input frames, one per game frame. */
-      frames: readonly InputFrame[];
-      /** State snapshots captured during recording. */
-      snapshots: readonly StateSnapshot<S>[];
-      /** Total number of frames recorded. */
-      frameCount: number;
-      /** Fixed delta time used if frames don't specify their own. */
-      defaultDt: number;
-  }>;
-  /** Active recording session handle. */
-  export type RecordingSession<S = unknown> = {
-      /** Record a single frame of input. */
-      recordFrame: (input: InputFrame) => void;
-      /** Capture a state snapshot at the current frame. */
-      captureSnapshot: (state: S) => void;
-      /** Get the current frame number. */
-      readonly currentFrame: number;
-  };
-  /** Frame assertion — check state at a specific frame during replay. */
-  export type FrameAssertion<S> = Readonly<{
-      /** Frame number to check (0-indexed). */
-      frame: number;
-      /** Assertion function. Throw or return false to fail. */
-      check: (state: S) => boolean | void;
-  }>;
-  /** Options for replay(). */
-  export type ReplayOptions<S> = Readonly<{
-      /** Assert state at a specific frame. */
-      assertFrame?: FrameAssertion<S> | readonly FrameAssertion<S>[];
-      /** Expected final state — deep-compared after all frames. */
-      expectedFinalState?: S;
-      /** Stop replay at this frame (exclusive). Defaults to all frames. */
-      stopAtFrame?: number;
-  }>;
-  /** Result of a replay run. */
-  export type ReplayResult<S> = Readonly<{
-      /** True if all assertions passed. */
-      ok: boolean;
-      /** Final state after replay. */
-      finalState: S;
-      /** Number of frames replayed. */
-      framesPlayed: number;
-      /** Error message if any assertion failed. */
-      error?: string;
-      /** Frame number where assertion failed (-1 if no failure). */
-      failedFrame: number;
-  }>;
-  /** Result of comparing two replays. */
-  export type DiffResult<S> = Readonly<{
-      /** True if the replays produced identical states at every snapshot frame. */
-      identical: boolean;
-      /** Frame where states first diverged (-1 if identical). */
-      divergenceFrame: number;
-      /** State from recording A at divergence point. */
-      stateA?: S;
-      /** State from recording B at divergence point. */
-      stateB?: S;
-      /** Paths where the states differ at the divergence point. */
-      differingPaths: readonly string[];
-  }>;
-  /** Game update function — takes current state and input, returns new state. */
-  export type UpdateFn<S> = (state: S, input: InputFrame) => S;
-  /**
-   * Start a new input recording session.
-   *
-   * @param defaultDt - Default delta time per frame in seconds. Default: 1/60.
-   * @returns A RecordingSession handle for recording frames and snapshots.
-   */
-  export declare function startRecording<S = unknown>(defaultDt?: number): RecordingSession<S>;
-  /**
-   * Stop a recording session and return the complete recording data.
-   *
-   * @param session - The active recording session.
-   * @returns Immutable Recording data.
-   */
-  export declare function stopRecording<S = unknown>(session: RecordingSession<S>): Recording<S>;
-  /**
-   * Deterministically replay a recording through a game update function.
-   *
-   * Each frame feeds the recorded input into updateFn, building up state
-   * from initialState. Supports frame-level assertions and final state comparison.
-   *
-   * @param recording - The recording to replay.
-   * @param updateFn - Pure update function: (state, input) => newState.
-   * @param initialState - Starting state for the replay.
-   * @param options - Assertions and replay control.
-   * @returns ReplayResult with final state and assertion outcomes.
-   */
-  export declare function replay<S>(recording: Recording<S>, updateFn: UpdateFn<S>, initialState: S, options?: ReplayOptions<S>): ReplayResult<S>;
-  /**
-   * Compare two replay runs and find where their states diverge.
-   *
-   * Replays both recordings through the same update function and compares
-   * state at each frame. Reports the first frame where states differ.
-   *
-   * @param recordingA - First recording.
-   * @param recordingB - Second recording.
-   * @param updateFn - Pure update function.
-   * @param initialState - Starting state (same for both replays).
-   * @returns DiffResult indicating where and how the replays diverge.
-   */
-  export declare function diffReplays<S>(recordingA: Recording<S>, recordingB: Recording<S>, updateFn: UpdateFn<S>, initialState: S): DiffResult<S>;
-  /**
-   * Create a recording from a manual list of input frames.
-   * Convenience for building test recordings without a live session.
-   *
-   * @param frames - Array of input frames.
-   * @param defaultDt - Default delta time. Default: 1/60.
-   * @returns A Recording object ready for replay.
-   */
-  export declare function createRecording<S = unknown>(frames: readonly InputFrame[], defaultDt?: number): Recording<S>;
-  /**
-   * Create an empty input frame with sensible defaults.
-   * Convenience for building test input data.
-   *
-   * @param overrides - Partial input frame to merge with defaults.
-   * @returns Complete InputFrame.
-   */
-  export declare function emptyFrame(overrides?: Partial<InputFrame>): InputFrame;
-  /**
-   * Callback that captures a WorldSnapshot at a given frame during replay.
-   * Called after the update function runs for each frame.
-   *
-   * @param state - Current game state after the frame update.
-   * @param frame - Current frame number (0-indexed).
-   * @returns CaptureOptions for the snapshot, or undefined to skip capture.
-   */
-  export type SnapshotCaptureFn<S> = (state: S, frame: number) => CaptureOptions | undefined;
-  /**
-   * Options for replayWithSnapshots().
-   */
-  export type ReplayWithSnapshotsOptions<S> = ReplayOptions<S> & {
-      /** Callback to capture a WorldSnapshot after each frame. Return undefined to skip. */
-      captureEveryFrame?: SnapshotCaptureFn<S>;
-      /** Specific frame numbers at which to capture WorldSnapshots. */
-      captureAtFrames?: readonly number[];
-      /** Capture function used for captureAtFrames (required if captureAtFrames is set). */
-      captureFn?: SnapshotCaptureFn<S>;
-  };
-  /**
-   * Result of replayWithSnapshots().
-   */
-  export type ReplayWithSnapshotsResult<S> = ReplayResult<S> & {
-      /** WorldSnapshots captured during replay, keyed by frame number. */
-      worldSnapshots: ReadonlyMap<number, WorldSnapshot>;
-  };
-  /**
-   * Replay a recording with WorldSnapshot capture support.
-   *
-   * Like `replay()`, but additionally captures WorldSnapshots at specified frames.
-   * This enables comparing full engine state between replay runs using `diffSnapshots()`.
-   *
-   * @param recording - The recording to replay.
-   * @param updateFn - Pure update function: (state, input) => newState.
-   * @param initialState - Starting state for the replay.
-   * @param options - Replay options plus snapshot capture configuration.
-   * @returns ReplayWithSnapshotsResult with captured WorldSnapshots.
-   *
-   * @example
-   * ```ts
-   * const result = replayWithSnapshots(recording, updateFn, initState, {
-   *   captureAtFrames: [0, 10, 20],
-   *   captureFn: (state, frame) => ({
-   *     frame,
-   *     prng: state.rng,
-   *     userData: { score: state.score },
-   *   }),
-   * });
-   * // Compare snapshots at frame 10
-   * const snap10 = result.worldSnapshots.get(10)!;
-   * ```
-   */
-  export declare function replayWithSnapshots<S>(recording: Recording<S>, updateFn: UpdateFn<S>, initialState: S, options?: ReplayWithSnapshotsOptions<S>): ReplayWithSnapshotsResult<S>;
-  /**
-   * Compare WorldSnapshots from two replay runs at matching frame numbers.
-   *
-   * Useful for checking determinism: replay the same recording twice with
-   * WorldSnapshot capture and compare all subsystem states.
-   *
-   * @param snapshotsA - WorldSnapshots from first replay, keyed by frame.
-   * @param snapshotsB - WorldSnapshots from second replay, keyed by frame.
-   * @returns Array of { frame, diffs } for each frame that differs.
-   */
-  export declare function compareReplaySnapshots(snapshotsA: ReadonlyMap<number, WorldSnapshot>, snapshotsB: ReadonlyMap<number, WorldSnapshot>): {
-      frame: number;
-      diffs: string[];
-  }[];
 
   /**
    * World Snapshot — capture and restore complete game state for deterministic replay.
@@ -993,114 +780,36 @@ declare module "@arcane/runtime/testing" {
   export declare function emptySnapshot(frame?: number): WorldSnapshot;
 
   /**
-   * TAS (Tool-Assisted Speedrun) session — frame stepping, checkpoints,
-   * branching, input builder DSL, and goal search.
+   * Sessions for exploring a game built with `defineGame`: step it tick by tick, go back to named
+   * checkpoints, try things in a branch, and search for the shortest way to a goal.
    *
-   * Builds on the replay and snapshot primitives to provide a workflow-level
-   * abstraction for deterministic bot-style gameplay exploration.
-   *
-   * @example
-   * ```ts
-   * import { createTASSession, inputSequence } from "../testing/tas.ts";
-   *
-   * const session = createTASSession(initialState, updateFn);
-   *
-   * // Build an input sequence with fluent DSL
-   * const combo = inputSequence()
-   *   .hold("ArrowRight", 10)
-   *   .press("Space")
-   *   .wait(5)
-   *   .press("Space")
-   *   .frames();
-   *
-   * // Step through with checkpoints
-   * session.stepN(combo);
-   * session.save("after-combo");
-   *
-   * // Branch to explore an alternative
-   * const altResult = session.branch((alt) => {
-   *   alt.step(emptyFrame({ keysPressed: ["h"] }));
-   *   return alt.state;
-   * });
-   *
-   * // Find shortest input to reach a goal
-   * const solution = session.findInput({
-   *   goal: (s) => s.player.x >= 500,
-   *   maxFrames: 60,
-   *   inputs: [
-   *     emptyFrame({ keysDown: ["ArrowRight"] }),
-   *     emptyFrame({ keysDown: ["ArrowLeft"] }),
-   *     emptyFrame({ keysPressed: ["Space"] }),
-   *   ],
-   * });
-   * if (solution.status === "found") session.stepN(solution.inputs);
-   * ```
-   */
-  /** Fluent builder for constructing input frame sequences. */
-  export type InputSequenceBuilder = {
-      /** Press a key for one frame (appears in keysPressed and keysDown). */
-      press(key: string): InputSequenceBuilder;
-      /** Hold a key down for N frames (appears in keysDown each frame). */
-      hold(key: string, frames: number): InputSequenceBuilder;
-      /** Press multiple keys simultaneously for one frame. */
-      combo(keys: readonly string[]): InputSequenceBuilder;
-      /** Hold multiple keys simultaneously for N frames. */
-      holdCombo(keys: readonly string[], frames: number): InputSequenceBuilder;
-      /** Insert N empty frames (no input). */
-      wait(frames: number): InputSequenceBuilder;
-      /** Move mouse to position for one frame. */
-      click(x: number, y: number): InputSequenceBuilder;
-      /** Append another sequence's frames to this one. */
-      append(other: InputSequenceBuilder): InputSequenceBuilder;
-      /** Repeat the current sequence N times. */
-      repeat(times: number): InputSequenceBuilder;
-      /** Build the final InputFrame array. */
-      frames(): InputFrame[];
-      /** Build a Recording from the frame array. */
-      recording<S>(): Recording<S>;
-  };
-  /**
-   * Create a fluent input sequence builder.
-   *
-   * Use method chaining to describe frame-by-frame input, then call
-   * `.frames()` to get the InputFrame array or `.recording()` to get
-   * a Recording ready for replay.
+   * The name comes from tool-assisted speedruns. A session uses the game's own actions and the same
+   * `step` as a player, and what it did can be saved as a recording.
    *
    * @example
    * ```ts
-   * const seq = inputSequence()
-   *   .hold("ArrowRight", 10)
-   *   .press("Space")
-   *   .wait(3)
-   *   .combo(["ArrowRight", "Space"])
-   *   .frames();
+   * const session = createTASSession(sokoban, { seed: 1, options: { level } });
+   * session.step([{ type: "move", direction: "right" }]);
+   * session.save("beside the box");
+   *
+   * const moves = (["up", "down", "left", "right"] as const).map((direction) => [{ type: "move", direction } as const]);
+   * const solution = session.findActions({ goal: (state) => state.won, moves, maxTicks: 40 });
+   * if (solution.status === "found") session.play(solution.ticks);
+   *
+   * const json = encodeRecording(session.recording());
    * ```
    */
-  export declare function inputSequence(): InputSequenceBuilder;
-  /** A named save point in a TAS session. */
-  export type Checkpoint<S> = Readonly<{
-      /** Checkpoint name. */
-      name: string;
-      /** Frame number when saved. */
-      frame: number;
-      /** Deep clone of the game state at this point. */
-      state: S;
-      /** Input history up to this point. */
-      inputHistory: readonly InputFrame[];
-  }>;
-  /** Options for creating a TAS session. */
-  export type TASSessionOptions = Readonly<{
-      /** Longest input sequence any goal search may try. Default: 1000. */
-      maxSearchFrames?: number;
-  }>;
-  /** Options for the goal search. */
-  export type GoalSearchOptions<S> = Readonly<{
-      /** Predicate: return true when the desired state is reached. Must not modify the state. */
-      goal: (state: S) => boolean;
-      /** Longest input sequence to try. The session's `maxSearchFrames` can shorten it. */
-      maxFrames: number;
-      /** Possible inputs to try at each frame (BFS over these). */
-      inputs: readonly InputFrame[];
+  /** What a goal search looks for, and how far. */
+  export type GoalSearchOptions<G extends AnyGame> = Readonly<{
+      /** Return true when the wanted state is reached. */
+      goal: (state: StateOf<G>) => boolean;
+      /**
+       * What can be done in one tick. Each entry is the list of actions of a tick, so `[]` waits and two
+       * actions in one list happen together. Only these are tried.
+       */
+      moves: readonly (readonly ActionOf<G>[])[];
+      /** Longest solution to look for, in ticks. */
+      maxTicks: number;
       /**
        * Distinct states to check before stopping. Default: 10,000. Memory grows with this number times
        * the size of an encoded state, so raise it freely for small states and with care for large ones.
@@ -1111,115 +820,70 @@ declare module "@arcane/runtime/testing" {
   export type GoalSearchSummary = Readonly<{
       /** Distinct states checked, including the starting state. */
       explored: number;
-      /** The `maxFrames` the caller asked for. */
-      requestedFrames: number;
-      /** The frame limit that applied after `maxSearchFrames`. */
-      maxFrames: number;
+      /** The tick limit that applied. */
+      maxTicks: number;
       /** The state limit that applied. */
       maxStates: number;
   }>;
   /**
    * Result of a goal search. Check `status` before drawing a conclusion.
    *
-   * - `"found"` - `inputs` is a shortest sequence that reaches the goal.
-   * - `"not-within-frames"` - No sequence of up to `requestedFrames` inputs reaches the goal.
-   *   A longer sequence, or an input that was not listed, still might.
-   * - `"incomplete"` - A limit stopped the search, so nothing is known about the goal beyond
-   *   `completeFrames`. Never read this as unreachable.
+   * - `"found"` - `ticks` is a shortest way to the goal. Give it to `play`.
+   * - `"not-within-ticks"` - No way of up to `maxTicks` ticks reaches the goal.
+   *   A longer one, or an action that was not listed, still might.
+   * - `"incomplete"` - The state limit stopped the search, so nothing is known about the goal beyond
+   *   `completeTicks`. Never read this as unreachable. Raise `maxStates` to look further.
    */
-  export type GoalSearchResult = GoalSearchSummary & (Readonly<{
+  export type GoalSearchResult<G extends AnyGame> = GoalSearchSummary & (Readonly<{
       status: "found";
-      inputs: InputFrame[];
+      ticks: (readonly ActionOf<G>[])[];
   }> | Readonly<{
-      status: "not-within-frames";
+      status: "not-within-ticks";
   }> | Readonly<{
       status: "incomplete";
-      /** `"state-limit"`: raise `maxStates`. `"frame-limit"`: raise the session's `maxSearchFrames`. */
-      cause: "state-limit" | "frame-limit";
-      /** Every sequence of up to this many inputs was checked. */
-      completeFrames: number;
+      /** Every way of up to this many ticks was checked. */
+      completeTicks: number;
   }>);
-  /** A TAS session for frame-by-frame game exploration. */
-  export type TASSession<S> = {
-      /** Current game state (read-only snapshot). */
-      readonly state: S;
-      /** Current frame number. */
-      readonly frame: number;
-      /** Advance one frame with the given input (or an empty frame). */
-      step(input?: InputFrame): S;
-      /** Advance N frames using an array of inputs. */
-      stepN(inputs: readonly InputFrame[]): S;
-      /** Advance N frames repeating the same input each frame. */
-      fastForward(frames: number, input?: InputFrame): S;
-      /** Save a named checkpoint at the current state. */
-      save(name: string): Checkpoint<S>;
-      /** Restore to a previously saved checkpoint. */
-      load(name: string): S;
-      /** List all checkpoint names. */
-      listCheckpoints(): string[];
+  /** A session for playing a game tick by tick. */
+  export type TASSession<G extends AnyGame> = Readonly<{
+      /** The current world. */
+      world: World<StateOf<G>>;
+      /** The state of the current world. */
+      state: StateOf<G>;
+      /** Play one tick. Refused actions are in the result's `rejected`. */
+      step(actions?: readonly ActionOf<G>[]): StepResult<G>;
+      /** Play many ticks. Each entry is the list of actions of one tick. */
+      play(ticks: readonly (readonly ActionOf<G>[])[]): World<StateOf<G>>;
+      /** Name the current world, to come back to it with `load`. */
+      save(name: string): void;
+      /** Go back to a named world. The recording forgets what came after it. */
+      load(name: string): void;
+      /** Run a function in a session of its own, which starts at the current world. This one does not change. */
+      branch<R>(fn: (session: TASSession<G>) => R): R;
       /**
-       * Run a function in an isolated branch.
-       * The branch gets a cloned session; the parent is unaffected.
-       */
-      branch<R>(fn: (session: TASSession<S>) => R): R;
-      /**
-       * BFS for the shortest input sequence reaching a goal state. Does not advance the session.
+       * Find the shortest way to a goal by trying every list of moves. Does not advance the session.
        *
-       * States are merged only when their logical snapshots are identical, including RNG cursors.
-       * This is sound when the update function depends only on the state and input it receives.
-       * As with `step`, a state that cannot be captured as a snapshot throws.
+       * Two states are merged only when their snapshots are identical, random cursor included. The tick
+       * does not count, because rules cannot see it.
        */
-      findInput(opts: GoalSearchOptions<S>): GoalSearchResult;
-      /** Get all inputs applied so far (for building a Recording). */
-      getInputHistory(): InputFrame[];
-      /** Build a Recording from the session's input history. */
-      getRecording(): Recording<S>;
-      /** Number of frames since a named checkpoint. */
-      framesSince(checkpointName: string): number;
-  };
+      findActions(options: GoalSearchOptions<G>): GoalSearchResult<G>;
+      /** Everything played so far, without what `load` went back over. */
+      recording(): Recording<G>;
+  }>;
   /**
-   * Create a TAS session for frame-by-frame game exploration.
+   * Start a session at a new world or at an existing one.
    *
-   * Wraps a pure update function with checkpoints, branching, and search.
-   * All state is managed internally — the session owns a deep clone of
-   * the initial state and advances it purely via the update function.
-   *
-   * @param initialState - Starting game state (deep cloned internally).
-   * @param updateFn - Pure update function: (state, input) => newState.
-   * @param options - Session configuration.
-   * @returns A TASSession handle.
+   * @param start - `{ seed, options }` for a new world, or `{ world }`.
+   * @param options - What the recording keeps for checking a replay.
    *
    * @example
-   * ```ts
-   * const session = createTASSession({ x: 0, hp: 100 }, (state, input) => {
-   *   let x = state.x;
-   *   if (input.keysDown.includes("ArrowRight")) x += 5;
-   *   return { ...state, x };
-   * });
-   *
-   * session.step(emptyFrame({ keysDown: ["ArrowRight"] }));
-   * session.save("start");
-   * session.fastForward(10, emptyFrame({ keysDown: ["ArrowRight"] }));
-   * // state.x is now 55
-   * session.load("start");
-   * // state.x is back to 5
-   * ```
+   * const session = createTASSession(encounter, { seed: 1 });
+   * session.play([[{ type: "equip" }], [{ type: "focus" }]]);
+   * session.save("ready");
+   * session.step([{ type: "move", direction: "right" }]);
+   * session.load("ready");
    */
-  export declare function createTASSession<S>(initialState: S, updateFn: UpdateFn<S>, options?: TASSessionOptions): TASSession<S>;
-  /**
-   * Serialize a Recording to a JSON string for persistence.
-   *
-   * @param recording - The recording to serialize.
-   * @returns JSON string.
-   */
-  export declare function serializeRecording<S>(recording: Recording<S>): string;
-  /**
-   * Deserialize a versioned Recording or a legacy plain JSON recording.
-   *
-   * @param json - JSON string from serializeRecording().
-   * @returns Parsed Recording.
-   */
-  export declare function deserializeRecording<S>(json: string): Recording<S>;
+  export declare function createTASSession<G extends AnyGame>(game: G, start: StartOf<G>, options?: RecorderOptions): TASSession<G>;
 
   /**
    * Draw call capture and visual assertion helpers.
