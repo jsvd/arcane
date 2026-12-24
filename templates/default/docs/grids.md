@@ -116,9 +116,7 @@ const grid = {
   cost: (x: number, y: number) => isSwamp(x, y) ? 3 : 1,
 };
 
-const result = findPath(grid, { x: 0, y: 0 }, { x: 35, y: 25 }, {
-  diagonal: true, heuristic: "chebyshev",
-});
+const result = findPath(grid, { x: 0, y: 0 }, { x: 35, y: 25 }, { diagonal: true });
 if (result.found) {
   for (const step of result.path) { /* step.x, step.y */ }
 }
