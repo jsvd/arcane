@@ -2,7 +2,7 @@
 import { cos, createWorld, sin, step } from "../../runtime/sim/index.ts";
 import { createRng } from "../../runtime/state/index.ts";
 import type { Physics, Point, Shape } from "./types.ts";
-import { addBody, addJoint, createBox, createPhysics, createKind, removeBody, removeJoint, stepPhysics } from "./world.ts";
+import { addBody, addJoint, applyImpulse, createBox, createPhysics, createKind, getBody, removeBody, removeJoint, stepPhysics } from "./world.ts";
 import { played, yard } from "./yard.ts";
 
 /** Follows the physics of a game from tick to tick. */
@@ -119,4 +119,39 @@ export function playMix(seed: number, ticks: number) {
     motion.push(motionOf(physics));
   }
   return { script: `${script.lines.join("\n")}\n`, motion };
+}
+
+/** Slow lifts that go down, up and sideways, stop, and start again. Each carries a box, a ball and a stack of three, and a chain hangs from it. */
+export function playLifts(ticks: number) {
+  const lift = createKind({ type: "box", halfW: 100, halfH: 10 }, { type: "moved" });
+  const kinds = { box: createKind(createBox(10, 10), { bounce: 0 }), ball: createKind({ type: "circle", radius: 10 }, { bounce: 0 }) };
+  const link = createKind({ type: "circle", radius: 3 }, { mask: 0 });
+  const ways: Point[] = [[0, 5], [0, -5], [5, 0], [0, 0.5], [0, 30]];
+  let physics = createPhysics({ gravity: { x: 0, y: 400 } });
+  for (const [i, [vx, vy]] of ways.entries()) {
+    const x = i * 1000;
+    physics = addBody(physics, { id: `lift-${i}`, kind: lift, x, y: 110, vx, vy });
+    for (const [n, [kind, dx, y]] of ([["box", -60, 90], ["ball", 0, 90], ["box", 60, 90], ["box", 60, 70], ["box", 60, 50]] as const).entries()) {
+      physics = addBody(physics, { id: `rider-${i}-${n}`, kind: kinds[kind], x: x + dx, y });
+    }
+    for (let n = 0; n < 3; n++) {
+      physics = addBody(physics, { id: `link-${i}-${n}`, kind: link, x, y: 140 + n * 30 });
+      physics = addJoint(physics, { id: `chain-${i}-${n}`, a: n === 0 ? `lift-${i}` : `link-${i}-${n - 1}`, b: `link-${i}-${n}`, hold: { length: 30 } });
+    }
+  }
+  const script = createScript();
+  const motion: number[][] = [];
+  let before: Physics | null = null;
+  for (let tick = 1; tick <= ticks; tick++) {
+    // A stop for two seconds after every two seconds
+    if (tick > 1 && tick % 120 === 1) for (const [i, [vx, vy]] of ways.entries()) {
+      const way = getBody(physics, `lift-${i}`).vy === 0 && getBody(physics, `lift-${i}`).vx === 0 ? 1 : -1;
+      physics = applyImpulse(physics, `lift-${i}`, vx * way, vy * way);
+    }
+    script.edits(before, physics);
+    before = physics = stepPhysics(physics, 1 / 60).physics;
+    script.tick();
+    motion.push(motionOf(physics));
+  }
+  return { script: `${script.lines.join("\n")}\n`, motion, physics };
 }

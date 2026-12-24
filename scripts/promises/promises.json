@@ -2129,6 +2129,12 @@
         "runtime/sim/recording.test.ts > finds the first field that differs and gives different hashes"
       ]
     },
+    "unknown-field-unwritten": {
+      "breaks": "A misspelt field is said to have no writers",
+      "caughtBy": [
+        "runtime/agent/ask.test.ts > with a mistake is refused, with what is wrong"
+      ]
+    },
     "unknown-is-proved": {
       "breaks": "A solver that gives up counts as one that found nothing wrong",
       "caughtBy": [
