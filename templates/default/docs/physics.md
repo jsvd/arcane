@@ -165,4 +165,6 @@ const enemy = createBody({
 
 ## Solver Architecture
 
-Arcane uses a **Temporal Gauss-Seidel with Soft Constraints** solver. It runs 4 sub-steps per frame (240 Hz effective rate) with speculative contacts to prevent tunneling and warm starting for fast convergence. Stacking is stable out of the box.
+Arcane uses a **Temporal Gauss-Seidel with Soft Constraints** solver. It runs 4 sub-steps per fixed step of 1/60 s, with speculative contacts and warm starting. The engine's tests cover stacks of up to 12 boxes.
+
+**Fast bodies can pass through thin walls.** Speculative contacts make this rarer and do not rule it out. In a trial, a ball of radius 5 was stopped by a wall 2 units wide at 1,500 units per second and sometimes got through at 2,000. A wall 20 units wide stopped it at 6,000. Make walls thick, limit the speed, and test your fastest body.
