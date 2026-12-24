@@ -119,6 +119,8 @@ cargo test --workspace
 # All three should pass before submitting a PR.
 ```
 
+`node scripts/check-faults.mjs` breaks a temporary copy of the engine and checks that the tests notice for the right reason. When it says a fault's text no longer matches, update the fault in that script. [Engine guarantees](docs/audits/engine-guarantees.md) lists what is tested, what each command costs and what is not proven.
+
 ### Building
 
 ```bash

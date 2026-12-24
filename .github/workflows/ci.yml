@@ -20,6 +20,16 @@ jobs:
           node-version: "24"
       - run: ./scripts/run-tests.sh
 
+  fault-check:
+    name: Tests catch injected faults
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: node scripts/check-faults.mjs
+
   rust-tests:
     name: Rust tests
     runs-on: ubuntu-latest
