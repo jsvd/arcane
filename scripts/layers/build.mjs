@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { openWorkspace } from "../../runtime/assets/build.mjs";
 import { buildAssets } from "../../runtime/assets/build.ts";
 import { crop } from "../../runtime/assets/image.ts";
+import { AssetError } from "../../runtime/assets/manifest.ts";
 import { buildMeshes } from "./meshes.ts";
 
 export const courierFolder = join(dirname(fileURLToPath(import.meta.url)), "courier");
@@ -28,6 +29,12 @@ export function buildCharacter(folder, id = "courier") {
 }
 
 if (import.meta.main) {
-  const { made, changed, meshes } = buildCharacter(process.argv[2] ?? courierFolder);
-  console.log(changed.length ? `Made ${[...made, ...meshes.changed.map((id) => `mesh ${id}`)].join(", ") || "the module"}. Wrote ${changed.join(", ")}` : "Up to date");
+  try {
+    const { made, changed, meshes } = buildCharacter(process.argv[2] ?? courierFolder);
+    console.log(changed.length ? `Made ${[...made, ...meshes.changed.map((id) => `mesh ${id}`)].join(", ") || "the module"}. Wrote ${changed.join(", ")}` : "Up to date");
+  } catch (error) {
+    if (!(error instanceof AssetError)) throw error;
+    console.error(`Not built, and the last build was kept\n${error.message}`);
+    process.exitCode = 1;
+  }
 }

@@ -1,7 +1,7 @@
 // Built from courier.assets.json. Do not edit: change the sources and build again.
 export const courier = {
   id: "courier",
-  primarySheet: "courier.cbedbc4b453a.png",
+  primarySheet: "courier.e8b64e27c8a7.png",
   sheetWidth: 342,
   sheetHeight: 260,
   sprites: {
