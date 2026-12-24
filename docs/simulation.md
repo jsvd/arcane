@@ -77,14 +77,14 @@ Worlds are equal when a rule that reads them would see the same values. `0` and 
 
 ## The same result in every host
 
-Rules run in Node during tests and in embedded V8 in `arcane test` and `arcane dev`. One command plays 14 seeded runs in both and compares the state after every tick:
+Rules run in Node during tests and in embedded V8 in `arcane test` and `arcane dev`. One command plays 15 seeded runs in both and compares the state after every tick:
 
 ```sh
 cargo build -p arcane-engine
 node scripts/check-parity.mjs     # ARCANE_BIN names another binary
 ```
 
-The [runs](../scripts/parity/traces.ts) cover the encounter, card battler, sokoban, the generated roguelike, breakout, a walker in the [two-storey ruin](spatial.md#the-two-storey-ruin) and a stress test for numbers. A control with one number changed in its last bit must be reported with its tick, field and actions. CI runs it in the V8 job.
+The [runs](../scripts/parity/traces.ts) cover the encounter, card battler, sokoban, the generated roguelike, breakout, a walker and random lines of sight in the [two-storey ruin](spatial.md#the-two-storey-ruin) and a stress test for numbers. A control with one number changed in its last bit must be reported with its tick, field and actions. CI runs it in the V8 job.
 
 ### Numbers
 
@@ -106,7 +106,7 @@ The difference comes from how V8 is built. The embedded build uses another libra
 
 | State | Why | What happens |
 | --- | --- | --- |
-| Native physics: bodies, joints, contacts | It lives in Rust, outside the world, and does not exist in Node or `arcane test` | A rule that calls it throws. Use `aabbOverlap` and `circleAABBResolve` on the state, as breakout does. Or run physics outside the game and pass its results in as an action |
+| Native physics: bodies, joints, contacts | It lives in Rust, outside the world, and does not exist in Node or `arcane test` | A rule that calls it throws. Use `aabbOverlap` and `circleAABBResolve` on the state, as breakout does, and `traceSegment` instead of `raycast`. Or run physics outside the game and pass its results in as an action |
 | Camera, textures, lights, particles, sound | They belong to the screen and may differ between machines | Reading the camera, the window size or texture loading in a rule throws. Drawing should follow the world and the events |
 | Frame time, keys, mouse, gamepad, touch | Different on every run | Reading them in a rule throws. Turn them into actions before the step |
 

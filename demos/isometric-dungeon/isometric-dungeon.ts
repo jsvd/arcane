@@ -8,6 +8,7 @@
  * - Click: Move to tile (pathfinding)
  * - Z: Zoom in
  * - X: Zoom out
+ * - V: Show whether the player sees the tile under the mouse
  * - R: Reset game
  */
 
@@ -26,13 +27,15 @@ import {
   worldToIso,
   isoDepthLayer,
 } from "../../runtime/rendering/index.ts";
-import { TILE_UNITS, occupants, pickSurfaces, supports, tileArea } from "../../runtime/spatial/index.ts";
-import type { IsoView, Volume } from "../../runtime/spatial/index.ts";
+import {
+  TILE_UNITS, checkLine, lineOverlay, occupants, pickSurfaces, pixelsToSpace, supports, tileArea,
+} from "../../runtime/spatial/index.ts";
+import type { IsoView, LineCheck, Volume } from "../../runtime/spatial/index.ts";
 import { findPath } from "../../runtime/pathfinding/index.ts";
 import type { PathGrid } from "../../runtime/pathfinding/index.ts";
 import { updateTweens } from "../../runtime/tweening/index.ts";
 import { createGame, hud, createSpriteGroup, drawSpriteGroup, getSpritePart } from "../../runtime/game/index.ts";
-import { drawLine, rgb } from "../../runtime/ui/index.ts";
+import { drawCircle, drawLine, rgb } from "../../runtime/ui/index.ts";
 import { updateCameraTest } from "./camera-test.ts";
 
 // --- Isometric constants ---
@@ -139,6 +142,7 @@ const mapData: number[][] = [
 const WALL_HEIGHT = TILE_UNITS;
 const CRATE_HEIGHT = TILE_UNITS * 3 / 4;
 const PLAYER_HEIGHT = TILE_UNITS * 5 / 4;
+const EYE_HEIGHT = PLAYER_HEIGHT - TILE_UNITS / 8;
 const pixelsHigh = (height: number) => height / TILE_UNITS * ISO_CONFIG.tileZ;
 
 const ground: Volume = { id: "ground", area: tileArea(0, 0, MAP_W, MAP_H), bottom: -TILE_UNITS / 4, top: 0 };
@@ -159,6 +163,26 @@ function tileUnderMouse(): { x: number; y: number } | null {
   const mouse = getMouseWorldPosition();
   const [hit] = pickSurfaces([ground], mouse.x, mouse.y, ISO_CONFIG);
   return hit ? { x: Math.floor(hit.x / TILE_UNITS), y: Math.floor(hit.y / TILE_UNITS) } : null;
+}
+
+/** Whether the player sees the ground under the mouse, for the overlay and the inspector. */
+function sightToMouse(): LineCheck | null {
+  const tile = tileUnderMouse();
+  if (!tile) return null;
+  const eye = { ...pixelsToSpace(player.x, player.y, 0, ISO_CONFIG), z: EYE_HEIGHT };
+  const target = { x: (tile.x + 0.5) * TILE_UNITS, y: (tile.y + 0.5) * TILE_UNITS, z: 0 };
+  return checkLine(obstacles, eye, target, "sight");
+}
+
+const SIGHT_COLORS = { clear: rgb(90, 255, 120), blocked: rgb(255, 80, 80), edge: rgb(255, 200, 80) };
+
+function drawSight(sight: LineCheck): void {
+  const { segments, points } = lineOverlay(sight, obstacles, ISO_CONFIG);
+  for (const { role, from, to } of segments) {
+    drawLine(from.x, from.y, to.x, to.y, { color: SIGHT_COLORS[role], thickness: role === "edge" ? 1 : 2, layer: 9100 });
+  }
+  for (const { x, y } of points) drawCircle(x, y, 3, { color: SIGHT_COLORS.blocked, layer: 9101 });
+  hud.text(sight.reason, 12, 66, { scale: 0.8 });
 }
 
 // --- Pathfinding grid ---
@@ -228,6 +252,7 @@ setCameraBounds({
 });
 
 let currentZoom = 1.0;
+let showSight = false;
 
 // --- Input handling ---
 function handleInput(): void {
@@ -247,6 +272,7 @@ function handleInput(): void {
   if (isKeyPressed("x")) {
     currentZoom = Math.max(currentZoom / 1.3, 0.5);
   }
+  if (isKeyPressed("v")) showSight = !showSight;
   if (isKeyPressed("r")) {
     currentZoom = 1.0;
     player.gx = 1;
@@ -612,6 +638,9 @@ function render(): void {
     drawLine(cx - hw, cy, cx, cy - hh, { color: lineColor, layer: 9001 }); // left -> top
   }
 
+  const sight = showSight ? sightToMouse() : null;
+  if (sight) drawSight(sight);
+
   // 6. HUD
   // Background with border
   drawSprite({ textureId: TEX_BLACK, x: 5, y: 5, w: 272, h: 54, layer: 90, opacity: 0.6, screenSpace: true });
@@ -634,7 +663,7 @@ function render(): void {
     },
   );
 
-  hud.text("Click=Move  Z/X=Zoom  R=Reset", 12, 28, {
+  hud.text("Click=Move  Z/X=Zoom  V=Sight  R=Reset", 12, 28, {
     scale: 0.8,
     tint: { r: 0.6, g: 0.6, b: 0.6, a: 1 },
   });
@@ -653,6 +682,7 @@ game.state({
     totalCoins: coins.length,
     camera: getCamera(),
     zoom: currentZoom,
+    sight: sightToMouse(),
   }),
   set: () => {},
 });

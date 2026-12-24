@@ -187,8 +187,10 @@ arcane/
 │   │   ├── focus.ts               — createFocusManager(), updateFocus(), tab navigation
 │   │   └── index.ts               — Barrel export
 │   ├── spatial/                   — Stacked surfaces: see docs/spatial.md
-│   │   ├── types.ts               — TILE_UNITS, Area, Volume, Connection, Space, IsoView
+│   │   ├── types.ts               — TILE_UNITS, Area, Volume, Connection, Space, Point3, IsoView
 │   │   ├── query.ts               — surfaceBelow(), occupants(), clearance(), supports()
+│   │   ├── trace.ts               — traceSegment(): exact hits of a line, in order
+│   │   ├── line.ts                — checkLine(): what stops sight or a projectile, lineOverlay()
 │   │   ├── iso-view.ts            — spaceToPixels(), pixelsToSpace(), pickSurfaces()
 │   │   ├── space.ts               — tileArea(), spaceProblems()
 │   │   └── index.ts               — Barrel export

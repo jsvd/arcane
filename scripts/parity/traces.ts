@@ -9,8 +9,10 @@ import { cos, createRecorder, decodeRecording, defineGame, encodeRecording, repl
 import type { ActionOf, NewWorld, ReplayResult, SimGame } from "../../runtime/sim/index.ts";
 import { createRng } from "../../runtime/state/rng.ts";
 import type { Rng } from "../../runtime/state/rng.ts";
-import { clearance, occupants, pickSurfaces, spaceToPixels, surfaceBelow, tileArea } from "../../runtime/spatial/index.ts";
-import type { Volume } from "../../runtime/spatial/index.ts";
+import {
+  checkLine, clearance, lineOverlay, occupants, pickSurfaces, spaceToPixels, surfaceBelow, tileArea, traceSegment,
+} from "../../runtime/spatial/index.ts";
+import type { LineCheck, LineOverlay, Point3, SegmentHit, Volume } from "../../runtime/spatial/index.ts";
 
 const DIRECTIONS = ["up", "down", "left", "right"] as const;
 
@@ -126,6 +128,24 @@ function landing(solids: readonly Volume[], walker: Volume, dx: number, dy: numb
   return moved && occupants(solids, moved).length === 0 ? moved : null;
 }
 
+/** Random lines through the ruin, with positions that have to be rounded. The upper floor lets sight through. */
+const lines = defineGame({
+  id: "lines",
+  revision: 1,
+  setup: () => ({ hits: [] as SegmentHit[], checks: [] as LineCheck[], drawn: null as LineOverlay | null }),
+  actions: {},
+  systems: [{
+    id: "look",
+    run(_, { rng }) {
+      const point = (): Point3 => ({ x: rng.int(-40, 360), y: rng.int(-40, 360), z: rng.int(-20, 280) });
+      const [from, to] = [point(), point()];
+      const volumes = ruin.solids.map((solid): Volume => solid.id === "upper" ? { ...solid, passes: ["sight"] } : solid);
+      const checks = ["sight", "projectile"].map((kind) => checkLine(volumes, from, to, kind));
+      return { hits: traceSegment(volumes, from, to), checks, drawn: lineOverlay(checks[0], volumes, { tileW: 101, tileH: 47, tileZ: 37 }) };
+    },
+  }],
+});
+
 type Trace = Readonly<{
   /** Play it here and return the recording as text. */
   record(): string;
@@ -174,6 +194,7 @@ export const traces: Record<string, Trace> = {
     { type: "step", dx: rng.int(-40, 40), dy: rng.int(-40, 40) } as const,
     ...(rng.int(1, 30) === 1 ? [{ type: "smash", x: rng.int(0, 300), y: rng.int(0, 300) } as const] : []),
   ]),
+  "lines": trace(lines, { seed: 31 }, 500, () => []),
   "number stress": trace(numbers, { seed: 5 }, 400, (rng) => [
     ...(rng.int(1, 3) === 1 ? [{ type: "turn", by: rng.float() * 3 } as const] : []),
     ...(rng.int(1, 5) === 1 ? [{ type: "kick" } as const] : []),

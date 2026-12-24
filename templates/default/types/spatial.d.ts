@@ -31,6 +31,14 @@ declare module "@arcane/runtime/spatial" {
       id: string;
       /** Openings from top to bottom. They may overlap each other. */
       holes?: readonly Area[];
+      /** What goes through it, such as `["sight"]` for glass. It stops everything else. Only `checkLine` reads this. */
+      passes?: readonly string[];
+  }>;
+  /** A point in space, or a direction. */
+  export type Point3 = Readonly<{
+      x: number;
+      y: number;
+      z: number;
   }>;
   /** A part of a surface. */
   export type Place = Readonly<{
@@ -90,6 +98,71 @@ declare module "@arcane/runtime/spatial" {
       y: number;
   }[];
 
+  /** Where a line meets a volume. Like {@link SegmentHit}, but with the ID only, so it is small enough to keep. */
+  export type LineHit = Readonly<{
+      id: string;
+      t: number;
+      at: Point3;
+      normal: Point3 | null;
+  }>;
+  /** What `checkLine` found, as plain data. Keep it in the state, and the inspector and agents can read it. */
+  export type LineCheck = Readonly<{
+      /** What wanted to get through, such as `"sight"`. */
+      kind: string;
+      from: Point3;
+      to: Point3;
+      /** The first volume that stops it, or null if it gets through. */
+      blocker: LineHit | null;
+      /** What it went through before that, nearest first. */
+      passed: readonly LineHit[];
+      /** The same in words. */
+      reason: string;
+  }>;
+  /**
+   * Whether something gets from one point to another in a straight line, and if not, what stops it and where.
+   * A volume lets a kind through if its `passes` lists it. Kinds are names that you choose.
+   *
+   * Leave out the one who looks or shoots, as it starts inside. If the target is in the list, it is the blocker.
+   *
+   * @example
+   * const window: Volume = { id: "window", area, bottom: 0, top: 96, passes: ["sight"] };
+   * const shot = checkLine([...space.solids, window, bat], eye, aim, "projectile");
+   * if (shot.blocker?.id === "bat") { } // It hits. Otherwise shot.reason says what was in the way.
+   */
+  export declare function checkLine(volumes: readonly Volume[], from: Point3, to: Point3, kind: string): LineCheck;
+  /** What to draw to see a line check, in the pixels that `drawLine` uses. */
+  export type LineOverlay = Readonly<{
+      /** The free part of the line, the part behind the blocker, and the edges of every volume that was met. */
+      segments: readonly Readonly<{
+          role: "clear" | "blocked" | "edge";
+          from: {
+              x: number;
+              y: number;
+          };
+          to: {
+              x: number;
+              y: number;
+          };
+      }>[];
+      /** Where the line met something. */
+      points: readonly Readonly<{
+          role: "blocker" | "passed";
+          id: string;
+          x: number;
+          y: number;
+      }>[];
+  }>;
+  /**
+   * Turn a line check into segments and points to draw. It draws nothing itself and traces nothing again,
+   * so the picture shows what the rules decided. Pass the volumes that were checked.
+   *
+   * @example
+   * for (const { role, from, to } of lineOverlay(state.shot, space.solids, view).segments) {
+   *   drawLine(from.x, from.y, to.x, to.y, { color: COLORS[role], layer: 9000 });
+   * }
+   */
+  export declare function lineOverlay(line: LineCheck, volumes: readonly Volume[], view: IsoView): LineOverlay;
+
   /**
    * The highest surface at or below `z` at a point, or null where there is no floor.
    * Of two surfaces at the same height, the one with the smaller ID counts.
@@ -130,5 +203,36 @@ declare module "@arcane/runtime/spatial" {
    * lie fully on its surface. Solids may overlap, and a connection may be too steep or too low to use.
    */
   export declare function spaceProblems({ solids, connections }: Space): SpaceProblem[];
+
+  /** The largest coordinate, positive or negative, that the ends of a segment may have. It is half a million tiles. */
+  export declare const TRACE_LIMIT: number;
+  /** A stretch of a segment inside a volume. */
+  export type SegmentHit<V extends Volume = Volume> = Readonly<{
+      volume: V;
+      /** How far along the segment it starts, from 0 to 1. Rounded, but in the same order as the exact values. */
+      t: number;
+      /** Where it starts, rounded once. */
+      at: Point3;
+      /** Where it leaves the volume, or where the segment ends inside. */
+      exit: Point3;
+      /**
+       * The direction that the face it went in through looks to, such as `{ x: 0, y: 0, z: 1 }` for a top.
+       * Null if the segment starts inside, or goes in at an edge or a corner.
+       */
+      normal: Point3 | null;
+  }>;
+  /**
+   * Everything that a straight line from one point to another goes through, nearest first.
+   * Volumes at the same distance are sorted by ID.
+   *
+   * A volume is hit if a point of the segment is in it, both ends included. So a line along the top of a
+   * floor misses the floor. A volume with holes can be hit more than once. Coordinates must be whole.
+   *
+   * It ignores `passes`. Ask {@link checkLine} for the first thing that stops sight or a projectile.
+   *
+   * @example
+   * const [first] = traceSegment(space.solids, { x: 32, y: 32, z: 60 }, { x: 300, y: 32, z: 60 });
+   */
+  export declare function traceSegment<V extends Volume>(volumes: readonly V[], from: Point3, to: Point3): SegmentHit<V>[];
 
 }
