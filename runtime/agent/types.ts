@@ -48,11 +48,11 @@ export type ArgInfo = Readonly<{
  * @typeParam S - The game state type.
  */
 export type ActionResult<S> = Readonly<{
-  /** True if the action executed successfully. */
+  /** True if the action was committed. */
   ok: boolean;
-  /** The game state after execution (unchanged if ok is false). */
+  /** The live game state after execution. */
   state: S;
-  /** Error message if ok is false. */
+  /** Why the action failed. When ok is true, an observer error raised after the commit: do not retry. */
   error?: string;
 }>;
 
@@ -124,8 +124,8 @@ export type AgentConfig<S> = {
   /** Optional custom describe function. Falls back to defaultDescribe() if not provided. */
   describe?: DescribeFn<S>;
 } & (
-  | { /** GameStore instance for automatic state access. */ store: GameStore<S> }
-  | { /** Function to get current state. */ getState: () => S; /** Function to replace current state. */ setState: (s: S) => void }
+  | { /** GameStore instance. Executed actions commit through `dispatch`. */ store: GameStore<S> }
+  | { /** Function to get current state. */ getState: () => S; /** Replace current state. Called once per executed action and on rewind. */ setState: (s: S) => void }
 );
 
 /**
@@ -147,11 +147,15 @@ export type AgentProtocol<S> = Readonly<{
   describe: (options?: DescribeOptions) => string;
   /** List all registered actions with their metadata. */
   listActions: () => readonly ActionInfo[];
-  /** Execute a named action with optional JSON arguments. Commits state changes. */
+  /**
+   * Execute a named action with optional JSON arguments. With a store, success is one observable
+   * dispatch. Rejections and handler errors return `ok: false` and commit nothing. If an observer
+   * throws, the action is already committed: the result has `ok: true` and an `error`.
+   */
   executeAction: (name: string, argsJson?: string) => ActionResult<S>;
-  /** Simulate a named action without committing. Returns hypothetical state. */
+  /** Simulate a named action without committing or notifying. Returns hypothetical state. */
   simulateAction: (name: string, argsJson?: string) => SimulateResult<S>;
-  /** Reset state to the initial snapshot captured at registerAgent() time. */
+  /** Restore the snapshot captured at registerAgent() time. Skips observers and store history. */
   rewind: () => S;
   /** Capture a deep clone of the current state as a snapshot. */
   captureSnapshot: () => SnapshotData<S>;
