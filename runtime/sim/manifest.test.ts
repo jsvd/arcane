@@ -295,7 +295,8 @@ describe("views and invariants", () => {
   it("list invariants with the fields they protect", () => {
     const invariants = [
       { id: "steps", revision: 2, description: "Gold never falls",
-        step: ({ before, after }: Record<string, State>) => after.gold >= before.gold || "it fell" },
+        step: ({ before, after, applied }: { before: State; after: State; applied: readonly unknown[] }) =>
+          applied.length === 0 || after.gold >= before.gold || "it fell" },
       { id: "alive", revision: 1, description: "The hero lives", state: (s: State) => s.hero.hp > 0 || "dead" },
     ];
     const manifest = played({ ...arena(), invariants } as Arena);
@@ -303,6 +304,7 @@ describe("views and invariants", () => {
       [["alive", 1, "The hero lives", { fight: 3 }], ["steps", 2, "Gold never falls", { fight: 2 }]]);
     assert.deepEqual(readersOf(manifest, "state.hero.hp"), ["invariant:alive observed"]);
     assert.deepEqual(readersOf(manifest, "state.gold"), ["invariant:steps observed"]);
+    assert.equal(reasonFor(manifest, "invariant:steps"), "none");
   });
 });
 

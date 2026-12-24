@@ -166,7 +166,7 @@ export function describeGame<G extends AnyGame>(game: G, options: ManifestOption
       for (const { type } of applied) actions[type] = (actions[type] ?? 0) + 1;
       for (const { id, when, step: holds } of invariants) {
         if (holds) observer.look(`invariant:${id}`, (track) => {
-          const subject = { before: track(before), actions: applied, after: track(world.state), events, rejected };
+          const subject = { before: track(before), actions: list, after: track(world.state), events, applied, rejected };
           return (when?.(subject) ?? true) && holds(subject);
         });
       }
