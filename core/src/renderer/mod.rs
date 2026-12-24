@@ -5,6 +5,7 @@ mod material;
 mod mesh;
 mod requests;
 mod scene;
+mod space_light;
 mod sprite;
 mod texture;
 pub mod camera;
@@ -31,6 +32,7 @@ pub use sprite::{sort_sprites, Phase, SpriteCommand, SpritePipeline, SpriteStats
 pub use texture::{Sampling, TextureId, TextureStore};
 pub use camera::Camera2D;
 pub use lighting::{LightingState, LightingUniform, PointLight, LightData, MAX_LIGHTS};
+pub use space_light::{SpaceBox, SpaceLight, SpaceLighting, SpritePlace, MAX_SPACE_BOXES, MAX_SPACE_LIGHTS};
 pub use shader::ShaderStore;
 pub use postprocess::PostProcessPipeline;
 pub use radiance::{RadiancePipeline, RadianceState, EmissiveSurface, Occluder, DirectionalLight, SpotLight};
@@ -138,6 +140,7 @@ impl Renderer {
         );
 
         let lighting_uniform = frame.lighting.to_uniform();
+        self.sprites.light_space(&self.gpu.device, &self.gpu.queue, frame.lighting.space.as_ref());
         let mut scene = Scene {
             device: &self.gpu.device,
             queue: &self.gpu.queue,

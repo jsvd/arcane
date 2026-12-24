@@ -12,7 +12,7 @@ use deno_core::OpState;
 use super::render_ops::RenderBridgeState;
 use crate::renderer::{
     Area, DirectionalLight, EmissiveSurface, GeoCommand, Mask, MeshUse, Occluder, Pass, PointLight, SdfCommand, SdfFill,
-    SpotLight, SpriteCommand,
+    SpaceBox, SpaceLight, SpaceLighting, SpotLight, SpriteCommand, SpritePlace,
 };
 
 type Bridge = Rc<RefCell<RenderBridgeState>>;
@@ -173,6 +173,37 @@ fn op_add_occluder(state: &mut OpState, x: f64, y: f64, w: f64, h: f64) {
     });
 }
 
+/// Light sprites that have a place in space. `boxes` has six floats each: x0, y0, bottom, x1, y1, top.
+#[deno_core::op2(fast)]
+fn op_light_space(
+    state: &mut OpState, rays: bool, tile_w: f64, tile_h: f64, tile_z: f64, r: f64, g: f64, b: f64, #[buffer] boxes: &[u8],
+) {
+    state.borrow::<Bridge>().borrow_mut().frame.lighting.space = Some(SpaceLighting {
+        rays,
+        view: [tile_w as f32, tile_h as f32, tile_z as f32],
+        ambient: [r as f32, g as f32, b as f32],
+        lights: Vec::new(),
+        boxes: records(boxes, 6).map(parse_box).collect(),
+    });
+}
+
+fn parse_box(s: &[f32]) -> SpaceBox {
+    SpaceBox { low: [s[0], s[1], s[2]], high: [s[3], s[4], s[5]] }
+}
+
+/// Add a light to those that `op_light_space` started.
+#[deno_core::op2(fast)]
+fn op_add_space_light(
+    state: &mut OpState, x: f64, y: f64, z: f64, radius: f64, r: f64, g: f64, b: f64, intensity: f64,
+) {
+    if let Some(space) = &mut state.borrow::<Bridge>().borrow_mut().frame.lighting.space {
+        space.lights.push(SpaceLight {
+            at: [x as f32, y as f32, z as f32], radius: radius as f32,
+            color: [r as f32, g as f32, b as f32], intensity: intensity as f32,
+        });
+    }
+}
+
 /// Set a vec4 slot of a custom shader.
 #[deno_core::op2(fast)]
 fn op_set_shader_param(state: &mut OpState, shader_id: u32, slot: u32, x: f64, y: f64, z: f64, w: f64) {
@@ -264,16 +295,25 @@ fn parse_sprite(s: &[f32], vertices: u32) -> SpriteCommand {
         translucent: flags & FLAG_TRANSLUCENT != 0,
         mask: 0,
         mesh,
+        place: None,
     }
 }
 
-/// `vertices` holds the positions of deformed meshes, two floats each.
+/// Values for each place: which sprite of the batch, 1 if it is upright, and its box. Matches runtime/host/layout.ts.
+const PLACE_STRIDE: usize = 8;
+
+/// `vertices` holds the positions of deformed meshes, two floats each. `places` says where some of the sprites are.
 #[deno_core::op2(fast)]
-fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8], #[buffer] vertices: &[u8]) {
+fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8], #[buffer] vertices: &[u8], #[buffer] places: &[u8]) {
     with_pass(state, |pass| {
-        let (mask, before) = (pass.masks.len() as u32, pass.vertices.len() as u32);
+        let (mask, before, first) = (pass.masks.len() as u32, pass.vertices.len() as u32, pass.sprites.len());
         pass.sprites.extend(records(data, SPRITE_STRIDE).map(|s| SpriteCommand { mask, ..parse_sprite(s, before) }));
         pass.vertices.extend(points(vertices));
+        for s in records(places, PLACE_STRIDE) {
+            if let Some(sprite) = pass.sprites.get_mut(first + s[0].to_bits() as usize) {
+                sprite.place = Some(SpritePlace { upright: s[1].to_bits() == 1, shows: parse_box(&s[2..]) });
+            }
+        }
     });
 }
 
@@ -387,6 +427,8 @@ deno_core::extension!(
         op_add_spot_light,
         op_add_emissive,
         op_add_occluder,
+        op_light_space,
+        op_add_space_light,
         op_set_shader_param,
         op_set_effect_param,
         op_begin_pass,

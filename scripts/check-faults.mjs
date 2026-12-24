@@ -57,6 +57,7 @@ const ASSETS = "runtime/assets/build.test.ts";
 const COMPARE = "runtime/assets/compare.test.ts";
 const ATLAS = "runtime/rendering/atlas.test.ts";
 const MASK = "runtime/rendering/mask.test.ts";
+const SPACE_LIGHT = "runtime/rendering/space-light.test.ts";
 const KNIGHT = "demos/knight/knight.test.ts";
 const RIG = "runtime/rig/rig.test.ts";
 const MESH = "runtime/rendering/mesh.test.ts";
@@ -901,6 +902,46 @@ const faults = [
     caughtBy: [["runtime/rendering/material.test.ts", "is in the frame next to the flips, with its channels", /\+\s+0,\n-\s+\d+,/]],
   },
   {
+    name: "place-of-another-sprite",
+    breaks: "The place of a sprite in space goes to the first sprite of the frame",
+    file: "runtime/rendering/sprites.ts",
+    from: "places.ints[place] = base / SPRITE_STRIDE;",
+    to: "places.ints[place] = 0;",
+    caughtBy: [[SPACE_LIGHT, "goes with its sprite, also in a mask, and takes nothing from the others", /./]],
+  },
+  {
+    name: "light-stopped-by-openings",
+    breaks: "The openings of a floor cast shadows like the floor",
+    file: "runtime/rendering/space-light.ts",
+    from: "holes.reduce<Area[]>(",
+    to: "[].reduce<Area[]>(",
+    caughtBy: [[SPACE_LIGHT, "cuts a floor with openings into boxes without any", /-\s+'11001'/]],
+  },
+  {
+    name: "silent-box-limit",
+    breaks: "Boxes that do not fit in a frame are left out without a word",
+    file: "runtime/rendering/space-light.ts",
+    from: "boxes: found.length - boxes.length }",
+    to: "boxes: 0 }",
+    caughtBy: [[SPACE_LIGHT, "says once how many lights and boxes do not fit", /-\s+boxes: 4/]],
+  },
+  {
+    name: "light-in-a-rule",
+    breaks: "A rule can light the scene, as if light decided something",
+    file: "runtime/rendering/space-light.ts",
+    from: '  _refuseEffectInRule("lightSpace");',
+    to: "",
+    caughtBy: [[SPACE_LIGHT, "is refused in a rule, because light decides nothing", /./]],
+  },
+  {
+    name: "browser-silent-about-space-light",
+    breaks: "A browser leaves out the lights in space without naming them",
+    file: "runtime/browser/unsupported.ts",
+    from: "if (frame.lighting.space) found.push(LIGHT_SPACE);",
+    to: "",
+    caughtBy: [[BROWSER, "says once what it cannot do, and goes on", /-\s+'lightSpace'/]],
+  },
+  {
     name: "mirror-keeps-turn",
     breaks: "A child in a mirrored scene node turns the same way as outside of the mirror",
     file: "runtime/game/transform.ts",
@@ -1146,6 +1187,18 @@ const faults = [
     caughtBy: [
       [STACK, "opens the bridge over an actor and the wall in front of it, and nothing for one on the bridge", /yard/],
       [LINES_OF_SIGHT, "agree in 80 random worlds", /still hides the hero/],
+    ],
+  },
+  {
+    name: "opens-the-floor-underfoot",
+    breaks: "The cutaway opens the floor under the hero when someone is behind it",
+    file: "runtime/spatial/iso-stack.ts",
+    from: "part.top === bottom && _overlap(part.area, area)",
+    to: "false && _overlap(part.area, area) && bottom",
+    caughtBy: [
+      [STACK, "keeps the floor under someone on the bridge, and opens the rest", /./],
+      ["demos/two-storey-encounter/encounter-visual.test.ts", "opens the floor before the guard and the bat, but not under the hero", /./],
+      ["demos/two-storey-ruin/hunt-visual.test.ts", "opens the floor before the ghoul, but not under the hero", /./],
     ],
   },
   {
@@ -2063,11 +2116,22 @@ const faults = [
     caughtBy: [[GATEHOUSE_SAVES, /anywhere in the old one/, /is in the way/]],
   },
   {
+    name: "reach-only-the-feet",
+    breaks: "Someone whose head is level with the floor above cannot be reached there, and fliers go into the head",
+    file: "runtime/spatial/movement.ts",
+    from: '[{ id: "", ...body }]',
+    to: '[{ id: "", ...body, top: body.bottom + 1 }]',
+    caughtBy: [
+      [MOVEMENT, "lets a body be reached where it is in the way of a step, not only where a step ends", /./],
+      [GATEHOUSE, "keeps its promises in random games", /./],
+    ],
+  },
+  {
     name: "gatehouse-bat-through-the-head",
     breaks: "The bat only bites a hero at the end of its step, so it flies into a hero who stands on the stairs",
     file: "demos/two-storey-encounter/encounter.ts",
-    from: 'if (enemy === "guard") return stepProblem(space, MOVERS.guard, at, hero.at) === null;',
-    to: "return stepProblem(space, MOVERS[enemy], at, hero.at) === null;",
+    from: "inReach(space, MOVERS[enemy], enemies[enemy].at, bodyAt(space, MOVERS.hero, hero.at));",
+    to: "stepProblem(space, MOVERS[enemy], enemies[enemy].at, hero.at) === null;",
     caughtBy: [
       ["demos/two-storey-encounter/failures.test.ts", /who reaches up to the floor above/, /./],
       [GATEHOUSE, "keeps its promises in random games", /./],

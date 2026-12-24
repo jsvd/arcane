@@ -4,7 +4,7 @@
  */
 import type { AudioCommand, Draws, FrameInput, Lighting, Mask, Pass, Rgb, SdfShape, TextRun, TouchControls } from "./types.ts";
 import { host } from "./index.ts";
-import { SHAPE_STRIDE, SPRITE_STRIDE } from "./layout.ts";
+import { PLACE_STRIDE, SHAPE_STRIDE, SPRITE_STRIDE } from "./layout.ts";
 
 // --- Input ---
 
@@ -93,6 +93,7 @@ class Records {
 class PassDraft {
   readonly sprites = new Records(SPRITE_STRIDE);
   readonly vertices = new Records(2);
+  readonly places = new Records(PLACE_STRIDE);
   readonly shapes = new Records(SHAPE_STRIDE);
   sdf: SdfShape[] = [];
   texts: TextRun[] = [];
@@ -104,6 +105,7 @@ class PassDraft {
   clearSprites(): void {
     this.sprites.length = 0;
     this.vertices.length = 0;
+    this.places.length = 0;
     this.texts = [];
   }
 
@@ -114,8 +116,8 @@ class PassDraft {
   }
 
   finish(): Draws {
-    const { sprites, vertices, shapes, sdf, texts } = this;
-    return { sprites: sprites.used(), vertices: vertices.used(), shapes: shapes.used(), sdf, texts };
+    const { sprites, vertices, places, shapes, sdf, texts } = this;
+    return { sprites: sprites.used(), vertices: vertices.used(), places: places.used(), shapes: shapes.used(), sdf, texts };
   }
 }
 

@@ -98,16 +98,21 @@ export type Cutaway<V extends Volume = Volume> = Readonly<{
  *
  * This is only for the view. Rules keep using the whole space.
  *
+ * @param keepUnder - Who has to stand on something, such as the hero. The parts under their feet stay, whatever they hide.
+ *
  * @example
  * const { solids, cut } = cutaway(space.solids, [heroBody], view);
  * const [clicked] = pickSpots(solids, mouse.x, mouse.y, view); // What is cut away is clicked through.
  */
-export function cutaway<V extends Volume>(solids: readonly V[], show: readonly Box[], view: IsoView): Cutaway<V> {
+export function cutaway<V extends Volume>(
+  solids: readonly V[], show: readonly Box[], view: IsoView, keepUnder: readonly Box[] = [],
+): Cutaway<V> {
   const cut: V[] = [];
   return {
     cut,
     solids: solids.map((solid) => {
-      const parts = tileParts(solid).filter((part) => show.some((box) => facing(part, box, view) > 0));
+      const parts = tileParts(solid).filter((part) => show.some((box) => facing(part, box, view) > 0) &&
+        !keepUnder.some(({ area, bottom }) => part.top === bottom && _overlap(part.area, area)));
       cut.push(...parts);
       return parts.length ? { ...solid, holes: [...solid.holes ?? [], ...parts.map(({ area }) => area)] } : solid;
     }),

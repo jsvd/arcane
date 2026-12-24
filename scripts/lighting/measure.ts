@@ -32,6 +32,21 @@ export function regionsOf(surfaces: Surfaces, { direct }: Reference): Regions {
   return { all, shade, shielded, inRoom };
 }
 
+/** Pixels of the ground that the opening lets the torch reach. Of the level, and of the same frame with a closed floor. */
+export function poolOf({ all }: Regions, views: readonly Surfaces[], [right, closed]: readonly Reference[]): Region {
+  const [now, before] = views.map(({ pixels, storeys }) => new Set(pixels.filter((_, k) => !storeys[k])));
+  return all.filter((p) => now.has(p) && before.has(p) && right.direct[p] > 0 && closed.direct[p] === 0);
+}
+
+/** Pixels of the ground that the thin wall keeps the torch from. */
+export function behindWall({ pixels, points }: Surfaces, [right, closed]: readonly Reference[]): Region {
+  return pixels.reduce<number[]>((found, pixel, k) => {
+    const [x, y, z] = points.subarray(k * 3, k * 3 + 3);
+    if (y > 250 && z < 1 && x > 72 && x < 248 && right.direct[pixel] === 0 && closed.direct[pixel] > 0) found.push(pixel);
+    return found;
+  }, []);
+}
+
 const mean = (region: Region, value: (pixel: number) => number) =>
   region.length ? region.reduce((sum, pixel) => sum + value(pixel), 0) / region.length : NaN;
 

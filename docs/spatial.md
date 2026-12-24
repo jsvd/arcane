@@ -85,6 +85,7 @@ const ghoul: Mover = { height: 96, uses: ["stairs"] };
 stepProblem(level, ghoul, from, to);            // null, or why the step is refused: '"guard" is in the way'
 legalSteps(level, ghoul, from);                 // every spot for which stepProblem says null
 findSpacePath(level, ghoul, from, goal).path;   // spots, each one a legal step from the last
+inReach(level, ghoul, from, bodyAt(level, hero, at));   // whether the hero is in the way of one of its steps
 ```
 
 **There is one definition of a step.** `stepProblem` answers from it, and `findSpacePath` searches with the same function. So a path that was found can be walked. `stepProblem` fits an action's `available`: `stepProblem(…) ?? true`.
@@ -118,6 +119,8 @@ const landed = spotProblem(level, { ...bat, flies: false }, spot) === null;
 ### Other actors
 
 Pass them as `obstacles`: `{ id: "guard", ...bodyAt(level, GUARD, guard) }`. They block, and nobody walks on their heads. A crate that can be walked on belongs in the solids. Movement does not read [`passes`](#sight-and-projectiles-differ-on-purpose), so glass blocks an actor, and so does smoke. Keep smoke in a list of its own and add it only for lines. Leave out the actor that moves. A path ends at a free spot, so leave out the target too and stop one step before it.
+
+**`inReach` says who can hit whom.** A body is in reach if it blocks a step that the mover could make without it. So nobody hits through a wall, a floor, or up a ledge that it cannot climb. Do not use `stepProblem` to the spot of the other one for this. The head of someone on the stairs can be level with the floor above, and a flier there meets it, although none of its steps ends at the feet. Reach goes by the steps of one of the two: a bat over a pit reaches the hero at the edge, and by its own steps the hero does not reach the bat.
 
 ### Paths
 
@@ -273,6 +276,8 @@ drawOrder(things, VIEW).forEach((depth, i) => drawThing(things[i], { layer: 1, d
 
 `cutaway(solids, show, view)` takes out each part that hides one of the boxes in `show`. `solids` has holes in those places and the same IDs. `cut` has the parts, to be drawn faded or not at all. The space of the rules does not change.
 
+**Name the hero in the last argument,** as in `cutaway(solids, [hero, guard], view, [hero])`, when it can stand before something that has to be seen. The part under its feet then stays, and hides a piece of what is behind it. Without it the hero can stand on a floor that is drawn faded and that clicks go through. Tiles beside the hero can still open. The [gatehouse](../demos/two-storey-encounter/encounter-view.ts) does not ask for its stairs to be shown while the hero is upstairs, for that reason.
+
 The box decides how much is opened. A larger one opens more around the actor, and the upper half of a body leaves low walls alone.
 
 ### Picking
@@ -287,6 +292,29 @@ Both list all candidates, nearest first. The first is what the player sees. For 
 **Pick from what is drawn.** Give `pickSpots` the solids of the cutaway, and clicks go through what was taken out. To keep something clickable that is only faded, such as stairs, add its parts from `cut`. The [ruin](../demos/two-storey-ruin/ruin-view.ts) does that.
 
 The edge between two tiles belongs to one of them, as in [every query](#edges-ties-and-tolerance). A side is found by going back in whole units, so its outline can be off by one unit, which is half a pixel with tiles 64 wide.
+
+### Light
+
+`addPointLight` knows no height, so a lamp upstairs also lights the room below. `lightSpace` gives lamps a height, and solids stop their light:
+
+```ts
+const { boxes, leftOut } = lightSpace({
+  solids: [...level.solids, body(hero)], view: VIEW, shadows: "rays", ambient: { r: 0.1, g: 0.1, b: 0.2 },
+  lights: [{ x: 96, y: 96, z: 280, radius: 640, r: 1, g: 0.7, b: 0.4, intensity: 3 }],
+});
+drawSprite({ ...floorSprite, inSpace: part });                         // a part of a solid
+drawSprite({ ...heroSprite, inSpace: { ...body(hero), upright: true } }); // a figure
+```
+
+- **It is off** until a frame calls it, and lasts for that frame. Only sprites with `inSpace` are lit by it. The others look as before.
+- **`inSpace` is the box that a sprite shows**, the same one that `drawOrder` gets. With that box each pixel is a point on the top or on one of the two sides. The image has to be where `spaceToPixels` puts the box. A figure is `upright`: a flat picture on the middle of its box, lit from all sides.
+- **`shadows: "rays"`** tests the line from each pixel to each lamp against every box. **`"floors"`** only tests whether that line crosses a floor, so there are fewer boxes. Light then goes through walls and actors. The result repeats which one is used, so that the game can show it.
+- **A frame takes 8 lamps and 256 boxes.** A solid with openings is several boxes, and one that no lamp reaches is none. What does not fit is left out, counted in `leftOut` and named once in the console.
+- **Give it the whole level**, not the solids of a cutaway. A roof that was taken out of the picture still keeps the light off, and the light does not jump when the view opens.
+- **Each pixel of the image is lit as one place**, so shadows have the pixels of the art at any zoom.
+- A lamp inside a solid lights nothing. An intensity of 1 is full light at a distance of one tile.
+
+**Light decides nothing.** It is a picture, rounded, and not there in a test without a window. Whether a guard sees the hero is for [`checkLine`](#lines-for-sight-and-projectiles) to say. `lightSpace` throws in a rule. The [gatehouse](../demos/two-storey-encounter/README.md) uses it, with T to change or switch it off. How it works and what it was compared with is in [Architecture](architecture.md#light-in-space).
 
 ### Cost of drawing
 

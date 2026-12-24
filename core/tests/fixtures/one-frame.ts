@@ -2,7 +2,7 @@
 import {
   addDirectionalLight, addEmissive, addOccluder, addPointLight, addPostProcessEffect, addSpotLight, beginRenderTarget, createMaterial,
   createRenderTarget, createShaderFromSource, createSolidTexture, drawSprite, enableGlobalIllumination,
-  endRenderTarget, flushSdfEntities, isKeyDown, loadTexture, onFrame, playSound, loadSound, sdfCircle, sdfEntity,
+  endRenderTarget, flushSdfEntities, isKeyDown, lightSpace, loadTexture, onFrame, playSound, loadSound, sdfCircle, sdfEntity,
   setAmbientLight, setBackgroundColor, setCamera, setEffectParam, setGIQuality, setShaderParam, withMask,
 } from "../../../runtime/rendering/index.ts";
 import { drawLine } from "../../../runtime/ui/index.ts";
@@ -33,6 +33,12 @@ onFrame(() => {
   addSpotLight({ x: 1, y: 2, angle: 3, spread: 4, range: 5, g: 0.5, intensity: 6 });
   addEmissive({ x: 1, y: 2, width: 3, height: 4, b: 0.5, intensity: 7 });
   addOccluder({ x: 5, y: 6, width: 7, height: 8 });
+  const area = { x0: 1, y0: 2, x1: 3, y1: 4 };
+  const lamp = { x: 1, y: 2, z: 3, radius: 100, r: 0.5, g: 0.25, b: 1, intensity: 4 };
+  lightSpace({
+    solids: [{ id: "wall", area, bottom: 5, top: 6 }], view: { tileW: 64, tileH: 32, tileZ: 16 },
+    ambient: { r: 0.5, g: 0.25, b: 0.125 }, lights: [lamp], shadows: "rays",
+  });
   enableGlobalIllumination();
   setGIQuality({ probeSpacing: 16 });
   setShaderParam(shader, 3, 1, 2, 3, 4);
@@ -40,11 +46,11 @@ onFrame(() => {
 
   drawSprite({ textureId: red, x: 1, y: 2, w: 3, h: 4, layer: -5, screenSpace: true, flipY: true });
   drawSprite({ textureId: image, x: 5, y: 6, w: 7, h: 8, shaderId: shader, blendMode: "additive" });
-  drawSprite({ textureId: image, x: 0, y: 0, w: 1, h: 1, tileW: 0.5, flipX: true, materialId: material });
+  drawSprite({ textureId: image, x: 0, y: 0, w: 1, h: 1, tileW: 0.5, flipX: true, materialId: material, inSpace: { area, bottom: 7, top: 8 } });
   drawLine(1, 2, 3, 4, { thickness: 5, layer: 6, color: { r: 0, g: 1, b: 0, a: 1 } });
   withMask(() => drawSprite({ textureId: red, x: 0, y: 0, w: 9, h: 9 }), () => {
     withMask(() => drawLine(0, 0, 9, 9, { screenSpace: true }), () => {
-      drawSprite({ textureId: image, x: 0, y: 0, w: 2, h: 2, depth: 1.5, translucent: true });
+      drawSprite({ textureId: image, x: 0, y: 0, w: 2, h: 2, depth: 1.5, translucent: true, inSpace: { area, bottom: 9, top: 10, upright: true } });
       drawLine(5, 6, 7, 8, { layer: 7 });
       flushSdfEntities();
     }, { invert: true });

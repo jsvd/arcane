@@ -1,9 +1,12 @@
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
 import { assertTextDrawn, playFrame } from "../../runtime/testing/index.ts";
 import type { AgentProtocol } from "../../runtime/agent/index.ts";
+import { createWorld } from "../../runtime/sim/index.ts";
 import { spaceToPixels } from "../../runtime/spatial/index.ts";
 import type { Spot } from "../../runtime/spatial/index.ts";
+import { hunt } from "./hunt.ts";
 import type { Hunt } from "./hunt.ts";
+import { openRuin } from "./ruin-view.ts";
 import { RUIN_VIEW } from "./ruin.ts";
 
 await import("./hunt-visual.ts");
@@ -53,6 +56,16 @@ describe("the hunt in a window", () => {
     assertTextDrawn(key("Tab"), "Floor: upper");
     assert.deepEqual(marked(on("upper", 3, 4)), middle(on("upper", 3, 4)));
     assertTextDrawn(key("Tab"), "Floor: auto");
+  });
+
+  it("opens the floor before the ghoul, but not under the hero", () => {
+    // From one tile up to three further south and east, the upper floor hides a part of someone 112 high on the ground.
+    const { state } = createWorld(hunt, { seed: 1 });
+    const open = (hero: Spot) => openRuin({ ...state, hero, ghoul: on("ground", 0, 2) }, "auto").cut
+      .filter(({ id }) => id === "upper").map(({ area }) => `${area.x0 / 64},${area.y0 / 64}`);
+    const all = open(on("upper", 4, 4));
+    assert.ok(all.includes("1,3") && all.includes("2,4"), all.join(" "));
+    assert.deepEqual(open(on("upper", 1, 3)), all.filter((tile) => tile !== "1,3"));
   });
 
   it("goes on from a save", () => {

@@ -2,13 +2,13 @@ import { describe, it, assert } from "../../runtime/testing/harness.ts";
 import { headless } from "../../runtime/host/index.ts";
 import { assertTextDrawn, playFrame } from "../../runtime/testing/index.ts";
 import type { AgentProtocol } from "../../runtime/agent/index.ts";
-import { createWorld } from "../../runtime/sim/index.ts";
+import { createWorld, seek } from "../../runtime/sim/index.ts";
 import { spaceToPixels } from "../../runtime/spatial/index.ts";
 import type { Spot } from "../../runtime/spatial/index.ts";
 import { encounter } from "./encounter.ts";
 import type { Actor, Encounter } from "./encounter.ts";
-import { VIEW } from "./encounter-view.ts";
-import { traceLine, traceOf } from "./evidence.ts";
+import { openView, VIEW } from "./encounter-view.ts";
+import { record, traceLine, traceOf } from "./evidence.ts";
 import { keyFor, routes } from "./routes.ts";
 import type { Action, Route } from "./routes.ts";
 
@@ -81,7 +81,35 @@ describe("the gatehouse in a window", () => {
     const { buttons, directions } = headless!.lastFrame!.touchControls;
     const keys = [...buttons.map((button) => button.key), ...Object.values(directions)];
     const needed = Object.values(routes).flat().filter(({ type }) => type !== "walk").map((action) => keyFor(action, { gx: 0, gy: 0 }));
-    for (const key of [...needed, "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Tab", "s", "l", "r"]) assert.ok(keys.includes(key), key);
+    for (const key of [...needed, "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Tab", "s", "l", "r", "t"]) assert.ok(keys.includes(key), key);
+  });
+
+  it("opens the floor before the guard and the bat, but not under the hero", () => {
+    // Turn 22 of the trick. The guard is on the last step, at (3, 0), and the bat right under the floor, at (4, 2).
+    // The guard is also behind (4, 0), the head of the stairs, where the hero stands.
+    const { state } = seek(encounter, record(routes.trick), 22);
+    assert.deepEqual(state.hero.at, { surface: "upper", gx: 4, gy: 0 });
+    const open = openView(state, "auto").cut.filter(({ id }) => id === "upper").map(({ area }) => [area.x0 / 64, area.y0 / 64]);
+    assert.deepEqual(open, [[3, 1], [4, 1], [4, 2]]);
+  });
+
+  it("plays the same with any light, which says what it is and changes only itself", () => {
+    key("r");
+    // The upper floor is 5 boxes around its holes. Then the ground, 3 steps, 2 walls and 3 bodies. Only the first step is flat
+    const frames = [["off", undefined], ["rays", 14], ["floors", 7]].map(([light, boxes]) => {
+      assert.deepEqual(lines(routes.trick, byKey), traceOf(routes.trick));
+      const frame = key("r");
+      assert.ok(frame.texts.some(({ content }) => content.includes(`T Light: ${light}`)), `the HUD does not say ${light}`);
+      assert.deepEqual([frame.lighting.space?.shadows ?? "off", frame.lighting.space && frame.lighting.space.boxes.length / 6], [light, boxes]);
+      key("t");
+      return frame;
+    });
+    for (const { sprites } of frames) {
+      // The HUD has another word and so other glyphs
+      const building = (all: typeof sprites) => all.filter(({ screenSpace }) => !screenSpace);
+      assert.deepEqual(building(sprites), building(frames[0].sprites));
+      assert.ok(building(sprites).every(({ inSpace }) => inSpace), "a sprite would stay bright in the dark");
+    }
   });
 
   it("says how it ended", () => {

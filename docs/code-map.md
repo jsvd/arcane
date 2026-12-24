@@ -31,6 +31,7 @@ arcane/
 │   ├── code-map.md                — You are here
 │   ├── architecture.md            — Two-layer design (Rust + TypeScript)
 │   ├── rfcs/0001-one-step.md      — RFC 1: why rules run in one step, the migration and how to undo it
+│   ├── rfcs/0002-physics-in-the-world.md — RFC 2, proposed: rigid bodies as part of a game's state
 │   ├── simulation.md              — defineGame() and step(): guarantees, order, limits
 │   ├── spatial.md                 — Height, stacked surfaces, intervals, ties, movement, projection
 │   ├── browser.md                 — Building a game for browsers: what works, what does not, what was checked
@@ -84,6 +85,7 @@ arcane/
 │   │   │   ├── depth_stencil.rs   — Masks and depth: the attachment, stencil states, ranks of depths
 │   │   │   ├── sprite.rs          — SpritePipeline: instanced quad rendering + lighting
 │   │   │   ├── material.rs        — Materials: pipelines and bindings of sprites with normal and emissive maps
+│   │   │   ├── space_light.rs     — SpaceLighting, SpritePlace: lamps with a height, and the boxes that stop their light
 │   │   │   ├── mesh.rs            — MeshData, MeshUse: textured triangles that a sprite has instead of its quad
 │   │   │   ├── texture.rs         — TextureStore: handle-based texture loading + raw upload
 │   │   │   ├── camera.rs          — Camera2D: position, zoom, view/proj matrix
@@ -101,6 +103,7 @@ arcane/
 │   │   │   └── shaders/
 │   │   │       ├── sprite.wgsl    — Instanced sprite shader with lighting (3 bind groups)
 │   │   │       ├── material.wgsl  — The same with normal maps and emission (4 bind groups)
+│   │   │       ├── space_light.wgsl — The place of a pixel in space, and lines from it to lamps
 │   │   │       ├── radiance.wgsl    — GI compute shader (3-pass)
 │   │   │       ├── geom.wgsl        — Geometry vertex+color shader
 │   │   │   │   ├── sdf_primitives.wgsl — Distance functions of the basic shapes
@@ -256,6 +259,7 @@ arcane/
 │   │   ├── tilemap.ts             — createTilemap(), setTile(), getTile(), drawTilemap()
 │   │   ├── lighting.ts            — setAmbientLight(), addPointLight(), clearLights()
 │   │   ├── texture.ts             — loadTexture(), createSolidTexture(), preloadAssets(), isTextureLoaded(), getLoadingProgress()
+│   │   ├── space-light.ts         — lightSpace(): lamps with a height for levels with several floors
 │   │   ├── material.ts            — createMaterial(): normal and emissive maps for sprites
 │   │   ├── mesh.ts                — drawMesh(): textured triangles, with vertices that may move
 │   │   ├── loop.ts                — onFrame(), getDeltaTime()
@@ -316,7 +320,7 @@ arcane/
 │   ├── spatial/                   — Stacked surfaces: see docs/spatial.md
 │   │   ├── types.ts               — TILE_UNITS, Area, Volume, Connection, Space, Point3, IsoView
 │   │   ├── query.ts               — surfaceBelow(), occupants(), clearance(), supports()
-│   │   ├── movement.ts            — Spot, Mover, stepProblem(), legalSteps(), findSpacePath()
+│   │   ├── movement.ts            — Spot, Mover, stepProblem(), legalSteps(), inReach(), findSpacePath()
 │   │   ├── trace.ts               — traceSegment(): exact hits of a line, in order
 │   │   ├── line.ts                — checkLine(): what stops sight or a projectile, lineOverlay()
 │   │   ├── iso-view.ts            — spaceToPixels(), pixelsToSpace(), pickSurfaces()
@@ -420,8 +424,9 @@ arcane/
 │   ├── compare-policies.mjs       — Scripted players on two versions of the roguelike, on several workers
 │   ├── replay-failure.mjs         — Play saved failures again, or change what they expect
 │   ├── inbetween/                 — Rejected prototype for middle frames of sprites, and its test character: see docs/audits
-│   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits
+│   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits. Its scene also checks lightSpace()
 │   ├── layers/                    — Rejected prototype that splits a picture into layers, meshes from alpha, and its test character: see docs/audits
+│   ├── physics/                   — Prototype of RFC 2: rigid bodies in the state, a game that uses them, and the comparison with Rust
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
 │   ├── prove-transfer.mjs         — Optional: proves the rule in demos/verified-transfer with a pinned Z3
 │   ├── run-gpu-tests.sh           — Ignored renderer tests; needs a GPU or software Vulkan

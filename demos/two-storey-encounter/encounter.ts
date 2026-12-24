@@ -6,7 +6,7 @@
  * README.md lists what each revision of these rules changed.
  */
 import {
-  bodyAt, checkLine, findSpacePath, legalSteps, spotProblem, stepProblem, supports, surfaceBelow, tileArea, TILE_UNITS as T,
+  bodyAt, checkLine, findSpacePath, inReach, legalSteps, spotProblem, stepProblem, supports, surfaceBelow, tileArea, TILE_UNITS as T,
 } from "../../runtime/spatial/index.ts";
 import type { LineCheck, Mover, Point3, Space, Spot, Volume } from "../../runtime/spatial/index.ts";
 import { defineGame } from "../../runtime/sim/index.ts";
@@ -73,16 +73,9 @@ export const others = (state: Encounter, ...except: Actor[]): Volume[] => (Objec
   .filter((who) => !except.includes(who) && state[who].hp > 0)
   .map((who) => ({ id: who, ...bodyAt(state.space, MOVERS[who], state[who].at) }));
 
-/**
- * Whether the hero is one step of an enemy away from it. So nobody hits through walls, and the guard not over a ledge.
- * The bat can also be level with the hero's head. Then the hero is in the way of a step, without being at its end.
- */
-function beside({ space, hero, ...enemies }: Encounter, enemy: Enemy): boolean {
-  const { at } = enemies[enemy];
-  if (enemy === "guard") return stepProblem(space, MOVERS.guard, at, hero.at) === null;
-  const body = { id: "hero", ...bodyAt(space, MOVERS.hero, hero.at) };
-  return legalSteps(space, MOVERS.bat, at, [body]).length < legalSteps(space, MOVERS.bat, at).length;
-}
+/** Whether the hero is one step of an enemy away from it. So nobody hits through walls, and the guard not over a ledge. */
+const beside = ({ space, hero, ...enemies }: Encounter, enemy: Enemy): boolean =>
+  inReach(space, MOVERS[enemy], enemies[enemy].at, bodyAt(space, MOVERS.hero, hero.at));
 
 /** What is between the eyes of an enemy and the hero's chest. */
 export function sightOf(state: Encounter, enemy: Enemy): LineCheck {

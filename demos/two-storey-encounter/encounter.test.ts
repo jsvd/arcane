@@ -2,10 +2,12 @@ import { describe, it, assert } from "../../runtime/testing/harness.ts";
 import { checkRandomPlay } from "../../runtime/testing/index.ts";
 import { checked, createWorld, step } from "../../runtime/sim/index.ts";
 import type { StepResult } from "../../runtime/sim/index.ts";
+import { levelProblems } from "../../runtime/spatial/index.ts";
 import type { Spot } from "../../runtime/spatial/index.ts";
 import { encounter } from "./encounter.ts";
 import type { Encounter } from "./encounter.ts";
 import { traceOf } from "./evidence.ts";
+import { gatehouseSource } from "./level.ts";
 import { routes } from "./routes.ts";
 import type { Action } from "./routes.ts";
 
@@ -61,6 +63,14 @@ describe("the gatehouse", () => {
     assert.equal(refused(start(), { type: "leave" }), "The gate is somewhere else");
     const atGate = start({ hero: { at: on("ground", 2, 4) } });
     assert.equal(refused(atGate, { type: "leave" }), "The gate is locked, and the hero does not have the key");
+  });
+
+  it("has a way to the key, and is refused as a level without one", () => {
+    const problems = (connections: typeof gatehouseSource.connections | []) =>
+      levelProblems({ ...gatehouseSource, connections }).map(({ code, object }) => [code, object]);
+    assert.deepEqual(problems(gatehouseSource.connections), []);
+    // The gate is on the ground, so without the stairs only the key is out of reach
+    assert.deepEqual(problems([]), [["unreachable-exit", "guard"]]);
   });
 
   it("lets only the hero with a dazed guard beside it take the key", () => {

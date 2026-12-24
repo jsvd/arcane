@@ -613,14 +613,18 @@ describe("the host of a page", () => {
   it("says once what it cannot do, and goes on", () => {
     const { host, said, calls } = createPage();
     for (const asset of [...assets, ...assets]) host.load(asset);
-    const { frame } = plan(() => { R.enableGlobalIllumination(); R.withMask(() => at(1), () => at(2)); });
+    const { frame } = plan(() => {
+      R.enableGlobalIllumination();
+      R.lightSpace({ solids: [], view: { tileW: 64, tileH: 32, tileZ: 32 }, ambient: { r: 0, g: 0, b: 0 }, lights: [], shadows: "rays" });
+      R.withMask(() => at(1), () => at(2));
+    });
     R.disableGlobalIllumination();
     host.submitFrame(frame);
-    assert.deepEqual(said, []);
+    assert.deepEqual(said, ["lightSpace"]);
     const newer = { ...frame, lighting: { ...frame.lighting, fog: [1] }, weather: "rain", nothing: null };
     host.submitFrame(newer);
     host.submitFrame(newer);
-    assert.deepEqual(said, ['"weather" of a frame', 'lights of the kind "fog"']);
+    assert.deepEqual(said, ['lightSpace', '"weather" of a frame', 'lights of the kind "fog"']);
     assert.equal(calls.filter(([name]) => name === "render").length, 3);
   });
 

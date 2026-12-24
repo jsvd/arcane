@@ -80,6 +80,8 @@ Each problem has a `code`, the `room`, the `object`, the tile `at` in the map of
 | `bad-connection` | A place that is not on its floor, places that are not side by side, or no room to pass. Wide stairs need one lane that works |
 | `unreachable-exit` | The `walker` has no path from the entrance, by the [rules of movement](spatial.md#movement) |
 
+**The key can be had if its place is in `exits`.** An exit is any place that the walker has to reach, so list the key there and not in `places`. The [gatehouse](../demos/two-storey-encounter/level.ts) lists its guard, who has the key. Each exit is checked from the entrance, with the level as it is written. So this does not show that the way on from the key exists, if the walker can drop or a connection is one-way. A door that is a solid is always shut. For locks that depend on each other, search the game with [`checkReachableStates`](simulation.md#every-reachable-state).
+
 The first four are checked first. The others need a level that can be built, so they appear once those are fixed.
 
 A connection is checked with the size of the walker if the walker can use its kind. Otherwise it only has to let something through.

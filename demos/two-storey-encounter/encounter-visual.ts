@@ -14,6 +14,7 @@ import { drawRect, rgb } from "../../runtime/ui/index.ts";
 import { BAT_HP, encounter as rules, GUARD_HP, HERO_HP, MOVERS, others, same } from "./encounter.ts";
 import { evidence, wornText } from "./evidence.ts";
 import { drawEncounter, openView, pointedAt, VIEW } from "./encounter-view.ts";
+import type { Light } from "./encounter-view.ts";
 import { gatehouse } from "./level.ts";
 import type { Action } from "./routes.ts";
 import { openSaves, saveRules } from "./saves.ts";
@@ -24,13 +25,13 @@ const input = createInputMap({
   right: ["ArrowRight", "GamepadDPadRight"], down: ["ArrowDown", "GamepadDPadDown"], left: ["ArrowLeft", "GamepadDPadLeft"], up: ["ArrowUp", "GamepadDPadUp"],
   guard: ["a", "GamepadX"], bat: ["b", "GamepadY"], steal: ["e", "GamepadA"], leave: ["g", "GamepadB"],
   sword: ["1", "GamepadLB"], shield: ["2", "GamepadRB"], smash: ["x", "GamepadRT"], wait: ["Space", "GamepadLT"],
-  floor: ["Tab", "GamepadSelect"], save: ["s"], load: ["l"], restart: ["r", "GamepadStart"],
+  floor: ["Tab", "GamepadSelect"], light: ["t", "GamepadLS"], save: ["s"], load: ["l"], restart: ["r", "GamepadStart"],
 });
 setTouchControls(input, {
   directions: { left: "left", right: "right", up: "up", down: "down" },
   buttons: {
     guard: "Hit guard", bat: "Hit bat", steal: "Take key", leave: "Leave", sword: "Sword", shield: "Shield", smash: "Smash", wait: "Wait",
-    floor: "Floor", save: "Save", load: "Load", restart: "Restart",
+    floor: "Floor", light: "Light", save: "Save", load: "Load", restart: "Restart",
   },
 });
 // As much as the building and the texts need
@@ -43,10 +44,12 @@ const ACTIONS: [string, Action][] = [
 ];
 const GRAY = rgb(170, 184, 200);
 const FLOORS = ["auto", "ground", "upper"] as const;
+const LIGHTS: readonly Light[] = ["off", "rays", "floors"];
 const START = "The gate is locked. The guard upstairs has the key";
 
 let recorder = createRecorder(encounter, { seed: 1 });
 let floor = 0;
+let light = 0;
 let log = [START];
 const saves = openSaves(createFileStorage());
 
@@ -108,6 +111,7 @@ game.onFrame(({ vpW, vpH }) => {
     if (loaded.ok) recorder = createRecorder(encounter, { world: loaded.state });
     log.push(loaded.ok ? "Loaded" : loaded.message);
   } else if (isActionPressed("floor", input)) floor = (floor + 1) % FLOORS.length;
+  else if (isActionPressed("light", input)) light = (light + 1) % LIGHTS.length;
   else if (isMouseButtonPressed(0)) click();
   for (const [name, action] of ACTIONS) if (isActionPressed(name, input)) act(action);
   for (const [name, dx, dy] of WALKS) {
@@ -118,7 +122,7 @@ game.onFrame(({ vpW, vpH }) => {
   }
 
   const { state } = recorder.world;
-  drawEncounter(state, { floor: FLOORS[floor], path: state.phase === "playing" ? pointed().path.slice(1) : [] });
+  const lit = drawEncounter(state, { floor: FLOORS[floor], light: LIGHTS[light], path: state.phase === "playing" ? pointed().path.slice(1) : [] });
   const title = { playing: "Get the key and leave through the gate", escaped: "You are out", dead: "The hero is dead" };
   hud.text(title[state.phase], 16, 16);
   hud.bar(16, 46, state.hero.hp / HERO_HP);
@@ -127,6 +131,7 @@ game.onFrame(({ vpW, vpH }) => {
   hud.text(`Guard ${state.guard.hp}/${GUARD_HP}${state.guard.dazed ? "  dazed" : state.guard.seen ? "  sees you" : ""}`, 108, 68, { scale: 1.5 });
   hud.bar(16, 90, state.bat.hp / BAT_HP, { fillColor: rgb(150, 120, 214) });
   hud.text(`Bat ${state.bat.hp}/${BAT_HP}${state.bat.rest ? "  rests" : ""}`, 108, 90, { scale: 1.5 });
+  hud.text(`T Light: ${lit?.shadows ?? "off"}`, 16, 112, { scale: 1.25, tint: GRAY });
   // At the lower edge, whatever the shape of the window
   const hasHelp = vpW >= 760; // On a narrow screen the lines would be cut off, and the buttons say the same
   const bottom = hasHelp ? vpH : vpH + 44;

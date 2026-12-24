@@ -39,6 +39,10 @@ struct MaterialVertex {
 
 @vertex
 fn vs_material(vertex: VertexInput, instance: InstanceInput) -> MaterialVertex {
+    return material_vertex(vertex, instance);
+}
+
+fn material_vertex(vertex: VertexInput, instance: InstanceInput) -> MaterialVertex {
     var out: MaterialVertex;
 
     // Same placement as vs_main in sprite.wgsl
@@ -114,11 +118,7 @@ fn with_mesh_axes(in: MaterialVertex) -> MaterialVertex {
 }
 
 fn shade_material(in: MaterialVertex) -> vec4<f32> {
-    let tex_color = textureSample(t_diffuse, s_diffuse, in.tex_coords);
     let normal = decode_normal(textureSample(normal_map, s_diffuse, in.tex_coords).rgb);
-    let emissive = textureSample(emissive_map, s_diffuse, in.tex_coords);
-    let gi = textureSample(gi_light, gi_sampler, in.target_uv).rgb;
-
     let slope = normal.x * in.axes.xy + normal.y * in.axes.zw;
     var light_color = lighting.ambient;
     for (var i = 0u; i < lighting.light_count; i = i + 1u) {
@@ -130,7 +130,15 @@ fn shade_material(in: MaterialVertex) -> vec4<f32> {
         let facing = max(normal.z + dot(slope, to_light) / max(radius * LIGHT_HEIGHT, 0.001), 0.0);
         light_color = light_color + light.color_intensity.rgb * atten * facing;
     }
-    light_color = clamp(light_color, vec3<f32>(0.0), vec3<f32>(1.0));
+    return material_color(in, light_color);
+}
+
+// The picture in a light, with what it gives off itself.
+fn material_color(in: MaterialVertex, light: vec3<f32>) -> vec4<f32> {
+    let tex_color = textureSample(t_diffuse, s_diffuse, in.tex_coords);
+    let emissive = textureSample(emissive_map, s_diffuse, in.tex_coords);
+    let gi = textureSample(gi_light, gi_sampler, in.target_uv).rgb;
+    let light_color = clamp(light, vec3<f32>(0.0), vec3<f32>(1.0));
 
     // Emission is not lit. GI scales everything that is in the target by (1 + light), so take that out.
     let emission = emissive.rgb * emissive.a * material.emissive_intensity / (1.0 + gi);

@@ -29,6 +29,7 @@ arcane explain key --run trick --entry demos/two-storey-encounter/encounter-visu
 | 1, 2 | Bumpers | Sword, shield |
 | Space | Left trigger | Wait |
 | Tab, S, L, R | Select, none, none, Start | Choose a floor, save, load, restart |
+| T | Left stick, pressed | Light: off, with shadow rays, or with one test for each floor. It changes only the picture |
 
 On a phone the page has a button for each of them, and the arrows as a cross. Tapping works like clicking.
 
@@ -110,13 +111,13 @@ The hero has one thing in hand: the sword does 2, bare hands do 1, and the shiel
 
 Found while making and changing this game. Each entry was worked around here.
 
+[#139](https://github.com/jsvd/arcane/issues/139) closed three more. `inReach` says who can hit whom, also at the height of a head. The key is checked by listing the guard as an exit in [level.ts](level.ts). `cutaway` keeps the floor under the hero, but `openView` still decides when the steps have to be seen.
+
 | Missing | What it cost here |
 | --- | --- |
-| **Moving a level that saves contain.** The [guide](../../docs/spatial.md#data) says to keep a space that can change in the state. Then every change of the building needs a migration with a copy of the new one, and new places for everyone in it | Half of [saves.ts](saves.ts), and a test over all pairs of places |
-| **Who can reach whom.** There is no query for "beside" with height | `beside` in [encounter.ts](encounter.ts). The first version let the bat fly into the hero's head |
-| **A lock in level data.** `compileLevel` checks that an exit can be reached, and knows no doors or keys | The gate is a tile with a rule. That the key can be had is only shown by the routes |
+| **Moving a level that saves contain.** The [guide](../../docs/spatial.md#data) says to keep a space that can change in the state. Then every change of the building needs a migration with a copy of the new one, and new places for everyone in it | Half of [saves.ts](saves.ts), and a test over all pairs of places. A general "nearest free place" was tried and left out: it saved 10 lines, still needed the copy, and put a hero who was half way up the stairs on the ground |
+| **A lock in level data.** `compileLevel` checks the way to the key and to the gate, each from the entrance. It does not know that the one opens the other | The gate is a tile with a rule |
 | **One migration for a reload and a file.** `registerAgent` migrates the state, a save file of a world needs a wrapper | A few lines in saves.ts, as in the takeover guide |
-| **A cutaway that knows where the player walks.** It opens every floor before a thing that has to be seen, also the one under the hero | `openView` in [encounter-view.ts](encounter-view.ts) had to be rewritten when the stairs moved |
 | **Drawing a space.** Boxes, order, cutaway and picking are there, but each game joins them itself. This one borrows `drawBox` from the ruin | About 100 lines, much like [ruin-view.ts](../two-storey-ruin/ruin-view.ts) |
 | **Old inputs on new rules.** `replay` refuses them, which is right, and `arcane call` stops at the first refused action | `traceOf` in [evidence.ts](evidence.ts), and the comparison in history.test.ts |
 | **A goal search with the actions of each state.** `findActions` needs a fixed list of moves | The routes were found with a throwaway search. It took a minute for 144,000 states |
@@ -129,4 +130,5 @@ Found while making and changing this game. Each entry was worked around here.
 - Touch was played by a script in Chromium, with the buttons alone at 390 by 844 pixels. No real phone and no real gamepad was tried.
 - Native and browser pictures come from software renderers. A native capture and a browser one differ in up to 1.3% of the pixels, most of them the marks of the path to the mouse, which is in the middle of the native window.
 - Random play and the routes show nothing about games that were not played. The shortest ways were searched for once per revision and are not checked again.
+- The [light](../../docs/spatial.md#light) was never timed on a real graphics card, so the game starts without it. T switches it on. A browser does not draw it yet, so the building stays evenly bright there, although the HUD names the light that was asked for.
 - No sound.

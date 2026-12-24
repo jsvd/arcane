@@ -3,6 +3,12 @@
 /** Four-byte values per sprite and floats per shape. Rust reads the same layouts in render_ops.rs. */
 export const SPRITE_STRIDE = 21;
 export const SHAPE_STRIDE = 12;
+/** Values per place of a sprite: its position among the sprites, 1 if it is upright, then x0, y0, bottom, x1, y1, top. */
+export const PLACE_STRIDE = 8;
+
+/** The most boxes and lights of `lightSpace()` that a frame can hold. As in core/src/renderer/space_light.rs. */
+export const MAX_SPACE_BOXES = 256;
+export const MAX_SPACE_LIGHTS = 8;
 
 /** Bits of a sprite's flags. */
 export const FLIP_X = 1;

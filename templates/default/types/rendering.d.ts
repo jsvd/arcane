@@ -5,8 +5,12 @@
 // Import from: @arcane/runtime/rendering
 
 declare module "@arcane/runtime/rendering" {
+  import type { Box } from "@arcane/runtime/spatial";
+  import type { IsoView } from "@arcane/runtime/spatial";
   import type { MeshGeometry } from "@arcane/runtime/rig";
   import type { Placement } from "@arcane/runtime/rig";
+  import type { Point3 } from "@arcane/runtime/spatial";
+  import type { Volume } from "@arcane/runtime/spatial";
   /**
    * Opaque handle to a loaded texture. Returned by {@link loadTexture} or {@link createSolidTexture}.
    * IDs start at 1.
@@ -126,6 +130,15 @@ declare module "@arcane/runtime/rendering" {
        * Not used with a `shaderId`, which decides the whole look, or for the `shadow`.
        */
       materialId?: MaterialId;
+      /**
+       * Where the pixels are in space, for `lightSpace()`: the box that this sprite shows, drawn where `spaceToPixels()`
+       * puts it. Each pixel is then a point on its top or on one of its two sides. `upright: true` is for a figure that
+       * stands in the box instead: a flat picture on its middle, facing the viewer. Not used by a `shaderId`.
+       * Without `lightSpace()` it changes nothing.
+       */
+      inSpace?: Box & {
+          readonly upright?: boolean;
+      };
       /**
        * Simple 2D shadow: draws a squashed, tinted duplicate beneath the sprite.
        * No GPU changes — pure sprite duplication with transform.
@@ -2675,7 +2688,7 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function addPointLight(x: number, y: number, radius: number, r?: number, g?: number, b?: number, intensity?: number): void;
   /**
-   * Remove the point, directional and spot lights added so far in this frame.
+   * Remove the lights added so far in this frame, those of `lightSpace()` included. Ambient light stays.
    * Every frame starts without lights, so this is rarely needed.
    */
   export declare function clearLights(): void;
@@ -4120,6 +4133,73 @@ declare module "@arcane/runtime/rendering" {
    * @returns Array of uniform names, or empty array if not a named-uniform shader.
    */
   export declare function getShaderUniformNames(id: ShaderId): string[];
+
+  /** A point light in space, in the units of a `Space`: 64 to a tile, along x, y and z alike. */
+  export type SpaceLight = Point3 & Readonly<{
+      /** Where its light ends. */
+      radius: number;
+      /** Channels from 0 to 1. Default: 1. */
+      r?: number;
+      g?: number;
+      b?: number;
+      /**
+       * How bright a surface is that faces the light from one tile away: 1 is as bright as its texture. It falls with the
+       * square of the distance, so a light two tiles over a floor needs 4 for the same. Default: 1.
+       */
+      intensity?: number;
+  }>;
+  /** Settings of {@link lightSpace}. */
+  export type SpaceLightOptions = Readonly<{
+      /** What stops light: the solids of a space, and actors if they should cast shadows. Holes let light through. */
+      solids: readonly Volume[];
+      /** How the space is drawn. */
+      view: IsoView;
+      lights: readonly SpaceLight[];
+      /** Light where no lamp reaches, for these sprites instead of `setAmbientLight()`. Others keep theirs. */
+      ambient: Readonly<{
+          r: number;
+          g: number;
+          b: number;
+      }>;
+      /**
+       * How a pixel finds out whether a light reaches it.
+       * - `"rays"`: a line to each light, against every box. Right for floors, walls and actors
+       * - `"floors"`: only whether the line crosses a floor on its way. Fewer boxes to test, but light goes through walls
+       *   and actors. A solid counts as a floor if it is lower than it is wide and long
+       */
+      shadows: "rays" | "floors";
+  }>;
+  /** What a frame uses of the lights and solids that it was given. */
+  export type SpaceLightReport = Readonly<{
+      shadows: "rays" | "floors";
+      /** Lights and boxes in use. A solid with holes is several boxes, and one that no light can reach is none. */
+      lights: number;
+      boxes: number;
+      /** How many did not fit. Such a light is off, and light goes through such a box. */
+      leftOut: Readonly<{
+          lights: number;
+          boxes: number;
+      }>;
+  }>;
+  /**
+   * Light this frame in three dimensions, for levels with several floors. Without this call nothing changes and nothing
+   * is paid. It lights the sprites that say where they are with `inSpace`, and no others. `setAmbientLight()` and
+   * `addPointLight()` do not reach those. Normal maps, emission and global illumination work as before.
+   *
+   * This is only a picture. Whether a guard sees the hero is for `checkLine()` in a rule to say. Dark is not hidden.
+   *
+   * A frame takes 8 lights and 256 boxes, lights first come first served and boxes in the order of `solids`. More are
+   * left out. The result says how many, and the console says so once.
+   *
+   * **Not timed on a real graphics card yet.** With `"rays"` every pixel tests every box for every light, so let the
+   * player switch it off.
+   *
+   * @example
+   * const ambient = { r: 0.1, g: 0.1, b: 0.2 };
+   * lightSpace({ solids: space.solids, view, ambient, shadows: "rays", lights: [{ ...torch, radius: 500, g: 0.7, b: 0.4 }] });
+   * for (const part of space.solids.flatMap(tileParts)) drawSprite({ ...spriteOf(part), inSpace: part });
+   */
+  export declare function lightSpace({ solids, view, lights, ambient, shadows }: SpaceLightOptions): SpaceLightReport;
 
   /**
    * Queue a sprite to be drawn this frame.

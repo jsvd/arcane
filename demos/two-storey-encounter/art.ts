@@ -1,6 +1,6 @@
 /** The figures of the encounter, drawn here as text. One letter is a dot of 2 by 2 pixels. */
 import { drawSprite, uploadRgbaTexture } from "../../runtime/rendering/index.ts";
-import type { TextureId } from "../../runtime/rendering/index.ts";
+import type { SpriteOptions, TextureId } from "../../runtime/rendering/index.ts";
 
 const PALETTE: Record<string, readonly [number, number, number]> = {
   k: [24, 26, 38], t: [44, 150, 150], T: [102, 222, 209], s: [238, 196, 160], h: [96, 60, 44], b: [92, 66, 50],
@@ -125,7 +125,7 @@ function textureOf(name: Figure): TextureId {
 }
 
 /** Draw a figure with the middle of its lower edge at a pixel. */
-export function drawFigure(name: Figure, x: number, y: number, look: { layer: number; depth?: number; opacity?: number; screenSpace?: boolean }): void {
+export function drawFigure(name: Figure, x: number, y: number, look: Pick<SpriteOptions, "layer" | "depth" | "opacity" | "screenSpace" | "inSpace">): void {
   const [w, h] = [ART[name][0].length * DOT, ART[name].length * DOT];
   drawSprite({ textureId: textureOf(name), x: Math.round(x - w / 2), y: Math.round(y - h), w, h, ...look });
 }

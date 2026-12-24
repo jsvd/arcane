@@ -112,8 +112,8 @@ export function createControls({ root, cross, buttons }: Elements, hold: Hold) {
         buttons.replaceChildren(...next.buttons.map(({ key, label }) => makeButton(key, label)));
         cross.hidden = !cross.childElementCount;
         buttons.hidden = !next.buttons.length;
-        // In rows of at most four where they stand beside the picture
-        buttons.style.setProperty("--columns", Math.ceil(next.buttons.length / 4));
+        // In columns of at most five where they stand beside the picture
+        buttons.style.setProperty("--columns", Math.ceil(next.buttons.length / 5));
       }
       next.buttons.forEach(({ label }, i) => {
         const button = buttons.children[i];

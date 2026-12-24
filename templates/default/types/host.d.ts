@@ -152,6 +152,11 @@ declare module "@arcane/runtime/host" {
       sprites: Float32Array;
       /** x and y of each vertex of the deformed meshes. Their sprites say where they begin. */
       vertices: Float32Array;
+      /**
+       * Where sprites are in space, `PLACE_STRIDE` four-byte values for each one that says so. Only `Lighting.space`
+       * reads them. They are apart from the sprites, so that the others do not get larger.
+       */
+      places: Float32Array;
       /** `SHAPE_STRIDE` floats per triangle or line, in the order that `ui/shapes.ts` packs them. */
       shapes: Float32Array;
       sdf: readonly SdfShape[];
@@ -218,6 +223,29 @@ declare module "@arcane/runtime/host" {
           interval: number;
           cascadeCount: number;
       };
+      /** Lights with a height, for sprites that have a place. They replace ambient and point lights there. */
+      space?: SpaceLighting;
+  };
+  /** Everything here is in units of space, 64 to a tile. */
+  export type SpaceLighting = {
+      /** `rays`: every box stops light. `floors`: a box stops light where a line crosses the plane halfway up. */
+      shadows: "rays" | "floors";
+      /** How space is drawn, as in `IsoView`. */
+      view: {
+          tileW: number;
+          tileH: number;
+          tileZ: number;
+      };
+      ambient: Rgb;
+      lights: readonly (Rgb & {
+          x: number;
+          y: number;
+          z: number;
+          radius: number;
+          intensity: number;
+      })[];
+      /** x0, y0, bottom, x1, y1 and top of each box. */
+      boxes: Float32Array;
   };
   type Rect = {
       x: number;
