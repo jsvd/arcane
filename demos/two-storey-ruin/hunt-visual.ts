@@ -4,12 +4,14 @@
  */
 import { registerAgent } from "../../runtime/agent/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
+import { createFileStorage, createSaveStore } from "../../runtime/persistence/index.ts";
 import { followTarget, getCamera, getMouseWorldPosition, isKeyPressed, isMouseButtonPressed } from "../../runtime/rendering/index.ts";
 import { createWorld, step } from "../../runtime/sim/index.ts";
-import type { ActionOf, StepResult } from "../../runtime/sim/index.ts";
+import type { ActionOf, StepResult, World } from "../../runtime/sim/index.ts";
 import { compileLevel, findSpacePath, legalSteps, spaceToPixels, TILE_UNITS as T } from "../../runtime/spatial/index.ts";
 import { rgb } from "../../runtime/ui/index.ts";
 import { hunt, MOVERS, others } from "./hunt.ts";
+import type { Hunt } from "./hunt.ts";
 import { drawHunt, openRuin, spotAt } from "./ruin-view.ts";
 import { RUIN_VIEW, ruinSource } from "./ruin.ts";
 
@@ -21,10 +23,12 @@ let world = createWorld(hunt, { seed: 1 });
 let density = 0;
 let floor = 0;
 let fade = 0.2;
-let refused = "";
+/** The last answer to the player, such as why a step was answer. */
+let answer = "";
+const saves = createSaveStore<World<Hunt>>({ storage: createFileStorage(), version: 1, prefix: "ruin_hunt_" });
 const commit = (result: StepResult<typeof hunt>) => {
   world = result.world;
-  refused = result.rejected[0]?.reason ?? "";
+  answer = result.rejected[0]?.reason ?? "";
 };
 registerAgent({ game: hunt, world: () => world, commit, probes: { pointed: () => pointed().spot, camera: getCamera } });
 
@@ -53,7 +57,14 @@ game.onFrame(() => {
   const act = (action: ActionOf<typeof hunt>) => commit(step(hunt, world, [action]));
   if (isKeyPressed("r")) world = createWorld(hunt, { seed: 1 });
   else if (isKeyPressed("Space")) act({ type: "wait" });
-  else if (isKeyPressed("Tab")) floor = (floor + 1) % FLOORS.length;
+  else if (isKeyPressed("s")) {
+    const saved = saves.save(world);
+    answer = saved.ok ? "Saved" : saved.message;
+  } else if (isKeyPressed("l")) {
+    const loaded = saves.load();
+    if (loaded.ok) world = loaded.state;
+    answer = loaded.ok ? "Loaded" : loaded.message;
+  } else if (isKeyPressed("Tab")) floor = (floor + 1) % FLOORS.length;
   else if (isKeyPressed("c")) fade = fade ? 0 : 0.2;
   else if (isKeyPressed("f")) {
     density = (density + 1) % DENSITIES.length;
@@ -61,7 +72,7 @@ game.onFrame(() => {
   } else if (isMouseButtonPressed(0)) {
     const { spot, path } = pointed();
     if (path.length > 1) act({ type: "walk", ...path[1] });
-    else if (spot) refused = `No way to "${spot.surface}" at (${spot.gx}, ${spot.gy})`;
+    else if (spot) answer = `No way to "${spot.surface}" at (${spot.gx}, ${spot.gy})`;
   } else if (isMouseButtonPressed(1)) {
     const { spot } = pointed();
     if (spot) act({ type: "smash", gx: spot.gx, gy: spot.gy });
@@ -75,7 +86,7 @@ game.onFrame(() => {
   const path = phase === "playing" ? pointed().path.slice(1) : [];
   drawHunt(world.state, decoration, { open: openRuin(world.state, FLOORS[floor]), fade, path });
   hud.text(phase === "playing" ? "Get the relic upstairs" : phase === "escaped" ? "You have the relic" : "The ghoul has you", 16, 16);
-  hud.text(refused, 16, 40);
+  hud.text(answer, 16, 40);
   hud.text("Click or arrows Walk   Right click Smash   Space Wait", 16, 562, { scale: 1.5 });
-  hud.text(`Tab Floor: ${FLOORS[floor]}   C ${fade ? "Fade" : "Cut away"}   F Foliage ${DENSITIES[density]}   R Restart`, 16, 580, { scale: 1.5 });
+  hud.text(`Tab Floor: ${FLOORS[floor]}   C ${fade ? "Fade" : "Cut away"}   F Foliage ${DENSITIES[density]}   S Save   L Load   R Restart`, 16, 580, { scale: 1.5 });
 });

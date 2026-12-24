@@ -4,6 +4,7 @@
  */
 import type { AudioCommand, Draws, FrameInput, Lighting, Mask, Pass, Rgb, SdfShape, TextRun } from "./types.ts";
 import { host } from "./index.ts";
+import { SHAPE_STRIDE, SPRITE_STRIDE } from "./layout.ts";
 
 // --- Input ---
 
@@ -47,22 +48,6 @@ export function endFrame(hidden: boolean): void {
 }
 
 // --- Packed draws ---
-
-/** Four-byte values per sprite and floats per shape. Rust reads the same layouts in render_ops.rs. */
-export const SPRITE_STRIDE = 21;
-export const SHAPE_STRIDE = 12;
-
-/** Bits of a sprite's flags. */
-export const FLIP_X = 1;
-export const FLIP_Y = 2;
-/** The sprite has a depth. */
-export const HAS_DEPTH = 4;
-export const TRANSLUCENT = 8;
-/** Two bits of blend mode, and the material above them, so that they take no slots of their own. */
-export const BLEND_SHIFT = 4;
-export const MATERIAL_SHIFT = 6;
-/** The top bit. The sprite is a mesh, and the slots of its UVs say which. */
-export const HAS_MESH = 1 << 31;
 
 /** Records of a fixed number of four-byte values, in one buffer that grows and is used again. */
 class Records {

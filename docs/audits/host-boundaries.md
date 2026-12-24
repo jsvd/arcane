@@ -2,7 +2,7 @@
 
 For [#44](https://github.com/jsvd/arcane/issues/44). It feeds the decision in [#46](https://github.com/jsvd/arcane/issues/46) and follows the [state audit](state-ownership.md). Timings are from revision `bae18d6` plus this branch, 24 December 2026. Claims and comparisons were rerun on `2adb7ad`. A host is whatever runs a game's TypeScript and carries out what it asks for: today Node, embedded V8 or a window.
 
-> **Built since, 24 December 2026.** The [recommendation](#recommendation) is implemented in [#81](https://github.com/jsvd/arcane/issues/81). [After the change](#after-the-change) has the new counts and timings, and the [architecture](../architecture.md#hosts-runtimehost) describes the result. The rest of this page is the measurement that led to it, at the revisions named above. The probes in `audit-host.mjs` now check what replaced each finding.
+> **Built since, 24 December 2026.** The [recommendation](#recommendation) is implemented in [#81](https://github.com/jsvd/arcane/issues/81). [After the change](#after-the-change) has the new counts and timings, and the [architecture](../architecture.md#hosts-runtimehost) describes the result. A [browser host](../browser.md) followed in [#36](https://github.com/jsvd/arcane/issues/36). The rest of this page is the measurement that led to it, at the revisions named above. The probes in `audit-host.mjs` now check what replaced each finding.
 
 ## Conclusions
 
