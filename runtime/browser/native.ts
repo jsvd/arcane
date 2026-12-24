@@ -863,6 +863,10 @@ const TILE: f32 = 64.0;
 const LARGEST_TEXEL: f32 = 4.0;
 /// How far a line to a light starts from its surface, so that rounding does not put it inside.
 const LIFT: f32 = 0.05;
+/// Words of 32 bits that say for a sprite which boxes can stand between it and its lamps.
+const WORDS: u32 = 16u;
+/// Units of space by which a box counts as larger there, so that rounding leaves none out.
+const SLACK: f32 = 0.5;
 
 struct SpaceLight {
     pos_radius: vec4<f32>,
@@ -898,10 +902,96 @@ struct SpaceVertex {
     @location(3) @interpolate(flat) axes: vec4<f32>,
     @location(4) target_uv: vec2<f32>,
     @location(5) @interpolate(flat) low: vec4<f32>,
-    @location(6) @interpolate(flat) high: vec4<f32>,
+    @location(6) @interpolate(flat) high: vec4<f32>, // w has a bit for each lamp that can reach the sprite
     // How far the picture goes along u (xy) and along v (zw)
     @location(7) @interpolate(flat) spans: vec4<f32>,
+    // See \`Casters\`. A vertex cannot hand over an array
+    @location(8) @interpolate(flat) casters_0: vec4<u32>,
+    @location(9) @interpolate(flat) casters_1: vec4<u32>,
+    @location(10) @interpolate(flat) casters_2: vec4<u32>,
+    @location(11) @interpolate(flat) casters_3: vec4<u32>,
 };
+
+/// What a sprite can be lit and shaded by: a bit for each lamp, and one for each box that can stand before the lamp.
+/// Worked out for each corner of a sprite, so that its pixels need not test the others.
+struct Casters {
+    lamps: u32,
+    boxes: array<vec4<u32>, WORDS / 4u>,
+};
+
+/// Words that a lamp needs for all boxes.
+fn words_of_lamp() -> u32 {
+    return max((space.counts.y + 31u) / 32u, 1u);
+}
+
+/// The first word of a lamp. If there is no room for all, some lamps share theirs, which then have the boxes of each.
+fn first_word(lamp: u32) -> u32 {
+    let words = words_of_lamp();
+    return lamp % (WORDS / words) * words;
+}
+
+fn casters_of(low: vec3<f32>, high: vec3<f32>, upright: bool) -> Casters {
+    var found: Casters;
+    for (var i = 0u; i < space.counts.x; i = i + 1u) {
+        let lamp = space.lights[i].pos_radius;
+        let beside = max(max(low - lamp.xyz, lamp.xyz - high), vec3<f32>(0.0));
+        // Only the sides that face the viewer are drawn: up, east and south. A lamp behind all of them lights nothing
+        if length(beside) >= lamp.w + SLACK || (!upright && all(lamp.xyz <= high)) {
+            continue;
+        }
+        found.lamps |= 1u << i;
+        let first = first_word(i);
+        for (var b = 0u; b < space.counts.y; b = b + 1u) {
+            if can_shade(b, lamp.xyz, low, high, upright) {
+                let word = first + b / 32u;
+                found.boxes[word / 4u][word % 4u] |= 1u << (b % 32u);
+            }
+        }
+    }
+    return found;
+}
+
+/// Whether \`blocked\` could say yes for a pixel of the sprite. It may be wrong in one direction only.
+fn can_shade(box: u32, lamp: vec3<f32>, low: vec3<f32>, high: vec3<f32>, upright: bool) -> bool {
+    var box_low = space.boxes[box].low.xyz;
+    var box_high = space.boxes[box].high.xyz;
+    if space.counts.z == 0u {
+        box_low.z = (box_low.z + box_high.z) * 0.5;
+        box_high.z = box_low.z;
+    }
+    if upright {
+        // Nothing around the whole figure counts, see \`blocked\`
+        let around = space.counts.z == 1u && all(box_low <= low) && all(high <= box_high);
+        return !around && between(box_low, box_high, lamp, low, high);
+    }
+    // One side after the other, because the box of the sprite itself is behind each of them
+    return (lamp.x > high.x && between(box_low, box_high, lamp, vec3<f32>(high.x, low.yz), high))
+        || (lamp.y > high.y && between(box_low, box_high, lamp, vec3<f32>(low.x, high.y, low.z), high))
+        || (lamp.z > high.z && between(box_low, box_high, lamp, vec3<f32>(low.xy, high.z), high));
+}
+
+/// Whether a box reaches into the space between a lamp and the points from \`low\` to \`high\`.
+fn between(box_low: vec3<f32>, box_high: vec3<f32>, lamp: vec3<f32>, low: vec3<f32>, high: vec3<f32>) -> bool {
+    // A box that only touches this space from outside stops nothing, except in the plane of the lamp. No slack here:
+    // the floor under a sprite and the tiles beside it always touch
+    if any(box_high <= min(low, lamp)) || any((box_low >= max(high, lamp)) & (lamp != high)) {
+        return false;
+    }
+    // After a part t of their way, the lines from all points are between low + t * from_low and high + t * from_high.
+    // Each axis says for which t the box is there too
+    let from_low = not_zero(lamp - low);
+    let from_high = not_zero(lamp - high);
+    let below = (box_high + SLACK - low) / from_low;
+    let above = (box_low - SLACK - high) / from_high;
+    let starts = max(select(below, vec3<f32>(0.0), from_low > vec3<f32>(0.0)), select(vec3<f32>(0.0), above, from_high > vec3<f32>(0.0)));
+    let ends = min(select(vec3<f32>(1.0), below, from_low > vec3<f32>(0.0)), select(above, vec3<f32>(1.0), from_high > vec3<f32>(0.0)));
+    return max(max(starts.x, starts.y), max(starts.z, 0.0)) <= min(min(ends.x, ends.y), min(ends.z, 1.0));
+}
+
+/// A direction of 0 would divide by it.
+fn not_zero(way: vec3<f32>) -> vec3<f32> {
+    return select(way, vec3<f32>(1e-6), abs(way) < vec3<f32>(1e-6));
+}
 
 @vertex
 fn vs_space(vertex: VertexInput, instance: InstanceInput, place: PlaceInput) -> SpaceVertex {
@@ -909,8 +999,11 @@ fn vs_space(vertex: VertexInput, instance: InstanceInput, place: PlaceInput) -> 
     let turn = vec2<f32>(cos(instance.rotation_origin.x), sin(instance.rotation_origin.x));
     let span = instance.size / instance.uv_size;
     let spans = vec4<f32>(span.x * turn, span.y * vec2<f32>(-turn.y, turn.x));
+    let casters = casters_of(place.low.xyz, place.high.xyz, place.low.w == 1.0);
     return SpaceVertex(
-        m.clip_position, m.tex_coords, m.tint, m.world_position, m.axes, m.target_uv, place.low, place.high, spans,
+        m.clip_position, m.tex_coords, m.tint, m.world_position, m.axes, m.target_uv,
+        place.low, vec4<f32>(place.high.xyz, f32(casters.lamps)), spans,
+        casters.boxes[0], casters.boxes[1], casters.boxes[2], casters.boxes[3],
     );
 }
 
@@ -969,32 +1062,36 @@ fn surface_at(in: SpaceVertex) -> Surface {
     return Surface(at, vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), up);
 }
 
-/// Whether a box stops the line from \`at\` along \`way\` before its end. An upright picture stands inside the box of its
-/// own body, so for those a box around \`at\` does not count.
-fn blocked(at: vec3<f32>, way: vec3<f32>, upright: bool) -> bool {
-    // A direction of 0 would divide by it
-    let along = select(way, vec3<f32>(1e-6), abs(way) < vec3<f32>(1e-6));
-    for (var i = 0u; i < space.counts.y; i = i + 1u) {
-        let low = space.boxes[i].low.xyz;
-        let high = space.boxes[i].high.xyz;
-        if space.counts.z == 0u {
-            // Floors: only where the line goes through the height of its middle
-            let t = ((low.z + high.z) * 0.5 - at.z) / along.z;
-            let there = at.xy + along.xy * t;
-            if t > 0.0 && t < 1.0 && all(there >= low.xy) && all(there < high.xy) {
+/// Whether one of the boxes of a lamp stops the line from \`at\` along \`way\` before its end. An upright picture stands inside
+/// the box of its own body, so for those a box around \`at\` does not count.
+fn blocked(at: vec3<f32>, way: vec3<f32>, upright: bool, casters: ptr<function, Casters>, lamp: u32) -> bool {
+    let along = not_zero(way);
+    let first = first_word(lamp);
+    for (var word = 0u; word < words_of_lamp(); word = word + 1u) {
+        let at_word = first + word;
+        for (var bits = (*casters).boxes[at_word / 4u][at_word % 4u]; bits != 0u; bits = bits & (bits - 1u)) {
+            if stops(word * 32u + firstTrailingBit(bits), at, along, upright) {
                 return true;
             }
-            continue;
-        }
-        let a = (low - at) / along;
-        let b = (high - at) / along;
-        let near = max(max(min(a.x, b.x), min(a.y, b.y)), min(a.z, b.z));
-        let far = min(min(max(a.x, b.x), max(a.y, b.y)), max(a.z, b.z));
-        if near <= far && far > 0.0 && near < 1.0 && (near > 0.0 || !upright) {
-            return true;
         }
     }
     return false;
+}
+
+fn stops(box: u32, at: vec3<f32>, along: vec3<f32>, upright: bool) -> bool {
+    let low = space.boxes[box].low.xyz;
+    let high = space.boxes[box].high.xyz;
+    if space.counts.z == 0u {
+        // Floors: only where the line goes through the height of its middle
+        let t = ((low.z + high.z) * 0.5 - at.z) / along.z;
+        let there = at.xy + along.xy * t;
+        return t > 0.0 && t < 1.0 && all(there >= low.xy) && all(there < high.xy);
+    }
+    let a = (low - at) / along;
+    let b = (high - at) / along;
+    let near = max(max(min(a.x, b.x), min(a.y, b.y)), min(a.z, b.z));
+    let far = min(min(max(a.x, b.x), max(a.y, b.y)), max(a.z, b.z));
+    return near <= far && far > 0.0 && near < 1.0 && (near > 0.0 || !upright);
 }
 
 fn shade_space(in: SpaceVertex) -> vec4<f32> {
@@ -1006,8 +1103,12 @@ fn shade_space(in: SpaceVertex) -> vec4<f32> {
     // The relief as a direction in space. The picture goes down where the surface goes up.
     let relief = slope.x * surface.right - slope.y * surface.up;
 
+    var casters = Casters(u32(in.high.w), array<vec4<u32>, WORDS / 4u>(in.casters_0, in.casters_1, in.casters_2, in.casters_3));
     var light_color = space.ambient.rgb;
     for (var i = 0u; i < space.counts.x; i = i + 1u) {
+        if ((casters.lamps >> i) & 1u) == 0u {
+            continue;
+        }
         let light = space.lights[i];
         let start = surface.at + select(surface.normal * LIFT, vec3<f32>(0.0), upright);
         let way = light.pos_radius.xyz - start;
@@ -1016,7 +1117,7 @@ fn shade_space(in: SpaceVertex) -> vec4<f32> {
         // A flat picture has no back. It gets the same light from everywhere, and relief changes that, as in material.wgsl.
         let front = dot(surface.normal, toward);
         let facing = select(dot(relief + normal.z * surface.normal, toward), normal.z + dot(relief, toward), upright);
-        if distance >= light.pos_radius.w || facing <= 0.0 || (front <= 0.0 && !upright) || blocked(start, way, upright) {
+        if distance >= light.pos_radius.w || facing <= 0.0 || (front <= 0.0 && !upright) || blocked(start, way, upright, &casters, i) {
             continue;
         }
         let part = distance / light.pos_radius.w;
@@ -1035,11 +1136,11 @@ fn fs_space(in: SpaceVertex) -> @location(0) vec4<f32> {
 // See fs_cutout in sprite.wgsl
 @fragment
 fn fs_space_cutout(in: SpaceVertex) -> @location(0) vec4<f32> {
-    let color = shade_space(in);
-    if color.a < 0.5 {
+    // Before the light, because half of the picture of an isometric tile is empty
+    if textureSample(t_diffuse, s_diffuse, in.tex_coords).a * in.tint.a < 0.5 {
         discard;
     }
-    return vec4<f32>(color.rgb, 1.0);
+    return vec4<f32>(shade_space(in).rgb, 1.0);
 }
 `,
   compose: `@group(0) @binding(0)
