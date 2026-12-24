@@ -1,0 +1,17 @@
+{
+  "key": "6a20598a3d2957a4749f36c6fa8f5e4def45ef13d18e1116d2e093bf4019e4b7",
+  "output": "850c1afc6b81d76830da3b1f22e13218b8d065e740f2297be66cddf670c96b25",
+  "generator": "pixel-text",
+  "version": "1",
+  "params": {
+    "colors": {
+      "e": "#58e0ff"
+    },
+    "others": "transparent"
+  },
+  "inputs": {
+    "knight.txt": "68587f0232a99fa4f4100caf693eb39f4b8fb277cbfd556982044bac3dfb9d32"
+  },
+  "license": "Apache-2.0",
+  "origin": "The eyes of the same drawing"
+}

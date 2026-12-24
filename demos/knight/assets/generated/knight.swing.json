@@ -1,0 +1,20 @@
+{
+  "key": "8ed497858093e1c200a86b5418b1026731a8449f3e12a53ac77398b72f6aa96e",
+  "output": "5724600850b5f9ea954d603c214239f8e89fa0c2e22ad77bd66b4f7200afae5d",
+  "generator": "interpolate",
+  "version": "1",
+  "params": {
+    "pairs": [
+      [
+        6,
+        7
+      ]
+    ],
+    "method": "follow"
+  },
+  "inputs": {
+    "drawn": "b3776f308c2bf1464d86d558e94075a455a2b61e038b95048baa90ec87ccb07e"
+  },
+  "license": "Apache-2.0",
+  "origin": "Halfway between the drawn attack cells"
+}

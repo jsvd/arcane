@@ -1,0 +1,93 @@
+{
+  "format": "arcane.build",
+  "version": 1,
+  "compiler": "arcane.sheet 1",
+  "sources": {
+    "drawn": {
+      "license": "Apache-2.0",
+      "origin": "Drawn for Arcane, as text",
+      "generator": "pixel-text",
+      "version": "1",
+      "inputs": [
+        "knight.txt"
+      ],
+      "params": {
+        "colors": {
+          "k": "#1c1a2b",
+          "s": "#b9c4d6",
+          "d": "#76829c",
+          "r": "#c8323c",
+          "e": "#58e0ff",
+          "b": "#2f58b8",
+          "c": "#1f3c82",
+          "f": "#182c5c",
+          "n": "#7a4a2a",
+          "m": "#54321e",
+          "w": "#eef4ff",
+          "g": "#e0a83a"
+        }
+      },
+      "pixels": "b3776f308c2bf1464d86d558e94075a455a2b61e038b95048baa90ec87ccb07e"
+    },
+    "glow": {
+      "license": "Apache-2.0",
+      "origin": "The eyes of the same drawing",
+      "generator": "pixel-text",
+      "version": "1",
+      "inputs": [
+        "knight.txt"
+      ],
+      "params": {
+        "colors": {
+          "e": "#58e0ff"
+        },
+        "others": "transparent"
+      },
+      "pixels": "850c1afc6b81d76830da3b1f22e13218b8d065e740f2297be66cddf670c96b25"
+    },
+    "swing": {
+      "license": "Apache-2.0",
+      "origin": "Halfway between the drawn attack cells. The result was not usable, so cell 0 is drawn by hand",
+      "generator": "interpolate",
+      "version": "1",
+      "inputs": [
+        "drawn"
+      ],
+      "params": {
+        "pairs": [
+          [
+            6,
+            7
+          ]
+        ],
+        "method": "follow"
+      },
+      "fixes": [
+        {
+          "cell": 0,
+          "file": "fixes/swing-0.png",
+          "replaces": "5724600850b5"
+        }
+      ],
+      "pixels": "6a0ca96770cbb62394a2dc662461d082dac891d4ef202de1ddbb3b1b9113ba5b"
+    },
+    "swing-glow": {
+      "license": "Apache-2.0",
+      "origin": "The eyes of the hand-made cell",
+      "file": "fixes/swing-0-glow.png",
+      "pixels": "d318d2eec522c09a18f29a954d1f015802e37ccdf8e04b6f16144cdf863cd04c"
+    }
+  },
+  "sheets": {
+    "color": {
+      "file": "knight.11e7fb1ddce4.png",
+      "key": "aeb18e830a195b387ef95631f316d22d8788ac244e595a01c412898c021163cf",
+      "pixels": "11e7fb1ddce4e9c27b00d09700ecc271c222692d6981b81cc297755e4295c288"
+    },
+    "emissive": {
+      "file": "knight.emissive.db0df6ae8469.png",
+      "key": "4cb82604e04db950ff4115ba63c996ae089b7963188031efece1137fc5f16b34",
+      "pixels": "db0df6ae8469749d980627ff3032ae77c8503c04d04f8cbb408a6203855f6a04"
+    }
+  }
+}

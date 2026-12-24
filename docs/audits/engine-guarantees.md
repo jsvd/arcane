@@ -49,6 +49,9 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | A check that did not finish cannot be recorded as reviewed, and a proof does not count after its files changed | pull-request.test.ts | One check without time, one lost file, one changed file | `unfinished-check-accepted`, `stale-proof-counts` |
 | A compiled level is what its maps say, and broken ones are refused with room, object and tile | [level.test.ts](../../runtime/spatial/level.test.ts): each tile of random maps, and 21 broken levels with the answer written out. [The ruin](../../demos/two-storey-ruin/level.test.ts) against the literal from before | 200 random maps up to 7 × 7, one kind of mistake at a time, and one level | `dangling-room`, `overlap-in-a-hole`, `problem-in-level-tiles`, `stairs-with-a-gap`, `locked-in` |
 | Decoration ends when the space runs out, and changes neither the layout nor the places nor the dice | The same files: free tiles counted by hand, and a fight that compiles its level in `setup` | 6 densities in a room, 5 in the fight, 50 seeds | `foliage-takes-space`, `foliage-reshuffled`, `shared-foliage-stream`, `foliage-on-everything` |
+| An asset build that fails, at any write, leaves a whole build that a game can load | [build.test.ts](../../runtime/assets/build.test.ts): a disk that fails at each write in turn, and sheets compared with drawings | One small manifest, 22 kinds of mistake | `sheet-published-last`, `unchecked-sprites-published`, `shared-padding` |
+| An asset build makes only what depends on a change, and never loses hand-made work | Same file: lists of what was made. [build-assets.test.mjs](../../scripts/build-assets.test.mjs): the command on real files, without a network | The same manifest, and the knight | `everything-rebuilt`, `stale-image-kept`, `stale-fix-applied`, `hand-edit-overwritten` |
+| Collision shapes and points are where the sprite is drawn, also when flipped | [atlas.test.ts](../../runtime/rendering/atlas.test.ts) and [knight.test.ts](../../demos/knight/knight.test.ts): positions worked out by hand | Two sprites, without rotation | `flipped-off-the-pivot` |
 
 ## Commands and cost
 
@@ -64,6 +67,7 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Larger corpus | `node scripts/compare-policies.mjs --seeds 400` | 190 s wall time on two workers | No |
 | Long sweep | `node scripts/sweep-spawns.mjs` | 1.4 s | No |
 | Proof of one rule | `node scripts/prove-transfer.mjs` | 9 s, install excluded | No |
+| Interpolated sprites | `node scripts/evaluate-interpolation.mjs` | 1 s | Its main findings, in the Node job |
 | GPU | `./scripts/run-gpu-tests.sh` | 3 s, build excluded | Yes, on software Vulkan |
 
 Measured on a shared two-core machine with load near 10. Wall time there was about three times CPU time.

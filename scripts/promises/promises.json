@@ -674,6 +674,12 @@
         "runtime/sim/trace.test.ts > a tick that was dropped, not played or before the start"
       ]
     },
+    "everything-rebuilt": {
+      "breaks": "Every sheet depends on all sources, so one change makes all of them again",
+      "caughtBy": [
+        "runtime/assets/build.test.ts > makes only what depends on the changed file"
+      ]
+    },
     "explained-by-other-rules": {
       "breaks": "A tick that these rules play differently is explained anyway",
       "caughtBy": [
@@ -684,6 +690,13 @@
       "breaks": "Clicking a solid upper floor picks the ground behind it",
       "caughtBy": [
         "demos/two-storey-ruin/ruin.test.ts > picks the ground through the hole and the upper floor elsewhere"
+      ]
+    },
+    "flipped-off-the-pivot": {
+      "breaks": "A flipped sprite is mirrored around its center, so it jumps when it turns",
+      "caughtBy": [
+        "runtime/rendering/atlas.test.ts > puts the pivot at the position, also when flipped and scaled",
+        "demos/knight/knight.test.ts > hits with the blade in front of it, only while the sword is forward"
       ]
     },
     "foliage-on-everything": {
@@ -752,6 +765,12 @@
       "caughtBy": [
         "runtime/sim/trace.test.ts > a world that was edited between two steps",
         "runtime/sim/trace.test.ts > an object edited in place, also while an action is looked at"
+      ]
+    },
+    "hand-edit-overwritten": {
+      "breaks": "A build replaces a generated image that someone edited by hand",
+      "caughtBy": [
+        "runtime/assets/build.test.ts > are not lost when someone edits the generated file itself"
       ]
     },
     "heads-are-floors": {
@@ -1138,12 +1157,24 @@
         "runtime/sim/retention.test.ts > cannot change it through a step result either"
       ]
     },
+    "shared-padding": {
+      "breaks": "The last frame of a row has no padding at the edge of the sheet",
+      "caughtBy": [
+        "runtime/assets/build.test.ts > has every frame at the place that the definition gives"
+      ]
+    },
     "shared-policy-stream": {
       "breaks": "All games of a policy draw from one stream, so a game depends on the ones before it",
       "caughtBy": [
         "runtime/testing/corpus.test.ts > gives the same report for any order and any split of the seeds",
         "demos/roguelike/balance.test.ts > play the same games in parts and in another order",
         "demos/roguelike/experiments/corpus.test.ts > gives the trials of the baseline skeleton"
+      ]
+    },
+    "sheet-published-last": {
+      "breaks": "The module of a new asset build is written before the sheets that it names",
+      "caughtBy": [
+        "runtime/assets/build.test.ts > leaves a whole build behind, wherever the disk fails"
       ]
     },
     "short-path-search": {
@@ -1217,6 +1248,19 @@
       "breaks": "An action that was decided for an earlier tick still runs",
       "caughtBy": [
         "runtime/agent/request.test.ts > is refused when the game moved on, and tells the current tick"
+      ]
+    },
+    "stale-fix-applied": {
+      "breaks": "A manual fix is applied in silence to a cell that it was not made for",
+      "caughtBy": [
+        "runtime/assets/build.test.ts > stop the build when the cell below them changes"
+      ]
+    },
+    "stale-image-kept": {
+      "breaks": "A generated image is used again after its settings changed",
+      "caughtBy": [
+        "runtime/assets/build.test.ts > makes only what depends on the changed file",
+        "runtime/assets/build.test.ts > has to run again when its input or settings change"
       ]
     },
     "stale-proof-counts": {
@@ -1314,6 +1358,13 @@
       "breaks": "Seeking with changed rules gives a world that the run never had",
       "caughtBy": [
         "runtime/sim/seek.test.ts > refuses other rules, also when nobody raised the revision"
+      ]
+    },
+    "unchecked-sprites-published": {
+      "breaks": "An asset build with a wrong attachment or pivot replaces the last valid one",
+      "caughtBy": [
+        "runtime/assets/build.test.ts > refuses an attachment outside the frame and keeps the last build",
+        "runtime/assets/build.test.ts > refuses feet that leave the ground in one frame and keeps the last build"
       ]
     },
     "undo-unnoticed": {

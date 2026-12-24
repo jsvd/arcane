@@ -539,22 +539,43 @@ declare module "@arcane/runtime/rendering" {
    * Sprite Atlas - Load Asset Palace JSON definitions and draw sprites by name.
    * Handles UV normalization automatically.
    */
-  /** Static sprite definition (pixel coordinates). */
-  export type StaticSpriteDef = {
+  /** A collision box, or a circle around (x, y), in pixels from the top-left corner of the frame. */
+  export type FrameShape = {
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+  } | {
+      x: number;
+      y: number;
+      radius: number;
+  };
+  /** One picture in a sheet. `x`, `y`, `w` and `h` are pixels in the sheet, everything else is pixels in the frame. */
+  export type FrameDef = {
       x: number;
       y: number;
       w?: number;
       h?: number;
+      /** The point that lands on the position of the sprite. Default: the center. */
+      pivot?: {
+          x: number;
+          y: number;
+      };
+      /** Named places, such as the hand that holds a weapon. */
+      points?: Record<string, {
+          x: number;
+          y: number;
+      }>;
+      /** Named collision shapes. */
+      shapes?: Record<string, FrameShape>;
+  };
+  /** Static sprite definition (pixel coordinates). */
+  export type StaticSpriteDef = FrameDef & {
       file?: string;
   };
   /** Animated sprite definition (multiple frames). */
   export type AnimatedSpriteDef = {
-      frames: Array<{
-          x: number;
-          y: number;
-          w?: number;
-          h?: number;
-      }>;
+      frames: FrameDef[];
       fps?: number;
       loop?: boolean;
       file?: string;
@@ -569,6 +590,14 @@ declare module "@arcane/runtime/rendering" {
       license?: string;
       downloadUrl?: string;
       primarySheet: string;
+      /**
+       * Sheets with the same layout as `primarySheet` and other properties of the same pixels. Drawing ignores them.
+       * `normal`: red to the right, green up, blue toward the viewer, 128 is zero. `emissive`: light that a pixel gives off.
+       */
+      channels?: {
+          normal?: string;
+          emissive?: string;
+      };
       tileSize?: number;
       /** Sheet dimensions in pixels (required for UV normalization). */
       sheetWidth: number;
@@ -583,9 +612,9 @@ declare module "@arcane/runtime/rendering" {
   };
   /** Options for drawing a sprite from an atlas. */
   export type AtlasSpriteOptions = {
-      /** World X position (sprite is centered here). */
+      /** World X position of the pivot. Without a pivot in the definition, the sprite is centered here. */
       x: number;
-      /** World Y position (sprite is centered here). */
+      /** World Y position of the pivot. Without a pivot in the definition, the sprite is centered here. */
       y: number;
       /** Uniform scale (1 = original pixel size). */
       scale?: number;
@@ -597,9 +626,9 @@ declare module "@arcane/runtime/rendering" {
       layer?: number;
       /** Rotation in radians. */
       rotation?: number;
-      /** Rotation origin X (0-1). Default: 0.5. */
+      /** Rotation origin X (0-1). Default: the pivot, or 0.5. */
       originX?: number;
-      /** Rotation origin Y (0-1). Default: 0.5. */
+      /** Rotation origin Y (0-1). Default: the pivot, or 0.5. */
       originY?: number;
       /** Mirror horizontally. */
       flipX?: boolean;
@@ -615,6 +644,21 @@ declare module "@arcane/runtime/rendering" {
       screenSpace?: boolean;
       /** For animated sprites: frame index (0-based). */
       frame?: number;
+  };
+  /** Where to place a sprite with {@link placeSprite}. The same fields as for drawing it. */
+  export type PlaceOptions = Pick<AtlasSpriteOptions, "x" | "y" | "scale" | "flipX" | "flipY" | "frame">;
+  /** A sprite in the world. Everything is in world units. */
+  export type PlacedSprite = {
+      /** Top-left corner of the picture. */
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      points: Record<string, {
+          x: number;
+          y: number;
+      }>;
+      shapes: Record<string, FrameShape>;
   };
   /** Sprite info returned by atlas.info(). */
   export type SpriteInfo = {
@@ -659,6 +703,20 @@ declare module "@arcane/runtime/rendering" {
       /** Get all tags in this atlas. */
       getTagNames(): string[];
   };
+  /**
+   * Where a sprite, its points and its collision shapes are in the world. Needs no window and no texture, so
+   * rules and tests can use it. A flipped sprite is mirrored around its pivot. Rotation is not supported.
+   *
+   * @param def - The definition that the atlas was loaded from.
+   * @param name - Name of the sprite.
+   * @param opts - Position of the pivot, and the same scale, flip and frame as for drawing.
+   *
+   * @example
+   * const { points, shapes } = placeSprite(knight, "attack", { x: 100, y: 200, frame: 1, flipX: true });
+   * drawSword(points.hand);
+   * if ("w" in shapes.blade && aabbOverlap(shapes.blade, enemy)) hit(enemy);
+   */
+  export declare function placeSprite(def: PackDefinition, name: string, opts: PlaceOptions): PlacedSprite;
   /**
    * Load a sprite atlas from a parsed Asset Palace definition.
    *

@@ -133,6 +133,8 @@ node scripts/check-agent-window.mjs
 
 `node scripts/check-parity.mjs` plays the same seeded games in Node and in embedded V8 and compares every tick. Run it after changing `runtime/sim`, the snapshot codec or a game it covers. It needs `cargo build`, or a binary in `ARCANE_BIN`.
 
+`node runtime/assets/build.mjs demos` builds the sheets of the demos from their [sources](templates/default/docs/assets.md#building-a-sheet-from-sources). Run it after changing a file in `demos/knight/assets`, and commit `built/` and `generated/`.
+
 `node scripts/update-manifest.mjs` writes the encounter's [manifest](docs/simulation.md#manifest) again. Run it when `encounter-manifest.test.ts` says that the copy is out of date, and review the diff.
 
 `node scripts/check-promises.mjs` runs the required checks and compares what the engine promises with a reviewed copy. After a deliberate change to an invariant, an action, a limit or a fault, write the copy with `--write` and explain each `REVIEW` item in the pull request. See [Reviewing promises](docs/reviewing-promises.md).

@@ -15,5 +15,6 @@ else
   exec node --test --experimental-strip-types \
     'runtime/**/*.test.ts' \
     'demos/**/*.test.ts' \
+    'scripts/**/*.test.mjs' \
     'scripts/**/*.test.ts'
 fi
