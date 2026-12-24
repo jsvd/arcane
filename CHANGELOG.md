@@ -26,6 +26,11 @@ All notable changes to Arcane are documented here.
 - **Breaking: auto-save** — `createAutoSave({ store, getState, interval, options })` returns a timer with `update(dt)`. It replaces `enableAutoSave()`, `disableAutoSave()`, `updateAutoSave()`, `triggerAutoSave()` and `isAutoSaveEnabled()`
 
 ### Fixed
+- **Damaged saves** — file storage wrote over the save in place, so a crash or a full disk could destroy it. It now writes a temporary file and renames it over the save
+- **Paths in save keys** — loading and deleting took keys such as `../x` and reached files outside the save folder. Every file operation now refuses such keys, and a save store reports the new reason `"invalid-key"`
+- **Unreadable save files** — a save that could not be read, or was not UTF-8, looked empty to the host. It is now reported as `"storage-failed"`
+- **Endless hot reload on Linux** — `arcane dev` counted reading a `.ts` file as a change. Each reload reads the files, so one read reset the game about once a second until exit
+- **Direction turning** — `rotateDirection()` and `oppositeDirection()` added to the enum value, which is not in compass order, so turning north by two steps gave west. Negative steps could also return a value outside the enum
 - **Global illumination** — light now travels as far as `cascadeCount` allows and stops at occluders on the way. Every compute pass used to run with the settings of cascade 0, and merging lost the distant light. Scenes with GI look brighter and cost more GPU time, mostly in the last cascade
 - **GI quality changes** — `setGIQuality()` takes full effect while the game runs. The cascade textures used to keep their first size
 - **GI position** — light and shadows from global illumination appear where the camera shows their sources, at any camera position and zoom. They used to land half a viewport too far right and down. Remove any offset you added to emissives or occluders to compensate
