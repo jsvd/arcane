@@ -2,8 +2,8 @@
 // is and with one that tests every box, and compares all bytes. It also counts the tests of a box for each pixel.
 // node scripts/lighting/check-skips.mjs [--random 200] [--seed 1] [--against <revision>] [--broken]
 //
-// --against compares with the shader of a revision instead. --broken puts faults into the shader, which have to be seen.
-// Needs Chromium, as check-browser.mjs. It draws on the CPU, so no GPU is needed. About five minutes on two cores.
+// --against compares with the shader of a revision instead. --broken puts faults into the shader, and the random scenes have
+// to notice each. Needs Chromium, as check-browser.mjs. It draws on the CPU, so no GPU is needed. Three to ten minutes.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -36,7 +36,7 @@ const scenes = [];
 const keep = (group, name, width, height, viewport = { width, height }) =>
   scenes.push({ group, name, width, height, viewport: { ...viewport, scale: width / viewport.width }, frame: headless.lastFrame });
 
-{
+if (!options.broken) {
   const { drawEncounter } = await import("../../demos/two-storey-encounter/encounter-view.ts");
   const { encounter } = await import("../../demos/two-storey-encounter/encounter.ts");
   const { record } = await import("../../demos/two-storey-encounter/evidence.ts");
@@ -58,7 +58,7 @@ const keep = (group, name, width, height, viewport = { width, height }) =>
     }
   }
 }
-{
+if (!options.broken) {
   await import("./rays-window.ts");
   for (const variant of ["1", "2", "3"]) {
     for (let shot = 0; shot < 41; shot += 4) {
@@ -70,7 +70,7 @@ const keep = (group, name, width, height, viewport = { width, height }) =>
     }
   }
 }
-{
+if (!options.broken) {
   const { loadScene } = await import("./benchmark/scene.ts");
   const draw = loadScene();
   for (const [kind, boxes] of [["rays", 16], ["floors", 16], ["rays", 64], ["level", 16], ["level", 64]]) {
@@ -113,6 +113,14 @@ function randomScene(seed) {
     }
     return i % 4 === 1 ? solids[Math.floor(random() * count)] : parts[Math.floor(random() * parts.length)];
   });
+  if (grid) {
+    // A lamp in the plane of a side of a figure, and a box that begins there. The pixels at the edge of the figure are in it too
+    shown.filter(({ upright }) => upright).slice(0, lights.length).forEach(({ area, bottom }, i) => {
+      const y = area.y0 + (i % 2 ? -192 : 192);
+      Object.assign(lights[i], { x: area.x1, y, z: bottom + 32, radius: 1e5 });
+      solids[i] = { id: `plane ${i}`, area: { x0: area.x1, y0: (area.y0 + y) / 2 - 16, x1: area.x1 + 32, y1: (area.y0 + y) / 2 + 16 }, bottom: bottom - 64, top: bottom + 128 };
+    });
+  }
   recordFrame(() => {
     setBackgroundColor({ r: 0, g: 0, b: 0 });
     setAmbientLight(1, 1, 1);
@@ -277,11 +285,13 @@ for (const [group, list] of groups) {
 }
 console.log("Tests of a box and shaded pixels, for each pixel of the picture. Empty and hidden pixels of sprites count too.");
 console.table(rows);
+const unseen = [];
 for (const name of Object.keys(variants).slice(2)) {
   const seen = results.filter(({ found }) => found[name].different > 0);
   console.log(`Fault "${name}": seen in ${seen.length} of ${results.length} pictures, ${seen.reduce((total, { found }) => total + found[name].different, 0)} pixels`);
-  assert.ok(seen.length > 0, `Nothing notices the fault "${name}"`);
+  if (!seen.length) unseen.push(name);
 }
+assert.deepEqual(unseen, [], "Nothing notices these faults");
 const wrong = results.filter(({ found }) => found.now.different > 0);
 assert.deepEqual(wrong.map(({ group, name, found }) => `${group}, ${name}: ${found.now.different} pixels`), []);
 console.log(`${results.length} pictures are the same in every byte.`);
