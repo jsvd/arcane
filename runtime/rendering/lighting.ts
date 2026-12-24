@@ -77,8 +77,8 @@ export function clearLights(): void {
 
 /**
  * Enable Radiance Cascades global illumination.
- * When enabled, light propagates realistically through the scene:
- * emissive surfaces cast light, occluders block it, and light bounces.
+ * Emissive surfaces and point lights cast light through the scene, and occluders block it.
+ * Light does not bounce off surfaces.
  * Existing point lights and ambient light continue to work alongside GI.
  * No-op in headless mode.
  */
@@ -113,9 +113,13 @@ export function setGIIntensity(intensity: number): void {
 export interface GIQualityOptions {
   /** Probe spacing in pixels. Smaller = smoother but slower. Default: 8. */
   probeSpacing?: number;
-  /** Ray march interval in pixels. Default: 4. */
+  /** Length of the shortest rays in pixels. Each cascade covers 4x the distance of the one below. Default: 4. */
   interval?: number;
-  /** Number of cascade levels. More = longer light reach. Default: 4. Max: 5. */
+  /**
+   * Number of cascade levels. Light reaches interval * (4^cascadeCount - 1) / 3 pixels:
+   * 84 with 3 cascades and the default interval, 340 with 4, 1364 with 5. Each level adds
+   * longer rays, so the last one costs the most. Default: 4. Max: 5.
+   */
   cascadeCount?: number;
 }
 

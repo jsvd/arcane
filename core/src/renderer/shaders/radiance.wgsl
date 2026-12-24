@@ -33,8 +33,11 @@ struct RadianceParams {
 //   A = 1.0 if occluder, 0.0 if empty
 @group(0) @binding(1) var scene_tex: texture_2d<f32>;
 
-// Cascade texture: read (for merge pass, this is the upper cascade)
+// Merge pass: the ray-marched lower cascade. Finalize pass: the merged cascade 0.
 @group(0) @binding(2) var cascade_in: texture_2d<f32>;
+
+// Merge pass: the upper cascade, with all cascades above it already merged in
+@group(0) @binding(4) var upper_in: texture_2d<f32>;
 
 // Output: storage texture (write)
 @group(0) @binding(3) var cascade_out: texture_storage_2d<rgba16float, write>;
@@ -121,8 +124,8 @@ fn ray_march(@builtin(global_invocation_id) gid: vec3<u32>) {
         let sample_pos = vec2<f32>(probe_x, probe_y) + dir * t;
 
         // Bounds check
-        let sx = i32(sample_pos.x);
-        let sy = i32(sample_pos.y);
+        let sx = i32(floor(sample_pos.x));
+        let sy = i32(floor(sample_pos.y));
         if sx < 0 || sy < 0 || sx >= i32(scene_w) || sy >= i32(scene_h) {
             break;
         }
@@ -147,7 +150,7 @@ fn ray_march(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 
 // --- Merge pass ---
-// Merges upper cascade (cascade_in) into lower cascade (cascade_out).
+// Merges the upper cascade (upper_in) into the lower cascade (cascade_in) and writes cascade_out.
 // For each ray in the lower cascade, find matching direction rays in the
 // 4 nearest upper-cascade probes, interpolate, and combine.
 
@@ -187,11 +190,13 @@ fn merge_cascades(@builtin(global_invocation_id) gid: vec3<u32>) {
     let ray_local_y = gid.y % lower_rays_per_side;
 
     if block_x >= lower_probes_x || block_y >= lower_probes_y {
-        return; // keep existing value
+        textureStore(cascade_out, gid.xy, vec4<f32>(0.0));
+        return;
     }
 
     let ray_idx = ray_local_y * lower_rays_per_side + ray_local_x;
     if ray_idx >= lower_ray_count {
+        textureStore(cascade_out, gid.xy, vec4<f32>(0.0));
         return;
     }
 
@@ -214,10 +219,10 @@ fn merge_cascades(@builtin(global_invocation_id) gid: vec3<u32>) {
     let angle = (f32(ray_idx) + 0.5) / f32(lower_ray_count) * TAU;
 
     // Find the 4 nearest upper-cascade probes (bilinear)
-    let upper_fx = probe_x / upper_probe_spacing - 0.5;
-    let upper_fy = probe_y / upper_probe_spacing - 0.5;
-    let ux0 = u32(max(floor(upper_fx), 0.0));
-    let uy0 = u32(max(floor(upper_fy), 0.0));
+    let upper_fx = max(probe_x / upper_probe_spacing - 0.5, 0.0);
+    let upper_fy = max(probe_y / upper_probe_spacing - 0.5, 0.0);
+    let ux0 = u32(upper_fx);
+    let uy0 = u32(upper_fy);
     let ux1 = min(ux0 + 1u, upper_probes_x - 1u);
     let uy1 = min(uy0 + 1u, upper_probes_y - 1u);
     let fx = fract(upper_fx);
@@ -268,9 +273,9 @@ fn merge_cascades(@builtin(global_invocation_id) gid: vec3<u32>) {
             let px = i32(up_bx * upper_rays_per_side + urx);
             let py = i32(up_by * upper_rays_per_side + ury);
 
-            let in_dims = textureDimensions(cascade_in);
+            let in_dims = textureDimensions(upper_in);
             if u32(px) < in_dims.x && u32(py) < in_dims.y {
-                let sample = textureLoad(cascade_in, vec2<i32>(px, py), 0);
+                let sample = textureLoad(upper_in, vec2<i32>(px, py), 0);
                 probe_rad = probe_rad + sample.rgb;
                 probe_vis = probe_vis + sample.a;
             }
@@ -320,10 +325,10 @@ fn finalize(@builtin(global_invocation_id) gid: vec3<u32>) {
     let py = f32(gid.y) + 0.5;
 
     // Bilinear interpolation between 4 nearest probes
-    let probe_fx = px / probe_spacing - 0.5;
-    let probe_fy = py / probe_spacing - 0.5;
-    let p0x = u32(max(floor(probe_fx), 0.0));
-    let p0y = u32(max(floor(probe_fy), 0.0));
+    let probe_fx = max(px / probe_spacing - 0.5, 0.0);
+    let probe_fy = max(py / probe_spacing - 0.5, 0.0);
+    let p0x = u32(probe_fx);
+    let p0y = u32(probe_fy);
     let p1x = min(p0x + 1u, max(probes_x, 1u) - 1u);
     let p1y = min(p0y + 1u, max(probes_y, 1u) - 1u);
     let fx = fract(probe_fx);
