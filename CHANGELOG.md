@@ -2,6 +2,11 @@
 
 All notable changes to Arcane are documented here.
 
+## [Unreleased]
+
+### Changed
+- **Breaking: `findInput()` result** — returns an object with a `status` instead of an array or `null`. Replace `if (result)` with `if (result.status === "found")` and read `result.inputs`. The old `null` is now either `"not-within-frames"` or `"incomplete"`. A search stops after 10,000 distinct states in total, where it used to drop states beyond 10,000 at each depth. Raise `maxStates` if a search reports `"incomplete"`
+
 ## [0.26.1] - 2026-03-03
 
 ### Fixed
