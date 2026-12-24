@@ -617,6 +617,54 @@
         "demos/roguelike/branches.test.ts > finds no difference between the usual rules and themselves, or the run that they came from"
       ]
     },
+    "browser-agent-shipped": {
+      "breaks": "Players get the agent protocol, which can change the game",
+      "caughtBy": [
+        "scripts/build-browser.test.mjs > leaves out the agent and the test tools, unless it is for debugging"
+      ]
+    },
+    "browser-depth-ignored": {
+      "breaks": "Sprites with a depth are drawn in the order of their textures in a browser",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > draw sprites with a depth from far to near, over those without one"
+      ]
+    },
+    "browser-key-stuck": {
+      "breaks": "A key that is released with another name than it was pressed stays down",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > does not leave a key down when Shift changes in between"
+      ]
+    },
+    "browser-new-draw-garbled": {
+      "breaks": "A mesh is drawn as a sprite with wrong UVs, because the host does not know its flag",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > leave out a kind of sprite that only a newer engine knows"
+      ]
+    },
+    "browser-new-draw-silent": {
+      "breaks": "A kind of draw that a browser host has never heard of disappears without a word",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > names assets, draws and sounds that it has never heard of"
+      ]
+    },
+    "browser-press-lost": {
+      "breaks": "A key or click that ends before the next frame does nothing in a browser",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > sees a press that ended before the frame"
+      ]
+    },
+    "browser-saves-shared": {
+      "breaks": "Two games on one site list each other's saves",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > are apart from other games of the same site"
+      ]
+    },
+    "browser-unsupported-built": {
+      "breaks": "A game that a browser cannot show is packaged without a word",
+      "caughtBy": [
+        "scripts/build-browser.test.mjs > stops at what a browser cannot show, until that is allowed"
+      ]
+    },
     "budget-is-defeat": {
       "breaks": "A game that ran out of steps counts as lost",
       "caughtBy": [

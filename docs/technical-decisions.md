@@ -386,3 +386,28 @@ Isometric levels with bridges and roofs need an order for tiles, walls and actor
 - There is one form to learn at any time, and the type checker finds most old calls.
 - The cost falls on games that skip versions. They have to read every **Breaking** line in between.
 - Reconsider it when a game that we do not maintain depends on Arcane, or at 1.0.
+
+---
+
+## ADR-030: A TypeScript Host on WebGPU for Browsers
+
+For [#36](https://github.com/jsvd/arcane/issues/36).
+
+### Context
+A game should run in a browser from the same TypeScript. The engine reaches the outside only through [`Host`](architecture.md#hosts-runtimehost), so a browser needs one more host. The [host audit](audits/host-boundaries.md#options) left open whether to write it in TypeScript or to compile the renderer to WebAssembly.
+
+### Options
+1. **Compile the Rust renderer with wgpu to WebAssembly.** One renderer for all, with materials, masks, GI and effects. Its setup blocks on two asynchronous calls, which a browser does not allow, and it would add a binary, generated glue and the `wasm32` toolchain to every build.
+2. **TypeScript on WebGL2.** More browsers have it. Each WGSL shader needs a second version in GLSL, and a game's own shaders could not run.
+3. **TypeScript on WebGPU**, with the WGSL files of the native renderer.
+
+### Decision
+**TypeScript on WebGPU** (`runtime/browser/`), packaged by a Node script without a bundler.
+
+### Rationale
+- It is small: about 1,100 lines for drawing, input, sound, saves and startup. Shaders, packed draws, IDs and save rules are shared with the other hosts.
+- On a scene with every supported kind of draw it gives the same picture as the native window, apart from edges.
+- **Option 1 was not measured.** The `wasm32` standard library could not be downloaded where this was written. So this is the smallest host that works, and not a proof that WebAssembly is worse.
+- The cost is a second implementation of the draw order. A scene that both draw is compared in `check-browser.mjs --native`.
+- Reconsider it when a game for browsers needs GI, masks or materials: porting them one by one may then cost more than option 1. Physics needs WebAssembly in any case.
+- What is not supported stops the build or is named in the console. See [Playing in a Browser](browser.md#what-does-not-work).

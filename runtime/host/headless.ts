@@ -106,8 +106,8 @@ function readTextInNode(path: string): string {
   return (globalThis as any).process.getBuiltinModule("node:fs").readFileSync(path, "utf8");
 }
 
-/** Refuse the keys that a save file cannot have, so that a test finds them. See save_files.rs. */
-function withFileKeys(storage: StorageBackend): StorageBackend {
+/** Refuse the keys that a save file cannot have, so that every host takes the same ones. See save_files.rs. */
+export function withFileKeys(storage: StorageBackend): StorageBackend {
   const check = (key: string) => {
     if (/^[\p{Alphabetic}\p{N}_-]+$/u.test(key)) return;
     const error = new Error(`invalid save key ${JSON.stringify(key)}: use letters, digits, "_" and "-"`);

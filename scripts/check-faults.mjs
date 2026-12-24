@@ -66,6 +66,8 @@ const BRIDGE = "demos/two-storey-ruin/bridge.test.ts";
 const PULL_REQUEST = "scripts/promises/pull-request.test.ts";
 const BRANCHES = "runtime/testing/branches.test.ts";
 const ENCOUNTER_BRANCHES = "demos/roguelike/branches.test.ts";
+const BROWSER = "runtime/browser/browser.test.ts";
+const BROWSER_BUILD = "scripts/build-browser.test.mjs";
 const BRANCH_SESSION = "runtime/agent/branches.test.ts";
 
 const faults = [
@@ -1624,6 +1626,70 @@ const faults = [
     to: "if (false) throw new BusyError",
     caughtBy: [[BRANCH_SESSION, "refuses a reload, which would lose the game that waits", /.*/]],
   },
+  {
+    name: "browser-press-lost",
+    breaks: "A key or click that ends before the next frame does nothing in a browser",
+    file: "runtime/browser/input.ts",
+    from: "this.#held.delete(code);",
+    to: "this.#held.delete(code);\n    this.#pressed.clear();",
+    caughtBy: [[BROWSER, "sees a press that ended before the frame", /a/]],
+  },
+  {
+    name: "browser-key-stuck",
+    breaks: "A key that is released with another name than it was pressed stays down",
+    file: "runtime/browser/input.ts",
+    from: "this.#held.set(event.code, names);",
+    to: "this.#held.set(event.key, names);",
+    caughtBy: [[BROWSER, "does not leave a key down when Shift changes in between", /a/]],
+  },
+  {
+    name: "browser-depth-ignored",
+    breaks: "Sprites with a depth are drawn in the order of their textures in a browser",
+    file: "runtime/browser/plan.ts",
+    from: "(hasDepth(a) ? sprites[a + 19] - sprites[b + 19] : 0)",
+    to: "0",
+    caughtBy: [[BROWSER, "draw sprites with a depth from far to near, over those without one", /./]],
+  },
+  {
+    name: "browser-new-draw-garbled",
+    breaks: "A mesh is drawn as a sprite with wrong UVs, because the host does not know its flag",
+    file: "runtime/browser/plan.ts",
+    from: ".filter((at) => ints[at + 17] >= 0)",
+    to: "",
+    caughtBy: [[BROWSER, "leave out a kind of sprite that only a newer engine knows", /2/]],
+  },
+  {
+    name: "browser-new-draw-silent",
+    breaks: "A kind of draw that a browser host has never heard of disappears without a word",
+    file: "runtime/browser/unsupported.ts",
+    from: "if (!PASS_FIELDS.includes(field) && !empty)",
+    to: "if (false)",
+    caughtBy: [[BROWSER, "names assets, draws and sounds that it has never heard of", /vertices/]],
+  },
+  {
+    name: "browser-saves-shared",
+    breaks: "Two games on one site list each other's saves",
+    file: "runtime/browser/storage.ts",
+    from: ".filter((key) => key.startsWith(prefix))",
+    to: "",
+    caughtBy: [[BROWSER, "are apart from other games of the same site", /./]],
+  },
+  {
+    name: "browser-agent-shipped",
+    breaks: "Players get the agent protocol, which can change the game",
+    file: "scripts/browser/probe.mjs",
+    from: 'mode === "public" && ',
+    to: "false && ",
+    caughtBy: [[BROWSER_BUILD, "leaves out the agent and the test tools, unless it is for debugging", /engine\/agent/]],
+  },
+  {
+    name: "browser-unsupported-built",
+    breaks: "A game that a browser cannot show is packaged without a word",
+    file: "scripts/build-browser.mjs",
+    from: "if (refused.length) {",
+    to: "if (false) {",
+    caughtBy: [[BROWSER_BUILD, "stops at what a browser cannot show, until that is allowed", /Missing expected exception/]],
+  },
 ];
 
 // For check-promises.mjs, which notices when a fault or one of its tests is gone.
@@ -1639,6 +1705,8 @@ process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
 for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer", "demos/knight"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer", "scripts"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
+// Shaders and the font, which a browser build takes from there
+cpSync(join(root, "core/src/renderer"), join(copy, "core/src/renderer"), { recursive: true });
 
 /** Run test files in the copy. Returns the number of passing tests and each failure with its reason. */
 async function runTests(files) {
