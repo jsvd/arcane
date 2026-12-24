@@ -1226,13 +1226,6 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function isTracking(): boolean;
   /**
-   * Advance declarative camera tracking by one frame.
-   * Calls {@link followTargetSmooth} with the stored target and options.
-   *
-   * @internal Called automatically by createGame() after the user callback.
-   */
-  export declare function updateCameraTracking(): void;
-  /**
    * Follow a target with smooth interpolation and automatic camera shake offset.
    * Wraps {@link followTargetSmooth} + {@link getCameraShakeOffset} into one call.
    *
@@ -1289,19 +1282,6 @@ declare module "@arcane/runtime/rendering" {
    * @returns `true` if inside a `withScreenSpace()` callback.
    */
   export declare function isScreenSpaceActive(): boolean;
-  /**
-   * Resolve the effective screen-space flag for a draw call.
-   *
-   * If `explicit` is `true` or `false`, returns that value (caller wins).
-   * If `explicit` is `undefined`, returns `true` when inside a
-   * `withScreenSpace()` context, `false` otherwise.
-   *
-   * @param explicit - The caller-supplied `screenSpace` option (may be undefined).
-   * @returns The resolved screen-space flag.
-   *
-   * @internal Used by drawSprite, drawText, drawRect, shapes, etc.
-   */
-  export declare function resolveScreenSpace(explicit: boolean | undefined): boolean;
 
   /**
    * Effect presets: common 2D shader effects as one-liner factories.
@@ -2809,7 +2789,6 @@ declare module "@arcane/runtime/rendering" {
    * });
    */
   export declare function onFrame(callback: () => void): void;
-  /** @internal Hand everything drawn since the last call to the host. */
   /**
    * Get the time elapsed since the last frame, in seconds.
    * Typical values: ~0.016 at 60fps, ~0.033 at 30fps.
@@ -3086,7 +3065,6 @@ declare module "@arcane/runtime/rendering" {
    * The same value can be used as a `TextureId` in `drawSprite()`.
    */
   export type RenderTargetId = number;
-  /** @internal Size of the target that is being drawn into, or null for the window. */
   /**
    * Create an off-screen RGBA render target of the given pixel dimensions.
    * Returns an ID that can be used both as a `RenderTargetId` (with `beginRenderTarget`)
@@ -3946,7 +3924,6 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function getShaderUniformNames(id: ShaderId): string[];
 
-  /** @internal Reset color texture cache (for tests). */
   /**
    * Queue a sprite to be drawn this frame.
    * Must be called every frame -- sprites are not persisted between frames.
@@ -3973,7 +3950,6 @@ declare module "@arcane/runtime/rendering" {
    * });
    */
   export declare function drawSprite(opts: SpriteOptions): void;
-  /** @internal Draw one tile: an unrotated, untinted world-space sprite. */
   /**
    * Take back the sprites, tiles and text drawn so far in this frame. Shapes stay.
    * Every frame starts empty, so this is rarely needed.
@@ -4096,7 +4072,6 @@ declare module "@arcane/runtime/rendering" {
       /** Total height in pixels (glyphH * scale). */
       height: number;
   };
-  /** @internal Free the pool slots for the next frame. */
   /**
    * Create a bitmap font descriptor from a texture atlas.
    * The atlas should contain a grid of equally-sized glyphs in ASCII order.

@@ -47,6 +47,30 @@ it("level 1 can be solved in 20 moves", () => {
 
 `session.recording()` returns a [recording](simulation.md#record-and-replay) of what was played.
 
+## Every State of a Small Game
+
+Can the player get stuck? For a puzzle with a few thousand states, let the engine visit all of them.
+
+```typescript
+import { assertPassed, checkReachableStates, it } from "@arcane/runtime/testing";
+import { puzzle } from "./game.ts";
+
+it("can be solved, and never gets stuck", () => {
+  assertPassed(checkReachableStates(puzzle, { seed: 1, options: { level: LEVEL_1 }, goal: (state) => state.won }));
+});
+```
+
+It fails if no way to the goal exists, if some state has no way there any more, or if an [invariant](simulation.md#say-what-must-always-hold) breaks. The report then lists a shortest game that shows it, such as the one that spends the only key on a chest.
+
+| In the report | Meaning |
+| --- | --- |
+| `UNKNOWN: … limit` | There are more than `maxStates` states (default 10,000). Nothing was shown, so do not read it as impossible |
+| `frontier 0` | Every state was visited |
+
+- **Counters make every state new.** A turn count or a log in the state means that the search never ends. Reset one that no rule reads in a copy of the game: `defineGame({ ...puzzle, systems: [{ id: "forget", run: (s) => ({ ...s, moves: 0 }) }] })`. Or set `maxSteps: 8` to check the invariants of every game up to that length.
+- **A lost game is a dead end** unless the goal accepts it: `goal: (state) => state.phase !== "playing"`.
+- It plays one action per step, with the dice of one seed. In a real-time game, list the keys that can be held together in `moves`, as for `findActions`.
+
 ## Random Play
 
 Let the engine play your game and look for broken promises. The game must be made with `defineGame`. Its invariants are declared there, next to the rules. See [simulation.md](simulation.md#say-what-must-always-hold).

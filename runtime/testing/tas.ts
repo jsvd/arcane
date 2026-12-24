@@ -23,7 +23,7 @@ import { createRecorder } from "../sim/recording.ts";
 import type { RecorderOptions, Recording, StartOf } from "../sim/recording.ts";
 import { step } from "../sim/step.ts";
 import type { ActionOf, AnyGame, StateOf, StepResult, World } from "../sim/types.ts";
-import { encodeSnapshot } from "../state/snapshot-codec.ts";
+import { _checkLimit, _DEFAULT_MAX_STATES, _search } from "./search.ts";
 
 /** What a goal search looks for, and how far. */
 export type GoalSearchOptions<G extends AnyGame> = Readonly<{
@@ -103,51 +103,22 @@ export type TASSession<G extends AnyGame> = Readonly<{
   recording(): Recording<G>;
 }>;
 
-// V8 throws when a Set grows past this, which would replace an incomplete result with a crash.
-const MAX_SET_SIZE = 2 ** 24;
-
-function checkLimit(name: string, value: number, min: number, max: number): void {
-  if ((Number.isInteger(value) || value === Infinity) && value >= min && value <= max) return;
-  throw new Error(`${name} must be a whole number from ${min} to ${max}, got ${value}`);
-}
-
 function findActions<G extends AnyGame>(
   game: G, start: World<StateOf<G>>, options: GoalSearchOptions<G>,
 ): GoalSearchResult<G> {
-  const { goal, moves, maxTicks, maxStates = 10_000 } = options;
-  checkLimit("maxTicks", maxTicks, 0, Infinity);
-  checkLimit("maxStates", maxStates, 1, MAX_SET_SIZE);
-
-  type Actions = readonly ActionOf<G>[];
-  type Node = { world: World<StateOf<G>>; via?: { parent: Node; actions: Actions } };
-  const keyOf = ({ state, rng }: World<StateOf<G>>) => encodeSnapshot({ state, rng });
-  const visited = new Set([keyOf(start)]);
-  const summary = () => ({ explored: visited.size, maxTicks, maxStates });
-
-  if (goal(start.state)) return { status: "found", ticks: [], ...summary() };
-  let frontier: Node[] = [{ world: start }];
-  for (let depth = 0; depth < maxTicks && frontier.length > 0; depth++) {
-    const next: Node[] = [];
-    for (const parent of frontier) {
-      for (const actions of moves) {
-        const { world } = step(game, parent.world, actions);
-        const key = keyOf(world);
-        if (visited.has(key)) continue;
-        if (visited.size >= maxStates) return { status: "incomplete", completeTicks: depth, ...summary() };
-        visited.add(key);
-
-        const node: Node = { world, via: { parent, actions } };
-        if (goal(world.state)) {
-          const ticks: Actions[] = [];
-          for (let at = node.via; at; at = at.parent.via) ticks.push(at.actions);
-          return { status: "found", ticks: ticks.reverse(), ...summary() };
-        }
-        next.push(node);
-      }
-    }
-    frontier = next;
-  }
-  return { status: "not-within-ticks", ...summary() };
+  const { goal, moves, maxTicks, maxStates = _DEFAULT_MAX_STATES } = options;
+  _checkLimit("maxTicks", maxTicks, 0, Infinity);
+  const { ended, states, completeSteps, wayTo } = _search<ActionOf<G>>(start, {
+    moves: () => moves,
+    maxSteps: maxTicks,
+    maxStates,
+    step: (world, actions) => step(game, world, actions).world,
+    visit: ({ state }) => goal(state),
+  });
+  const summary = { explored: states, maxTicks, maxStates };
+  if (ended === "found") return { status: "found", ticks: wayTo(states - 1), ...summary };
+  if (ended === "states") return { status: "incomplete", completeTicks: completeSteps, ...summary };
+  return { status: "not-within-ticks", ...summary };
 }
 
 /**

@@ -8,6 +8,7 @@
 | [Card battler](../demos/card-battler/card-battler.ts) | Phases, two sides, shuffles, a reaction. [More card effects](../demos/card-battler/effects.test.ts) as an exercise |
 | [Roguelike encounter](../demos/roguelike/encounter.ts) | Existing rules wrapped as actions and ordered systems |
 | [Sokoban](../demos/sokoban/sokoban.ts) | Undo by keeping old worlds. The level is a start option. [Goal search](../demos/sokoban/session.test.ts) finds the solution |
+| [Key puzzle](../demos/key-puzzle/key-puzzle.ts) | A dead end that only a [search of every state](#every-reachable-state) finds, and the level that fixes it |
 | [Breakout](../demos/breakout/breakout.ts) | A real-time game on [fixed ticks](#fixed-ticks) |
 
 ## Guarantees
@@ -76,14 +77,14 @@ Worlds are equal when a rule that reads them would see the same values. `0` and 
 
 ## The same result in every host
 
-Rules run in Node during tests and in embedded V8 in `arcane test` and `arcane dev`. One command plays 14 seeded runs in both and compares the state after every tick:
+Rules run in Node during tests and in embedded V8 in `arcane test` and `arcane dev`. One command plays 15 seeded runs in both and compares the state after every tick:
 
 ```sh
 cargo build -p arcane-engine
 node scripts/check-parity.mjs     # ARCANE_BIN names another binary
 ```
 
-The [runs](../scripts/parity/traces.ts) cover the encounter, card battler, sokoban, the generated roguelike, breakout, a walker in the [two-storey ruin](spatial.md#the-two-storey-ruin) and a stress test for numbers. A control with one number changed in its last bit must be reported with its tick, field and actions. CI runs it in the V8 job.
+The [runs](../scripts/parity/traces.ts) cover the encounter, card battler, sokoban, the generated roguelike, breakout, a walker and random lines of sight in the [two-storey ruin](spatial.md#the-two-storey-ruin) and a stress test for numbers. A control with one number changed in its last bit must be reported with its tick, field and actions. CI runs it in the V8 job.
 
 ### Numbers
 
@@ -105,7 +106,7 @@ The difference comes from how V8 is built. The embedded build uses another libra
 
 | State | Why | What happens |
 | --- | --- | --- |
-| Native physics: bodies, joints, contacts | It lives in Rust, outside the world, and does not exist in Node or `arcane test` | A rule that calls it throws. Use `aabbOverlap` and `circleAABBResolve` on the state, as breakout does. Or run physics outside the game and pass its results in as an action |
+| Native physics: bodies, joints, contacts | It lives in Rust, outside the world, and does not exist in Node or `arcane test` | A rule that calls it throws. Use `aabbOverlap` and `circleAABBResolve` on the state, as breakout does, and `traceSegment` instead of `raycast`. Or run physics outside the game and pass its results in as an action |
 | Camera, textures, lights, particles, sound | They belong to the screen and may differ between machines | Reading the camera, the window size or texture loading in a rule throws. Drawing should follow the world and the events |
 | Frame time, keys, mouse, gamepad, touch | Different on every run | Reading them in a rule throws. Turn them into actions before the step |
 
@@ -118,6 +119,7 @@ An invariant is a promise with a stable `id`, a `revision` and a description. It
 | `step` with `checked(game)` | The step throws and names the invariant, so nothing is committed. Agents get the same message |
 | `checkRandomPlay(game, { seed })` | The report has the verdict `"failed"` and the shortest game that was found |
 | `checkExample(game, { seed }, steps)` | The same, for one written-out game |
+| `checkReachableStates(game, { seed })` | The same, for [every state](#every-reachable-state) the game can get to. The game is a shortest one |
 | `replayFailure(game, failure)` | A [saved failure](#saved-failures) is played again |
 | `step` with the plain game | Nothing. The list is not read |
 
@@ -128,6 +130,67 @@ The engine adds two of its own to every check. `engine.rejection-is-atomic` comp
 A checked step of card battler takes about 9 µs instead of 4 µs. Medians of 5,000 steps with Node 24 on a shared two-core machine.
 
 **Random play** picks legal actions from the declared arguments. Lists and booleans need nothing else. An `"int"`, `"number"` or `"string"` argument needs `choices(state)` on the action. One action in five is one that `available` refuses, because refusals need testing too. A failing game is shortened until no single step or action can be left out. A quite different, shorter game may still exist.
+
+### Every reachable state
+
+[`checkReachableStates`](../runtime/testing/explore.ts) starts at one world and tries every action in every state it finds, nearest first. It checks the invariants on each step. With a `goal` it also answers two different questions:
+
+| Property | Question |
+| --- | --- |
+| `engine.goal-reachable` | Is there a way to the goal? `witness` is a recording of a shortest one |
+| `engine.goal-stays-reachable` | Is there still a way from every state? The counterexample is a shortest game into a dead end |
+
+In the [key puzzle](../demos/key-puzzle/key-puzzle.ts) the first holds and the second fails. The one key also fits the chest:
+
+```
+Limits: seed 1, maxStates 10000. Explored: states 41, steps 246, depth 10, frontier 0.
+passed within these bounds: engine.goal-reachable (revision 1, 1 of 41 cases). The goal can be reached
+  A shortest game that does it has 9 steps.
+FAILED: engine.goal-stays-reachable (revision 1, 41 of 41 cases). the goal cannot be reached any more. This is so in 8 of 41 states
+  From seed 1, 5 steps:
+  …
+  5. open lock="chest"
+```
+
+**Two states are the same** when their [snapshots](architecture.md#logical-snapshots) are, random cursor included. That is all a rule can read.
+
+- `world.tick` is left out. Rules and invariants cannot see it, and it would make every state new. A turn counter in the state does count.
+- Key order and shared objects count, because a rule can notice both. So equal states may be visited twice, but different ones are never merged.
+
+**`frontier`** is the number of states in which not everything was tried. At 0 the search has seen all there is.
+
+| The search | Invariants without a counterexample | Goal not found | No dead end found |
+| --- | --- | --- | --- |
+| Finished, `frontier` 0 | `passed-within-bounds` | `failed` | `passed-within-bounds` |
+| Reached `maxSteps`, which you asked for | `passed-within-bounds`, for games of that length | `unknown` | `unknown` |
+| Reached `maxStates` or `timeLimitMs`, or an action could not be generated | `unknown` | `unknown` | `unknown` |
+
+What was found counts in a cut search too: a broken invariant, a way to the goal, and a dead end if everything that can follow it was tried. Such a dead end has `minimal: false`, because a nearer one may be among the states that were not tried.
+
+**It is still not a proof about the game.** It covers one start, the dice of one seed and one action per step. A real-time game may also do nothing in a step. Two keys held together need `moves`. Each `choices` must list everything that matters, or a way may be missed.
+
+**A defeat is a dead end** unless `goal` accepts it. To ask whether every game can end, use `goal: ({ phase }) => phase !== "playing"`.
+
+`session.findActions` runs on the same [search](../runtime/testing/search.ts). Use it to get one solution, from any point of a session.
+
+**To save a dead end** as a [failure](#saved-failures), write it as an invariant, because a file cannot hold a goal. The [way-out policy](../demos/key-puzzle/way-out-policy.ts) searches from each state, and [the saved file](../demos/key-puzzle/failures/chest-takes-the-key.json) plays the five steps again.
+
+**What is practical.** Memory is the number of states times the size of an encoded state. All of these were stopped by `maxStates`:
+
+| Game, seed 1 | Encoded state | 10,000 states | 100,000 states |
+| --- | ---: | --- | --- |
+| Card battler | 2.5 KB | 33 MB, 5 s, every game of up to 11 steps | 340 MB, 28 s, up to 14 steps |
+| Roguelike encounter | 2.2 KB | 42 MB, 15 s, up to 6 steps | 410 MB, 108 s, up to 9 steps |
+| [Sokoban](../demos/sokoban/session.test.ts), a 5 × 3 level | 0.75 KB | 10 MB, 3 s | — |
+| The same without its move counter | 0.75 KB | Finished with 183 states in 0.3 s | — |
+
+Memory is what the search keeps. The process grew to 260–670 MB and 610–910 MB. Node 24 on a shared two-core machine with a load near 5, so read the times as rough.
+
+A finished search needs a game that comes back to old states. Turn counters, logs and dice prevent that. The battler has all three and the encounter the first two. Search such a game with `maxSteps`, or leave a counter that no rule reads out of a copy:
+
+```ts
+const uncounted = defineGame({ ...sokoban, systems: [{ id: "forget-moves", run: (s) => ({ ...s, moves: 0 }) }] });
+```
 
 ### What a verdict means
 
@@ -147,12 +210,13 @@ step(checked(game), world, actions);         // throws and names the invariant
 | `proved` | It holds in every case, under the listed assumptions. Only the method `"proof"` can say this, and no engine tool does yet |
 | `failed` | There is a counterexample |
 | `not-applicable` | `when` was never true, so nothing was tested |
-| `unknown` | A timeout, an action that cannot be generated, an error, or a tool without an answer |
+| `unknown` | A timeout, a limit, an action that cannot be generated, an error, or a tool without an answer |
 
 The verdict is worked out in one place from the counts, so a tool cannot claim more. `assertPassed` accepts only the first two.
 
 ### Limits
 
+- **A counterexample from `checkReachableStates` has the fewest steps.** One from random play is only shortened.
 - **Random play is a sample.** Look at `actions` in the report: an action that never ran was not tested.
 - **The engine version is that of the last release.** Two builds between releases carry the same one.
 - **A changed rule does not change a revision by itself.** Raise the game's or the invariant's.
@@ -180,7 +244,7 @@ node scripts/replay-failure.mjs demos/roguelike/failures/generated-hero-hp.json
 demos/roguelike/failures/generated-hero-hp.json: Reproduced: "hp-in-range" breaks after 12 steps (12 before shortening): Hero has -1 HP
 ```
 
-[`createFailure(game, result, source)`](../runtime/testing/failure.ts) takes a failed result of `checkRandomPlay` or `checkExample`. `encodeFailure` writes it as JSON.
+[`createFailure(game, result, source)`](../runtime/testing/failure.ts) takes a failed result of `checkRandomPlay`, `checkExample` or `checkReachableStates`. `encodeFailure` writes it as JSON.
 
 | Field | Holds |
 | --- | --- |

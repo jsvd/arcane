@@ -6,7 +6,7 @@ import { ENGINE_VERSION } from "./version.ts";
  *
  * - `"example"` - One written-out game.
  * - `"random-testing"` - Games picked by a seed. Anything not picked was not looked at.
- * - `"exhaustive"` - Every case within the limits.
+ * - `"exhaustive"` - Every case within the limits. If it did not get that far, the results are `"unknown"`.
  * - `"proof"` - Every case there is, under the listed assumptions.
  */
 export type VerificationMethod = "example" | "random-testing" | "exhaustive" | "proof";
@@ -22,9 +22,12 @@ export type VerificationMethod = "example" | "random-testing" | "exhaustive" | "
  */
 export type Verdict = "proved" | "passed-within-bounds" | "failed" | "not-applicable" | "unknown";
 
-/** Why a check gave no answer. `"inconclusive"` is a backend that finished without one, such as a solver's "unknown". */
+/**
+ * Why a check gave no answer. `"limit"` is a search that ran out of states or steps. `"inconclusive"`
+ * is a backend that finished without an answer, such as a solver's "unknown".
+ */
 export type Stopped = Readonly<{
-  cause: "timeout" | "unsupported" | "error" | "inconclusive";
+  cause: "timeout" | "limit" | "unsupported" | "error" | "inconclusive";
   detail: string;
 }>;
 
@@ -57,6 +60,8 @@ export type Finding = Readonly<{
   /** Cases in which the property applied. A proof needs one too: a case that satisfies its conditions. */
   applicable: number;
   counterexample?: Counterexample;
+  /** For a promise that something can happen: a shortest game in which it does. `replay` plays it. */
+  witness?: Recording;
   stopped?: Stopped;
 }>;
 
@@ -119,7 +124,7 @@ export function createReport(
 const methodText: Record<VerificationMethod, string> = {
   "example": "one example",
   "random-testing": "random testing",
-  "exhaustive": "every case within the limits",
+  "exhaustive": "exhaustive search",
   "proof": "proof",
 };
 const verdictText: Record<Verdict, string> = {
@@ -161,9 +166,10 @@ export function reportText(report: VerificationReport): string {
     `${game.id} revision ${game.revision}, engine ${engine.version}: ${methodText[method]} by ${backend.name} ${backend.version}`,
     `Limits: ${numbers(limits)}. Explored: ${numbers(explored)}.`,
     ...(never.length ? [`Actions that never ran: ${never.join(", ")}`] : []),
-    ...results.flatMap(({ property, verdict, reason, cases, applicable, counterexample }) => [
+    ...results.flatMap(({ property, verdict, reason, cases, applicable, counterexample, witness }) => [
       `${verdictText[verdict]}: ${property.id} (revision ${property.revision}, ${applicable} of ${cases} cases). ${reason ?? property.description}`,
       ...(counterexample ? counterexampleText(counterexample) : []),
+      ...(witness ? [`  A shortest game that does it has ${witness.ticks.length} steps.`] : []),
     ]),
     ...(assumptions.length ? ["Assumptions:", ...assumptions.map((assumption) => `- ${assumption}`)] : []),
   ].join("\n");

@@ -1,0 +1,37 @@
+{
+  "format": "arcane.failure",
+  "version": 1,
+  "expect": "fails",
+  "note": "On purpose. The chest takes the only key and gives gold",
+  "game": {
+    "module": "demos/key-puzzle/way-out-policy.ts",
+    "export": "puzzleWithWayOut",
+    "id": "key-puzzle",
+    "revision": 1
+  },
+  "engine": {"version":"0.26.1"},
+  "invariant": {"id":"way-out","revision":1,"code":"dead-end"},
+  "start": {"seed":1,"options":{"chest":"gold"}},
+  "original": {
+    "reason": "no way out with 0 keys and the door locked",
+    "steps": [
+      [{"direction":"up","type":"move"}],
+      [{"direction":"down","type":"move"}],
+      [{"direction":"down","type":"move"}],
+      [{"direction":"right","type":"move"}],
+      [{"lock":"chest","type":"open"}]
+    ],
+    "hashes": ["08cb298457c905","13ff25a646ab9d","11bbebd21b7f0c","1d114c17f86a21","09e5b480ff677d","0dbdf7fc842924"]
+  },
+  "shortened": {
+    "reason": "no way out with 0 keys and the door locked",
+    "steps": [
+      [{"direction":"up","type":"move"}],
+      [{"direction":"down","type":"move"}],
+      [{"direction":"down","type":"move"}],
+      [{"direction":"right","type":"move"}],
+      [{"lock":"chest","type":"open"}]
+    ],
+    "hashes": ["08cb298457c905","13ff25a646ab9d","11bbebd21b7f0c","1d114c17f86a21","09e5b480ff677d","0dbdf7fc842924"]
+  }
+}

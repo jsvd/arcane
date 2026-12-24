@@ -155,7 +155,7 @@ See [ADR-022](technical-decisions.md#adr-022-one-host-interface) for the reasons
 
 ### Height (`runtime/spatial/`)
 - Levels with stacked floors as plain data: volumes, holes and connections with stable IDs
-- Pure queries: the floor below a point, what occupies a box, head clearance, what is drawn at a pixel
+- Pure queries: the floor below a point, what occupies a box, head clearance, what is drawn at a pixel, what stops a line of sight or a projectile
 - See [Height and Stacked Surfaces](spatial.md)
 
 ### State (`runtime/state/`)
@@ -221,9 +221,10 @@ The native host makes one call for each kind of draw in a pass, whatever the num
 - **Frames**: `recordFrame(draw)` returns what a function drew, `playFrame(input)` runs the game's `onFrame` callback once with the given keys, mouse and time
 - **Sessions**: `createTASSession()` plays a game tick by tick, with named checkpoints and branches. It uses the game's own actions and its history is a [recording](simulation.md#recordings)
 - **Random play**: `checkRandomPlay()` plays seeded random games, checks the [invariants](simulation.md#invariants) of the game after each step and shortens a failing game
+- **Every state**: `checkReachableStates()` visits [every state](simulation.md#every-reachable-state) a small game can get to. It checks the invariants, whether a goal can be reached, and whether it can still be reached from everywhere
 - **Verification reports**: `createReport()`, `reportText()` and `assertPassed()` keep "passed within these bounds" apart from "proved", and never pass a check that did not apply or did not finish
 - State snapshots for determinism verification
-- **Goal search**: `session.findActions()` runs a breadth-first search over listed moves, each the actions of one tick. Check `status` before drawing a conclusion:
+- **Goal search**: `session.findActions()` runs the same breadth-first search over listed moves, each the actions of one tick, until it finds a goal. Check `status` before drawing a conclusion:
 
 | `status` | Meaning |
 |---|---|
