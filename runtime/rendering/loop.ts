@@ -1,4 +1,5 @@
-import { beginFrame, frameInput, submitFrame } from "../host/frame.ts";
+import { beginFrame, frameInput, skipFrame, submitFrame } from "../host/frame.ts";
+import type { FrameInput } from "../host/types.ts";
 import { getCamera } from "./camera.ts";
 import { _resetTextShaders } from "./text.ts";
 import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
@@ -18,21 +19,23 @@ import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
  * });
  */
 export function onFrame(callback: () => void): void {
-  // Rust calls this global. So does playFrame() in tests.
-  (globalThis as any).__frameCallback = () => {
-    beginFrame();
+  // Rust calls this global. So do playFrame() in tests, and agents, which give the input
+  // and hide every frame but the last.
+  (globalThis as any).__frameCallback = (scripted?: FrameInput, hidden = false) => {
+    beginFrame(scripted);
     try {
       callback();
     } finally {
       // After an error, show what was drawn until then
-      _finishFrame();
+      _finishFrame(hidden);
     }
   };
 }
 
-/** @internal Hand everything drawn since the last call to the host. */
-export function _finishFrame(): void {
-  submitFrame(getCamera());
+/** @internal Hand everything drawn since the last call to the host, or drop it if the frame is hidden. */
+export function _finishFrame(hidden = false): void {
+  if (hidden) skipFrame();
+  else submitFrame(getCamera());
   _resetTextShaders();
 }
 

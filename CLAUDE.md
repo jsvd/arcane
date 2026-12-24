@@ -32,6 +32,7 @@ arcane/
 │   ├── roadmap.md                 — Historical phase archive
 │   ├── technical-decisions.md     — ADR-style decision log
 │   ├── save-migrations.md         — Save versions, writing a migration, replays and saves
+│   ├── reviewing-promises.md      — What CI flags when a promise gets weaker, and how to accept a change
 │   ├── documentation-refresh.md   — Checklist for auditing and refreshing all docs
 │   ├── publishing-guide.md        — crates.io release process and checklist
 │   ├── testing-hot-reload.md      — Hot-reload implementation details and debugging
@@ -105,6 +106,7 @@ arcane/
 │           ├── dev.rs             — `arcane dev` — window + game loop + hot-reload + inspector + audio
 │           ├── describe.rs        — `arcane describe` — text description of game state
 │           ├── inspect.rs         — `arcane inspect` — query specific state paths
+│           ├── call.rs            — `arcane call` — MCP tools without a window
 │           ├── check.rs           — `arcane check` — fast type-check
 │           └── catalog.rs         — `arcane catalog` — visual asset browser with persistent cart
 ├── runtime/
@@ -234,6 +236,7 @@ arcane/
 │   │   ├── types.ts               — AgentConfig, ActionInfo, DescribeOptions, etc.
 │   │   ├── protocol.ts            — registerAgent(), AgentProtocol on globalThis
 │   │   ├── sim.ts                 — Agent adapter for games that run on step()
+│   │   ├── adapter.ts, request.ts, view.ts — Adapter interface, request checks and results, selected state
 │   │   ├── describe.ts            — Default text description renderer (minimal/normal/detailed)
 │   │   ├── mcp.ts                 — MCP tool definitions, request builders
 │   │   ├── index.ts               — Barrel export
@@ -283,11 +286,13 @@ arcane/
 │   └── structured/                — src/ of `arcane new --structured`: actions, rules, content, tests
 ├── scripts/
 │   ├── generate-declarations.sh   — Generates per-module .d.ts files from runtime source JSDoc
+│   ├── check-promises.mjs         — Compares promises, limits and faults with the reviewed copy in promises/
 │   ├── compare-policies.mjs       — Scripted players on two versions of the roguelike, on several workers
 │   ├── replay-failure.mjs         — Play saved failures again, or change what they expect
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
 │   ├── prove-transfer.mjs         — Optional: proves the rule in demos/verified-transfer with a pinned Z3
 │   ├── run-gpu-tests.sh           — Ignored renderer tests; needs a GPU or software Vulkan
+│   ├── check-agent-window.mjs     — Plays frames in a real window and compares pictures with ticks
 │   ├── smoke-demos.sh             — Starts every visual demo under Xvfb and checks that it renders
 │   ├── run-coverage.sh            — Node TS tests with V8 coverage
 │   └── run-coverage-rust.sh       — Rust tests with cargo-llvm-cov coverage

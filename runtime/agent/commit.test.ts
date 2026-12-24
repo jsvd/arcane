@@ -47,8 +47,12 @@ describe("agent action commits", () => {
     for (const [name, reason] of [
       ["error", "blocked"], ["string", "blocked"], ["null", "null"], ["opaque", "unknown error"],
     ]) {
-      assert.deepEqual(agent.simulateAction(name), { ok: false, state, error: `Simulation failed: ${reason}` });
-      assert.deepEqual(agent.executeAction(name), { ok: false, state, error: `Action failed: ${reason}` });
+      for (const attempt of [agent.simulateAction, agent.executeAction]) {
+        const { tick, ...result } = attempt(name);
+        assert.deepEqual(result, {
+          status: "rejected", ok: false, state, code: "error", error: `Action "${name}" failed: ${reason}`,
+        });
+      }
     }
   });
 
@@ -71,7 +75,8 @@ describe("agent action commits", () => {
     assert.equal(agent.executeAction("fail").ok, false);
     assert.equal(agent.executeAction("corrupt").ok, false);
     assert.deepEqual(writes, []);
-    assert.deepEqual(agent.executeAction("hit"), { ok: true, state: { hp: 9 } });
+    const { tick, ...result } = agent.executeAction("hit");
+    assert.deepEqual(result, { status: "committed", ok: true, state: { hp: 9 } });
     assert.deepEqual(writes, [9]);
     agent.rewind();
     assert.deepEqual(writes, [9, 10]);
@@ -83,8 +88,9 @@ describe("agent action commits", () => {
       setState: () => { throw new Error("read-only"); },
       actions: { hit: { description: "Lose 1 HP", handler: (s) => ({ hp: s.hp - 1 }) } },
     });
-    assert.deepEqual(agent.executeAction("hit"), {
-      ok: false, state: { hp: 10 }, error: "Action failed: read-only",
+    const { tick, ...result } = agent.executeAction("hit");
+    assert.deepEqual(result, {
+      status: "rejected", ok: false, state: { hp: 10 }, code: "error", error: 'Action "hit" was not committed: read-only',
     });
   });
 });

@@ -137,6 +137,37 @@ describe("a frame", () => {
     assert.deepEqual(playFrame().sprites.map((s) => s.x), [2]);
   });
 
+  it("after hidden ones has their render targets, parameters and sounds, but only its own draws", () => {
+    const [minimap, map] = [R.createRenderTarget(8, 8), R.createRenderTarget(8, 8)];
+    const shader = R.createShaderFromSource("hidden", "");
+    const square = (x: number) => R.drawSprite({ textureId: 1, x, y: 0, w: 1, h: 1 });
+    let n = 0;
+    R.onFrame(() => {
+      n++;
+      R.addPointLight(n, 0, 1);
+      square(n);
+      if (n === 1) {
+        R.beginRenderTarget(map); // Drawn once, as for a level that does not change
+        square(100);
+        R.endRenderTarget();
+        R.setShaderParam(shader, 0, 5, 0, 0, 0);
+        R.stopAll();
+      }
+      R.beginRenderTarget(minimap);
+      square(10 + n);
+      R.endRenderTarget();
+    });
+    const play = (globalThis as any).__frameCallback;
+    play(undefined, true);
+    play(undefined, true);
+    const frame = playFrame();
+    assert.deepEqual(frame.sprites.map((s) => [s.target, s.x]), [[map, 100], [minimap, 13], [null, 3]]);
+    assert.deepEqual(frame.lighting.pointLights.map(({ x }) => x), [3]);
+    assert.deepEqual(frame.shaderParams.map(({ id, values }) => [id, values[0]]), [[shader, 5]]);
+    assert.deepEqual(frame.audio.map(({ type }) => type), ["stopAll"]);
+    assert.deepEqual(playFrame().sprites.map((s) => [s.target, s.x]), [[minimap, 14], [null, 4]]);
+  });
+
   it("drops the window's sprites and text on clearSprites, and keeps shapes", () => {
     const frame = recordFrame(() => {
       R.drawText("old", 0, 0);

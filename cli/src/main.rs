@@ -53,6 +53,16 @@ enum Commands {
         /// Dot-separated state path (e.g. "player.hp")
         path: String,
     },
+    /// Send requests to a game without a window, with the tools of the MCP server
+    ///
+    /// Example: arcane call game.ts list_actions execute_action '{"name":"hit"}' observe
+    Call {
+        /// Path to the TypeScript entry file
+        entry: String,
+        /// Tool names, each followed by its arguments as a JSON object if it needs any
+        #[arg(required = true)]
+        requests: Vec<String>,
+    },
     /// Create a new Arcane project from template
     New {
         /// Project name
@@ -106,6 +116,7 @@ fn main() -> anyhow::Result<()> {
         },
         Commands::Describe { entry, verbosity } => commands::describe::run(entry, verbosity),
         Commands::Inspect { entry, path } => commands::inspect::run(entry, path),
+        Commands::Call { entry, requests } => commands::call::run(entry, requests),
         Commands::New { name, structured } => commands::new::run(&name, structured),
         Commands::Init { structured } => commands::init::run(structured),
         Commands::Check { path } => commands::check::run(path),

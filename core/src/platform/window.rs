@@ -11,6 +11,7 @@ use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 use winit::window::{Window, WindowId};
 
+use crate::agent::{InspectorResponse, PendingCapture};
 use crate::renderer::{Frame, Renderer};
 
 use super::input::{key_names, InputState};
@@ -27,8 +28,8 @@ pub struct RenderState {
     pub delta_time: f64,
     /// Seconds since the previous frame, as measured.
     pub frame_interval: f64,
-    /// Response sender waiting for a frame capture result.
-    pub pending_capture_tx: Option<crate::agent::ResponseSender>,
+    /// The capture that the next rendered frame answers.
+    pub pending_capture: Option<PendingCapture>,
 }
 
 impl RenderState {
@@ -40,7 +41,7 @@ impl RenderState {
             frame: Frame::default(),
             delta_time: 0.0,
             frame_interval: 0.0,
-            pending_capture_tx: None,
+            pending_capture: None,
         }
     }
 }
@@ -227,22 +228,23 @@ impl ApplicationHandler for AppState {
 
                 {
                     let mut state = self.render_state.borrow_mut();
+                    let state = &mut *state; // Two fields are borrowed below
                     let frame = std::mem::take(&mut state.frame);
                     if let Some(ref mut renderer) = state.renderer {
                         if let Err(e) = renderer.render_frame(frame) {
                             eprintln!("Render error: {e}");
                         }
 
-                        // Send capture result if a capture was completed
-                        if let Some(png_bytes) = renderer.capture_result.take() {
-                            if let Some(tx) = state.pending_capture_tx.take() {
-                                let b64 = crate::agent::mcp::base64_encode(&png_bytes);
-                                let resp = crate::agent::InspectorResponse {
-                                    status: 200,
-                                    content_type: "image/png".into(),
-                                    body: b64,
-                                };
-                                let _ = tx.send(resp);
+                        // A frame that could not be shown leaves the capture for the next one.
+                        if !renderer.capture_pending {
+                            if let Some(capture) = state.pending_capture.take() {
+                                let _ = capture.sender.send(match renderer.capture_result.take() {
+                                    Some(png) => InspectorResponse {
+                                        image: Some(crate::agent::mcp::base64_encode(&png)),
+                                        ..capture.response.unwrap_or_else(|| InspectorResponse::json("{}".into()))
+                                    },
+                                    None => InspectorResponse::error(500, "The picture could not be read from the GPU".into()),
+                                });
                             }
                         }
                     }

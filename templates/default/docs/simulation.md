@@ -102,6 +102,12 @@ app.onFrame(() => {
 registerAgent({ game: skirmish, world: () => world, commit });
 ```
 
+An agent sees which actions are legal and why others are not, previews them, and can name the `tick` it decided for. Try it without a window:
+
+```bash
+arcane call src/visual.ts list_actions execute_action '{"name":"attack","tick":0}'
+```
+
 | You want | Do this |
 | --- | --- |
 | Undo | Keep the old `world` and assign it back |

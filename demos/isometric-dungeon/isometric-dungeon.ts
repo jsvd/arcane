@@ -6,6 +6,7 @@
  *
  * Controls:
  * - Click: Move to tile (pathfinding)
+ * - W, A, S, D: Walk along the tiles for as long as the key is held
  * - Z: Zoom in
  * - X: Zoom out
  * - V: Show whether the player sees the tile under the mouse
@@ -16,6 +17,7 @@ import {
   drawSprite,
   setCamera,
   getCamera,
+  isKeyDown,
   isKeyPressed,
   isMouseButtonPressed,
   createSolidTexture,
@@ -36,7 +38,6 @@ import type { PathGrid } from "../../runtime/pathfinding/index.ts";
 import { updateTweens } from "../../runtime/tweening/index.ts";
 import { createGame, hud, createSpriteGroup, drawSpriteGroup, getSpritePart } from "../../runtime/game/index.ts";
 import { drawCircle, drawLine, rgb } from "../../runtime/ui/index.ts";
-import { updateCameraTest } from "./camera-test.ts";
 
 // --- Isometric constants ---
 const MAP_W = 16;
@@ -255,6 +256,10 @@ let currentZoom = 1.0;
 let showSight = false;
 
 // --- Input handling ---
+const WALK_KEYS = [
+  ["w", { x: 0, y: -1 }], ["a", { x: -1, y: 0 }], ["s", { x: 0, y: 1 }], ["d", { x: 1, y: 0 }],
+] as const;
+
 function handleInput(): void {
   if (isMouseButtonPressed(0)) {
     const target = tileUnderMouse();
@@ -264,6 +269,13 @@ function handleInput(): void {
         player.path = result.path.slice(1);
       }
     }
+  }
+
+  // A step goes to the center of the next tile, also when the key is released on the way
+  const walk = WALK_KEYS.find(([key]) => isKeyDown(key));
+  if (walk && player.path.length === 0) {
+    const next = { x: player.gx + walk[1].x, y: player.gy + walk[1].y };
+    if (isWalkable(next.x, next.y)) player.path = [next];
   }
 
   if (isKeyPressed("z")) {
@@ -643,10 +655,10 @@ function render(): void {
 
   // 6. HUD
   // Background with border
-  drawSprite({ textureId: TEX_BLACK, x: 5, y: 5, w: 272, h: 54, layer: 90, opacity: 0.6, screenSpace: true });
-  drawSprite({ textureId: TEX_HUD_BG, x: 6, y: 6, w: 270, h: 52, layer: 91, opacity: 0.85, screenSpace: true });
+  drawSprite({ textureId: TEX_BLACK, x: 5, y: 5, w: 292, h: 54, layer: 90, opacity: 0.6, screenSpace: true });
+  drawSprite({ textureId: TEX_HUD_BG, x: 6, y: 6, w: 290, h: 52, layer: 91, opacity: 0.85, screenSpace: true });
   // Subtle top highlight
-  drawSprite({ textureId: TEX_WHITE, x: 6, y: 6, w: 270, h: 1, layer: 92, opacity: 0.1, screenSpace: true });
+  drawSprite({ textureId: TEX_WHITE, x: 6, y: 6, w: 290, h: 1, layer: 92, opacity: 0.1, screenSpace: true });
 
   const totalCoins = coins.length;
   const allCollected = score === totalCoins;
@@ -663,7 +675,7 @@ function render(): void {
     },
   );
 
-  hud.text("Click=Move  Z/X=Zoom  V=Sight  R=Reset", 12, 28, {
+  hud.text("Click/WASD=Move  Z/X=Zoom  V=Sight  R=Reset", 12, 28, {
     scale: 0.8,
     tint: { r: 0.6, g: 0.6, b: 0.6, a: 1 },
   });
@@ -685,6 +697,13 @@ game.state({
     sight: sightToMouse(),
   }),
   set: () => {},
+  probes: {
+    camera: () => {
+      const { x, y } = getCamera();
+      return { x, y };
+    },
+    player: () => ({ x: player.x, y: player.y, walking: player.path.length > 0 }),
+  },
 });
 
 game.onFrame((ctx) => {
@@ -693,7 +712,4 @@ game.onFrame((ctx) => {
   updatePlayer(ctx.dt);
   checkCoins();
   render();
-
-  // Camera jump measurement (logs to console when test completes)
-  updateCameraTest();
 });
