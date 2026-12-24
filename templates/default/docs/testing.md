@@ -108,6 +108,41 @@ const played = defineGame({
 });
 ```
 
+## Compare Two Versions
+
+What does one more point of attack do? Let scripted players play the same seeds before and after the change. The game must be made with `defineGame`.
+
+```typescript
+import { compareCorpora, comparisonText, playCorpus, randomLegal } from "@arcane/runtime/testing";
+import type { CorpusPlan, Policy } from "@arcane/runtime/testing";
+import { defineGame } from "@arcane/runtime/sim";
+import { game, newGame } from "./game.ts";
+import type { State } from "./game.ts";
+
+const headsOn: Policy<typeof game> = {
+  id: "heads-on",
+  version: 1,                                     // raise it when the policy chooses differently
+  play: (rng) => (state) => state.potion && rng.int(1, 4) === 1 ? [{ type: "drink" }] : [{ type: "attack" }],
+};
+
+const plan: CorpusPlan<typeof game> = {
+  seeds: Array.from({ length: 100 }, (_, i) => i + 1),
+  policies: [randomLegal, headsOn],
+  maxSteps: 200,
+  ended: ({ hero, goblin }) => (goblin.hp <= 0 ? "won" : hero.hp <= 0 ? "lost" : null),
+  measure: (states) => ({ damage: states[0].hero.hp - states.at(-1)!.hero.hp }),
+};
+
+const stronger = defineGame({ ...game, revision: 2, setup: (): State => ({ ...newGame(), attack: 6 }) });
+console.log(comparisonText(compareCorpora(playCorpus(game, plan), playCorpus(stronger, plan))));
+```
+
+- **Outcomes** are `won`, `lost`, `stuck` (the policy had no move, threw, or only had moves refused), `crash` (a rule threw), `out-of-budget` (more than `maxSteps`) and `unreachable`. For the last one, add `unreachable: (state) => reason or null` to the plan.
+- **Every number has its sample size and a 95% interval.** If the interval of a change includes 0, the change was not shown. Play more seeds.
+- **`play` starts one game.** Keep what the policy remembers in there, draw only from `rng`, and return null when there is no move. `legalActions(game, state)` from `@arcane/runtime/sim` lists what is allowed.
+- **Look at one game:** `recordGame(game, plan, "heads-on", 7).recording` is a [recording](simulation.md#record-and-replay) of seed 7. The comparison names the seed that changed most.
+- **Scripts are not players.** A win rate says how a script fares. It does not say whether the game is fun or fair. Let people play it.
+
 ## Testing What Is Drawn
 
 Drawing works in tests, without a window or GPU. `recordFrame()` runs your drawing code and returns the frame it makes.

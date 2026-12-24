@@ -342,6 +342,78 @@ These invariants do not hold in the demos. They are recorded as tests and the ru
 | Encounter | HP is never below zero | The last hit can leave the skeleton at -4 HP |
 | Card battler | A `damage` or `healed` event says how much HP changed | It says what the card does. The last hit reports 6 when 5 HP were left, and healing at full HP reports 4 |
 
+## Comparing versions of a game
+
+[`playCorpus(game, plan)`](../runtime/testing/corpus.ts) lets scripted players, called policies, play many seeds through `step`. Do it before and after a rule change, and [`compareCorpora`](../runtime/testing/corpus-summary.ts) says what changed on the same seeds.
+
+```ts
+const plan = balancePlan(seedsFrom(1, 40));             // seeds, policies, step budget, when a game is won
+const before = playCorpus(generatedRoguelike, plan);    // revision 1
+const after = playCorpus(sharperDagger, plan);          // revision 2: the hero hits for 6 instead of 5
+console.log(comparisonText(compareCorpora(before, after)));
+```
+
+A policy is a function with an `id` and a `version`. It gets a random stream of its own, and what it remembers belongs to one game. `randomLegal` works for every game. The [roguelike](../demos/roguelike/balance.ts) adds one that heads for the stairs and a cautious one.
+
+| Outcome | Meaning |
+| --- | --- |
+| `won`, `lost` | What the plan's `ended` said |
+| `stuck` | The policy had no move, threw, or in a turn-based game had every action refused |
+| `unreachable` | The plan's `unreachable` showed that the start cannot be won. Nobody played it |
+| `crash` | A rule threw. With `checked(game)`, also a broken invariant |
+| `out-of-budget` | Still going after `maxSteps`. A policy that walks in circles ends here too |
+
+**The report** is plain data: the game's ID and revision, the engine version, the policies with their versions, the budget, how each seed started, and one row per game. A row has the outcome, the reason, the steps, a hash of the last world and the numbers that the plan's `measure` returned.
+
+**The order of play does not matter.** Rows are sorted, and no game can see another. So the seeds can be split, played on several workers and joined with `mergeCorpora`. The result equals that of one call. There is no time limit, because a slower machine would then give other results.
+
+### How sure the numbers are
+
+| Number | 95% interval |
+| --- | --- |
+| Completion rate | Wilson score interval. Every game counts, blocked levels and crashes too |
+| Mean, such as damage or steps to win | Percentile bootstrap: 10,000 resamples of the games, with a fixed seed |
+| Change between versions | The same bootstrap over the difference of each pair, one pair per seed |
+
+Each number comes with its sample size. A mean has no interval with fewer than ten cases or when all are the same. With fewer than about 20 cases the bootstrap is rather too narrow.
+
+- **It is about seeds.** The interval says what other seeds of this generator could have given, with these policies. It covers nothing else.
+- **A policy is not a player.** A rate says how a script fares. It does not measure whether the game is fun, fair or hard for people. Ask people.
+- **Many numbers, some misses.** About one interval in 20 misses the true value, and there is one for each number and policy. Decide which one matters before you look, and confirm on seeds that you have not used.
+- **Steps to win** compares only the seeds won in both versions. More wins can come with more steps, because harder levels join the wins.
+
+`compareCorpora` refuses corpora with other seeds, starts, policy versions or budgets.
+
+### Looking at one game
+
+A comparison names the seed that changed most. `recordGame(game, plan, policy, seed)` plays it again as a [recording](#recordings), once for each version. After a crash, `crashedOn` has the actions of the last step. Give them to `checkExample` with the recorded ticks, and save the result as a [failure](#saved-failures).
+
+### Blocked levels
+
+[`regenerate(seed, { attempts, generate, problem })`](../runtime/procgen/regenerate.ts) makes a level, and again with other seeds for as long as `problem` gives a reason. The original seed decides all of them. The result lists each level that was thrown away, the original first, with its reason. After `attempts` levels it gives up and `found` is null.
+
+The roguelike's own dungeons are never blocked, so [`collapsedRoguelike`](../demos/roguelike/balance.ts) closes some corridor tiles. A flood fill shows whether the stairs can still be reached. The start option `insteadOf` keeps the replaced levels, so reports and recordings have them.
+
+### The two corpora
+
+```sh
+node scripts/compare-policies.mjs --seeds 12 --check               # CI
+node scripts/compare-policies.mjs --seeds 400 --out /tmp/corpus     # the larger run
+node scripts/compare-policies.mjs --replay /tmp/corpus/<file>.json  # play a recorded outlier again
+```
+
+`--check` also compares one worker with several. With `--out` the script writes both reports, the comparison, and the game whose damage changed most as two recordings. Seeds 1 to 400 gave:
+
+| Policy | Won, attack 5 | Won, attack 6 | Change, 400 pairs | Change in damage |
+| --- | --- | --- | --- | --- |
+| `stairs-first` v1 | 15.3% (12.1 to 19.1) | 35% (30.5 to 39.8) | +19.8 points (16 to 23.8) | −2.0 (−2.4 to −1.7) |
+| `cautious` v1 | 9.5% (7 to 12.8) | 39.5% (34.8 to 44.4) | +30 points (25.5 to 34.5) | −3.1 (−3.5 to −2.7) |
+| `random-legal` v1 | 0% (0 to 1) | 0% (0 to 1) | 0 | −2.1 (−2.5 to −1.6) |
+
+Nothing crashed or got stuck. Random play ran out of its 400 steps in 199 and 250 games. Of the collapsed dungeons, 172 of 400 were blocked. With up to four levels per seed, 155 were replaced and 17 stayed blocked.
+
+These 2,400 games with 356,310 steps took 190 s on two workers, with Node 24 on a shared two-core machine with a load near 8. Most of a step is spent on the dungeon's view, which is computed and frozen again each turn.
+
 ## Saved failures
 
 A failed check can be kept as a file and played again, on a clean checkout with Node 24 and nothing installed:

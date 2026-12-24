@@ -1,4 +1,4 @@
-import type { AnyGame, Field, Fields } from "./types.ts";
+import type { ActionOf, AnyGame, Field, Fields, StateOf } from "./types.ts";
 import { _valueProblem } from "./values.ts";
 
 type Values = Readonly<Record<string, unknown>>;
@@ -36,6 +36,21 @@ export function _candidates(game: AnyGame, state: unknown): readonly Candidate[]
     }
     return choices.map((args) => ({ action: { ...args, type }, legal: isLegal(rule, state, args) }));
   });
+}
+
+/**
+ * Every action that the rules allow in a state, for a policy to choose from. Lists and booleans give
+ * all their values. Other arguments come from the action's `choices`.
+ *
+ * @throws Error if an action needs `choices` and has none.
+ *
+ * @example
+ * const [first] = legalActions(skirmish, world.state); // { type: "equip", item: "sword" }
+ */
+export function legalActions<G extends AnyGame>(game: G, state: StateOf<G>): readonly ActionOf<G>[] {
+  const [missing] = _ungenerated(game);
+  if (missing) throw new Error(`Not every action can be listed. ${missing}`);
+  return _candidates(game, state).filter(({ legal }) => legal).map(({ action }) => action as ActionOf<G>);
 }
 
 // What a confused agent might send, to test refusals in a game that has nothing else to refuse.

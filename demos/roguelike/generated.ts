@@ -1,6 +1,6 @@
 // The generated dungeon of the demo as a game for `step`. The rules are `movePlayer`, unchanged.
 import { defineGame } from "../../runtime/sim/index.ts";
-import { createRoguelikeGame, movePlayer } from "./roguelike.ts";
+import { createRoguelikeGame, heroTurn, movePlayer } from "./roguelike.ts";
 import type { Level } from "./roguelike.ts";
 
 export const generatedRoguelike = defineGame({
@@ -16,7 +16,7 @@ export const generatedRoguelike = defineGame({
     move: {
       description: "Move, hit or wait",
       args: { direction: ["up", "down", "left", "right", "wait"] },
-      available: (level, { direction }) => movePlayer(level, direction) !== level || "The way is blocked",
+      available: (level, { direction }) => heroTurn(level, direction) !== level || "The way is blocked",
       run: (level, { direction }) => movePlayer(level, direction),
     },
   },
