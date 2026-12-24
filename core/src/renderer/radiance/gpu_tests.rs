@@ -128,3 +128,97 @@ fn one_cascade_sums_the_first_interval() {
     assert!(passes[0].texels.iter().all(|t| near(t, [0.4, 0.4, 0.4, 1.0])));
     assert!(passes[1].texels.iter().all(|t| near(t, [0.4, 0.4, 0.4, 1.0])));
 }
+
+// ── Pass parameters (#59) ─────────────────────────────────────────────────
+
+/// Every pass writes the parameters it was given instead of light.
+const PARAMS_WGSL: &str = r#"
+struct RadianceParams {
+    scene_dims: vec4<f32>,
+    cascade_params: vec4<f32>,
+    camera: vec4<f32>,
+    ambient: vec4<f32>,
+};
+@group(0) @binding(0) var<uniform> params: RadianceParams;
+@group(0) @binding(3) var cascade_out: texture_storage_2d<rgba16float, write>;
+
+fn write_params(texel: vec2<u32>) {
+    textureStore(cascade_out, texel, vec4<f32>(params.scene_dims.zw, params.cascade_params.xz));
+}
+@compute @workgroup_size(8, 8) fn ray_march(@builtin(global_invocation_id) g: vec3<u32>) { write_params(g.xy); }
+@compute @workgroup_size(8, 8) fn merge_cascades(@builtin(global_invocation_id) g: vec3<u32>) { write_params(g.xy); }
+@compute @workgroup_size(8, 8) fn finalize(@builtin(global_invocation_id) g: vec3<u32>) { write_params(g.xy); }
+"#;
+
+/// The parameters each pass saw: [cascade index, cascade count, probe spacing, interval].
+fn seen_params(passes: &[Pass]) -> Vec<(&str, [f32; 4])> {
+    passes
+        .iter()
+        .map(|p| {
+            assert!(p.texels.iter().all(|t| *t == p.texels[0]), "{} is not uniform", p.label);
+            (p.label.strip_prefix("radiance_").unwrap(), p.texels[0])
+        })
+        .collect()
+}
+
+#[test]
+#[ignore] // requires GPU
+fn each_pass_sees_its_own_cascade_index() {
+    let gpu = TestGpu::new().expect("Failed to create GPU context");
+    let mut pipeline = RadiancePipeline::with_shader(&gpu.device, gpu.format, PARAMS_WGSL);
+
+    let expected: [&[(&str, f32)]; 4] = [
+        &[("ray_march_0", 0.0), ("finalize", 0.0)],
+        &[("ray_march_1", 1.0), ("ray_march_0", 0.0), ("merge_0", 0.0), ("finalize", 0.0)],
+        &[
+            ("ray_march_2", 2.0),
+            ("ray_march_1", 1.0), ("merge_1", 1.0),
+            ("ray_march_0", 0.0), ("merge_0", 0.0),
+            ("finalize", 0.0),
+        ],
+        &[
+            ("ray_march_3", 3.0),
+            ("ray_march_2", 2.0), ("merge_2", 2.0),
+            ("ray_march_1", 1.0), ("merge_1", 1.0),
+            ("ray_march_0", 0.0), ("merge_0", 0.0),
+            ("finalize", 0.0),
+        ],
+    ];
+    let mut seen = vec![];
+    for count in 1..=4 {
+        let passes = run_frame(&gpu, &mut pipeline, &state(count, 8.0, 4.0), 64, 64);
+        seen.push(
+            seen_params(&passes)
+                .into_iter()
+                .map(|(label, params)| {
+                    assert_eq!(params[1..], [count as f32, 8.0, 4.0]);
+                    (label.to_string(), params[0])
+                })
+                .collect::<Vec<_>>(),
+        );
+    }
+    let expected = expected.map(|e| e.iter().map(|&(l, i)| (l.to_string(), i)).collect::<Vec<_>>());
+    assert_eq!(seen, expected);
+}
+
+#[test]
+#[ignore] // requires GPU
+fn passes_see_new_settings_after_a_change_and_a_resize() {
+    let gpu = TestGpu::new().expect("Failed to create GPU context");
+    let mut pipeline = RadiancePipeline::with_shader(&gpu.device, gpu.format, PARAMS_WGSL);
+
+    // Same pipeline each time: first frame, new settings, new target size.
+    for (settings, width, height) in
+        [((2, 8.0, 4.0), 64, 64), ((2, 4.0, 6.0), 64, 64), ((2, 4.0, 6.0), 96, 40)]
+    {
+        let (count, spacing, interval) = settings;
+        let passes = run_frame(&gpu, &mut pipeline, &state(count, spacing, interval), width, height);
+        let expected: Vec<_> =
+            [("ray_march_1", 1.0), ("ray_march_0", 0.0), ("merge_0", 0.0), ("finalize", 0.0)]
+                .map(|(l, i)| (l, [i, count as f32, spacing, interval]))
+                .into();
+        assert_eq!(seen_params(&passes), expected, "{settings:?} at {width}x{height}");
+        let light = passes.last().unwrap();
+        assert_eq!((light.width, light.height), (width, height));
+    }
+}
