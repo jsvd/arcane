@@ -55,16 +55,23 @@ result.events;            // [{ type: "damage", target: "goblin", amount: 2, cau
 | Subsystem | Decision | Why | Main alternative | Confidence |
 | --- | --- | --- | --- | --- |
 | State store | **Remove** | Two of 31 demos use it. Its observers depend on registration order, run after the commit and mistake removals for damage | Fix observers. The order and atomicity problems remain, because they come from reacting after the commit | High |
-| Scheduler | **Replace** with `step` | No logical tick exists. Six subsystems keep their own clock | Keep frame callbacks and record `dt`. Replays then depend on frame rate | High |
+| Scheduler | **Replace** with `step` | No logical tick exists. Tweens, particles, transitions, animated tiles, autosave and physics each keep their own clock | Keep frame callbacks and record `dt`. Replays then depend on frame rate | High |
 | Serialization | **Retain** the snapshot codec | It already refuses what it cannot restore. Saves use it since #15 | Structured clone. It silently drops the RNG handle | High |
 | Random numbers | **Evolve** | A handle inside state is the one value the codec needs a special case for | Keep handles in state | High |
 | Agent protocol | **Evolve** | One adapter replaces two. Results return events and changes instead of 31 KB of state | Keep `getState` and `setState`. Agents can then bypass the rules | High |
 | Extension points | **Replace** observers and `system`/`rule`/`extend` with ordered reactions | The old rule API has no users | Priorities as numbers. They hide why the order matters | Medium |
 | Replay and TAS | **Evolve** to actions per tick | Recorded mutations are closures, which cannot be saved | Record input frames. They are kept for testing input handling | High |
 | `WorldSnapshot` and physics snapshots | **Remove** | The operations cannot be called, and their format loses joints, sleep and rotation | Finish them. No game needs it yet | Medium |
-HOST_ROWS
+| Host | **Retain** Rust with embedded V8, behind one `Host` interface | An idle roguelike frame spends 11 µs crossing into Rust, so speed gives no reason to change. But 20 modules guess their host, and headless physics silently does nothing | Replace V8 with Node or a browser shell. That rewrites the window, input and renderer to save 11 µs a frame | High |
+| Renderer interface | **Replace** direct operations with one submitted frame: ordered passes of packed draws | Draw order between tilemaps and sprites is lost today, and #26 has nowhere to start or stop a mask | Move the renderer to TypeScript and WebGPU. That is 9,600 lines before there is a browser build to compare with | High on the split, medium on its shape |
 
 A component-based design (ECS) was considered and not chosen. Updating and querying 10,000 plain entities takes about 0.1 ms, so there is no measured problem for it to solve.
+
+## The host
+
+Headless runs become a host of their own instead of a set of missing operations. That host keeps the camera, tiles and IDs, and it records frames for tests. Calling physics where there is none is an error. The [host audit](../audits/host-boundaries.md#recommendation) has the interface and the order of work. In its prototype, 13 unmodified demos gave identical frames on the Rust host and on a 49-line host without Rust.
+
+Input and time reach a game as data. Rules get them only through the actions passed to `step`.
 
 ## Changing enemy behavior under this design
 
@@ -113,7 +120,8 @@ After step 3, the store can return from `git revert` of one PR.
 | Proceed | Revise | Defer |
 | --- | --- | --- |
 | #13, #14, #16, #22, #24, #47, #48, #50, #52 | #61: bound the action log instead of store history. #23: one adapter. #18: prove a rule that returns state, not a mutation | Physics capture, until a game needs to fork during physics |
-HOST_ROADMAP
+
+The host interface has no issue yet. It comes before #25, #26, #32 and #36, and can run beside M3, because rules made with `step` never call the host. Camera and tilemaps move to TypeScript first, then the interface with an adapter over today's operations, then a headless host for tests.
 
 ## Objections
 
