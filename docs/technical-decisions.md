@@ -418,8 +418,6 @@ All three were built and gave the same HP, armor and poison on every turn of an 
 
 ---
 
----
-
 ## ADR-029: Bones and Meshes in a Format of Our Own
 
 ### Context
