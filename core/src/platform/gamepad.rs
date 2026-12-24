@@ -246,11 +246,18 @@ impl GamepadManager {
                         self.gamepads[*slot].button_up(button);
                     }
                 }
-                EventType::AxisChanged(axis, value, _) => {
-                    if let (Some(slot), Some(ga)) =
-                        (self.id_to_slot.get(&event.id), map_gilrs_axis(axis))
+                EventType::ButtonChanged(btn, value, _) => {
+                    if let (Some(slot), Some(axis)) =
+                        (self.id_to_slot.get(&event.id), map_gilrs_trigger(btn))
                     {
-                        self.gamepads[*slot].set_axis(ga, value);
+                        self.gamepads[*slot].set_axis(axis, value);
+                    }
+                }
+                EventType::AxisChanged(axis, value, _) => {
+                    if let (Some(slot), Some((axis, value))) =
+                        (self.id_to_slot.get(&event.id), map_gilrs_axis(axis, value))
+                    {
+                        self.gamepads[*slot].set_axis(axis, value);
                     }
                 }
                 _ => {}
@@ -321,16 +328,27 @@ fn map_gilrs_button(btn: gilrs::Button) -> Option<GamepadButton> {
     }
 }
 
-/// Map gilrs axis to our canonical GamepadAxis.
-fn map_gilrs_axis(axis: gilrs::Axis) -> Option<GamepadAxis> {
+/// The axis of an analog trigger. gilrs calls triggers buttons and reports how far they are pulled, from 0 to 1.
+fn map_gilrs_trigger(btn: gilrs::Button) -> Option<GamepadAxis> {
+    match btn {
+        gilrs::Button::LeftTrigger2 => Some(GamepadAxis::LeftTrigger),
+        gilrs::Button::RightTrigger2 => Some(GamepadAxis::RightTrigger),
+        _ => None,
+    }
+}
+
+/// Map a gilrs axis to ours. A stick pushed up is +1 in gilrs and -1 here, as y grows downwards on the screen.
+fn map_gilrs_axis(axis: gilrs::Axis, value: f32) -> Option<(GamepadAxis, f32)> {
     use gilrs::Axis;
+    // Triggers of gamepads that gilrs has no mapping for. They go from -1 at rest to 1.
+    let pulled = (value + 1.0) / 2.0;
     match axis {
-        Axis::LeftStickX => Some(GamepadAxis::LeftStickX),
-        Axis::LeftStickY => Some(GamepadAxis::LeftStickY),
-        Axis::RightStickX => Some(GamepadAxis::RightStickX),
-        Axis::RightStickY => Some(GamepadAxis::RightStickY),
-        Axis::LeftZ => Some(GamepadAxis::LeftTrigger),
-        Axis::RightZ => Some(GamepadAxis::RightTrigger),
+        Axis::LeftStickX => Some((GamepadAxis::LeftStickX, value)),
+        Axis::LeftStickY => Some((GamepadAxis::LeftStickY, -value)),
+        Axis::RightStickX => Some((GamepadAxis::RightStickX, value)),
+        Axis::RightStickY => Some((GamepadAxis::RightStickY, -value)),
+        Axis::LeftZ => Some((GamepadAxis::LeftTrigger, pulled)),
+        Axis::RightZ => Some((GamepadAxis::RightTrigger, pulled)),
         _ => None,
     }
 }
@@ -435,5 +453,28 @@ mod tests {
         assert!(state.is_button_down(GamepadButton::B));
         assert!(state.is_button_down(GamepadButton::X));
         assert!(!state.is_button_down(GamepadButton::Y));
+    }
+
+    #[test]
+    fn sticks_are_negative_to_the_left_and_upwards() {
+        use gilrs::Axis;
+        // gilrs has +1 for right and for up
+        assert_eq!(map_gilrs_axis(Axis::LeftStickX, 1.0), Some((GamepadAxis::LeftStickX, 1.0)));
+        assert_eq!(map_gilrs_axis(Axis::LeftStickY, 1.0), Some((GamepadAxis::LeftStickY, -1.0)));
+        assert_eq!(map_gilrs_axis(Axis::RightStickX, -0.5), Some((GamepadAxis::RightStickX, -0.5)));
+        assert_eq!(map_gilrs_axis(Axis::RightStickY, -0.5), Some((GamepadAxis::RightStickY, 0.5)));
+        assert_eq!(map_gilrs_axis(Axis::DPadY, 1.0), None);
+    }
+
+    #[test]
+    fn triggers_have_an_axis_from_0_to_1() {
+        use gilrs::{Axis, Button};
+        assert_eq!(map_gilrs_trigger(Button::LeftTrigger2), Some(GamepadAxis::LeftTrigger));
+        assert_eq!(map_gilrs_trigger(Button::RightTrigger2), Some(GamepadAxis::RightTrigger));
+        // The bumpers, which gilrs calls triggers too
+        assert_eq!(map_gilrs_trigger(Button::LeftTrigger), None);
+        assert_eq!(map_gilrs_trigger(Button::RightTrigger), None);
+        assert_eq!(map_gilrs_axis(Axis::LeftZ, -1.0), Some((GamepadAxis::LeftTrigger, 0.0)));
+        assert_eq!(map_gilrs_axis(Axis::RightZ, 1.0), Some((GamepadAxis::RightTrigger, 1.0)));
     }
 }

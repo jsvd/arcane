@@ -27,7 +27,7 @@ import {
 } from "@arcane/runtime/rendering";
 
 if (isGamepadConnected()) {
-  // Analog sticks: -1 to 1 (apply deadzone!)
+  // Analog sticks: -1 to 1, negative to the left and upwards, as y on the screen (apply deadzone!)
   const rawX = getGamepadAxis("LeftStickX");
   const rawY = getGamepadAxis("LeftStickY");
   const DEADZONE = 0.15;
@@ -39,6 +39,8 @@ if (isGamepadConnected()) {
   // Face buttons
   if (isGamepadButtonPressed("A")) jump();
   if (isGamepadButtonDown("RightTrigger")) fire();
+  // A trigger is also an axis, from 0 to 1
+  const throttle = getGamepadAxis("LeftTrigger");
 }
 ```
 

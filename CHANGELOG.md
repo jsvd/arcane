@@ -100,6 +100,7 @@ All notable changes to Arcane are documented here.
 - **Rules that throw odd values** — a thrown value that cannot be turned into text hid the name of the rule, and could escape `executeAction` after a commit
 - **Cycles in state** — `step` reported a stack overflow. It now says the state has a cycle
 - **Keys with Shift held** — `isKeyDown("a")` was false while Shift was held, and pressing A, then Shift, then releasing A left `"a"` down for good. Letters now keep their name, and a key that types another symbol with Shift answers to both, such as `"="` and `"+"`. `" "` now works as a name for Space
+- **Gamepad sticks were upside down, and triggers had no axis** — in a window `getGamepadAxis("LeftStickY")` was 1 for up, so `WASD_ARROWS` went down. It is now -1, as documented. `"LeftTrigger"` and `"RightTrigger"` go from 0 to 1. They stayed at 0. If your game turned the sign around, stop doing so. Not tried with a gamepad
 - **Keys after switching windows** — keys and mouse buttons no longer stay down when the window loses focus
 - **Text input in the UI showcase** — typed every letter twice, once in each case
 - **`spawnBurst()`** — emits exactly `count` particles. It used to lose some, or all when `duration` was shorter than a frame. Without a `textureId` it draws white particles. In tests it now has gravity and records its sprites
