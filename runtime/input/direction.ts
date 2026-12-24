@@ -10,16 +10,17 @@
  *
  * Note: Distinct from procgen's `Direction` (cardinal directions for WFC adjacency).
  */
-export enum SpriteDirection {
-  NW = 0,  // Northwest (up-left)
-  N = 1,   // North (up)
-  NE = 2,  // Northeast (up-right)
-  W = 3,   // West (left)
-  E = 4,   // East (right)
-  SW = 5,  // Southwest (down-left)
-  S = 6,   // South (down)
-  SE = 7,  // Southeast (down-right)
-}
+export const SpriteDirection = {
+  NW: 0, // Northwest (up-left)
+  N: 1, // North (up)
+  NE: 2, // Northeast (up-right)
+  W: 3, // West (left)
+  E: 4, // East (right)
+  SW: 5, // Southwest (down-left)
+  S: 6, // South (down)
+  SE: 7, // Southeast (down-right)
+} as const;
+export type SpriteDirection = (typeof SpriteDirection)[keyof typeof SpriteDirection];
 
 /**
  * Backwards compatibility alias: Direction = SpriteDirection
