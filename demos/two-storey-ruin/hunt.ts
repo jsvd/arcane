@@ -16,7 +16,7 @@ export const MOVERS = {
   ghoul: { height: 112, uses: ["stairs"] },
   raven: { height: 32, width: 32, flies: true },
 } satisfies Record<string, Mover>;
-type Actor = keyof typeof MOVERS;
+export type Actor = keyof typeof MOVERS;
 
 export type Hunt = Readonly<Record<Actor, Spot> & { space: Space; phase: "playing" | "escaped" | "caught" }>;
 
