@@ -888,8 +888,7 @@ fn test_radiance_pipeline_creation() {
     let _radiance = gpu.create_radiance_pipeline();
 }
 
-// NOTE: RadiancePipeline::compute() requires &GpuContext (needs window surface).
-// Only creation can be tested headlessly; compute pass tests need `arcane dev`.
+// The compute passes are tested in core/src/renderer/radiance/gpu_tests.rs.
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Expanded SpritePipeline tests

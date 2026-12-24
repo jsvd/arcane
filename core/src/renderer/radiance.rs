@@ -28,6 +28,13 @@ const DEFAULT_INTERVAL: f32 = 4.0;
 /// Maximum cascade levels.
 const MAX_CASCADES: usize = 5;
 
+/// Lets tests read back the output of each pass.
+const TRACE_USAGE: wgpu::TextureUsages = if cfg!(test) {
+    wgpu::TextureUsages::COPY_SRC
+} else {
+    wgpu::TextureUsages::empty()
+};
+
 /// GPU uniform data for radiance cascade compute passes.
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
@@ -163,6 +170,10 @@ pub struct RadiancePipeline {
     sampler: wgpu::Sampler,
     #[allow(dead_code)]
     surface_format: wgpu::TextureFormat,
+
+    /// Copy of each pass's output, in dispatch order.
+    #[cfg(test)]
+    trace: std::cell::RefCell<Vec<gpu_tests::TracedPass>>,
 }
 
 struct SceneTexture {
@@ -173,19 +184,14 @@ struct SceneTexture {
 }
 
 struct CascadeTextures {
-    // Two textures for ping-pong during merge (kept alive for GPU references)
-    #[allow(dead_code)]
+    // Two textures for ping-pong during merge
     tex_a: wgpu::Texture,
     view_a: wgpu::TextureView,
-    #[allow(dead_code)]
     tex_b: wgpu::Texture,
     view_b: wgpu::TextureView,
-    width: u32,
-    height: u32,
 }
 
 struct LightTexture {
-    #[allow(dead_code)]
     texture: wgpu::Texture,
     view: wgpu::TextureView,
     bind_group: wgpu::BindGroup,
@@ -197,18 +203,22 @@ struct LightTexture {
 
 impl RadiancePipeline {
     pub fn new(gpu: &GpuContext) -> Self {
-        Self::new_internal(&gpu.device, gpu.config.format)
+        Self::new_headless(&gpu.device, gpu.config.format)
     }
 
     /// Create for headless testing (no window/surface required).
     pub fn new_headless(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
-        Self::new_internal(device, format)
+        Self::with_shader(device, format, include_str!("shaders/radiance.wgsl"))
     }
 
-    fn new_internal(device: &wgpu::Device, surface_format: wgpu::TextureFormat) -> Self {
+    fn with_shader(
+        device: &wgpu::Device,
+        surface_format: wgpu::TextureFormat,
+        wgsl: &str,
+    ) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("radiance_compute_shader"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("shaders/radiance.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(wgsl.into()),
         });
 
         // Bind group layout for compute passes
@@ -414,11 +424,13 @@ impl RadiancePipeline {
             cascade_count: 4,
             sampler,
             surface_format,
+            #[cfg(test)]
+            trace: Default::default(),
         }
     }
 
     /// Ensure textures exist and match the given scene dimensions.
-    fn ensure_textures(&mut self, gpu: &GpuContext, scene_w: u32, scene_h: u32) {
+    fn ensure_textures(&mut self, device: &wgpu::Device, scene_w: u32, scene_h: u32) {
         let needs_recreate = self
             .scene_texture
             .as_ref()
@@ -430,7 +442,7 @@ impl RadiancePipeline {
         }
 
         // Scene texture
-        let scene_tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        let scene_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("radiance_scene_texture"),
             size: wgpu::Extent3d {
                 width: scene_w,
@@ -468,7 +480,7 @@ impl RadiancePipeline {
         let cascade_h = cascade_h.max(1);
 
         let create_cascade_tex = |label: &str| -> (wgpu::Texture, wgpu::TextureView) {
-            let tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            let tex = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
                 size: wgpu::Extent3d {
                     width: cascade_w,
@@ -480,7 +492,8 @@ impl RadiancePipeline {
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Rgba16Float,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::STORAGE_BINDING,
+                    | wgpu::TextureUsages::STORAGE_BINDING
+                    | TRACE_USAGE,
                 view_formats: &[],
             });
             let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
@@ -495,12 +508,10 @@ impl RadiancePipeline {
             view_a,
             tex_b,
             view_b,
-            width: cascade_w,
-            height: cascade_h,
         });
 
         // Light texture: scene resolution
-        let light_tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        let light_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("radiance_light_texture"),
             size: wgpu::Extent3d {
                 width: scene_w,
@@ -512,13 +523,14 @@ impl RadiancePipeline {
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba16Float,
             usage: wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::STORAGE_BINDING,
+                | wgpu::TextureUsages::STORAGE_BINDING
+                | TRACE_USAGE,
             view_formats: &[],
         });
 
         let light_view = light_tex.create_view(&wgpu::TextureViewDescriptor::default());
 
-        let light_bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let light_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("radiance_light_bind_group"),
             layout: &self.compose_bind_group_layout,
             entries: &[
@@ -675,7 +687,8 @@ impl RadiancePipeline {
     /// Returns true if the light texture was computed and the compose pass should run.
     pub fn compute(
         &mut self,
-        gpu: &GpuContext,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         radiance: &RadianceState,
         lighting: &LightingState,
@@ -706,7 +719,7 @@ impl RadiancePipeline {
             return false;
         }
 
-        self.ensure_textures(gpu, scene_w, scene_h);
+        self.ensure_textures(device, scene_w, scene_h);
 
         let scene_tex = self.scene_texture.as_ref().unwrap();
         let cascades = self.cascade_textures.as_ref().unwrap();
@@ -717,7 +730,7 @@ impl RadiancePipeline {
             scene_w, scene_h, radiance, lighting, camera_x, camera_y, viewport_w, viewport_h,
         );
 
-        gpu.queue.write_texture(
+        queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &scene_tex.texture,
                 mip_level: 0,
@@ -760,14 +773,14 @@ impl RadiancePipeline {
                 ],
             };
 
-            gpu.queue.write_buffer(
+            queue.write_buffer(
                 &self.params_buffer,
                 0,
                 bytemuck::cast_slice(&[params]),
             );
 
             // For ray-march: write to tex_a (scene + empty cascade_in + tex_a as output)
-            let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some(&format!("radiance_ray_march_bg_{c}")),
                 layout: &self.compute_bind_group_layout,
                 entries: &[
@@ -790,24 +803,12 @@ impl RadiancePipeline {
                 ],
             });
 
-            {
-                let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                    label: Some(&format!("radiance_ray_march_{c}")),
-                    timestamp_writes: None,
-                });
-                pass.set_pipeline(&self.ray_march_pipeline);
-                pass.set_bind_group(0, &bind_group, &[]);
-                pass.dispatch_workgroups(
-                    (cascades.width + 7) / 8,
-                    (cascades.height + 7) / 8,
-                    1,
-                );
-            }
+            self.run_pass(device, encoder, &format!("radiance_ray_march_{c}"), &self.ray_march_pipeline, &bind_group, &cascades.tex_a);
 
             // === Pass 2: Merge (if not the highest cascade) ===
             if c < cascade_count - 1 {
                 // Read from tex_a (ray-marched), write to tex_b
-                let merge_bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                let merge_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some(&format!("radiance_merge_bg_{c}")),
                     layout: &self.compute_bind_group_layout,
                     entries: &[
@@ -830,19 +831,7 @@ impl RadiancePipeline {
                     ],
                 });
 
-                {
-                    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                        label: Some(&format!("radiance_merge_{c}")),
-                        timestamp_writes: None,
-                    });
-                    pass.set_pipeline(&self.merge_pipeline);
-                    pass.set_bind_group(0, &merge_bg, &[]);
-                    pass.dispatch_workgroups(
-                        (cascades.width + 7) / 8,
-                        (cascades.height + 7) / 8,
-                        1,
-                    );
-                }
+                self.run_pass(device, encoder, &format!("radiance_merge_{c}"), &self.merge_pipeline, &merge_bg, &cascades.tex_b);
 
                 // Copy tex_b back to tex_a for the next level's merge
                 // (the finalize pass reads from cascade_in which is tex_b after the last merge)
@@ -868,7 +857,7 @@ impl RadiancePipeline {
                 ],
             };
 
-            gpu.queue.write_buffer(
+            queue.write_buffer(
                 &self.params_buffer,
                 0,
                 bytemuck::cast_slice(&[params]),
@@ -881,7 +870,7 @@ impl RadiancePipeline {
                 &cascades.view_a
             };
 
-            let finalize_bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            let finalize_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("radiance_finalize_bg"),
                 layout: &self.compute_bind_group_layout,
                 entries: &[
@@ -904,18 +893,35 @@ impl RadiancePipeline {
                 ],
             });
 
-            {
-                let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                    label: Some("radiance_finalize"),
-                    timestamp_writes: None,
-                });
-                pass.set_pipeline(&self.finalize_pipeline);
-                pass.set_bind_group(0, &finalize_bg, &[]);
-                pass.dispatch_workgroups((scene_w + 7) / 8, (scene_h + 7) / 8, 1);
-            }
+            self.run_pass(device, encoder, "radiance_finalize", &self.finalize_pipeline, &finalize_bg, &light_tex.texture);
         }
 
         true
+    }
+
+    /// Record one compute pass that covers every texel of `output`.
+    fn run_pass(
+        &self,
+        #[allow(unused)] device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        label: &str,
+        pipeline: &wgpu::ComputePipeline,
+        bind_group: &wgpu::BindGroup,
+        output: &wgpu::Texture,
+    ) {
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some(label),
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, bind_group, &[]);
+        pass.dispatch_workgroups(output.width().div_ceil(8), output.height().div_ceil(8), 1);
+        drop(pass);
+
+        #[cfg(test)]
+        self.trace
+            .borrow_mut()
+            .push(gpu_tests::TracedPass::record(device, encoder, label, output));
     }
 
     /// Compose the light texture onto the sprite output.
@@ -983,6 +989,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     return light;
 }
 "#;
+
+#[cfg(test)]
+mod gpu_tests;
 
 #[cfg(test)]
 mod tests {

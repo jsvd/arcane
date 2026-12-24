@@ -279,7 +279,8 @@ impl Renderer {
 
         // Run radiance cascade GI compute pass (if enabled)
         let gi_active = self.radiance.compute(
-            &self.gpu,
+            &self.gpu.device,
+            &self.gpu.queue,
             &mut encoder,
             &self.radiance_state,
             &self.lighting,
