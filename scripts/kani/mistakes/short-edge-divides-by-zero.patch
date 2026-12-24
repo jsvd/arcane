@@ -1,0 +1,13 @@
+diff --git a/core/src/physics/narrowphase.rs b/core/src/physics/narrowphase.rs
+index 7a0f0190..6db21a1c 100644
+--- a/core/src/physics/narrowphase.rs
++++ b/core/src/physics/narrowphase.rs
+@@ -426,7 +426,7 @@ fn closest_point_on_segment(
+     let apx = px - ax;
+     let apy = py - ay;
+     let ab_sq = abx * abx + aby * aby;
+-    if ab_sq < 1e-12 {
++    if (ax, ay) == (bx, by) {
+         return (ax, ay);
+     }
+     let t = ((apx * abx + apy * aby) / ab_sq).clamp(0.0, 1.0);
