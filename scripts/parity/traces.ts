@@ -11,7 +11,8 @@ import type { ActionOf, NewWorld, ReplayResult, SimGame, StateOf } from "../../r
 import { createRng } from "../../runtime/state/rng.ts";
 import type { Rng } from "../../runtime/state/rng.ts";
 import {
-  checkLine, clearance, compileLevel, legalSteps, levelProblems, lineOverlay, occupants, pickSurfaces, spaceToPixels, surfaceBelow, tileArea, traceSegment,
+  checkLine, clearance, compileLevel, cutaway, drawOrder, legalSteps, levelProblems, lineOverlay, occupants, pickSpots, pickSurfaces, spaceToPixels,
+  surfaceBelow, tileArea, tileParts, traceSegment,
 } from "../../runtime/spatial/index.ts";
 import type { Level, LevelProblem, LevelSource, LineCheck, LineOverlay, Point3, SegmentHit, Volume } from "../../runtime/spatial/index.ts";
 
@@ -108,12 +109,15 @@ const heights = defineGame({
       const view = { tileW: 101, tileH: 47, tileZ: 37 };
       const { solids } = s.space;
       const { area, bottom } = s.walker;
-      const picked = pickSurfaces([...solids, s.walker], (rng.float() - 0.5) * 505, rng.float() * 235 - 111, view);
+      const [px, py] = [(rng.float() - 0.5) * 505, rng.float() * 235 - 111];
+      const picked = pickSurfaces([...solids, s.walker], px, py, view);
+      const open = cutaway(solids, [s.walker], view);
       return {
         ...s,
         seen: {
           at: spaceToPixels(area.x0, area.y0, bottom, view), room: clearance(solids, area, bottom),
           picked: picked.map(({ surface, x, y }) => [surface.id, x, y]),
+          order: drawOrder([...solids.flatMap(tileParts), s.walker], view), cut: open.cut.length, spots: pickSpots(open.solids, px, py, view),
         },
       };
     },

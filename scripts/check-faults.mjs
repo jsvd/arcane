@@ -60,6 +60,9 @@ const MASK = "runtime/rendering/mask.test.ts";
 const KNIGHT = "demos/knight/knight.test.ts";
 const PROMISES = "scripts/promises/inventory.test.ts";
 const RELOAD = "runtime/agent/reload.test.ts";
+const STACK = "runtime/spatial/iso-stack.test.ts";
+const LINES_OF_SIGHT = "runtime/spatial/iso-stack-reference.test.ts";
+const BRIDGE = "demos/two-storey-ruin/bridge.test.ts";
 const PULL_REQUEST = "scripts/promises/pull-request.test.ts";
 const BRANCHES = "runtime/testing/branches.test.ts";
 const ENCOUNTER_BRANCHES = "demos/roguelike/branches.test.ts";
@@ -943,8 +946,8 @@ const faults = [
     name: "holes-one-by-one",
     breaks: "Two holes that open an area together leave it blocked",
     file: "runtime/spatial/query.ts",
-    from: "part.y0 < part.y1 && remains(part, holes, i + 1)",
-    to: "part.y0 < part.y1",
+    from: "_cutOut(area, holes[i]).some((part) => remains(part, holes, i + 1))",
+    to: "_cutOut(area, holes[i]).length > 0",
     caughtBy: [[SPATIAL, "count together, also where they overlap", /grate/], [CUBES, /random worlds/, /occupants|clearance/]],
   },
   {
@@ -962,6 +965,55 @@ const faults = [
     from: "b.surface.top - a.surface.top",
     to: "a.surface.top - b.surface.top",
     caughtBy: [[RUIN, "picks the ground through the hole and the upper floor elsewhere", /upper/]],
+  },
+  {
+    name: "height-out-of-order",
+    breaks: "The drawing order forgets that something ends below something else, so who walks under a bridge is drawn over it",
+    file: "runtime/spatial/iso-stack.ts",
+    from: "(a.top - b.bottom) * tileZ);",
+    to: "Infinity);",
+    caughtBy: [
+      [BRIDGE, "look like the three reference frames", /at 0/],
+      [LINES_OF_SIGHT, "agree in 80 random worlds", /is drawn before/],
+    ],
+  },
+  {
+    name: "holes-drawn-shut",
+    breaks: "A floor is drawn over its own holes",
+    file: "runtime/spatial/iso-stack.ts",
+    from: "flatMap((part) => _cutOut(part, hole))",
+    to: "flatMap((part) => hole ? [part] : [])",
+    caughtBy: [[STACK, "cuts along the tiles and around holes, and keeps the ID", /8 !== 7/]],
+  },
+  {
+    name: "cuts-the-floor-behind",
+    breaks: "The cutaway takes out what is behind an actor, and leaves the roof",
+    file: "runtime/spatial/iso-stack.ts",
+    from: "facing(part, box, view) > 0",
+    to: "facing(part, box, view) < 0",
+    caughtBy: [
+      [STACK, "opens the bridge over an actor and the wall in front of it, and nothing for one on the bridge", /yard/],
+      [LINES_OF_SIGHT, "agree in 80 random worlds", /still hides the hero/],
+    ],
+  },
+  {
+    name: "click-behind-the-wall",
+    breaks: "A click on the side of a wall selects the floor that the wall hides",
+    file: "runtime/spatial/iso-stack.ts",
+    from: "if (z < bottom ||",
+    to: "if (z < top ||",
+    caughtBy: [
+      [STACK, "gives what is seen on the sides of a wall, a floor and a hole", /wall 4 3/],
+      [LINES_OF_SIGHT, "agree in 80 random worlds", /pickSpots/],
+    ],
+  },
+  {
+    name: "pick-by-position",
+    breaks: "The order of the data decides which of two equal floors is clicked",
+    file: "runtime/spatial/iso-stack.ts",
+    from: "b.z - a.z || _byId(a.volume, b.volume)",
+    to: "b.z - a.z",
+    caughtBy: [[STACK, "gives an edge between two tiles or two floors to one of them, for any order of the data", /a 0 0/]],
   },
   {
     name: "tile-corner-drawn",

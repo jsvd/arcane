@@ -222,6 +222,7 @@ arcane/
 │   │   ├── trace.ts               — traceSegment(): exact hits of a line, in order
 │   │   ├── line.ts                — checkLine(): what stops sight or a projectile, lineOverlay()
 │   │   ├── iso-view.ts            — spaceToPixels(), pixelsToSpace(), pickSurfaces()
+│   │   ├── iso-stack.ts           — drawOrder(), tileParts(), cutaway(), pickSpots(): drawing and clicking stacked floors
 │   │   ├── space.ts               — tileArea(), spaceProblems()
 │   │   ├── level-types.ts         — LevelSource, Level, LevelProblem: levels as data
 │   │   ├── level.ts               — compileLevel(), levelProblems(): see docs/world-authoring.md

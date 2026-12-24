@@ -157,7 +157,7 @@ hud.text("Score: 100", 10, 10, { screenSpace: true });
 
 ## Bridges, Balconies and Stairs
 
-`IsoTile.elevation` moves a tile up on the screen and nothing else. For levels where actors can stand above and below each other, use [`runtime/spatial`](spatial.md). It has volumes with heights in units, asks which floor is below a point and how much room there is, traces lines of sight and projectiles, and says [how to convert](spatial.md#from-pixel-elevation) elevations.
+`IsoTile.elevation` moves a tile up on the screen and nothing else. For levels where actors can stand above and below each other, use [`runtime/spatial`](spatial.md). It has volumes with heights in units, asks which floor is below a point and how much room there is, traces lines of sight and projectiles, and says [how to convert](spatial.md#from-pixel-elevation) elevations. `drawOrder` gives the [depth of each sprite](spatial.md#what-is-in-front), `cutaway` opens roofs and walls in front of an actor, and `pickSpots` finds the floor that was clicked.
 
 ## Tile Size Recommendations
 

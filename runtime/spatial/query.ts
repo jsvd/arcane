@@ -14,30 +14,30 @@ export function _overlap(a: Area, b: Area): Area | null {
 export const _within = (part: Area, area: Area) =>
   part.x0 >= area.x0 && part.y0 >= area.y0 && part.x1 <= area.x1 && part.y1 <= area.y1;
 
-/** Whether something of an area is left after cutting out the holes from index `i` on. */
-function remains(area: Area, holes: readonly Area[], i = 0): boolean {
-  for (; i < holes.length; i++) {
-    const cut = _overlap(area, holes[i]);
-    if (!cut) continue;
-    // The strips above and below the hole, then what is left and right of it.
-    const rest = [
-      { ...area, y1: cut.y0 }, { ...area, y0: cut.y1 },
-      { ...cut, x0: area.x0, x1: cut.x0 }, { ...cut, x0: cut.x1, x1: area.x1 },
-    ];
-    return rest.some((part) => part.x0 < part.x1 && part.y0 < part.y1 && remains(part, holes, i + 1));
-  }
-  return true;
+/** What is left of an area without a hole: the area itself, or up to four rectangles. */
+export function _cutOut(area: Area, hole: Area): Area[] {
+  const cut = _overlap(area, hole);
+  if (!cut) return [area];
+  // The strips above and below the hole, then what is left and right of it.
+  return [
+    { ...area, y1: cut.y0 }, { ...area, y0: cut.y1 },
+    { ...cut, x0: area.x0, x1: cut.x0 }, { ...cut, x0: cut.x1, x1: area.x1 },
+  ].filter((part) => part.x0 < part.x1 && part.y0 < part.y1);
 }
+
+/** Whether something of an area is left after cutting out the holes from index `i` on. */
+const remains = (area: Area, holes: readonly Area[], i = 0): boolean =>
+  i === holes.length || _cutOut(area, holes[i]).some((part) => remains(part, holes, i + 1));
 
 function overlapsArea({ area, holes = [] }: Volume, other: Area): boolean {
   const shared = _overlap(area, other);
   return shared !== null && remains(shared, holes);
 }
 
-const inside = (area: Area, x: number, y: number) => x >= area.x0 && x < area.x1 && y >= area.y0 && y < area.y1;
+export const _inside = (area: Area, x: number, y: number) => x >= area.x0 && x < area.x1 && y >= area.y0 && y < area.y1;
 
 export function _covers({ area, holes = [] }: Volume, x: number, y: number): boolean {
-  return inside(area, x, y) && !holes.some((hole) => inside(hole, x, y));
+  return _inside(area, x, y) && !holes.some((hole) => _inside(hole, x, y));
 }
 
 // By character code, which is the same on every machine.

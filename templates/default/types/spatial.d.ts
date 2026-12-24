@@ -75,6 +75,56 @@ declare module "@arcane/runtime/spatial" {
    */
 
   /**
+   * A volume in pieces that have no holes and are each within one tile. They keep its ID and other fields.
+   *
+   * A sprite has one depth for all its pixels, so a floor or a long wall has to be drawn in pieces.
+   */
+  export declare function tileParts<V extends Volume>(volume: V): V[];
+  /**
+   * A number for each box, from 0 up. What is nearer to the viewer has a greater one. Use them as the `depth` of
+   * sprites, or as layers of shapes. The camera plays no part, so the order stays when it moves or zooms.
+   *
+   * Give it everything that can hide something else: the {@link tileParts} of solids, actors and props. The box of an
+   * actor stands on its feet and is as high as its sprite. For boxes that share space, their middles decide.
+   *
+   * @example
+   * const things = [...space.solids.flatMap(tileParts), hero, tree];
+   * const depths = drawOrder(things, view);
+   * things.forEach((thing, i) => drawThing(thing, { layer: 1, depth: depths[i] }));
+   */
+  export declare function drawOrder(boxes: readonly Box[], view: IsoView): number[];
+  /** A level that was opened to show something. See {@link cutaway}. */
+  export type Cutaway<V extends Volume = Volume> = Readonly<{
+      /** The solids with a hole for each part that was taken out. Draw them, and pick from them. */
+      solids: V[];
+      /** The parts that were taken out. Draw them faded, or not at all. */
+      cut: V[];
+  }>;
+  /**
+   * Take out every part of the solids that hides some of the given boxes, such as the roof above the hero and the wall
+   * in front. A part is what {@link tileParts} makes. Where nothing is hidden, the solids stay as they are.
+   *
+   * This is only for the view. Rules keep using the whole space.
+   *
+   * @example
+   * const { solids, cut } = cutaway(space.solids, [heroBody], view);
+   * const [clicked] = pickSpots(solids, mouse.x, mouse.y, view); // What is cut away is clicked through.
+   */
+  export declare function cutaway<V extends Volume>(solids: readonly V[], show: readonly Box[], view: IsoView): Cutaway<V>;
+  /**
+   * What is drawn at a pixel, nearest to the viewer first, as spots for `stepProblem` and `findSpacePath`.
+   * Sides count too: a click on the edge of a floor gives that floor, and the tile that the edge belongs to.
+   *
+   * Take the first for what the player sees. For a floor that the player chose, look for its ID in the list.
+   * Whether an actor can stand there is for `spotProblem` to say.
+   *
+   * @example
+   * const spots = pickSpots(space.solids, mouse.x, mouse.y, view);
+   * const target = floor ? spots.find(({ surface }) => surface === floor) : spots[0];
+   */
+  export declare function pickSpots(volumes: readonly Volume[], px: number, py: number, view: IsoView): Spot[];
+
+  /**
    * Where a point in space is drawn, in the pixels that `drawSprite` uses. The camera plays no part.
    *
    * `isoToWorld(gx, gy)` is the middle of a tile. So is `spaceToPixels` of the middle of the same tile at height 0.
@@ -390,6 +440,7 @@ declare module "@arcane/runtime/spatial" {
    */
   export declare function findSpacePath(space: Space, mover: Mover, from: Spot, to: Spot, options?: SpacePathOptions): SpacePathResult;
 
+  /** What is left of an area without a hole: the area itself, or up to four rectangles. */
   /**
    * The highest surface at or below `z` at a point, or null where there is no floor.
    * Of two surfaces at the same height, the one with the smaller ID counts.
