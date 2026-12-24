@@ -27,6 +27,7 @@ function commit(result: StepResult<typeof platformer>): void {
 
 registerAgent({
   game: platformer, world: () => world, commit,
+  restore: (kept) => { world = previous = kept; }, // Do not draw the way from a new game to this one
   describe: (s) => `Score: ${s.score} | Lives: ${s.lives} | Coins left: ${s.coins.filter((c) => !c.collected).length} | Phase: ${s.phase} | Pos: (${s.playerX.toFixed(0)},${s.playerY.toFixed(0)}) | OnGround: ${s.onGround}`,
 });
 

@@ -97,6 +97,7 @@ function commit(result: StepResult<typeof characterController>): void {
 
 registerAgent({
   game: characterController, world: () => world, commit,
+  restore: (kept) => { world = previous = kept; }, // Do not draw the way from a new game to this one
   describe: ({ player, score, enemies }) => `Player at (${player.x.toFixed(0)}, ${player.y.toFixed(0)}) | Score: ${score} | Enemies: ${enemies.length}`,
   probes: { animation: () => getCurrentState(fsm) },
 });

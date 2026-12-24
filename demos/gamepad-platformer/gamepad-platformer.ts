@@ -54,7 +54,10 @@ function commit(result: StepResult<typeof gamepadPlatformer>): void {
   if (result.events.length > 0) flash = 1;
 }
 
-registerAgent({ game: gamepadPlatformer, world: () => world, commit });
+registerAgent({
+  game: gamepadPlatformer, world: () => world, commit,
+  restore: (kept) => { world = previous = kept; }, // Do not draw the way from a new game to this one
+});
 
 // --- Input setup ---
 const inputMap = createInputMap({
