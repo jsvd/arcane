@@ -85,6 +85,8 @@ describe("the hunt in a window", () => {
     assert.deepEqual(agent.inspect("hero"), on("ground", 0, 3));
     click(on("ground", 1, 4));
     assertTextDrawn(playFrame({}), 'No way to "ground" at (1, 4)');
+    playFrame(mouse(on("upper", 3, 4), [1]));
+    assertTextDrawn(playFrame({}), "The hero is not on the upper floor");
     key("r");
   });
 });
