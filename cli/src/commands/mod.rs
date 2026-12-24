@@ -41,6 +41,7 @@ pub fn create_import_map(base_dir: &Path) -> ImportMap {
 
         let subpaths = [
             "state",
+            "sim",
             "rendering",
             "ui",
             "physics",

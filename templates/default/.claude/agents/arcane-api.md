@@ -21,6 +21,7 @@ You have access to: Read, Grep, Glob (read-only). You do NOT modify files.
 | input | `types/input.d.ts` | action mapping, gamepad, touch, mouse, keyboard |
 | ui | `types/ui.d.ts` | buttons, sliders, toggles, text input, layout, focus, panels, bars |
 | state | `types/state.d.ts` | store, transactions, queries, observers, PRNG, errors |
+| sim | `types/sim.d.ts` | defineGame, createWorld, step: actions, systems, reactions, events |
 | physics | `types/physics.d.ts` | rigid bodies, constraints, queries, AABB, raycast, contacts |
 | tweening | `types/tweening.d.ts` | tweens, easing, chains (sequence/parallel/stagger) |
 | particles | `types/particles.d.ts` | particle emitters, update, draw |
@@ -126,6 +127,7 @@ For pattern questions, read the relevant guide from `docs/`:
 | Input, gamepad, touch | `docs/input.md` |
 | Entity handles, sprite groups | `docs/entities.md` |
 | Scene management | `docs/scenes.md` |
+| Actions, rules, reactions, status effects | `docs/simulation.md` |
 | Save/load, auto-save, migrations | `docs/saves.md` |
 | Procedural generation, WFC | `docs/procgen.md` |
 | Audio, spatial sound, mixing | `docs/audio.md` |

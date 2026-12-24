@@ -14,6 +14,8 @@ import { defineGame, createWorld, step } from "@arcane/runtime/sim";
 const skirmish = defineGame({
   id: "skirmish",
   revision: 1,
+  turnBased: true,
+  events: { damage: { target: ["hero", "goblin"], amount: "int" } },
   setup: () => ({ hero: { hp: 10, thorns: 1 }, goblin: { hp: 6 } }),
 
   actions: {
@@ -28,25 +30,25 @@ const skirmish = defineGame({
     },
   },
 
-  systems: [],     // run once per tick, after the actions, in declared order
+  systems: [],     // run once per tick, after the actions
   reactions: [],   // run on events, inside the step
 });
 
 let world = createWorld(skirmish, { seed: 7 });
 const result = step(skirmish, world, [{ type: "hit" }]);
-world = result.world;     // unchanged if the step failed
+world = result.world;
 result.events;            // [{ type: "damage", target: "goblin", amount: 2, cause: … }]
 ```
 
 **The world** is `{ tick, rng, state }`. It is plain data. The random cursor is stored as numbers, so a save, fork or rewind cannot lose it. `ctx.rng` is a handle that exists only during the step.
 
-**A step** is one logical tick. It applies the given actions in order, then runs the systems, then adds one to `tick`. A turn-based game steps once per action. A real-time game steps at a fixed rate. Rules never read the clock.
+**A step** is one logical tick. It applies the given actions in order, then runs the systems, then adds one to `tick`. A real-time game steps at a fixed rate. A turn-based game steps once per action, and with `turnBased` a step where no action applies changes nothing, so walking into a wall does not give the enemies a turn. Rules never read the clock.
 
-**Rules** take a state and return the next one. They do not edit their input. Tests and `arcane dev` freeze the input to catch it.
+**Rules** take a state and return the next one. They do not edit their input. The step freezes every new part of the state, which catches a rule that tries, and refuses values that a save could not keep.
 
-**A rejected action** changes nothing, spends no random draws and carries a reason. The other actions in the tick still run. If a rule throws, the whole step fails and the world is unchanged.
+**A rejected action** changes nothing, spends no random draws and carries a reason. The other actions in the tick still run. If a rule throws, `step` throws an error that names the rule. Nothing is committed, because the caller still holds the old world.
 
-**Events** are how rules speak to each other and to the screen. Reactions handle them inside the step, in an order fixed by `after` and then by ID. Each event names its cause. A step that passes the event limit fails. Sound, particles and UI read `result.events` after the step and cannot change the outcome.
+**Events** are how rules speak to each other and to the screen. Events are declared with their fields, which gives them types and lets tools list them. Reactions handle them inside the step. `after` fixes the order of reactions and systems, and IDs decide the rest. Each event names its cause. A step that passes the event limit throws. Sound, particles and UI read `result.events` after the step and cannot change the outcome.
 
 **A recording** is the seed, the game's revision and the actions of each tick. A preview is a step whose result is thrown away.
 
@@ -108,6 +110,14 @@ A small demo that only animates things keeps its frame callback and does not nee
 3. The store, mutation primitives and rule system removed.
 4. Fixed ticks, recordings as actions, and Node and V8 parity (#14).
 5. Invariants (#16) and the manifest (#47), both read from `defineGame`.
+
+## What the first ports showed
+
+[#13](https://github.com/jsvd/arcane/issues/13) built `step` and ported the encounter, card battler and sokoban. Old and new rules gave identical states on 240,000 random inputs. Card battler went from 344 lines to 227, sokoban from 250 to 232, and the encounter from 74 to 154, because its order and events are now declared.
+
+Five details changed from the first draft and are included above: a broken rule throws instead of returning a failed result, `turnBased`, declared events, ordered systems, and freezing that is always on.
+
+**The stop condition below was close.** A reaction cannot change a hit before it lands, so armor belongs in the function that applies damage. That works while a game owns its rules. It would not work for extensions written by someone else. Other open points: there is no `before`, renaming a reaction can change a result when no order is declared (#47 should report that), and `setup` takes no options, which #14 needs for sokoban's levels.
 
 ## If this is wrong
 

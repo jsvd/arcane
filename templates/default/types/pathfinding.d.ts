@@ -5,6 +5,8 @@
 // Import from: @arcane/runtime/pathfinding
 
 declare module "@arcane/runtime/pathfinding" {
+  import type { HexCoord } from "@arcane/runtime/rendering";
+  import type { Vec2 } from "@arcane/runtime/state";
   /**
    * A grid abstraction for pathfinding.
    *

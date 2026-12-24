@@ -40,11 +40,11 @@ const demoFiles = sources("demos/**/*.ts");
 const demoNames = (files) => [...new Set(files.map((path) => path.split("/")[1]))];
 const gameCode = [...demoFiles, ...sources("templates/default/src/*.ts")];
 
-claim("A1", "two of 31 demos create a store, the template does not, and no agent is given one", () => ({
+claim("A1", "fixed: no demo or template creates a store or gives an agent one", () => ({
   demos: demoNames(globSync("demos/**/*.ts", { cwd: root })).length,
   store: demoNames(matching(gameCode, /\bcreateStore\(/)),
   storeBackedAgents: matching(gameCode, /registerAgent(?:<\w+>)?\([^]*?\bstore\b\s*[,:]/),
-}), { demos: 31, store: ["card-battler", "sokoban"], storeBackedAgents: [] });
+}), { demos: 31, store: [], storeBackedAgents: [] });
 
 claim("A2", "no demo or template observes a store, reads its history or enables its index",
   () => matching(gameCode, /\.observe\(|\.getHistory\(|enableComponentIndex|getEntitiesWithComponent/), []);
@@ -125,12 +125,12 @@ try {
   disableDrawCallCapture();
 }
 
-claim("T3", "movePlayer edits the visibility grid of the state it was given", () => {
+claim("T3", "fixed: movePlayer leaves the visibility grid of the state it was given alone", () => {
   const before = createRoguelikeGame(1);
   const visible = JSON.stringify(before.fov.visible);
   const after = movePlayer(before, "right");
   return { sameGrid: before.fov === after.fov, inputUnchanged: JSON.stringify(before.fov.visible) === visible };
-}, { sameGrid: true, inputUnchanged: false });
+}, { sameGrid: false, inputUnchanged: true });
 
 claim("T4", "fixed: a save keeps the RNG cursor and refuses a value it cannot keep", () => {
   const saves = createSaveStore({ version: 1 });

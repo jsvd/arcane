@@ -36,7 +36,8 @@
   },
   "include": [
     "runtime/**/*.ts",
-    "demos/**/*.ts"
+    "demos/**/*.ts",
+    "templates/structured/**/*.ts"
   ],
   "exclude": [
     "node_modules",

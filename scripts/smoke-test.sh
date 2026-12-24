@@ -5,7 +5,7 @@ set -euo pipefail
 # `arcane new` + `arcane test` + `arcane describe`
 #
 # Run from repo root: scripts/smoke-test.sh
-# Requires: cargo (a built release binary, or builds one)
+# ARCANE_BIN: binary to test. Default: builds a release binary
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMPDIR=$(mktemp -d)
@@ -21,18 +21,21 @@ echo "Temp dir: $TMPDIR"
 echo ""
 
 # 1. Build release binary
-echo "[1/5] Building release binary..."
-cargo build --release --quiet 2>&1
-ARCANE="$ROOT/target/release/arcane"
+if [ -z "${ARCANE_BIN:-}" ]; then
+  echo "[1/6] Building release binary..."
+  cargo build --release --quiet 2>&1
+  ARCANE_BIN="${CARGO_TARGET_DIR:-$ROOT/target}/release/arcane"
+fi
+ARCANE="$ARCANE_BIN"
 echo "  OK"
 
 # 2. Scaffold a new project
-echo "[2/5] Scaffolding project..."
+echo "[2/6] Scaffolding project..."
 "$ARCANE" new "$PROJECT"
 echo "  OK"
 
 # 3. Verify runtime was copied
-echo "[3/5] Verifying runtime..."
+echo "[3/6] Verifying runtime..."
 if [ ! -d "$PROJECT/runtime/state" ]; then
   echo "  FAIL: runtime/state/ not found in project"
   exit 1
@@ -46,12 +49,12 @@ fi
 echo "  OK"
 
 # 4. Run tests
-echo "[4/5] Running arcane test..."
+echo "[4/6] Running arcane test..."
 (cd "$PROJECT" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" test 2>&1)
 echo "  OK"
 
 # 5. Run describe (headless agent protocol)
-echo "[5/5] Running arcane describe..."
+echo "[5/6] Running arcane describe..."
 DESCRIBE_OUT=$(cd "$PROJECT" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" describe src/visual.ts 2>&1)
 if echo "$DESCRIBE_OUT" | grep -qi "error\|failed\|panic"; then
   echo "  FAIL: describe returned error:"
@@ -59,6 +62,16 @@ if echo "$DESCRIBE_OUT" | grep -qi "error\|failed\|panic"; then
   exit 1
 fi
 echo "  OK: $DESCRIBE_OUT"
+
+# 6. The structured template
+echo "[6/6] Scaffolding, testing and describing a structured project..."
+STRUCTURED="$TMPDIR/smoke-structured"
+"$ARCANE" new "$STRUCTURED" --structured > /dev/null
+grep -q defineGame "$STRUCTURED/src/game.ts" || { echo "  FAIL: src/game.ts is not the structured one"; exit 1; }
+(cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" test 2>&1)
+(cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" describe src/visual.ts 2>&1) | grep -q inventory \
+  || { echo "  FAIL: describe does not show the inventory"; exit 1; }
+echo "  OK"
 
 echo ""
 echo "=== All smoke tests passed! ==="

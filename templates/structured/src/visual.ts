@@ -1,0 +1,50 @@
+/**
+ * {{PROJECT_NAME}} - Visual Layer
+ *
+ * Entry point for `arcane dev`. It holds the live world, turns keys into actions and shows the
+ * events. A key and an agent use the same `step` and the same `commit`.
+ */
+
+import { createGame } from "@arcane/runtime/game";
+import { registerAgent } from "@arcane/runtime/agent";
+import { isKeyPressed } from "@arcane/runtime/rendering";
+import { createWorld, step } from "@arcane/runtime/sim";
+import type { ActionOf, StepResult } from "@arcane/runtime/sim";
+import { game } from "./game.ts";
+import { eventText, renderHud, renderWorld } from "./render.ts";
+
+const SEED = 42;
+const app = createGame({ background: { r: 0.06, g: 0.09, b: 0.13 } });
+
+let world = createWorld(game, { seed: SEED });
+let log = ["Something moves in the cellar."];
+const flash = { hero: 0, enemy: 0 };
+
+/** The only place where the live world changes. */
+function commit({ world: next, events, rejected }: StepResult<typeof game>): void {
+  world = next;
+  log.push(...events.map(eventText), ...rejected.map(({ reason }) => `${reason}.`));
+  for (const event of events) {
+    if (event.type === "damage") flash[event.target] = 0.12;
+  }
+}
+
+const act = (action: ActionOf<typeof game>): void => commit(step(game, world, [action]));
+
+registerAgent({ game, world: () => world, commit });
+
+app.onFrame(({ dt, vpW, vpH }) => {
+  if (isKeyPressed("Space")) act({ type: "attack" });
+  world.state.inventory.forEach((item, i) => {
+    if (isKeyPressed(`${i + 1}`)) act({ type: "equip", item });
+  });
+  if (isKeyPressed("r")) {
+    world = createWorld(game, { seed: SEED });
+    log = [];
+  }
+  flash.hero -= dt;
+  flash.enemy -= dt;
+
+  renderWorld(world.state, flash, vpW, vpH);
+  renderHud(world.state, log, vpW, vpH);
+});

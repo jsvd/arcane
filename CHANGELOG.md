@@ -4,6 +4,11 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+### Added
+- **`step`** — `defineGame()`, `createWorld()` and `step()` in `@arcane/runtime/sim`. A game is data plus typed actions, ordered systems and reactions to events. One function applies them for keys, agents, previews and tests. An illegal action is refused with a reason, a throwing rule changes nothing, and rules that edit their input are caught. See [Simulation](docs/simulation.md)
+- **Structured template** — `arcane new <name> --structured` (also `arcane init`) starts from a small game with inventory, equipment, combat, an agent and tests. The default template is unchanged
+- **Agents on `step`** — `registerAgent({ game, world, commit })` gives an agent the game's own actions. Results include events
+
 ### Fixed
 - **Previews over MCP** — `simulate_action` always answered `Unknown action`
 - **Agent errors** — a thrown error is reported with its message instead of `Agent eval failed` alone. Error bodies and error snapshots are valid JSON
@@ -14,10 +19,12 @@ All notable changes to Arcane are documented here.
 - **Unreadable save files** — a save that could not be read, or was not UTF-8, looked empty to the host. It is now reported as `"storage-failed"`
 - **Endless hot reload on Linux** — `arcane dev` counted reading a `.ts` file as a change. Each reload reads the files, so one read reset the game about once a second until exit
 - **Direction turning** — `rotateDirection()` and `oppositeDirection()` added to the enum value, which is not in compass order, so turning north by two steps gave west. Negative steps could also return a value outside the enum
+- **Types in new projects** — the declarations in `types/` name the types they take from other modules. TypeScript used to read them as `any`
 - **Global illumination** — light now travels as far as `cascadeCount` allows and stops at occluders on the way. Every compute pass used to run with the settings of cascade 0, and merging lost the distant light. Scenes with GI look brighter and cost more GPU time, mostly in the last cascade
 - **GI quality changes** — `setGIQuality()` takes full effect while the game runs. The cascade textures used to keep their first size
 
 ### Changed
+- **Card battler, sokoban and the roguelike encounter run on `step`** — `createBattlerGame()`, `buildMove()` and `stepEncounter()` are gone. Outcomes are the same
 - **Breaking: `findInput()` result** — returns an object with a `status` instead of an array or `null`. Replace `if (result)` with `if (result.status === "found")` and read `result.inputs`. The old `null` is now either `"not-within-frames"` or `"incomplete"`. A search stops after 10,000 distinct states in total, where it used to drop states beyond 10,000 at each depth. Raise `maxStates` if a search reports `"incomplete"`
 - **Breaking: `findPath()` limits** — explores the whole grid by default instead of stopping after 10,000 tiles. `findPath()` and `findHexPath()` results have a new `truncated` field. When it is true, `found: false` does not mean the route is blocked
 - **Breaking: saves use an explicit store** — `createSaveStore({ version, storage, prefix, migrations, validate, missingContent })` replaces `configureSaveSystem()`, `registerMigration()`, `serialize()`, `deserialize()`, `applyMigrations()`, `saveGame()`, `loadGame()`, `hasSave()`, `listSaves()` and `deleteSave()`. The store has `save()`, `load()`, `has()`, `list()`, `readRaw()` and `remove()`. See [Save migrations](docs/save-migrations.md)

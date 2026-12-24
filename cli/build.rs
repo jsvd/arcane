@@ -70,6 +70,9 @@ fn find_dir(name: &str) -> PathBuf {
     );
 }
 
+/// `default` is a whole project. `structured` replaces its src/.
+const TEMPLATES: [&str; 2] = ["default", "structured"];
+
 fn clean_dir(dir: &Path) {
     if dir.exists() {
         fs::remove_dir_all(dir).unwrap();
@@ -83,7 +86,7 @@ fn auto_sync_data_dir(manifest_dir: &Path) {
     let repo_root = manifest_dir.join("..");
 
     // Only sync when canonical sources exist (repo checkout, not published crate)
-    let templates_src = repo_root.join("templates").join("default");
+    let templates_src = repo_root.join("templates");
 
     if !templates_src.exists() {
         return; // Published crate — cli/data/ already populated by cargo package
@@ -95,8 +98,10 @@ fn auto_sync_data_dir(manifest_dir: &Path) {
     clean_dir(&data_dir);
 
     let mut dummy = DefaultHasher::new();
-    let templates_dst = data_dir.join("templates").join("default");
-    copy_dir_recursive(&templates_src, &templates_dst, &mut dummy);
+    for name in TEMPLATES {
+        let dst = data_dir.join("templates").join(name);
+        copy_dir_recursive(&templates_src.join(name), &dst, &mut dummy);
+    }
 
     let runtime_src = repo_root.join("runtime");
     let runtime_dst = data_dir.join("runtime");
@@ -126,8 +131,10 @@ fn main() {
     // Clean before copying to prevent stale artifacts from prior builds
     let templates_dst = out_dir.join("templates");
     clean_dir(&templates_dst);
-    let templates_src = find_dir("templates/default");
-    copy_dir_recursive(&templates_src, &templates_dst.join("default"), &mut hasher);
+    for name in TEMPLATES {
+        let src = find_dir(&format!("templates/{name}"));
+        copy_dir_recursive(&src, &templates_dst.join(name), &mut hasher);
+    }
 
     // Embed runtime (filtered: no test files)
     let runtime_dst = out_dir.join("runtime");

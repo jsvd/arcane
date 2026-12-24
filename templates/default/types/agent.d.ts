@@ -5,6 +5,11 @@
 // Import from: @arcane/runtime/agent
 
 declare module "@arcane/runtime/agent" {
+  import type { GameStore } from "@arcane/runtime/state";
+  import type { SimGame } from "@arcane/runtime/sim";
+  import type { StateOf } from "@arcane/runtime/sim";
+  import type { StepResult } from "@arcane/runtime/sim";
+  import type { World } from "@arcane/runtime/sim";
   /**
    * Verbosity levels for the describe() output.
    * - `"minimal"` — one-line summary (e.g., for logs).
@@ -53,6 +58,8 @@ declare module "@arcane/runtime/agent" {
       ok: boolean;
       /** The live game state after execution. */
       state: S;
+      /** What happened, if the game runs on `step`. */
+      events?: readonly unknown[];
       /** Why the action failed. When ok is true, an observer error raised after the commit: do not retry. */
       error?: string;
   }>;
@@ -66,6 +73,8 @@ declare module "@arcane/runtime/agent" {
       ok: boolean;
       /** The hypothetical state after the action (original state is untouched). */
       state: S;
+      /** What would happen, if the game runs on `step`. */
+      events?: readonly unknown[];
       /** Error message if ok is false. */
       error?: string;
   }>;
@@ -129,6 +138,25 @@ declare module "@arcane/runtime/agent" {
       getState: () => S; /** Replace current state. Called once per executed action and on rewind. */
       setState: (s: S) => void;
   });
+  export type AnySimGame = SimGame<any, any, any>;
+  /**
+   * Configuration of {@link registerAgent} for a game that runs on `step`. The agent gets the
+   * game's actions, with their arguments, availability and descriptions.
+   *
+   * @typeParam G - The game, inferred from `game`.
+   */
+  export type SimAgentConfig<G extends AnySimGame> = {
+      /** Display name. Default: the game's ID. */
+      name?: string;
+      /** The game made by `defineGame`. */
+      game: G;
+      /** Return the live world. */
+      world: () => World<StateOf<G>>;
+      /** Make a step's world the live one and show its events. Use the same function for player input. */
+      commit: (result: StepResult<G>) => void;
+      /** Optional custom describe function. */
+      describe?: DescribeFn<StateOf<G>>;
+  };
   /**
    * The agent protocol object installed on `globalThis.__arcaneAgent`.
    *
@@ -255,6 +283,9 @@ declare module "@arcane/runtime/agent" {
    * The protocol supports executing/simulating actions, rewinding to initial state,
    * and capturing snapshots.
    *
+   * Give it a `game` made by `defineGame`, its `world` and the `commit` that player input uses. An
+   * agent action is then one `step`, like a player's, and an illegal one is refused with its reason.
+   *
    * With a `store`, an executed action is one dispatch: one history entry, a component index
    * refresh and observer notifications, as for a player action. With `getState`/`setState`,
    * a successful action calls `setState` once with a new state. History and notifications
@@ -264,6 +295,18 @@ declare module "@arcane/runtime/agent" {
    * @param config - Agent configuration with name, state accessors, optional actions, and describe function.
    *   Provide either a `store` (GameStore) or `getState`/`setState` functions.
    * @returns The created {@link AgentProtocol} instance (also installed on globalThis).
+   *
+   * @example
+   * ```ts
+   * let world = createWorld(skirmish, { seed: 7 });
+   * function commit(result: StepResult<typeof skirmish>) {
+   *   world = result.world;
+   *   show(result.events);
+   * }
+   *
+   * if (isKeyPressed("Space")) commit(step(skirmish, world, [{ type: "hit" }]));
+   * registerAgent({ game: skirmish, world: () => world, commit });
+   * ```
    *
    * @example
    * ```ts
@@ -283,6 +326,8 @@ declare module "@arcane/runtime/agent" {
    * });
    * ```
    */
+  export declare function registerAgent<G extends AnySimGame>(config: SimAgentConfig<G>): AgentProtocol<StateOf<G>>;
   export declare function registerAgent<S>(config: AgentConfig<S>): AgentProtocol<S>;
+
 
 }

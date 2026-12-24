@@ -1,6 +1,6 @@
 # A six-turn encounter
 
-Use this [#43 baseline](https://github.com/jsvd/arcane/issues/43) to compare a rule change with the same inputs. The fixture calls the existing `movePlayer` for movement, combat and stairs. Only this fixture adds equipment and Focus. The original demo and gameplay rules stay unchanged.
+Use this [#43 baseline](https://github.com/jsvd/arcane/issues/43) to compare a rule change with the same inputs. The [fixture](encounter.ts) is a game for [`step`](../../docs/simulation.md). Its actions call the hero's half of the demo's `movePlayer`, and its `enemies` system calls the other half. Only this fixture adds equipment and Focus.
 
 ## Run from the repository root
 
@@ -14,7 +14,7 @@ The first command checks the expected trace and the generated control. The secon
 
 ## Expected trace
 
-The fixed 12 × 7 room has a wall border and stairs at (5,4). The hero and a single visible skeleton start seven tiles apart, just outside the six-tile pursuit range. Both stay on row 3 until escape. The RNG starts at seed 1. Equipping the sword and activating Focus each consume one wait. Focus adds two attack points for the next four turns.
+The fixed 12 × 7 room has a wall border and stairs at (5,4). The hero and a single visible skeleton start seven tiles apart, just outside the six-tile pursuit range. Both stay on row 3 until escape. The RNG starts at seed 1. Equipping the sword and activating Focus each consume one wait. Focus adds two attack points for the next four turns. Attack is worked out when it is needed. The table shows its value after the turn, so the hit on turn 6A still uses 8.
 
 | Turn | Input | Hero x | Enemy x | Attack | Focus left | Ordered events |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
@@ -35,7 +35,7 @@ Switch to Escape, step four times, then save a harmless comment change in [encou
 
 **Evidence boundary.** Node re-evaluation of the visual entry resets the HUD. The [native reload path](../../cli/src/commands/dev.rs) drops the isolate after the type check and executes the entry again. File texture IDs and tilemaps can outlive that isolate. The encounter lives in module variables and has no restore hook. Native window and file-watcher behavior still need a graphics-host check.
 
-The fixed route consumes no randomness. The headless script advances a disposable checkpoint RNG once and compares its cursor with a fresh seed. Recreating the room starts the stream over. Matching the untouched starting cursor would not establish preservation. The separate [snapshot tests](snapshot.test.ts) explicitly restore both outcomes from turn four and compare 100 RNG-driven moves from a generated dungeon with uninterrupted play. These use the [logical snapshot codec](../../docs/architecture.md#logical-snapshots). Saving the entry file still restarts the encounter.
+The fixed route consumes no randomness, and the headless script checks that the cursor stays at the seed. The separate [snapshot tests](snapshot.test.ts) explicitly restore both outcomes from turn four and compare 100 RNG-driven moves from a generated dungeon with uninterrupted play. These use the [logical snapshot codec](../../docs/architecture.md#logical-snapshots). Saving the entry file still restarts the encounter.
 
 ## Two isolated edits
 

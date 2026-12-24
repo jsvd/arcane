@@ -10,6 +10,7 @@ export type {
   ActionHandler,
   DescribeFn,
   AgentConfig,
+  SimAgentConfig,
   AgentProtocol,
 } from "./types.ts";
 

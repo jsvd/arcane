@@ -16,6 +16,9 @@
 // State management
 export * from "./state/index.ts";
 
+// Simulation
+export * from "./sim/index.ts";
+
 // Rendering
 export * from "./rendering/index.ts";
 

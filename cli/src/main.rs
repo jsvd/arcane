@@ -57,9 +57,16 @@ enum Commands {
     New {
         /// Project name
         name: String,
+        /// Start from a small turn-based game with actions, rules and tests
+        #[arg(long)]
+        structured: bool,
     },
     /// Initialize an Arcane project in the current directory
-    Init,
+    Init {
+        /// Start from a small turn-based game with actions, rules and tests
+        #[arg(long)]
+        structured: bool,
+    },
     /// Type-check the project (fast, no tests). Use after every edit.
     Check {
         /// Optional directory or entry file
@@ -99,8 +106,8 @@ fn main() -> anyhow::Result<()> {
         },
         Commands::Describe { entry, verbosity } => commands::describe::run(entry, verbosity),
         Commands::Inspect { entry, path } => commands::inspect::run(entry, path),
-        Commands::New { name } => commands::new::run(&name),
-        Commands::Init => commands::init::run(),
+        Commands::New { name, structured } => commands::new::run(&name, structured),
+        Commands::Init { structured } => commands::init::run(structured),
         Commands::Check { path } => commands::check::run(path),
         Commands::Catalog { pack_id, sounds, browser } => commands::catalog::run(pack_id, sounds, browser),
         Commands::Screenshot { output } => commands::screenshot::run(output),

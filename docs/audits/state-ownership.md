@@ -16,6 +16,8 @@ Bracketed IDs are probes in `audit-state.mjs`. They assert what the code does to
 | Fixed | Probe | Change |
 | --- | --- | --- |
 | 24 December 2026, [#15](https://github.com/jsvd/arcane/issues/15) | T4 | `serialize` is gone. A [save store](../save-migrations.md) writes with the snapshot codec, keeps the RNG cursor and refuses an unsupported value with its path. Save and autosave settings are no longer module state, which leaves 83 bindings in 24 modules |
+| 24 December 2026, [#13](https://github.com/jsvd/arcane/issues/13) | T3 | `computeFOV` returns new grids, so `movePlayer` no longer changes the state it was given. The [encounter](../../demos/roguelike/encounter.ts) runs on [`step`](../simulation.md), works out attack when it is needed and emits typed events. The extension exercise now uses reactions of the engine |
+| 24 December 2026, [#13](https://github.com/jsvd/arcane/issues/13) | A1 | Card battler and sokoban run on `step`. No demo creates a store. Sokoban undoes by keeping its old worlds |
 
 ```sh
 node scripts/audit-state.mjs                          # claims A, O, T, R, E, H, P

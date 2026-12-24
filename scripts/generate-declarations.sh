@@ -38,6 +38,7 @@ MODULES=(
   "input:Input"
   "ui:UI"
   "state:State"
+  "sim:Simulation"
   "physics:Physics"
   "tweening:Tweening"
   "particles:Particles"
@@ -84,6 +85,16 @@ for entry in "${MODULES[@]}"; do
       fi
       dts_files+=("$f")
     done
+
+    # Keep the types that come from other modules. Without them TypeScript reads each one as `any`.
+    { grep -hE '^import .* from "\.\./' "${dts_files[@]}" || true; } |
+      sed -E 's/^import (type )?\{ (.*) \} from "\.\.\/([a-z]+)\/.*/\3, \2/; s/, type /, /g' |
+      awk -F', ' '{ for (i = 2; i <= NF; i++) print $i, $1 }' | LC_ALL=C sort -u |
+      while read -r name module; do
+        # rendering declares its own Color
+        grep -qE "^(export )?(declare )?(type|interface) $name\b" "${dts_files[@]}" && continue
+        echo "  import type { $name } from \"@arcane/runtime/$module\";"
+      done
 
     for dts_file in "${dts_files[@]}"; do
       # Read the file and indent, removing import/export from statements,

@@ -5,6 +5,7 @@
 // Import from: @arcane/runtime/systems
 
 declare module "@arcane/runtime/systems" {
+  import type { ArcaneError } from "@arcane/runtime/state";
   /**
    * A predicate that checks whether a rule's preconditions are met.
    * Must be a pure function.

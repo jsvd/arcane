@@ -5,7 +5,7 @@ use std::path::Path;
 use super::new;
 
 /// Initialize an Arcane project in the current directory.
-pub fn run() -> Result<()> {
+pub fn run(structured: bool) -> Result<()> {
     let current_dir = std::env::current_dir()?;
     let project_name = current_dir
         .file_name()
@@ -41,6 +41,9 @@ pub fn run() -> Result<()> {
         None => {
             new::copy_template_embedded(&new::TEMPLATE_DIR, &current_dir, project_name)?;
         }
+    }
+    if structured {
+        new::use_structured_src(&current_dir, project_name)?;
     }
 
     // Copy runtime into project

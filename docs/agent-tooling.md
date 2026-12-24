@@ -82,8 +82,8 @@ All engine operations are available as CLI commands:
 
 | Command | Description |
 |---|---|
-| `arcane new <name>` | Create a new Arcane project from template |
-| `arcane init` | Initialize an Arcane project in the current directory |
+| `arcane new <name>` | Create a new Arcane project from template. `--structured` starts from a small turn-based game on [`step`](simulation.md) |
+| `arcane init` | Initialize an Arcane project in the current directory. Also takes `--structured` |
 | `arcane dev [entry.ts]` | Run game with window, hot-reload. MCP on by default (auto-port), `--mcp-port <port>` to specify, `--no-mcp` to disable, `--inspector <port>` for HTTP inspector |
 | `arcane test [path]` | Discover and run `*.test.ts` files headless in V8 |
 | `arcane mcp [entry.ts]` | Stdio MCP bridge (JSON-RPC over stdin/stdout). Auto-launches `arcane dev` if needed |
@@ -241,6 +241,10 @@ For the MCP server to work, your game must call `registerAgent()`:
 ```typescript
 import { registerAgent } from "@arcane/runtime/agent";
 
+// A game that runs on step(). The agent gets its actions, arguments and refusals.
+registerAgent({ game, world: () => world, commit });
+
+// Any other game.
 registerAgent({
   name: "my-game",
   getState: () => gameState,
@@ -255,6 +259,8 @@ registerAgent({
   describe: (s) => `Player at ${s.player.x},${s.player.y}`,
 });
 ```
+
+See [Simulation](simulation.md) for the first form.
 
 ## Self-Evolution Process
 

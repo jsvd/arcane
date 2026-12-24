@@ -5,6 +5,7 @@
 // Import from: @arcane/runtime/particles
 
 declare module "@arcane/runtime/particles" {
+  import type { Color } from "@arcane/runtime/ui";
   /**
    * Particle system type definitions.
    *

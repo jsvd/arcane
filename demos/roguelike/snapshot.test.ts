@@ -1,24 +1,27 @@
 import { assert, describe, it } from "../../runtime/testing/harness.ts";
-import { decodeSnapshot, encodeSnapshot } from "../../runtime/state/index.ts";
+import { createRng, decodeSnapshot, encodeSnapshot } from "../../runtime/state/index.ts";
 import { createRoguelikeGame, movePlayer, type RoguelikeState } from "./roguelike.ts";
-import { createEncounter, reloadStep, routes, stepEncounter, type Encounter } from "./encounter.ts";
+import { step, type World } from "../../runtime/sim/index.ts";
+import { createEncounter, encounter, focusLeft, reloadStep, routes, type Action, type Encounter } from "./encounter.ts";
+
+const play = (world: World<Encounter>, action: Action) => step(encounter, world, [action]).world;
 
 describe("roguelike snapshot", () => {
   it("resumes both outcomes from one saved turn with Focus active", () => {
-    const checkpoint = routes.damage.slice(0, reloadStep).reduce(stepEncounter, createEncounter());
+    const checkpoint = routes.damage.slice(0, reloadStep).reduce(play, createEncounter());
     const saved = encodeSnapshot(checkpoint);
-    const a = decodeSnapshot<Encounter>(saved);
-    const b = decodeSnapshot<Encounter>(saved);
-    const damage = routes.damage.slice(reloadStep).reduce(stepEncounter, a);
-    assert.equal(damage.game.player.hp, 16);
-    assert.equal(damage.effectTurns, 0);
-    assert.equal(b.effectTurns, 2);
-    assert.equal(b.game.turn, 4);
-    const escape = routes.escape.slice(reloadStep).reduce(stepEncounter, b);
-    assert.equal(escape.game.phase, "won");
-    assert.equal(escape.game.player.hp, 20);
-    assert.equal(escape.effectTurns, 0);
-    assert.equal(damage.game.rng.int(1, 1000), escape.game.rng.int(1, 1000));
+    const a = decodeSnapshot<World<Encounter>>(saved);
+    const b = decodeSnapshot<World<Encounter>>(saved);
+    const damage = routes.damage.slice(reloadStep).reduce(play, a);
+    assert.equal(damage.state.game.player.hp, 16);
+    assert.equal(focusLeft(damage.state), 0);
+    assert.equal(focusLeft(b.state), 2);
+    assert.equal(b.state.game.turn, 4);
+    const escape = routes.escape.slice(reloadStep).reduce(play, b);
+    assert.equal(escape.state.game.phase, "won");
+    assert.equal(escape.state.game.player.hp, 20);
+    assert.equal(focusLeft(escape.state), 0);
+    assert.equal(createRng(damage.rng).int(1, 1000), createRng(escape.rng).int(1, 1000));
     assert.equal(encodeSnapshot(checkpoint), saved);
   });
 

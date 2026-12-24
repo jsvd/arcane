@@ -1,3 +1,4 @@
+import type { SimGame, StateOf, StepResult, World } from "../sim/types.ts";
 import type { GameStore } from "../state/store.ts";
 
 /**
@@ -52,6 +53,8 @@ export type ActionResult<S> = Readonly<{
   ok: boolean;
   /** The live game state after execution. */
   state: S;
+  /** What happened, if the game runs on `step`. */
+  events?: readonly unknown[];
   /** Why the action failed. When ok is true, an observer error raised after the commit: do not retry. */
   error?: string;
 }>;
@@ -66,6 +69,8 @@ export type SimulateResult<S> = Readonly<{
   ok: boolean;
   /** The hypothetical state after the action (original state is untouched). */
   state: S;
+  /** What would happen, if the game runs on `step`. */
+  events?: readonly unknown[];
   /** Error message if ok is false. */
   error?: string;
 }>;
@@ -127,6 +132,27 @@ export type AgentConfig<S> = {
   | { /** GameStore instance. Executed actions commit through `dispatch`. */ store: GameStore<S> }
   | { /** Function to get current state. */ getState: () => S; /** Replace current state. Called once per executed action and on rewind. */ setState: (s: S) => void }
 );
+
+export type AnySimGame = SimGame<any, any, any>;
+
+/**
+ * Configuration of {@link registerAgent} for a game that runs on `step`. The agent gets the
+ * game's actions, with their arguments, availability and descriptions.
+ *
+ * @typeParam G - The game, inferred from `game`.
+ */
+export type SimAgentConfig<G extends AnySimGame> = {
+  /** Display name. Default: the game's ID. */
+  name?: string;
+  /** The game made by `defineGame`. */
+  game: G;
+  /** Return the live world. */
+  world: () => World<StateOf<G>>;
+  /** Make a step's world the live one and show its events. Use the same function for player input. */
+  commit: (result: StepResult<G>) => void;
+  /** Optional custom describe function. */
+  describe?: DescribeFn<StateOf<G>>;
+};
 
 /**
  * The agent protocol object installed on `globalThis.__arcaneAgent`.
