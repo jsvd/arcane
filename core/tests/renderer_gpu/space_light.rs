@@ -385,14 +385,18 @@ fn a_thousand_sprites_in_space_stay_in_one_batch() {
         let (x, y) = ((i % 40) as f32 * 16.0, (i / 40) as f32 * 19.0);
         SpriteCommand { x, y, w: 16.0, h: 16.0, ..showing(space_box([-1000.0, -1000.0, -16.0], [3000.0, 3000.0, 0.0]), false) }
     }).collect();
-    // The boxes shade a part of the sprites that is out of the picture, so every line is tested against all of them
-    let scene = |rays: bool, boxes: usize| SpaceLighting {
-        rays, boxes: vec![space_box([1500.0, 1500.0, 99.0], [1501.0, 1501.0, 100.0]); boxes],
+    // Boxes that shade a part of the sprites that is out of the picture, so every line is tested against all of them
+    let near = space_box([1500.0, 1500.0, 99.0], [1501.0, 1501.0, 100.0]);
+    // Only the corners of the sprites test these
+    let far = space_box([5000.0; 3], [5001.0; 3]);
+    let scene = |rays: bool, boxes: usize, at: SpaceBox| SpaceLighting {
+        rays, boxes: vec![at; boxes],
         ..lighting(&[1, 2, 3, 4].map(|i| SpaceLight { radius: 3000.0, ..white_lamp([200.0 * f64::from(i), 300.0, 200.0], 1.0) }), &[])
     };
     for (name, space) in [
-        ("off", None), ("rays, 16 boxes", Some(scene(true, 16))), ("floors, 16 boxes", Some(scene(false, 16))),
-        ("rays, 64 boxes", Some(scene(true, 64))),
+        ("off", None), ("rays, no box", Some(scene(true, 0, near))), ("rays, 16 boxes", Some(scene(true, 16, near))),
+        ("floors, 16 boxes", Some(scene(false, 16, near))), ("rays, 64 boxes", Some(scene(true, 64, near))),
+        ("rays, 64 boxes, all skipped", Some(scene(true, 64, far))), ("rays, 256 boxes, all skipped", Some(scene(true, 256, far))),
     ] {
         let Stage { gpu, sprites: pipeline, textures, shaders } = &mut stage;
         pipeline.light_space(&gpu.device, &gpu.queue, space.as_ref());
