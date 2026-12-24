@@ -20,17 +20,18 @@ const DIRECTIONS = ["up", "down", "left", "right"] as const;
 
 /**
  * Functions whose last digit ECMAScript leaves to the engine. `Math.sin` and `Math.cos` are missing,
- * because they do differ. docs/simulation.md has the numbers.
+ * because they differ between Node and embedded V8. In browsers most of the others do too, so rules
+ * should use none of them. docs/simulation.md has the numbers.
  */
 const LOOSE = {
-  sin, cos, tan: Math.tan, asin: (x: number) => Math.asin(sin(x)), atan: Math.atan,
+  tan: Math.tan, asin: (x: number) => Math.asin(sin(x)), atan: Math.atan,
   atan2: (x: number) => Math.atan2(x, 1 + x * x), exp: (x: number) => Math.exp(-Math.abs(x) / 100), log: (x: number) => Math.log(Math.abs(x) + 0.1),
   pow: (x: number) => Math.pow(Math.abs(x), 0.37), hypot: (x: number) => Math.hypot(x, 3), cbrt: Math.cbrt, tanh: Math.tanh,
 };
 
 type Numbers = {
   angle: number; ball: { x: number; y: number; vx: number; vy: number };
-  root: number; ratio: number; whole: number; bits: number; loose: Record<string, number[]>;
+  root: number; ratio: number; whole: number; bits: number; waves: number[];
 };
 
 /** Arithmetic that would show a different rounding. Errors stay in the state and grow. */
@@ -39,7 +40,7 @@ const numbers = defineGame({
   revision: 1,
   tickRate: 60,
   setup: (): Numbers => ({
-    angle: 0.1, ball: { x: 0, y: 1, vx: 0.3, vy: 0 }, root: 2, ratio: 1, whole: 2 ** 53 - 1, bits: 1, loose: {},
+    angle: 0.1, ball: { x: 0, y: 1, vx: 0.3, vy: 0 }, root: 2, ratio: 1, whole: 2 ** 53 - 1, bits: 1, waves: [],
   }),
   actions: {
     turn: { description: "Turn", args: { by: "number" }, run: (s, { by }) => ({ ...s, angle: s.angle + by }) },
@@ -69,13 +70,27 @@ const numbers = defineGame({
       }),
     },
     {
-      id: "loose",
-      run(s, { rng }) {
-        const at = Array.from({ length: 8 }, () => (rng.float() - 0.5) * 10 ** rng.int(0, 6));
-        return { ...s, loose: Object.fromEntries(Object.entries(LOOSE).map(([name, f]) => [name, at.map((x) => f(x))])) };
-      },
+      id: "waves",
+      run: (s, { rng }) => ({ ...s, waves: angles(rng).flatMap((x) => [sin(x), cos(x)]) }),
     },
   ],
+});
+
+/** Small and large ones. */
+const angles = (rng: Pick<Rng, "int" | "float">) => Array.from({ length: 8 }, () => (rng.float() - 0.5) * 10 ** rng.int(0, 6));
+
+const loose = defineGame({
+  id: "loose-numbers",
+  revision: 1,
+  setup: () => ({ results: {} as Record<string, number[]> }),
+  actions: {},
+  systems: [{
+    id: "loose",
+    run(_, { rng }) {
+      const at = angles(rng);
+      return { results: Object.fromEntries(Object.entries(LOOSE).map(([name, f]) => [name, at.map((x) => f(x))])) };
+    },
+  }],
 });
 
 /** A walker in the ruin, which slowly breaks. The tile sizes are odd, so projecting has to round. */
@@ -223,7 +238,11 @@ const breakoutRun = trace(breakout, { seed: 1, options: { width: 800, height: 60
   ...(rng.int(1, 20) === 1 ? [{ type: "launch" } as const] : []),
 ]);
 
+/** Not a game: what may differ in a browser. Node and embedded V8 give the same, and games there may have come to rely on it. */
+export const LOOSE_NUMBERS = "loose numbers";
+
 export const traces: Record<string, Trace> = {
+  [LOOSE_NUMBERS]: trace(loose, { seed: 5 }, 400, () => []),
   ...each([1, 2, 3, 4], "encounter", (seed) => trace(encounter, { seed }, 40, (rng) => [rng.pick([
     { type: "equip" }, { type: "focus" }, ...DIRECTIONS.map((direction) => ({ type: "move", direction }) as const),
     { type: "move", direction: "right" }, { type: "move", direction: "right" },
