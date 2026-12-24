@@ -857,7 +857,7 @@ declare module "@arcane/runtime/rendering" {
    * Caches by path -- loading the same path twice returns the same handle.
    *
    * @param path - File path to an audio file (relative to game entry file or absolute).
-   * @returns Sound handle for use with playSound(), stopSound().
+   * @returns Sound handle for use with playSound().
    */
   export declare function loadSound(path: string): SoundId;
   /**
@@ -877,15 +877,6 @@ declare module "@arcane/runtime/rendering" {
    * @returns Instance ID for controlling this music instance.
    */
   export declare function playMusic(path: string, volume?: number): InstanceId;
-  /**
-   * Stop a specific playing sound by sound ID.
-   * Deprecated: use stopInstance() with an instance ID returned by playSound() instead.
-   * This function is now a no-op; stop individual sounds using stopInstance().
-   *
-   * @param id - Sound handle from loadSound() (unused).
-   * @deprecated Use stopInstance() with the InstanceId from playSound().
-   */
-  export declare function stopSound(_id: SoundId): void;
   /**
    * Stop all currently playing sounds and music.
    */

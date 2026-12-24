@@ -245,7 +245,6 @@ export {
   loadSound,
   playSound,
   playMusic,
-  stopSound,
   stopAll,
   setVolume,
   playSoundAt,

@@ -137,6 +137,7 @@ All notable changes to Arcane are documented here.
 - **Edits in a structured project** — the template gave `registerAgent` no `restore`, so from the second turn on every hot reload was refused. The game now goes on at the same turn
 
 ### Removed
+- **Breaking: `stopSound()`** — it did nothing since sounds have instances. Use `stopInstance(id)` with the ID from `playSound()`, or `stopAll()`
 - **Draw call capture** — `enableDrawCallCapture()`, `disableDrawCallCapture()`, `getDrawCalls()`, `clearDrawCalls()`, `findDrawCalls()`, `getDrawCallSummary()`, `assertDrawCallCount()`, `assertLayerHasDrawCalls()` and `assertScreenSpaceDrawn()`. Use `recordFrame()` and look at its lists
 - **40 internal Rust operations** — camera, tilemap, font and per-shape calls that a frame now carries as data
 - **Breaking: the store, mutation primitives, rule system and `WorldSnapshot`** — `step` replaces them. There is no compatibility layer
