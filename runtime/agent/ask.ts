@@ -13,7 +13,7 @@ import type { Explanation } from "../sim/trace.ts";
 import { _errorMessage } from "../sim/values.ts";
 import { step } from "../sim/step.ts";
 import type { StateOf, World } from "../sim/types.ts";
-import { _hasField, _impact, _targetsOf, _toField, _understand, _writers } from "./queries.ts";
+import { _hasField, _impact, _isField, _targetsOf, _toField, _understand, _writers } from "./queries.ts";
 import type { QueryOptions } from "./queries.ts";
 import { _explanationText, _impactText, _overviewText, _writersText } from "./query-text.ts";
 import type { AnySimGame, SimAgentConfig } from "./types.ts";
@@ -227,7 +227,13 @@ export function _createAsker<G extends AnySimGame>({ game, world, recording, evi
       return [found, _impactText(found)];
     }
     if (question.writers) {
-      const found = _writers(learn().manifest, toField(question.field!), options);
+      const { manifest } = learn();
+      const field = toField(question.field!);
+      // An empty list would read as "nobody writes it"
+      if (!_isField(manifest, field, world().state)) {
+        throw new Refusal(422, "not-found", `The game has no field ${JSON.stringify(field)}, now or in its runs. Use understand to list them`);
+      }
+      const found = _writers(manifest, field, options);
       return [found, _writersText(found)];
     }
     const found = explain(question, options);
