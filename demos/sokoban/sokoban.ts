@@ -1,18 +1,15 @@
 /**
  * Sokoban — Phase 1 Demo
  *
- * Validates: state management, transactions, undo/redo, win detection.
- * Runs headless — no renderer needed.
+ * Validates: rules as data, undo, win detection. Runs headless — no renderer needed.
  *
  * State shape: a grid with walls, boxes, goals, and a player.
- * All movement is transactional. Undo uses replaceState with snapshots.
+ * Undo keeps the old worlds. They share everything that did not change.
  */
 
 import type { Vec2 } from "../../runtime/state/types.ts";
-import type { Mutation } from "../../runtime/state/transaction.ts";
-import { set } from "../../runtime/state/transaction.ts";
-import { createStore } from "../../runtime/state/store.ts";
-import type { GameStore } from "../../runtime/state/store.ts";
+import { createWorld, defineGame, step } from "../../runtime/sim/index.ts";
+import type { World } from "../../runtime/sim/index.ts";
 
 // --- Types ---
 
@@ -124,54 +121,44 @@ function hasBox(state: SokobanState, pos: Vec2): boolean {
   return state.boxes.some((b) => vecEqual(b, pos));
 }
 
-function checkWin(boxes: Vec2[], goals: Vec2[]): boolean {
-  return goals.every((goal) => boxes.some((box) => vecEqual(box, goal)));
-}
-
-/**
- * Build mutations for a move attempt. Returns empty array if move is invalid.
- */
-export function buildMove(
-  state: SokobanState,
-  direction: Direction,
-): Mutation<SokobanState>[] {
+/** Why the player cannot move, or null. */
+function blocked(state: SokobanState, direction: Direction): string | null {
   const delta = DELTAS[direction];
   const target = addVec(state.player, delta);
-
-  // Can't move into a wall
-  if (isWall(state, target)) return [];
-
-  // Moving into a box
-  if (hasBox(state, target)) {
-    const pushTarget = addVec(target, delta);
-    // Can't push box into wall or another box
-    if (isWall(state, pushTarget) || hasBox(state, pushTarget)) return [];
-
-    // Find box index and push it
-    const boxIndex = state.boxes.findIndex((b) => vecEqual(b, target));
-    const newBoxes = [...state.boxes];
-    newBoxes[boxIndex] = pushTarget;
-    const won = checkWin(newBoxes, state.goals);
-
-    return [
-      set<SokobanState>("player", target),
-      set<SokobanState>(`boxes.${boxIndex}`, pushTarget),
-      set<SokobanState>("moves", state.moves + 1),
-      set<SokobanState>("won", won),
-    ];
-  }
-
-  // Empty floor — just move
-  return [
-    set<SokobanState>("player", target),
-    set<SokobanState>("moves", state.moves + 1),
-  ];
+  if (isWall(state, target)) return "A wall is in the way";
+  if (!hasBox(state, target)) return null;
+  const pushTarget = addVec(target, delta);
+  return isWall(state, pushTarget) || hasBox(state, pushTarget) ? "The box cannot move" : null;
 }
+
+export const sokoban = defineGame({
+  id: "sokoban",
+  revision: 1,
+  turnBased: true,
+  // createSokobanGame puts the chosen level in its place.
+  setup: () => parseLevel("@"),
+  actions: {
+    move: {
+      description: "Walk one tile, pushing the box there",
+      args: { direction: ["up", "down", "left", "right"] },
+      available(state, { direction }) {
+        return state.won ? "The level is solved" : blocked(state, direction) ?? true;
+      },
+      run(state, { direction }): SokobanState {
+        const delta = DELTAS[direction];
+        const player = addVec(state.player, delta);
+        const boxes = state.boxes.map((box) => (vecEqual(box, player) ? addVec(box, delta) : box));
+        const won = state.goals.every((goal) => boxes.some((box) => vecEqual(box, goal)));
+        return { ...state, player, boxes, moves: state.moves + 1, won };
+      },
+    },
+  },
+});
 
 // --- Game controller ---
 
 export type SokobanGame = {
-  store: GameStore<SokobanState>;
+  getState: () => SokobanState;
   move: (direction: Direction) => boolean;
   undo: () => boolean;
   reset: () => void;
@@ -182,38 +169,33 @@ export type SokobanGame = {
  * Create a Sokoban game from a level string.
  */
 export function createSokobanGame(levelText: string): SokobanGame {
-  const initialState = parseLevel(levelText);
-  const store = createStore(initialState);
-  const undoStack: SokobanState[] = [];
+  let world: World<SokobanState> = { ...createWorld(sokoban, { seed: 0 }), state: parseLevel(levelText) };
+  let past: World<SokobanState>[] = [];
 
   return {
-    store,
+    getState: () => world.state,
 
     move(direction: Direction): boolean {
-      const state = store.getState() as SokobanState;
-      if (state.won) return false;
-
-      const mutations = buildMove(state, direction);
-      if (mutations.length === 0) return false;
-
-      undoStack.push(state);
-      const result = store.dispatch(mutations);
-      return result.valid;
-    },
-
-    undo(): boolean {
-      if (undoStack.length === 0) return false;
-      store.replaceState(undoStack.pop()!);
+      const { world: next, rejected } = step(sokoban, world, [{ type: "move", direction }]);
+      if (rejected.length > 0) return false;
+      past.push(world);
+      world = next;
       return true;
     },
 
+    undo(): boolean {
+      const previous = past.pop();
+      if (previous) world = previous;
+      return previous !== undefined;
+    },
+
     reset(): void {
-      undoStack.length = 0;
-      store.replaceState(initialState);
+      world = past[0] ?? world;
+      past = [];
     },
 
     render(): string {
-      const state = store.getState() as SokobanState;
+      const { state } = world;
       const lines: string[] = [];
 
       for (let y = 0; y < state.height; y++) {
