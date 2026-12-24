@@ -6,6 +6,7 @@
 
 declare module "@arcane/runtime/spatial" {
   import type { IsoConfig } from "@arcane/runtime/rendering";
+  import type { SearchResult } from "@arcane/runtime/pathfinding";
   /** Units in one tile width, along x, y and z alike. */
   export declare const TILE_UNITS = 64;
   /** A rectangle on the ground: `x0 <= x < x1` and `y0 <= y < y1`. */
@@ -43,8 +44,10 @@ declare module "@arcane/runtime/spatial" {
       id: string;
       /** For example `"stairs"` or `"ladder"`. Rules decide who can use it. */
       kind: string;
-      /** The places it passes, in order. Each one is joined to the next. */
+      /** The places it passes, in order. Each one is joined to the next, where their tiles are side by side. */
       path: readonly Place[];
+      /** Whether it can only be used in the order of its path. */
+      oneWay?: boolean;
   }>;
   /** The fixed parts of a level, as plain data. Check it with `spaceProblems`. */
   export type Space = Readonly<{
@@ -89,6 +92,85 @@ declare module "@arcane/runtime/spatial" {
       x: number;
       y: number;
   }[];
+
+  /**
+   * A place for an actor: over a tile, with its feet as high as a surface. It is plain data.
+   *
+   * A walker needs the surface under the whole tile. A flier can also be beside it or over a hole, and is then in the air.
+   */
+  export type Spot = Readonly<{
+      /** ID of the solid whose top gives the height. */
+      surface: string;
+      gx: number;
+      gy: number;
+  }>;
+  /** What an actor can do. It can do nothing that is not listed here. */
+  export type Mover = Readonly<{
+      /** Free height it needs. */
+      height: number;
+      /** Width of its body, which is in the middle of the tile. At most a whole tile, which is the default. */
+      width?: number;
+      /** Highest step that it takes up or down without a connection. Default: 0. */
+      step?: number;
+      /** Deepest fall that it accepts when it leaves an edge. Default: 0. */
+      drop?: number;
+      /** Kinds of connections that it can use, such as `"stairs"`. */
+      uses?: readonly string[];
+      /** Moves through the air, so it needs no floor, step, drop or connection. */
+      flies?: boolean;
+  }>;
+  /** The room an actor takes up at a spot. Add an ID to make it an obstacle for others. */
+  export declare function bodyAt(space: Space, mover: Mover, spot: Spot): Box;
+  /**
+   * Why an actor cannot be at a spot, or null if it can. Use it to place one, for example at the start.
+   *
+   * @param obstacles - Other actors. They block the way and nobody can stand on them. Leave out the mover itself.
+   */
+  export declare function spotProblem(space: Space, mover: Mover, spot: Spot, obstacles?: readonly Volume[]): string | null;
+  /**
+   * Why an actor cannot go from one spot to the next, or null if it can.
+   *
+   * A walker goes to a tile beside its own. A flier does that at one height, or goes straight up or down.
+   * `findSpacePath` uses the same rules, so a path stays good for as long as this says null for each of its steps.
+   *
+   * @param obstacles - Other actors. They block the way and nobody can stand on them. Leave out the mover itself.
+   *
+   * @example
+   * walk: {
+   *   description: "Walk to a tile beside yours",
+   *   args: { surface: "string", gx: "int", gy: "int" },
+   *   available: ({ space, hero }, to) => stepProblem(space, HERO, hero, to) ?? true,
+   *   run: (state, { surface, gx, gy }): State => ({ ...state, hero: { surface, gx, gy } }),
+   * }
+   */
+  export declare function stepProblem(space: Space, mover: Mover, from: Spot, to: Spot, obstacles?: readonly Volume[]): string | null;
+  /**
+   * Every spot that an actor can go to in one step: those for which `stepProblem` says null.
+   *
+   * @param obstacles - Other actors. They block the way and nobody can stand on them. Leave out the mover itself.
+   */
+  export declare function legalSteps(space: Space, mover: Mover, from: Spot, obstacles?: readonly Volume[]): Spot[];
+  /** Options for {@link findSpacePath}. */
+  export type SpacePathOptions = Readonly<{
+      /** Other actors. They block the way and nobody can stand on them. Leave out the mover, and the target if it has a body. */
+      obstacles?: readonly Volume[];
+      /** Cost of entering a spot. At least 1, or a dearer path may be returned. Default: 1. */
+      cost?: (spot: Spot) => number;
+      /** Spots to look at before giving up. Default: no limit. */
+      maxIterations?: number;
+  }>;
+  /** Result of {@link findSpacePath}. The path has spots. */
+  export type SpacePathResult = SearchResult<Spot>;
+  /**
+   * Find a cheapest path through a level with several floors. Each step is one that `stepProblem` allows.
+   *
+   * Equally cheap paths are always decided in the same way. The order of the solids and connections has no effect.
+   *
+   * @example
+   * const ghoul: Mover = { height: 96, uses: ["stairs"] };
+   * const { found, path } = findSpacePath(space, ghoul, from, { surface: "upper", gx: 0, gy: 0 });
+   */
+  export declare function findSpacePath(space: Space, mover: Mover, from: Spot, to: Spot, options?: SpacePathOptions): SpacePathResult;
 
   /**
    * The highest surface at or below `z` at a point, or null where there is no floor.

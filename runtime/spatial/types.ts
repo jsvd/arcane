@@ -33,8 +33,10 @@ export type Connection = Readonly<{
   id: string;
   /** For example `"stairs"` or `"ladder"`. Rules decide who can use it. */
   kind: string;
-  /** The places it passes, in order. Each one is joined to the next. */
+  /** The places it passes, in order. Each one is joined to the next, where their tiles are side by side. */
   path: readonly Place[];
+  /** Whether it can only be used in the order of its path. */
+  oneWay?: boolean;
 }>;
 
 /** The fixed parts of a level, as plain data. Check it with `spaceProblems`. */

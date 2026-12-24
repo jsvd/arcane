@@ -40,7 +40,9 @@ Coordinates of a space are whole numbers. `spaceProblems` reports the ones that 
 | --- | --- |
 | `Volume` | Something that takes up space: an ID, an area, `bottom`, `top` and optional holes. Floors, walls and actors are all volumes |
 | `Space` | The fixed volumes of a level, called `solids`, and its connections |
-| `Connection` | A way such as stairs: an ID, a kind and the places it passes |
+| `Connection` | A way such as stairs: an ID, a kind, the places it passes and whether it is one-way |
+| `Spot` | A place for an actor: a tile, and the surface that its feet are level with |
+| `Mover` | What an actor can do: its size, its steps and drops, the connections it uses, or that it flies |
 
 **The top of a volume is its surface**, and both have one ID. So a bridge is a floor from above and a ceiling from below, and the two cannot disagree. A wall has a surface too. Whether an actor may stand there is for the rules to say.
 
@@ -71,6 +73,84 @@ They take a list of volumes, so solids and actors can be asked together: `occupa
 | `pickSurfaces(volumes, px, py, view)` | The surfaces drawn at a pixel, nearest first |
 
 Each looks at every volume. With 1,000 of them, a query takes 4 to 11 µs and a pick 70 µs. Medians with Node 24 on a shared two-core machine.
+
+## Movement
+
+```ts
+const ghoul: Mover = { height: 96, uses: ["stairs"] };
+
+stepProblem(level, ghoul, from, to);            // null, or why the step is refused: '"guard" is in the way'
+legalSteps(level, ghoul, from);                 // every spot for which stepProblem says null
+findSpacePath(level, ghoul, from, goal).path;   // spots, each one a legal step from the last
+```
+
+**There is one definition of a step.** `stepProblem` answers from it, and `findSpacePath` searches with the same function. So a path that was found can be walked. `stepProblem` fits an action's `available`: `stepProblem(…) ?? true`.
+
+A spot is plain data, `{ surface, gx, gy }`, so two actors on one tile and different floors have different spots. It belongs in the state and in saves.
+
+### What a step is
+
+An actor has a square body in the middle of its tile. It is as wide as the tile unless `width` is smaller.
+
+- It goes to one of the four tiles beside its own. There are no diagonal steps.
+- Its body goes up or down over the lower of the two tiles, and across at the greater height. Nothing may be in the space it passes through. So a wall between two tiles stops it, and climbing needs headroom over the lower tile.
+- **A walker** needs one surface under the whole tile at both ends.
+- **A walker never goes straight up or down.** The spots above and below each other on one tile are not joined, not even by a connection. A ladder ends beside its foot, through a hole.
+
+| A walker may change its height | When |
+| --- | --- |
+| Not at all | Always. Floors that touch at the same height are one floor to walk on, whatever their IDs |
+| Up or down, by up to `step` units | `step` is 0 if it is not given |
+| Down, by up to `drop` units | `drop` is 0 if it is not given. The step ends on the first floor below. Fall damage is for the rules |
+| By any amount, along a connection | Its kind is in `uses`, and both tiles lie in consecutive places. With `oneWay: true` only in the order of `path` |
+
+Wide stairs join the tiles that are side by side, lane by lane. An actor whose `step` is as high as a stair does not need the connection, so removing the connection does not stop it.
+
+**A flier** does one thing per step: to a tile beside its own at the same height, or straight up or down. It stops only at the heights of surfaces, and stays in the rectangle around all solids. That includes pits without a bottom. Over a hole its spot is still level with a surface, such as `{ surface: "upper", gx: 3, gy: 3 }`, but it is in the air. It has landed when a walker of its size could stand there:
+
+```ts
+const landed = spotProblem(level, { ...bat, flies: false }, spot) === null;
+```
+
+### Other actors
+
+Pass them as `obstacles`: `{ id: "guard", ...bodyAt(level, GUARD, guard) }`. They block, and nobody walks on their heads. A crate that can be walked on belongs in the solids. Leave out the actor that moves. A path ends at a free spot, so leave out the target too and stop one step before it.
+
+### Paths
+
+- A path is a cheapest one. A step costs 1, up, down and across alike. `cost` gives a spot another cost of at least 1.
+- `found: false` means that there is no way, unless `truncated` is true. That happens only with `maxIterations`. A blocked start or goal is not found either.
+- Equally cheap paths are always decided in the same way. The order of the solids, connections and obstacles has no effect.
+- Where two surfaces have the same height on a tile, both names are accepted. Paths use the smaller ID.
+
+### When a path is out of date
+
+A path is a list of spots and does not watch the level. Two checks tell what happened:
+
+| Question | Check | Cost |
+| --- | --- | --- |
+| Can the next step still be made? | `stepProblem(space, mover, path[i], path[i + 1], obstacles)` is null | 2 µs in the ruin |
+| Has the level changed since? | `space !== spaceOfThePath`. Rules never edit the state, so the same object is the same level | None |
+
+The first finds steps that were blocked, or whose floor is gone. It cannot find a new way that is shorter. The second does, and is also true when a change is far away. It says nothing about other actors, because they are not part of the space. The simplest rule is to search again each turn, as the [hunt](../demos/two-storey-ruin/hunt.ts) does.
+
+An actor whose floor broke is at a spot that no longer carries it. `spotProblem` says so and it has no legal step, except as a flier. The rule that breaks the floor must also move the actor, with `surfaceBelow`.
+
+### Cost
+
+| Level | Actor | Spots looked at | Time |
+| --- | --- | ---: | ---: |
+| The ruin, 7 solids | Walker | 28 | 0.13 ms |
+| | Flier | 70 | 0.5 ms |
+| Two floors of 32 × 32, 400 solids | Walker | 552 | 5 ms |
+| | Flier | 1,394 | 15 ms |
+| Two floors of 100 × 100, 1,000 solids | Walker | 5,271 | 41 ms |
+| | Walker, no way to the goal | 9,510 | 64 ms |
+| | Flier | 15,468 | 220 ms |
+
+From one corner to the spot above it. CPU time, medians with Node 24 on a busy two-core machine. A flier has a spot on each tile for every different height in the level. In large levels search for few actors per turn, or set `maxIterations`.
+
+`findPath` stays the right tool for a flat map. It is 20 to 30 times faster per tile and can move diagonally.
 
 ## Drawing
 
@@ -105,14 +185,17 @@ Drawing order is not part of this module. `isoDepthLayer` still sorts by row and
 
 ## The two-storey ruin
 
-[ruin.ts](../demos/two-storey-ruin/ruin.ts) is a 5 by 5 level with two floors, stairs, a stairwell, a hole and a low wall. Navigation, sight, rendering and authoring use this one level, so that their answers can be compared. Its [tests](../demos/two-storey-ruin/ruin.test.ts) have the expected values written out.
+[ruin.ts](../demos/two-storey-ruin/ruin.ts) is a 5 by 5 level with two floors, stairs, a stairwell, a hole and a low wall. Navigation, sight, rendering and authoring use this one level, so that their answers can be compared. Its [tests](../demos/two-storey-ruin/ruin.test.ts) have the expected values written out, and [navigation.test.ts](../demos/two-storey-ruin/navigation.test.ts) has the lengths of paths counted by hand.
 
-The queries are also compared with a [second implementation](../runtime/spatial/reference.test.ts) that counts unit cubes, in 400 random worlds. The [parity check](simulation.md#the-same-result-in-every-host) runs them in Node and embedded V8.
+[hunt.ts](../demos/two-storey-ruin/hunt.ts) is a small game on it, without a window. The hero walks, drops through holes and breaks floors. The ghoul hunts it over the stairs. The raven flies and gets in the way.
+
+The queries are also compared with a [second implementation](../runtime/spatial/reference.test.ts) that counts unit cubes, in 400 random worlds. A [third one](../runtime/spatial/movement-reference.test.ts) pushes bodies through cubes in 200 random levels. It compares every step, every reachable place and every path. The [parity check](simulation.md#the-same-result-in-every-host) runs them in Node and embedded V8.
 
 ## Limits
 
 - Volumes are boxes with rectangular holes. There are no slopes. Stairs are steps.
 - `surfaceBelow` looks at one point and does not check for room. A point inside a wall gives the floor under the wall.
-- A connection says what it joins. Who can use it, how high a step may be and whether it goes both ways are rules for navigation ([#30](https://github.com/jsvd/arcane/issues/30)).
-- `spaceProblems` does not report overlapping solids or stairs that nobody can climb.
+- `spaceProblems` does not report overlapping solids or stairs that nobody can climb. To test stairs for an actor, call `stepProblem` along them.
+- Actors are at most one tile wide and stand in the middle of tiles.
+- A tile that two floors share by halves carries nobody.
 - Only the diamond isometric view has a projection.

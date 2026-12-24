@@ -128,6 +128,7 @@ The TypeScript runtime is where games are built. It runs in two modes:
 ### Height (`runtime/spatial/`)
 - Levels with stacked floors as plain data: volumes, holes and connections with stable IDs
 - Pure queries: the floor below a point, what occupies a box, head clearance, what is drawn at a pixel
+- Movement: one definition of a legal step for walkers and fliers, used by rules and by the path search
 - See [Height and Stacked Surfaces](spatial.md)
 
 ### State (`runtime/state/`)

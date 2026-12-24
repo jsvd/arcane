@@ -120,8 +120,49 @@ if (nearest) selectTile(nearest.surface.id, Math.floor(nearest.x / T), Math.floo
 
 - Do not store a surface as a height or a list position. Store its ID.
 - `isoDepthLayer` knows no height. Give what stands on an upper floor a higher layer yourself.
-- `findPath` works on one flat grid. It does not use `connections`.
 - Check a level in a test: `assert.deepEqual(spaceProblems(level), [])`.
+
+### Moving and Pathfinding
+
+`findPath` works on one flat grid. For several floors, say what each actor can do and use `findSpacePath`.
+
+```typescript
+import { bodyAt, findSpacePath, legalSteps, stepProblem } from "@arcane/runtime/spatial";
+import type { Mover, Spot } from "@arcane/runtime/spatial";
+
+const HERO: Mover = { height: 80, uses: ["stairs"], drop: 2 * T };  // Also jumps down from the bridge
+const TROLL: Mover = { height: 110, uses: ["stairs"] };
+const BAT: Mover = { height: 32, width: 32, flies: true };          // Goes through holes and over pits
+
+// A spot is a tile and a surface. Keep it in the state instead of x, y and a floor number.
+const start: Spot = { surface: "yard", gx: 3, gy: 2 };
+const goal: Spot = { surface: "bridge", gx: 3, gy: 2 };             // Same tile, on the bridge
+
+const { found, path } = findSpacePath(level, TROLL, start, goal);   // Over the stairs. path[0] is the start
+findSpacePath(level, BAT, start, goal).path;                        // Up beside the bridge, in 3 steps
+```
+
+The rules of a game use the same check as the path, so an actor can walk every path it finds:
+
+```typescript
+actions: {
+  walk: {
+    description: "Walk to a tile beside yours",
+    args: { surface: "string", gx: "int", gy: "int" },
+    choices: ({ level, hero }) => legalSteps(level, HERO, hero),
+    available: ({ level, hero, troll }, to) =>
+      stepProblem(level, HERO, hero, to, [{ id: "troll", ...bodyAt(level, TROLL, troll) }]) ?? true,
+    run: (state, { surface, gx, gy }): State => ({ ...state, hero: { surface, gx, gy } }),
+  },
+},
+```
+
+- An actor can do only what its `Mover` lists. Without `uses: ["stairs"]` it cannot use the stairs. `step: 16` lets it take steps of up to 16 units anywhere.
+- Other actors go in the list of obstacles. To hunt an actor, leave the target out and stop one step before it.
+- A path does not notice changes. Search again each turn, or check the next step with `stepProblem` before taking it.
+- If the floor under an actor breaks, move the actor yourself. `surfaceBelow` says where it lands.
+- Fliers stop only at the heights of surfaces. Over a hole they are in the air: `{ surface: "bridge", gx: 3, gy: 6 }`.
+- Click to walk: `pickSurfaces` gives a surface and a point, which make a spot.
 
 ## Hex Grids
 

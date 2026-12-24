@@ -5,12 +5,13 @@ import { encounter } from "../../demos/roguelike/encounter.ts";
 import { createRoguelikeGame, movePlayer } from "../../demos/roguelike/roguelike.ts";
 import type { Level } from "../../demos/roguelike/roguelike.ts";
 import { sokoban } from "../../demos/sokoban/sokoban.ts";
+import { hunt, MOVERS } from "../../demos/two-storey-ruin/hunt.ts";
 import { ruin } from "../../demos/two-storey-ruin/ruin.ts";
 import { cos, createRecorder, decodeRecording, defineGame, encodeRecording, replay, sin, step } from "../../runtime/sim/index.ts";
-import type { ActionOf, NewWorld, ReplayResult, SimGame } from "../../runtime/sim/index.ts";
+import type { ActionOf, NewWorld, ReplayResult, SimGame, StateOf } from "../../runtime/sim/index.ts";
 import { createRng } from "../../runtime/state/rng.ts";
 import type { Rng } from "../../runtime/state/rng.ts";
-import { clearance, occupants, pickSurfaces, spaceToPixels, surfaceBelow, tileArea } from "../../runtime/spatial/index.ts";
+import { clearance, legalSteps, occupants, pickSurfaces, spaceToPixels, surfaceBelow, tileArea } from "../../runtime/spatial/index.ts";
 import type { Volume } from "../../runtime/spatial/index.ts";
 
 const DIRECTIONS = ["up", "down", "left", "right"] as const;
@@ -155,13 +156,13 @@ type Trace = Readonly<{
 
 /** Play `length` steps with actions drawn from `choose`. Some are refused, which must also be the same. */
 function trace<G extends SimGame<any, any, any>>(
-  game: G, start: NewWorld<G>, length: number, choose: (rng: Rng, i: number) => ActionOf<G>[],
+  game: G, start: NewWorld<G>, length: number, choose: (rng: Rng, i: number, state: StateOf<G>) => ActionOf<G>[],
 ): Trace {
   return {
     record() {
       const rng = createRng(start.seed);
       const recorder = createRecorder(game, start, { checkpointEvery: 1 });
-      for (let i = 0; i < length; i++) recorder.record(step(game, recorder.world, choose(rng, i)));
+      for (let i = 0; i < length; i++) recorder.record(step(game, recorder.world, choose(rng, i, recorder.world.state)));
       return encodeRecording(recorder.recording());
     },
     replay: (text) => replay(game, decodeRecording<G>(text)) as ReplayResult,
@@ -194,6 +195,11 @@ export const traces: Record<string, Trace> = {
     { type: "step", dx: rng.int(-40, 40), dy: rng.int(-40, 40) } as const,
     ...(rng.int(1, 30) === 1 ? [{ type: "smash", x: rng.int(0, 300), y: rng.int(0, 300) } as const] : []),
   ]),
+  // The hero walks off, the raven gets in the way and the ghoul finds a path every turn.
+  ...each([1, 2, 3, 4], "ruin hunt", (seed) => trace(hunt, { seed }, 40, (rng, i, { space, hero, raven }) => [
+    i % 3 === 0 ? { type: "fly", ...rng.pick(legalSteps(space, MOVERS.raven, raven)) } as const
+      : { type: "walk", ...rng.pick(legalSteps(space, MOVERS.hero, hero)) } as const,
+  ])),
   "number stress": trace(numbers, { seed: 5 }, 400, (rng) => [
     ...(rng.int(1, 3) === 1 ? [{ type: "turn", by: rng.float() * 3 } as const] : []),
     ...(rng.int(1, 5) === 1 ? [{ type: "kick" } as const] : []),
