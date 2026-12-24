@@ -295,7 +295,7 @@ At each review:
 | Snapshot-replay, invariants in random play | Determinism testing, automated regression |
 | WFC procedural generation with constraints | Code-defined level generation |
 | Radiance Cascades GI + advanced lighting | 2D global illumination, emissive surfaces |
-| Draw call capture + visual testing assertions | Structured rendering validation for headless tests |
+| Recorded frames + visual testing assertions | Structured rendering validation for headless tests |
 | `arcane-api` conversational agent | "How do I...?" synthesis beyond mechanical `/api` grep |
 | `arcane catalog` persistent cart + file selector | Multi-pack selection workflow, sheet file chooser, grid alignment fix |
 

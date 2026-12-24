@@ -260,3 +260,23 @@ TypeScript turned screen-space items into world items, so the scene lighting dar
 - No shader changes. Screen space binds a different camera and lighting uniform, so custom shaders are unlit there too.
 - The TypeScript helpers no longer read the camera for every glyph and rectangle.
 - The cost is that a screen-space item cannot go behind the world. No demo did this. `parallax: 0` covers fixed backgrounds.
+
+## ADR-022: One Host Interface
+
+### Context
+Engine modules looked for Rust operations by name, in 21 files, and fell back to zeros without them. Node, `arcane test`, `describe` and a window therefore answered the same question differently. `getCamera()` returned the origin in every test, `getTile()` returned 0 and physics stood still. Tests passed on worlds that did nothing. See the [host audit](audits/host-boundaries.md).
+
+### Options
+1. **Fill in each fallback.** Every module would keep a second implementation, and nothing would stop the next one from drifting.
+2. **Mock Rust operations in tests.** Tests would depend on names and packed layouts that are private to the engine.
+3. **One interface with two implementations**, chosen once. State moves to TypeScript, so there is nothing to answer differently.
+
+### Decision
+**One `Host` interface** (`runtime/host/`). `readFrame()` gives one input value per frame. `submitFrame()` takes the whole frame: camera, lights and an ordered list of passes. The headless host serves Node, `arcane test`, `describe` and `inspect`. Physics is an optional part of the host, and asking for it where there is none throws.
+
+### Rationale
+- Camera, tilemaps, lights and font metrics have one implementation, so both hosts agree by construction.
+- A frame is plain data. Tests read the frame that a window would get, not a separate record of draw calls.
+- Passes replace a render target flag, a screen-space flag and separate queues for sprites, tiles and shapes. Clip regions can become passes too.
+- Sprites were already sent in one call. The interface is for correctness, not speed. Costs are in the [audit](audits/host-boundaries.md).
+- The cost is that tiles are packed in TypeScript now, one sprite each.

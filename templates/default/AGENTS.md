@@ -118,7 +118,7 @@ Pick the right function for what you're rendering:
 ├── Text
 │   ├── HUD text -> hud.text("Score", 10, 10)
 │   ├── World text -> drawText("Hello", x, y)
-│   └── Note: drawText() auto-uses crisp MSDF font when renderer is available
+│   └── Note: drawText() uses the crisp built-in MSDF font by default
 ├── A health / progress bar
 │   ├── HUD -> hud.bar(x, y, fillRatio)
 │   └── World (above enemy) -> drawBar(x, y, w, h, fillRatio, { screenSpace: false })

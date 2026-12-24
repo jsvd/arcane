@@ -46,7 +46,7 @@ drawTriangle(100, 50, 50, 150, 150, 150, { color: rgb(0, 200, 100), layer: 5 });
 drawCircle(20, 20, 8, { color: rgb(255, 0, 0), screenSpace: true, layer: 100 });
 ```
 
-Shapes are rendered via scanline sprites (circles, triangles) or a rotated rectangle (lines). They work in headless mode for testing via the draw call capture system.
+Shapes are made of colored triangles and lines. Tests find them in `recordFrame(...).shapes`, see [Testing](testing.md#testing-what-is-drawn).
 
 > **Complex shapes:** For stars, hearts, rounded shapes, gradients, and glow effects, use SDF shapes instead. See [sdf.md](sdf.md).
 

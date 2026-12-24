@@ -73,6 +73,8 @@ The hero bumps an enemy in [roguelike-visual.ts](../../demos/roguelike/roguelike
 
 The script lists all 92 module bindings and the 40 of 63 host bridge fields that `reload_runtime` does not reset. Many of those 40 are refreshed each frame. The camera, bounds, clear color, lighting, GI, tilemaps and MSDF fonts are not [O1]. Solid textures get a new ID on each reload, and nothing frees the old one.
 
+*24 December 2026, since [#81](https://github.com/jsvd/arcane/issues/81):* the camera, bounds, tilemaps, lights and font metrics are TypeScript state now, so a reload starts them over. The bridge resets as a whole and keeps only file textures, sounds and ID counters. Playing sounds still survive a reload [O1].
+
 **Clocks.** `getDeltaTime` is measured wall time, capped by the host at 0.25 s and by `maxDeltaTime` if set. Tweens, particles, transitions, animated tiles and autosave each accumulate their own copy. Physics steps at 1/60 s from a private accumulator. `Date.now` stamps history, saves, snapshots and sounds. No logical tick exists. [#14](https://github.com/jsvd/arcane/issues/14) should add one and pass it to rules.
 
 **Random streams.** Game code uses seeded `Rng` handles. `Math.random` drives TypeScript particles, shake and pitch variation, plus rules in Breakout. `generateId` returns a random UUID.
@@ -245,5 +247,5 @@ Host and renderer choices belong to [#44](https://github.com/jsvd/arcane/issues/
 
 ## Found nearby, not changed
 
-- The roguelike's defeat label never appears. The view tests for phase `lost`, and the rules set `dead` [T2].
+- The roguelike's defeat label never appears. The view tests for phase `lost`, and the rules set `dead`. Fixed since [T2].
 - `tsconfig.json` excludes `demos`, so `arcane dev` and `arcane test` report no type errors for them. A strict check of all demo entry files reports 23, including that one.

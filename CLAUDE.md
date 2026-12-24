@@ -45,10 +45,9 @@ arcane/
 │   │   │   ├── module_loader.rs   — TsModuleLoader: TS transpilation via deno_ast
 │   │   │   ├── runtime.rs         — ArcaneRuntime: V8 + module loader + crypto polyfill
 │   │   │   ├── test_runner.rs     — V8 test runner with #[op2] result reporting
-│   │   │   ├── render_ops.rs      — #[op2] ops: sprites, camera, tilemap, lighting, input, audio, font, viewport
+│   │   │   ├── frame_ops.rs       — #[op2] ops: frame input, camera, lights, passes of packed draws
+│   │   │   ├── render_ops.rs      — #[op2] ops: assets, audio, save files. The bridge to the renderer
 │   │   │   ├── save_files.rs    — Save files behind the op_*_file ops: key check, atomic write
-│   │   │   ├── geometry_ops.rs   — #[op2] ops: op_geo_triangle, op_geo_line → GeoState
-│   │   │   ├── target_ops.rs     — #[op2] ops: render-to-texture (stub, future)
 │   │   │   └── physics_ops.rs    — #[op2] ops: physics world, bodies, constraints, queries (NOT feature-gated)
 │   │   ├── physics/               — Homebrew rigid body physics (NOT feature-gated)
 │   │   │   ├── mod.rs             — Module declarations
@@ -63,13 +62,14 @@ arcane/
 │   │   ├── renderer/              — [feature = "renderer"]
 │   │   │   ├── mod.rs             — Renderer: owns GPU, sprite pipeline, textures, lighting
 │   │   │   ├── gpu.rs             — GpuContext: wgpu device/surface/pipeline setup
-│   │   │   ├── scene.rs           — Scene: draws world, GI, then screen space, each in layer order
+│   │   │   ├── frame.rs           — Frame, Pass: what one frame shows
+│   │   │   ├── requests.rs        — Request: textures, shaders, effects and targets to create or free
+│   │   │   ├── scene.rs           — Scene: draws passes in order: targets, world, GI, then screen space
 │   │   │   ├── sprite.rs          — SpritePipeline: instanced quad rendering + lighting
 │   │   │   ├── texture.rs         — TextureStore: handle-based texture loading + raw upload
 │   │   │   ├── camera.rs          — Camera2D: position, zoom, view/proj matrix
-│   │   │   ├── tilemap.rs         — Tilemap + TilemapStore: tile data, atlas UV, camera culling
 │   │   │   ├── lighting.rs        — LightingState, PointLight, LightingUniform for GPU
-│   │   │   ├── msdf.rs              — MSDF font atlas, glyph metrics, SDF shader pipeline
+│   │   │   ├── msdf.rs              — Built-in MSDF font atlas and text shader
 │   │   │   ├── radiance.rs          — Radiance Cascades 2D GI compute pipeline
 │   │   │   ├── shader.rs            — ShaderStore: custom WGSL fragment shaders, 16 vec4 uniforms
 │   │   │   ├── postprocess.rs       — PostProcessPipeline: offscreen targets, bloom/blur/vignette/CRT
@@ -108,8 +108,17 @@ arcane/
 │           ├── check.rs           — `arcane check` — fast type-check
 │           └── catalog.rs         — `arcane catalog` — visual asset browser with persistent cart
 ├── runtime/
+│   ├── host/                      — The only code that talks to Rust: see docs/architecture.md
+│   │   ├── types.ts               — Host, FrameInput, FrameOutput, Pass, Asset
+│   │   ├── index.ts               — host: native or headless, chosen when the engine loads. requirePhysics()
+│   │   ├── frame.ts               — The frame being built: drawPass(), draft, frameInput(), submitFrame()
+│   │   ├── native.ts              — createNativeHost(): the interface on Rust ops
+│   │   ├── native-physics.ts      — Physics on Rust ops
+│   │   ├── headless.ts            — createHeadlessHost(): keeps IDs, saves and the last frame
+│   │   └── physics.ts             — Physics interface
 │   ├── testing/
 │   │   ├── harness.ts             — Universal test harness (Node + V8)
+│   │   ├── frames.ts              — recordFrame(), playFrame(), assertSpriteDrawn(), assertTextDrawn()
 │   │   ├── failure.ts             — Saved failures: createFailure(), replayFailure(), updateFailure()
 │   │   ├── tas.ts                 — createTASSession(): tick by tick play, branches, goal search
 │   │   ├── random-play.ts         — checkRandomPlay(), checkExample(): invariants in random games, shrinking
@@ -200,7 +209,8 @@ arcane/
 │   │   └── index.ts               — Barrel export
 │   ├── persistence/
 │   │   ├── types.ts               — SaveStore, SaveResult, LoadResult, Migration, StorageBackend
-│   │   ├── storage.ts             — createMemoryStorage(), createFileStorage()
+│   │   ├── storage.ts             — createMemoryStorage()
+│   │   ├── file-storage.ts        — createFileStorage(): the storage of the host
 │   │   ├── save.ts                — createSaveStore(): slots, migrations, checks
 │   │   ├── autosave.ts            — createAutoSave()
 │   │   └── index.ts               — Barrel export
@@ -313,7 +323,8 @@ Read `docs/engineering-philosophy.md` first. It governs everything else.
 - Tests must pass in both Node (`./scripts/run-tests.sh`) and V8 (`cargo run -- test`). Whole games are compared between them by `node scripts/check-parity.mjs`.
 - Pin exact versions of deno_core and deno_ast to avoid API churn.
 - Renderer is behind `renderer` Cargo feature (default on). Headless: `--no-default-features`.
-- Rendering API functions are no-ops in headless mode (safe to import anywhere).
+- Engine code never touches `Deno.core.ops`. It goes through `runtime/host/`, and a test checks this.
+- Rendering functions work headless (safe to import anywhere). The headless host keeps the last frame for tests. Physics throws in Node and runs in `arcane test`.
 - `arcane dev <entry.ts>` opens a window with hot-reload. `arcane test` stays headless.
 - `arcane describe <entry.ts>` prints text description. `arcane inspect <entry.ts> <path>` queries state.
 - Agent protocol: games call `registerAgent()` to install `globalThis.__arcaneAgent`. Rust evals TS to interact.
