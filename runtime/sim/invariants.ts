@@ -107,6 +107,15 @@ function assertStep(game: AnyGame, before: World<any>, actions: readonly any[], 
     problems.join("\n- "));
 }
 
+// Name the first invariant that a state breaks, or return null. Promises about steps are not checked.
+export function _brokenState(game: AnyGame, world: World<any>): string | null {
+  for (const { id, run } of _checksOf(game)) {
+    const outcome = run(game, { world });
+    if (outcome !== true && outcome !== null) return `"${id}": ${_broken(outcome).reason}`;
+  }
+  return null;
+}
+
 /**
  * The same game, with its invariants checked after every `step`. A step that breaks one throws, so
  * the broken world is never committed. Give it to `step` and `registerAgent` while developing, and

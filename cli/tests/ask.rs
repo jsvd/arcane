@@ -5,8 +5,6 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
 use std::thread;
 
 use arcane_core::agent::{dispatch, inspector_channel, mcp};
@@ -40,7 +38,7 @@ struct Server(u16);
 impl Server {
     fn start(entry: &str) -> Self {
         let (tx, rx) = inspector_channel();
-        let (_, port) = mcp::start_mcp_server(0, tx, Arc::new(AtomicBool::new(false)));
+        let (_, port) = mcp::start_mcp_server(0, tx);
         let path = root().join(entry);
         thread::spawn(move || {
             let mut runtime = ArcaneRuntime::new();

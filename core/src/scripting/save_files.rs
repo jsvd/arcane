@@ -13,14 +13,19 @@ fn is_key(key: &str) -> bool {
             .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
 }
 
-/// The file of a key. Every operation on a named save goes through this.
 /// A rejected key is a `TypeError` in scripts, unlike a failure of the disk.
-fn save_path(dir: &Path, key: &str) -> Result<PathBuf, JsErrorBox> {
-    if !is_key(key) {
-        return Err(JsErrorBox::type_error(format!(
-            "invalid save key {key:?}: use letters, digits, \"_\" and \"-\""
-        )));
+pub fn check_key(key: &str) -> Result<(), JsErrorBox> {
+    if is_key(key) {
+        return Ok(());
     }
+    Err(JsErrorBox::type_error(format!(
+        "invalid save key {key:?}: use letters, digits, \"_\" and \"-\""
+    )))
+}
+
+/// The file of a key. Every operation on a named save goes through this.
+fn save_path(dir: &Path, key: &str) -> Result<PathBuf, JsErrorBox> {
+    check_key(key)?;
     Ok(dir.join(format!("{key}.json")))
 }
 

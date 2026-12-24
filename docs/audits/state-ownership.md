@@ -78,6 +78,8 @@ The script lists all 92 module bindings and the 40 of 63 host bridge fields that
 
 *24 December 2026, since [#81](https://github.com/jsvd/arcane/issues/81):* the camera, bounds, tilemaps, lights and font metrics are TypeScript state now, so a reload starts them over. The bridge resets as a whole and keeps only file textures, sounds and ID counters. Playing sounds still survive a reload [O1].
 
+*Later that day, since [#51](https://github.com/jsvd/arcane/issues/51):* sounds stop, and solid textures, render targets and sound data of the old code are freed. The world of a game on `step` survives. See [Hot Reload](../testing-hot-reload.md).
+
 **Clocks.** `getDeltaTime` is measured wall time, capped by the host at 0.25 s and by `maxDeltaTime` if set. Tweens, particles, transitions, animated tiles and autosave each accumulate their own copy. Physics steps at 1/60 s from a private accumulator. `Date.now` stamps history, saves, snapshots and sounds. No logical tick exists. [#14](https://github.com/jsvd/arcane/issues/14) should add one and pass it to rules.
 
 **Random streams.** Game code uses seeded `Rng` handles. `Math.random` drives TypeScript particles, shake and pitch variation, plus rules in Breakout. `generateId` returns a random UUID.
@@ -239,7 +241,7 @@ These are obligations and counterexamples, not proofs. [#16](https://github.com/
 | Replay and TAS | **Evolve.** Record actions and content revision, apply `defaultDt`, fail unreached assertions (#14) | High | — |
 | `WorldSnapshot` and physics snapshot ops | **Remove** both. The ops cannot be called. The snapshot covers only what the caller collects by hand | Medium | A planned game that must fork during rigid-body play. Then build full physics capture and test it |
 | Agent protocol | **Evolve.** Accept a game with `step`, drop the two adapters, return changes instead of whole state | High | A client that depends on the full state in each action result |
-| Hot reload | **Evolve.** Reset the bridge as a whole, keep only path caches and ID counters, stop audio (#51) | Medium | Running it on a working graphics host. This finding is from source |
+| Hot reload | **Evolve.** Reset the bridge as a whole, keep only path caches and ID counters, stop audio (#51). Done on 24 December 2026 | Medium | Running it on a working graphics host. This finding is from source |
 | Module-level engine state | **Retain** for presentation. Rules must not read it. Move scene state into game state when #50 needs it | Medium | Two sessions in one isolate, which would force explicit contexts |
 
 Host and renderer choices belong to [#44](https://github.com/jsvd/arcane/issues/44).

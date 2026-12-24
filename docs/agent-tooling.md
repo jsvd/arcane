@@ -158,9 +158,10 @@ Check `tools/list` against the [server definitions](../core/src/agent/mcp.rs) fo
 | `capture_snapshot` | Capture a snapshot of registered game state | *none* |
 | `rewind` | Restore the snapshot taken at agent registration | *none* |
 | `run_tests` | Run the game tests | *none* |
-| `get_frame_stats` | Last frame: `fps`, `frame_ms` between frames, `script_ms` in the game script, `draw_calls` | *none* |
+| `get_frame_stats` | Last frame: `fps`, `frame_ms` between frames, `script_ms` in the game script, `draw_calls`. Also `textures` on the GPU, the `revision` of the code and `paused` | *none* |
 | `capture_frame` | Capture a PNG, optionally scaled or cropped, and the observation of the frame it shows | `{ scale?, regionX?, regionY?, regionWidth?, regionHeight? }` |
-| `hot_reload` | Trigger a hot-reload of the game script | *none* |
+| `hot_reload` | Load the changed code now, and wait for the result. See [Hot Reload](testing-hot-reload.md) | `{ revision?, state?: "keep" \| "reset" }` |
+| `pause`, `resume` | Stop calling the game's frames, and go on. See [Pause](testing-hot-reload.md#pause) | *none* |
 
 ### Example: MCP session
 
@@ -222,7 +223,7 @@ A player, a timer or another agent can change the game between two requests. Sen
 
 - After an undo or rewind the game can come back to the same tick another way. Send `world` too, from `observe` or the last result, to catch that.
 - In a demo that does not run on `step`, any frame may change the state. There every frame counts as a tick, and there is no `world`.
-- A real-time game moves on 60 times a second, so an action with a `tick` is nearly always stale. Leave it out, or use `play_frames`. There is no pause yet.
+- A real-time game moves on 60 times a second, so an action with a `tick` is nearly always stale. Leave it out, use `play_frames`, or call `pause` first.
 - After a timeout (504) the action may still run. With a `tick` it is safe to send it again.
 
 | `code` | Meaning |
@@ -366,9 +367,10 @@ Other codes are `unsupported`, for something this host or game cannot do, `not-f
 | `GET /observe` | |
 | `POST /observe`, `POST /action`, `POST /simulate`, `POST /play` | The input of the tool, as above |
 | `POST /rewind` | none |
-| `POST /hot_reload` | none |
+| `POST /hot_reload` | The input of the tool, or none |
+| `POST /pause`, `POST /resume` | none |
 
-A failed request has a status of 400 or more: 400 for a bad body, 404 for an unknown route or a game without `registerAgent()`, 409 for a stale action, 422 for any other rejected action, 500 for a thrown error, 501 for something this host or game cannot do.
+A failed request has a status of 400 or more: 400 for a bad body, 404 for an unknown route or a game without `registerAgent()`, 409 for a stale action or reload, 422 for any other rejected action and for refused code, 500 for a thrown error, 501 for something this host or game cannot do.
 
 `/capture` answers with the PNG in base64. The headers `X-Arcane-Frame` and `X-Arcane-Tick` say which frame it shows. `/play` with `capture` has it in the field `image`.
 

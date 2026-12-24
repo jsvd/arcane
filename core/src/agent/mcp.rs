@@ -1,6 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
-use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
 use deno_core::serde_json::{self, Value, json};
@@ -50,7 +48,17 @@ static MCP_TOOLS: &[McpTool] = &[
     },
     McpTool {
         name: "hot_reload",
-        description: "Trigger a hot reload of the game entry file",
+        description: "Load the game's changed code now and wait for the result. The game goes on at the same tick, or the old code goes on if the new code fails. Returns reloaded, unchanged or refused, with the revision and the reason",
+        input_schema: r#"{"type":"object","properties":{"revision":{"type":"integer","description":"Reject the request as stale if the game runs another revision of the code"},"state":{"type":"string","enum":["keep","reset"],"description":"reset starts a new game, also if the code did not change. Default: keep"}}}"#,
+    },
+    McpTool {
+        name: "pause",
+        description: "Stop the game's frames, in any game. The window shows the last one. Actions and play_frames still work and show their result",
+        input_schema: r#"{"type":"object","properties":{}}"#,
+    },
+    McpTool {
+        name: "resume",
+        description: "Let the game's frames run again after pause. No time is made up",
         input_schema: r#"{"type":"object","properties":{}}"#,
     },
     McpTool {
@@ -95,7 +103,7 @@ static MCP_TOOLS: &[McpTool] = &[
     },
     McpTool {
         name: "get_frame_stats",
-        description: "Get statistics of the last frame: FPS, milliseconds between frames, milliseconds in the game script, draw calls",
+        description: "Get statistics of the last frame: FPS, milliseconds between frames, milliseconds in the game script, draw calls. Also the textures on the GPU, the revision of the code and whether the game is paused",
         input_schema: r#"{"type":"object","properties":{}}"#,
     },
     McpTool {
@@ -108,12 +116,9 @@ static MCP_TOOLS: &[McpTool] = &[
 /// Start the MCP server on a background thread.
 /// The MCP server uses JSON-RPC 2.0 over HTTP (Streamable HTTP transport).
 /// Returns a join handle and the actual port the server bound to (useful when port=0).
-/// The `reload_flag` allows the hot_reload tool to bypass a hung main thread
-/// by directly setting the flag instead of sending through the inspector channel.
 pub fn start_mcp_server(
     port: u16,
     request_tx: RequestSender,
-    reload_flag: Arc<AtomicBool>,
 ) -> (JoinHandle<()>, mpsc::Receiver<u16>) {
     let (port_tx, port_rx) = mpsc::channel();
     let handle = thread::spawn(move || {
@@ -151,7 +156,7 @@ pub fn start_mcp_server(
                 continue;
             }
 
-            let response_body = handle_jsonrpc(&body, &request_tx, &reload_flag);
+            let response_body = handle_jsonrpc(&body, &request_tx);
             let resp = build_json_response(200, &response_body);
             let _ = request.respond(resp);
         }
@@ -160,7 +165,7 @@ pub fn start_mcp_server(
 }
 
 /// Handle a JSON-RPC 2.0 request and return the response body.
-fn handle_jsonrpc(body: &str, request_tx: &RequestSender, reload_flag: &Arc<AtomicBool>) -> String {
+fn handle_jsonrpc(body: &str, request_tx: &RequestSender) -> String {
     let request: Value = match serde_json::from_str(body) {
         Ok(request) => request,
         Err(e) => return rpc_error(&Value::Null, -32700, &format!("Parse error: {e}")),
@@ -192,7 +197,7 @@ fn handle_jsonrpc(body: &str, request_tx: &RequestSender, reload_flag: &Arc<Atom
             if !MCP_TOOLS.iter().any(|tool| tool.name == name) {
                 return rpc_error(id, -32602, &format!("Unknown tool: {name}"));
             }
-            let response = call_tool(name, &params["arguments"], request_tx, reload_flag);
+            let response = call_tool(name, &params["arguments"], request_tx);
             tool_result(response)
         }
         "ping" => json!({}),
@@ -257,9 +262,10 @@ pub fn tool_request(name: &str, arguments: &Value) -> Result<InspectorRequest, I
             };
             InspectorRequest::CaptureFrame { options: super::CaptureFrameOptions { scale, region } }
         }
-        "hot_reload" | "run_tests" => {
-            return Err(InspectorResponse::error(501, format!("{name} needs a running arcane dev")));
-        }
+        "hot_reload" => InspectorRequest::HotReload { params: arguments.to_string() },
+        "pause" => InspectorRequest::Pause(true),
+        "resume" => InspectorRequest::Pause(false),
+        "run_tests" => return Err(InspectorResponse::error(501, "run_tests needs a running arcane dev".into())),
         _ => return Err(InspectorResponse::error(404, format!("Unknown tool: {name}"))),
     })
 }
@@ -269,27 +275,8 @@ fn call_tool(
     name: &str,
     arguments: &Value,
     request_tx: &RequestSender,
-    reload_flag: &Arc<AtomicBool>,
 ) -> InspectorResponse {
     let inspector_req = match name {
-        "hot_reload" => {
-            // Probe the game loop channel to check if the window is still running.
-            // If the receiver (mcp_rx in frame_callback) has been dropped (window closed),
-            // send() returns Err immediately — no blocking wait.
-            let (probe_tx, _probe_rx) = mpsc::channel();
-            if request_tx.send((InspectorRequest::Health, probe_tx)).is_err() {
-                return InspectorResponse::error(
-                    503,
-                    "Game window is not running. Start it with: arcane dev src/visual.ts".into(),
-                );
-            }
-            // Game loop alive — set the reload flag directly.
-            // This works even if the main thread is hung (frame watchdog also detects hangs).
-            // The probe_rx is dropped here; the frame callback's send() for Health will fail
-            // silently (error is ignored with let _ = resp_tx.send(...)).
-            reload_flag.store(true, Ordering::SeqCst);
-            return InspectorResponse::json(r#"{"ok":true,"reloading":true}"#.into());
-        }
         // A subprocess, so it works without anything registered in the game.
         "run_tests" => return run_tests(),
         _ => match tool_request(name, arguments) {
@@ -303,7 +290,7 @@ fn call_tool(
     let (resp_tx, resp_rx) = mpsc::channel();
 
     if request_tx.send((inspector_req, resp_tx)).is_err() {
-        return InspectorResponse::error(503, "Game loop disconnected".into());
+        return InspectorResponse::error(503, "Game window is not running. Start it with: arcane dev src/visual.ts".into());
     }
 
     resp_rx
@@ -421,16 +408,11 @@ mod tests {
         }
     }
 
-    fn test_reload_flag() -> Arc<AtomicBool> {
-        Arc::new(AtomicBool::new(false))
-    }
-
     #[test]
     fn handle_initialize() {
         let (tx, _rx) = mpsc::channel();
-        let flag = test_reload_flag();
         let body = r#"{"jsonrpc":"2.0","method":"initialize","id":1}"#;
-        let resp = handle_jsonrpc(body, &tx, &flag);
+        let resp = handle_jsonrpc(body, &tx);
         assert!(resp.contains("protocolVersion"));
         assert!(resp.contains("arcane-mcp"));
         assert!(resp.contains(r#""id":1"#));
@@ -439,9 +421,8 @@ mod tests {
     #[test]
     fn handle_tools_list() {
         let (tx, _rx) = mpsc::channel();
-        let flag = test_reload_flag();
         let body = r#"{"jsonrpc":"2.0","method":"tools/list","id":2}"#;
-        let resp = handle_jsonrpc(body, &tx, &flag);
+        let resp = handle_jsonrpc(body, &tx);
         assert!(resp.contains("get_state"));
         assert!(resp.contains("execute_action"));
         assert!(resp.contains(r#""id":2"#));
@@ -450,9 +431,8 @@ mod tests {
     #[test]
     fn handle_ping() {
         let (tx, _rx) = mpsc::channel();
-        let flag = test_reload_flag();
         let body = r#"{"jsonrpc":"2.0","method":"ping","id":3}"#;
-        let resp = handle_jsonrpc(body, &tx, &flag);
+        let resp = handle_jsonrpc(body, &tx);
         assert!(resp.contains(r#""result":{}"#));
         assert!(resp.contains(r#""id":3"#));
     }
@@ -460,9 +440,8 @@ mod tests {
     #[test]
     fn handle_unknown_method() {
         let (tx, _rx) = mpsc::channel();
-        let flag = test_reload_flag();
         let body = r#"{"jsonrpc":"2.0","method":"foo/bar","id":4}"#;
-        let resp = handle_jsonrpc(body, &tx, &flag);
+        let resp = handle_jsonrpc(body, &tx);
         assert!(resp.contains("error"));
         assert!(resp.contains("-32601"));
         assert!(resp.contains("foo/bar"));
@@ -470,7 +449,7 @@ mod tests {
 
     #[test]
     fn tool_count() {
-        assert_eq!(MCP_TOOLS.len(), 17);
+        assert_eq!(MCP_TOOLS.len(), 19);
     }
 
     #[test]

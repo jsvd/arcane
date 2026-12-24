@@ -46,6 +46,7 @@ function start(width: number, height: number): void {
     game: breakout,
     world: () => world,
     commit,
+    restore: (kept) => { world = previous = kept; }, // Do not draw the way from a new game to this one
     describe: (s, { verbosity }) => {
       if (verbosity === "minimal") return `Score: ${s.score}, Lives: ${s.lives}, Phase: ${s.phase}`;
       const bricksLeft = s.bricks.filter((b) => b.hp > 0).length;

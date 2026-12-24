@@ -62,11 +62,11 @@ const variables = moduleState.reduce((sum, [, count]) => sum + count, 0);
 console.log(`\ninfo  ${variables} mutable module-level bindings in ${moduleState.length} runtime modules`);
 for (const [path, count] of moduleState) console.log(`      ${String(count).padStart(3)}  ${path}`);
 
-const reset = read("core/src/scripting/render_ops.rs").match(/pub fn reload\(&mut self\) \{([^]*?)\n {4}\}/)[1];
-claim("O1", "fixed: a hot reload starts over with the frame, shaders and effects. Playing sounds survive it (source only)", () => ({
-  startsOver: ["self.frame = Frame::default()", "Request::Reload"].every((line) => reset.includes(line)),
-  stopsAudio: reset.includes("StopAll"),
-}), { startsOver: true, stopsAudio: false });
+const reset = read("core/src/scripting/render_ops.rs").match(/pub fn trial\(&self\) -> Self \{([^]*?)\n {4}\}/)[1];
+claim("O1", "fixed: a hot reload starts over with the frame, shaders and effects. So do sounds (source only)", () => ({
+  startsOver: ["..Self::new(self.base_dir.clone())", "Request::Reload"].every((line) => reset.includes(line)),
+  stopsAudio: reset.includes("AudioCommand::Reset"),
+}), { startsOver: true, stopsAudio: true });
 
 // --- Trace of a hit in the generated roguelike (T) ---
 

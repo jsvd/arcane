@@ -29,6 +29,8 @@ impl AudioBus {
 pub enum AudioCommand {
     LoadSound { id: u32, data: Vec<u8> },
     StopAll,
+    /// The game has new code. Stop all sounds, forget their data and set every volume to 1.
+    Reset,
     SetMasterVolume { volume: f32 },
 
     // Phase 20: New instance-based commands
@@ -138,7 +140,12 @@ pub fn start_audio_thread(rx: AudioReceiver) -> std::thread::JoinHandle<()> {
                     sounds.insert(id, Arc::new(data));
                 }
 
-                AudioCommand::StopAll => {
+                command @ (AudioCommand::StopAll | AudioCommand::Reset) => {
+                    if matches!(command, AudioCommand::Reset) {
+                        sounds.clear();
+                        master_volume = 1.0;
+                        bus_volumes = [1.0; 4];
+                    }
                     for (_, sink) in sinks.drain() {
                         sink.stop();
                     }

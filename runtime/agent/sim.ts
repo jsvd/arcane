@@ -5,6 +5,7 @@ import { _refusal, step } from "../sim/step.ts";
 import { _errorMessage, _seal } from "../sim/values.ts";
 import type { ActionOf, Field, Fields, StateOf, World } from "../sim/types.ts";
 import type { Adapter, Attempt } from "./adapter.ts";
+import { _createReload } from "./reload.ts";
 import { _createAsker } from "./ask.ts";
 import type { ActionChoice, ActionInfo, AnySimGame, SimAgentConfig } from "./types.ts";
 
@@ -100,5 +101,7 @@ export function _createSimAdapter<G extends AnySimGame>(config: SimAgentConfig<G
       commit({ world: initial, events: [], applied: [], rejected: [] });
       return config.world().state;
     },
+
+    reload: _createReload(config),
   };
 }

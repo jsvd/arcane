@@ -58,6 +58,7 @@ const COMPARE = "runtime/assets/compare.test.ts";
 const ATLAS = "runtime/rendering/atlas.test.ts";
 const KNIGHT = "demos/knight/knight.test.ts";
 const PROMISES = "scripts/promises/inventory.test.ts";
+const RELOAD = "runtime/agent/reload.test.ts";
 const PULL_REQUEST = "scripts/promises/pull-request.test.ts";
 
 const faults = [
@@ -1416,6 +1417,49 @@ const faults = [
     from: "const report = run();\n    assertPassed(report);",
     to: "const report = run();",
     caughtBy: [[PULL_REQUEST, "cannot accept a check that ran out of time, or a proof without its evidence", /card-battler-random-play/]],
+  },
+  {
+    name: "reload-restarts-dice",
+    breaks: "New code goes on with the random cursor of a new game",
+    file: "runtime/agent/reload.ts",
+    from: "rng: _seal(kept.rng), state:",
+    to: "rng: config.world().rng, state:",
+    caughtBy: [[RELOAD, "goes on at the same tick with the same random draws", /rng|s0/]],
+  },
+  {
+    name: "reload-skips-checks",
+    breaks: "New code goes on from a state that its own checks refuse",
+    file: "runtime/agent/reload.ts",
+    from: "createSaveStore<unknown>({ ...saves, storage, prefix: \"\" })",
+    to: "createSaveStore<unknown>({ version, migrations: saves.migrations, storage, prefix: \"\" })",
+    caughtBy: [[RELOAD, "refuses a state that the checks or invariants of the new code reject", /it was accepted/]],
+  },
+  {
+    name: "reload-hides-new-field",
+    breaks: "A field that the state got under the same version is missing after a reload, and nobody says so",
+    file: "runtime/agent/reload.ts",
+    from: "if (old === undefined) return `${path} is new`;",
+    to: "if (old === undefined) return null;",
+    caughtBy: [
+      [RELOAD, "refuses a state with another shape under the same version, and names the field", /it was accepted/],
+      [RELOAD, "knows a changed shape also when the game registered again later on", /it was accepted/],
+    ],
+  },
+  {
+    name: "reload-breaks-invariant",
+    breaks: "New code goes on from a world that breaks one of its invariants",
+    file: "runtime/agent/reload.ts",
+    from: "if (broken) throw",
+    to: "if (false) throw",
+    caughtBy: [[RELOAD, "refuses a state that the checks or invariants of the new code reject", /it was accepted/]],
+  },
+  {
+    name: "reload-not-verified",
+    breaks: "A game that drops the kept world counts as going on",
+    file: "runtime/agent/reload.ts",
+    from: "if (_hashWorld(config.world()) !== _hashWorld(world)) {",
+    to: "if (false) {",
+    caughtBy: [[RELOAD, "notices when the world did not become the live one", /.*/]],
   },
 ];
 

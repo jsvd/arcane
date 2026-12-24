@@ -87,6 +87,8 @@ jobs:
           SMOKE_OUT: smoke-out
       - name: Pictures, ticks and input that agents get belong together
         run: node scripts/check-agent-window.mjs
+      - name: 100 edits of a running game, and every kind of bad edit
+        run: node scripts/check-reload.mjs
       - name: Upload demo logs and frames
         if: failure()
         uses: actions/upload-artifact@v4

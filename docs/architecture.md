@@ -149,7 +149,7 @@ The geometry pipeline (`core/renderer/geometry.rs`, `shaders/geom.wgsl`) draws a
 
 ### Scripting (`core/scripting/`)
 - V8 embedding via deno_core
-- Script hot-reload (creates fresh V8 isolate on file change)
+- Script [hot-reload](testing-hot-reload.md) (tries new code in a second V8 isolate, which takes over only if it works)
 - FFI bridge between TS game logic and Rust systems
 - Op files: `frame_ops.rs` (frame input, frame settings, passes), `render_ops.rs` (loading assets, audio, save files), `physics_ops.rs` (bodies, constraints, queries)
 
@@ -227,7 +227,7 @@ const roll = left.rng.int(1, 20); // right still has its original cursor
 - Capture rejects cycles, non-finite numbers, accessors and unsupported values with a path such as `$.enemies[1].hp`. Decode validates the envelope, tags, references and RNG words. The generic type argument describes the expected game schema. Validate game-specific fields before replacing live state.
 - For recordings, use `encodeRecording` and `decodeRecording` from [`runtime/sim`](simulation.md#recordings). They also check the shape of the recording. Objects that worlds have in common are written once.
 - For save files, use [`createSaveStore`](../runtime/persistence/save.ts). It wraps the same encoding in a file with a save version, runs migrations and never overwrites data it cannot load. See [Save migrations](save-migrations.md), including [how recordings relate to save versions](save-migrations.md#recordings-and-save-versions).
-- A `World` made by `step` is plain data, so it needs no special case: its random cursor is stored as numbers. Native physics cannot be captured. Inspector JSON and file-watcher reloads have separate lifecycles.
+- A `World` made by `step` is plain data, so it needs no special case: its random cursor is stored as numbers. Native physics cannot be captured. A [hot reload](testing-hot-reload.md) carries such a world over to the new code. Inspector JSON is for display only.
 
 
 ### Rendering Bridge (`runtime/rendering/`)
@@ -405,7 +405,8 @@ arcane/
 │
 ├── cli/                     # The arcane CLI
 │   └── commands/
-│       ├── dev.rs           # arcane dev (window + game loop + hot-reload)
+│       ├── dev.rs           # arcane dev (window + game loop)
+│       ├── reload.rs        # The running game and its code: trying new code, revisions
 │       ├── test.rs          # arcane test (V8 headless test runner)
 │       ├── describe.rs      # arcane describe (text state description)
 │       ├── inspect.rs       # arcane inspect (query state paths)

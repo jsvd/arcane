@@ -88,7 +88,27 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
   },
   {
     name: "hot_reload",
-    description: "Trigger a hot reload of the game entry file",
+    description: "Load the game's changed code now and wait for the result. The game goes on at the same tick, or the old code goes on if the new code fails. Returns reloaded, unchanged or refused, with the revision and the reason",
+    inputSchema: {
+      type: "object",
+      properties: {
+        revision: { type: "integer", description: "Reject the request as stale if the game runs another revision of the code" },
+        state: {
+          type: "string",
+          enum: ["keep", "reset"],
+          description: "reset starts a new game, also if the code did not change. Default: keep",
+        },
+      },
+    },
+  },
+  {
+    name: "pause",
+    description: "Stop the game's frames, in any game. The window shows the last one. Actions and play_frames still work and show their result",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "resume",
+    description: "Let the game's frames run again after pause. No time is made up",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -233,7 +253,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
   },
   {
     name: "get_frame_stats",
-    description: "Get statistics of the last frame: FPS, milliseconds between frames, milliseconds in the game script, draw calls",
+    description: "Get statistics of the last frame: FPS, milliseconds between frames, milliseconds in the game script, draw calls. Also the textures on the GPU, the revision of the code and whether the game is paused",
     inputSchema: { type: "object", properties: {} },
   },
   {

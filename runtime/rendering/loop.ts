@@ -2,7 +2,7 @@ import { beginFrame, endFrame, frameInput, skipFrame, submitFrame } from "../hos
 import type { FrameInput } from "../host/types.ts";
 import { getCamera } from "./camera.ts";
 import { _resetTextShaders } from "./text.ts";
-import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
+import { _leaveStoppedRule, _refuseDeviceInRule } from "../sim/rule-scope.ts";
 
 /**
  * Register a callback to be called every frame.
@@ -22,6 +22,7 @@ export function onFrame(callback: () => void): void {
   // Rust calls this global. So do playFrame() in tests, and agents, which give the input
   // and hide every frame but the last.
   (globalThis as any).__frameCallback = (scripted?: FrameInput, hidden = false) => {
+    _leaveStoppedRule();
     beginFrame(scripted);
     try {
       callback();
