@@ -1,6 +1,6 @@
 # Games with `step`
 
-Use this for turn-based or rule-heavy games: anything with items, statuses, cards or combat. A game is data plus rules, and one function applies them. Keys, agents and tests all call it, so they cannot disagree.
+Use this for games with rules worth testing: items, statuses, cards, combat, or real-time play that should be the same on every machine. A game is data plus rules, and one function applies them. Keys, agents and tests all call it, so they cannot disagree.
 
 `arcane new my-game --structured` creates a working example. A small game that only moves and draws things does not need any of this.
 
@@ -51,7 +51,7 @@ result.rejected;           // actions that did not run, each with its reason
 
 | Part | Use it for |
 | --- | --- |
-| `setup(rng)` | The first state. Write it above the rules, because their types come from it |
+| `setup(rng, options)` | The first state, for example from a [level](#start-options). Write it above the rules, because their types come from it |
 | `actions` | What a player or agent can ask for. `available` returns `true` or a reason |
 | `systems` | What happens every turn or tick after the actions, such as enemies and poison |
 | `reactions` | What happens because of an event, such as loot after a defeat |
@@ -66,7 +66,8 @@ Arguments and event fields are `"int"`, `"number"`, `"string"`, `"boolean"` or a
 - **Keep the state plain.** Numbers, strings, booleans, arrays and plain objects. A `Map`, a function or `NaN` is refused at once, with its path.
 - **Draw with `ctx.rng`** (`int`, `float`, `pick`, `shuffle`, `roll`), never `Math.random()`. The cursor is in the world, so a saved game continues with the same draws.
 - **Work values out** instead of storing them. `attackOf(state)` cannot be out of date after an equip. A stored `attack` can.
-- **Do not import rendering.** Rules emit events. The screen reads them.
+- **Do not import rendering.** Rules emit events. The screen reads them. Reading keys, frame time, the camera, the window size or physics bodies in a rule throws.
+- **Use `sin` and `cos` from `@arcane/runtime/sim`.** `Math.sin` and `Math.cos` can differ in the last digit between Node and the game window.
 
 ## Order
 
@@ -105,7 +106,112 @@ registerAgent({ game: skirmish, world: () => world, commit });
 | Undo | Keep the old `world` and assign it back |
 | Preview | Call `step` and ignore the world it returns |
 | Save | `saves.save(world)`. See [saves](saves.md) |
-| Start from another state, for a level or a test | `{ ...createWorld(game, { seed }), state }` |
+| Start a chosen level | [Start options](#start-options) |
+| Start from any state, for a test | `{ ...createWorld(game, { seed }), state }` |
+
+## Start options
+
+What a new game needs to know besides the seed goes through `setup`. Options are plain data, so a recording can start the same game again.
+
+```typescript
+const maze = defineGame({
+  id: "maze",
+  revision: 1,
+  turnBased: true,
+  setup: (_rng, { level }: { level: string }): State => parseLevel(level),
+  actions: { /* … */ },
+});
+
+let world = createWorld(maze, { seed: 1, options: { level: "#@ $.#" } });
+```
+
+Pass the window size this way too, because rules cannot read it.
+
+## Real-time games
+
+Declare `tickRate` and let a ticker turn frame time into ticks. The rules then run at 60 ticks per second on every screen, and the same actions always give the same game.
+
+```typescript
+import { createTicker, createWorld, defineGame, step } from "@arcane/runtime/sim";
+
+const TICK_RATE = 60;
+const runner = defineGame({
+  id: "runner",
+  revision: 1,
+  tickRate: TICK_RATE,
+  setup: () => ({ x: 0, y: 0, vy: 0 }),
+  actions: {
+    right: { description: "Run right for one tick", run: (s) => ({ ...s, x: s.x + 200 / TICK_RATE }) },
+    jump: {
+      description: "Jump",
+      available: (s) => s.y === 0 || "Already in the air",
+      run: (s) => ({ ...s, vy: 400 }),
+    },
+  },
+  systems: [{
+    id: "gravity",
+    run(s) {
+      const y = Math.max(0, s.y + s.vy / TICK_RATE);
+      return { ...s, y, vy: y === 0 ? 0 : s.vy - 900 / TICK_RATE };
+    },
+  }],
+});
+
+const ticker = createTicker(runner);
+let world = createWorld(runner, { seed: 1 });
+let previous = world;
+
+app.onFrame(({ dt }) => {
+  if (isKeyPressed("p")) ticker.paused ? ticker.resume() : ticker.pause();
+  if (isKeyPressed("Space")) ticker.queue({ type: "jump" });       // once, on the next tick
+  ticker.advance(dt, (once) => {
+    const held = isKeyDown("ArrowRight") ? [{ type: "right" } as const] : [];
+    previous = world;
+    world = step(runner, world, [...held, ...once]).world;
+  });
+  // Draw between the last two ticks, so motion is smooth on a fast screen.
+  const x = previous.state.x + (world.state.x - previous.state.x) * ticker.fraction;
+  drawHero(x, world.state.y);
+});
+```
+
+- **Give key presses to `queue`.** A frame can run no tick or several. A press put into the step directly would be lost or counted twice.
+- **Never pass `dt` to a rule.** One tick is always `1 / tickRate` seconds.
+- After a long stall at most 5 ticks run and the rest is dropped. Change it with `createTicker(game, { maxCatchUp })`.
+
+## Record and replay
+
+A recorder keeps how the game started and the actions of each tick. Add it to `commit`.
+
+```typescript
+import { createRecorder, decodeRecording, encodeRecording, replay } from "@arcane/runtime/sim";
+
+const recorder = createRecorder(skirmish, { seed: 7 });
+let world = recorder.world;
+
+function commit(result: StepResult<typeof skirmish>): void {
+  world = result.world;
+  recorder.record(result);
+}
+
+const json = encodeRecording(recorder.recording());   // text, for a file or a bug report
+```
+
+In a test, play it again. The same recording gives the same game in Node, in `arcane test` and in the window:
+
+```typescript
+it("replays the bug report", () => {
+  const { world, divergence } = replay(skirmish, decodeRecording<typeof skirmish>(json));
+  assert.equal(divergence?.message, undefined);
+  assert.equal(world.state.goblin.hp, 0);
+});
+```
+
+- **Raise `revision`** when a rule change makes old recordings play differently. `replay` refuses another revision instead of guessing.
+- **`divergence`** names the first tick that differs and its actions. Record with `{ checkpointEvery: 1 }` to also get the field and both values.
+- `replay(game, recording, { to: 40 })` stops at tick 40, to look at the world there.
+- After an undo, call `recorder.rewind(world)`. After loading a save, start a new one: `createRecorder(game, { world })`.
+- To check that your rules do not read anything outside the state, replay a recording right after making it.
 
 ## Find who changes a field
 
@@ -184,6 +290,8 @@ it("poisons with a dagger until the poison runs out", () => {
 | `state.hero.hp is NaN` | The named rule made a bad number |
 | `more than 1000 events in one step` | Two reactions answer each other. Check `event.cause`, or use up a charge |
 | `Reaction "b" is after "a", which does not exist` | Fix the ID in `after` |
+| `getDeltaTime() cannot be used in a rule` | Read it outside, and pass the value in as an action or a start option |
+| `Tick 12: … was refused` in a replay | The rules changed since the recording. Raise `revision` and record again |
 | `Type 'boolean' is not assignable to type 'string \| true'` | `available` needs a reason: `hp > 0 \|\| "It is dead"` |
 | `Type 'string' is not assignable to type '"fists" \| "sword"'` | Write the return type of `run` |
 | `Spread types may only be created from object types` | Move `setup` above the rules |

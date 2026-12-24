@@ -147,7 +147,7 @@ Writable copies let a transform edit its input and return it. Freezing the origi
 
 #### Logical snapshots
 
-Use [the state codec](../runtime/state/snapshot-codec.ts) for a game state that will resume execution. Replay, property checks, TAS checkpoints, agent simulation and rewind all use the same copy rules. A restored RNG continues from the saved cursor. Creating another RNG from the seed would repeat earlier draws.
+Use [the state codec](../runtime/state/snapshot-codec.ts) for a game state that will resume execution. Recordings, saves, property checks, agent simulation and rewind all use the same rules. A restored RNG continues from the saved cursor. Creating another RNG from the seed would repeat earlier draws.
 
 ```ts
 import { createRng, encodeSnapshot, decodeSnapshot } from "@arcane/runtime/state";
@@ -163,7 +163,7 @@ const roll = left.rng.int(1, 20); // right still has its original cursor
 - `cloneSnapshot(game)` creates an independent in-memory branch. Multiple references to the same object or RNG remain shared inside that branch.
 - `encodeSnapshot` writes JSON with format `arcane.snapshot`, version `1` and tagged data. It supports plain records, dense arrays, strings, booleans, finite numbers, null, explicit undefined and Arcane RNG handles. Keep callbacks, texture IDs and other host resources outside logical state and reconnect them after restore. A numeric resource ID is indistinguishable from a game number.
 - Capture rejects cycles, non-finite numbers, accessors and unsupported values with a path such as `$.enemies[1].hp`. Decode validates the envelope, tags, references and RNG words. The generic type argument describes the expected game schema. Validate game-specific fields before replacing live state.
-- For recordings, use `serializeRecording` and `deserializeRecording`. The latter also reads valid unversioned JSON recordings. A method or cursor already discarded by an older JSON writer cannot be recovered. Decode into a temporary value and retain the original bytes until validation succeeds.
+- For recordings, use `encodeRecording` and `decodeRecording` from [`runtime/sim`](simulation.md#recordings). They also check the shape of the recording. Objects that worlds have in common are written once.
 - For save files, use [`createSaveStore`](../runtime/persistence/save.ts). It wraps the same encoding in a file with a save version, runs migrations and never overwrites data it cannot load. See [Save migrations](save-migrations.md), including [how recordings relate to save versions](save-migrations.md#recordings-and-save-versions).
 - [WorldSnapshot](../runtime/testing/snapshot.ts) is a separate subsystem format. Pass `rng.snapshot()` to its `prng` field. To include logical state in its JSON-only `userData`, pass the string returned by `encodeSnapshot` and decode it on restore. Native physics cannot be captured. Inspector JSON and file-watcher reloads have separate lifecycles.
 
@@ -204,20 +204,19 @@ For performance-critical paths, bulk submission is available:
 
 ### Testing (`runtime/testing/`)
 - Universal test harness (`describe`, `it`, `assert`) that runs in both Node and V8
-- **Snapshot replay**: `startRecording()` / `stopRecording()` / `replay()` — record input sequences and replay them deterministically against physics or game state
-- **Replay diffing**: `diffReplays()` — compare two replay sessions to find divergence points
+- **Sessions**: `createTASSession()` plays a game tick by tick, with named checkpoints and branches. It uses the game's own actions and its history is a [recording](simulation.md#recordings)
 - **Property-based testing**: `checkProperty()` / `assertProperty()` — generate random input sequences, test invariants across many runs, with automatic shrinking on failure
 - **Generators**: `randomKeys()`, `randomClicks()`, `randomActions()`, `combineGenerators()` — composable input generators for property tests
 - State snapshots for determinism verification
-- **Goal search**: `session.findInput()` runs a breadth-first search over listed inputs. Check `status` before drawing a conclusion:
+- **Goal search**: `session.findActions()` runs a breadth-first search over listed moves, each the actions of one tick. Check `status` before drawing a conclusion:
 
 | `status` | Meaning |
 |---|---|
-| `found` | `inputs` is a shortest sequence that reaches the goal |
-| `not-within-frames` | Every listed input sequence up to the requested length was covered, and none reaches the goal. A longer one still might |
-| `incomplete` | A limit stopped the search. `cause` names it, and `completeFrames` is the longest length fully covered. This is not evidence that the goal is unreachable |
+| `found` | `ticks` is a shortest way to the goal. Give it to `session.play()` |
+| `not-within-ticks` | Every sequence of listed moves up to `maxTicks` was covered, and none reaches the goal. A longer one still might |
+| `incomplete` | `maxStates` stopped the search. `completeTicks` is the longest length fully covered. This is not evidence that the goal is unreachable |
 
-States are merged only when their [logical snapshots](#logical-snapshots) are identical, including RNG cursors. The update function must depend only on the state and input it receives. A frame counter or input log in the state makes otherwise equal states distinct and uses up `maxStates` faster.
+States are merged only when their [logical snapshots](#logical-snapshots) are identical, including the random cursor. The tick does not count. A turn counter or message log in the state makes otherwise equal states distinct and uses up `maxStates` faster.
 
 ### Agent Protocol (`runtime/agent/`)
 - Games that run on [`step`](simulation.md) pass `game`, `world` and `commit`. An agent action is then the same step as a key press
@@ -329,7 +328,7 @@ arcane/
 │   │   ├── astar.ts         # findPath() A* with binary min-heap
 │   │   └── hex.ts           # Hex A* pathfinding + flood-fill reachable
 │   ├── agent/               # Agent protocol, MCP tools, describe
-│   └── testing/             # Harness, snapshots, replay, property-based testing
+│   └── testing/             # Harness, snapshots, sessions and goal search, property-based testing
 │
 ├── cli/                     # The arcane CLI
 │   └── commands/
