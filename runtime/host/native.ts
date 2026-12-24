@@ -56,7 +56,7 @@ function submitFrame(ops: Ops, frame: FrameOutput): void {
   ops.op_set_camera(camera.x, camera.y, camera.zoom);
   ops.op_set_background_color(background.r, background.g, background.b);
 
-  const { ambient, gi, pointLights, directionalLights, spotLights, emissives, occluders } = frame.lighting;
+  const { ambient, gi, pointLights, directionalLights, spotLights, emissives, occluders, space } = frame.lighting;
   ops.op_set_ambient_light(ambient.r, ambient.g, ambient.b);
   ops.op_set_gi(gi.enabled, gi.intensity, gi.probeSpacing, gi.interval, gi.cascadeCount);
   for (const l of pointLights) ops.op_add_point_light(l.x, l.y, l.radius, l.r, l.g, l.b, l.intensity);
@@ -64,6 +64,11 @@ function submitFrame(ops: Ops, frame: FrameOutput): void {
   for (const l of spotLights) ops.op_add_spot_light(l.x, l.y, l.angle, l.spread, l.range, l.r, l.g, l.b, l.intensity);
   for (const e of emissives) ops.op_add_emissive(e.x, e.y, e.width, e.height, e.r, e.g, e.b, e.intensity);
   for (const o of occluders) ops.op_add_occluder(o.x, o.y, o.width, o.height);
+  if (space) {
+    const { shadows, view, ambient: { r, g, b }, boxes } = space;
+    ops.op_light_space(shadows === "rays", view.tileW, view.tileH, view.tileZ, r, g, b, bytes(boxes));
+    for (const l of space.lights) ops.op_add_space_light(l.x, l.y, l.z, l.radius, l.r, l.g, l.b, l.intensity);
+  }
 
   for (let i = 0; i < shaderParams.length; i += 6) {
     ops.op_set_shader_param(shaderParams[i], shaderParams[i + 1], shaderParams[i + 2],
@@ -89,8 +94,8 @@ function submitFrame(ops: Ops, frame: FrameOutput): void {
   for (const command of frame.audio) submitAudio(ops, command);
 }
 
-function submitDraws(ops: Ops, { sprites, vertices, shapes, sdf }: Draws): void {
-  if (sprites.length) ops.op_submit_sprite_batch(bytes(sprites), bytes(vertices));
+function submitDraws(ops: Ops, { sprites, vertices, places, shapes, sdf }: Draws): void {
+  if (sprites.length) ops.op_submit_sprite_batch(bytes(sprites), bytes(vertices), bytes(places));
   if (shapes.length) ops.op_submit_shapes(bytes(shapes));
   for (const shape of sdf) ops.op_submit_sdf(shape.expr, bytes(packSdf(shape)));
 }

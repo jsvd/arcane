@@ -47,13 +47,14 @@ export function addPointLight(
 }
 
 /**
- * Remove the point, directional and spot lights added so far in this frame.
+ * Remove the lights added so far in this frame, those of `lightSpace()` included. Ambient light stays.
  * Every frame starts without lights, so this is rarely needed.
  */
 export function clearLights(): void {
   draft.lighting.pointLights = [];
   draft.lighting.directionalLights = [];
   draft.lighting.spotLights = [];
+  delete draft.lighting.space;
 }
 
 // --- Global Illumination (Radiance Cascades) ---

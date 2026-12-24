@@ -127,7 +127,7 @@ describe("the draw calls of a browser", () => {
   it("leave out meshes", () => {
     const sprites = new Float32Array(42);
     new Int32Array(sprites.buffer)[17] = HAS_MESH;
-    const pass: Pass = { target: null, space: "world", masks: [], sprites, vertices: new Float32Array(0), shapes: new Float32Array(0), sdf: [], texts: [] };
+    const pass: Pass = { target: null, space: "world", masks: [], sprites, vertices: new Float32Array(0), places: new Float32Array(0), shapes: new Float32Array(0), sdf: [], texts: [] };
     const [batch, ...more] = planPass(pass, new Floats(), new Floats());
     assert.deepEqual([batch.count, more.length], [1, 0]);
   });
@@ -335,11 +335,15 @@ describe("the host of a page", () => {
   it("says once what it cannot do, and goes on", () => {
     const { host, said, calls } = createPage();
     for (const asset of [...assets, ...assets]) host.load(asset);
-    const { frame } = plan(() => { R.enableGlobalIllumination(); R.withMask(() => at(1), () => at(2)); });
+    const { frame } = plan(() => {
+      R.enableGlobalIllumination();
+      R.lightSpace({ solids: [], view: { tileW: 64, tileH: 32, tileZ: 32 }, ambient: { r: 0, g: 0, b: 0 }, lights: [], shadows: "rays" });
+      R.withMask(() => at(1), () => at(2));
+    });
     R.disableGlobalIllumination();
     host.submitFrame(frame);
     host.submitFrame(frame);
-    assert.deepEqual(said, ["render targets", "effects", "masks", "gi"]);
+    assert.deepEqual(said, ["render targets", "effects", "masks", "gi", "space light"]);
     assert.equal(calls.filter(([name]) => name === "render").length, 2);
   });
 

@@ -9,6 +9,7 @@ export const UNSUPPORTED = {
   "render targets": "Render targets stay empty, and sprites that show one are left out",
   sdf: "SDF shapes are left out. drawCircle() and the other shapes work",
   gi: "Global illumination is left out, with directional and spot lights. Ambient and point lights work",
+  "space light": "lightSpace() is left out. Sprites look as they do without it",
   gamepads: "Gamepads are not read",
 } as const;
 
@@ -18,7 +19,7 @@ const known = (feature: keyof typeof UNSUPPORTED): Unsupported => ({ feature, ef
 /** Something that a newer engine has and this host has never heard of. */
 const unknown = (feature: string): Unsupported => ({ feature, effect: "The browser host does not know it, so it is left out" });
 
-const PASS_FIELDS = ["target", "space", "masks", "sprites", "vertices", "shapes", "sdf", "texts"];
+const PASS_FIELDS = ["target", "space", "masks", "sprites", "vertices", "places", "shapes", "sdf", "texts"];
 const SOUND_COMMANDS: AudioCommand["type"][] = [
   "play", "playAt", "move", "stop", "stopAll", "instanceVolume", "busVolume", "masterVolume",
 ];
@@ -53,6 +54,7 @@ export function unsupportedInFrame({ passes, lighting, audio }: FrameOutput): Un
     }
   }
   if (lighting.gi.enabled) found.push(known("gi"));
+  if (lighting.space) found.push(known("space light"));
   for (const { type } of audio) {
     if (!SOUND_COMMANDS.includes(type)) found.push(unknown(`the sound command "${type}"`));
   }

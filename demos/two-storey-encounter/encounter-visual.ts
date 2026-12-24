@@ -13,6 +13,7 @@ import { drawRect, rgb } from "../../runtime/ui/index.ts";
 import { BAT_HP, encounter as rules, GUARD_HP, HERO_HP, MOVERS, others, same } from "./encounter.ts";
 import { evidence, wornText } from "./evidence.ts";
 import { drawEncounter, openView, pointedAt, VIEW } from "./encounter-view.ts";
+import type { Light } from "./encounter-view.ts";
 import { gatehouse } from "./level.ts";
 import type { Action } from "./routes.ts";
 import { openSaves, saveRules } from "./saves.ts";
@@ -26,10 +27,12 @@ const ACTION_KEYS: [string, Action][] = [
 ];
 const GRAY = rgb(170, 184, 200);
 const FLOORS = ["auto", "ground", "upper"] as const;
+const LIGHTS: readonly Light[] = ["rays", "floors", "off"];
 const START = "The gate is locked. The guard upstairs has the key";
 
 let recorder = createRecorder(encounter, { seed: 1 });
 let floor = 0;
+let light = 0;
 let log = [START];
 const saves = openSaves(createFileStorage());
 
@@ -91,6 +94,7 @@ game.onFrame(({ vpW, vpH }) => {
     if (loaded.ok) recorder = createRecorder(encounter, { world: loaded.state });
     log.push(loaded.ok ? "Loaded" : loaded.message);
   } else if (isKeyPressed("Tab")) floor = (floor + 1) % FLOORS.length;
+  else if (isKeyPressed("t")) light = (light + 1) % LIGHTS.length;
   else if (isMouseButtonPressed(0)) click();
   for (const [key, action] of ACTION_KEYS) if (isKeyPressed(key)) act(action);
   for (const [key, dx, dy] of KEYS) {
@@ -101,7 +105,7 @@ game.onFrame(({ vpW, vpH }) => {
   }
 
   const { state } = recorder.world;
-  drawEncounter(state, { floor: FLOORS[floor], path: state.phase === "playing" ? pointed().path.slice(1) : [] });
+  const lit = drawEncounter(state, { floor: FLOORS[floor], light: LIGHTS[light], path: state.phase === "playing" ? pointed().path.slice(1) : [] });
   const title = { playing: "Get the key and leave through the gate", escaped: "You are out", dead: "The hero is dead" };
   hud.text(title[state.phase], 16, 16);
   hud.bar(16, 46, state.hero.hp / HERO_HP);
@@ -114,5 +118,5 @@ game.onFrame(({ vpW, vpH }) => {
   drawRect(0, vpH - 112, vpW, 112, { color: { r: 0.03, g: 0.05, b: 0.08, a: 0.8 }, screenSpace: true, layer: 90 });
   log.slice(-3).forEach((line, i) => hud.text(line, 16, vpH - 106 + i * 18, { scale: 1.5 }));
   hud.text("Arrows, click Walk   A, B, click Attack   E, click Take the key   G Leave", 16, vpH - 44, { scale: 1.25, tint: GRAY });
-  hud.text(`X Smash   1 Sword   2 Shield   Space Wait   Tab Floor: ${FLOORS[floor]}   S Save   L Load   R Restart`, 16, vpH - 26, { scale: 1, tint: GRAY });
+  hud.text(`X Smash   1 Sword   2 Shield   Space Wait   Tab Floor: ${FLOORS[floor]}   T Light: ${lit?.shadows ?? "off"}   S Save   L Load   R Restart`, 16, vpH - 26, { scale: 1, tint: GRAY });
 });
