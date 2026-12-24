@@ -4033,7 +4033,7 @@ fn identical_worlds_stay_identical() {
     // solver changes this value too. Then check the other tests and update it.
     // `sin` and `cos` come from the system library, so other platforms may differ.
     if cfg!(all(target_os = "linux", target_env = "gnu", target_arch = "x86_64")) {
-        assert_eq!(first.last(), Some(&1432961367863966470));
+        assert_eq!(first.last(), Some(&7266663919912416031));
     }
 }
 
@@ -4267,5 +4267,90 @@ fn a_stack_sleeps_under_weak_and_strong_gravity() {
             assert!(body.sleeping, "gravity {gravity}: {} is awake at speed {}", body.id, body.vy);
             assert!((body.y - y).abs() < 1.0, "gravity {gravity}: {} instead of {y}", body.y);
         }
+    }
+}
+
+// =========================================================================
+// Fast bodies and thin walls
+// =========================================================================
+
+/// Where a body ends that flies from `start` at a static wall 2 units wide at x = 0.
+fn fly_at_thin_wall(body: &Shape, wall: &Shape, start: f32, speed: f32) -> f32 {
+    let mut world = PhysicsWorld::new(0.0, 0.0);
+    let material = Material { restitution: 0.0, friction: 0.5 };
+    world.add_body(BodyType::Static, wall.clone(), 0.0, 0.0, 0.0, material, 1, 1);
+    let body = world.add_body(BodyType::Dynamic, body.clone(), start, 0.0, 1.0, material, 1, 1);
+    world.set_velocity(body, speed, 0.0);
+    for _ in 0..15 {
+        world.step(1.0 / 60.0);
+    }
+    world.get_body(body).unwrap().x
+}
+
+/// The starts are spread over the way of two sub-steps, so the last one before the wall ends at
+/// many distances from it, also at exactly none.
+#[test]
+fn fast_bodies_do_not_pass_through_thin_walls() {
+    let polygon = |w: f32, h: f32| Shape::Polygon { vertices: vec![(-w, -h), (w, -h), (w, h), (-w, h)] };
+    let bodies = [Shape::Circle { radius: 5.0 }, Shape::AABB { half_w: 5.0, half_h: 5.0 }, polygon(5.0, 5.0)];
+    let walls = [Shape::AABB { half_w: 1.0, half_h: 50.0 }, polygon(1.0, 50.0)];
+    let mut passed = Vec::new();
+    for body in &bodies {
+        for wall in &walls {
+            for speed in [1_500.0, 2_000.0, 6_000.0, 20_000.0] {
+                for gap in 0..80 {
+                    let start = -6.0 - gap as f32 / 40.0 * speed / 240.0;
+                    let end = fly_at_thin_wall(body, wall, start, speed);
+                    if !(end < -5.9) {
+                        passed.push(format!("{body:?} from {start} at {speed} ended at {end}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(passed.is_empty(), "{} of 1920 passed the wall, such as {:#?}", passed.len(), &passed[..passed.len().min(5)]);
+}
+
+#[test]
+fn fast_balls_do_not_pass_through_each_other() {
+    for gap in 0..80 {
+        let mut world = PhysicsWorld::new(0.0, 0.0);
+        let left = add_ball(&mut world, BodyType::Dynamic, -2.0 - gap as f32 * 0.5, 0.0, 1.0);
+        let right = add_ball(&mut world, BodyType::Dynamic, 2.0, 0.0, 1.0);
+        world.set_velocity(left, 2_000.0, 0.0);
+        world.set_velocity(right, -2_000.0, 0.0);
+        for _ in 0..5 {
+            world.step(1.0 / 60.0);
+        }
+        let [left, right] = [left, right].map(|id| world.get_body(id).unwrap().x);
+        assert!(left < right, "gap {gap}: {left} and {right}");
+    }
+}
+
+/// A box that rests exactly on the ground has no penetration, and is still held at both corners.
+#[test]
+fn a_resting_box_touches_the_ground_under_itself() {
+    let polygon = |w: f32, h: f32| Shape::Polygon { vertices: vec![(-w, -h), (w, -h), (w, h), (-w, h)] };
+    let (flat, small) = (Shape::AABB { half_w: 100.0, half_h: 5.0 }, Shape::AABB { half_w: 5.0, half_h: 5.0 });
+    for (ground, shape) in [
+        (flat.clone(), small.clone()), (flat, polygon(5.0, 5.0)),
+        (polygon(100.0, 5.0), small), (polygon(100.0, 5.0), polygon(5.0, 5.0)),
+    ] {
+        let mut world = PhysicsWorld::new(0.0, 100.0);
+        let material = Material { restitution: 0.0, friction: 0.5 };
+        world.add_body(BodyType::Static, ground, 0.0, 105.0, 0.0, material, 1, 1);
+        let body = world.add_body(BodyType::Dynamic, shape, -60.0, 80.0, 1.0, material, 1, 1);
+        for _ in 0..80 {
+            world.step(1.0 / 60.0);
+        }
+        let y = world.get_body(body).unwrap().y;
+        assert!((y - 95.0).abs() < 0.1, "rests at {y}");
+        let [manifold] = world.get_manifolds() else { panic!("{:?}", world.get_manifolds()) };
+        // Relative to the ground, whose center is at x = 0
+        let mut corners: Vec<f32> = manifold.points.iter().map(|point| point.local_a.0).collect();
+        corners.sort_by(f32::total_cmp);
+        assert!(corners.len() == 2 && (corners[0] + 65.0).abs() < 0.1 && (corners[1] + 55.0).abs() < 0.1, "{corners:?}");
+        let [contact] = world.get_contacts() else { panic!("{:?}", world.get_contacts()) };
+        assert!((-65.1..=-54.9).contains(&contact.contact_point.0), "{contact:?}");
     }
 }

@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::broadphase::SpatialHash;
 use super::constraints::{solve_constraints, solve_constraints_position};
-use super::integrate::integrate;
+use super::integrate::{integrate_position, integrate_velocity};
 use super::broadphase::SPECULATIVE_MARGIN;
 use super::narrowphase::test_collision_manifold_speculative;
 use super::resolve::{
@@ -116,10 +116,11 @@ impl PhysicsWorld {
         let sub_dt = fixed_dt / 4.0;
 
         for sub_step in 0..4 {
-            // 1. Integrate
+            // 1. New velocities. Bodies move only in step 5, once contacts have limited these velocities.
+            // A body that moved first could be behind a thin wall before anything looked for contacts.
             for body in self.bodies.iter_mut().flatten() {
                 let (fx, fy) = (body.fx, body.fy);
-                integrate(body, self.gravity.0, self.gravity.1, sub_dt);
+                integrate_velocity(body, self.gravity.0, self.gravity.1, sub_dt);
                 (body.fx, body.fy) = (fx, fy); // For the next sub-step
             }
 
@@ -270,7 +271,12 @@ impl PhysicsWorld {
                 }
             }
 
-            // 5. Position correction - re-run narrowphase for accurate penetration
+            // 5. Move
+            for body in self.bodies.iter_mut().flatten() {
+                integrate_position(body, sub_dt);
+            }
+
+            // 6. Position correction - re-run narrowphase for accurate penetration
             // Note: We tried analytical updating but it doesn't converge well for
             // position correction. Keeping narrowphase here maintains correctness.
             for i in 0..3 {
@@ -300,7 +306,7 @@ impl PhysicsWorld {
                 solve_constraints_position(&mut self.bodies, &self.constraints);
             }
 
-            // 6. Post-correction velocity clamping
+            // 7. Post-correction velocity clamping
             for manifold in &self.manifolds {
                 let a_idx = manifold.body_a as usize;
                 let b_idx = manifold.body_b as usize;

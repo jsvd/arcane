@@ -167,4 +167,4 @@ const enemy = createBody({
 
 Arcane uses a **Temporal Gauss-Seidel with Soft Constraints** solver. It runs 4 sub-steps per fixed step of 1/60 s, with speculative contacts and warm starting. The engine's tests cover stacks of up to 12 boxes.
 
-**Fast bodies can pass through thin walls.** Speculative contacts make this rarer and do not rule it out. In a trial, a ball of radius 5 was stopped by a wall 2 units wide at 1,500 units per second and sometimes got through at 2,000. A wall 20 units wide stopped it at 6,000. Make walls thick, limit the speed, and test your fastest body.
+**Fast bodies stop at thin walls**, within limits. The engine's tests fly a ball of radius 5, a box and a square polygon of the same size at a static wall 2 units wide. None gets through from 1,500 to 20,000 units per second, from 80 starting distances each. Not covered, and seen to fail in trials: polygons that spin, a long thin one from 1,000 units per second and a square at 6,000, and a resting body next to a wall that is hit by one at 6,000. Make walls thicker or limit the speed there, and test your fastest body.
