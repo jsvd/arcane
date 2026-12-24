@@ -239,7 +239,7 @@ invariants: [
 
 | Field | Use |
 | --- | --- |
-| `state(state)` or `step({ before, actions, after, events, applied, rejected })` | Return `true`, or the reason why it does not hold |
+| `state(state)` or `step({ before, actions, after, events, applied, rejected })` | Return `true`, or the reason why it does not hold, alone or as `{ code, reason }` |
 | `when` | Where it applies. Leave it out if that is everywhere |
 | `id`, `revision` | Its name in reports. Raise `revision` when you change what it means |
 
@@ -254,6 +254,27 @@ it("keeps its promises in random games", () => {
 ```
 
 A failure prints the reason and a short list of actions that leads to it. The report has them as a [recording](#record-and-replay) too, in `results[i].counterexample`. It fails too when an invariant never applied, when an action could not be played, or when time ran out. A pass means that these games were fine. It is not a proof.
+
+**Keep a failure.** Save it as a file, and play it in every test run. When the reason has values in it, return `{ code: "below-zero", reason }` from the invariant, so that a shorter game is recognised as the same failure.
+
+```typescript
+import { createFailure, encodeFailure } from "@arcane/runtime/testing";
+
+const result = checkRandomPlay(skirmish, { seed: 1 }).results.find(({ verdict }) => verdict === "failed")!;
+// In a test, once. The failure message is the file: put it in src/failures/goblin-hp.json.
+throw new Error(encodeFailure(createFailure(skirmish, result, { module: "src/game.ts", export: "skirmish" })));
+```
+
+```typescript
+import { decodeFailure, replayFailure } from "@arcane/runtime/testing";
+import saved from "./failures/goblin-hp.json" with { type: "json" };
+
+it("still has the known defect", () => {
+  replayFailure(skirmish, decodeFailure(JSON.stringify(saved)));
+});
+```
+
+The file says `"expect": "fails"`, so the test passes while the defect is there. After the fix it fails. Write `encodeFailure(updateFailure(skirmish, failure, "passes"))` to the file, and from then on the test fails if the defect comes back. It also says so when the revision, the invariant, an action or a saved world no longer fits.
 
 **While developing:** use `const game = checked(skirmish)` for `step` and `registerAgent`. A step that breaks an invariant throws, and you still hold the old world. Give players the plain game, whose steps cost nothing extra.
 

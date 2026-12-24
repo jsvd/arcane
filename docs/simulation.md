@@ -118,7 +118,10 @@ An invariant is a promise with a stable `id`, a `revision` and a description. It
 | `step` with `checked(game)` | The step throws and names the invariant, so nothing is committed. Agents get the same message |
 | `checkRandomPlay(game, { seed })` | The report has the verdict `"failed"` and the shortest game that was found |
 | `checkExample(game, { seed }, steps)` | The same, for one written-out game |
+| `replayFailure(game, failure)` | A [saved failure](#saved-failures) is played again |
 | `step` with the plain game | Nothing. The list is not read |
+
+An invariant returns `true`, or the reason why it does not hold. When the reason has values in it, return `{ code, reason }`. The code names the kind of failure, such as `"player-below-zero"`. A shortened game keeps it, and so does a [saved failure](#saved-failures).
 
 The engine adds two of its own to every check. `engine.rejection-is-atomic` compares each step that refused an action with a step that never got it. `engine.steps-complete` fails when a rule throws.
 
@@ -164,6 +167,65 @@ These invariants do not hold in the demos. They are recorded as tests and the ru
 | --- | --- | --- |
 | Encounter | HP is never below zero | The last hit can leave the skeleton at -4 HP |
 | Card battler | A `damage` or `healed` event says how much HP changed | It says what the card does. The last hit reports 6 when 5 HP were left, and healing at full HP reports 4 |
+
+## Saved failures
+
+A failed check can be kept as a file and played again, on a clean checkout with Node 24 and nothing installed:
+
+```sh
+node scripts/replay-failure.mjs demos/roguelike/failures/generated-hero-hp.json
+```
+
+```
+demos/roguelike/failures/generated-hero-hp.json: Reproduced: "hp-in-range" breaks after 12 steps (12 before shortening): Hero has -1 HP
+```
+
+[`createFailure(game, result, source)`](../runtime/testing/failure.ts) takes a failed result of `checkRandomPlay` or `checkExample`. `encodeFailure` writes it as JSON.
+
+| Field | Holds |
+| --- | --- |
+| `expect` | `"fails"` for a known defect, `"passes"` for a fixed one that must not come back |
+| `game` | `module` and `export` say where the game is. `id`, `revision` and `tickRate` say which rules |
+| `engine` | The engine version that saved it |
+| `invariant` | `id`, `revision`, and the `code` if it gives one |
+| `start` | The seed and start options, or a whole world |
+| `original`, `shortened` | The actions of each step, the reason, and a hash of each world |
+
+`module` is a path from the repository root to a `.ts` file, with no `..` and no leading `/`. The script refuses a link that leads outside. Loading a module runs it, so read a file from someone else as you would read their code.
+
+**What counts as the same failure.** With `"fails"`, both traces must break the invariant after their last step and not earlier. The code must be the saved one. Without a code the reason must be the saved text. So a failure whose reason changes while it is shortened cannot be saved without a code. A rule that throws counts only for `engine.steps-complete`, with the same message.
+
+With `"passes"`, both traces must play to the end and the invariant must hold everywhere, and apply at least once.
+
+| Message | Meaning |
+| --- | --- |
+| `Damaged failure file` | Not JSON, or a field is missing or does not fit |
+| `Changed content` | Another game, `revision` or `tickRate` |
+| `Changed invariant`, `Missing invariant` | The promise is not the one that was saved |
+| `Missing action`, `Refused action` | The inputs can no longer be played |
+| `Stale checkpoint` | A world differs, so `setup` or a rule changed without a new revision |
+| `Mismatch` | A known defect did not happen, or happened for another reason |
+| `Another failure` | A rule threw instead |
+| `Regression` | A fixed defect is back |
+| `Not tested` | The invariant never applied, so nothing was shown |
+
+### After a fix
+
+A fixed defect makes its file fail: with `Changed content` if you raised the revision, and with `Mismatch` if not. Turn it into a regression test on purpose:
+
+```sh
+node scripts/replay-failure.mjs --update passes <file>
+```
+
+This plays the same inputs on the current rules and writes the new revisions and hashes. It writes nothing unless the invariant holds. `--update fails` does the same for a defect that is still there after a deliberate rule change. If an input is refused now, the trace no longer describes the game: save a new failure or delete the file.
+
+### Files in the test suite
+
+[demos/roguelike/failures/](../demos/roguelike/failures) is played by [failures.test.ts](../demos/roguelike/failures.test.ts), in Node and in `arcane test`. Embedded V8 cannot list a folder, so the test imports each file by name. In Node it fails if a file is not in the list.
+
+The HP files use a policy, "HP is never below zero", that the games [do not promise](../demos/roguelike/hp-policy.ts). They test the tool.
+
+**Limits.** The engine version is that of the last release, so it does not name a commit. A file holds no code: replaying it needs the module at its path. The script only loads modules of this repository. In your own project, call `replayFailure` in a test.
 
 ## Manifest
 

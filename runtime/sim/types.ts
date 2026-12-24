@@ -81,8 +81,15 @@ export type Transition<S, A, E> = Readonly<{
 }>;
 
 /**
+ * Why an invariant does not hold, when the reason has values in it. The `code` names the kind of
+ * failure, such as `"player-below-zero"`. Shortened games and saved failures must keep it.
+ */
+export type Broken = Readonly<{ code: string; reason: string }>;
+
+/**
  * Something that must always hold. `state` looks at one state, `step` at what a step did.
- * Return true, or the reason why it does not hold. `step()` runs these only in a `checked` game.
+ * Return true, or the reason why it does not hold, alone or with a code. `step()` runs these only
+ * in a `checked` game.
  */
 export type Invariant<S, A, E> = Readonly<{
   /** Stable name. Reports and saved failures refer to it. */
@@ -93,13 +100,13 @@ export type Invariant<S, A, E> = Readonly<{
   description: string;
 }> & (
   | Readonly<{
-    state(state: S): true | string;
+    state(state: S): true | string | Broken;
     /** Where the promise applies. Default: everywhere. A check that never applies is not a pass. */
     when?(state: S): boolean;
     step?: undefined;
   }>
   | Readonly<{
-    step(step: Transition<S, A, E>): true | string;
+    step(step: Transition<S, A, E>): true | string | Broken;
     /** Where the promise applies. Default: everywhere. A check that never applies is not a pass. */
     when?(step: Transition<S, A, E>): boolean;
     state?: undefined;
