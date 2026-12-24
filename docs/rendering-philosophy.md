@@ -173,7 +173,9 @@ The `rgb(r, g, b)` helper converts 0-255 integers to 0.0-1.0:
 rgb(255, 128, 0) → { r: 1.0, g: 0.502, b: 0.0, a: 1.0 }
 ```
 
-Common mistake: passing 0-255 integers directly where 0.0-1.0 is expected. `setBackgroundColor(255, 0, 0)` will NOT work as expected — it clamps to 1.0.
+Common mistake: passing 0-255 integers directly where 0.0-1.0 is expected.
+
+A color is what a color picker shows, in every call. [Colors](../templates/default/docs/rendering.md#colors) in the game guide has the rule and what is not a color. A frame carries colors as the game gave them. `to_linear()` in `shaders/color.wgsl` turns them into light, in the vertex shader of sprites and shapes and in the fills of SDF shapes, so blending works with light. [ADR-036](technical-decisions.md#adr-036-a-color-is-what-a-color-picker-shows) says why.
 
 ## Text Rendering
 

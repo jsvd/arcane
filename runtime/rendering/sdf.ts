@@ -188,7 +188,7 @@ export interface OutlineFill {
   thickness: number;
 }
 
-/** Linear gradient fill between two colors at a given angle. */
+/** Linear gradient fill between two colors at a given angle. The numbers are mixed, as in CSS. */
 export interface GradientFill {
   type: "gradient";
   from: string;
@@ -218,7 +218,7 @@ export interface SolidOutlineFill {
 /**
  * Cosine palette fill using the formula:
  * color = a + b * cos(2*PI * (c*t + d))
- * where t is derived from the SDF distance.
+ * where t is derived from the SDF distance. The result is a color, as a color picker shows it.
  */
 export interface CosinePaletteFill {
   type: "cosine_palette";

@@ -38,7 +38,7 @@ Each frame carries its own list of lights. The sprite shader samples them in the
 - **Point lights**: position, radius, color, intensity
 - **Directional lights**: angle, color, intensity. The same everywhere, so flat sprites only get brighter
 - **Spot lights**: position, angle, spread, range, color, intensity. A point light in a cone, whose outer quarter fades
-- **Ambient light**: global RGB tint (default white = no darkening)
+- **Ambient light**: how much red, green and blue light there is everywhere (default 1 = no darkening)
 - **How many**: 16 of these three kinds together, in the order directional, point, spot. A pixel pays for each light that the frame has, wherever it shines
 - **Custom shaders** get the sum from `light_at(in.world_position)`
 - **Lamps with a height**: only for sprites that say where they are, see [Light in space](#light-in-space)
@@ -64,6 +64,8 @@ facing   = max(dot(normal, toLight) / dot(flat, toLight), 0)   lamps hang radius
 lit      = texture * tint * clamp(ambient + sum(light color * falloff * facing), 0, 1)
 pixel    = lit * (1 + GI) + emissive * emissiveIntensity
 ```
+
+`texture`, `tint` and `emissive` are colors, converted to light. The others are amounts of light. See [ADR-036](technical-decisions.md#adr-036-a-color-is-what-a-color-picker-shows).
 
 `facing` is 1 for a flat normal, so a flat map looks like no map, and a lamp keeps its brightness when a wall gets relief. Ambient light and GI have no direction, so they do not shade normals.
 

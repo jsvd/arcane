@@ -109,10 +109,7 @@ impl SpaceLights {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("space_light_shader"),
             source: wgpu::ShaderSource::Wgsl(
-                concat!(
-                    include_str!("shaders/sprite.wgsl"), include_str!("shaders/material.wgsl"),
-                    include_str!("shaders/space_light.wgsl"),
-                ).into(),
+                wgsl!("sprite", "material", "space_light").into(),
             ),
         });
         let lighting_layout = lighting_layout(device, true);

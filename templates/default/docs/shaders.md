@@ -59,7 +59,7 @@ const fx = createShader("tint", `
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let tex = textureSample(t_diffuse, s_diffuse, in.tex_coords);
-    let color = shader_params.values[0].rgb;
+    let color = to_linear(shader_params.values[0].rgb);
     let intensity = shader_params.values[1].x;
     return vec4<f32>(mix(tex.rgb, color, intensity) * in.tint.rgb, tex.a * in.tint.a);
 }
@@ -98,6 +98,10 @@ setShaderParam(fx, 0, 1.0, 0.5, 0.0, 1.0); // slot 0, vec4
 
 14 user vec4 slots: `shader_params.values[0]` through `shader_params.values[13]`.
 
+## Colors in a Shader
+
+A shader works with light and returns light. Textures and `in.tint` are already converted. A parameter is what you gave it, so convert a [color](rendering.md#colors) with `to_linear()`, as in the example with named uniforms. Leave out the conversion for numbers that are not colors.
+
 ## Built-in Uniforms
 
 Every custom shader (all tiers) has these auto-injected:
@@ -125,13 +129,16 @@ Your `@fragment fn fs_main(in: VertexOutput)` has access to:
 struct VertexOutput {
     @builtin(position) clip_position: vec4<f32>,
     @location(0) tex_coords: vec2<f32>,
-    @location(1) tint: vec4<f32>,
+    @location(1) tint: vec4<f32>,       // already light
     @location(2) world_position: vec2<f32>,
 };
 
 // Texture (group 1)
 @group(1) @binding(0) var t_diffuse: texture_2d<f32>;
 @group(1) @binding(1) var s_diffuse: sampler;
+
+// A color of the API as light. For colors that you give as parameters
+fn to_linear(color: vec3<f32>) -> vec3<f32>
 
 // Ambient light and all lights of the frame at a place. Multiply a color by light_at(in.world_position)
 fn light_at(position: vec2<f32>) -> vec3<f32>

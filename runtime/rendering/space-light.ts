@@ -8,7 +8,7 @@ import type { Area, Box, IsoView, Point3, Volume } from "../spatial/types.ts";
 export type SpaceLight = Point3 & Readonly<{
   /** Where its light ends. */
   radius: number;
-  /** Channels from 0 to 1. Default: 1. */
+  /** Red, green and blue light from 0 to 1. Amounts and not a color, as in `setAmbientLight()`. Default: 1. */
   r?: number;
   g?: number;
   b?: number;

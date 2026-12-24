@@ -254,7 +254,7 @@ function render(vpW: number, vpH: number): void {
       h: star.size,
       parallax: 0.1,
       layer: 1,
-      tint: { r: 1, g: 1, b: 0.9, a: star.brightness },
+      tint: { r: 1, g: 1, b: 0.95, a: star.brightness },
     });
   }
 
@@ -367,7 +367,7 @@ function render(vpW: number, vpH: number): void {
     scale: 0.9,
     layer: 101,
     screenSpace: true,
-    tint: { r: 0.7, g: 0.7, b: 0.7, a: 1 },
+    tint: { r: 0.85, g: 0.85, b: 0.85, a: 1 },
   });
 
   // Deadzone indicator (subtle rectangle in center of screen)

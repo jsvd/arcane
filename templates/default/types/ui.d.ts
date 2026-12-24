@@ -6,8 +6,8 @@
 
 declare module "@arcane/runtime/ui" {
   /**
-   * RGBA color with 0.0-1.0 float components (matching sprite tint format).
-   * Use {@link rgb} to create from 0-255 integer values.
+   * RGBA color with 0.0-1.0 float components, as a color picker shows it (sRGB). It looks the same in every call that
+   * draws. Use {@link rgb} to create from 0-255 integer values.
    */
   export type Color = {
       /** Red channel, 0.0 (none) to 1.0 (full). */
@@ -457,6 +457,7 @@ declare module "@arcane/runtime/ui" {
   export declare function setRgb(color: Color, r: number, g: number, b: number): Color;
   /**
    * Linearly interpolate between two colors, writing the result into `target`.
+   * It mixes the numbers, as CSS does: halfway from black to rgb(200, 200, 200) is rgb(100, 100, 100).
    *
    * Zero-allocation alternative to creating a new Color for per-particle color lerp.
    *
@@ -467,6 +468,34 @@ declare module "@arcane/runtime/ui" {
    * @returns The same `target` object (mutated).
    */
   export declare function lerpColorInto(target: Color, start: Color, end: Color, t: number): Color;
+  type Channels = {
+      r: number;
+      g: number;
+      b: number;
+  };
+  /**
+   * The amounts of red, green and blue light that show a color. A color of the API is what a color picker shows, and the
+   * engine converts it itself. Use this for the few numbers that are light and not colors: those of lights and
+   * ambient light, and parameters of your own shaders, where `to_linear()` does the same in WGSL.
+   *
+   * @param color - A color as a color picker shows it.
+   * @returns The light, 0.0-1.0 per channel. Everything else in the color stays, such as alpha.
+   *
+   * @example
+   * // Ambient light in which white looks like this blue
+   * setAmbientLight(toLinear(rgb(60, 70, 120)));
+   */
+  export declare function toLinear<C extends Channels>(color: C): C;
+  /**
+   * The color that shows amounts of red, green and blue light. The opposite of {@link toLinear}.
+   *
+   * @param light - Light, 0.0-1.0 per channel.
+   * @returns The color as a color picker shows it. Everything else stays, such as alpha.
+   *
+   * @example
+   * fromLinear({ r: 0.5, g: 0.5, b: 0.5, a: 1 }) // Half the light looks like rgb(188, 188, 188)
+   */
+  export declare function fromLinear<C extends Channels>(light: C): C;
   /**
    * Lighten a color by adding a fixed amount to each RGB channel (clamped to 1.0).
    * Useful for hover effects and highlights.
@@ -485,6 +514,7 @@ declare module "@arcane/runtime/ui" {
    * @returns New darkened Color (alpha unchanged).
    */
   export declare function darken(color: Color, amount?: number): Color;
+  export {};
 
   /**
    * Focus management system for tab navigation between interactive widgets.

@@ -84,7 +84,7 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
     let world = vec4<f32>(world_xy.x, world_xy.y, instance.rotation_origin.w, 1.0);
     out.clip_position = camera.view_proj * world;
     out.tex_coords = instance.uv_offset + vertex.uv * instance.uv_size;
-    out.tint = instance.tint;
+    out.tint = vec4<f32>(to_linear(instance.tint.rgb), instance.tint.a);
     out.world_position = world_xy;
 
     return out;

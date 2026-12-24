@@ -50,7 +50,7 @@ import {
   getMousePosition,
 } from "../../runtime/rendering/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
-import { drawLine, rgb } from "../../runtime/ui/index.ts";
+import { drawLine, fromLinear, rgb } from "../../runtime/ui/index.ts";
 import { drawHall } from "./hall.ts";
 import { createWall, WALL_SIZE } from "./stone-wall.ts";
 
@@ -91,7 +91,7 @@ setGIQuality({ probeSpacing: 4, cascadeCount: 5 });
 // --- Scene builders ---
 
 function drawDungeonScene(dt: number, VPW: number, VPH: number) {
-  setBackgroundColor({ r: 0.02, g: 0.02, b: 0.05 });
+  setBackgroundColor({ r: 0.15, g: 0.15, b: 0.25 });
   setAmbientLight(0.05, 0.05, 0.08);
 
   // Floor (covers entire room behind everything)
@@ -164,7 +164,7 @@ function drawDungeonScene(dt: number, VPW: number, VPH: number) {
 }
 
 function drawLavaScene(dt: number, VPW: number, VPH: number) {
-  setBackgroundColor({ r: 0.05, g: 0.01, b: 0.0 });
+  setBackgroundColor({ r: 0.25, g: 0.1, b: 0.0 });
   setAmbientLight(0.08, 0.03, 0.02);
 
   // Stone floor
@@ -209,13 +209,13 @@ function drawOutdoorScene(dt: number, VPW: number, VPH: number) {
   // Use day/night cycle
   setDayNightCycle({ timeOfDay });
 
-  // Sky (clear for day, dark for night)
+  // Sky (clear for day, dark for night). It gets brighter as the lights do, so these are amounts of light
   const skyBrightness = Math.sin(timeOfDay * Math.PI * 2 - Math.PI / 2) * 0.5 + 0.5;
-  setBackgroundColor({
+  setBackgroundColor(fromLinear({
     r: 0.05 + skyBrightness * 0.35,
     g: 0.05 + skyBrightness * 0.5,
     b: 0.15 + skyBrightness * 0.55,
-  });
+  }));
 
   // Ground
   for (let x = 0; x < VPW; x += 32) {
@@ -264,7 +264,7 @@ function drawOutdoorScene(dt: number, VPW: number, VPH: number) {
 }
 
 function drawNeonScene(dt: number, VPW: number, VPH: number) {
-  setBackgroundColor({ r: 0.02, g: 0.02, b: 0.04 });
+  setBackgroundColor({ r: 0.15, g: 0.15, b: 0.22 });
   setAmbientLight(0.03, 0.03, 0.05);
 
   // Floor
@@ -309,13 +309,13 @@ function drawNeonScene(dt: number, VPW: number, VPH: number) {
 }
 
 function drawComparisonScene(dt: number, VPW: number, VPH: number) {
-  setBackgroundColor({ r: 0.02, g: 0.02, b: 0.05 });
+  setBackgroundColor({ r: 0.15, g: 0.15, b: 0.25 });
   setAmbientLight(0.05, 0.05, 0.08);
 
   const halfW = VPW / 2;
 
   // Divider line
-  drawLine(halfW, 0, halfW, VPH, { color: { r: 1, g: 0.63, b: 0.24, a: 1 }, thickness: 2, layer: 10 });
+  drawLine(halfW, 0, halfW, VPH, { color: { r: 1, g: 0.82, b: 0.53, a: 1 }, thickness: 2, layer: 10 });
 
   // Both sides: same dungeon layout
   for (const side of [0, halfW]) {
@@ -361,7 +361,7 @@ function drawComparisonScene(dt: number, VPW: number, VPH: number) {
 
 /** One lamp circles over a wall. Below it the same bricks are mirrored and turned. */
 function drawStoneWallScene(VPW: number, VPH: number) {
-  setBackgroundColor({ r: 0.02, g: 0.02, b: 0.03 });
+  setBackgroundColor({ r: 0.15, g: 0.15, b: 0.19 });
   setAmbientLight(0.06, 0.06, 0.09);
   const wall = { textureId: WALL.textureId, materialId: materialsEnabled ? WALL.materialId : 0 };
 
@@ -384,7 +384,7 @@ function drawStoneWallScene(VPW: number, VPH: number) {
 
 /** The hall is dim, and the hero carries a lamp. */
 function drawHallScene(VPW: number, VPH: number) {
-  setBackgroundColor({ r: 0.02, g: 0.02, b: 0.03 });
+  setBackgroundColor({ r: 0.15, g: 0.15, b: 0.19 });
   setAmbientLight(0.4, 0.4, 0.48);
   drawHall(WALL, { x: playerX, y: playerY }, { width: VPW, height: VPH }, cutaway, frameCount / 60);
   addPointLight(playerX, playerY - 20, 260, 1, 0.75, 0.45, 0.8);

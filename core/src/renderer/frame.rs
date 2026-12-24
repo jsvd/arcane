@@ -11,6 +11,7 @@ pub struct Frame {
     pub camera_x: f32,
     pub camera_y: f32,
     pub camera_zoom: f32,
+    /// A color as the game gave it, like every other color in a frame. The shaders convert the others.
     pub clear_color: [f32; 4],
     pub lighting: LightingState,
     pub radiance: RadianceState,
@@ -28,13 +29,22 @@ impl Default for Frame {
             camera_x: 0.0,
             camera_y: 0.0,
             camera_zoom: 1.0,
-            clear_color: [0.1, 0.1, 0.15, 1.0],
+            clear_color: [0.35, 0.35, 0.425, 1.0],
             lighting: LightingState::default(),
             radiance: RadianceState::default(),
             shader_params: Vec::new(),
             effect_params: Vec::new(),
             passes: Vec::new(),
         }
+    }
+}
+
+impl Frame {
+    /// The background as an amount of light, which is what a target is cleared with. As `to_linear` in shaders/color.wgsl.
+    pub fn clear_light(&self) -> wgpu::Color {
+        let [r, g, b, a] = self.clear_color.map(f64::from);
+        let to_linear = |c: f64| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
+        wgpu::Color { r: to_linear(r), g: to_linear(g), b: to_linear(b), a }
     }
 }
 
@@ -114,6 +124,21 @@ impl GeoCommand {
     pub fn mask(&self) -> u32 {
         match self {
             GeoCommand::Triangle { mask, .. } | GeoCommand::LineSeg { mask, .. } => *mask,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_background_is_cleared_with_the_light_that_shows_its_color() {
+        // From the table of the sRGB standard, IEC 61966-2-1: 188 is half the light, 100 an eighth, and 5 is on the straight part
+        let frame = Frame { clear_color: [188.0 / 255.0, 100.0 / 255.0, 5.0 / 255.0, 1.0], ..Default::default() };
+        let light = frame.clear_light();
+        for (got, want) in [(light.r, 0.50289), (light.g, 0.12744), (light.b, 0.00152), (light.a, 1.0)] {
+            assert!((got - want).abs() < 0.00001, "{got}, want {want}");
         }
     }
 }

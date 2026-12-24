@@ -42,7 +42,7 @@ const ACTIONS: [string, Action][] = [
   ["wait", { type: "wait" }], ["guard", { type: "attack", target: "guard" }], ["bat", { type: "attack", target: "bat" }], ["steal", { type: "steal" }],
   ["smash", { type: "smash" }], ["leave", { type: "leave" }], ["sword", { type: "equip", item: "sword" }], ["shield", { type: "equip", item: "shield" }],
 ];
-const GRAY = rgb(170, 184, 200);
+const GRAY = rgb(213, 221, 229);
 const FLOORS = ["auto", "ground", "upper"] as const;
 const LIGHTS: readonly Light[] = ["off", "rays", "floors"];
 const START = "The gate is locked. The guard upstairs has the key";
@@ -95,7 +95,7 @@ function click(): void {
   else if (target) log.push(`No way to "${target.surface}" at (${target.gx}, ${target.gy})`);
 }
 
-const game = createGame({ background: rgb(15, 23, 33) });
+const game = createGame({ background: rgb(69, 85, 101) });
 game.onFrame(({ vpW, vpH }) => {
   const middle = spaceToPixels(2.5 * T, 2.5 * T, 1.75 * T, VIEW);
   followTarget(middle.x, middle.y, 1.8);

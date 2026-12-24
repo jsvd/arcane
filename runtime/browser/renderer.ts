@@ -3,6 +3,7 @@
  */
 import { MAX_SPACE_BOXES, MAX_SPACE_LIGHTS } from "../host/layout.ts";
 import type { FrameInput, FrameOutput, MaterialAsset, MeshAsset, SpaceLighting } from "../host/types.ts";
+import { toLinear } from "../ui/colors.ts";
 import { createEffects } from "./effects.ts";
 import type { EffectName } from "./effects.ts";
 import type { Pixels } from "./font.ts";
@@ -472,7 +473,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
         const surface = target === null ? window : targets.get(target);
         if (!surface) continue;
         // A target shows its whole area from the corner, whatever the camera does, and starts out transparent
-        const [view, size, clear] = target === null ? [camera, input.viewport, { ...background, a: 1 }]
+        const [view, size, clear] = target === null ? [camera, input.viewport, { ...toLinear(background), a: 1 }]
           : [corner, surface, { r: 0, g: 0, b: 0, a: 0 }];
         device.queue.writeBuffer(spaces.world.camera.buffer, 0, viewMatrix(view, size));
         device.queue.writeBuffer(spaces.screen.camera.buffer, 0, viewMatrix(corner, size));

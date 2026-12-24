@@ -21,17 +21,18 @@ export function _resetLightWarning(): void {
 // --- Ambient and point lights ---
 
 /**
- * Set the ambient light color applied to all sprites.
- * (1, 1, 1) = full white (no darkening, the default).
- * (0, 0, 0) = complete darkness (only point lights visible).
+ * Set how much ambient light all sprites get.
+ * (1, 1, 1) = full light (no darkening, the default).
+ * (0, 0, 0) = complete darkness (only other lights visible).
  *
- * Accepts either a Color object or three separate 0.0-1.0 float arguments:
- * - `setAmbientLight(rgb(255, 200, 150))` — Color object
- * - `setAmbientLight(1.0, 0.78, 0.59)` — separate floats
+ * These are amounts of light, which add up with other lights, and not a color: 0.5 is half the light, and white looks
+ * like `rgb(188, 188, 188)` in it. For light in which white looks like a color that you picked, use `toLinear()`:
+ * - `setAmbientLight(0.15, 0.15, 0.2)` — amounts
+ * - `setAmbientLight(toLinear(rgb(60, 70, 120)))` — an object with r, g and b, here from a color
  *
- * @param rOrColor - Red channel (0.0-1.0) or a Color object with r, g, b properties.
- * @param g - Green channel, 0.0-1.0 (ignored if first arg is Color).
- * @param b - Blue channel, 0.0-1.0 (ignored if first arg is Color).
+ * @param rOrColor - Red light, 0.0-1.0, or an object with r, g, b properties.
+ * @param g - Green light, 0.0-1.0 (ignored if first arg is an object).
+ * @param b - Blue light, 0.0-1.0 (ignored if first arg is an object).
  */
 export function setAmbientLight(rOrColor: number | { r: number; g: number; b: number }, g?: number, b?: number): void {
   draft.lighting.ambient = typeof rOrColor === "object"
@@ -50,9 +51,9 @@ export function setAmbientLight(rOrColor: number | { r: number; g: number; b: nu
  * @param x - Light center X in world units.
  * @param y - Light center Y in world units.
  * @param radius - Light radius in world units. Falloff is smooth to the edge.
- * @param r - Light color red channel, 0.0-1.0. Default: 1.
- * @param g - Light color green channel, 0.0-1.0. Default: 1.
- * @param b - Light color blue channel, 0.0-1.0. Default: 1.
+ * @param r - Red light, 0.0-1.0. Like ambient light, r, g and b are amounts and not a color. Default: 1.
+ * @param g - Green light, 0.0-1.0. Default: 1.
+ * @param b - Blue light, 0.0-1.0. Default: 1.
  * @param intensity - Light brightness multiplier, 0.0+. Default: 1.
  */
 export function addPointLight(

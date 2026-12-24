@@ -16,7 +16,7 @@ const UNIFORM_BUFFER_SIZE: usize = MAX_PARAM_SLOTS * 16;
 /// Extract the vertex shader + shared declarations from sprite.wgsl.
 /// Everything before `@fragment` is the preamble.
 fn shader_preamble() -> &'static str {
-    let wgsl = include_str!("shaders/sprite.wgsl");
+    let wgsl = wgsl!("sprite");
     let idx = wgsl
         .find("@fragment")
         .expect("sprite.wgsl must contain @fragment");

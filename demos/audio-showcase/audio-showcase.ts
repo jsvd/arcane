@@ -384,7 +384,7 @@ function drawScene3(vpH: number) {
 // Initialize first scene
 initScene1();
 
-const game = createGame({ background: { r: 30 / 255, g: 30 / 255, b: 40 / 255 } });
+const game = createGame({ background: { r: 96 / 255, g: 96 / 255, b: 110 / 255 } });
 
 game.onFrame((ctx) => {
   const dt = ctx.dt;

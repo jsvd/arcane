@@ -82,14 +82,14 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // Shadow layer
     if (shadow_alpha > 0.0) {
-        color = vec4<f32>(shadow_color.rgb, shadow_alpha);
+        color = vec4<f32>(to_linear(shadow_color.rgb), shadow_alpha);
     }
 
     // Outline layer (over shadow)
     if (outline_alpha > 0.0) {
         let oa = outline_alpha * (1.0 - fill_alpha); // Only show outline where fill isn't
         color = vec4<f32>(
-            mix(color.rgb, outline_rgb, oa),
+            mix(color.rgb, to_linear(outline_rgb), oa),
             max(color.a, oa),
         );
     }

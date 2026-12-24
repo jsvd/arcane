@@ -54,7 +54,7 @@ fn material_vertex(vertex: VertexInput, instance: InstanceInput) -> MaterialVert
     out.world_position = rotated + pivot + instance.world_pos;
     out.clip_position = camera.view_proj * vec4<f32>(out.world_position, instance.rotation_origin.w, 1.0);
     out.tex_coords = instance.uv_offset + vertex.uv * instance.uv_size;
-    out.tint = instance.tint;
+    out.tint = vec4<f32>(to_linear(instance.tint.rgb), instance.tint.a);
 
     // A flip arrives as a negative UV size
     let mirror = select(vec2<f32>(1.0), vec2<f32>(-1.0), instance.uv_size * instance.size < vec2<f32>(0.0));

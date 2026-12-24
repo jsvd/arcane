@@ -91,7 +91,7 @@ const TI_BG_FOCUS: Color = { r: 0.15, g: 0.15, b: 0.22, a: 0.95 };
 const TI_BORDER: Color = { r: 0.4, g: 0.4, b: 0.5, a: 1 };
 const TI_BORDER_FOCUS: Color = { r: 0.4, g: 0.6, b: 1.0, a: 1 };
 const TI_TEXT: Color = { r: 1, g: 1, b: 1, a: 1 };
-const TI_PLACEHOLDER: Color = { r: 0.4, g: 0.4, b: 0.5, a: 0.7 };
+const TI_PLACEHOLDER: Color = { r: 0.67, g: 0.67, b: 0.74, a: 0.7 };
 const TI_CURSOR: Color = { r: 1, g: 1, b: 1, a: 1 };
 
 /**

@@ -470,7 +470,7 @@ fn op_scale(p: vec2<f32>, s: f32) -> vec2<f32> {
 /// - `in_opacity: f32` — the instance opacity
 /// - `in_color: vec4<f32>` — the primary color from the instance
 ///
-/// The code must assign to `var out_color: vec4<f32>`.
+/// The code must assign to `var out_color: vec4<f32>`. Fills hold colors, and `out_color` is light: see shaders/color.wgsl.
 pub fn generate_fill_wgsl(fill: &SdfFill) -> String {
     match fill {
         SdfFill::Solid { color } => {
@@ -479,7 +479,7 @@ pub fn generate_fill_wgsl(fill: &SdfFill) -> String {
     let fill_color = vec4<f32>({:.6}, {:.6}, {:.6}, {:.6});
     let aa_width = fwidth(d) * 0.5;
     let aa = 1.0 - smoothstep(-aa_width, aa_width, d);
-    out_color = vec4<f32>(fill_color.rgb, fill_color.a * aa * in_opacity);"#,
+    out_color = vec4<f32>(to_linear(fill_color.rgb), fill_color.a * aa * in_opacity);"#,
                 color[0], color[1], color[2], color[3]
             )
         }
@@ -490,7 +490,7 @@ pub fn generate_fill_wgsl(fill: &SdfFill) -> String {
     let half_t = {:.6};
     let aa_width = fwidth(d) * 0.5;
     let aa_outer = 1.0 - smoothstep(-aa_width, aa_width, abs(d) - half_t);
-    out_color = vec4<f32>(outline_color.rgb, outline_color.a * aa_outer * in_opacity);"#,
+    out_color = vec4<f32>(to_linear(outline_color.rgb), outline_color.a * aa_outer * in_opacity);"#,
                 color[0], color[1], color[2], color[3], thickness
             )
         }
@@ -505,9 +505,11 @@ pub fn generate_fill_wgsl(fill: &SdfFill) -> String {
     let aa_outline = 1.0 - smoothstep(-aa_width, aa_width, abs(d) - outline_t);
     // Inside the shape: fill color. On the edge: outline color.
     let is_inside = smoothstep(aa_width, -aa_width, d + outline_t);
-    let base = mix(outline_color, fill_color, is_inside);
+    // A pixel on the border between them shows light of both
+    let base = mix(to_linear(outline_color.rgb), to_linear(fill_color.rgb), is_inside);
+    let base_a = mix(outline_color.a, fill_color.a, is_inside);
     let alpha = max(aa_fill, aa_outline);
-    out_color = vec4<f32>(base.rgb, base.a * alpha * in_opacity);"#,
+    out_color = vec4<f32>(base, base_a * alpha * in_opacity);"#,
                 fill[0], fill[1], fill[2], fill[3],
                 outline[0], outline[1], outline[2], outline[3],
                 thickness
@@ -524,10 +526,11 @@ pub fn generate_fill_wgsl(fill: &SdfFill) -> String {
     // Map local-space p through the gradient direction, normalized to 0..1
     // Scale > 1 makes the gradient span a smaller region (tighter fit to shape)
     let grad_t = clamp(dot(p / in_bounds, grad_dir) * grad_scale * 0.5 + 0.5, 0.0, 1.0);
+    // Between two colors go colors, as in CSS and drawing programs. Light in between would look too bright
     let grad_color = mix(grad_from, grad_to, grad_t);
     let aa_width = fwidth(d) * 0.5;
     let aa = 1.0 - smoothstep(-aa_width, aa_width, d);
-    out_color = vec4<f32>(grad_color.rgb, grad_color.a * aa * in_opacity);"#,
+    out_color = vec4<f32>(to_linear(grad_color.rgb), grad_color.a * aa * in_opacity);"#,
                 from[0], from[1], from[2], from[3],
                 to[0], to[1], to[2], to[3],
                 angle,
@@ -543,7 +546,7 @@ pub fn generate_fill_wgsl(fill: &SdfFill) -> String {
     // Inside shape (d <= 0): full opacity
     // Outside shape (d > 0): exponential decay based on intensity
     let glow_alpha = exp(-max(d, 0.0) * glow_intensity);
-    out_color = vec4<f32>(glow_color.rgb, glow_color.a * glow_alpha * in_opacity);"#,
+    out_color = vec4<f32>(to_linear(glow_color.rgb), glow_color.a * glow_alpha * in_opacity);"#,
                 color[0], color[1], color[2], color[3],
                 intensity
             )
@@ -560,7 +563,7 @@ pub fn generate_fill_wgsl(fill: &SdfFill) -> String {
     let pal_color = pal_a + pal_b * cos(6.283185 * (pal_c * pal_t + pal_d));
     let aa_width = fwidth(d) * 0.5;
     let aa = 1.0 - smoothstep(-aa_width, aa_width, d);
-    out_color = vec4<f32>(clamp(pal_color, vec3<f32>(0.0), vec3<f32>(1.0)), aa * in_opacity);"#,
+    out_color = vec4<f32>(to_linear(clamp(pal_color, vec3<f32>(0.0), vec3<f32>(1.0))), aa * in_opacity);"#,
                 a[0], a[1], a[2],
                 b[0], b[1], b[2],
                 c[0], c[1], c[2],
@@ -588,6 +591,7 @@ pub fn generate_sdf_shader(sdf_expr: &str, fill: &SdfFill) -> String {
         r#"// Auto-generated SDF shader
 // Expression: {sdf_expr}
 
+{COLOR_WGSL}
 {SDF_PRIMITIVES_WGSL}
 
 // ---- Bindings ----
@@ -689,6 +693,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {{
 }}
 "#,
         sdf_expr = sdf_expr,
+        COLOR_WGSL = include_str!("shaders/color.wgsl"),
         SDF_PRIMITIVES_WGSL = SDF_PRIMITIVES_WGSL,
         fill_code = fill_code,
     )

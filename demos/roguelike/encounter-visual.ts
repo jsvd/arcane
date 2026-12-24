@@ -12,14 +12,17 @@ import { encounter, eventText, focusLeft, reloadStep, routes, statusText } from 
 import type { Action, Encounter } from "./encounter.ts";
 import { encounterEnded, encounterRules, fighter } from "./encounter-rules.ts";
 
-const ink = rgb(232, 240, 244);
-const muted = rgb(157, 177, 192);
+const ink = rgb(245, 248, 250);
+const muted = rgb(206, 217, 225);
 const surface = rgb(25, 36, 49);
 const floor = rgb(48, 65, 77);
 const wall = rgb(32, 46, 61);
-const hero = rgb(102, 222, 209);
-const foe = rgb(250, 147, 132);
-const gold = rgb(250, 205, 124);
+const hero = rgb(170, 240, 234);
+const foe = rgb(253, 200, 190);
+const gold = rgb(253, 232, 185);
+/** Bars are darker than text. */
+const heroBar = rgb(102, 222, 209);
+const goldBar = rgb(250, 205, 124);
 
 type Route = keyof typeof routes;
 /** One way through the encounter. A fork adds another, and the one it came from stays as it was. */
@@ -136,7 +139,7 @@ function playRuns(act: Act): void {
   registerLive();
 }
 
-const game = createGame({ background: rgb(15, 23, 33) });
+const game = createGame({ background: rgb(69, 85, 101) });
 game.onFrame(({ vpW, vpH }) => {
   const act = (...actions: Action[]) => commit(step(current().game, current().recorder.world, actions));
   if (trial) playTrial(act);
@@ -167,7 +170,7 @@ game.onFrame(({ vpW, vpH }) => {
     (trial ? `  /  Trying "${branches.branch}"` : runs.length > 1 ? `  /  Branch ${live + 1} of ${runs.length}` : ""), 24, 61, trial ? gold : muted);
   for (let i = 0; i < length; i++) {
     rect(24 + i * (752 / length), 88, 752 / length - 4, 3,
-      i === reloadStep - 1 ? gold : i < tick ? hero : floor);
+      i === reloadStep - 1 ? goldBar : i < tick ? heroBar : floor);
   }
 
   rect(24, 108, 464, 320, surface);
@@ -199,7 +202,7 @@ game.onFrame(({ vpW, vpH }) => {
   label(status.turn, 520, 127, muted);
   label(status.hp, 520, 161, ink, 2);
   hud.bar(x(520), y(192), player.hp / player.maxHp, {
-    width: 240 * scale, height: 7 * scale, fillColor: hero, bgColor: floor,
+    width: 240 * scale, height: 7 * scale, fillColor: heroBar, bgColor: floor,
   });
   label("Equipment", 520, 224, muted);
   label(status.weapon, 520, 245);

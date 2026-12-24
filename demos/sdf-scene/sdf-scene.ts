@@ -132,7 +132,7 @@ const foliageShape = (scale: number) =>
 // =============================================
 
 const game = createGame({
-  background: { r: 0.04, g: 0.04, b: 0.06 },
+  background: { r: 0.22, g: 0.22, b: 0.27 },
 });
 
 let time = 0;
@@ -149,7 +149,7 @@ game.onFrame((_ctx) => {
   // =============================================
   sdfEntity({
     shape: sdfBox(W, H),
-    fill: gradient("#1C3A5F", "#87CEEB", 90),
+    fill: gradient("#6288a7", "#c6ecf8", 90),
     position: { x: W / 2, y: H / 2 },
     layer: LAYERS.BACKGROUND - 10,
   });
@@ -159,7 +159,7 @@ game.onFrame((_ctx) => {
   // =============================================
   sdfEntity({
     shape: sdfCircle(45),
-    fill: glow("#FFD700", 333), // spread ≈ 50 / 0.15
+    fill: glow("#ffed00", 333), // spread ≈ 50 / 0.15
     position: { x: 680, y: 80 },
     scale: pulse(time, 0.5, 0.95, 1.05), // Subtle pulse
     opacity: breathe(time, 0.3, 0.85, 1.0),
@@ -188,7 +188,7 @@ game.onFrame((_ctx) => {
     shape: mountainPeaks,
     // Forest green at base, snow white at peaks
     // Scale = bounds / actual_half_height to fit gradient properly
-    fill: gradient("#2d5a27", "#f8f8ff", 90, MOUNTAIN_BOUNDS / (MOUNTAIN_HEIGHT / 2)),
+    fill: gradient("#7ea479", "#fffeff", 90, MOUNTAIN_BOUNDS / (MOUNTAIN_HEIGHT / 2)),
     position: { x: W / 2, y: H - 120 },
     bounds: MOUNTAIN_BOUNDS,
     layer: LAYERS.BACKGROUND + 2,
@@ -201,14 +201,14 @@ game.onFrame((_ctx) => {
     // Trunk - darker brown
     sdfEntity({
       shape: sdfRoundedBox(10 * scale, 50 * scale, 4),
-      fill: solid("#3a2510"),
+      fill: solid("#836a47"),
       position: { x: tx, y: ty + 25 * scale },
       layer: LAYERS.GROUND - 2,
     });
     // Foliage - bright green, bushy shape
     sdfEntity({
       shape: foliageShape(scale),
-      fill: solidOutline("#3a9a4a", "#1a6a2a", 2), // Brighter green with outline
+      fill: solidOutline("#83cc93", "#5aad71", 2), // Brighter green with outline
       position: { x: tx, y: ty - 20 * scale },
       bounds: 50 * scale, // Explicit bounds for larger foliage
       layer: LAYERS.GROUND - 1,
@@ -220,7 +220,7 @@ game.onFrame((_ctx) => {
   // =============================================
   sdfEntity({
     shape: sdfBox(W, 60),
-    fill: solidOutline("#5a8a3e", "#3d6b2a", 3),
+    fill: solidOutline("#a0c287", "#86ad71", 3),
     position: { x: W / 2, y: H - 30 },
     layer: LAYERS.GROUND,
   });
@@ -228,7 +228,7 @@ game.onFrame((_ctx) => {
   // Grass detail strip
   sdfEntity({
     shape: sdfBox(W, 8),
-    fill: solid("#6a9a4e"),
+    fill: solid("#adcc96"),
     position: { x: W / 2, y: H - 64 },
     layer: LAYERS.GROUND + 1,
   });
@@ -239,7 +239,7 @@ game.onFrame((_ctx) => {
   for (const [px, py, pw] of platforms) {
     sdfEntity({
       shape: sdfRound(sdfBox(pw, 12), 4),
-      fill: solidOutline("#8B7355", "#5C4033", 2),
+      fill: solidOutline("#c3b39c", "#a2897c", 2),
       position: { x: px, y: py },
       layer: LAYERS.ENTITIES,
     });
@@ -256,7 +256,7 @@ game.onFrame((_ctx) => {
     const phase = i * 0.7;
     sdfEntity({
       shape: sdfStar(14, 4, 0.5),
-      fill: glow("#00ffaa", 250), // spread ≈ 50 / 0.2
+      fill: glow("#00ffd5", 250), // spread ≈ 50 / 0.2
       position: { x: gx, y: gy + bob(time + phase, 2, 3) }, // Gentle bobbing
       rotation: spin(time + phase, 45), // Slow spin
       scale: pulse(time + phase, 3, 0.9, 1.1),
@@ -275,7 +275,7 @@ game.onFrame((_ctx) => {
     const phase = i * 1.2;
     sdfEntity({
       shape: sdfHeart(18),
-      fill: glow("#ff3366", 333), // spread ≈ 50 / 0.15
+      fill: glow("#ff7caa", 333), // spread ≈ 50 / 0.15
       position: { x: hx, y: hy },
       scale: pulse(time + phase, 2.5, 0.95, 1.15),
       opacity: breathe(time + phase, 2.5, 0.75, 1.0),
@@ -287,7 +287,7 @@ game.onFrame((_ctx) => {
   // Big star bonus - prominent glow and spin
   sdfEntity({
     shape: sdfStar(22, 5, 0.4),
-    fill: glow("#FFD700", 417), // spread ≈ 50 / 0.12
+    fill: glow("#ffed00", 417), // spread ≈ 50 / 0.12
     position: { x: 420, y: 120 },
     rotation: spin(time, 30),
     scale: pulse(time, 2, 0.9, 1.2),
@@ -299,7 +299,7 @@ game.onFrame((_ctx) => {
   // =============================================
   // PLAYER (static stick figure)
   // =============================================
-  const playerFill = solidOutline("#4488ff", "#2255cc", 2);
+  const playerFill = solidOutline("#8dc1ff", "#669ce7", 2);
 
   // Head
   sdfEntity({
@@ -367,6 +367,6 @@ game.onFrame((_ctx) => {
     tint: { r: 0, g: 0, b: 0, a: 0.7 },
   });
   drawText(`FPS: ${fps}`, 10, 15, {
-    tint: { r: 0.3, g: 1, b: 0.3, a: 1 },
+    tint: { r: 0.58, g: 1, b: 0.58, a: 1 },
   });
 });

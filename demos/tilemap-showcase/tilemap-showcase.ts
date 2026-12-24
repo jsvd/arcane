@@ -383,7 +383,7 @@ game.onFrame((ctx) => {
     hud.text(label, hudX, yOff, {
       scale: smallScale,
       layer: 200,
-      tint: vis ? { r: 0.5, g: 1, b: 0.5, a: 1 } : { r: 0.5, g: 0.5, b: 0.5, a: 1 },
+      tint: vis ? { r: 0.74, g: 1, b: 0.74, a: 1 } : { r: 0.74, g: 0.74, b: 0.74, a: 1 },
     });
     yOff += 13;
   }
@@ -411,14 +411,14 @@ game.onFrame((ctx) => {
   hud.text(`Solid: ${walkable === true ? "YES" : "no"}`, hudX, yOff, {
     scale: smallScale,
     layer: 200,
-    tint: walkable ? { r: 1, g: 0.3, b: 0.3, a: 1 } : { r: 0.5, g: 1, b: 0.5, a: 1 },
+    tint: walkable ? { r: 1, g: 0.58, b: 0.58, a: 1 } : { r: 0.74, g: 1, b: 0.74, a: 1 },
   });
 
   // Controls (bottom)
   hud.text("Arrows=Camera Z/X=Zoom WASD=Cursor", hudX, vpH - 20, {
     scale: hudScale * 0.8,
     layer: 200,
-    tint: { r: 0.7, g: 0.7, b: 0.7, a: 1 },
+    tint: { r: 0.85, g: 0.85, b: 0.85, a: 1 },
   });
 });
 

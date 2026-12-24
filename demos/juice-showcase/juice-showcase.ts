@@ -45,6 +45,12 @@ import {
   getManagedBurstCount,
 } from "../../runtime/particles/index.ts";
 
+/** Text in the colors of the palette, but paler. */
+const TEXT_DANGER = rgb(255, 149, 149);
+const TEXT_INFO = rgb(170, 231, 243);
+const TEXT_LIGHT_GRAY = rgb(231, 231, 231);
+const TEXT_SUCCESS = rgb(124, 231, 149);
+
 // --- Textures ---
 const TEX_PARTICLE = createSolidTexture("particle", rgb(255, 255, 255));
 const TEX_TRAIL = createSolidTexture("trail", rgb(128, 200, 255));
@@ -442,7 +448,7 @@ game.onFrame((ctx) => {
     const thickness = Math.max(2, (1 - t) * 8);
     const inner = Math.max(0, sw.radius - thickness);
     drawRing(sw.x, sw.y, inner, sw.radius, {
-      color: { r: 1, g: 0.8, b: 0.3, a: alpha * 0.8 },
+      color: { r: 1, g: 0.91, b: 0.58, a: alpha * 0.8 },
       layer: 5,
     });
   }
@@ -451,7 +457,7 @@ game.onFrame((ctx) => {
   for (const hc of hitCones) {
     const alpha = hc.life / hc.maxLife;
     drawSector(hc.x, hc.y, hc.radius, hc.angle - Math.PI / 4, hc.angle + Math.PI / 4, {
-      color: { r: 1, g: 0.2, b: 0.2, a: alpha * 0.4 },
+      color: { r: 1, g: 0.48, b: 0.48, a: alpha * 0.4 },
       layer: 5,
     });
   }
@@ -464,7 +470,7 @@ game.onFrame((ctx) => {
 
   // --- HUD ---
   const statusText = state.juiceEnabled ? "JUICE: ON" : "JUICE: OFF";
-  const statusColor = state.juiceEnabled ? Colors.SUCCESS : Colors.DANGER;
+  const statusColor = state.juiceEnabled ? TEXT_SUCCESS : TEXT_DANGER;
 
   hud.label(statusText, HUDLayout.TOP_LEFT.x, HUDLayout.TOP_LEFT.y, {
     textColor: statusColor,
@@ -472,14 +478,14 @@ game.onFrame((ctx) => {
 
   hud.text("Space: Toggle Juice | Click buttons to trigger effects", HUDLayout.TOP_LEFT.x, HUDLayout.TOP_LEFT.y + 40, {
     scale: HUDLayout.SMALL_TEXT_SCALE,
-    tint: Colors.LIGHT_GRAY,
+    tint: TEXT_LIGHT_GRAY,
     layer: 110,
   });
 
   // Active bursts count
   hud.text(`Bursts: ${activeBursts}`, HUDLayout.TOP_RIGHT.x - 100, HUDLayout.TOP_LEFT.y, {
     scale: HUDLayout.SMALL_TEXT_SCALE,
-    tint: Colors.INFO,
+    tint: TEXT_INFO,
     layer: 110,
   });
 
@@ -494,7 +500,7 @@ game.onFrame((ctx) => {
 
   hud.text("Tip: Click a tool button, then click anywhere to use it", HUDLayout.BOTTOM_LEFT.x + 10, HUDLayout.BOTTOM_LEFT.y - 30, {
     scale: HUDLayout.SMALL_TEXT_SCALE,
-    tint: Colors.LIGHT_GRAY,
+    tint: TEXT_LIGHT_GRAY,
     layer: 111,
   });
 });

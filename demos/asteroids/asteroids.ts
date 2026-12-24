@@ -41,10 +41,10 @@ import type { AsteroidsState } from "./rules.ts";
 const BULLET_SIZE = 4;
 
 // --- Colors ---
-const COL_SHIP = rgb(180, 220, 255);
+const COL_SHIP = rgb(219, 239, 255);
 const COL_THRUST = rgb(255, 160, 50);
-const COL_BULLET = rgb(255, 255, 200);
-const COL_ASTEROID = rgb(160, 140, 120);
+const COL_BULLET = rgb(255, 255, 229);
+const COL_ASTEROID = rgb(208, 196, 182);
 const COL_PARTICLE = rgb(255, 200, 100);
 const COL_EXPLOSION = rgb(255, 120, 40);
 const COL_STAR = rgb(200, 200, 220);
@@ -224,7 +224,7 @@ function render(s: AsteroidsState, time: number): void {
       // Tail notch (smaller darker triangle for detail)
       const tx = x - Math.cos(ship.angle) * tail;
       const ty = y - Math.sin(ship.angle) * tail;
-      drawTriangle(lx, ly, rx, ry, tx, ty, { color: { r: 0.4, g: 0.5, b: 0.6, a: 1 }, layer: 9 });
+      drawTriangle(lx, ly, rx, ry, tx, ty, { color: { r: 0.67, g: 0.74, b: 0.8, a: 1 }, layer: 9 });
     }
   }
 
@@ -239,20 +239,20 @@ function render(s: AsteroidsState, time: number): void {
   if (s.gameOver) {
     drawText("GAME OVER", fw / 2 - 72, fh / 2 - 20, {
       scale: 2,
-      tint: { r: 1, g: 0.3, b: 0.3, a: 1 },
+      tint: { r: 1, g: 0.58, b: 0.58, a: 1 },
     });
     drawText("Press R to restart", fw / 2 - 72, fh / 2 + 10);
   }
 
   if (!ship.alive && !s.gameOver) {
     drawText("Destroyed!", fw / 2 - 40, fh / 2 - 10, {
-      tint: { r: 1, g: 0.5, b: 0.2, a: 1 },
+      tint: { r: 1, g: 0.74, b: 0.48, a: 1 },
     });
   }
 }
 
 function drawHudLabel(text: string, x: number, y: number): void {
-  drawText(text, x, y, { tint: { r: 0.8, g: 0.8, b: 0.9, a: 1 } });
+  drawText(text, x, y, { tint: { r: 0.91, g: 0.91, b: 0.95, a: 1 } });
 }
 
 // --- Game loop ---

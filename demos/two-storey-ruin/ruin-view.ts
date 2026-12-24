@@ -21,10 +21,10 @@ export type Floor = "auto" | "ground" | "upper";
 /** Everything of the ruin is on this layer. Only the depth orders it. */
 const RUIN_LAYER = 0;
 
-const STONE = rgb(150, 156, 164);
-const ACTORS = { hero: rgb(102, 222, 209), ghoul: rgb(250, 147, 132), raven: rgb(170, 140, 240) };
-const GOLD = rgb(255, 205, 60);
-const LEAF = rgb(96, 170, 84);
+const STONE = rgb(202, 205, 210);
+const ACTORS = { hero: rgb(170, 240, 234), ghoul: rgb(253, 200, 190), raven: rgb(213, 196, 248) };
+const GOLD = rgb(255, 232, 133);
+const LEAF = rgb(165, 213, 155);
 const FERN = ["#..#..#", ".#.#.#.", "..###..", "#..#..#", ".#.#.#.", "..###..", "...#..."];
 
 type Piece = Box & { draw: (depth: number) => void };
@@ -83,8 +83,8 @@ export function drawHunt(
   const add = (box: Box, color: Color, opacity = 1) =>
     pieces.push({ ...box, draw: (depth) => drawBox(box, { tint: color, opacity, layer: RUIN_LAYER, depth }) });
   const stone = ({ area }: Box): Color => {
-    const light = (Math.floor(area.x0 / T) + Math.floor(area.y0 / T)) % 2 ? 0.93 : 1;
-    return { r: STONE.r * light, g: STONE.g * light, b: STONE.b * light, a: 1 };
+    const shade = (Math.floor(area.x0 / T) + Math.floor(area.y0 / T)) % 2 ? 0.967 : 1;
+    return { r: STONE.r * shade, g: STONE.g * shade, b: STONE.b * shade, a: 1 };
   };
 
   for (const part of open.solids.flatMap(tileParts)) add(part, stone(part));

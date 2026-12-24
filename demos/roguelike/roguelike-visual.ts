@@ -13,6 +13,11 @@ import { createGame, hud } from "../../runtime/game/index.ts";
 import { createWorld, step } from "../../runtime/sim/index.ts";
 import type { StepResult } from "../../runtime/sim/index.ts";
 
+/** Text in the colors of the palette, but paler. */
+const TEXT_INFO = rgb(170, 231, 243);
+const TEXT_LIGHT_GRAY = rgb(231, 231, 231);
+const TEXT_LOSE = rgb(255, 124, 124);
+
 const TILE_SIZE = 16;
 const DUNGEON = 12345;
 
@@ -168,19 +173,19 @@ game.onFrame((ctx) => {
   const alive = state.entities.filter((e) => e.hp > 0).length;
   hud.text(`Enemies: ${alive}`, 10, 60, {
     scale: 1.5,
-    tint: Colors.INFO,
+    tint: TEXT_INFO,
   });
 
   // Controls hint
   hud.text("WASD/Arrows=Move  Space=Wait", 10, 72.5, {
     scale: 1.5,
-    tint: Colors.LIGHT_GRAY,
+    tint: TEXT_LIGHT_GRAY,
   });
 
   // Game over screen
   if (state.phase === "dead") {
     hud.label("DEFEATED! Refresh to restart", 400 - 160, 300 - 20, {
-      textColor: Colors.LOSE,
+      textColor: TEXT_LOSE,
       bgColor: Colors.HUD_BG,
       padding: 12,
     });

@@ -1,6 +1,6 @@
 /**
- * RGBA color with 0.0-1.0 float components (matching sprite tint format).
- * Use {@link rgb} to create from 0-255 integer values.
+ * RGBA color with 0.0-1.0 float components, as a color picker shows it (sRGB). It looks the same in every call that
+ * draws. Use {@link rgb} to create from 0-255 integer values.
  */
 export type Color = {
   /** Red channel, 0.0 (none) to 1.0 (full). */

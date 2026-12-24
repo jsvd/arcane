@@ -22,7 +22,6 @@
 
 import type { TextureId } from "./types.ts";
 import { drawSprite } from "./sprites.ts";
-import { createSolidTexture } from "./texture.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -66,20 +65,6 @@ export type Trail = {
   points: TrailPoint[];
   active: boolean;
 };
-
-// ---------------------------------------------------------------------------
-// Solid texture cache
-// ---------------------------------------------------------------------------
-
-const texCache = new Map<string, number>();
-function getSolidTex(r: number, g: number, b: number): number {
-  const key = `trail_${r}_${g}_${b}`;
-  let t = texCache.get(key);
-  if (t !== undefined) return t;
-  t = createSolidTexture(key, { r, g, b, a: 1 });
-  texCache.set(key, t);
-  return t;
-}
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -158,7 +143,6 @@ export function drawTrail(trail: Trail): void {
   if (points.length < 2) return;
 
   const cfg = trail.config;
-  const tex = cfg.textureId ?? getSolidTex(cfg.color.r, cfg.color.g, cfg.color.b);
 
   for (let i = 0; i < points.length - 1; i++) {
     const a = points[i];
@@ -200,7 +184,8 @@ export function drawTrail(trail: Trail): void {
     if (width <= 0 || alpha <= 0) continue;
 
     drawSprite({
-      textureId: tex,
+      textureId: cfg.textureId ?? undefined,
+      color: { r: 1, g: 1, b: 1, a: 1 }, // Without a texture. The tint colors it
       x: cx - length / 2,
       y: cy - width / 2,
       w: length,

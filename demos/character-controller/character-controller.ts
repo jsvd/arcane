@@ -144,7 +144,7 @@ game.onFrame(({ dt }) => {
 
   // The blade (debug visualization)
   const blade = bladeOf(world.state);
-  if (blade) drawSprite({ textureId: TEX_HITBOX, ...blade, layer: 5, tint: { r: 1, g: 0.3, b: 0.3, a: 0.5 } });
+  if (blade) drawSprite({ textureId: TEX_HITBOX, ...blade, layer: 5, tint: { r: 1, g: 0.58, b: 0.58, a: 0.5 } });
 
   // Player (via FSM)
   drawFSMSprite(fsm, between("x"), between("y"), PLAYER_W, PLAYER_H, {

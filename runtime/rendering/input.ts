@@ -298,7 +298,7 @@ export function getScaleFactor(): number {
 
 /**
  * Set the background/clear color for the render pass.
- * Default is dark blue-gray (0.1, 0.1, 0.15).
+ * Default is blue-gray (0.35, 0.35, 0.425).
  *
  * Accepts any object with r, g, b properties (0.0-1.0 floats), including
  * the Color type returned by `rgb()`. Alpha is ignored.

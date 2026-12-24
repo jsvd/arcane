@@ -3,7 +3,7 @@
  */
 
 import { describe, it, assert } from "../testing/harness.ts";
-import { withAlpha, setAlpha, setRgb, lerpColorInto, lighten, darken } from "./colors.ts";
+import { withAlpha, setAlpha, setRgb, lerpColorInto, lighten, darken, toLinear, fromLinear } from "./colors.ts";
 import type { Color } from "./types.ts";
 
 describe("Color utilities", () => {
@@ -118,6 +118,27 @@ describe("Color utilities", () => {
       assert.equal(start.g, 0);
       assert.equal(end.r, 0);
       assert.equal(end.g, 1);
+    });
+  });
+
+  describe("toLinear and fromLinear", () => {
+    // From tables of the sRGB standard, IEC 61966-2-1: color, light
+    const known = [[0, 0], [10 / 255, 0.0030352698], [100 / 255, 0.127438], [0.5, 0.214041], [188 / 255, 0.502886], [1, 1]];
+    const near = (got: number, want: number) => assert.ok(Math.abs(got - want) < 0.000001, `${got}, want ${want}`);
+
+    it("go from a color to its light and back", () => {
+      for (const [color, light] of known) {
+        near(toLinear({ r: color, g: 0, b: 0 }).r, light);
+        near(fromLinear({ r: 0, g: light, b: 0 }).g, color);
+      }
+    });
+
+    it("give a new color, and leave alpha and the original alone", () => {
+      const orange: Color = { r: 1, g: 0.5, b: 0, a: 0.5 };
+      const light = toLinear(orange);
+      assert.deepEqual([light.r, light.b, light.a], [1, 0, 0.5]);
+      near(light.g, 0.214041);
+      assert.deepEqual(orange, { r: 1, g: 0.5, b: 0, a: 0.5 });
     });
   });
 

@@ -12,6 +12,13 @@ import { rgb } from "../../runtime/ui/types.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
 import type { Color } from "../../runtime/ui/types.ts";
 
+/** Text in the colors of the palette, but paler. */
+const TEXT_GOLD = rgb(255, 236, 0);
+const TEXT_INFO = rgb(170, 231, 243);
+const TEXT_LOSE = rgb(255, 124, 124);
+const TEXT_SUCCESS = rgb(124, 231, 149);
+const TEXT_WIN = rgb(124, 255, 170);
+
 // --- Colors ---
 const COL_PATH = rgb(160, 130, 90);
 const COL_BUILDABLE = rgb(60, 130, 60);
@@ -157,33 +164,33 @@ game.onFrame(({ dt }) => {
   hud.text(`${phaseText}  Wave: ${state.currentWave + 1}/${state.waves.length}`, 10, 10);
 
   hud.text(`Gold: ${state.gold}  Lives: ${state.lives}  Score: ${state.score}`, 10, 35, {
-    tint: Colors.GOLD,
+    tint: TEXT_GOLD,
   });
 
   // Selected tower
   const costStr = `[${selectedTower.toUpperCase()}] Cost: ${TOWER_COSTS[selectedTower]}`;
   hud.text(`Tower: ${costStr}  (1=Arrow 2=Slow 3=Splash)`, 10, 60, {
     scale: 1.5,
-    tint: Colors.INFO,
+    tint: TEXT_INFO,
   });
 
   if (canBuild(state)) {
     hud.text("Space=Place  S=Sell  Enter=Start Wave", 10, 72.5, {
       scale: 1.5,
-      tint: Colors.SUCCESS,
+      tint: TEXT_SUCCESS,
     });
   }
 
   if (state.phase === "won") {
     hud.label("VICTORY! Press R to restart", 400 - 150, 300 - 20, {
-      textColor: Colors.WIN,
+      textColor: TEXT_WIN,
       bgColor: Colors.HUD_BG,
       padding: 12,
       scale: 3,
     });
   } else if (state.phase === "lost") {
     hud.label("DEFEATED! Press R to restart", 400 - 160, 300 - 20, {
-      textColor: Colors.LOSE,
+      textColor: TEXT_LOSE,
       bgColor: Colors.HUD_BG,
       padding: 12,
       scale: 3,

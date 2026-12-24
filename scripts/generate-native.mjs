@@ -19,6 +19,8 @@ function find(path, what, pattern) {
 /** A `const` that holds WGSL. */
 const constant = (path, name) => find(path, name, new RegExp(`const ${name}: &str = r#"([\\s\\S]*?)"#;`));
 
+const wgsl = (name) => read(`shaders/${name}.wgsl`);
+
 /** The glyphs of the built-in font, 8 bytes each, as hexadecimal digits. */
 function glyphs() {
   // Comments hold brackets and other characters of the font
@@ -54,7 +56,8 @@ function sdf() {
   return {
     primitives: constant("sdf.rs", "SDF_PRIMITIVES_WGSL"),
     // Rust writes a brace twice
-    shader: template("shader", "let fill_code = generate_fill_wgsl\\(fill\\);").replaceAll("{{", "{").replaceAll("}}", "}"),
+    shader: template("shader", "let fill_code = generate_fill_wgsl\\(fill\\);").replaceAll("{{", "{").replaceAll("}}", "}")
+      .replace("{COLOR_WGSL}", wgsl("color")),
     fills: Object.fromEntries(Object.entries(fills).map(([name, type]) => [name, template(type, `SdfFill::${type} \\{[^}]*\\} => \\{`)])),
   };
 }
@@ -69,14 +72,15 @@ function source(value, indent = "") {
 
 /** The module as it should be. */
 export function generate() {
-  const wgsl = (name) => read(`shaders/${name}.wgsl`);
   return `// Written by scripts/generate-native.mjs from core/src/renderer. Do not edit it.
 
 /** The built-in font as hexadecimal digits, 8 bytes for each glyph. */
 export const glyphs = ${source(glyphs())};
 
 export const shaders = ${source({
-    ...Object.fromEntries(["sprite", "material", "geom", "msdf", "radiance", "space_light"].map((name) => [name, wgsl(name)])),
+    // As `wgsl!` in mod.rs puts it first
+    ...Object.fromEntries(["sprite", "geom"].map((name) => [name, wgsl("color") + wgsl(name)])),
+    ...Object.fromEntries(["material", "msdf", "radiance", "space_light"].map((name) => [name, wgsl(name)])),
     compose: constant("radiance.rs", "COMPOSE_WGSL"),
   })};
 

@@ -35,6 +35,7 @@ import {
   drawRect,
   drawPanel,
   Colors,
+  rgb,
   withAlpha,
   createButton,
   drawButton,
@@ -46,6 +47,15 @@ import { createTicker, createWorld, step } from "../../runtime/sim/index.ts";
 import type { StepResult, World } from "../../runtime/sim/index.ts";
 import { targets } from "./targets.ts";
 import type { TargetsState } from "./targets.ts";
+
+/** Text in the colors of the palette, but paler. */
+const TEXT_DANGER = rgb(255, 149, 149);
+const TEXT_GOLD = rgb(255, 236, 0);
+const TEXT_GRAY = rgb(188, 188, 188);
+const TEXT_LIGHT_GRAY = rgb(231, 231, 231);
+const TEXT_PAUSED = rgb(243, 243, 124);
+const TEXT_PRIMARY = rgb(124, 203, 255);
+const TEXT_SILVER = rgb(225, 225, 225);
 
 // --- Shared transition config ---
 const FADE: TransitionConfig = { type: "fade", duration: 0.4 };
@@ -66,7 +76,7 @@ function updateAutoSave(dt: number): void {
 function drawSaveProblem(): void {
   if (!saveProblem) return;
   drawTextWrapped(saveProblem, 10, 45, {
-    maxWidth: getViewportSize().width - 20, scale: 1, tint: Colors.DANGER, layer: 60, screenSpace: true,
+    maxWidth: getViewportSize().width - 20, scale: 1, tint: TEXT_DANGER, layer: 60, screenSpace: true,
   });
 }
 
@@ -108,14 +118,14 @@ const TitleScene = createScene<TitleState>({
       layer: 0, screenSpace: true,
     });
     drawText("ARCANE", vp.width / 2 - 96, vp.height / 2 - 60, {
-      scale: 4, tint: Colors.PRIMARY, layer: 10, screenSpace: true,
+      scale: 4, tint: TEXT_PRIMARY, layer: 10, screenSpace: true,
     });
     drawText("Scene Management Demo", vp.width / 2 - 84, vp.height / 2, {
-      scale: 1, tint: Colors.LIGHT_GRAY, layer: 10, screenSpace: true,
+      scale: 1, tint: TEXT_LIGHT_GRAY, layer: 10, screenSpace: true,
     });
     if (state.visible) {
       drawText("Press SPACE or ENTER", vp.width / 2 - 80, vp.height / 2 + 60, {
-        scale: 1, tint: Colors.GOLD, layer: 10, screenSpace: true,
+        scale: 1, tint: TEXT_GOLD, layer: 10, screenSpace: true,
       });
     }
   },
@@ -203,14 +213,14 @@ const MenuScene = createScene<MenuState>({
       layer: 0, screenSpace: true,
     });
     drawText("MAIN MENU", vp.width / 2 - 72, vp.height / 2 - 100, {
-      scale: 2, tint: Colors.PRIMARY, layer: 10, screenSpace: true,
+      scale: 2, tint: TEXT_PRIMARY, layer: 10, screenSpace: true,
     });
     for (const btn of state.buttons) {
       drawButton(btn);
     }
     drawSaveProblem();
     drawText("Arrow keys to select, ENTER to confirm", vp.width / 2 - 156, vp.height - 40, {
-      scale: 1, tint: Colors.GRAY, layer: 10, screenSpace: true,
+      scale: 1, tint: TEXT_GRAY, layer: 10, screenSpace: true,
     });
   },
 });
@@ -278,15 +288,15 @@ const GameplayScene = createScene<null>({
       layer: 50, screenSpace: true,
     });
     drawText(`Score: ${state.score}`, 10, 10, {
-      scale: 2, tint: Colors.GOLD, layer: 60, screenSpace: true,
+      scale: 2, tint: TEXT_GOLD, layer: 60, screenSpace: true,
     });
-    const timeColor = state.timeLeft < 10 ? Colors.DANGER : Colors.WHITE;
+    const timeColor = state.timeLeft < 10 ? TEXT_DANGER : Colors.WHITE;
     drawText(`Time: ${Math.ceil(state.timeLeft)}s`, vp.width - 160, 10, {
       scale: 2, tint: timeColor, layer: 60, screenSpace: true,
     });
     drawSaveProblem();
     drawText("Click targets! ESC=pause", vp.width / 2 - 96, 12, {
-      scale: 1, tint: Colors.GRAY, layer: 60, screenSpace: true,
+      scale: 1, tint: TEXT_GRAY, layer: 60, screenSpace: true,
     });
   },
   onExit: () => { autoSave = null; },
@@ -377,7 +387,7 @@ const PauseScene = createScene<PauseState>({
       layer: 110, screenSpace: true,
     });
     drawText("PAUSED", px + pw / 2 - 48, py + 15, {
-      scale: 2, tint: Colors.PAUSED, layer: 120, screenSpace: true,
+      scale: 2, tint: TEXT_PAUSED, layer: 120, screenSpace: true,
     });
     drawButton(state.resumeBtn);
     drawButton(state.quitBtn);
@@ -463,13 +473,13 @@ const GameOverScene = createScene<GameOverState>({
       layer: 0, screenSpace: true,
     });
     drawText("GAME OVER", vp.width / 2 - 72, vp.height / 2 - 100, {
-      scale: 3, tint: Colors.DANGER, layer: 10, screenSpace: true,
+      scale: 3, tint: TEXT_DANGER, layer: 10, screenSpace: true,
     });
     drawText(`Score: ${state.score}`, vp.width / 2 - 50, vp.height / 2 - 30, {
-      scale: 2, tint: Colors.GOLD, layer: 10, screenSpace: true,
+      scale: 2, tint: TEXT_GOLD, layer: 10, screenSpace: true,
     });
     drawText(`Best: ${state.highScore}`, vp.width / 2 - 40, vp.height / 2 + 10, {
-      scale: 1.5, tint: Colors.SILVER, layer: 10, screenSpace: true,
+      scale: 1.5, tint: TEXT_SILVER, layer: 10, screenSpace: true,
     });
     drawButton(state.playAgainBtn);
     drawButton(state.menuBtn);

@@ -24,11 +24,11 @@ type Piece = Box & { draw: (depth: number) => void };
 
 /** Everything of the building is on this layer. Only the depth orders it. */
 const LAYER = 0;
-const STONE = rgb(150, 156, 164);
-const IRON = rgb(208, 168, 92);
-const DARK = rgb(48, 44, 52);
-const MARK = rgb(102, 222, 209);
-const LEAF = rgb(96, 170, 84);
+const STONE = rgb(202, 205, 210);
+const IRON = rgb(233, 212, 162);
+const DARK = rgb(120, 115, 125);
+const MARK = rgb(170, 240, 234);
+const LEAF = rgb(165, 213, 155);
 const FERN = ["#..#..#", ".#.#.#.", "..###..", "#..#..#", ".#.#.#.", "..###..", "...#..."];
 const fern = uploadRgbaTexture("gatehouse fern", 7, 7,
   new Uint8Array(FERN.flatMap((row) => [...row].flatMap((dot) => [255, 255, 255, dot === "#" ? 255 : 0]))));
@@ -92,8 +92,8 @@ export function pointedAt(state: Encounter, { solids, cut }: Cutaway, x: number,
 }
 
 const stone = ({ area }: Box): Color => {
-  const light = (Math.floor(area.x0 / T) + Math.floor(area.y0 / T)) % 2 ? 0.93 : 1;
-  return { r: STONE.r * light, g: STONE.g * light, b: STONE.b * light, a: 1 };
+  const shade = (Math.floor(area.x0 / T) + Math.floor(area.y0 / T)) % 2 ? 0.967 : 1;
+  return { r: STONE.r * shade, g: STONE.g * shade, b: STONE.b * shade, a: 1 };
 };
 
 /** Draw the encounter. The answer says what the light uses, or is null without any. */

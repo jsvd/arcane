@@ -80,6 +80,7 @@ export type TouchControls = {
   diagonals: boolean;
 };
 
+/** As the game gave it. A color is sRGB, and the host converts it to light. The channels of a light are light already. */
 export type Rgb = { r: number; g: number; b: number };
 
 /**

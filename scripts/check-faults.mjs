@@ -990,6 +990,14 @@ const faults = [
     caughtBy: [["runtime/browser/browser.test.ts", "takes smooth images as colors, and only raw ones as values", /srgb/]],
   },
   {
+    name: "trail-colored-twice",
+    breaks: "A trail without a texture multiplies its color with itself",
+    file: "runtime/rendering/trail.ts",
+    from: "color: { r: 1, g: 1, b: 1, a: 1 }, // Without",
+    to: "color: cfg.color, // Without",
+    caughtBy: [["runtime/rendering/trail.test.ts", "has its color once, from the head to the tail", /r: 0\.4/]],
+  },
+  {
     name: "one-image-two-meanings",
     breaks: "An image used for normals and for colors is loaded once, with whichever meaning came first",
     file: "runtime/host/headless.ts",
@@ -1989,8 +1997,8 @@ const faults = [
     name: "browser-shaders-old",
     breaks: "A shader of the native renderer changes, and browser builds keep the old one",
     file: "core/src/renderer/shaders/geom.wgsl",
-    from: "    out.color = vertex.color;",
-    to: "    out.color = vertex.color * 0.5;",
+    from: "    out.color = vec4<f32>(to_linear(vertex.color.rgb), vertex.color.a);",
+    to: "    out.color = vertex.color;",
     caughtBy: [[BROWSER_BUILD, "is up to date", /generate-native\.mjs/]],
   },
   {

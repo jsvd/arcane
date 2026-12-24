@@ -25,7 +25,7 @@ fn vs_main(vertex: VertexInput) -> VertexOutput {
     var out: VertexOutput;
     let world = vec4<f32>(vertex.position.x, vertex.position.y, 0.0, 1.0);
     out.clip_position = camera.view_proj * world;
-    out.color = vertex.color;
+    out.color = vec4<f32>(to_linear(vertex.color.rgb), vertex.color.a);
     return out;
 }
 

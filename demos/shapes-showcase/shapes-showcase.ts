@@ -41,17 +41,17 @@ const ROW_HEIGHT = VPH / 2;
 const LABEL_OFFSET_Y = 65;
 
 // Colors for each shape
-const COL_CIRCLE = rgb(80, 180, 255);
-const COL_ELLIPSE = rgb(160, 100, 255);
-const COL_RECTANGLE = rgb(100, 220, 120);
-const COL_TRIANGLE = rgb(255, 120, 80);
-const COL_SECTOR = rgb(255, 200, 60);
-const COL_ARC = rgb(100, 255, 180);
-const COL_RING = rgb(255, 80, 200);
-const COL_LINE = rgb(200, 220, 255);
-const COL_CAPSULE = rgb(80, 220, 140);
-const COL_POLYGON = rgb(255, 160, 60);
-const COL_STAR = rgb(255, 230, 80);
+const COL_CIRCLE = rgb(152, 219, 255);
+const COL_ELLIPSE = rgb(208, 168, 255);
+const COL_RECTANGLE = rgb(168, 239, 182);
+const COL_TRIANGLE = rgb(255, 182, 152);
+const COL_SECTOR = rgb(255, 229, 133);
+const COL_ARC = rgb(168, 255, 219);
+const COL_RING = rgb(255, 152, 229);
+const COL_LINE = rgb(229, 239, 255);
+const COL_CAPSULE = rgb(152, 239, 196);
+const COL_POLYGON = rgb(255, 208, 133);
+const COL_STAR = rgb(255, 244, 152);
 
 let time = 0;
 
@@ -102,22 +102,22 @@ game.onFrame((ctx) => {
   // Grid lines
   for (let col = 1; col < 4; col++) {
     const x = col * COL_WIDTH;
-    drawLine(x, 0, x, VPH, { color: rgb(40, 42, 55), thickness: 1, layer: 1 });
+    drawLine(x, 0, x, VPH, { color: rgb(110, 113, 128), thickness: 1, layer: 1 });
   }
-  drawLine(0, ROW_HEIGHT, VPW, ROW_HEIGHT, { color: rgb(40, 42, 55), thickness: 1, layer: 1 });
+  drawLine(0, ROW_HEIGHT, VPW, ROW_HEIGHT, { color: rgb(110, 113, 128), thickness: 1, layer: 1 });
 
   // Section headers
-  drawText("Filled Shapes", 10, 8, { scale: 1.5, tint: { r: 0.7, g: 0.7, b: 0.8, a: 1 } });
-  drawText("Arcs & Sectors", VPW / 2 + 10, 8, { scale: 1.5, tint: { r: 0.7, g: 0.7, b: 0.8, a: 1 } });
-  drawText("Lines & Capsules", 10, ROW_HEIGHT + 8, { scale: 1.5, tint: { r: 0.7, g: 0.7, b: 0.8, a: 1 } });
-  drawText("Polygons", VPW / 2 + 10, ROW_HEIGHT + 8, { scale: 1.5, tint: { r: 0.7, g: 0.7, b: 0.8, a: 1 } });
+  drawText("Filled Shapes", 10, 8, { scale: 1.5, tint: { r: 0.85, g: 0.85, b: 0.91, a: 1 } });
+  drawText("Arcs & Sectors", VPW / 2 + 10, 8, { scale: 1.5, tint: { r: 0.85, g: 0.85, b: 0.91, a: 1 } });
+  drawText("Lines & Capsules", 10, ROW_HEIGHT + 8, { scale: 1.5, tint: { r: 0.85, g: 0.85, b: 0.91, a: 1 } });
+  drawText("Polygons", VPW / 2 + 10, ROW_HEIGHT + 8, { scale: 1.5, tint: { r: 0.85, g: 0.85, b: 0.91, a: 1 } });
 
   // --- Row 1, Col 1: Circle ---
   const c1x = COL_WIDTH * 0.5;
   const c1y = ROW_HEIGHT * 0.55;
   const pulse1 = 30 + Math.sin(time * 2) * 8;
   drawCircle(c1x, c1y, pulse1, { color: COL_CIRCLE, layer: 2 });
-  drawText("drawCircle", c1x - 36, c1y + LABEL_OFFSET_Y, { tint: { r: 0.6, g: 0.6, b: 0.7, a: 1 } });
+  drawText("drawCircle", c1x - 36, c1y + LABEL_OFFSET_Y, { tint: { r: 0.8, g: 0.8, b: 0.85, a: 1 } });
 
   // --- Row 1, Col 2: Ellipse + Rectangle ---
   const c2x = COL_WIDTH * 1.5;
@@ -125,14 +125,14 @@ game.onFrame((ctx) => {
   const pulseRx = 45 + Math.sin(time * 1.5) * 10;
   const pulseRy = 25 + Math.cos(time * 1.5) * 8;
   drawEllipse(c2x, c2y1, pulseRx, pulseRy, { color: COL_ELLIPSE, layer: 2 });
-  drawText("drawEllipse", c2x - 40, c2y1 + 40, { tint: { r: 0.6, g: 0.6, b: 0.7, a: 1 } });
+  drawText("drawEllipse", c2x - 40, c2y1 + 40, { tint: { r: 0.8, g: 0.8, b: 0.85, a: 1 } });
 
   // Rectangle below
   const c2y2 = ROW_HEIGHT * 0.75;
   const rectW = 60 + Math.sin(time * 1.8) * 15;
   const rectH = 40 + Math.cos(time * 1.8) * 10;
   drawRectangle(c2x - rectW / 2, c2y2 - rectH / 2, rectW, rectH, { color: COL_RECTANGLE, layer: 2 });
-  drawText("drawRectangle", c2x - 50, c2y2 + 35, { tint: { r: 0.6, g: 0.6, b: 0.7, a: 1 } });
+  drawText("drawRectangle", c2x - 50, c2y2 + 35, { tint: { r: 0.8, g: 0.8, b: 0.85, a: 1 } });
 
   // --- Row 1, Col 3: Arc (with thickness) ---
   const c3x = COL_WIDTH * 2.5;
@@ -145,14 +145,14 @@ game.onFrame((ctx) => {
     thickness: arcThickness,
     layer: 2,
   });
-  drawText("drawArc", c3x - 25, c3y + LABEL_OFFSET_Y, { tint: { r: 0.6, g: 0.6, b: 0.7, a: 1 } });
+  drawText("drawArc", c3x - 25, c3y + LABEL_OFFSET_Y, { tint: { r: 0.8, g: 0.8, b: 0.85, a: 1 } });
 
   // --- Row 1, Col 4: Ring + Sector ---
   const c4x = COL_WIDTH * 3.5;
   const c4y = ROW_HEIGHT * 0.35;
   const ringPulse = 5 + Math.sin(time * 3) * 3;
   drawRing(c4x, c4y, 22, 22 + ringPulse + 12, { color: COL_RING, layer: 2 });
-  drawText("drawRing", c4x - 28, c4y + 55, { tint: { r: 0.6, g: 0.6, b: 0.7, a: 1 } });
+  drawText("drawRing", c4x - 28, c4y + 55, { tint: { r: 0.8, g: 0.8, b: 0.85, a: 1 } });
 
   const c4y2 = ROW_HEIGHT * 0.75;
   const sectorStart = time * 1.2;
@@ -161,7 +161,7 @@ game.onFrame((ctx) => {
     color: COL_SECTOR,
     layer: 2,
   });
-  drawText("drawSector", c4x - 36, c4y2 + 55, { tint: { r: 0.6, g: 0.6, b: 0.7, a: 1 } });
+  drawText("drawSector", c4x - 36, c4y2 + 55, { tint: { r: 0.8, g: 0.8, b: 0.85, a: 1 } });
 
   // --- Row 2, Col 1: Lines (various angles & thicknesses) ---
   const r2c1x = COL_WIDTH * 0.5;
@@ -183,7 +183,7 @@ game.onFrame((ctx) => {
       layer: 2,
     });
   }
-  drawText("drawLine", r2c1x - 28, r2c1y + LABEL_OFFSET_Y, { tint: { r: 0.6, g: 0.6, b: 0.7, a: 1 } });
+  drawText("drawLine", r2c1x - 28, r2c1y + LABEL_OFFSET_Y, { tint: { r: 0.8, g: 0.8, b: 0.85, a: 1 } });
 
   // --- Row 2, Col 2: Capsule ---
   const r2c2x = COL_WIDTH * 1.5;
@@ -198,7 +198,7 @@ game.onFrame((ctx) => {
     8,
     { color: COL_CAPSULE, layer: 2 },
   );
-  drawText("drawCapsule", r2c2x - 38, r2c2y + LABEL_OFFSET_Y, { tint: { r: 0.6, g: 0.6, b: 0.7, a: 1 } });
+  drawText("drawCapsule", r2c2x - 38, r2c2y + LABEL_OFFSET_Y, { tint: { r: 0.8, g: 0.8, b: 0.85, a: 1 } });
 
   // --- Row 2, Col 3: Triangle ---
   const r2c3x = COL_WIDTH * 2.5;
@@ -214,7 +214,7 @@ game.onFrame((ctx) => {
     r2c3y + Math.sin(triAngle + Math.PI * 4 / 3) * triR,
     { color: COL_TRIANGLE, layer: 2 },
   );
-  drawText("drawTriangle", r2c3x - 44, r2c3y + LABEL_OFFSET_Y, { tint: { r: 0.6, g: 0.6, b: 0.7, a: 1 } });
+  drawText("drawTriangle", r2c3x - 44, r2c3y + LABEL_OFFSET_Y, { tint: { r: 0.8, g: 0.8, b: 0.85, a: 1 } });
 
   // --- Row 2, Col 4: Polygons ---
   const r2c4x = COL_WIDTH * 3.5;
@@ -228,15 +228,15 @@ game.onFrame((ctx) => {
   const starVerts = starPolygon(r2c4x + 30, r2c4y + 15, 30, 14, 5, -time * 0.4);
   drawPolygon(starVerts, { color: COL_STAR, layer: 2 });
 
-  drawText("drawPolygon", r2c4x - 38, r2c4y + LABEL_OFFSET_Y, { tint: { r: 0.6, g: 0.6, b: 0.7, a: 1 } });
+  drawText("drawPolygon", r2c4x - 38, r2c4y + LABEL_OFFSET_Y, { tint: { r: 0.8, g: 0.8, b: 0.85, a: 1 } });
 
   // Title and legend
   drawText("Shapes Showcase", VPW / 2 - 60, VPH - 28, {
     scale: 1.5,
-    tint: { r: 0.5, g: 0.5, b: 0.6, a: 0.6 },
+    tint: { r: 0.74, g: 0.74, b: 0.8, a: 0.6 },
   });
   drawText("All shapes rendered via GPU geometry pipeline (op_geo_triangle / op_geo_line)", VPW / 2 - 215, VPH - 10, {
     scale: 0.75,
-    tint: { r: 0.4, g: 0.4, b: 0.5, a: 0.5 },
+    tint: { r: 0.67, g: 0.67, b: 0.74, a: 0.5 },
   });
 });
