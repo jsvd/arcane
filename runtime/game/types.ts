@@ -243,8 +243,6 @@ export type EntityOptions = {
 
 /** Configuration for createGame(). All fields optional. */
 export type GameConfig = {
-  /** Name for agent registration. If set, enables agent protocol. */
-  name?: string;
   /** Camera zoom level. Default: 1. */
   zoom?: number;
   /** Auto-clear sprites each frame? Default: true. */
@@ -312,28 +310,8 @@ export type GameContext = {
 /** Frame callback signature. */
 export type FrameCallback = (ctx: GameContext) => void;
 
-/** State integration for agent protocol. */
-export type GameStateConfig<S> = {
-  /** Return current game state. */
-  get: () => S;
-  /** Replace game state (for agent rewind/restore). */
-  set: (s: S) => void;
-  /** Optional custom describe function. */
-  describe?: (state: S, opts: { verbosity?: string; path?: string }) => string;
-  /** Optional named actions for agent interaction. */
-  actions?: Record<string, {
-    handler: (state: S, args: Record<string, unknown>) => S;
-    description: string;
-    args?: Array<{ name: string; type: string; description?: string }>;
-  }>;
-  /** Optional measurements for agents, such as `camera: getCamera`. */
-  probes?: Record<string, () => unknown>;
-};
-
 /** Object returned by createGame(). */
 export type Game = {
   /** Register the per-frame update+render callback. */
   onFrame: (callback: FrameCallback) => void;
-  /** Wire up game state for agent protocol integration. */
-  state: <S>(config: GameStateConfig<S>) => void;
 };

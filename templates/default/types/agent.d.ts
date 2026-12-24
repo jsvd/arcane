@@ -83,7 +83,7 @@ declare module "@arcane/runtime/agent" {
    * - `"stale"` — it was meant for another tick. Observe again.
    * - `"unknown-action"`, `"invalid-arguments"` — it can never run like this.
    * - `"unavailable"` — the game does not allow it now.
-   * - `"error"` — a rule, handler or `commit` threw.
+   * - `"error"` — a rule or `commit` threw.
    */
   export type RejectionCode = "stale" | "unknown-action" | "invalid-arguments" | "unavailable" | "error";
   /**
@@ -137,7 +137,7 @@ declare module "@arcane/runtime/agent" {
       frame: number;
       /**
        * The tick of the world after that frame. A game without `step` can change in every frame, so there
-       * every frame and every action of an agent counts as a tick.
+       * every frame counts as a tick.
        */
       tick: number;
       /** A short name for the whole world, random cursor included. Only for games on `step`. */
@@ -174,7 +174,7 @@ declare module "@arcane/runtime/agent" {
   }>;
   /** One played frame, with what it changed. */
   export type PlayedFrame = Omit<Observation, "world" | "view" | "missing"> & Readonly<{
-      /** Fields that changed in this frame. Only below `paths`, if there are any. */
+      /** Fields of the state that changed in this frame. Only below `paths`, if there are any. Empty in a game without `step`. */
       changes: readonly StateChange[];
       /** How many changes were left out, if there are too many. */
       moreChanges?: number;
@@ -201,17 +201,6 @@ declare module "@arcane/runtime/agent" {
       timestamp: number;
   }>;
   /**
-   * A pure function that handles an agent action.
-   * Takes current state and parsed arguments, returns new state.
-   * Must not mutate the input state.
-   *
-   * @typeParam S - The game state type.
-   * @param state - Current game state.
-   * @param args - Parsed arguments from the action invocation.
-   * @returns New game state.
-   */
-  export type ActionHandler<S> = (state: S, args: Record<string, unknown>) => S;
-  /**
    * Custom function for generating a text description of the game state.
    * Used by `arcane describe` and the HTTP inspector.
    *
@@ -222,37 +211,16 @@ declare module "@arcane/runtime/agent" {
    */
   export type DescribeFn<S> = (state: S, options: DescribeOptions) => string;
   /**
-   * Configuration of {@link registerAgent} for a demo that does not run on `step`: it keeps its
-   * state in variables and changes it from the frame callback. A game with rules should use
-   * {@link SimAgentConfig}.
-   *
-   * The engine cannot guarantee much here. A handler that writes outside the state it is given
-   * has already done so when it is previewed or refused. Nothing checks that player input does
-   * the same as an agent action.
-   *
-   * @typeParam S - The game state type.
+   * Configuration of {@link registerAgent} for a game that does not run on `step`, such as a small one that
+   * keeps its state in variables, or a demo that only draws. Agents see what the probes measure and play its keys.
+   * They cannot run actions, because nothing could check that those do the same as the keys.
    */
-  export type AgentConfig<S> = {
-      /** Display name for the game/agent (shown in CLI and inspector). */
+  export type ProbeAgentConfig = Readonly<{
+      /** Shown in the CLI and the inspector. */
       name: string;
-      /** Return the current state. */
-      getState: () => S;
-      /** Replace the current state. Called once per executed action and on rewind. */
-      setState: (s: S) => void;
-      /**
-       * Optional map of named actions the agent can execute.
-       * Each action has a handler, description, and optional argument schema.
-       */
-      actions?: Record<string, {
-          handler: ActionHandler<S>;
-          description: string;
-          args?: ArgInfo[];
-      }>;
-      /** Optional custom describe function. Falls back to defaultDescribe() if not provided. */
-      describe?: DescribeFn<S>;
-      /** Measurements that are not in the state, such as `camera: getCamera`. They must not change anything. */
-      probes?: Probes;
-  };
+      /** What agents can see, such as `player: () => player` or `camera: getCamera`. They must not change anything. */
+      probes: Probes;
+  }>;
   export type AnySimGame = SimGame<any, any, any>;
   /**
    * Configuration of {@link registerAgent} for a game that runs on `step`. The agent gets the
@@ -304,7 +272,7 @@ declare module "@arcane/runtime/agent" {
   export type AgentProtocol<S> = Readonly<{
       /** Game/agent display name. */
       name: string;
-      /** Get a deep reference to the current game state. */
+      /** Get a deep reference to the current game state. In a game without `step`, what the probes measure now. */
       getState: () => S;
       /**
        * Query a value at a dot-separated path in the state tree. List entries go by index or by their `id`,
@@ -335,7 +303,7 @@ declare module "@arcane/runtime/agent" {
        * parameters as JSON. Returns an HTTP status of three digits, then JSON.
        */
       request: (method: string, paramsJson: string) => string;
-      /** Restore the state captured at registerAgent() time. */
+      /** Restore the state captured at registerAgent() time. Throws in a game without `step`. */
       rewind: () => S;
       /**
        * For `arcane dev`: the live world as JSON for the next code, `{ kept }`. Or `{ error }` if there is none to go on
@@ -351,16 +319,16 @@ declare module "@arcane/runtime/agent" {
   /** An action that ran on the side, or why it did not. */
   export type Attempt<S> = Readonly<{
       state: S;
-      events?: readonly unknown[];
+      events: readonly unknown[];
       /** Make its state the live one. */
       commit(): void;
-      /** Whether that has happened, after `commit` threw. Left out if nobody can tell. */
-      isLive?(): boolean;
+      /** Whether that has happened, after `commit` threw. */
+      isLive(): boolean;
   }> | Readonly<{
       code: RejectionCode;
       error: string;
   }>;
-  /** What the two kinds of game do differently. The rest of the protocol is the same for both. */
+  /** What a game on `step` and a game with only probes do differently. The rest of the protocol is the same for both. */
   export type Adapter<S> = Readonly<{
       name: string;
       getState(): S;
@@ -372,7 +340,7 @@ declare module "@arcane/runtime/agent" {
       /** Run an action without touching the live game. A throw rejects it. */
       attempt(name: string, args: Record<string, unknown>): Attempt<S>;
       rewind(): S;
-      /** Absent for a game whose variables cannot stand for all of it. */
+      /** Only for games on `step`. */
       reload?: ReloadHandler;
       /** Answer `understand`, `explain` or `impact`. Only for games on `step`. */
       ask?(method: string, question: Question): Reply;
@@ -389,6 +357,7 @@ declare module "@arcane/runtime/agent" {
       /** Make a world that other code kept the live one. */
       restore(kept: string): void;
   }>;
+  /** What some probes measure now. A copy, because a game may hand out an object that it goes on changing. */
 
   /** The parameters of a question, already checked for their types. */
   export type Question = Readonly<{
@@ -606,7 +575,7 @@ declare module "@arcane/runtime/agent" {
   export declare function getToolDef(name: string): McpToolDef | undefined;
 
   /**
-   * Register this game with Arcane's agent protocol.
+   * Let agents see this game, and play it.
    *
    * Must be called once at startup. Installs a protocol object on
    * `globalThis.__arcaneAgent` that enables:
@@ -614,20 +583,17 @@ declare module "@arcane/runtime/agent" {
    * - `arcane inspect <entry.ts> <path>` — query specific state values.
    * - `arcane dev <entry.ts> --inspector <port>` — HTTP inspector for live interaction.
    *
-   * The protocol supports executing/simulating actions, rewinding to initial state,
-   * and capturing snapshots.
-   *
    * Give it a `game` made by `defineGame`, its `world` and the `commit` that player input uses. An
    * agent action is then one `step`, like a player's, and an illegal one is refused with its reason.
    *
    * Also give it a `recording` and `evidence`, and tools can ask why a field changed, who writes it and
    * what a change can reach.
    *
-   * A demo without `step` gives `getState` and `setState` instead. A successful action then calls
-   * `setState` once with a new state. See {@link AgentConfig} for what this cannot guarantee.
+   * A game that does not run on `step` gives a name and `probes`. Agents can then look at it and play its
+   * keys with `play_frames`, but nothing can be replayed, taken back or kept over a reload.
    *
-   * @typeParam S - The game state type.
-   * @param config - A `game`, `world` and `commit`, or a name with `getState`/`setState` and actions.
+   * @typeParam G - The game, inferred from `game`.
+   * @param config - A `game`, `world` and `commit`, or a `name` and `probes`.
    * @returns The created {@link AgentProtocol} instance (also installed on globalThis).
    *
    * @example
@@ -644,24 +610,11 @@ declare module "@arcane/runtime/agent" {
    *
    * @example
    * ```ts
-   * let state = { score: 0, player: { x: 0, y: 0, hp: 100 } };
-   *
-   * registerAgent({
-   *   name: "my-game",
-   *   getState: () => state,
-   *   setState: (s) => { state = s; },
-   *   describe: (s, opts) => `Score: ${s.score}, HP: ${s.player.hp}`,
-   *   actions: {
-   *     heal: {
-   *       handler: (s) => ({ ...s, player: { ...s.player, hp: 100 } }),
-   *       description: "Restore player to full health",
-   *     },
-   *   },
-   * });
+   * registerAgent({ name: "my-game", probes: { player: () => player, camera: getCamera } });
    * ```
    */
   export declare function registerAgent<G extends AnySimGame>(config: SimAgentConfig<G>): AgentProtocol<StateOf<G>>;
-  export declare function registerAgent<S>(config: AgentConfig<S>): AgentProtocol<S>;
+  export declare function registerAgent(config: ProbeAgentConfig): AgentProtocol<Readonly<Record<string, unknown>>>;
 
   /** How much to answer. */
   export type QueryOptions = Readonly<{

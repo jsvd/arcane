@@ -112,9 +112,9 @@ const faults = [
     name: "frame-is-no-tick",
     breaks: "A game without step looks unchanged after a frame that changed it",
     file: "runtime/agent/protocol.ts",
-    from: "tick: () => frameCount() + writes,",
-    to: "tick: () => writes,",
-    caughtBy: [[REQUESTS, "refuses an action after any frame or other action, because either may have changed it", /200 !== 409/]],
+    from: "tick: frameCount,",
+    to: "tick: () => 0,",
+    caughtBy: [[REQUESTS, "refuses frames that were meant for an earlier one, because each may have changed it", /200 !== 409/]],
   },
   {
     name: "listed-as-legal",
@@ -185,14 +185,6 @@ const faults = [
       [CONTRACTS, "holds when every turn is saved, loaded and resumed", /^turn \d: wrong/],
       [CONTRACTS, "holds for a session played tick by tick and for the replay of its recording", /^tick \d: wrong/],
     ],
-  },
-  {
-    name: "preview-spends-dice",
-    breaks: "getState/setState previews run on the live state instead of a copy",
-    file: "runtime/agent/protocol.ts",
-    from: "handler(cloneSnapshot(getState()), args)",
-    to: "handler(getState(), args)",
-    caughtBy: [["runtime/agent/snapshot.test.ts", "can preview the same fork action that executes", /./]],
   },
   {
     name: "preview-commits",

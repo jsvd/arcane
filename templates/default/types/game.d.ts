@@ -230,8 +230,6 @@ declare module "@arcane/runtime/game" {
   };
   /** Configuration for createGame(). All fields optional. */
   export type GameConfig = {
-      /** Name for agent registration. If set, enables agent protocol. */
-      name?: string;
       /** Camera zoom level. Default: 1. */
       zoom?: number;
       /** Auto-clear sprites each frame? Default: true. */
@@ -312,36 +310,10 @@ declare module "@arcane/runtime/game" {
   };
   /** Frame callback signature. */
   export type FrameCallback = (ctx: GameContext) => void;
-  /** State integration for agent protocol. */
-  export type GameStateConfig<S> = {
-      /** Return current game state. */
-      get: () => S;
-      /** Replace game state (for agent rewind/restore). */
-      set: (s: S) => void;
-      /** Optional custom describe function. */
-      describe?: (state: S, opts: {
-          verbosity?: string;
-          path?: string;
-      }) => string;
-      /** Optional named actions for agent interaction. */
-      actions?: Record<string, {
-          handler: (state: S, args: Record<string, unknown>) => S;
-          description: string;
-          args?: Array<{
-              name: string;
-              type: string;
-              description?: string;
-          }>;
-      }>;
-      /** Optional measurements for agents, such as `camera: getCamera`. */
-      probes?: Record<string, () => unknown>;
-  };
   /** Object returned by createGame(). */
   export type Game = {
       /** Register the per-frame update+render callback. */
       onFrame: (callback: FrameCallback) => void;
-      /** Wire up game state for agent protocol integration. */
-      state: <S>(config: GameStateConfig<S>) => void;
   };
 
   /**
@@ -477,10 +449,10 @@ declare module "@arcane/runtime/game" {
    * Provides a minimal wrapper that handles common boilerplate:
    * - Auto-clearing sprites each frame
    * - Setting background color
-   * - Wiring up agent protocol for AI interaction
+   * - Updating tweens, particles and transitions
    *
    * @example
-   * const game = createGame({ name: "my-game", background: { r: 0.12, g: 0.12, b: 0.2 } });
+   * const game = createGame({ background: { r: 0.12, g: 0.12, b: 0.2 } });
    * game.onFrame((ctx) => {
    *   drawSprite({ textureId: tex, x: 100, y: 100, w: 32, h: 32 });
    * });
@@ -495,18 +467,12 @@ declare module "@arcane/runtime/game" {
    * If `background` is provided (0.0-1.0 RGB), calls setBackgroundColor().
    *
    * @param config - Optional configuration. All fields have sensible defaults.
-   * @returns A Game object with `onFrame()` and `state()` methods.
+   * @returns A Game object with an `onFrame()` method.
    *
    * @example
    * const game = createGame({
-   *   name: "dungeon-crawler",
    *   background: { r: 0.08, g: 0.05, b: 0.11 },
    *   zoom: 2,
-   * });
-   *
-   * game.state({
-   *   get: () => gameState,
-   *   set: (s) => { gameState = s; },
    * });
    *
    * game.onFrame((ctx) => {

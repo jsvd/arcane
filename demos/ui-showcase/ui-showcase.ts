@@ -11,6 +11,7 @@
  * Run: cargo run -- dev demos/ui-showcase/ui-showcase.ts
  */
 
+import { registerAgent } from "../../runtime/agent/index.ts";
 import {
   isKeyPressed,
   getTypedText,
@@ -125,16 +126,14 @@ function showStatus(msg: string): void {
 }
 
 // ---- Game bootstrap ----
-const game = createGame({ name: "ui-showcase" });
+const game = createGame();
 
-game.state({
-  get: () => ({
-    page: currentPage,
-    menu: {
-      startClicked: startBtn.clicked,
-      startHovered: startBtn.hovered,
-    },
-    settings: {
+registerAgent({
+  name: "ui-showcase",
+  probes: {
+    page: () => currentPage,
+    menu: () => ({ startClicked: startBtn.clicked, startHovered: startBtn.hovered }),
+    settings: () => ({
       masterVolume: masterVol.value,
       sfxVolume: sfxVol.value,
       musicVolume: musicVol.value,
@@ -142,17 +141,9 @@ game.state({
       vSync: vSyncCb.checked,
       showFps: showFpsCb.checked,
       quality: qualityRadio.options[qualityRadio.selectedIndex],
-    },
-    profile: {
-      name: nameInput.text,
-      class: classRadio.options[classRadio.selectedIndex],
-    },
-    status: statusMessage,
-  }),
-  set: () => {},
-  describe: (state) => {
-    const s = state as any;
-    return `UI Showcase — ${s.page}\nVolume: ${s.settings.masterVolume}%\nProfile: ${s.profile.name || "(empty)"} the ${s.profile.class}`;
+    }),
+    profile: () => ({ name: nameInput.text, class: classRadio.options[classRadio.selectedIndex] }),
+    status: () => statusMessage,
   },
 });
 

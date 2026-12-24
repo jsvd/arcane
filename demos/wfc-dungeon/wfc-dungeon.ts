@@ -14,6 +14,7 @@
  * - Z/X: Zoom in/out
  */
 
+import { registerAgent } from "../../runtime/agent/index.ts";
 import {
   drawSprite,
   setCamera,
@@ -216,35 +217,9 @@ function tileTexture(tileId: number): number {
 
 let initialized = false;
 
-const game = createGame({ name: "wfc-dungeon" });
+const game = createGame();
 
-game.state({
-  get: () => ({
-    seed: currentSeed,
-    success: currentResult?.success ?? false,
-    grid: currentResult?.grid
-      ? { width: currentResult.grid.width, height: currentResult.grid.height }
-      : null,
-  }),
-  set: () => {},
-  actions: {
-    regenerate: {
-      description: "Generate a new dungeon with the next seed",
-      handler: (s: any) => {
-        currentSeed++;
-        generateDungeon();
-        return s;
-      },
-    },
-  },
-  describe: () => {
-    const status = currentResult?.success ? "success" : "failed";
-    const grid = currentResult?.grid
-      ? `${currentResult.grid.width}x${currentResult.grid.height}`
-      : "none";
-    return `WFC Dungeon Generator | ${status} | seed=${currentSeed} | grid=${grid}`;
-  },
-});
+registerAgent({ name: "wfc-dungeon", probes: { seed: () => currentSeed, success: () => currentResult?.success ?? false } });
 
 game.onFrame((ctx) => {
   if (!initialized) {

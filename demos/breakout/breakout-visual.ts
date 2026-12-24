@@ -28,7 +28,7 @@ const BRICK_COLORS = [
   rgb(80, 120, 255),
 ];
 
-const app = createGame({ name: "breakout" });
+const app = createGame();
 const ticker = createTicker(breakout);
 let world: World<BreakoutState>;
 /** The world one tick earlier, for drawing between the two. */
