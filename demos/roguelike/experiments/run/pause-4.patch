@@ -1,0 +1,75 @@
+diff --git a/demos/roguelike/encounter-rules.ts b/demos/roguelike/encounter-rules.ts
+index 596917e..b89abff 100644
+--- a/demos/roguelike/encounter-rules.ts
++++ b/demos/roguelike/encounter-rules.ts
+@@ -4,9 +4,9 @@ import { defineGame } from "../../runtime/sim/index.ts";
+ import type { Policy } from "../../runtime/testing/corpus.ts";
+ import type { RuleSets } from "../../runtime/agent/index.ts";
+ import { isWalkable, STAIRS_DOWN } from "./dungeon.ts";
+-import { encounter, landing, report } from "./encounter.ts";
++import { encounter, landing, report, skeletonRules } from "./encounter.ts";
+ import type { Encounter } from "./encounter.ts";
+-import { DEFAULT_ENEMY_RULES, enemyTurn } from "./roguelike.ts";
++import { enemyTurn } from "./roguelike.ts";
+ import type { Level, Vec2 } from "./roguelike.ts";
+ 
+ export type SkeletonRules = Readonly<{
+@@ -16,7 +16,7 @@ export type SkeletonRules = Readonly<{
+   retreatBelow: number;
+ }>;
+ 
+-const NORMAL: SkeletonRules = { alertRadius: DEFAULT_ENEMY_RULES.alertRadius, retreatBelow: 0 };
++const NORMAL: SkeletonRules = { alertRadius: skeletonRules.alertRadius, retreatBelow: 0 };
+ 
+ /** One step away along the longer axis, as the pursuit goes along it. Null if the skeleton does not see a hero nearby. */
+ function retreat(level: Level, alertRadius: number): Level | null {
+@@ -53,7 +53,7 @@ export function encounterWith(options: Partial<SkeletonRules> = {}): typeof enco
+         if (state.game.phase !== "playing") return state;
+         const { hp } = state.game.entities[0];
+         const game = (hp > 0 && hp < retreatBelow ? retreat(state.game, alertRadius) : null)
+-          ?? enemyTurn(state.game, { ...DEFAULT_ENEMY_RULES, alertRadius }, landing(ctx));
++          ?? enemyTurn(state.game, { ...skeletonRules, alertRadius }, landing(ctx));
+         report(state.game, game, ctx);
+         return { ...state, game };
+       },
+diff --git a/demos/roguelike/encounter.ts b/demos/roguelike/encounter.ts
+index aa7c4c0..7bbc8d0 100644
+--- a/demos/roguelike/encounter.ts
++++ b/demos/roguelike/encounter.ts
+@@ -2,7 +2,7 @@ import { createWorld, defineGame } from "../../runtime/sim/index.ts";
+ import type { ActionOf, EventOf, RuleContext, World } from "../../runtime/sim/index.ts";
+ import { FLOOR, isWalkable, STAIRS_DOWN, WALL } from "./dungeon.ts";
+ import { computeFOV } from "./fov.ts";
+-import { enemyTurn, heroTurn, type Direction, type Landing, type Level } from "./roguelike.ts";
++import { enemyTurn, heroTurn, type Direction, type EnemyRules, type Landing, type Level } from "./roguelike.ts";
+ 
+ export type Encounter = {
+   game: Level;
+@@ -11,6 +11,9 @@ export type Encounter = {
+   focusUntil: number;
+ };
+ 
++/** The skeleton takes no step in every fourth turn, so that a hero can get away. Chosen in experiments/run. */
++export const skeletonRules: EnemyRules = { alertRadius: 6, restEvery: 4 };
++
+ const events = {
+   equipped: { item: ["Dagger", "Sword"] },
+   focusBegan: {},
+@@ -54,7 +57,7 @@ export function report(before: Level, after: Level, ctx: Context): void {
+ 
+ export const encounter = defineGame({
+   id: "roguelike-encounter",
+-  revision: 1,
++  revision: 2,
+   turnBased: true,
+   events,
+   modifiable,
+@@ -121,7 +124,7 @@ export const encounter = defineGame({
+       id: "enemies",
+       run(state, ctx) {
+         if (state.game.phase !== "playing") return state;
+-        const game = enemyTurn(state.game, undefined, landing(ctx));
++        const game = enemyTurn(state.game, skeletonRules, landing(ctx));
+         report(state.game, game, ctx);
+         return { ...state, game };
+       },

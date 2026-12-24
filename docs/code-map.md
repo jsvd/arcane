@@ -397,7 +397,7 @@ arcane/
 │   ├── parallax-scroller/         — Phase 13 demo: parallax scrolling + camera features
 │   ├── physics-playground/        — Phase 11 demo: rigid body physics sandbox
 │   ├── platformer/                — Phase 4 demo: gravity, platforms, coins, text HUD, UI bars
-│   ├── roguelike/                 — Phase 2b demo: procedural dungeon, FOV, fog of war. modules/ has armor and poison as rule modules
+│   ├── roguelike/                 — Phase 2b demo: procedural dungeon, FOV, fog of war. modules/ has armor and poison as rule modules, experiments/run/ the enemy experiment
 │   ├── shader-showcase/            — Phase 28 demo: effect presets, named uniforms, time-based animation
 │   ├── sdf-primitives/             — Every basic SDF shape
 │   ├── sdf-effects/                — SDF fills, glow and combinations
@@ -467,6 +467,8 @@ arcane/
 │   ├── bench-recording.mjs        — Cost of recordings, seek and fork
 │   ├── bench-trace.mjs            — Cost of tracing
 │   ├── measure-enemy-control.mjs  — Baseline of the enemy experiment
+│   ├── tune-enemy.mjs             — Runs the enemy experiment in stages, checks it again, builds its page
+│   ├── check-enemy-page.mjs       — That page and its playtest in Chromium, at the size of a phone
 │   ├── sweep-spawns.mjs           — Enemy spawns of the roguelike for 10,000 seeds
 │   └── z3-requirements.txt        — The Z3 version of prove-transfer.mjs, with hashes
 ├── tools/                        — asset-gen-mcp/: an MCP server that generates sprites
