@@ -40,12 +40,12 @@ Compare with the revision where the milestone began. #4 or the previous mileston
 git diff --name-status <revision>..HEAD -- runtime core/src cli/src demos templates scripts
 ```
 
-- New modules, demos and commands: are they in the code map of `CLAUDE.md`, and in the README if players or game authors care?
+- New modules, demos and commands: are they in `docs/code-map.md`, and in the README if players or game authors care?
 - Changed behavior: is it in the *Unreleased* section of `CHANGELOG.md`?
 - `verify.mjs` has written the declarations again. If `git diff --stat templates/default/types/` shows changes, they need a commit. There is one file per module
 - Follow `docs/documentation-refresh.md` for the guides
 
-Do not write test totals, dates or "current status" into `README.md`, `AGENTS.md` or `CLAUDE.md`. They are wrong after the next change.
+Do not write test totals, dates or "current status" into `README.md` or `AGENTS.md`. They are wrong after the next change.
 
 ## Step 4: Hand off
 

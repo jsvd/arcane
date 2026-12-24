@@ -248,7 +248,7 @@ Cube-coordinate system where q + r + s = 0. Supports pointy-top and flat-top ori
 import {
   hex, hexNeighbors, hexDistance, hexToWorld, worldToHex,
   screenToHex, hexRange, hexRing, hexLineDraw,
-  createHexTilemap, setHexTile, drawHexTilemap,
+  createHexTilemap, setHexTile, setHexTileTexture, drawHexTilemap,
   type HexConfig,
 } from "@arcane/runtime/rendering";
 import { getCamera, getViewportSize } from "@arcane/runtime/rendering";
@@ -277,12 +277,10 @@ const cam = getCamera();
 const { width: VPW, height: VPH } = getViewportSize();
 const clicked = screenToHex(mouseX, mouseY, cam, HEX, VPW, VPH);
 
-const map = createHexTilemap({
-  width: 15, height: 15, config: HEX,
-  textureId: hexAtlas, atlasColumns: 4, atlasRows: 4, tileSize: 48,
-});
-setHexTile(map, 3, -1, 2);
-drawHexTilemap(map, cam.x, cam.y, VPW, VPH);
+const map = createHexTilemap({ width: 15, height: 15, ...HEX });
+setHexTileTexture(map, 2, grass);   // what tile 2 looks like
+setHexTile(map, 3, 1, 2);           // column 3, row 1
+drawHexTilemap(map, cam);
 ```
 
 ## Grid Pathfinding (A*)

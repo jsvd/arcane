@@ -26,7 +26,7 @@ arcane test
 │   ├── physics.d.ts      # Rigid bodies, constraints, queries
 │   ├── ui.d.ts           # Buttons, sliders, toggles, text input, layout
 │   ├── input.d.ts        # Action mapping, gamepad, touch
-│   └── ...               # One .d.ts per module (16 total)
+│   └── ...               # One .d.ts per module
 ├── assets/               # Game assets (sprites, sounds) — use /sprite and /sound
 ├── src/
 │   ├── game.ts           # Pure game logic (state in, state out)

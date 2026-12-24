@@ -21,6 +21,8 @@ jobs:
       - run: ./scripts/run-tests.sh
       - name: The version is the same in crates, lock file, runtime and declarations
         run: node scripts/check-version.mjs
+      - name: The guides name what exists, and their examples have the right types
+        run: node scripts/check-guides.mjs
       - name: Scripted players give the same results on one worker and on two
         run: node scripts/compare-policies.mjs --seeds 12 --workers 2 --check
       - name: Type-check runtime and demos

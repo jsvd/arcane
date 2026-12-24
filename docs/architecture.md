@@ -9,11 +9,20 @@ Arcane has two layers with a hard boundary between them:
 
 This isn't just a language split. It's a design philosophy: game logic must be testable without the engine. If your combat system needs a GPU to validate, something is wrong.
 
+Six principles follow from it:
+
+1. **The code is the scene.** There is no visual editor.
+2. **State can be read.** A game registers the state it shows, and rules change it only through `step`.
+3. **Tests come first.** Game logic runs without a window. Drawing is tested on its own.
+4. **Agents are users.** They have a protocol, and the same actions as a player.
+5. **Explicit over implicit.** No hidden state, no singletons, no magic strings.
+6. **Pure rules.** State in, state out.
+
 ## Engine Core (Rust)
 
 The Rust core owns everything performance-critical and platform-specific:
 
-### Renderer (`core/renderer/`)
+### Renderer (`core/src/renderer/`)
 - wgpu-based 2D renderer
 - Tile-based rendering with multiple layers, autotiling, animated tiles
 - Sprite system with atlases, animation state machines, blend trees
@@ -128,7 +137,7 @@ The times are medians of 300 frames with an optimized engine on Mesa's software 
 
 #### Global Illumination — Radiance Cascades
 
-Arcane implements 2D global illumination using Radiance Cascades, a multi-scale ray-marching approach run as a GPU compute pipeline (`core/renderer/radiance.rs`, `shaders/radiance.wgsl`).
+Arcane implements 2D global illumination using Radiance Cascades, a multi-scale ray-marching approach run as a GPU compute pipeline (`core/src/renderer/radiance.rs`, `shaders/radiance.wgsl`).
 
 ```
 Upload:            CPU draws emissive surfaces, point lights, spot lights and occluders to a
@@ -184,11 +193,11 @@ A frame is an ordered list of passes. A pass has a target (a render target or th
 6. Post-process              — bloom, blur, vignette, CRT, custom effects
 ```
 
-`runtime/host/frame.ts` builds the list and `core/renderer/scene.rs` draws it. Today a game fills at most one world and one screen pass per target. The renderer takes any number.
+`runtime/host/frame.ts` builds the list and `core/src/renderer/scene.rs` draws it. Today a game fills at most one world and one screen pass per target. The renderer takes any number.
 
-The geometry pipeline (`core/renderer/geometry.rs`, `shaders/geom.wgsl`) draws all shape primitives (circles, lines, triangles, arcs, sectors, ellipses, rings, capsules, polygons) as colored triangles via a dedicated `TriangleList` render pipeline. It shares the sprite pipeline's camera bind group. Lines are expanded into quads (2 triangles) on the CPU side.
+The geometry pipeline (`core/src/renderer/geometry.rs`, `shaders/geom.wgsl`) draws all shape primitives (circles, lines, triangles, arcs, sectors, ellipses, rings, capsules, polygons) as colored triangles via a dedicated `TriangleList` render pipeline. It shares the sprite pipeline's camera bind group. Lines are expanded into quads (2 triangles) on the CPU side.
 
-### Physics (`core/physics/`)
+### Physics (`core/src/physics/`)
 - Homebrew 2D rigid body physics (not feature-gated. Runs in `arcane dev`, `arcane test`, `describe` and `inspect`. In Node every physics function throws)
 - Shapes: AABB, circle, convex polygon
 - SAT collision detection, sequential impulse solver
@@ -196,18 +205,18 @@ The geometry pipeline (`core/renderer/geometry.rs`, `shaders/geom.wgsl`) draws a
 - Sleep system, spatial hash broadphase
 - Raycasts, AABB overlap queries
 
-### Audio (`core/audio/`)
+### Audio (`core/src/audio/`)
 - Sound loading and playback via rodio
 - Looping, per-sound volume, master volume
 - Runs on a dedicated background thread
 
-### Scripting (`core/scripting/`)
+### Scripting (`core/src/scripting/`)
 - V8 embedding via deno_core
 - Script [hot-reload](testing-hot-reload.md) (tries new code in a second V8 isolate, which takes over only if it works)
 - FFI bridge between TS game logic and Rust systems
 - Op files: `frame_ops.rs` (frame input, frame settings, passes), `render_ops.rs` (loading assets, audio, save files), `physics_ops.rs` (bodies, constraints, queries)
 
-### Platform (`core/platform/`)
+### Platform (`core/src/platform/`)
 - Windowing (winit)
 - Input handling (keyboard, mouse, gamepad via gilrs, multi-touch)
 
@@ -359,121 +368,9 @@ The second column is for demos that change variables from a frame callback. It c
 
 `result.state` is the live state, so treat it as read-only. If `commit` throws after the world changed, the result has `ok: true` and an `error`. Do not retry it. If `setState` throws, the result has `ok: false`, but Arcane cannot tell whether the setter had already changed the state.
 
-## Directory Structure
+## Where the code is
 
-```
-arcane/
-├── core/                    # Rust engine core
-│   ├── renderer/            # wgpu-based 2D renderer
-│   │   ├── mod.rs           # Renderer: GPU, sprites, textures, camera, lighting
-│   │   ├── frame.rs         # Frame and Pass: what one frame shows
-│   │   ├── requests.rs      # Textures, shaders, effects and targets to create or free
-│   │   ├── scene.rs         # Draws passes in order: targets, world, GI, screen space
-│   │   ├── depth_stencil.rs # Masks and depth
-│   │   ├── sprite.rs        # Instanced quad rendering + lighting
-│   │   ├── geometry.rs      # GPU geometry batch: colored triangles/lines for shapes
-│   │   ├── lighting.rs      # Point lights, ambient, GPU uniform
-│   │   ├── radiance.rs      # Radiance Cascades 2D GI compute pipeline
-│   │   ├── rendertarget.rs  # Off-screen render targets (render-to-texture)
-│   │   ├── msdf.rs          # MSDF font atlas and text shader
-│   │   ├── shader.rs        # Custom WGSL fragment shaders, 16 vec4 uniforms
-│   │   ├── postprocess.rs   # Bloom, blur, vignette, CRT effects
-│   │   └── shaders/
-│   │       ├── sprite.wgsl
-│   │       ├── geom.wgsl    # Geometry pipeline vertex/fragment shader
-│   │       ├── radiance.wgsl
-│   │       └── msdf.wgsl
-│   ├── audio/               # rodio-based sound loading + playback
-│   ├── physics/             # Homebrew 2D rigid body physics
-│   ├── agent/               # HTTP inspector + MCP server
-│   ├── scripting/           # V8 embedding, hot-reload, frame/render/physics ops
-│   └── platform/            # Windowing (winit), input (keyboard, mouse, gamepad, touch)
-│
-├── runtime/                 # TypeScript game runtime
-│   ├── host/                # Host interface, native and headless hosts, the frame being built
-│   ├── sim/                 # defineGame, createWorld, step
-│   ├── state/               # PRNG, snapshot codec, diffs, queries
-│   ├── rendering/           # Drawing, camera, input, audio
-│   │   ├── sprites.ts       # drawSprite(), clearSprites()
-│   │   ├── mask.ts          # withMask()
-│   │   ├── camera.ts        # Camera control, follow, bounds, deadzone
-│   │   ├── tilemap.ts       # Tilemaps, layers, auto-tiling
-│   │   ├── lighting.ts      # Lights, GI, emissives, occluders, day/night
-│   │   ├── text.ts          # Bitmap + MSDF text, outlines, shadows
-│   │   ├── animation.ts     # Sprite animation
-│   │   ├── animation-fsm.ts # Animation state machine, transitions, blending
-│   │   ├── audio.ts         # Sound loading, playback, music
-│   │   ├── postprocess.ts   # Post-processing effects
-│   │   ├── rendertarget.ts  # Render-to-texture API
-│   │   ├── transition.ts    # Screen transitions (fade, wipe, iris, pixelate)
-│   │   ├── nineslice.ts     # Nine-slice sprite rendering
-│   │   ├── trail.ts         # Trail/ribbon renderer
-│   │   ├── juice.ts         # Impact combinator (hitstop + shake + flash)
-│   │   ├── floatingtext.ts  # Floating text / damage numbers
-│   │   ├── typewriter.ts    # Progressive text reveal
-│   │   ├── isometric.ts     # Isometric coordinate system (diamond projection)
-│   │   ├── iso-tilemap.ts   # Isometric tilemap renderer with depth sorting
-│   │   ├── hex.ts           # Hex cube coordinates (q + r + s = 0)
-│   │   └── hex-tilemap.ts   # Hex tilemap renderer
-│   ├── ui/                  # Buttons, sliders, checkboxes, text input, layout
-│   │   ├── primitives.ts    # drawRect(), drawPanel(), drawBar(), drawLabel()
-│   │   ├── shapes.ts        # drawCircle(), drawLine(), drawPolygon(), drawArc()
-│   │   ├── colors.ts        # Color manipulation utilities
-│   │   ├── palette.ts       # Predefined color palettes
-│   │   ├── button.ts        # createButton(), updateButton(), drawButton()
-│   │   ├── toggle.ts        # createCheckbox(), createRadioGroup()
-│   │   ├── slider.ts        # createSlider(), updateSlider(), drawSlider()
-│   │   ├── text-input.ts    # createTextInput(), updateTextInput()
-│   │   ├── layout.ts        # verticalStack(), horizontalRow(), anchorTo()
-│   │   └── focus.ts         # createFocusManager(), tab navigation
-│   ├── input/               # Input action mapping system
-│   │   ├── actions.ts       # createActionMap(), mapKey(), isActionActive()
-│   │   ├── presets.ts       # WASD_ARROWS, GAMEPAD_STANDARD presets
-│   │   └── types.ts         # ActionMap, InputBinding types
-│   ├── game/                # High-level game helpers
-│   │   ├── game.ts          # createGame() bootstrap
-│   │   ├── entity.ts        # Lightweight entity handles (sprite + physics)
-│   │   ├── collision.ts     # Collision event registry + callbacks
-│   │   ├── hud.ts           # hud.text(), hud.bar(), hud.label() shortcuts
-│   │   ├── widgets.ts       # captureInput(), autoUpdate* widget helpers
-│   │   ├── transform.ts     # Scene node hierarchy, world transforms
-│   │   ├── sprite-group.ts  # Sprite grouping utilities
-│   │   └── platformer.ts    # Platformer-specific helpers
-│   ├── physics/             # Physics world, body, constraint, query wrappers
-│   ├── procgen/             # Wave Function Collapse, constraints, validation
-│   ├── scenes/              # Scene stack, transitions, lifecycle
-│   ├── persistence/         # Save/load, migrations, auto-save
-│   ├── tweening/            # Tween, easing, sequence, parallel, stagger
-│   │   ├── tween.ts         # tween(), updateTweens(), pauseTween()
-│   │   ├── easing.ts        # 30 easing functions
-│   │   ├── chain.ts         # sequence(), parallel(), stagger()
-│   │   └── helpers.ts       # Tween utility functions
-│   ├── particles/           # Particle emitter with pooling
-│   │   ├── emitter.ts       # spawnEmitter(), updateParticles()
-│   │   └── presets.ts       # Particle presets (fire, smoke, sparks)
-│   ├── spatial/             # Height, stacked surfaces, queries, isometric projection with height
-│   ├── pathfinding/         # A* pathfinding
-│   │   ├── astar.ts         # findPath() A* with binary min-heap
-│   │   └── hex.ts           # Hex A* pathfinding + flood-fill reachable
-│   ├── agent/               # Agent protocol, MCP tools, describe
-│   └── testing/             # Harness, recorded frames, snapshots, sessions and goal search, property-based testing
-│
-├── cli/                     # The arcane CLI
-│   └── commands/
-│       ├── dev.rs           # arcane dev (window + game loop)
-│       ├── reload.rs        # The running game and its code: trying new code, revisions
-│       ├── test.rs          # arcane test (V8 headless test runner)
-│       ├── describe.rs      # arcane describe (text state description)
-│       ├── inspect.rs       # arcane inspect (query state paths)
-│       ├── call.rs          # arcane call (MCP tools without a window)
-│       ├── ask.rs           # arcane understand, explain, impact
-│       ├── init.rs          # arcane init (initialize project in current dir)
-│       ├── new.rs           # arcane new (create new project directory)
-│       ├── mcp_bridge.rs    # arcane mcp (stdio MCP bridge)
-│       └── type_check.rs    # arcane check (TypeScript type checking)
-│
-└── demos/                   # Genre-spanning demo games
-```
+The [code map](code-map.md) lists every folder and what each file does. Rust is in `core/` and `cli/`, TypeScript in `runtime/`.
 
 This separation means:
 - Game logic is testable without a GPU

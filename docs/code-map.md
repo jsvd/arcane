@@ -1,0 +1,425 @@
+# Code Map
+
+What lies where in this repository. For how the parts work together, read [Architecture](architecture.md).
+
+Add a line when you add a file, and remove it with the file. A folder without lines below it needs no more than its own line, and tests (`*.test.*`) need none. `node scripts/check-guides.mjs` compares this map with the files, and CI does too.
+
+```
+arcane/
+├── README.md                      — Vision, elevator pitch, quick overview
+├── AGENTS.md                     — Engine contributor workflow
+├── ROADMAP.md                    — Milestones and exit criteria
+├── CLAUDE.md                      — Entry point of Claude Code. Points to AGENTS.md
+├── CONTRIBUTING.md                — How to contribute (humans and agents)
+├── CODE_OF_CONDUCT.md             — How we treat each other
+├── CHANGELOG.md                   — What changed for games, and what replaces a removed API
+├── LICENSE                        — Apache 2.0
+├── Cargo.toml                     — Workspace root (core + cli)
+├── Cargo.lock                     — Exact versions of the Rust crates
+├── package.json                   — Development packages only. The runtime has none
+├── package-lock.json              — Their exact versions
+├── tsconfig.json                  — Strict types of runtime, demos and structured template
+├── tsconfig.declarations.json     — Settings for generate-declarations.sh
+├── .github/workflows/ci.yml      — CI: Node tests, Rust tests, GPU tests, V8 tests
+├── .github/ISSUE_TEMPLATE/       — Forms for new issues
+├── .github/PULL_REQUEST_TEMPLATE.md — What a pull request reports
+├── .claude/                         — Optional helpers for Claude Code: agents/ and skills/. See docs/agent-tooling.md
+├── docs/
+│   ├── engineering-philosophy.md  — The Three Laws, development principles, code personality
+│   ├── api-design.md              — LLM-friendly API rules, error design, naming
+│   ├── glossary.md                — Canonical definitions for all terms
+│   ├── code-map.md                — You are here
+│   ├── architecture.md            — Two-layer design (Rust + TypeScript)
+│   ├── rfcs/0001-one-step.md      — RFC 1: why rules run in one step, the migration and how to undo it
+│   ├── simulation.md              — defineGame() and step(): guarantees, order, limits
+│   ├── spatial.md                 — Height, stacked surfaces, intervals, ties, movement, projection
+│   ├── world-authoring.md         — Code-defined scenes, levels as data, tilemaps
+│   ├── isometric-games.md         — How to build an isometric game
+│   ├── sdf-shapes.md              — Recipes for shapes made of distance functions
+│   ├── visual-pipeline.md         — Mixing SDF shapes and generated sprites
+│   ├── agent-tooling.md           — Claude Code agents, skills, MCP tools
+│   ├── audits/                    — Measured reviews behind architecture decisions
+│   ├── development-workflow.md    — Parallel dev, model selection, worktrees
+│   ├── roadmap.md                 — Historical phase archive
+│   ├── technical-decisions.md     — ADR-style decision log
+│   ├── save-migrations.md         — Save versions, writing a migration, replays and saves
+│   ├── reviewing-promises.md      — What CI flags when a promise gets weaker, and how to accept a change
+│   ├── verification.md            — Which evidence supports which claim, and how to report it
+│   ├── documentation-refresh.md   — What check-guides.mjs covers, and what a person has to read
+│   ├── publishing-guide.md        — crates.io release process and checklist
+│   ├── testing-hot-reload.md      — What a hot reload keeps, refused code, revisions, pause, hangs
+│   └── rendering-philosophy.md    — Rendering UX design principles and layer conventions
+├── core/                          — arcane-core lib crate
+│   ├── Cargo.toml                 — Feature-gated: `renderer` (default on)
+│   ├── examples/host_bench.rs     — Runs a game and times each stage of a frame, for bench-host.mjs and compare-hosts.mjs
+│   ├── src/
+│   │   ├── lib.rs
+│   │   ├── scripting/
+│   │   │   ├── mod.rs             — Public API: TsModuleLoader, ArcaneRuntime, run_test_file
+│   │   │   ├── module_loader.rs   — TsModuleLoader: TS transpilation via deno_ast
+│   │   │   ├── runtime.rs         — ArcaneRuntime: V8 + module loader + crypto polyfill
+│   │   │   ├── watchdog.rs        — Stops scripts that run too long
+│   │   │   ├── test_runner.rs     — V8 test runner with #[op2] result reporting
+│   │   │   ├── frame_ops.rs       — #[op2] ops: frame input, camera, lights, passes of packed draws
+│   │   │   ├── render_ops.rs      — #[op2] ops: assets, audio, save files. The bridge to the renderer
+│   │   │   ├── save_files.rs    — Save files behind the op_*_file ops: key check, atomic write
+│   │   │   └── physics_ops.rs    — #[op2] ops: physics world, bodies, constraints, queries (NOT feature-gated)
+│   │   ├── physics/               — Homebrew rigid body physics (NOT feature-gated)
+│   │   │   ├── mod.rs             — Module declarations
+│   │   │   ├── types.rs           — RigidBody, Shape, Material, Contact, Constraint
+│   │   │   ├── integrate.rs       — Semi-implicit Euler integration
+│   │   │   ├── broadphase.rs      — Spatial hash grid
+│   │   │   ├── narrowphase.rs     — SAT collision detection (all shape pairs)
+│   │   │   ├── resolve.rs         — Sequential impulse solver
+│   │   │   ├── constraints.rs     — Distance + revolute joint solving
+│   │   │   ├── sleep.rs           — Sleep system (velocity threshold + timer)
+│   │   │   └── world.rs           — PhysicsWorld: fixed timestep, body storage, queries, raycast
+│   │   ├── renderer/              — [feature = "renderer"]
+│   │   │   ├── mod.rs             — Renderer: owns GPU, sprite pipeline, textures, lighting
+│   │   │   ├── gpu.rs             — GpuContext: wgpu device/surface/pipeline setup
+│   │   │   ├── frame.rs           — Frame, Pass: what one frame shows
+│   │   │   ├── requests.rs        — Request: textures, shaders, effects and targets to create or free
+│   │   │   ├── scene.rs           — Scene: draws passes in order: targets, world, GI, then screen space
+│   │   │   ├── depth_stencil.rs   — Masks and depth: the attachment, stencil states, ranks of depths
+│   │   │   ├── sprite.rs          — SpritePipeline: instanced quad rendering + lighting
+│   │   │   ├── material.rs        — Materials: pipelines and bindings of sprites with normal and emissive maps
+│   │   │   ├── texture.rs         — TextureStore: handle-based texture loading + raw upload
+│   │   │   ├── camera.rs          — Camera2D: position, zoom, view/proj matrix
+│   │   │   ├── lighting.rs        — LightingState, PointLight, LightingUniform for GPU
+│   │   │   ├── msdf.rs              — Built-in MSDF font atlas and text shader
+│   │   │   ├── radiance.rs          — Radiance Cascades 2D GI compute pipeline
+│   │   │   ├── radiance/gpu_tests.rs — Its tests, which read pixels
+│   │   │   ├── shader.rs            — ShaderStore: custom WGSL fragment shaders, 16 vec4 uniforms
+│   │   │   ├── rendertarget.rs      — Textures that a game draws into and then uses as sprites
+│   │   │   ├── sdf.rs               — SDF shapes: expressions compiled to shaders, drawn as instanced quads
+│   │   │   ├── postprocess.rs       — PostProcessPipeline: offscreen targets, bloom/blur/vignette/CRT
+│   │   │   ├── geometry.rs          — GeometryBatch: colored geometry GPU pipeline (triangles, lines)
+│   │   │   ├── font.rs            — CP437 8×8 bitmap font data, generate_builtin_font()
+│   │   │   ├── test_harness.rs    — A GPU without a window, for tests that read pixels
+│   │   │   └── shaders/
+│   │   │       ├── sprite.wgsl    — Instanced sprite shader with lighting (3 bind groups)
+│   │   │       ├── material.wgsl  — The same with normal maps and emission (4 bind groups)
+│   │   │       ├── radiance.wgsl    — GI compute shader (3-pass)
+│   │   │       ├── geom.wgsl        — Geometry vertex+color shader
+│   │   │   │   ├── sdf_primitives.wgsl — Distance functions of the basic shapes
+│   │   │   │   ├── sdf_ops.wgsl        — Combining and changing distance fields
+│   │   │       └── msdf.wgsl        — MSDF distance field text fragment shader
+│   │   ├── platform/              — [feature = "renderer"]
+│   │   │   ├── mod.rs             — Platform public API
+│   │   │   ├── window.rs          — winit ApplicationHandler + event loop
+│   │   │   ├── input.rs           — Keyboard/mouse state tracking
+│   │   │   ├── gamepad.rs         — Gamepad buttons and axes, connecting and leaving
+│   │   │   └── touch.rs           — Touch points and gestures
+│   │   └── agent/                 — [feature = "renderer"]
+│   │       ├── mod.rs             — InspectorRequest/Response types, channel types
+│   │       ├── inspector.rs       — tiny_http HTTP server on background thread
+│   │   │   ├── mcp.rs             — MCP server: JSON-RPC over HTTP, and the tool definitions
+│   │   │   ├── dispatch.rs        — Answers agent requests by evaluating them in the game's V8
+│   │       └── local_http.rs      — Loopback-only listener shared by inspector, MCP and catalog
+│   │   └── audio/                 — [feature = "renderer"]
+│   │       └── mod.rs             — AudioCommand, audio_channel(), start_audio_thread() (rodio)
+│   └── tests/                     — Rust integration tests
+├── catalog/                       — Asset catalog data + browser UI
+│   ├── catalog.json               — Pack metadata (id, tileSize, spacing, tags, downloadUrl)
+│   ├── html/                      — Browser templates (browse, sheet, gallery, sounds)
+│   └── sounds/kenney/             — Sound pack JSON definitions
+├── cli/                           — arcane-engine bin crate
+│   ├── Cargo.toml
+│   ├── build.rs                  — Embeds runtime, templates and catalog in the binary
+│   ├── tests/ask.rs              — Tests of understand, explain and impact
+│   └── src/
+│       ├── main.rs                — clap CLI entrypoint
+│       └── commands/
+│           ├── mod.rs
+│           ├── test.rs            — `arcane test` — discovers & runs *.test.ts in V8
+│           ├── dev.rs             — `arcane dev` — window + game loop + inspector + audio
+│           ├── reload.rs          — The running game and its code: tries new code, revisions
+│           ├── describe.rs        — `arcane describe` — text description of game state
+│           ├── inspect.rs         — `arcane inspect` — query specific state paths
+│           ├── call.rs            — `arcane call` — MCP tools without a window
+│           ├── ask.rs             — `arcane understand`, `explain`, `impact` — questions about the rules
+│           ├── check.rs           — `arcane check` — fast type-check
+│   │   │   ├── type_check.rs      — Runs tsc, or warns that it is not installed
+│   │   │   ├── new.rs             — `arcane new` — a project from a template
+│   │   │   ├── init.rs            — `arcane init` — the same in the current folder
+│   │   │   ├── mcp_bridge.rs      — `arcane mcp` — MCP over stdin and stdout
+│   │   │   ├── screenshot.rs      — `arcane screenshot` — a picture of the running game
+│           └── catalog.rs         — `arcane catalog` — visual asset browser with persistent cart
+├── runtime/
+│   ├── index.ts                   — Everything in one import
+│   ├── env.d.ts                   — Globals that both Node and embedded V8 have
+│   ├── host/                      — The only code that talks to Rust: see docs/architecture.md
+│   │   ├── types.ts               — Host, FrameInput, FrameOutput, Pass, Asset
+│   │   ├── index.ts               — host: native or headless, chosen when the engine loads. requirePhysics()
+│   │   ├── frame.ts               — The frame being built: drawPass(), draft, frameInput(), submitFrame()
+│   │   ├── native.ts              — createNativeHost(): the interface on Rust ops
+│   │   ├── native-physics.ts      — Physics on Rust ops
+│   │   ├── headless.ts            — createHeadlessHost(): keeps IDs, saves and the last frame
+│   │   └── physics.ts             — Physics interface
+│   ├── testing/
+│   │   ├── harness.ts             — Universal test harness (Node + V8)
+│   │   ├── frames.ts              — recordFrame(), playFrame(), assertSpriteDrawn(), assertTextDrawn()
+│   │   ├── debug.ts               — Live debug session: injected input, a probe for every frame
+│   │   ├── mock-renderer.ts       — Records and checks calls of drawing functions
+│   │   ├── failure.ts             — Saved failures: createFailure(), replayFailure(), updateFailure()
+│   │   ├── tas.ts                 — createTASSession(): tick by tick play, branches, goal search
+│   │   ├── search.ts              — Breadth-first search over distinct states, shared by tas.ts and explore.ts
+│   │   ├── explore.ts             — checkReachableStates(): invariants, goals and dead ends over every state
+│   │   ├── corpus.ts              — playCorpus(), recordGame(), mergeCorpora(): policies on many seeds
+│   │   ├── corpus-summary.ts      — summarizeCorpus(), compareCorpora() and their text
+│   │   ├── branches.ts            — compareBranches(): two sets of rules from one tick, manifests, resumeBranch()
+│   │   ├── branches-text.ts       — A comparison as short text
+│   │   ├── estimate.ts            — Rates and means with 95% intervals
+│   │   ├── random-play.ts         — checkRandomPlay(), checkExample(): invariants in random games, shrinking
+│   │   ├── report.ts              — Verification reports and verdicts, assertPassed()
+│   │   ├── version.ts             — ENGINE_VERSION, for reports
+│   │   └── index.ts               — Testing barrel export
+│   ├── procgen/
+│   │   ├── types.ts               — TileId, WFCOptions, Constraint, WFCResult
+│   │   ├── wfc.ts                 — Wave Function Collapse algorithm
+│   │   ├── constraints.ts         — reachability, exactCount, minCount, maxCount, border
+│   │   ├── validate.ts            — validateLevel, generateAndTest
+│   │   ├── regenerate.ts          — regenerate(): replace a bad level within a limit, for any generator
+│   │   └── index.ts               — Barrel export
+│   ├── sim/                       — The rule core: see docs/simulation.md
+│   │   ├── types.ts               — SimGame, World, StepResult, ActionOf, EventOf, RuleContext
+│   │   ├── game.ts                — defineGame() checks and orders rules, createWorld()
+│   │   ├── step.ts                — step(): actions, systems, reactions, events
+│   │   ├── invariants.ts          — checked(), the engine's own invariants
+│   │   ├── candidates.ts          — Actions worth trying in a state, legalActions()
+│   │   ├── values.ts              — Argument checks, state freezing
+│   │   ├── manifest.ts            — describeGame(): rules, events, readers and writers as plain data
+│   │   ├── manifest-schema.ts     — parseManifest()
+│   │   ├── manifest-problems.ts   — Undeclared order, event cycles, unknown paths
+│   │   ├── observe.ts             — Which fields a rule reads and writes while it runs
+│   │   ├── source.ts              — Lines of rules, from error stacks
+│   │   ├── ticker.ts              — createTicker(): frame time into fixed ticks
+│   │   ├── recording.ts           — createRecorder(), replay(), encodeRecording(), decodeRecording()
+│   │   ├── seek.ts                — seek(), fork(): any tick of a recording, branches with a lineage
+│   │   ├── compare.ts             — World hashes, first difference between two worlds
+│   │   ├── trace.ts               — createTracer(), explainChange(), staleRules(): which rule changed a field
+│   │   ├── trig.ts                — sin() and cos() that are the same in every host
+│   │   ├── rule-scope.ts          — Refuses device, physics and effect calls inside rules
+│   │   └── index.ts               — Barrel export
+│   ├── state/
+│   │   ├── types.ts               — EntityId, Vec2, DeepReadonly
+│   │   ├── error.ts               — ArcaneError, createError()
+│   │   ├── prng.ts                — PRNGState, seed(), rollDice(), xoshiro128**
+│   │   ├── rng.ts                 — createRng(): a handle that moves on by itself
+│   │   ├── snapshot-codec.ts      — encodeSnapshot(), decodeSnapshot(): state and random cursors as text
+│   │   ├── diff.ts                — Diff, computeDiff()
+│   │   ├── query.ts               — query(), get(), has(), filter combinators
+│   │   └── index.ts               — Public API barrel export
+│   ├── physics/
+│   │   ├── aabb.ts                — AABB type, aabbOverlap(), circleAABBOverlap/Resolve()
+│   │   ├── types.ts               — BodyId, BodyDef, ShapeDef, MaterialDef, BodyState, Contact, RayHit
+│   │   ├── world.ts               — createPhysicsWorld(), stepPhysics(), destroyPhysicsWorld()
+│   │   ├── body.ts                — createBody(), destroyBody(), getBodyState(), setBodyVelocity(), applyForce/Impulse()
+│   │   ├── constraints.ts         — createDistanceJoint(), createRevoluteJoint(), removeConstraint()
+│   │   ├── query.ts               — queryAABB(), raycast(), getContacts()
+│   │   └── index.ts               — Barrel export (aabb helpers + physics engine API)
+│   ├── assets/                    — Build time only: *.assets.json into checked sheets and a module. Games never import it
+│   ├── rendering/
+│   │   ├── types.ts               — TextureId, SpriteOptions, CameraState, TilemapId
+│   │   ├── atlas.ts               — SpriteAtlas: loadAtlasFromDef(), UV normalization, tag queries
+│   │   ├── sprites.ts             — drawSprite() (unified: color, parallax, tiling), clearSprites()
+│   │   ├── mask.ts                — withMask(): limit draws to an area
+│   │   ├── camera.ts              — setCamera(), getCamera(), followTarget(), followTargetSmooth(), setCameraBounds(), setCameraDeadzone(), zoomTo(), zoomToPoint()
+│   │   ├── autotile.ts            — 4-bit/8-bit bitmask auto-tiling
+│   │   ├── animation-fsm.ts       — Animation state machine (states, transitions, blending)
+│   │   ├── input.ts               — isKeyDown(), isKeyPressed(), getMousePosition()
+│   │   ├── tilemap.ts             — createTilemap(), setTile(), getTile(), drawTilemap()
+│   │   ├── lighting.ts            — setAmbientLight(), addPointLight(), clearLights()
+│   │   ├── texture.ts             — loadTexture(), createSolidTexture(), preloadAssets(), isTextureLoaded(), getLoadingProgress()
+│   │   ├── material.ts            — createMaterial(): normal and emissive maps for sprites
+│   │   ├── loop.ts                — onFrame(), getDeltaTime()
+│   │   ├── text.ts                — drawText(), measureText(), loadFont(), getDefaultFont(), MSDF font support, wrapText(), drawTextWrapped(), drawTextAligned()
+│   │   ├── msdf-metrics.ts        — Glyph sizes of the built-in font, or read from the JSON of an atlas
+│   │   ├── typewriter.ts          — Text that appears letter by letter
+│   │   ├── floatingtext.ts        — Damage numbers and other text that rises and fades
+│   │   ├── animation.ts           — createAnimation(), updateAnimation(), drawAnimatedSprite()
+│   │   ├── audio.ts               — loadSound(), playSound(), playMusic(), stopSound(), setVolume(), instance-based playback, spatial audio, bus mixing, crossfade, pooling
+│   │   ├── shader.ts              — createShaderFromSource(), setShaderParam(), createShader(), setShaderUniform(), getShaderUniformNames()
+│   │   ├── effects.ts             — 8 effect presets: outline, flash, dissolve, pixelate, hologram, water, glow, grayscale
+│   │   ├── sdf.ts                 — sdfEntity(): shapes from distance functions
+│   │   ├── postprocess.ts         — Effects on the finished frame: bloom, blur, vignette, CRT
+│   │   ├── rendertarget.ts        — Drawing into a texture
+│   │   ├── transition.ts          — Screen transitions: fade, wipe, iris, pixelate
+│   │   ├── trail.ts               — Ribbons behind moving things
+│   │   ├── juice.ts               — impact(): hitstop, shake and flash in one call
+│   │   ├── nineslice.ts           — Panels whose corners keep their size
+│   │   ├── context.ts             — withScreenSpace(): draw on the screen instead of in the world
+│   │   ├── placeholder.ts         — Simple textures for prototypes
+│   │   ├── isometric.ts           — Grid, world and screen in the diamond projection
+│   │   ├── iso-tilemap.ts         — Isometric tilemaps, sorted by depth
+│   │   ├── hex.ts                 — Hex cube coordinates (q + r + s = 0)
+│   │   ├── hex-tilemap.ts         — Hex tilemaps
+│   │   └── index.ts               — Barrel export
+│   ├── ui/
+│   │   ├── types.ts               — Color, RectOptions, PanelOptions, BarOptions, LabelOptions
+│   │   ├── primitives.ts          — drawRect(), drawPanel(), drawBar(), drawLabel()
+│   │   ├── shapes.ts              — drawCircle(), drawEllipse(), drawRing(), drawLine(), drawTriangle(), drawArc(), drawSector(), drawCapsule(), drawPolygon()
+│   │   ├── button.ts              — createButton(), updateButton(), drawButton()
+│   │   ├── toggle.ts              — createCheckbox(), createRadioGroup(), updateCheckbox(), updateRadioGroup()
+│   │   ├── slider.ts              — createSlider(), updateSlider(), drawSlider()
+│   │   ├── text-input.ts          — createTextInput(), updateTextInput(), drawTextInput()
+│   │   ├── layout.ts              — verticalStack(), horizontalRow(), anchorTo()
+│   │   ├── focus.ts               — createFocusManager(), updateFocus(), tab navigation
+│   │   ├── colors.ts              — Colors, lighten(), withAlpha(), the warning about a wrong range
+│   │   ├── palette.ts             — setPalette(), paletteColor()
+│   │   └── index.ts               — Barrel export
+│   ├── input/                    — Action maps for keyboard, gamepad and touch
+│   │   ├── types.ts                  — InputSource, InputBinding, InputMapDef
+│   │   ├── actions.ts                — createInputMap(), isActionDown(), buffering
+│   │   ├── direction.ts              — One direction from keys or a stick
+│   │   ├── presets.ts                — WASD_ARROWS and other maps
+│   │   ├── index.ts                  — Barrel export
+│   ├── tweening/                 — Values that change over time
+│   │   ├── types.ts                  — Tween types
+│   │   ├── tween.ts                  — tween(), updateTweens(), pauseTween()
+│   │   ├── easing.ts                 — Easing functions
+│   │   ├── chain.ts                  — sequence(), parallel(), stagger()
+│   │   ├── helpers.ts                — Camera shake, screen flash and other ready tweens
+│   │   ├── index.ts                  — Barrel export
+│   ├── particles/                — Particles, simulated in TypeScript
+│   │   ├── types.ts                  — Emitter settings
+│   │   ├── emitter.ts                — spawnEmitter(), spawnBurst(), updateParticles(), drawAllParticles()
+│   │   ├── presets.ts                — Fire, smoke, sparks and others
+│   │   ├── index.ts                  — Barrel export
+│   ├── spatial/                   — Stacked surfaces: see docs/spatial.md
+│   │   ├── types.ts               — TILE_UNITS, Area, Volume, Connection, Space, Point3, IsoView
+│   │   ├── query.ts               — surfaceBelow(), occupants(), clearance(), supports()
+│   │   ├── movement.ts            — Spot, Mover, stepProblem(), legalSteps(), findSpacePath()
+│   │   ├── trace.ts               — traceSegment(): exact hits of a line, in order
+│   │   ├── line.ts                — checkLine(): what stops sight or a projectile, lineOverlay()
+│   │   ├── iso-view.ts            — spaceToPixels(), pixelsToSpace(), pickSurfaces()
+│   │   ├── iso-stack.ts           — drawOrder(), tileParts(), cutaway(), pickSpots(): drawing and clicking stacked floors
+│   │   ├── space.ts               — tileArea(), spaceProblems()
+│   │   ├── level-types.ts         — LevelSource, Level, LevelProblem: levels as data
+│   │   ├── level.ts               — compileLevel(), levelProblems(): see docs/world-authoring.md
+│   │   ├── decoration.ts          — Seeded decoration that rules never see
+│   │   └── index.ts               — Barrel export
+│   ├── pathfinding/
+│   │   ├── types.ts               — PathGrid, PathOptions, PathResult, SearchResult
+│   │   ├── astar.ts               — findPath() on square grids
+│   │   ├── hex.ts                 — findHexPath(), hexReachable()
+│   │   ├── search.ts              — The A* search that all paths share
+│   │   └── index.ts               — Barrel export
+│   ├── scenes/
+│   │   ├── types.ts               — SceneContext, SceneDef, SceneInstance, TransitionConfig
+│   │   ├── scene.ts               — createScene(), pushScene(), popScene(), replaceScene(), startSceneManager()
+│   │   └── index.ts               — Barrel export
+│   ├── persistence/
+│   │   ├── types.ts               — SaveStore, SaveResult, LoadResult, Migration, StorageBackend
+│   │   ├── storage.ts             — createMemoryStorage()
+│   │   ├── file-storage.ts        — createFileStorage(): the storage of the host
+│   │   ├── save.ts                — createSaveStore(): slots, migrations, checks
+│   │   ├── autosave.ts            — createAutoSave()
+│   │   └── index.ts               — Barrel export
+│   ├── agent/
+│   │   ├── types.ts               — AgentConfig, ActionInfo, DescribeOptions, etc.
+│   │   ├── protocol.ts            — registerAgent(), AgentProtocol on globalThis
+│   │   ├── sim.ts                 — Agent adapter for games that run on step()
+│   │   ├── reload.ts              — Keeps the world of such a game over a reload
+│   │   ├── adapter.ts, request.ts, view.ts — Adapter interface, request checks and results, selected state
+│   │   ├── ask.ts                 — Answers understand, explain and impact: evidence, recording, frames
+│   │   ├── queries.ts, query-text.ts — The same questions on a manifest, and the answers as text
+│   │   ├── branches.ts            — createBranchSession(): compare rules with the live game, play on in a branch, go back
+│   │   ├── describe.ts            — Default text description renderer (minimal/normal/detailed)
+│   │   ├── mcp.ts                 — MCP tool definitions, request builders
+│   │   ├── index.ts               — Barrel export
+│   │   └── agent.test.ts          — Agent protocol tests (~37 tests)
+│   └── game/
+│       ├── types.ts               — Convenience layer type definitions
+│       ├── hud.ts                 — hud.text(), hud.bar(), hud.label() shortcuts
+│       ├── widgets.ts             — captureInput(), autoUpdate* widget helpers
+│       ├── collision.ts           — Collision event registry + callbacks
+│       ├── entity.ts              — Lightweight entity handles (sprite+physics)
+│       ├── game.ts                — createGame() bootstrap
+│       ├── transform.ts           — Scene node hierarchy: createNode(), setNodeTransform(), getWorldTransform(), applyToSprite()
+│   │   ├── platformer.ts          — Platformer movement: jump buffer, coyote time, collision
+│   │   ├── sprite-group.ts        — Several sprites drawn as one
+│       └── index.ts               — Barrel export
+├── demos/
+│   ├── agent-testing/             — Phase 17 demo: MCP tools, recordings, invariants in random play
+│   ├── asteroids/                 — Phase 8 demo: rotation, flip, opacity, blend modes, CRT post-processing
+│   ├── audio-showcase/            — Phase 20 demo: spatial audio, crossfade, mixer panel
+│   ├── breakout/                  — Phase 2b demo: real-time arcade on fixed ticks (paddle, ball, bricks)
+│   ├── card-battler/              — Phase 1 demo: card game
+│   ├── character-controller/      — Phase 15 demo: animation state machine + blending
+│   ├── gamepad-platformer/        — Phase 24 demo: gamepad/touch input, action mapping
+│   ├── hello-world/               — Minimal starter: sprite + text
+│   ├── hex-strategy/              — Phase 23 demo: hex grid strategy, terrain, pathfinding
+│   ├── isometric-dungeon/         — Phase 22 demo: isometric 2.5D, coordinate transforms, depth sorting
+│   ├── juice-showcase/            — Phase 9 demo: tweening, particles, camera shake
+│   ├── key-puzzle/                — Dead end found by a search of every state, and the level that fixes it
+│   ├── knight/                    — Character drawn as text, built by runtime/assets, with a mirrored attack
+│   ├── lighting-showcase/         — Phase 19 demo: point/directional/spot lights, GI, day/night
+│   ├── menu-flow/                 — Phase 10 demo: scene management, save/load, menu flow
+│   ├── msdf-text-showcase/        — MSDF text rendering: outlines, shadows, crisp scaling
+│   ├── parallax-scroller/         — Phase 13 demo: parallax scrolling + camera features
+│   ├── physics-playground/        — Phase 11 demo: rigid body physics sandbox
+│   ├── platformer/                — Phase 4 demo: gravity, platforms, coins, text HUD, UI bars
+│   ├── roguelike/                 — Phase 2b demo: procedural dungeon, FOV, fog of war
+│   ├── shader-showcase/            — Phase 28 demo: effect presets, named uniforms, time-based animation
+│   ├── sdf-primitives/             — Every basic SDF shape
+│   ├── sdf-effects/                — SDF fills, glow and combinations
+│   ├── sdf-scene/                  — A landscape of SDF shapes only
+│   ├── sdf-vs-sprite/              — The same picture with SDF and with sprites
+│   ├── shapes-showcase/           — Phase 25 demo: geometry pipeline shapes, colors, layers
+│   ├── sokoban/                   — Phase 1 demo: grid puzzle + Phase 2a visual demo
+│   ├── sprite-demo/               — Phase 5.5 demo: asset loading validation with sprite sheet + sound
+│   ├── tilemap-showcase/          — Phase 14 demo: layers, auto-tiling, animated tiles
+│   ├── tower-defense/             — Phase 5 demo: tower placement, enemy waves, pathfinding
+│   ├── two-storey-ruin/           — Shared test level for height, navigation, sight, authoring and stacked rendering, and a small game on it
+│   ├── ui-showcase/               — Phase 16 demo: interactive UI widgets
+│   ├── verified-transfer/         — Proof pilot: a transfer as data, run in a game and checked by Z3
+│   ├── visual-polish/             — Phase 21 demo: transitions, nine-slice, trails, floating text
+│   └── wfc-dungeon/               — Phase 18 demo: WFC procedural dungeon generation
+├── templates/
+│   ├── default/                   — Scaffolded project template (AGENTS.md, docs/, types/)
+│   └── structured/                — src/ of `arcane new --structured`: actions, rules, content, tests
+├── scripts/
+│   ├── evaluate-interpolation.mjs — Two plain in-betweening algorithms against hand-made frames
+│   ├── generate-declarations.sh   — Generates per-module .d.ts files from runtime source JSDoc
+│   ├── check-promises.mjs         — Compares promises, limits and faults with the reviewed copy in promises/
+│   ├── compare-policies.mjs       — Scripted players on two versions of the roguelike, on several workers
+│   ├── replay-failure.mjs         — Play saved failures again, or change what they expect
+│   ├── inbetween/                 — Rejected prototype for middle frames of sprites, and its test character: see docs/audits
+│   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
+│   ├── prove-transfer.mjs         — Optional: proves the rule in demos/verified-transfer with a pinned Z3
+│   ├── run-gpu-tests.sh           — Ignored renderer tests; needs a GPU or software Vulkan
+│   ├── check-agent-window.mjs     — Plays frames in a real window and compares pictures with ticks
+│   ├── verify.mjs                 — Runs the checks of CI here and says what passed, failed or was skipped
+│   ├── bump-version.sh            — Changes the engine version in the working tree, everywhere
+│   ├── check-version.mjs          — Checks that all copies of the version agree, and before a release its notes and tag
+│   ├── check-camera-window.mjs    — Checks in a real window where the camera puts the world
+│   ├── check-branches.mjs         — Compares rules in a window, takes pictures of both, plays on in one and goes back
+│   ├── compare-branches.mjs       — Roguelike encounter with two sets of rules from one turn, and its manifests
+│   ├── check-reload.mjs           — Edits a running game in a window: 100 times, and in every bad way
+│   ├── smoke-demos.sh             — Starts every visual demo under Xvfb and checks that it renders
+│   ├── run-coverage.sh            — Node TS tests with V8 coverage
+│   ├── run-coverage-rust.sh       — Rust tests with cargo-llvm-cov coverage
+│   ├── check-faults.mjs           — Breaks a copy of the engine and checks that the tests notice
+│   ├── check-guides.mjs           — Compares the guides with the engine: links, modules, commands, examples, this map
+│   ├── check-parity.mjs           — Plays the same games in Node and in embedded V8
+│   ├── check-encounter.mjs        — Prints the frames and forks of the reference encounter
+│   ├── check-stacked-floors.mjs   — Compares stacked floors in a window with reference frames, and clicks on them
+│   ├── smoke-test.sh              — Creates, tests and describes new projects from both templates
+│   ├── update-manifest.mjs        — Writes the manifest of the encounter again
+│   ├── prepublish.sh              — Copies what the CLI embeds, before publishing
+│   ├── promises/                  — The checks and the reviewed copy behind check-promises.mjs
+│   ├── parity/                    — The games that check-parity.mjs plays
+│   ├── agent/                     — Small games and helpers for the checks in windows
+│   ├── host/                      — Helpers of the host measurements
+│   ├── audit-host.mjs             — The operations in docs/audits/host-boundaries.md
+│   ├── audit-state.mjs            — The claims in docs/audits/state-ownership.md
+│   ├── bench-host.mjs             — Measures the two hosts
+│   ├── compare-hosts.mjs          — Every demo on both hosts, frame by frame
+│   ├── bench-recording.mjs        — Cost of recordings, seek and fork
+│   ├── bench-trace.mjs            — Cost of tracing
+│   ├── measure-enemy-control.mjs  — Baseline of the enemy experiment
+│   ├── sweep-spawns.mjs           — Enemy spawns of the roguelike for 10,000 seeds
+│   └── z3-requirements.txt        — The Z3 version of prove-transfer.mjs, with hashes
+├── tools/                        — asset-gen-mcp/: an MCP server that generates sprites
+```

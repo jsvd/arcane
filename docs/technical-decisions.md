@@ -15,7 +15,7 @@ Architecture Decision Records (ADRs) for Arcane. Each decision documents the con
 | Scope | 2D only | 3D art pipelines incompatible with agent authoring |
 | Renderer | Built-in | Avoids lowest-common-denominator abstraction trap |
 | License | Apache 2.0 | Permissive + patent protection |
-| Why not Phaser/Pixi | Build Arcane | State-as-database, agent protocol, deterministic simulation — none exist in other frameworks |
+| Why not Phaser/Pixi | Build Arcane | State that can be queried, an agent protocol and deterministic simulation should be part of the core, not added to a renderer. *Reworded in December 2026: this row said that no other framework has them. Nobody had checked.* |
 
 ---
 
@@ -364,3 +364,25 @@ Isometric levels with bridges and roofs need an order for tiles, walls and actor
 - Rows fail for a bat beside a wall on the same tile, and for an actor between two tiles.
 - Depth per pixel needs a depth image for every sprite, and changes the renderer. The comparison needs neither, and is exact for boxes.
 - It costs more than a formula: 1.2 ms for 833 parts. If that becomes too much, the parts of the solids can keep their order while only actors are sorted in.
+
+---
+
+## ADR-027: Break APIs Until 1.0, With a Note
+
+**Proposed, 24 December 2026,** for [#113](https://github.com/jsvd/arcane/issues/113). It writes down how the engine has been changed since #88.
+
+### Context
+[API design](api-design.md) promised that every old API stays for one phase beside the new one. No change of December 2026 did that, and phases have ended. A contributor could not follow both the page and the code.
+
+### Options
+1. **Follow the old promise.** Every change ships twice. Few games exist that would need it, and agents copy the old form from the declarations.
+2. **Break freely.** The next reader has to find out alone what replaced a name.
+3. **Break in one step, and pay for it** with ported callers and a note from old to new.
+
+### Decision
+**The third**, until 1.0. [Changing a public API](api-design.md#changing-a-public-api) has the steps, the two exceptions and the rule for saves.
+
+### Rationale
+- There is one form to learn at any time, and the type checker finds most old calls.
+- The cost falls on games that skip versions. They have to read every **Breaking** line in between.
+- Reconsider it when a game that we do not maintain depends on Arcane, or at 1.0.

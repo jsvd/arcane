@@ -33,6 +33,7 @@ Needs Node 24. Run it from the repository root.
 | `rust` | Rust unit and integration tests | GPU tests, which are marked `#[ignore]` |
 | `headless` | `cargo check -p arcane-core --no-default-features`, and that wgpu, winit and rodio are not in it | Whether anything runs |
 | `build` | `cargo check --workspace`, with the renderer | |
+| `guides` | Links, modules, commands and examples of the guides that do not fit the engine, with file and line | Whether a sentence is true |
 | `declarations`, `projects`, `versions` | The API files and templates that games get, and the engine version in all its places | |
 | `promises`, `faults`, `policies` | Whether the tests check what they claim, and whether scripted players always give the same results | |
 | `gpu`, `windows` | Pixels, windows, input and reloads. Need a GPU or Mesa's software Vulkan, and `windows` needs `xvfb-run` | Speed on real hardware, and sound |

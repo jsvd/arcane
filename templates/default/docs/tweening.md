@@ -55,7 +55,8 @@ Trigger on events like hits, deaths, or landings:
 
 ```typescript
 import { shakeCamera, getCameraShakeOffset, flashScreen, getScreenFlash } from "@arcane/runtime/tweening";
-import { setCamera, drawRect, getViewportSize } from "@arcane/runtime/rendering";
+import { setCamera, getViewportSize } from "@arcane/runtime/rendering";
+import { drawRect } from "@arcane/runtime/ui";
 
 // Trigger on hit
 shakeCamera(8, 0.3);                     // 8px intensity, 0.3s duration

@@ -67,7 +67,7 @@ Use `destroyEntity(entity)` to remove the physics body and mark the entity inact
 
 ## Sprite Groups
 
-For multi-part characters, see [rendering.md](rendering.md#sprite-groups).
+For multi-part characters, see [rendering.md](rendering.md#sprite-groups-composite-characters).
 
 **Flip multiplier for shape-based characters:** Use `const flip = facingRight ? 1 : -1` and multiply X offsets: `drawEllipse(x + flip * 5, ...)`. One set of draw calls handles both directions. See [visual-composition.md](visual-composition.md) for Cat/Unicorn examples.
 

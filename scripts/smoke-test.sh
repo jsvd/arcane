@@ -27,7 +27,7 @@ echo ""
 
 # 1. Build release binary
 if [ -z "${ARCANE_BIN:-}" ]; then
-  echo "[1/6] Building release binary..."
+  echo "[1/7] Building release binary..."
   cargo build --release --quiet 2>&1
   ARCANE_BIN="${CARGO_TARGET_DIR:-$ROOT/target}/release/arcane"
 fi
@@ -35,12 +35,12 @@ ARCANE="$ARCANE_BIN"
 echo "  OK"
 
 # 2. Scaffold a new project
-echo "[2/6] Scaffolding project..."
+echo "[2/7] Scaffolding project..."
 "$ARCANE" new "$PROJECT"
 echo "  OK"
 
 # 3. Verify runtime was copied
-echo "[3/6] Verifying runtime..."
+echo "[3/7] Verifying runtime..."
 if [ ! -d "$PROJECT/runtime/state" ]; then
   echo "  FAIL: runtime/state/ not found in project"
   exit 1
@@ -54,13 +54,13 @@ fi
 echo "  OK"
 
 # 4. Run tests
-echo "[4/6] Running arcane test..."
+echo "[4/7] Running arcane test..."
 (cd "$PROJECT" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" test 2>&1)
 type_check "$PROJECT"
 echo "  OK"
 
 # 5. Run describe (headless agent protocol)
-echo "[5/6] Running arcane describe..."
+echo "[5/7] Running arcane describe..."
 DESCRIBE_OUT=$(cd "$PROJECT" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" describe src/visual.ts 2>&1)
 if echo "$DESCRIBE_OUT" | grep -qi "error\|failed\|panic"; then
   echo "  FAIL: describe returned error:"
@@ -70,7 +70,7 @@ fi
 echo "  OK: $DESCRIBE_OUT"
 
 # 6. The structured template
-echo "[6/6] Scaffolding, testing and describing a structured project..."
+echo "[6/7] Scaffolding, testing and describing a structured project..."
 STRUCTURED="$TMPDIR/smoke-structured"
 "$ARCANE" new "$STRUCTURED" --structured > /dev/null
 grep -q defineGame "$STRUCTURED/src/game.ts" || { echo "  FAIL: src/game.ts is not the structured one"; exit 1; }
@@ -87,6 +87,11 @@ type_check "$STRUCTURED"
   || { echo "  FAIL: describe does not show the inventory"; exit 1; }
 (cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" explain hero.hp --writers) | grep "system:enemyTurn .* tests game.test.ts" > /dev/null \
   || { echo "  FAIL: explain does not name the rule that hurts the hero"; exit 1; }
+echo "  OK"
+
+# 7. The guides are checked against the source of the CLI. Is this binary the same?
+echo "[7/7] Comparing the commands in the guides with this binary..."
+node "$ROOT/scripts/check-guides.mjs" --static --binary "$ARCANE" || { echo "  FAIL: see above"; exit 1; }
 echo "  OK"
 
 echo ""

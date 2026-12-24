@@ -41,7 +41,7 @@ TS shape functions: circle(), box(), smoothUnion(), offset(), ...
           |
      sdfEntity({ shape, fill, position })  -->  registers entity
           |
-Rust SDF pipeline (core/renderer/sdf.rs)
+Rust SDF pipeline (core/src/renderer/sdf.rs)
           |
      For each unique (expression, fill) pair:
        - generate_sdf_shader() builds a complete WGSL module
@@ -111,20 +111,20 @@ SDF entities, sprite entities, and geometry shapes coexist in the same scene. Th
 
 ```ts
 // Layer 0: Background terrain (SDF)
-sdfEntity({ shape: mountainShape, fill: mountainFill, position: [400, 350], layer: 0 });
+sdfEntity({ shape: mountainShape, fill: mountainFill, position: { x: 400, y: 350 }, layer: 0 });
 
 // Layer 1-2: Decorations (SDF)
-sdfEntity({ shape: treeShape, fill: treeFill, position: [200, 280], layer: 1 });
-sdfEntity({ shape: bushShape, fill: bushFill, position: [350, 300], layer: 2 });
+sdfEntity({ shape: treeShape, fill: treeFill, position: { x: 200, y: 280 }, layer: 1 });
+sdfEntity({ shape: bushShape, fill: bushFill, position: { x: 350, y: 300 }, layer: 2 });
 
 // Layer 3: Ground platform (SDF)
-sdfEntity({ shape: platformShape, fill: platformFill, position: [400, 320], layer: 3 });
+sdfEntity({ shape: platformShape, fill: platformFill, position: { x: 400, y: 320 }, layer: 3 });
 
 // Layer 5: Player character (sprite)
 drawSprite({ textureId: playerTex, x: 300, y: 280, w: 32, h: 48, layer: 5 });
 
 // Layer 8: Collectibles (SDF with glow)
-sdfEntity({ shape: gemShape, fill: gemGlow, position: [500, 260], layer: 8 });
+sdfEntity({ shape: gemShape, fill: gemGlow, position: { x: 500, y: 260 }, layer: 8 });
 
 // Layer 90+: HUD (sprites/text)
 hud.text("Score: 100", 10, 10);
@@ -204,6 +204,7 @@ const treeFill: SdfFill = {
   from: PALETTE.ground,
   to: PALETTE.grass,
   angle: 90,
+  scale: 1,
 };
 ```
 

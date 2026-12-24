@@ -56,7 +56,8 @@ for (let i = 0; i < 50; i++) {
   spawnEmitter({
     shape: "point", x: rng.int(0, 800), y: rng.int(0, 600),
     mode: "continuous", rate: rng.int(1, 4),
-    lifetime: [0.3, 0.8], velocityY: [-20, -5],
+    lifetime: [0.3, 0.8],
+    velocityX: [0, 0], velocityY: [-20, -5],
     startColor: { r: 1, g: 1, b: 1, a: 0.6 },
     endColor: { r: 1, g: 1, b: 1, a: 0 },
   });
@@ -67,15 +68,15 @@ for (let i = 0; i < 50; i++) {
 
 **Death explosion:**
 ```typescript
-spawnEmitter({
+const explosion = spawnEmitter({
   shape: "point", x: player.x, y: player.y,
   mode: "burst", burstCount: 15,
   lifetime: [0.4, 0.8],
   velocityX: [-120, 120], velocityY: [-200, -30],
   startColor: { r: 1, g: 0.2, b: 0.2, a: 1 },
   endColor: { r: 0.5, g: 0, b: 0, a: 0 },
-  gravity: 200,
 });
+addAffector(explosion, { type: "gravity", forceY: 200 });
 ```
 
 **Landing dust:**

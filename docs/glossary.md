@@ -212,10 +212,10 @@ Capturing a physics world's full state (bodies, positions, velocities) at a poin
 A specialized Claude Code sub-agent with a defined domain, file scope, and knowledge set. Different from "game entity agent" or "AI agent" in the general sense. See [agent-tooling.md](agent-tooling.md).
 
 **Skill**
-A repeatable workflow invoked as a slash command (`/arcane-test`, `/new-recipe`). Encodes a process, not a single command.
+A repeatable workflow invoked as a slash command (`/verify`, `/release`). Encodes a process, not a single command.
 
 **MCP Tool**
-A Model Context Protocol tool that gives Claude Code programmatic access to engine functionality (state inspection, test execution, etc.). Arcane's MCP server (`core/src/agent/mcp.rs`) exposes 10 tools over JSON-RPC 2.0 via stdio transport.
+A Model Context Protocol tool that gives Claude Code programmatic access to engine functionality (state inspection, test execution, etc.). Arcane's MCP server (`core/src/agent/mcp.rs`) serves its [tools](agent-tooling.md#available-tools) with JSON-RPC 2.0 over HTTP, and `arcane mcp` passes them on over stdin and stdout.
 
 ---
 
