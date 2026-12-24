@@ -23,11 +23,10 @@ export {
   reverseTween,
   stopAllTweens,
   getActiveTweenCount,
-  linear,
 } from "./tween.ts";
 
 export {
-  linear as easingLinear,
+  linear,
   easeInQuad,
   easeOutQuad,
   easeInOutQuad,

@@ -216,7 +216,8 @@ declare module "@arcane/runtime/physics" {
    */
   export declare function getBodyState(id: BodyId): BodyState;
   /**
-   * Set a body's linear velocity. Wakes the body if sleeping.
+   * Set a body's linear velocity. Wakes the body if sleeping. A new velocity of a kinematic body also wakes those that
+   * sleep on it.
    */
   export declare function setBodyVelocity(id: BodyId, vx: number, vy: number): void;
   /**
@@ -233,7 +234,7 @@ declare module "@arcane/runtime/physics" {
    */
   export declare function applyImpulse(id: BodyId, ix: number, iy: number): void;
   /**
-   * Teleport a body to a new position. Wakes the body.
+   * Teleport a body to a new position. Wakes the body, and those that sleep on it or hang on it.
    */
   export declare function setBodyPosition(id: BodyId, x: number, y: number): void;
   /**

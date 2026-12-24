@@ -1,7 +1,7 @@
-/** Global illumination: emission, occluders, point and spot lights, with a zoom, materials, a mask, a box in space and the screen. */
+/** Global illumination: emission, occluders, point and spot lights, a sun, with a zoom, materials, a mask, a box in space and the screen. */
 import {
-  addEmissive, addOccluder, addPointLight, addSpotLight, createMaterial, drawSprite, drawText, enableGlobalIllumination, lightSpace, onFrame, setAmbientLight,
-  setBackgroundColor, setCamera, setGIIntensity, withMask,
+  addDirectionalLight, addEmissive, addOccluder, addPointLight, addSpotLight, createMaterial, drawSprite, drawText, enableGlobalIllumination,
+  lightSpace, onFrame, setAmbientLight, setBackgroundColor, setCamera, setGIIntensity, withMask,
 } from "../../../runtime/rendering/index.ts";
 import { drawCircle, drawRect, rgb } from "../../../runtime/ui/index.ts";
 
@@ -26,6 +26,7 @@ onFrame(() => {
   }
   addPointLight(360, 140, 120, 0.6, 1, 0.6, 1);
   addSpotLight({ x: 200, y: 380, angle: 0, b: 0.8 });
+  addDirectionalLight({ angle: 1, intensity: 0.05 });
   withMask(() => drawCircle(420, 420, 40), () => drawSprite({ color: rgb(240, 240, 240), x: 380, y: 380, w: 80, h: 80, layer: 2 }));
 
   // A floor of one tile, seen from above at an angle, that glows a little under a lamp of its own

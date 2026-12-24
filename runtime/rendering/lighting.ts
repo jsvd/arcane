@@ -1,4 +1,22 @@
 import { draft } from "../host/frame.ts";
+import { MAX_LIGHTS } from "../host/layout.ts";
+
+let warned = false;
+
+/** Directional, point and spot lights share the room that a frame has for them. */
+function add<Light>(lights: Light[], light: Light): void {
+  lights.push(light);
+  const { directionalLights, pointLights, spotLights } = draft.lighting;
+  if (directionalLights.length + pointLights.length + spotLights.length <= MAX_LIGHTS || warned) return;
+  warned = true;
+  console.warn(`[arcane] A frame has more than ${MAX_LIGHTS} lights, and the rest light no sprites. Directional lights come first, ` +
+    "then point lights, then spot lights. Add only those near the camera");
+}
+
+/** @internal Warn again (for tests). */
+export function _resetLightWarning(): void {
+  warned = false;
+}
 
 // --- Ambient and point lights ---
 
@@ -26,6 +44,9 @@ export function setAmbientLight(rOrColor: number | { r: number; g: number; b: nu
  * Point lights illuminate sprites within their radius, blending with the ambient light.
  * Call it every frame. Each frame starts without lights.
  *
+ * A frame takes 16 lights: directional lights first, then point lights, then spot lights, each in the order of the
+ * calls. The rest light no sprites, and the console says so once.
+ *
  * @param x - Light center X in world units.
  * @param y - Light center Y in world units.
  * @param radius - Light radius in world units. Falloff is smooth to the edge.
@@ -43,7 +64,7 @@ export function addPointLight(
   b: number = 1,
   intensity: number = 1,
 ): void {
-  draft.lighting.pointLights.push({ x, y, radius, r, g, b, intensity });
+  add(draft.lighting.pointLights, { x, y, radius, r, g, b, intensity });
 }
 
 /**
@@ -63,7 +84,7 @@ export function clearLights(): void {
  * Enable Radiance Cascades global illumination.
  * Emissive surfaces and point lights cast light through the scene, and occluders block it.
  * Light does not bounce off surfaces.
- * Existing point lights and ambient light continue to work alongside GI.
+ * Ambient light and all other lights still light sprites directly. Of those, only point lights also spread through GI.
  */
 export function enableGlobalIllumination(): void {
   draft.lighting.gi.enabled = true;
@@ -195,9 +216,9 @@ export function clearOccluders(): void {
 
 // --- Directional Lights ---
 
-/** Options for a directional light (infinite parallel rays). */
+/** Options for a directional light. */
 export interface DirectionalLightOptions {
-  /** Light direction angle in radians. 0 = right, PI/2 = down. */
+  /** Where it shines to, in radians. 0 = right, PI/2 = down. Only sprites with a normal map show it. */
   angle: number;
   /** Red channel, 0.0-1.0. Default: 1. */
   r?: number;
@@ -210,15 +231,16 @@ export interface DirectionalLightOptions {
 }
 
 /**
- * Add a directional light (sun/moon — infinite distance, parallel rays).
- * Directional lights affect the entire scene uniformly from a given angle.
- * Call it every frame. Each frame starts without lights.
+ * Add a directional light, such as the sun or the moon. It is equally bright everywhere.
+ * Flat sprites get brighter by it, as by ambient light. Normal maps of materials show relief: it comes in at 45 degrees,
+ * from the side opposite to `angle`. Occluders do not stop it.
+ * Call it every frame. Each frame starts without lights, and takes 16. See {@link addPointLight}.
  *
  * @param options - Directional light configuration.
  */
 export function addDirectionalLight(options: DirectionalLightOptions): void {
   const { angle, r = 1, g = 1, b = 1, intensity = 1 } = options;
-  draft.lighting.directionalLights.push({ angle, r, g, b, intensity });
+  add(draft.lighting.directionalLights, { angle, r, g, b, intensity });
 }
 
 // --- Spot Lights ---
@@ -231,7 +253,10 @@ export interface SpotLightOptions {
   y: number;
   /** Direction angle in radians. 0 = right, PI/2 = down. */
   angle: number;
-  /** Cone half-angle spread in radians. Default: 0.5 (about 28 degrees). */
+  /**
+   * Angle between the middle of the cone and its edge in radians. The outer quarter fades. From PI on it shines to all
+   * sides. Default: 0.5 (about 28 degrees).
+   */
   spread?: number;
   /** Light range in world units. Default: 200. */
   range?: number;
@@ -246,14 +271,15 @@ export interface SpotLightOptions {
 }
 
 /**
- * Add a spot light (positioned cone of light, like a flashlight).
- * Call it every frame. Each frame starts without lights.
+ * Add a spot light: a point light that shines into a cone, like a flashlight. Normal maps show relief under it.
+ * Occluders do not stop it, and it does not spread through GI.
+ * Call it every frame. Each frame starts without lights, and takes 16. See {@link addPointLight}.
  *
  * @param options - Spot light configuration.
  */
 export function addSpotLight(options: SpotLightOptions): void {
   const { x, y, angle, spread = 0.5, range = 200, r = 1, g = 1, b = 1, intensity = 1 } = options;
-  draft.lighting.spotLights.push({ x, y, angle, spread, range, r, g, b, intensity });
+  add(draft.lighting.spotLights, { x, y, angle, spread, range, r, g, b, intensity });
 }
 
 // --- Color Temperature Presets ---
@@ -298,8 +324,8 @@ export interface DayNightOptions {
 
 /**
  * Set ambient and directional lighting based on time of day.
- * This is a convenience helper that calls setAmbientLight() and
- * optionally addDirectionalLight() to simulate a day/night cycle.
+ * This calls setAmbientLight() and, except around midnight, addDirectionalLight(). Together they are white at noon.
+ * The sun shines to the right at dawn, down at noon and to the left at dusk, which normal maps show.
  *
  * @param options - Day/night configuration.
  */
@@ -338,8 +364,8 @@ export function setDayNightCycle(options: DayNightOptions): void {
 
   // Directional sun/moon light
   if (isDaytime) {
-    // Sun angle: rises from left (-PI) at dawn, overhead at noon, sets right (0) at dusk
-    const sunAngle = -Math.PI + t * Math.PI * 2;
+    // It stays at the horizon before dawn and after dusk
+    const sunAngle = Math.min(Math.max((t - 0.25) * 2, 0), 1) * Math.PI;
 
     // Sun color: warm at horizon, white at peak
     const horizonFactor = 1 - sunElevation;

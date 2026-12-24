@@ -408,12 +408,6 @@ declare module "@arcane/runtime/tweening" {
    * frame (typically inside your `onFrame` callback) to advance all tweens.
    */
   /**
-   * Linear easing function (identity). Used as the default when no easing is specified.
-   * @param t - Progress from 0 to 1.
-   * @returns The same value `t`, unchanged.
-   */
-  export declare function linear(t: number): number;
-  /**
    * Create and start a tween that interpolates numeric properties on `target`
    * from their current values to the values specified in `props`.
    *
@@ -492,5 +486,4 @@ declare module "@arcane/runtime/tweening" {
    */
   export declare function getActiveTweenCount(): number;
 
-  export { linear as easingLinear };
 }

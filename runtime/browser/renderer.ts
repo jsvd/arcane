@@ -2,7 +2,7 @@
  * Draws frames with WebGPU and the WGSL of the native renderer. The order of draws comes from plan.ts.
  */
 import { MAX_SPACE_BOXES, MAX_SPACE_LIGHTS } from "../host/layout.ts";
-import type { FrameInput, FrameOutput, Lighting, MaterialAsset, MeshAsset, SpaceLighting } from "../host/types.ts";
+import type { FrameInput, FrameOutput, MaterialAsset, MeshAsset, SpaceLighting } from "../host/types.ts";
 import { createEffects } from "./effects.ts";
 import type { EffectName } from "./effects.ts";
 import type { Pixels } from "./font.ts";
@@ -11,8 +11,10 @@ import {
 } from "./gpu.ts";
 import type { Gpu, Uniform } from "./gpu.ts";
 import { shaders } from "./native.ts";
-import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, PLACE_FLOATS, planPass, STENCIL_START, viewMatrix } from "./plan.ts";
-import type { Batch, Floats, Phase, Stencil, Step } from "./plan.ts";
+import {
+  CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, lightNumbers, LIGHTS_FLOATS, PLACE_FLOATS, planPass, STENCIL_START, viewMatrix,
+} from "./plan.ts";
+import type { Batch, Floats, Lights, Phase, Stencil, Step } from "./plan.ts";
 import { createRadiance } from "./radiance.ts";
 import { SDF_FLOATS, sdfShader } from "./sdf.ts";
 
@@ -33,7 +35,6 @@ type Buffers = {
 /** Bind groups with the lights of sprites that have a material, and of those in space. */
 type MaterialLights = { material: Gpu; space: Gpu };
 
-const MAX_LIGHTS = 8;
 /** Of a custom shader: 2 built in and 14 of the game, four numbers each. */
 const PARAMS = 16;
 const BUILT_IN_PARAMS = 2;
@@ -173,7 +174,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     space: bind(spaceLightingLayout, { buffer: lights }, gi, smoothSampler, { buffer: spaceLights }),
   });
   const space = () => {
-    const lighting = uniform(4 + MAX_LIGHTS * 8, lightingLayout);
+    const lighting = uniform(LIGHTS_FLOATS, lightingLayout);
     return { camera: uniform(16, cameraLayout), lighting, materials: materialLights(lighting.buffer, black) };
   };
   const spaces = { world: space(), screen: space() };
@@ -284,15 +285,8 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
 
   // --- What a frame sets ---
 
-  const setLights = (target: Gpu, { ambient, pointLights }: Pick<Lighting, "ambient" | "pointLights">) => {
-    const lights = pointLights.slice(0, MAX_LIGHTS);
-    const data = new Float32Array(4 + MAX_LIGHTS * 8);
-    data.set([ambient.r, ambient.g, ambient.b]);
-    new Uint32Array(data.buffer)[3] = lights.length;
-    lights.forEach((l, i) => data.set([l.x, l.y, l.radius, 0, l.r, l.g, l.b, l.intensity], 4 + i * 8));
-    device.queue.writeBuffer(target, 0, data);
-  };
-  setLights(spaces.screen.lighting.buffer, { ambient: { r: 1, g: 1, b: 1 }, pointLights: [] });
+  const setLights = (target: Gpu, lighting: Lights) => device.queue.writeBuffer(target, 0, lightNumbers(lighting));
+  setLights(spaces.screen.lighting.buffer, { ambient: { r: 1, g: 1, b: 1 }, directionalLights: [], pointLights: [], spotLights: [] });
 
   const setSpaceLights = ({ shadows, view, ambient, lights, boxes }: SpaceLighting) => {
     spaceNumbers.fill(0);

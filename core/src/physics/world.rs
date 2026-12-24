@@ -406,7 +406,7 @@ impl PhysicsWorld {
     }
 
     /// Wake a body and all sleeping ones that touch it or are joined to it, directly or through others.
-    /// Without this they would stay in the air when it goes.
+    /// Without this they would stay in the air when it goes or moves away.
     fn wake_connected(&mut self, id: BodyId) {
         let mut reached = vec![id];
         while let Some(id) = reached.pop() {
@@ -431,6 +431,10 @@ impl PhysicsWorld {
     }
 
     pub fn set_velocity(&mut self, id: BodyId, vx: f32, vy: f32) {
+        // A platform moves away under what sleeps on it. Other bodies wake those that they push
+        if self.get_body(id).is_some_and(|body| body.body_type == BodyType::Kinematic && (body.vx, body.vy) != (vx, vy)) {
+            self.wake_connected(id);
+        }
         if let Some(body) = self.get_body_mut(id) {
             body.vx = vx;
             body.vy = vy;
@@ -466,11 +470,10 @@ impl PhysicsWorld {
     }
 
     pub fn set_position(&mut self, id: BodyId, x: f32, y: f32) {
+        self.wake_connected(id);
         if let Some(body) = self.get_body_mut(id) {
             body.x = x;
             body.y = y;
-            body.sleeping = false;
-            body.sleep_timer = 0.0;
         }
     }
 

@@ -243,24 +243,27 @@ export function getChildren(id: SceneNodeId): ReadonlySet<SceneNodeId> {
  */
 export function applyToSprite(
   nodeId: SceneNodeId,
-  opts: { x: number; y: number; w: number; h: number; rotation?: number; [key: string]: unknown },
+  opts: {
+    x: number; y: number; w: number; h: number; rotation?: number; originX?: number; originY?: number; [key: string]: unknown;
+  },
 ): { x: number; y: number; w: number; h: number; rotation: number; [key: string]: unknown } {
   const wt = getWorldTransform(nodeId);
   const cos = Math.cos(wt.rotation);
   const sin = Math.sin(wt.rotation);
 
-  // Transform the sprite's local position by the world transform
-  const lx = opts.x * wt.scaleX;
-  const ly = opts.y * wt.scaleY;
-  const worldX = wt.x + cos * lx - sin * ly;
-  const worldY = wt.y + sin * lx + cos * ly;
+  // drawSprite() turns a sprite around its origin, so that is the point to put in its place
+  const w = opts.w * wt.scaleX;
+  const h = opts.h * wt.scaleY;
+  const [originX, originY] = [(opts.originX ?? 0.5) * w, (opts.originY ?? 0.5) * h];
+  const lx = opts.x * wt.scaleX + originX;
+  const ly = opts.y * wt.scaleY + originY;
 
   return {
     ...opts,
-    x: worldX,
-    y: worldY,
-    w: opts.w * wt.scaleX,
-    h: opts.h * wt.scaleY,
+    x: wt.x + cos * lx - sin * ly - originX,
+    y: wt.y + sin * lx + cos * ly - originY,
+    w,
+    h,
     rotation: wt.rotation + turned(opts.rotation ?? 0, wt.scaleX, wt.scaleY),
   };
 }

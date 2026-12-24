@@ -73,38 +73,12 @@ pub struct Occluder {
     pub height: f32,
 }
 
-/// A directional light (infinite distance, parallel rays).
-#[derive(Clone, Debug)]
-pub struct DirectionalLight {
-    pub angle: f32,
-    pub r: f32,
-    pub g: f32,
-    pub b: f32,
-    pub intensity: f32,
-}
-
-/// A spot light with position, direction, and spread.
-#[derive(Clone, Debug)]
-pub struct SpotLight {
-    pub x: f32,
-    pub y: f32,
-    pub angle: f32,
-    pub spread: f32,
-    pub range: f32,
-    pub r: f32,
-    pub g: f32,
-    pub b: f32,
-    pub intensity: f32,
-}
-
 /// Radiance state gathered from TypeScript each frame.
 #[derive(Clone, Debug)]
 pub struct RadianceState {
     pub enabled: bool,
     pub emissives: Vec<EmissiveSurface>,
     pub occluders: Vec<Occluder>,
-    pub directional_lights: Vec<DirectionalLight>,
-    pub spot_lights: Vec<SpotLight>,
     pub gi_intensity: f32,
     /// Probe spacing in pixels (smaller = smoother but slower). Default: 8.
     pub probe_spacing: Option<f32>,
@@ -126,8 +100,6 @@ impl RadianceState {
             enabled: false,
             emissives: Vec::new(),
             occluders: Vec::new(),
-            directional_lights: Vec::new(),
-            spot_lights: Vec::new(),
             gi_intensity: 1.0,
             probe_spacing: None,
             interval: None,
@@ -541,7 +513,7 @@ impl RadiancePipeline {
     }
 }
 
-/// Build the scene texture data from emissives, occluders, point lights, and spot lights.
+/// Build the scene texture data from emissives, occluders and point lights.
 /// The texture covers what `camera` shows, one texel per screen pixel.
 fn build_scene_data(
     scene_w: u32,
@@ -585,14 +557,10 @@ fn build_scene_data(
         fill([em.x, em.y, em.width, em.height], &|_, _, texel| add(texel, light));
     }
 
-    // Point lights and spot lights become small discs, at least one texel in radius
-    let points = lighting.lights.iter().map(|l| {
-        (l.x, l.y, (l.radius * 0.1).max(2.0), emission(l.r, l.g, l.b, l.intensity))
-    });
-    let spots =
-        radiance.spot_lights.iter().map(|s| (s.x, s.y, 3.0, emission(s.r, s.g, s.b, s.intensity)));
-    for (cx, cy, radius, light) in points.chain(spots) {
-        let radius = f32::max(radius, 1.0 / zoom);
+    // Point lights become small discs, at least one texel in radius
+    for l in &lighting.lights {
+        let (cx, cy, light) = (l.x, l.y, emission(l.r, l.g, l.b, l.intensity));
+        let radius = (l.radius * 0.1).max(2.0).max(1.0 / zoom);
         fill([cx - radius, cy - radius, radius * 2.0, radius * 2.0], &|x, y, texel| {
             if (x - cx).powi(2) + (y - cy).powi(2) <= radius * radius {
                 add(texel, light);
@@ -884,37 +852,7 @@ mod tests {
         assert!(!state.enabled);
         assert!(state.emissives.is_empty());
         assert!(state.occluders.is_empty());
-        assert!(state.directional_lights.is_empty());
-        assert!(state.spot_lights.is_empty());
         assert_eq!(state.gi_intensity, 1.0);
-    }
-
-    #[test]
-    fn test_directional_light() {
-        let dl = DirectionalLight {
-            angle: 1.5,
-            r: 1.0,
-            g: 0.9,
-            b: 0.7,
-            intensity: 0.8,
-        };
-        assert_eq!(dl.angle, 1.5);
-    }
-
-    #[test]
-    fn test_spot_light() {
-        let sl = SpotLight {
-            x: 100.0,
-            y: 200.0,
-            angle: 0.0,
-            spread: 0.5,
-            range: 300.0,
-            r: 1.0,
-            g: 1.0,
-            b: 0.8,
-            intensity: 1.5,
-        };
-        assert_eq!(sl.range, 300.0);
     }
 
     // Regression: off-screen occluders/emissives caused index-out-of-bounds panic

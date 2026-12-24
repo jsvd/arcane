@@ -268,7 +268,7 @@ All shaders get auto-injected built-ins: `shader_params.time`, `.delta`, `.resol
 Ambient darkness with point light sources. Lights must be re-added each frame. Lighting and GI only affect the world: HUD elements (`hud.*` and anything with `screenSpace: true`) keep their own colors in the dark.
 
 ```typescript
-import { setAmbientLight, addPointLight, clearLights } from "@arcane/runtime/rendering";
+import { setAmbientLight, addDirectionalLight, addPointLight, addSpotLight } from "@arcane/runtime/rendering";
 
 setAmbientLight(0.15, 0.15, 0.2);  // dark dungeon
 
@@ -278,7 +278,16 @@ addPointLight(player.x + 16, player.y + 16, 120, 1.0, 0.8, 0.5, 1.2);  // warm t
 // Flickering campfire
 const flicker = 1.0 + Math.sin(totalTime * 8) * 0.1;
 addPointLight(fireX, fireY, 80 * flicker, 1.0, 0.6, 0.2, flicker);
+
+// A flashlight, and moonlight that shines down and to the left. Angles as everywhere: 0 is right, PI / 2 is down
+addSpotLight({ x: guardX, y: guardY, angle: guardAngle, spread: Math.PI / 6, range: 200, b: 0.8, intensity: 1.5 });
+addDirectionalLight({ angle: Math.PI * 0.75, r: 0.3, g: 0.3, b: 0.5, intensity: 0.4 });
 ```
+
+- A frame takes 16 lights: directional lights first, then point lights, then spot lights. The console says once if there are more. Add only those near the camera.
+- A directional light is as bright everywhere. Its direction shows only in the relief of a [normal map](#materials-normal-maps-and-glow).
+- `spread` goes from the middle of the cone to its edge.
+- Nothing stops these lights, walls included. For shadows use [global illumination](#global-illumination) or [`lightSpace()`](#light-on-several-floors).
 
 ### Light on Several Floors
 
@@ -322,7 +331,7 @@ drawSprite({ textureId: wall, materialId: stone, x: 0, y: 0, w: 128, h: 128 });
 
 - Both images have the layout of the color texture, so atlas frames work: `atlas.draw(name, { x, y, materialId })`. `createTilemap()` and `drawAnimatedSprite()` take a `materialId` too. The resolution may differ.
 - Pass the path of the image, not a texture from `loadTexture()`. Normal maps are not colors and are read differently.
-- Only point lights show relief. Without one, a normal map changes nothing.
+- Point, spot and directional lights show relief. Without one, a normal map changes nothing.
 - Glow shows on the sprite and does not light its surroundings. Add `addPointLight()` or, with GI, `addEmissive()`.
 - A sprite with a `shaderId` ignores its material.
 - If an image is missing, the log says so and the sprite is drawn without that channel.
@@ -331,13 +340,12 @@ In tests, a recorded sprite has `materialId` and `material` with the channels.
 
 ## Global Illumination
 
-2D GI via Radiance Cascades. Emissive regions and point lights cast colored light; occluders block it. Light does not bounce. GI ignores directional lights and the cone of spot lights.
+2D GI via Radiance Cascades. Emissive regions and point lights cast colored light; occluders block it. Light does not bounce. Directional and spot lights light sprites as without GI: they do not spread, and occluders do not stop them.
 
 ```typescript
 import {
   enableGlobalIllumination, setGIQuality, setAmbientLight,
-  addPointLight, addDirectionalLight, addSpotLight,
-  addEmissive, addOccluder,
+  addPointLight, addEmissive, addOccluder,
 } from "@arcane/runtime/rendering";
 
 enableGlobalIllumination();
@@ -346,8 +354,6 @@ setAmbientLight(0.08, 0.08, 0.12);
 
 // In onFrame:
 addPointLight(player.x, player.y, 120, 1.0, 0.8, 0.5, 1.5);
-addDirectionalLight({ angle: Math.PI * 0.75, r: 0.3, g: 0.3, b: 0.5, intensity: 0.4 });  // moonlight
-addSpotLight({ x: guardX, y: guardY, angle: guardAngle, spread: Math.PI / 4, range: 200, r: 1, g: 1, b: 0.8, intensity: 2.0 });
 
 // Emissive regions emit light into GI (separate from sprites)
 addEmissive({ x: 100, y: 200, width: 32, height: 8, r: 1, g: 0.5, b: 0.1, intensity: 2.0 });
@@ -359,11 +365,10 @@ addOccluder({ x: 150, y: 200, width: 16, height: 64 });
 ### Day/Night Cycle
 
 ```typescript
-const dayProgress = (totalTime % 60) / 60;
-const sunAngle = dayProgress * Math.PI * 2;
-const brightness = Math.max(0, Math.sin(dayProgress * Math.PI));
-setAmbientLight(0.1 + 0.4 * brightness, 0.1 + 0.35 * brightness, 0.15 + 0.25 * brightness);
-addDirectionalLight({ angle: sunAngle, r: 1.0, g: 0.9, b: 0.7, intensity: brightness * 0.6 });
+import { setDayNightCycle } from "@arcane/runtime/rendering";
+
+// In onFrame. 0 is midnight and 0.5 is noon. Sets the ambient light and adds a sun that goes from left to right
+setDayNightCycle({ timeOfDay: (totalTime % 60) / 60 });
 ```
 
 Layer ordering: lower numbers draw behind higher ones. Screen-space elements always draw on top of the world, whatever their layer. Use the `LAYERS` constants (`BACKGROUND=0`, `GROUND=10`, `ENTITIES=20`, `FOREGROUND=30`, `UI=40`) or custom numbers. If something is invisible, check it isn't behind a higher-layer or screen-space element.

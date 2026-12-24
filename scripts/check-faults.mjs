@@ -942,6 +942,22 @@ const faults = [
     caughtBy: [[BROWSER, "light sprites in space apart from the others, each with its place", /./]],
   },
   {
+    name: "silent-light-limit",
+    breaks: "Lights that do not fit in a frame are left out without a word",
+    file: "runtime/rendering/lighting.ts",
+    from: "<= MAX_LIGHTS || warned",
+    to: "<= Infinity || warned",
+    caughtBy: [["runtime/rendering/lighting.test.ts", "says once that the seventeenth is left out, whatever kinds they are", /0 !== 1/]],
+  },
+  {
+    name: "sprite-turns-around-its-corner",
+    breaks: "A sprite of a turned scene node is placed as if it turned around its corner",
+    file: "runtime/game/transform.ts",
+    from: "(opts.originX ?? 0.5) * w",
+    to: "0 * w",
+    caughtBy: [["runtime/game/transform.test.ts", "puts a sprite in its place, whatever point it turns around", /\+\s+95,/]],
+  },
+  {
     name: "mirror-keeps-turn",
     breaks: "A child in a mirrored scene node turns the same way as outside of the mirror",
     file: "runtime/game/transform.ts",

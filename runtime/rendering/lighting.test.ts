@@ -1,4 +1,5 @@
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
+import { recordFrame } from "../testing/frames.ts";
 import {
   setAmbientLight,
   addPointLight,
@@ -13,6 +14,7 @@ import {
   clearOccluders,
   addDirectionalLight,
   addSpotLight,
+  _resetLightWarning,
   colorTemp,
   setDayNightCycle,
 } from "./lighting.ts";
@@ -33,6 +35,38 @@ describe("lighting — existing API", () => {
 
   it("clearLights does not throw in headless mode", () => {
     clearLights();
+  });
+});
+
+describe("lighting — more lights than a frame takes", () => {
+  /** What the console says while a frame is drawn. */
+  function said(...frames: (() => void)[]): string[] {
+    const texts: string[] = [];
+    const { warn } = console;
+    console.warn = (text: string) => { texts.push(text); };
+    _resetLightWarning();
+    try {
+      frames.forEach((draw) => recordFrame(draw));
+    } finally {
+      console.warn = warn;
+    }
+    return texts;
+  }
+  const lamps = (count: number) => { for (let i = 0; i < count; i++) addPointLight(i, 0, 10); };
+
+  it("says nothing about 16 lights in a frame", () => {
+    assert.deepEqual(said(() => lamps(16), () => lamps(16)), []);
+  });
+
+  it("says once that the seventeenth is left out, whatever kinds they are", () => {
+    const tooMany = () => {
+      addDirectionalLight({ angle: 0 });
+      addSpotLight({ x: 0, y: 0, angle: 0 });
+      lamps(18);
+    };
+    const texts = said(tooMany, tooMany);
+    assert.equal(texts.length, 1);
+    assert.ok(texts[0].includes("more than 16 lights"), texts[0]);
   });
 });
 
@@ -178,6 +212,15 @@ describe("lighting — day/night cycle", () => {
     setDayNightCycle({ timeOfDay: 0.5 }); // noon
     setDayNightCycle({ timeOfDay: 0.75 }); // dusk
     setDayNightCycle({ timeOfDay: 1.0 }); // midnight again
+  });
+
+  it("is white at noon, and the sun goes from left to right over a day", () => {
+    const at = (timeOfDay: number) => recordFrame(() => setDayNightCycle({ timeOfDay })).lighting;
+    const { ambient, directionalLights: [sun] } = at(0.5);
+    for (const channel of ["r", "g", "b"] as const) assert.ok(ambient[channel] + sun[channel] * sun.intensity >= 1, channel);
+    // It shines to the right, down and to the left
+    assert.deepEqual([0.25, 0.5, 0.75].map((time) => at(time).directionalLights[0].angle / Math.PI), [0, 0.5, 1]);
+    assert.equal(at(0).directionalLights.length, 0);
   });
 
   it("setDayNightCycle accepts intensity option", () => {

@@ -622,7 +622,7 @@ fn render_lit_view(
     };
     // GI multiplies what is already drawn, so sprites need some ambient light first.
     let sprite_lighting = match state {
-        Some(_) => LightingState { ambient: [0.2; 3], lights: vec![], space: None },
+        Some(_) => LightingState { ambient: [0.2; 3], ..Default::default() },
         None => lighting.clone(),
     };
     sprites.prepare(&gpu.device, &gpu.queue, camera, &sprite_lighting.to_uniform());
@@ -648,23 +648,16 @@ fn gi_and_sprite_lighting_agree_on_light_positions() {
     let gpu = TestGpu::new().expect("Failed to create GPU context");
     for (camera, expected) in VIEWS {
         let camera = view(camera);
-        let mut point = LightingState { ambient: [0.0; 3], lights: vec![], space: None };
+        let mut point = LightingState { ambient: [0.0; 3], ..Default::default() };
         point.lights.push(super::super::PointLight {
             x: 48.0, y: 32.0, radius: 16.0 / camera.zoom, r: 1.0, g: 1.0, b: 1.0, intensity: 1.0,
         });
         // One cascade keeps the glow small and round, so its centre is the light.
         let gi = state(1, 2.0, 4.0);
-        let mut spot = gi.clone();
-        spot.spot_lights.push(SpotLight {
-            x: 48.0, y: 32.0, angle: 0.0, spread: 0.5, range: 50.0,
-            r: 1.0, g: 1.0, b: 1.0, intensity: 1.0,
-        });
-        let dark = LightingState::default();
 
         for (name, pixels, base) in [
             ("sprite point light", render_lit_view(&gpu, None, &point, &camera), 0),
             ("GI point light", render_lit_view(&gpu, Some(&gi), &point, &camera), 51),
-            ("GI spot light", render_lit_view(&gpu, Some(&spot), &dark, &camera), 51),
         ] {
             let got = centre(&pixels, base);
             assert!(

@@ -3,9 +3,10 @@
  * shaders read. See scene.rs, sprite.rs and depth_stencil.rs. Nothing here needs a GPU.
  */
 import {
-  BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, PLACE_STRIDE, REPEAT, SHAPE_STRIDE, SPRITE_STRIDE, TRANSLUCENT,
+  BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, MAX_LIGHTS, PLACE_STRIDE, REPEAT, SHAPE_STRIDE, SPRITE_STRIDE,
+  TRANSLUCENT,
 } from "../host/layout.ts";
-import type { Draws, Pass, SdfShape } from "../host/types.ts";
+import type { Draws, Lighting, Pass, SdfShape } from "../host/types.ts";
 import { SDF_FLOATS, sdfInstance, sdfKey } from "./sdf.ts";
 
 /** `flat` has no depth. A pixel of a `cutout` is opaque or absent. `translucent` sprites are drawn from far to near. */
@@ -307,4 +308,27 @@ export function viewMatrix(
   const sx = 2 * zoom / width;
   const sy = -2 * zoom / height;
   return new Float32Array([sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, 1, 0, -x * sx - 1, 1 - y * sy, 0, 1]);
+}
+
+export type Lights = Pick<Lighting, "ambient" | "directionalLights" | "pointLights" | "spotLights">;
+/** Numbers of `LightingUniform` in sprite.wgsl. */
+export const LIGHTS_FLOATS = 4 + MAX_LIGHTS * 12;
+/** A cone that holds every direction. */
+const ALL_AROUND = [0, 0, -2, -1];
+
+/** The lights that fit, as `to_uniform` in lighting.rs packs them. */
+export function lightNumbers({ ambient, directionalLights, pointLights, spotLights }: Lights): Float32Array {
+  const lights = [
+    ...directionalLights.map((l) => [0, 0, 0, 1, l.r, l.g, l.b, l.intensity, Math.cos(l.angle), Math.sin(l.angle), 0, 0]),
+    ...pointLights.map((l) => [l.x, l.y, l.radius, 0, l.r, l.g, l.b, l.intensity, ...ALL_AROUND]),
+    ...spotLights.map((l) => {
+      const spread = Math.max(l.spread, 0.01);
+      const cone = spread < Math.PI ? [Math.cos(l.angle), Math.sin(l.angle), Math.cos(spread), Math.cos(spread * 0.75)] : ALL_AROUND;
+      return [l.x, l.y, l.range, 0, l.r, l.g, l.b, l.intensity, ...cone];
+    }),
+  ].slice(0, MAX_LIGHTS);
+  const numbers = new Float32Array(LIGHTS_FLOATS);
+  numbers.set([ambient.r, ambient.g, ambient.b, 0, ...lights.flat()]);
+  new Uint32Array(numbers.buffer)[3] = lights.length;
+  return numbers;
 }

@@ -12,6 +12,7 @@ import type {
   EasingFunction,
 } from "./types.ts";
 import { TweenState } from "./types.ts";
+import { linear } from "./easing.ts";
 import { _refuseEffectInRule } from "../sim/rule-scope.ts";
 
 /** Active tweens being updated */
@@ -19,15 +20,6 @@ const activeTweens: Tween[] = [];
 
 /** Counter for generating unique tween IDs */
 let tweenIdCounter = 0;
-
-/**
- * Linear easing function (identity). Used as the default when no easing is specified.
- * @param t - Progress from 0 to 1.
- * @returns The same value `t`, unchanged.
- */
-export function linear(t: number): number {
-  return t;
-}
 
 /**
  * Create and start a tween that interpolates numeric properties on `target`

@@ -176,7 +176,7 @@ describe("transform: mirrored parents", () => {
     resetAll();
     const node = createNode();
     setNodeTransform(node, 100, 50, 0.25, -2, 2);
-    const { x, y, w, h, rotation } = applyToSprite(node, { x: 0, y: 0, w: 10, h: 20, rotation: 1 });
+    const { x, y, w, h, rotation } = applyToSprite(node, { x: 0, y: 0, w: 10, h: 20, rotation: 1, originX: 0, originY: 0 });
     assert.deepEqual([x, y, w, h, rotation], [100, 50, -20, 40, -0.75]);
   });
 });
@@ -266,6 +266,21 @@ describe("transform: applyToSprite", () => {
     const result = applyToSprite(id, { x: 0, y: 0, w: 32, h: 32 });
     assert.equal(result.x, 100);
     assert.equal(result.y, 200);
+  });
+
+  it("puts a sprite in its place, whatever point it turns around", () => {
+    resetAll();
+    const id = createNode();
+    setNodeTransform(id, 100, 50, Math.PI / 2);
+    const place = (origin: { originX?: number; originY?: number }) => {
+      const { x, y } = applyToSprite(id, { x: 0, y: 0, w: 20, h: 10, ...origin });
+      return [x, y].map((value) => Math.round(value * 1e6) / 1e6);
+    };
+    // On paper: a quarter turn takes right to down and down to left. So the sprite covers x from 90 to 100 and y from
+    // 50 to 70, and its middle is at (95, 60)
+    assert.deepEqual(place({}), [85, 55]);
+    assert.deepEqual(place({ originX: 0, originY: 0 }), [100, 50]);
+    assert.deepEqual(place({ originX: 1, originY: 0 }), [80, 70]);
   });
 
   it("preserves extra properties", () => {

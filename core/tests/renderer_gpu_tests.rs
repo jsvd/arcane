@@ -1328,7 +1328,7 @@ fn sdf(color: [f32; 4], layer: i32) -> SdfCommand {
 }
 
 fn dark() -> LightingState {
-    LightingState { ambient: [0.0; 3], lights: vec![], space: None }
+    LightingState { ambient: [0.0; 3], ..Default::default() }
 }
 
 /// Uniform red light that multiplies the world's red by 1.2. Rays cover 4 px, which is
@@ -1734,7 +1734,7 @@ fn lamp(x: f32, y: f32, radius: f32, intensity: f32) -> LightingState {
     LightingState {
         ambient: [0.0; 3],
         lights: vec![PointLight { x, y, radius, r: 1.0, g: 1.0, b: 1.0, intensity }],
-        space: None,
+        ..Default::default()
     }
 }
 
@@ -1999,7 +1999,7 @@ fn materials_mix_with_plain_sprites_and_shaders() {
     );
     stage.shaders.set_param(1, 0, 0.0, 0.0, 1.0, 0.0);
     stage.shaders.flush(&stage.gpu.queue, 0.0, 0.0, [64.0, 64.0], [0.0, 0.0]);
-    let half = LightingState { ambient: [0.5; 3], lights: vec![], space: None };
+    let half = LightingState { ambient: [0.5; 3], ..Default::default() };
     // Kinds: plain, glowing, flat material, shader, shader that is given a material, missing shader
     let kinds = [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (1, 9)];
     let wants = [[128, 128, 128, 255], [128, 255, 128, 255], [128, 128, 128, 255], [0, 0, 128, 255], [0, 0, 128, 255], [0, 0, 0, 255]];
@@ -2076,6 +2076,8 @@ fn a_thousand_sprites_stay_in_one_batch_per_material() {
     }
 }
 
+#[path = "renderer_gpu/lights.rs"]
+mod lights;
 #[path = "renderer_gpu/masks.rs"]
 mod masks;
 #[path = "renderer_gpu/meshes.rs"]

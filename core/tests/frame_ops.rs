@@ -51,9 +51,9 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
     let gi = &frame.radiance;
     assert_eq!((gi.enabled, gi.gi_intensity), (true, 1.0));
     assert_eq!((gi.probe_spacing, gi.interval, gi.cascade_count), (Some(16.0), Some(4.0), Some(4)));
-    let d = &gi.directional_lights[0];
+    let d = &frame.lighting.directional_lights[0];
     assert_eq!([d.angle, d.r, d.g, d.b, d.intensity], [1.5, 0.5, 1.0, 1.0, 1.0]);
-    let s = &gi.spot_lights[0];
+    let s = &frame.lighting.spot_lights[0];
     assert_eq!([s.x, s.y, s.angle, s.spread, s.range], [1.0, 2.0, 3.0, 4.0, 5.0]);
     assert_eq!([s.r, s.g, s.b, s.intensity], [1.0, 0.5, 1.0, 6.0]);
     let e = &gi.emissives[0];

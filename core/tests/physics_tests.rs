@@ -4222,6 +4222,40 @@ fn sleeping_bodies_fall_when_their_support_goes() {
 }
 
 #[test]
+fn sleeping_bodies_fall_when_their_support_is_moved_away() {
+    for kind in [BodyType::Static, BodyType::Kinematic, BodyType::Dynamic] {
+        let mut world = PhysicsWorld::new(0.0, 400.0);
+        add_box(&mut world, BodyType::Static, 200.0, 0.0, 300.0);
+        let support = add_box(&mut world, kind, 100.0, 0.0, 280.0);
+        let stack = [260.0, 240.0].map(|y| add_box(&mut world, BodyType::Dynamic, 10.0, 0.0, y));
+        run(&mut world, 5.0);
+        assert!(stack.iter().all(|&id| world.get_body(id).unwrap().sleeping));
+
+        world.set_position(support, 1000.0, 280.0);
+        run(&mut world, 1.0);
+        let y = stack.map(|id| world.get_body(id).unwrap().y);
+        assert!((y[0] - 280.0).abs() < 1.0 && (y[1] - 260.0).abs() < 1.0, "{kind:?}: the boxes are at {y:?}");
+    }
+}
+
+#[test]
+fn a_sleeping_body_goes_with_a_platform_that_starts_to_move() {
+    for (vx, vy) in [(0.0, 30.0), (0.0, -30.0), (30.0, 0.0)] {
+        let mut world = PhysicsWorld::new(0.0, 400.0);
+        let platform = add_box(&mut world, BodyType::Kinematic, 100.0, 0.0, 280.0);
+        let rider = add_box(&mut world, BodyType::Dynamic, 10.0, 0.0, 260.0);
+        run(&mut world, 3.0);
+        assert!(world.get_body(rider).unwrap().sleeping);
+
+        world.set_velocity(platform, vx, vy);
+        run(&mut world, 2.0);
+        let RigidBody { x, y, .. } = world.get_body(rider).unwrap();
+        // 60 units in two seconds. Friction needs a moment to take it along
+        assert!((x - vx * 2.0).abs() < 3.0 && (y - 260.0 - vy * 2.0).abs() < 1.0, "({vx}, {vy}): the rider is at {x}, {y}");
+    }
+}
+
+#[test]
 fn joints_need_two_bodies_that_exist() {
     let mut rt = arcane_core::scripting::ArcaneRuntime::new();
     rt.execute_script(

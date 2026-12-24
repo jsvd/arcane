@@ -59,6 +59,7 @@ const uniformRegistry = new Map<
  *
  * Standard declarations are prepended automatically:
  * - `camera` (group 0), `t_diffuse`/`s_diffuse` (group 1), `lighting` (group 2)
+ * - `light_at(in.world_position)`: ambient light and all lights of the frame at a place, from 0 to 1 per channel
  * - `VertexOutput` struct with `tex_coords`, `tint`, `world_position`
  * - Standard vertex shader (`vs_main`)
  *

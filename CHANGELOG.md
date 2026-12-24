@@ -95,14 +95,18 @@ All notable changes to Arcane are documented here.
 - **Hot reload** — the camera, lighting, global illumination, custom shaders and effects start over. They used to keep the values of the old code
 - **Tiled sprites** — `drawSprite({ tileW, tileH })` repeats the texture, also with a material or a custom shader, for render targets and in the browser. Only the first tile was drawn, and its last pixels were stretched over the rest
 - **Rotation in mirrored scene nodes** — below a node with one negative scale, `getWorldTransform()` and `applyToSprite()` turn children and sprites the other way, as a mirror does. They kept the direction, so what hung from a rotated child ended up in the wrong place
+- **Sprites on rotated scene nodes** — `applyToSprite()` drew them beside their node, unless `originX` and `originY` were 0. If you moved sprites by hand to make up for it, stop doing so
 - **Smooth images were too bright** — `loadTexture(path, { filtering: "linear" })` took the sRGB colors of the image for linear light, so a gray of 188 came out as 223. They are now converted like those of other images, in the window and in the browser. If you darkened an image to make up for this, use the original
 - **Texture filtering** — loading one image with `"nearest"` and with `"linear"` gives two textures. The second call used to return the first
+- **Directional and spot lights** — `addDirectionalLight()` did nothing, and `addSpotLight()` was a small round glow, only with global illumination. Both now light sprites, text and custom shaders that call `light_at()`, and shade normal maps, in the window and in the browser. `setDayNightCycle()` is therefore brighter by day, and its sun goes from left to right. See [Lighting](templates/default/docs/rendering.md#lighting)
+- **More than 8 lights** — a frame takes 16, spot and directional lights included. `addPointLight()` dropped the ninth without a word. The console now says once that there are too many
 - **`clearLights()`** — also removes directional and spot lights
 - **Animated tiles** — also move in a plain `drawTilemap()`
 - **`@arcane/runtime/testing` in projects** — it only gave `describe`, `it` and `assert`. Importing anything else, such as `createTASSession` or `assertSpriteDrawn`, failed to load
 - **Rules that throw odd values** — a thrown value that cannot be turned into text hid the name of the rule, and could escape `executeAction` after a commit
 - **Cycles in state** — `step` reported a stack overflow. It now says the state has a cycle
 - **Keys with Shift held** — `isKeyDown("a")` was false while Shift was held, and pressing A, then Shift, then releasing A left `"a"` down for good. Letters now keep their name, and a key that types another symbol with Shift answers to both, such as `"="` and `"+"`. `" "` now works as a name for Space
+- **Gamepad sticks were upside down, and triggers had no axis** — in a window `getGamepadAxis("LeftStickY")` was 1 for up, so `WASD_ARROWS` went down. It is now -1, as documented. `"LeftTrigger"` and `"RightTrigger"` go from 0 to 1. They stayed at 0. If your game turned the sign around, stop doing so. Not tried with a gamepad
 - **Keys after switching windows** — keys and mouse buttons no longer stay down when the window loses focus
 - **Text input in the UI showcase** — typed every letter twice, once in each case
 - **`spawnBurst()`** — emits exactly `count` particles. It used to lose some, or all when `duration` was shorter than a frame. Without a `textureId` it draws white particles. In tests it now has gravity and records its sprites
@@ -119,6 +123,7 @@ All notable changes to Arcane are documented here.
 - **Bodies destroyed twice** — a second `destroyBody()` with the same ID freed the ID again, and the next two bodies shared it. It now does nothing
 - **Joints outlived their bodies** — a joint stayed when one of its bodies was destroyed, and tied the other to the next body with that ID. It now goes with either body. Creating a joint to a body that does not exist throws. It used to crash the engine or wait for a body with that ID
 - **Bodies left in the air** — bodies asleep on something, or hanging from a joint, stayed where they were when it was removed. They now wake and fall
+- **Supports that move away** — bodies asleep on something, or hanging from it, stayed in the air when `setBodyPosition()` moved it, or when `setBodyVelocity()` set a kinematic platform in motion. They now wake
 - **Bodies asleep in the air** — a body slower than 8 pixels per second for half a second stopped, also while falling. With the default gravity of 9.81 anything dropped from rest hung in the air. The limit now shrinks with weak gravity, and without gravity only a body that hardly moves sleeps, so a slow drift goes on
 - **Physics without a world** — calls before `createPhysicsWorld()` did nothing, and `createBody()` returned an ID that no body has. They now throw and say what to do. Only `destroyPhysicsWorld()` may be called without a world
 - **Opacity of tilemap layers** — `drawLayeredTilemap()` drew every layer opaque. It now uses the `opacity` of the layer and `setLayerOpacity()`. `drawTilemap()` also takes an opacity
@@ -148,6 +153,7 @@ All notable changes to Arcane are documented here.
 - **No coin of the gamepad platformer could be reached** — a jump was 74 high and the first platform hangs 100 up. The jump is as strong as in the platformer demo now, and the last platform hangs 100 nearer
 
 ### Removed
+- **Breaking: `easingLinear`** — use `linear`. `@arcane/runtime/tweening` had two equal functions of that name, and its declarations named one twice
 - **Breaking: `getState`, `setState` and `actions` of `registerAgent()`, and `game.state()` and `name` of `createGame()`** — agents act through `step`, or press keys. A game without rules registers what it measures: `registerAgent({ name: "my-game", probes: { player: () => player } })`. `AgentConfig`, `ActionHandler` and `GameStateConfig` are gone. See [how to move a game](#moving-a-game-to-step)
 
   <a id="moving-a-game-to-step"></a>
@@ -203,6 +209,7 @@ All notable changes to Arcane are documented here.
 - **Physics snapshot ops** — internal Rust operations that no game could call. Their format lost joints, sleep and rotation
 
 ### Changed
+- **Breaking: spot lights and global illumination** — a spot light no longer glows in GI. It lights its cone directly, and occluders do not stop it. For the old round glow use `addPointLight()` or `addEmissive()`
 - **Nine demos moved to `step`** — asteroids, character controller, gamepad platformer, hex strategy, isometric dungeon, menu flow, platformer, roguelike and tower defense. Real-time ones run on fixed ticks. They play as before, except: the dash of the gamepad platformer now moves the player, a game of menu flow now ends when its time is over and shows the best score of all games, and shots in asteroids leave one tick earlier. Demos that only draw give agents probes
 - **Breaking: agent action results** — `execute_action` and `simulate_action` return `status`, `tick`, `events` and `changes` instead of the whole state. Name the parts you want in `paths`. A rejected action has a `code`. `list_actions` returns `{ tick, world, actions }`. `SimulateResult` is now `ActionResult`
 - **Requests of agents are answered before a frame** — so the frame shows what they did. They used to run between drawing and display, so a picture asked for right after an action showed the game before it

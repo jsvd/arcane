@@ -15,7 +15,7 @@ import { PageGamepads } from "./gamepad.ts";
 import type { PagePad } from "./gamepad.ts";
 import { fitViewport, keyNames, PageInput } from "./input.ts";
 import * as noAgent from "./no-agent.ts";
-import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, planPass, viewMatrix } from "./plan.ts";
+import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, lightNumbers, planPass, viewMatrix } from "./plan.ts";
 import type { Batch, Step } from "./plan.ts";
 import { cascadeSize, fillScene } from "./radiance.ts";
 import { SDF_FLOATS, sdfInstance, sdfKey, sdfShader } from "./sdf.ts";
@@ -258,6 +258,34 @@ describe("the draw calls of a browser", () => {
   });
 });
 
+describe("the lights of a frame", () => {
+  const numbers = (draw: () => void) => {
+    const packed = lightNumbers(plan(draw).frame.lighting);
+    const light = (i: number) => [...packed.subarray(4 + i * 12, 16 + i * 12)].map((value) => Math.round(value * 1e4) / 1e4 + 0);
+    return { count: new Uint32Array(packed.buffer)[3], light };
+  };
+
+  it("are packed as in the native window, with a direction and the edges of a cone", () => {
+    const { count, light } = numbers(() => {
+      R.addSpotLight({ x: 1, y: 2, angle: Math.PI / 2, spread: 1, range: 3, r: 0.5, g: 0.25, b: 0.75, intensity: 4 });
+      R.addSpotLight({ x: 1, y: 2, angle: 0, spread: Math.PI, range: 3 });
+      R.addPointLight(5, 6, 7, 1, 0.5, 0.25, 2);
+      R.addDirectionalLight({ angle: Math.PI, r: 0.5, intensity: 0.25 });
+    });
+    assert.equal(count, 4);
+    assert.deepEqual(light(0), [0, 0, 0, 1, 0.5, 1, 1, 0.25, -1, 0, 0, 0]);
+    assert.deepEqual(light(1), [5, 6, 7, 0, 1, 0.5, 0.25, 2, 0, 0, -2, -1]);
+    // Cosines of 1 and of 0.75
+    assert.deepEqual(light(2), [1, 2, 3, 0, 0.5, 0.25, 0.75, 4, 0, 1, 0.5403, 0.7317]);
+    assert.deepEqual(light(3), [1, 2, 3, 0, 1, 1, 1, 1, 0, 0, -2, -1]);
+  });
+
+  it("are as many as fit", () => {
+    const { count, light } = numbers(() => { for (let i = 0; i < 20; i++) R.addPointLight(i, 0, 1); });
+    assert.deepEqual([count, light(15)[0]], [16, 15]);
+  });
+});
+
 describe("the shader of an SDF shape", () => {
   const shape: SdfShape = {
     expr: "sd_circle(p, 5.0) /* $& {fill_code} */", fill: "solid_outline", color: [0.1, 0.2, 0.3, 1], color2: [0, 0.5, 1, 1], fillParam: 1 / 3,
@@ -302,10 +330,10 @@ describe("what light meets", () => {
     assert.deepEqual(rows, [["0,0,0,0", "1.5,0.75,0,0", "1.5,0.75,0,1", "0,0,0,1"], ["0,0,0,0", "0,0,0,0", "0,0,0,1", "0,0,0,1"]]);
   });
 
-  it("makes discs of point lights and spot lights, and adds them up", () => {
+  it("makes discs of point lights, and adds them up", () => {
     const lighting = frame(() => {
       R.addPointLight(4, 4, 30, 1, 0, 0, 2); // A tenth of the radius
-      R.addSpotLight({ x: 4, y: 4, angle: 0, r: 0, g: 1, b: 0 });
+      R.addPointLight(4, 4, 30, 0, 1, 0);
     });
     const scene = new Float32Array(8 * 8 * 4);
     fillScene(scene, 8, 8, lighting, { x: 0, y: 0, zoom: 1 });
@@ -313,6 +341,10 @@ describe("what light meets", () => {
     assert.deepEqual([0, 1, 2, 3, 4, 6, 7].map((y) => row(y, 0)),
       ["00000000", "00222200", "02222220", "02222220", "02222220", "00222200", "00000000"]);
     assert.equal(row(3, 1), "01111110");
+    // They shine into their cone without GI
+    const spot = frame(() => R.addSpotLight({ x: 4, y: 4, angle: 0 }));
+    fillScene(scene, 8, 8, spot, { x: 0, y: 0, zoom: 1 });
+    assert.ok(scene.every((value) => value === 0));
   });
 
   it("has room for the rays of every cascade", () => {

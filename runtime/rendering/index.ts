@@ -193,6 +193,7 @@ export {
   clearOccluders,
   addDirectionalLight,
   addSpotLight,
+  _resetLightWarning,
   colorTemp,
   setDayNightCycle,
 } from "./lighting.ts";
