@@ -32,6 +32,7 @@ import { rgb, drawPolygon, drawTriangle, drawCircle } from "../../runtime/ui/ind
 import { createGame } from "../../runtime/game/index.ts";
 import { registerAgent } from "../../runtime/agent/index.ts";
 import { createRng } from "../../runtime/state/index.ts";
+import { asteroidSpawnPosition } from "./spawn.ts";
 
 // --- Constants ---
 const SHIP_SIZE = 20;
@@ -216,12 +217,7 @@ function spawnLevel(s: GameState): void {
   s.level++;
   const count = 3 + s.level;
   for (let i = 0; i < count; i++) {
-    // Spawn away from ship
-    let x: number, y: number;
-    do {
-      x = rng.float() * s.fieldW;
-      y = rng.float() * s.fieldH;
-    } while (dist(x, y, s.ship.x, s.ship.y) < 150);
+    const { x, y } = asteroidSpawnPosition(rng, s.fieldW, s.fieldH, s.ship.x, s.ship.y);
 
     const angle = rng.float() * Math.PI * 2;
     const speed = ASTEROID_SPEEDS[0] + rng.float() * 20;
