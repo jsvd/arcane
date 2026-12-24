@@ -84,7 +84,10 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
 
     // Start audio thread
     let (audio_tx, audio_rx) = audio::audio_channel();
-    let _audio_thread = audio::start_audio_thread(audio_rx);
+    let (ended_tx, ended_rx) = std::sync::mpsc::channel();
+    let _audio_thread = audio::start_audio_thread(audio_rx, ended_tx);
+    // Sounds that ended and that no frame has heard of yet
+    let mut sounds_ended: Vec<f64> = Vec::new();
 
     // Initialize gamepad manager (gilrs)
     let mut gamepad_manager = GamepadManager::new();
@@ -146,6 +149,9 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
         // New code took over, so what hung is gone.
         if session.revision != running {
             running = session.revision;
+            // The new code counts its sounds from 1 again
+            ended_rx.try_iter().for_each(drop);
+            sounds_ended.clear();
             if pause == Pause::Hung {
                 pause = Pause::No;
             }
@@ -159,6 +165,8 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
                 let mut bridge = session.bridge.borrow_mut();
                 bridge.input = FrameInput { viewport: bridge.input.viewport.clone(), ..Default::default() };
             }
+            sounds_ended.extend(ended_rx.try_iter().map(|id: u64| id as f64));
+            session.bridge.borrow_mut().input.sounds_ended = sounds_ended.clone();
             let limit = if started { session.limits.frame } else { session.limits.load };
             let (result, hung) = session.play_frame(limit);
             if hung {
@@ -171,6 +179,7 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
             } else {
                 frame_result = result;
                 played = true;
+                sounds_ended.clear();
             }
         }
         started = true;
@@ -258,6 +267,7 @@ fn frame_input(state: &RenderState, gamepads: Option<&mut GamepadManager>) -> Fr
         },
         gamepad: gamepads.map(read_gamepad).unwrap_or_default(),
         touches: state.touch.points.iter().map(|touch| Point { x: touch.x, y: touch.y }).collect(),
+        sounds_ended: Vec::new(),
     }
 }
 

@@ -10,6 +10,7 @@ import { SHAPE_STRIDE, SPRITE_STRIDE } from "./layout.ts";
 
 let input: FrameInput = host.readFrame();
 let frames = 0;
+let soundsEnded: number[] = [];
 let lastHeld: { frame: number; keys: readonly string[] } | null = null;
 
 /** What the current frame reads. The same value until the next frame starts. */
@@ -27,10 +28,18 @@ export function lastHeldKeys(): typeof lastHeld {
   return lastHeld;
 }
 
+/** The sounds that ended since this was last asked, also in frames that played none. */
+export function takeSoundsEnded(): readonly number[] {
+  const ended = soundsEnded;
+  soundsEnded = [];
+  return ended;
+}
+
 /** Read the input of the next frame. `scripted` replaces what the host would give it. */
 export function beginFrame(scripted?: FrameInput): void {
   input = scripted ?? host.readFrame();
   frames++;
+  if (input.soundsEnded) soundsEnded.push(...input.soundsEnded);
   if (input.keysDown.length > 0) lastHeld = { frame: frames, keys: input.keysDown };
 }
 

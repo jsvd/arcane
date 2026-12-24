@@ -12,7 +12,7 @@ export type PageParts = {
   /** The input of the frame that starts now. */
   readInput(): FrameInput;
   renderer: Renderer;
-  audio: Pick<AudioPlayer, "add" | "run">;
+  audio: Pick<AudioPlayer, "add" | "run" | "takeEnded">;
   storage: StorageBackend;
   /** The glyphs of the built-in font, 8 bytes each. */
   glyphs: Uint8Array;
@@ -70,7 +70,7 @@ export function createPageHost(page: PageParts): Host {
   }
 
   return {
-    readFrame: () => input = page.readInput(),
+    readFrame: () => input = { ...page.readInput(), soundsEnded: audio.takeEnded() },
     submitFrame(frame) {
       for (const what of unsupportedInFrame(frame)) report(what);
       renderer.render(frame, input);
