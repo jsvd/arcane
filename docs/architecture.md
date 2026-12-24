@@ -36,10 +36,29 @@ Point lights, directional lights, and spot lights are sent per-frame from TS to 
 Arcane implements 2D global illumination using Radiance Cascades, a multi-scale ray-marching approach run as a GPU compute pipeline (`core/renderer/radiance.rs`, `shaders/radiance.wgsl`).
 
 ```
-Pass 1 (seed):    Write emissive surfaces + occluders into probe grid
-Pass 2 (cascade): Multi-scale ray march from fine to coarse (4 cascade levels)
-Pass 3 (merge):   Merge cascade data into a final GI texture, sampled by sprites
+Upload:            CPU writes emissive surfaces, point lights and occluders to a scene texture
+Pass 1 (march):    Cast rays for one cascade, coarsest cascade first
+Pass 2 (merge):    Add the light arriving from the cascade above (skipped for the coarsest)
+                   Passes 1 and 2 repeat down to cascade 0
+Pass 3 (finalize): Average the rays of cascade 0 into the light texture
 ```
+
+Cascade `c` covers the distance from `interval * (4^c - 1) / 3` to `interval * (4^(c+1) - 1) / 3`. A ray keeps the light it collects and its transmittance: 1 if it stayed open, 0 if it hit an occluder. Merging computes `near + transmittance * far`.
+
+All passes of a frame go into one submission. Two rules follow:
+- Each cascade reads its own uniform slot through a dynamic offset. Buffer writes take effect before the submitted passes run, so a shared slot would hold only the last value.
+- Rays and merged cascades use separate textures. A merge reads the rays of its own level and the merged level above, and writes a third texture.
+
+The three cascade textures use `Rgba16Float` and have the same size. At 800x600 they take 0.27 MB each with the default settings, and 1.07 MB each with `probeSpacing: 4, cascadeCount: 5`. The scene texture takes 7.68 MB and the light texture 3.84 MB.
+
+The tests in `core/src/renderer/radiance/gpu_tests.rs` read back every pass and compare it with a CPU reference.
+
+Limits:
+- Light travels in straight lines from emitters. It does not bounce.
+- An emitter adds light for every pixel a ray crosses, so larger emitters are brighter, and it does not block light.
+- A point light becomes a small emissive disc in GI and still lights sprites directly. A spot light becomes a small disc that shines in all directions. GI ignores its cone and range, and ignores directional lights.
+- The light texture has the resolution of the viewport and is clamped to 1.
+- Camera zoom is ignored, and the scene texture still treats the camera position as the centre of the view. The camera is top-left based, so GI lands half a viewport too far right and down.
 
 TS controls:
 - `enableGlobalIllumination()` / `disableGlobalIllumination()` — toggle

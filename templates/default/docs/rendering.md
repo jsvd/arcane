@@ -243,7 +243,7 @@ addPointLight(fireX, fireY, 80 * flicker, 1.0, 0.6, 0.2, flicker);
 
 ## Global Illumination
 
-2D GI via Radiance Cascades. Emissive sprites cast colored light; occluders block it.
+2D GI via Radiance Cascades. Emissive regions and point lights cast colored light; occluders block it. Light does not bounce. GI ignores directional lights and the cone of spot lights.
 
 ```typescript
 import {
@@ -253,7 +253,7 @@ import {
 } from "@arcane/runtime/rendering";
 
 enableGlobalIllumination();
-setGIQuality({ probeSpacing: 8, cascadeCount: 4 });  // fine-tune GI quality
+setGIQuality({ probeSpacing: 8, cascadeCount: 4 });  // light reaches 84 px with 3 cascades, 340 with 4, 1364 with 5
 setAmbientLight(0.08, 0.08, 0.12);
 
 // In onFrame:
@@ -262,10 +262,10 @@ addDirectionalLight({ angle: Math.PI * 0.75, r: 0.3, g: 0.3, b: 0.5, intensity: 
 addSpotLight({ x: guardX, y: guardY, angle: guardAngle, spread: Math.PI / 4, range: 200, r: 1, g: 1, b: 0.8, intensity: 2.0 });
 
 // Emissive regions emit light into GI (separate from sprites)
-addEmissive({ x: 100, y: 200, w: 32, h: 8, r: 1, g: 0.5, b: 0.1, intensity: 2.0 });
+addEmissive({ x: 100, y: 200, width: 32, height: 8, r: 1, g: 0.5, b: 0.1, intensity: 2.0 });
 
 // Occluder regions block light (separate from sprites)
-addOccluder({ x: 150, y: 200, w: 16, h: 64 });
+addOccluder({ x: 150, y: 200, width: 16, height: 64 });
 ```
 
 ### Day/Night Cycle

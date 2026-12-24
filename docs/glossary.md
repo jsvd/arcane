@@ -107,13 +107,13 @@ Multi-channel Signed Distance Field text rendering. Stores glyph outlines as dis
 A 2D global illumination algorithm. Propagates light through the scene in a multi-pass compute shader, allowing emissive surfaces to cast colored light and occluders to cast soft shadows. See `core/src/renderer/radiance.rs`.
 
 **Global Illumination (GI)**
-Indirect lighting computed from emissive surfaces in the scene. In Arcane, implemented via Radiance Cascades as a 3-pass GPU compute pipeline. Controlled via `setGIEnabled()` and `setGIQuality()`.
+Lighting computed by casting rays from every part of the scene to its emissive surfaces. In Arcane, implemented via Radiance Cascades as a GPU compute pipeline. It has no bounced light. Controlled via `enableGlobalIllumination()` and `setGIQuality()`. See [Architecture](architecture.md#global-illumination--radiance-cascades) for the passes and limits.
 
 **Emissive**
-A sprite or surface that emits light into the GI system. Set via the `emissive` property in `SpriteOptions` — the sprite's color contributes to indirect lighting in the scene.
+A rectangle that emits light into the GI system. Added every frame with `addEmissive()`, separately from any sprite.
 
 **Occluder**
-A sprite or surface that blocks light propagation in the GI system. Set via the `occluder` property in `SpriteOptions`.
+A rectangle that blocks light in the GI system. Added every frame with `addOccluder()`, separately from any sprite.
 
 **Post-Processing**
 GPU effects applied after the scene renders: bloom, blur, vignette, CRT scanlines. Managed via `addPostProcessEffect()` / `setEffectParam()`. Each effect is a separate pass on an offscreen render target.
