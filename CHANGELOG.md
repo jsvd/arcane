@@ -116,6 +116,7 @@ All notable changes to Arcane are documented here.
 - **Reloads of half-written files** — under load, a hot reload could read a file that was only partly saved and refuse it, for example because it `never calls onFrame()`. Code whose files change while it is tried is now tried again, up to three times
 - **Full sound pools** — a pool counted sounds that had long ended, so `policy: "reject"` silenced a sound for good after `maxInstances` plays. Each ended sound now makes room. In tests, say which ended with `playFrame({ soundsEnded: [id] })`
 - **Commands in a pipe** — `arcane call … | head` and every other command that prints crashed when the reader closed the pipe. They now end quietly
+- **Frames that throw** — `arcane dev` said only `Script execution failed`. It now gives the error and its place. A frame that throws every time printed it and wrote a file to `.arcane/snapshots/` on every frame. Both now happen once per error, and one revision of the code saves at most 10 files
 - **Previews over MCP** — `simulate_action` always answered `Unknown action`
 - **Agent errors** — a thrown error is reported with its message instead of `Agent eval failed` alone. Error bodies and error snapshots are valid JSON
 - **Agent arguments** — quotes, braces and newlines in names, arguments, paths and request ids are no longer cut off or cause syntax errors

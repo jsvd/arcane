@@ -26,6 +26,26 @@ enum Pause {
     Hung,
 }
 
+/// Errors of frames that the running code has already reported. A frame that throws usually throws every time.
+#[derive(Default)]
+struct FrameErrors {
+    last: Option<String>,
+    saved: HashSet<String>,
+}
+
+impl FrameErrors {
+    /// Messages can hold numbers that change, so the number of snapshots needs a limit of its own.
+    const MAX_SNAPSHOTS: usize = 10;
+
+    /// Whether to print an error, and whether to save a snapshot with it.
+    fn report(&mut self, error: &str) -> (bool, bool) {
+        let print = self.last.as_deref() != Some(error);
+        self.last = Some(error.to_string());
+        let save = self.saved.len() < Self::MAX_SNAPSHOTS && self.saved.insert(error.to_string());
+        (print, save)
+    }
+}
+
 /// Run the dev server: open a window, load TS entry file, run game loop.
 pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) -> Result<()> {
     let entry_path = std::fs::canonicalize(&entry)
@@ -101,6 +121,7 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
     let mut waited = false;
     let mut pause = Pause::No;
     let mut running = session.revision;
+    let mut errors = FrameErrors::default();
 
     // Frame callback: reload → sync input → answer agents → call TS → collect sprite commands
     let frame_callback = Box::new(move |state: &mut RenderState| -> Result<()> {
@@ -149,6 +170,7 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
         // New code took over, so what hung is gone.
         if session.revision != running {
             running = session.revision;
+            errors = FrameErrors::default();
             // The new code counts its sounds from 1 again
             ended_rx.try_iter().for_each(drop);
             sounds_ended.clear();
@@ -199,15 +221,19 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
 
         // Handle frame callback errors with error snapshots
         if let Err(ref e) = frame_result {
-            let error_msg = format!("{e}");
-            let snapshot_script =
-                "JSON.stringify(globalThis.__arcaneAgent?.captureSnapshot())".to_string();
-            if let Ok(snapshot_json) = session.runtime.eval_to_string(&snapshot_script) {
-                if snapshot_json != "undefined" && snapshot_json != "null" {
-                    write_error_snapshot(&snapshot_json, &error_msg);
+            let error_msg = format!("{e:#}");
+            let (print, save) = errors.report(&error_msg);
+            if print {
+                eprintln!("[frame] {error_msg}\n[frame] It is printed again only after a different error");
+            }
+            if save {
+                let snapshot_script = "JSON.stringify(globalThis.__arcaneAgent?.captureSnapshot())";
+                if let Ok(snapshot_json) = session.runtime.eval_to_string(snapshot_script) {
+                    if snapshot_json != "undefined" && snapshot_json != "null" {
+                        write_error_snapshot(&snapshot_json, &error_msg);
+                    }
                 }
             }
-            eprintln!("[frame] Error: {e}");
         }
 
         // Take what the game asked for and what it drew
@@ -493,7 +519,7 @@ fn start_file_watcher(
 
 #[cfg(test)]
 mod tests {
-    use super::{changes_script, frame_stats};
+    use super::{changes_script, frame_stats, FrameErrors};
     use serde_json::json;
     use notify::event::{
         AccessKind, AccessMode, CreateKind, DataChange, Flag, MetadataKind, ModifyKind, RemoveKind,
@@ -512,6 +538,25 @@ mod tests {
             json!({ "fps": 50.0, "frame_ms": 20.0, "script_ms": 1.25, "draw_calls": 7 })
         );
         assert_eq!(frame_stats(0.0, 0.0, 0)["fps"], 0.0);
+    }
+
+    #[test]
+    fn an_error_that_repeats_is_reported_once() {
+        let mut errors = FrameErrors::default();
+        assert_eq!(errors.report("no such font"), (true, true));
+        for _ in 0..1000 {
+            assert_eq!(errors.report("no such font"), (false, false));
+        }
+        assert_eq!(errors.report("no such boss"), (true, true));
+        // Seen before, but it is news after another one
+        assert_eq!(errors.report("no such font"), (true, false));
+    }
+
+    #[test]
+    fn errors_that_always_differ_save_a_limited_number_of_snapshots() {
+        let mut errors = FrameErrors::default();
+        let saved = (0..1000).filter(|i| errors.report(&format!("tick {i}")).1).count();
+        assert_eq!(saved, 10);
     }
 
     #[test]
