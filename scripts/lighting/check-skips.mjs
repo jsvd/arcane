@@ -169,7 +169,7 @@ if (options.broken) {
     "only the top of a box counts": replaced(variants.now, ["(lamp.x > high.x && ", "(false && "]),
     "figures are not shaded by what they stand in partly": replaced(variants.now, ["all(box_low <= low) && all(high <= box_high)", "all(box_low < high) && all(low < box_high)"]),
     "lamps end too early": replaced(variants.now, [">= lamp.w + SLACK", ">= lamp.w * 0.95"]),
-    "lamps with shared words take turns": replaced(variants.now, ["return lamp % (WORDS / words) * words;", "return min(lamp * words, WORDS - words);"], ["found.boxes[word / 4u][word % 4u] |= 1u << (b % 32u);", "found.boxes[word / 4u][word % 4u] = 1u << (b % 32u);"]),
+    "lamps with shared words take turns": replaced(variants.now, ["return (lamp & ((WORDS >> shift) - 1u)) << shift;", "return min(lamp << shift, WORDS - (1u << shift));"], ["found.boxes[word / 4u][word % 4u] |= 1u << (b % 32u);", "found.boxes[word / 4u][word % 4u] = 1u << (b % 32u);"]),
   });
 }
 

@@ -925,9 +925,10 @@ fn words_of_lamp() -> u32 {
 }
 
 /// The first word of a lamp. If there is no room for all, some lamps share theirs, which then have the boxes of each.
+/// Each has a power of two, because a division takes long and this is asked for every pixel.
 fn first_word(lamp: u32) -> u32 {
-    let words = words_of_lamp();
-    return lamp % (WORDS / words) * words;
+    let shift = 32u - countLeadingZeros(words_of_lamp() - 1u);
+    return (lamp & ((WORDS >> shift) - 1u)) << shift;
 }
 
 fn casters_of(low: vec3<f32>, high: vec3<f32>, upright: bool) -> Casters {
@@ -1067,13 +1068,23 @@ fn surface_at(in: SpaceVertex) -> Surface {
 fn blocked(at: vec3<f32>, way: vec3<f32>, upright: bool, casters: ptr<function, Casters>, lamp: u32) -> bool {
     let along = not_zero(way);
     let first = first_word(lamp);
-    for (var word = 0u; word < words_of_lamp(); word = word + 1u) {
-        let at_word = first + word;
-        for (var bits = (*casters).boxes[at_word / 4u][at_word % 4u]; bits != 0u; bits = bits & (bits - 1u)) {
+    let words = words_of_lamp();
+    var word = 0u;
+    var bits = (*casters).boxes[first / 4u][first % 4u];
+    // One loop for words and bits. Two of them took up to a fifth longer
+    loop {
+        if bits != 0u {
             if stops(word * 32u + firstTrailingBit(bits), at, along, upright) {
                 return true;
             }
+            bits = bits & (bits - 1u);
+            continue;
         }
+        word = word + 1u;
+        if word >= words {
+            return false;
+        }
+        bits = (*casters).boxes[(first + word) / 4u][(first + word) % 4u];
     }
     return false;
 }
