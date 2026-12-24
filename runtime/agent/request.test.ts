@@ -6,7 +6,6 @@ import { headless } from "../host/index.ts";
 import { isKeyDown, isKeyPressed, isMouseButtonPressed, getMousePosition } from "../rendering/input.ts";
 import { getDeltaTime, onFrame } from "../rendering/loop.ts";
 import { drawSprite } from "../rendering/sprites.ts";
-import { playFrame } from "../testing/frames.ts";
 import { registerAgent } from "./protocol.ts";
 import type { AgentProtocol } from "./types.ts";
 

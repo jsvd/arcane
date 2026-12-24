@@ -21,8 +21,12 @@ function spawnTarget({ width, height }: TargetsState, rng: RuleContext<{}>["rng"
 }
 
 /** The target at a point. The newest is on top. */
-const targetAt = ({ targets }: TargetsState, x: number, y: number): Target | undefined =>
-  targets.filter((t) => (x - t.x) ** 2 + (y - t.y) ** 2 < (t.size / 2) ** 2).at(-1);
+function targetAt({ targets }: TargetsState, x: number, y: number): Target | undefined {
+  return targets.filter((t) => {
+    const [dx, dy] = [x - t.x, y - t.y];
+    return dx * dx + dy * dy < (t.size / 2) * (t.size / 2);
+  }).at(-1);
+}
 
 /** Small targets and fast clicks give more. */
 const pointsFor = ({ size, timer, maxTimer }: Target): number =>

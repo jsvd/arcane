@@ -72,7 +72,10 @@ const wrap = (value: number, max: number): number => value < 0 ? value + max : v
 const drift = <T extends Moving>(thing: T, { fieldW, fieldH }: AsteroidsState): T =>
   ({ ...thing, x: wrap(thing.x + thing.vx * TICK, fieldW), y: wrap(thing.y + thing.vy * TICK, fieldH) });
 
-const touches = (a: Moving, b: Moving, distance: number): boolean => Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2) < distance;
+function touches(a: Moving, b: Moving, distance: number): boolean {
+  const [dx, dy] = [a.x - b.x, a.y - b.y];
+  return Math.sqrt(dx * dx + dy * dy) < distance;
+}
 
 function moveShip(state: AsteroidsState): Ship {
   const { ship } = state;

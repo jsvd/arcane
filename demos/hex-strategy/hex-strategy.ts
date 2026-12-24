@@ -21,7 +21,6 @@ import {
   getMouseWorldPosition,
   getViewportSize,
   hex,
-  hexEqual,
   hexToWorld,
   worldToHex,
   hexVertices,

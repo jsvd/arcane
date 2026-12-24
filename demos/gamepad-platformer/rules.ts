@@ -21,8 +21,10 @@ const COINS = [{ x: 250, y: 320 }, { x: 450, y: 250 }, { x: 650, y: 180 }, { x: 
 
 type State = { player: PlatformerState; coins: typeof COINS; score: number };
 
-const reaches = ({ x, y }: PlatformerState, coin: { x: number; y: number }) =>
-  Math.sqrt((x + PLAYER_SIZE / 2 - coin.x) ** 2 + (y + PLAYER_SIZE / 2 - coin.y) ** 2) < 24;
+function reaches({ x, y }: PlatformerState, coin: { x: number; y: number }): boolean {
+  const [dx, dy] = [x + PLAYER_SIZE / 2 - coin.x, y + PLAYER_SIZE / 2 - coin.y];
+  return Math.sqrt(dx * dx + dy * dy) < 24;
+}
 
 export const gamepadPlatformer = defineGame({
   id: "gamepad-platformer",
