@@ -49,7 +49,7 @@ export function buildLevel(): { platforms: Platform[]; coins: Coin[] } {
     { x: 150, y: 430, w: 120, h: 16 },
     { x: 350, y: 350, w: 120, h: 16 },
     { x: 550, y: 270, w: 120, h: 16 },
-    { x: 200, y: 200, w: 120, h: 16 },
+    { x: 200, y: 240, w: 120, h: 16 },
     { x: 400, y: 130, w: 120, h: 16 },
     // Left ledge
     { x: 0, y: 300, w: 80, h: 16 },
@@ -61,7 +61,7 @@ export function buildLevel(): { platforms: Platform[]; coins: Coin[] } {
     { x: 195, y: 405, collected: false },
     { x: 395, y: 325, collected: false },
     { x: 595, y: 245, collected: false },
-    { x: 245, y: 175, collected: false },
+    { x: 245, y: 215, collected: false },
     { x: 445, y: 105, collected: false },
     { x: 30, y: 275, collected: false },
     { x: 740, y: 375, collected: false },
@@ -197,7 +197,7 @@ const playing = ({ phase }: PlatformerState) => phase === "playing" || "The game
 
 export const platformer = defineGame({
   id: "platformer",
-  revision: 1,
+  revision: 2,
   tickRate: TICK_RATE,
   setup: createPlatformerGame,
   actions: {
