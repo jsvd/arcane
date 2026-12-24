@@ -65,6 +65,7 @@ All notable changes to Arcane are documented here.
 - **Physics without a world** — calls before `createPhysicsWorld()` did nothing, and `createBody()` returned an ID that no body has. They now throw and say what to do. Only `destroyPhysicsWorld()` may be called without a world
 - **Opacity of tilemap layers** — `drawLayeredTilemap()` drew every layer opaque. It now uses the `opacity` of the layer and `setLayerOpacity()`. `drawTilemap()` also takes an opacity
 - **Rejected sounds** — `playSound()` returns 0 when a full pool with `policy: "reject"` refuses the sound. It used to return an ID, as if the sound played
+- **Isometric tilemaps cut off** — `drawIsoTilemap()` with a camera drew only the upper left quarter of the window and a margin. It took the camera for the middle of the view, but it is the top-left corner
 - **Previews over MCP** — `simulate_action` always answered `Unknown action`
 - **Agent errors** — a thrown error is reported with its message instead of `Agent eval failed` alone. Error bodies and error snapshots are valid JSON
 - **Agent arguments** — quotes, braces and newlines in names, arguments, paths and request ids are no longer cut off or cause syntax errors

@@ -567,6 +567,14 @@ const faults = [
     caughtBy: [["runtime/rendering/audio.test.ts", "pool enforcement with reject policy", /should have no instance/]],
   },
   {
+    name: "iso-culls-half",
+    breaks: "Isometric tiles in the right and lower part of the window are left out",
+    file: "runtime/rendering/iso-tilemap.ts",
+    from: "camera.x + vp.width * scale + margin",
+    to: "camera.x + vp.width / 2 * scale + margin",
+    caughtBy: [["runtime/rendering/iso-tilemap.test.ts", "draws everything that a window shows, and little more", /tiles are missing/]],
+  },
+  {
     name: "target-in-window",
     breaks: "Draws for a render target go to the window, as sprites did before #81",
     file: "runtime/host/frame.ts",
