@@ -236,6 +236,7 @@ An invariant is a promise with a stable `id`, a `revision` and a description. It
 | `checkExample(game, { seed }, steps)` | The same, for one written-out game |
 | `checkReachableStates(game, { seed })` | The same, for [every state](#every-reachable-state) the game can get to. The game is a shortest one |
 | `replayFailure(game, failure)` | A [saved failure](#saved-failures) is played again |
+| `assertState(game, state)` | It throws. Only `state` promises are checked. Use it as the `validate` of a [save store](save-migrations.md) |
 | `step` with the plain game | Nothing. The list is not read |
 
 An invariant returns `true`, or the reason why it does not hold. When the reason has values in it, return `{ code, reason }`. The code names the kind of failure, such as `"player-below-zero"`. A shortened game keeps it, and so does a [saved failure](#saved-failures).

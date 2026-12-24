@@ -33,6 +33,19 @@ describe("movement between surfaces", () => {
       { found: true, truncated: false, path: [path[1]], cost: 0, explored: 1 });
   });
 
+  it("takes only the name of a surface under the tile, although another one is as high", () => {
+    const yard = level(slab("floor", tileArea(0, 0, 2, 1), 0), slab("far", tileArea(3, 0), 0));
+    const wrong = '"far" does not carry the whole tile (1, 0)';
+    assert.equal(spotProblem(yard, cat, spot("far", 1, 0)), wrong);
+    assert.equal(stepProblem(yard, cat, spot("floor", 0, 0), spot("far", 1, 0)), wrong);
+    assert.equal(stepProblem(yard, cat, spot("far", 1, 0), spot("floor", 0, 0)), wrong);
+    assert.deepEqual(legalSteps(yard, cat, spot("far", 1, 0)), []);
+    assert.equal(findSpacePath(yard, cat, spot("floor", 0, 0), spot("far", 1, 0)).found, false);
+    // In the air a surface only gives the height.
+    assert.equal(stepProblem(yard, { ...cat, flies: true }, spot("floor", 1, 0), spot("floor", 2, 0)), null);
+    assert.equal(stepProblem(yard, { ...cat, flies: true }, spot("floor", 1, 0), spot("far", 2, 0)), null);
+  });
+
   it("joins wide stairs lane by lane", () => {
     const stairs: Space = {
       ...level(slab("low", tileArea(0, 0, 2, 3), 0), slab("high", tileArea(2, 0, 2, 3), 32)),

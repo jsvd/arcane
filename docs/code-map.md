@@ -200,7 +200,7 @@ arcane/
 │   │   ├── game.ts                — defineGame() checks and orders rules, createWorld()
 │   │   ├── step.ts                — step(): actions, systems, reactions, events, modifiers
 │   │   ├── modules.ts             — defineModule(), combine(): features with their own part of the state
-│   │   ├── invariants.ts          — checked(), the engine's own invariants
+│   │   ├── invariants.ts          — checked(), assertState(), the engine's own invariants
 │   │   ├── candidates.ts          — Actions worth trying in a state, legalActions()
 │   │   ├── values.ts              — Argument checks, state freezing
 │   │   ├── manifest.ts            — describeGame(): rules, events, readers and writers as plain data

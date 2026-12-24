@@ -352,6 +352,15 @@ declare module "@arcane/runtime/sim" {
       run(game: AnyGame, moment: Moment): true | string | Broken | null;
   }>;
   /**
+   * Throw if a state breaks one of the game's `state` invariants. Promises about steps are not checked.
+   * Use it to refuse a save that the rules could not have made. A store then also refuses to write one.
+   *
+   * @example
+   * createSaveStore<State>({ version: 1, validate: (state) => assertState(game, state) });
+   * createSaveStore<World<State>>({ version: 1, validate: ({ state }) => assertState(game, state) });
+   */
+  export declare function assertState<G extends AnyGame>(game: G, state: StateOf<G>): void;
+  /**
    * The same game, with its invariants checked after every `step`. A step that breaks one throws, so
    * the broken world is never committed. Give it to `step` and `registerAgent` while developing, and
    * the plain game to players, whose steps then cost nothing extra.

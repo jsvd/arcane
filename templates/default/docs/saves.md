@@ -103,6 +103,19 @@ const saves = createSaveStore<World<State>>({ version: 2, storage: createFileSto
 
 `validate` and `missingContent` get the world too. Only the `saves` of `registerAgent`, for [hot reloads](taking-over.md#4-saves-recordings-and-the-running-game), work on the state alone, so keep the step for the state as a function of its own.
 
+To refuse a save that breaks an [invariant](simulation.md) of the game, check it on loading:
+
+```typescript
+import { assertState } from "@arcane/runtime/sim";
+
+const checkedSaves = createSaveStore<World<State>>({
+  version: 2, storage: createFileStorage(), migrations,
+  validate: ({ state }) => assertState(game, state),
+});
+```
+
+It checks the promises about a `state`, not those about a `step`. The store also refuses to write a state that breaks one, so tell the player when `save` fails.
+
 ### Test it
 
 ```typescript

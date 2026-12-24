@@ -97,7 +97,7 @@ describe("the gatehouse", () => {
 
   it("knows a step by one name only, although the low wall is as high", () => {
     const foot = start({ hero: { at: on("ground", 0, 0) }, key: on("stairs.1", 1, 0) });
-    assert.equal(refused(foot, { type: "walk", ...on("low-wall", 1, 0) }), '"low-wall" is not at (1, 0)');
+    assert.equal(refused(foot, { type: "walk", ...on("low-wall", 1, 0) }), '"low-wall" does not carry the whole tile (1, 0)');
     assert.equal(play(foot, [{ type: "walk", ...on("stairs.1", 1, 0) }]).state.key, "hero");
   });
 

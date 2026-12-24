@@ -99,7 +99,7 @@ export function _createReload(config: SimAgentConfig<any>): ReloadHandler {
       storage.remove(SLOT);
       if (!loaded.ok) throw new Error(`The kept world does not fit the new code (${loaded.reason}): ${loaded.message}`);
       const world: World<unknown> = Object.freeze({ tick: kept.tick, rng: _seal(kept.rng), state: _seal(loaded.state) });
-      const broken = _brokenState(game, world);
+      const broken = _brokenState(game, world.state);
       if (broken) throw new Error(`The kept world breaks an invariant of the new code: ${broken}`);
 
       if (config.restore) config.restore(world);

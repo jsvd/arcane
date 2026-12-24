@@ -77,7 +77,7 @@ For the balance of a whole game, [compare two versions](testing.md#compare-two-v
 | A field: added, renamed, moved, another meaning | The same | The same |
 
 - **Recordings are never migrated.** `replay` refuses another `revision`. To look at an old one, check out the commit that made it. A test that keeps its inputs as a list of actions works with any revision, and shows what changed.
-- **Load an old save in a test, then play a turn** with `step(checked(game), …)`. Loading alone does not check the invariants. An ogre saved with 13 HP loads into a game where 12 is the maximum, and no one is told.
+- **Load an old save in a test, then play a turn** with `step(checked(game), …)`. Loading alone checks the invariants only if the store has [`assertState`](saves.md#a-save-of-the-whole-world) in its `validate`. Without it, an ogre saved with 13 HP loads into a game where 12 is the maximum, and no one is told.
 
 What survives when you save a file while `arcane dev` runs:
 

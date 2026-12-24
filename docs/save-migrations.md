@@ -133,7 +133,7 @@ A recording carries the revision, and `replay` refuses a game with another one. 
 ## Limits
 
 - There is no checksum. A changed digit that still parses is caught only if `validate` rejects it.
-- `validate` and `missingContent` check what you write in them. Without them, any well-formed state loads.
+- `validate` and `missingContent` check what you write in them. Without them, any well-formed state loads. `validate: (state) => assertState(game, state)` checks the [invariants](simulation.md#invariants) of a game on `step`. Like every `validate`, it also refuses to save a state that breaks one.
 - File storage keeps one save per slot, not a history. A write goes to a temporary file that is then renamed over the save, so a crash or a full disk leaves the previous save. A crash can leave a `.tmp` file, which is never listed. The next write of that slot replaces it.
 - File storage expects one running game per save folder. Two that write one slot at the same moment can damage it.
 - On a file system that ignores case, which is the default on macOS and Windows, slots that differ only in case are the same file.

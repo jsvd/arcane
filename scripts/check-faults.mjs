@@ -1238,6 +1238,18 @@ const faults = [
     ],
   },
   {
+    name: "floor-by-height-only",
+    breaks: "A floor can be named after any surface of the same height, so a key on a step is not found by who stands there",
+    file: "runtime/spatial/movement.ts",
+    from: "if (!flies && !supports(solid, tileArea(gx, gy)))",
+    to: "if (false)",
+    caughtBy: [
+      [MOVEMENT, "takes only the name of a surface under the tile, although another one is as high", /far/],
+      [PUSHED_CUBES, /random levels/, /true !== false/],
+      [GATEHOUSE, "knows a step by one name only, although the low wall is as high", /low-wall/],
+    ],
+  },
+  {
     name: "line-hits-upper-faces",
     breaks: "A line that only touches the top or the far side of a volume hits it",
     file: "runtime/spatial/trace.ts",
@@ -1702,6 +1714,17 @@ const faults = [
     caughtBy: [[RELOAD, "refuses a state that the checks or invariants of the new code reject", /it was accepted/]],
   },
   {
+    name: "loaded-state-unchecked",
+    breaks: "A save that breaks an invariant of the game loads, and nobody is told",
+    file: "runtime/sim/invariants.ts",
+    from: "if (problem) throw new Error(problem);",
+    to: "",
+    caughtBy: [
+      [INVARIANTS, "keeps a save that breaks an invariant from loading, and from being written", /./],
+      [GATEHOUSE_SAVES, "neither loads nor saves a state that breaks a promise", /./],
+    ],
+  },
+  {
     name: "reload-not-verified",
     breaks: "A game that drops the kept world counts as going on",
     file: "runtime/agent/reload.ts",
@@ -1950,14 +1973,6 @@ const faults = [
     from: "const meet = guard.hp > 0 &&",
     to: "const meet = false &&",
     caughtBy: [[GATEHOUSE_SAVES, /anywhere in the old one/, /is in the way/]],
-  },
-  {
-    name: "gatehouse-two-names-for-a-step",
-    breaks: "A step can be named after a wall of the same height, and then a key that lies there is not found",
-    file: "demos/two-storey-encounter/encounter.ts",
-    from: "return supports(floor, tileArea(to.gx, to.gy)) || ",
-    to: "return true || ",
-    caughtBy: [[GATEHOUSE, "knows a step by one name only, although the low wall is as high", /./]],
   },
   {
     name: "gatehouse-bat-through-the-head",

@@ -2,18 +2,14 @@
 import type { SaveRules } from "../../runtime/agent/index.ts";
 import { createSaveStore } from "../../runtime/persistence/index.ts";
 import type { Migration, SaveStore, StorageBackend } from "../../runtime/persistence/index.ts";
+import { assertState } from "../../runtime/sim/index.ts";
 import type { World } from "../../runtime/sim/index.ts";
 import type { Space, Spot } from "../../runtime/spatial/index.ts";
 import { encounter } from "./encounter.ts";
 import type { Encounter } from "./encounter.ts";
 
 /** Refuse a state that the rules could not have made. */
-function validate(state: Encounter): void {
-  for (const { id, state: holds, when } of encounter.invariants ?? []) {
-    const problem = holds && (when?.(state as never) ?? true) ? holds(state) : true;
-    if (problem !== true) throw new Error(`${id}: ${typeof problem === "string" ? problem : problem.reason}`);
-  }
-}
+const validate = (state: Encounter): void => assertState(encounter, state);
 
 const wearShieldAndSword: Migration = {
   version: 2,

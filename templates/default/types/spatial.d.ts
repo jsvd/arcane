@@ -364,7 +364,7 @@ declare module "@arcane/runtime/spatial" {
   /**
    * A place for an actor: over a tile, with its feet as high as a surface. It is plain data.
    *
-   * A walker needs the surface under the whole tile. A flier can also be beside it or over a hole, and is then in the air.
+   * A walker needs this very surface under the whole tile. A flier can also be beside it or over a hole, and is then in the air.
    */
   export type Spot = Readonly<{
       /** ID of the solid whose top gives the height. */

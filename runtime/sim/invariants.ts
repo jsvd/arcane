@@ -1,6 +1,6 @@
 import { encodeSnapshot } from "../state/snapshot-codec.ts";
 import { _runStep } from "./step.ts";
-import type { AnyGame, Broken, Invariant, StepResult, World } from "./types.ts";
+import type { AnyGame, Broken, Invariant, StateOf, StepResult, World } from "./types.ts";
 import { _show } from "./values.ts";
 
 /** A world, and the step that led to it. The start of a game has no step. */
@@ -108,12 +108,29 @@ function assertStep(game: AnyGame, before: World<any>, actions: readonly any[], 
 }
 
 // Name the first invariant that a state breaks, or return null. Promises about steps are not checked.
-export function _brokenState(game: AnyGame, world: World<any>): string | null {
+export function _brokenState(game: AnyGame, state: unknown): string | null {
   for (const { id, run } of _checksOf(game)) {
-    const outcome = run(game, { world });
-    if (outcome !== true && outcome !== null) return `"${id}": ${_broken(outcome).reason}`;
+    try {
+      const outcome = run(game, { world: { state } as World<any> });
+      if (outcome !== true && outcome !== null) return `"${id}": ${_broken(outcome).reason}`;
+    } catch (error) {
+      return `"${id}" could not be checked: ${error instanceof Error ? error.message : error}`;
+    }
   }
   return null;
+}
+
+/**
+ * Throw if a state breaks one of the game's `state` invariants. Promises about steps are not checked.
+ * Use it to refuse a save that the rules could not have made. A store then also refuses to write one.
+ *
+ * @example
+ * createSaveStore<State>({ version: 1, validate: (state) => assertState(game, state) });
+ * createSaveStore<World<State>>({ version: 1, validate: ({ state }) => assertState(game, state) });
+ */
+export function assertState<G extends AnyGame>(game: G, state: StateOf<G>): void {
+  const problem = _brokenState(game, state);
+  if (problem) throw new Error(problem);
 }
 
 /**
