@@ -258,25 +258,17 @@ pub fn op_clear_sprites(state: &mut OpState) {
 /// Number of f32 values per sprite in the batch buffer.
 /// Layout: [texture_id, x, y, w, h, layer, uv_x, uv_y, uv_w, uv_h,
 ///          tint_r, tint_g, tint_b, tint_a, rotation, origin_x, origin_y,
-///          flip_x, flip_y, opacity, blend_mode, shader_id]
-pub const SPRITE_STRIDE: usize = 22;
+///          flags, opacity, blend_mode, shader_id]
+pub const SPRITE_STRIDE: usize = 21;
 
-/// Submit a batch of sprites from a packed Float32Array.
-/// Each sprite is SPRITE_STRIDE (22) f32 values. See layout above.
-/// Called from TS sprites.ts flush path for bulk submission.
-#[deno_core::op2(fast)]
-pub fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8]) {
-    let floats: &[f32] = bytemuck::cast_slice(data);
-    let sprite_count = floats.len() / SPRITE_STRIDE;
+/// Bits of the `flags` slot. Matches sprites.ts.
+const FLAG_FLIP_X: u32 = 1;
+const FLAG_FLIP_Y: u32 = 2;
+const FLAG_SCREEN_SPACE: u32 = 4;
 
-    // Check if a render target is active — batch goes to target or main surface
-    let active_target = {
-        use super::target_ops::TargetState;
-        let ts = state.borrow::<Rc<RefCell<TargetState>>>();
-        ts.borrow().active_target
-    };
-
-    let parse_cmd = |s: &[f32]| SpriteCommand {
+fn parse_sprite(s: &[f32]) -> SpriteCommand {
+    let flags = s[17].to_bits();
+    SpriteCommand {
         texture_id: s[0].to_bits(),
         x: s[1],
         y: s[2],
@@ -294,11 +286,28 @@ pub fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8]) {
         rotation: s[14],
         origin_x: s[15],
         origin_y: s[16],
-        flip_x: s[17] != 0.0,
-        flip_y: s[18] != 0.0,
-        opacity: s[19],
-        blend_mode: (s[20] as u8).min(3),
-        shader_id: s[21].to_bits(),
+        flip_x: flags & FLAG_FLIP_X != 0,
+        flip_y: flags & FLAG_FLIP_Y != 0,
+        opacity: s[18],
+        blend_mode: (s[19] as u8).min(3),
+        shader_id: s[20].to_bits(),
+        screen_space: flags & FLAG_SCREEN_SPACE != 0,
+    }
+}
+
+/// Submit a batch of sprites from a packed Float32Array.
+/// Each sprite is SPRITE_STRIDE (21) f32 values. See layout above.
+/// Called from TS sprites.ts flush path for bulk submission.
+#[deno_core::op2(fast)]
+pub fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8]) {
+    let floats: &[f32] = bytemuck::cast_slice(data);
+    let sprite_count = floats.len() / SPRITE_STRIDE;
+
+    // Check if a render target is active — batch goes to target or main surface
+    let active_target = {
+        use super::target_ops::TargetState;
+        let ts = state.borrow::<Rc<RefCell<TargetState>>>();
+        ts.borrow().active_target
     };
 
     if let Some(target_id) = active_target {
@@ -309,7 +318,7 @@ pub fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8]) {
         queue.reserve(sprite_count);
         for i in 0..sprite_count {
             let base = i * SPRITE_STRIDE;
-            queue.push(parse_cmd(&floats[base..base + SPRITE_STRIDE]));
+            queue.push(parse_sprite(&floats[base..base + SPRITE_STRIDE]));
         }
     } else {
         let bridge = state.borrow::<Rc<RefCell<RenderBridgeState>>>();
@@ -317,7 +326,7 @@ pub fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8]) {
         b.sprite_commands.reserve(sprite_count);
         for i in 0..sprite_count {
             let base = i * SPRITE_STRIDE;
-            b.sprite_commands.push(parse_cmd(&floats[base..base + SPRITE_STRIDE]));
+            b.sprite_commands.push(parse_sprite(&floats[base..base + SPRITE_STRIDE]));
         }
     }
 }
@@ -1477,3 +1486,34 @@ deno_core::extension!(
         op_is_touch_active,
     ],
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_sprite_reads_every_slot() {
+        let mut slots: Vec<f32> = (0..SPRITE_STRIDE).map(|i| i as f32).collect();
+        slots[0] = f32::from_bits(7);
+        slots[5] = f32::from_bits(-3i32 as u32);
+        slots[19] = 2.0;
+        slots[20] = f32::from_bits(9);
+        // Bits as sprites.ts writes them: 1 flips x, 2 flips y, 4 is screen space.
+        for (bits, flags) in [
+            (0, [false, false, false]),
+            (1, [true, false, false]),
+            (2, [false, true, false]),
+            (4, [false, false, true]),
+            (7, [true, true, true]),
+        ] {
+            slots[17] = f32::from_bits(bits);
+            let c = parse_sprite(&slots);
+            assert_eq!([c.flip_x, c.flip_y, c.screen_space], flags, "flags {bits}");
+            assert_eq!((c.texture_id, c.layer, c.blend_mode, c.shader_id), (7, -3, 2, 9));
+            assert_eq!([c.x, c.y, c.w, c.h], [1.0, 2.0, 3.0, 4.0]);
+            assert_eq!([c.uv_x, c.uv_y, c.uv_w, c.uv_h], [6.0, 7.0, 8.0, 9.0]);
+            assert_eq!([c.tint_r, c.tint_g, c.tint_b, c.tint_a], [10.0, 11.0, 12.0, 13.0]);
+            assert_eq!([c.rotation, c.origin_x, c.origin_y, c.opacity], [14.0, 15.0, 16.0, 18.0]);
+        }
+    }
+}

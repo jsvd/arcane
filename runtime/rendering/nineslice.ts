@@ -23,7 +23,6 @@
 
 import type { TextureId } from "./types.ts";
 import { drawSprite } from "./sprites.ts";
-import { getCamera } from "./camera.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -76,23 +75,6 @@ function normalizeBorder(border: number | NineSliceBorder): NineSliceBorder {
   return border;
 }
 
-function toWorld(
-  sx: number,
-  sy: number,
-  sw: number,
-  sh: number,
-  screenSpace: boolean,
-): { x: number; y: number; w: number; h: number } {
-  if (!screenSpace) return { x: sx, y: sy, w: sw, h: sh };
-  const cam = getCamera();
-  return {
-    x: cam.x + sx / cam.zoom,
-    y: cam.y + sy / cam.zoom,
-    w: sw / cam.zoom,
-    h: sh / cam.zoom,
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -124,7 +106,6 @@ export function drawNineSlice(
   const layerVal = options.layer ?? 0;
   const tint = options.tint ?? { r: 1, g: 1, b: 1, a: 1 };
   const opacity = options.opacity ?? 1;
-  const ss = options.screenSpace ?? false;
   const texW = options.textureWidth ?? 256;
   const texH = options.textureHeight ?? 256;
 
@@ -174,17 +155,17 @@ export function drawNineSlice(
     // Skip zero-sized slices
     if (slice.sw <= 0 || slice.sh <= 0 || slice.uvw <= 0 || slice.uvh <= 0) continue;
 
-    const world = toWorld(slice.sx, slice.sy, slice.sw, slice.sh, ss);
     drawSprite({
       textureId,
-      x: world.x,
-      y: world.y,
-      w: world.w,
-      h: world.h,
+      x: slice.sx,
+      y: slice.sy,
+      w: slice.sw,
+      h: slice.sh,
       layer: layerVal,
       uv: { x: slice.uvx, y: slice.uvy, w: slice.uvw, h: slice.uvh },
       tint,
       opacity,
+      screenSpace: options.screenSpace,
     });
   }
 }

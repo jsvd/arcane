@@ -61,6 +61,7 @@ capture() { # port, output file
 check_demo() { # entry, log, png; prints the failure reason
   local entry=$1 log=$2 png=$3 pid port reason=""
   rm -f "$png"
+  : > "$log" # The loop below reads it before xvfb-run starts
   setsid xvfb-run -a -s "-screen 0 1280x800x24" \
     env ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE_BIN" dev "$entry" --inspector 0 > "$log" 2>&1 &
   pid=$!

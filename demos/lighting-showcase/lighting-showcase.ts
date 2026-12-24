@@ -26,7 +26,6 @@ import {
   isKeyDown,
   isKeyPressed,
   createSolidTexture,
-  drawText,
   setAmbientLight,
   addPointLight,
   clearLights,
@@ -345,8 +344,8 @@ function drawComparisonScene(dt: number, VPW: number, VPH: number) {
   }
 
   // Labels
-  drawText("Point Lights Only", 30, 20, { scale: 2 });
-  drawText("+ Radiance Cascades GI", halfW + 30, 20, { scale: 2 });
+  hud.text("Point Lights Only", 30, 70, { scale: 2 });
+  hud.text("+ Radiance Cascades GI", halfW + 30, 70, { scale: 2 });
 }
 
 // --- Game bootstrap ---

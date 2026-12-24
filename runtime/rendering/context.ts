@@ -1,6 +1,9 @@
 /**
  * Screen-space rendering context.
  *
+ * Screen-space items use screen pixels. They ignore the camera, lighting and GI,
+ * and draw on top of the whole world. Layers order them among themselves.
+ *
  * Provides {@link withScreenSpace} to batch multiple draw calls
  * as screen-space without repeating `screenSpace: true` on each one.
  * Explicit `screenSpace` on individual calls always wins.
