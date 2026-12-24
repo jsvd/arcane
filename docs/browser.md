@@ -53,6 +53,7 @@ A page knows when the game runs: the first frame leaves the [performance mark](h
 | Feature | What the player gets | The build says |
 | --- | --- | --- |
 | Rigid body physics | Nothing: the game does not start | An error. `--allow` does not help |
+| `lightSpace()` | Its sprites as without it: evenly bright, unless the game also sets ambient light | `lightSpace` |
 | Gamepads | No input | Nothing. The console says so when one is connected |
 | Text input on a phone | No keyboard opens | Nothing |
 | Reverb | None, as in the native player | Nothing |
@@ -60,7 +61,7 @@ A page knows when the game runs: the first frame leaves the [performance mark](h
 
 A kind of draw, light, effect, asset or sound command that this host has never heard of is named and left out, and the build stops at it. `--allow` with that name builds anyway. So a new feature of the engine cannot disappear without a word.
 
-Of the 34 demos that open a window, 32 build as they are. `demos/roguelike/encounter-visual.ts` needs `--debug`, because it compares rules with agent tools, and `physics-playground` cannot be built. `node scripts/check-browser.mjs --demos` compares this with the build of each.
+Of the 34 demos that open a window, 31 build as they are. The gatehouse needs `--allow lightSpace`. `demos/roguelike/encounter-visual.ts` needs `--debug`, because it compares rules with agent tools, and `physics-playground` cannot be built. `node scripts/check-browser.mjs --demos` compares this with the build of each.
 
 ## Rules that give the same everywhere
 

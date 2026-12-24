@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use arcane_core::audio::{AudioBus, AudioCommand};
-use arcane_core::renderer::{GeoCommand, Material, MeshData, MeshUse, Request, Sampling, SdfFill, TextureSource};
+use arcane_core::renderer::{
+    GeoCommand, Material, MeshData, MeshUse, Request, Sampling, SdfFill, SpaceBox, SpaceLight, SpaceLighting, SpritePlace, TextureSource,
+};
 use arcane_core::scripting::frame_ops::{Gamepad, Mouse, Point, Viewport};
 use arcane_core::scripting::render_ops::RenderBridgeState;
 use arcane_core::scripting::ArcaneRuntime;
@@ -41,6 +43,11 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
     assert_eq!(frame.lighting.ambient, [0.5, 0.25, 0.125]);
     let p = &frame.lighting.lights[0];
     assert_eq!([p.x, p.y, p.radius, p.r, p.g, p.b, p.intensity], [1.0, 2.0, 3.0, 0.5, 0.25, 1.0, 4.0]);
+    let space_box = |bottom, top| SpaceBox { low: [1.0, 2.0, bottom], high: [3.0, 4.0, top] };
+    assert_eq!(frame.lighting.space, Some(SpaceLighting {
+        rays: true, view: [64.0, 32.0, 16.0], ambient: [0.5, 0.25, 0.125], boxes: vec![space_box(5.0, 6.0)],
+        lights: vec![SpaceLight { at: [1.0, 2.0, 3.0], radius: 100.0, color: [0.5, 0.25, 1.0], intensity: 4.0 }],
+    }));
     let gi = &frame.radiance;
     assert_eq!((gi.enabled, gi.gi_intensity), (true, 1.0));
     assert_eq!((gi.probe_spacing, gi.interval, gi.cascade_count), (Some(16.0), Some(4.0), Some(4)));
@@ -66,6 +73,11 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
     assert_eq!((sprite.texture_id, sprite.shader_id, sprite.blend_mode, sprite.flip_y), (2, 1, 1, false));
     assert_eq!((sprite.material_id, with_material.material_id, with_material.flip_x), (0, 1, true));
     assert_eq!((sprite.repeat, with_material.repeat, with_material.uv_w, with_material.uv_h), (false, true, 2.0, 1.0));
+    // The place is that of the right sprite, also behind a mask
+    assert_eq!([sprite.place, with_material.place, masked.place], [
+        None, Some(SpritePlace { shows: space_box(7.0, 8.0), upright: false }),
+        Some(SpritePlace { shows: space_box(9.0, 10.0), upright: true }),
+    ]);
     let line = GeoCommand::LineSeg {
         x1: 1.0, y1: 2.0, x2: 3.0, y2: 4.0, thickness: 5.0, r: 0.0, g: 1.0, b: 0.0, a: 1.0, layer: 6, mask: 0,
     };

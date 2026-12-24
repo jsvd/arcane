@@ -195,6 +195,8 @@ export {
   colorTemp,
   setDayNightCycle,
 } from "./lighting.ts";
+export type { SpaceLight, SpaceLightOptions, SpaceLightReport } from "./space-light.ts";
+export { lightSpace, _resetSpaceLightWarning } from "./space-light.ts";
 
 // Text
 export type { BitmapFont, TextOptions, TextMeasurement, TextOutline, TextShadow, MSDFFont, MSDFGlyph, TextAlign, TextLayoutOptions } from "./text.ts";

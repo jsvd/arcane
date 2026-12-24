@@ -4,7 +4,7 @@ import { createSolidTexture } from "./texture.ts";
 import { _warnColor } from "../ui/colors.ts";
 import { resolveScreenSpace } from "./context.ts";
 import { clearWindowSprites, drawPass } from "../host/frame.ts";
-import { BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, MATERIAL_SHIFT, REPEAT, TRANSLUCENT } from "../host/layout.ts";
+import { BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, MATERIAL_SHIFT, REPEAT, SPRITE_STRIDE, TRANSLUCENT } from "../host/layout.ts";
 
 // --- Color texture cache (moved from game/color-sprite.ts) ---
 /** @internal Color texture cache. Keyed by "r_g_b_a" string. */
@@ -139,7 +139,7 @@ export function drawSprite(opts: SpriteOptions): void {
     y = y + Math.floor(rawOffsetY);
   }
 
-  const { sprites } = drawPass(ss);
+  const { sprites, places } = drawPass(ss);
   const base = sprites.add();
   const { floats, ints } = sprites;
   // parse_sprite in render_ops.rs reads this layout. Integers go in as bits, not as floats.
@@ -167,6 +167,13 @@ export function drawSprite(opts: SpriteOptions): void {
   floats[base + 18] = opts.opacity ?? 1;
   floats[base + 19] = opts.depth ?? 0;
   ints[base + 20] = opts.shaderId ?? 0;
+
+  if (!opts.inSpace || ss || opts.shaderId) return;
+  const { area, bottom, top, upright } = opts.inSpace;
+  const place = places.add();
+  places.ints[place] = base / SPRITE_STRIDE;
+  places.ints[place + 1] = upright ? 1 : 0;
+  places.floats.set([area.x0, area.y0, bottom, area.x1, area.y1, top], place + 2);
 }
 
 /** @internal Draw one tile: an unrotated, untinted world-space sprite. */

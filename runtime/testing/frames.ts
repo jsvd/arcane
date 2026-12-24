@@ -14,10 +14,11 @@ import { headless } from "../host/index.ts";
 import type { HeadlessHost } from "../host/headless.ts";
 import { IDLE_INPUT } from "../host/headless.ts";
 import {
-  BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, SHAPE_STRIDE, SPRITE_STRIDE, TRANSLUCENT,
+  BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, PLACE_STRIDE, SHAPE_STRIDE, SPRITE_STRIDE, TRANSLUCENT,
 } from "../host/layout.ts";
 import type { AudioCommand, Draws, FrameInput, FrameOutput, Lighting, Pass, SdfShape } from "../host/types.ts";
 import { _finishFrame } from "../rendering/loop.ts";
+import type { Box } from "../spatial/types.ts";
 
 /** Where something was drawn. */
 export type DrawnIn = {
@@ -67,10 +68,12 @@ export type DrawnSprite = DrawnIn & {
   materialId: number;
   /** The channels of the material, as texture IDs or 0. Undefined without a material. */
   material?: { normal: number; emissive: number; emissiveIntensity: number };
+  /** Where it is in space. Undefined without a place. */
+  inSpace?: Box & { upright: boolean };
 };
 
 /** One mesh of `drawMesh()`, where it ended up: turned, scaled, mirrored and deformed. */
-export type DrawnMesh = Omit<DrawnSprite, "w" | "h" | "uv" | "originX" | "originY" | "flipX" | "flipY"> & {
+export type DrawnMesh = Omit<DrawnSprite, "w" | "h" | "uv" | "originX" | "originY" | "flipX" | "flipY" | "inSpace"> & {
   /** The same mesh has the same ID in every frame. */
   meshId: number;
   /** Below 0 if the mesh is mirrored. */
@@ -250,6 +253,7 @@ function decodeSprites(host: HeadlessHost, draws: Draws): Omit<DrawnSprite, keyo
 
 function decodeRecords(host: HeadlessHost, draws: Draws, meshes: boolean): Omit<DrawnSprite, keyof DrawnIn>[] {
   const { floats, ints, starts } = recordsOf(draws, meshes);
+  const places = decodePlaces(draws.places);
   return starts.map((i) => {
     const asset = host.texture(ints[i]);
     const color = asset?.type === "color"
@@ -274,8 +278,19 @@ function decodeRecords(host: HeadlessHost, draws: Draws, meshes: boolean): Omit<
           normal: material.normal, emissive: material.emissive, emissiveIntensity: material.emissiveIntensity,
         },
       }),
+      ...(places.has(i / SPRITE_STRIDE) && { inSpace: places.get(i / SPRITE_STRIDE) }),
     };
   });
+}
+
+/** Places by the position of their sprite. */
+function decodePlaces(floats: Float32Array): Map<number, DrawnSprite["inSpace"]> {
+  const ints = new Uint32Array(floats.buffer, floats.byteOffset, floats.length);
+  return new Map(Array.from({ length: floats.length / PLACE_STRIDE }, (_, index) => {
+    const at = index * PLACE_STRIDE;
+    const [x0, y0, bottom, x1, y1, top] = floats.subarray(at + 2);
+    return [ints[at], { area: { x0, y0, x1, y1 }, bottom, top, upright: ints[at + 1] === 1 }];
+  }));
 }
 
 function decodeShapes(floats: Float32Array): Omit<DrawnShape, keyof DrawnIn>[] {

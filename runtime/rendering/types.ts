@@ -1,3 +1,5 @@
+import type { Box } from "../spatial/types.ts";
+
 /**
  * Opaque handle to a loaded texture. Returned by {@link loadTexture} or {@link createSolidTexture}.
  * IDs start at 1.
@@ -104,6 +106,13 @@ export type SpriteOptions = {
    * Not used with a `shaderId`, which decides the whole look, or for the `shadow`.
    */
   materialId?: MaterialId;
+  /**
+   * Where the pixels are in space, for `lightSpace()`: the box that this sprite shows, drawn where `spaceToPixels()`
+   * puts it. Each pixel is then a point on its top or on one of its two sides. `upright: true` is for a figure that
+   * stands in the box instead: a flat picture on its middle, facing the viewer. Not used by a `shaderId`.
+   * Without `lightSpace()` it changes nothing.
+   */
+  inSpace?: Box & { readonly upright?: boolean };
   /**
    * Simple 2D shadow: draws a squashed, tinted duplicate beneath the sprite.
    * No GPU changes — pure sprite duplication with transform.

@@ -47,5 +47,5 @@ export function drawBox(box: Box, { tint, layer, depth, opacity = 1, gaps = fals
   const size = [x1 - x0, y1 - y0, top - bottom] as const;
   const key = `${size} ${gaps}`;
   if (!textures.has(key)) textures.set(key, boxTexture(...size, gaps));
-  drawSprite({ textureId: textures.get(key)!, ...boundsOf(box), tint, opacity, layer, depth });
+  drawSprite({ textureId: textures.get(key)!, ...boundsOf(box), tint, opacity, layer, depth, inSpace: box });
 }

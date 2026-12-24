@@ -122,7 +122,7 @@ async function nativeWindow() {
 
 /** Real keys in Chromium. The debug build answers what the world is. */
 async function inBrowser() {
-  const server = await serve({ "/gatehouse/": buildBrowser({ entry: join(root, ENTRY), debug: true }).files });
+  const server = await serve({ "/gatehouse/": buildBrowser({ entry: join(root, ENTRY), debug: true, allow: ["lightSpace"] }).files });
   const browser = await launch(SOFTWARE_GPU);
   try {
     const page = await browser.open();

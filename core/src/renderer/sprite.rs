@@ -11,6 +11,7 @@ use super::gpu::GpuContext;
 use super::lighting::LightingUniform;
 use super::material::{Material, Materials};
 use super::mesh::{Mesh, MeshData, MeshUse};
+use super::space_light::{PlaceInstance, SpaceLighting, SpaceLights, SpritePlace};
 use super::texture::TextureStore;
 
 /// Blend mode constants. Matches TS enum order.
@@ -58,6 +59,8 @@ pub struct SpriteCommand {
     /// Draw this instead of a quad. `x` and `y` are where its origin is, `w` and `h` scale it, and the UVs,
     /// flips and rotation origin have to be the neutral ones.
     pub mesh: Option<MeshUse>,
+    /// Where it is in space. Only [`SpritePipeline::light_space`] reads it. A mesh or a custom shader ignores it.
+    pub place: Option<SpritePlace>,
 }
 
 /// How a sprite takes part in its layer. The phases follow each other.
@@ -135,6 +138,7 @@ fn by_state(a: &SpriteCommand, b: &SpriteCommand) -> Ordering {
         .then(a.texture_id.cmp(&b.texture_id))
         .then(a.material_id.cmp(&b.material_id))
         .then(a.repeat.cmp(&b.repeat))
+        .then(a.place.is_some().cmp(&b.place.is_some()))
 }
 
 /// Per-vertex data for the unit quad. Those of a mesh are in two buffers, so that the positions can change alone.
@@ -230,6 +234,8 @@ pub(super) struct SpriteShader {
     /// Fragment functions for meshes, in the same order.
     mesh_functions: [&'static str; 2],
     format: wgpu::TextureFormat,
+    /// Whether slot 2 has a [`PlaceInstance`] for every sprite. Meshes have their UVs there.
+    places: bool,
     /// By blend mode, phase, use of the stencil, and whether it is for meshes. Each is made when it is first needed.
     pipelines: RefCell<HashMap<(u8, Phase, Stencil, bool), wgpu::RenderPipeline>>,
 }
@@ -246,11 +252,20 @@ impl SpriteShader {
         format: wgpu::TextureFormat,
         blend_modes: std::ops::RangeInclusive<u8>,
     ) -> Self {
-        let shader = Self { name, layout, module, functions, mesh_functions, format, pipelines: RefCell::default() };
+        let shader = Self { name, layout, module, functions, mesh_functions, format, places: false, pipelines: RefCell::default() };
         for blend in blend_modes {
             shader.pipeline(device, blend, Phase::Flat, Stencil::Absent, false);
         }
         shader
+    }
+
+    /// A shader that also takes the place of each sprite. It draws no meshes, and no pipeline is made before it is needed.
+    pub fn with_places(
+        name: &'static str, layout: wgpu::PipelineLayout, module: wgpu::ShaderModule, functions: [&'static str; 3],
+        format: wgpu::TextureFormat,
+    ) -> Self {
+        let mesh_functions = [functions[1], functions[2]];
+        Self { name, layout, module, functions, mesh_functions, format, places: true, pipelines: RefCell::default() }
     }
 
     fn pipeline(
@@ -328,12 +343,19 @@ impl SpriteShader {
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes,
         };
+        let places = wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<PlaceInstance>() as wgpu::BufferAddress,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &wgpu::vertex_attr_array![8 => Float32x4, 9 => Float32x4],
+        };
         let (streams, positions, uvs);
         let buffers: &[wgpu::VertexBufferLayout] = if mesh {
             positions = wgpu::vertex_attr_array![0 => Float32x2];
             uvs = wgpu::vertex_attr_array![1 => Float32x2];
             streams = [mesh_stream(&positions), instance_layout, mesh_stream(&uvs)];
             &streams
+        } else if self.places {
+            &[vertex_layout, instance_layout, places]
         } else {
             &[vertex_layout, instance_layout]
         };
@@ -384,6 +406,7 @@ pub struct SpritePipeline {
     camera_bind_group_layout: wgpu::BindGroupLayout,
     format: wgpu::TextureFormat,
     materials: Option<Materials>,
+    space_lights: Option<SpaceLights>,
     meshes: HashMap<u32, Mesh>,
 }
 
@@ -392,6 +415,7 @@ pub struct SpritePipeline {
 enum Shader {
     Plain,
     Material,
+    Space,
     Custom(u32),
 }
 
@@ -561,6 +585,7 @@ impl SpritePipeline {
             camera_bind_group_layout,
             format: surface_format,
             materials: None,
+            space_lights: None,
             meshes: HashMap::new(),
         }
     }
@@ -574,15 +599,39 @@ impl SpritePipeline {
         id: u32,
         material: Material,
     ) {
-        self.materials
-            .get_or_insert_with(|| {
-                Materials::new(device, queue, self.format, &self.camera_bind_group_layout, &self.texture_bind_group_layout)
-            })
-            .create(device, textures, id, material);
+        self.materials(device, queue).create(device, textures, id, material);
+    }
+
+    fn materials(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> &mut Materials {
+        self.materials.get_or_insert_with(|| {
+            Materials::new(device, queue, self.format, &self.camera_bind_group_layout, &self.texture_bind_group_layout)
+        })
     }
 
     pub fn clear_materials(&mut self) {
         self.materials = None;
+        self.space_lights = None;
+    }
+
+    /// Light sprites that have a place with these lights, until the next call. `None` lights them like the others.
+    pub fn light_space(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, lighting: Option<&SpaceLighting>) {
+        let Some(lighting) = lighting else {
+            if let Some(lights) = &mut self.space_lights {
+                lights.on = false;
+            }
+            return;
+        };
+        if self.space_lights.is_none() {
+            let materials = self.materials(device, queue);
+            materials.create_empty(device);
+            let materials = self.materials.as_ref().unwrap();
+            self.space_lights = Some(SpaceLights::new(
+                device, self.format, materials, &self.camera_bind_group_layout, &self.texture_bind_group_layout,
+            ));
+        }
+        let lights = self.space_lights.as_mut().unwrap();
+        lights.on = true;
+        lights.write(queue, lighting);
     }
 
     /// Upload a mesh once. Sprites draw it by its ID.
@@ -692,19 +741,23 @@ impl SpritePipeline {
 
         let mut stats = SpriteStats { bind_groups: 2, ..Default::default() };
 
+        let space_lights = self.space_lights.as_ref().filter(|lights| lights.on && !screen_space && !stencil.is_area());
+
         // Batch by everything that needs another pipeline or binding (commands pre-sorted)
         let state = |c: &SpriteCommand| {
             if stencil.is_area() {
-                return (0, BLEND_ALPHA, c.texture_id, c.repeat, 0, Phase::Flat, c.mesh);
+                return (0, BLEND_ALPHA, c.texture_id, c.repeat, 0, Phase::Flat, c.mesh, false);
             }
-            (c.shader_id, c.blend_mode.min(3), c.texture_id, c.repeat, c.material_id, c.phase(), c.mesh)
+            let in_space = space_lights.is_some() && c.place.is_some() && c.shader_id == 0 && c.mesh.is_none();
+            (c.shader_id, c.blend_mode.min(3), c.texture_id, c.repeat, c.material_id, c.phase(), c.mesh, in_space)
         };
         let mut current: Option<(Shader, u8, Phase, bool)> = None;
         let mut quad_is_set = true;
-        // Group 2 of sprites with a material, made for the first of them
+        // Group 2 of sprites with a material and of those in space, made for the first of them
         let mut material_lighting: Option<wgpu::BindGroup> = None;
+        let mut space_lighting: Option<wgpu::BindGroup> = None;
         for batch in commands.chunk_by(|a, b| state(a) == state(b)) {
-            let (shader, blend, tex_id, repeat, material_id, phase, mesh) = state(&batch[0]);
+            let (shader, blend, tex_id, repeat, material_id, phase, mesh, in_space) = state(&batch[0]);
             let has_mesh = mesh.is_some();
             let mesh = match mesh {
                 None => None,
@@ -714,10 +767,14 @@ impl SpritePipeline {
                 },
             };
             let material = self.materials.as_ref()
-                .filter(|_| shader == 0 && material_id != 0)
-                .and_then(|materials| Some((materials, materials.get(material_id)?)));
+                .filter(|_| shader == 0 && (material_id != 0 || in_space))
+                .and_then(|materials| {
+                    let found = materials.get(material_id).or_else(|| if in_space { materials.get(0) } else { None });
+                    Some((materials, found?))
+                });
 
             let wanted = match (shader, material) {
+                (0, _) if in_space => (Shader::Space, blend, phase, has_mesh),
                 (0, None) => (Shader::Plain, blend, phase, has_mesh),
                 (0, Some(_)) => (Shader::Material, blend, phase, has_mesh),
                 _ => (Shader::Custom(shader), BLEND_ALPHA, phase, has_mesh), // It has no other blend mode
@@ -726,6 +783,7 @@ impl SpritePipeline {
                 let source = match wanted.0 {
                     Shader::Plain => &self.shader,
                     Shader::Material => &material.unwrap().0.shader,
+                    Shader::Space => &space_lights.unwrap().shader,
                     Shader::Custom(_) => match shaders.get_shader(shader) {
                         Some(custom) => custom,
                         None => continue, // skip batch if shader not loaded
@@ -734,21 +792,24 @@ impl SpritePipeline {
                 render_pass.set_pipeline(&source.pipeline(device, wanted.1, phase, stencil, has_mesh));
                 stats.pipelines += 1;
 
-                // Group 2 has another layout for materials
-                let had_material = matches!(current, Some((Shader::Material, ..)));
-                match material {
-                    Some((materials, _)) if !had_material => {
-                        let lighting = material_lighting.get_or_insert_with(|| {
+                // Group 2 has another layout for materials, and one more for sprites in space
+                let kind = |shader| match shader {
+                    Shader::Plain | Shader::Custom(_) => 0,
+                    Shader::Material => 1,
+                    Shader::Space => 2,
+                };
+                if kind(wanted.0) != current.map_or(0, |(shader, ..)| kind(shader)) {
+                    let lighting = match (wanted.0, material) {
+                        (Shader::Material, Some((materials, _))) => &*material_lighting.get_or_insert_with(|| {
                             materials.lighting(device, &space.lighting_buffer, gi_light)
-                        });
-                        render_pass.set_bind_group(2, &*lighting, &[]);
-                        stats.bind_groups += 1;
-                    }
-                    None if had_material => {
-                        render_pass.set_bind_group(2, &space.lighting_bind_group, &[]);
-                        stats.bind_groups += 1;
-                    }
-                    _ => {}
+                        }),
+                        (Shader::Space, Some((materials, _))) => &*space_lighting.get_or_insert_with(|| {
+                            space_lights.unwrap().lighting(device, materials, &space.lighting_buffer, gi_light)
+                        }),
+                        _ => &space.lighting_bind_group,
+                    };
+                    render_pass.set_bind_group(2, lighting, &[]);
+                    stats.bind_groups += 1;
                 }
                 if let Some(params) = shaders.get_bind_group(shader) {
                     render_pass.set_bind_group(3, params, &[]);
@@ -807,6 +868,15 @@ impl SpritePipeline {
                 stats.bind_groups += 1;
             }
             render_pass.set_vertex_buffer(1, instance_buffer.slice(..));
+            if in_space {
+                let places: Vec<PlaceInstance> = batch.iter().filter_map(|c| c.place).map(PlaceInstance::from).collect();
+                let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("sprite_place_buffer"),
+                    contents: bytemuck::cast_slice(&places),
+                    usage: wgpu::BufferUsages::VERTEX,
+                });
+                render_pass.set_vertex_buffer(2, buffer.slice(..));
+            }
             let count = instances.len() as u32;
             if let Some((mesh, positions)) = mesh {
                 let positions = positions.map(|moved| {

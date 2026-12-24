@@ -117,7 +117,8 @@ describe("a frame", () => {
       R.clearLights();
       R.disableGlobalIllumination();
     });
-    const { ambient, gi, ...lists } = next.lighting;
+    const { ambient, gi, space, ...lists } = next.lighting;
+    assert.equal(space, undefined);
     assert.deepEqual([ambient, gi.enabled, gi.interval], [{ r: 0.5, g: 0.25, b: 0.125 }, false, 6]);
     assert.ok(Object.values(lists).every((list) => list.length === 0));
     assert.equal(frame.lighting.gi.enabled, true);

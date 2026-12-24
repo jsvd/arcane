@@ -57,6 +57,7 @@ const ASSETS = "runtime/assets/build.test.ts";
 const COMPARE = "runtime/assets/compare.test.ts";
 const ATLAS = "runtime/rendering/atlas.test.ts";
 const MASK = "runtime/rendering/mask.test.ts";
+const SPACE_LIGHT = "runtime/rendering/space-light.test.ts";
 const KNIGHT = "demos/knight/knight.test.ts";
 const RIG = "runtime/rig/rig.test.ts";
 const MESH = "runtime/rendering/mesh.test.ts";
@@ -899,6 +900,46 @@ const faults = [
     from: " | (materialId << MATERIAL_SHIFT);",
     to: ";",
     caughtBy: [["runtime/rendering/material.test.ts", "is in the frame next to the flips, with its channels", /\+\s+0,\n-\s+\d+,/]],
+  },
+  {
+    name: "place-of-another-sprite",
+    breaks: "The place of a sprite in space goes to the first sprite of the frame",
+    file: "runtime/rendering/sprites.ts",
+    from: "places.ints[place] = base / SPRITE_STRIDE;",
+    to: "places.ints[place] = 0;",
+    caughtBy: [[SPACE_LIGHT, "goes with its sprite, also in a mask, and takes nothing from the others", /./]],
+  },
+  {
+    name: "light-stopped-by-openings",
+    breaks: "The openings of a floor cast shadows like the floor",
+    file: "runtime/rendering/space-light.ts",
+    from: "holes.reduce<Area[]>(",
+    to: "[].reduce<Area[]>(",
+    caughtBy: [[SPACE_LIGHT, "cuts a floor with openings into boxes without any", /-\s+'11001'/]],
+  },
+  {
+    name: "silent-box-limit",
+    breaks: "Boxes that do not fit in a frame are left out without a word",
+    file: "runtime/rendering/space-light.ts",
+    from: "boxes: found.length - boxes.length }",
+    to: "boxes: 0 }",
+    caughtBy: [[SPACE_LIGHT, "says once how many lights and boxes do not fit", /-\s+boxes: 4/]],
+  },
+  {
+    name: "light-in-a-rule",
+    breaks: "A rule can light the scene, as if light decided something",
+    file: "runtime/rendering/space-light.ts",
+    from: '  _refuseEffectInRule("lightSpace");',
+    to: "",
+    caughtBy: [[SPACE_LIGHT, "is refused in a rule, because light decides nothing", /./]],
+  },
+  {
+    name: "browser-silent-about-space-light",
+    breaks: "A browser leaves out the lights in space without naming them",
+    file: "runtime/browser/unsupported.ts",
+    from: "if (frame.lighting.space) found.push(LIGHT_SPACE);",
+    to: "",
+    caughtBy: [[BROWSER, "says once what it cannot do, and goes on", /-\s+'lightSpace'/]],
   },
   {
     name: "mirror-keeps-turn",
