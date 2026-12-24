@@ -25,6 +25,7 @@ arcane/
 │   ├── architecture.md            — Two-layer design (Rust + TypeScript)
 │   ├── world-authoring.md         — Code-defined scenes, worlds, tilemaps
 │   ├── agent-tooling.md           — Claude Code agents, skills, MCP tools
+│   ├── audits/                    — Measured reviews behind architecture decisions
 │   ├── development-workflow.md    — Parallel dev, model selection, worktrees
 │   ├── roadmap.md                 — Historical phase archive
 │   ├── technical-decisions.md     — ADR-style decision log
