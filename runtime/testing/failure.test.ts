@@ -2,6 +2,7 @@ import { describe, it, assert } from "./harness.ts";
 import { checked, createWorld, defineGame, step } from "../sim/index.ts";
 import { createFailure, decodeFailure, encodeFailure, replayFailure, updateFailure } from "./failure.ts";
 import type { Failure } from "./failure.ts";
+import { checkReachableStates } from "./explore.ts";
 import { checkExample, checkRandomPlay } from "./random-play.ts";
 import type { VerificationReport } from "./report.ts";
 
@@ -204,5 +205,23 @@ describe("an invariant with a code", () => {
     const [, , result] = checkExample(game, { seed: 1 }, []).results;
     assert.equal(result.verdict, "unknown");
     assert.match(result.reason!, /Return true, or the reason/);
+  });
+});
+
+describe("failures found by a search of every state", () => {
+  it("keep their code and are saved as the shortest game", () => {
+    const result = fits(checkReachableStates(tank(), { seed: 1, maxStates: 20 }));
+    assert.deepEqual([result.counterexample!.code, result.counterexample!.original.code], ["bulges", "bulges"]);
+    const failure = decodeFailure(encodeFailure(createFailure(tank(), result, source)));
+    assert.equal(failure.invariant.code, "bulges");
+    assert.deepEqual(stepsOf(failure.shortened), ["pour", "pour", "pour"]);
+    assert.match(replayFailure(tank(), failure), /^Reproduced: "fits" breaks after 3 steps/);
+  });
+
+  it("cannot be saved for a goal, because no file can hold it", () => {
+    const { results } = checkReachableStates(tank({ limit: 2 }), { seed: 1, goal: ({ water }) => water === 0 });
+    const stuck = results.find(({ property }) => property.id === "engine.goal-stays-reachable")!;
+    assert.equal(stuck.counterexample!.code, "dead-end");
+    assert.throws(() => createFailure(tank({ limit: 2 }), stuck, source), /"engine.goal-stays-reachable" is not an invariant of "tank". A file cannot hold a goal/);
   });
 });

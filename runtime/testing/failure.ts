@@ -302,7 +302,8 @@ export function updateFailure(game: AnyGame, failure: Failure, expect: Failure["
 /**
  * Save what a check found, as the original run and the shortened one. The failure expects `"fails"`.
  *
- * @param result - A failed result of `checkRandomPlay` or `checkExample`.
+ * @param result - A failed result of `checkRandomPlay`, `checkExample` or `checkReachableStates`. A file
+ *   cannot hold a goal, so write a dead end as an invariant first.
  * @param source - Where the checked game is exported from, and a note for people.
  *
  * @throws Error if there is no counterexample, if it does not repeat, or if shortening changed
@@ -318,6 +319,9 @@ export function createFailure(
 ): Failure {
   const { property: { id, revision }, counterexample } = result;
   if (!counterexample) throw new Error(`"${id}" has no counterexample to save. Its verdict is ${result.verdict}`);
+  if (!_checksOf(game).some((known) => known.id === id)) {
+    throw new Error(`"${id}" is not an invariant of "${game.id}". A file cannot hold a goal, so write the promise as an invariant first`);
+  }
   if (!counterexample.repeats) {
     throw new Error(`The counterexample of "${id}" did not break it a second time, so there is nothing to save`);
   }
