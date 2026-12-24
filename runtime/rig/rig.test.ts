@@ -24,7 +24,7 @@ const sleeveSource: MeshSource = {
   uvs: COLUMNS.flatMap((x) => [[x / 20, 0], [x / 20, 1]] as const),
   triangles: [0, 2, 4, 6].flatMap((i) => [[i, i + 2, i + 1], [i + 1, i + 2, i + 3]] as const),
   weights: COLUMNS.flatMap((x) => {
-    const weights = x < 10 ? { upper: 1 } : x > 10 ? { lower: 1 } : { upper: 0.5, lower: 0.5 };
+    const weights: Record<string, number> = x < 10 ? { upper: 1 } : x > 10 ? { lower: 1 } : { upper: 0.5, lower: 0.5 };
     return [weights, weights];
   }),
 };
