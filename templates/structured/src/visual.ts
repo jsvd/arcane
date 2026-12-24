@@ -8,10 +8,13 @@
 import { createGame } from "@arcane/runtime/game";
 import { registerAgent } from "@arcane/runtime/agent";
 import { isKeyPressed } from "@arcane/runtime/rendering";
-import { createWorld, step } from "@arcane/runtime/sim";
+import { checked, createWorld, step } from "@arcane/runtime/sim";
 import type { ActionOf, StepResult } from "@arcane/runtime/sim";
-import { game } from "./game.ts";
+import { game as rules } from "./game.ts";
 import { eventText, renderHud, renderWorld } from "./render.ts";
+
+/** Every step also checks the invariants. A broken one stops the step with an error. Use `rules` for players. */
+const game = checked(rules);
 
 const SEED = 42;
 const app = createGame({ background: { r: 0.06, g: 0.09, b: 0.13 } });

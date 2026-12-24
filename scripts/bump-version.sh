@@ -30,7 +30,10 @@ sed -i '' "s/^version = \"$OLD\"/version = \"$NEW\"/" "$ROOT/core/Cargo.toml"
 sed -i '' "s/^version = \"$OLD\"/version = \"$NEW\"/" "$ROOT/cli/Cargo.toml"
 sed -i '' "s/arcane-core = { version = \"$OLD\"/arcane-core = { version = \"$NEW\"/" "$ROOT/cli/Cargo.toml"
 
-# 3. Regenerate Cargo.lock
+# 3. runtime — the version in verification reports
+sed -i '' "s/\"$OLD\"/\"$NEW\"/" "$ROOT/runtime/testing/version.ts"
+
+# 4. Regenerate Cargo.lock
 echo "Regenerating Cargo.lock..."
 (cd "$ROOT" && cargo check --quiet 2>&1)
 
@@ -38,6 +41,7 @@ echo "Regenerating Cargo.lock..."
 FILES=(
   "$ROOT/core/Cargo.toml"
   "$ROOT/cli/Cargo.toml"
+  "$ROOT/runtime/testing/version.ts"
 )
 STALE=$(grep -n "$OLD" "${FILES[@]}" 2>/dev/null || true)
 if [ -n "$STALE" ]; then
@@ -52,6 +56,7 @@ echo "Done! Files updated:"
 git -C "$ROOT" diff --stat
 echo ""
 echo "Next steps:"
+echo "  ./scripts/generate-declarations.sh"
 echo "  # Update README.md status section version"
 echo "  git add -p && git commit -m 'Bump to v$NEW'"
 echo "  git tag v$NEW"

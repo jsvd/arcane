@@ -133,6 +133,8 @@ for entry in "${MODULES[@]}"; do
   # Strip internal exports: _-prefixed functions and constants.
   # Uses sed for single-line removals (safe and predictable).
   # Compatible with both macOS (BSD sed) and Linux (GNU sed).
+  # A _-prefixed declaration can span lines. It ends at the first line that is indented as little.
+  sed -E '/^  export declare (function|const) _.*[^;]$/,/^  [^ ].*;$/d' "$out_file" > "$out_file.tmp" && mv "$out_file.tmp" "$out_file"
   sed '/export.*function _/d; /export.*const _/d' "$out_file" > "$out_file.tmp" && mv "$out_file.tmp" "$out_file"
 
   lines=$(wc -l < "$out_file")

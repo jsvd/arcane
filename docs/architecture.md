@@ -188,8 +188,8 @@ For performance-critical paths, bulk submission is available:
 ### Testing (`runtime/testing/`)
 - Universal test harness (`describe`, `it`, `assert`) that runs in both Node and V8
 - **Sessions**: `createTASSession()` plays a game tick by tick, with named checkpoints and branches. It uses the game's own actions and its history is a [recording](simulation.md#recordings)
-- **Property-based testing**: `checkProperty()` / `assertProperty()` — generate random input sequences, test invariants across many runs, with automatic shrinking on failure
-- **Generators**: `randomKeys()`, `randomClicks()`, `randomActions()`, `combineGenerators()` — composable input generators for property tests
+- **Random play**: `checkRandomPlay()` plays seeded random games, checks the [invariants](simulation.md#invariants) of the game after each step and shortens a failing game
+- **Verification reports**: `createReport()`, `reportText()` and `assertPassed()` keep "passed within these bounds" apart from "proved", and never pass a check that did not apply or did not finish
 - State snapshots for determinism verification
 - **Goal search**: `session.findActions()` runs a breadth-first search over listed moves, each the actions of one tick. Check `status` before drawing a conclusion:
 

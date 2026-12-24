@@ -8,7 +8,7 @@ declare module "@arcane/runtime/testing" {
   import type { ActionOf } from "@arcane/runtime/sim";
   import type { AnyGame } from "@arcane/runtime/sim";
   import type { InputOverride } from "@arcane/runtime/rendering";
-  import type { PRNGState } from "@arcane/runtime/state";
+  import type { NewWorld } from "@arcane/runtime/sim";
   import type { RecorderOptions } from "@arcane/runtime/sim";
   import type { Recording } from "@arcane/runtime/sim";
   import type { StartOf } from "@arcane/runtime/sim";
@@ -254,154 +254,149 @@ declare module "@arcane/runtime/testing" {
   export { describe, it, assert };
 
   /**
-   * Property-Based Testing framework for Arcane.
+   * Options for {@link checkRandomPlay}. The `seed` picks the games and the actions, and the same seed
+   * gives the same report. Start options for `setup` go in `options`. With `world`, every game starts there.
+   */
+  export type RandomPlayOptions<G> = (NewWorld<G> | Readonly<{
+      seed: number;
+      world: World<StateOf<G>>;
+  }>) & Readonly<{
+      /** Games to play. Default: 100. */
+      runs?: number;
+      /** Longest game, in steps. Default: 50. */
+      steps?: number;
+      /**
+       * Stop after this many milliseconds. Properties without a counterexample are then `"unknown"`.
+       * It is checked between steps, so it cannot stop a rule that never returns. Default: no limit.
+       */
+      timeLimitMs?: number;
+  }>;
+  /**
+   * Play random games and check every invariant after each step: those of the engine and those in
+   * `game.invariants`. A failing game is shortened. Actions come from the declared arguments and
+   * `choices`, and are legal except for one in five, which tests refusals.
    *
-   * Define invariants over game state that must hold for any sequence of random
-   * inputs. The framework generates seeded, reproducible random input sequences,
-   * tests invariants after each frame, and when a violation is found, shrinks
-   * the input to the minimal failing case.
+   * A pass says that nothing broke in these games. It is not a proof.
    *
    * @example
-   * ```ts
-   * import { property, randomKeys, checkProperty } from "../testing/property.ts";
-   * import type { InputFrame } from "../testing/property.ts";
-   *
-   * type State = { hp: number; maxHp: number; x: number };
-   *
-   * const result = checkProperty({
-   *   name: "HP never exceeds max",
-   *   seed: 42,
-   *   numRuns: 100,
-   *   framesPerRun: 50,
-   *   initialState: { hp: 100, maxHp: 100, x: 0 },
-   *   update: (state, input) => {
-   *     let hp = state.hp;
-   *     if (input.keysPressed.includes("h")) hp = Math.min(hp + 30, state.maxHp);
-   *     if (input.keysPressed.includes("d")) hp -= 10;
-   *     return { ...state, hp };
-   *   },
-   *   invariant: (state) => state.hp <= state.maxHp,
-   *   generator: randomKeys(["h", "d", "ArrowLeft", "ArrowRight"]),
-   * });
-   * ```
+   * assertPassed(checkRandomPlay(skirmish, { seed: 1 }));
    */
-  /** The input of one frame. */
-  export type InputFrame = Readonly<{
-      /** Keys held down during this frame. */
-      keysDown: readonly string[];
-      /** Keys newly pressed this frame. */
-      keysPressed: readonly string[];
-      /** Mouse X position in screen pixels. */
-      mouseX: number;
-      /** Mouse Y position in screen pixels. */
-      mouseY: number;
+  export declare function checkRandomPlay<G extends AnyGame>(game: G, options: RandomPlayOptions<G>): VerificationReport;
+  /**
+   * Play one written-out game and check every invariant after each step. To look at a counterexample
+   * again, give it `recording.start` and `[...recording.ticks, actions]`.
+   *
+   * @example
+   * checkExample(skirmish, { seed: 7 }, [[{ type: "hit" }], [{ type: "hit" }]]);
+   */
+  export declare function checkExample<G extends AnyGame>(game: G, start: StartOf<G>, steps: readonly (readonly ActionOf<G>[])[]): VerificationReport;
+
+  /**
+   * How a result was reached.
+   *
+   * - `"example"` - One written-out game.
+   * - `"random-testing"` - Games picked by a seed. Anything not picked was not looked at.
+   * - `"exhaustive"` - Every case within the limits.
+   * - `"proof"` - Every case there is, under the listed assumptions.
+   */
+  export type VerificationMethod = "example" | "random-testing" | "exhaustive" | "proof";
+  /**
+   * What a result says about one property. Only the first two are good news.
+   *
+   * - `"proved"` - Holds in every case, under the listed assumptions. Only a proof can say this.
+   * - `"passed-within-bounds"` - Held in every case that was looked at. Others may break it.
+   * - `"failed"` - There is a counterexample.
+   * - `"not-applicable"` - No case applied, so nothing was tested.
+   * - `"unknown"` - The check did not finish. `reason` says why.
+   */
+  export type Verdict = "proved" | "passed-within-bounds" | "failed" | "not-applicable" | "unknown";
+  /** Why a check gave no answer. `"inconclusive"` is a backend that finished without one, such as a solver's "unknown". */
+  export type Stopped = Readonly<{
+      cause: "timeout" | "unsupported" | "error" | "inconclusive";
+      detail: string;
   }>;
-  /** A generator produces a random InputFrame from a PRNG state. */
-  export type InputGenerator = (rng: PRNGState) => [InputFrame, PRNGState];
-  /** An invariant function — returns true if the state is valid, false if violated. */
-  export type Invariant<S> = (state: S, frame: number) => boolean;
-  /** Pure update function for property checking. */
-  export type PropertyUpdateFn<S> = (state: S, input: InputFrame) => S;
-  /** Configuration for a property check. */
-  export type PropertyConfig<S> = Readonly<{
-      /** Property name (for error reporting). */
-      name: string;
-      /** PRNG seed for reproducibility. */
-      seed: number;
-      /** Number of random runs to attempt. Default: 100. */
-      numRuns?: number;
-      /** Frames per run. Default: 50. */
-      framesPerRun?: number;
-      /** Initial game state. */
-      initialState: S;
-      /** Pure update function. */
-      update: PropertyUpdateFn<S>;
-      /** Invariant that must hold at every frame. */
-      invariant: Invariant<S>;
-      /** Input generator. Use built-in generators or provide your own. */
-      generator: InputGenerator;
-      /** Whether to attempt shrinking on failure. Default: true. */
-      shrink?: boolean;
+  /** A played game whose last step breaks a property. */
+  export type BrokenRun = Readonly<{
+      /** The game up to that step. `replay` plays it. Refused actions are left out, because they change nothing. */
+      recording: Recording;
+      /** The actions of the step that breaks the property, refused ones included. Null when the first world does. */
+      actions: readonly unknown[] | null;
+      /** What the property said. */
+      reason: string;
   }>;
-  /** Result of a single property run (one random input sequence). */
-  export type RunResult<S> = Readonly<{
-      /** True if invariant held for all frames. */
-      ok: boolean;
-      /** Frame where invariant was violated (-1 if ok). */
-      violationFrame: number;
-      /** State at violation point. */
-      violationState?: S;
-      /** The input sequence that caused the violation. */
-      inputs: readonly InputFrame[];
-      /** The seed used for this run. */
-      runSeed: number;
+  /** The shortest broken run that was found, and the one it came from. */
+  export type Counterexample = BrokenRun & Readonly<{
+      /** True when no single step or action can be left out. A quite different, shorter game may still exist. */
+      minimal: boolean;
+      /** False when playing the steps again did not break the property, so a rule reads something outside the world. */
+      repeats: boolean;
+      original: BrokenRun;
   }>;
-  /** Result of a full property check across all runs. */
-  export type PropertyResult<S> = Readonly<{
-      /** Property name. */
-      name: string;
-      /** True if invariant held across all runs. */
-      ok: boolean;
-      /** Number of runs completed. */
-      runsCompleted: number;
-      /** First failing run result, or undefined if all passed. */
-      failure?: RunResult<S>;
-      /** Shrunk (minimal) failing input, if shrinking found a shorter case. */
-      shrunkFailure?: RunResult<S>;
-      /** Total frames tested across all runs. */
-      totalFramesTested: number;
+  /** What a backend found out about one property. The verdict follows from it. */
+  export type Finding = Readonly<{
+      property: Readonly<{
+          id: string;
+          revision: number;
+          description: string;
+      }>;
+      /** Cases looked at. */
+      cases: number;
+      /** Cases in which the property applied. A proof needs one too: a case that satisfies its conditions. */
+      applicable: number;
+      counterexample?: Counterexample;
+      stopped?: Stopped;
+  }>;
+  /** One checked property. */
+  export type VerificationResult = Finding & Readonly<{
+      verdict: Verdict;
+      /** Why the verdict is not better. Missing for `"proved"` and `"passed-within-bounds"`. */
+      reason?: string;
+  }>;
+  /** Results as plain data, for `JSON.stringify`. */
+  export type VerificationReport = Readonly<{
+      format: "arcane.verification";
+      /** Version of this format. */
+      version: 1;
+      game: Readonly<{
+          id: string;
+          revision: number;
+      }>;
+      engine: Readonly<{
+          version: string;
+      }>;
+      method: VerificationMethod;
+      /** The tool that did the work. */
+      backend: Readonly<{
+          name: string;
+          version: string;
+      }>;
+      /** What must be true for the results to mean anything. */
+      assumptions: readonly string[];
+      /** The bounds that were asked for. */
+      limits: Readonly<Record<string, number>>;
+      /** What was covered. */
+      explored: Readonly<Record<string, number>>;
+      /** How often each action ran and was refused. */
+      actions?: Readonly<Record<string, Readonly<{
+          applied: number;
+          refused: number;
+      }>>>;
+      results: readonly VerificationResult[];
   }>;
   /**
-   * Check a property across many random input sequences.
-   *
-   * Generates `numRuns` random input sequences using the seeded PRNG,
-   * runs each through the update function, and checks the invariant after
-   * each frame. If a violation is found, attempts to shrink the input to
-   * find the minimal failing case.
-   *
-   * @param config - Property configuration.
-   * @returns PropertyResult with pass/fail and minimal failing input if found.
+   * Turn the findings of a backend into a report. The verdicts are worked out here, so a backend
+   * cannot claim a pass for a check that never applied or never finished.
    */
-  export declare function checkProperty<S>(config: PropertyConfig<S>): PropertyResult<S>;
+  export declare function createReport(parts: Omit<VerificationReport, "format" | "version" | "engine" | "results"> & Readonly<{
+      findings: readonly Finding[];
+  }>): VerificationReport;
+  /** A report as short text. */
+  export declare function reportText(report: VerificationReport): string;
   /**
-   * Generator that randomly presses/holds keys from a given set.
-   * Produces frames where 0-3 keys are held down and 0-1 key is newly pressed.
-   *
-   * @param keys - Array of valid key names.
-   * @returns An InputGenerator function.
+   * Throw the report as text unless every property was proved or passed within the bounds. A check
+   * that never applied or did not finish throws too.
    */
-  export declare function randomKeys(keys: readonly string[]): InputGenerator;
-  /**
-   * Generator that produces random mouse clicks at random positions.
-   *
-   * @param width - Maximum X coordinate. Default: 800.
-   * @param height - Maximum Y coordinate. Default: 600.
-   * @returns An InputGenerator function.
-   */
-  export declare function randomClicks(width?: number, height?: number): InputGenerator;
-  /**
-   * Generator that executes named actions randomly from a set.
-   * Actions are encoded as key presses for the update function to interpret.
-   *
-   * @param actions - Array of action key names.
-   * @returns An InputGenerator function.
-   */
-  export declare function randomActions(actions: readonly string[]): InputGenerator;
-  /**
-   * Combine multiple generators — each frame randomly picks one.
-   *
-   * @param generators - Array of InputGenerators to choose from.
-   * @returns A combined InputGenerator.
-   */
-  export declare function combineGenerators(...generators: readonly InputGenerator[]): InputGenerator;
-  /**
-   * Define and immediately check a property. Convenience wrapper for use
-   * in test suites — returns the PropertyResult and throws on failure.
-   *
-   * @param config - Property configuration.
-   * @throws Error if the invariant is violated.
-   */
-  export declare function assertProperty<S>(config: PropertyConfig<S>): void;
+  export declare function assertPassed(report: VerificationReport): void;
 
   /**
    * Sessions for exploring a game built with `defineGame`: step it tick by tick, go back to named
@@ -508,6 +503,9 @@ declare module "@arcane/runtime/testing" {
    * session.load("ready");
    */
   export declare function createTASSession<G extends AnyGame>(game: G, start: StartOf<G>, options?: RecorderOptions): TASSession<G>;
+
+  /** The version of the engine in reports. `scripts/bump-version.sh` changes it with the crates. */
+  export declare const ENGINE_VERSION = "0.26.1";
 
   /**
    * Draw call capture and visual assertion helpers.

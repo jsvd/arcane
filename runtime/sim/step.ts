@@ -25,7 +25,8 @@ function explain(error: unknown): string {
  * next action or system. A rejected action changes nothing and the others still run.
  *
  * @throws Error if a rule throws or emits without end. The message names the rule, and `cause` is
- *   the original error. Nothing is committed, because the caller still holds the old world.
+ *   the original error. A `checked` game also throws when an invariant does not hold. Nothing is
+ *   committed, because the caller still holds the old world.
  *
  * @example
  * let world = createWorld(skirmish, { seed: 7 });
@@ -34,6 +35,15 @@ function explain(error: unknown): string {
  * result.events; // [{ type: "damage", target: "goblin", amount: 2, cause: { action: "hit", index: 0 } }]
  */
 export function step<G extends AnyGame>(
+  game: G, world: World<StateOf<G>>, actions: readonly ActionOf<G>[],
+): StepResult<G> {
+  const result = _runStep(game, world, actions);
+  game.check?.(game, world, actions, result);
+  return result;
+}
+
+// One step without the checks of a `checked` game.
+export function _runStep<G extends AnyGame>(
   game: G, world: World<StateOf<G>>, actions: readonly ActionOf<G>[],
 ): StepResult<G> {
   const { maxEvents = 1000 } = game;

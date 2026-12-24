@@ -48,6 +48,12 @@ export function outcomeOf({ hero, enemy }: State): "playing" | "won" | "lost" {
   return enemy.hp === 0 ? "won" : "playing";
 }
 
+/** Who has an item: the hero, once for each copy, and every enemy that will still drop it. */
+export function ownersOf({ inventory, enemy, room }: State, item: ItemId): string[] {
+  const carriers = CELLAR.slice(enemy.hp > 0 ? room : room + 1).filter((id) => ENEMIES[id].loot === item);
+  return [...inventory.filter((held) => held === item).map(() => "hero"), ...carriers];
+}
+
 // --- Rules ---
 
 export function take(state: State, item: ItemId, ctx: Context): State {

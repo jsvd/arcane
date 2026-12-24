@@ -34,6 +34,11 @@ export interface ActionRule<S, F, E> {
   description: string;
   /** Arguments. They are checked before `available` runs. */
   args?: F & Fields;
+  /**
+   * Arguments worth trying in a state, legal or not. Random play needs them for `"int"`, `"number"`
+   * and `"string"` fields. For lists and booleans it tries every value.
+   */
+  choices?(state: S): readonly ValuesOf<F>[];
   /** Return true, or the reason why the action cannot be used now. */
   available?(state: S, args: ValuesOf<F>): true | string;
   /**
@@ -62,6 +67,45 @@ export type ReactionRule<S, E> = {
   };
 }[keyof E];
 
+/** One step, as an invariant sees it. */
+export type Transition<S, A, E> = Readonly<{
+  before: S;
+  /** Every action given to the step, refused ones included. */
+  actions: readonly ActionValue<A>[];
+  after: S;
+  events: readonly GameEvent<E>[];
+  /** Actions that ran, in order. */
+  applied: readonly ActionValue<A>[];
+  /** Actions that did not run. `index` is a position in `actions`. */
+  rejected: readonly Readonly<{ index: number; action: ActionValue<A>; reason: string }>[];
+}>;
+
+/**
+ * Something that must always hold. `state` looks at one state, `step` at what a step did.
+ * Return true, or the reason why it does not hold. `step()` runs these only in a `checked` game.
+ */
+export type Invariant<S, A, E> = Readonly<{
+  /** Stable name. Reports and saved failures refer to it. */
+  id: string;
+  /** Raise it when the meaning changes, so that older results are not taken for this one. */
+  revision: number;
+  /** The promise, in one sentence. */
+  description: string;
+}> & (
+  | Readonly<{
+    state(state: S): true | string;
+    /** Where the promise applies. Default: everywhere. A check that never applies is not a pass. */
+    when?(state: S): boolean;
+    step?: undefined;
+  }>
+  | Readonly<{
+    step(step: Transition<S, A, E>): true | string;
+    /** Where the promise applies. Default: everywhere. A check that never applies is not a pass. */
+    when?(step: Transition<S, A, E>): boolean;
+    state?: undefined;
+  }>
+);
+
 /**
  * A game: its first state and every rule that can change it. Create one with `defineGame`.
  *
@@ -85,12 +129,16 @@ export type SimGame<S, A, E, O = any> = Readonly<{
   actions: { readonly [K in keyof A]: ActionRule<NoInfer<S>, A[K], E> };
   systems?: readonly SystemRule<NoInfer<S>, E>[];
   reactions?: readonly ReactionRule<NoInfer<S>, E>[];
+  /** What must always hold. Tests check them, and so does every step of a `checked` game. */
+  invariants?: readonly Invariant<NoInfer<S>, NoInfer<A>, NoInfer<E>>[];
   /** Time passes only when an action applies. A step without one returns the same world. */
   turnBased?: boolean;
   /** Ticks per second of a real-time game. Rules may rely on it. They never see the real clock. */
   tickRate?: number;
   /** Events allowed in one step. More than this makes the step throw. Default: 1000. */
   maxEvents?: number;
+  /** Set by `checked`. Throws when a step broke an invariant. */
+  check?(game: AnyGame, before: World<any>, actions: readonly any[], result: StepResult): void;
 }>;
 
 /** Everything needed to continue a game, as plain data. */
@@ -111,6 +159,8 @@ export type Cause =
 type GameEvent<E, K extends keyof E = keyof E> =
   { [T in K]: Readonly<{ type: T; cause: Cause }> & ValuesOf<E[T]> }[K];
 
+type ActionValue<A> = { [K in keyof A]: Readonly<{ type: K }> & ValuesOf<A[K]> }[keyof A];
+
 /** Any game. For functions that work with all of them. */
 export type AnyGame = SimGame<any, any, any>;
 
@@ -125,9 +175,7 @@ export type NewWorld<G> = Readonly<{ seed: number } &
   (undefined extends OptionsOf<G> ? { options?: OptionsOf<G> } : { options: OptionsOf<G> })>;
 
 /** Every action of a game, as `{ type, ...args }`: `ActionOf<typeof game>`. */
-export type ActionOf<G> = G extends SimGame<any, infer A, any>
-  ? { [K in keyof A]: Readonly<{ type: K }> & ValuesOf<A[K]> }[keyof A]
-  : never;
+export type ActionOf<G> = G extends SimGame<any, infer A, any> ? ActionValue<A> : never;
 
 /** Every event of a game, as `{ type, cause, ...values }`: `EventOf<typeof game>`. */
 export type EventOf<G> = G extends SimGame<any, any, infer E> ? GameEvent<E> : never;

@@ -3,7 +3,9 @@ import "./card-battler.ts";
 
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
 import { createWorld, step } from "../../runtime/sim/index.ts";
-import type { ActionOf } from "../../runtime/sim/index.ts";
+import type { ActionOf, EventOf, Invariant } from "../../runtime/sim/index.ts";
+import { checkRandomPlay } from "../../runtime/testing/random-play.ts";
+import { assertPassed } from "../../runtime/testing/report.ts";
 import { battler, buildStarterDeck, summary } from "./card-battler.ts";
 import type { BattlerState } from "./card-battler.ts";
 
@@ -424,4 +426,35 @@ describe("zone integrity", () => {
     assert.equal(s2.players[0].hand.length, 2);
     assert.equal(s2.players[0].discard.length, 1);
   });
+});
+
+describe("invariants", () => {
+  it("hold in random play, with every action used", () => {
+    const report = checkRandomPlay(battler, { seed: 1, steps: 100 });
+    assertPassed(report);
+    for (const [name, { applied, refused }] of Object.entries(report.actions!)) {
+      assert.ok(applied > 0 && refused > 0, `${name}: ${applied} applied, ${refused} refused`);
+    }
+  });
+
+  // Known and left alone: the events say what the card does, not what it changed.
+  type Change = Extract<EventOf<typeof battler>, { amount: number }>;
+  for (const [type, sign] of [["damage", -1], ["healed", 1]] as const) {
+    it(`finds that a ${type} event can report more HP than changed`, () => {
+      const exact: Invariant<BattlerState, any, NonNullable<typeof battler.events>> = {
+        id: "exact-events", revision: 1, description: `A ${type} event says how much HP changed`,
+        when: ({ events }) => events.some((event) => event.type === type),
+        step({ before, after, events }) {
+          const { player, amount } = events.find((event): event is Change => event.type === type)!;
+          const changed = sign * (after.players[player].hp - before.players[player].hp);
+          return changed === amount || `the event says ${amount}, HP changed by ${changed}`;
+        },
+      };
+      const report = checkRandomPlay({ ...battler, invariants: [exact] }, { seed: 1, steps: 100 });
+      const { verdict, reason = "" } = report.results.find(({ property }) => property.id === "exact-events")!;
+      assert.equal(verdict, "failed");
+      const [, said, changed] = reason.match(/^the event says (\d+), HP changed by (\d+)$/)!;
+      assert.ok(Number(changed) < Number(said), reason);
+    });
+  }
 });

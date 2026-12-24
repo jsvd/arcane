@@ -16,6 +16,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The commands below skip their own type check, which needs a global tsc.
+type_check() {
+  (cd "$1" && npx -y -p typescript@5.9.3 tsc --noEmit -p .) || { echo "  FAIL: $1 has type errors"; exit 1; }
+}
+
 echo "=== Arcane E2E Smoke Test ==="
 echo "Temp dir: $TMPDIR"
 echo ""
@@ -51,6 +56,7 @@ echo "  OK"
 # 4. Run tests
 echo "[4/6] Running arcane test..."
 (cd "$PROJECT" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" test 2>&1)
+type_check "$PROJECT"
 echo "  OK"
 
 # 5. Run describe (headless agent protocol)
@@ -69,6 +75,7 @@ STRUCTURED="$TMPDIR/smoke-structured"
 "$ARCANE" new "$STRUCTURED" --structured > /dev/null
 grep -q defineGame "$STRUCTURED/src/game.ts" || { echo "  FAIL: src/game.ts is not the structured one"; exit 1; }
 (cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" test 2>&1)
+type_check "$STRUCTURED"
 # Not grep -q: it closes the pipe early, and describe then fails on the closed output
 (cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" describe src/visual.ts 2>&1) | grep inventory > /dev/null \
   || { echo "  FAIL: describe does not show the inventory"; exit 1; }
