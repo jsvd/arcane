@@ -116,6 +116,7 @@ arcane call src/visual.ts list_actions execute_action '{"name":"attack","tick":0
 | Save | `saves.save(world)`. See [saves](saves.md) |
 | Find broken rules | `assertPassed(checkRandomPlay(game, { seed: 1 }))` in a test |
 | Find dead ends in a puzzle | `checkReachableStates(game, { seed: 1, goal })`. See [testing](testing.md#every-state-of-a-small-game) |
+| See what a balance change does | `compareCorpora(playCorpus(before, plan), playCorpus(after, plan))`. See [testing](testing.md#compare-two-versions) |
 | Start a chosen level | [Start options](#start-options) |
 | Start from any state, for a test | `{ ...createWorld(game, { seed }), state }` |
 

@@ -29,3 +29,7 @@ export {
 
 // Validation & batch testing
 export { validateLevel, generateAndTest } from "./validate.ts";
+
+// Generate again until a level is good, within a limit
+export { regenerate } from "./regenerate.ts";
+export type { Regenerated } from "./regenerate.ts";

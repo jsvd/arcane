@@ -1,0 +1,20 @@
+{
+  "format": "arcane.failure",
+  "version": 1,
+  "expect": "fails",
+  "note": "The rule is proved, but this run is other code and wraps at 2^31. Found by trying boundary values, not by Z3",
+  "game": {"module":"demos/verified-transfer/broken.ts","export":"handWrittenBank","id":"bank","revision":1},
+  "engine": {"version":"0.26.1"},
+  "invariant": {"id":"conserves-total","revision":1,"code":"conserves-total"},
+  "start": {"seed":1,"options":{"accounts":{"ann":1,"bob":2147483647}}},
+  "original": {
+    "reason": "the total changed by -4294967296",
+    "steps": [[{"type":"transfer","from":"ann","to":"bob","amount":1}]],
+    "hashes": ["17a697aeeddb44","121622d441b9ef"]
+  },
+  "shortened": {
+    "reason": "the total changed by -4294967296",
+    "steps": [[{"type":"transfer","from":"ann","to":"bob","amount":1}]],
+    "hashes": ["17a697aeeddb44","121622d441b9ef"]
+  }
+}
