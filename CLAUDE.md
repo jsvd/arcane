@@ -110,7 +110,10 @@ arcane/
 ├── runtime/
 │   ├── testing/
 │   │   ├── harness.ts             — Universal test harness (Node + V8)
+│   │   ├── failure.ts             — Saved failures: createFailure(), replayFailure(), updateFailure()
 │   │   ├── tas.ts                 — createTASSession(): tick by tick play, branches, goal search
+│   │   ├── search.ts              — Breadth-first search over distinct states, shared by tas.ts and explore.ts
+│   │   ├── explore.ts             — checkReachableStates(): invariants, goals and dead ends over every state
 │   │   ├── random-play.ts         — checkRandomPlay(), checkExample(): invariants in random games, shrinking
 │   │   ├── report.ts              — Verification reports and verdicts, assertPassed()
 │   │   ├── version.ts             — ENGINE_VERSION, for reports
@@ -184,9 +187,11 @@ arcane/
 │   │   ├── focus.ts               — createFocusManager(), updateFocus(), tab navigation
 │   │   └── index.ts               — Barrel export
 │   ├── spatial/                   — Stacked surfaces: see docs/spatial.md
-│   │   ├── types.ts               — TILE_UNITS, Area, Volume, Connection, Space, IsoView
+│   │   ├── types.ts               — TILE_UNITS, Area, Volume, Connection, Space, Point3, IsoView
 │   │   ├── query.ts               — surfaceBelow(), occupants(), clearance(), supports()
 │   │   ├── movement.ts            — Spot, Mover, stepProblem(), legalSteps(), findSpacePath()
+│   │   ├── trace.ts               — traceSegment(): exact hits of a line, in order
+│   │   ├── line.ts                — checkLine(): what stops sight or a projectile, lineOverlay()
 │   │   ├── iso-view.ts            — spaceToPixels(), pixelsToSpace(), pickSurfaces()
 │   │   ├── space.ts               — tileArea(), spaceProblems()
 │   │   └── index.ts               — Barrel export
@@ -235,6 +240,7 @@ arcane/
 │   ├── hex-strategy/              — Phase 23 demo: hex grid strategy, terrain, pathfinding
 │   ├── isometric-dungeon/         — Phase 22 demo: isometric 2.5D, coordinate transforms, depth sorting
 │   ├── juice-showcase/            — Phase 9 demo: tweening, particles, camera shake
+│   ├── key-puzzle/                — Dead end found by a search of every state, and the level that fixes it
 │   ├── lighting-showcase/         — Phase 19 demo: point/directional/spot lights, GI, day/night
 │   ├── menu-flow/                 — Phase 10 demo: scene management, save/load, menu flow
 │   ├── msdf-text-showcase/        — MSDF text rendering: outlines, shadows, crisp scaling
@@ -257,6 +263,7 @@ arcane/
 │   └── structured/                — src/ of `arcane new --structured`: actions, rules, content, tests
 ├── scripts/
 │   ├── generate-declarations.sh   — Generates per-module .d.ts files from runtime source JSDoc
+│   ├── replay-failure.mjs         — Play saved failures again, or change what they expect
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
 │   ├── run-gpu-tests.sh           — Ignored renderer tests; needs a GPU or software Vulkan
 │   ├── smoke-demos.sh             — Starts every visual demo under Xvfb and checks that it renders

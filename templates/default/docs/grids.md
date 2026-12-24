@@ -118,6 +118,36 @@ const [nearest, ...behind] = pickSurfaces(level.solids, mouse.x, mouse.y, VIEW);
 if (nearest) selectTile(nearest.surface.id, Math.floor(nearest.x / T), Math.floor(nearest.y / T));
 ```
 
+Sight and projectiles, as straight lines between two points:
+
+```typescript
+import { checkLine, lineOverlay } from "@arcane/runtime/spatial";
+import { drawLine, rgb } from "@arcane/runtime/ui";
+
+const eye = { x: 3.5 * T, y: 2.5 * T, z: 72 };
+const aim = { x: 6.5 * T, y: 2.5 * T, z: 40 };
+const glass: Volume = { id: "glass", area: tileArea(5, 2), bottom: 0, top: 96, passes: ["sight"] };
+const troll = onTile("troll", 6, 2, 0, 80);
+const all = [...level.solids, glass, troll];                // Not the one who looks or shoots
+
+checkLine(all, eye, aim, "sight").blocker?.id;              // "troll": it is seen
+const shot = checkLine(all, eye, aim, "projectile");
+shot.reason;                                                // '"glass" stops projectile at (320, 160, 56), on a side facing west'
+
+const COLORS = { clear: rgb(90, 255, 120), blocked: rgb(255, 80, 80), edge: rgb(255, 200, 80) };
+for (const { role, from, to } of lineOverlay(shot, all, VIEW).segments) {
+  drawLine(from.x, from.y, to.x, to.y, { color: COLORS[role], layer: 9000 });
+}
+```
+
+- A line along the top of a wall, or down to a spot on the floor, is free. Something exactly at eye height does not block.
+- `blocker` is null when nothing is in the way. Keep the result in the state, and `arcane inspect` shows it.
+- `passes` takes any names. A volume stops every kind that it does not list.
+- The points and volumes must be in whole numbers. Use `Math.round` for an actor that moves by fractions.
+- `traceSegment(volumes, from, to)` lists everything on the line, for a shot that goes through several things.
+
+Keep in mind:
+
 - Do not store a surface as a height or a list position. Store its ID.
 - `isoDepthLayer` knows no height. Give what stands on an upper floor a higher layer yourself.
 - Check a level in a test: `assert.deepEqual(spaceProblems(level), [])`.

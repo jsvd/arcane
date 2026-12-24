@@ -23,6 +23,11 @@ const BATTLER = "demos/card-battler/card-battler.test.ts";
 const INVARIANTS = "runtime/sim/invariants.test.ts";
 const RANDOM_PLAY = "runtime/testing/random-play.test.ts";
 const REPORT = "runtime/testing/report.test.ts";
+const EXPLORE = "runtime/testing/explore.test.ts";
+const PUZZLE_SAVED = "demos/key-puzzle/failures.test.ts";
+const PUZZLE = "demos/key-puzzle/key-puzzle.test.ts";
+const FAILURE = "runtime/testing/failure.test.ts";
+const SAVED = "demos/roguelike/failures.test.ts";
 const SPATIAL = "runtime/spatial/spatial.test.ts";
 const CUBES = "runtime/spatial/reference.test.ts";
 const RUIN = "demos/two-storey-ruin/ruin.test.ts";
@@ -30,6 +35,9 @@ const NAVIGATION = "demos/two-storey-ruin/navigation.test.ts";
 const MOVEMENT = "runtime/spatial/movement.test.ts";
 const PUSHED_CUBES = "runtime/spatial/movement-reference.test.ts";
 const PATHS = "runtime/pathfinding/guarantees.test.ts";
+const TRACE = "runtime/spatial/trace.test.ts";
+const POINTS = "runtime/spatial/trace-reference.test.ts";
+const SIGHT = "demos/two-storey-ruin/sight.test.ts";
 
 const faults = [
   {
@@ -98,8 +106,8 @@ const faults = [
     name: "truncated-search",
     breaks: "A search stopped by its state limit reports a negative, as before #58",
     file: "runtime/testing/tas.ts",
-    from: 'return { status: "incomplete", completeTicks: depth, ...summary() };',
-    to: 'return { status: "not-within-ticks", ...summary() };',
+    from: 'return { status: "incomplete", completeTicks: completeSteps, ...summary };',
+    to: 'return { status: "not-within-ticks", ...summary };',
     caughtBy: [
       [CONTRACTS, "never reports a win as out of reach when a limit cut the search short", /limit 1: reported a reachable win/],
       ["runtime/testing/search.test.ts", "reports the state limit instead of a negative when every state is distinct", /not-within-ticks/],
@@ -108,11 +116,77 @@ const faults = [
   {
     name: "search-ignores-rng",
     breaks: "The search merges states that differ only in their RNG cursor",
-    file: "runtime/testing/tas.ts",
+    file: "runtime/testing/search.ts",
     from: "encodeSnapshot({ state, rng })",
     to: "encodeSnapshot({ state })",
-    caughtBy: [[CONTRACTS, "finds a shortest unhurt win that an agent can then play in the live game",
-      /search missed a win that enumeration found/]],
+    caughtBy: [
+      [CONTRACTS, "finds a shortest unhurt win that an agent can then play in the live game", /search missed a win that enumeration found/],
+      [EXPLORE, "keeps states apart that differ only in the random cursor of the world", /a merged cursor hides the way/],
+    ],
+  },
+  {
+    name: "search-ignores-inventory",
+    breaks: "The search merges states that differ only in the number of keys",
+    file: "runtime/testing/search.ts",
+    from: "encodeSnapshot({ state, rng })",
+    to: "encodeSnapshot({ state: { ...state, keys: 0 }, rng })",
+    caughtBy: [[EXPLORE, "keeps equal positions with different inventory apart", /a merged inventory hides the way/]],
+  },
+  {
+    name: "search-counts-ticks",
+    breaks: "The world's tick makes every state new, so no game is finite",
+    file: "runtime/testing/search.ts",
+    from: "({ state, rng }: World<any>): string => encodeSnapshot({ state, rng })",
+    to: "(world: World<any>): string => encodeSnapshot(world)",
+    caughtBy: [
+      [EXPLORE, "does not count the world's tick, but does count a turn in the state", /50/],
+      [PUZZLE, "can be won from every state with a spare key in the chest", /10000 !== 59/],
+    ],
+  },
+  {
+    name: "cut-exploration-passes",
+    breaks: "Invariants pass although the state limit stopped the exploration",
+    file: "runtime/testing/explore.ts",
+    from: "tally.findings(cut)",
+    to: "tally.findings()",
+    caughtBy: [
+      [EXPLORE, "claims nothing false, and no more than it looked at, when a limit cuts it short", /maxStates/],
+      [PUZZLE, "does not call the fixed puzzle safe, or the broken one lost, after a search that was cut short", /passed-within-bounds/],
+    ],
+  },
+  {
+    name: "frontier-is-dead-end",
+    breaks: "A state that was not fully tried counts as one without a way to the goal",
+    file: "runtime/testing/explore.ts",
+    from: "[...goals, ...unknown, ...throwing]",
+    to: "goals",
+    caughtBy: [
+      [EXPLORE, "claims nothing false, and no more than it looked at, when a limit cuts it short", /has a way to the goal/],
+      [EXPLORE, "reports a rule that throws, and does not guess what lies behind it", /./],
+      [PUZZLE, "does not call the fixed puzzle safe, or the broken one lost, after a search that was cut short", /failed/],
+    ],
+  },
+  {
+    name: "lost-code",
+    breaks: "A counterexample forgets which kind of failure it is",
+    file: "runtime/testing/random-play.ts",
+    from: "...(code === undefined ? {} : { code }),",
+    to: "",
+    caughtBy: [
+      [FAILURE, "keep their code and are saved as the shortest game", /bulges/],
+      [PUZZLE_SAVED, "is what a search finds now, five steps from the start", /dead-end/],
+    ],
+  },
+  {
+    name: "one-way-is-enough",
+    breaks: "A way to the goal from the start counts as a way from every state",
+    file: "runtime/testing/explore.ts",
+    from: "if (lost === 0) return",
+    to: "if (goals.length > 0) return",
+    caughtBy: [
+      [EXPLORE, "agrees on 400 small random games", /./],
+      [PUZZLE, "can be won, but not from every state: the chest takes the only key", /engine.goal-stays-reachable/],
+    ],
   },
   {
     name: "unstamped-save",
@@ -168,7 +242,10 @@ const faults = [
     file: "demos/roguelike/roguelike.ts",
     from: " && !taken.some(p => p.x === x && p.y === y)",
     to: "",
-    caughtBy: [["demos/roguelike/roguelike.test.ts", /seed/, /shares \(\d+,\d+\) with enemy_\d+/]],
+    caughtBy: [
+      ["demos/roguelike/roguelike.test.ts", /seed/, /shares \(\d+,\d+\) with enemy_\d+/],
+      [SAVED, 'generated-shared-spawn.json expects "passes"', /Regression.*two units share \(33,36\)/],
+    ],
   },
   {
     name: "stacked-moves",
@@ -292,6 +369,47 @@ const faults = [
     from: "(check.id === _STEPS_COMPLETE && failure.reason !== reason)",
     to: "false",
     caughtBy: [[RANDOM_PLAY, "reports a rule that throws, keeps the two errors apart, and passes nothing else", /the key broke/]],
+  },
+  {
+    name: "shrunk-to-another-code",
+    breaks: "A shortened game may break the invariant in another way",
+    file: "runtime/testing/random-play.ts",
+    from: "failure.code !== code || ",
+    to: "",
+    caughtBy: [[FAILURE, "keeps the code while it is shortened", /./]],
+  },
+  {
+    name: "saved-failure-any-reason",
+    breaks: "A saved failure accepts any reason from its invariant",
+    file: "runtime/testing/failure.ts",
+    from: "if (code === undefined ? broke.reason !== trace.reason : broke.code !== code) {",
+    to: "if (false) {",
+    caughtBy: [[FAILURE, "does not take another reason or another error for the saved one", /did not fail|Missing expected exception/]],
+  },
+  {
+    name: "saved-failure-any-error",
+    breaks: "A saved failure takes an unrelated exception for the broken invariant",
+    file: "runtime/testing/failure.ts",
+    from: "if (id === _STEPS_COMPLETE) return",
+    to: "return",
+    caughtBy: [[FAILURE, "does not take another reason or another error for the saved one", /the pipe burst/]],
+  },
+  {
+    name: "stale-unnoticed",
+    breaks: "A saved world that differs is not reported",
+    file: "runtime/testing/failure.ts",
+    from: "if (stale) throw",
+    to: "if (false) throw",
+    caughtBy: [[FAILURE, "gives a different error for changed content, a stale world, a missing action and a refused one",
+      /did not fail|Missing expected exception/]],
+  },
+  {
+    name: "saved-failure-other-revision",
+    breaks: "A saved failure is played with whatever revision the game has",
+    file: "runtime/testing/failure.ts",
+    from: "saved.revision !== game.revision || ",
+    to: "",
+    caughtBy: [[FAILURE, "is turned into a regression test on purpose after a fix", /./]],
   },
   {
     name: "duplicated-card",
@@ -508,12 +626,52 @@ const faults = [
       [PUSHED_CUBES, /random levels/, /another order/],
     ],
   },
+  {
+    name: "line-hits-upper-faces",
+    breaks: "A line that only touches the top or the far side of a volume hits it",
+    file: "runtime/spatial/trace.ts",
+    from: "after: b < a ? 1 : 0",
+    to: "after: b < a ? 0 : 1",
+    caughtBy: [[TRACE, "touches the south-east edge, which does not", /./], [POINTS, /random worlds/, /./]],
+  },
+  {
+    name: "line-ignores-holes",
+    breaks: "A shot through the opening is stopped by the floor around it",
+    file: "runtime/spatial/trace.ts",
+    from: "if (!holes) return [box];",
+    to: "return [box];",
+    caughtBy: [[SIGHT, "straight down through the opening, past the bat", /upper/], [POINTS, /random worlds/, /./]],
+  },
+  {
+    name: "blockers-by-position",
+    breaks: "The order of the data decides which of two volumes at the same distance is hit first",
+    file: "runtime/spatial/trace.ts",
+    from: "distance(a.start, b.start) || _byId(a.volume, b.volume)",
+    to: "distance(a.start, b.start)",
+    caughtBy: [[TRACE, "sorts by distance, then by ID, for any order of the data", /a\.10/]],
+  },
+  {
+    name: "limit-too-large",
+    breaks: "Segments are accepted that are too long to compare exactly",
+    file: "runtime/spatial/trace.ts",
+    from: "TRACE_LIMIT = 2 ** 25",
+    to: "TRACE_LIMIT = 2 ** 28",
+    caughtBy: [[TRACE, /closest two fractions/, /./]],
+  },
+  {
+    name: "glass-stops-sight",
+    breaks: "Everything that stops a projectile stops sight too",
+    file: "runtime/spatial/line.ts",
+    from: "!volume.passes?.includes(kind)",
+    to: "true",
+    caughtBy: [[SIGHT, "sees through glass that stops an arrow", /./], [POINTS, /random worlds/, /sight|projectile/]],
+  },
 ];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
-for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/two-storey-ruin"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
+for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/key-puzzle", "demos/two-storey-ruin"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 
 /** Run test files in the copy. Returns the number of passing tests and each failure with its reason. */
 async function runTests(files) {

@@ -12,6 +12,22 @@ cargo run -- dev demos/roguelike/encounter-visual.ts
 
 The first command checks the expected trace and the generated control. The second runs headlessly, sends keys through Arcane's input override, checks the submitted HUD text and prints one JSON record per action. The third opens the native viewer. Use **Space** to advance, **Tab** to switch routes and restart, and **R** to restart the selected route. The viewer stops at step six.
 
+## Saved failures
+
+[failures/](failures) holds three runs that the tests play again. [How they work](../../docs/simulation.md#saved-failures).
+
+```sh
+node scripts/replay-failure.mjs demos/roguelike/failures/*.json
+```
+
+| File | Expects | What it shows |
+| --- | --- | --- |
+| `generated-hero-hp.json` | fails | Dungeon seed 1: the hero ends at -1 HP after twelve written inputs ([#22](https://github.com/jsvd/arcane/issues/22)) |
+| `encounter-skeleton-hp.json` | fails | The last hit leaves the skeleton below zero. Shortened from 7 steps to 6 |
+| `generated-shared-spawn.json` | passes | Dungeon seed 2 once put two enemies on one tile ([#21](https://github.com/jsvd/arcane/issues/21)) |
+
+"HP is never below zero" is a [policy for these examples](hp-policy.ts), not a combat rule. [generated.ts](generated.ts) is the generated dungeon as a game for `step`.
+
 ## Expected trace
 
 The fixed 12 × 7 room has a wall border and stairs at (5,4). The hero and a single visible skeleton start seven tiles apart, just outside the six-tile pursuit range. Both stay on row 3 until escape. The RNG starts at seed 1. Equipping the sword and activating Focus each consume one wait. Focus adds two attack points for the next four turns. Attack is worked out when it is needed. The table shows its value after the turn, so the hit on turn 6A still uses 8.

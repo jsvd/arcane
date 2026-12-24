@@ -38,6 +38,12 @@ export function _candidates(game: AnyGame, state: unknown): readonly Candidate[]
   });
 }
 
+// What a confused agent might send, to test refusals in a game that has nothing else to refuse.
+export function _malformed(game: AnyGame): readonly Candidate["action"][] {
+  const canRefuse = Object.values<AnyGame["actions"][string]>(game.actions).some(({ available }) => available);
+  return canRefuse ? [] : Object.keys(game.actions).map((type) => ({ type, "?": true }));
+}
+
 function isLegal(rule: AnyGame["actions"][string], state: unknown, args: Values): boolean {
   try {
     return (rule.available?.(state, args) ?? true) === true;

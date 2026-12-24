@@ -82,8 +82,17 @@ declare module "@arcane/runtime/sim" {
       }>[];
   }>;
   /**
+   * Why an invariant does not hold, when the reason has values in it. The `code` names the kind of
+   * failure, such as `"player-below-zero"`. Shortened games and saved failures must keep it.
+   */
+  export type Broken = Readonly<{
+      code: string;
+      reason: string;
+  }>;
+  /**
    * Something that must always hold. `state` looks at one state, `step` at what a step did.
-   * Return true, or the reason why it does not hold. `step()` runs these only in a `checked` game.
+   * Return true, or the reason why it does not hold, alone or with a code. `step()` runs these only
+   * in a `checked` game.
    */
   export type Invariant<S, A, E> = Readonly<{
       /** Stable name. Reports and saved failures refer to it. */
@@ -93,12 +102,12 @@ declare module "@arcane/runtime/sim" {
       /** The promise, in one sentence. */
       description: string;
   }> & (Readonly<{
-      state(state: S): true | string;
+      state(state: S): true | string | Broken;
       /** Where the promise applies. Default: everywhere. A check that never applies is not a pass. */
       when?(state: S): boolean;
       step?: undefined;
   }> | Readonly<{
-      step(step: Transition<S, A, E>): true | string;
+      step(step: Transition<S, A, E>): true | string | Broken;
       /** Where the promise applies. Default: everywhere. A check that never applies is not a pass. */
       when?(step: Transition<S, A, E>): boolean;
       state?: undefined;
@@ -278,8 +287,8 @@ declare module "@arcane/runtime/sim" {
       id: string;
       revision: number;
       description: string;
-      /** True, the reason why it does not hold, or null where it does not apply. */
-      run(game: AnyGame, moment: Moment): true | string | null;
+      /** True, why it does not hold, or null where it does not apply. */
+      run(game: AnyGame, moment: Moment): true | string | Broken | null;
   }>;
   /**
    * The same game, with its invariants checked after every `step`. A step that breaks one throws, so

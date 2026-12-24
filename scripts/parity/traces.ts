@@ -2,8 +2,7 @@
 import { battler } from "../../demos/card-battler/card-battler.ts";
 import { breakout } from "../../demos/breakout/breakout.ts";
 import { encounter } from "../../demos/roguelike/encounter.ts";
-import { createRoguelikeGame, movePlayer } from "../../demos/roguelike/roguelike.ts";
-import type { Level } from "../../demos/roguelike/roguelike.ts";
+import { generatedRoguelike } from "../../demos/roguelike/generated.ts";
 import { sokoban } from "../../demos/sokoban/sokoban.ts";
 import { hunt, MOVERS } from "../../demos/two-storey-ruin/hunt.ts";
 import { ruin } from "../../demos/two-storey-ruin/ruin.ts";
@@ -11,29 +10,12 @@ import { cos, createRecorder, decodeRecording, defineGame, encodeRecording, repl
 import type { ActionOf, NewWorld, ReplayResult, SimGame, StateOf } from "../../runtime/sim/index.ts";
 import { createRng } from "../../runtime/state/rng.ts";
 import type { Rng } from "../../runtime/state/rng.ts";
-import { clearance, legalSteps, occupants, pickSurfaces, spaceToPixels, surfaceBelow, tileArea } from "../../runtime/spatial/index.ts";
-import type { Volume } from "../../runtime/spatial/index.ts";
+import {
+  checkLine, clearance, legalSteps, lineOverlay, occupants, pickSurfaces, spaceToPixels, surfaceBelow, tileArea, traceSegment,
+} from "../../runtime/spatial/index.ts";
+import type { LineCheck, LineOverlay, Point3, SegmentHit, Volume } from "../../runtime/spatial/index.ts";
 
 const DIRECTIONS = ["up", "down", "left", "right"] as const;
-
-/** The generated dungeon of the roguelike demo, which does not use `step` itself. */
-const dungeon = defineGame({
-  id: "generated-roguelike",
-  revision: 1,
-  turnBased: true,
-  setup: (_rng, { seed }: { seed: number }): Level => {
-    const { rng: _, ...level } = createRoguelikeGame(seed);
-    return level;
-  },
-  actions: {
-    move: {
-      description: "Move, hit or wait",
-      args: { direction: [...DIRECTIONS, "wait"] },
-      available: (level, { direction }) => movePlayer(level, direction) !== level || "The way is blocked",
-      run: (level, { direction }) => movePlayer(level, direction),
-    },
-  },
-});
 
 /**
  * Functions whose last digit ECMAScript leaves to the engine. `Math.sin` and `Math.cos` are missing,
@@ -147,6 +129,24 @@ function landing(solids: readonly Volume[], walker: Volume, dx: number, dy: numb
   return moved && occupants(solids, moved).length === 0 ? moved : null;
 }
 
+/** Random lines through the ruin, with positions that have to be rounded. The upper floor lets sight through. */
+const lines = defineGame({
+  id: "lines",
+  revision: 1,
+  setup: () => ({ hits: [] as SegmentHit[], checks: [] as LineCheck[], drawn: null as LineOverlay | null }),
+  actions: {},
+  systems: [{
+    id: "look",
+    run(_, { rng }) {
+      const point = (): Point3 => ({ x: rng.int(-40, 360), y: rng.int(-40, 360), z: rng.int(-20, 280) });
+      const [from, to] = [point(), point()];
+      const volumes = ruin.solids.map((solid): Volume => solid.id === "upper" ? { ...solid, passes: ["sight"] } : solid);
+      const checks = ["sight", "projectile"].map((kind) => checkLine(volumes, from, to, kind));
+      return { hits: traceSegment(volumes, from, to), checks, drawn: lineOverlay(checks[0], volumes, { tileW: 101, tileH: 47, tileZ: 37 }) };
+    },
+  }],
+});
+
 type Trace = Readonly<{
   /** Play it here and return the recording as text. */
   record(): string;
@@ -185,7 +185,7 @@ export const traces: Record<string, Trace> = {
   ...each([1, 2], "sokoban", (seed) => trace(sokoban, { seed, options: { level: LEVEL } }, 200,
     (rng) => [{ type: "move", direction: rng.pick(DIRECTIONS) } as const])),
   // Mostly right and down, where the dungeon and its enemies are.
-  ...each([1, 2, 3], "generated roguelike", (seed) => trace(dungeon, { seed, options: { seed } }, 150,
+  ...each([1, 2, 3], "generated roguelike", (seed) => trace(generatedRoguelike, { seed, options: { dungeon: seed } }, 150,
     (rng) => [{ type: "move", direction: rng.pick(["right", "right", "down", "down", "left", "up", "wait"] as const) } as const])),
   "breakout": trace(breakout, { seed: 1, options: { width: 800, height: 600 } }, 1_500, (rng, i) => [
     ...(i % 60 < 40 ? [{ type: "move", direction: i % 240 < 120 ? "left" : "right" } as const] : []),
@@ -200,6 +200,7 @@ export const traces: Record<string, Trace> = {
     i % 3 === 0 ? { type: "fly", ...rng.pick(legalSteps(space, MOVERS.raven, raven)) } as const
       : { type: "walk", ...rng.pick(legalSteps(space, MOVERS.hero, hero)) } as const,
   ])),
+  "lines": trace(lines, { seed: 31 }, 500, () => []),
   "number stress": trace(numbers, { seed: 5 }, 400, (rng) => [
     ...(rng.int(1, 3) === 1 ? [{ type: "turn", by: rng.float() * 3 } as const] : []),
     ...(rng.int(1, 5) === 1 ? [{ type: "kick" } as const] : []),

@@ -19,7 +19,12 @@ export type Volume = Box & Readonly<{
   id: string;
   /** Openings from top to bottom. They may overlap each other. */
   holes?: readonly Area[];
+  /** What goes through it, such as `["sight"]` for glass. It stops everything else. Only `checkLine` reads this. */
+  passes?: readonly string[];
 }>;
+
+/** A point in space, or a direction. */
+export type Point3 = Readonly<{ x: number; y: number; z: number }>;
 
 /** A part of a surface. */
 export type Place = Readonly<{

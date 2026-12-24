@@ -4,6 +4,8 @@ export { describe, it, assert } from "./harness.ts";
 // Invariants of games made with defineGame, and what a check of them says
 export { checkRandomPlay, checkExample } from "./random-play.ts";
 export type { RandomPlayOptions } from "./random-play.ts";
+export { checkReachableStates } from "./explore.ts";
+export type { ReachableStatesOptions } from "./explore.ts";
 export { createReport, reportText, assertPassed } from "./report.ts";
 export type {
   BrokenRun,
@@ -16,6 +18,10 @@ export type {
   Verdict,
 } from "./report.ts";
 export { ENGINE_VERSION } from "./version.ts";
+
+// Failures saved as files and played again
+export { createFailure, decodeFailure, encodeFailure, replayFailure, updateFailure } from "./failure.ts";
+export type { Failure, FailureTrace } from "./failure.ts";
 
 // Sessions for stepping, branching and goal search
 export { createTASSession } from "./tas.ts";

@@ -143,6 +143,137 @@ declare module "@arcane/runtime/testing" {
       y: number;
   }[], threshold: number): boolean;
 
+  type Steps<G> = readonly (readonly ActionOf<G>[])[];
+  /** Options for {@link checkReachableStates}: how the game starts, what to look for and how far to go. */
+  export type ReachableStatesOptions<G> = StartOf<G> & Readonly<{
+      /**
+       * Return true where the game has ended as it should. The report then says whether the goal can be
+       * reached, and whether it can still be reached from every state. If a defeat is a proper end too,
+       * count it as one here, or every lost game is reported as a dead end.
+       */
+      goal?(state: StateOf<G>): boolean;
+      /**
+       * What can happen in one step, as in `findActions`. Default: each action that the arguments and
+       * `choices` allow, alone, and in a real-time game also no action. Two keys held together need moves.
+       */
+      moves?: Steps<G>;
+      /** Longest game, in steps. Default: no limit. */
+      maxSteps?: number;
+      /** Distinct states to find before stopping. Default: 10,000. Memory grows with it times the size of a state. */
+      maxStates?: number;
+      /** Stop after this many milliseconds. It is checked between steps. Default: no limit. */
+      timeLimitMs?: number;
+  }>;
+  /**
+   * Visit every state that a game can get to from one start, shortest way first, and check every
+   * invariant on the way. Refused actions are tried too. With a `goal`, find out whether it can be
+   * reached and whether any state has no way there, such as a key puzzle after the only key is spent.
+   *
+   * It is only an answer for the whole game when `explored.frontier` is 0. A search that ran into
+   * `maxStates` or `timeLimitMs` reports `"unknown"` for everything it found no counterexample to.
+   * With `maxSteps`, invariants can pass for games of that length, but the goal stays `"unknown"`.
+   * A game whose state counts turns or keeps a log never comes back to an old state, so it has no end.
+   *
+   * Counterexamples are shortest games. Random draws are those of the given seed.
+   *
+   * @example
+   * assertPassed(checkReachableStates(puzzle, { seed: 1, options: { chest: "key" }, goal: (s) => s.escaped }));
+   */
+  export declare function checkReachableStates<G extends AnyGame>(game: G, options: ReachableStatesOptions<G>): VerificationReport;
+  export {};
+
+  /** One saved run. */
+  export type FailureTrace = Readonly<{
+      /** What the invariant said when the run was saved. */
+      reason: string;
+      /** The actions of each step. The last step is the one that broke the invariant, refused actions included. */
+      steps: readonly (readonly unknown[])[];
+      /** A hash of the first world, then of the world after each step. A step that threw has none. */
+      hashes: readonly string[];
+  }>;
+  /** A failure of one invariant, saved so that it can be played again. See `docs/simulation.md`. */
+  export type Failure = Readonly<{
+      format: "arcane.failure";
+      version: 1;
+      /** `"fails"` for a known defect, `"passes"` for a fixed one that must not come back. */
+      expect: "fails" | "passes";
+      /** For people. Nothing reads it. */
+      note: string;
+      /** `module` is a path from the project root and `export` the name of the game in it. */
+      game: Readonly<{
+          module: string;
+          export: string;
+          id: string;
+          revision: number;
+          tickRate?: number;
+      }>;
+      engine: Readonly<{
+          version: string;
+      }>;
+      /** The `code` is the kind of failure. Without one, each trace must fail with exactly its reason. */
+      invariant: Readonly<{
+          id: string;
+          revision: number;
+          code?: string;
+      }>;
+      start: StartOf<AnyGame>;
+      original: FailureTrace;
+      shortened: FailureTrace;
+  }>;
+  /** Write a failure as readable JSON. */
+  export declare function encodeFailure(failure: Failure): string;
+  /**
+   * Read a failure file.
+   *
+   * @throws Error if the text is damaged or has another format or version.
+   */
+  export declare function decodeFailure(text: string): Failure;
+  /**
+   * Play both traces of a failure and check them against `expect`. Returns one line that says what
+   * was found.
+   *
+   * @throws Error if the game, its revision, the invariant or an action is not the saved one, if a
+   *   saved world differs, or if the outcome is not the expected one. Any other error of the rules
+   *   is never taken for the saved failure.
+   *
+   * @example
+   * import saved from "./failures/goblin-hp.json" with { type: "json" };
+   * replayFailure(skirmish, decodeFailure(JSON.stringify(saved)));
+   */
+  export declare function replayFailure(game: AnyGame, failure: Failure): string;
+  /**
+   * Change what a saved failure expects, after a fix or a deliberate rule change. The same inputs
+   * are played on the current rules, and the revisions and hashes are taken from that. The file must
+   * name the same game.
+   *
+   * @throws Error if the inputs can no longer be played or the game does not do what `expect` says.
+   *
+   * @example
+   * // The bug is fixed. From now on it must stay fixed.
+   * const fixed = updateFailure(skirmish, decodeFailure(text), "passes");
+   */
+  export declare function updateFailure(game: AnyGame, failure: Failure, expect: Failure["expect"]): Failure;
+  /**
+   * Save what a check found, as the original run and the shortened one. The failure expects `"fails"`.
+   *
+   * @param result - A failed result of `checkRandomPlay`, `checkExample` or `checkReachableStates`. A file
+   *   cannot hold a goal, so write a dead end as an invariant first.
+   * @param source - Where the checked game is exported from, and a note for people.
+   *
+   * @throws Error if there is no counterexample, if it does not repeat, or if shortening changed
+   *   the reason and the invariant gives no code to show that it is the same failure.
+   *
+   * @example
+   * const result = checkRandomPlay(skirmish, { seed: 1 }).results.find(({ verdict }) => verdict === "failed")!;
+   * const text = encodeFailure(createFailure(skirmish, result,
+   *   { module: "src/game.ts", export: "skirmish", note: "The last hit goes below zero" }));
+   */
+  export declare function createFailure(game: AnyGame, result: VerificationResult, source: Readonly<{
+      module: string;
+      export: string;
+      note?: string;
+  }>): Failure;
+
   /**
    * Universal test harness for Arcane — works in both Node.js and V8 (deno_core).
    *
@@ -296,7 +427,7 @@ declare module "@arcane/runtime/testing" {
    *
    * - `"example"` - One written-out game.
    * - `"random-testing"` - Games picked by a seed. Anything not picked was not looked at.
-   * - `"exhaustive"` - Every case within the limits.
+   * - `"exhaustive"` - Every case within the limits. If it did not get that far, the results are `"unknown"`.
    * - `"proof"` - Every case there is, under the listed assumptions.
    */
   export type VerificationMethod = "example" | "random-testing" | "exhaustive" | "proof";
@@ -310,9 +441,12 @@ declare module "@arcane/runtime/testing" {
    * - `"unknown"` - The check did not finish. `reason` says why.
    */
   export type Verdict = "proved" | "passed-within-bounds" | "failed" | "not-applicable" | "unknown";
-  /** Why a check gave no answer. `"inconclusive"` is a backend that finished without one, such as a solver's "unknown". */
+  /**
+   * Why a check gave no answer. `"limit"` is a search that ran out of states or steps. `"inconclusive"`
+   * is a backend that finished without an answer, such as a solver's "unknown".
+   */
   export type Stopped = Readonly<{
-      cause: "timeout" | "unsupported" | "error" | "inconclusive";
+      cause: "timeout" | "limit" | "unsupported" | "error" | "inconclusive";
       detail: string;
   }>;
   /** A played game whose last step breaks a property. */
@@ -323,6 +457,8 @@ declare module "@arcane/runtime/testing" {
       actions: readonly unknown[] | null;
       /** What the property said. */
       reason: string;
+      /** The kind of failure, if the invariant gave one. */
+      code?: string;
   }>;
   /** The shortest broken run that was found, and the one it came from. */
   export type Counterexample = BrokenRun & Readonly<{
@@ -344,6 +480,8 @@ declare module "@arcane/runtime/testing" {
       /** Cases in which the property applied. A proof needs one too: a case that satisfies its conditions. */
       applicable: number;
       counterexample?: Counterexample;
+      /** For a promise that something can happen: a shortest game in which it does. `replay` plays it. */
+      witness?: Recording;
       stopped?: Stopped;
   }>;
   /** One checked property. */
@@ -397,6 +535,7 @@ declare module "@arcane/runtime/testing" {
    * that never applied or did not finish throws too.
    */
   export declare function assertPassed(report: VerificationReport): void;
+
 
   /**
    * Sessions for exploring a game built with `defineGame`: step it tick by tick, go back to named
@@ -686,7 +825,6 @@ declare module "@arcane/runtime/testing" {
    * Call this between frames to see only the current frame's draws.
    */
   export declare function clearDrawCalls(): void;
-  /** @internal Push a draw call to the capture log. No-op when capture is disabled. */
   /**
    * Find all captured draw calls matching the given filter.
    * Returns an empty array if none match or capture is not enabled.
