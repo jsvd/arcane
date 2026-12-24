@@ -22,6 +22,8 @@ All notable changes to Arcane are documented here.
 - **Debug servers were open to the network** — the MCP server, which is on by default, and the HTTP inspector accepted requests from other machines and from any web page. They could run game actions, run tests and reload. Both now listen on 127.0.0.1 only and refuse requests with a foreign `Host` or `Origin`. The catalog browser had the same hole for web pages. There is no option to expose them
 
 ### Fixed
+- **Rules that throw odd values** — a thrown value that cannot be turned into text hid the name of the rule, and could escape `executeAction` after a commit
+- **Cycles in state** — `step` reported a stack overflow. It now says the state has a cycle
 - **Keys with Shift held** — `isKeyDown("a")` was false while Shift was held, and pressing A, then Shift, then releasing A left `"a"` down for good. Letters now keep their name, and a key that types another symbol with Shift answers to both, such as `"="` and `"+"`. `" "` now works as a name for Space
 - **Keys after switching windows** — keys and mouse buttons no longer stay down when the window loses focus
 - **Text input in the UI showcase** — typed every letter twice, once in each case
@@ -46,6 +48,22 @@ All notable changes to Arcane are documented here.
 - **GI quality changes** — `setGIQuality()` takes full effect while the game runs. The cascade textures used to keep their first size
 
 ### Removed
+- **Breaking: the store, mutation primitives, rule system and `WorldSnapshot`** — `step` replaces them. There is no compatibility layer
+
+| Removed | Use instead |
+| --- | --- |
+| `createStore(state)`, `store.dispatch([set(…), update(…), push(…), removeWhere(…), removeKey(…)])` | An action whose `run` returns the new state |
+| `transaction(state, mutations)` | `step(game, world, actions)`. A refused or failing action changes nothing |
+| `store.observe(path, f)` for a rule | A reaction to an event |
+| `store.observe(path, f)` for sound or UI | Read `result.events` |
+| `store.getState()`, `store.replaceState(old)` | Keep the `world`. Assign an old one back to undo |
+| `store.getHistory()` | A recording from `createRecorder()`. For what changed, `computeDiff(before, after)` |
+| `store.query()`, `store.get()`, `store.has()` | `query(state, …)`, `get(state, …)`, `has(state, …)` |
+| `enableComponentIndex()`, `getEntitiesWithComponent()` | Filter the entities |
+| `createObserverRegistry()` | Events and reactions |
+| `registerAgent({ store, … })` | `registerAgent({ game, world, commit })`, or `getState`/`setState` for a demo without rules |
+| `system()`, `rule()`, `applyRule()`, `getApplicableRules()`, `extend()` from `@arcane/runtime/systems` | Actions, `available`, systems and reactions of `defineGame` |
+| `captureWorldSnapshot()`, `restoreWorldSnapshot()`, `applyFSMRestore()`, `serializeSnapshot()`, `deserializeSnapshot()`, `diffSnapshots()`, `emptySnapshot()` | `encodeSnapshot()` and `decodeSnapshot()` on a `World`. Animation, tween and particle state is not captured |
 - **Rust particle simulation** — only `spawnBurst()` used it. The burst now runs in TypeScript, the same way in a window and in tests
 - **Physics snapshot ops** — internal Rust operations that no game could call. Their format lost joints, sleep and rotation
 

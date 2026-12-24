@@ -120,34 +120,20 @@ The TypeScript runtime is where games are built. It runs in two modes:
 1. **Hosted** — inside the Rust engine, with rendering and platform access
 2. **Headless** — standalone in Node/Deno, no engine, for testing and tooling
 
+### Simulation (`runtime/sim/`)
+- A game is data plus rules: typed actions, ordered systems and reactions to events
+- One function, `step`, applies them for player input, agents, previews, tests and replays
+- See [Simulation](simulation.md)
+
 ### State (`runtime/state/`)
-- State tree with typed schemas
-- Transactions with diffs
-- Query API for filtering and selecting entities
-- Observation/subscription system
-
-#### Transaction isolation
-
-[`transaction`](../runtime/state/transaction.ts) computes one diff from the original state to the final result. [`dispatch`](../runtime/state/store.ts) publishes that result on success, records one history entry, refreshes affected indexes and notifies observers. If a mutation throws, the store keeps the original state and publishes nothing.
-
-Store-backed agent actions commit through the same `dispatch`. The history entry has one mutation of type `action`, described by the action name and its JSON arguments. `replaceState` is the separate restore path. It refreshes the component index but skips history and observers. Agent rewind uses it. See [agent commits](#agent-protocol-runtimeagent) for the guarantees of each adapter.
-
-| Operation | Data exposed to the callback | What commits |
-| --- | --- | --- |
-| `set`, `push`, `removeKey` | No callback | A path copy with the requested change |
-| `update` | A writable copy of the selected value | The return value, which can be the edited copy |
-| `removeWhere` | A separate copy of each item | Only the removal decision. Compare IDs when matching objects |
-| Custom `Mutation.apply` in a transaction | A writable copy of the whole current state | The returned state |
-
-Prefer `update("player.hp", ...)` for frequent edits. A scalar needs no draft. An object update copies the selected subtree, preserving aliases inside it. A reference outside that path still points to the original object. Custom callbacks can reach any path, so their cost scales with the whole state. Measure with `node scripts/bench-transaction.mjs`, optionally passing a baseline checkout directory.
-
-Drafts support acyclic plain records and arrays. Copying a class instance, Map, Set, accessor or cycle fails the transaction. Treat inputs, committed values and snapshots as read-only outside a callback. Never keep a draft to edit later. Direct calls to a custom `apply` bypass the transaction boundary. Arcane RNG handles in a draft have their own cursors. Other functions retain their identity. Writing through a captured reference or performing I/O changes something outside the draft. Defer those effects until commit.
-
-Writable copies let a transform edit its input and return it. Freezing the original would change caller-owned objects and reject those edits. Restricting transactions to built-in primitives would break games that define their own mutations.
+- Seeded PRNG: pure functions and a handle
+- Snapshot codec for logical state
+- `computeDiff` between two states
+- Query helpers for filtering and selecting entities
 
 #### Logical snapshots
 
-Use [the state codec](../runtime/state/snapshot-codec.ts) for a game state that will resume execution. Recordings, saves, property checks, agent simulation and rewind all use the same rules. A restored RNG continues from the saved cursor. Creating another RNG from the seed would repeat earlier draws.
+Use [the state codec](../runtime/state/snapshot-codec.ts) for a game state that will resume execution. Recordings, saves, property checks, rewind and the `getState`/`setState` agent adapter use the same copy rules. A restored RNG continues from the saved cursor. Creating another RNG from the seed would repeat earlier draws.
 
 ```ts
 import { createRng, encodeSnapshot, decodeSnapshot } from "@arcane/runtime/state";
@@ -165,11 +151,8 @@ const roll = left.rng.int(1, 20); // right still has its original cursor
 - Capture rejects cycles, non-finite numbers, accessors and unsupported values with a path such as `$.enemies[1].hp`. Decode validates the envelope, tags, references and RNG words. The generic type argument describes the expected game schema. Validate game-specific fields before replacing live state.
 - For recordings, use `encodeRecording` and `decodeRecording` from [`runtime/sim`](simulation.md#recordings). They also check the shape of the recording. Objects that worlds have in common are written once.
 - For save files, use [`createSaveStore`](../runtime/persistence/save.ts). It wraps the same encoding in a file with a save version, runs migrations and never overwrites data it cannot load. See [Save migrations](save-migrations.md), including [how recordings relate to save versions](save-migrations.md#recordings-and-save-versions).
-- [WorldSnapshot](../runtime/testing/snapshot.ts) is a separate subsystem format. Pass `rng.snapshot()` to its `prng` field. To include logical state in its JSON-only `userData`, pass the string returned by `encodeSnapshot` and decode it on restore. Native physics cannot be captured. Inspector JSON and file-watcher reloads have separate lifecycles.
+- A `World` made by `step` is plain data, so it needs no special case: its random cursor is stored as numbers. Native physics cannot be captured. Inspector JSON and file-watcher reloads have separate lifecycles.
 
-### Systems (`runtime/systems/`)
-- Declarative system/rule definitions
-- The `extend` pattern for customization
 
 ### Rendering Bridge (`runtime/rendering/`)
 - Sprite control from game logic
@@ -225,16 +208,21 @@ States are merged only when their [logical snapshots](#logical-snapshots) are id
 - HTTP inspector (`--inspector <port>` on `arcane dev`) polls requests in the frame callback
 - **MCP server** — `arcane dev` starts JSON-RPC on an automatic port. Use `--mcp-port <port>` or `--no-mcp`. See the [tool reference](agent-tooling.md#available-tools) and query `tools/list` for the running version.
 
-| | `game` | `store` | `getState` / `setState` |
-|---|---|---|---|
-| Executed action | One `step`, then one `commit` call with its result | One `dispatch`: state, history entry, component index, then observers | One `setState` call with a new state |
-| Preview, unknown action, invalid arguments, refusal, rule or handler error | `commit` is not called | Nothing changes and nothing is recorded | `setState` is not called |
-| Rewind | One `commit` call with the first world and no events | `replaceState`: no history entry and no notification | One `setState` call, indistinguishable from an action |
-| What changed | The step's events, also in the result | Diff, history and notifications | The game's responsibility |
+| | `game` | `getState` / `setState` |
+|---|---|---|
+| Executed action | One `step`, then one `commit` call with its result | One `setState` call with a new state |
+| Preview, unknown action, invalid arguments, refusal, rule or handler error | `commit` is not called | `setState` is not called |
+| Rewind | One `commit` call with the first world and no events | One `setState` call, indistinguishable from an action |
+| What changed | The step's events, also in the result | The game's responsibility |
 
-Handlers receive a detached copy. A handler that reaches live state through a closure is outside this isolation, as is any external effect. `result.state` is the live state, so treat it as read-only.
+The second column is for demos that change variables from a frame callback. It cannot guarantee what `step` does:
 
-If a store observer throws, the action is already committed and the remaining observers are skipped. The result has `ok: true` and an `error` describing the observer failure. Do not retry it. If a plain `setState` throws, the result has `ok: false`, but Arcane cannot tell whether the setter had already changed the state.
+- A handler that writes outside the state it is given, such as a module variable, a camera or physics, has done so even in a preview. So has one that draws from an outside RNG.
+- A `setState` that writes only some fields, or none, still reports success. A rewind restores only those fields.
+- Nothing checks that player input does the same as an agent action, and there are no events.
+- A handler cannot refuse with a reason. One that returns the state unchanged reports success.
+
+`result.state` is the live state, so treat it as read-only. If `commit` throws after the world changed, the result has `ok: true` and an `error`. Do not retry it. If `setState` throws, the result has `ok: false`, but Arcane cannot tell whether the setter had already changed the state.
 
 ## Directory Structure
 
@@ -265,8 +253,8 @@ arcane/
 │   └── platform/            # Windowing (winit), input (keyboard, mouse, gamepad, touch)
 │
 ├── runtime/                 # TypeScript game runtime
-│   ├── state/               # State tree, transactions, queries, PRNG
-│   ├── systems/             # Declarative system/rule definitions
+│   ├── sim/                 # defineGame, createWorld, step
+│   ├── state/               # PRNG, snapshot codec, diffs, queries
 │   ├── rendering/           # TS → Rust renderer bridge
 │   │   ├── sprites.ts       # drawSprite(), clearSprites()
 │   │   ├── camera.ts        # Camera control, follow, bounds, deadzone
@@ -354,19 +342,21 @@ This separation means:
 The critical design constraint: **everything the agent writes must be testable headless**, without the Rust engine running.
 
 ```typescript
-import { createStore } from '@arcane/runtime/state'
-import { seed, rollDice } from '@arcane/runtime/state'
+import { createWorld, defineGame, step } from '@arcane/runtime/sim'
 
 // No engine. No GPU. No window. Just logic.
-const store = createStore({
-  player: { hp: 20, maxHp: 20, x: 5, y: 5 },
-  rng: seed(42),
+const fight = defineGame({
+  id: 'fight',
+  revision: 1,
+  setup: () => ({ hp: 20 }),
+  actions: {
+    // A rule: state in, state out
+    hurt: { description: 'Take damage', args: { amount: 'int' }, run: (s, { amount }) => ({ hp: Math.max(0, s.hp - amount) }) },
+  },
 })
 
-// Pure function: state in, state out
-function takeDamage(state: typeof store.state, amount: number) {
-  return { ...state, player: { ...state.player, hp: Math.max(0, state.player.hp - amount) } }
-}
+const { world } = step(fight, createWorld(fight, { seed: 42 }), [{ type: 'hurt', amount: 5 }])
+world.state.hp // 15
 ```
 
 Game logic is pure functions over state. The engine core provides performance, not correctness.

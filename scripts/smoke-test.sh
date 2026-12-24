@@ -69,7 +69,8 @@ STRUCTURED="$TMPDIR/smoke-structured"
 "$ARCANE" new "$STRUCTURED" --structured > /dev/null
 grep -q defineGame "$STRUCTURED/src/game.ts" || { echo "  FAIL: src/game.ts is not the structured one"; exit 1; }
 (cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" test 2>&1)
-(cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" describe src/visual.ts 2>&1) | grep -q inventory \
+# Not grep -q: it closes the pipe early, and describe then fails on the closed output
+(cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" describe src/visual.ts 2>&1) | grep inventory > /dev/null \
   || { echo "  FAIL: describe does not show the inventory"; exit 1; }
 echo "  OK"
 

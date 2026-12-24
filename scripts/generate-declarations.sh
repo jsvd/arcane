@@ -43,7 +43,6 @@ MODULES=(
   "tweening:Tweening"
   "particles:Particles"
   "pathfinding:Pathfinding"
-  "systems:Systems"
   "scenes:Scenes"
   "persistence:Persistence"
   "procgen:Procedural Generation"

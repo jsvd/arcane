@@ -200,7 +200,7 @@ Co-Authored-By: <if applicable>
 
 Examples:
 - `Add initiative tiebreaking by DEX modifier`
-- `Fix transaction rollback leaving orphaned observers`
+- `Fix a refused action still spending a random draw`
 - `Remove unused spatial index from combat system`
 
 The first line is imperative mood, present tense, under 72 characters.

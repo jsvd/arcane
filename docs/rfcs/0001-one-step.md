@@ -101,6 +101,8 @@ No old project is supported. Every demo is ported or already independent of the 
 
 A small demo that only animates things keeps its frame callback and does not need `step`.
 
+**Step 3, 24 December 2026.** The store, mutation primitives, rule system and `WorldSnapshot` are gone. `registerAgent` still takes `getState` and `setState` for demos that change variables from a frame callback, because porting them means rewriting each one. So there are two adapters, not one. [Architecture](../architecture.md#agent-protocol-runtimeagent) lists what the second cannot guarantee. The physics snapshot ops went separately.
+
 **Every PR must pass:** Node and embedded V8 tests, strict types over runtime and demos, the fault check, the GPU suite, the demo smoke run, and the #43 encounter with the same turns and outcomes.
 
 **Order**

@@ -5,7 +5,6 @@
 // Import from: @arcane/runtime/agent
 
 declare module "@arcane/runtime/agent" {
-  import type { GameStore } from "@arcane/runtime/state";
   import type { SimGame } from "@arcane/runtime/sim";
   import type { StateOf } from "@arcane/runtime/sim";
   import type { StepResult } from "@arcane/runtime/sim";
@@ -60,7 +59,7 @@ declare module "@arcane/runtime/agent" {
       state: S;
       /** What happened, if the game runs on `step`. */
       events?: readonly unknown[];
-      /** Why the action failed. When ok is true, an observer error raised after the commit: do not retry. */
+      /** Why the action failed. When ok is true, `commit` threw after the world changed: do not retry. */
       error?: string;
   }>;
   /**
@@ -110,17 +109,23 @@ declare module "@arcane/runtime/agent" {
    */
   export type DescribeFn<S> = (state: S, options: DescribeOptions) => string;
   /**
-   * Configuration for registering an agent via {@link registerAgent}.
+   * Configuration of {@link registerAgent} for a demo that does not run on `step`: it keeps its
+   * state in variables and changes it from the frame callback. A game with rules should use
+   * {@link SimAgentConfig}.
    *
-   * Supports two state access patterns:
-   * - **Store-backed**: provide a `store` (GameStore) — state access is automatic.
-   * - **Manual**: provide `getState()` and `setState()` functions.
+   * The engine cannot guarantee much here. A handler that writes outside the state it is given
+   * has already done so when it is previewed or refused. Nothing checks that player input does
+   * the same as an agent action.
    *
    * @typeParam S - The game state type.
    */
   export type AgentConfig<S> = {
       /** Display name for the game/agent (shown in CLI and inspector). */
       name: string;
+      /** Return the current state. */
+      getState: () => S;
+      /** Replace the current state. Called once per executed action and on rewind. */
+      setState: (s: S) => void;
       /**
        * Optional map of named actions the agent can execute.
        * Each action has a handler, description, and optional argument schema.
@@ -132,12 +137,7 @@ declare module "@arcane/runtime/agent" {
       }>;
       /** Optional custom describe function. Falls back to defaultDescribe() if not provided. */
       describe?: DescribeFn<S>;
-  } & ({
-      store: GameStore<S>;
-  } | {
-      getState: () => S; /** Replace current state. Called once per executed action and on rewind. */
-      setState: (s: S) => void;
-  });
+  };
   export type AnySimGame = SimGame<any, any, any>;
   /**
    * Configuration of {@link registerAgent} for a game that runs on `step`. The agent gets the
@@ -177,14 +177,13 @@ declare module "@arcane/runtime/agent" {
       /** List all registered actions with their metadata. */
       listActions: () => readonly ActionInfo[];
       /**
-       * Execute a named action with optional JSON arguments. With a store, success is one observable
-       * dispatch. Rejections and handler errors return `ok: false` and commit nothing. If an observer
-       * throws, the action is already committed: the result has `ok: true` and an `error`.
+       * Execute a named action with optional JSON arguments. An unknown, refused or failing action
+       * returns `ok: false` and commits nothing.
        */
       executeAction: (name: string, argsJson?: string) => ActionResult<S>;
-      /** Simulate a named action without committing or notifying. Returns hypothetical state. */
+      /** Simulate a named action without committing. Returns the hypothetical state. */
       simulateAction: (name: string, argsJson?: string) => SimulateResult<S>;
-      /** Restore the snapshot captured at registerAgent() time. Skips observers and store history. */
+      /** Restore the state captured at registerAgent() time. */
       rewind: () => S;
       /** Capture a deep clone of the current state as a snapshot. */
       captureSnapshot: () => SnapshotData<S>;
@@ -286,14 +285,11 @@ declare module "@arcane/runtime/agent" {
    * Give it a `game` made by `defineGame`, its `world` and the `commit` that player input uses. An
    * agent action is then one `step`, like a player's, and an illegal one is refused with its reason.
    *
-   * With a `store`, an executed action is one dispatch: one history entry, a component index
-   * refresh and observer notifications, as for a player action. With `getState`/`setState`,
-   * a successful action calls `setState` once with a new state. History and notifications
-   * are then the game's responsibility.
+   * A demo without `step` gives `getState` and `setState` instead. A successful action then calls
+   * `setState` once with a new state. See {@link AgentConfig} for what this cannot guarantee.
    *
    * @typeParam S - The game state type.
-   * @param config - Agent configuration with name, state accessors, optional actions, and describe function.
-   *   Provide either a `store` (GameStore) or `getState`/`setState` functions.
+   * @param config - A `game`, `world` and `commit`, or a name with `getState`/`setState` and actions.
    * @returns The created {@link AgentProtocol} instance (also installed on globalThis).
    *
    * @example
