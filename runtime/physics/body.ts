@@ -59,7 +59,8 @@ export function getBodyState(id: BodyId): BodyState {
 }
 
 /**
- * Set a body's linear velocity. Wakes the body if sleeping.
+ * Set a body's linear velocity. Wakes the body if sleeping. A new velocity of a kinematic body also wakes those that
+ * sleep on it.
  */
 export function setBodyVelocity(id: BodyId, vx: number, vy: number): void {
   _requireWorld("setBodyVelocity").setVelocity(id, vx, vy);
@@ -88,7 +89,7 @@ export function applyImpulse(id: BodyId, ix: number, iy: number): void {
 }
 
 /**
- * Teleport a body to a new position. Wakes the body.
+ * Teleport a body to a new position. Wakes the body, and those that sleep on it or hang on it.
  */
 export function setBodyPosition(id: BodyId, x: number, y: number): void {
   _requireWorld("setBodyPosition").setPosition(id, x, y);

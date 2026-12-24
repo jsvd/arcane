@@ -13,7 +13,7 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { cpus, loadavg, tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildBrowser } from "../build-browser.mjs";
+import { buildBrowser } from "../../runtime/browser/build.mjs";
 import { openWindow, root, sleep } from "../agent/window.mjs";
 import { findChrome, launch, serve, SOFTWARE_GPU } from "../browser/chrome.mjs";
 import { traces } from "../parity/traces.ts";

@@ -47,10 +47,11 @@ export function removeBody(physics: Physics, id: string): Physics {
   };
 }
 
-/** Move a body, or give it another speed. This wakes it. */
+/** Move a body, or give it another speed. This wakes it, and another place also wakes what rested on it. */
 export function setBody(physics: Physics, id: string, change: Partial<Pick<Body, "x" | "y" | "angle" | "vx" | "vy" | "spin">>): Physics {
-  const old = getBody(physics, id);
-  return { ...physics, bodies: physics.bodies.map((body) => body === old ? { ...old, ...change, still: 0, asleep: false } : body) };
+  getBody(physics, id);
+  const { bodies, ...rest } = (change.x ?? change.y ?? change.angle) === undefined ? physics : wake(physics, id);
+  return { ...rest, bodies: bodies.map((body) => body.id === id ? { ...body, ...change, still: 0, asleep: false } : body) };
 }
 
 /** Hit a body. A light one gets faster than a heavy one. */

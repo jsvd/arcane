@@ -97,6 +97,12 @@ describe("a pile", () => {
     near(bodies[4].y, 20, 0.5);
   });
 
+  it("falls when what it stands on is moved away", () => {
+    const { bodies } = run(setBody(run(pile, 120), "c0", { x: 1_000 }), 60);
+    near(bodies[2].y, 80, 0.5);
+    near(bodies[5].y, 20, 0.5);
+  });
+
   it("tells which bodies pushed each other, by name", () => {
     const { contacts } = stepPhysics(run(pile, 10), DT);
     assert.deepEqual(contacts.map(({ a, b }) => `${a} ${b}`).sort(), ["c0 c1", "c1 c2", "c2 c3", "c3 c4", "floor c0"]);
