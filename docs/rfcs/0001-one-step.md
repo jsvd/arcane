@@ -2,7 +2,7 @@
 
 For [#46](https://github.com/jsvd/arcane/issues/46). Evidence: the [state ownership audit](../audits/state-ownership.md) (#45), the [host boundary audit](../audits/host-boundaries.md) (#44) and the [engine guarantees](../audits/engine-guarantees.md) (#62).
 
-**Status: provisional.** Decided on 24 December 2026 while the maintainer was away, on his instruction to make judgement calls and review them later. He had already said that breaking changes are fine if the demos are rebuilt. [Reversing it](#if-this-is-wrong) says what to undo.
+**Status: accepted.** Decided on 24 December 2026 while the maintainer was away, and reviewed by him later that day. He asked about extensibility, which stays open in [#122](https://github.com/jsvd/arcane/issues/122): separate modules cannot change a hit before it lands, and games cannot be put together from parts. [Reversing the decision](#if-this-is-wrong) says what to undo.
 
 ## Decision
 
