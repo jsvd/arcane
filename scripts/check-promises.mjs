@@ -3,6 +3,7 @@
 // node scripts/check-promises.mjs --write           after a deliberate change: write the copy, then review its diff
 // node scripts/check-promises.mjs --against <ref>   also list what changed since a commit, for the reviewer. CI does this
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +22,11 @@ const summary = [];
 function say(line) {
   console.log(line);
   summary.push(line);
+}
+/** Show a warning on the pull request. */
+function annotate(title, message) {
+  if (!process.env.GITHUB_ACTIONS) return;
+  console.log(`::warning title=${title},file=${COPY}::${message.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A")}`);
 }
 const problems = [];
 const parts = { actions: {}, promises: {}, checks: {}, skipped: {}, tests: {} };
@@ -59,18 +65,27 @@ for (const [name, { game, module, options, run }] of Object.entries(requiredChec
 
 say("\nProofs, read from files and not run here");
 const stale = [];
-for (const [name, { game, entry, inputs, evidence, statement, assumptions, promises }] of Object.entries(proofs)) {
-  const { inputs: hashes, report } = JSON.parse(readFileSync(join(root, evidence), "utf8"));
-  assertPassed(report);
-  const changed = changedSince(root, hashes, [...sourcesOf(root, entry), ...inputs]);
-  // The rule and the assumptions are those of the code now. Only the answers come from the run.
-  const results = report.results.map((result) => changed.length ? { ...result, verdict: "stale" } : result);
-  addPromises(game.id, report, { ...describeRules(game), promises: promises() });
-  parts.checks[name] = describeCheck({ ...report, assumptions, results }, { evidence, statement: statement() });
-  const how = `${results.length} promises, ${report.backend.name} ${report.backend.version}, ${assumptions.length} assumptions`;
-  say(`  ${name}: ${changed.length ? "STALE, so nothing is proved now" : "proved"}. ${how}`);
-  if (changed.length) {
-    stale.push(`The proof "${name}" is stale. Changed since it ran: ${changed.join(", ")}. To run it again: node ${entry} --write`);
+for (const [name, { game, entry, inputs, evidence, theorem, assumptions, promises }] of Object.entries(proofs)) {
+  try {
+    const { inputs: hashes, report } = JSON.parse(readFileSync(join(root, evidence), "utf8"));
+    assertPassed(report);
+    const changed = changedSince(root, hashes, [...sourcesOf(root, entry), ...inputs]);
+    // The promises and the assumptions are those of the code now. Only the answers come from the run.
+    const results = report.results.map((result) => changed.length ? { ...result, verdict: "stale" } : result);
+    addPromises(game.id, report, {
+      ...describeRules({ ...game, invariants: [] }),
+      promises: Object.fromEntries(promises.map(({ id, ...promise }) => [`${game.id}/${id}`, { when: null, ...promise }])),
+    });
+    parts.checks[name] = describeCheck({ ...report, assumptions, results },
+      { evidence, theorem: createHash("sha256").update(theorem()).digest("hex") });
+    const how = `${results.length} promises, ${report.backend.name} ${report.backend.version}, ${assumptions.length} assumptions`;
+    say(`  ${name}: ${changed.length ? "STALE, so nothing is proved now" : "proved"}. ${how}`);
+    if (changed.length) {
+      stale.push(`The proof "${name}" is stale. Changed since it ran: ${changed.join(", ")}. To run it again: node ${entry} --write`);
+    }
+  } catch (error) {
+    say(`  ${name}: NOT READ`);
+    problems.push(`The evidence for "${name}" cannot be used:\n${error.message}`);
   }
 }
 
@@ -112,13 +127,13 @@ if (against && problems.length === 0) {
       "    Results from before this change do not count for it. The check ran again on the new code" });
   }
   say(items.length ? listed(items) : "None");
-  if (process.env.GITHUB_ACTIONS) {
-    const escaped = (line) => line.replace(/%/g, "%25").replace(/\n/g, "%0A");
-    for (const { kind, text } of items) if (kind === "review") console.log(`::warning title=Promise to review,file=${COPY}::${escaped(text)}`);
-  }
+  for (const { kind, text } of items) if (kind === "review") annotate("Promise to review", text);
 }
 
-for (const line of stale) say(`\nSTALE: ${line}`);
+for (const line of stale) {
+  say(`\nSTALE: ${line}`);
+  annotate("Stale proof", line);
+}
 for (const problem of problems) say(`\nFAIL: ${problem}`);
 if (problems.length === 0) say("\nok: every required check ran and passed, and the copy is up to date");
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\`\`\`\n${summary.join("\n")}\n\`\`\`\n`);

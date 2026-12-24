@@ -1,0 +1,157 @@
+{
+  "inputs": {
+    "demos/verified-transfer/bank.ts": "b0da2a91195a9197755e9500ba63efd0dcbd66e07f823470b9693243983691da",
+    "demos/verified-transfer/broken.ts": "60e654baf072bd818840ae585d5b1acab8869e8ada58da82f4fccf1b621f612d",
+    "demos/verified-transfer/cases.ts": "8b3d01c9b3095c12a379986cf37b1dc2b89c1ace85200643188d79d6ccae72c9",
+    "demos/verified-transfer/encode.ts": "1e0073ef80d995046f693a9bf76823a071a0fd0920aa96692364e76f945b43c4",
+    "demos/verified-transfer/interpret.ts": "4978ac7e2f346722e0c865b9f237acdc0f39af3902d91b190df026f0c66b6a39",
+    "demos/verified-transfer/prove.ts": "192868c081fda7e1af909910755d406497ecf77c74365ecaece189d8b526097d",
+    "demos/verified-transfer/rule.ts": "5be8ff78a67bb148a34ea5542f2f1c1932c1de8fef1c2e7e8229ea209a3f458a",
+    "demos/verified-transfer/theorem.smt2": "f1680ef7ea2f4fb106e4514c1bb51f232570ea5912054290c56cdb21235d0038",
+    "scripts/prove-transfer.mjs": "09b9d4b81edf6053cd37457d66e41d094a8a18648a49f804e00ccd425c5ce2cc",
+    "scripts/z3-requirements.txt": "03f4b1e4c5a0121c39a26a5c50efc3858c8f74a3761be1c6427078d545149dba"
+  },
+  "report": {
+    "format": "arcane.verification",
+    "version": 1,
+    "game": {
+      "id": "bank",
+      "revision": 1
+    },
+    "engine": {
+      "version": "0.26.1"
+    },
+    "method": "proof",
+    "backend": {
+      "name": "z3",
+      "version": "5.5.0"
+    },
+    "assumptions": [
+      "Before the transfer, every balance is a whole number from 0 to the maximum. `setup` checks this and `balances-in-range` keeps it",
+      "The bank has any finite number of accounts, and each has one ID. The proof uses their positions in a list, in any order",
+      "The total over n accounts follows by induction from the two premises that the solver checked. The induction itself was not checked by a tool",
+      "interpret.ts does what encode.ts says. This is tested on boundary values and on every case of a small bank, and not proved",
+      "One transfer runs alone in a step. The game has no systems and no reactions, which is checked. Several transfers follow one by one",
+      "`step` keeps the state when an action is refused. The engine tests this and nothing here proves it",
+      "The solver, Node and the JavaScript engine are correct. The solver's proofs were not checked by another tool"
+    ],
+    "limits": {
+      "timeoutMs": 20000
+    },
+    "explored": {
+      "questions": 24
+    },
+    "results": [
+      {
+        "property": {
+          "id": "conserves-total",
+          "revision": 1,
+          "description": "The total over all accounts stays the same"
+        },
+        "cases": 1,
+        "applicable": 1,
+        "verdict": "proved"
+      },
+      {
+        "property": {
+          "id": "leaves-others-alone",
+          "revision": 1,
+          "description": "An account that is not part of the transfer keeps its balance"
+        },
+        "cases": 1,
+        "applicable": 1,
+        "verdict": "proved"
+      },
+      {
+        "property": {
+          "id": "refuses-unknown-payer",
+          "revision": 1,
+          "description": "A transfer from an account that does not exist is refused and changes nothing"
+        },
+        "cases": 1,
+        "applicable": 1,
+        "verdict": "proved"
+      },
+      {
+        "property": {
+          "id": "refuses-unknown-receiver",
+          "revision": 1,
+          "description": "A transfer to an account that does not exist is refused and changes nothing"
+        },
+        "cases": 1,
+        "applicable": 1,
+        "verdict": "proved"
+      },
+      {
+        "property": {
+          "id": "refuses-same-account",
+          "revision": 1,
+          "description": "A transfer from an account to itself is refused and changes nothing"
+        },
+        "cases": 1,
+        "applicable": 1,
+        "verdict": "proved"
+      },
+      {
+        "property": {
+          "id": "refuses-invalid-amount",
+          "revision": 1,
+          "description": "A transfer of nothing or less is refused and changes nothing"
+        },
+        "cases": 1,
+        "applicable": 1,
+        "verdict": "proved"
+      },
+      {
+        "property": {
+          "id": "refuses-insufficient-funds",
+          "revision": 1,
+          "description": "A transfer of more than the payer has is refused and changes nothing"
+        },
+        "cases": 1,
+        "applicable": 1,
+        "verdict": "proved"
+      },
+      {
+        "property": {
+          "id": "refuses-overflow",
+          "revision": 1,
+          "description": "A transfer of more than the receiver can hold is refused and changes nothing"
+        },
+        "cases": 1,
+        "applicable": 1,
+        "verdict": "proved"
+      },
+      {
+        "property": {
+          "id": "moves-the-amount",
+          "revision": 1,
+          "description": "Any other transfer is accepted. The payer loses the amount and the receiver gains it"
+        },
+        "cases": 1,
+        "applicable": 1,
+        "verdict": "proved"
+      },
+      {
+        "property": {
+          "id": "balances-in-range",
+          "revision": 1,
+          "description": "Every balance is a whole number from 0 to 4294967295"
+        },
+        "cases": 1,
+        "applicable": 1,
+        "verdict": "proved"
+      },
+      {
+        "property": {
+          "id": "engine.steps-complete",
+          "revision": 1,
+          "description": "The action never throws, because it reads and writes only accounts that exist and never rounds"
+        },
+        "cases": 1,
+        "applicable": 1,
+        "verdict": "proved"
+      }
+    ]
+  }
+}

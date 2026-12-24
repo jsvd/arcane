@@ -8,7 +8,10 @@ import { puzzle } from "../../demos/key-puzzle/key-puzzle.ts";
 import { encounter } from "../../demos/roguelike/encounter.ts";
 import { generatedRoguelike } from "../../demos/roguelike/generated.ts";
 import { hunt } from "../../demos/two-storey-ruin/hunt.ts";
-import type { AnyGame } from "../../runtime/sim/index.ts";
+import { bank } from "../../demos/verified-transfer/bank.ts";
+import { ASSUMPTIONS, theoremText } from "../../demos/verified-transfer/prove.ts";
+import { transferProperties, transferRule } from "../../demos/verified-transfer/rule.ts";
+import type { AnyGame } from "../../runtime/sim/types.ts";
 import { checkReachableStates } from "../../runtime/testing/explore.ts";
 import { checkRandomPlay } from "../../runtime/testing/random-play.ts";
 import type { VerificationReport } from "../../runtime/testing/report.ts";
@@ -36,6 +39,34 @@ export const requiredChecks: Readonly<Record<string, RequiredCheck>> = {
   "hunt-random-play": required("demos/two-storey-ruin/hunt.ts", hunt, checkRandomPlay<typeof hunt>, { seed: 1, runs: 15 }),
   "key-puzzle-every-state": required("demos/key-puzzle/key-puzzle.ts", puzzle, checkReachableStates<typeof puzzle>,
     { seed: 1, options: { chest: "key" }, goal: ({ escaped }) => escaped }),
+};
+
+/** A proof that somebody ran. CI needs no solver: it reads the evidence and checks that it is about these files. */
+export type RecordedProof = Readonly<{
+  game: AnyGame;
+  /** The script that runs the proof. With `--write` it writes the evidence. */
+  entry: string;
+  /** The report, and the hash of every file that it depends on. */
+  evidence: string;
+  /** Files besides `entry` and what it imports. */
+  inputs: readonly string[];
+  assumptions: readonly string[];
+  /** All that is asked of the solver. The inventory keeps its hash. */
+  theorem(): string;
+  /** What is promised, as the proof reads it. */
+  promises: readonly Readonly<{ id: string }>[];
+}>;
+
+export const proofs: Readonly<Record<string, RecordedProof>> = {
+  "bank-transfer-proof": {
+    game: bank,
+    entry: "scripts/prove-transfer.mjs",
+    evidence: "demos/verified-transfer/evidence.json",
+    inputs: ["demos/verified-transfer/theorem.smt2", "scripts/z3-requirements.txt"],
+    assumptions: ASSUMPTIONS,
+    theorem: () => theoremText(transferRule()),
+    promises: transferProperties(),
+  },
 };
 
 /** Promises that this command does not look at, and why. */

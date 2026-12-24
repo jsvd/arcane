@@ -1,7 +1,7 @@
 /** What the checks promise, as plain data, and what changed between two versions of it. */
 
 import { _checksOf } from "../../runtime/sim/invariants.ts";
-import type { AnyGame } from "../../runtime/sim/index.ts";
+import type { AnyGame } from "../../runtime/sim/types.ts";
 import type { VerificationReport } from "../../runtime/testing/report.ts";
 
 type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
@@ -80,7 +80,8 @@ const NOUN: Record<Section, string> = {
   actions: "action", promises: "promise", checks: "check", skipped: "skipped check", tests: "fault for the ordinary tests",
 };
 /** Lists in which a new entry means that less is known. */
-const WORSE = ["assumptions", "results.stale"];
+const isWorse = (field: string): boolean =>
+  field === "assumptions" || (field.startsWith("results.") && field !== "results.proved" && field !== "results.passed-within-bounds");
 
 function listChanges(name: string, field: string, before: readonly Json[], after: readonly Json[]): Change[] {
   const texts = [before.map(show), after.map(show)];
@@ -89,7 +90,7 @@ function listChanges(name: string, field: string, before: readonly Json[], after
   const lines = (entries: readonly string[]) => entries.map((entry) => `\n    ${entry}`).join("");
   return [
     ...(gone.length ? [review(`${name}: removed from ${field}${lines(gone)}`)] : []),
-    ...(come.length ? [(WORSE.includes(field) ? review : more)(`${name}: added to ${field}${lines(come)}`)] : []),
+    ...(come.length ? [(isWorse(field) ? review : more)(`${name}: added to ${field}${lines(come)}`)] : []),
   ];
 }
 
