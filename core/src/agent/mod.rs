@@ -1,3 +1,4 @@
+pub mod dispatch;
 pub mod inspector;
 pub mod mcp;
 
