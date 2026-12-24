@@ -56,14 +56,17 @@ export function drawOrder(boxes: readonly Box[], view: IsoView): number[] {
     .map(({ area }, i) => ({ i, left: area.x0 - area.y1, right: area.x1 - area.y0 }))
     .sort((a, b) => a.left - b.left);
   const behind: number[][] = boxes.map(() => []);
-  let open: typeof columns = [];
+  const open: typeof columns = [];
   for (const column of columns) {
-    open = open.filter(({ right }) => right > column.left);
-    for (const { i } of open) {
-      const side = facing(boxes[column.i], boxes[i], view);
-      if (side > 0) behind[column.i].push(i);
-      if (side < 0) behind[i].push(column.i);
+    let kept = 0;
+    for (const other of open) {
+      if (other.right <= column.left) continue;
+      open[kept++] = other;
+      const side = facing(boxes[column.i], boxes[other.i], view);
+      if (side > 0) behind[column.i].push(other.i);
+      if (side < 0) behind[other.i].push(column.i);
     }
+    open.length = kept;
     open.push(column);
   }
 

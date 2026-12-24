@@ -129,6 +129,9 @@ npx -y -p typescript@5.9.3 tsc -p tsconfig.json
 
 # Drive a window over HTTP and MCP and check that pictures, ticks and input belong together
 node scripts/check-agent-window.mjs
+
+# Compare stacked isometric floors in a window with reference frames, and click through the two-storey ruin
+node scripts/check-stacked-floors.mjs
 ```
 
 `node scripts/check-parity.mjs` plays the same seeded games in Node and in embedded V8 and compares every tick. Run it after changing `runtime/sim`, the snapshot codec or a game it covers. It needs `cargo build`, or a binary in `ARCANE_BIN`.

@@ -62,7 +62,8 @@ For bridges, balconies, stairs and holes, where one tile has several floors. A f
 
 ```typescript
 import {
-  clearance, occupants, pickSurfaces, spaceProblems, spaceToPixels, surfaceBelow, tileArea, TILE_UNITS as T,
+  clearance, cutaway, drawOrder, occupants, pickSpots, spaceProblems, spaceToPixels, surfaceBelow, tileArea, tileParts,
+  TILE_UNITS as T,
 } from "@arcane/runtime/spatial";
 import type { IsoView, Space, Volume } from "@arcane/runtime/spatial";
 
@@ -108,13 +109,31 @@ Things that only touch do not collide, so an actor 112 high fits. When two answe
 Draw and click:
 
 ```typescript
-const feet = spaceToPixels(3.5 * T, 2.5 * T, hero.bottom, VIEW);
-drawSprite({ textureId: TEX, x: feet.x - 16, y: feet.y - 48, w: 32, h: 48, layer: isoDepthLayer(2) + 5 });
+// Take out what hides the hero, cut the rest into tiles, and let drawOrder say what is in front.
+const { solids, cut } = cutaway(level.solids, [hero], VIEW);
+const things = [...solids.flatMap(tileParts), ...cut, hero, guard];
+drawOrder(things, VIEW).forEach((depth, i) => {
+  const { area, top, bottom } = things[i];
+  if (things[i] === hero || things[i] === guard) {
+    const feet = spaceToPixels((area.x0 + area.x1) / 2, (area.y0 + area.y1) / 2, bottom, VIEW);
+    drawSprite({ textureId: TEX, x: feet.x - 16, y: feet.y - 48, w: 32, h: 48, layer: 1, depth });
+  } else {
+    // An image of a tile with its sides. Its upper corner is the north corner of the tile.
+    const corner = spaceToPixels(area.x0, area.y0, top, VIEW);
+    drawSprite({ textureId: TILE, x: corner.x - 32, y: corner.y, w: 64, h: 40, layer: 1, depth, opacity: cut.includes(things[i]) ? 0.2 : 1 });
+  }
+});
 
 const mouse = getMouseWorldPosition();
-const [nearest, ...behind] = pickSurfaces(level.solids, mouse.x, mouse.y, VIEW);
-if (nearest) selectTile(nearest.surface.id, Math.floor(nearest.x / T), Math.floor(nearest.y / T));
+const spots = pickSpots(solids, mouse.x, mouse.y, VIEW);  // What is drawn there, nearest first
+const target = spots[0];                                  // { surface: "bridge", gx: 3, gy: 2 }
+const onGround = spots.find(({ surface }) => surface === "yard");  // If the player chose a floor
 ```
+
+- The box of an actor stands on its feet and is as high as its sprite. For a tall prop it is the same.
+- Holes in an image show what is behind. An image with smooth edges needs `translucent: true`.
+- Clicks go through what `cutaway` took out, because `pickSpots` gets the solids that are left.
+- The camera has no effect on the order. The HUD in screen space is always above.
 
 Sight and projectiles, as straight lines between two points:
 
@@ -147,7 +166,7 @@ for (const { role, from, to } of lineOverlay(shot, all, VIEW).segments) {
 Keep in mind:
 
 - Do not store a surface as a height or a list position. Store its ID.
-- `isoDepthLayer` knows no height. Give what stands on an upper floor a higher layer yourself.
+- `isoDepthLayer` knows no height. Use `drawOrder` as soon as a level has more than one floor.
 - Check a level in a test: `assert.deepEqual(spaceProblems(level), [])`.
 
 ### Levels from Maps
@@ -219,7 +238,7 @@ actions: {
 - A path does not notice changes. Search again each turn, or check the next step with `stepProblem` before taking it.
 - If the floor under an actor breaks, move the actor yourself. `surfaceBelow` says where it lands.
 - Fliers stop only at the heights of surfaces. Over a hole they are in the air: `{ surface: "bridge", gx: 3, gy: 6 }`.
-- Click to walk: `pickSurfaces` gives a surface and a point, which make a spot.
+- Click to walk: give a spot from `pickSpots` to `findSpacePath`, and walk to `path[1]`. The path is empty if nobody can stand there.
 
 ## Hex Grids
 
