@@ -4,7 +4,7 @@
  */
 import { registerAgent } from "../../runtime/agent/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
-import { followTarget, getMouseWorldPosition, isKeyPressed, isMouseButtonPressed } from "../../runtime/rendering/index.ts";
+import { followTarget, getCamera, getMouseWorldPosition, isKeyPressed, isMouseButtonPressed } from "../../runtime/rendering/index.ts";
 import { createWorld, step } from "../../runtime/sim/index.ts";
 import type { ActionOf, StepResult } from "../../runtime/sim/index.ts";
 import { compileLevel, findSpacePath, legalSteps, spaceToPixels, TILE_UNITS as T } from "../../runtime/spatial/index.ts";
@@ -26,7 +26,7 @@ const commit = (result: StepResult<typeof hunt>) => {
   world = result.world;
   refused = result.rejected[0]?.reason ?? "";
 };
-registerAgent({ game: hunt, world: () => world, commit });
+registerAgent({ game: hunt, world: () => world, commit, probes: { pointed: () => pointed().spot, camera: getCamera } });
 
 /** The level with other foliage. The hunt goes on, because only the decoration is used. */
 const foliage = () => compileLevel({
@@ -73,7 +73,7 @@ game.onFrame(() => {
   const { phase } = world.state;
   const path = phase === "playing" ? pointed().path.slice(1) : [];
   drawHunt(world.state, decoration, { open: openRuin(world.state, FLOORS[floor]), fade, path });
-  hud.text(phase === "playing" ? "Reach the far corner upstairs" : phase === "escaped" ? "You have the relic" : "The ghoul has you", 16, 16);
+  hud.text(phase === "playing" ? "Get the relic upstairs" : phase === "escaped" ? "You have the relic" : "The ghoul has you", 16, 16);
   hud.text(refused, 16, 40);
   hud.text("Click or arrows Walk   Right click Smash   Space Wait", 16, 562, { scale: 1.5 });
   hud.text(`Tab Floor: ${FLOORS[floor]}   C ${fade ? "Fade" : "Cut away"}   F Foliage ${DENSITIES[density]}   R Restart`, 16, 580, { scale: 1.5 });

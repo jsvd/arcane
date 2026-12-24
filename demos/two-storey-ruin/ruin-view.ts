@@ -5,61 +5,29 @@
  * `drawOrder`. What hides an actor is taken out of the picture, and clicks go through it.
  */
 import { drawSprite, uploadRgbaTexture } from "../../runtime/rendering/index.ts";
-import type { TextureId } from "../../runtime/rendering/index.ts";
 import {
-  bodyAt, cutaway, drawOrder, pickSpots, pickSurfaces, spaceToPixels, supports, tileArea, tileParts, TILE_UNITS as T,
+  bodyAt, cutaway, drawOrder, pickSpots, spaceToPixels, supports, tileArea, tileParts, TILE_UNITS as T,
 } from "../../runtime/spatial/index.ts";
 import type { Box, Cutaway, DecorationLayer, Spot } from "../../runtime/spatial/index.ts";
 import { rgb } from "../../runtime/ui/index.ts";
+import { drawBox } from "./box-sprites.ts";
+import type { Color } from "./box-sprites.ts";
 import { MOVERS } from "./hunt.ts";
 import type { Actor, Hunt } from "./hunt.ts";
-import { RUIN_VIEW } from "./ruin.ts";
+import { RUIN_VIEW, ruinLevel } from "./ruin.ts";
 
 /** What the player wants to see: what matters, or one floor. */
 export type Floor = "auto" | "ground" | "upper";
 /** Everything of the ruin is on this layer. Only the depth orders it. */
-export const RUIN_LAYER = 0;
+const RUIN_LAYER = 0;
 
 const STONE = rgb(150, 156, 164);
 const ACTORS = { hero: rgb(102, 222, 209), ghoul: rgb(250, 147, 132), raven: rgb(170, 140, 240) };
+const GOLD = rgb(255, 205, 60);
 const LEAF = rgb(96, 170, 84);
 const FERN = ["#..#..#", ".#.#.#.", "..###..", "#..#..#", ".#.#.#.", "..###..", "...#..."];
 
-type Color = ReturnType<typeof rgb>;
 type Piece = Box & { draw: (depth: number) => void };
-
-/** Three gray faces of a box, to be tinted. A pixel is a part of it exactly where a click would hit it. */
-function boxTexture(columns: number, rows: number, height: number): TextureId {
-  const box = { id: "box", area: { x0: 0, y0: 0, x1: columns, y1: rows }, bottom: 0, top: height };
-  const { x, y, w, h } = boundsOf(box);
-  const corner = spaceToPixels(columns, rows, 0, RUIN_VIEW).x;
-  const pixels = new Uint8Array(w * h * 4);
-  for (let row = 0; row < h; row++) {
-    for (let column = 0; column < w; column++) {
-      const [px, py] = [x + column + 0.5, y + row + 0.5];
-      if (!pickSpots([box], px, py, RUIN_VIEW).length) continue;
-      const light = pickSurfaces([box], px, py, RUIN_VIEW).length ? 255 : px < corner ? 150 : 110;
-      pixels.set([light, light, light, 255], (row * w + column) * 4);
-    }
-  }
-  return uploadRgbaTexture(`box ${columns} ${rows} ${height}`, w, h, pixels);
-}
-
-/** The pixels around a box, as a sprite. */
-function boundsOf({ area: { x0, y0, x1, y1 }, bottom, top }: Box): { x: number; y: number; w: number; h: number } {
-  const { x } = spaceToPixels(x0, y1, top, RUIN_VIEW);
-  const { y } = spaceToPixels(x0, y0, top, RUIN_VIEW);
-  return { x, y, w: spaceToPixels(x1, y0, top, RUIN_VIEW).x - x, h: spaceToPixels(x1, y1, bottom, RUIN_VIEW).y - y };
-}
-
-const boxes = new Map<string, TextureId>();
-function drawBox(box: Box, tint: Color, opacity: number, depth: number): void {
-  const { area: { x0, y0, x1, y1 }, bottom, top } = box;
-  const size = [x1 - x0, y1 - y0, top - bottom] as const;
-  const key = size.join();
-  if (!boxes.has(key)) boxes.set(key, boxTexture(...size));
-  drawSprite({ textureId: boxes.get(key)!, ...boundsOf(box), tint, opacity, layer: RUIN_LAYER, depth });
-}
 
 const fern = uploadRgbaTexture("fern", 7, 7,
   new Uint8Array(FERN.flatMap((row) => [...row].flatMap((dot) => [255, 255, 255, dot === "#" ? 255 : 0]))));
@@ -110,7 +78,7 @@ export function drawHunt(
 ): void {
   const pieces: Piece[] = [];
   const add = (box: Box, color: Color, opacity = 1) =>
-    pieces.push({ ...box, draw: (depth) => drawBox(box, color, opacity, depth) });
+    pieces.push({ ...box, draw: (depth) => drawBox(box, { tint: color, opacity, layer: RUIN_LAYER, depth }) });
   const stone = ({ area }: Box): Color => {
     const light = (Math.floor(area.x0 / T) + Math.floor(area.y0 / T)) % 2 ? 0.93 : 1;
     return { r: STONE.r * light, g: STONE.g * light, b: STONE.b * light, a: 1 };
@@ -119,6 +87,7 @@ export function drawHunt(
   for (const part of open.solids.flatMap(tileParts)) add(part, stone(part));
   if (fade > 0) for (const part of open.cut) add(part, stone(part), fade);
   for (const who of Object.keys(ACTORS) as Actor[]) add(drawnBody(state, who), ACTORS[who]);
+  if (state.phase === "playing") add({ ...onFloor(state, ruinLevel.places.relic, 24), top: 192 + 16 }, GOLD);
   path.forEach((spot, i) => add(onFloor(state, spot, i === path.length - 1 ? 4 : 24), ACTORS.hero, 0.6));
 
   for (const { surface, gx, gy, x, y, z } of decoration.flatMap((layer) => layer.pieces)) {
