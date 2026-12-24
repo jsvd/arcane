@@ -54,7 +54,7 @@ Use the [#38](https://github.com/jsvd/arcane/issues/38) protocol from the baseli
 
 **Entry** — Use [#53](https://github.com/jsvd/arcane/issues/53)’s frozen criteria and M4’s isolated branches. Check prerequisites before running [#54](https://github.com/jsvd/arcane/issues/54).
 
-**Exit** — A bounded run rejects a bad control, preserves the original and supplies playable evidence or a justified no-improvement result. Report tests, bounded results and proof scope separately. A human chooses whether to apply a candidate.
+**Exit** — A bounded run rejects a bad control, preserves the original and supplies playable evidence or a justified no-improvement result. Report tests, bounded results and proof scope separately. A human chooses whether to apply a candidate. Two separately written modules extend the encounter without edits to its combat rules, or a measured result shows why they should not ([#122](https://github.com/jsvd/arcane/issues/122)).
 
 Optional Rust verification study — [#19](https://github.com/jsvd/arcane/issues/19). [#18](https://github.com/jsvd/arcane/issues/18) [recommends deferral](docs/audits/verified-transfer.md#recommendation) of proofs. If accepted, record what that blocks in [#20](https://github.com/jsvd/arcane/issues/20) and [#54](https://github.com/jsvd/arcane/issues/54) and revise scope explicitly.
 
@@ -74,6 +74,6 @@ For each study, link a reproducible prototype, a quality comparison against a ba
 
 ## Decisions and evidence
 
-Use [#55](https://github.com/jsvd/arcane/issues/55) for proposals and maintainer decisions, including the trade-off, evidence and what would change the recommendation. Treat the choice between an incremental upgrade and a breaking release as open until [#46](https://github.com/jsvd/arcane/issues/46). A proposed proof backend or rendering technique can be rejected on evidence.
+Use [#55](https://github.com/jsvd/arcane/issues/55) for proposals and maintainer decisions, including the trade-off, evidence and what would change the recommendation. [#46](https://github.com/jsvd/arcane/issues/46) chose a breaking release, and the maintainer accepted it on 24 December 2026. A proposed proof backend or rendering technique can be rejected on evidence.
 
 The [phase archive](docs/roadmap.md) preserves the original implementation notes, historical priorities and deferred ideas. Check the [correctness audit](https://github.com/jsvd/arcane/issues/56) before relying on a historical feature claim.
