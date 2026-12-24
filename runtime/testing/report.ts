@@ -36,6 +36,8 @@ export type BrokenRun = Readonly<{
   actions: readonly unknown[] | null;
   /** What the property said. */
   reason: string;
+  /** The kind of failure, if the invariant gave one. */
+  code?: string;
 }>;
 
 /** The shortest broken run that was found, and the one it came from. */

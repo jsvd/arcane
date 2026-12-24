@@ -110,6 +110,7 @@ arcane/
 ├── runtime/
 │   ├── testing/
 │   │   ├── harness.ts             — Universal test harness (Node + V8)
+│   │   ├── failure.ts             — Saved failures: createFailure(), replayFailure(), updateFailure()
 │   │   ├── tas.ts                 — createTASSession(): tick by tick play, branches, goal search
 │   │   ├── random-play.ts         — checkRandomPlay(), checkExample(): invariants in random games, shrinking
 │   │   ├── report.ts              — Verification reports and verdicts, assertPassed()
@@ -256,6 +257,7 @@ arcane/
 │   └── structured/                — src/ of `arcane new --structured`: actions, rules, content, tests
 ├── scripts/
 │   ├── generate-declarations.sh   — Generates per-module .d.ts files from runtime source JSDoc
+│   ├── replay-failure.mjs         — Play saved failures again, or change what they expect
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
 │   ├── run-gpu-tests.sh           — Ignored renderer tests; needs a GPU or software Vulkan
 │   ├── smoke-demos.sh             — Starts every visual demo under Xvfb and checks that it renders

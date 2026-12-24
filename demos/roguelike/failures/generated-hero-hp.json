@@ -1,0 +1,51 @@
+{
+  "format": "arcane.failure",
+  "version": 1,
+  "expect": "fails",
+  "note": "Policy example of issue #22, not a combat rule. The trace is written by hand: the issue's input seed 42 belonged to an input generator that is gone",
+  "game": {
+    "module": "demos/roguelike/hp-policy.ts",
+    "export": "generatedWithHpPolicy",
+    "id": "generated-roguelike",
+    "revision": 1
+  },
+  "engine": {"version":"0.26.1"},
+  "invariant": {"id":"hp-in-range","revision":1,"code":"player-below-zero"},
+  "start": {"seed":1,"options":{"dungeon":1}},
+  "original": {
+    "reason": "Hero has -1 HP",
+    "steps": [
+      [{"type":"move","direction":"down"}],
+      [{"type":"move","direction":"down"}],
+      [{"type":"move","direction":"down"}],
+      [{"type":"move","direction":"down"}],
+      [{"type":"move","direction":"right"}],
+      [{"type":"move","direction":"down"}],
+      [{"type":"move","direction":"down"}],
+      [{"type":"move","direction":"down"}],
+      [{"type":"move","direction":"wait"}],
+      [{"type":"move","direction":"down"}],
+      [{"type":"move","direction":"wait"}],
+      [{"type":"move","direction":"wait"}]
+    ],
+    "hashes": ["11e94aa2a543d8","10d776687e0616","092a158c8cfedc","00a9e6122985a3","0fb48c191331ee","01a550a1c8b548","0d4fe948ad00d5","08c4a672060924","0a912c91cdccfe","10adc99742daa6","16befa5c307f6d","16c62164d96fbb","10dccd17eaafd0"]
+  },
+  "shortened": {
+    "reason": "Hero has -1 HP",
+    "steps": [
+      [{"type":"move","direction":"down"}],
+      [{"type":"move","direction":"down"}],
+      [{"type":"move","direction":"down"}],
+      [{"type":"move","direction":"down"}],
+      [{"type":"move","direction":"right"}],
+      [{"type":"move","direction":"down"}],
+      [{"type":"move","direction":"down"}],
+      [{"type":"move","direction":"down"}],
+      [{"type":"move","direction":"wait"}],
+      [{"type":"move","direction":"down"}],
+      [{"type":"move","direction":"wait"}],
+      [{"type":"move","direction":"wait"}]
+    ],
+    "hashes": ["11e94aa2a543d8","10d776687e0616","092a158c8cfedc","00a9e6122985a3","0fb48c191331ee","01a550a1c8b548","0d4fe948ad00d5","08c4a672060924","0a912c91cdccfe","10adc99742daa6","16befa5c307f6d","16c62164d96fbb","10dccd17eaafd0"]
+  }
+}

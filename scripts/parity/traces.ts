@@ -2,8 +2,7 @@
 import { battler } from "../../demos/card-battler/card-battler.ts";
 import { breakout } from "../../demos/breakout/breakout.ts";
 import { encounter } from "../../demos/roguelike/encounter.ts";
-import { createRoguelikeGame, movePlayer } from "../../demos/roguelike/roguelike.ts";
-import type { Level } from "../../demos/roguelike/roguelike.ts";
+import { generatedRoguelike } from "../../demos/roguelike/generated.ts";
 import { sokoban } from "../../demos/sokoban/sokoban.ts";
 import { ruin } from "../../demos/two-storey-ruin/ruin.ts";
 import { cos, createRecorder, decodeRecording, defineGame, encodeRecording, replay, sin, step } from "../../runtime/sim/index.ts";
@@ -16,25 +15,6 @@ import {
 import type { LineCheck, LineOverlay, Point3, SegmentHit, Volume } from "../../runtime/spatial/index.ts";
 
 const DIRECTIONS = ["up", "down", "left", "right"] as const;
-
-/** The generated dungeon of the roguelike demo, which does not use `step` itself. */
-const dungeon = defineGame({
-  id: "generated-roguelike",
-  revision: 1,
-  turnBased: true,
-  setup: (_rng, { seed }: { seed: number }): Level => {
-    const { rng: _, ...level } = createRoguelikeGame(seed);
-    return level;
-  },
-  actions: {
-    move: {
-      description: "Move, hit or wait",
-      args: { direction: [...DIRECTIONS, "wait"] },
-      available: (level, { direction }) => movePlayer(level, direction) !== level || "The way is blocked",
-      run: (level, { direction }) => movePlayer(level, direction),
-    },
-  },
-});
 
 /**
  * Functions whose last digit ECMAScript leaves to the engine. `Math.sin` and `Math.cos` are missing,
@@ -204,7 +184,7 @@ export const traces: Record<string, Trace> = {
   ...each([1, 2], "sokoban", (seed) => trace(sokoban, { seed, options: { level: LEVEL } }, 200,
     (rng) => [{ type: "move", direction: rng.pick(DIRECTIONS) } as const])),
   // Mostly right and down, where the dungeon and its enemies are.
-  ...each([1, 2, 3], "generated roguelike", (seed) => trace(dungeon, { seed, options: { seed } }, 150,
+  ...each([1, 2, 3], "generated roguelike", (seed) => trace(generatedRoguelike, { seed, options: { dungeon: seed } }, 150,
     (rng) => [{ type: "move", direction: rng.pick(["right", "right", "down", "down", "left", "up", "wait"] as const) } as const])),
   "breakout": trace(breakout, { seed: 1, options: { width: 800, height: 600 } }, 1_500, (rng, i) => [
     ...(i % 60 < 40 ? [{ type: "move", direction: i % 240 < 120 ? "left" : "right" } as const] : []),
