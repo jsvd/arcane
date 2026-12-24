@@ -44,6 +44,8 @@ const PATHS = "runtime/pathfinding/guarantees.test.ts";
 const TRACE = "runtime/spatial/trace.test.ts";
 const POINTS = "runtime/spatial/trace-reference.test.ts";
 const SIGHT = "demos/two-storey-ruin/sight.test.ts";
+const LEVEL = "runtime/spatial/level.test.ts";
+const RUIN_LEVEL = "demos/two-storey-ruin/level.test.ts";
 const TRANSFER = "demos/verified-transfer/verified-transfer.test.ts";
 
 const faults = [
@@ -779,8 +781,9 @@ const faults = [
     from: "Math.max(volume.bottom, box.bottom) < Math.min(volume.top, box.top)",
     to: "Math.max(volume.bottom, box.bottom) <= Math.min(volume.top, box.top)",
     caughtBy: [
-      [RUIN, "blocks a tall actor under the upper floor, and lets one through that just fits", /upper/],
       [SPATIAL, "lets things touch on every side", /true/],
+      // The ruin does not compile with this fault, so its own tests cannot start.
+      [LEVEL, "lets solids touch, and lets a block stand in the hole of a floor", /It shares space with/],
     ],
   },
   {
@@ -908,6 +911,81 @@ const faults = [
     from: "!volume.passes?.includes(kind)",
     to: "true",
     caughtBy: [[SIGHT, "sees through glass that stops an arrow", /./], [POINTS, /random worlds/, /sight|projectile/]],
+  },
+  {
+    name: "foliage-takes-space",
+    breaks: "Decoration is part of the space that rules use",
+    file: "runtime/spatial/level.ts",
+    from: "  return {\n    space,\n",
+    to: "  return {\n    space: { ...space, solids: [...space.solids, ...decoration.map(({ id, density }) => ({ id, area: tileArea(9, 9), bottom: 0, top: 1 + density }))] },\n",
+    caughtBy: [[RUIN_LEVEL, "changes neither the layout, nor the encounters, nor the dice", /ferns/]],
+  },
+  {
+    name: "foliage-reshuffled",
+    breaks: "Another density gives another arrangement, not more or fewer pieces",
+    file: "runtime/spatial/decoration.ts",
+    from: "const rng = streamOf(source);",
+    to: "const rng = streamOf({ ...source, id: source.id + source.density });",
+    caughtBy: [[LEVEL, "adds pieces for a higher density and moves none", /./]],
+  },
+  {
+    name: "shared-foliage-stream",
+    breaks: "All layers of decoration use the same random stream",
+    file: "runtime/spatial/decoration.ts",
+    from: "[...id].reduce(",
+    to: "[...id.slice(0, 0)].reduce(",
+    caughtBy: [[LEVEL, "does not depend on other layers, and differs from them", /not/]],
+  },
+  {
+    name: "foliage-on-everything",
+    breaks: "Decoration that runs out of space goes on tiles that are taken",
+    file: "runtime/spatial/decoration.ts",
+    from: "all.filter(isFree)",
+    to: "all",
+    caughtBy: [
+      [LEVEL, "stops when the space runs out, and says how many it wanted", /density/],
+      [RUIN_LEVEL, "stops at the last free tile of each floor", /25/],
+    ],
+  },
+  {
+    name: "overlap-in-a-hole",
+    breaks: "The holes of the later of two solids are taken for solid",
+    file: "runtime/spatial/level.ts",
+    from: "holes: [...a.holes ?? [], ...b.holes ?? []]",
+    to: "holes: a.holes ?? []",
+    caughtBy: [[LEVEL, "makes one floor for each room, one solid for each kind of wall, and the blocks", /"cellar.bars": It shares space with "cellar.wall"/]],
+  },
+  {
+    name: "problem-in-level-tiles",
+    breaks: "A problem gives a tile of the level, which is not where the source says it",
+    file: "runtime/spatial/level.ts",
+    from: "[tile.gx - gx, tile.gy - gy]",
+    to: "[tile.gx, tile.gy]",
+    caughtBy: [[LEVEL, "finds a block in a wall, at the first tile that both take up", /./]],
+  },
+  {
+    name: "stairs-with-a-gap",
+    breaks: "Stairs whose steps are not side by side are accepted",
+    file: "runtime/spatial/level.ts",
+    from: 'return "they have no tiles side by side"',
+    to: "return null",
+    caughtBy: [[RUIN_LEVEL, "reports stairs in the wrong order", /side by side/]],
+  },
+  {
+    name: "locked-in",
+    breaks: "An exit that the walker cannot reach is accepted",
+    file: "runtime/spatial/level.ts",
+    from: "spotIn(roomOf(exit.room), exit)).found",
+    to: "spotIn(roomOf(exit.room), exit)).truncated && false",
+    caughtBy: [[LEVEL, "finds stairs that lead only out", /unreachable-exit/]],
+  },
+  {
+    name: "dangling-room",
+    breaks: "The room of an object is not checked",
+    file: "runtime/spatial/level.ts",
+    from: "if (!rooms.some((room) => room.id === origin.room))",
+    to: "if (false)",
+    caughtBy: [[LEVEL, "finds a block in a room that does not exist", /undefined/]],
   },
   {
     name: "rule-runs-differently",

@@ -150,6 +150,35 @@ Keep in mind:
 - `isoDepthLayer` knows no height. Give what stands on an upper floor a higher layer yourself.
 - Check a level in a test: `assert.deepEqual(spaceProblems(level), [])`.
 
+### Levels from Maps
+
+Write a level as data, and `compileLevel` makes the `Space` from it. It throws if something is wrong and names the room, the object and the tile.
+
+```typescript
+import { compileLevel, TILE_UNITS as T } from "@arcane/runtime/spatial";
+
+const { space, places, decoration } = compileLevel({
+  legend: { ".": "floor", "o": "hole", "#": { name: "wall", height: 2 * T } },
+  rooms: [
+    { id: "crypt", map: ["######", "#....#", "#....#", "####.#"] },
+    { id: "gallery", at: [0, 4], z: T, map: ["......", "..oo.."] },
+  ],
+  blocks: [{ id: "step", room: "crypt", at: [4, 3], height: T / 2 }],
+  connections: [{ id: "stairs", kind: "stairs", path: [{ room: "crypt", at: [4, 2] }, "step", { room: "gallery", at: [4, 0] }] }],
+  walker: { height: 96, uses: ["stairs"] },                 // Has to get from the entrance to every exit
+  entrance: { id: "hero", room: "crypt", at: [1, 1] },
+  exits: [{ id: "balcony", room: "gallery", at: [0, 1] }],
+  places: [{ id: "ghoul", room: "gallery", at: [5, 1] }],
+  decoration: [{ id: "moss", room: "crypt", density: 0.4 }],
+});
+
+places.ghoul;                                               // { surface: "gallery", gx: 5, gy: 5 }
+```
+
+- Keep `space` in the state of the game. Start actors at `places`. Every `at` counts from the upper left corner of the map of its room.
+- Draw `decoration` and keep it out of the state. Each piece has a point `x, y, z` for `spaceToPixels`. Its density can change at any time without an effect on rules or dice.
+- `levelProblems(source)` gives the problems as a list, for a test or an editor.
+
 ### Moving and Pathfinding
 
 `findPath` works on one flat grid. For several floors, say what each actor can do and use `findSpacePath`.
