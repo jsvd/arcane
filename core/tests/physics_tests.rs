@@ -354,6 +354,32 @@ fn test_polygon_polygon_no_overlap() {
     assert!(test_collision(&a, &b).is_none());
 }
 
+#[test]
+fn a_ball_whose_center_is_on_an_edge_of_a_polygon_stays_in_the_world() {
+    let block = || Shape::Polygon { vertices: vec![(-50.0, -10.0), (50.0, -10.0), (50.0, 10.0), (-50.0, 10.0)] };
+    let ball = || Shape::Circle { radius: 8.0 };
+    for (x, y) in [(50.0, 3.0), (-50.0, 3.0), (3.0, 10.0), (3.0, -10.0), (50.0, 10.0)] {
+        // The pair is tested in the order in which the bodies were added
+        for ball_first in [true, false] {
+            let mut world = PhysicsWorld::new(0.0, 0.0);
+            let mut add = |body_type, shape, x, y| world.add_body(body_type, shape, x, y, 1.0, Material::default(), 1, 1);
+            let id = if ball_first {
+                let id = add(BodyType::Dynamic, ball(), x, y);
+                add(BodyType::Static, block(), 0.0, 0.0);
+                id
+            } else {
+                add(BodyType::Static, block(), 0.0, 0.0);
+                add(BodyType::Dynamic, ball(), x, y)
+            };
+            for _ in 0..60 {
+                world.step(1.0 / 60.0);
+            }
+            let ball = world.get_body(id).unwrap();
+            assert!(ball.x.abs() < 100.0 && ball.y.abs() < 100.0, "from ({x}, {y}) to ({}, {})", ball.x, ball.y);
+        }
+    }
+}
+
 // =========================================================================
 // Solver
 // =========================================================================
