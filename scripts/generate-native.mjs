@@ -44,6 +44,21 @@ function effects() {
   }));
 }
 
+/** The WGSL around an SDF expression. `{sdf_expr}`, `{fill_code}` and each `{:.6}` stand for what a shape says. */
+function sdf() {
+  const fills = {
+    solid: "Solid", outline: "Outline", solid_outline: "SolidWithOutline", gradient: "Gradient", glow: "Glow",
+    cosine_palette: "CosinePalette",
+  };
+  const template = (what, before) => find("sdf.rs", what, new RegExp(`${before}\\s*format!\\(\\s*r#"([\\s\\S]*?)"#`));
+  return {
+    primitives: constant("sdf.rs", "SDF_PRIMITIVES_WGSL"),
+    // Rust writes a brace twice
+    shader: template("shader", "let fill_code = generate_fill_wgsl\\(fill\\);").replaceAll("{{", "{").replaceAll("}}", "}"),
+    fills: Object.fromEntries(Object.entries(fills).map(([name, type]) => [name, template(type, `SdfFill::${type} \\{[^}]*\\} => \\{`)])),
+  };
+}
+
 /** A value as source text. WGSL keeps its lines. */
 function source(value, indent = "") {
   if (typeof value === "string" && value.includes("\n")) return `\`${value.trim().replace(/[\\`]|\$\{/g, "\\$&")}\n\``;
@@ -64,6 +79,9 @@ export const shaders = ${source(Object.fromEntries(["sprite", "material", "geom"
 
 /** Post-processing effects with the parameters that they start with. */
 export const effects = ${source(effects())};
+
+/** The parts of the shader of an SDF shape. */
+export const sdf = ${source(sdf())};
 `;
 }
 

@@ -3,7 +3,6 @@ import { isEffect } from "./effects.ts";
 
 /** What a browser build cannot do yet, and what the player gets instead. */
 export const UNSUPPORTED = {
-  sdf: "SDF shapes are left out. drawCircle() and the other shapes work",
   gi: "Global illumination is left out, with directional and spot lights. Ambient and point lights work",
   gamepads: "Gamepads are not read",
 } as const;
@@ -34,7 +33,6 @@ export function unsupportedAsset(asset: Asset): Unsupported | null {
 export function unsupportedInFrame({ passes, lighting, audio }: FrameOutput): Unsupported[] {
   const found: Unsupported[] = [];
   for (const pass of passes) {
-    if (pass.sdf.length || pass.masks.some(({ draws }) => draws.sdf.length)) found.push(known("sdf"));
     for (const draws of [pass, ...pass.masks.map((mask) => mask.draws)]) {
       for (const [field, value] of Object.entries(draws)) {
         const empty = value === null || value === undefined || (value as { length?: number }).length === 0;

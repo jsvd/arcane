@@ -683,3 +683,424 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     params: [800,0.1,1.1,0,0,0,0,0,0,0,0,0,0,0,0,0],
   },
 };
+
+/** The parts of the shader of an SDF shape. */
+export const sdf = {
+  primitives: `// ---- SDF Primitives ----
+
+fn sd_circle(p: vec2<f32>, r: f32) -> f32 {
+    return length(p) - r;
+}
+
+fn sd_box(p: vec2<f32>, b: vec2<f32>) -> f32 {
+    let d = abs(p) - b;
+    return length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0);
+}
+
+fn sd_rounded_box(p: vec2<f32>, b: vec2<f32>, r: vec4<f32>) -> f32 {
+    // r.x = top-left, r.y = top-right, r.z = bottom-right, r.w = bottom-left
+    var radius = r.x;
+    if (p.x > 0.0 && p.y > 0.0) { radius = r.y; }  // top-right
+    else if (p.x > 0.0 && p.y < 0.0) { radius = r.z; }  // bottom-right
+    else if (p.x < 0.0 && p.y < 0.0) { radius = r.w; }  // bottom-left
+    let q = abs(p) - b + vec2<f32>(radius);
+    return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - radius;
+}
+
+fn sd_segment(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
+    let pa = p - a;
+    let ba = b - a;
+    let h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    return length(pa - ba * h);
+}
+
+fn sd_capsule(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, r: f32) -> f32 {
+    return sd_segment(p, a, b) - r;
+}
+
+fn sd_equilateral_triangle(p_in: vec2<f32>, r: f32) -> f32 {
+    let k = sqrt(3.0);
+    var p = p_in;
+    p.x = abs(p.x) - r;
+    p.y = p.y + r / k;
+    if (p.x + k * p.y > 0.0) {
+        p = vec2<f32>(p.x - k * p.y, -k * p.x - p.y) / 2.0;
+    }
+    p.x -= clamp(p.x, -2.0 * r, 0.0);
+    return -length(p) * sign(p.y);
+}
+
+fn sd_ring(p: vec2<f32>, r: f32, thickness: f32) -> f32 {
+    return abs(length(p) - r) - thickness;
+}
+
+fn sd_ellipse(p: vec2<f32>, ab: vec2<f32>) -> f32 {
+    // Approximate ellipse SDF via scaling
+    let scaled = p / ab;
+    let d = length(scaled) - 1.0;
+    return d * min(ab.x, ab.y);
+}
+
+fn sd_hexagon(p_in: vec2<f32>, r: f32) -> f32 {
+    let k = vec3<f32>(-0.866025404, 0.5, 0.577350269);
+    var p = abs(p_in);
+    p = p - 2.0 * min(dot(k.xy, p), 0.0) * k.xy;
+    p = p - vec2<f32>(clamp(p.x, -k.z * r, k.z * r), r);
+    return length(p) * sign(p.y);
+}
+
+fn sd_star5(p_in: vec2<f32>, r: f32, rf: f32) -> f32 {
+    let k1 = vec2<f32>(0.809016994, -0.587785252);
+    let k2 = vec2<f32>(-k1.x, k1.y);
+    var p = vec2<f32>(abs(p_in.x), p_in.y);
+    p = p - 2.0 * max(dot(k1, p), 0.0) * k1;
+    p = p - 2.0 * max(dot(k2, p), 0.0) * k2;
+    p = vec2<f32>(abs(p.x), p.y - r);
+    let ba = rf * vec2<f32>(-k1.y, k1.x) - vec2<f32>(0.0, 1.0);
+    let h = clamp(dot(p, ba) / dot(ba, ba), 0.0, r);
+    return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+}
+
+fn sd_cross(p: vec2<f32>, b: vec2<f32>, r: f32) -> f32 {
+    var pp = abs(p);
+    if (pp.y > pp.x) { pp = pp.yx; }
+    let q = pp - b;
+    let k = max(q.y, q.x);
+    let w = select(vec2<f32>(b.y - pp.x, -k), q, k > 0.0);
+    return sign(k) * length(max(w, vec2<f32>(0.0))) + r;
+}
+
+fn sd_triangle(p: vec2<f32>, p0: vec2<f32>, p1: vec2<f32>, p2: vec2<f32>) -> f32 {
+    let e0 = p1 - p0;
+    let e1 = p2 - p1;
+    let e2 = p0 - p2;
+    let v0 = p - p0;
+    let v1 = p - p1;
+    let v2 = p - p2;
+    let pq0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+    let pq1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+    let pq2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+    let s = sign(e0.x * e2.y - e0.y * e2.x);
+    let d0 = vec2<f32>(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x));
+    let d1 = vec2<f32>(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x));
+    let d2 = vec2<f32>(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x));
+    let d = min(min(d0, d1), d2);
+    return -sqrt(d.x) * sign(d.y);
+}
+
+fn sd_egg(p_in: vec2<f32>, ra: f32, rb: f32) -> f32 {
+    // Egg shape: ra is the main radius, rb is the bulge factor
+    let k = sqrt(3.0);
+    var p = vec2<f32>(abs(p_in.x), -p_in.y);  // flip Y for our coordinate system
+    let r = ra - rb;
+    if (p.y < 0.0) {
+        return length(p) - r - rb;
+    } else if (k * (p.x + r) < p.y) {
+        return length(vec2<f32>(p.x, p.y - k * r)) - rb;
+    } else {
+        return length(vec2<f32>(p.x + r, p.y)) - 2.0 * r - rb;
+    }
+}
+
+fn sd_heart(p_in: vec2<f32>, size: f32) -> f32 {
+    // Normalize to unit heart, flip Y so point is at bottom
+    var p = vec2<f32>(abs(p_in.x), p_in.y) / size;
+    // IQ's heart SDF (modified for our coordinate system)
+    if (p.y + p.x > 1.0) {
+        return (sqrt(dot(p - vec2<f32>(0.25, 0.75), p - vec2<f32>(0.25, 0.75))) - sqrt(2.0) / 4.0) * size;
+    }
+    return sqrt(min(
+        dot(p - vec2<f32>(0.0, 1.0), p - vec2<f32>(0.0, 1.0)),
+        dot(p - 0.5 * max(p.x + p.y, 0.0), p - 0.5 * max(p.x + p.y, 0.0))
+    )) * sign(p.x - p.y) * size;
+}
+
+fn sd_moon(p_in: vec2<f32>, d: f32, ra: f32, rb: f32) -> f32 {
+    var p = vec2<f32>(p_in.x, abs(p_in.y));
+    let a = (ra * ra - rb * rb + d * d) / (2.0 * d);
+    let b = sqrt(max(ra * ra - a * a, 0.0));
+    if (d * (p.x * b - p.y * a) > d * d * max(b - p.y, 0.0)) {
+        return length(p - vec2<f32>(a, b));
+    }
+    return max(length(p) - ra, -(length(p - vec2<f32>(d, 0.0)) - rb));
+}
+
+fn sd_pentagon(p_in: vec2<f32>, r: f32) -> f32 {
+    // Regular pentagon SDF
+    let k = vec3<f32>(0.809016994, 0.587785252, 0.726542528);
+    var p = vec2<f32>(abs(p_in.x), -p_in.y);  // flip Y for our coordinate system
+    p = p - 2.0 * min(dot(vec2<f32>(-k.x, k.y), p), 0.0) * vec2<f32>(-k.x, k.y);
+    p = p - 2.0 * min(dot(vec2<f32>(k.x, k.y), p), 0.0) * vec2<f32>(k.x, k.y);
+    p = p - vec2<f32>(clamp(p.x, -r * k.z, r * k.z), r);
+    return length(p) * sign(p.y);
+}
+
+fn sd_star(p_in: vec2<f32>, r: f32, n: f32, inner_ratio: f32) -> f32 {
+    // n-pointed star with inner radius = r * inner_ratio
+    // Based on IQ's approach but with inner_ratio parameter
+    let pi = 3.141592653;
+    let an = pi / n;  // half angle between points
+
+    // Map to first sector using polar coordinates
+    let angle = atan2(p_in.y, p_in.x);
+    // Use fract-based modulo for correct handling of negative angles
+    let sector = (angle / (2.0 * an));
+    let sector_fract = sector - floor(sector);
+    let bn = sector_fract * 2.0 * an - an;
+
+    // Transform point to first sector
+    let radius = length(p_in);
+    var p = vec2<f32>(radius * cos(bn), abs(radius * sin(bn)));
+
+    // Outer tip at (r, 0), inner valley at angle an
+    let inner_r = r * inner_ratio;
+
+    // Vector from outer tip to inner valley
+    let tip = vec2<f32>(r, 0.0);
+    let valley = vec2<f32>(inner_r * cos(an), inner_r * sin(an));
+
+    // Distance to the edge line segment
+    p = p - tip;
+    let edge = valley - tip;
+    let h = clamp(dot(p, edge) / dot(edge, edge), 0.0, 1.0);
+    p = p - edge * h;
+
+    // Sign: negative inside, positive outside
+    // p.x < 0 means we're past the edge toward center (inside)
+    return length(p) * sign(p.x);
+}
+
+// ---- Transform Operations ----
+
+fn rotate_rad(p: vec2<f32>, angle: f32) -> vec2<f32> {
+    let c = cos(angle);
+    let s = sin(angle);
+    return vec2<f32>(p.x * c - p.y * s, p.x * s + p.y * c);
+}
+
+fn op_symmetry_x(p: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(abs(p.x), p.y);
+}
+
+// ---- Composition Operations ----
+
+fn op_union(d1: f32, d2: f32) -> f32 {
+    return min(d1, d2);
+}
+
+fn op_subtract(d1: f32, d2: f32) -> f32 {
+    return max(d1, -d2);
+}
+
+fn op_intersect(d1: f32, d2: f32) -> f32 {
+    return max(d1, d2);
+}
+
+fn op_smooth_union(d1: f32, d2: f32, k: f32) -> f32 {
+    let h = clamp(0.5 + 0.5 * (d2 - d1) / k, 0.0, 1.0);
+    return mix(d2, d1, h) - k * h * (1.0 - h);
+}
+
+fn op_smooth_subtract(d1: f32, d2: f32, k: f32) -> f32 {
+    let h = clamp(0.5 - 0.5 * (d1 + d2) / k, 0.0, 1.0);
+    return mix(d1, -d2, h) + k * h * (1.0 - h);
+}
+
+fn op_smooth_intersect(d1: f32, d2: f32, k: f32) -> f32 {
+    let h = clamp(0.5 - 0.5 * (d2 - d1) / k, 0.0, 1.0);
+    return mix(d2, d1, h) + k * h * (1.0 - h);
+}
+
+fn op_round(d: f32, r: f32) -> f32 {
+    return d - r;
+}
+
+fn op_annular(d: f32, r: f32) -> f32 {
+    return abs(d) - r;
+}
+
+fn op_repeat(p: vec2<f32>, spacing: vec2<f32>) -> vec2<f32> {
+    return p - spacing * round(p / spacing);
+}
+
+fn op_translate(p: vec2<f32>, offset: vec2<f32>) -> vec2<f32> {
+    return p - offset;
+}
+
+fn op_rotate(p: vec2<f32>, angle: f32) -> vec2<f32> {
+    let c = cos(angle);
+    let s = sin(angle);
+    return vec2<f32>(p.x * c + p.y * s, -p.x * s + p.y * c);
+}
+
+fn op_scale(p: vec2<f32>, s: f32) -> vec2<f32> {
+    return p / s;
+}
+`,
+  shader: `// Auto-generated SDF shader
+// Expression: {sdf_expr}
+
+{SDF_PRIMITIVES_WGSL}
+
+// ---- Bindings ----
+
+struct CameraUniform {
+    view_proj: mat4x4<f32>,
+};
+
+@group(0) @binding(0)
+var<uniform> camera: CameraUniform;
+
+struct TimeUniform {
+    time: f32,
+};
+
+@group(1) @binding(0)
+var<uniform> time_data: TimeUniform;
+
+// ---- Vertex stage ----
+
+struct VertexInput {
+    @location(0) position: vec2<f32>,
+    @location(1) uv: vec2<f32>,
+};
+
+struct InstanceInput {
+    @location(2) inst_position: vec2<f32>,
+    @location(3) inst_bounds: f32,
+    @location(4) inst_rotation: f32,
+    @location(5) inst_scale: f32,
+    @location(6) inst_opacity: f32,
+    @location(7) inst_pad: vec2<f32>,
+    @location(8) inst_color: vec4<f32>,
+};
+
+struct VertexOutput {
+    @builtin(position) clip_position: vec4<f32>,
+    @location(0) local_pos: vec2<f32>,
+    @location(1) v_opacity: f32,
+    @location(2) v_bounds: f32,
+    @location(3) v_color: vec4<f32>,
+    @location(4) v_scale: f32,
+};
+
+@vertex
+fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
+    var out: VertexOutput;
+
+    let scaled_bounds = instance.inst_bounds * instance.inst_scale;
+
+    // Quad vertex in local space: vertex.position is in [-1, 1]
+    // Scale the quad for visual scaling
+    var pos = vertex.position * scaled_bounds;
+
+    // Apply instance rotation around center
+    let cos_r = cos(instance.inst_rotation);
+    let sin_r = sin(instance.inst_rotation);
+    let rotated = vec2<f32>(
+        pos.x * cos_r - pos.y * sin_r,
+        pos.x * sin_r + pos.y * cos_r,
+    );
+
+    // Translate to world position
+    let world_xy = rotated + instance.inst_position;
+    let world = vec4<f32>(world_xy.x, world_xy.y, 0.0, 1.0);
+    out.clip_position = camera.view_proj * world;
+
+    // Pass local-space coordinate to fragment WITHOUT scale
+    // This ensures SDF is evaluated in original coordinate space
+    // Flip Y to match Arcane's screen coordinate system (Y=0 at top, Y increases down)
+    out.local_pos = vec2<f32>(vertex.position.x, -vertex.position.y) * instance.inst_bounds;
+    out.v_opacity = instance.inst_opacity;
+    out.v_bounds = instance.inst_bounds;
+    out.v_scale = instance.inst_scale;
+    out.v_color = instance.inst_color;
+
+    return out;
+}
+
+// ---- Fragment stage ----
+
+@fragment
+fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
+    let p = in.local_pos;
+    let in_bounds = in.v_bounds;
+    let in_opacity = in.v_opacity;
+    let in_color = in.v_color;
+    let in_scale = in.v_scale;
+    let time = time_data.time;
+
+    // Evaluate the SDF expression, then scale the distance for proper anti-aliasing
+    let d = {sdf_expr} * in_scale;
+
+    // Apply fill
+    var out_color: vec4<f32>;
+{fill_code}
+
+    return out_color;
+}
+`,
+  fills: {
+    solid: `// Solid fill with adaptive AA (fwidth-based)
+    let fill_color = vec4<f32>({:.6}, {:.6}, {:.6}, {:.6});
+    let aa_width = fwidth(d) * 0.5;
+    let aa = 1.0 - smoothstep(-aa_width, aa_width, d);
+    out_color = vec4<f32>(fill_color.rgb, fill_color.a * aa * in_opacity);
+`,
+    outline: `// Outline fill with adaptive AA (fwidth-based)
+    let outline_color = vec4<f32>({:.6}, {:.6}, {:.6}, {:.6});
+    let half_t = {:.6};
+    let aa_width = fwidth(d) * 0.5;
+    let aa_outer = 1.0 - smoothstep(-aa_width, aa_width, abs(d) - half_t);
+    out_color = vec4<f32>(outline_color.rgb, outline_color.a * aa_outer * in_opacity);
+`,
+    solid_outline: `// Solid + outline fill with adaptive AA (fwidth-based)
+    let fill_color = vec4<f32>({:.6}, {:.6}, {:.6}, {:.6});
+    let outline_color = vec4<f32>({:.6}, {:.6}, {:.6}, {:.6});
+    let outline_t = {:.6};
+    let aa_width = fwidth(d) * 0.5;
+    let aa_fill = 1.0 - smoothstep(-aa_width, aa_width, d);
+    let aa_outline = 1.0 - smoothstep(-aa_width, aa_width, abs(d) - outline_t);
+    // Inside the shape: fill color. On the edge: outline color.
+    let is_inside = smoothstep(aa_width, -aa_width, d + outline_t);
+    let base = mix(outline_color, fill_color, is_inside);
+    let alpha = max(aa_fill, aa_outline);
+    out_color = vec4<f32>(base.rgb, base.a * alpha * in_opacity);
+`,
+    gradient: `// Gradient fill with adaptive AA (fwidth-based)
+    let grad_from = vec4<f32>({:.6}, {:.6}, {:.6}, {:.6});
+    let grad_to = vec4<f32>({:.6}, {:.6}, {:.6}, {:.6});
+    let grad_angle = {:.6};
+    let grad_scale = {:.6};
+    let grad_dir = vec2<f32>(cos(grad_angle), sin(grad_angle));
+    // Map local-space p through the gradient direction, normalized to 0..1
+    // Scale > 1 makes the gradient span a smaller region (tighter fit to shape)
+    let grad_t = clamp(dot(p / in_bounds, grad_dir) * grad_scale * 0.5 + 0.5, 0.0, 1.0);
+    let grad_color = mix(grad_from, grad_to, grad_t);
+    let aa_width = fwidth(d) * 0.5;
+    let aa = 1.0 - smoothstep(-aa_width, aa_width, d);
+    out_color = vec4<f32>(grad_color.rgb, grad_color.a * aa * in_opacity);
+`,
+    glow: `// Glow fill
+    let glow_color = vec4<f32>({:.6}, {:.6}, {:.6}, {:.6});
+    let glow_intensity = {:.6};
+    // Exponential falloff: higher intensity = tighter glow
+    // Inside shape (d <= 0): full opacity
+    // Outside shape (d > 0): exponential decay based on intensity
+    let glow_alpha = exp(-max(d, 0.0) * glow_intensity);
+    out_color = vec4<f32>(glow_color.rgb, glow_color.a * glow_alpha * in_opacity);
+`,
+    cosine_palette: `// Cosine palette fill with adaptive AA (fwidth-based)
+    let pal_a = vec3<f32>({:.6}, {:.6}, {:.6});
+    let pal_b = vec3<f32>({:.6}, {:.6}, {:.6});
+    let pal_c = vec3<f32>({:.6}, {:.6}, {:.6});
+    let pal_d = vec3<f32>({:.6}, {:.6}, {:.6});
+    // t derived from distance, normalized by bounds
+    let pal_t = d / in_bounds;
+    let pal_color = pal_a + pal_b * cos(6.283185 * (pal_c * pal_t + pal_d));
+    let aa_width = fwidth(d) * 0.5;
+    let aa = 1.0 - smoothstep(-aa_width, aa_width, d);
+    out_color = vec4<f32>(clamp(pal_color, vec3<f32>(0.0), vec3<f32>(1.0)), aa * in_opacity);
+`,
+  },
+};

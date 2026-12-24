@@ -3,7 +3,7 @@ import { recordFrame } from "../testing/frames.ts";
 import * as agent from "../agent/index.ts";
 import { createHeadlessHost, IDLE_INPUT } from "../host/headless.ts";
 import { host } from "../host/index.ts";
-import type { Asset, AudioCommand, FrameOutput, Pass } from "../host/types.ts";
+import type { Asset, AudioCommand, FrameOutput, Pass, SdfShape } from "../host/types.ts";
 import { createMemoryStorage } from "../persistence/storage.ts";
 import * as R from "../rendering/index.ts";
 import { drawCircle, drawLine, drawTriangle } from "../ui/shapes.ts";
@@ -14,6 +14,7 @@ import { keyNames, PageInput } from "./input.ts";
 import * as noAgent from "./no-agent.ts";
 import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, planPass, viewMatrix } from "./plan.ts";
 import type { Batch, Step } from "./plan.ts";
+import { SDF_FLOATS, sdfInstance, sdfKey, sdfShader } from "./sdf.ts";
 import { createWebStorage } from "./storage.ts";
 import type { WebStorage } from "./storage.ts";
 import { unsupportedInFrame } from "./unsupported.ts";
@@ -197,10 +198,61 @@ describe("the draw calls of a browser", () => {
     assert.deepEqual([...planned.instances.data.subarray(at6, at6 + 8)], [6, 7, -2, 2, 0, 0, 1, 1]);
   });
 
+  it("draw SDF shapes on top of their layer, those with one look together", () => {
+    const planned = plan(() => {
+      const red = R.solid("#ff0000");
+      const add = (x: number, fill = red, layer = 1) => R.sdfEntity({ shape: R.sdfCircle(5), fill, position: { x, y: 0 }, layer });
+      R.clearSdfEntities();
+      add(1);
+      add(2, R.solid("#00ff00"));
+      add(3, red, 0);
+      add(4, R.solid("#00ff00"));
+      R.withMask(() => at(12), () => R.flushSdfEntities());
+      R.clearSdfEntities();
+      add(5);
+      R.flushSdfEntities();
+      R.clearSdfEntities();
+      at(9, { layer: 1 });
+      drawLine(0, 0, 9, 0, { layer: 1 });
+    });
+    const placed = planned.batches.map((batch) => batch.kind !== "sdf" ? batch.kind
+      : `${batch.stencil} ${Array.from({ length: batch.count }, (_, i) => planned.sdf.data[(batch.first + i) * SDF_FLOATS])}`);
+    assert.deepEqual(placed, ["sprites", "inside 3", "sprites", "shapes", "ignore 5", "inside 1", "inside 2,4"]);
+  });
+
   it("use a view with the camera in the top left corner", () => {
     const matrix = viewMatrix({ x: 100, y: 50, zoom: 2 }, { width: 800, height: 600 });
     const project = (x: number, y: number) => [matrix[0] * x + matrix[12], matrix[5] * y + matrix[13]].map((v) => Math.round(v * 1e6) / 1e6 + 0);
     assert.deepEqual([project(100, 50), project(500, 350), project(300, 200)], [[-1, 1], [1, -1], [0, 0]]);
+  });
+});
+
+describe("the shader of an SDF shape", () => {
+  const shape: SdfShape = {
+    expr: "sd_circle(p, 5.0) /* $& {fill_code} */", fill: "solid_outline", color: [0.1, 0.2, 0.3, 1], color2: [0, 0.5, 1, 1], fillParam: 1 / 3,
+    gradientScale: 1, palette: [], x: 1, y: 2, bounds: 8, layer: 0, rotation: 0.5, scale: 2, opacity: 0.75,
+  };
+
+  it("has the expression as it is, and numbers as Rust writes them", () => {
+    const wgsl = sdfShader(shape);
+    assert.ok(wgsl.includes("let d = sd_circle(p, 5.0) /* $& "), "the expression was changed");
+    assert.match(wgsl, /fill_color = vec4<f32>\(0\.100000, 0\.200000, 0\.300000, 1\.000000\)/);
+    assert.match(wgsl, /outline_color = vec4<f32>\(0\.000000, 0\.500000, 1\.000000, 1\.000000\);\n\s*let outline_t = 0\.333333;/);
+    assert.equal(/\{:|\{\{|\}\}|NaN/.exec(wgsl), null);
+  });
+
+  it("fits each fill", () => {
+    const palette = Array.from({ length: 12 }, (_, i) => i);
+    for (const fill of ["solid", "outline", "gradient", "glow", "cosine_palette"] as const) {
+      assert.equal(/\{[a-zA-Z_]+\}|\{:|NaN/.exec(sdfShader({ ...shape, expr: "1.0", fill, palette })), null, fill);
+    }
+    assert.match(sdfShader({ ...shape, fill: "cosine_palette", palette }), /pal_d = vec3<f32>\(9\.000000, 10\.000000, 11\.000000\)/);
+  });
+
+  it("gets the place of the shape apart from it", () => {
+    assert.deepEqual(sdfInstance(shape), [1, 2, 8, 0.5, 2, 0.75, 0, 0, 0.1, 0.2, 0.3, 1]);
+    assert.equal(sdfKey(shape), sdfKey({ ...shape, x: 9, rotation: 1, opacity: 0 }));
+    assert.notEqual(sdfKey(shape), sdfKey({ ...shape, fillParam: 1 }));
   });
 });
 

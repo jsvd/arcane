@@ -5,7 +5,8 @@
 import {
   BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, REPEAT, SHAPE_STRIDE, SPRITE_STRIDE, TRANSLUCENT,
 } from "../host/layout.ts";
-import type { Draws, Pass } from "../host/types.ts";
+import type { Draws, Pass, SdfShape } from "../host/types.ts";
+import { SDF_FLOATS, sdfInstance, sdfKey } from "./sdf.ts";
 
 /** `flat` has no depth. A pixel of a `cutout` is opaque or absent. `translucent` sprites are drawn from far to near. */
 export type Phase = "flat" | "cutout" | "translucent";
@@ -26,9 +27,11 @@ type SpriteState = {
 /** Where a draw shows. A pixel inside of its mask has the `reference` in the stencil. */
 type Place = { space: Pass["space"]; stencil: Stencil; reference: number };
 
-/** Draws that need no other pipeline or binding in between. `first` counts sprites or corners of the frame. */
+/** Draws that need no other pipeline or binding in between. `first` counts sprites, corners or SDF shapes of the frame. */
 export type Batch = Place & { first: number; count: number }
-  & ({ kind: "sprites" } & SpriteState | { kind: "shapes" });
+  & ({ kind: "sprites" } & SpriteState | { kind: "shapes" }
+    /** `shape` is the first of them. The others have the same key, which means the same shader. */
+    | { kind: "sdf"; key: string; shape: SdfShape });
 
 /** Draws that share a depth-stencil attachment, if they have one. The stencil holds one mask at most. */
 export type Step = {
@@ -68,11 +71,12 @@ export class Floats {
 export class FrameNumbers {
   instances = new Floats();
   corners = new Floats();
+  sdf = new Floats();
   /** x and y of each vertex of the deformed meshes. */
   vertices = new Floats();
 
   clear(): void {
-    this.instances.length = this.corners.length = this.vertices.length = 0;
+    this.instances.length = this.corners.length = this.sdf.length = this.vertices.length = 0;
   }
 }
 
@@ -121,34 +125,39 @@ function planMask(masks: Pass["masks"], id: number, places: Place[], numbers: Fr
   return batches;
 }
 
-/** A draw of a pass: where it is in its buffer, and what orders it. */
+/** A sprite or shape of a pass: where it is in its buffer, and what orders it. */
 type Item = {
-  kind: Batch["kind"]; data: Float32Array; ints: Int32Array; at: number;
+  kind: Batch["kind"]; data: Float32Array; ints: Int32Array; at: number; layer: number;
   /** Its mask counted from 1, or 0. */
   mask: number;
   /** For the depth buffer: greater is nearer. 0 without a depth. */
   depth: number;
   state?: SpriteState;
+  sdf?: SdfShape;
 };
 
-/** The order of the native renderer: layers, in each of them sprites and then shapes. */
+const NO_DATA = { data: new Float32Array(0), ints: new Int32Array(0), at: 0 };
+
+/** The order of the native renderer: layers, in each of them sprites, then shapes, then SDF shapes. */
 function sortDraws(all: readonly Draws[], numbers: FrameNumbers): Item[] {
   const sprites: (Item & { state: SpriteState })[] = [];
   const shapes: Item[] = [];
+  const sdf: Item[] = [];
   all.forEach((draws, mask) => {
     const ints = new Int32Array(draws.sprites.buffer, draws.sprites.byteOffset, draws.sprites.length);
     const vertices = numbers.vertices.length / 2;
     for (let at = 0; at < ints.length; at += SPRITE_STRIDE) {
-      sprites.push({ kind: "sprites", data: draws.sprites, ints, at, mask, depth: 0, state: spriteState(draws.sprites, ints, at, vertices) });
+      sprites.push({ kind: "sprites", data: draws.sprites, ints, at, layer: ints[at + 5], mask, depth: 0, state: spriteState(draws.sprites, ints, at, vertices) });
     }
     if (draws.vertices.length) numbers.vertices.append(draws.vertices);
     for (let at = 0; at < draws.shapes.length; at += SHAPE_STRIDE) {
-      shapes.push({ kind: "shapes", data: draws.shapes, ints, at, mask, depth: 0 });
+      shapes.push({ kind: "shapes", data: draws.shapes, ints, at, layer: draws.shapes[at + 1], mask, depth: 0 });
     }
+    for (const shape of draws.sdf) sdf.push({ kind: "sdf", ...NO_DATA, layer: shape.layer, mask, depth: 0, sdf: shape });
   });
   rankDepths(sprites.filter(({ state }) => state.phase !== "flat"));
   sprites.sort((a, b) =>
-    layerOf(a) - layerOf(b)
+    a.layer - b.layer
     || PHASES.indexOf(a.state.phase) - PHASES.indexOf(b.state.phase)
     || (a.state.phase === "translucent" ? a.depth - b.depth : 0)
     || a.mask - b.mask
@@ -157,11 +166,9 @@ function sortDraws(all: readonly Draws[], numbers: FrameNumbers): Item[] {
     || a.state.texture - b.state.texture
     || a.state.material - b.state.material
     || Number(a.state.repeat) - Number(b.state.repeat));
-  shapes.sort((a, b) => layerOf(a) - layerOf(b) || a.mask - b.mask);
-  return merge(sprites, shapes);
+  for (const list of [shapes, sdf]) list.sort((a, b) => a.layer - b.layer || a.mask - b.mask);
+  return merge(merge(sprites, shapes), sdf);
 }
-
-const layerOf = ({ kind, data, ints, at }: Item) => kind === "sprites" ? ints[at + 5] : data[at + 1];
 
 /** Two sorted lists in the order of their layers. In a layer, the first list comes first. */
 function merge(first: Item[], second: Item[]): Item[] {
@@ -169,7 +176,7 @@ function merge(first: Item[], second: Item[]): Item[] {
   const all: Item[] = [];
   let next = 0;
   for (const item of first) {
-    while (next < second.length && layerOf(second[next]) < layerOf(item)) all.push(second[next++]);
+    while (next < second.length && second[next].layer < item.layer) all.push(second[next++]);
     all.push(item);
   }
   return all.concat(second.slice(next));
@@ -194,15 +201,15 @@ function rankDepths(sprites: Item[]): void {
   const depthOf = ({ data, at }: Item) => data[at + 19];
   let rank = 0;
   let last: Item | undefined;
-  for (const item of [...sprites].sort((a, b) => layerOf(a) - layerOf(b) || depthOf(a) - depthOf(b))) {
-    if (!last || layerOf(last) !== layerOf(item) || depthOf(last) !== depthOf(item)) rank++;
+  for (const item of [...sprites].sort((a, b) => a.layer - b.layer || depthOf(a) - depthOf(b))) {
+    if (!last || last.layer !== item.layer || depthOf(last) !== depthOf(item)) rank++;
     item.depth = rank / DEPTH_STEPS;
     last = item;
   }
 }
 
 /** Add an item to the last batch, or to a new one if that needs something else. */
-function addDraw(batches: Batch[], item: Item, place: Place, { instances, corners }: FrameNumbers): void {
+function addDraw(batches: Batch[], item: Item, place: Place, { instances, corners, sdf }: FrameNumbers): void {
   const { space, stencil, reference } = place;
   const last = batches.at(-1);
   const follows = last?.kind === item.kind && last.space === space && last.stencil === stencil && last.reference === reference;
@@ -212,6 +219,13 @@ function addDraw(batches: Batch[], item: Item, place: Place, { instances, corner
     const count = corners.length / CORNER_FLOATS - first;
     if (follows) last.count += count;
     else if (count) batches.push({ kind: "shapes", ...place, first, count });
+    return;
+  }
+  if (item.sdf) {
+    const key = sdfKey(item.sdf);
+    if (follows && last.kind === "sdf" && last.key === key) last.count++;
+    else batches.push({ kind: "sdf", ...place, first: sdf.length / SDF_FLOATS, count: 1, key, shape: item.sdf });
+    sdf.append(sdfInstance(item.sdf));
     return;
   }
   let state = item.state!;

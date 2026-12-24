@@ -12,6 +12,7 @@ import type { Gpu, Uniform } from "./gpu.ts";
 import { shaders } from "./native.ts";
 import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, planPass, STENCIL_START, viewMatrix } from "./plan.ts";
 import type { Batch, Floats, Phase, Stencil, Step } from "./plan.ts";
+import { SDF_FLOATS, sdfShader } from "./sdf.ts";
 
 /** How a shader reads an image. */
 type Sampling = { smooth: boolean; srgb: boolean };
@@ -22,7 +23,7 @@ type Surface = {
   /** For masks and depth. Made when they are first drawn, and again when the size changes. */
   depths?: Gpu;
 };
-type Buffers = { instances: Gpu; corners: Gpu; vertices: Gpu };
+type Buffers = { instances: Gpu; corners: Gpu; sdf: Gpu; vertices: Gpu };
 
 const MAX_LIGHTS = 8;
 /** Of a custom shader: 2 built in and 14 of the game, four numbers each. */
@@ -62,7 +63,7 @@ function depthStencil(stencil: Stencil, phase: Phase) {
 function attributes(firstLocation: number, ...floats: number[]) {
   let offset = 0;
   return floats.map((count, i) => {
-    const attribute = { shaderLocation: firstLocation + i, offset, format: `float32x${count}` };
+    const attribute = { shaderLocation: firstLocation + i, offset, format: count === 1 ? "float32" : `float32x${count}` };
     offset += count * 4;
     return attribute;
   });
@@ -73,6 +74,11 @@ const INSTANCES = { arrayStride: INSTANCE_FLOATS * 4, stepMode: "instance", attr
 const SPRITE_BUFFERS = [{ arrayStride: 8, attributes: [...attributes(0, 2), ...attributes(1, 2)] }, INSTANCES];
 /** The UVs of a mesh are apart, so that its positions can change alone. */
 const MESH_BUFFERS = [{ arrayStride: 8, attributes: attributes(0, 2) }, INSTANCES, { arrayStride: 8, attributes: attributes(1, 2) }];
+/** The corners go from -1 to 1. Their UVs are not used. */
+const SDF_BUFFERS = [
+  { arrayStride: 16, attributes: attributes(0, 2, 2) },
+  { arrayStride: SDF_FLOATS * 4, stepMode: "instance", attributes: attributes(2, 2, 1, 1, 1, 1, 2, 4) },
+];
 const SHAPE_BUFFERS = [{ arrayStride: CORNER_FLOATS * 4, attributes: attributes(0, 2, 4) }];
 
 /** The WGSL around the fragment shader of a game, as `build_custom_wgsl` in shader.rs. */
@@ -125,6 +131,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   const materialLayout = bindLayout(FRAGMENT, "texture", "texture", "buffer");
   const layouts = {
     shape: pipelineLayout(cameraLayout),
+    sdf: pipelineLayout(cameraLayout, paramsLayout),
     sprite: pipelineLayout(cameraLayout, textureLayout, lightingLayout),
     custom: pipelineLayout(cameraLayout, textureLayout, lightingLayout, paramsLayout),
     material: pipelineLayout(cameraLayout, textureLayout, materialLightingLayout, materialLayout),
@@ -171,12 +178,17 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   const pipelines = new Map<string, Gpu>();
   const pipelineOf = (batch: Batch, hasMaterial = false) => {
     const { stencil } = batch;
-    const key = batch.kind === "shapes" ? `shapes ${stencil}`
+    const key = batch.kind === "shapes" ? `shapes ${stencil}` : batch.kind === "sdf" ? `sdf ${stencil} ${batch.key}`
       : `${hasMaterial || batch.shader} ${batch.blend} ${batch.phase} ${stencil} ${batch.mesh > 0}`;
     let found = pipelines.get(key);
-    if (!found) pipelines.set(key, found = batch.kind === "shapes" ? shapePipeline(stencil) : spritePipeline(batch, hasMaterial));
+    if (!found) {
+      found = batch.kind === "shapes" ? shapePipeline(stencil) : batch.kind === "sdf" ? sdfPipeline(batch) : spritePipeline(batch, hasMaterial);
+      pipelines.set(key, found);
+    }
     return found;
   };
+  const sdfPipeline = ({ shape, stencil }: Batch & { kind: "sdf" }) =>
+    createPipeline(layouts.sdf, compile(`SDF ${shape.expr}`, sdfShader(shape)), ["vs_main", "fs_main"], SDF_BUFFERS, { stencil });
   const shapePipeline = (stencil: Stencil) =>
     createPipeline(layouts.shape, shapeModule, ["vs_main", isArea(stencil) ? "fs_area" : "fs_main"], SHAPE_BUFFERS, { stencil });
   const spritePipeline = (batch: Batch & { kind: "sprites" }, hasMaterial: boolean) => {
@@ -192,6 +204,10 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   // --- Buffers ---
 
   const quad = filled(VERTEX_BUFFER, new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]));
+  const sdfQuad = filled(VERTEX_BUFFER, new Float32Array(
+    [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]].flatMap(([x, y]) => [x, y, (x + 1) / 2, (y + 1) / 2])));
+  /** The native renderer always says 0 too. */
+  const sdfTime = uniform(4, paramsLayout);
   /** The numbers of a frame in a buffer that grows. */
   const vertexBuffer = () => {
     let buffer: Gpu = null;
@@ -206,6 +222,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   };
   const uploadInstances = vertexBuffer();
   const uploadCorners = vertexBuffer();
+  const uploadSdf = vertexBuffer();
   const uploadVertices = vertexBuffer();
   const numbers = new FrameNumbers();
 
@@ -299,7 +316,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     pass.end();
   };
 
-  const drawStep = (pass: Gpu, { attached, batches }: Step, { instances, corners, vertices }: Buffers) => {
+  const drawStep = (pass: Gpu, { attached, batches }: Step, { instances, corners, sdf, vertices }: Buffers) => {
     for (const batch of batches) {
       const { camera, lighting, materialLighting } = spaces[batch.space];
       if (attached) pass.setStencilReference(batch.reference);
@@ -308,6 +325,14 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
         pass.setPipeline(pipelineOf(batch));
         pass.setVertexBuffer(0, corners);
         pass.draw(batch.count, 1, batch.first);
+        continue;
+      }
+      if (batch.kind === "sdf") {
+        pass.setPipeline(pipelineOf(batch));
+        pass.setBindGroup(1, sdfTime.group);
+        pass.setVertexBuffer(0, sdfQuad);
+        pass.setVertexBuffer(1, sdf);
+        pass.draw(6, batch.count, 0, batch.first);
         continue;
       }
       const texture = textures.get(batch.texture);
@@ -386,7 +411,8 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       }
       if (surfaces.at(-1)?.target !== null) surfaces.push({ target: null, steps: [] });
       const buffers = {
-        instances: uploadInstances(numbers.instances), corners: uploadCorners(numbers.corners), vertices: uploadVertices(numbers.vertices),
+        instances: uploadInstances(numbers.instances), corners: uploadCorners(numbers.corners),
+        sdf: uploadSdf(numbers.sdf), vertices: uploadVertices(numbers.vertices),
       };
       setLights(spaces.world.lighting.buffer, lighting);
       setParams(shaderParams, input);
