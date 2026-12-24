@@ -58,6 +58,8 @@ const COMPARE = "runtime/assets/compare.test.ts";
 const ATLAS = "runtime/rendering/atlas.test.ts";
 const MASK = "runtime/rendering/mask.test.ts";
 const KNIGHT = "demos/knight/knight.test.ts";
+const RIG = "runtime/rig/rig.test.ts";
+const MESH = "runtime/rendering/mesh.test.ts";
 const PROMISES = "scripts/promises/inventory.test.ts";
 const RELOAD = "runtime/agent/reload.test.ts";
 const STACK = "runtime/spatial/iso-stack.test.ts";
@@ -1623,6 +1625,60 @@ const faults = [
     from: "if (branch) throw new BusyError",
     to: "if (false) throw new BusyError",
     caughtBy: [[BRANCH_SESSION, "refuses a reload, which would lose the game that waits", /.*/]],
+  },
+  {
+    name: "wrong-weights-accepted",
+    breaks: "A vertex whose weights do not add up to 1 is accepted, so it lags behind its bones",
+    file: "runtime/rig/compile.ts",
+    from: "if (valid && Math.abs(sum - 1) > WEIGHT_TOLERANCE) report(",
+    to: "if (false) report(",
+    caughtBy: [[RIG, "says which triangles and weights are wrong", /add up to 0\.9/]],
+  },
+  {
+    name: "bones-in-a-circle",
+    breaks: "Bones that hang on each other in a circle are not reported",
+    file: "runtime/rig/compile.ts",
+    from: "if (parents.get(path.at(-1)) !== id || inCircle.has(id)) return;",
+    to: "if (true) return;",
+    caughtBy: [[RIG, "says which bones are missing, repeated or in a circle", /a -> c -> b -> a/]],
+  },
+  {
+    name: "sword-not-mirrored",
+    breaks: "What a mirrored character holds turns the wrong way",
+    file: "runtime/rig/pose.ts",
+    from: "rotation: rotation + (flipX ? -angle : angle), scale, flipX,",
+    to: "rotation: rotation + angle, scale, flipX,",
+    caughtBy: [
+      [RIG, "mirrors, scales and turns the socket", /./],
+      [RIG, "holds a sword where the drawn hand is, in any pose", /./],
+    ],
+  },
+  {
+    name: "blend-keeps-old-pose",
+    breaks: "A bone that only the old motion moves stays there after the blend",
+    file: "runtime/rig/pose.ts",
+    from: "to[bone]?.[channel] ?? rest];",
+    to: "to[bone]?.[channel] ?? from[bone]?.[channel] ?? rest];",
+    caughtBy: [[RIG, "goes from the attack to idling, and to rest where idling says nothing", /./]],
+  },
+  {
+    name: "mesh-uploaded-every-frame",
+    breaks: "Every draw loads the triangles of a mesh again",
+    file: "runtime/rendering/mesh.ts",
+    from: "if (id === undefined) loaded.set(",
+    to: "if (true) loaded.set(",
+    caughtBy: [
+      [MESH, "loads a mesh once, however often it is drawn", /./],
+      [RIG, "bring only new positions when they move", /./],
+    ],
+  },
+  {
+    name: "meshes-share-vertices",
+    breaks: "Every deformed mesh of a frame is drawn with the vertices of the first one",
+    file: "runtime/rendering/mesh.ts",
+    from: "first = start / 2 + 1;",
+    to: "first = 1;",
+    caughtBy: [[MESH, "keeps the vertices of each draw apart, in every place that can be drawn into", /./]],
   },
 ];
 
