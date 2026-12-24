@@ -455,7 +455,7 @@ game.onFrame((ctx) => {
     });
 
     hud.text(button.label, button.x + 10, button.y + 12, {
-      scale: 1.5,
+      scale: 1.2,
       layer: 3,
     });
   }
@@ -520,7 +520,7 @@ game.onFrame((ctx) => {
     screenSpace: true,
   });
 
-  hud.text("Tip: Click a tool button, then click anywhere to trigger the effect", HUDLayout.BOTTOM_LEFT.x + 10, HUDLayout.BOTTOM_LEFT.y - 30, {
+  hud.text("Tip: Click a tool button, then click anywhere to use it", HUDLayout.BOTTOM_LEFT.x + 10, HUDLayout.BOTTOM_LEFT.y - 30, {
     scale: HUDLayout.SMALL_TEXT_SCALE,
     tint: Colors.LIGHT_GRAY,
     layer: 111,
