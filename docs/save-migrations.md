@@ -89,6 +89,26 @@ const addEquipmentSlots: Migration = {
 
 `missingContent` runs after the last step. Return the IDs that current content lacks, and use `Object.hasOwn(ITEMS, id)` so that an ID such as `toString` does not pass.
 
+## Modules
+
+[Modules](simulation.md#modules) keep their part under their ID, beside the fields of the game. A save has one version for all of it. When a module joins, leaves or changes the shape of its part, raise that version:
+
+```ts
+const addArmor: Migration = {
+  version: 2, description: "add armor",
+  up: (data) => ({ ...(data as object), armor: { points: 4 } }),   // as of version 2, not armor.setup()
+};
+const removeArmor: Migration = {
+  version: 3, description: "remove armor",
+  up(data) {
+    const { armor: _, ...rest } = data as { armor: unknown };
+    return rest;
+  },
+};
+```
+
+Without the first one, an old save loads, and the first rule of the module that runs throws: `the state has no "armor"`. A `validate` that checks for the part refuses the save earlier. Without the second one, the old part stays in the state and in later saves, and nothing reads it. [game.test.ts](../demos/roguelike/modules/game.test.ts) does both.
+
 ## Hot reload
 
 `arcane dev` reads the live world with the same rules when the code changes. Give `registerAgent` the version, migrations and checks as `saves`. The state goes through a store in memory, so save files stay as they are. An unreleased step can be edited until it is right: the reload is refused until then, and the old code goes on. See [Hot Reload](testing-hot-reload.md#a-state-with-another-shape).

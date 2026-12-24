@@ -6,7 +6,7 @@
 | --- | --- |
 | [Structured template](../templates/structured/src/game.ts) | Inventory, equipment, combat, an agent and tests |
 | [Card battler](../demos/card-battler/card-battler.ts) | Phases, two sides, shuffles, a reaction. [More card effects](../demos/card-battler/effects.test.ts) as an exercise |
-| [Roguelike encounter](../demos/roguelike/encounter.ts) | Existing rules wrapped as actions and ordered systems |
+| [Roguelike encounter](../demos/roguelike/encounter.ts) | Existing rules wrapped as actions and ordered systems. [Armor and poison](../demos/roguelike/modules) join it as [modules](#modules) |
 | [Sokoban](../demos/sokoban/sokoban.ts) | Undo by keeping old worlds. The level is a start option. [Goal search](../demos/sokoban/session.test.ts) finds the solution |
 | [Hunt](../demos/two-storey-ruin/hunt.ts) | Walking, flying and pathfinding over two floors that can break |
 | [Key puzzle](../demos/key-puzzle/key-puzzle.ts) | A dead end that only a [search of every state](#every-reachable-state) finds, and the level that fixes it |
@@ -21,7 +21,7 @@
 | The world can be saved | A new part of the state is checked when it is frozen. `NaN`, functions and class instances are refused with their path. A cycle is refused too |
 | A refused action changes nothing | `available` has no random numbers and no way to emit. `run` is not called |
 | A failed step changes nothing | `step` throws. The caller still holds the old world |
-| Registration order has no effect | Systems and reactions sort by `after`, then by ID |
+| Registration order has no effect | Systems, reactions and modifiers sort by `after`, then by ID. So do modules, by ID |
 | Invariants are checked where asked | `checked(game)` checks every live step, and `checkRandomPlay` checks random games. The plain game does not look at them |
 | Reaction loops end | More than `maxEvents` events, 1,000 by default, makes the step throw |
 
@@ -29,7 +29,7 @@
 
 **Rules cannot reach outside.** Sounds, particles, tweens, screen effects, saves, native physics, frame time, keys, the camera, the window size and texture loading throw when `setup`, `available` or a rule calls them, in every host. The message says what to do instead. See [what a recording cannot cover](#what-a-recording-cannot-cover).
 
-**Not enforced.** TypeScript rejects an action name used twice in one `actions` object. If two objects are spread together, the later one wins without a word, so keep registrations in one place. A rule can still call `Date.now()` or `Math.random()`, or read a module variable. Replaying a recording right after it was made finds these. A frozen object that holds an unfrozen one is taken as checked. The [snapshot codec](architecture.md#logical-snapshots) refuses what slips through when the world is saved.
+**Not enforced.** TypeScript rejects an action name used twice in one `actions` object. If two objects are spread together, the later one wins without a word. [`combine`](#modules) refuses that. A rule can still call `Date.now()` or `Math.random()`, or read a module variable. Replaying a recording right after it was made finds these. A frozen object that holds an unfrozen one is taken as checked. The [snapshot codec](architecture.md#logical-snapshots) refuses what slips through when the world is saved.
 
 ## One step
 
@@ -526,10 +526,10 @@ The HP files use a policy, "HP is never below zero", that the games [do not prom
 
 | Part | Comes from |
 | --- | --- |
-| `game`, `revision`, `actions` with arguments and guards, `systems` and `reactions` in the order they run, `events` with fields, `invariants` | The registration. Nothing is listed twice, so a new effect appears once it is registered |
+| `game`, `revision`, `actions` with arguments and guards, `systems`, `reactions` and `modifiers` in the order they run, `events` and `modifiable` values with fields, `invariants` | The registration. Nothing is listed twice, so a new effect appears once it is registered |
 | `source`, `at` | [Error stacks](#source-lines) |
 | `calls`, and entries with the basis `observed` | Playing the recordings in `runs` |
-| Emitters with the basis `inferred` | The text of a rule that says `emit("damage"`. It may never happen |
+| Emitters and askers with the basis `inferred` | The text of a rule that says `emit("damage"` or `modify("damage"`. It may never happen |
 | Readers with the basis `declared` | Paths that someone wrote down for a view |
 | `problems` | [Checks](#problems) on all of this |
 | `unknown` | What it cannot tell. It is never empty |
@@ -542,8 +542,8 @@ An entry, without two of its readers:
 {
   "path": "state.game.entities[*].hp",
   "readers": [
-    { "by": "action:move", "basis": "observed", "at": "roguelike.ts:189", "runs": ["damage", "escape"] },
-    { "by": "view:status", "basis": "observed", "at": "encounter.ts:159", "runs": ["damage", "escape"] }
+    { "by": "action:move", "basis": "observed", "at": "roguelike.ts:195", "runs": ["damage", "escape"] },
+    { "by": "view:status", "basis": "observed", "at": "encounter.ts:228", "runs": ["damage", "escape"] }
   ],
   "writers": [{ "by": "action:move", "basis": "observed", "runs": ["damage"] }]
 }
@@ -578,7 +578,7 @@ Files are relative to the one that calls `defineGame`. Embedded V8 maps lines ba
 
 | Kind | Meaning |
 | --- | --- |
-| `undeclared-order` | Two systems, or two reactions to one event, use the same field, at least one writes it, and no `after` orders them. Objects taken whole are not counted |
+| `undeclared-order` | Two systems, or two reactions to one event, use the same field, at least one writes it, and no `after` orders them. Objects taken whole are not counted. Two modifiers of one value always count, whether anything was played or not |
 | `event-cycle` | Reactions can lead from an event back to it. That is fine if a charge runs out or a condition ends it |
 | `unresolved-path` | A view declares a path that no state in the runs has |
 
@@ -601,7 +601,7 @@ state.hero.hp at tick 1: 10 → 9, complete
 
 The result is plain data, an `Explanation`. Rules are named and located as in the [manifest](#manifest). Each entry of `causes` has the arguments of the action or the values of the event.
 
-**Armor is not a rule,** because [a modifier belongs in the function that applies the change](#what-a-reaction-cannot-do). So the event says 7 and the write says 5. `reads` says what the writer looked at, here `state.hero.armor` with the value 2 and the line that read it. Only `explainChange` finds this out, by running each rule a second time as the manifest does. A read is not proof that the field made a difference.
+**Armor is not a rule here,** but part of the function that applies the damage. So the event says 7 and the write says 5. As a [modifier](#modifiers) it would be listed by name, under `modified`, with the value before and after. `reads` says what the writer looked at, here `state.hero.armor` with the value 2 and the line that read it. Only `explainChange` finds this out, by running each rule a second time as the manifest does. A read is not proof that the field made a difference.
 
 ### What it does not know, it says
 
@@ -636,7 +636,7 @@ An explanation that was kept, for example as JSON, can point at lines that no lo
 | | Whole state | 83 µs | 19.6 MiB |
 
 - **Off costs nothing that could be measured.** Before tracing existed, the same steps took 26 and 28 µs. The difference is noise in both directions.
-- `keep` bounds writes and events together, 10,000 by default. Whole ticks are dropped, the oldest first. If one tick has more than that, it is dropped too. Ticks that did not change a traced field take no space.
+- `keep` bounds writes, modified values and events together, 10,000 by default. Whole ticks are dropped, the oldest first. If one tick has more than that, it is dropped too. Ticks that did not change a traced field take no space.
 - The bound counts entries, not bytes. Each one holds the old and new value of the traced fields. For the whole state that is every part a rule replaced, so name the fields in a long session.
 - The encounter includes the first look at the state for every six steps.
 
@@ -650,10 +650,114 @@ An explanation of these functions ends at the world. The agent's [`explain`](age
 
 Card battler was ported to test this, and [effects.test.ts](../demos/card-battler/effects.test.ts) adds thorns, last stand and armor.
 
-- **It cannot change an event before it applies.** The hit has already landed. Armor written as a reaction gives back HP after the fact, gets the wrong total when HP stopped at zero, and the event still reports the full hit. A modifier belongs in the function that applies the change, such as `hurt`.
+- **It cannot change an event before it applies.** The hit has already landed. Armor written as a reaction gives back HP after the fact, gets the wrong total when HP stopped at zero, and the event still reports the full hit. Use a [modifier](#modifiers), or put it in the function that applies the change, such as `hurt`.
 - **It cannot place itself before a rule it does not own.** There is `after` but no `before`. "Last stand" works only once `defeat` declares that it comes later.
 - **An undeclared order is still an order.** IDs decide it, so renaming a reaction can change a result. Declare `after` when two reactions to one event touch the same field. The [manifest](#problems) reports pairs that do not.
-- **It cannot add a required field to the state of a game it extends.** The original rules return the original type. An optional field works.
+- **It cannot add a required field to the state of a game it extends.** The original rules return the original type. A [module](#modules) can.
+
+## Modifiers
+
+A rule can let others change a value before it uses it. The game declares the value in `modifiable`, and the rule asks with `ctx.modify`:
+
+```ts
+modifiable: { damage: { value: "int", about: { target: ["hero", "skeleton"] } } },
+// in a rule
+const lost = ctx.modify("damage", 4, { target: "hero" });
+// anywhere in the game or its modules
+modifiers: [{ id: "absorb", of: "damage", run: (state, amount, { target }) => target === "hero" ? Math.max(0, amount - 2) : amount }],
+```
+
+- **They are pure.** A modifier gets no random numbers and cannot emit. It returns the value and nothing else. It sees the state from before the rule that asks.
+- **They are ordered** by `after`, then by ID, among the modifiers of one value. The [manifest](#problems) reports every pair without a declared order, because armor before a doubled hit is not the same as after it.
+- **They are checked.** The value must fit its field when the rule asks and after each modifier. The error names the modifier, and nothing is committed.
+- **They are explained.** `explainChange` lists each one that the writer asked, with the value before and after, also those that changed nothing. `arcane impact` goes from what a modifier reads to the rules that ask for its value.
+- **The rule keeps control.** It decides when to ask, and what to do with a result such as a negative number. `available` cannot ask.
+
+A value is one number, text or boolean. To let others change two things, declare two values.
+
+## Modules
+
+A module is a feature written apart from the game, with its own part of the state, actions, events, systems, reactions, modifiers and invariants. [`combine`](../runtime/sim/modules.ts) adds modules to a game and returns an ordinary game. `step` and every tool on this page know nothing of modules. The [encounter with armor and poison](../demos/roguelike/modules) is the example. Neither module imports the other:
+
+```ts
+export const armor = defineModule(encounter, {
+  id: "armor",                          // its part of the state is `state.armor`
+  revision: 1,
+  setup: () => ({ points: 4 }),
+}, {
+  modifiers: [{
+    id: "absorb",
+    of: "damage",
+    run: ({ armor }, amount, { target }) => target === "hero" && armor.points > 0 ? Math.max(0, amount - 2) : amount,
+  }],
+  reactions: [{
+    id: "wear",
+    on: "damage",
+    run: ({ armor }, { target }) => target === "hero" && armor.points > 0 ? { points: armor.points - 1 } : armor,
+  }],
+});
+
+export const hardEncounter = combine(encounter, [armor, poison], { after: { frail: ["absorb"] } });
+```
+
+The first object says what the module is, the second what it does. `defineModule` takes them apart so that TypeScript knows the first when it reads the second. The game is only there for its types.
+
+### What a module may read and write
+
+| | |
+| --- | --- |
+| Reads | Its own part, and what it lists under `reads`, such as `playing: ({ game }) => game.phase === "playing"`. Nothing else is there, not even at run time. Events and the `about` of a modifiable value are given to it |
+| Writes | Its own part. Every rule returns that part, so a module cannot change a field of the game or of another module |
+| Asks for | A change of a `modifiable` value, or anything that the game does in answer to an event. Poison emits `hurt`, and a reaction of the encounter takes the HP and decides whether the hero is dead |
+
+So every change of the game's own state is made by the game's own rules. The price is that a game has to offer something first. The encounter offers `damage`, `hurt` and `waited`. A module that needs more has to ask the owner of the game, or the owner adds the reaction where the game is combined: `combine(defineGame({ ...game, reactions: [...] }), modules)`.
+
+A module that needs another one is defined on a game that has it: `defineModule(combine(duel, [curse]), { … })`. Then it can read its part and react to its events.
+
+### Order between modules
+
+The list has no order. Modules are sorted by ID, and their rules sort like all others. Inside a module, `after` can name rules of the game. Between two modules that do not know each other, whoever combines them decides, with `after` in `combine`. An ID that no rule has is an error.
+
+### Names
+
+Two actions, events or modules with one name are refused by `combine`, and so are two rules with one ID. All of them are in one message, with the modules and lines. A module named like a field of the game's state is refused when a world is created, because only then is the state known.
+
+### Saves, recordings and reloads
+
+The combined game has an ID such as `roguelike-encounter+armor@1+poison@1`. Raise the `revision` of a module when its rules change, as for a game.
+
+| A module is | Save or world of before | Recording |
+| --- | --- | --- |
+| Added | Lacks its part. Raise the save version and [add the part in a migration](save-migrations.md#modules). Without it, the first rule of the module that runs throws and says so | Refused by `replay`, `seek` and `fork`. Play it with the game that made it |
+| Removed | Still has its part. The other rules carry it along and nothing reads it. A migration can drop it | Refused |
+| Changed, same shape | Loads | Refused once its `revision` is raised. Before that, `replay` shows the first difference |
+| Changed, other shape | Needs a migration of its part | Refused, as above |
+
+A [reload](testing-hot-reload.md) follows the same rules as a save. Editing a module goes on at the same tick. Adding one needs the migration, and the reload is refused until it is there.
+
+### Findings
+
+Three shapes were tried on armor and poison. They gave the same HP on every turn of the test fight. [ADR-028](technical-decisions.md#adr-028-modules-own-their-part-and-ask-for-the-rest) says why this one was chosen.
+
+- **A promise can assume that no modules exist.** "The dead do not hit" was checked as "HP does not fall once the skeleton is dead". Poison breaks that. A [written-out game](../demos/roguelike/modules/poison.test.ts) shows it, and random play with seed 1 does not get that far. The invariant now leaves out HP that `hurt` asked for, in revision 2.
+- **An action has to take the turn itself.** The encounter counts turns in its own rules. So drinking the antidote emits `waited`, which lets the hero wait.
+
+| Encounter | Lines | A step |
+| --- | ---: | ---: |
+| Before | 209 | 23.2 µs |
+| With `damage`, `hurt` and `waited`, no modules | 237 | 23.5 µs |
+| With armor and poison | 237 + 86 in three files | 25.4 µs |
+
+`node scripts/bench-modules.mjs <checkout of before>`, 9 processes each, Node 24 on a shared two-core machine with a load of 1.5. Single processes differed by up to 0.9 µs. Another 8 lines changed in the shared combat rules, where a hit asks how much of it lands. A step of breakout, which asks for nothing, takes 2.7 µs before and after. Recordings of 21 runs made with the engine from before are the same text now, world by world.
+
+### Limits
+
+- **`setup` of a module gets no seed and no start options.** Use fixed values, or draw in its first rule.
+- **A value given to a function that makes a module is not in the recording.** If you make one armor with 4 points and one with 8, give them different revisions.
+- **One save version covers the game and all modules.** The game's owner writes the migrations.
+- **A rule of the game that returns a new state without `...state` drops the parts of modules.** The next rule of the module says so, but not which rule did it. [`explainChange`](#why-a-field-changed) on `state.armor` does.
+- **An event is trusted.** A module can emit an event of the game that did not happen.
+- Drawing code, saves on disk and native physics are outside of all this, as for any game.
 
 ## Agents
 

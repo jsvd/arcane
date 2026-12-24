@@ -84,7 +84,7 @@ Who can end the encounter? The [manifest](simulation.md#observed-means-seen-not-
 ```
 $ arcane explain game.phase --writers --entry demos/roguelike/encounter-visual.ts
 Seen to write state.game.phase:
-  action:move  encounter.ts:98  runs escape  tests encounter.test.ts
+  action:move  encounter.ts:110  runs escape  tests encounter.test.ts
   …
 Unknown:
   game:roguelike-encounter: The rules were only seen in the listed runs. They may read, write and emit more

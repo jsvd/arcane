@@ -197,7 +197,8 @@ arcane/
 │   ├── sim/                       — The rule core: see docs/simulation.md
 │   │   ├── types.ts               — SimGame, World, StepResult, ActionOf, EventOf, RuleContext
 │   │   ├── game.ts                — defineGame() checks and orders rules, createWorld()
-│   │   ├── step.ts                — step(): actions, systems, reactions, events
+│   │   ├── step.ts                — step(): actions, systems, reactions, events, modifiers
+│   │   ├── modules.ts             — defineModule(), combine(): features with their own part of the state
 │   │   ├── invariants.ts          — checked(), the engine's own invariants
 │   │   ├── candidates.ts          — Actions worth trying in a state, legalActions()
 │   │   ├── values.ts              — Argument checks, state freezing
@@ -373,7 +374,7 @@ arcane/
 │   ├── parallax-scroller/         — Phase 13 demo: parallax scrolling + camera features
 │   ├── physics-playground/        — Phase 11 demo: rigid body physics sandbox
 │   ├── platformer/                — Phase 4 demo: gravity, platforms, coins, text HUD, UI bars
-│   ├── roguelike/                 — Phase 2b demo: procedural dungeon, FOV, fog of war
+│   ├── roguelike/                 — Phase 2b demo: procedural dungeon, FOV, fog of war. modules/ has armor and poison as rule modules
 │   ├── shader-showcase/            — Phase 28 demo: effect presets, named uniforms, time-based animation
 │   ├── sdf-primitives/             — Every basic SDF shape
 │   ├── sdf-effects/                — SDF fills, glow and combinations
@@ -432,6 +433,7 @@ arcane/
 │   ├── audit-state.mjs            — The claims in docs/audits/state-ownership.md
 │   ├── bench-host.mjs             — Measures the two hosts
 │   ├── compare-hosts.mjs          — Every demo on both hosts, frame by frame
+│   ├── bench-modules.mjs          — Step of the encounter with and without modules
 │   ├── bench-recording.mjs        — Cost of recordings, seek and fork
 │   ├── bench-trace.mjs            — Cost of tracing
 │   ├── measure-enemy-control.mjs  — Baseline of the enemy experiment

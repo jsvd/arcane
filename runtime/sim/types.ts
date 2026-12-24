@@ -17,19 +17,41 @@ type ValueOf<F> = F extends readonly (infer V)[] ? V
 export type ValuesOf<F> = { readonly [N in keyof F]: ValueOf<F[N]> };
 
 /**
+ * A value that a rule lets others change before it uses it, for example the damage of a hit:
+ * `{ value: "int", about: { target: ["hero", "goblin"] } }`. `about` says which one it is.
+ */
+export type Modifiable = Readonly<{ value: Field; about?: Fields }>;
+
+// `0 extends 1 & D` is true for `any` only, which `AnyGame` has here.
+type ModifiedValue<D> = 0 extends 1 & D ? any : D extends { readonly value: infer F } ? ValueOf<F> : never;
+type AboutOf<D> = 0 extends 1 & D ? any : D extends { readonly about: infer F } ? ValuesOf<F> : {};
+
+/**
  * What a rule can use besides the state. It is only valid while the rule runs.
  *
  * @typeParam E - The game's events. In a function outside `defineGame`, write `RuleContext<typeof events>`.
+ * @typeParam V - The game's modifiable values, for a function that calls `modify`.
  */
-export type RuleContext<E> = Readonly<{
+export type RuleContext<E, V = {}> = Readonly<{
   /** Random draws. The step stores the cursor in the world. */
   rng: Pick<Rng, "int" | "float" | "pick" | "shuffle" | "roll">;
   /** Report something that happened. Reactions to it run after the current rule returns. */
   emit<K extends keyof E>(type: K, ...values: {} extends ValuesOf<E[K]> ? [] : [ValuesOf<E[K]>]): void;
+  /**
+   * Give a value to its modifiers, in order, and return what they make of it. They see the state from
+   * before the current rule. Without modifiers it is the same value.
+   */
+  modify<K extends keyof V>(
+    name: K, value: ModifiedValue<V[K]>, ...about: {} extends AboutOf<V[K]> ? [] : [AboutOf<V[K]>]
+  ): ModifiedValue<V[K]>;
 }>;
 
-/** Something a player or agent can ask for. */
-export interface ActionRule<S, F, E> {
+/**
+ * Something a player or agent can ask for.
+ *
+ * @typeParam N - What `run` returns. The state, or in a module its own part.
+ */
+export interface ActionRule<S, F, E, V = {}, N = S> {
   /** What the action does, for agents and tools. */
   description: string;
   /** Arguments. They are checked before `available` runs. */
@@ -45,27 +67,42 @@ export interface ActionRule<S, F, E> {
    * Return the next state. Do not edit the given one. With a named state type, write
    * `run(state, args, ctx): State`, so that TypeScript catches a misspelled field.
    */
-  run(state: S, args: ValuesOf<F>, ctx: RuleContext<E>): S;
+  run(state: S, args: ValuesOf<F>, ctx: RuleContext<E, V>): N;
 }
 
 /** A rule that runs once per tick, after the actions. */
-export interface SystemRule<S, E> {
+export interface SystemRule<S, E, V = {}, N = S> {
   id: string;
   /** IDs of systems that run earlier. IDs decide where nothing is declared. */
   after?: readonly string[];
-  run(state: S, ctx: RuleContext<E>): S;
+  run(state: S, ctx: RuleContext<E, V>): N;
 }
 
 /** A rule that runs for each event of one type. */
-export type ReactionRule<S, E> = {
+export type ReactionRule<S, E, V = {}, N = S> = {
   [K in keyof E]: {
     id: string;
     on: K;
     /** IDs of reactions to the same event that run earlier. IDs decide where nothing is declared. */
     after?: readonly string[];
-    run(state: S, event: GameEvent<E, K>, ctx: RuleContext<E>): S;
+    run(state: S, event: GameEvent<E, K>, ctx: RuleContext<E, V>): N;
   };
 }[keyof E];
+
+/**
+ * Changes a modifiable value when a rule asks for it. It gets no random numbers and cannot emit, so the
+ * same state and value always give the same result.
+ */
+export type ModifierRule<S, V> = {
+  [K in keyof V]: {
+    id: string;
+    /** The value that it changes. */
+    of: K;
+    /** IDs of modifiers of the same value that run earlier. IDs decide where nothing is declared. */
+    after?: readonly string[];
+    run(state: S, value: ModifiedValue<V[K]>, about: AboutOf<V[K]>): ModifiedValue<V[K]>;
+  };
+}[keyof V];
 
 /** One step, as an invariant sees it. */
 export type Transition<S, A, E> = Readonly<{
@@ -120,22 +157,26 @@ export type Invariant<S, A, E> = Readonly<{
  * @typeParam A - Argument fields by action name.
  * @typeParam E - Fields by event type.
  * @typeParam O - What `setup` needs to know besides the seed, such as a level.
+ * @typeParam V - Modifiable values by name.
  */
-export type SimGame<S, A, E, O = any> = Readonly<{
+export type SimGame<S, A, E, O = any, V = any> = Readonly<{
   id: string;
   /** Raise it when a rule change makes old recordings play differently. */
   revision: number;
   /** Events the rules can emit, with their fields. */
   events?: E;
+  /** Values that modifiers can change, for rules that ask with `ctx.modify`. */
+  modifiable?: V;
   /**
    * Return the first state. Write it above the rules, because their state type comes from here.
    * Options are plain data, so a recording can start the same game again.
    */
   setup(rng: RuleContext<E>["rng"], options: O): S;
   /** Actions by name. */
-  actions: { readonly [K in keyof A]: ActionRule<NoInfer<S>, A[K], E> };
-  systems?: readonly SystemRule<NoInfer<S>, E>[];
-  reactions?: readonly ReactionRule<NoInfer<S>, E>[];
+  actions: { readonly [K in keyof A]: ActionRule<NoInfer<S>, A[K], E, V> };
+  systems?: readonly SystemRule<NoInfer<S>, E, V>[];
+  reactions?: readonly ReactionRule<NoInfer<S>, E, V>[];
+  modifiers?: readonly ModifierRule<NoInfer<S>, V>[];
   /** What must always hold. Tests check them, and so does every step of a `checked` game. */
   invariants?: readonly Invariant<NoInfer<S>, NoInfer<A>, NoInfer<E>>[];
   /** Time passes only when an action applies. A step without one returns the same world. */
@@ -144,6 +185,8 @@ export type SimGame<S, A, E, O = any> = Readonly<{
   tickRate?: number;
   /** Events allowed in one step. More than this makes the step throw. Default: 1000. */
   maxEvents?: number;
+  /** Set by `combine`. The ID without the modules. */
+  base?: string;
   /** Set by `checked`. Throws when a step broke an invariant. */
   check?(game: AnyGame, before: World<any>, actions: readonly any[], result: StepResult): void;
 }>;
@@ -173,6 +216,12 @@ export type AnyGame = SimGame<any, any, any>;
 
 /** The state of a game: `StateOf<typeof game>`. */
 export type StateOf<G> = G extends SimGame<infer S, any, any> ? S : never;
+
+/** The events of a game with their fields: `EventsOf<typeof game>`. */
+export type EventsOf<G> = G extends SimGame<any, any, infer E> ? E : never;
+
+/** The modifiable values of a game: `ModifiableOf<typeof game>`. */
+export type ModifiableOf<G> = G extends SimGame<any, any, any, any, infer V> ? V : never;
 
 /** The start options of a game: `OptionsOf<typeof game>`. */
 export type OptionsOf<G> = G extends SimGame<any, any, any, infer O> ? O : never;

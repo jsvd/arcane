@@ -72,5 +72,6 @@ export const proofs: Readonly<Record<string, RecordedProof>> = {
 /** Promises that this command does not look at, and why. */
 export const skipped: Readonly<Record<string, string>> = {
   "agent-testing": "The game is written inside agent-testing.test.ts, which checks it",
+  "armor-and-poison": "The tests in demos/roguelike/modules play the encounter with them and check its promises and theirs",
   "structured-template": "It imports the runtime as a new project does. smoke-test.sh runs its tests in one",
 };

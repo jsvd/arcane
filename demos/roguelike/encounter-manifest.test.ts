@@ -40,7 +40,10 @@ describe("Encounter manifest", () => {
   it("does not claim more than the runs showed", () => {
     // The hero can die, but not on these routes.
     assert.deepEqual(by(pathOf("state.game.phase").writers), ["action:move"]);
-    assert.match(manifest.unknown[0].reason, /only seen in the listed runs/);
+    const unknown = Object.fromEntries(manifest.unknown.map(({ about, reason }) => [about, reason]));
+    assert.match(unknown["game:roguelike-encounter"], /only seen in the listed runs/);
+    // Only modules ask for these
+    assert.match(unknown["event:hurt"], /No rule was found to emit it/);
     assert.equal(pathOf("state.game.player.pos.x").readers.find((reader) => reader.by === "view:map")!.basis, "declared");
   });
 

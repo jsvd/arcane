@@ -169,6 +169,52 @@ describe("the writers of a field", () => {
   });
 });
 
+describe("a game with modifiers", () => {
+  const cave = defineGame({
+    id: "cave", revision: 1,
+    modifiable: { damage: { value: "int", about: { hard: "boolean" } } },
+    setup: () => ({ hp: 9, shield: 2, helmet: 1 }),
+    actions: {
+      fall: { description: "Fall down", run: (s, _args, ctx) => ({ ...s, hp: s.hp - ctx.modify("damage", 5, { hard: true }) }) },
+    },
+    modifiers: [
+      { id: "shield", of: "damage", run: ({ shield }, amount) => amount - shield },
+      { id: "helmet", of: "damage", after: ["shield"], run: ({ helmet }, amount, { hard }) => hard ? amount - helmet : amount },
+    ],
+  });
+  function send(method: string, params: unknown) {
+    const recorder = createRecorder(cave, { seed: 1 });
+    const agent = registerAgent({
+      game: cave, world: () => recorder.world, recording: () => recorder.recording(), commit: (result) => recorder.record(result),
+      evidence: () => ({ runs: { fall: { recording: recorder.recording(), test: "cave.test.ts" } } }),
+    });
+    recorder.record(step(cave, recorder.world, [{ type: "fall" }]));
+    return sender(agent)(method, params).body;
+  }
+
+  it("lists the value with who asks and who changes it, in order", () => {
+    const [damage] = send("understand", {}).modifiable;
+    assert.deepEqual([damage.id, damage.askers, damage.modifiers.map(({ id }: any) => id)], ["damage", ["action:fall"], ["shield", "helmet"]]);
+    assert.match(send("understand", { text: true }).text, /damage: asked by action:fall, changed by shield {2}ask\.test\.ts:\d+, then helmet {2}ask\.test\.ts:\d+/);
+  });
+
+  it("explains a change with each modifier", () => {
+    const { text } = send("explain", { field: "hp", text: true });
+    assert.match(text, /9 -> 7/);
+    assert.match(text, /modifier:shield made damage \{"hard":true\} 5 -> 3 {2}ask\.test\.ts:\d+\n +modifier:helmet made damage \{"hard":true\} 3 -> 2 /);
+  });
+
+  it("follows a change from what a modifier reads to the rule that asked", () => {
+    assert.deepEqual(near(send("impact", { target: "state.shield" }).consumers).slice(0, 2), [
+      "1 modifier:shield via state.shield", "2 action:fall via modifiable:damage",
+    ]);
+    const { fields, producers, consumers } = send("impact", { target: "modifiable:damage" });
+    assert.deepEqual(producers.map(({ by, basis }: any) => [by, basis]), [["modifier:helmet", "registered"], ["modifier:shield", "registered"]]);
+    assert.deepEqual(consumers.map(({ by, basis }: any) => [by, basis]), [["action:fall", "observed"]]);
+    assert.deepEqual(fields.map(({ path }: any) => path), ["state.hp"]);
+  });
+});
+
 describe("impact", () => {
   it("follows armor over the hit to HP and everything behind it, nearest first", () => {
     const { body, status } = session().send("impact", { target: "hero.armor" });

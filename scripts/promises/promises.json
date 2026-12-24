@@ -350,10 +350,10 @@
       "step": "({ before, applied, after }) => after.game.turn - before.game.turn === applied.length || `turn ${before.game.turn} became ${after.game.turn}`"
     },
     "roguelike-encounter/steps-are-short": {
-      "revision": 1,
+      "revision": 2,
       "description": "A unit moves at most one tile per turn, and the dead do not move or hit",
       "when": null,
-      "step": "step({ before: { game: from }, after: { game: to } }) { const steps = [[from.player, to.player], ...from.entities.map((unit, i) => [unit, to.entities[i]])] .map(([a, b]) => ({ unit: a, steps: Math.abs(a.pos.x - b.pos.x) + Math.abs(a.pos.y - b.pos.y) })); const far = steps.find(({ unit, steps }) => steps > (unit.hp > 0 ? 1 : 0)); if (far) return `${far.unit.name} moved ${far.steps} tiles with ${far.unit.hp} HP`; return from.entities.some(({ hp }) => hp > 0) || to.player.hp === from.player.hp || \"a dead enemy hit the hero\"; }"
+      "step": "step({ before: { game: from }, after: { game: to }, events }) { const steps = [[from.player, to.player], ...from.entities.map((unit, i) => [unit, to.entities[i]])] .map(([a, b]) => ({ unit: a, steps: Math.abs(a.pos.x - b.pos.x) + Math.abs(a.pos.y - b.pos.y) })); const far = steps.find(({ unit, steps }) => steps > (unit.hp > 0 ? 1 : 0)); if (far) return `${far.unit.name} moved ${far.steps} tiles with ${far.unit.hp} HP`; const asked = events.reduce((sum, event) => event.type === \"hurt\" ? sum + event.amount : sum, 0); return from.entities.some(({ hp }) => hp > 0) || to.player.hp === from.player.hp - asked || \"a dead enemy hit the hero\"; }"
     },
     "roguelike-encounter/units-on-free-tiles": {
       "revision": 1,
@@ -554,6 +554,9 @@
   "skipped": {
     "agent-testing": {
       "reason": "The game is written inside agent-testing.test.ts, which checks it"
+    },
+    "armor-and-poison": {
+      "reason": "The tests in demos/roguelike/modules play the encounter with them and check its promises and theirs"
     },
     "structured-template": {
       "reason": "It imports the runtime as a new project does. smoke-test.sh runs its tests in one"
@@ -965,6 +968,12 @@
         "runtime/rendering/audio.test.ts > pool enforcement with reject policy"
       ]
     },
+    "impact-stops-at-modifier": {
+      "breaks": "What depends on a modifier is not followed to the rules that ask for its value",
+      "caughtBy": [
+        "runtime/agent/ask.test.ts > follows a change from what a modifier reads to the rule that asked"
+      ]
+    },
     "iso-culls-half": {
       "breaks": "Isometric tiles in the right and lower part of the window are left out",
       "caughtBy": [
@@ -1096,6 +1105,13 @@
         "runtime/rendering/material.test.ts > is left out where a shader decides the look, and for the shadow"
       ]
     },
+    "missing-part-unnoticed": {
+      "breaks": "A world from before a module was added fails somewhere inside the module",
+      "caughtBy": [
+        "runtime/sim/modules.test.ts > says so when the part of a module is missing",
+        "demos/roguelike/modules/game.test.ts > a module that joins needs a migration, and without one the first rule that misses its part says so"
+      ]
+    },
     "mixed-branches": {
       "breaks": "Going back to a world keeps the ticks of the branch that was left",
       "caughtBy": [
@@ -1107,6 +1123,30 @@
       "breaks": "After a rewind, a trace still has the ticks of the future that was left",
       "caughtBy": [
         "runtime/sim/trace.test.ts > what came before a rewind or another run"
+      ]
+    },
+    "module-sees-everything": {
+      "breaks": "A rule of a module gets the whole state instead of what it declared",
+      "caughtBy": [
+        "runtime/sim/modules.test.ts > shows a module its own part and what it declared, and takes back only its own part"
+      ]
+    },
+    "module-writes-the-game": {
+      "breaks": "What a module returns replaces fields of the game",
+      "caughtBy": [
+        "runtime/sim/modules.test.ts > shows a module its own part and what it declared, and takes back only its own part"
+      ]
+    },
+    "modules-follow-the-list": {
+      "breaks": "A combined game depends on the order in which its modules are listed",
+      "caughtBy": [
+        "runtime/sim/modules.test.ts > does not change when the list does"
+      ]
+    },
+    "name-taken-twice": {
+      "breaks": "The action or event of one module replaces that of another without a word",
+      "caughtBy": [
+        "runtime/sim/modules.test.ts > refuses names that are used twice, all in one message"
       ]
     },
     "narrow-interval": {
@@ -1191,6 +1231,12 @@
         "runtime/spatial/iso-stack.test.ts > gives an edge between two tiles or two floors to one of them, for any order of the data"
       ]
     },
+    "poison-blamed-on-the-dead": {
+      "breaks": "HP that a module asked to take counts as a hit of the dead skeleton",
+      "caughtBy": [
+        "demos/roguelike/modules/poison.test.ts > wears off after three turns without a hit"
+      ]
+    },
     "preview-commits": {
       "breaks": "Simulating an action on a step game also commits it",
       "caughtBy": [
@@ -1220,6 +1266,13 @@
       "breaks": "Played frames read the real keyboard, mouse and clock",
       "caughtBy": [
         "runtime/agent/request.test.ts > show only the last one, and read nothing real"
+      ]
+    },
+    "recording-of-other-modules": {
+      "breaks": "A recording plays on a game with other modules, and goes wrong somewhere",
+      "caughtBy": [
+        "runtime/sim/modules.test.ts > makes recordings that fit only the same modules with the same revisions",
+        "demos/roguelike/modules/game.test.ts > a recording is never carried over"
       ]
     },
     "refusal-costs-a-turn": {
@@ -1291,6 +1344,12 @@
       "breaks": "A game that drops the kept world counts as going on",
       "caughtBy": [
         "runtime/agent/reload.test.ts > notices when the world did not become the live one"
+      ]
+    },
+    "reload-refuses-new-module": {
+      "breaks": "A reload that adds a module takes it for another game, whatever migration there is",
+      "caughtBy": [
+        "demos/roguelike/modules/game.test.ts > a reload goes on with an edited module, and with a new one after a migration"
       ]
     },
     "reload-restarts-dice": {
@@ -1464,6 +1523,12 @@
         "runtime/testing/random-play.test.ts > reports a rule that throws, keeps the two errors apart, and passes nothing else"
       ]
     },
+    "silent-modifier-order": {
+      "breaks": "Two modifiers of one value without a declared order are not reported",
+      "caughtBy": [
+        "runtime/sim/modules.test.ts > report modifiers of one value without a declared order"
+      ]
+    },
     "silent-order": {
       "breaks": "Two reactions that write the same field without a declared order are not reported",
       "caughtBy": [
@@ -1623,6 +1688,12 @@
         "runtime/testing/random-play.test.ts > reports the same thing as a live step on the same actions"
       ]
     },
+    "unchecked-modifier": {
+      "breaks": "A modifier can turn a whole number into a fraction",
+      "caughtBy": [
+        "runtime/sim/modules.test.ts > cannot return another type, and the message names the modifier"
+      ]
+    },
     "unchecked-seek": {
       "breaks": "Seeking with changed rules gives a world that the run never had",
       "caughtBy": [
@@ -1640,6 +1711,14 @@
       "breaks": "An action decided before an undo runs in another world with the same tick",
       "caughtBy": [
         "runtime/agent/request.test.ts > is refused when the game came back to the same tick another way"
+      ]
+    },
+    "unexplained-modifier": {
+      "breaks": "An explanation does not say which modifiers changed the value",
+      "caughtBy": [
+        "runtime/sim/modules.test.ts > explain names each modifier with the value before and after",
+        "runtime/agent/ask.test.ts > explains a change with each modifier",
+        "demos/roguelike/modules/game.test.ts > explains what became of a hit"
       ]
     },
     "unfinished-check-accepted": {

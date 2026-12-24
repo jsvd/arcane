@@ -49,7 +49,7 @@ Without `saves` the version is 1. The reload is refused, and the old code goes o
 - the first state of a new game has other fields or types than before, and the version is the same. The message names the first one: `state.hero.mana is new`,
 - there is no migration from the old version, or the old version is newer, as after going back to an older revision,
 - `validate`, `missingContent` or a `state` invariant of the new code rejects the world,
-- the new code registers another game, or none,
+- the new code registers another game, or none. A game with other [modules](simulation.md#modules) is still that game, but it needs a migration,
 - a [branch with other rules](agent-tooling.md#comparing-rules-in-a-running-game) is live. Discard the branches and reload again.
 
 **Something else besides the world.** By default the world is given to `commit`, without events. A game with a [recorder](simulation.md#recordings) needs a new one, because the old one is gone:

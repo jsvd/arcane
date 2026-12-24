@@ -2,10 +2,10 @@ import { seed as seedCursor } from "../state/prng.ts";
 import { createRng } from "../state/rng.ts";
 import { _ruleScope } from "./rule-scope.ts";
 import { _callerFrame, _DEFINED_AT, _placesOf } from "./source.ts";
-import type { AnyGame, Fields, NewWorld, SimGame, StateOf, World } from "./types.ts";
+import type { AnyGame, Fields, Modifiable, NewWorld, SimGame, StateOf, World } from "./types.ts";
 import { _seal, _show } from "./values.ts";
 
-type Ordered = Readonly<{ id: string; after?: readonly string[]; on?: PropertyKey; run: unknown }>;
+type Ordered = Readonly<{ id: string; after?: readonly string[]; on?: PropertyKey; of?: PropertyKey; run: unknown }>;
 /** Say where rules are, as the end of a message. */
 type See = (...rules: readonly Readonly<{ run: unknown }>[]) => string;
 
@@ -24,7 +24,7 @@ function findCycle(stuck: readonly Ordered[]): string[] {
 
 /** Sort by `after`, then by ID, so the order of the list has no effect. */
 function order<R extends Ordered>(
-  kind: "System" | "Reaction", rules: readonly R[], problems: string[], see: See,
+  kind: "System" | "Reaction" | "Modifier", rules: readonly R[], problems: string[], see: See,
 ): readonly R[] {
   const byId = new Map<string, R>();
   for (const rule of rules) {
@@ -34,7 +34,7 @@ function order<R extends Ordered>(
   }
   const before = problems.length;
   for (const rule of rules) {
-    const { id, after = [], on } = rule;
+    const { id, after = [], on, of } = rule;
     for (const name of after) {
       const other = byId.get(name);
       if (!other) {
@@ -43,6 +43,9 @@ function order<R extends Ordered>(
       } else if (other.on !== on) {
         problems.push(`Reaction "${id}" is after "${name}", but they react to different events ` +
           `("${String(on)}" and "${String(other.on)}"). Remove it: order only matters within one event${see(rule, other)}`);
+      } else if (other.of !== of) {
+        problems.push(`Modifier "${id}" is after "${name}", but they change different values ` +
+          `("${String(of)}" and "${String(other.of)}"). Remove it: order only matters within one value${see(rule, other)}`);
       }
     }
   }
@@ -78,7 +81,7 @@ function checkFields(owner: string, fields: Fields, reserved: readonly string[],
 
 /**
  * Check a game and put its rules in order. Types are inferred, so no generics are needed.
- * Systems and reactions run in the order given by `after`, then by ID. The order of the
+ * Systems, reactions and modifiers run in the order given by `after`, then by ID. The order of the
  * lists has no effect.
  *
  * @throws Error listing every duplicate ID, unknown reference, order cycle and bad field, with the lines of the rules.
@@ -103,11 +106,17 @@ function checkFields(owner: string, fields: Fields, reserved: readonly string[],
  *   },
  * });
  */
-export function defineGame<S, const A, const E extends { readonly [type: string]: Fields } = {}, O = undefined>(
-  game: SimGame<S, A, E, O>,
-): SimGame<S, A, E, O> {
-  const problems: string[] = [];
-  const definedAt = _callerFrame();
+export function defineGame<
+  S, const A, const E extends { readonly [type: string]: Fields } = {}, O = undefined,
+  const V extends { readonly [name: string]: Modifiable } = {},
+>(game: SimGame<S, A, E, O, V>): SimGame<S, A, E, O, V> {
+  return _define(game, _callerFrame(), []);
+}
+
+// `defineGame` for a game that is called from `definedAt`. `problems` are those that were found before.
+export function _define<S, A, E, O, V>(
+  game: SimGame<S, A, E, O, V>, definedAt: ReturnType<typeof _callerFrame>, problems: string[],
+): SimGame<S, A, E, O, V> {
   const see: See = (...rules) => {
     const places = rules.map(({ run }) => _placesOf({ [_DEFINED_AT]: definedAt }).of(run)).filter((place) => place !== null);
     return places.length ? `. See ${[...new Set(places)].join(", ")}` : "";
@@ -118,6 +127,17 @@ export function defineGame<S, const A, const E extends { readonly [type: string]
   }
   for (const [type, fields] of Object.entries(events)) {
     checkFields(`Event "${type}"`, fields, ["type", "cause"], problems);
+  }
+  const modifiable: Readonly<Record<string, Modifiable>> = game.modifiable ?? {};
+  for (const [name, { value, about = {} }] of Object.entries(modifiable)) {
+    checkFields(`Modifiable "${name}"`, { value, ...about }, [], problems);
+    if (Object.hasOwn(about, "value")) problems.push(`Modifiable "${name}" cannot be about a field named "value". Rename it`);
+  }
+  for (const rule of game.modifiers ?? []) {
+    if (!Object.hasOwn(modifiable, rule.of)) {
+      problems.push(`Modifier "${rule.id}" is of "${String(rule.of)}", which is not a modifiable value. ` +
+        `Known: ${list(Object.keys(modifiable))}${see(rule)}`);
+    }
   }
   for (const rule of game.reactions ?? []) {
     if (!Object.hasOwn(events, rule.on)) {
@@ -139,8 +159,9 @@ export function defineGame<S, const A, const E extends { readonly [type: string]
   }
   const systems = order("System", game.systems ?? [], problems, see);
   const reactions = order("Reaction", game.reactions ?? [], problems, see);
+  const modifiers = order("Modifier", game.modifiers ?? [], problems, see);
   if (problems.length > 0) throw new Error(`Game "${game.id}" has problems:\n- ${problems.join("\n- ")}`);
-  return Object.freeze({ ...game, systems, reactions, [_DEFINED_AT]: definedAt });
+  return Object.freeze({ ...game, systems, reactions, modifiers, [_DEFINED_AT]: definedAt });
 }
 
 /**
