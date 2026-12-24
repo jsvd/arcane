@@ -88,7 +88,7 @@ export function checkReachableStates<G extends AnyGame>(game: G, options: Reacha
     return game.turnBased ? alone : [[], ...alone];
   }
 
-  tally.look({ world: first }, { first, broken: (_actions, reason) => _brokenRun(game, start, [], reason) });
+  tally.look({ world: first }, { first, broken: (_actions, why) => _brokenRun(game, start, [], why) });
   const { ended, states, tried, depth, completeSteps, idOf, wayTo } = _search<any>(first, {
     moves: moves ? () => moves : everyMove,
     maxSteps,
@@ -97,7 +97,7 @@ export function checkReachableStates<G extends AnyGame>(game: G, options: Reacha
     step(world, actions, from, wayTo) {
       steps++;
       const result = tally.step(world, actions, {
-        first, broken: (last, reason) => _brokenRun(game, start, [...wayTo(from), last ?? []], reason),
+        first, broken: (last, why) => _brokenRun(game, start, [...wayTo(from), last ?? []], why),
       });
       if (!result) throwing.add(from);
       return result && result.world;
@@ -127,7 +127,7 @@ export function checkReachableStates<G extends AnyGame>(game: G, options: Reacha
     const reachable: Finding = goals.length > 0
       ? { property: REACHABLE, cases: states, applicable: goals.length, witness: _record(game, start, wayTo(goals[0])) }
       : unfinished ? { property: REACHABLE, ...every, stopped: unfinished }
-      : { property: REACHABLE, ...every, counterexample: atStart(`none of the ${states} reachable states is the goal`) };
+      : { property: REACHABLE, ...every, counterexample: atStart() };
 
     // Whatever follows a state that was not fully tried is unknown, so count it as a way to the goal.
     // Then a state without a way has only fully tried states after it. With actions missing, no state is.
@@ -137,18 +137,23 @@ export function checkReachableStates<G extends AnyGame>(game: G, options: Reacha
     const lost = reach.reduce((count, found) => count + (found ? 0 : 1), 0);
     if (lost === 0) return [reachable, { property: STAYS_REACHABLE, ...every, ...(unfinished ? { stopped: unfinished } : {}) }];
 
-    const reason = `the goal cannot be reached any more. This is so in ${unfinished ? "at least " : ""}${lost} of ${states} states`;
+    const why = {
+      code: "dead-end",
+      reason: `the goal cannot be reached any more. This is so in ${unfinished ? "at least " : ""}${lost} of ${states} states`,
+    };
     const check = {
       ...STAYS_REACHABLE,
-      run: (_game: AnyGame, { world }: { world: World<any> }) => reach[idOf(world) ?? -1] === 0 ? reason : true,
+      run: (_game: AnyGame, { world }: { world: World<any> }) => reach[idOf(world) ?? -1] === 0 ? why : true,
     };
-    const found = _shrink(game, first, _brokenRun(game, start, wayTo(reach.indexOf(0)), reason), check, expired);
+    const found = _shrink(game, first, _brokenRun(game, start, wayTo(reach.indexOf(0)), why), check, expired);
     // A nearer dead end may lie among the states that are unknown.
     return [reachable, { property: STAYS_REACHABLE, ...every, counterexample: { ...found, minimal: found.minimal && !unfinished } }];
   }
 
-  function atStart(reason: string): Counterexample {
-    const run = _brokenRun(game, start, [], reason);
+  function atStart(): Counterexample {
+    const run = _brokenRun(game, start, [], {
+      code: "goal-unreachable", reason: `none of the ${states} reachable states is the goal`,
+    });
     return { ...run, minimal: true, repeats: true, original: run };
   }
 

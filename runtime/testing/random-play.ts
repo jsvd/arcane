@@ -1,5 +1,5 @@
 import { _candidates, _malformed, _ungenerated } from "../sim/candidates.ts";
-import { _checksOf, _STEPS_COMPLETE } from "../sim/invariants.ts";
+import { _broken, _checksOf, _STEPS_COMPLETE } from "../sim/invariants.ts";
 import { createRecorder } from "../sim/recording.ts";
 import type { Recording, StartOf } from "../sim/recording.ts";
 import { _runStep } from "../sim/step.ts";
@@ -39,14 +39,16 @@ export type RandomPlayOptions<G> = (NewWorld<G> | Readonly<{ seed: number; world
 
 const message = (error: unknown): string => error instanceof Error ? error.message : String(error);
 
-/** Play from a start until the check fails. Returns the number of steps that took and the reason. */
-function firstFailure(game: AnyGame, start: World<any>, steps: Steps, check: Check): { after: number; reason: string } | null {
+type Why = ReturnType<typeof _broken>;
+
+/** Play from a start until the check fails. Returns the number of steps that took and why. */
+function firstFailure(game: AnyGame, start: World<any>, steps: Steps, check: Check): (Why & { after: number }) | null {
   let world = start;
   let moment: Moment = { world };
   for (let after = 0; ; after++) {
     try {
       const outcome = check.run(game, moment);
-      if (typeof outcome === "string") return { after, reason: outcome };
+      if (outcome !== true && outcome !== null) return { after, ..._broken(outcome) };
     } catch {
       return null; // A check that cannot run is another problem than the one looked for.
     }
@@ -69,24 +71,27 @@ export function _record(game: AnyGame, start: StartOf<AnyGame>, steps: Steps): R
 }
 
 /** @internal Write a run down as a recording and the step that breaks the check. */
-export function _brokenRun(game: AnyGame, start: StartOf<AnyGame>, steps: Steps, reason: string): BrokenRun {
-  return { recording: _record(game, start, steps.slice(0, -1)), actions: steps.at(-1) ?? null, reason };
+export function _brokenRun(game: AnyGame, start: StartOf<AnyGame>, steps: Steps, { reason, code }: Why): BrokenRun {
+  return {
+    recording: _record(game, start, steps.slice(0, -1)), actions: steps.at(-1) ?? null, reason,
+    ...(code === undefined ? {} : { code }),
+  };
 }
 
 /** @internal Leave out steps and actions for as long as the same check still fails. */
 export function _shrink(game: AnyGame, first: World<any>, original: BrokenRun, check: Check, expired: () => boolean): Counterexample {
-  const { recording, actions, reason } = original;
+  const { recording, actions, reason, code } = original;
   const { start } = recording;
   const found: Steps = actions ? [...recording.ticks, actions] : [];
   const replayed = firstFailure(game, first, found, check);
   if (!replayed) return { ...original, minimal: false, repeats: false, original };
-  let best = { steps: found.slice(0, replayed.after), reason: replayed.reason };
+  let best = { steps: found.slice(0, replayed.after), why: replayed as Why };
 
   function accept(steps: Steps): boolean {
     const failure = firstFailure(game, first, steps, check);
-    // Two rules that throw are two problems, so an error must stay the same one.
-    if (!failure || (check.id === _STEPS_COMPLETE && failure.reason !== reason)) return false;
-    best = { steps: steps.slice(0, failure.after), reason: failure.reason };
+    // Two rules that throw are two problems, so an error must stay the same one. So must a code.
+    if (!failure || failure.code !== code || (check.id === _STEPS_COMPLETE && failure.reason !== reason)) return false;
+    best = { steps: steps.slice(0, failure.after), why: failure };
     return true;
   }
 
@@ -108,7 +113,7 @@ export function _shrink(game: AnyGame, first: World<any>, original: BrokenRun, c
     }
   }
   try {
-    return { ..._brokenRun(game, start, best.steps, best.reason), minimal: !expired(), repeats: true, original };
+    return { ..._brokenRun(game, start, best.steps, best.why), minimal: !expired(), repeats: true, original };
   } catch {
     // The same steps ran a moment ago, so a rule does not give the same result every time.
     return { ...original, minimal: false, repeats: false, original };
@@ -116,7 +121,7 @@ export function _shrink(game: AnyGame, first: World<any>, original: BrokenRun, c
 }
 
 /** How the game got to a world, in case the next step breaks something. */
-type History = Readonly<{ first: World<any>; broken(actions: readonly any[] | null, reason: string): BrokenRun }>;
+type History = Readonly<{ first: World<any>; broken(actions: readonly any[] | null, why: Why): BrokenRun }>;
 
 /** @internal Runs steps and keeps what every check said about them, with a shortened game for each one that failed. */
 export function _createTally(game: AnyGame, expired: () => boolean) {
@@ -124,8 +129,8 @@ export function _createTally(game: AnyGame, expired: () => boolean) {
   const actions = Object.fromEntries(Object.keys(game.actions).map((name) => [name, { applied: 0, refused: 0 }]));
   let broke: Stopped | undefined;
 
-  function fail(tally: Tally, { first, broken }: History, actions: readonly any[] | null, reason: string): void {
-    tally.counterexample = _shrink(game, first, broken(actions, reason), tally.check, expired);
+  function fail(tally: Tally, { first, broken }: History, actions: readonly any[] | null, why: Why): void {
+    tally.counterexample = _shrink(game, first, broken(actions, why), tally.check, expired);
   }
 
   function look(moment: Moment, history: History): void {
@@ -135,7 +140,7 @@ export function _createTally(game: AnyGame, expired: () => boolean) {
       try {
         const outcome = tally.check.run(game, moment);
         if (outcome !== null) tally.applicable++;
-        if (typeof outcome === "string") fail(tally, history, moment.step?.actions ?? null, outcome);
+        if (outcome !== true && outcome !== null) fail(tally, history, moment.step?.actions ?? null, _broken(outcome));
       } catch (error) {
         tally.stopped = { cause: "error", detail: `the check failed: ${message(error)}` };
       }
@@ -154,7 +159,7 @@ export function _createTally(game: AnyGame, expired: () => boolean) {
         const complete = tallies.find(({ check }) => check.id === _STEPS_COMPLETE)!;
         complete.cases++;
         complete.applicable++;
-        if (!complete.counterexample) fail(complete, history, chosen, message(error));
+        if (!complete.counterexample) fail(complete, history, chosen, { reason: message(error) });
         broke ??= { cause: "error", detail: `a game ended early: ${message(error)}` };
         return null;
       }
@@ -183,7 +188,7 @@ function playAndCheck(game: AnyGame, plays: Iterable<Play>, expired: () => boole
     const recorder = createRecorder(game, start, { hashes: false });
     const history: History = {
       first: recorder.world,
-      broken: (actions, reason) => ({ recording: recorder.recording(), actions, reason }),
+      broken: (actions, why) => ({ recording: recorder.recording(), actions, ...why }),
     };
     tally.look({ world: recorder.world }, history);
     for (let taken = 0; !expired(); taken++) {

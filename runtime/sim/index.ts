@@ -1,6 +1,7 @@
 export type {
   ActionOf,
   ActionRule,
+  Broken,
   Cause,
   EventOf,
   Field,

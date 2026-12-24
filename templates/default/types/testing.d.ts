@@ -182,6 +182,98 @@ declare module "@arcane/runtime/testing" {
   export declare function checkReachableStates<G extends AnyGame>(game: G, options: ReachableStatesOptions<G>): VerificationReport;
   export {};
 
+  /** One saved run. */
+  export type FailureTrace = Readonly<{
+      /** What the invariant said when the run was saved. */
+      reason: string;
+      /** The actions of each step. The last step is the one that broke the invariant, refused actions included. */
+      steps: readonly (readonly unknown[])[];
+      /** A hash of the first world, then of the world after each step. A step that threw has none. */
+      hashes: readonly string[];
+  }>;
+  /** A failure of one invariant, saved so that it can be played again. See `docs/simulation.md`. */
+  export type Failure = Readonly<{
+      format: "arcane.failure";
+      version: 1;
+      /** `"fails"` for a known defect, `"passes"` for a fixed one that must not come back. */
+      expect: "fails" | "passes";
+      /** For people. Nothing reads it. */
+      note: string;
+      /** `module` is a path from the project root and `export` the name of the game in it. */
+      game: Readonly<{
+          module: string;
+          export: string;
+          id: string;
+          revision: number;
+          tickRate?: number;
+      }>;
+      engine: Readonly<{
+          version: string;
+      }>;
+      /** The `code` is the kind of failure. Without one, each trace must fail with exactly its reason. */
+      invariant: Readonly<{
+          id: string;
+          revision: number;
+          code?: string;
+      }>;
+      start: StartOf<AnyGame>;
+      original: FailureTrace;
+      shortened: FailureTrace;
+  }>;
+  /** Write a failure as readable JSON. */
+  export declare function encodeFailure(failure: Failure): string;
+  /**
+   * Read a failure file.
+   *
+   * @throws Error if the text is damaged or has another format or version.
+   */
+  export declare function decodeFailure(text: string): Failure;
+  /**
+   * Play both traces of a failure and check them against `expect`. Returns one line that says what
+   * was found.
+   *
+   * @throws Error if the game, its revision, the invariant or an action is not the saved one, if a
+   *   saved world differs, or if the outcome is not the expected one. Any other error of the rules
+   *   is never taken for the saved failure.
+   *
+   * @example
+   * import saved from "./failures/goblin-hp.json" with { type: "json" };
+   * replayFailure(skirmish, decodeFailure(JSON.stringify(saved)));
+   */
+  export declare function replayFailure(game: AnyGame, failure: Failure): string;
+  /**
+   * Change what a saved failure expects, after a fix or a deliberate rule change. The same inputs
+   * are played on the current rules, and the revisions and hashes are taken from that. The file must
+   * name the same game.
+   *
+   * @throws Error if the inputs can no longer be played or the game does not do what `expect` says.
+   *
+   * @example
+   * // The bug is fixed. From now on it must stay fixed.
+   * const fixed = updateFailure(skirmish, decodeFailure(text), "passes");
+   */
+  export declare function updateFailure(game: AnyGame, failure: Failure, expect: Failure["expect"]): Failure;
+  /**
+   * Save what a check found, as the original run and the shortened one. The failure expects `"fails"`.
+   *
+   * @param result - A failed result of `checkRandomPlay`, `checkExample` or `checkReachableStates`. A file
+   *   cannot hold a goal, so write a dead end as an invariant first.
+   * @param source - Where the checked game is exported from, and a note for people.
+   *
+   * @throws Error if there is no counterexample, if it does not repeat, or if shortening changed
+   *   the reason and the invariant gives no code to show that it is the same failure.
+   *
+   * @example
+   * const result = checkRandomPlay(skirmish, { seed: 1 }).results.find(({ verdict }) => verdict === "failed")!;
+   * const text = encodeFailure(createFailure(skirmish, result,
+   *   { module: "src/game.ts", export: "skirmish", note: "The last hit goes below zero" }));
+   */
+  export declare function createFailure(game: AnyGame, result: VerificationResult, source: Readonly<{
+      module: string;
+      export: string;
+      note?: string;
+  }>): Failure;
+
   /**
    * Universal test harness for Arcane — works in both Node.js and V8 (deno_core).
    *
@@ -365,6 +457,8 @@ declare module "@arcane/runtime/testing" {
       actions: readonly unknown[] | null;
       /** What the property said. */
       reason: string;
+      /** The kind of failure, if the invariant gave one. */
+      code?: string;
   }>;
   /** The shortest broken run that was found, and the one it came from. */
   export type Counterexample = BrokenRun & Readonly<{

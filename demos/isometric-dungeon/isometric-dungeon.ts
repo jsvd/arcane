@@ -24,10 +24,10 @@ import {
   getViewportSize,
   isoToWorld,
   worldToIso,
-  worldToGrid,
   isoDepthLayer,
 } from "../../runtime/rendering/index.ts";
-import type { IsoConfig } from "../../runtime/rendering/index.ts";
+import { TILE_UNITS, occupants, pickSurfaces, supports, tileArea } from "../../runtime/spatial/index.ts";
+import type { IsoView, Volume } from "../../runtime/spatial/index.ts";
 import { findPath } from "../../runtime/pathfinding/index.ts";
 import type { PathGrid } from "../../runtime/pathfinding/index.ts";
 import { updateTweens } from "../../runtime/tweening/index.ts";
@@ -40,9 +40,10 @@ const MAP_W = 16;
 const MAP_H = 16;
 
 // Isometric tile configuration
-const ISO_CONFIG: IsoConfig = {
+const ISO_CONFIG: IsoView = {
   tileW: 64,  // Diamond width
   tileH: 32,  // Diamond height (half of width)
+  tileZ: 32,  // Pixels per tile width of height
 };
 
 // --- Textures (expanded palette) ---
@@ -134,9 +135,30 @@ const mapData: number[][] = [
   [TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW],
 ];
 
+// Walls and crates stand on the ground. Their heights decide how they are drawn and what they block.
+const WALL_HEIGHT = TILE_UNITS;
+const CRATE_HEIGHT = TILE_UNITS * 3 / 4;
+const PLAYER_HEIGHT = TILE_UNITS * 5 / 4;
+const pixelsHigh = (height: number) => height / TILE_UNITS * ISO_CONFIG.tileZ;
+
+const ground: Volume = { id: "ground", area: tileArea(0, 0, MAP_W, MAP_H), bottom: -TILE_UNITS / 4, top: 0 };
+const obstacles: Volume[] = mapData.flatMap((row, gy) => row.flatMap((tile, gx) => tile === TF ? [] : [{
+  id: `${tile === TW ? "wall" : "crate"}.${gx}.${gy}`,
+  area: tileArea(gx, gy),
+  bottom: 0,
+  top: tile === TW ? WALL_HEIGHT : CRATE_HEIGHT,
+}]));
+
 function isWalkable(gx: number, gy: number): boolean {
-  if (gx < 0 || gy < 0 || gx >= MAP_W || gy >= MAP_H) return false;
-  return mapData[gy][gx] === TF;
+  const area = tileArea(gx, gy);
+  return supports(ground, area) && occupants(obstacles, { area, bottom: 0, top: PLAYER_HEIGHT }).length === 0;
+}
+
+/** The ground tile under the mouse, or null past the edge. Walls in front of it do not count. */
+function tileUnderMouse(): { x: number; y: number } | null {
+  const mouse = getMouseWorldPosition();
+  const [hit] = pickSurfaces([ground], mouse.x, mouse.y, ISO_CONFIG);
+  return hit ? { x: Math.floor(hit.x / TILE_UNITS), y: Math.floor(hit.y / TILE_UNITS) } : null;
 }
 
 // --- Pathfinding grid ---
@@ -210,18 +232,11 @@ let currentZoom = 1.0;
 // --- Input handling ---
 function handleInput(): void {
   if (isMouseButtonPressed(0)) {
-    const mouseWorld = getMouseWorldPosition();
-    const grid = worldToGrid(mouseWorld.x, mouseWorld.y, ISO_CONFIG);
-    if (grid.x >= 0 && grid.x < MAP_W && grid.y >= 0 && grid.y < MAP_H) {
-      if (isWalkable(grid.x, grid.y)) {
-        const result = findPath(
-          pathGrid,
-          { x: player.gx, y: player.gy },
-          { x: grid.x, y: grid.y },
-        );
-        if (result.found && result.path.length > 1) {
-          player.path = result.path.slice(1);
-        }
+    const target = tileUnderMouse();
+    if (target && isWalkable(target.x, target.y)) {
+      const result = findPath(pathGrid, { x: player.gx, y: player.gy }, target);
+      if (result.found && result.path.length > 1) {
+        player.path = result.path.slice(1);
       }
     }
   }
@@ -338,7 +353,7 @@ function drawIsoFloor(gx: number, gy: number): void {
 function drawWall(gx: number, gy: number): void {
   const world = isoToWorld(gx, gy, ISO_CONFIG);
   const layer = isoDepthLayer(gy);
-  const wallH = 32;
+  const wallH = pixelsHigh(WALL_HEIGHT);
   const frontX = world.x - ISO_CONFIG.tileW / 2;
   const frontY = world.y - wallH;
   const topX = world.x - ISO_CONFIG.tileW / 2;
@@ -390,7 +405,7 @@ function drawWall(gx: number, gy: number): void {
 function drawCrate(gx: number, gy: number): void {
   const world = isoToWorld(gx, gy, ISO_CONFIG);
   const layer = isoDepthLayer(gy);
-  const crateH = 24;
+  const crateH = pixelsHigh(CRATE_HEIGHT);
   const inset = 8;
   const cx = world.x - ISO_CONFIG.tileW / 2 + inset;
   const cw = ISO_CONFIG.tileW - inset * 2;
@@ -573,9 +588,8 @@ function render(): void {
   drawPlayer(player.x, player.y, playerLayer, time);
 
   // 5. Mouse hover highlight
-  const mouseWorld = getMouseWorldPosition();
-  const hoverGrid = worldToGrid(mouseWorld.x, mouseWorld.y, ISO_CONFIG);
-  if (hoverGrid.x >= 0 && hoverGrid.x < MAP_W && hoverGrid.y >= 0 && hoverGrid.y < MAP_H) {
+  const hoverGrid = tileUnderMouse();
+  if (hoverGrid) {
     const hWorld = isoToWorld(hoverGrid.x, hoverGrid.y, ISO_CONFIG);
     const walk = isWalkable(hoverGrid.x, hoverGrid.y);
     const tint = walk

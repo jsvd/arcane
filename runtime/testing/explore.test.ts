@@ -148,6 +148,7 @@ describe("what makes two states the same", () => {
     assert.deepEqual([finite.explored.states, finite.explored.frontier], [3, 0]);
     assert.equal(verdictOf(finite, REACHABLE), "failed");
     assert.equal(resultOf(finite, REACHABLE).reason, "none of the 3 reachable states is the goal");
+    assert.equal(resultOf(finite, REACHABLE).counterexample!.code, "goal-unreachable");
 
     const endless = checkReachableStates(ring(true), options);
     assert.deepEqual([endless.explored.states, endless.explored.frontier], [50, 1]);

@@ -24,7 +24,13 @@ const INVARIANTS = "runtime/sim/invariants.test.ts";
 const RANDOM_PLAY = "runtime/testing/random-play.test.ts";
 const REPORT = "runtime/testing/report.test.ts";
 const EXPLORE = "runtime/testing/explore.test.ts";
+const PUZZLE_SAVED = "demos/key-puzzle/failures.test.ts";
 const PUZZLE = "demos/key-puzzle/key-puzzle.test.ts";
+const FAILURE = "runtime/testing/failure.test.ts";
+const SAVED = "demos/roguelike/failures.test.ts";
+const SPATIAL = "runtime/spatial/spatial.test.ts";
+const CUBES = "runtime/spatial/reference.test.ts";
+const RUIN = "demos/two-storey-ruin/ruin.test.ts";
 
 const faults = [
   {
@@ -154,6 +160,17 @@ const faults = [
     ],
   },
   {
+    name: "lost-code",
+    breaks: "A counterexample forgets which kind of failure it is",
+    file: "runtime/testing/random-play.ts",
+    from: "...(code === undefined ? {} : { code }),",
+    to: "",
+    caughtBy: [
+      [FAILURE, "keep their code and are saved as the shortest game", /bulges/],
+      [PUZZLE_SAVED, "is what a search finds now, five steps from the start", /dead-end/],
+    ],
+  },
+  {
     name: "one-way-is-enough",
     breaks: "A way to the goal from the start counts as a way from every state",
     file: "runtime/testing/explore.ts",
@@ -195,7 +212,10 @@ const faults = [
     file: "demos/roguelike/roguelike.ts",
     from: " && !taken.some(p => p.x === x && p.y === y)",
     to: "",
-    caughtBy: [["demos/roguelike/roguelike.test.ts", /seed/, /shares \(\d+,\d+\) with enemy_\d+/]],
+    caughtBy: [
+      ["demos/roguelike/roguelike.test.ts", /seed/, /shares \(\d+,\d+\) with enemy_\d+/],
+      [SAVED, 'generated-shared-spawn.json expects "passes"', /Regression.*two units share \(33,36\)/],
+    ],
   },
   {
     name: "stacked-moves",
@@ -321,6 +341,47 @@ const faults = [
     caughtBy: [[RANDOM_PLAY, "reports a rule that throws, keeps the two errors apart, and passes nothing else", /the key broke/]],
   },
   {
+    name: "shrunk-to-another-code",
+    breaks: "A shortened game may break the invariant in another way",
+    file: "runtime/testing/random-play.ts",
+    from: "failure.code !== code || ",
+    to: "",
+    caughtBy: [[FAILURE, "keeps the code while it is shortened", /./]],
+  },
+  {
+    name: "saved-failure-any-reason",
+    breaks: "A saved failure accepts any reason from its invariant",
+    file: "runtime/testing/failure.ts",
+    from: "if (code === undefined ? broke.reason !== trace.reason : broke.code !== code) {",
+    to: "if (false) {",
+    caughtBy: [[FAILURE, "does not take another reason or another error for the saved one", /did not fail|Missing expected exception/]],
+  },
+  {
+    name: "saved-failure-any-error",
+    breaks: "A saved failure takes an unrelated exception for the broken invariant",
+    file: "runtime/testing/failure.ts",
+    from: "if (id === _STEPS_COMPLETE) return",
+    to: "return",
+    caughtBy: [[FAILURE, "does not take another reason or another error for the saved one", /the pipe burst/]],
+  },
+  {
+    name: "stale-unnoticed",
+    breaks: "A saved world that differs is not reported",
+    file: "runtime/testing/failure.ts",
+    from: "if (stale) throw",
+    to: "if (false) throw",
+    caughtBy: [[FAILURE, "gives a different error for changed content, a stale world, a missing action and a refused one",
+      /did not fail|Missing expected exception/]],
+  },
+  {
+    name: "saved-failure-other-revision",
+    breaks: "A saved failure is played with whatever revision the game has",
+    file: "runtime/testing/failure.ts",
+    from: "saved.revision !== game.revision || ",
+    to: "",
+    caughtBy: [[FAILURE, "is turned into a regression test on purpose after a fix", /./]],
+  },
+  {
     name: "duplicated-card",
     breaks: "A played card also stays in the hand",
     file: "demos/card-battler/card-battler.ts",
@@ -430,12 +491,63 @@ const faults = [
       [RECORDING, "so are the clock, input, camera, window size and GPU resources", /did not fail/],
     ],
   },
+  {
+    name: "shared-edge",
+    breaks: "The edge between two floors belongs to both",
+    file: "runtime/spatial/query.ts",
+    from: "x >= area.x0 && x < area.x1",
+    to: "x >= area.x0 && x <= area.x1",
+    caughtBy: [[SPATIAL, "gives the edge between two floors to one of them", /east/], [CUBES, /random worlds/, /./]],
+  },
+  {
+    name: "touch-collides",
+    breaks: "An actor whose head touches the ceiling is stuck in it",
+    file: "runtime/spatial/query.ts",
+    from: "Math.max(volume.bottom, box.bottom) < Math.min(volume.top, box.top)",
+    to: "Math.max(volume.bottom, box.bottom) <= Math.min(volume.top, box.top)",
+    caughtBy: [
+      [RUIN, "blocks a tall actor under the upper floor, and lets one through that just fits", /upper/],
+      [SPATIAL, "lets things touch on every side", /true/],
+    ],
+  },
+  {
+    name: "holes-one-by-one",
+    breaks: "Two holes that open an area together leave it blocked",
+    file: "runtime/spatial/query.ts",
+    from: "part.y0 < part.y1 && remains(part, holes, i + 1)",
+    to: "part.y0 < part.y1",
+    caughtBy: [[SPATIAL, "count together, also where they overlap", /grate/], [CUBES, /random worlds/, /occupants|clearance/]],
+  },
+  {
+    name: "ties-by-position",
+    breaks: "The order of the data decides between equal surfaces",
+    file: "runtime/spatial/query.ts",
+    from: "return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;",
+    to: "return 0;",
+    caughtBy: [[SPATIAL, "go by ID in every query, for any order of the data", /B/]],
+  },
+  {
+    name: "far-floor-first",
+    breaks: "Clicking a solid upper floor picks the ground behind it",
+    file: "runtime/spatial/iso-view.ts",
+    from: "b.surface.top - a.surface.top",
+    to: "a.surface.top - b.surface.top",
+    caughtBy: [[RUIN, "picks the ground through the hole and the upper floor elsewhere", /upper/]],
+  },
+  {
+    name: "tile-corner-drawn",
+    breaks: "The corner of a tile is drawn where old isometric maps draw its middle",
+    file: "runtime/spatial/iso-view.ts",
+    from: "isoToWorld(x / TILE_UNITS - 0.5, y / TILE_UNITS - 0.5, view)",
+    to: "isoToWorld(x / TILE_UNITS, y / TILE_UNITS, view)",
+    caughtBy: [[SPATIAL, "draws the middle of each tile where drawIsoTilemap does", /./]],
+  },
 ];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
-for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/key-puzzle"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
+for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/key-puzzle", "demos/two-storey-ruin"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 
 /** Run test files in the copy. Returns the number of passing tests and each failure with its reason. */
 async function runTests(files) {

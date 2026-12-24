@@ -45,6 +45,7 @@ pub fn create_import_map(base_dir: &Path) -> ImportMap {
             "rendering",
             "ui",
             "physics",
+            "spatial",
             "pathfinding",
             "agent",
             "testing",

@@ -1,0 +1,40 @@
+{
+  "format": "arcane.failure",
+  "version": 1,
+  "expect": "fails",
+  "note": "Policy example, not a combat rule. The last hit can leave the skeleton below zero HP",
+  "game": {
+    "module": "demos/roguelike/hp-policy.ts",
+    "export": "encounterWithHpPolicy",
+    "id": "roguelike-encounter",
+    "revision": 1
+  },
+  "engine": {"version":"0.26.1"},
+  "invariant": {"id":"hp-in-range","revision":1,"code":"enemy-below-zero"},
+  "start": {"seed":1},
+  "original": {
+    "reason": "skeleton has -4 HP",
+    "steps": [
+      [{"type":"equip"}],
+      [{"type":"focus"}],
+      [{"type":"move","direction":"right"}],
+      [{"type":"move","direction":"right"}],
+      [{"type":"move","direction":"right"}],
+      [{"type":"move","direction":"right"}],
+      [{"type":"move","direction":"right"}]
+    ],
+    "hashes": ["025d85f599709a","0c68f0e33d32cf","022a5bf62c14bb","03cb36e91ae3d9","1d8b70d3427592","1f7e4e6e38da6a","12777c99105293","199c46fc6ce955"]
+  },
+  "shortened": {
+    "reason": "skeleton has -2 HP",
+    "steps": [
+      [{"type":"focus"}],
+      [{"type":"move","direction":"right"}],
+      [{"type":"move","direction":"right"}],
+      [{"type":"move","direction":"right"}],
+      [{"type":"move","direction":"right"}],
+      [{"type":"move","direction":"right"}]
+    ],
+    "hashes": ["025d85f599709a","071ecae5761540","1bd54a2389e5f6","0f547536b16015","0d4d47a2956733","0b43caa1c24a63","1bef8464bae62d"]
+  }
+}
