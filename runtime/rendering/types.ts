@@ -112,8 +112,8 @@ export type CameraState = {
 /**
  * Valid key name for {@link isKeyDown} and {@link isKeyPressed}.
  *
- * Arcane uses winit's logical key representation, NOT DOM KeyboardEvent.code.
- * - Letters are **lowercase single characters**: `"a"`, `"b"`, ..., `"z"`
+ * Arcane names keys by what they type in the current layout, NOT by DOM KeyboardEvent.code.
+ * - Letters are **lowercase single characters**, also with Shift held: `"a"`, `"b"`, ..., `"z"`
  * - Digits are **single characters**: `"0"`, `"1"`, ..., `"9"`
  * - Named keys: `"Space"`, `"Enter"`, `"Escape"`, `"ArrowUp"`, etc.
  *

@@ -72,6 +72,7 @@ pub struct RenderBridgeState {
     /// Input state snapshot (updated each frame by the event loop).
     pub keys_down: std::collections::HashSet<String>,
     pub keys_pressed: std::collections::HashSet<String>,
+    pub typed_text: String,
     pub mouse_x: f32,
     pub mouse_y: f32,
     pub mouse_buttons_down: std::collections::HashSet<u8>,
@@ -190,6 +191,7 @@ impl RenderBridgeState {
             elapsed_time: 0.0,
             keys_down: std::collections::HashSet::new(),
             keys_pressed: std::collections::HashSet::new(),
+            typed_text: String::new(),
             mouse_x: 0.0,
             mouse_y: 0.0,
             mouse_buttons_down: std::collections::HashSet::new(),
@@ -408,6 +410,14 @@ pub fn op_is_key_down(state: &mut OpState, #[string] key: &str) -> bool {
 pub fn op_is_key_pressed(state: &mut OpState, #[string] key: &str) -> bool {
     let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
     bridge.borrow().keys_pressed.contains(key)
+}
+
+/// Get the text typed this frame.
+#[deno_core::op2]
+#[string]
+pub fn op_get_typed_text(state: &mut OpState) -> String {
+    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
+    bridge.borrow().typed_text.clone()
 }
 
 /// Get mouse position as [x, y].
@@ -1414,6 +1424,7 @@ deno_core::extension!(
         op_upload_rgba_texture,
         op_is_key_down,
         op_is_key_pressed,
+        op_get_typed_text,
         op_get_mouse_position,
         op_is_mouse_button_down,
         op_is_mouse_button_pressed,

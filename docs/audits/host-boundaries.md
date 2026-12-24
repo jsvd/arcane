@@ -32,7 +32,7 @@ Generated from the Rust registrations. The last column is a judgement.
 
 | Operations | Ops | `arcane test` | `describe`, `inspect` | `arcane dev` | In a browser |
 | --- | ---: | --- | --- | --- | --- |
-| Input | 13 | No | No | Yes | DOM events, Gamepad API |
+| Input | 14 | No | No | Yes | DOM events, Gamepad API |
 | Frame clock and viewport | 3 | No | No | Yes | requestAnimationFrame, ResizeObserver |
 | Camera, background | 6 | No | No | Yes | Plain TypeScript state |
 | Sprites | 2 | No | No | Yes | WebGPU. The packed buffer can be used as it is |
@@ -49,7 +49,7 @@ Generated from the Rust registrations. The last column is a judgement.
 | Particles (Rust) | 6 | No | No | Yes | Not needed. Games can only reach the TypeScript emitters [N6] |
 | Agent, tests, UUID | 4 | 2 | 2 | 2 | Built in or trivial |
 
-Node has none of them. `arcane dev` registers 111 of 116 ops [N2].
+Node has none of them. `arcane dev` registers 112 of 117 ops [N2].
 
 **Debug hooks are not ops.** The HTTP inspector, MCP server, rewind and error snapshots evaluate strings against `globalThis.__arcaneAgent` after the frame. That object is plain TypeScript, so a browser can call it directly. Frame capture needs the GPU. Hot reload needs the file watcher.
 
@@ -67,10 +67,7 @@ Engine modules test for a host 30 times in 20 files, by the presence of 24 diffe
 | `createSolidTexture` | 0 for every color | A new ID each | F4 |
 | Saving under `slot.1` | Accepted | Throws | F5 |
 | `getDeltaTime`, `onFrame` | 0, and the callback never runs | Measured time, every frame | F6 |
-| `isKeyDown("a")` with Shift held | True through the input override | False. The host reports `A` | F7 |
 | `performance`, `setTimeout`, `structuredClone`, `TextEncoder`, `URL`, `fetch` | Present in Node, missing in `arcane test` | Missing | F8 |
-
-F7 was confirmed in a real window with synthetic key events. Pressing A, then Shift, then releasing A leaves `a` down for good. The DOM's `event.key` behaves the same way, so a browser host would inherit the defect.
 
 These are not no-ops. A test can pass because physics did nothing.
 
@@ -222,6 +219,7 @@ interface Host {
 
 ## Found nearby
 
+- **Shift changed key names.** `isKeyDown("a")` was false with Shift held, and pressing A, then Shift, then releasing A left `a` down for good. Fixed: the window tracks physical keys, and letters keep their lowercase name. The DOM's `event.key` has the same trap, so a browser host needs the same rule.
 - **Hot reload never stopped on Linux.** The watcher also reported files being opened, and a reload opens every module. One reload led to 65 in 12 seconds. Fixed in [#79](https://github.com/jsvd/arcane/pull/79).
 - **Physics order was random.** `SpatialHash::get_pairs` walks a `HashMap`. It now sorts the pairs, and two runs agree for 1,000 ticks with joints and bodies that come and go. Fixed.
 - `op_draw_tilemap` culls to 800 by 600 whatever the window size, and ignores an active render target.

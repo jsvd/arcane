@@ -136,8 +136,8 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Valid key name for {@link isKeyDown} and {@link isKeyPressed}.
    *
-   * Arcane uses winit's logical key representation, NOT DOM KeyboardEvent.code.
-   * - Letters are **lowercase single characters**: `"a"`, `"b"`, ..., `"z"`
+   * Arcane names keys by what they type in the current layout, NOT by DOM KeyboardEvent.code.
+   * - Letters are **lowercase single characters**, also with Shift held: `"a"`, `"b"`, ..., `"z"`
    * - Digits are **single characters**: `"0"`, `"1"`, ..., `"9"`
    * - Named keys: `"Space"`, `"Enter"`, `"Escape"`, `"ArrowUp"`, etc.
    *
@@ -1851,6 +1851,8 @@ declare module "@arcane/runtime/rendering" {
       keysDown?: readonly string[];
       /** Keys newly pressed this frame. */
       keysPressed?: readonly string[];
+      /** Text typed this frame, for {@link getTypedText}. */
+      typedText?: string;
       /** Mouse position in screen pixels. */
       mouseX?: number;
       /** Mouse position in screen pixels. */
@@ -1862,7 +1864,7 @@ declare module "@arcane/runtime/rendering" {
   }
   /**
    * Set synthetic input override. While active, all input query functions
-   * (isKeyDown, isKeyPressed, getMousePosition, isMouseButtonDown, isMouseButtonPressed)
+   * (isKeyDown, isKeyPressed, getTypedText, getMousePosition, isMouseButtonDown, isMouseButtonPressed)
    * return values from this override instead of reading real input.
    */
   export declare function setInputOverride(override: InputOverride): void;
@@ -1881,6 +1883,7 @@ declare module "@arcane/runtime/rendering" {
    * - Uppercase letters: "A" → "a"
    * - DOM codes: "KeyA" → "a", "KeyR" → "r"
    * - Mixed case: "SPACE" / "space" → "Space"
+   * - The space character: " " → "Space"
    */
   export declare function normalizeKeyName(key: string): KeyName;
   /**
@@ -1893,6 +1896,10 @@ declare module "@arcane/runtime/rendering" {
    * - Arrow keys: `"arrowup"`, `"ArrowUp"`, `"ARROWUP"` → all normalize to `"ArrowUp"`
    * - Function keys: `"f1"`, `"F1"` → both normalize to `"F1"`
    * - Special keys: `"space"`, `"Space"`, `"SPACE"` → all normalize to `"Space"`
+   *
+   * A key keeps its name while Shift is held. One that types a different symbol with
+   * Shift answers to both: on a US keyboard, Shift and `=` make `"="` and `"+"` true.
+   * All keys are released when the window loses focus. For text entry, use {@link getTypedText}.
    *
    * @param key - Key name (automatically normalized to canonical format).
    * @returns true if the key is currently held down, false otherwise.
@@ -1921,6 +1928,19 @@ declare module "@arcane/runtime/rendering" {
    * }
    */
   export declare function isKeyPressed(key: string): boolean;
+  /**
+   * Get the text typed this frame, as the keyboard layout and Shift produce it:
+   * `"a"`, `"A"`, `"!"`. A held key repeats. Usually empty or one character long.
+   * Keys that type nothing, such as Enter, Backspace and Ctrl+C, are left out.
+   * Returns `""` in headless mode.
+   *
+   * @returns The text typed since the last frame.
+   *
+   * @example
+   * name += getTypedText();
+   * if (isKeyPressed("Backspace")) name = name.slice(0, -1);
+   */
+  export declare function getTypedText(): string;
   /**
    * Get the current mouse position in screen/window coordinates (pixels).
    * (0, 0) is the top-left corner of the window.

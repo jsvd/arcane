@@ -208,6 +208,7 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
             let mut bridge = bridge_for_loop.borrow_mut();
             bridge.keys_down = state.input.keys_down.clone();
             bridge.keys_pressed = state.input.keys_pressed.clone();
+            bridge.typed_text = state.input.typed_text.clone();
             bridge.mouse_x = state.input.mouse_x;
             bridge.mouse_y = state.input.mouse_y;
             bridge.mouse_buttons_down = state.input.mouse_buttons.clone();

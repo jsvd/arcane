@@ -55,7 +55,7 @@ const callers = (name) => runtimeFiles.filter((path) => new RegExp(`\\b${name}\\
 
 // First match wins. The last column is a judgement, not something the source can tell.
 const groups = [
-  ["Input", /key|mouse|gamepad|touch/, "DOM events, Gamepad API"],
+  ["Input", /key|typed|mouse|gamepad|touch/, "DOM events, Gamepad API"],
   ["Frame clock and viewport", /delta_time|viewport|scale_factor/, "requestAnimationFrame, ResizeObserver"],
   ["Camera, background", /camera|background/, "Plain TypeScript state"],
   ["Sprites", /sprite_batch|clear_sprites/, "WebGPU. The packed buffer can be used as it is"],
@@ -98,7 +98,7 @@ console.log();
 
 claim("N1", "every op belongs to one group", members.get(undefined)?.map(({ name }) => name) ?? [], []);
 claim("N2", "ops per host", { all: ops.size, test: hosts.test.size, describe: hosts.describe.size, dev: hosts.dev.size },
-  { all: 116, test: 2, describe: 25, dev: 111 });
+  { all: 117, test: 2, describe: 25, dev: 112 });
 claim("N3", "arcane test has no physics, and arcane describe does",
   [hosts.test.has("op_physics_step"), hosts.describe.has("op_physics_step")], [false, true]);
 
@@ -145,7 +145,7 @@ it("probe", () => { throw new Error((globalThis as any).__arcaneAgent.describe()
   }
 }
 if (bench) {
-  probe.dev = JSON.parse(run(bench, ["headless", entry, "--frames", "3", "--warmup", "0", "--keys", "A", "--every", "1"])).report;
+  probe.dev = JSON.parse(run(bench, ["headless", entry, "--frames", "3", "--warmup", "0"])).report;
   if (existsSync("scripts/host/.arcane")) rmSync("scripts/host/.arcane", { recursive: true });
 }
 
@@ -168,8 +168,6 @@ claim("F5", "a save key with a dot is accepted in memory and rejected on disk",
     { dotted: "saved", dashed: "saved", missing: null }, { dotted: "rejected", dashed: "saved", missing: null })));
 claim("F6", "no frame runs and the clock stands still without a window",
   observed(({ frames, dt }) => [frames, dt]), expected(headless([0, 0], [3, 0.0167])));
-claim("F7", "a host key named A matches isKeyDown(\"a\") through the override but not from the keyboard",
-  observed(({ capitalA }) => capitalA), expected(headless({ fromKeyboard: false, fromOverride: true }, { fromKeyboard: false, fromOverride: true })));
 claim("F8", "embedded V8 lacks globals that Node and browsers have", observed(({ globals }) => globals.length),
   expected({ node: 6, test: 0, describe: 0, dev: 0 }));
 

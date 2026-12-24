@@ -6,15 +6,15 @@ use std::time::Instant;
 
 use anyhow::Result;
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, KeyEvent, WindowEvent};
+use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
-use winit::keyboard::{Key, NamedKey};
+use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 use winit::window::{Window, WindowId};
 
 use crate::renderer::Renderer;
 use crate::renderer::camera::CameraBounds;
 
-use super::input::InputState;
+use super::input::{key_names, InputState};
 use super::touch::{TouchState, TouchPhase};
 
 /// Shared render state accessible from both the event loop and scripting ops.
@@ -129,21 +129,23 @@ impl ApplicationHandler for AppState {
                 self.scale_factor = scale_factor;
             }
 
-            WindowEvent::KeyboardInput {
-                event:
-                    KeyEvent {
-                        logical_key,
-                        state: key_state,
-                        ..
-                    },
-                ..
-            } => {
-                let key_name = key_to_string(&logical_key);
-                let mut state = self.render_state.borrow_mut();
-                match key_state {
-                    ElementState::Pressed => state.input.key_down(&key_name),
-                    ElementState::Released => state.input.key_up(&key_name),
+            WindowEvent::KeyboardInput { event, is_synthetic, .. } => {
+                let input = &mut self.render_state.borrow_mut().input;
+                match event.state {
+                    ElementState::Pressed => {
+                        let names = key_names(&event.logical_key, &event.key_without_modifiers());
+                        input.press(event.physical_key, names);
+                        // A synthetic press reports a key that was already held on focus.
+                        if let Some(text) = event.text.as_ref().filter(|_| !is_synthetic) {
+                            input.type_text(text);
+                        }
+                    }
+                    ElementState::Released => input.release(event.physical_key),
                 }
+            }
+
+            WindowEvent::Focused(false) => {
+                self.render_state.borrow_mut().input.release_all();
             }
 
             WindowEvent::CursorMoved { position, .. } => {
@@ -278,29 +280,6 @@ impl ApplicationHandler for AppState {
         if let Some(ref window) = self.window {
             window.request_redraw();
         }
-    }
-}
-
-/// Convert a winit logical key to a string name for the TS API.
-fn key_to_string(key: &Key) -> String {
-    match key {
-        Key::Named(named) => match named {
-            NamedKey::ArrowUp => "ArrowUp".to_string(),
-            NamedKey::ArrowDown => "ArrowDown".to_string(),
-            NamedKey::ArrowLeft => "ArrowLeft".to_string(),
-            NamedKey::ArrowRight => "ArrowRight".to_string(),
-            NamedKey::Space => "Space".to_string(),
-            NamedKey::Enter => "Enter".to_string(),
-            NamedKey::Escape => "Escape".to_string(),
-            NamedKey::Backspace => "Backspace".to_string(),
-            NamedKey::Tab => "Tab".to_string(),
-            NamedKey::Shift => "Shift".to_string(),
-            NamedKey::Control => "Control".to_string(),
-            NamedKey::Alt => "Alt".to_string(),
-            other => format!("{other:?}"),
-        },
-        Key::Character(c) => c.to_string(),
-        _ => "Unknown".to_string(),
     }
 }
 
