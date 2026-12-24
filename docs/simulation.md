@@ -11,6 +11,7 @@
 | [Hunt](../demos/two-storey-ruin/hunt.ts) | Walking, flying and pathfinding over two floors that can break |
 | [Key puzzle](../demos/key-puzzle/key-puzzle.ts) | A dead end that only a [search of every state](#every-reachable-state) finds, and the level that fixes it |
 | [Breakout](../demos/breakout/breakout.ts) | A real-time game on [fixed ticks](#fixed-ticks) |
+| [Verified transfer](../demos/verified-transfer/bank.ts) | A rule written as data, with a [proof](audits/verified-transfer.md) of its promises. An experiment, not a pattern to copy |
 
 ## Guarantees
 
@@ -317,7 +318,7 @@ step(checked(game), world, actions);         // throws and names the invariant
 | Verdict | Meaning |
 | --- | --- |
 | `passed-within-bounds` | It held in every case looked at. Others may break it |
-| `proved` | It holds in every case, under the listed assumptions. Only the method `"proof"` can say this, and no engine tool does yet |
+| `proved` | It holds in every case, under the listed assumptions. Only the method `"proof"` can say this. No engine tool does. One example, a [money transfer](audits/verified-transfer.md), uses a solver |
 | `failed` | There is a counterexample |
 | `not-applicable` | `when` was never true, so nothing was tested |
 | `unknown` | A timeout, a limit, an action that cannot be generated, an error, or a tool without an answer |
