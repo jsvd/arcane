@@ -1,0 +1,20 @@
+{
+  "key": "7d9e9d5b2bae153f303d7dac99e4aac1800c744629f26f2e99136086e6ea1df7",
+  "output": "4ca6859f6c5488aef780960982f9a412c1509751b99efea152bb46d0a4d47a19",
+  "generator": "gated-flow",
+  "version": "1",
+  "params": {
+    "span": 3,
+    "times": [
+      1,
+      2
+    ],
+    "pixels": "hard"
+  },
+  "inputs": {
+    "rest": "bdcc85545ce248ccb76ed920e1892aa79523814eba9e57ddfbeb101ec15f505d",
+    "high": "6fc489485338ac246550ecd83e001c84aba572fbbd8e94d395db09b81ef8eb36"
+  },
+  "license": "Apache-2.0",
+  "origin": "Between rest and high, by scripts/inbetween/adapter.mjs"
+}

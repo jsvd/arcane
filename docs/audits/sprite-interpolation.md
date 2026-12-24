@@ -14,7 +14,7 @@ The [knight](../../demos/knight/assets/knight.txt) was drawn for this test, 32 Ã
 | `blend` | Mixes both keys, half and half |
 | `follow` | Finds for each pixel the movement that explains both keys best, up to 6 pixels in each direction, and copies the color from the first key |
 
-Both are plain algorithms of under 40 lines, in [generators.ts](../../runtime/assets/generators.ts). **No learned model was tested**, so this says nothing about the ones in the papers that the issue lists.
+Both are plain algorithms of under 40 lines, in [generators.ts](../../runtime/assets/generators.ts). **No learned model was tested**, so this says nothing about the ones in the papers that the issue lists. A [later test](sprite-inbetweening.md) follows movement from coarse to fine on another character, with the same outcome.
 
 ## Results
 
