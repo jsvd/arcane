@@ -1,6 +1,6 @@
 // Draws one frame of everything for core/tests/frame_ops.rs.
 import {
-  addDirectionalLight, addEmissive, addOccluder, addPointLight, addPostProcessEffect, addSpotLight, beginRenderTarget,
+  addDirectionalLight, addEmissive, addOccluder, addPointLight, addPostProcessEffect, addSpotLight, beginRenderTarget, createMaterial,
   createRenderTarget, createShaderFromSource, createSolidTexture, drawSprite, enableGlobalIllumination,
   endRenderTarget, flushSdfEntities, isKeyDown, loadTexture, onFrame, playSound, loadSound, sdfCircle, sdfEntity,
   setAmbientLight, setBackgroundColor, setCamera, setEffectParam, setGIQuality, setShaderParam,
@@ -15,6 +15,10 @@ const image = loadTexture("hero.png");
 const target = createRenderTarget(32, 16);
 const shader = createShaderFromSource("glow", "source");
 const effect = addPostProcessEffect("crt");
+const pixels = new Uint8Array([1, 2, 3, 4]);
+const material = createMaterial({
+  normal: "hero-normal.png", emissive: { name: "glow", width: 1, height: 1, pixels }, emissiveIntensity: 0.5,
+});
 const sound = loadSound("no-such-file.ogg");
 sdfEntity({ shape: sdfCircle(5), fill: { type: "glow", color: "#0000ff", spread: 15 }, position: { x: 1, y: 2 }, layer: 9 });
 
@@ -35,6 +39,7 @@ onFrame(() => {
 
   drawSprite({ textureId: red, x: 1, y: 2, w: 3, h: 4, layer: -5, screenSpace: true, flipY: true });
   drawSprite({ textureId: image, x: 5, y: 6, w: 7, h: 8, shaderId: shader, blendMode: "additive" });
+  drawSprite({ textureId: image, x: 0, y: 0, w: 1, h: 1, flipX: true, materialId: material });
   drawLine(1, 2, 3, 4, { thickness: 5, layer: 6, color: { r: 0, g: 1, b: 0, a: 1 } });
   flushSdfEntities();
   beginRenderTarget(target);

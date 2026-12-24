@@ -1,5 +1,6 @@
 mod frame;
 mod gpu;
+mod material;
 mod requests;
 mod scene;
 mod sprite;
@@ -19,10 +20,11 @@ pub mod test_harness;
 
 pub use frame::{Frame, GeoCommand, Pass};
 pub use gpu::GpuContext;
+pub use material::Material;
 pub use requests::{Request, TextureSource};
 pub use scene::Scene;
-pub use sprite::{sort_sprites, SpriteCommand, SpritePipeline};
-pub use texture::{TextureId, TextureStore};
+pub use sprite::{sort_sprites, SpriteCommand, SpritePipeline, SpriteStats};
+pub use texture::{Sampling, TextureId, TextureStore};
 pub use camera::Camera2D;
 pub use lighting::{LightingState, LightingUniform, PointLight, LightData, MAX_LIGHTS};
 pub use shader::ShaderStore;

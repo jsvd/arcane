@@ -3,7 +3,7 @@ import { getCamera } from "./camera.ts";
 import { createSolidTexture } from "./texture.ts";
 import { _warnColor } from "../ui/colors.ts";
 import { resolveScreenSpace } from "./context.ts";
-import { clearWindowSprites, drawPass, FLIP_X, FLIP_Y } from "../host/frame.ts";
+import { clearWindowSprites, drawPass, FLIP_X, FLIP_Y, MATERIAL_SHIFT } from "../host/frame.ts";
 
 // --- Color texture cache (moved from game/color-sprite.ts) ---
 /** @internal Color texture cache. Keyed by "r_g_b_a" string. */
@@ -156,7 +156,8 @@ export function drawSprite(opts: SpriteOptions): void {
   floats[base + 14] = opts.rotation ?? 0;
   floats[base + 15] = opts.originX ?? 0.5;
   floats[base + 16] = opts.originY ?? 0.5;
-  ints[base + 17] = (opts.flipX ? FLIP_X : 0) | (opts.flipY ? FLIP_Y : 0);
+  const materialId = opts.shaderId ? 0 : opts.materialId ?? 0;
+  ints[base + 17] = (opts.flipX ? FLIP_X : 0) | (opts.flipY ? FLIP_Y : 0) | (materialId << MATERIAL_SHIFT);
   floats[base + 18] = opts.opacity ?? 1;
   floats[base + 19] = blendModeMap[opts.blendMode ?? "alpha"] ?? 0;
   ints[base + 20] = opts.shaderId ?? 0;
@@ -165,7 +166,7 @@ export function drawSprite(opts: SpriteOptions): void {
 /** @internal Draw one tile: an unrotated, untinted world-space sprite. */
 export function _drawTile(
   textureId: number, x: number, y: number, size: number, layer: number,
-  uvX: number, uvY: number, uvW: number, uvH: number, opacity: number,
+  uvX: number, uvY: number, uvW: number, uvH: number, opacity: number, materialId: number,
 ): void {
   const { sprites } = drawPass(false);
   const base = sprites.add();
@@ -187,7 +188,7 @@ export function _drawTile(
   floats[base + 14] = 0;
   floats[base + 15] = 0.5;
   floats[base + 16] = 0.5;
-  ints[base + 17] = 0;
+  ints[base + 17] = materialId << MATERIAL_SHIFT;
   floats[base + 18] = opacity;
   floats[base + 19] = 0;
   ints[base + 20] = 0;

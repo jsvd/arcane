@@ -302,3 +302,22 @@ Tests and bounded search cannot cover every balance and every number of accounts
 - The proof is about formulas. That the game does the same is only tested, and those tests alone found every mistake that was planted.
 - Running it is cheap. Writing it took about 540 lines for one rule.
 - The pilot lists what would change this.
+
+## ADR-024: Emission Takes Out the GI That Follows
+
+### Context
+Materials add emission to sprites. GI is composed later and multiplies the finished world by `1 + light`. Emission in that image would be lit a second time, and brighter with more GI.
+
+### Options
+1. **Draw emission after GI.** A second pass would need to know what covers each sprite. There is no depth buffer, so every sprite would have to be drawn again as a mask.
+2. **Move GI into the sprite shader.** Correct, but every sprite and custom shader would pay for a texture read, and shapes and SDF would need it too.
+3. **Divide emission by `1 + light` in the material shader.** The light texture is ready before the world is drawn.
+
+### Decision
+**Divide first** (`core/src/renderer/shaders/material.wgsl`). `Scene::render` passes the light texture to a world pass only if GI is still to come.
+
+### Rationale
+- Blending is linear, so this stays right under opacity and under sprites on top.
+- Sprites without a material do not change.
+- The cost is precision. Where GI doubles the light, emission has 128 steps instead of 256.
+- Custom shaders that add emission of their own still get multiplied, as before.

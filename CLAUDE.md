@@ -67,6 +67,7 @@ arcane/
 │   │   │   ├── requests.rs        — Request: textures, shaders, effects and targets to create or free
 │   │   │   ├── scene.rs           — Scene: draws passes in order: targets, world, GI, then screen space
 │   │   │   ├── sprite.rs          — SpritePipeline: instanced quad rendering + lighting
+│   │   │   ├── material.rs        — Materials: pipelines and bindings of sprites with normal and emissive maps
 │   │   │   ├── texture.rs         — TextureStore: handle-based texture loading + raw upload
 │   │   │   ├── camera.rs          — Camera2D: position, zoom, view/proj matrix
 │   │   │   ├── lighting.rs        — LightingState, PointLight, LightingUniform for GPU
@@ -78,6 +79,7 @@ arcane/
 │   │   │   ├── font.rs            — CP437 8×8 bitmap font data, generate_builtin_font()
 │   │   │   └── shaders/
 │   │   │       ├── sprite.wgsl    — Instanced sprite shader with lighting (3 bind groups)
+│   │   │       ├── material.wgsl  — The same with normal maps and emission (4 bind groups)
 │   │   │       ├── radiance.wgsl    — GI compute shader (3-pass)
 │   │   │       ├── geom.wgsl        — Geometry vertex+color shader
 │   │   │       └── msdf.wgsl        — MSDF distance field text fragment shader
@@ -175,6 +177,7 @@ arcane/
 │   │   ├── constraints.ts         — createDistanceJoint(), createRevoluteJoint(), removeConstraint()
 │   │   ├── query.ts               — queryAABB(), raycast(), getContacts()
 │   │   └── index.ts               — Barrel export (aabb helpers + physics engine API)
+│   ├── assets/                    — Build time only: *.assets.json into checked sheets and a module. Games never import it
 │   ├── rendering/
 │   │   ├── types.ts               — TextureId, SpriteOptions, CameraState, TilemapId
 │   │   ├── atlas.ts               — SpriteAtlas: loadAtlasFromDef(), UV normalization, tag queries
@@ -186,6 +189,7 @@ arcane/
 │   │   ├── tilemap.ts             — createTilemap(), setTile(), getTile(), drawTilemap()
 │   │   ├── lighting.ts            — setAmbientLight(), addPointLight(), clearLights()
 │   │   ├── texture.ts             — loadTexture(), createSolidTexture(), preloadAssets(), isTextureLoaded(), getLoadingProgress()
+│   │   ├── material.ts            — createMaterial(): normal and emissive maps for sprites
 │   │   ├── loop.ts                — onFrame(), getDeltaTime()
 │   │   ├── text.ts                — drawText(), measureText(), loadFont(), getDefaultFont(), MSDF font support, wrapText(), drawTextWrapped(), drawTextAligned()
 │   │   ├── animation.ts           — createAnimation(), updateAnimation(), drawAnimatedSprite()
@@ -266,6 +270,7 @@ arcane/
 │   ├── isometric-dungeon/         — Phase 22 demo: isometric 2.5D, coordinate transforms, depth sorting
 │   ├── juice-showcase/            — Phase 9 demo: tweening, particles, camera shake
 │   ├── key-puzzle/                — Dead end found by a search of every state, and the level that fixes it
+│   ├── knight/                    — Character drawn as text, built by runtime/assets, with a mirrored attack
 │   ├── lighting-showcase/         — Phase 19 demo: point/directional/spot lights, GI, day/night
 │   ├── menu-flow/                 — Phase 10 demo: scene management, save/load, menu flow
 │   ├── msdf-text-showcase/        — MSDF text rendering: outlines, shadows, crisp scaling
@@ -288,6 +293,7 @@ arcane/
 │   ├── default/                   — Scaffolded project template (AGENTS.md, docs/, types/)
 │   └── structured/                — src/ of `arcane new --structured`: actions, rules, content, tests
 ├── scripts/
+│   ├── evaluate-interpolation.mjs — Two plain in-betweening algorithms against hand-made frames
 │   ├── generate-declarations.sh   — Generates per-module .d.ts files from runtime source JSDoc
 │   ├── check-promises.mjs         — Compares promises, limits and faults with the reviewed copy in promises/
 │   ├── compare-policies.mjs       — Scripted players on two versions of the roguelike, on several workers

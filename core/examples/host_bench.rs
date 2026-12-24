@@ -307,7 +307,7 @@ impl App {
         for pass in &passes {
             r.sprites.render(
                 &r.gpu.device, &r.gpu.queue, &r.textures, &r.shaders, &pass.sprites, pass.screen_space, &view,
-                &mut encoder, clear.take(),
+                &mut encoder, clear.take(), None,
             );
         }
         samples.add("encode", start);

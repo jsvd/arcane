@@ -767,6 +767,11 @@ impl RadiancePipeline {
     }
 
     /// Compose the light texture onto the sprite output.
+    /// The light that [`compose`](Self::compose) will add, over the whole target.
+    pub fn light(&self) -> Option<&wgpu::TextureView> {
+        self.light_texture.as_ref().map(|light| &light.output.view)
+    }
+
     /// Call this after sprites have been rendered to the target view.
     /// This applies additive blending: sprite_color + light_contribution.
     /// The sprite shader already handles ambient + point lights via multiplication.

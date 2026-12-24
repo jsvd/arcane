@@ -98,7 +98,7 @@ declare module "@arcane/runtime/host" {
   };
   /**
    * Things drawn together. Within a pass the layer decides the order, then submission order among
-   * sprites that share a shader, blend mode and texture. A later pass covers an earlier one.
+   * sprites that share a shader, blend mode, texture and material. A later pass covers an earlier one.
    */
   export type Pass = {
       /** The render target to draw into, or null for the window. */
@@ -181,10 +181,13 @@ declare module "@arcane/runtime/host" {
       height: number;
   };
   /** What {@link Host.load} can load. Paths are relative to the game's entry file. */
-  export type Asset = {
+  export type Asset = 
+  /** `raw` values are data, such as normals. Without it they are sRGB colors, unless filtering is linear. */
+  {
       type: "image";
       path: string;
       filtering: "nearest" | "linear";
+      raw?: boolean;
   }
   /** Channels from 0 to 255. */
    | {
@@ -200,7 +203,8 @@ declare module "@arcane/runtime/host" {
       width: number;
       height: number;
       rgba: Uint8Array;
-  }
+      raw?: boolean;
+  } | MaterialAsset
   /** The built-in 8x8 bitmap font. */
    | {
       type: "bitmap-font";
@@ -227,6 +231,13 @@ declare module "@arcane/runtime/host" {
   } | {
       type: "sound";
       path: string;
+  };
+  /** Channels are texture IDs, or 0 for none. The same material keeps its ID. */
+  export type MaterialAsset = {
+      type: "material";
+      normal: number;
+      emissive: number;
+      emissiveIntensity: number;
   };
   export type AudioBusName = "sfx" | "music" | "ambient" | "voice";
   export type AudioCommand = {

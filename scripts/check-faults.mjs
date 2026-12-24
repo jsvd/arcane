@@ -53,6 +53,10 @@ const CHANGES = "runtime/sim/trace.test.ts";
 const LEVEL = "runtime/spatial/level.test.ts";
 const RUIN_LEVEL = "demos/two-storey-ruin/level.test.ts";
 const TRANSFER = "demos/verified-transfer/verified-transfer.test.ts";
+const ASSETS = "runtime/assets/build.test.ts";
+const COMPARE = "runtime/assets/compare.test.ts";
+const ATLAS = "runtime/rendering/atlas.test.ts";
+const KNIGHT = "demos/knight/knight.test.ts";
 const PROMISES = "scripts/promises/inventory.test.ts";
 const PULL_REQUEST = "scripts/promises/pull-request.test.ts";
 
@@ -753,6 +757,38 @@ const faults = [
     caughtBy: [["runtime/rendering/rendertarget.test.ts", "receive sprites, text and shapes between begin and end", /-   4,/]],
   },
   {
+    name: "lost-material",
+    breaks: "Sprites reach the host without their material",
+    file: "runtime/rendering/sprites.ts",
+    from: " | (materialId << MATERIAL_SHIFT);",
+    to: ";",
+    caughtBy: [["runtime/rendering/material.test.ts", "is in the frame next to the flips, with its channels", /\+\s+0,\n-\s+\d+,/]],
+  },
+  {
+    name: "normals-as-colors",
+    breaks: "Normal maps are converted from sRGB, which bends every normal",
+    file: "runtime/rendering/material.ts",
+    from: 'load("normal", normal, true)',
+    to: 'load("normal", normal, false)',
+    caughtBy: [["runtime/rendering/material.test.ts", "loads normals as values and emission as colors", /\+   raw: false,\n-   raw: true/]],
+  },
+  {
+    name: "one-image-two-meanings",
+    breaks: "An image used for normals and for colors is loaded once, with whichever meaning came first",
+    file: "runtime/host/headless.ts",
+    from: "`pixels:${!!asset.raw}:${asset.name}`",
+    to: "`pixels:${asset.name}`",
+    caughtBy: [["runtime/rendering/material.test.ts", "does not mix up the values and the colors of one image", /./]],
+  },
+  {
+    name: "material-beside-shader",
+    breaks: "A sprite with a custom shader is recorded with a material that is not drawn",
+    file: "runtime/rendering/sprites.ts",
+    from: "opts.shaderId ? 0 : opts.materialId ?? 0",
+    to: "opts.materialId ?? 0",
+    caughtBy: [["runtime/rendering/material.test.ts", "is left out where a shader decides the look, and for the shadow", /./]],
+  },
+  {
     name: "stale-target",
     breaks: "Render targets are drawn after the window that shows them",
     file: "runtime/host/frame.ts",
@@ -1258,6 +1294,87 @@ const faults = [
     caughtBy: [[TRANSFER, "says nothing about code that the rule does not describe", /unsupported/]],
   },
   {
+    name: "sheet-published-last",
+    breaks: "The module of a new asset build is written before the sheets that it names",
+    file: "runtime/assets/build.ts",
+    from: "  for (const { file, sheet } of newSheets) log.write(file, sheet);\n",
+    to: "  log.write(`built/${id}.ts`, moduleText(definition, manifestPath));\n  for (const { file, sheet } of newSheets) log.write(file, sheet);\n",
+    caughtBy: [[ASSETS, "leaves a whole build behind, wherever the disk fails", /write \d/]],
+  },
+  {
+    name: "unchecked-sprites-published",
+    breaks: "An asset build with a wrong attachment or pivot replaces the last valid one",
+    file: "runtime/assets/build.ts",
+    from: "for (const [name, sprite] of Object.entries(manifest.sprites)) problems.push(...spriteProblems(name, sprite, manifest, images));",
+    to: "",
+    caughtBy: [
+      [ASSETS, "refuses an attachment outside the frame and keeps the last build", /expected .*outside the 4 x 4 frame.*, got \[\]/],
+      [ASSETS, "refuses feet that leave the ground in one frame and keeps the last build", /expected .*feet end at y 3.*, got \[\]/],
+    ],
+  },
+  {
+    name: "shared-padding",
+    breaks: "The last frame of a row has no padding at the edge of the sheet",
+    file: "runtime/assets/sheet.ts",
+    from: "const [stepX, stepY] = [frame.w + 2 * padding, frame.h + 2 * padding];",
+    to: "const [stepX, stepY] = [frame.w + padding, frame.h + padding];",
+    caughtBy: [[ASSETS, "has every frame at the place that the definition gives", /closer than 1 pixels to the edge/]],
+  },
+  {
+    name: "everything-rebuilt",
+    breaks: "Every sheet depends on all sources, so one change makes all of them again",
+    file: "runtime/assets/build.ts",
+    from: "const key = files.hash(JSON.stringify([COMPILER, name, frame, padding, layout, parts]));",
+    to: "const key = files.hash(JSON.stringify([COMPILER, name, frame, padding, layout, parts, Object.values(images).map(files.hash)]));",
+    caughtBy: [[ASSETS, "makes only what depends on the changed file", /sheet emissive/]],
+  },
+  {
+    name: "stale-image-kept",
+    breaks: "A generated image is used again after its settings changed",
+    file: "runtime/assets/build.ts",
+    from: "if (untouched && record.key === work.key) {",
+    to: "if (untouched) {",
+    caughtBy: [
+      [ASSETS, "makes only what depends on the changed file", /./],
+      [ASSETS, "has to run again when its input or settings change", /./],
+    ],
+  },
+  {
+    name: "hand-edit-overwritten",
+    breaks: "A build replaces a generated image that someone edited by hand",
+    file: "runtime/assets/build.ts",
+    from: "if (stored && !untouched && files.hash(stored) !== files.hash(image)) throw new AssetError([edited(id, path)]);",
+    to: "",
+    caughtBy: [[ASSETS, "are not lost when someone edits the generated file itself", /./]],
+  },
+  {
+    name: "stale-fix-applied",
+    breaks: "A manual fix is applied in silence to a cell that it was not made for",
+    file: "runtime/assets/build.ts",
+    from: "if (fix.replaces !== current) {",
+    to: "if (!fix.file) {",
+    caughtBy: [[ASSETS, "stop the build when the cell below them changes", /./]],
+  },
+  {
+    name: "flipped-off-the-pivot",
+    breaks: "A flipped sprite is mirrored around its center, so it jumps when it turns",
+    file: "runtime/rendering/atlas.ts",
+    from: "return { x: flipX ? 1 - x : x, y: flipY ? 1 - y : y };",
+    to: "return { x, y };",
+    caughtBy: [
+      [ATLAS, "puts the pivot at the position, also when flipped and scaled", /94/],
+      [KNIGHT, "hits with the blade in front of it, only while the sword is forward", /./],
+    ],
+  },
+  {
+    name: "feet-not-compared",
+    breaks: "A generated frame whose feet leave the ground looks as good as the hand-made one",
+    file: "runtime/assets/compare.ts",
+    from: "footY: mine.y - theirs.y,",
+    to: "footY: 0,",
+    caughtBy: [[COMPARE, "counts lost, added and recolored pixels, and feet that slide and lift", /footY/]],
+  },
+  {
     name: "same-name-same-promise",
     breaks: "A promise that kept its name counts as unchanged",
     file: "scripts/promises/inventory.ts",
@@ -1312,6 +1429,7 @@ if (process.argv[2] === "--list") {
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
+for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer", "demos/knight"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer", "scripts"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 

@@ -31,6 +31,47 @@ Each frame carries its own list of lights. The sprite shader samples them in the
 - **Spot lights**: position, angle, spread cone, range, color, intensity
 - **Ambient light**: global RGB tint (default white = no darkening)
 
+#### Materials
+
+A material gives sprites a normal map, an emissive map, or both. `createMaterial()` returns a handle that any number of sprites, atlas frames and tiles share. Sprites without one use the same shader, bindings and packed layout as before. The code is in `core/src/renderer/material.rs` and `shaders/material.wgsl`.
+
+| | Normal map | Emissive map |
+|---|---|---|
+| Meaning | Red is right, green is up in the image, blue is towards the viewer. 128 is zero, so `(128, 128, 255)` is exactly flat | Light that the pixel gives off |
+| Color space | Linear: values are used as they are | sRGB, like color textures |
+| Alpha | Ignored | Straight. A transparent pixel gives off nothing |
+| Absent, or failed to load | Flat | Black |
+
+- **Texture space**: both maps have the layout of the color texture and use its UVs and its filtering. They may have another resolution. Flips, rotation, negative sizes and mirrored UVs turn the normals with the picture.
+- **Not a normal**: a pixel whose blue is 128 or less faces away from the viewer, such as black padding. It counts as flat.
+- **Coverage**: only the color texture, tint and opacity decide it. Emission fades with them, but the tint does not color it.
+
+```
+falloff  = smoothstep(radius, 0, distance) * intensity
+facing   = max(dot(normal, toLight) / dot(flat, toLight), 0)   lights hang radius / 2 above the sprites
+lit      = texture * tint * clamp(ambient + sum(light color * falloff * facing), 0, 1)
+pixel    = lit * (1 + GI) + emissive * emissiveIntensity
+```
+
+`facing` is 1 for a flat normal, so a flat map looks like no map, and a lamp keeps its brightness when a wall gets relief. Only point lights shade normals. Ambient light and GI have no direction. Directional and spot lights exist only in GI.
+
+GI multiplies the finished world by `1 + GI`. The material shader reads the same light texture and divides emission by that factor first. So emission is counted once, and sprites on top still hide it. Emission lights nothing else. Add an `addEmissive()` rectangle for that.
+
+Screen space is unlit, and emission is added there too. A custom `shaderId` decides the whole look, so the material is left out.
+
+**Fallback**: a map that cannot be read, has a side of 0 or more than 8192 pixels, or has the wrong number of bytes, is reported in the log and is then absent. `createMaterial()` throws for pixels that could never work. Materials need no optional GPU feature. They use 4 bind groups, 4 sampled textures and 2 samplers, which is within the limits that the engine asks every backend for. There is no simpler shader for weaker devices: a device without these limits cannot start the engine at all.
+
+**Cost** for 1,000 sprites of 16×16 with 64×64 textures and 4 lights:
+
+| | Draw calls | Pipelines | Bind groups | Texture memory | Record | Until drawn |
+|---|---:|---:|---:|---:|---:|---:|
+| No material | 1 | 1 | 3 | 16 KB | 0.30 ms | 3.7 ms |
+| One material with both maps | 1 | 1 | 5 | 48 KB | 0.40 ms | 7.1 ms |
+| Every second sprite | 2 | 2 | 6 | 48 KB | 0.58 ms | 5.6 ms |
+| Four materials with the same maps | 4 | 1 | 11 | 48 KB | 0.76 ms | 7.5 ms |
+
+The times are medians of 120 frames of 640×480 in a debug build on Mesa's software Vulkan with 2 cores. They do not describe real hardware. The counts hold everywhere, and `a_thousand_sprites_stay_in_one_batch_per_material` in `core/tests/renderer_gpu_tests.rs` checks them. A map takes 4 bytes per pixel. Pipelines and shaders of materials are made with the first `createMaterial()`.
+
 #### Global Illumination — Radiance Cascades
 
 Arcane implements 2D global illumination using Radiance Cascades, a multi-scale ray-marching approach run as a GPU compute pipeline (`core/renderer/radiance.rs`, `shaders/radiance.wgsl`).

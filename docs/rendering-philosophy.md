@@ -64,6 +64,8 @@ drawText("Grim", npc.x, npc.y - 12);                               // nearly bla
 hud.text("HP: 20/20", 10, 10);                                     // white
 ```
 
+Emission of a [material](architecture.md#materials) is added in both spaces, whatever the light.
+
 Custom shaders follow the same rules. In screen space the `lighting` uniform is plain white, and `in.world_position` is in screen pixels.
 
 | Supports screenSpace | Doesn't support screenSpace |

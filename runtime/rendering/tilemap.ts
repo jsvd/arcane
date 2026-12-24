@@ -468,7 +468,7 @@ export function drawTilemap(
   layer: number = 0,
   opacity: number = 1,
 ): void {
-  const { textureId, width, height, tileSize, atlasColumns, atlasRows, tiles } = tilemapOf(id);
+  const { textureId, width, height, tileSize, atlasColumns, atlasRows, tiles, materialId = 0 } = tilemapOf(id);
 
   const target = _activeTargetSize();
   const view = target ? { x: 0, y: 0, zoom: 1 } : getCamera();
@@ -489,7 +489,7 @@ export function drawTilemap(
       const cell = tile - 1;
       _drawTile(
         textureId, x + gx * tileSize, y + gy * tileSize, tileSize, layer,
-        (cell % atlasColumns) * uvW, Math.floor(cell / atlasColumns) * uvH, uvW, uvH, opacity,
+        (cell % atlasColumns) * uvW, Math.floor(cell / atlasColumns) * uvH, uvW, uvH, opacity, materialId,
       );
     }
   }

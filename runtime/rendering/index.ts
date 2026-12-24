@@ -1,6 +1,7 @@
 // Types
 export type {
   TextureId,
+  MaterialId,
   SpriteOptions,
   CameraState,
   MousePosition,
@@ -68,18 +69,26 @@ export { withScreenSpace, isScreenSpaceActive } from "./context.ts";
 // Textures
 export { loadTexture, createSolidTexture, uploadRgbaTexture, preloadAssets, isTextureLoaded, getLoadingProgress } from "./texture.ts";
 
+// Materials
+export type { MaterialImage, MaterialOptions } from "./material.ts";
+export { createMaterial } from "./material.ts";
+
 // Sprite Atlas
 export type {
+  FrameShape,
+  FrameDef,
   StaticSpriteDef,
   AnimatedSpriteDef,
   SpriteDef,
   PackDefinition,
   LoadAtlasOptions,
   AtlasSpriteOptions,
+  PlaceOptions,
+  PlacedSprite,
   SpriteInfo,
   SpriteAtlas,
 } from "./atlas.ts";
-export { loadAtlasFromDef, createAtlasBuilder } from "./atlas.ts";
+export { loadAtlasFromDef, createAtlasBuilder, placeSprite } from "./atlas.ts";
 
 // Placeholder sprites (prototyping)
 export type { PlaceholderShape, PlaceholderOptions } from "./placeholder.ts";

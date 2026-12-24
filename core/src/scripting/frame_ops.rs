@@ -206,11 +206,13 @@ fn with_pass(state: &mut OpState, add: impl FnOnce(&mut Pass)) {
 /// Layout: [texture_id, x, y, w, h, layer, uv_x, uv_y, uv_w, uv_h,
 ///          tint_r, tint_g, tint_b, tint_a, rotation, origin_x, origin_y,
 ///          flags, opacity, blend_mode, shader_id]
+/// The bits of the flags above the flips are the material_id.
 pub const SPRITE_STRIDE: usize = 21;
 
 /// Bits of the `flags` slot. Matches runtime/host/frame.ts.
 const FLAG_FLIP_X: u32 = 1;
 const FLAG_FLIP_Y: u32 = 2;
+const MATERIAL_SHIFT: u32 = 2;
 
 fn parse_sprite(s: &[f32]) -> SpriteCommand {
     let flags = s[17].to_bits();
@@ -237,6 +239,7 @@ fn parse_sprite(s: &[f32]) -> SpriteCommand {
         opacity: s[18],
         blend_mode: (s[19] as u8).min(3),
         shader_id: s[20].to_bits(),
+        material_id: flags >> MATERIAL_SHIFT,
     }
 }
 
@@ -338,11 +341,15 @@ mod tests {
         slots[5] = f32::from_bits(-3i32 as u32);
         slots[19] = 2.0;
         slots[20] = f32::from_bits(9);
-        // Bits as sprites.ts writes them: 1 flips x, 2 flips y.
-        for (bits, flags) in [(0, [false, false]), (1, [true, false]), (2, [false, true]), (3, [true, true])] {
+        // Bits as sprites.ts writes them: 1 flips x, 2 flips y, and the material counts in fours.
+        for (bits, flags, material) in [
+            (0, [false, false], 0), (1, [true, false], 0), (2, [false, true], 0), (3, [true, true], 0),
+            (4, [false, false], 1), (4 * 77 + 3, [true, true], 77),
+        ] {
             slots[17] = f32::from_bits(bits);
             let c = parse_sprite(&slots);
             assert_eq!([c.flip_x, c.flip_y], flags, "flags {bits}");
+            assert_eq!(c.material_id, material, "flags {bits}");
             assert_eq!((c.texture_id, c.layer, c.blend_mode, c.shader_id), (7, -3, 2, 9));
             assert_eq!([c.x, c.y, c.w, c.h], [1.0, 2.0, 3.0, 4.0]);
             assert_eq!([c.uv_x, c.uv_y, c.uv_w, c.uv_h], [6.0, 7.0, 8.0, 9.0]);
