@@ -4,8 +4,8 @@ Hot-reload is a critical feature of `arcane dev` that allows you to edit TypeScr
 
 ## How Hot-Reload Works
 
-1. File watcher (`notify` + `notify-debouncer-mini`) monitors `.ts` files
-2. On change, sets an `AtomicBool` reload flag
+1. File watcher (`notify`) waits for a `.ts` file to be written, created, renamed or removed. Reads do not count
+2. After 200 ms without further changes, sets an `AtomicBool` reload flag
 3. Next frame, the event loop detects the flag
 4. Creates a new `ArcaneRuntime` with fresh V8 isolate
 5. Re-executes the entry file

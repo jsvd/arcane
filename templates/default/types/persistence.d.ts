@@ -61,9 +61,10 @@ declare module "@arcane/runtime/persistence" {
    * - `"missing-content"` - The state uses content IDs that the game does not define.
    * - `"unsupported-state"` - The state holds a value that a save cannot keep. The message has its path.
    * - `"slot-unreadable"` - The slot holds data that this store cannot load. Use another slot, or remove it first.
+   * - `"invalid-key"` - The storage backend does not accept the slot name or the store's prefix.
    * - `"storage-failed"` - The storage backend reported an error.
    */
-  export type SaveFailure = "invalid-state" | "missing-content" | "unsupported-state" | "slot-unreadable" | "storage-failed";
+  export type SaveFailure = "invalid-state" | "missing-content" | "unsupported-state" | "slot-unreadable" | "invalid-key" | "storage-failed";
   /** Result of a save operation. */
   export type SaveResult = Readonly<{
       ok: true;
@@ -82,9 +83,10 @@ declare module "@arcane/runtime/persistence" {
    * - `"migration-failed"` - A migration threw, returned nothing, or does not exist.
    * - `"invalid-state"` - `validate` threw.
    * - `"missing-content"` - The state uses content IDs that the game does not define.
+   * - `"invalid-key"` - The storage backend does not accept the slot name or the store's prefix.
    * - `"storage-failed"` - The storage backend reported an error.
    */
-  export type LoadFailure = "not-found" | "unknown-format" | "corrupt" | "future-version" | "migration-failed" | "invalid-state" | "missing-content" | "storage-failed";
+  export type LoadFailure = "not-found" | "unknown-format" | "corrupt" | "future-version" | "migration-failed" | "invalid-state" | "missing-content" | "invalid-key" | "storage-failed";
   /** Result of a load operation. */
   export type LoadResult<S = unknown> = Readonly<{
       ok: true;
@@ -115,7 +117,10 @@ declare module "@arcane/runtime/persistence" {
       /** Delete a slot, readable or not. */
       remove: (slot?: string) => void;
   }>;
-  /** Backend for reading/writing save data. Each function may throw if storage fails. */
+  /**
+   * Backend for reading/writing save data. Each function may throw if storage fails.
+   * For a key that it cannot hold, a backend throws an error named "InvalidKeyError".
+   */
   export type StorageBackend = Readonly<{
       /** Write a value to storage. */
       write: (key: string, value: string) => void;
@@ -181,7 +186,8 @@ declare module "@arcane/runtime/persistence" {
   export declare function createMemoryStorage(): StorageBackend;
   /**
    * Create a file-based storage backend using Rust ops.
-   * Falls back to memory storage in headless mode.
+   * Keys allow letters, digits, "_" and "-". Other keys throw an error named "InvalidKeyError".
+   * Falls back to memory storage, which takes any key, in headless mode.
    */
   export declare function createFileStorage(): StorageBackend;
 

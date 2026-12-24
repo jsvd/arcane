@@ -1086,47 +1086,61 @@ fn reload_runtime(
     Ok(())
 }
 
+/// Whether a watcher event can mean that a .ts file has new content.
+/// Reading a file raises events too, and a reload reads every file.
+fn changes_script(event: &notify::Event) -> bool {
+    use notify::event::{EventKind, ModifyKind};
+    // The watcher dropped events, so anything may have changed.
+    if event.need_rescan() {
+        return true;
+    }
+    let may_change = matches!(
+        event.kind,
+        EventKind::Any
+            | EventKind::Create(_)
+            | EventKind::Remove(_)
+            | EventKind::Modify(ModifyKind::Any | ModifyKind::Data(_) | ModifyKind::Name(_))
+    );
+    may_change && event.paths.iter().any(|p| p.extension().is_some_and(|ext| ext == "ts"))
+}
+
 /// Start a file watcher that sets the reload flag when .ts files change.
 fn start_file_watcher(
     base_dir: &Path,
     entry_path: &Path,
     reload_flag: Arc<AtomicBool>,
-) -> Option<notify_debouncer_mini::Debouncer<notify::RecommendedWatcher>> {
-    use notify::RecursiveMode;
-    use notify_debouncer_mini::new_debouncer;
+) -> Option<notify::RecommendedWatcher> {
+    use notify::{RecursiveMode, Watcher};
     use std::time::Duration;
 
-    let flag = reload_flag;
-    let mut debouncer = match new_debouncer(
-        Duration::from_millis(200),
-        move |res: Result<Vec<notify_debouncer_mini::DebouncedEvent>, notify::Error>| {
-            match res {
-                Ok(events) => {
-                    let has_ts_change = events.iter().any(|e| {
-                        e.path
-                            .extension()
-                            .map(|ext| ext == "ts")
-                            .unwrap_or(false)
-                    });
-                    if has_ts_change {
-                        flag.store(true, Ordering::Relaxed);
-                    }
-                }
-                Err(e) => eprintln!("[watcher] Error: {e:?}"),
+    let (changed, changes) = std::sync::mpsc::channel();
+    let mut watcher = match notify::recommended_watcher(
+        move |res: notify::Result<notify::Event>| match res {
+            Ok(event) if changes_script(&event) => {
+                let _ = changed.send(());
             }
+            Ok(_) => {}
+            Err(e) => eprintln!("[watcher] Error: {e:?}"),
         },
     ) {
-        Ok(d) => d,
+        Ok(w) => w,
         Err(e) => {
             eprintln!("[watcher] Failed to start file watcher: {e}");
             return None;
         }
     };
 
+    // One save raises several events, so wait for a quiet moment before reloading.
+    // The thread ends when the watcher is dropped.
+    std::thread::spawn(move || {
+        while changes.recv().is_ok() {
+            while changes.recv_timeout(Duration::from_millis(200)).is_ok() {}
+            reload_flag.store(true, Ordering::Relaxed);
+        }
+    });
+
     // Watch the entry file's directory and the runtime directory
-    let _ = debouncer
-        .watcher()
-        .watch(base_dir, RecursiveMode::Recursive);
+    let _ = watcher.watch(base_dir, RecursiveMode::Recursive);
 
     // Also watch the runtime/ directory if it's not under base_dir
     let runtime_dir = entry_path
@@ -1135,8 +1149,69 @@ fn start_file_watcher(
         .map(|p| p.join("runtime"));
 
     if let Some(ref rd) = runtime_dir {
-        let _ = debouncer.watcher().watch(rd, RecursiveMode::Recursive);
+        let _ = watcher.watch(rd, RecursiveMode::Recursive);
     }
 
-    Some(debouncer)
+    Some(watcher)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::changes_script;
+    use notify::event::{
+        AccessKind, AccessMode, CreateKind, DataChange, Flag, MetadataKind, ModifyKind, RemoveKind,
+        RenameMode,
+    };
+    use notify::{Event, EventKind};
+
+    fn event(kind: EventKind, paths: &[&str]) -> Event {
+        paths.iter().fold(Event::new(kind), |e, p| e.add_path(p.into()))
+    }
+
+    #[test]
+    fn reading_a_script_is_not_a_change() {
+        for kind in [
+            EventKind::Access(AccessKind::Open(AccessMode::Any)),
+            EventKind::Access(AccessKind::Close(AccessMode::Read)),
+            // A write also raises Modify(Data), which is what counts.
+            EventKind::Access(AccessKind::Close(AccessMode::Write)),
+            EventKind::Modify(ModifyKind::Metadata(MetadataKind::Any)),
+            EventKind::Other,
+        ] {
+            assert!(!changes_script(&event(kind, &["game/a.ts"])), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn writing_creating_renaming_and_removing_a_script_are_changes() {
+        for kind in [
+            EventKind::Create(CreateKind::File),
+            EventKind::Modify(ModifyKind::Data(DataChange::Any)),
+            EventKind::Modify(ModifyKind::Any),
+            EventKind::Modify(ModifyKind::Name(RenameMode::To)),
+            EventKind::Modify(ModifyKind::Name(RenameMode::From)),
+            EventKind::Remove(RemoveKind::File),
+        ] {
+            assert!(changes_script(&event(kind, &["game/a.ts"])), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn renaming_a_temporary_file_over_a_script_is_a_change() {
+        let kind = EventKind::Modify(ModifyKind::Name(RenameMode::Both));
+        assert!(changes_script(&event(kind, &["game/.a.swp", "game/a.ts"])));
+    }
+
+    #[test]
+    fn other_files_are_ignored() {
+        let kind = EventKind::Modify(ModifyKind::Data(DataChange::Any));
+        for path in ["game/save.json", "game/a.ts~", "game/ts"] {
+            assert!(!changes_script(&event(kind, &[path])), "{path}");
+        }
+    }
+
+    #[test]
+    fn lost_events_count_as_a_change() {
+        assert!(changes_script(&Event::new(EventKind::Other).set_flag(Flag::Rescan)));
+    }
 }
