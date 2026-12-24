@@ -42,6 +42,7 @@
     "scripts/lighting/**/*.ts",
     "scripts/layers/**/*.ts",
     "scripts/parity/**/*.ts",
+    "scripts/physics/**/*.ts",
     "scripts/browser/**/*.ts",
     "scripts/promises/**/*.ts"
   ],
