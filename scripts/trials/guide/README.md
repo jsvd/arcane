@@ -50,6 +50,8 @@ The interesting part is that armor of 4 against a hit of 4 leaves no damage. So 
 
 The game of arm c is a new port. The two games gave the same state after each of 90,000 random inputs.
 
+The scoring was tried with two written runs for each arm: one with every answer right, one with known mistakes. No model has seen the questions.
+
 ## What this cannot show
 
 - **Three runs for each arm are few.** They show large differences only. Report every run, not only a mean.
@@ -60,7 +62,7 @@ The game of arm c is a new port. The two games gave the same state after each of
 - **Arm c differs in many ways at once**, and the port was written now, by somebody who knew the later design.
 - **Nothing stops an agent from leaving its folder.** The prompt forbids it, and the folder names say little. The engine lies on the same computer, so look through the calls of each run if you can.
 - Agents that are started from a session in the engine repository also get its `AGENTS.md`. That is the same cost in every arm, and it does not name this game's rules.
-- `runtime/` in arm b still has the code behind the three commands. An agent could call `describeGame` from a test.
+- `runtime/` in arm b still has the code behind the three commands. An agent could call `describeGame` from a test. `types/` still describes it.
 
 ## What counts against the commands
 
