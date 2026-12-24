@@ -14,5 +14,6 @@ else
   # imports that only resolve inside scaffolded projects)
   exec node --test --experimental-strip-types \
     'runtime/**/*.test.ts' \
-    'demos/**/*.test.ts'
+    'demos/**/*.test.ts' \
+    'scripts/**/*.test.mjs'
 fi

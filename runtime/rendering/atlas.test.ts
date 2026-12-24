@@ -1,5 +1,5 @@
 import { describe, it, assert } from "../testing/harness.ts";
-import { loadAtlasFromDef, createAtlasBuilder } from "./atlas.ts";
+import { loadAtlasFromDef, createAtlasBuilder, placeSprite } from "./atlas.ts";
 import type { PackDefinition } from "./atlas.ts";
 
 describe("atlas", () => {
@@ -219,6 +219,51 @@ describe("atlas", () => {
         assert.ok((e as Error).message.includes("sheetWidth"));
       }
       assert.ok(threw, "Expected error to be thrown");
+    });
+  });
+
+  describe("pivots, points and shapes", () => {
+    const pack: PackDefinition = {
+      id: "imp", primarySheet: "imp.png", sheetWidth: 64, sheetHeight: 64,
+      sprites: {
+        imp: {
+          frames: [{ x: 1, y: 1, w: 10, h: 20 }, {
+            x: 13, y: 1, w: 10, h: 20, pivot: { x: 4, y: 20 }, points: { hand: { x: 9, y: 8 } },
+            shapes: { body: { x: 2, y: 5, w: 6, h: 15 }, head: { x: 5, y: 3, radius: 2 } },
+          }],
+        },
+      },
+    };
+
+    it("puts the pivot at the position, also when flipped and scaled", () => {
+      const atlas = loadAtlasFromDef(pack);
+      const corner = (opts: object) => {
+        const { x, y, w, h } = atlas.sprite("imp", { x: 100, y: 200, frame: 1, ...opts });
+        return [x, y, w, h];
+      };
+      assert.deepEqual(corner({}), [96, 180, 10, 20]);
+      assert.deepEqual(corner({ scale: 2 }), [92, 160, 20, 40]);
+      // Mirrored, 6 of the 10 columns are left of the pivot.
+      assert.deepEqual(corner({ flipX: true }), [94, 180, 10, 20]);
+      assert.deepEqual(corner({ flipY: true }), [96, 200, 10, 20]);
+      assert.deepEqual(corner({ frame: 0 }), [95, 190, 10, 20]);
+    });
+
+    it("rotates around the pivot", () => {
+      const { originX, originY } = loadAtlasFromDef(pack).sprite("imp", { x: 0, y: 0, frame: 1, rotation: 1, flipX: true });
+      assert.deepEqual([originX, originY], [0.6, 1]);
+    });
+
+    it("places points and shapes in the world", () => {
+      const { points, shapes } = placeSprite(pack, "imp", { x: 100, y: 200, scale: 2, frame: 1 });
+      assert.deepEqual(points, { hand: { x: 110, y: 176 } });
+      assert.deepEqual(shapes, { body: { x: 96, y: 170, w: 12, h: 30 }, head: { x: 102, y: 166, radius: 4 } });
+    });
+
+    it("mirrors points and shapes around the pivot", () => {
+      const { points, shapes } = placeSprite(pack, "imp", { x: 100, y: 200, scale: 2, frame: 1, flipX: true });
+      assert.deepEqual(points, { hand: { x: 90, y: 176 } });
+      assert.deepEqual(shapes, { body: { x: 92, y: 170, w: 12, h: 30 }, head: { x: 98, y: 166, radius: 4 } });
     });
   });
 

@@ -78,6 +78,89 @@ playSound(jumpSfx, { volume: 0.8 });
 playMusic("assets/music/theme.ogg", 0.5);
 ```
 
+## Building a Sheet from Sources
+
+For a character with several animations, let the build make the sheet. It checks the art before the game sees it. It needs Node 24, no packages and no network:
+
+```bash
+node runtime/assets/build.mjs            # every *.assets.json below this folder
+node runtime/assets/build.mjs --check    # write nothing, and fail if a build would
+```
+
+`src/assets/imp.assets.json` says where the pictures come from and what they mean. All positions are whole pixels from the top-left corner of a frame, with y down:
+
+```json
+{
+  "format": "arcane.assets", "version": 1, "id": "imp",
+  "frame": { "w": 16, "h": 16 }, "padding": 1, "pivot": { "x": 8, "y": 16 },
+  "alpha": "hard",
+  "requires": { "points": ["hand"], "shapes": ["body"] },
+  "sources": {
+    "drawn": { "file": "imp.png", "license": "CC0-1.0", "origin": "Drawn by Ana", "channels": { "emissive": "glow" } },
+    "glow": { "file": "imp-glow.png", "license": "CC0-1.0", "origin": "Drawn by Ana" }
+  },
+  "sprites": {
+    "walk": {
+      "source": "drawn", "cells": [0, 1], "fps": 8, "loop": true, "grounded": true,
+      "points": { "hand": [{ "x": 12, "y": 9 }, { "x": 13, "y": 8 }] },
+      "shapes": { "body": { "x": 4, "y": 2, "w": 8, "h": 14 } }
+    }
+  }
+}
+```
+
+The build writes `built/imp.ts` and the sheets beside it:
+
+```typescript
+import { loadAtlasFromDef, placeSprite } from "@arcane/runtime/rendering";
+import { imp } from "./assets/built/imp.ts";
+
+const atlas = loadAtlasFromDef(imp, { basePath: "assets/built/" });
+const pose = { x: hero.x, y: hero.y, scale: 3, flipX: hero.facesLeft, frame };
+
+atlas.draw("walk", pose);                                       // (x, y) is the pivot: the feet
+const { points, shapes } = placeSprite(imp, "walk", pose);      // in the world, and without a window
+```
+
+- **Checks**: frame sizes, missing cells, empty frames, padding, positions outside the frame, missing points and shapes, and channels that do not fit the picture. `"grounded"` finds feet that leave the pivot line, and `"alpha": "hard"` finds half transparent pixels. If anything is wrong, the build lists all of it, fails and leaves the last valid build alone, so `arcane dev` does not reload
+- **Only what changed**: a new emissive picture makes only the emissive sheet. Moving a point makes no sheet. Commit `built/` and `generated/`
+- **Existing sheets**: `"grid": { "x": 19, "y": 18, "spacing": 2 }` skips a border and gaps, as in many catalog packs. Copy the pack below the manifest and name its license and page
+- **Channels**: `normal` has red to the right, green **up** and blue toward the viewer. Turn green around if your tool writes it down. The build does not notice. Both channels are in `imp.channels`, and drawing ignores them
+- **Loading the module needs no window**, so rules and tests can use the shapes
+
+### Generated Images
+
+A source can have a `generator` with a `version`, `inputs` and `params` in place of a `file`. The engine has two, and a build runs them again when an input changes:
+
+| Generator | Makes |
+| --- | --- |
+| `pixel-text` 1 | Cells drawn as text, with one letter for each pixel. See [knight.txt](https://github.com/jsvd/arcane/blob/main/demos/knight/assets/knight.txt) |
+| `interpolate` 1 | The frame between two others. Expect to replace most of them. See [the evaluation](https://github.com/jsvd/arcane/blob/main/docs/audits/sprite-interpolation.md) |
+
+**Any other tool**, such as an image model, never runs in a build. Write an adapter, run it once and look at the result:
+
+```javascript
+// tools/painter.mjs
+export default {
+  name: "painter", version: "3", // as in the manifest
+  async generate(inputs, params, frame) { /* ... */ return { width, height, data }; }, // RGBA
+};
+```
+
+```bash
+node runtime/assets/build.mjs --generate painted --adapter tools/painter.mjs src/assets/imp.assets.json
+```
+
+The picture stays in `generated/` with a record of the tool, its version, its settings and its inputs. Later builds use the picture. When one of these changes, the build stops and asks for a new run.
+
+**To fix one cell by hand**, save it as a PNG and list it. The build says which hash to write in `replaces`:
+
+```json
+"fixes": [{ "cell": 2, "file": "fixes/painted-2.png", "replaces": "5724600850b5" }]
+```
+
+The fix stays when the generator runs again. If the cell below it changes, the build stops until you have compared the two. Do not edit files in `generated/`: a build refuses to overwrite such an edit, and cannot use it either.
+
 ## Path Resolution
 
 Asset paths are resolved relative to your entry file:

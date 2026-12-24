@@ -1,0 +1,27 @@
+{
+  "key": "f6e4df9f19a44b528eaa5e864b33f497cf318b3f72351d83c70546d995c4dbb5",
+  "output": "b3776f308c2bf1464d86d558e94075a455a2b61e038b95048baa90ec87ccb07e",
+  "generator": "pixel-text",
+  "version": "1",
+  "params": {
+    "colors": {
+      "k": "#1c1a2b",
+      "s": "#b9c4d6",
+      "d": "#76829c",
+      "r": "#c8323c",
+      "e": "#58e0ff",
+      "b": "#2f58b8",
+      "c": "#1f3c82",
+      "f": "#182c5c",
+      "n": "#7a4a2a",
+      "m": "#54321e",
+      "w": "#eef4ff",
+      "g": "#e0a83a"
+    }
+  },
+  "inputs": {
+    "knight.txt": "68587f0232a99fa4f4100caf693eb39f4b8fb277cbfd556982044bac3dfb9d32"
+  },
+  "license": "Apache-2.0",
+  "origin": "Drawn for Arcane, as text"
+}

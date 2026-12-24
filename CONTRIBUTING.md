@@ -130,6 +130,8 @@ npx -y -p typescript@5.9.3 tsc -p tsconfig.json
 
 `node scripts/check-parity.mjs` plays the same seeded games in Node and in embedded V8 and compares every tick. Run it after changing `runtime/sim`, the snapshot codec or a game it covers. It needs `cargo build`, or a binary in `ARCANE_BIN`.
 
+`node runtime/assets/build.mjs demos` builds the sheets of the demos from their [sources](templates/default/docs/assets.md#building-a-sheet-from-sources). Run it after changing a file in `demos/knight/assets`, and commit `built/` and `generated/`.
+
 `node scripts/update-manifest.mjs` writes the encounter's [manifest](docs/simulation.md#manifest) again. Run it when `encounter-manifest.test.ts` says that the copy is out of date, and review the diff.
 
 `node scripts/check-faults.mjs` breaks a temporary copy of the engine and checks that the tests notice for the right reason. When it says a fault's text no longer matches, update the fault in that script. [Engine guarantees](docs/audits/engine-guarantees.md) lists what is tested, what each command costs and what is not proven.

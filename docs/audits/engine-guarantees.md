@@ -45,6 +45,9 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Games of a corpus are played and judged correctly | corpus.test.ts: fates worked out by hand. [The trials of #53](../../demos/roguelike/experiments/corpus.test.ts), which have their own loop | 7 seeds, and 32 trials | `blocked-level-played`, `budget-is-defeat`, `blocked-left-out`, `unlike-pairs` |
 | The 95% intervals are what they claim | [estimate.test.ts](../../runtime/testing/estimate.test.ts): Wilson's formula by hand, the binomial distribution, and how often the true mean is inside | 400 samples of 40 skewed values | `certain-from-two`, `narrow-interval` |
 | A path over several floors is a cheapest one, consists of legal steps and does not depend on the order of the data. A step is legal exactly when the body fits all the way | [movement-reference.test.ts](../../runtime/spatial/movement-reference.test.ts): a body pushed through unit cubes, and repeated relaxation. [navigation.test.ts](../../demos/two-storey-ruin/navigation.test.ts): lengths counted by hand | 200 random levels of 4 × 4 tiles with two floors, stairs, walls and actors. One level | `bottomless-drop`, `through-the-ceiling`, `jump-to-the-next-tile`, `one-way-both-ways`, `heads-are-floors`, `same-place-twice` |
+| An asset build that fails, at any write, leaves a whole build that a game can load | [build.test.ts](../../runtime/assets/build.test.ts): a disk that fails at each write in turn, and sheets compared with drawings | One small manifest, 22 kinds of mistake | `sheet-published-last`, `unchecked-sprites-published`, `shared-padding` |
+| An asset build makes only what depends on a change, and never loses hand-made work | Same file: lists of what was made. [build-assets.test.mjs](../../scripts/build-assets.test.mjs): the command on real files, without a network | The same manifest, and the knight | `everything-rebuilt`, `stale-image-kept`, `stale-fix-applied`, `hand-edit-overwritten` |
+| Collision shapes and points are where the sprite is drawn, also when flipped | [atlas.test.ts](../../runtime/rendering/atlas.test.ts) and [knight.test.ts](../../demos/knight/knight.test.ts): positions worked out by hand | Two sprites, without rotation | `flipped-off-the-pivot` |
 
 ## Commands and cost
 
@@ -59,6 +62,7 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Larger corpus | `node scripts/compare-policies.mjs --seeds 400` | 190 s wall time on two workers | No |
 | Long sweep | `node scripts/sweep-spawns.mjs` | 1.4 s | No |
 | Proof of one rule | `node scripts/prove-transfer.mjs` | 9 s, install excluded | No |
+| Interpolated sprites | `node scripts/evaluate-interpolation.mjs` | 1 s | Its main findings, in the Node job |
 | GPU | `./scripts/run-gpu-tests.sh` | 3 s, build excluded | Yes, on software Vulkan |
 
 Measured on a shared two-core machine with load near 10. Wall time there was about three times CPU time.
