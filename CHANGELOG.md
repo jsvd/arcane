@@ -61,6 +61,7 @@ All notable changes to Arcane are documented here.
 - **Examples in the guides are type-checked** — by the new `scripts/check-guides.mjs`, which also compares links, modules, commands and options with the engine. About 170 lines did not fit it and are corrected, most of them for SDF shapes, which take points as `{ x, y }` and a glow with `spread`. Others were gamepads, the mouse in UI widgets, hex tilemaps, polygon bodies, particle gravity and scene transitions
 - **How APIs change** — until 1.0 a change may break an API, with a **Breaking** line here that names the replacement. The old promise of a deprecation phase was not kept by any recent change. See [API design](docs/api-design.md#changing-a-public-api)
 - **What a check shows** — [a page](docs/verification.md) on which evidence supports which claim, for tests, searches, proofs, pictures and playtests. Guides that promised more than was tested are corrected. Among them: fast bodies in rigid body physics can pass through thin walls
+- **Taking over a game** — the game template has a [guide](templates/default/docs/taking-over.md) for changing a game that already works: look, keep a baseline without a window, change one thing, explain every difference, migrate saves, hand over. `AGENTS.md` and `CLAUDE.md` of a new project lead there
 
 ### Security
 - **Debug servers were open to the network** — the MCP server, which is on by default, and the HTTP inspector accepted requests from other machines and from any web page. They could run game actions, run tests and reload. Both now listen on 127.0.0.1 only and refuse requests with a foreign `Host` or `Origin`. The catalog browser had the same hole for web pages. There is no option to expose them
@@ -117,6 +118,7 @@ All notable changes to Arcane are documented here.
 - **Types in new projects** — the declarations in `types/` name the types they take from other modules. TypeScript used to read them as `any`
 - **Global illumination** — light now travels as far as `cascadeCount` allows and stops at occluders on the way. Every compute pass used to run with the settings of cascade 0, and merging lost the distant light. Scenes with GI look brighter and cost more GPU time, mostly in the last cascade
 - **GI quality changes** — `setGIQuality()` takes full effect while the game runs. The cascade textures used to keep their first size
+- **Edits in a structured project** — the template gave `registerAgent` no `restore`, so from the second turn on every hot reload was refused. The game now goes on at the same turn
 
 ### Removed
 - **Draw call capture** — `enableDrawCallCapture()`, `disableDrawCallCapture()`, `getDrawCalls()`, `clearDrawCalls()`, `findDrawCalls()`, `getDrawCallSummary()`, `assertDrawCallCount()`, `assertLayerHasDrawCalls()` and `assertScreenSpaceDrawn()`. Use `recordFrame()` and look at its lists

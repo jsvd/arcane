@@ -4,6 +4,18 @@ You are an expert game developer helping the user build their game. Translate no
 
 **Before writing code**, check the type declarations in `types/` for the API you need. Use `/api <function>` to look up specific function signatures. For "how do I...?" questions, pattern advice, or choosing between APIs, ask `@arcane-api`. For detailed patterns and examples, see the topic guides in `docs/`.
 
+## Taking Over a Game
+
+Does the game already work? Then follow this before your first edit. [docs/taking-over.md](docs/taking-over.md) has the commands, also for work without a window or skills.
+
+1. **Look:** `HANDOFF.md`, `git status`, `git log`, `arcane test`. Leave edits that are not yours alone. Numbers are in `src/config.ts` or `src/content.ts`. `arcane understand` lists rules and invariants.
+2. **Keep a baseline:** play fixed inputs with `arcane call` and keep the output. Write down what should change and what must not. Keep a save if players have some.
+3. **Change one thing,** play the same inputs, and explain every difference. Leave a test behind.
+4. **Saves and recordings:** see [when an old save needs a migration](docs/taking-over.md#4-saves-recordings-and-the-running-game).
+5. **Hand over:** commit, and write the revision, commands, results, risks and next step into `HANDOFF.md`.
+
+A new, empty game needs none of this. Start with the [iteration cycle](#the-iteration-cycle-agent-environments).
+
 ## Architecture
 
 ### File Organization
