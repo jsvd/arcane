@@ -86,13 +86,19 @@ fn run_frame(
     width: u32,
     height: u32,
 ) -> Vec<Pass> {
-    let (w, h) = (width as f32, height as f32);
+    let camera = gpu.create_camera(width as f32, height as f32);
+    run_frame_with(gpu, pipeline, state, &LightingState::default(), &camera)
+}
+
+fn run_frame_with(
+    gpu: &TestGpu,
+    pipeline: &mut RadiancePipeline,
+    state: &RadianceState,
+    lighting: &LightingState,
+    camera: &Camera2D,
+) -> Vec<Pass> {
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
-    // This camera position puts world (0, 0) at texel (0, 0).
-    assert!(pipeline.compute(
-        &gpu.device, &gpu.queue, &mut encoder, state, &LightingState::default(),
-        w / 2.0, h / 2.0, w, h,
-    ));
+    assert!(pipeline.compute(&gpu.device, &gpu.queue, &mut encoder, state, lighting, camera));
     gpu.queue.submit([encoder.finish()]);
     pipeline.trace.take().into_iter().map(|t| t.read(&gpu.device)).collect()
 }
@@ -503,4 +509,165 @@ fn textures_follow_the_settings_and_the_target_size() {
         }
     }
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+// ── World position ────────────────────────────────────────────────────────
+
+const VIEW: [f32; 2] = [128.0, 96.0];
+
+/// Camera position and zoom, and where world (48, 32) appears with them.
+/// By hand: (48 - x) * zoom, (32 - y) * zoom.
+const VIEWS: [([f32; 3], [f32; 2]); 4] = [
+    ([0.0, 0.0, 1.0], [48.0, 32.0]),
+    ([20.0, 12.0, 1.0], [28.0, 20.0]),
+    ([20.0, 12.0, 2.0], [56.0, 40.0]),
+    ([-40.0, -16.0, 0.5], [44.0, 24.0]),
+];
+
+fn view([x, y, zoom]: [f32; 3]) -> Camera2D {
+    Camera2D { x, y, zoom, viewport_size: VIEW, ..Default::default() }
+}
+
+/// An occluder is dark inside, because rays that start in it stop at once.
+#[test]
+#[ignore] // requires GPU
+fn emitters_and_occluders_land_where_the_camera_shows_them() {
+    let gpu = TestGpu::new().expect("Failed to create GPU context");
+    let mut pipeline = gpu.create_radiance_pipeline();
+    let mut state = state(1, 1.0, 4.0);
+    // Emitter from world (48, 32) to (72, 56), with an occluder over its last 8 rows.
+    state.emissives.push(emitter(48.0, 32.0, 24.0, 0.05));
+    state.occluders.push(wall(48.0, 48.0, 24.0, 8.0));
+
+    for (camera, [left, top]) in VIEWS {
+        let zoom = camera[2];
+        let passes =
+            run_frame_with(&gpu, &mut pipeline, &state, &LightingState::default(), &view(camera));
+        let light = passes.last().unwrap();
+        let at = |x: f32, y: f32| light.texels[y as usize * light.width as usize + x as usize][0];
+        // Rays reach 4 px diagonally, so 3 px sideways. Look 4 px in and out of each edge.
+        let (right, wall_top) = (left + 24.0 * zoom, top + 16.0 * zoom);
+        let (mid_x, mid_y) = (left + 12.0 * zoom, top + 8.0 * zoom);
+        for (name, x, y, lit) in [
+            ("inside left", left + 4.0, mid_y, true),
+            ("inside right", right - 5.0, mid_y, true),
+            ("outside left", left - 5.0, mid_y, false),
+            ("outside right", right + 4.0, mid_y, false),
+            ("outside top", mid_x, top - 5.0, false),
+        ] {
+            assert_eq!(at(x, y) > 0.05, lit, "{name} ({x}, {y}) is {}, camera {camera:?}", at(x, y));
+        }
+        // An open ray sums 4 steps. One that starts in the wall keeps only the first.
+        let (open, walled) = (at(mid_x, mid_y), at(mid_x, wall_top + 2.0));
+        assert!(close(open, 4.0 * walled), "open {open}, in wall {walled}, camera {camera:?}");
+    }
+}
+
+/// Brightness-weighted centre of what a frame adds on top of `base`, in pixels.
+fn centre(pixels: &[u8], base: u8) -> [f32; 2] {
+    let (mut sum, mut x_sum, mut y_sum) = (0.0, 0.0, 0.0);
+    for (i, p) in pixels.chunks(4).enumerate() {
+        let weight = p[0].saturating_sub(base) as f32;
+        sum += weight;
+        x_sum += weight * ((i % VIEW[0] as usize) as f32 + 0.5);
+        y_sum += weight * ((i / VIEW[0] as usize) as f32 + 0.5);
+    }
+    assert!(sum > 0.0, "nothing is lit");
+    [x_sum / sum, y_sum / sum]
+}
+
+/// Draw a white sprite over the whole view, lit by the sprite shader or by composed GI.
+fn render_lit_view(
+    gpu: &TestGpu,
+    state: Option<&RadianceState>,
+    lighting: &LightingState,
+    camera: &Camera2D,
+) -> Vec<u8> {
+    let sprites = gpu.create_sprite_pipeline();
+    let mut textures = gpu.create_texture_store();
+    let white = textures.create_solid_color(
+        &gpu.device, &gpu.queue, &sprites.texture_bind_group_layout, "white", 255, 255, 255, 255,
+    );
+    let sprite = crate::renderer::SpriteCommand {
+        texture_id: white,
+        x: camera.x, y: camera.y, w: VIEW[0] / camera.zoom, h: VIEW[1] / camera.zoom, layer: 0,
+        uv_x: 0.0, uv_y: 0.0, uv_w: 1.0, uv_h: 1.0,
+        tint_r: 1.0, tint_g: 1.0, tint_b: 1.0, tint_a: 1.0,
+        rotation: 0.0, origin_x: 0.5, origin_y: 0.5,
+        flip_x: false, flip_y: false, opacity: 1.0, blend_mode: 0, shader_id: 0,
+    };
+    // GI multiplies what is already drawn, so sprites need some ambient light first.
+    let sprite_lighting = match state {
+        Some(_) => LightingState { ambient: [0.2; 3], lights: vec![] },
+        None => lighting.clone(),
+    };
+    sprites.prepare(&gpu.device, &gpu.queue, camera, &sprite_lighting.to_uniform());
+
+    let target = gpu.create_target(VIEW[0] as u32, VIEW[1] as u32);
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    sprites.render(
+        &gpu.device, &gpu.queue, &textures, &gpu.create_shader_store(), &[sprite], &target.view,
+        &mut encoder, Some(wgpu::Color::BLACK),
+    );
+    if let Some(state) = state {
+        let mut radiance = gpu.create_radiance_pipeline();
+        assert!(radiance.compute(&gpu.device, &gpu.queue, &mut encoder, state, lighting, camera));
+        radiance.compose(&mut encoder, &target.view);
+    }
+    gpu.queue.submit([encoder.finish()]);
+    target.read_pixels(gpu).unwrap()
+}
+
+#[test]
+#[ignore] // requires GPU
+fn gi_and_sprite_lighting_agree_on_light_positions() {
+    let gpu = TestGpu::new().expect("Failed to create GPU context");
+    for (camera, expected) in VIEWS {
+        let camera = view(camera);
+        let mut point = LightingState { ambient: [0.0; 3], lights: vec![] };
+        point.lights.push(super::super::PointLight {
+            x: 48.0, y: 32.0, radius: 16.0 / camera.zoom, r: 1.0, g: 1.0, b: 1.0, intensity: 1.0,
+        });
+        // One cascade keeps the glow small and round, so its centre is the light.
+        let gi = state(1, 2.0, 4.0);
+        let mut spot = gi.clone();
+        spot.spot_lights.push(SpotLight {
+            x: 48.0, y: 32.0, angle: 0.0, spread: 0.5, range: 50.0,
+            r: 1.0, g: 1.0, b: 1.0, intensity: 1.0,
+        });
+        let dark = LightingState::default();
+
+        for (name, pixels, base) in [
+            ("sprite point light", render_lit_view(&gpu, None, &point, &camera), 0),
+            ("GI point light", render_lit_view(&gpu, Some(&gi), &point, &camera), 51),
+            ("GI spot light", render_lit_view(&gpu, Some(&spot), &dark, &camera), 51),
+        ] {
+            let got = centre(&pixels, base);
+            assert!(
+                (got[0] - expected[0]).abs() < 0.75 && (got[1] - expected[1]).abs() < 0.75,
+                "{name} is centred at {got:?}, want {expected:?}, camera ({}, {}) zoom {}",
+                camera.x, camera.y, camera.zoom,
+            );
+        }
+    }
+}
+
+/// A light must look equally bright on the same spot of the world at any zoom.
+#[test]
+#[ignore] // requires GPU
+fn zoom_does_not_change_brightness() {
+    let gpu = TestGpu::new().expect("Failed to create GPU context");
+    let mut pipeline = gpu.create_radiance_pipeline();
+    let mut state = state(3, 2.0, 4.0);
+    state.emissives.push(emitter(56.0, 40.0, 16.0, 0.05));
+    // World (76, 48), 4 units right of the emitter.
+    let light = [[0.0, 0.0, 1.0], [40.0, 24.0, 2.0]].map(|camera| {
+        let passes =
+            run_frame_with(&gpu, &mut pipeline, &state, &LightingState::default(), &view(camera));
+        let light = passes.last().unwrap();
+        let (x, y) = ((76.0 - camera[0]) * camera[2], (48.0 - camera[1]) * camera[2]);
+        light.texels[y as usize * light.width as usize + x as usize][0]
+    });
+    let ratio = light[1] / light[0];
+    assert!((ratio - 1.0).abs() < 0.1, "zoom 1: {}, zoom 2: {}", light[0], light[1]);
 }

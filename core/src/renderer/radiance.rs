@@ -12,6 +12,7 @@
 
 use bytemuck::{Pod, Zeroable};
 
+use super::camera::Camera2D;
 use super::gpu::GpuContext;
 use super::lighting::LightingState;
 
@@ -538,134 +539,75 @@ impl RadiancePipeline {
 
         self.light_texture = Some(LightTexture { output: light, bind_group: light_bind_group });
     }
-
-    fn build_scene_data(
-        &self,
-        scene_w: u32,
-        scene_h: u32,
-        radiance: &RadianceState,
-        lighting: &LightingState,
-        camera_x: f32,
-        camera_y: f32,
-        viewport_w: f32,
-        viewport_h: f32,
-    ) -> Vec<u8> {
-        build_scene_data(scene_w, scene_h, radiance, lighting, camera_x, camera_y, viewport_w, viewport_h)
-    }
 }
 
-/// Build the scene texture data from emissives, occluders, point lights,
-/// directional lights, and spot lights.
+/// Build the scene texture data from emissives, occluders, point lights, and spot lights.
+/// The texture covers what `camera` shows, one texel per screen pixel.
 fn build_scene_data(
     scene_w: u32,
     scene_h: u32,
     radiance: &RadianceState,
     lighting: &LightingState,
-    camera_x: f32,
-    camera_y: f32,
-    viewport_w: f32,
-    viewport_h: f32,
+    camera: &Camera2D,
 ) -> Vec<u8> {
-        let w = scene_w as usize;
-        let h = scene_h as usize;
-        // Rgba32Float: 4 channels × 4 bytes = 16 bytes per pixel
-        let mut pixels = vec![0.0f32; w * h * 4];
+    let (w, h) = (scene_w as usize, scene_h as usize);
+    let zoom = camera.zoom;
+    // Rgba32Float: 4 channels × 4 bytes = 16 bytes per pixel
+    let mut pixels = vec![[0.0f32; 4]; w * h];
 
-        // World-space origin for the scene texture (camera-centered)
-        let world_left = camera_x - viewport_w / 2.0;
-        let world_top = camera_y - viewport_h / 2.0;
-
-        // Rasterize emissive surfaces (HDR — intensity is preserved)
-        for em in &radiance.emissives {
-            let px0 = ((em.x - world_left) as i32).max(0) as usize;
-            let py0 = ((em.y - world_top) as i32).max(0) as usize;
-            let px1 = ((em.x + em.width - world_left) as i32).max(0).min(w as i32) as usize;
-            let py1 = ((em.y + em.height - world_top) as i32).max(0).min(h as i32) as usize;
-
-            let er = em.r * em.intensity;
-            let eg = em.g * em.intensity;
-            let eb = em.b * em.intensity;
-
-            for py in py0..py1 {
-                for px in px0..px1 {
-                    let idx = (py * w + px) * 4;
-                    pixels[idx] += er;
-                    pixels[idx + 1] += eg;
-                    pixels[idx + 2] += eb;
-                }
+    // Visit the texels whose centre lies in a world rectangle, as the GPU does for a sprite.
+    // `as usize` turns negative values into 0.
+    let mut fill = |[x, y, width, height]: [f32; 4], paint: &dyn Fn(f32, f32, &mut [f32; 4])| {
+        let span = |from: f32, to: f32, camera: f32, max: usize| {
+            let texel = |world: f32| (((world - camera) * zoom - 0.5).ceil() as usize).min(max);
+            texel(from)..texel(to)
+        };
+        for py in span(y, y + height, camera.y, h) {
+            for px in span(x, x + width, camera.x, w) {
+                let world_x = camera.x + (px as f32 + 0.5) / zoom;
+                let world_y = camera.y + (py as f32 + 0.5) / zoom;
+                paint(world_x, world_y, &mut pixels[py * w + px]);
             }
         }
+    };
 
-        // Rasterize point lights as emissive circles
-        for light in &lighting.lights {
-            let cx = (light.x - world_left) as i32;
-            let cy = (light.y - world_top) as i32;
-            let r_px = (light.radius * 0.1).max(2.0) as i32;
-
-            let er = light.r * light.intensity;
-            let eg = light.g * light.intensity;
-            let eb = light.b * light.intensity;
-
-            for dy in -r_px..=r_px {
-                for dx in -r_px..=r_px {
-                    if dx * dx + dy * dy <= r_px * r_px {
-                        let px = (cx + dx) as usize;
-                        let py = (cy + dy) as usize;
-                        if px < w && py < h {
-                            let idx = (py * w + px) * 4;
-                            pixels[idx] += er;
-                            pixels[idx + 1] += eg;
-                            pixels[idx + 2] += eb;
-                        }
-                    }
-                }
-            }
+    // Rays add up light once per texel, and a texel spans 1 / zoom world units.
+    let emission = |r: f32, g: f32, b: f32, intensity: f32| [r, g, b].map(|c| c * intensity / zoom);
+    let add = |texel: &mut [f32; 4], light: [f32; 3]| {
+        for (channel, value) in texel.iter_mut().zip(light) {
+            *channel += value;
         }
+    };
 
-        // Rasterize spot lights as emissive spots
-        for spot in &radiance.spot_lights {
-            let cx = (spot.x - world_left) as i32;
-            let cy = (spot.y - world_top) as i32;
-            let r_px = 3i32;
-
-            let er = spot.r * spot.intensity;
-            let eg = spot.g * spot.intensity;
-            let eb = spot.b * spot.intensity;
-
-            for dy in -r_px..=r_px {
-                for dx in -r_px..=r_px {
-                    if dx * dx + dy * dy <= r_px * r_px {
-                        let px = (cx + dx) as usize;
-                        let py = (cy + dy) as usize;
-                        if px < w && py < h {
-                            let idx = (py * w + px) * 4;
-                            pixels[idx] += er;
-                            pixels[idx + 1] += eg;
-                            pixels[idx + 2] += eb;
-                        }
-                    }
-                }
-            }
-        }
-
-        // Rasterize occluders (alpha = 1.0)
-        for occ in &radiance.occluders {
-            let px0 = ((occ.x - world_left) as i32).max(0) as usize;
-            let py0 = ((occ.y - world_top) as i32).max(0) as usize;
-            let px1 = ((occ.x + occ.width - world_left) as i32).max(0).min(w as i32) as usize;
-            let py1 = ((occ.y + occ.height - world_top) as i32).max(0).min(h as i32) as usize;
-
-            for py in py0..py1 {
-                for px in px0..px1 {
-                    let idx = (py * w + px) * 4;
-                    pixels[idx + 3] = 1.0; // occluder flag
-                }
-            }
-        }
-
-        // Return as raw bytes (f32 → bytemuck cast)
-        bytemuck::cast_slice(&pixels).to_vec()
+    // Emissive surfaces (HDR — intensity is preserved)
+    for em in &radiance.emissives {
+        let light = emission(em.r, em.g, em.b, em.intensity);
+        fill([em.x, em.y, em.width, em.height], &|_, _, texel| add(texel, light));
     }
+
+    // Point lights and spot lights become small discs, at least one texel in radius
+    let points = lighting.lights.iter().map(|l| {
+        (l.x, l.y, (l.radius * 0.1).max(2.0), emission(l.r, l.g, l.b, l.intensity))
+    });
+    let spots =
+        radiance.spot_lights.iter().map(|s| (s.x, s.y, 3.0, emission(s.r, s.g, s.b, s.intensity)));
+    for (cx, cy, radius, light) in points.chain(spots) {
+        let radius = f32::max(radius, 1.0 / zoom);
+        fill([cx - radius, cy - radius, radius * 2.0, radius * 2.0], &|x, y, texel| {
+            if (x - cx).powi(2) + (y - cy).powi(2) <= radius * radius {
+                add(texel, light);
+            }
+        });
+    }
+
+    // Occluders (alpha = 1.0)
+    for occ in &radiance.occluders {
+        fill([occ.x, occ.y, occ.width, occ.height], &|_, _, texel| texel[3] = 1.0);
+    }
+
+    // Return as raw bytes (f32 → bytemuck cast)
+    bytemuck::cast_slice(&pixels).to_vec()
+}
 
 impl RadiancePipeline {
     /// Execute the full radiance cascade pipeline for one frame.
@@ -677,10 +619,7 @@ impl RadiancePipeline {
         encoder: &mut wgpu::CommandEncoder,
         radiance: &RadianceState,
         lighting: &LightingState,
-        camera_x: f32,
-        camera_y: f32,
-        viewport_w: f32,
-        viewport_h: f32,
+        camera: &Camera2D,
     ) -> bool {
         if !radiance.enabled {
             return false;
@@ -699,6 +638,7 @@ impl RadiancePipeline {
         self.cascade_count = self.cascade_count.clamp(1, MAX_CASCADES as u32);
 
         // Scene resolution is the viewport size (in logical pixels)
+        let [viewport_w, viewport_h] = camera.viewport_size;
         let scene_w = viewport_w.ceil() as u32;
         let scene_h = viewport_h.ceil() as u32;
         if scene_w == 0 || scene_h == 0 {
@@ -712,9 +652,7 @@ impl RadiancePipeline {
         let light_tex = self.light_texture.as_ref().unwrap();
 
         // Upload scene data to GPU
-        let scene_data = self.build_scene_data(
-            scene_w, scene_h, radiance, lighting, camera_x, camera_y, viewport_w, viewport_h,
-        );
+        let scene_data = build_scene_data(scene_w, scene_h, radiance, lighting, camera);
 
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
@@ -747,7 +685,7 @@ impl RadiancePipeline {
                     self.interval,
                     radiance.gi_intensity,
                 ],
-                camera: [camera_x, camera_y, viewport_w, viewport_h],
+                camera: [camera.x, camera.y, viewport_w, viewport_h],
                 ambient: [
                     lighting.ambient[0],
                     lighting.ambient[1],
@@ -991,9 +929,9 @@ mod tests {
             width: 50.0,
             height: 50.0,
         });
-        // Camera at (400,300) with 800x600 viewport → world_left=0, world_top=0
+        // The default camera shows world (0,0) to (800,600)
         // Occluder right edge at -150, which is left of viewport
-        let data = build_scene_data(800, 600, &radiance, &empty_lighting(), 400.0, 300.0, 800.0, 600.0);
+        let data = build_scene_data(800, 600, &radiance, &empty_lighting(), &Camera2D::default());
         assert_eq!(data.len(), 800 * 600 * 4 * 4); // w*h*4 channels * 4 bytes per f32
     }
 
@@ -1007,7 +945,7 @@ mod tests {
             width: 50.0,
             height: 50.0,
         });
-        let data = build_scene_data(800, 600, &radiance, &empty_lighting(), 400.0, 300.0, 800.0, 600.0);
+        let data = build_scene_data(800, 600, &radiance, &empty_lighting(), &Camera2D::default());
         assert_eq!(data.len(), 800 * 600 * 4 * 4);
     }
 
@@ -1023,7 +961,7 @@ mod tests {
             r: 1.0, g: 1.0, b: 1.0,
             intensity: 1.0,
         });
-        let data = build_scene_data(800, 600, &radiance, &empty_lighting(), 400.0, 300.0, 800.0, 600.0);
+        let data = build_scene_data(800, 600, &radiance, &empty_lighting(), &Camera2D::default());
         assert_eq!(data.len(), 800 * 600 * 4 * 4);
     }
 
@@ -1037,9 +975,9 @@ mod tests {
             width: 200.0,
             height: 200.0,
         });
-        // Camera at (400,300) → viewport covers (0,0)-(800,600)
+        // The default camera shows world (0,0)-(800,600)
         // Occluder covers (750,550)-(950,750), clipped to (750,550)-(800,600)
-        let data = build_scene_data(800, 600, &radiance, &empty_lighting(), 400.0, 300.0, 800.0, 600.0);
+        let data = build_scene_data(800, 600, &radiance, &empty_lighting(), &Camera2D::default());
         let pixels: &[f32] = bytemuck::cast_slice(&data);
         // Check that an occluder pixel inside the viewport is set
         let idx = (560 * 800 + 760) * 4; // py=560, px=760 — inside the clipped region
@@ -1065,7 +1003,7 @@ mod tests {
             intensity: 5.0,
         });
         // Should not panic
-        let data = build_scene_data(800, 600, &radiance, &empty_lighting(), 400.0, 300.0, 800.0, 600.0);
+        let data = build_scene_data(800, 600, &radiance, &empty_lighting(), &Camera2D::default());
         assert_eq!(data.len(), 800 * 600 * 4 * 4);
     }
 }
