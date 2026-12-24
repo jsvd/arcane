@@ -492,4 +492,5 @@ declare module "@arcane/runtime/tweening" {
    */
   export declare function getActiveTweenCount(): number;
 
+  export { linear as easingLinear };
 }

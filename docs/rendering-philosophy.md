@@ -245,13 +245,12 @@ drawText("Right-aligned", vp.width - 100, 10, { screenSpace: true, layer: 100 })
 const game = createGame({
   name: "my-game",
   background: rgb(20, 20, 41),  // dark blue background
-  // autoCamera: true,     // default: makes (0,0) = top-left
   // autoClear: true,      // default: clears sprites each frame
   // autoSubsystems: true, // default: auto-updates tweens, particles, transitions
 });
 
-game.onFrame((dt) => {
-  // Your game logic and rendering here
+game.onFrame((ctx) => {
+  // Your game logic and rendering here. ctx.dt is the frame time in seconds
 });
 ```
 

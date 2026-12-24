@@ -10,7 +10,7 @@ export const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const binary = resolve(process.env.ARCANE_BIN ?? join(root, "target/debug/arcane"));
 
 /** The pixels of a PNG with 8-bit RGBA, as the engine writes it. */
-function decodePng(base64) {
+export function pixels(base64) {
   const png = Buffer.from(base64, "base64");
   const [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)];
   const parts = [];
@@ -33,7 +33,7 @@ function decodePng(base64) {
 
 /** The tick that clock.ts and games like it draw, as 16 blocks. */
 export function shownTick(base64) {
-  const { red } = decodePng(base64);
+  const { red } = pixels(base64);
   return Array.from({ length: 16 }, (_, bit) => (red(bit * 20 + 10, 10) > 127 ? 1 << bit : 0)).reduce((a, b) => a + b);
 }
 

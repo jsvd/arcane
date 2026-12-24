@@ -711,6 +711,17 @@ const faults = [
     ],
   },
   {
+    name: "centered-origin",
+    breaks: "The world origin is in the middle of the screen, as before 0.23 and as a guide still said",
+    file: "runtime/rendering/camera.ts",
+    from: "return clampToBounds(camera);",
+    to: "const { x, y, zoom } = clampToBounds(camera);\n  const { width, height } = frameInput().viewport;\n  return { x: x - width / 2 / zoom, y: y - height / 2 / zoom, zoom };",
+    caughtBy: [
+      ["runtime/rendering/camera.test.ts", "with a zero camera, the origin is the top-left corner and not the center", /400/],
+      ["runtime/rendering/camera.test.ts", "a followed target is in the center", /200/],
+    ],
+  },
+  {
     name: "silent-physics",
     breaks: "In Node, physics calls do nothing and return zeros, as before #81",
     file: "runtime/host/index.ts",

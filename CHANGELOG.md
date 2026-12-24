@@ -57,6 +57,8 @@ All notable changes to Arcane are documented here.
 - **Catalog files** — `arcane catalog` served any file that the user could read, for paths with `..` or an absolute path in `/sprite/` and `/audio/`. `/pack-files/` listed images elsewhere. All three now stay inside the folder of the pack, also for encoded paths and symbolic links
 
 ### Fixed
+- **Names missing from the type declarations** — `shakeCamera`, `flashScreen`, `drawScreenFlash`, `drawCircle`, `drawLine`, `rgb`, `Color` and others that `@arcane/runtime/rendering` passes on, `easingLinear`, `SdfVec2` and `InputOverride` worked when the game ran, but the type check refused them
+- **Guides** — the agent guides no longer name the removed `systems` module, the store or a camera whose origin is the center. [Coordinates](templates/default/docs/coordinates.md#where-a-world-point-lands) says where a world point lands on screen, and `node scripts/check-camera-window.mjs` checks it in the pixels of a window
 - **Images that a GPU cannot hold** — a texture with a side of 0 or above 8192 pixels, or with the wrong number of bytes, is reported and left out. It used to end the game
 - **Wrong answers without a window** — `getCamera()`, `screenToWorld()`, `getTile()` and text sizes now give the same answer in tests as in a window. They used to return zeros or other defaults, and every texture had ID 0
 - **Render targets** — sprites, text, shapes and SDF drawn between `beginRenderTarget()` and `endRenderTarget()` go into the target. They used to land in the window. Several targets of different sizes in one frame each keep their own scale

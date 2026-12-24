@@ -101,7 +101,7 @@ All engine operations are available as CLI commands:
 |---|---|
 | `/test-all` | Run all 4 test suites (Node, V8, Rust, headless check) and report a unified summary |
 | `/phase-complete [N] [name]` | Phase transition checklist: run tests, discover new files, regenerate declarations, update status lines |
-| `/api-sync` | Regenerate `arcane.d.ts` from runtime source and check for drift |
+| `/api-sync` | Regenerate `templates/default/types/*.d.ts` from runtime source and check for drift |
 | `/release X.Y.Z` | Full release workflow: changelog, version bump, tests, commit, tag, push, crates.io publish, GitHub release |
 | `/verify` | Run all tests, regenerate declarations, type-check scaffolded project. The "did I break anything?" button |
 
