@@ -532,7 +532,7 @@ fn test_body_sleeps_after_being_still() {
     ))];
     // Run update_sleep many times with small dt so sleep_timer accumulates > 0.5
     for _ in 0..100 {
-        update_sleep(&mut bodies, &[], (0.0, 400.0), 0.016);
+        update_sleep(&mut bodies, &[], &[], (0.0, 400.0), 0.016);
     }
     assert!(bodies[0].as_ref().unwrap().sleeping);
 }
@@ -549,7 +549,7 @@ fn test_moving_body_does_not_sleep() {
     ))];
     bodies[0].as_mut().unwrap().vx = 10.0;
     for _ in 0..100 {
-        update_sleep(&mut bodies, &[], (0.0, 400.0), 0.016);
+        update_sleep(&mut bodies, &[], &[], (0.0, 400.0), 0.016);
     }
     assert!(!bodies[0].as_ref().unwrap().sleeping);
 }
@@ -577,7 +577,7 @@ fn test_sleeping_body_wakes_on_contact_with_awake_body() {
         tangent: (0.0, 0.0),
     }];
 
-    update_sleep(&mut bodies, &contacts, (0.0, 400.0), 0.016);
+    update_sleep(&mut bodies, &contacts, &[], (0.0, 400.0), 0.016);
     assert!(!bodies[0].as_ref().unwrap().sleeping);
 }
 
@@ -4059,7 +4059,7 @@ fn identical_worlds_stay_identical() {
     // solver changes this value too. Then check the other tests and update it.
     // `sin` and `cos` come from the system library, so other platforms may differ.
     if cfg!(all(target_os = "linux", target_env = "gnu", target_arch = "x86_64")) {
-        assert_eq!(first.last(), Some(&10371521457310733497));
+        assert_eq!(first.last(), Some(&14662791684157249685));
     }
 }
 
@@ -4370,10 +4370,12 @@ fn riders_stay_on_a_lift_at_any_speed() {
                 world.set_velocity(lift, dx * speed, dy * speed);
                 run(&mut world, 4.0);
                 let way = speed * 4.0;
+                // Friction of half the weight needs v²/400 units to give a box the speed of the lift
+                let slip = 0.5 + speed * speed / 400.0;
                 for &(id, x, y, share) in &riders {
                     let body = world.get_body(id).unwrap();
                     let (x, y) = (x + dx * way * share, y + dy * way);
-                    assert!((body.x - x).abs() < 1.5 && (body.y - y).abs() < 0.5 && !body.sleeping,
+                    assert!((body.x - x).abs() < slip && (body.y - y).abs() < 0.5 && !body.sleeping,
                         "({dx}, {dy}) at {speed}, asleep before: {was_asleep}: body {id} is at {}, {} and not at {x}, {y}. Asleep: {}",
                         body.x, body.y, body.sleeping);
                 }
@@ -4398,6 +4400,18 @@ fn riders_sleep_again_when_a_lift_stops() {
             assert!(body.sleeping && (body.y - y - moved).abs() < 0.5, "body {id} is at {}, asleep: {}", body.y, body.sleeping);
         }
     }
+}
+
+/// A static body with a speed does not move, but takes along what lies on it.
+#[test]
+fn a_slow_belt_takes_boxes_along() {
+    let mut world = PhysicsWorld::new(0.0, 400.0);
+    let belt = add_box(&mut world, BodyType::Static, 200.0, 0.0, 110.0);
+    let rider = add_box(&mut world, BodyType::Dynamic, 10.0, 0.0, 90.0);
+    world.set_velocity(belt, 5.0, 0.0);
+    run(&mut world, 4.0);
+    let x = world.get_body(rider).unwrap().x;
+    assert!((x - 20.0).abs() < 0.5, "the box is at {x}");
 }
 
 #[test]
@@ -4454,20 +4468,24 @@ fn sleeping_bodies_fall_when_layers_let_them_through() {
         for of_support in [true, false] {
             let mut world = PhysicsWorld::new(0.0, 400.0);
             let floor = add_box(&mut world, BodyType::Static, 200.0, 0.0, 300.0);
-            world.set_collision_layers(floor, 2, 0xFFFF);
             let support = add_box(&mut world, kind, 100.0, 0.0, 280.0);
+            world.set_collision_layers(floor, 2, 0xFFFF);
+            world.set_collision_layers(support, 1, 0xFFFF);
             let stack = [260.0, 240.0].map(|y| add_box(&mut world, BodyType::Dynamic, 10.0, 0.0, y));
             run(&mut world, 5.0);
             assert!(stack.iter().all(|&id| is_asleep(&world, id)));
 
-            world.set_collision_layers(support, 0xFFFF, 0xFFFF); // As it was
+            world.set_collision_layers(support, 1, 0xFFFF); // As it was
             assert!(stack.iter().all(|&id| is_asleep(&world, id)), "nothing changed, and they woke");
-            world.set_collision_layers(if of_support { support } else { stack[0] }, 0xFFFF, 2);
+            if of_support {
+                world.set_collision_layers(support, 0, 0);
+            } else {
+                world.set_collision_layers(stack[0], 0xFFFF, 2);
+            }
             run(&mut world, 1.0);
+            // The lower box lands on the floor. The other one lands on it, and also on the support if that still holds it
             let y = stack.map(|id| world.get_body(id).unwrap().y);
-            // The lowest box lands on the floor. The other one does too, or on the box or the support that still holds it
-            let second = if of_support { 270.0 } else { 260.0 };
-            assert!((y[0] - 280.0).abs() < 1.0 && y[1] >= second - 11.0, "{kind:?}, of the support: {of_support}: the boxes are at {y:?}");
+            assert!((y[0] - 280.0).abs() < 1.0 && (y[1] - 260.0).abs() < 1.0, "{kind:?}, of the support: {of_support}: the boxes are at {y:?}");
         }
     }
 }
