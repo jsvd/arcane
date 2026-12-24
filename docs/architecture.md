@@ -92,6 +92,7 @@ light    = intensity * dot(normal, toLamp) * (64 / distance)^2 * (1 - (distance 
 lit      = texture * tint * clamp(ambient + sum(lamp color * light), 0, 1)
 ```
 
+- **The place of a pixel** is that of the middle of the image pixel that it shows. Without this, an image pixel that reaches over the edge of a tile was lit like its side there, which gave dark dots between tiles. Images whose pixels are drawn larger than 4 world units, such as plain colors, are lit point by point.
 - **Rays** go from the place to each lamp against every box, in one loop. There is no tree of boxes, so the cost grows with their number. TypeScript leaves out boxes that are further from every lamp than its radius.
 - **Floors** is the fallback: a box stops light where the line crosses the height of its middle. TypeScript sends only solids that are lower than they are wide.
 - **Normal maps** lean along the face that is shown: red is right in the picture and green is up, both on the surface. Emission and GI work as for other [materials](#materials). Directions of the relief turn with flips and rotation.
@@ -100,7 +101,17 @@ lit      = texture * tint * clamp(ambient + sum(lamp color * light), 0, 1)
 
 **Without a call** a frame has the same draw calls, buffers, bindings and pixels as before. Places travel apart from the sprites, 32 bytes for each sprite that has one, so the packed sprite did not grow. The shader, a uniform buffer of 8.5 KB and the pipelines are made in the first frame that calls it. `without_lights_in_space_a_place_costs_and_changes_nothing` in `core/tests/renderer_gpu/space_light.rs` compares counts and bytes.
 
-With it, sprites with and without a place do not share a draw call, and each draw call has one more small buffer.
+**Cost with it.** Sprites with and without a place do not share a draw call. A draw call of sprites with a place has one more buffer, for the places, and one more binding, for the material that every one of them has. The rest is the loop: *lamps in reach × boxes* tests for each pixel.
+
+| 640×480 covered by 1,000 sprites, 4 lamps | Until drawn |
+| --- | ---: |
+| Off | 17 ms |
+| Rays, 16 boxes | 0.3 s |
+| Floors, 16 boxes | 0.3 s |
+| Rays, 64 boxes | 1.3 s |
+| Rays, 256 boxes | 4.7 s |
+
+One run on Mesa's software Vulkan with 2 busy cores. **It says nothing about real hardware**, and nobody has timed it there. It does show that the time grows with the number of boxes, and that `"floors"` saves only the boxes that it leaves out: the gatehouse has 7 instead of 14.
 
 #### Masks and Depth
 

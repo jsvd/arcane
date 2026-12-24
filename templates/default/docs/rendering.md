@@ -291,7 +291,7 @@ import { drawSprite, lightSpace } from "@arcane/runtime/rendering";
 drawSprite({ ...floorSprite, depth, inSpace: part });
 drawSprite({ ...heroSprite, depth, inSpace: { ...hero, upright: true } });
 const { leftOut } = lightSpace({
-  solids: [...level.solids, hero], view: VIEW, shadows: "rays",  // or "floors": cheaper, light goes through walls
+  solids: [...level.solids, hero], view: VIEW, shadows: "rays",  // or "floors": fewer boxes, light goes through walls
   ambient: { r: 0.1, g: 0.1, b: 0.2 },
   lights: [{ x: 96, y: 96, z: 280, radius: 640, g: 0.7, b: 0.4, intensity: 3 }],
 });

@@ -189,6 +189,23 @@ Each cascade has a quarter of the probes and four times the directions, so each 
 
 Upkeep, estimated: shadow rays need a buffer of boxes and one loop in two shaders. The prototype needs a hash table on the GPU, atomic sums, four passes, and probes that games have to understand when they see blocks.
 
+## What was built
+
+Since [#145](https://github.com/jsvd/arcane/issues/145) the engine has [shadow rays](../architecture.md#light-in-space) and the fallback. The maintainer approved this before any timing, as long as it is off by default. `check-rays.mjs` draws the scene of this page in a window, all 41 frames of all three levels, and reads the pixels back:
+
+| | Stray light under the balcony: closed, opening, wall | Stray light behind the wall | Light that the opening adds |
+| --- | --- | ---: | ---: |
+| Shadow rays, engine | 0.68%, 0.49%, 0.42% | 0.44% | 88.2% |
+| Shadow rays, study | 0.68%, 0.48%, 0.42% | 0.44% | 87.6% |
+| Floors, engine | 0.68%, 0.71%, 0.42% | 15.1% | 105% |
+| Floors, study | 0.68%, 0.69%, 0.42% | 14.9% | 104% |
+
+The regions, the reference and the unit are those of the study. **The light differs in two ways.** The engine has normal maps on the stones and no reads of a height map. It has one ambient light, here that of the ground, so the upper storey is not compared. With the same settings the copy in TypeScript adds 87.7% through the opening. The rest comes from rounding to 8 bits.
+
+At most 0.02% of the visible pixels differ from that copy by more than 2 of 255. The worst ones are at the edges of shadows, where a pixel falls on one side or the other.
+
+So what this page says about shadow rays still holds: walls stop light, the bounce under an opening is missing, and **no graphics card was timed**.
+
 ## Departures from the paper
 
 We worked from a summary of [Split Radiance Cascades](https://arxiv.org/abs/2607.20384) (Freeman, Sannikov, Patt-Francis), not from its text. No code of theirs was found. **The paper's results are neither confirmed nor refuted here.**
@@ -215,7 +232,7 @@ We worked from a summary of [Split Radiance Cascades](https://arxiv.org/abs/2607
 - The camera moves by whole pixels and nothing leaves the picture. Probes that vanish at its edge were not tested.
 - Movement was measured and not watched. We looked at every picture on this page. No other person has.
 - The first region of the opening counted a few pixels that show another surface in the closed level. Shadow rays had 88.2% and has 87.6% now. No verdict changed.
-- Nothing here is in the renderer. No [fault](engine-guarantees.md) or CI check covers a new promise, because there is none.
+- The study itself put nothing into the renderer. [What was built](#what-was-built) came later, with tests of its own.
 
 **Found on the way, in the engine as it is:** GI lets light through thin occluders. In one example a wall crosses the whole picture and is 4 pixels thick. A quarter of the light remains behind it, because coarse probes on both sides are mixed. When the camera moves by a pixel, 1 pixel in 100 changes by 9 steps, because probes belong to the screen. Both numbers are from the copy.
 
@@ -224,6 +241,8 @@ We worked from a summary of [Split Radiance Cascades](https://arxiv.org/abs/2607
 ```sh
 node --test scripts/lighting/lighting.test.ts                              # 11 tests, a few seconds
 ARCANE_BIN=target/debug/arcane node scripts/lighting/check-engine.mjs      # the copy against a window
+ARCANE_BIN=target/debug/arcane node scripts/lighting/check-rays.mjs [folder]   # lightSpace() against the same references
+node scripts/lighting/places.mjs                                           # ways to tell where a pixel is, for ADR-031
 node scripts/lighting/fit.mjs > scripts/lighting/fitted.json               # settings of the simple methods
 node scripts/lighting/evaluate.mjs [folder]                                # everything above, 10 to 15 minutes
 ```

@@ -31,8 +31,8 @@ export type SpaceLightOptions = Readonly<{
   /**
    * How a pixel finds out whether a light reaches it.
    * - `"rays"`: a line to each light, against every box. Right for floors, walls and actors
-   * - `"floors"`: one crossing for each floor above or below. Costs less, and light goes through walls and actors.
-   *   A solid counts as a floor if it is lower than it is wide and long
+   * - `"floors"`: only whether the line crosses a floor on its way. Fewer boxes to test, but light goes through walls
+   *   and actors. A solid counts as a floor if it is lower than it is wide and long
    */
   shadows: "rays" | "floors";
 }>;

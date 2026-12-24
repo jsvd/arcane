@@ -506,6 +506,7 @@ The zeros for the last three hold by construction for a sprite that shows exactl
 - The search is tempting, because no sprite would change. It fails where the picture is not the level: actors, props and everything that a cutaway fades.
 - **Falloff** is that of a real lamp, with the square of the distance, and not the soft edge of `addPointLight()`. It is what the study measured. Full light at one tile gives intensity a meaning, and the radius only says where the light ends.
 - **`lightSpace()` has its own ambient light**, so a game does not make everything else dark, and a host that cannot do it shows the scene as before.
+- **One place for each pixel of the image**, and not for each pixel of the window. The silhouette of the art then agrees with the box, and shadows look like pixel art.
 - **Limits are fixed**, 8 lamps and 256 boxes in a uniform buffer. That works on every device that runs the engine. A storage buffer would take more, but a loop over thousands of boxes for each pixel needs a tree first.
 
 **What it cannot do:** art whose shape is not a box, such as a round tower or a tree, is lit as its box or as a flat figure. A texture of places would fix that and could be added to materials. **It was not timed on a physical graphics card**, so it stays off by default.

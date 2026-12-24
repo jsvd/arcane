@@ -284,3 +284,49 @@ fn without_lights_in_space_a_place_costs_and_changes_nothing() {
     stage.sprites.light_space(&stage.gpu.device, &stage.gpu.queue, None);
     assert!((cost(&stage, &sprites(true)) == (before, plain)), "after the last");
 }
+
+/// Draw calls and bindings for 1,000 sprites, and how long they take with more and more boxes.
+/// Timings only print, with --nocapture. A software driver says nothing about real hardware.
+#[test]
+#[ignore] // requires GPU
+fn a_thousand_sprites_in_space_stay_in_one_batch() {
+    use std::time::Instant;
+    let mut stage = Stage::new();
+    let sprites: Vec<SpriteCommand> = (0..1000u32).map(|i| {
+        let (x, y) = ((i % 40) as f32 * 16.0, (i / 40) as f32 * 19.0);
+        SpriteCommand { x, y, w: 16.0, h: 16.0, ..showing(space_box([-1000.0, -1000.0, -16.0], [3000.0, 3000.0, 0.0]), false) }
+    }).collect();
+    // No box is in the way, so every line is tested against all of them
+    let scene = |rays: bool, boxes: usize| SpaceLighting {
+        rays, boxes: vec![space_box([5000.0; 3], [5001.0; 3]); boxes],
+        ..lighting(&[1, 2, 3, 4].map(|i| SpaceLight { radius: 3000.0, ..white_lamp([200.0 * f64::from(i), 300.0, 200.0], 1.0) }), &[])
+    };
+    for (name, space) in [
+        ("off", None), ("rays, 16 boxes", Some(scene(true, 16))), ("floors, 16 boxes", Some(scene(false, 16))),
+        ("rays, 64 boxes", Some(scene(true, 64))),
+    ] {
+        let Stage { gpu, sprites: pipeline, textures, shaders } = &mut stage;
+        pipeline.light_space(&gpu.device, &gpu.queue, space.as_ref());
+        pipeline.prepare(&gpu.device, &gpu.queue, &gpu.create_camera(640.0, 480.0), &lamp(320.0, 240.0, 400.0, 0.5).to_uniform());
+        let target = gpu.create_target(640, 480);
+        let (mut record, mut total) = (Vec::new(), Vec::new());
+        for _ in 0..5 {
+            let start = Instant::now();
+            let mut encoder = gpu.device.create_command_encoder(&Default::default());
+            let stats = pipeline.render(
+                &gpu.device, &gpu.queue, textures, shaders, &sprites, &[], false, &target.view, &mut encoder,
+                Some(wgpu::Color::BLACK), None,
+            );
+            gpu.queue.submit([encoder.finish()]);
+            record.push(start.elapsed().as_secs_f64() * 1000.0);
+            gpu.device.poll(wgpu::Maintain::Wait);
+            total.push(start.elapsed().as_secs_f64() * 1000.0);
+            // As with a material, there is one binding more for the lights and one for the empty material
+            let bind_groups = if space.is_some() { 5 } else { 3 };
+            assert_eq!(stats, SpriteStats { draws: 1, pipelines: 1, bind_groups, vertex_bytes: 0 }, "{name}");
+        }
+        record.sort_by(f64::total_cmp);
+        total.sort_by(f64::total_cmp);
+        println!("{name}: recorded in {:.2} ms, drawn in {:.1} ms", record[2], total[2]);
+    }
+}
