@@ -748,8 +748,9 @@ const faults = [
     from: "Math.max(volume.bottom, box.bottom) < Math.min(volume.top, box.top)",
     to: "Math.max(volume.bottom, box.bottom) <= Math.min(volume.top, box.top)",
     caughtBy: [
-      [RUIN, "blocks a tall actor under the upper floor, and lets one through that just fits", /upper/],
       [SPATIAL, "lets things touch on every side", /true/],
+      // The ruin does not compile with this fault, so its own tests cannot start.
+      [LEVEL, "lets solids touch, and lets a block stand in the hole of a floor", /It shares space with/],
     ],
   },
   {
