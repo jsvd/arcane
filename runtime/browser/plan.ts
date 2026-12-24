@@ -3,7 +3,7 @@
  * shaders read. See scene.rs, sprite.rs and depth_stencil.rs. Nothing here needs a GPU.
  */
 import {
-  BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, REPEAT, SHAPE_STRIDE, SPRITE_STRIDE, TRANSLUCENT,
+  BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, PLACE_STRIDE, REPEAT, SHAPE_STRIDE, SPRITE_STRIDE, TRANSLUCENT,
 } from "../host/layout.ts";
 import type { Draws, Pass, SdfShape } from "../host/types.ts";
 import { SDF_FLOATS, sdfInstance, sdfKey } from "./sdf.ts";
@@ -22,6 +22,8 @@ type SpriteState = {
   texture: number; repeat: boolean; shader: number; blend: number; phase: Phase; material: number; mesh: number;
   /** Where the vertices of a deformed mesh begin in the frame, or -1 for those of the mesh itself. */
   vertex: number;
+  /** Lit by the lights that have a height, because it says where it is in space. */
+  inSpace: boolean;
 };
 
 /** Where a draw shows. A pixel inside of its mask has the `reference` in the stencil. */
@@ -29,7 +31,8 @@ type Place = { space: Pass["space"]; stencil: Stencil; reference: number };
 
 /** Draws that need no other pipeline or binding in between. `first` counts sprites, corners or SDF shapes of the frame. */
 export type Batch = Place & { first: number; count: number }
-  & ({ kind: "sprites" } & SpriteState | { kind: "shapes" }
+  /** `place` is where the places of sprites in space begin. The others have none. */
+  & ({ kind: "sprites"; place: number } & SpriteState | { kind: "shapes" }
     /** `shape` is the first of them. The others have the same key, which means the same shader. */
     | { kind: "sdf"; key: string; shape: SdfShape });
 
@@ -43,6 +46,8 @@ export type Step = {
 
 /** Floats per sprite instance: position, size, UV corner, UV size, tint, rotation, origin and depth. */
 export const INSTANCE_FLOATS = 16;
+/** Floats per place: the low corner of its box, 1 if the sprite is upright, the high corner and an unused one. */
+export const PLACE_FLOATS = 8;
 /** Floats per corner of a shape: position and color. */
 export const CORNER_FLOATS = 6;
 
@@ -74,9 +79,10 @@ export class FrameNumbers {
   sdf = new Floats();
   /** x and y of each vertex of the deformed meshes. */
   vertices = new Floats();
+  places = new Floats();
 
   clear(): void {
-    this.instances.length = this.corners.length = this.sdf.length = this.vertices.length = 0;
+    for (const floats of [this.instances, this.corners, this.sdf, this.vertices, this.places]) floats.length = 0;
   }
 }
 
@@ -86,8 +92,8 @@ export const STENCIL_START = 1;
 const DEPTH_STEPS = 2 ** 23;
 const PHASE_ORDER: Record<Phase, number> = { flat: 0, cutout: 1, translucent: 2 };
 
-/** Add a pass to the numbers of a frame, and return its draw calls in order. */
-export function planPass(pass: Pass, numbers: FrameNumbers): Step[] {
+/** Add a pass to the numbers of a frame, and return its draw calls in order. `lightsSpace`: the frame has `Lighting.space`. */
+export function planPass(pass: Pass, numbers: FrameNumbers, lightsSpace = false): Step[] {
   const { space, masks } = pass;
   const items = sortDraws([pass, ...masks.map(({ draws }) => draws)], numbers);
   const attached = masks.length > 0 || items.some(({ depth }) => depth > 0);
@@ -106,7 +112,7 @@ export function planPass(pass: Pass, numbers: FrameNumbers): Step[] {
       steps.push(step = { attached, fresh: !step, batches: [], mask: 0 });
     }
     step.mask ||= item.mask;
-    addDraw(step.batches, item, places[item.mask], numbers);
+    addDraw(step.batches, item, places[item.mask], numbers, lightsSpace);
   }
   for (const step of steps) step.batches.unshift(...planMask(masks, step.mask, places, numbers));
   return steps;
@@ -133,6 +139,8 @@ type Item = {
   /** For the depth buffer: greater is nearer. 0 without a depth. */
   depth: number;
   state?: SpriteState;
+  /** Its record in `Draws.places`, if it has one. */
+  place?: Float32Array;
   sdf?: SdfShape;
 };
 
@@ -146,9 +154,12 @@ function sortDraws(all: readonly Draws[], numbers: FrameNumbers): Item[] {
   all.forEach((draws, mask) => {
     const ints = new Int32Array(draws.sprites.buffer, draws.sprites.byteOffset, draws.sprites.length);
     const vertices = numbers.vertices.length / 2;
+    const before = sprites.length;
     for (let at = 0; at < ints.length; at += SPRITE_STRIDE) {
       sprites.push({ kind: "sprites", data: draws.sprites, ints, at, layer: ints[at + 5], mask, depth: 0, state: spriteState(draws.sprites, ints, at, vertices) });
     }
+    const places = new Int32Array(draws.places.buffer, draws.places.byteOffset, draws.places.length);
+    for (let at = 0; at < places.length; at += PLACE_STRIDE) sprites[before + places[at]].place = draws.places.subarray(at, at + PLACE_STRIDE);
     if (draws.vertices.length) numbers.vertices.append(draws.vertices);
     for (let at = 0; at < draws.shapes.length; at += SHAPE_STRIDE) {
       shapes.push({ kind: "shapes", data: draws.shapes, ints, at, layer: draws.shapes[at + 1], mask, depth: 0 });
@@ -165,7 +176,8 @@ function sortDraws(all: readonly Draws[], numbers: FrameNumbers): Item[] {
     || a.state.blend - b.state.blend
     || a.state.texture - b.state.texture
     || a.state.material - b.state.material
-    || Number(a.state.repeat) - Number(b.state.repeat));
+    || Number(a.state.repeat) - Number(b.state.repeat)
+    || Number(a.place !== undefined) - Number(b.place !== undefined));
   for (const list of [shapes, sdf]) list.sort((a, b) => a.layer - b.layer || a.mask - b.mask);
   return merge(merge(sprites, shapes), sdf);
 }
@@ -192,7 +204,7 @@ function spriteState(data: Float32Array, ints: Int32Array, at: number, vertices:
   return {
     texture: ints[at], repeat: (flags & REPEAT) !== 0, shader, blend, phase,
     material: (flags & ~HAS_MESH) >>> MATERIAL_SHIFT, mesh: isMesh ? ints[at + 6] : 0,
-    vertex: isMesh && ints[at + 7] ? vertices + ints[at + 7] - 1 : -1,
+    vertex: isMesh && ints[at + 7] ? vertices + ints[at + 7] - 1 : -1, inSpace: false,
   };
 }
 
@@ -210,10 +222,10 @@ function rankDepths(sprites: Item[]): void {
 
 const sameState = (a: SpriteState, b: SpriteState) =>
   a.texture === b.texture && a.repeat === b.repeat && a.shader === b.shader && a.blend === b.blend && a.phase === b.phase
-  && a.material === b.material && a.mesh === b.mesh && a.vertex === b.vertex;
+  && a.material === b.material && a.mesh === b.mesh && a.vertex === b.vertex && a.inSpace === b.inSpace;
 
 /** Add an item to the last batch, or to a new one if that needs something else. */
-function addDraw(batches: Batch[], item: Item, place: Place, { instances, corners, sdf }: FrameNumbers): void {
+function addDraw(batches: Batch[], item: Item, place: Place, { instances, corners, sdf, places }: FrameNumbers, lightsSpace = false): void {
   const { space, stencil, reference } = place;
   const last = batches.at(-1);
   const follows = last?.kind === item.kind && last.space === space && last.stencil === stencil && last.reference === reference;
@@ -235,8 +247,11 @@ function addDraw(batches: Batch[], item: Item, place: Place, { instances, corner
   let state = item.state!;
   if (stencil === "add" || stencil === "remove") state = { ...state, shader: 0, blend: 0, phase: "flat", material: 0 };
   else if (state.shader) state = { ...state, blend: 0, material: 0 }; // A custom shader decides the look
+  // A mesh and a custom shader are lit as without a place, and nothing in screen space has one
+  else if (lightsSpace && item.place && !state.mesh) state = { ...state, inSpace: true };
   if (follows && last.kind === "sprites" && sameState(last, state)) last.count++;
-  else batches.push({ kind: "sprites", ...place, first: instances.length / INSTANCE_FLOATS, count: 1, ...state });
+  else batches.push({ kind: "sprites", ...place, first: instances.length / INSTANCE_FLOATS, count: 1, place: places.length / PLACE_FLOATS, ...state });
+  if (state.inSpace) addPlace(item.place!, places);
   addSprite(item, state.phase === "flat" ? 0 : item.depth, instances);
 }
 
@@ -252,6 +267,13 @@ function addSprite({ data: s, ints, at, state }: Item, depth: number, instances:
     s[at + 10], s[at + 11], s[at + 12], s[at + 13] * s[at + 18],
     s[at + 14], s[at + 15], s[at + 16], depth,
   );
+}
+
+function addPlace(place: Float32Array, places: Floats): void {
+  const [x0, y0, bottom, x1, y1, top] = place.subarray(2);
+  // An integer among the floats
+  const upright = new Int32Array(place.buffer, place.byteOffset + 4, 1)[0];
+  places.push(x0, y0, bottom, upright, x1, y1, top, 0);
 }
 
 const LINE = 1;

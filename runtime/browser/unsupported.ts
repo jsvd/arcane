@@ -7,7 +7,6 @@ export type Unsupported = { feature: string; effect: string };
 export const STRANGE_GAMEPAD: Unsupported = {
   feature: "a gamepad without the standard mapping", effect: "The browser does not know its buttons and sticks, so they are not read",
 };
-const LIGHT_SPACE: Unsupported = { feature: "lightSpace", effect: "lightSpace() is left out. Sprites look as they do without it" };
 
 /** Something that a newer engine has and this host has never heard of. */
 const unknown = (feature: string): Unsupported => ({ feature, effect: "The browser host does not know it, so it is left out" });
@@ -45,7 +44,6 @@ export function unsupportedInFrame(frame: FrameOutput): Unsupported[] {
   for (const pass of frame.passes) {
     for (const draws of [pass, ...pass.masks.map((mask) => mask.draws)]) check(draws, PASS_FIELDS, (field) => `draws of the kind "${field}"`);
   }
-  if (frame.lighting.space) found.push(LIGHT_SPACE);
   for (const { type } of frame.audio) {
     if (!SOUND_COMMANDS.includes(type)) found.push(unknown(`the sound command "${type}"`));
   }

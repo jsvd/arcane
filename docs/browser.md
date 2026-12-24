@@ -38,7 +38,7 @@ The folder `build-<hash>` is named after its contents, so a browser never mixes 
 | Masks, materials, meshes, render targets | The same | |
 | Post-processing effects | The same | |
 | SDF shapes | The same | |
-| Lights and global illumination | The same | Directional lights do nothing and a spot light shines to all sides, as in the native window |
+| Lights, [light for stacked floors](spatial.md#light) and global illumination | The same | Directional lights do nothing and a spot light shines to all sides, as in the native window |
 | Keyboard | DOM events | The name of a key without Shift is known for US symbols and digits only |
 | Mouse | DOM events | |
 | Touch | All fingers. A tap is also a click, so a game for the mouse can be tapped. [Buttons](#phones) for the rest | A window gives no clicks for touches, and shows no buttons |
@@ -76,7 +76,6 @@ Names, the triggers' points of 0.75 and 0.65, and the first gamepad of several a
 | Feature | What the player gets | The build says |
 | --- | --- | --- |
 | Rigid body physics | Nothing: the game does not start | An error. `--allow` does not help |
-| `lightSpace()` | Its sprites as without it: evenly bright, unless the game also sets ambient light | `lightSpace` |
 | Gamepads whose layout the browser does not know | Its name, and no input | Nothing. The console says so when one is connected |
 | Rumble | None, as in the native window | Nothing |
 | Text input on a phone | No keyboard opens | Nothing |
@@ -85,7 +84,7 @@ Names, the triggers' points of 0.75 and 0.65, and the first gamepad of several a
 
 A kind of draw, light, effect, asset or sound command that this host has never heard of is named and left out, and the build stops at it. `--allow` with that name builds anyway. So a new feature of the engine cannot disappear without a word.
 
-Of the 34 demos that open a window, 32 build as they are. The gatehouse is one of them, because it starts without its light. Who switches it on sees no difference, and the console says why. `demos/roguelike/encounter-visual.ts` needs `--debug`, because it compares rules with agent tools, and `physics-playground` cannot be built. `node scripts/check-browser.mjs --demos` compares this with the build of each.
+Of the 34 demos that open a window, 32 build as they are. `demos/roguelike/encounter-visual.ts` needs `--debug`, because it compares rules with agent tools, and `physics-playground` cannot be built. `node scripts/check-browser.mjs --demos` compares this with the build of each.
 
 ## Rules that give the same everywhere
 
@@ -110,7 +109,10 @@ A recording from Node or `arcane test` plays the same in a browser, tick by tick
 | `targets` | 473 | 122,944, with the camera of the window |
 | `effects`, all four in a row | 0 | 221,177, without the parameters of the game |
 | `sdf`, with each fill | 96 | 6,609, without rotation |
-| `gi` | 27 | 410,783, without its light |
+| `gi`, with a box lit in space | 34 | 411,551, without its light |
+| `space-light`: light for stacked floors | 0 | 28,709, if nothing stops the light |
+
+The gatehouse is compared too, without its light and with both kinds. Only the building counts there, because the texts of its HUD have more edges than the tolerance allows. 59 of 288,000 pixels differ in each.
 
 What differs lies at edges of glyphs, circles and turned sprites. Two drivers draw these scenes, SwiftShader and lavapipe, both on the CPU.
 

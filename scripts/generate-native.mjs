@@ -76,7 +76,7 @@ export function generate() {
 export const glyphs = ${source(glyphs())};
 
 export const shaders = ${source({
-    ...Object.fromEntries(["sprite", "material", "geom", "msdf", "radiance"].map((name) => [name, wgsl(name)])),
+    ...Object.fromEntries(["sprite", "material", "geom", "msdf", "radiance", "space_light"].map((name) => [name, wgsl(name)])),
     compose: constant("radiance.rs", "COMPOSE_WGSL"),
   })};
 
