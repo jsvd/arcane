@@ -14,7 +14,7 @@ This guide is for contributors to the engine. The [game template](templates/defa
 - For the initial fixture, start in [roguelike.ts](demos/roguelike/roguelike.ts) and its [tests](demos/roguelike/roguelike.test.ts). Preserve the pre-fix trace before working on [#11](https://github.com/jsvd/arcane/issues/11). Keep baseline measurements separate from engine fixes.
 - Reproduce defects on a named revision. Record inputs and expected results independently of the implementation. For a simulation change, compare the affected player, agent, preview and replay paths. Flag unsupported state explicitly.
 - Keep gameplay tests headless. Import the shared `runtime/testing/harness.ts` in TypeScript tests. For rendering changes, distinguish draw submissions from GPU output. Report skipped checks and their reasons. See [agent capabilities](docs/agent-tooling.md#agent-capabilities-and-limitations).
-- Distinguish a passing example, bounded exploration, and a checked proof with assumptions. A timeout or pruned search leaves the result incomplete.
+- Distinguish a passing example, bounded exploration, and a checked proof with assumptions. A timeout or pruned search leaves the result incomplete. See [what a check shows](docs/verification.md).
 
 ## Verify and hand off
 

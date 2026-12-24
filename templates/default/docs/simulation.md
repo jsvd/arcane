@@ -149,7 +149,7 @@ Pass the window size this way too, because rules cannot read it.
 
 ## Real-time games
 
-Declare `tickRate` and let a ticker turn frame time into ticks. The rules then run at 60 ticks per second on every screen, and the same actions always give the same game.
+Declare `tickRate` and let a ticker turn frame time into ticks. The rules then run at 60 ticks per second at any frame rate from 12 up. Below that the game slows down. The same actions in the same ticks give the same game.
 
 ```typescript
 import { createTicker, createWorld, defineGame, step } from "@arcane/runtime/sim";

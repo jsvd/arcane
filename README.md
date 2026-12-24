@@ -21,7 +21,7 @@ Changing the distance at which an enemy attacks should be easy to evaluate. Star
 - Register game state and actions for inspection through the CLI and MCP. Games that run on [`step`](docs/simulation.md) give agents their own actions. Other demos supply their own accessors.
 - Record inputs, check properties and sample frame data. Combine these measurements with visual checks for rendering changes.
 
-The [correctness audit](https://github.com/jsvd/arcane/issues/56) tracks limitations in rollback, simulated actions, search completeness and lighting. Cross-revision comparisons are [planned work](https://github.com/jsvd/arcane/issues/41).
+[Engine guarantees](docs/audits/engine-guarantees.md) lists what is tested and what is not. Not verified so far: physical GPUs, sound, and systems other than Linux x64. That games stay easy to change is the goal, and [the measurement](https://github.com/jsvd/arcane/issues/38) has not been run. Two versions of a game can be [compared on the same seeds](docs/simulation.md#comparing-versions-of-a-game). Doing so in a running game is [in progress](https://github.com/jsvd/arcane/issues/41).
 
 ## What It Looks Like
 
@@ -119,7 +119,7 @@ arcane call <entry.ts> list_actions observe   # Use the MCP tools without a wind
 arcane explain player.hp --writers     # Which rules write a field. Also: arcane understand, arcane impact
 ```
 
-## 31 Demo Projects
+## Demo Projects
 
 Platformer, Roguelike, Breakout, Tower Defense, Card Battler, Sokoban, Asteroids, Physics Playground, Isometric Dungeon, Hex Strategy, and more.
 
@@ -157,6 +157,7 @@ cargo check -p arcane-core --no-default-features  # Verify headless
 - [Architecture](https://github.com/jsvd/arcane/blob/main/docs/architecture.md) — Two-layer design, Rust core, TypeScript runtime
 - [API Design](https://github.com/jsvd/arcane/blob/main/docs/api-design.md) — Naming conventions, error handling
 - [Glossary](https://github.com/jsvd/arcane/blob/main/docs/glossary.md) — Canonical definitions for all terms
+- [What a check shows](docs/verification.md) — Which evidence supports which claim
 - [Roadmap](ROADMAP.md) — Milestone goals and exit criteria
 - [Contributing](https://github.com/jsvd/arcane/blob/main/CONTRIBUTING.md) — How to contribute (humans and agents)
 

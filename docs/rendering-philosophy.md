@@ -304,3 +304,19 @@ At the end of the frame, passes in order:
   5. Post-processing effects (if any)
   6. Present frame
 ```
+
+## What a Rendering Check Shows
+
+Three kinds of evidence, for three different questions. None of them answers another one.
+
+| Evidence | How to get it | Shows | Does not show |
+|---|---|---|---|
+| **Recorded draw commands** | [`recordFrame()`, `playFrame()`](../templates/default/docs/testing.md#testing-what-is-drawn) in any test | The game submitted this sprite, with this position, layer and texture | That anyone can see it. It may be hidden, dark, off screen or broken by a shader |
+| **Rendered pixels** | `./scripts/run-gpu-tests.sh` reads pixels back. `capture_frame` takes a picture of a window | This driver drew these pixels | That another driver draws the same, or that it looks good |
+| **Time on a physical GPU** | No engine command measures it | How long that GPU takes, in that build, scene and resolution | Anything about other hardware |
+
+- **Name the adapter.** CI uses a software driver. For revision `1bc8667` it printed `GPU adapter: llvmpipe` with Mesa 26.2.4, and 91 renderer tests passed. This repository has no recorded result from a physical GPU.
+- **`smoke-demos.sh` checks that demos start,** draw more than one flat color and log no error. It does not check that the picture is right.
+- **`frame_ms` and `script_ms`** in `get_frame_stats` are the time between frames and the time in the game's script. Neither is GPU time. The render times in [Architecture](architecture.md) come from the software driver and do not describe real hardware.
+
+[What a check shows](verification.md) has the same for the rules of a game.
