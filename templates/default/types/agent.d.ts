@@ -104,7 +104,7 @@ declare module "@arcane/runtime/agent" {
       error?: string;
   }>;
   /** One field that differs. A side that has no such field leaves it out. */
-  export type Change = Readonly<{
+  export type StateChange = Readonly<{
       /** For `inspect` and `paths`. A list whose entries have an `id` uses it: `enemies.goblin.hp`. */
       path: string;
       before?: unknown;
@@ -163,7 +163,7 @@ declare module "@arcane/runtime/agent" {
   /** One played frame, with what it changed. */
   export type PlayedFrame = Omit<Observation, "world" | "view" | "missing"> & Readonly<{
       /** Fields that changed in this frame. Only below `paths`, if there are any. */
-      changes: readonly Change[];
+      changes: readonly StateChange[];
       /** How many changes were left out, if there are too many. */
       moreChanges?: number;
   }>;

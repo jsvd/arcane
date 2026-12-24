@@ -8,7 +8,7 @@ export type {
   ActionResult,
   RejectionCode,
   Expected,
-  Change,
+  StateChange,
   Probes,
   ObserveOptions,
   Observation,

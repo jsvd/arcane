@@ -7,7 +7,7 @@ import { _errorMessage } from "../sim/values.ts";
 import { defaultDescribe } from "./describe.ts";
 import { _answer, _probeProblem } from "./request.ts";
 import type {
-  ActionInfo, ActionResult, AgentProtocol, Change, DescribeFn, Expected, Observation, ObserveOptions,
+  ActionInfo, ActionResult, AgentProtocol, StateChange, DescribeFn, Expected, Observation, ObserveOptions,
   PlayedFrame, PlayResult, PlayStep, Probes, RejectionCode,
 } from "./types.ts";
 import { _changes, _valueAt } from "./view.ts";
@@ -53,7 +53,7 @@ function parseArgs(argsJson: string | undefined): Record<string, unknown> {
 // The changes between two states, cut to a length that an agent can read.
 export function _listChanges(
   before: unknown, after: unknown, paths?: readonly string[],
-): Readonly<{ changes: readonly Change[]; moreChanges?: number }> {
+): Readonly<{ changes: readonly StateChange[]; moreChanges?: number }> {
   const changes = _changes(before, after, paths);
   if (changes.length <= MAX_CHANGES) return { changes };
   return { changes: changes.slice(0, MAX_CHANGES), moreChanges: changes.length - MAX_CHANGES };

@@ -1,6 +1,6 @@
 import { _isObject } from "../sim/compare.ts";
 import { isRng, _getRngSnapshot } from "../state/rng.ts";
-import type { Change } from "./types.ts";
+import type { StateChange } from "./types.ts";
 
 type Entries = ReadonlyMap<string, unknown>;
 
@@ -36,7 +36,7 @@ function entriesOf(value: Readonly<Record<string, unknown>>, byId: boolean): Ent
   return new Map(Object.entries(value).filter(([, field]) => typeof field !== "function"));
 }
 
-function collect(before: unknown, after: unknown, path: string, changes: Change[]): void {
+function collect(before: unknown, after: unknown, path: string, changes: StateChange[]): void {
   if (Object.is(before, after)) return;
   if (isRng(before) && isRng(after)) return collect(_getRngSnapshot(before), _getRngSnapshot(after), path, changes);
   if (!_isObject(before) || !_isObject(after) || Array.isArray(before) !== Array.isArray(after)) {
@@ -52,8 +52,8 @@ function collect(before: unknown, after: unknown, path: string, changes: Change[
 }
 
 // Every field that differs between two states, only below `paths` if there are any.
-export function _changes(before: unknown, after: unknown, paths: readonly string[] = []): Change[] {
-  const changes: Change[] = [];
+export function _changes(before: unknown, after: unknown, paths: readonly string[] = []): StateChange[] {
+  const changes: StateChange[] = [];
   if (paths.length === 0) collect(before, after, "", changes);
   // `*` stands for entries that may come and go, so compare the whole list. Skip what another path covers.
   const roots = [...new Set(paths.map((path) => path.split(".*")[0]))];
