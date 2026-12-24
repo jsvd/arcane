@@ -191,9 +191,7 @@ fn resolve_manifold_velocity(bodies: &mut [Option<RigidBody>], manifold: &mut Co
 
     let (nx, ny) = manifold.normal;
     let (tx, ty) = manifold.tangent;
-    let velocity_bias = manifold.velocity_bias;
     let mu = (fric_a * fric_b).sqrt();
-    let num_points = manifold.points.len() as f32;
 
     // Solve each contact point
     for point in &mut manifold.points {
@@ -230,18 +228,9 @@ fn resolve_manifold_velocity(bodies: &mut [Option<RigidBody>], manifold: &mut Co
             continue;
         }
 
-        // Bias computation: speculative vs restitution are mutually exclusive.
-        // - Speculative (penetration < 0): not touching yet, just limit approach
-        //   velocity so bodies arrive just-touching. No bounce.
-        // - Touching (penetration >= 0): apply restitution for bounce.
-        let per_point_bias = if point.penetration < 0.0 && sub_dt > 0.0 {
-            // Speculative: allow approach up to separation/dt (negative bias)
-            point.penetration / sub_dt
-        } else {
-            // Actual contact: apply restitution bounce
-            velocity_bias / num_points
-        };
-        let j_new = -(vn - per_point_bias) / inv_mass_sum;
+        // Bodies that do not touch yet may come as close as touching. Bouncing is left to apply_restitution().
+        let bias = if sub_dt > 0.0 { point.penetration.min(0.0) / sub_dt } else { 0.0 };
+        let j_new = -(vn - bias) / inv_mass_sum;
 
         let old_accumulated = point.accumulated_jn;
         point.accumulated_jn = (old_accumulated + j_new).max(0.0);
@@ -347,6 +336,56 @@ fn resolve_manifold_velocity(bodies: &mut [Option<RigidBody>], manifold: &mut Co
                     }
                 }
             }
+        }
+    }
+}
+
+/// Let bodies bounce that were stopped in this sub-step, with the speed that they had before it.
+/// Call it after they have moved: a contact slows a body down before it touches.
+pub fn apply_restitution(bodies: &mut [Option<RigidBody>], manifolds: &[ContactManifold]) {
+    /// The impulse at one corner of a box turns it and changes the speed of the other corner.
+    const PASSES: usize = 4;
+    for manifold in manifolds.iter().filter(|manifold| manifold.velocity_bias > 0.0) {
+        let mut impulses = vec![0.0f32; manifold.points.len()];
+        for _ in 0..PASSES {
+            for (point, total) in manifold.points.iter().zip(&mut impulses) {
+                if point.accumulated_jn > 0.0 {
+                    bounce_at_point(bodies, manifold, point, total);
+                }
+            }
+        }
+    }
+}
+
+/// `total` is what this point got so far. It only ever pushes the bodies apart.
+fn bounce_at_point(
+    bodies: &mut [Option<RigidBody>], manifold: &ContactManifold, point: &ManifoldPoint, total: &mut f32,
+) {
+    let (id_a, id_b) = (manifold.body_a as usize, manifold.body_b as usize);
+    let (Some(a), Some(b)) = (&bodies[id_a], &bodies[id_b]) else { return };
+    let (nx, ny) = manifold.normal;
+    let (wa, wb) = (local_to_world(a, point.local_a), local_to_world(b, point.local_b));
+    let (ra, rb) = ((wa.0 - a.x, wa.1 - a.y), (wb.0 - b.x, wb.1 - b.y));
+    let vn = (b.vx - b.angular_velocity * rb.1 - a.vx + a.angular_velocity * ra.1) * nx
+        + (b.vy + b.angular_velocity * rb.0 - a.vy - a.angular_velocity * ra.0) * ny;
+    let (ra_cross_n, rb_cross_n) = (ra.0 * ny - ra.1 * nx, rb.0 * ny - rb.1 * nx);
+    // Only dynamic bodies give way. A kinematic one has a mass too
+    let share = |body: &RigidBody, r_cross_n: f32| match body.body_type {
+        BodyType::Dynamic => body.inv_mass + r_cross_n * r_cross_n * body.inv_inertia,
+        _ => 0.0,
+    };
+    let inv_mass_sum = share(a, ra_cross_n) + share(b, rb_cross_n);
+    if inv_mass_sum == 0.0 {
+        return;
+    }
+    let impulse = ((manifold.velocity_bias - vn) / inv_mass_sum).max(-*total);
+    *total += impulse;
+    for (id, r_cross_n, impulse) in [(id_a, ra_cross_n, -impulse), (id_b, rb_cross_n, impulse)] {
+        let Some(body) = &mut bodies[id] else { continue };
+        if body.body_type == BodyType::Dynamic {
+            body.vx += impulse * nx * body.inv_mass;
+            body.vy += impulse * ny * body.inv_mass;
+            body.angular_velocity += r_cross_n * impulse * body.inv_inertia;
         }
     }
 }

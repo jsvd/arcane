@@ -4033,7 +4033,7 @@ fn identical_worlds_stay_identical() {
     // solver changes this value too. Then check the other tests and update it.
     // `sin` and `cos` come from the system library, so other platforms may differ.
     if cfg!(all(target_os = "linux", target_env = "gnu", target_arch = "x86_64")) {
-        assert_eq!(first.last(), Some(&14551928507388272427));
+        assert_eq!(first.last(), Some(&10371521457310733497));
     }
 }
 
@@ -4374,5 +4374,32 @@ fn a_resting_box_touches_the_ground_under_itself() {
         assert!(corners.len() == 2 && (corners[0] + 65.0).abs() < 0.1 && (corners[1] + 55.0).abs() < 0.1, "{corners:?}");
         let [contact] = world.get_contacts() else { panic!("{:?}", world.get_contacts()) };
         assert!((-65.1..=-54.9).contains(&contact.contact_point.0), "{contact:?}");
+    }
+}
+
+/// How fast it leaves does not depend on where the last sub-step before the wall ended.
+#[test]
+fn a_bounce_keeps_the_speed_that_the_material_says() {
+    let square = Shape::Polygon { vertices: vec![(-5.0, -5.0), (5.0, -5.0), (5.0, 5.0), (-5.0, 5.0)] };
+    for shape in [Shape::Circle { radius: 5.0 }, Shape::AABB { half_w: 5.0, half_h: 5.0 }, square] {
+        for (wall_type, restitution, speed) in [
+            (BodyType::Static, 1.0, 100.0), (BodyType::Static, 1.0, 2_000.0),
+            (BodyType::Static, 0.5, 600.0), (BodyType::Kinematic, 1.0, 600.0),
+        ] {
+            for gap in 0..40 {
+                let mut world = PhysicsWorld::new(0.0, 0.0);
+                let material = Material { restitution, friction: 0.0 };
+                let wall = Shape::AABB { half_w: 5.0, half_h: 50.0 };
+                world.add_body(wall_type, wall, 0.0, 0.0, 1.0, material, 1, 1);
+                let start = -10.0 - gap as f32 * 0.37;
+                let body = world.add_body(BodyType::Dynamic, shape.clone(), start, 0.0, 1.0, material, 1, 1);
+                world.set_velocity(body, speed, 0.0);
+                for _ in 0..20 {
+                    world.step(1.0 / 60.0);
+                }
+                let bounced = -world.get_body(body).unwrap().vx / speed;
+                assert!((bounced - restitution).abs() < 0.01, "{shape:?} from {start} at {speed}: {bounced} of {restitution}");
+            }
+        }
     }
 }

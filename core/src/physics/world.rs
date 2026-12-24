@@ -6,7 +6,7 @@ use super::integrate::{integrate_position, integrate_velocity};
 use super::broadphase::SPECULATIVE_MARGIN;
 use super::narrowphase::test_collision_manifold_speculative;
 use super::resolve::{
-    initialize_manifolds, resolve_manifolds_position,
+    apply_restitution, initialize_manifolds, resolve_manifolds_position,
     resolve_manifolds_velocity_iteration, warm_start_manifolds,
 };
 use super::sleep::update_sleep;
@@ -273,6 +273,7 @@ impl PhysicsWorld {
             for body in self.bodies.iter_mut().flatten() {
                 integrate_position(body, sub_dt);
             }
+            apply_restitution(&mut self.bodies, &self.manifolds);
 
             // 6. Position correction - re-run narrowphase for accurate penetration
             // Note: We tried analytical updating but it doesn't converge well for
