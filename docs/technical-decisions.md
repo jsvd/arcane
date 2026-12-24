@@ -218,3 +218,23 @@ The TS particle system issued one `drawSprite()` op call per particle per frame.
 - Multi-pack workflows are the common case — a game needs sprites from one pack and sounds from another.
 - LocalStorage is the simplest persistence that survives page navigation without server-side state.
 - The file selector fixes the grid alignment bug at its root (wrong image) rather than adding compensating offsets.
+
+---
+
+## ADR-020: Screen Space Is a Separate Pass
+
+### Context
+TypeScript turned screen-space items into world items, so the scene lighting darkened HUD text and global illumination tinted it. Shapes were not lit, so mixed HUDs looked inconsistent.
+
+### Options
+1. **A flag in the sprite shader, and a mask for GI.** Keeps one layer order for both spaces. GI multiplies the finished frame, so a mask is wrong under translucent panels and at the edges of text. Every pipeline and custom shader would need to handle the flag.
+2. **A separate pass after GI.** Screen space gets its own camera and white lighting. It always covers the world.
+
+### Decision
+**A separate pass** (`core/src/renderer/scene.rs`). Layers order items within each space.
+
+### Rationale
+- Translucent HUDs blend correctly over the lit world.
+- No shader changes. Screen space binds a different camera and lighting uniform, so custom shaders are unlit there too.
+- The TypeScript helpers no longer read the camera for every glyph and rectangle.
+- The cost is that a screen-space item cannot go behind the world. No demo did this. `parallax: 0` covers fixed backgrounds.

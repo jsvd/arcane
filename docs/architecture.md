@@ -248,6 +248,7 @@ arcane/
 ├── core/                    # Rust engine core
 │   ├── renderer/            # wgpu-based 2D renderer
 │   │   ├── mod.rs           # Renderer: GPU, sprites, textures, camera, lighting
+│   │   ├── scene.rs         # Frame order: world, GI, screen space
 │   │   ├── sprite.rs        # Instanced quad rendering + lighting
 │   │   ├── geometry.rs      # GPU geometry batch: colored triangles/lines for shapes
 │   │   ├── tilemap.rs       # Tile data, atlas UV, camera culling

@@ -62,6 +62,7 @@ arcane/
 │   │   ├── renderer/              — [feature = "renderer"]
 │   │   │   ├── mod.rs             — Renderer: owns GPU, sprite pipeline, textures, lighting
 │   │   │   ├── gpu.rs             — GpuContext: wgpu device/surface/pipeline setup
+│   │   │   ├── scene.rs           — Scene: draws world, GI, then screen space, each in layer order
 │   │   │   ├── sprite.rs          — SpritePipeline: instanced quad rendering + lighting
 │   │   │   ├── texture.rs         — TextureStore: handle-based texture loading + raw upload
 │   │   │   ├── camera.rs          — Camera2D: position, zoom, view/proj matrix

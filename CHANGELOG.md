@@ -11,8 +11,12 @@ All notable changes to Arcane are documented here.
 - **Breaking: save format** — saves are written with the snapshot codec. Saves from 0.26 and earlier are not read: loading one gives the reason `"unknown-format"` and leaves the file alone
 - **Breaking: save and load results** — `save()` returns a result to check. Failures have a `reason` and a `message` instead of `error`. `metadata.version` is the version stored in the file, also after a migration. Missing migrations and saves from a newer game version now fail instead of loading unchanged
 - **Breaking: auto-save** — `createAutoSave({ store, getState, interval, options })` returns a timer with `update(dt)`. It replaces `enableAutoSave()`, `disableAutoSave()`, `updateAutoSave()`, `triggerAutoSave()` and `isAutoSaveEnabled()`
+- **Breaking: screen space draws on top of the world** — anything with `screenSpace: true`, including `hud.*`, now covers all world content. Layers order items within world space and within screen space, not between them. For a fixed background behind the world, use `setBackgroundColor()` or a world sprite with `parallax: 0`
 
 ### Fixed
+- **Dark HUDs** — scene lighting and global illumination no longer affect screen-space text, bars, panels, sprites and shapes. HUD text was nearly black in dark scenes. Post-processing still applies to the whole frame
+- **Screen-space drawing cost** — screen-space sprites and text are several times cheaper to submit, because they no longer read the camera for each sprite
+- **Screen-space details** — sprite shadows, `drawNineSlice()` and `drawTypewriter()` follow `screenSpace` and `withScreenSpace()`. Captured draw calls report the space that was used, and sprite calls now include `screenSpace`
 - **Global illumination** — light now travels as far as `cascadeCount` allows and stops at occluders on the way. Every compute pass used to run with the settings of cascade 0, and merging lost the distant light. Scenes with GI look brighter and cost more GPU time, mostly in the last cascade
 - **GI quality changes** — `setGIQuality()` takes full effect while the game runs. The cascade textures used to keep their first size
 - **GI position** — light and shadows from global illumination appear where the camera shows their sources, at any camera position and zoom. They used to land half a viewport too far right and down. Remove any offset you added to emissives or occluders to compensate

@@ -67,7 +67,7 @@ Imports use `@arcane/runtime/{module}`:
 
 ### Color & Drawing
 
-**3. Drawing HUD in world space** — Use `screenSpace: true` for health bars, scores, menus. All draw functions support it.
+**3. Drawing HUD in world space** — Use `hud.*` or `screenSpace: true` for health bars, scores, menus. World-space text moves with the camera and goes dark with the lighting.
 
 **10. `setBackgroundColor` range** — Takes 0.0-1.0 floats, NOT 0-255 integers.
 
@@ -132,7 +132,7 @@ Shape composition, depth techniques, starfield patterns, and animal drawing guid
 
 ## Layer Map
 
-Lower layers render first (behind). Higher layers render on top.
+Lower layers render first (behind). Higher layers render on top. Screen-space elements always render on top of the world, whatever their layer.
 
 ```
 Layer 0-10:   Game world — tilemap (0), props (1-3), characters (5), projectiles (8)

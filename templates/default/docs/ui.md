@@ -52,7 +52,13 @@ Shapes are rendered via scanline sprites (circles, triangles) or a rotated recta
 
 ## Screen-Space Rendering
 
-`drawText`, `drawBar`, `drawLabel`, `drawRect`, `drawPanel` all accept `screenSpace: true` to render fixed to the viewport (ignores camera). `drawSprite` does NOT support `screenSpace` -- use the above for HUD elements.
+`drawText`, `drawBar`, `drawLabel`, `drawRect`, `drawPanel`, `drawSprite` and the shape functions accept `screenSpace: true` to render fixed to the viewport. These elements:
+
+- ignore the camera
+- ignore lighting and global illumination, so a HUD stays readable in a dark scene
+- always draw on top of the world. `layer` only orders them among themselves
+
+SDF shapes and tilemaps are always in the world. For a fixed background behind the world, use `setBackgroundColor()` or a world sprite with `parallax: 0`.
 
 ```typescript
 import { drawText } from "@arcane/runtime/rendering";
