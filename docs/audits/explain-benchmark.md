@@ -2,7 +2,9 @@
 
 For [#49](https://github.com/jsvd/arcane/issues/49). 24 December 2026.
 
-**Status: not done.** No agent session was started for this, and there are no results. A run costs money, so the maintainer starts it. This page fixes the task, the answers and the scoring before anyone sees a result.
+**Status: this plan was not run.** [Another trial](../../scripts/trials/guide/README.md) was, on the same day: three arms, one of them with the engine of G1, and three runs each. All runs had every answer right, and the commands were hardly used, so by the rules at the end of this page the question is still open. What follows is the older plan.
+
+No agent session was started for it, and there are no results. A run costs money, so the maintainer starts it. This page fixes the task, the answers and the scoring before anyone sees a result.
 
 The question: with [`understand`, `explain` and `impact`](../agent-tooling.md#questions-about-the-rules), does a fresh agent find a damage writer, predict what armor changes and choose tests more accurately, or with less context, than by reading the source?
 

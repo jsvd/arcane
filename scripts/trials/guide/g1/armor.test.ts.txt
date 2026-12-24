@@ -1,0 +1,31 @@
+import { assert, describe, it } from "@arcane/runtime/testing";
+import { createEncounter, routes, stepEncounter, type Encounter } from "../encounter.ts";
+import { checkRandomPlay } from "../random-play.ts";
+
+const armored = () => createEncounter({ poison: false });
+
+describe("Armor alone", () => {
+  it("takes 2 off the skeleton's hits of 4 until four hits have worn it out", () => {
+    let state: Encounter = routes.damage.reduce(stepEncounter, armored());
+    const seen = [];
+    for (let i = 0; i < 6; i++) {
+      seen.push([state.game.player.hp, state.armor!.points]);
+      // Drawing the sword again passes a turn beside the skeleton
+      state = stepEncounter(state, "equip");
+    }
+    assert.deepEqual(seen, [[18, 3], [16, 2], [14, 1], [12, 0], [8, 0], [4, 0]]);
+  });
+
+  it("is not for the skeleton", () => {
+    assert.equal(routes.damage.reduce(stepEncounter, armored()).game.entities[0].hp, 2);
+  });
+
+  it("is not worn by a walk to the stairs", () => {
+    const { game, armor } = routes.escape.reduce(stepEncounter, armored());
+    assert.deepEqual([game.phase, game.player.hp, armor!.points], ["won", 20, 4]);
+  });
+
+  it("stays between 0 and 4 points in random play", () => {
+    checkRandomPlay(armored());
+  });
+});
