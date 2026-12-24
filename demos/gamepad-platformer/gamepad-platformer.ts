@@ -77,7 +77,6 @@ const bgTex = createSolidTexture("bg", rgb(30, 30, 50));
 
 // --- Game bootstrap ---
 const game = createGame({
-  name: "gamepad-platformer",
   background: { r: 20 / 255, g: 20 / 255, b: 31 / 255 },
 });
 

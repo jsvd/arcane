@@ -2,6 +2,7 @@
  * Arrow keys walk, Space attacks, E changes the sword for a torch, B shows the bones.
  * Walk up and down to pass behind and in front of the posts and the other puppet.
  */
+import { registerAgent } from "../../runtime/agent/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
 import {
   createAnimation, drawAnimatedSprite, drawMesh, drawSprite, isKeyDown, isKeyPressed, playAnimation,
@@ -21,17 +22,13 @@ const sheet = uploadRgbaTexture("marionette", SHEET.width, SHEET.height, paintSh
 const flames = uploadRgbaTexture("flame", FLAME.width * FLAME.frames, FLAME.height, paintFlame());
 let flame = playAnimation(createAnimation(flames, FLAME.width, FLAME.height, FLAME.frames, 9));
 
-const game = createGame({ name: "marionette", zoom: 1, background: { r: 0.16, g: 0.13, b: 0.22 } });
+const game = createGame({ zoom: 1, background: { r: 0.16, g: 0.13, b: 0.22 } });
 let hero = newPuppet(230, 520);
 let rival = newPuppet(520, 440, { facesLeft: true, holds: "torch" });
 let clock = 0;
 let showBones = false;
 
-game.state<{ hero: Puppet; rival: Puppet }>({
-  get: () => ({ hero, rival }),
-  set: (state) => { ({ hero, rival } = state); },
-  describe: ({ hero: { x, y, motion, holds } }) => `Puppet at ${x.toFixed(0)}, ${y.toFixed(0)}: ${motion.clip}, with a ${holds}`,
-});
+registerAgent({ name: "marionette", probes: { hero: () => hero, rival: () => rival } });
 
 /** The feet decide who is in front. The parts of one puppet keep their order between its feet and the next pixel. */
 function drawPuppet(puppet: Puppet): void {

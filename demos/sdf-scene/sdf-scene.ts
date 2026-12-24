@@ -132,7 +132,6 @@ const foliageShape = (scale: number) =>
 // =============================================
 
 const game = createGame({
-  name: "sdf-scene",
   background: { r: 0.04, g: 0.04, b: 0.06 },
 });
 

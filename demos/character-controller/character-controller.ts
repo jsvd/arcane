@@ -101,7 +101,7 @@ registerAgent({
   probes: { animation: () => getCurrentState(fsm) },
 });
 
-const game = createGame({ name: "character-controller" });
+const game = createGame();
 
 // --- Game loop ---
 game.onFrame(({ dt }) => {

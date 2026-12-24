@@ -116,7 +116,7 @@ import { createGame, hud } from "@arcane/runtime/game";
 import { drawSprite } from "@arcane/runtime/rendering";
 import { rgb } from "@arcane/runtime/ui";
 
-const game = createGame({ name: "my-game", zoom: 2 });
+const game = createGame({ zoom: 2 });
 
 let state = newGame();
 game.state({ get: () => state, set: (s) => { state = s; } });

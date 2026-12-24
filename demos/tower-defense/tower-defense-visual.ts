@@ -61,7 +61,7 @@ const { mapWidth, mapHeight } = world.state;
 const tdVp = getViewportSize();
 setCamera((mapWidth * TILE_SIZE - tdVp.width) / 2, (mapHeight * TILE_SIZE - tdVp.height) / 2, 1);
 
-const game = createGame({ name: "tower-defense" });
+const game = createGame();
 
 // --- Game loop ---
 game.onFrame(({ dt }) => {

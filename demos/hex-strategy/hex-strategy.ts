@@ -275,7 +275,6 @@ function updateCamera(): void {
 
 // --- Game bootstrap ---
 const game = createGame({
-  name: "hex-strategy",
   background: { r: 13 / 255, g: 20 / 255, b: 38 / 255 },
 });
 

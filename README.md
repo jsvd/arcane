@@ -31,7 +31,7 @@ import { drawSprite } from "@arcane/runtime/rendering";
 import { rgb } from "@arcane/runtime/ui";
 import { isActionDown, createInputMap, WASD_ARROWS } from "@arcane/runtime/input";
 
-const game = createGame({ name: "my-game" });
+const game = createGame();
 const input = createInputMap(WASD_ARROWS);
 let player = { x: 100, y: 100, score: 0 };
 

@@ -37,7 +37,7 @@ registerAgent({
   describe: (s) => `Turn ${s.turn} | HP: ${s.player.hp}/${s.player.maxHp} | Pos: (${s.player.pos.x},${s.player.pos.y}) | Enemies alive: ${s.entities.filter((e) => e.hp > 0).length} | Phase: ${s.phase}`,
 });
 
-const game = createGame({ name: "roguelike" });
+const game = createGame();
 
 // Input mapping
 const KEY_MAP: Record<string, Direction> = {

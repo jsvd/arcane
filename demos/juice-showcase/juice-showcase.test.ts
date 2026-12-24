@@ -1,16 +1,13 @@
-// Loading the demo registers its agent, which rejects state that cannot be copied.
 import "./juice-showcase.ts";
 
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
-import type { AgentProtocol } from "../../runtime/agent/index.ts";
+import { playFrame } from "../../runtime/testing/frames.ts";
 
-type State = { juiceEnabled: boolean };
-const agent = (globalThis as unknown as { __arcaneAgent: AgentProtocol<State> }).__arcaneAgent;
-
-describe("juice showcase state", () => {
-  it("can be changed by an agent action", () => {
-    const result = agent.executeAction("toggleJuice");
-    assert.equal(result.ok, true);
-    assert.equal(agent.getState().juiceEnabled, false);
+describe("juice showcase", () => {
+  it("switches the effects with Space", () => {
+    const label = () => playFrame().texts.find(({ content }) => content.startsWith("JUICE"))!.content;
+    assert.equal(label(), "JUICE: ON");
+    playFrame({ keysPressed: ["Space"] });
+    assert.equal(label(), "JUICE: OFF");
   });
 });

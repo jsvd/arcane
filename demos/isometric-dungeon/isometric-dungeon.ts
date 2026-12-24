@@ -535,7 +535,6 @@ function render(): void {
 
 // --- Game bootstrap ---
 const game = createGame({
-  name: "isometric-dungeon",
   background: { r: 15 / 255, g: 10 / 255, b: 26 / 255 },
 });
 

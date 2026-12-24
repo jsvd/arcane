@@ -30,7 +30,7 @@ registerAgent({
   describe: (s) => `Score: ${s.score} | Lives: ${s.lives} | Coins left: ${s.coins.filter((c) => !c.collected).length} | Phase: ${s.phase} | Pos: (${s.playerX.toFixed(0)},${s.playerY.toFixed(0)}) | OnGround: ${s.onGround}`,
 });
 
-const game = createGame({ name: "platformer" });
+const game = createGame();
 
 // --- Game loop ---
 game.onFrame(({ dt, vpW, vpH }) => {
