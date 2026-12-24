@@ -300,7 +300,7 @@ host.submitFrame() ←   FrameOutput   camera, lights, passes, shader parameters
 - **State lives in TypeScript.** Camera, bounds, tilemaps, lights and font metrics are ordinary variables that go out with the frame. Reading them back gives the same answer on both hosts.
 - **`load(asset)` answers at once** with an ID. The pixels or samples may arrive later.
 - **The headless host keeps IDs, saves and the last frame.** Tests read that frame with [`recordFrame()` and `playFrame()`](../runtime/testing/frames.ts). It draws and plays nothing.
-- **What a host cannot do is an error**, not a silent zero. Physics in Node and in a browser is the one case. A browser also cannot show some effects, which it names.
+- **What a host cannot do is an error**, not a silent zero. Physics in Node and in a browser is the one case. A browser names what it leaves out.
 
 | | `arcane dev` | `arcane test`, `describe`, `inspect` | Node | [Browser](browser.md) |
 |---|---|---|---|---|

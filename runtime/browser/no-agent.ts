@@ -1,6 +1,6 @@
 /**
  * Takes the place of runtime/agent in a browser build, so that players do not get its controls.
- * `node scripts/build-browser.mjs --debug` keeps the real one.
+ * `node runtime/browser/build.mjs --debug` keeps the real one.
  */
 const absent = (name: string) => (): never => {
   throw new Error(`${name}() belongs to the agent tools, which this build leaves out. Build it with --debug`);
