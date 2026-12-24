@@ -45,6 +45,9 @@ const TRACE = "runtime/spatial/trace.test.ts";
 const POINTS = "runtime/spatial/trace-reference.test.ts";
 const SIGHT = "demos/two-storey-ruin/sight.test.ts";
 const CHANGES = "runtime/sim/trace.test.ts";
+const LEVEL = "runtime/spatial/level.test.ts";
+const RUIN_LEVEL = "demos/two-storey-ruin/level.test.ts";
+const TRANSFER = "demos/verified-transfer/verified-transfer.test.ts";
 
 const faults = [
   {
@@ -612,6 +615,8 @@ const faults = [
     from: "next = seeds.int(0, 2 ** 31 - 1)",
     to: "next = next + 1",
     caughtBy: [[REGENERATE, "does not hand out the level of a neighbouring seed", /101 !== 200/]],
+  },
+  {
     name: "forgotten-camera",
     breaks: "Without a window, the camera reads as the origin whatever was set, as before #81",
     file: "runtime/rendering/camera.ts",
@@ -629,6 +634,38 @@ const faults = [
     from: "  if (!host.physics) {",
     to: "  if (!host.physics) return new Proxy({}, { get: () => () => 0 }) as Physics;\n  if (!host.physics) {",
     caughtBy: [["runtime/physics/simulation.test.ts", "stepPhysics says that there is none", /Missing expected exception/]],
+  },
+  {
+    name: "silent-without-world",
+    breaks: "Physics calls before createPhysicsWorld() do nothing and return an ID that no body has",
+    file: "runtime/physics/world.ts",
+    from: "if (!_physicsWorld.exists) throw",
+    to: "if (false) throw",
+    caughtBy: [["runtime/physics/simulation.test.ts", "needs a world in a host that has physics", /stepPhysics/]],
+  },
+  {
+    name: "layer-opacity-ignored",
+    breaks: "Every layer of a tilemap is opaque",
+    file: "runtime/rendering/tilemap.ts",
+    from: "baseLayer + layer.zOrder, layer.opacity)",
+    to: "baseLayer + layer.zOrder)",
+    caughtBy: [["runtime/rendering/tilemap-draw.test.ts", "draws each visible layer with its opacity, in the order of zOrder", /-     0\.4/]],
+  },
+  {
+    name: "id-of-rejected-sound",
+    breaks: "A sound that a full pool rejected gets an ID, as if it played",
+    file: "runtime/rendering/audio.ts",
+    from: "        return 0;",
+    to: "        return instanceId;",
+    caughtBy: [["runtime/rendering/audio.test.ts", "pool enforcement with reject policy", /should have no instance/]],
+  },
+  {
+    name: "iso-culls-half",
+    breaks: "Isometric tiles in the right and lower part of the window are left out",
+    file: "runtime/rendering/iso-tilemap.ts",
+    from: "camera.x + vp.width * scale + margin",
+    to: "camera.x + vp.width / 2 * scale + margin",
+    caughtBy: [["runtime/rendering/iso-tilemap.test.ts", "draws everything that a window shows, and little more", /tiles are missing/]],
   },
   {
     name: "target-in-window",
@@ -747,8 +784,9 @@ const faults = [
     from: "Math.max(volume.bottom, box.bottom) < Math.min(volume.top, box.top)",
     to: "Math.max(volume.bottom, box.bottom) <= Math.min(volume.top, box.top)",
     caughtBy: [
-      [RUIN, "blocks a tall actor under the upper floor, and lets one through that just fits", /upper/],
       [SPATIAL, "lets things touch on every side", /true/],
+      // The ruin does not compile with this fault, so its own tests cannot start.
+      [LEVEL, "lets solids touch, and lets a block stand in the hole of a floor", /It shares space with/],
     ],
   },
   {
@@ -963,12 +1001,111 @@ const faults = [
     to: "",
     caughtBy: [[CHANGES, "are named, whether they moved, changed or are gone", /moved/]],
   },
+  {
+    name: "foliage-takes-space",
+    breaks: "Decoration is part of the space that rules use",
+    file: "runtime/spatial/level.ts",
+    from: "  return {\n    space,\n",
+    to: "  return {\n    space: { ...space, solids: [...space.solids, ...decoration.map(({ id, density }) => ({ id, area: tileArea(9, 9), bottom: 0, top: 1 + density }))] },\n",
+    caughtBy: [[RUIN_LEVEL, "changes neither the layout, nor the encounters, nor the dice", /ferns/]],
+  },
+  {
+    name: "foliage-reshuffled",
+    breaks: "Another density gives another arrangement, not more or fewer pieces",
+    file: "runtime/spatial/decoration.ts",
+    from: "const rng = streamOf(source);",
+    to: "const rng = streamOf({ ...source, id: source.id + source.density });",
+    caughtBy: [[LEVEL, "adds pieces for a higher density and moves none", /./]],
+  },
+  {
+    name: "shared-foliage-stream",
+    breaks: "All layers of decoration use the same random stream",
+    file: "runtime/spatial/decoration.ts",
+    from: "[...id].reduce(",
+    to: "[...id.slice(0, 0)].reduce(",
+    caughtBy: [[LEVEL, "does not depend on other layers, and differs from them", /not/]],
+  },
+  {
+    name: "foliage-on-everything",
+    breaks: "Decoration that runs out of space goes on tiles that are taken",
+    file: "runtime/spatial/decoration.ts",
+    from: "all.filter(isFree)",
+    to: "all",
+    caughtBy: [
+      [LEVEL, "stops when the space runs out, and says how many it wanted", /density/],
+      [RUIN_LEVEL, "stops at the last free tile of each floor", /25/],
+    ],
+  },
+  {
+    name: "overlap-in-a-hole",
+    breaks: "The holes of the later of two solids are taken for solid",
+    file: "runtime/spatial/level.ts",
+    from: "holes: [...a.holes ?? [], ...b.holes ?? []]",
+    to: "holes: a.holes ?? []",
+    caughtBy: [[LEVEL, "makes one floor for each room, one solid for each kind of wall, and the blocks", /"cellar.bars": It shares space with "cellar.wall"/]],
+  },
+  {
+    name: "problem-in-level-tiles",
+    breaks: "A problem gives a tile of the level, which is not where the source says it",
+    file: "runtime/spatial/level.ts",
+    from: "[tile.gx - gx, tile.gy - gy]",
+    to: "[tile.gx, tile.gy]",
+    caughtBy: [[LEVEL, "finds a block in a wall, at the first tile that both take up", /./]],
+  },
+  {
+    name: "stairs-with-a-gap",
+    breaks: "Stairs whose steps are not side by side are accepted",
+    file: "runtime/spatial/level.ts",
+    from: 'return "they have no tiles side by side"',
+    to: "return null",
+    caughtBy: [[RUIN_LEVEL, "reports stairs in the wrong order", /side by side/]],
+  },
+  {
+    name: "locked-in",
+    breaks: "An exit that the walker cannot reach is accepted",
+    file: "runtime/spatial/level.ts",
+    from: "spotIn(roomOf(exit.room), exit)).found",
+    to: "spotIn(roomOf(exit.room), exit)).truncated && false",
+    caughtBy: [[LEVEL, "finds stairs that lead only out", /unreachable-exit/]],
+  },
+  {
+    name: "dangling-room",
+    breaks: "The room of an object is not checked",
+    file: "runtime/spatial/level.ts",
+    from: "if (!rooms.some((room) => room.id === origin.room))",
+    to: "if (false)",
+    caughtBy: [[LEVEL, "finds a block in a room that does not exist", /undefined/]],
+  },
+  {
+    name: "rule-runs-differently",
+    breaks: "The transfer adds as if numbers had 32 bits. The proof is about the rule, so it still holds",
+    file: "demos/verified-transfer/interpret.ts",
+    from: "add: (a, b) => exact(a + b)",
+    to: "add: (a, b) => exact((a + b) | 0)",
+    caughtBy: [[TRANSFER, "does the same as plain code at the edges of 32 bits", /2147483647/]],
+  },
+  {
+    name: "unknown-is-proved",
+    breaks: "A solver that gives up counts as one that found nothing wrong",
+    file: "demos/verified-transfer/prove.ts",
+    from: 'if (said === "sat" || said === "unsat") return said;',
+    to: 'if (said === "sat" || said === "unsat") return said;\n    if (said === "unknown") return "unsat";',
+    caughtBy: [[TRANSFER, "proves nothing after a timeout, an unknown, an error or silence", /inconclusive/]],
+  },
+  {
+    name: "other-code-is-proved",
+    breaks: "An action without its guards counts as made from the rule",
+    file: "demos/verified-transfer/interpret.ts",
+    from: "return rule && args && available && rules.get(args) === rule && rules.get(available) === rule ? rule : null;",
+    to: "return rule ?? null;",
+    caughtBy: [[TRANSFER, "says nothing about code that the rule does not describe", /unsupported/]],
+  },
 ];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
-for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/key-puzzle", "demos/two-storey-ruin"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
+for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 
 /** Run test files in the copy. Returns the number of passing tests and each failure with its reason. */
 async function runTests(files) {

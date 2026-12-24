@@ -114,7 +114,7 @@ export function loadSound(path: string): SoundId {
  *
  * @param id - Sound handle from loadSound().
  * @param options - Volume, loop, bus, pan, pitch, effects settings.
- * @returns Unique instance ID for controlling this sound instance.
+ * @returns Unique instance ID for controlling this sound instance, or 0 if a full pool rejected it.
  */
 export function playSound(id: SoundId, options?: PlayOptions): InstanceId {
   _refuseEffectInRule("playSound");
@@ -134,7 +134,7 @@ export function playSound(id: SoundId, options?: PlayOptions): InstanceId {
     if (currentCount > poolCfg.maxInstances) {
       if (poolCfg.policy === "reject") {
         activeInstances.delete(instanceId);
-        return instanceId;
+        return 0;
       } else {
         // Stop oldest instance
         let oldestId: InstanceId | null = null;

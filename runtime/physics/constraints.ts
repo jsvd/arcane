@@ -1,5 +1,5 @@
 import type { BodyId, ConstraintId } from "./types.ts";
-import { requirePhysics } from "../host/index.ts";
+import { _requireWorld } from "./world.ts";
 
 /**
  * Soft constraint parameters for spring-like behavior.
@@ -30,9 +30,10 @@ export interface SoftConstraintParams {
 
 /**
  * Create a distance joint that maintains a fixed distance between two bodies.
+ * Every joint needs two bodies that exist, and goes when either of them is destroyed.
  */
 export function createDistanceJoint(bodyA: BodyId, bodyB: BodyId, distance: number): ConstraintId {
-  return requirePhysics("createDistanceJoint").createDistanceJoint(bodyA, bodyB, distance);
+  return _requireWorld("createDistanceJoint").createDistanceJoint(bodyA, bodyB, distance);
 }
 
 /**
@@ -66,14 +67,14 @@ export function createSoftDistanceJoint(
   distance: number,
   params: SoftConstraintParams
 ): ConstraintId {
-  return requirePhysics("createSoftDistanceJoint").createDistanceJoint(bodyA, bodyB, distance, params);
+  return _requireWorld("createSoftDistanceJoint").createDistanceJoint(bodyA, bodyB, distance, params);
 }
 
 /**
  * Create a revolute (hinge) joint at a pivot point between two bodies.
  */
 export function createRevoluteJoint(bodyA: BodyId, bodyB: BodyId, pivotX: number, pivotY: number): ConstraintId {
-  return requirePhysics("createRevoluteJoint").createRevoluteJoint(bodyA, bodyB, pivotX, pivotY);
+  return _requireWorld("createRevoluteJoint").createRevoluteJoint(bodyA, bodyB, pivotX, pivotY);
 }
 
 /**
@@ -103,12 +104,12 @@ export function createSoftRevoluteJoint(
   pivotY: number,
   params: SoftConstraintParams
 ): ConstraintId {
-  return requirePhysics("createSoftRevoluteJoint").createRevoluteJoint(bodyA, bodyB, pivotX, pivotY, params);
+  return _requireWorld("createSoftRevoluteJoint").createRevoluteJoint(bodyA, bodyB, pivotX, pivotY, params);
 }
 
 /**
  * Remove a constraint from the physics world.
  */
 export function removeConstraint(id: ConstraintId): void {
-  requirePhysics("removeConstraint").removeConstraint(id);
+  _requireWorld("removeConstraint").removeConstraint(id);
 }

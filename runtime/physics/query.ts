@@ -1,11 +1,11 @@
 import type { BodyId, Contact, ContactManifold, RayHit } from "./types.ts";
-import { requirePhysics } from "../host/index.ts";
+import { _requireWorld } from "./world.ts";
 
 /**
  * Query all bodies overlapping an axis-aligned bounding box.
  */
 export function queryAABB(minX: number, minY: number, maxX: number, maxY: number): BodyId[] {
-  return requirePhysics("queryAABB").queryAABB(minX, minY, maxX, maxY);
+  return _requireWorld("queryAABB").queryAABB(minX, minY, maxX, maxY);
 }
 
 /**
@@ -19,14 +19,14 @@ export function queryAABB(minX: number, minY: number, maxX: number, maxY: number
  * @param maxDistance - Maximum ray distance. Default: 1000.
  */
 export function raycast(originX: number, originY: number, dirX: number, dirY: number, maxDistance?: number): RayHit | null {
-  return requirePhysics("raycast").raycast(originX, originY, dirX, dirY, maxDistance ?? 1000);
+  return _requireWorld("raycast").raycast(originX, originY, dirX, dirY, maxDistance ?? 1000);
 }
 
 /**
  * Get all contacts from the last physics step.
  */
 export function getContacts(): Contact[] {
-  return requirePhysics("getContacts").contacts();
+  return _requireWorld("getContacts").contacts();
 }
 
 /**
@@ -59,5 +59,5 @@ export function getContacts(): Contact[] {
  * }
  */
 export function getManifolds(): ContactManifold[] {
-  return requirePhysics("getManifolds").manifolds();
+  return _requireWorld("getManifolds").manifolds();
 }

@@ -56,7 +56,7 @@ Use the [#38](https://github.com/jsvd/arcane/issues/38) protocol from the baseli
 
 **Exit** — A bounded run rejects a bad control, preserves the original and supplies playable evidence or a justified no-improvement result. Report tests, bounded results and proof scope separately. A human chooses whether to apply a candidate.
 
-Optional Rust verification study — [#19](https://github.com/jsvd/arcane/issues/19). If [#18](https://github.com/jsvd/arcane/issues/18) recommends deferral, record what that blocks in [#20](https://github.com/jsvd/arcane/issues/20) and [#54](https://github.com/jsvd/arcane/issues/54) and revise scope explicitly.
+Optional Rust verification study — [#19](https://github.com/jsvd/arcane/issues/19). [#18](https://github.com/jsvd/arcane/issues/18) [recommends deferral](docs/audits/verified-transfer.md#recommendation) of proofs. If accepted, record what that blocks in [#20](https://github.com/jsvd/arcane/issues/20) and [#54](https://github.com/jsvd/arcane/issues/54) and revise scope explicitly.
 
 ### M6 · Expand and ship a 2.5D game
 
