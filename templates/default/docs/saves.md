@@ -1,0 +1,98 @@
+# Saves & Migrations
+
+## Save and load
+
+Create one store per kind of state, once, at startup.
+
+```typescript
+import { createAutoSave, createFileStorage, createSaveStore } from "@arcane/runtime/persistence";
+
+const saves = createSaveStore<GameState>({ version: 1, storage: createFileStorage() });
+
+const saved = saves.save(gameState, { slot: "save1", label: "Level 3" });
+if (!saved.ok) showMessage(saved.message);
+
+const loaded = saves.load("save1");
+if (loaded.ok) gameState = loaded.state;
+else showMessage(loaded.message);     // loaded.reason: "corrupt", "future-version", ...
+
+saves.has("save1");                   // true for damaged data too
+saves.list();                         // [{ slot, result }], newest first
+saves.readRaw("save1");               // the stored text, for a bug report
+saves.remove("save1");
+```
+
+- Always check `ok`. Only replace live state with `loaded.state`.
+- State may hold records, arrays, strings, booleans, finite numbers, null, undefined and `createRng()` handles. A handle continues from its cursor. Anything else, such as a `Map`, a function or `NaN`, makes `save` return `unsupported-state` with the path.
+- A slot that cannot be loaded is never overwritten. `save` returns `slot-unreadable`. Use another slot, or call `remove` after asking the player.
+- Slot names in file storage allow letters, digits, `_` and `-`. Files are in `.arcane/saves/` beside the entry file.
+- Two stores on one storage need different `prefix` values.
+
+### Auto-save
+
+```typescript
+const autoSave = createAutoSave({
+  store: saves, getState: () => gameState, interval: 60, options: { slot: "auto" },
+});
+
+// Each frame. Returns undefined when no save was due.
+const result = autoSave.update(dt);
+if (result && !result.ok) showMessage(result.message);
+```
+
+## Change the state of a released game
+
+Raise `version` when old saves would no longer load or would mean something else. Add one migration for each new version and keep the old ones.
+
+```typescript
+import type { Migration } from "@arcane/runtime/persistence";
+
+type V1 = { items: { id: string; kind: string }[] };
+
+const migrations: Migration[] = [
+  {
+    version: 2,
+    description: "rename rusty_sword to iron_sword",
+    up(data) {
+      const s = data as V1;
+      return { ...s, items: s.items.map((i) => i.kind === "rusty_sword" ? { ...i, kind: "iron_sword" } : i) };
+    },
+  },
+];
+
+const saves = createSaveStore<GameState>({
+  version: 2,
+  storage: createFileStorage(),
+  migrations,
+  validate: (s) => {
+    if (!s.items.some((i) => i.id === s.equipped)) throw new Error(`equipped item ${s.equipped} does not exist`);
+  },
+  missingContent: (s) => s.items.map((i) => i.kind).filter((kind) => !Object.hasOwn(ITEMS, kind)),
+});
+```
+
+1. **Keep a save file before the change.** Copy its exact text into a test and never regenerate it.
+2. **Return the new state from `up`.** It receives a private copy of data from the version before. Throw if the data is not what you expect.
+3. **Copy old numbers into the migration.** Do not import current content, which will change again.
+4. **Refer to things by stable ID**, not by array position: `equipped: "item_2"`.
+5. **Look bonuses up when a rule needs them.** Do not add them to saved numbers, where a later change has to take them out again.
+
+A migration runs once per save. The next `save` writes the current version, and `load` never writes.
+
+### Test it
+
+```typescript
+import { createMemoryStorage, createSaveStore } from "@arcane/runtime/persistence";
+
+it("loads a version 1 save", () => {
+  const storage = createMemoryStorage();
+  storage.write("arcane_save_default", V1_SAVE_TEXT);
+  const result = createSaveStore<GameState>({ version: 2, storage, migrations }).load();
+  assert.ok(result.ok);
+  // Compare result.state with the state a new game would have, then play a turn with a known result.
+});
+```
+
+## Saves and recordings
+
+A recording from `startRecording()` holds inputs, not results. It replays correctly only with the rules and content that made it. Migrations do not apply to it, even if its start state is migrated. To keep the result of an old recording, replay it with the old game, save, and migrate that save.

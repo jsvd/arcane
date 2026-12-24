@@ -16,6 +16,8 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Rewind restores state, dice and component index | C: the same fight three times | One fight | `restore-through-json` |
 | A search finds a shortest win, and the plan works in the live store | C: every sequence of up to 8 inputs, played on plain numbers | 511 sequences, two inputs | `search-ignores-rng` |
 | A truncated search never reports a negative | C: 16 state limits. [search.test.ts](../../runtime/testing/search.test.ts): 300 random games | Up to 7 states and 5 frames per random game | `truncated-search` |
+| A save from version 1 or 2 loads as the equivalent version 3 state and plays the same turns | [migration.test.ts](../../runtime/persistence/migration.test.ts): two turns worked out by hand, from frozen save files | One game, two migrations | `unstamped-save` |
+| Data that cannot be loaded is diagnosed and never overwritten by a save | Same file: the stored text compared before and after | 11 kinds of bad save, and one save cut at every length | `overwritten-original` |
 | A rejected transaction changes nothing | [isolation.test.ts](../../runtime/state/isolation.test.ts) | Plain acyclic data reached through the draft | `leaky-rejection` |
 | No two units spawn on one tile | Direct occupancy check | Seeds 1–500 in tests, 1–10,000 in the sweep | `stacked-spawns` |
 | Living units never share a tile or enter a wall | P: direct occupancy check each turn | One route per dungeon, seeds 1–20 | `stacked-moves` |
@@ -59,7 +61,6 @@ IDs refer to probes in [audit-state.mjs](../../scripts/audit-state.mjs).
 
 | Case | Effect | Owner |
 | --- | --- | --- |
-| `saveGame` drops an RNG handle without an error [T4] | The loaded game cannot roll. The contract saves an encoded snapshot instead | [#15](https://github.com/jsvd/arcane/issues/15) |
 | Observers miss fields inside an added or removed parent [E3, E4] | A health bar misses a spawn | [#46](https://github.com/jsvd/arcane/issues/46) |
 | A dispatch inside an observer shows later observers the newest change first [E1] | Events arrive out of order | [#46](https://github.com/jsvd/arcane/issues/46) |
 | Store history continues across a rewind and holds closures [H2] | Reapplying it does not rebuild the state | [#61](https://github.com/jsvd/arcane/issues/61) |
@@ -71,4 +72,4 @@ IDs refer to probes in [audit-state.mjs](../../scripts/audit-state.mjs).
 - **Any unbounded claim.** Search results hold for the listed inputs, the frame limit and an update that reads only its arguments.
 - **Randomness quality.** The first 24 die rolls for seed 7 match an outside calculation. Nothing tests distribution.
 - **Equal results across hosts.** Node and V8 each match the same expected values here. No test compares a full game between them ([#14](https://github.com/jsvd/arcane/issues/14)).
-- **Test completeness.** Eleven faults are caught. They were chosen by hand from past defects and likely mistakes, so they say nothing about faults nobody tried.
+- **Test completeness.** Thirteen faults are caught. They were chosen by hand from past defects and likely mistakes, so they say nothing about faults nobody tried.

@@ -8,60 +8,114 @@ declare module "@arcane/runtime/persistence" {
   /**
    * Save/load system type definitions.
    */
-  /** Metadata stored with each save file. */
+  /** Metadata stored with each save. */
   export type SaveMetadata = Readonly<{
-      /** Save slot identifier. */
+      /** Slot the save was written to. */
       slot: string;
-      /** Unix timestamp (ms) when save was created. */
+      /** Unix timestamp (ms) when the save was created. */
       timestamp: number;
-      /** Schema version number for migration support. */
+      /** Save version of the stored data. Older than the store's version if a load migrated it. */
       version: number;
       /** Optional human-readable label. */
       label?: string;
       /** Optional cumulative play time in seconds. */
       playtime?: number;
   }>;
-  /** Envelope wrapping saved game state with metadata. */
-  export type SaveFile<S = unknown> = Readonly<{
-      /** Magic marker identifying this as an Arcane save file. */
-      __arcane: "save";
-      /** Schema version for migration. */
-      __version: number;
-      /** Save metadata. */
-      metadata: SaveMetadata;
-      /** The actual game state. */
-      state: S;
-  }>;
-  /** A schema migration that transforms state from one version to the next. */
+  /** One step of a save migration. See docs/save-migrations.md. */
   export type Migration = Readonly<{
-      /** Target version this migration produces. */
+      /** Version this migration produces. It receives data of the version before. */
       version: number;
-      /** Human-readable description. */
+      /** Human-readable description, quoted when the migration fails. */
       description: string;
-      /** Transform function: takes state at version-1, returns state at version. */
+      /** Return the new state. Receives a private copy, so it may edit it. Throw to reject the save. */
       up: (data: unknown) => unknown;
+  }>;
+  /** Configuration of a save store. */
+  export type SaveStoreConfig<S> = Readonly<{
+      /** Current save version, starting at 1. Raise it when the shape or meaning of the state changes. */
+      version: number;
+      /** Where saves are kept. Default: memory, which is lost on exit. */
+      storage?: StorageBackend;
+      /** Start of every storage key. Default: "arcane_save_". Give each store on one backend its own. */
+      prefix?: string;
+      /** Steps from older versions. Consecutive versions, ending at `version`. */
+      migrations?: readonly Migration[];
+      /** Throw if the state breaks a rule of the game. Runs before a save and after a load. */
+      validate?: (state: S) => void;
+      /** List content IDs used by the state that the game does not define. Runs after `validate`. */
+      missingContent?: (state: S) => readonly string[];
   }>;
   /** Options for saving. */
   export type SaveOptions = {
-      /** Save slot name. Default: "default". */
+      /** Save slot name. Default: "default". File storage allows letters, digits, "_" and "-". */
       slot?: string;
       /** Human-readable label. */
       label?: string;
       /** Cumulative play time in seconds. */
       playtime?: number;
   };
+  /**
+   * Why a save was not written. The slot keeps what it had.
+   *
+   * - `"invalid-state"` - `validate` threw.
+   * - `"missing-content"` - The state uses content IDs that the game does not define.
+   * - `"unsupported-state"` - The state holds a value that a save cannot keep. The message has its path.
+   * - `"slot-unreadable"` - The slot holds data that this store cannot load. Use another slot, or remove it first.
+   * - `"storage-failed"` - The storage backend reported an error.
+   */
+  export type SaveFailure = "invalid-state" | "missing-content" | "unsupported-state" | "slot-unreadable" | "storage-failed";
+  /** Result of a save operation. */
+  export type SaveResult = Readonly<{
+      ok: true;
+  }> | Readonly<{
+      ok: false;
+      reason: SaveFailure;
+      message: string;
+  }>;
+  /**
+   * Why a save was not loaded. The stored data is unchanged.
+   *
+   * - `"not-found"` - The slot is empty.
+   * - `"unknown-format"` - The data is JSON but not an Arcane save, or is from before the current format.
+   * - `"corrupt"` - The data is damaged.
+   * - `"future-version"` - A newer version of the game wrote the save.
+   * - `"migration-failed"` - A migration threw, returned nothing, or does not exist.
+   * - `"invalid-state"` - `validate` threw.
+   * - `"missing-content"` - The state uses content IDs that the game does not define.
+   * - `"storage-failed"` - The storage backend reported an error.
+   */
+  export type LoadFailure = "not-found" | "unknown-format" | "corrupt" | "future-version" | "migration-failed" | "invalid-state" | "missing-content" | "storage-failed";
   /** Result of a load operation. */
   export type LoadResult<S = unknown> = Readonly<{
-      /** Whether the load succeeded. */
-      ok: boolean;
-      /** Loaded state (present if ok is true). */
-      state?: S;
-      /** Save metadata (present if ok is true). */
+      ok: true;
+      state: S;
+      metadata: SaveMetadata;
+  }> | Readonly<{
+      ok: false;
+      reason: LoadFailure;
+      message: string;
+      /** Present if the metadata could be read, for example for a save from a newer version. */
       metadata?: SaveMetadata;
-      /** Error message (present if ok is false). */
-      error?: string;
   }>;
-  /** Backend for reading/writing save data. */
+  /** Named save slots for one kind of state. */
+  export type SaveStore<S> = Readonly<{
+      /** Write the state to a slot. Never replaces data that `load` cannot read. */
+      save: (state: S, options?: SaveOptions) => SaveResult;
+      /** Read, migrate and check the state in a slot. Never writes to storage. */
+      load: (slot?: string) => LoadResult<S>;
+      /** Try to load every slot. Newest first, then slots without readable metadata. */
+      list: () => {
+          slot: string;
+          result: LoadResult<S>;
+      }[];
+      /** Whether a slot holds any data, readable or not. */
+      has: (slot?: string) => boolean;
+      /** The stored text exactly as written, for a backup or a bug report. Null if the slot is empty. */
+      readRaw: (slot?: string) => string | null;
+      /** Delete a slot, readable or not. */
+      remove: (slot?: string) => void;
+  }>;
+  /** Backend for reading/writing save data. Each function may throw if storage fails. */
   export type StorageBackend = Readonly<{
       /** Write a value to storage. */
       write: (key: string, value: string) => void;
@@ -76,87 +130,46 @@ declare module "@arcane/runtime/persistence" {
   /**
    * Auto-save functionality.
    */
+  /** Saves at a fixed interval. */
+  export type AutoSave = {
+      /** Advance the timer. Returns the result of a save, or undefined if none was due. */
+      update: (dt: number) => SaveResult | undefined;
+  };
   /**
-   * Enable auto-save with the given configuration.
+   * Create a timer that saves at a fixed interval. Call `update(dt)` each frame, and drop it to stop.
+   * For a save at a given moment, call `store.save()`.
+   *
+   * A failed save returns its result and is tried again after the next interval.
    */
-  export declare function enableAutoSave<S>(config: {
+  export declare function createAutoSave<S>(config: {
+      store: SaveStore<S>;
       getState: () => S;
+      /** Seconds between saves. Default: 60. */
       interval?: number;
       options?: SaveOptions;
-  }): void;
-  /**
-   * Disable auto-save.
-   */
-  export declare function disableAutoSave(): void;
-  /**
-   * Advance the auto-save timer. Saves when elapsed >= interval.
-   * Returns true if a save was performed this frame.
-   */
-  export declare function updateAutoSave(dt: number): boolean;
-  /**
-   * Trigger an immediate auto-save if enabled.
-   */
-  export declare function triggerAutoSave(): void;
-  /**
-   * Check if auto-save is currently enabled.
-   */
-  export declare function isAutoSaveEnabled(): boolean;
-  /**
-   * Reset auto-save state for testing.
-   */
+  }): AutoSave;
 
   /**
-   * Core save/load implementation.
+   * Save slots with versioned state.
    */
   /**
-   * Configure the save system. Only updates provided fields.
+   * Create a store that saves and loads one kind of state. Create it once and pass it to the code that needs it.
+   *
+   * The state is written with the snapshot codec, so RNG handles continue from their cursor.
+   * Throws if the version or the migrations are inconsistent.
+   *
+   * @example
+   * ```ts
+   * const saves = createSaveStore<GameState>({ version: 1, storage: createFileStorage() });
+   * const saved = saves.save(state, { slot: "slot1", label: "Level 3" });
+   * if (!saved.ok) showMessage(saved.message);
+   *
+   * const loaded = saves.load("slot1");
+   * if (loaded.ok) state = loaded.state;
+   * else showMessage(loaded.message); // loaded.reason says what kind of failure it was
+   * ```
    */
-  export declare function configureSaveSystem(config: {
-      storage?: StorageBackend;
-      version?: number;
-      prefix?: string;
-  }): void;
-  /**
-   * Register a schema migration. Migrations are kept sorted by version.
-   * Throws if a migration with the same version already exists.
-   */
-  export declare function registerMigration(migration: Migration): void;
-  /**
-   * Serialize game state into a JSON string with save envelope.
-   */
-  export declare function serialize<S>(state: S, options?: SaveOptions): string;
-  /**
-   * Apply migrations to data from fromVersion up to currentVersion.
-   */
-  export declare function applyMigrations(data: unknown, fromVersion: number): unknown;
-  /**
-   * Deserialize a JSON string back into a LoadResult.
-   * Validates the save envelope and applies migrations if needed.
-   */
-  export declare function deserialize<S>(json: string): LoadResult<S>;
-  /**
-   * Save game state to the configured storage backend.
-   */
-  export declare function saveGame<S>(state: S, options?: SaveOptions): void;
-  /**
-   * Load game state from the configured storage backend.
-   */
-  export declare function loadGame<S>(slot?: string): LoadResult<S>;
-  /**
-   * Delete a save from storage.
-   */
-  export declare function deleteSave(slot?: string): void;
-  /**
-   * Check if a save exists in storage.
-   */
-  export declare function hasSave(slot?: string): boolean;
-  /**
-   * List all saves, returning metadata sorted by timestamp descending.
-   */
-  export declare function listSaves(): SaveMetadata[];
-  /**
-   * Reset all module-level state to defaults. For testing only.
-   */
+  export declare function createSaveStore<S>(config: SaveStoreConfig<S>): SaveStore<S>;
 
   /**
    * Storage backend implementations.

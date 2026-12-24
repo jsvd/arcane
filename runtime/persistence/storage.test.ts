@@ -76,3 +76,40 @@ describe("createFileStorage", () => {
     assert.ok(keys.includes("b"));
   });
 });
+
+describe("createFileStorage with host ops", () => {
+  /** Run with host ops backed by a map, returning what the Rust ops return. */
+  function withOps(files: Map<string, string>, run: (storage: ReturnType<typeof createFileStorage>) => void): void {
+    const g = globalThis as { Deno?: unknown };
+    const original = g.Deno;
+    g.Deno = { core: { ops: {
+      op_save_file: (key: string, value: string) => /^[\w-]+$/.test(key) && !!files.set(key, value),
+      op_load_file: (key: string) => files.get(key) ?? "",
+      op_delete_file: (key: string) => key !== "locked" && files.delete(key),
+      op_list_save_files: () => [...files.keys()],
+    } } };
+    try {
+      run(createFileStorage());
+    } finally {
+      g.Deno = original;
+    }
+  }
+
+  it("tells a missing file from an empty one", () => {
+    withOps(new Map([["empty", ""], ["full", "x"]]), (storage) => {
+      assert.equal(storage.read("missing"), null);
+      assert.equal(storage.read("empty"), "");
+      assert.equal(storage.read("full"), "x");
+    });
+  });
+
+  it("throws when the host refuses to write or delete", () => {
+    withOps(new Map([["locked", "x"]]), (storage) => {
+      assert.throws(() => storage.write("my slot", "x"), /cannot write "my slot"/);
+      assert.throws(() => storage.remove("locked"), /cannot delete "locked"/);
+      storage.remove("missing");
+      storage.write("slot", "y");
+      assert.equal(storage.read("slot"), "y");
+    });
+  });
+});

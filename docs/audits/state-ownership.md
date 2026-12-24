@@ -6,12 +6,16 @@ For [#45](https://github.com/jsvd/arcane/issues/45), with the measurements [#61]
 
 1. **The store is not where Arcane games keep state.** Two of 31 demos create one. Nothing outside the engine's own tests uses its observers, history or component index [A1, A2].
 2. **Observers are the wrong hook for game rules.** They run after the commit, depend on registration order, and see paths where a rule needs entities. Removing a dead enemy reads as damage to the next one [E3].
-3. **Replay breaks at the RNG handle and at module state.** A save silently drops the handle [T4]. 92 mutable bindings in 26 runtime modules sit outside any game state.
+3. **Replay breaks at the RNG handle and at module state.** A save silently drops the handle [T4, fixed on 24 December 2026]. 92 mutable bindings in 26 runtime modules sit outside any game state.
 4. **Recommendation:** one plain state value per game, one `step(state, action)` that returns the next state and its events, and extensions as ordered functions inside that step. Remove `createStore`. Keep the snapshot codec.
 
 ## Evidence
 
-Bracketed IDs are probes in `audit-state.mjs`. They assert what the code does today, defects included, so a fix is expected to turn one stale.
+Bracketed IDs are probes in `audit-state.mjs`. They assert what the code does today, defects included, so a fix is expected to turn one stale. The text below describes revision `6409d4e`. Later fixes carry a date, and their probe then checks the fixed behavior.
+
+| Fixed | Probe | Change |
+| --- | --- | --- |
+| 24 December 2026, [#15](https://github.com/jsvd/arcane/issues/15) | T4 | `serialize` is gone. A [save store](../save-migrations.md) writes with the snapshot codec, keeps the RNG cursor and refuses an unsupported value with its path. Save and autosave settings are no longer module state, which leaves 83 bindings in 24 modules |
 
 ```sh
 node scripts/audit-state.mjs                          # claims A, O, T, R, E, H, P
@@ -38,7 +42,7 @@ The hero bumps an enemy in [roguelike-visual.ts](../../demos/roguelike/roguelike
 - **The store is bypassed entirely.** `createGame().state()` accepts only `get` and `set`, so a game built that way cannot offer a store to an agent. The protection added in #57 currently reaches no demo.
 - **Equipment.** Only the [encounter fixture](../../demos/roguelike/encounter.ts) has it. It writes `attack` into the player after the turn, so a hit uses the previous turn's value. The [fixture's trace](../../demos/roguelike/README.md) pins this order. Nothing in the code declares it.
 - **Derived state.** `movePlayer` recomputes the visible grid in place and shares it with the state it was given [T3]. A caller that keeps the old state for undo or comparison sees it change. The visible and explored grids are 24 of the 31 KB of JSON returned with each agent action.
-- **Save.** The roguelike has none. `serialize` would turn its RNG into `{}` and report success [T4]. The inspector shows the RNG the same way [P4].
+- **Save.** The roguelike has none. `serialize` would turn its RNG into `{}` and report success [T4, fixed]. The inspector shows the RNG the same way [P4].
 - **Replay.** It works when the caller replays `movePlayer` or `stepEncounter` through the [snapshot codec](../architecture.md#logical-snapshots). The live demo does not record its actions.
 
 [Card battler](../../demos/card-battler/card-battler.ts) and [sokoban](../../demos/sokoban/sokoban.ts) do dispatch. Card battler has no window. Sokoban undoes with `replaceState` and its own stack, not with store history.
@@ -54,7 +58,7 @@ The hero bumps an enemy in [roguelike-visual.ts](../../demos/roguelike/roguelike
 | Rust physics world | Bodies, joints, sleep, contacts, step accumulator | Physics ops | Required if rules read it | No |
 | Scene stack | Active scenes and their state | `pushScene`, `popScene` | Required | No |
 | Tweens, transitions, hitstop | Progress and completion callbacks | `updateTweens`, `createGame` | Required if a callback changes rules | No |
-| Save settings, migrations | Backend, version, migration list | Module setters | Reconstructible | No |
+| Save settings, migrations | Backend, version, migration list | Module setters. Since #15, `createSaveStore` | Reconstructible | No |
 | Explored grid | What the hero has seen | `computeFOV` | Required | No |
 | Visible grid, `attack`, component index | Derived values | Rules, store | Reconstructible | No |
 | Texture, font, shader and sound IDs | Numeric handles and path caches | Load calls | Reconstructible from paths | File textures and ID counters only |
@@ -223,7 +227,7 @@ These are obligations and counterexamples, not proofs. [#16](https://github.com/
 | Extension point | **Replace** observers and the unused `system`/`rule`/`extend` API [A3] with ordered reactions | Medium | Two real extensions that need to change an event before it applies. The sketch only reacts |
 | RNG | **Evolve.** Store `PRNGState` as data. Create a handle inside the step and return its cursor | High | Rules that become much harder to read in the ported roguelike |
 | Snapshot codec | **Retain.** Drop its RNG handle case once cursors are data | High | State that needs a type the codec rejects |
-| Save and load | **Evolve.** Write saves with the codec, so unsupported values fail loudly (#15) | High | None expected. The loss is demonstrated |
+| Save and load | **Evolve.** Write saves with the codec, so unsupported values fail loudly (#15). Done on 24 December 2026 | High | None expected. The loss is demonstrated |
 | Replay and TAS | **Evolve.** Record actions and content revision, apply `defaultDt`, fail unreached assertions (#14) | High | — |
 | `WorldSnapshot` and physics snapshot ops | **Remove** both. The ops cannot be called. The snapshot covers only what the caller collects by hand | Medium | A planned game that must fork during rigid-body play. Then build full physics capture and test it |
 | Agent protocol | **Evolve.** Accept a game with `step`, drop the two adapters, return changes instead of whole state | High | A client that depends on the full state in each action result |

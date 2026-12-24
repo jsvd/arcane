@@ -4,8 +4,8 @@
  */
 import { describe, it, assert } from "./harness.ts";
 import { registerAgent } from "../agent/protocol.ts";
-import { loadGame, saveGame, _resetSaveSystem } from "../persistence/save.ts";
-import { createRng, createStore, decodeSnapshot, encodeSnapshot } from "../state/index.ts";
+import { createSaveStore } from "../persistence/save.ts";
+import { createRng, createStore } from "../state/index.ts";
 import type { GameStore, Rng } from "../state/index.ts";
 import { createRecording, emptyFrame, replay } from "./replay.ts";
 import type { InputFrame } from "./replay.ts";
@@ -130,19 +130,17 @@ describe("one hand-calculated trace", () => {
   });
 
   it("holds when every turn is saved, loaded and resumed in a new store", () => {
-    _resetSaveSystem();
+    const saves = createSaveStore<Corridor>({ version: 1 });
     let store = createStore(start());
     TRACE.forEach((row, i) => {
-      // saveGame alone drops an RNG handle without an error, so save the encoded snapshot.
-      saveGame(encodeSnapshot(store.getState()));
-      const loaded = loadGame<string>();
-      assert.ok(loaded.ok, loaded.error);
+      assert.deepEqual(saves.save(store.getState() as Corridor), { ok: true });
+      const loaded = saves.load();
+      if (!loaded.ok) throw new Error(loaded.message);
       store = createStore<Corridor>({ rng: createRng(0), units: { hero: { x: 9, hp: 9 } }, phase: "won" });
-      store.replaceState(decodeSnapshot<Corridor>(loaded.state!));
+      store.replaceState(loaded.state);
       play(agentFor(store), "step");
       assertRow(store.getState() as Corridor, row, `turn ${i + 1}`);
     });
-    _resetSaveSystem();
   });
 
   it("repeats after a rewind, with the component index back at the start", () => {

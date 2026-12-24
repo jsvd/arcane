@@ -27,10 +27,18 @@ export function createFileStorage(): StorageBackend {
   if (!hasOps) return createMemoryStorage();
 
   const ops = (globalThis as any).Deno.core.ops;
+  const list = (): string[] => ops.op_list_save_files() ?? [];
   return {
-    write: (key, value) => { ops.op_save_file(key, value); },
-    read: (key) => ops.op_load_file(key) ?? null,
-    remove: (key) => { ops.op_delete_file(key); },
-    list: () => ops.op_list_save_files() ?? [],
+    write: (key, value) => {
+      if (!ops.op_save_file(key, value)) {
+        throw new Error(`cannot write "${key}". Keys allow letters, digits, "_" and "-", and the save folder must be writable`);
+      }
+    },
+    // The op returns "" both for a missing file and for one that is empty or unreadable.
+    read: (key) => ops.op_load_file(key) || (list().includes(key) ? "" : null),
+    remove: (key) => {
+      if (!ops.op_delete_file(key) && list().includes(key)) throw new Error(`cannot delete "${key}"`);
+    },
+    list,
   };
 }

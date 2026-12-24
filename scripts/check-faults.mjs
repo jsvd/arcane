@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 const CONTRACTS = "runtime/testing/contracts.test.ts";
 const PLAY = "demos/roguelike/play-contract.test.ts";
 const STATE = "runtime/state/*.test.ts";
+const MIGRATION = "runtime/persistence/migration.test.ts";
 
 const faults = [
   {
@@ -99,6 +100,23 @@ const faults = [
     to: "fn(current)",
     caughtBy: [["runtime/state/isolation.test.ts",
       "keeps gold, history, and observers unchanged when a dispatch is rejected", /5 !== 10/]],
+  },
+  {
+    name: "unstamped-save",
+    breaks: "A migrated save keeps an old version number, so the next load migrates it again",
+    file: "runtime/persistence/save.ts",
+    from: "slot, timestamp: Date.now(), version,",
+    to: "slot, timestamp: Date.now(), version: oldest,",
+    caughtBy: [[MIGRATION, "removes the old weapon bonus once, however often the save is loaded and written back",
+      /load failed: migration-failed/]],
+  },
+  {
+    name: "overwritten-original",
+    breaks: "Saving replaces data that could not be loaded, as before #15",
+    file: "runtime/persistence/save.ts",
+    from: 'if (!current.ok && current.reason !== "not-found") {',
+    to: "if (false) {",
+    caughtBy: [[MIGRATION, "diagnoses a newer version of the game and keeps the original", /slot-unreadable/]],
   },
   {
     name: "short-path-search",
