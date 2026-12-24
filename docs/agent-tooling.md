@@ -151,18 +151,70 @@ Check `tools/list` against the [server definitions](../core/src/agent/mcp.rs) fo
 | `capture_frame` | Capture a PNG, optionally scaled or cropped | `{ scale?, regionX?, regionY?, regionWidth?, regionHeight? }` |
 | `hot_reload` | Trigger a hot-reload of the game script | *none* |
 
-### Example: Agent Interaction
+### Example: MCP session
+
+Start a game on a known port, from the repository root:
 
 ```bash
-# List available tools
-curl -X POST http://localhost:3001 -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
-
-# Get current game state
-curl -X POST http://localhost:3001 -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_state","arguments":{}}}'
-
-# Execute an action
-curl -X POST http://localhost:3001 -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"execute_action","arguments":{"name":"attack","args":{"target":"goblin_1"}}}}'
+arcane dev demos/asteroids/asteroids.ts --mcp-port 4321
 ```
+
+The server takes one JSON-RPC 2.0 message per HTTP POST. Initialize, then list the tools:
+
+```bash
+curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
+curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+```
+
+List the game's actions, preview one, then execute it:
+
+```bash
+curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_actions","arguments":{}}}'
+curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"simulate_action","arguments":{"name":"togglePostProcess"}}}'
+curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"execute_action","arguments":{"name":"togglePostProcess"}}}'
+curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"inspect_scene","arguments":{"path":"postProcessEnabled"}}}'
+```
+
+The last call answers:
+
+```json
+{"jsonrpc":"2.0","result":{"content":[{"type":"text","text":"false"}],"isError":false},"id":6}
+```
+
+`simulate_action` and `execute_action` take the same `name` and optional `args` object. Both answer with `{ ok, state, error? }` as JSON text. Asteroids actions take no arguments. For an action that does, pass them as `"args":{...}`.
+
+### Failures
+
+A tool that fails still answers with a result. `isError` is true and the text is JSON with an `error` string:
+
+```bash
+curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"execute_action","arguments":{"name":"restart","args":"now"}}}'
+```
+
+```json
+{"jsonrpc":"2.0","result":{"content":[{"type":"text","text":"{\"error\":\"\\\"args\\\" must be an object\"}"}],"isError":true},"id":7}
+```
+
+A rejected or throwing action also keeps `ok: false` and the unchanged state in that JSON. `run_tests` returns its output as plain text. An unknown tool or method, or a message that is not JSON, gets a JSON-RPC `error` instead of a result.
+
+### HTTP inspector
+
+`--inspector <port>` serves the same requests without JSON-RPC:
+
+| Route | Body |
+|---|---|
+| `GET /state`, `GET /state/<path>` | |
+| `GET /describe?verbosity=<level>` | |
+| `GET /actions` | |
+| `GET /snapshot` | |
+| `GET /frame_stats` | |
+| `GET /capture?scale=0.5` | |
+| `GET /health` | |
+| `POST /action`, `POST /simulate` | `{ "name": string, "args"?: object }` |
+| `POST /rewind` | none |
+| `POST /hot_reload` | none |
+
+A failed request has a status of 400 or more: 400 for a bad body, 404 for an unknown route or a game without `registerAgent()`, 422 for an action result with `ok: false`, 500 for a thrown error.
 
 ### Architecture
 
@@ -172,6 +224,8 @@ Agent (Claude Code / HTTP client)
 MCP Server (core/src/agent/mcp.rs, tiny_http)
     ↓ channel message
 Frame callback (cli/src/commands/dev.rs)
+    ↓
+core/src/agent/dispatch.rs
     ↓ eval_to_string
 globalThis.__arcaneAgent (runtime/agent/protocol.ts)
     ↓ response
@@ -188,13 +242,17 @@ For the MCP server to work, your game must call `registerAgent()`:
 import { registerAgent } from "@arcane/runtime/agent";
 
 registerAgent({
+  name: "my-game",
   getState: () => gameState,
   setState: (s) => { gameState = s; },
   actions: {
-    move: (dir) => { /* move player */ },
-    attack: (target) => { /* attack */ },
+    move: {
+      description: "Move the player right by args.dx",
+      handler: (s, args) => ({ ...s, player: { ...s.player, x: s.player.x + Number(args.dx ?? 1) } }),
+      args: [{ name: "dx", type: "number" }],
+    },
   },
-  describe: (opts) => `Player at ${gameState.player.x},${gameState.player.y}`,
+  describe: (s) => `Player at ${s.player.x},${s.player.y}`,
 });
 ```
 

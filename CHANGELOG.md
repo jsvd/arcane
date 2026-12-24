@@ -5,6 +5,10 @@ All notable changes to Arcane are documented here.
 ## [Unreleased]
 
 ### Fixed
+- **Previews over MCP** — `simulate_action` always answered `Unknown action`
+- **Agent errors** — a thrown error is reported with its message instead of `Agent eval failed` alone. Error bodies and error snapshots are valid JSON
+- **Agent arguments** — quotes, braces and newlines in names, arguments, paths and request ids are no longer cut off or cause syntax errors
+- **MCP port file** — `--inspector` no longer writes its port to `.arcane/mcp-port`
 - **Damaged saves** — file storage wrote over the save in place, so a crash or a full disk could destroy it. It now writes a temporary file and renames it over the save
 - **Paths in save keys** — loading and deleting took keys such as `../x` and reached files outside the save folder. Every file operation now refuses such keys, and a save store reports the new reason `"invalid-key"`
 - **Unreadable save files** — a save that could not be read, or was not UTF-8, looked empty to the host. It is now reported as `"storage-failed"`
