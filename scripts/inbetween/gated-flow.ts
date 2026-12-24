@@ -78,9 +78,10 @@ function mismatch(a: Plane, b: Plane, x: number, y: number, dx: number, dy: numb
 function findFlow(as: readonly Plane[], bs: readonly Plane[]): Flow {
   let flow: Flow | null = null;
   for (let level = as.length - 1; level >= 0; level--) {
-    const [a, b, coarse]: [Plane, Plane, Flow | null] = [as[level], bs[level], flow];
+    const [a, b]: Plane[] = [as[level], bs[level]];
+    const coarse: Flow | null = flow;
     const { width, height } = a;
-    const [fx, fy, cost] = [0, 0, 0].map(() => new Float32Array(width * height));
+    const [fx, fy, cost]: Float32Array[] = [0, 0, 0].map(() => new Float32Array(width * height));
     const coarseWidth = Math.ceil(width / 2);
     if (coarse) {
       for (let i = 0; i < fx.length; i++) {

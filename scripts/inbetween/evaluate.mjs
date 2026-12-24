@@ -124,6 +124,30 @@ export const evaluate = () => cases.map((one) => ({
   })),
 }));
 
+/**
+ * What an artist does without any tool: copy the nearest key and move everything above one row by whole pixels.
+ * The row and the move are the best ones for the hidden frame, as an artist who knows the pose would pick them.
+ * Added after the first results.
+ */
+export function movedCopy(one) {
+  const key = METHODS["nearest key"](one.from, one.to, one.t);
+  let best = null;
+  for (let row = 0; row <= frame.h; row++) {
+    for (let dy = -3; dy <= 3; dy++) {
+      for (let dx = -4; dx <= 4; dx++) {
+        const image = createImage(frame.w, frame.h);
+        for (let y = 0; y < frame.h; y++) {
+          for (let x = 0; x < frame.w; x++) image.data.set(y < row ? pixel(key, x - dx, y - dy) : pixel(key, x, y), (y * frame.w + x) * 4);
+        }
+        const { missing, extra, recolored } = compareFrames(image, one.hidden, []);
+        const wrong = missing + extra + recolored;
+        if (!best || wrong < best.wrong) best = { wrong, row, dx, dy };
+      }
+    }
+  }
+  return best;
+}
+
 /** Parts 1 to 3 of the rule at the top, for each motion. */
 export function verdicts(evaluated) {
   return Object.keys(MOTIONS).map((motion) => {
@@ -186,6 +210,20 @@ if (import.meta.main) {
   }
   console.log();
   for (const { motion, passes, reasons } of verdicts(evaluated)) console.log(`${motion} (${MOTIONS[motion]}): ${passes ? "passes 1 to 3" : `fails. ${reasons.join(". ")}`}`);
+  console.log("\nNearest key with everything above one row moved, chosen with the hidden frame in view:");
+  for (const one of evaluated) {
+    const { wrong, row, dx, dy } = movedCopy(one);
+    console.log(`${one.name}: ${wrong} wrong pixels, rows 0 to ${row - 1} moved by ${dx}, ${dy}`);
+  }
+  console.log("\nReviewed cells:");
+  for (const [name, { fixes = [] }] of Object.entries(sources)) {
+    for (const { file, cell } of fixes) {
+      const one = evaluated.find((other) => other.motion === name && other.cell === cell);
+      const [cleaned, made] = [files.image(file), one.results["gated, hard"].image];
+      const { missing, extra, recolored } = compareFrames(cleaned, made, []);
+      console.log(`${name}: ${missing + extra + recolored} pixels changed by hand, then ${measure(cleaned, one).wrong} differ from the hidden frame`);
+    }
+  }
   const folder = process.argv[2];
   if (folder) {
     mkdirSync(folder, { recursive: true });
