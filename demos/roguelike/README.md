@@ -10,7 +10,7 @@ node scripts/check-encounter.mjs
 cargo run -- dev demos/roguelike/encounter-visual.ts
 ```
 
-The first command checks the expected trace and the generated control. The second runs headlessly, sends keys through Arcane's input override, checks the submitted HUD text and prints one JSON record per action. The third opens the native viewer. Use **Space** to advance, **Tab** to switch routes and restart, and **R** to restart the selected route. **F** [forks](../../docs/simulation.md#seek-and-fork) onto the other route, one turn back if this one is complete, and **B** shows the next branch. The viewer stops at step six.
+The first command checks the expected trace and the generated control. The second runs headlessly, plays the viewer frame by frame with key presses, checks the HUD text it draws and prints one JSON record per action. The third opens the native viewer. Use **Space** to advance, **Tab** to switch routes and restart, and **R** to restart the selected route. **F** [forks](../../docs/simulation.md#seek-and-fork) onto the other route, one turn back if this one is complete, and **B** shows the next branch. The viewer stops at step six.
 
 ## Saved failures
 

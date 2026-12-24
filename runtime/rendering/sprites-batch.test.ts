@@ -1,14 +1,19 @@
 import { assert, describe, it } from "../testing/harness.ts";
+import { recordFrame } from "../testing/frames.ts";
+import { headless } from "../host/index.ts";
+import { drawSprite } from "./sprites.ts";
 
-// The module looks for the op when it loads, so the stand-in must exist first.
-let batches: Uint8Array[] = [];
-const deno = ((globalThis as any).Deno ??= {});
-((deno.core ??= {}).ops ??= {}).op_submit_sprite_batch = (batch: Uint8Array) => batches.push(batch.slice());
-const { _flushSpriteBatch, drawSprite } = await import("./sprites.ts");
+/** The bytes of the only pass. The layout is the one that parse_sprite in render_ops.rs reads. */
+function packed(draw: () => void): DataView {
+  recordFrame(draw);
+  const [pass, ...rest] = headless!.lastFrame!.passes;
+  assert.equal(rest.length, 0);
+  return new DataView(pass.sprites.buffer, pass.sprites.byteOffset, pass.sprites.byteLength);
+}
 
-/** The layout that op_submit_sprite_batch reads: 21 four-byte values, little-endian. */
-function unpack(batch: Uint8Array, sprite: number) {
-  const view = new DataView(batch.buffer, batch.byteOffset + sprite * 84, 84);
+/** 21 four-byte values per sprite, little-endian. */
+function unpack(bytes: DataView, sprite: number) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset + sprite * 84, 84);
   const floats = (from: number, to: number) =>
     Array.from({ length: to - from }, (_, i) => view.getFloat32((from + i) * 4, true));
   return {
@@ -18,34 +23,33 @@ function unpack(batch: Uint8Array, sprite: number) {
   };
 }
 
-describe("sprite batch", () => {
-  it("packs every field where the host reads it", () => {
-    batches = [];
-    drawSprite({
+describe("packed sprites", () => {
+  it("holds every field where the host reads it", () => {
+    const bytes = packed(() => drawSprite({
       textureId: 4_000_000_000, x: 1.5, y: -2, w: 3, h: 4, layer: -7, uv: { x: 0.25, y: 0.5, w: 0.125, h: 0.75 },
       tint: { r: 0.5, g: 0.25, b: 0.125, a: 1 }, rotation: 1.25, originX: 0, originY: 1, flipX: true, flipY: false,
       opacity: 0.5, blendMode: "screen", shaderId: 9, screenSpace: true,
-    });
-    _flushSpriteBatch();
-    assert.equal(batches.length, 1);
-    assert.equal(batches[0].length, 84);
-    assert.deepEqual(unpack(batches[0], 0), {
+    }));
+    assert.equal(bytes.byteLength, 84);
+    assert.deepEqual(unpack(bytes, 0), {
       texture: 4_000_000_000, rect: [1.5, -2, 3, 4], layer: -7, uv: [0.25, 0.5, 0.125, 0.75],
-      tint: [0.5, 0.25, 0.125, 1], rotation: [1.25], origin: [0, 1], flags: 1 | 4, // flipX and screen space
+      tint: [0.5, 0.25, 0.125, 1], rotation: [1.25], origin: [0, 1], flags: 1, // flipX
       opacity: [0.5], blend: [3], shader: 9,
     });
+    assert.equal(headless!.lastFrame!.passes[0].space, "screen");
   });
 
-  it("sends the sprites of a frame together, in order, and leaves nothing behind", () => {
-    batches = [];
-    drawSprite({ textureId: 1, x: 0, y: 0, w: 8, h: 8, layer: 2, shaderId: 5 });
-    drawSprite({ textureId: 2, x: 8, y: 0, w: 8, h: 8 });
-    _flushSpriteBatch();
-    _flushSpriteBatch();
-    assert.equal(batches.length, 1);
-    const [first, second] = [unpack(batches[0], 0), unpack(batches[0], 1)];
-    assert.deepEqual([first.texture, first.layer, first.shader], [1, 2, 5]);
-    assert.deepEqual([second.texture, second.layer, second.shader], [2, 0, 0]);
-    assert.deepEqual(second.rect, [8, 0, 8, 8]);
+  it("keeps the sprites of a frame in order, however many there are", () => {
+    const count = 20_000;
+    const bytes = packed(() => {
+      for (let i = 0; i < count; i++) drawSprite({ textureId: i + 1, x: i, y: 0, w: 8, h: 8, layer: 2 });
+    });
+    assert.equal(bytes.byteLength, count * 84);
+    for (const i of [0, 63, 64, 16_384, count - 1]) {
+      const { texture, rect, layer } = unpack(bytes, i);
+      assert.deepEqual([texture, rect, layer], [i + 1, [i, 0, 8, 8], 2]);
+    }
+    recordFrame(() => {});
+    assert.equal(headless!.lastFrame!.passes.length, 0);
   });
 });

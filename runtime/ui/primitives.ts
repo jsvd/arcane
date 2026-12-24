@@ -2,13 +2,8 @@ import type { Color, RectOptions, PanelOptions, BarOptions, LabelOptions } from 
 import { drawSprite } from "../rendering/sprites.ts";
 import { createSolidTexture } from "../rendering/texture.ts";
 import { drawText, measureText } from "../rendering/text.ts";
-import { _logDrawCall } from "../testing/visual.ts";
 import { _warnColor } from "./colors.ts";
 import { resolveScreenSpace } from "../rendering/context.ts";
-
-const hasRenderOps =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_submit_sprite_batch === "function";
 
 /** Cache solid textures by color key to avoid re-creating them every frame. */
 const textureCache = new Map<string, number>();
@@ -31,7 +26,6 @@ const RED: Color = { r: 0.3, g: 0.1, b: 0.1, a: 0.8 };
 
 /**
  * Draw a filled rectangle.
- * No-op in headless mode.
  *
  * @param x - X position (screen pixels if screenSpace, world units otherwise).
  * @param y - Y position (screen pixels if screenSpace, world units otherwise).
@@ -54,14 +48,7 @@ export function drawRect(
   options?: RectOptions,
 ): void {
   const ss = resolveScreenSpace(options?.screenSpace);
-  _logDrawCall({
-    type: "rect",
-    x, y, w, h,
-    layer: options?.layer ?? 90,
-    screenSpace: ss,
-  });
   _warnColor(options?.color, "drawRect");
-  if (!hasRenderOps) return;
   const color = options?.color ?? WHITE;
   const layer = options?.layer ?? 90;
   const tex = getColorTexture(color);
@@ -70,7 +57,6 @@ export function drawRect(
 
 /**
  * Draw a panel with border and fill (5 sprites: 4 border edges + 1 fill).
- * No-op in headless mode.
  *
  * @param x - X position (screen pixels if screenSpace, world units otherwise).
  * @param y - Y position (screen pixels if screenSpace, world units otherwise).
@@ -95,16 +81,8 @@ export function drawPanel(
   options?: PanelOptions,
 ): void {
   const ss = resolveScreenSpace(options?.screenSpace);
-  _logDrawCall({
-    type: "panel",
-    x, y, w, h,
-    layer: options?.layer ?? 90,
-    screenSpace: ss,
-    borderWidth: options?.borderWidth ?? 2,
-  });
   _warnColor(options?.fillColor, "drawPanel");
   _warnColor(options?.borderColor, "drawPanel");
-  if (!hasRenderOps) return;
   const fillColor = options?.fillColor ?? DARK;
   const borderColor = options?.borderColor ?? GRAY;
   const bw = options?.borderWidth ?? 2;
@@ -131,7 +109,6 @@ export function drawPanel(
 
 /**
  * Draw a progress/health bar with background, fill, and optional border.
- * No-op in headless mode.
  *
  * @param x - X position (screen pixels if screenSpace, world units otherwise).
  * @param y - Y position (screen pixels if screenSpace, world units otherwise).
@@ -149,16 +126,8 @@ export function drawBar(
   options?: BarOptions,
 ): void {
   const ss = resolveScreenSpace(options?.screenSpace);
-  _logDrawCall({
-    type: "bar",
-    x, y, w, h,
-    fillRatio: Math.max(0, Math.min(1, fillRatio)),
-    layer: options?.layer ?? 90,
-    screenSpace: ss,
-  });
   _warnColor(options?.fillColor, "drawBar");
   _warnColor(options?.bgColor, "drawBar");
-  if (!hasRenderOps) return;
   const ratio = Math.max(0, Math.min(1, fillRatio));
   const bgColor = options?.bgColor ?? RED;
   const fillColor = options?.fillColor ?? GREEN;
@@ -191,7 +160,6 @@ export function drawBar(
 /**
  * Draw a text label with an automatic background panel.
  * Panel size is computed from the text measurement + padding.
- * No-op in headless mode.
  *
  * @param text - The text string to display.
  * @param x - X position (screen pixels if screenSpace, world units otherwise).
@@ -205,15 +173,6 @@ export function drawLabel(
   options?: LabelOptions,
 ): void {
   const ss = resolveScreenSpace(options?.screenSpace);
-  _logDrawCall({
-    type: "label",
-    content: text,
-    x, y,
-    scale: options?.scale ?? 1,
-    layer: options?.layer ?? 90,
-    screenSpace: ss,
-  });
-  if (!hasRenderOps) return;
   const padding = options?.padding ?? 4;
   const scale = options?.scale ?? 1;
   const layer = options?.layer ?? 90;

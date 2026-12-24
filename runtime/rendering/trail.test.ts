@@ -1,4 +1,5 @@
 import { describe, it, assert } from "../testing/harness.ts";
+import { recordFrame } from "../testing/frames.ts";
 import {
   createTrail,
   updateTrail,
@@ -8,12 +9,6 @@ import {
   resumeTrail,
   getTrailPointCount,
 } from "./trail.ts";
-import {
-  enableDrawCallCapture,
-  disableDrawCallCapture,
-  getDrawCalls,
-  clearDrawCalls,
-} from "../testing/visual.ts";
 
 describe("Trail Renderer", () => {
   describe("createTrail", () => {
@@ -115,55 +110,28 @@ describe("Trail Renderer", () => {
 
   describe("drawTrail", () => {
     it("does not draw with fewer than 2 points", () => {
-      enableDrawCallCapture();
-      clearDrawCalls();
-
       const trail = createTrail();
       updateTrail(trail, 0, 0);
-      drawTrail(trail);
-
-      assert.equal(getDrawCalls().length, 0);
-      disableDrawCallCapture();
+      assert.equal(recordFrame(() => drawTrail(trail)).sprites.length, 0);
     });
 
     it("draws segments between points", () => {
-      enableDrawCallCapture();
-      clearDrawCalls();
-
       const trail = createTrail({ minDistance: 0 });
       updateTrail(trail, 0, 0, 0.01);
       updateTrail(trail, 50, 0, 0.01);
       updateTrail(trail, 100, 0, 0.01);
-      drawTrail(trail);
-
-      const calls = getDrawCalls();
+      const frame = recordFrame(() => drawTrail(trail));
       // 3 points = 2 segments
-      assert.equal(calls.length, 2);
-      for (const call of calls) {
-        assert.equal(call.type, "sprite");
-      }
-
-      disableDrawCallCapture();
+      assert.equal(frame.sprites.length, 2);
     });
 
     it("uses specified layer", () => {
-      enableDrawCallCapture();
-      clearDrawCalls();
-
       const trail = createTrail({ layer: 42, minDistance: 0 });
       updateTrail(trail, 0, 0, 0.01);
       updateTrail(trail, 50, 0, 0.01);
-      drawTrail(trail);
-
-      const calls = getDrawCalls();
-      assert.ok(calls.length > 0);
-      for (const call of calls) {
-        if (call.type === "sprite") {
-          assert.equal(call.layer, 42);
-        }
-      }
-
-      disableDrawCallCapture();
+      const frame = recordFrame(() => drawTrail(trail));
+      assert.ok(frame.sprites.length > 0);
+      for (const sprite of frame.sprites) assert.equal(sprite.layer, 42);
     });
   });
 
@@ -208,9 +176,6 @@ describe("Trail Renderer", () => {
     });
 
     it("draws without error", () => {
-      enableDrawCallCapture();
-      clearDrawCalls();
-
       const trail = createTrail({
         color: { r: 1, g: 0, b: 0, a: 1 },
         endColor: { r: 0, g: 0, b: 1, a: 0 },
@@ -219,11 +184,8 @@ describe("Trail Renderer", () => {
       updateTrail(trail, 0, 0, 0.01);
       updateTrail(trail, 50, 0, 0.01);
       updateTrail(trail, 100, 50, 0.01);
-      drawTrail(trail);
-
-      const calls = getDrawCalls();
-      assert.equal(calls.length, 2);
-      disableDrawCallCapture();
+      const frame = recordFrame(() => drawTrail(trail));
+      assert.equal(frame.sprites.length, 2);
     });
   });
 });

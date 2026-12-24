@@ -7,6 +7,7 @@ use deno_core::JsRuntime;
 use deno_core::OpState;
 use deno_core::RuntimeOptions;
 
+use super::runtime::{base_extensions, prepare};
 use super::{ImportMap, TsModuleLoader};
 
 /// Result of a single test case.
@@ -77,15 +78,9 @@ fn op_report_test(
     s.summary.total += 1;
 }
 
-#[deno_core::op2]
-#[string]
-fn op_crypto_random_uuid_test() -> String {
-    super::runtime::generate_uuid()
-}
-
 deno_core::extension!(
     test_runner_ext,
-    ops = [op_report_test, op_crypto_random_uuid_test],
+    ops = [op_report_test],
 );
 
 async fn run_test_file_async(path: &Path, import_map: ImportMap) -> anyhow::Result<TestSummary> {
@@ -94,11 +89,15 @@ async fn run_test_file_async(path: &Path, import_map: ImportMap) -> anyhow::Resu
         results: Vec::new(),
     }));
 
+    // The same runtime as `arcane describe`, with physics but without a window.
+    let mut extensions = base_extensions();
+    extensions.push(test_runner_ext::init());
     let mut runtime = JsRuntime::new(RuntimeOptions {
         module_loader: Some(Rc::new(TsModuleLoader::with_import_map(import_map))),
-        extensions: vec![test_runner_ext::init()],
+        extensions,
         ..Default::default()
     });
+    prepare(&mut runtime, path.parent().unwrap_or(Path::new(".")).to_path_buf());
 
     // Store our state in the op_state so ops can access it
     {
@@ -106,16 +105,10 @@ async fn run_test_file_async(path: &Path, import_map: ImportMap) -> anyhow::Resu
         op_state.borrow_mut().put(state.clone());
     }
 
-    // Install polyfills and test reporter
+    // Install the test reporter
     runtime.execute_script(
         "<test_init>",
         r#"
-        if (typeof globalThis.crypto === "undefined") {
-            globalThis.crypto = {};
-        }
-        if (typeof globalThis.crypto.randomUUID !== "function") {
-            globalThis.crypto.randomUUID = () => Deno.core.ops.op_crypto_random_uuid_test();
-        }
         globalThis.__reportTest = (suite, name, passed, error) => {
             Deno.core.ops.op_report_test(suite, name, passed, error ?? "");
         };

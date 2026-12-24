@@ -1,12 +1,3 @@
-/// Camera bounds: min/max world coordinates the camera can show.
-#[derive(Clone, Copy, Debug)]
-pub struct CameraBounds {
-    pub min_x: f32,
-    pub min_y: f32,
-    pub max_x: f32,
-    pub max_y: f32,
-}
-
 /// 2D camera with position, zoom, and viewport.
 /// Camera position represents the top-left corner of the visible area.
 pub struct Camera2D {
@@ -14,7 +5,6 @@ pub struct Camera2D {
     pub y: f32,
     pub zoom: f32,
     pub viewport_size: [f32; 2],
-    pub bounds: Option<CameraBounds>,
 }
 
 impl Default for Camera2D {
@@ -24,7 +14,6 @@ impl Default for Camera2D {
             y: 0.0,
             zoom: 1.0,
             viewport_size: [800.0, 600.0],
-            bounds: None,
         }
     }
 }
@@ -35,31 +24,6 @@ impl Camera2D {
         Self {
             viewport_size: [width as f32, height as f32],
             ..Self::default()
-        }
-    }
-
-    /// Clamp camera position so the visible area stays within bounds.
-    /// If the visible area is larger than the bounds, the camera centers on the bounds.
-    pub fn clamp_to_bounds(&mut self) {
-        let Some(bounds) = self.bounds else { return };
-
-        let vis_w = self.viewport_size[0] / self.zoom;
-        let vis_h = self.viewport_size[1] / self.zoom;
-
-        let bounds_w = bounds.max_x - bounds.min_x;
-        let bounds_h = bounds.max_y - bounds.min_y;
-
-        // If visible area wider than bounds, center on bounds
-        if vis_w >= bounds_w {
-            self.x = bounds.min_x + (bounds_w - vis_w) / 2.0;
-        } else {
-            self.x = self.x.clamp(bounds.min_x, bounds.max_x - vis_w);
-        }
-
-        if vis_h >= bounds_h {
-            self.y = bounds.min_y + (bounds_h - vis_h) / 2.0;
-        } else {
-            self.y = self.y.clamp(bounds.min_y, bounds.max_y - vis_h);
         }
     }
 
@@ -121,7 +85,6 @@ mod tests {
             y: 0.0,
             zoom: 1.0,
             viewport_size: [800.0, 600.0],
-            ..Default::default()
         };
         let mat = cam.view_proj();
 
@@ -145,7 +108,6 @@ mod tests {
             y: 50.0,
             zoom: 1.0,
             viewport_size: [800.0, 600.0],
-            ..Default::default()
         };
         let mat = cam.view_proj();
 
@@ -165,7 +127,6 @@ mod tests {
             y: 0.0,
             zoom: 2.0,
             viewport_size: [800.0, 600.0],
-            ..Default::default()
         };
         let mat = cam.view_proj();
 
@@ -186,7 +147,6 @@ mod tests {
             y: 0.0,
             zoom: 1.0,
             viewport_size: [1920.0, 1080.0],
-            ..Default::default()
         };
         let mat = cam.view_proj();
 
@@ -215,7 +175,6 @@ mod tests {
             y: 0.0,
             zoom: 10.0,
             viewport_size: [800.0, 600.0],
-            ..Default::default()
         };
         let mat = cam.view_proj();
 
@@ -234,7 +193,6 @@ mod tests {
             y: 0.0,
             zoom: 0.1,
             viewport_size: [800.0, 600.0],
-            ..Default::default()
         };
         let mat = cam.view_proj();
 
@@ -253,7 +211,6 @@ mod tests {
             y: -50.0,
             zoom: 1.0,
             viewport_size: [800.0, 600.0],
-            ..Default::default()
         };
         let mat = cam.view_proj();
 
@@ -264,87 +221,12 @@ mod tests {
     }
 
     #[test]
-    fn clamp_to_bounds_keeps_camera_in_range() {
-        let mut cam = Camera2D {
-            x: -100.0,
-            y: -100.0,
-            zoom: 1.0,
-            viewport_size: [800.0, 600.0],
-            bounds: Some(CameraBounds { min_x: 0.0, min_y: 0.0, max_x: 1600.0, max_y: 1200.0 }),
-        };
-        cam.clamp_to_bounds();
-        // vis_w=800, vis_h=600 → x clamped to [0, 800], y to [0, 600]
-        assert_eq!(cam.x, 0.0);
-        assert_eq!(cam.y, 0.0);
-    }
-
-    #[test]
-    fn clamp_to_bounds_right_edge() {
-        let mut cam = Camera2D {
-            x: 1500.0,
-            y: 1100.0,
-            zoom: 1.0,
-            viewport_size: [800.0, 600.0],
-            bounds: Some(CameraBounds { min_x: 0.0, min_y: 0.0, max_x: 1600.0, max_y: 1200.0 }),
-        };
-        cam.clamp_to_bounds();
-        // vis_w=800, vis_h=600 → x clamped to max-vis=800, y to 600
-        assert_eq!(cam.x, 800.0);
-        assert_eq!(cam.y, 600.0);
-    }
-
-    #[test]
-    fn clamp_to_bounds_centers_when_view_larger_than_bounds() {
-        let mut cam = Camera2D {
-            x: 0.0,
-            y: 0.0,
-            zoom: 0.5, // vis_w=1600, vis_h=1200
-            viewport_size: [800.0, 600.0],
-            bounds: Some(CameraBounds { min_x: 0.0, min_y: 0.0, max_x: 400.0, max_y: 300.0 }),
-        };
-        cam.clamp_to_bounds();
-        // bounds 400×300, visible 1600×1200 → center: x = (400-1600)/2 = -600
-        assert_eq!(cam.x, -600.0);
-        assert_eq!(cam.y, -450.0);
-    }
-
-    #[test]
-    fn clamp_no_bounds_is_noop() {
-        let mut cam = Camera2D {
-            x: -999.0,
-            y: 999.0,
-            zoom: 1.0,
-            viewport_size: [800.0, 600.0],
-            bounds: None,
-        };
-        cam.clamp_to_bounds();
-        assert_eq!(cam.x, -999.0);
-        assert_eq!(cam.y, 999.0);
-    }
-
-    #[test]
-    fn clamp_with_zoom() {
-        let mut cam = Camera2D {
-            x: 10.0,
-            y: 10.0,
-            zoom: 2.0, // vis_w=400, vis_h=300
-            viewport_size: [800.0, 600.0],
-            bounds: Some(CameraBounds { min_x: 0.0, min_y: 0.0, max_x: 1000.0, max_y: 800.0 }),
-        };
-        cam.clamp_to_bounds();
-        // x clamped to [0, 600], y to [0, 500] → 10 is in range
-        assert_eq!(cam.x, 10.0);
-        assert_eq!(cam.y, 10.0);
-    }
-
-    #[test]
     fn square_viewport() {
         let cam = Camera2D {
             x: 0.0,
             y: 0.0,
             zoom: 1.0,
             viewport_size: [600.0, 600.0],
-            ..Default::default()
         };
         let mat = cam.view_proj();
 

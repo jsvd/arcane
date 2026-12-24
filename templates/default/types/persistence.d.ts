@@ -155,6 +155,13 @@ declare module "@arcane/runtime/persistence" {
   }): AutoSave;
 
   /**
+   * Get the save files of this game.
+   * Keys allow letters, digits, "_" and "-". Other keys throw an error named "InvalidKeyError".
+   * Tests and `describe` have no window and keep the files in memory, under the same rules.
+   */
+  export declare function createFileStorage(): StorageBackend;
+
+  /**
    * Save slots with versioned state.
    */
   /**
@@ -177,18 +184,9 @@ declare module "@arcane/runtime/persistence" {
   export declare function createSaveStore<S>(config: SaveStoreConfig<S>): SaveStore<S>;
 
   /**
-   * Storage backend implementations.
-   */
-  /**
-   * Create an in-memory storage backend.
-   * Works everywhere (Node, V8, headless). Good for tests.
+   * Create an in-memory storage backend. It takes any key and is empty at every start.
+   * Good for tests.
    */
   export declare function createMemoryStorage(): StorageBackend;
-  /**
-   * Create a file-based storage backend using Rust ops.
-   * Keys allow letters, digits, "_" and "-". Other keys throw an error named "InvalidKeyError".
-   * Falls back to memory storage, which takes any key, in headless mode.
-   */
-  export declare function createFileStorage(): StorageBackend;
 
 }

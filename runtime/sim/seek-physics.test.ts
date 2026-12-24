@@ -1,10 +1,11 @@
 import { assert, describe, it } from "../testing/harness.ts";
+import { host } from "../host/index.ts";
+import type { Physics } from "../host/physics.ts";
+import { createPhysicsWorld, destroyPhysicsWorld } from "../physics/index.ts";
+import { createRecorder, defineGame, fork, replay, seek, step } from "./index.ts";
 
-// The module looks for the ops when it loads, so the stand-ins must exist first.
-const deno = ((globalThis as any).Deno ??= {});
-Object.assign((deno.core ??= {}).ops ??= {}, { op_create_physics_world: () => {}, op_destroy_physics_world: () => {} });
-const { createPhysicsWorld, destroyPhysicsWorld } = await import("../physics/index.ts");
-const { createRecorder, defineGame, fork, replay, seek, step } = await import("./index.ts");
+// Node has no physics. This test only needs a world to exist, so a stand-in will do there.
+if (!host.physics) Object.assign(host, { physics: { createWorld() {}, destroyWorld() {} } as Partial<Physics> });
 
 describe("a game beside native physics", () => {
   it("cannot seek or fork while a physics world exists, and nothing changes", () => {

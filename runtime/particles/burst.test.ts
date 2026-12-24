@@ -1,11 +1,5 @@
 import { describe, it, assert } from "../testing/harness.ts";
-import {
-  clearDrawCalls,
-  disableDrawCallCapture,
-  enableDrawCallCapture,
-  getDrawCalls,
-  type SpriteDrawCall,
-} from "../testing/visual.ts";
+import { recordFrame, type DrawnSprite } from "../testing/frames.ts";
 import {
   spawnBurst,
   getManagedBurstCount,
@@ -14,13 +8,8 @@ import {
 } from "./emitter.ts";
 
 /** Run one frame and return the sprites it draws. */
-function frame(dt: number): SpriteDrawCall[] {
-  enableDrawCallCapture();
-  clearDrawCalls();
-  updateParticles(dt);
-  const sprites = getDrawCalls().filter((call) => call.type === "sprite");
-  disableDrawCallCapture();
-  return sprites;
+function frame(dt: number): DrawnSprite[] {
+  return recordFrame(() => updateParticles(dt)).sprites;
 }
 
 describe("spawnBurst", () => {

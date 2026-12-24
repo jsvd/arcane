@@ -117,7 +117,7 @@ One simulated hour at 60 ticks per second, with an action in every tick, and a g
 | Ticker | Key presses since the last tick, and part of a tick |
 | Agent on `step` | The first world, for `rewind` |
 | Positions of sounds | The latest 256 and every loop. It used to be every sound of the game, sent to the host on each frame |
-| Draw-call capture, for tests | 100,000 calls, or `enableDrawCallCapture({ limit })`. Reading a log that lost calls throws |
+| Frames in tests | The last one. `recordFrame()` and `playFrame()` return a copy |
 | Named worlds of a session, probes of a debug session | None. They live as long as the session |
 | One texture for each color given to `drawSprite` or `drawRect` | **None.** A color that changes on every frame makes a new texture each time. Use `tint` or `opacity` for fades |
 

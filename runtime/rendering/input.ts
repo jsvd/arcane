@@ -1,14 +1,7 @@
 import type { MousePosition, KeyName } from "./types.ts";
 import { getCamera } from "./camera.ts";
+import { draft, frameInput } from "../host/frame.ts";
 import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
-
-const hasRenderOps =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_is_key_down === "function";
-
-const hasViewportOp =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_get_viewport_size === "function";
 
 // --- Input Override Layer ---
 
@@ -126,7 +119,6 @@ export function normalizeKeyName(key: string): KeyName {
 
 /**
  * Check if a key is currently held down (returns true every frame while held).
- * Returns false in headless mode.
  *
  * Key names are normalized automatically, so you can use any of these formats:
  * - Letters: `"a"`, `"A"`, `"KeyA"` → all normalize to `"a"`
@@ -154,14 +146,12 @@ export function isKeyDown(key: string): boolean {
     const norm = normalizeKeyName(key);
     return _inputOverride.keysDown?.some((k) => normalizeKeyName(k) === norm) ?? false;
   }
-  if (!hasRenderOps) return false;
-  return (globalThis as any).Deno.core.ops.op_is_key_down(normalizeKeyName(key));
+  return frameInput().keysDown.includes(normalizeKeyName(key));
 }
 
 /**
  * Check if a key was pressed this frame (transitioned from up to down).
  * Unlike {@link isKeyDown}, this returns true only on the first frame the key is pressed.
- * Returns false in headless mode.
  *
  * Valid key names are automatically normalized (see {@link isKeyDown} for details).
  *
@@ -180,15 +170,13 @@ export function isKeyPressed(key: string): boolean {
     const norm = normalizeKeyName(key);
     return _inputOverride.keysPressed?.some((k) => normalizeKeyName(k) === norm) ?? false;
   }
-  if (!hasRenderOps) return false;
-  return (globalThis as any).Deno.core.ops.op_is_key_pressed(normalizeKeyName(key));
+  return frameInput().keysPressed.includes(normalizeKeyName(key));
 }
 
 /**
  * Get the text typed this frame, as the keyboard layout and Shift produce it:
  * `"a"`, `"A"`, `"!"`. A held key repeats. Usually empty or one character long.
  * Keys that type nothing, such as Enter, Backspace and Ctrl+C, are left out.
- * Returns `""` in headless mode.
  *
  * @returns The text typed since the last frame.
  *
@@ -197,15 +185,14 @@ export function isKeyPressed(key: string): boolean {
  * if (isKeyPressed("Backspace")) name = name.slice(0, -1);
  */
 export function getTypedText(): string {
+  _refuseDeviceInRule("getTypedText");
   if (_inputOverride) return _inputOverride.typedText ?? "";
-  if (!hasRenderOps) return "";
-  return (globalThis as any).Deno.core.ops.op_get_typed_text();
+  return frameInput().typedText;
 }
 
 /**
  * Get the current mouse position in screen/window coordinates (pixels).
  * (0, 0) is the top-left corner of the window.
- * Returns `{ x: 0, y: 0 }` in headless mode.
  * Use {@link getMouseWorldPosition} for world-space coordinates.
  *
  * @returns Mouse position in screen pixels.
@@ -215,14 +202,12 @@ export function getMousePosition(): MousePosition {
   if (_inputOverride) {
     return { x: _inputOverride.mouseX ?? 0, y: _inputOverride.mouseY ?? 0 };
   }
-  if (!hasRenderOps) return { x: 0, y: 0 };
-  const [x, y] = (globalThis as any).Deno.core.ops.op_get_mouse_position();
+  const { x, y } = frameInput().mouse;
   return { x, y };
 }
 
 /**
  * Check if a mouse button is currently held down (returns true every frame while held).
- * Returns false in headless mode.
  *
  * Button numbers:
  * - 0 = Left mouse button
@@ -244,14 +229,12 @@ export function isMouseButtonDown(button: number): boolean {
       (name) => MOUSE_BUTTON_MAP[name] === button,
     ) ?? false;
   }
-  if (!hasRenderOps) return false;
-  return (globalThis as any).Deno.core.ops.op_is_mouse_button_down(button);
+  return frameInput().mouse.down.includes(button);
 }
 
 /**
  * Check if a mouse button was pressed this frame (transitioned from up to down).
  * Unlike {@link isMouseButtonDown}, this returns true only on the first frame the button is pressed.
- * Returns false in headless mode.
  *
  * Button numbers:
  * - 0 = Left mouse button
@@ -273,39 +256,33 @@ export function isMouseButtonPressed(button: number): boolean {
       (name) => MOUSE_BUTTON_MAP[name] === button,
     ) ?? false;
   }
-  if (!hasRenderOps) return false;
-  return (globalThis as any).Deno.core.ops.op_is_mouse_button_pressed(button);
+  return frameInput().mouse.pressed.includes(button);
 }
 
 /**
  * Get the current viewport size in logical pixels (DPI-independent).
  * On a 2x Retina display with an 800x600 window, this returns `{ width: 800, height: 600 }`,
  * not the physical pixel dimensions.
- * Returns `{ width: 800, height: 600 }` in headless mode.
  *
  * @returns Viewport dimensions in logical pixels.
  */
 export function getViewportSize(): { width: number; height: number } {
   _refuseDeviceInRule("getViewportSize");
-  if (!hasViewportOp) return { width: 800, height: 600 };
-  const [w, h] = (globalThis as any).Deno.core.ops.op_get_viewport_size();
-  return { width: w, height: h };
+  const { width, height } = frameInput().viewport;
+  return { width, height };
 }
 
 /**
  * Get the display scale factor (e.g. 2.0 on Retina/HiDPI, 1.0 on standard displays).
- * Returns 1.0 in headless mode.
  */
 export function getScaleFactor(): number {
   _refuseDeviceInRule("getScaleFactor");
-  if (!hasViewportOp) return 1.0;
-  return (globalThis as any).Deno.core.ops.op_get_scale_factor();
+  return frameInput().viewport.scale;
 }
 
 /**
  * Set the background/clear color for the render pass.
  * Default is dark blue-gray (0.1, 0.1, 0.15).
- * No-op in headless mode.
  *
  * Accepts any object with r, g, b properties (0.0-1.0 floats), including
  * the Color type returned by `rgb()`. Alpha is ignored.
@@ -313,8 +290,7 @@ export function getScaleFactor(): number {
  * @param color - Background color. Use `rgb(r, g, b)` or `{ r, g, b }` with 0.0-1.0 values.
  */
 export function setBackgroundColor(color: { r: number; g: number; b: number }): void {
-  if (!hasViewportOp) return;
-  (globalThis as any).Deno.core.ops.op_set_background_color(color.r, color.g, color.b);
+  draft.background = { r: color.r, g: color.g, b: color.b };
 }
 
 /**
@@ -345,33 +321,24 @@ export function getMouseWorldPosition(): MousePosition {
 
 // --- Gamepad API ---
 
-const hasGamepadOp =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_get_gamepad_count === "function";
-
 /**
  * Get the number of connected gamepads.
- * Returns 0 in headless mode.
  */
 export function getGamepadCount(): number {
   _refuseDeviceInRule("getGamepadCount");
-  if (!hasGamepadOp) return 0;
-  return (globalThis as any).Deno.core.ops.op_get_gamepad_count();
+  return frameInput().gamepad.count;
 }
 
 /**
  * Get the name of the primary (first connected) gamepad.
- * Returns empty string if no gamepad connected or in headless mode.
  */
 export function getGamepadName(): string {
   _refuseDeviceInRule("getGamepadName");
-  if (!hasGamepadOp) return "";
-  return (globalThis as any).Deno.core.ops.op_get_gamepad_name();
+  return frameInput().gamepad.name;
 }
 
 /**
  * Check if a gamepad is connected.
- * Returns false in headless mode.
  */
 export function isGamepadConnected(): boolean {
   return getGamepadCount() > 0;
@@ -379,7 +346,6 @@ export function isGamepadConnected(): boolean {
 
 /**
  * Check if a gamepad button is currently held down.
- * Returns false in headless mode.
  *
  * Button names (Xbox layout as canonical):
  * - Face buttons: `"A"`, `"B"`, `"X"`, `"Y"`
@@ -394,26 +360,22 @@ export function isGamepadConnected(): boolean {
  */
 export function isGamepadButtonDown(button: string): boolean {
   _refuseDeviceInRule("isGamepadButtonDown");
-  if (!hasGamepadOp) return false;
-  return (globalThis as any).Deno.core.ops.op_is_gamepad_button_down(button);
+  return frameInput().gamepad.down.includes(button);
 }
 
 /**
  * Check if a gamepad button was pressed this frame.
- * Returns false in headless mode.
  *
  * @param button - Gamepad button name string (same as {@link isGamepadButtonDown}).
  * @returns true if the button was just pressed this frame.
  */
 export function isGamepadButtonPressed(button: string): boolean {
   _refuseDeviceInRule("isGamepadButtonPressed");
-  if (!hasGamepadOp) return false;
-  return (globalThis as any).Deno.core.ops.op_is_gamepad_button_pressed(button);
+  return frameInput().gamepad.pressed.includes(button);
 }
 
 /**
  * Get a gamepad axis value.
- * Returns 0 in headless mode.
  *
  * Axis names:
  * - `"LeftStickX"` — Left stick horizontal (-1 = left, 1 = right)
@@ -428,49 +390,37 @@ export function isGamepadButtonPressed(button: string): boolean {
  */
 export function getGamepadAxis(axis: string): number {
   _refuseDeviceInRule("getGamepadAxis");
-  if (!hasGamepadOp) return 0;
-  return (globalThis as any).Deno.core.ops.op_get_gamepad_axis(axis);
+  return frameInput().gamepad.axes[axis] ?? 0;
 }
 
 // --- Touch API ---
 
-const hasTouchOp =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_get_touch_count === "function";
-
 /**
  * Get the number of active touch points.
- * Returns 0 in headless mode.
  */
 export function getTouchCount(): number {
   _refuseDeviceInRule("getTouchCount");
-  if (!hasTouchOp) return 0;
-  return (globalThis as any).Deno.core.ops.op_get_touch_count();
+  return frameInput().touches.length;
 }
 
 /**
  * Check if any touch input is currently active.
- * Returns false in headless mode.
  */
 export function isTouchActive(): boolean {
   _refuseDeviceInRule("isTouchActive");
-  if (!hasTouchOp) return false;
-  return (globalThis as any).Deno.core.ops.op_is_touch_active();
+  return frameInput().touches.length > 0;
 }
 
 /**
  * Get the screen position of a touch point by index.
- * Returns `{ x: 0, y: 0 }` if not found or in headless mode.
  *
  * @param index - Touch point index (0 for primary touch).
  * @returns Touch position in screen pixels.
  */
 export function getTouchPosition(index: number = 0): MousePosition {
   _refuseDeviceInRule("getTouchPosition");
-  if (!hasTouchOp) return { x: 0, y: 0 };
-  const result = (globalThis as any).Deno.core.ops.op_get_touch_position(index);
-  if (result.length === 0) return { x: 0, y: 0 };
-  return { x: result[0], y: result[1] };
+  const { x, y } = frameInput().touches[index] ?? { x: 0, y: 0 };
+  return { x, y };
 }
 
 /**

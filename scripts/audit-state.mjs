@@ -10,10 +10,9 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { registerAgent } from "../runtime/agent/index.ts";
 import { createSaveStore } from "../runtime/persistence/save.ts";
-import { clearInputOverride, setInputOverride } from "../runtime/rendering/input.ts";
 import { createRng } from "../runtime/state/index.ts";
 import { createRecorder, defineGame, replay, step } from "../runtime/sim/index.ts";
-import { clearDrawCalls, disableDrawCallCapture, enableDrawCallCapture, getDrawCalls } from "../runtime/testing/visual.ts";
+import { playFrame } from "../runtime/testing/frames.ts";
 import { createRoguelikeGame, movePlayer } from "../demos/roguelike/roguelike.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -63,27 +62,17 @@ const variables = moduleState.reduce((sum, [, count]) => sum + count, 0);
 console.log(`\ninfo  ${variables} mutable module-level bindings in ${moduleState.length} runtime modules`);
 for (const [path, count] of moduleState) console.log(`      ${String(count).padStart(3)}  ${path}`);
 
-const bridge = read("core/src/scripting/render_ops.rs").match(/pub struct RenderBridgeState \{([^]*?)\n\}/)[1];
-const reload = read("cli/src/commands/dev.rs").match(/\nfn reload_runtime\([^]*?\n\}/)[0];
-const bridgeFields = [...bridge.matchAll(/^ {4}pub (\w+):/gm)].map(([, name]) => name);
-const kept = bridgeFields.filter((name) => !new RegExp(`\\bb\\.${name}\\b`).test(reload));
-console.log(`info  ${kept.length} of ${bridgeFields.length} host bridge fields are not reset by a hot reload\n      ${kept.join(", ")}\n`);
-
-claim("O1", "tilemaps, camera, bounds, ambient light, GI and playing sounds survive a hot reload (source only)", () => ({
-  kept: ["tilemaps", "camera_x", "camera_bounds", "ambient_light", "gi_enabled", "msdf_fonts"].every((name) => kept.includes(name)),
-  stopsAudio: reload.includes("StopAll"),
-}), { kept: true, stopsAudio: false });
+const reset = read("core/src/scripting/render_ops.rs").match(/pub fn reload\(&mut self\) \{([^]*?)\n {4}\}/)[1];
+claim("O1", "fixed: a hot reload starts over with the frame, shaders and effects. Playing sounds survive it (source only)", () => ({
+  startsOver: ["self.frame = Frame::default()", "Request::Reload"].every((line) => reset.includes(line)),
+  stopsAudio: reset.includes("StopAll"),
+}), { startsOver: true, stopsAudio: false });
 
 // --- Trace of a hit in the generated roguelike (T) ---
 
 await import("../demos/roguelike/roguelike-visual.ts");
 const agent = globalThis.__arcaneAgent;
-function frame(key) {
-  clearDrawCalls();
-  setInputOverride({ keysPressed: key ? [key] : [] });
-  globalThis.__frameCallback();
-  return getDrawCalls().filter((call) => call.type === "text").map((call) => call.content);
-}
+const frame = (key) => playFrame({ keysPressed: key ? [key] : [] }).texts.map((text) => text.content);
 /** Put the first enemy to the right of the hero, through the reference that inspection returns. */
 function stageFight() {
   const game = agent.getState();
@@ -93,35 +82,29 @@ function stageFight() {
 }
 const outcome = ({ player, entities, turn, messages }) => ({ player, entities, turn, messages });
 
-enableDrawCallCapture();
-try {
-  claim("T1", "a key press and an agent action resolve the same hit, and inspection returns live state", () => {
-    const start = stageFight();
-    const labels = frame("ArrowRight");
-    const byKey = structuredClone(outcome(agent.getState()));
-    agent.rewind();
-    stageFight();
-    const result = agent.executeAction("move", '{"direction":"right"}');
-    assert.deepEqual(outcome(agent.getState()), byKey);
-    return {
-      ok: result.ok,
-      enemyLost: start.enemyHp - byKey.entities[0].hp,
-      retaliated: start.heroHp - byKey.player.hp === start.enemyAttack,
-      hudShowsNewHp: labels.includes(`HP: ${byKey.player.hp}/${byKey.player.maxHp}`),
-    };
-  }, { ok: true, enemyLost: 5, retaliated: true, hudShowsNewHp: true });
+claim("T1", "a key press and an agent action resolve the same hit, and inspection returns live state", () => {
+  const start = stageFight();
+  const labels = frame("ArrowRight");
+  const byKey = structuredClone(outcome(agent.getState()));
+  agent.rewind();
+  stageFight();
+  const result = agent.executeAction("move", '{"direction":"right"}');
+  assert.deepEqual(outcome(agent.getState()), byKey);
+  return {
+    ok: result.ok,
+    enemyLost: start.enemyHp - byKey.entities[0].hp,
+    retaliated: start.heroHp - byKey.player.hp === start.enemyAttack,
+    hudShowsNewHp: labels.includes(`HP: ${byKey.player.hp}/${byKey.player.maxHp}`),
+  };
+}, { ok: true, enemyLost: 5, retaliated: true, hudShowsNewHp: true });
 
-  claim("T2", "the defeat label never appears because the view tests a phase the rules do not have", () => {
-    agent.rewind();
-    agent.getState().player.hp = 1;
-    stageFight();
-    const labels = frame("ArrowRight");
-    return { phase: agent.getState().phase, label: labels.some((text) => text.startsWith("DEFEATED")) };
-  }, { phase: "dead", label: false });
-} finally {
-  clearInputOverride();
-  disableDrawCallCapture();
-}
+claim("T2", "fixed: the defeat label appears", () => {
+  agent.rewind();
+  agent.getState().player.hp = 1;
+  stageFight();
+  const labels = frame("ArrowRight");
+  return { phase: agent.getState().phase, label: labels.some((text) => text.startsWith("DEFEATED")) };
+}, { phase: "dead", label: true });
 
 claim("T3", "fixed: movePlayer leaves the visibility grid of the state it was given alone", () => {
   const before = createRoguelikeGame(1);

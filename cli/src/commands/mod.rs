@@ -56,6 +56,7 @@ pub fn create_import_map(base_dir: &Path) -> ImportMap {
             "procgen",
             "input",
             "game",
+            "host",
         ];
 
         // Register mappings for arcane, @arcane/runtime, and @arcane-engine/runtime

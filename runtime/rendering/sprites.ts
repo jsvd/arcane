@@ -1,28 +1,9 @@
 import type { SpriteOptions } from "./types.ts";
 import { getCamera } from "./camera.ts";
-import { _logDrawCall } from "../testing/visual.ts";
 import { createSolidTexture } from "./texture.ts";
 import { _warnColor } from "../ui/colors.ts";
 import { resolveScreenSpace } from "./context.ts";
-
-// Detect if the sprite batch op is available (renderer active).
-const hasBatchOp =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_submit_sprite_batch === "function";
-
-// --- Batch sprite buffer ---
-// Pre-allocate a Float32Array for batching sprites (21 f32s per sprite, max 16384 sprites).
-const SPRITE_STRIDE = 21;
-const MAX_BATCH_SPRITES = 16384;
-const _batchBuffer = new Float32Array(MAX_BATCH_SPRITES * SPRITE_STRIDE);
-/** The same memory, for the integer fields. One shared view: a new one per sprite tripled the cost. */
-const _batchInts = new Int32Array(_batchBuffer.buffer);
-let _batchCount = 0;
-
-// Bits of the flags slot. Matches render_ops.rs.
-const FLAG_FLIP_X = 1;
-const FLAG_FLIP_Y = 2;
-const FLAG_SCREEN_SPACE = 4;
+import { clearWindowSprites, drawPass, FLIP_X, FLIP_Y } from "../host/frame.ts";
 
 // --- Color texture cache (moved from game/color-sprite.ts) ---
 /** @internal Color texture cache. Keyed by "r_g_b_a" string. */
@@ -56,7 +37,6 @@ const blendModeMap: Record<string, number> = {
 /**
  * Queue a sprite to be drawn this frame.
  * Must be called every frame -- sprites are not persisted between frames.
- * No-op in headless mode (safe to import in game logic).
  *
  * @param opts - Sprite rendering options (position, size, texture, layer, UV, tint).
  *
@@ -140,34 +120,11 @@ export function drawSprite(opts: SpriteOptions): void {
 
   const ss = resolveScreenSpace(opts.screenSpace);
 
-  _logDrawCall({
-    type: "sprite",
-    textureId: resolvedTexId,
-    x: opts.x,
-    y: opts.y,
-    w: opts.w,
-    h: opts.h,
-    layer: opts.layer ?? 0,
-    rotation: opts.rotation ?? 0,
-    flipX: opts.flipX ?? false,
-    flipY: opts.flipY ?? false,
-    opacity: opts.opacity ?? 1,
-    blendMode: opts.blendMode ?? "alpha",
-    shaderId: opts.shaderId ?? 0,
-    screenSpace: ss,
-  });
-  if (!hasBatchOp) return;
-
   const uv = resolvedUV ?? { x: 0, y: 0, w: 1, h: 1 };
   const tint = opts.tint ?? { r: 1, g: 1, b: 1, a: 1 };
 
-  // Extract ALL properties to temp variables to work around V8 object literal property access bug
-  const texId = resolvedTexId;
   let x = opts.x;
   let y = opts.y;
-  const w = opts.w;
-  const h = opts.h;
-  const layer = opts.layer ?? 0;
 
   // --- Parallax: offset position based on camera and factor ---
   if (opts.parallax !== undefined && opts.parallax !== 1 && !ss) {
@@ -178,84 +135,68 @@ export function drawSprite(opts: SpriteOptions): void {
     y = y + Math.floor(rawOffsetY);
   }
 
-  const uvX = uv.x;
-  const uvY = uv.y;
-  const uvW = uv.w;
-  const uvH = uv.h;
-  const tintR = tint.r;
-  const tintG = tint.g;
-  const tintB = tint.b;
-  const tintA = tint.a;
-  const rotation = opts.rotation ?? 0;
-  const originX = opts.originX ?? 0.5;
-  const originY = opts.originY ?? 0.5;
-  const flags = (opts.flipX ? FLAG_FLIP_X : 0) | (opts.flipY ? FLAG_FLIP_Y : 0) |
-    (ss ? FLAG_SCREEN_SPACE : 0);
-  const opacity = opts.opacity ?? 1;
-  const blendMode = blendModeMap[opts.blendMode ?? "alpha"] ?? 0;
-  const shaderId = opts.shaderId ?? 0;
+  const { sprites } = drawPass(ss);
+  const base = sprites.add();
+  const { floats, ints } = sprites;
+  // parse_sprite in render_ops.rs reads this layout. Integers go in as bits, not as floats.
+  ints[base] = resolvedTexId;
+  floats[base + 1] = x;
+  floats[base + 2] = y;
+  floats[base + 3] = opts.w;
+  floats[base + 4] = opts.h;
+  ints[base + 5] = opts.layer ?? 0;
+  floats[base + 6] = uv.x;
+  floats[base + 7] = uv.y;
+  floats[base + 8] = uv.w;
+  floats[base + 9] = uv.h;
+  floats[base + 10] = tint.r;
+  floats[base + 11] = tint.g;
+  floats[base + 12] = tint.b;
+  floats[base + 13] = tint.a;
+  floats[base + 14] = opts.rotation ?? 0;
+  floats[base + 15] = opts.originX ?? 0.5;
+  floats[base + 16] = opts.originY ?? 0.5;
+  ints[base + 17] = (opts.flipX ? FLIP_X : 0) | (opts.flipY ? FLIP_Y : 0);
+  floats[base + 18] = opts.opacity ?? 1;
+  floats[base + 19] = blendModeMap[opts.blendMode ?? "alpha"] ?? 0;
+  ints[base + 20] = opts.shaderId ?? 0;
+}
 
-  // Write sprite into the batch buffer
-  if (_batchCount >= MAX_BATCH_SPRITES) {
-    // Buffer full — flush before writing more
-    _flushSpriteBatch();
-  }
-  const base = _batchCount * SPRITE_STRIDE;
-  // Integers go in as bits, not as floats. The Rust side reads them with f32::to_bits().
-  _batchInts[base] = texId;
-  _batchBuffer[base + 1] = x;
-  _batchBuffer[base + 2] = y;
-  _batchBuffer[base + 3] = w;
-  _batchBuffer[base + 4] = h;
-  _batchInts[base + 5] = layer;
-  _batchBuffer[base + 6] = uvX;
-  _batchBuffer[base + 7] = uvY;
-  _batchBuffer[base + 8] = uvW;
-  _batchBuffer[base + 9] = uvH;
-  _batchBuffer[base + 10] = tintR;
-  _batchBuffer[base + 11] = tintG;
-  _batchBuffer[base + 12] = tintB;
-  _batchBuffer[base + 13] = tintA;
-  _batchBuffer[base + 14] = rotation;
-  _batchBuffer[base + 15] = originX;
-  _batchBuffer[base + 16] = originY;
-  _batchInts[base + 17] = flags;
-  _batchBuffer[base + 18] = opacity;
-  _batchBuffer[base + 19] = blendMode;
-  _batchInts[base + 20] = shaderId;
-  _batchCount++;
+/** @internal Draw one tile: an unrotated, untinted world-space sprite. */
+export function _drawTile(
+  textureId: number, x: number, y: number, size: number, layer: number,
+  uvX: number, uvY: number, uvW: number, uvH: number,
+): void {
+  const { sprites } = drawPass(false);
+  const base = sprites.add();
+  const { floats, ints } = sprites;
+  ints[base] = textureId;
+  floats[base + 1] = x;
+  floats[base + 2] = y;
+  floats[base + 3] = size;
+  floats[base + 4] = size;
+  ints[base + 5] = layer;
+  floats[base + 6] = uvX;
+  floats[base + 7] = uvY;
+  floats[base + 8] = uvW;
+  floats[base + 9] = uvH;
+  floats[base + 10] = 1;
+  floats[base + 11] = 1;
+  floats[base + 12] = 1;
+  floats[base + 13] = 1;
+  floats[base + 14] = 0;
+  floats[base + 15] = 0.5;
+  floats[base + 16] = 0.5;
+  ints[base + 17] = 0;
+  floats[base + 18] = 1;
+  floats[base + 19] = 0;
+  ints[base + 20] = 0;
 }
 
 /**
- * Flush the sprite batch buffer to the Rust renderer.
- * Called automatically by clearSprites() at the frame boundary.
- * Can also be called manually if needed (e.g., mid-frame flush).
- */
-export function _flushSpriteBatch(): void {
-  if (_batchCount === 0) return;
-  if (!hasBatchOp) return;
-
-  // Submit only the used portion of the buffer as raw bytes
-  const byteLen = _batchCount * SPRITE_STRIDE * 4;
-  const slice = new Uint8Array(_batchBuffer.buffer, 0, byteLen);
-  (globalThis as any).Deno.core.ops.op_submit_sprite_batch(slice);
-  _batchCount = 0;
-}
-
-/**
- * Clear all queued sprites for this frame.
- * Normally not needed -- the renderer clears automatically at frame start.
- * No-op in headless mode.
- *
- * When batch mode is active, flushes the accumulated batch to Rust first,
- * then clears the Rust-side sprite command list.
+ * Take back the sprites, tiles and text drawn so far in this frame. Shapes stay.
+ * Every frame starts empty, so this is rarely needed.
  */
 export function clearSprites(): void {
-  if (!hasBatchOp) return;
-
-  // Flush any pending batched sprites before clearing
-  _flushSpriteBatch();
-
-  (globalThis as any).Deno.core.ops.op_clear_sprites();
+  clearWindowSprites();
 }
-

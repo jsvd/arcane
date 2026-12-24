@@ -1,9 +1,11 @@
 import { tween } from "../tweening/tween.ts";
+import { draft } from "../host/frame.ts";
+import { host } from "../host/index.ts";
 import { _refuseEffectInRule } from "../sim/rule-scope.ts";
 
 /**
  * Opaque handle to a loaded sound. Returned by {@link loadSound}.
- * A value of 0 means "no sound" (headless mode fallback).
+ * IDs start at 1.
  */
 export type SoundId = number;
 
@@ -64,18 +66,6 @@ export type PoolConfig = {
   policy?: "oldest" | "reject";
 };
 
-const hasRenderOps =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_load_sound === "function";
-
-/** Bus string to u32 mapping */
-const BUS_MAP: Record<AudioBus, number> = {
-  sfx: 0,
-  music: 1,
-  ambient: 2,
-  voice: 3,
-};
-
 /** Module state for instance tracking */
 let nextInstanceId = 1;
 const activeInstances = new Map<InstanceId, { soundId: SoundId; loop: boolean; startTime: number }>();
@@ -111,19 +101,16 @@ busVolumes.set("voice", 1.0);
 /**
  * Load a sound file (WAV, OGG, MP3). Returns an opaque sound handle.
  * Caches by path -- loading the same path twice returns the same handle.
- * Returns 0 in headless mode.
  *
  * @param path - File path to an audio file (relative to game entry file or absolute).
  * @returns Sound handle for use with playSound(), stopSound().
  */
 export function loadSound(path: string): SoundId {
-  if (!hasRenderOps) return 0;
-  return (globalThis as any).Deno.core.ops.op_load_sound(path);
+  return host.load({ type: "sound", path });
 }
 
 /**
  * Play a loaded sound effect and return an instance ID for later control.
- * No-op in headless mode (but still returns a unique InstanceId).
  *
  * @param id - Sound handle from loadSound().
  * @param options - Volume, loop, bus, pan, pitch, effects settings.
@@ -136,8 +123,6 @@ export function playSound(id: SoundId, options?: PlayOptions): InstanceId {
   const loop_ = options?.loop ?? false;
 
   remember(activeInstances, instanceId, { soundId: id, loop: loop_, startTime: Date.now() });
-
-  if (!hasRenderOps) return instanceId;
 
   // Check pool limits
   const poolCfg = poolConfigs.get(id);
@@ -163,7 +148,7 @@ export function playSound(id: SoundId, options?: PlayOptions): InstanceId {
         if (oldestId !== null) {
           activeInstances.delete(oldestId);
           spatialInstances.delete(oldestId);
-          (globalThis as any).Deno.core.ops.op_stop_instance(oldestId);
+          draft.audio.push({ type: "stop", instance: oldestId });
         }
       }
     }
@@ -182,20 +167,10 @@ export function playSound(id: SoundId, options?: PlayOptions): InstanceId {
   const lowPassFreq = options?.lowPassFreq ?? 0;
   const reverb = options?.reverb ?? 0.0;
   const reverbDelay = options?.reverbDelay ?? 50;
-  const busId = BUS_MAP[bus];
 
-  (globalThis as any).Deno.core.ops.op_play_sound_ex(
-    id,
-    instanceId,
-    volume,
-    loop_,
-    busId,
-    pan,
-    pitch,
-    lowPassFreq,
-    reverb,
-    reverbDelay
-  );
+  draft.audio.push({
+    type: "play", sound: id, instance: instanceId, volume, loop: loop_, bus, pan, pitch, lowPassFreq, reverb, reverbDelay,
+  });
 
   return instanceId;
 }
@@ -229,30 +204,25 @@ export function stopSound(_id: SoundId): void {
 
 /**
  * Stop all currently playing sounds and music.
- * No-op in headless mode.
  */
 export function stopAll(): void {
   activeInstances.clear();
   spatialInstances.clear();
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_stop_all_sounds();
+  draft.audio.push({ type: "stopAll" });
 }
 
 /**
  * Set the master volume for all audio output.
- * No-op in headless mode.
  *
  * @param volume - Master volume level, 0.0 (mute) to 1.0 (full). Values outside this range are not clamped.
  */
 export function setVolume(volume: number): void {
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_set_master_volume(volume);
+  draft.audio.push({ type: "masterVolume", volume });
 }
 
 /**
  * Play a sound at a specific world position with spatial audio.
  * Volume automatically attenuates based on distance from listener.
- * No-op in headless mode (but still returns a unique InstanceId).
  *
  * @param id - Sound handle from loadSound().
  * @param options - Spatial position, volume, loop, and other settings.
@@ -267,8 +237,6 @@ export function playSoundAt(id: SoundId, options: SpatialOptions): InstanceId {
   remember(activeInstances, instanceId, { soundId: id, loop: loop_, startTime: Date.now() });
   remember(spatialInstances, instanceId, { x: options.x, y: options.y, loop: loop_ });
 
-  if (!hasRenderOps) return instanceId;
-
   const volume = options?.volume ?? 1.0;
   let pitch = options?.pitch ?? 1.0;
   const pitchVariation = options?.pitchVariation ?? 0.0;
@@ -278,22 +246,10 @@ export function playSoundAt(id: SoundId, options: SpatialOptions): InstanceId {
     pitch += (Math.random() * 2 - 1) * pitchVariation;
   }
 
-  const busId = BUS_MAP[bus];
-  const x = options.x;
-  const y = options.y;
-
-  (globalThis as any).Deno.core.ops.op_play_sound_spatial(
-    id,
-    instanceId,
-    volume,
-    loop_,
-    busId,
-    pitch,
-    x,
-    y,
-    listenerX,
-    listenerY
-  );
+  draft.audio.push({
+    type: "playAt", sound: id, instance: instanceId, volume, loop: loop_, bus, pitch,
+    x: options.x, y: options.y, listenerX, listenerY,
+  });
 
   return instanceId;
 }
@@ -301,7 +257,6 @@ export function playSoundAt(id: SoundId, options: SpatialOptions): InstanceId {
 /**
  * Crossfade from current music to a new track.
  * Tweens the old music volume down and new music volume up over the specified duration.
- * No-op in headless mode (but still returns a unique InstanceId).
  *
  * @param path - File path to the new music file.
  * @param duration - Crossfade duration in milliseconds. Default: 2000.
@@ -314,8 +269,6 @@ export function crossfadeMusic(path: string, duration: number = 2000, volume: nu
   // Start new music at volume 0
   const newMusicId = playMusic(path, 0.0);
   currentMusicInstance = newMusicId;
-
-  if (!hasRenderOps) return newMusicId;
 
   const durationSec = duration / 1000;
 
@@ -345,7 +298,6 @@ export function crossfadeMusic(path: string, duration: number = 2000, volume: nu
 
 /**
  * Stop a specific sound instance.
- * No-op in headless mode.
  *
  * @param instanceId - Instance ID from playSound() or playSoundAt().
  */
@@ -353,14 +305,12 @@ export function stopInstance(instanceId: InstanceId): void {
   activeInstances.delete(instanceId);
   spatialInstances.delete(instanceId);
 
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_stop_instance(instanceId);
+  draft.audio.push({ type: "stop", instance: instanceId });
 }
 
 /**
  * Set the volume of a specific audio bus.
  * Affects all sounds currently playing or that will play on this bus.
- * No-op in headless mode (but still updates local state).
  *
  * @param bus - Audio bus identifier.
  * @param volume - Bus volume level, 0.0 (mute) to 1.0 (full).
@@ -368,9 +318,7 @@ export function stopInstance(instanceId: InstanceId): void {
 export function setBusVolume(bus: AudioBus, volume: number): void {
   busVolumes.set(bus, volume);
 
-  if (!hasRenderOps) return;
-  const busId = BUS_MAP[bus];
-  (globalThis as any).Deno.core.ops.op_set_bus_volume(busId, volume);
+  draft.audio.push({ type: "busVolume", bus, volume });
 }
 
 /**
@@ -386,7 +334,6 @@ export function getBusVolume(bus: AudioBus): number {
 /**
  * Set the listener position for spatial audio calculations.
  * Typically this should match the camera position or player position.
- * No-op in headless mode (but still updates local state).
  *
  * @param x - Listener X position in world coordinates.
  * @param y - Listener Y position in world coordinates.
@@ -399,26 +346,12 @@ export function setListenerPosition(x: number, y: number): void {
 /**
  * Update spatial audio for all active spatial instances.
  * Should be called once per frame (typically in onFrame callback) if using spatial audio.
- * No-op in headless mode.
  */
 export function updateSpatialAudio(): void {
-  if (!hasRenderOps) return;
-
   if (spatialInstances.size === 0) return;
 
-  // Build JSON payload matching Rust's expected format:
-  // {"instanceIds": [...], "sourceXs": [...], "sourceYs": [...]}
-  const instanceIds: number[] = [];
-  const sourceXs: number[] = [];
-  const sourceYs: number[] = [];
-  for (const [instanceId, pos] of spatialInstances) {
-    instanceIds.push(instanceId);
-    sourceXs.push(pos.x);
-    sourceYs.push(pos.y);
-  }
-
-  const json = JSON.stringify({ instanceIds, sourceXs, sourceYs });
-  (globalThis as any).Deno.core.ops.op_update_spatial_positions(json, listenerX, listenerY);
+  const instances = [...spatialInstances].map(([instance, { x, y }]) => ({ instance, x, y }));
+  draft.audio.push({ type: "move", instances, listenerX, listenerY });
 }
 
 /**
@@ -435,12 +368,10 @@ export function setPoolConfig(id: SoundId, config: PoolConfig): void {
 
 /**
  * Set the volume of a specific sound instance.
- * No-op in headless mode.
  *
  * @param instanceId - Instance ID from playSound() or playSoundAt().
  * @param volume - Volume level, 0.0 (mute) to 1.0 (full).
  */
 export function setInstanceVolume(instanceId: InstanceId, volume: number): void {
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_set_instance_volume(instanceId, volume);
+  draft.audio.push({ type: "instanceVolume", instance: instanceId, volume });
 }

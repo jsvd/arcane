@@ -1,4 +1,4 @@
-import { describe, it } from "../testing/harness.ts";
+import { assert, describe, it } from "../testing/harness.ts";
 import {
   setCamera,
   getCamera,
@@ -14,53 +14,73 @@ import {
   isTracking,
   updateCameraTracking,
 } from "./camera.ts";
+import { screenToWorld } from "./input.ts";
 
 describe("camera", () => {
   describe("setCamera / getCamera", () => {
-    it("returns default values in headless mode", () => {
-      const cam = getCamera();
-      if (cam.x !== 0 || cam.y !== 0 || cam.zoom !== 1) {
-        throw new Error(`Expected (0, 0, 1), got (${cam.x}, ${cam.y}, ${cam.zoom})`);
-      }
+    it("starts with the world origin at the top left", () => {
+      assert.deepEqual(getCamera(), { x: 0, y: 0, zoom: 1 });
     });
 
-    it("setCamera is a no-op in headless mode", () => {
-      setCamera(100, 200, 2);
-      const cam = getCamera();
-      // In headless mode, camera stays at default
-      if (cam.x !== 0 || cam.y !== 0 || cam.zoom !== 1) {
-        throw new Error(`Expected (0, 0, 1) in headless, got (${cam.x}, ${cam.y}, ${cam.zoom})`);
-      }
+    it("returns what was set, in whole units unless rounding is off", () => {
+      setCamera(100.4, -200.6, 2.3);
+      assert.deepEqual(getCamera(), { x: 100, y: -201, zoom: 2.3 });
+      setCamera(100.4, -200.6, 2.3, { disableRounding: true });
+      assert.deepEqual(getCamera(), { x: 100.4, y: -200.6, zoom: 2.3 });
+    });
+
+    it("moves what screenToWorld returns", () => {
+      setCamera(100, 50, 2);
+      assert.deepEqual(screenToWorld(400, 300), { x: 300, y: 200 });
+      setCamera(0, 0);
     });
   });
 
   describe("followTarget", () => {
-    it("calls setCamera (no-op in headless)", () => {
-      // Just verify it doesn't throw
-      followTarget(100, 200);
-      followTarget(100, 200, 2);
+    // The headless view is 800 by 600
+    it("puts the target in the middle of the view", () => {
+      followTarget(1000, 2000, 2);
+      assert.deepEqual(getCamera(), { x: 800, y: 1850, zoom: 2 });
+      setCamera(0, 0);
     });
   });
 
   describe("setCameraBounds / getCameraBounds", () => {
-    it("returns null by default in headless mode", () => {
-      const bounds = getCameraBounds();
-      if (bounds !== null) {
-        throw new Error(`Expected null, got ${JSON.stringify(bounds)}`);
-      }
-    });
+    const map = { minX: 0, minY: 0, maxX: 1600, maxY: 1200 };
 
-    it("setCameraBounds is a no-op in headless mode", () => {
-      setCameraBounds({ minX: 0, minY: 0, maxX: 1000, maxY: 800 });
-      const bounds = getCameraBounds();
-      // In headless mode, bounds ops are no-ops
-      if (bounds !== null) {
-        throw new Error(`Expected null in headless, got ${JSON.stringify(bounds)}`);
-      }
-    });
-
-    it("setCameraBounds(null) does not throw", () => {
+    it("returns the bounds until they are lifted", () => {
+      assert.equal(getCameraBounds(), null);
+      setCameraBounds(map);
+      assert.deepEqual(getCameraBounds(), map);
       setCameraBounds(null);
+      assert.equal(getCameraBounds(), null);
+    });
+
+    it("stops the camera at each edge", () => {
+      setCameraBounds(map);
+      setCamera(-100, -100);
+      assert.deepEqual(getCamera(), { x: 0, y: 0, zoom: 1 });
+      setCamera(1500, 1100);
+      assert.deepEqual(getCamera(), { x: 800, y: 600, zoom: 1 });
+      setCamera(10, 10, 2);
+      assert.deepEqual(getCamera(), { x: 10, y: 10, zoom: 2 });
+      setCameraBounds(null);
+    });
+
+    it("centers bounds that are smaller than the view", () => {
+      setCameraBounds({ minX: 0, minY: 0, maxX: 400, maxY: 300 });
+      setCamera(0, 0, 0.5); // shows 1600 by 1200
+      assert.deepEqual(getCamera(), { x: -600, y: -450, zoom: 0.5 });
+      setCameraBounds(null);
+    });
+
+    it("moves a camera that was set before the bounds, and leaves it there after them", () => {
+      setCamera(5000, 5000);
+      setCameraBounds(map);
+      assert.deepEqual(getCamera(), { x: 800, y: 600, zoom: 1 });
+      setCameraBounds(null);
+      assert.deepEqual(getCamera(), { x: 800, y: 600, zoom: 1 });
+      setCamera(0, 0);
     });
   });
 

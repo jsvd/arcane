@@ -1,8 +1,6 @@
 import type { TextureId } from "./types.ts";
-
-const hasRenderTargetOps =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_create_render_target === "function";
+import { beginTarget, dropTarget, endTarget } from "../host/frame.ts";
+import { host } from "../host/index.ts";
 
 /**
  * Opaque handle for an off-screen render target.
@@ -10,14 +8,20 @@ const hasRenderTargetOps =
  */
 export type RenderTargetId = number;
 
+const sizes = new Map<RenderTargetId, { width: number; height: number }>();
+let active: RenderTargetId | null = null;
+
+/** @internal Size of the target that is being drawn into, or null for the window. */
+export function _activeTargetSize(): { width: number; height: number } | null {
+  return active === null ? null : sizes.get(active)!;
+}
+
 /**
  * Create an off-screen RGBA render target of the given pixel dimensions.
  * Returns an ID that can be used both as a `RenderTargetId` (with `beginRenderTarget`)
  * and as a `TextureId` (with `drawSprite`, `createTilemap`, etc.).
  *
  * The render target is cleared to transparent black before each render pass.
- *
- * Returns 0 in headless mode.
  *
  * @param width  Width in pixels
  * @param height Height in pixels
@@ -37,15 +41,14 @@ export type RenderTargetId = number;
  * });
  */
 export function createRenderTarget(width: number, height: number): RenderTargetId {
-  if (!hasRenderTargetOps) return 0;
-  return (globalThis as any).Deno.core.ops.op_create_render_target(
-    width | 0,
-    height | 0,
-  );
+  const size = { width: width | 0, height: height | 0 };
+  const id = host.load({ type: "target", ...size });
+  sizes.set(id, size);
+  return id;
 }
 
 /**
- * Route subsequent `drawSprite()` and `drawTilemap()` calls into this render target.
+ * Draw into this render target from here until `endRenderTarget()`: sprites, tilemaps, text and shapes.
  *
  * Coordinate system inside the target: `(0, 0)` = top-left corner.
  * Unlike the main surface, the camera transform is not applied inside a render target.
@@ -61,8 +64,9 @@ export function createRenderTarget(width: number, height: number): RenderTargetI
  * endRenderTarget();
  */
 export function beginRenderTarget(id: RenderTargetId): void {
-  if (!hasRenderTargetOps) return;
-  (globalThis as any).Deno.core.ops.op_begin_render_target(id);
+  if (!sizes.has(id)) throw new Error(`There is no render target ${id}. createRenderTarget() returns the IDs to use.`);
+  active = id;
+  beginTarget(id);
 }
 
 /**
@@ -74,8 +78,8 @@ export function beginRenderTarget(id: RenderTargetId): void {
  * endRenderTarget();
  */
 export function endRenderTarget(): void {
-  if (!hasRenderTargetOps) return;
-  (globalThis as any).Deno.core.ops.op_end_render_target();
+  active = null;
+  endTarget();
 }
 
 /**
@@ -104,6 +108,8 @@ export function getRenderTargetTextureId(id: RenderTargetId): TextureId {
  * @param id Handle returned by `createRenderTarget()`
  */
 export function destroyRenderTarget(id: RenderTargetId): void {
-  if (!hasRenderTargetOps) return;
-  (globalThis as any).Deno.core.ops.op_destroy_render_target(id);
+  if (!sizes.delete(id)) return;
+  if (active === id) active = null;
+  dropTarget(id);
+  host.release("target", id);
 }

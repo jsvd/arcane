@@ -13,9 +13,7 @@ pub const BLEND_MULTIPLY: u8 = 2;
 pub const BLEND_SCREEN: u8 = 3;
 
 /// A sprite draw command queued from TypeScript.
-///
-/// With `screen_space`, `x, y, w, h` are viewport pixels and the sprite is unlit.
-/// Otherwise they are world units.
+/// `x, y, w, h` are in the units of its [`Pass`](super::Pass).
 #[derive(Debug, Clone)]
 pub struct SpriteCommand {
     pub texture_id: u32,
@@ -40,16 +38,14 @@ pub struct SpriteCommand {
     pub opacity: f32,
     pub blend_mode: u8,
     pub shader_id: u32,
-    pub screen_space: bool,
 }
 
-/// Sort for drawing: world before screen space, then by layer. Within a layer,
-/// group by shader, blend mode and texture so that sprites batch.
+/// Sort for drawing by layer. Within a layer, group by shader, blend mode and texture
+/// so that sprites batch.
 pub fn sort_sprites(commands: &mut [SpriteCommand]) {
     commands.sort_by(|a, b| {
-        a.screen_space
-            .cmp(&b.screen_space)
-            .then(a.layer.cmp(&b.layer))
+        a.layer
+            .cmp(&b.layer)
             .then(a.shader_id.cmp(&b.shader_id))
             .then(a.blend_mode.cmp(&b.blend_mode))
             .then(a.texture_id.cmp(&b.texture_id))
@@ -437,7 +433,8 @@ impl SpritePipeline {
     }
 
     /// Render a sorted list of sprite commands.
-    /// Commands should be sorted with [`sort_sprites`].
+    /// Commands should be sorted with [`sort_sprites`]. With `screen_space`, their coordinates
+    /// are viewport pixels and they are unlit.
     ///
     /// `clear_color`: `Some(color)` → `LoadOp::Clear(color)` (first pass),
     ///                 `None` → `LoadOp::Load` (subsequent passes).
@@ -448,6 +445,7 @@ impl SpritePipeline {
         textures: &TextureStore,
         shaders: &super::shader::ShaderStore,
         commands: &[SpriteCommand],
+        screen_space: bool,
         target: &wgpu::TextureView,
         encoder: &mut wgpu::CommandEncoder,
         clear_color: Option<wgpu::Color>,
@@ -474,20 +472,20 @@ impl SpritePipeline {
 
         render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
         render_pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
+        let space = self.space(screen_space);
+        render_pass.set_bind_group(0, &space.camera_bind_group, &[]);
+        render_pass.set_bind_group(2, &space.lighting_bind_group, &[]);
 
-        // Batch by space + shader_id + blend_mode + texture_id (commands pre-sorted)
-        let mut current_space: Option<bool> = None;
+        // Batch by shader_id + blend_mode + texture_id (commands pre-sorted)
         let mut current_shader: Option<u32> = None;
         let mut current_blend: Option<u8> = None;
         let mut i = 0;
         while i < commands.len() {
-            let screen_space = commands[i].screen_space;
             let shader = commands[i].shader_id;
             let blend = commands[i].blend_mode.min(3);
             let tex_id = commands[i].texture_id;
             let batch_start = i;
             while i < commands.len()
-                && commands[i].screen_space == screen_space
                 && commands[i].shader_id == shader
                 && commands[i].blend_mode.min(3) == blend
                 && commands[i].texture_id == tex_id
@@ -495,13 +493,6 @@ impl SpritePipeline {
                 i += 1;
             }
             let batch = &commands[batch_start..i];
-
-            if current_space != Some(screen_space) {
-                let space = self.space(screen_space);
-                render_pass.set_bind_group(0, &space.camera_bind_group, &[]);
-                render_pass.set_bind_group(2, &space.lighting_bind_group, &[]);
-                current_space = Some(screen_space);
-            }
 
             // Switch pipeline: built-in (shader_id 0) vs custom
             if shader == 0 {

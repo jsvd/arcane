@@ -1,0 +1,329 @@
+// Arcane Engine — Host Module Declarations
+// Generated from runtime source. Do not edit manually.
+// Regenerate with: ./scripts/generate-declarations.sh
+//
+// Import from: @arcane/runtime/host
+
+declare module "@arcane/runtime/host" {
+  import type { BodyId } from "@arcane/runtime/physics";
+  import type { BodyState } from "@arcane/runtime/physics";
+  import type { BodyType } from "@arcane/runtime/physics";
+  import type { ConstraintId } from "@arcane/runtime/physics";
+  import type { Contact } from "@arcane/runtime/physics";
+  import type { ContactManifold } from "@arcane/runtime/physics";
+  import type { RayHit } from "@arcane/runtime/physics";
+  import type { ShapeDef } from "@arcane/runtime/physics";
+  import type { StorageBackend } from "@arcane/runtime/persistence";
+  /**
+   * A host is whatever runs a game's TypeScript and carries out what it asks for. The engine sees only
+   * this interface. {@link FrameInput} goes in, {@link FrameOutput} comes out, and both are plain data.
+   */
+  export interface Host {
+      /** What the next frame reads. Called once before each frame, and once when the engine loads. */
+      readFrame(): FrameInput;
+      /** Show a frame. The buffers in its passes are used again for the next one. Copy them to keep them. */
+      submitFrame(frame: FrameOutput): void;
+      /**
+       * Get the ID of an asset at once. Its data may arrive later. IDs start at 1. Textures and render
+       * targets share one range of IDs, because both can be drawn. The same image or color keeps its ID.
+       */
+      load(asset: Asset): number;
+      /** Free a render target or stop an effect. */
+      release(kind: "target" | "effect", id: number): void;
+      /** Read a text file of the game. */
+      readText(path: string): string;
+      readonly storage: StorageBackend;
+      /** Absent where nothing can simulate. Use {@link requirePhysics}, which says so. */
+      readonly physics?: Physics;
+  }
+  /** Everything a frame may read, fixed for the length of the frame. It can be saved as JSON. */
+  export type FrameInput = {
+      /** Seconds since the previous frame. */
+      dt: number;
+      /** Logical pixels, and how many device pixels one of them covers. */
+      viewport: {
+          width: number;
+          height: number;
+          scale: number;
+      };
+      /** Keys held, by the names in `KeyName`. */
+      keysDown: readonly string[];
+      /** Keys that went down since the previous frame. */
+      keysPressed: readonly string[];
+      /** What was typed since the previous frame. */
+      typedText: string;
+      /** Position in viewport pixels. Buttons: 0 left, 1 right, 2 middle. */
+      mouse: {
+          x: number;
+          y: number;
+          down: readonly number[];
+          pressed: readonly number[];
+      };
+      /** The first gamepad. `count` covers all of them. Axes at rest are left out. */
+      gamepad: {
+          count: number;
+          name: string;
+          down: readonly string[];
+          pressed: readonly string[];
+          axes: Readonly<Record<string, number>>;
+      };
+      /** Active touches in viewport pixels, oldest first. */
+      touches: readonly {
+          x: number;
+          y: number;
+      }[];
+  };
+  /** Everything a frame shows and plays. */
+  export type FrameOutput = {
+      /** Already rounded and held within the camera bounds. */
+      camera: {
+          x: number;
+          y: number;
+          zoom: number;
+      };
+      background: Rgb;
+      lighting: Lighting;
+      /** Drawn in this order. */
+      passes: readonly Pass[];
+      /** Shader parameters written since the previous frame: shader, slot, x, y, z, w for each. */
+      shaderParams: readonly number[];
+      /** Effect parameters written since the previous frame, in the same form. */
+      effectParams: readonly number[];
+      audio: readonly AudioCommand[];
+  };
+  export type Rgb = {
+      r: number;
+      g: number;
+      b: number;
+  };
+  /**
+   * Things drawn together. Within a pass the layer decides the order, then submission order among
+   * sprites that share a shader, blend mode and texture. A later pass covers an earlier one.
+   */
+  export type Pass = {
+      /** The render target to draw into, or null for the window. */
+      target: number | null;
+      /** `world` is seen through the camera and lit. `screen` is in viewport pixels and unlit. */
+      space: "world" | "screen";
+      /** `SPRITE_STRIDE` four-byte values per sprite, in the order that `drawSprite` packs them. */
+      sprites: Float32Array;
+      /** `SHAPE_STRIDE` floats per triangle or line, in the order that `ui/shapes.ts` packs them. */
+      shapes: Float32Array;
+      sdf: readonly SdfShape[];
+      /** What the glyph sprites say. For tests and tools: a host does not need it to draw. */
+      texts: readonly TextRun[];
+  };
+  export type TextRun = {
+      content: string;
+      x: number;
+      y: number;
+      scale: number;
+      layer: number;
+  };
+  /** A shape given as a distance function. */
+  export type SdfShape = {
+      /** WGSL that turns a point `p` into a distance. */
+      expr: string;
+      fill: "solid" | "outline" | "solid_outline" | "gradient" | "glow" | "cosine_palette";
+      color: readonly number[];
+      color2: readonly number[];
+      /** Outline thickness, gradient angle or glow intensity. */
+      fillParam: number;
+      gradientScale: number;
+      /** a, b, c and d of the cosine palette, three numbers each. */
+      palette: readonly number[];
+      x: number;
+      y: number;
+      /** Half the size of the square that is drawn. */
+      bounds: number;
+      layer: number;
+      rotation: number;
+      scale: number;
+      opacity: number;
+  };
+  /** Everything that lights a frame. Point lights reach sprites directly. The rest needs `gi`. */
+  export type Lighting = {
+      ambient: Rgb;
+      pointLights: readonly (Rgb & {
+          x: number;
+          y: number;
+          radius: number;
+          intensity: number;
+      })[];
+      directionalLights: readonly (Rgb & {
+          angle: number;
+          intensity: number;
+      })[];
+      spotLights: readonly (Rgb & {
+          x: number;
+          y: number;
+          angle: number;
+          spread: number;
+          range: number;
+          intensity: number;
+      })[];
+      emissives: readonly (Rgb & Rect & {
+          intensity: number;
+      })[];
+      occluders: readonly Rect[];
+      gi: {
+          enabled: boolean;
+          intensity: number;
+          probeSpacing: number;
+          interval: number;
+          cascadeCount: number;
+      };
+  };
+  type Rect = {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+  };
+  /** What {@link Host.load} can load. Paths are relative to the game's entry file. */
+  export type Asset = {
+      type: "image";
+      path: string;
+      filtering: "nearest" | "linear";
+  }
+  /** Channels from 0 to 255. */
+   | {
+      type: "color";
+      name: string;
+      r: number;
+      g: number;
+      b: number;
+      a: number;
+  } | {
+      type: "pixels";
+      name: string;
+      width: number;
+      height: number;
+      rgba: Uint8Array;
+  }
+  /** The built-in 8x8 bitmap font. */
+   | {
+      type: "bitmap-font";
+  }
+  /** A distance field atlas. Without a path, that of the built-in font. */
+   | {
+      type: "msdf-atlas";
+      path?: string;
+  } | {
+      type: "target";
+      width: number;
+      height: number;
+  } | {
+      type: "shader";
+      name: string;
+      source: string;
+  }
+  /** One more copy of the text shader, with parameters of its own. */
+   | {
+      type: "msdf-shader";
+  } | {
+      type: "effect";
+      effect: string;
+  } | {
+      type: "sound";
+      path: string;
+  };
+  export type AudioBusName = "sfx" | "music" | "ambient" | "voice";
+  export type AudioCommand = {
+      type: "play";
+      sound: number;
+      instance: number;
+      volume: number;
+      loop: boolean;
+      bus: AudioBusName;
+      pan: number;
+      pitch: number;
+      lowPassFreq: number;
+      reverb: number;
+      reverbDelay: number;
+  } | {
+      type: "playAt";
+      sound: number;
+      instance: number;
+      volume: number;
+      loop: boolean;
+      bus: AudioBusName;
+      pitch: number;
+      x: number;
+      y: number;
+      listenerX: number;
+      listenerY: number;
+  }
+  /** New places of sounds that `playAt` started. */
+   | {
+      type: "move";
+      instances: readonly {
+          instance: number;
+          x: number;
+          y: number;
+      }[];
+      listenerX: number;
+      listenerY: number;
+  } | {
+      type: "stop";
+      instance: number;
+  } | {
+      type: "stopAll";
+  } | {
+      type: "instanceVolume";
+      instance: number;
+      volume: number;
+  } | {
+      type: "busVolume";
+      bus: AudioBusName;
+      volume: number;
+  } | {
+      type: "masterVolume";
+      volume: number;
+  };
+  export {};
+
+  /** A rigid body simulation. A host has at most one, with one world at a time. */
+  export interface Physics {
+      createWorld(gravityX: number, gravityY: number): void;
+      destroyWorld(): void;
+      step(dt: number): void;
+      createBody(body: Body): BodyId;
+      removeBody(id: BodyId): void;
+      /** Undefined if there is no such body. */
+      bodyState(id: BodyId): BodyState | undefined;
+      allBodyStates(): (BodyState & {
+          id: BodyId;
+      })[];
+      setPosition(id: BodyId, x: number, y: number): void;
+      setVelocity(id: BodyId, vx: number, vy: number): void;
+      setAngularVelocity(id: BodyId, velocity: number): void;
+      setCollisionLayers(id: BodyId, layer: number, mask: number): void;
+      applyForce(id: BodyId, fx: number, fy: number): void;
+      applyImpulse(id: BodyId, ix: number, iy: number): void;
+      /** A joint without `soft` is rigid. */
+      createDistanceJoint(a: BodyId, b: BodyId, distance: number, soft?: Softness): ConstraintId;
+      createRevoluteJoint(a: BodyId, b: BodyId, pivotX: number, pivotY: number, soft?: Softness): ConstraintId;
+      removeConstraint(id: ConstraintId): void;
+      queryAABB(minX: number, minY: number, maxX: number, maxY: number): BodyId[];
+      raycast(originX: number, originY: number, dirX: number, dirY: number, maxDistance: number): RayHit | null;
+      contacts(): Contact[];
+      manifolds(): ContactManifold[];
+  }
+  export type Body = {
+      type: BodyType;
+      shape: ShapeDef;
+      x: number;
+      y: number;
+      mass: number;
+      restitution: number;
+      friction: number;
+      layer: number;
+      mask: number;
+  };
+  export type Softness = {
+      frequencyHz: number;
+      dampingRatio: number;
+  };
+
+}

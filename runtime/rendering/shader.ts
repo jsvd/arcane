@@ -32,6 +32,9 @@
  * setShaderParam(crt, 0, 800.0);
  */
 
+import { draft } from "../host/frame.ts";
+import { host } from "../host/index.ts";
+
 /** Opaque handle to a custom shader. Returned by {@link createShaderFromSource}. */
 export type ShaderId = number;
 
@@ -44,19 +47,11 @@ export type UniformDef = Record<string, UniformType>;
 /** Maximum number of named uniform slots (14 user slots, 2 reserved for built-ins). */
 const MAX_UNIFORM_SLOTS = 14;
 
-// Detect if we're running inside the Arcane renderer (V8 with render ops).
-const hasRenderOps =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_create_shader === "function";
-
 // Named uniform registry: shaderId → Map<name, { slot, type }>
 const uniformRegistry = new Map<
   ShaderId,
   Map<string, { slot: number; type: UniformType }>
 >();
-
-// Headless counter for unique IDs when GPU ops are unavailable (Node testing).
-let headlessIdCounter = 0;
 
 /**
  * Create a custom fragment shader from WGSL source.
@@ -78,8 +73,7 @@ export function createShaderFromSource(
   name: string,
   wgslSource: string,
 ): ShaderId {
-  if (!hasRenderOps) return headlessIdCounter++;
-  return (globalThis as any).Deno.core.ops.op_create_shader(name, wgslSource);
+  return host.load({ type: "shader", name, source: wgslSource });
 }
 
 /**
@@ -101,15 +95,7 @@ export function setShaderParam(
   z: number = 0,
   w: number = 0,
 ): void {
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_set_shader_param(
-    shaderId,
-    index,
-    x,
-    y,
-    z,
-    w,
-  );
+  draft.shaderParams.push(shaderId, index, x, y, z, w);
 }
 
 /**

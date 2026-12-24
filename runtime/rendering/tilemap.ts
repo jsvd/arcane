@@ -1,9 +1,8 @@
 import type { TilemapId, TilemapOptions } from "./types.ts";
-import { _logDrawCall } from "../testing/visual.ts";
-
-const hasRenderOps =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_create_tilemap === "function";
+import { getViewportSize } from "./input.ts";
+import { getCamera } from "./camera.ts";
+import { _activeTargetSize } from "./rendertarget.ts";
+import { _drawTile } from "./sprites.ts";
 
 // ---------------------------------------------------------------------------
 // Animated tile registry (module-level, shared across all tilemaps)
@@ -182,7 +181,7 @@ export function clearTileProperties(): void {
 export type TilemapLayer = {
   /** Layer name (unique within the tilemap). */
   name: string;
-  /** Underlying Rust tilemap handle. */
+  /** Tilemap that holds the tiles of this layer. */
   tilemapId: TilemapId;
   /** Draw order (lower = drawn first / behind). */
   zOrder: number;
@@ -206,7 +205,7 @@ export type LayerOptions = {
   parallaxFactor?: number;
 };
 
-/** A multi-layer tilemap that manages multiple Rust tilemap instances. */
+/** A multi-layer tilemap that manages one tilemap per layer. */
 export type LayeredTilemap = {
   /** Base configuration shared across all layers. */
   config: TilemapOptions;
@@ -222,7 +221,7 @@ export type LayeredTilemap = {
 
 /**
  * Create a multi-layer tilemap. All layers share the same grid dimensions
- * and texture atlas. Each layer is a separate Rust tilemap handle.
+ * and texture atlas. Each layer is a separate tilemap.
  *
  * @param opts - Base tilemap configuration (atlas, grid size, tile size).
  * @param layerDefs - Array of [name, options?] pairs defining the layers.
@@ -362,11 +361,6 @@ export function drawLayeredTilemap(
   cameraX: number = 0,
   cameraY: number = 0,
 ): void {
-  // Apply animated tiles before drawing: update each layer's tile data
-  if (animatedTileDefs.size > 0) {
-    applyAnimatedTilesToLayers(tilemap);
-  }
-
   // Sort layers by z-order for correct draw ordering
   const sorted = Array.from(tilemap.layers.values())
     .filter((l) => l.visible)
@@ -385,86 +379,43 @@ export function drawLayeredTilemap(
 }
 
 // ---------------------------------------------------------------------------
-// Internal: animated tile application
+// Single tilemaps
 // ---------------------------------------------------------------------------
 
-/** Track the original tile data so we can resolve animated tiles each frame. */
-const originalTileData: Map<TilemapId, Map<string, number>> = new Map();
+type Tilemap = TilemapOptions & {
+  /** Row by row. An animated tile keeps the ID that was set, not its current frame. */
+  tiles: Uint16Array;
+};
 
-/**
- * Internal: record original tile ID when setting tiles, so we know which
- * tiles are animated and need frame resolution each draw call.
- */
-function recordOriginalTile(tilemapId: TilemapId, gx: number, gy: number, tileId: number): void {
-  if (!animatedTileDefs.has(tileId) && tileId !== 0) {
-    // Not animated, clean up any old record
-    const tmData = originalTileData.get(tilemapId);
-    if (tmData) tmData.delete(`${gx},${gy}`);
-    return;
-  }
+/** The tilemap with ID n is at n - 1. */
+const tilemaps: Tilemap[] = [];
 
-  if (tileId === 0) {
-    const tmData = originalTileData.get(tilemapId);
-    if (tmData) tmData.delete(`${gx},${gy}`);
-    return;
-  }
-
-  let tmData = originalTileData.get(tilemapId);
-  if (!tmData) {
-    tmData = new Map();
-    originalTileData.set(tilemapId, tmData);
-  }
-  tmData.set(`${gx},${gy}`, tileId);
+function tilemapOf(id: TilemapId): Tilemap {
+  const tilemap = tilemaps[id - 1];
+  if (!tilemap) throw new Error(`There is no tilemap ${id}. createTilemap() returns the IDs to use.`);
+  return tilemap;
 }
 
-/**
- * Apply animated tile resolution to all layers before drawing.
- * This updates the underlying Rust tilemap with the current animation frame.
- */
-function applyAnimatedTilesToLayers(tilemap: LayeredTilemap): void {
-  for (const layer of tilemap.layers.values()) {
-    const tmData = originalTileData.get(layer.tilemapId);
-    if (!tmData || tmData.size === 0) continue;
-
-    for (const [key, baseTileId] of tmData) {
-      const resolved = resolveAnimatedTile(baseTileId);
-      const [gxStr, gyStr] = key.split(",");
-      const gx = parseInt(gxStr, 10);
-      const gy = parseInt(gyStr, 10);
-      // Update the underlying Rust tilemap with resolved frame
-      setTileRaw(layer.tilemapId, gx, gy, resolved);
-    }
-  }
+/** Position in `tiles`, or -1 outside the grid. */
+function tileIndex({ width, height }: Tilemap, gx: number, gy: number): number {
+  return gx >= 0 && gy >= 0 && gx < width && gy < height ? Math.floor(gy) * width + Math.floor(gx) : -1;
 }
-
-// ---------------------------------------------------------------------------
-// Original single-tilemap API (backward compatible)
-// ---------------------------------------------------------------------------
 
 /**
  * Create a tilemap backed by a texture atlas. Returns an opaque TilemapId handle.
  * The tilemap stores a grid of tile IDs that map to sub-regions of the atlas texture.
- * Returns 0 in headless mode.
  *
  * @param opts - Tilemap configuration (atlas texture, grid size, tile size, atlas layout).
  * @returns Tilemap handle for use with setTile(), getTile(), drawTilemap().
  */
 export function createTilemap(opts: TilemapOptions): TilemapId {
-  if (!hasRenderOps) return 0;
-  return (globalThis as any).Deno.core.ops.op_create_tilemap(
-    opts.textureId,
-    opts.width,
-    opts.height,
-    opts.tileSize,
-    opts.atlasColumns,
-    opts.atlasRows,
-  );
+  return tilemaps.push({ ...opts, tiles: new Uint16Array(opts.width * opts.height) });
 }
 
 /**
- * Set a tile at grid position (gx, gy).
+ * Set a tile at grid position (gx, gy). Positions outside the grid are ignored.
  * Tile IDs correspond to positions in the texture atlas (left-to-right, top-to-bottom).
- * Tile ID 0 = empty (not drawn). No-op in headless mode.
+ * Tile ID 0 = empty (not drawn).
  *
  * If the tile ID is registered as animated (via registerAnimatedTile), the tile
  * will automatically cycle through its frames when drawn.
@@ -480,47 +431,29 @@ export function setTile(
   gy: number,
   tileId: number,
 ): void {
-  // Track animated tiles
-  recordOriginalTile(id, gx, gy, tileId);
-  setTileRaw(id, gx, gy, tileId);
-}
-
-/** Internal: set tile without recording for animation tracking. */
-function setTileRaw(
-  id: TilemapId,
-  gx: number,
-  gy: number,
-  tileId: number,
-): void {
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_set_tile(id, gx, gy, tileId);
+  const tilemap = tilemapOf(id);
+  const index = tileIndex(tilemap, gx, gy);
+  if (index >= 0) tilemap.tiles[index] = tileId;
 }
 
 /**
  * Get the tile ID at grid position (gx, gy).
  * Returns the original tile ID (not the animated frame).
- * Returns 0 if out of bounds or in headless mode.
  *
  * @param id - Tilemap handle from createTilemap().
  * @param gx - Grid X position (column).
  * @param gy - Grid Y position (row).
- * @returns Tile ID at the given position, or 0 if empty/out of bounds.
+ * @returns Tile ID at the given position, or 0 if empty or outside the grid.
  */
 export function getTile(id: TilemapId, gx: number, gy: number): number {
-  // Return original tile ID if it's an animated tile
-  const tmData = originalTileData.get(id);
-  if (tmData) {
-    const original = tmData.get(`${gx},${gy}`);
-    if (original !== undefined) return original;
-  }
-
-  if (!hasRenderOps) return 0;
-  return (globalThis as any).Deno.core.ops.op_get_tile(id, gx, gy);
+  const tilemap = tilemapOf(id);
+  const index = tileIndex(tilemap, gx, gy);
+  return index < 0 ? 0 : tilemap.tiles[index];
 }
 
 /**
- * Draw all visible tiles as sprites. Only draws tiles within the camera viewport (culled).
- * Must be called every frame. No-op in headless mode.
+ * Draw all visible tiles as sprites, into the active render target if there is one.
+ * Tiles outside the view are skipped. Must be called every frame.
  *
  * @param id - Tilemap handle from createTilemap().
  * @param x - World X offset for the tilemap origin. Default: 0.
@@ -533,9 +466,31 @@ export function drawTilemap(
   y: number = 0,
   layer: number = 0,
 ): void {
-  _logDrawCall({ type: "tilemap", tilemapId: id, x, y, layer });
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_draw_tilemap(id, x, y, layer);
+  const { textureId, width, height, tileSize, atlasColumns, atlasRows, tiles } = tilemapOf(id);
+
+  const target = _activeTargetSize();
+  const view = target ? { x: 0, y: 0, zoom: 1 } : getCamera();
+  const size = target ?? getViewportSize();
+  const firstX = Math.max(0, Math.floor((view.x - x) / tileSize));
+  const firstY = Math.max(0, Math.floor((view.y - y) / tileSize));
+  const endX = Math.min(width, Math.ceil((view.x + size.width / view.zoom - x) / tileSize));
+  const endY = Math.min(height, Math.ceil((view.y + size.height / view.zoom - y) / tileSize));
+
+  const uvW = 1 / atlasColumns;
+  const uvH = 1 / atlasRows;
+  const animated = animatedTileDefs.size > 0;
+  for (let gy = firstY; gy < endY; gy++) {
+    for (let gx = firstX; gx < endX; gx++) {
+      let tile = tiles[gy * width + gx];
+      if (tile !== 0 && animated) tile = resolveAnimatedTile(tile);
+      if (tile === 0) continue;
+      const cell = tile - 1;
+      _drawTile(
+        textureId, x + gx * tileSize, y + gy * tileSize, tileSize, layer,
+        (cell % atlasColumns) * uvW, Math.floor(cell / atlasColumns) * uvH, uvW, uvH,
+      );
+    }
+  }
 }
 
 /**

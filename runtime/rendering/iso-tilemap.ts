@@ -7,7 +7,6 @@
  */
 
 import { drawSprite } from "./sprites.ts";
-import { _logDrawCall } from "../testing/visual.ts";
 import { isoToWorld, isoDepthLayer } from "./isometric.ts";
 import { getViewportSize } from "./input.ts";
 import type { IsoConfig } from "./isometric.ts";
@@ -212,7 +211,6 @@ export function drawIsoTilemap(
   offsetX: number = 0,
   offsetY: number = 0,
 ): void {
-  _logDrawCall({ type: "tilemap", tilemapId: 0, x: offsetX, y: offsetY, layer: baseLayer } as any);
 
   const { width, height, config, tiles, textureMap } = tilemap;
   const halfW = config.tileW / 2;

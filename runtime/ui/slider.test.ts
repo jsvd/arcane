@@ -1,16 +1,11 @@
 import { describe, it, assert } from "../testing/harness.ts";
+import { recordFrame } from "../testing/frames.ts";
 import {
   createSlider,
   updateSlider,
   getSliderHeight,
   drawSlider,
 } from "./slider.ts";
-import {
-  enableDrawCallCapture,
-  disableDrawCallCapture,
-  getDrawCalls,
-  clearDrawCalls,
-} from "../testing/visual.ts";
 
 describe("createSlider", () => {
   it("creates slider with correct position and range", () => {
@@ -182,111 +177,75 @@ describe("updateSlider", () => {
 
 describe("drawSlider", () => {
   it("produces track border and background rects", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const sl = createSlider(10, 20, 200, 0, 100, 50);
-    drawSlider(sl);
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
+    const frame = recordFrame(() => drawSlider(sl));
+    const rects = frame.sprites.filter((s) => s.color);
     // track border + track bg + track fill + handle = 4 rects
     assert.ok(rects.length >= 4, `expected at least 4 rects, got ${rects.length}`);
-    disableDrawCallCapture();
   });
 
   it("produces fill rect proportional to value", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const sl = createSlider(10, 20, 200, 0, 100, 50);
-    drawSlider(sl);
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
+    const frame = recordFrame(() => drawSlider(sl));
+    const rects = frame.sprites.filter((s) => s.color);
     // With value=50, fill should be present (layer 92)
-    const fillRects = rects.filter((c: any) => c.layer === 92);
+    const fillRects = rects.filter((c) => c.layer === 92);
     assert.equal(fillRects.length, 1, "expected fill rect at layer 92");
-    disableDrawCallCapture();
   });
 
   it("no fill rect when value is at minimum", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const sl = createSlider(10, 20, 200, 0, 100, 0);
-    drawSlider(sl);
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
-    const fillRects = rects.filter((c: any) => c.layer === 92);
+    const frame = recordFrame(() => drawSlider(sl));
+    const rects = frame.sprites.filter((s) => s.color);
+    const fillRects = rects.filter((c) => c.layer === 92);
     assert.equal(fillRects.length, 0, "no fill rect when value is 0");
-    disableDrawCallCapture();
   });
 
   it("handle rect at layer 93", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const sl = createSlider(10, 20, 200, 0, 100, 50);
-    drawSlider(sl);
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
-    const handleRects = rects.filter((c: any) => c.layer === 93);
+    const frame = recordFrame(() => drawSlider(sl));
+    const rects = frame.sprites.filter((s) => s.color);
+    const handleRects = rects.filter((c) => c.layer === 93);
     assert.equal(handleRects.length, 1, "expected handle rect at layer 93");
-    disableDrawCallCapture();
   });
 
-  it("all calls have screenSpace true", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
+  it("draws everything in screen space", () => {
     const sl = createSlider(10, 20, 200, 0, 100, 50);
-    drawSlider(sl);
-    const calls = getDrawCalls();
-    for (const call of calls) {
-      assert.equal((call as any).screenSpace, true);
+    const frame = recordFrame(() => drawSlider(sl));
+    for (const call of [...frame.sprites, ...frame.texts]) {
+      assert.equal(call.screenSpace, true);
     }
-    disableDrawCallCapture();
   });
 
   it("label text when label present", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const sl = createSlider(10, 20, 200, 0, 100, 50, "Volume");
-    drawSlider(sl);
-    const calls = getDrawCalls();
-    const textCalls = calls.filter((c: any) => c.type === "text");
+    const frame = recordFrame(() => drawSlider(sl));
+    const textCalls = frame.texts;
     assert.ok(textCalls.length >= 1, "expected label text call");
-    assert.ok((textCalls[0] as any).content.includes("Volume"));
-    disableDrawCallCapture();
+    assert.ok(textCalls[0].content.includes("Volume"));
   });
 
-  it("no text calls when no label and showValue false", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
+  it("no text when no label and showValue false", () => {
     const sl = createSlider(10, 20, 200, 0, 100, 50);
-    drawSlider(sl);
-    const calls = getDrawCalls();
-    const textCalls = calls.filter((c: any) => c.type === "text");
-    assert.equal(textCalls.length, 0, "no text calls without label or showValue");
-    disableDrawCallCapture();
+    const frame = recordFrame(() => drawSlider(sl));
+    const textCalls = frame.texts;
+    assert.equal(textCalls.length, 0, "no text without label or showValue");
   });
 
   it("value text when showValue is true", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const sl = createSlider(10, 20, 200, 0, 100, 42, "", { showValue: true });
-    drawSlider(sl);
-    const calls = getDrawCalls();
-    const textCalls = calls.filter((c: any) => c.type === "text");
+    const frame = recordFrame(() => drawSlider(sl));
+    const textCalls = frame.texts;
     assert.ok(textCalls.length >= 1, "expected value text call");
-    assert.ok((textCalls[0] as any).content.includes("42"));
-    disableDrawCallCapture();
+    assert.ok(textCalls[0].content.includes("42"));
   });
 
   it("focus indicator at layer 89 when focused", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const sl = createSlider(10, 20, 200, 0, 100, 50);
     sl.focused = true;
-    drawSlider(sl);
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
-    const layers = rects.map((c: any) => c.layer);
+    const frame = recordFrame(() => drawSlider(sl));
+    const rects = frame.sprites.filter((s) => s.color);
+    const layers = rects.map((c) => c.layer);
     assert.ok(layers.includes(89));
-    disableDrawCallCapture();
   });
 });

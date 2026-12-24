@@ -232,7 +232,6 @@ declare module "@arcane/runtime/ui" {
   export declare function updateButton(btn: ButtonState, mouseX: number, mouseY: number, mouseDown: boolean, enterPressed?: boolean): void;
   /**
    * Draw the button. Call after updateButton() each frame.
-   * No-op in headless mode.
    *
    * @param btn - The button state to draw.
    */
@@ -698,7 +697,6 @@ declare module "@arcane/runtime/ui" {
 
   /**
    * Draw a filled rectangle.
-   * No-op in headless mode.
    *
    * @param x - X position (screen pixels if screenSpace, world units otherwise).
    * @param y - Y position (screen pixels if screenSpace, world units otherwise).
@@ -716,7 +714,6 @@ declare module "@arcane/runtime/ui" {
   export declare function drawRect(x: number, y: number, w: number, h: number, options?: RectOptions): void;
   /**
    * Draw a panel with border and fill (5 sprites: 4 border edges + 1 fill).
-   * No-op in headless mode.
    *
    * @param x - X position (screen pixels if screenSpace, world units otherwise).
    * @param y - Y position (screen pixels if screenSpace, world units otherwise).
@@ -736,7 +733,6 @@ declare module "@arcane/runtime/ui" {
   export declare function drawPanel(x: number, y: number, w: number, h: number, options?: PanelOptions): void;
   /**
    * Draw a progress/health bar with background, fill, and optional border.
-   * No-op in headless mode.
    *
    * @param x - X position (screen pixels if screenSpace, world units otherwise).
    * @param y - Y position (screen pixels if screenSpace, world units otherwise).
@@ -749,7 +745,6 @@ declare module "@arcane/runtime/ui" {
   /**
    * Draw a text label with an automatic background panel.
    * Panel size is computed from the text measurement + padding.
-   * No-op in headless mode.
    *
    * @param text - The text string to display.
    * @param x - X position (screen pixels if screenSpace, world units otherwise).
@@ -762,10 +757,8 @@ declare module "@arcane/runtime/ui" {
    * Shape drawing primitives: circle, ellipse, ring, line, triangle, arc,
    * sector, capsule, and polygon.
    *
-   * When running with the renderer (`arcane dev`), shapes are drawn via the
-   * geometry GPU pipeline (op_geo_triangle / op_geo_line) for efficient
-   * triangle-list rendering. In headless mode, all functions are no-ops
-   * (after logging draw calls for visual testing).
+   * Every shape becomes triangles or thick lines in the frame. A window draws them in the geometry
+   * pipeline.
    *
    * @example
    * ```ts
@@ -778,7 +771,6 @@ declare module "@arcane/runtime/ui" {
    */
   /**
    * Draw a filled circle as a triangle fan via the geometry pipeline.
-   * No-op in headless mode.
    *
    * @param cx - Center X position.
    * @param cy - Center Y position.
@@ -791,7 +783,6 @@ declare module "@arcane/runtime/ui" {
   export declare function drawCircle(cx: number, cy: number, radius: number, options?: ShapeOptions): void;
   /**
    * Draw a filled ellipse as a triangle fan via the geometry pipeline.
-   * No-op in headless mode.
    *
    * @param cx - Center X position.
    * @param cy - Center Y position.
@@ -806,7 +797,6 @@ declare module "@arcane/runtime/ui" {
   /**
    * Draw a filled ring (annulus) via the geometry pipeline.
    * The ring is the area between innerRadius and outerRadius.
-   * No-op in headless mode.
    *
    * @param cx - Center X position.
    * @param cy - Center Y position.
@@ -820,7 +810,6 @@ declare module "@arcane/runtime/ui" {
   export declare function drawRing(cx: number, cy: number, innerRadius: number, outerRadius: number, options?: RingOptions): void;
   /**
    * Draw a line between two points as a thick quad via the geometry pipeline.
-   * No-op in headless mode.
    *
    * @param x1 - Start X.
    * @param y1 - Start Y.
@@ -834,7 +823,6 @@ declare module "@arcane/runtime/ui" {
   export declare function drawLine(x1: number, y1: number, x2: number, y2: number, options?: LineOptions): void;
   /**
    * Draw a filled triangle via the geometry pipeline (single triangle).
-   * No-op in headless mode.
    *
    * @param x1 - First vertex X.
    * @param y1 - First vertex Y.
@@ -850,7 +838,6 @@ declare module "@arcane/runtime/ui" {
   export declare function drawTriangle(x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, options?: ShapeOptions): void;
   /**
    * Draw an arc (partial circle outline) using line segments.
-   * No-op in headless mode.
    *
    * Angles are in radians, measured clockwise from the positive X axis.
    *
@@ -869,7 +856,6 @@ declare module "@arcane/runtime/ui" {
   export declare function drawArc(cx: number, cy: number, radius: number, startAngle: number, endAngle: number, options?: ArcOptions): void;
   /**
    * Draw a filled sector (pie/cone shape) using a triangle fan.
-   * No-op in headless mode.
    *
    * Angles are in radians, measured clockwise from the positive X axis.
    *
@@ -888,7 +874,6 @@ declare module "@arcane/runtime/ui" {
   export declare function drawSector(cx: number, cy: number, radius: number, startAngle: number, endAngle: number, options?: SectorOptions): void;
   /**
    * Draw a filled capsule (rectangle with half-circle caps).
-   * No-op in headless mode.
    *
    * The capsule extends from (x1,y1) to (x2,y2) with the given radius.
    *
@@ -905,7 +890,6 @@ declare module "@arcane/runtime/ui" {
   export declare function drawCapsule(x1: number, y1: number, x2: number, y2: number, radius: number, options?: CapsuleOptions): void;
   /**
    * Draw a filled rectangle via two triangles in the geometry pipeline.
-   * No-op in headless mode.
    *
    * This is the geometry-pipeline equivalent of drawRect() but uses layer 0
    * by default (same as other shapes), not layer 90.
@@ -922,7 +906,6 @@ declare module "@arcane/runtime/ui" {
   export declare function drawRectangle(x: number, y: number, w: number, h: number, options?: ShapeOptions): void;
   /**
    * Draw a filled convex polygon via triangle fan.
-   * No-op in headless mode.
    *
    * Vertices should be in order (CW or CCW). The polygon is triangulated
    * as a fan from the first vertex.
@@ -1037,7 +1020,6 @@ declare module "@arcane/runtime/ui" {
   export declare function updateSlider(sl: SliderState, mouseX: number, mouseY: number, mouseDown: boolean, arrowLeftPressed?: boolean, arrowRightPressed?: boolean): void;
   /**
    * Draw the slider. Call after updateSlider() each frame.
-   * No-op in headless mode.
    *
    * @param sl - The slider state to draw.
    */
@@ -1144,7 +1126,6 @@ declare module "@arcane/runtime/ui" {
   export declare function updateTextInput(ti: TextInputState, mouseX: number, mouseY: number, mouseDown: boolean, keys: TextInputKeyEvent[]): void;
   /**
    * Draw the text input. Call after updateTextInput() each frame.
-   * No-op in headless mode.
    *
    * @param ti - The text input state to draw.
    * @param time - Current time in seconds (for cursor blink animation).
@@ -1235,7 +1216,6 @@ declare module "@arcane/runtime/ui" {
   export declare function updateCheckbox(cb: CheckboxState, mouseX: number, mouseY: number, mouseDown: boolean, enterPressed?: boolean): void;
   /**
    * Draw the checkbox. Call after updateCheckbox() each frame.
-   * No-op in headless mode.
    *
    * @param cb - The checkbox state to draw.
    */
@@ -1311,7 +1291,6 @@ declare module "@arcane/runtime/ui" {
   export declare function updateRadioGroup(rg: RadioGroupState, mouseX: number, mouseY: number, mouseDown: boolean, arrowUpPressed?: boolean, arrowDownPressed?: boolean): void;
   /**
    * Draw the radio group. Call after updateRadioGroup() each frame.
-   * No-op in headless mode.
    *
    * @param rg - The radio group state to draw.
    */

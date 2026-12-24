@@ -4,7 +4,7 @@
 //! that `arcane dev` runs in its frame callback. Prints one JSON object.
 //!
 //!   host_bench headless <entry.ts> [--frames N] [--warmup N] [--keys a,b --every N]
-//!                                  [--prelude file.js] [--install module.ts]... [--stages a(),b()] [--hash]
+//!                                  [--prelude file.js] [--install module.ts]... [--stages a(),b()] [--drawn] [--without-window]
 //!   host_bench window   <entry.ts> [--frames N] ...   needs a display
 //!   host_bench reload   <entry.ts> [--reloads N]      memory of the isolate and bridge alone
 //!   host_bench eval     <entry.ts> --expr "js"        prints String(expr) after loading
@@ -14,80 +14,12 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
-use arcane_core::renderer::{Renderer, SpriteCommand};
-use arcane_core::scripting::geometry_ops::{GeoCommand, GeoState};
+use arcane_core::renderer::{Frame, Renderer, SpriteCommand};
 use arcane_core::scripting::render_ops::RenderBridgeState;
-use arcane_core::scripting::sdf_ops::SdfState;
-use arcane_core::scripting::{
-    geometry_ops, physics_ops, render_ops, sdf_ops, target_ops, ArcaneRuntime,
-    ImportMap, TsModuleLoader,
-};
-use deno_core::{JsRuntime, ModuleSpecifier, OpState, RuntimeOptions};
+use arcane_core::scripting::{ArcaneRuntime, ImportMap};
+use deno_core::{JsRuntime, ModuleSpecifier};
 
 type Bridge = Rc<RefCell<RenderBridgeState>>;
-
-// --- Ops that only the prototype host uses (scripts/host/native.ts) ---
-
-/// Values in the input block: dt, viewport w/h, scale, camera x/y/zoom, mouse x/y,
-/// buttons down/pressed as bit sets, then the byte length of the key list that follows.
-const INPUT_FLOATS: usize = 12;
-
-/// Everything a frame reads, in one crossing. Keys follow the numbers as `down\0..\x01pressed\0..`.
-#[deno_core::op2(fast)]
-fn op_proto_read_frame(state: &mut OpState, #[buffer] out: &mut [u8]) -> u32 {
-    let bridge = state.borrow::<Bridge>().borrow();
-    let bits = |set: &std::collections::HashSet<u8>| set.iter().fold(0u32, |acc, b| acc | 1 << b);
-    let list = |set: &std::collections::HashSet<String>| {
-        set.iter().cloned().collect::<Vec<_>>().join("\0")
-    };
-    let keys = format!("{}\x01{}", list(&bridge.keys_down), list(&bridge.keys_pressed));
-    let numbers: [f64; INPUT_FLOATS] = [
-        bridge.delta_time,
-        bridge.viewport_width as f64,
-        bridge.viewport_height as f64,
-        bridge.scale_factor as f64,
-        bridge.camera_x as f64,
-        bridge.camera_y as f64,
-        bridge.camera_zoom as f64,
-        bridge.mouse_x as f64,
-        bridge.mouse_y as f64,
-        bits(&bridge.mouse_buttons_down) as f64,
-        bits(&bridge.mouse_buttons_pressed) as f64,
-        keys.len() as f64,
-    ];
-    let bytes = bytemuck::bytes_of(&numbers);
-    let end = bytes.len() + keys.len();
-    if end > out.len() {
-        return 0;
-    }
-    out[..bytes.len()].copy_from_slice(bytes);
-    out[bytes.len()..end].copy_from_slice(keys.as_bytes());
-    end as u32
-}
-
-/// f32 per shape: kind (1 for a line, plus 2 in screen space), layer, r g b a, then `x1 y1 x2 y2 x3 y3` or `x1 y1 x2 y2 thickness 0`.
-const SHAPE_FLOATS: usize = 12;
-
-/// All triangles and lines of a frame in draw order, in one crossing.
-#[deno_core::op2(fast)]
-fn op_proto_submit_geometry(state: &mut OpState, #[buffer] data: &[u8]) {
-    let geo = state.borrow::<Rc<RefCell<GeoState>>>();
-    let mut geo = geo.borrow_mut();
-    let floats: &[f32] = bytemuck::cast_slice(data);
-    geo.commands.extend(floats.chunks_exact(SHAPE_FLOATS).map(|s| {
-        let (layer, r, g, b, a) = (s[1] as i32, s[2], s[3], s[4], s[5]);
-        let (x1, y1, x2, y2) = (s[6], s[7], s[8], s[9]);
-        let kind = s[0] as u32;
-        let screen_space = kind & 2 != 0;
-        if kind & 1 == 0 {
-            GeoCommand::Triangle { x1, y1, x2, y2, x3: s[10], y3: s[11], r, g, b, a, layer, screen_space }
-        } else {
-            GeoCommand::LineSeg { x1, y1, x2, y2, thickness: s[10], r, g, b, a, layer, screen_space }
-        }
-    }));
-}
-
-deno_core::extension!(proto_ext, ops = [op_proto_read_frame, op_proto_submit_geometry]);
 
 // --- Runtime ---
 
@@ -104,34 +36,15 @@ fn import_map(entry: &Path) -> ImportMap {
     map
 }
 
-/// The extensions and state of `ArcaneRuntime::new_with_render_bridge`, plus the prototype ops.
-fn create_runtime(entry: &Path, bridge: &Bridge) -> JsRuntime {
-    let mut runtime = JsRuntime::new(RuntimeOptions {
-        module_loader: Some(Rc::new(TsModuleLoader::with_import_map(import_map(entry)))),
-        extensions: vec![
-            render_ops::render_ext::init(),
-            physics_ops::physics_ext::init(),
-            geometry_ops::geometry_ext::init(),
-            target_ops::target_ext::init(),
-            sdf_ops::sdf_ext::init(),
-            proto_ext::init(),
-        ],
-        ..Default::default()
-    });
-    {
-        let state = runtime.op_state();
-        let mut state = state.borrow_mut();
-        state.put(bridge.clone());
-        state.put(Rc::new(RefCell::new(physics_ops::PhysicsState(None))));
-        state.put(Rc::new(RefCell::new(GeoState::new())));
-        state.put(Rc::new(RefCell::new(target_ops::TargetState::new())));
-        state.put(Rc::new(RefCell::new(SdfState::new())));
-    }
+/// The runtime of `arcane dev`, or the one of `arcane describe`. IDs are the same in every run.
+fn create_runtime(entry: &Path, bridge: &Bridge, window: bool) -> ArcaneRuntime {
+    let mut runtime = if window {
+        ArcaneRuntime::new_with_render_bridge_and_import_map(bridge.clone(), import_map(entry))
+    } else {
+        ArcaneRuntime::new_with_import_map(import_map(entry), entry.parent().unwrap().into())
+    };
     runtime
-        .execute_script(
-            "<crypto>",
-            "globalThis.crypto ??= {}; let n = 0; crypto.randomUUID ??= () => `bench-${n++}`;",
-        )
+        .execute_script("<crypto>", "{ let n = 0; crypto.randomUUID = () => `bench-${n++}`; }")
         .unwrap();
     runtime
 }
@@ -168,7 +81,8 @@ struct Options {
     installs: Vec<String>,
     expr: String,
     stages: Vec<String>,
-    hash: bool,
+    drawn: bool,
+    without_window: bool,
 }
 
 #[derive(Default)]
@@ -197,15 +111,36 @@ impl Samples {
     }
 }
 
-/// What one frame hands to the renderer.
-struct Drained {
-    sprites: Vec<SpriteCommand>,
-    geometry: Vec<GeoCommand>,
-    sdf: usize,
+/// What a frame draws, in drawing order, so that two versions of the engine can be compared.
+/// Numbers are rounded, because the versions may compute them in different precisions.
+fn drawn_text(bridge: &RenderBridgeState) -> String {
+    let mut frame = bridge.frame.clone();
+    let mut text = String::new();
+    for pass in &mut frame.passes {
+        arcane_core::renderer::sort_sprites(&mut pass.sprites);
+        pass.shapes.sort_by_key(|c| c.layer());
+        pass.sdf.sort_by_key(|c| c.layer);
+        text += &format!("pass {:?} {}\n", pass.target, pass.screen_space);
+        for sprite in &pass.sprites {
+            text += &format!("{sprite:.3?}\n");
+        }
+        for shape in &pass.shapes {
+            text += &format!("{shape:.3?}\n");
+        }
+        text += &format!("{:.3?}\n", pass.sdf);
+    }
+    let last = |params: &[(u32, u32, [f32; 4])]| {
+        params.iter().map(|(id, slot, v)| ((*id, *slot), *v)).collect::<std::collections::BTreeMap<_, _>>()
+    };
+    text += &format!("{:.3?}\n{:.3?}\n", last(&frame.shader_params), last(&frame.effect_params));
+    text += &format!("{:.3?}\n{:.3?}\n{:.3?}\n", frame.clear_color, frame.lighting, frame.radiance);
+    text += &format!("{:.3} {:.3} {:.3}\n", frame.camera_x, frame.camera_y, frame.camera_zoom);
+    text += &format!("{} audio commands\n", bridge.audio.len());
+    text.replace("-0.000", "0.000")
 }
 
 struct Session {
-    runtime: JsRuntime,
+    runtime: ArcaneRuntime,
     bridge: Bridge,
     samples: Samples,
     hashes: Vec<String>,
@@ -216,21 +151,24 @@ const FRAME: &str = "if (globalThis.__frameCallback) { globalThis.__frameCallbac
 
 impl Session {
     /// Mirrors the order in cli/src/commands/dev.rs: sync input, call the frame, drain the queues.
-    fn frame(&mut self, index: usize, options: &Options) -> Drained {
+    fn frame(&mut self, index: usize, options: &Options) -> Frame {
         let pressed = index >= 2 && !options.keys.is_empty() && index % options.every == 0;
         let key = options.keys.get((index / options.every.max(1)) % options.keys.len().max(1));
 
         let start = Instant::now();
+        let script_keys;
         {
             let mut bridge = self.bridge.borrow_mut();
-            bridge.keys_down = Default::default();
-            bridge.keys_pressed = Default::default();
-            if let (true, Some(key)) = (pressed, key) {
-                bridge.keys_down.insert(key.clone());
-                bridge.keys_pressed.insert(key.clone());
-            }
-            bridge.delta_time = 1.0 / 60.0;
+            let keys: Vec<String> = key.filter(|_| pressed).cloned().into_iter().collect();
+            script_keys = format!("{keys:?}");
+            bridge.input.keys_down = keys.clone();
+            bridge.input.keys_pressed = keys;
+            bridge.input.dt = 1.0 / 60.0;
             bridge.elapsed_time += 1.0 / 60.0;
+        }
+        if options.without_window {
+            // scripts/host/trace.ts defines this
+            self.runtime.execute_script_string("<input>", format!("__input({script_keys})")).unwrap();
         }
         self.samples.add("input", start);
 
@@ -238,55 +176,39 @@ impl Session {
             // Scenes in scripts/host expose their stages, so each can be timed on its own.
             for stage in &options.stages {
                 let start = Instant::now();
-                self.runtime.execute_script("<stage>", stage.clone()).unwrap();
+                self.runtime.inner().execute_script("<stage>", stage.clone()).unwrap();
                 self.samples.add(stage, start);
             }
         } else {
             let start = Instant::now();
-            self.runtime.execute_script("<frame>", FRAME).unwrap();
+            self.runtime.inner().execute_script("<frame>", FRAME).unwrap();
             self.samples.add(if pressed { "script_turn" } else { "script" }, start);
         }
 
-        let start = Instant::now();
-        let drained = {
-            let state = self.runtime.op_state();
-            let state = state.borrow();
-            let geometry =
-                std::mem::take(&mut state.borrow::<Rc<RefCell<GeoState>>>().borrow_mut().commands);
-            let sdf = std::mem::take(&mut state.borrow::<Rc<RefCell<SdfState>>>().borrow_mut().commands);
-            let mut sprites = Vec::new();
-            sprites.append(&mut self.bridge.borrow_mut().sprite_commands);
-            Drained { sprites, geometry, sdf: sdf.len() }
-        };
-        self.samples.add("drain", start);
-        self.counts = (drained.sprites.len(), drained.geometry.len(), drained.sdf);
-        if options.hash {
-            let b = self.bridge.borrow();
-            self.hashes.push(fnv(&format!(
-                "{:?}{:?}{:?}{:?}{:?}{:?}",
-                drained.sprites, drained.geometry, (b.camera_x, b.camera_y, b.camera_zoom),
-                b.point_lights.iter().map(|l| (l.x, l.y, l.radius, l.intensity)).collect::<Vec<_>>(),
-                b.ambient_light, b.clear_color,
-            )));
+        let mut bridge = self.bridge.borrow_mut();
+        if options.drawn {
+            let text = drawn_text(&bridge);
+            if std::env::var("DUMP").is_ok() {
+                eprintln!("=== frame {index}\n{text}");
+            }
+            self.hashes.push(fnv(&text));
         }
-        drained
+        let start = Instant::now();
+        let frame = std::mem::take(&mut bridge.frame);
+        self.samples.add("drain", start);
+        let count = |size: fn(&arcane_core::renderer::Pass) -> usize| frame.passes.iter().map(size).sum();
+        self.counts = (count(|p| p.sprites.len()), count(|p| p.shapes.len()), count(|p| p.sdf.len()));
+        bridge.audio.clear();
+        frame
     }
 
-    /// Queues that a headless run has no use for.
+    /// Requests that a headless run has no use for.
     fn discard(&mut self) {
-        let mut b = self.bridge.borrow_mut();
-        b.point_lights.clear();
-        b.emissives.clear();
-        b.occluders.clear();
-        b.directional_lights.clear();
-        b.spot_lights.clear();
-        b.shader_param_queue.clear();
-        b.effect_param_queue.clear();
-        b.audio_commands.clear();
+        self.bridge.borrow_mut().requests.clear();
     }
 
     fn json(&mut self) -> String {
-        let report = eval_string(&mut self.runtime, "JSON.stringify(globalThis.__report?.() ?? null)".into());
+        let report = eval_string(self.runtime.inner(), "JSON.stringify(globalThis.__report?.() ?? null)".into());
         let hashes: Vec<String> = self.hashes.iter().map(|h| format!("\"{h}\"")).collect();
         let (sprites, geometry, sdf) = self.counts;
         format!(
@@ -310,14 +232,17 @@ fn fnv(text: &str) -> String {
 fn open(options: &Options) -> Session {
     let mut samples = Samples::default();
     let bridge = Rc::new(RefCell::new(RenderBridgeState::new(options.entry.parent().unwrap().into())));
+    // Demos that save must find the same files in every run: none.
+    let saves = std::env::temp_dir().join(format!("host-bench-saves-{}", std::process::id()));
+    bridge.borrow_mut().save_dir = saves;
     let start = Instant::now();
-    let mut runtime = create_runtime(&options.entry, &bridge);
+    let mut runtime = create_runtime(&options.entry, &bridge, !options.without_window);
     samples.add("isolate", start);
     if let Some(prelude) = &options.prelude {
-        runtime.execute_script("<prelude>", prelude.clone()).unwrap();
+        runtime.inner().execute_script("<prelude>", prelude.clone()).unwrap();
     }
     let start = Instant::now();
-    load(&mut runtime, &options.entry, &options.installs);
+    load(runtime.inner(), &options.entry, &options.installs);
     samples.add("load", start);
     Session { runtime, bridge, samples, hashes: Vec::new(), counts: (0, 0, 0) }
 }
@@ -337,55 +262,31 @@ struct App {
 }
 
 impl App {
-    /// The uploads that dev.rs performs for solid colors and the built-in MSDF font.
-    fn upload(&mut self) {
-        let (_, renderer) = self.renderer.as_mut().unwrap();
-        let mut b = self.session.bridge.borrow_mut();
-        let layout = &renderer.sprites.texture_bind_group_layout;
-        let (device, queue) = (&renderer.gpu.device, &renderer.gpu.queue);
-        for (path, id) in b.texture_load_queue.drain(..) {
-            let part = |i| path.rsplitn(5, ':').nth(i).and_then(|p: &str| p.parse().ok());
-            let rgba = [part(3), part(2), part(1), part(0)].map(|c| c.expect("only solid textures"));
-            renderer.textures.upload_raw(device, queue, layout, id, &rgba, 1, 1);
-        }
-        for (_, id) in b.msdf_builtin_queue.drain(..) {
-            let (pixels, w, h, _) = arcane_core::renderer::msdf::generate_builtin_msdf_font();
-            renderer.textures.upload_raw_linear(device, queue, layout, id, &pixels, w, h);
-        }
-        for (id, source) in b.msdf_shader_queue.drain(..) {
-            renderer.shaders.create(device, id, "msdf", &source);
-        }
-        for (id, index, v) in b.shader_param_queue.drain(..) {
-            renderer.shaders.set_param(id, index, v[0], v[1], v[2], v[3]);
-        }
-        renderer.lighting.ambient = b.ambient_light;
-        renderer.lighting.lights = b.point_lights.drain(..).collect();
-        renderer.camera.x = b.camera_x;
-        renderer.camera.y = b.camera_y;
-        renderer.camera.zoom = b.camera_zoom;
-    }
-
     /// Frames alternate between the engine's own `render_frame` and the same steps taken apart.
-    fn render(&mut self, drained: Drained) {
-        assert!(drained.geometry.is_empty() && drained.sdf == 0, "the split covers sprites only");
+    fn render(&mut self, frame: Frame) {
         let start = Instant::now();
-        self.upload();
-        self.session.samples.add("upload", start);
+        let requests = std::mem::take(&mut self.session.bridge.borrow_mut().requests);
         let samples = &mut self.session.samples;
         let (_, r) = self.renderer.as_mut().unwrap();
+        for request in requests {
+            r.handle(request);
+        }
+        samples.add("upload", start);
         // Leave no GPU work from the last frame in this one's numbers.
         r.gpu.device.poll(wgpu::Maintain::Wait);
 
         if self.index % 2 == 0 {
-            r.frame_commands = drained.sprites;
             let start = Instant::now();
-            r.render_frame().unwrap();
+            r.render_frame(frame).unwrap();
             samples.add("render_frame", start);
             r.gpu.device.poll(wgpu::Maintain::Wait);
             samples.add("render_frame_and_gpu", start);
             return;
         }
 
+        // The split covers sprites in the window, and keeps the parameters of the frame before.
+        let mut passes = frame.passes;
+        assert!(passes.iter().all(|p| p.shapes.is_empty() && p.sdf.is_empty() && p.target.is_none()));
         let whole = Instant::now();
         let start = Instant::now();
         let output = r.gpu.surface.get_current_texture().unwrap();
@@ -393,24 +294,22 @@ impl App {
         samples.add("acquire", start);
 
         let start = Instant::now();
-        let mut commands = drained.sprites;
-        commands.sort_by(|a, b| {
-            a.layer
-                .cmp(&b.layer)
-                .then(a.shader_id.cmp(&b.shader_id))
-                .then(a.blend_mode.cmp(&b.blend_mode))
-                .then(a.texture_id.cmp(&b.texture_id))
-        });
+        for pass in &mut passes {
+            arcane_core::renderer::sort_sprites(&mut pass.sprites);
+        }
         samples.add("sort", start);
 
         let start = Instant::now();
         let mut encoder = r.gpu.device.create_command_encoder(&Default::default());
         r.shaders.flush(&r.gpu.queue, 0.0, 0.0, r.camera.viewport_size, [0.0; 2]);
-        r.sprites.prepare(&r.gpu.device, &r.gpu.queue, &r.camera, &r.lighting.to_uniform());
-        r.sprites.render(
-            &r.gpu.device, &r.gpu.queue, &r.textures, &r.shaders, &commands, &view, &mut encoder,
-            Some(wgpu::Color::BLACK),
-        );
+        r.sprites.prepare(&r.gpu.device, &r.gpu.queue, &r.camera, &frame.lighting.to_uniform());
+        let mut clear = Some(wgpu::Color::BLACK);
+        for pass in &passes {
+            r.sprites.render(
+                &r.gpu.device, &r.gpu.queue, &r.textures, &r.shaders, &pass.sprites, pass.screen_space, &view,
+                &mut encoder, clear.take(),
+            );
+        }
         samples.add("encode", start);
 
         let start = Instant::now();
@@ -455,9 +354,8 @@ impl winit::application::ApplicationHandler for App {
                 event_loop.exit();
                 return;
             }
-            let drained = self.session.frame(self.index, &self.options);
-            self.render(drained);
-            self.session.discard();
+            let frame = self.session.frame(self.index, &self.options);
+            self.render(frame);
             self.index += 1;
             self.renderer.as_ref().unwrap().0.request_redraw();
         }
@@ -478,13 +376,13 @@ fn reload(options: &Options, reloads: usize) {
     let (mut memory, mut times) = (Vec::new(), Vec::new());
     for _ in 0..=reloads {
         let start = Instant::now();
-        let mut runtime = ArcaneRuntime::new_with_render_bridge_and_import_map(bridge.clone(), import_map(&options.entry));
+        let mut runtime = create_runtime(&options.entry, &bridge, true);
         load(runtime.inner(), &options.entry, &[]);
         times.push(format!("{:.1}", start.elapsed().as_secs_f64() * 1e3));
         for _ in 0..10 {
             runtime.inner().execute_script("<frame>", FRAME).unwrap();
         }
-        bridge.borrow_mut().sprite_commands.clear();
+        bridge.borrow_mut().frame = Frame::default();
         drop(runtime);
         memory.push(resident().to_string());
     }
@@ -512,7 +410,8 @@ fn main() {
             .collect(),
         expr: value("--expr").unwrap_or_default(),
         stages: value("--stages").map_or(Vec::new(), |s| s.split(',').map(String::from).collect()),
-        hash: flag("--hash"),
+        drawn: flag("--drawn"),
+        without_window: flag("--without-window"),
     };
     match args[0].as_str() {
         "headless" => {
@@ -525,6 +424,7 @@ fn main() {
                 session.discard();
             }
             println!("{}", session.json());
+            let _ = std::fs::remove_dir_all(&session.bridge.borrow().save_dir);
         }
         "window" => {
             let session = open(&options);
@@ -535,7 +435,7 @@ fn main() {
         "reload" => reload(&options, number("--reloads", 50)),
         "eval" => {
             let mut session = open(&options);
-            println!("{}", eval_string(&mut session.runtime, options.expr.clone()));
+            println!("{}", eval_string(session.runtime.inner(), options.expr.clone()));
         }
         other => panic!("unknown mode {other}"),
     }

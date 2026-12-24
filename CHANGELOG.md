@@ -5,6 +5,8 @@ All notable changes to Arcane are documented here.
 ## [Unreleased]
 
 ### Added
+- **Recorded frames in tests** — `recordFrame(draw)` returns everything that a function draws: sprites, text, shapes, SDF, camera, lights, shader parameters and sounds. `playFrame(input)` runs the game's `onFrame` callback once with the keys, mouse and time you give it. Both work in Node and `arcane test`. See [Testing](templates/default/docs/testing.md)
+- **Physics in `arcane test`** — rigid bodies, joints, raycasts and contacts are simulated there. They used to do nothing
 - **`step`** — `defineGame()`, `createWorld()` and `step()` in `@arcane/runtime/sim`. A game is data plus typed actions, ordered systems and reactions to events. One function applies them for keys, agents, previews and tests. An illegal action is refused with a reason, a throwing rule changes nothing, and rules that edit their input are caught. See [Simulation](docs/simulation.md)
 - **Fixed ticks** — a game with a `tickRate` and `createTicker()` runs the same at any frame rate. The ticker limits catch-up after a stall, pauses, gives a key press to exactly one tick, and says how far to draw between two ticks. See [Simulation](docs/simulation.md#fixed-ticks)
 - **Recordings** — a run as plain data: game, revision, seed, start options and the actions of each tick. `replay()` refuses other rules and reports the first tick that differs, with its actions, the field and both values. See [Recordings](docs/simulation.md#recordings)
@@ -36,6 +38,14 @@ All notable changes to Arcane are documented here.
 - **Debug servers were open to the network** — the MCP server, which is on by default, and the HTTP inspector accepted requests from other machines and from any web page. They could run game actions, run tests and reload. Both now listen on 127.0.0.1 only and refuse requests with a foreign `Host` or `Origin`. The catalog browser had the same hole for web pages. There is no option to expose them
 
 ### Fixed
+- **Wrong answers without a window** — `getCamera()`, `screenToWorld()`, `getTile()` and text sizes now give the same answer in tests as in a window. They used to return zeros or other defaults, and every texture had ID 0
+- **Render targets** — sprites, text, shapes and SDF drawn between `beginRenderTarget()` and `endRenderTarget()` go into the target. They used to land in the window. Several targets of different sizes in one frame each keep their own scale
+- **Order of tiles and sprites** — tiles and sprites on the same layer keep the order in which they were drawn. Tiles used to come first
+- **Draws after an error** — a frame that throws no longer leaves its sprites for the next one
+- **Hot reload** — the camera, lighting, global illumination, custom shaders and effects start over. They used to keep the values of the old code
+- **Texture filtering** — loading one image with `"nearest"` and with `"linear"` gives two textures. The second call used to return the first
+- **`clearLights()`** — also removes directional and spot lights
+- **Animated tiles** — also move in a plain `drawTilemap()`
 - **`@arcane/runtime/testing` in projects** — it only gave `describe`, `it` and `assert`. Importing anything else, such as `createTASSession` or `assertSpriteDrawn`, failed to load
 - **Rules that throw odd values** — a thrown value that cannot be turned into text hid the name of the rule, and could escape `executeAction` after a commit
 - **Cycles in state** — `step` reported a stack overflow. It now says the state has a cycle
@@ -64,6 +74,8 @@ All notable changes to Arcane are documented here.
 - **GI quality changes** — `setGIQuality()` takes full effect while the game runs. The cascade textures used to keep their first size
 
 ### Removed
+- **Draw call capture** — `enableDrawCallCapture()`, `disableDrawCallCapture()`, `getDrawCalls()`, `clearDrawCalls()`, `findDrawCalls()`, `getDrawCallSummary()`, `assertDrawCallCount()`, `assertLayerHasDrawCalls()` and `assertScreenSpaceDrawn()`. Use `recordFrame()` and look at its lists
+- **40 internal Rust operations** — camera, tilemap, font and per-shape calls that a frame now carries as data
 - **Breaking: the store, mutation primitives, rule system and `WorldSnapshot`** — `step` replaces them. There is no compatibility layer
 
 | Removed | Use instead |
@@ -84,11 +96,16 @@ All notable changes to Arcane are documented here.
 - **Physics snapshot ops** — internal Rust operations that no game could call. Their format lost joints, sleep and rotation
 
 ### Changed
+- **Breaking: assertions take a frame** — `assertSpriteDrawn(frame, filter)`, `assertTextDrawn(frame, content, filter)` and `assertNothingDrawnAt(frame, x, y)`
+- **Breaking: physics throws in Node** — every physics function says that Node has no physics. It used to return 0 and stand still, so tests passed on nothing. Run such tests with `arcane test`
+- **Breaking: `getCamera()`** — returns the camera that is shown, held within its bounds, with the exact zoom. The `skipBounds` option of `setCamera()` is gone
+- **Breaking: unknown tilemaps and render targets throw** — an ID that was never created, or was destroyed, used to be ignored
+- **Breaking: save keys in tests** — storage from `createFileStorage()` refuses the same keys without a window as with one
+- **One host interface** — all engine code reaches Rust through `runtime/host/`. See [Architecture](docs/architecture.md#hosts-runtimehost)
 - **Breaking: property tests** — `checkProperty()`, `assertProperty()`, `randomKeys()`, `randomClicks()`, `randomActions()` and `combineGenerators()` are gone. Declare invariants in `defineGame()` and use `checkRandomPlay()`. A game that updates from keys can make each key an action, as in [agent-testing](demos/agent-testing/agent-testing.test.ts)
 - **Card battler, sokoban and the roguelike encounter run on `step`** — `createBattlerGame()`, `buildMove()` and `stepEncounter()` are gone. Outcomes are the same
 - **Breaking: recordings hold actions** — `createRecorder()`, `replay()`, `encodeRecording()` and `decodeRecording()` in `@arcane/runtime/sim` replace the input-frame versions: `startRecording()`, `stopRecording()`, `createRecording()`, `diffReplays()`, `replayWithSnapshots()`, `compareReplaySnapshots()`, `serializeRecording()`, `deserializeRecording()`, `inputSequence()` and `emptyFrame()`. Old recordings cannot be read. An assertion past the end of a replay used to pass without a word, and `defaultDt` was never applied. Both are gone
 - **Breaking: `createTASSession(game, start)`** — works on a game from `defineGame` and its typed actions. `play()` replaces `stepN()` and `fastForward()`, `world` replaces `frame`, and `recording()` replaces `getRecording()` and `getInputHistory()`
-- **Draw-call capture has a limit** — after 100,000 calls without `clearDrawCalls()`, reading the log throws instead of growing on. `enableDrawCallCapture({ limit })` changes it
 - **Breaking: goal search** — `findActions({ goal, moves, maxTicks })` replaces `findInput()`. It returns an object with a `status`: `"found"` with `ticks`, `"not-within-ticks"` or `"incomplete"`. The old `null` could mean either of the last two. A search stops after 10,000 distinct states in total, where it used to drop states beyond 10,000 at each depth. Raise `maxStates` if a search reports `"incomplete"`
 - **Breakout runs on fixed ticks** — the game is the same at every frame rate, and P pauses it. `launchBall()` takes the launch angle instead of drawing it
 - **Breaking: `findPath()` limits** — explores the whole grid by default instead of stopping after 10,000 tiles. `findPath()` and `findHexPath()` results have a new `truncated` field. When it is true, `found: false` does not mean the route is blocked
@@ -101,7 +118,7 @@ All notable changes to Arcane are documented here.
 ### Fixed
 - **Dark HUDs** — scene lighting and global illumination no longer affect screen-space text, bars, panels, sprites and shapes. HUD text was nearly black in dark scenes. Post-processing still applies to the whole frame
 - **Screen-space drawing cost** — screen-space sprites and text are several times cheaper to submit, because they no longer read the camera for each sprite
-- **Screen-space details** — sprite shadows, `drawNineSlice()` and `drawTypewriter()` follow `screenSpace` and `withScreenSpace()`. Captured draw calls report the space that was used, and sprite calls now include `screenSpace`
+- **Screen-space details** — sprite shadows, `drawNineSlice()` and `drawTypewriter()` follow `screenSpace` and `withScreenSpace()`. Recorded frames say which space each item is in
 - **Damaged saves** — file storage wrote over the save in place, so a crash or a full disk could destroy it. It now writes a temporary file and renames it over the save
 - **Paths in save keys** — loading and deleting took keys such as `../x` and reached files outside the save folder. Every file operation now refuses such keys, and a save store reports the new reason `"invalid-key"`
 - **Unreadable save files** — a save that could not be read, or was not UTF-8, looked empty to the host. It is now reported as `"storage-failed"`

@@ -44,7 +44,7 @@ console.log(`${raw.cores} × ${raw.cpu}, Linux ${raw.kernel}, Node ${raw.node}, 
 console.log("All numbers are p50 / p95 in µs unless stated\n");
 
 // --- One crossing ---
-const COSTS = ["jsCall", "setCamera", "isKeyDown", "getCamera", "submitSprite", "triangle", "shaderParam"];
+const COSTS = ["jsCall", "setCamera", "submitSprite", "shaderParam", "readFrame"];
 const costs = repeat(3, { "op costs": headless("scripts/host/op-costs.ts", "--stages", COSTS.map((f) => `${f}()`).join(), "--frames", "40", "--warmup", "20") });
 console.log(costs["op costs"].debug ? "DEBUG BUILD\n" : "Release build\n");
 console.log("| Call | ns each |\n| --- | ---: |");
@@ -53,12 +53,10 @@ for (const f of COSTS) console.log(`| ${f} | ${(quantile(costs["op costs"].sampl
 // --- Script side of a frame ---
 const FRAME_RUNS = 15;
 const frames = repeat(FRAME_RUNS, {
-  "roguelike, unchanged": headless(ROGUELIKE, ...KEYS),
-  "roguelike, prototype": headless(ROGUELIKE, ...KEYS, ...install("native")),
-  "hex-strategy, unchanged": headless(HEX),
-  "hex-strategy, prototype": headless(HEX, ...install("native")),
-  "encounter, unchanged": headless("demos/roguelike/encounter-visual.ts"),
-  "encounter, prototype": headless("demos/roguelike/encounter-visual.ts", ...install("native")),
+  roguelike: headless(ROGUELIKE, ...KEYS),
+  "hex-strategy": headless(HEX),
+  encounter: headless("demos/roguelike/encounter-visual.ts"),
+  "tilemap-showcase": headless("demos/tilemap-showcase/tilemap-showcase.ts"),
 });
 console.log("\n| Frame | Sprites | Shapes | Sync input | Script, no turn | Median of each run, lowest to highest | Script, with a turn | Drain |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
 for (const [name, { sprites, geometry, samples: s }] of Object.entries(frames)) {
@@ -68,12 +66,12 @@ for (const [name, { sprites, geometry, samples: s }] of Object.entries(frames)) 
 }
 
 // --- A sprite-heavy frame, by stage ---
-const stages = ["simulate()", "draw()", "flush()", "drawUnbatched()"];
+const stages = ["simulate()", "draw()", "submit()"];
 const scene = repeat(5, {
   "1,000 sprites": headless(SCENE, "--stages", ["0", ...stages].join()),
   "10,000 sprites": headless(SCENE, "--stages", ["0", ...stages].join(), ...install("sprites-10000")),
 });
-console.log("\n| Sprites | Empty script | Simulate | Pack in TypeScript | Cross into Rust | Pack and cross one by one |\n| --- | ---: | ---: | ---: | ---: | ---: |");
+console.log("\n| Sprites | Empty script | Simulate | Pack in TypeScript | Cross into Rust |\n| --- | ---: | ---: | ---: | ---: |");
 for (const [name, { samples: s }] of Object.entries(scene)) {
   console.log(`| ${name} | ${["0", ...stages].map((stage) => p(s[stage])).join(" | ")} |`);
 }

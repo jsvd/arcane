@@ -7,7 +7,6 @@
  */
 
 import { drawSprite } from "./sprites.ts";
-import { _logDrawCall } from "../testing/visual.ts";
 import {
   hex,
   hexToWorld,
@@ -229,7 +228,6 @@ export function drawHexTilemap(
   offsetX: number = 0,
   offsetY: number = 0,
 ): void {
-  _logDrawCall({ type: "tilemap", tilemapId: 0, x: offsetX, y: offsetY, layer: baseLayer } as any);
 
   const { width, height, config, tiles, textureMap, offsetType } = tilemap;
   const sqrt3 = Math.sqrt(3);

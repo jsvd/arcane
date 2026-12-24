@@ -1,4 +1,5 @@
 import { describe, it, assert } from "../testing/harness.ts";
+import { recordFrame } from "../testing/frames.ts";
 import {
   createCheckbox,
   updateCheckbox,
@@ -7,12 +8,6 @@ import {
   updateRadioGroup,
   drawRadioGroup,
 } from "./toggle.ts";
-import {
-  enableDrawCallCapture,
-  disableDrawCallCapture,
-  getDrawCalls,
-  clearDrawCalls,
-} from "../testing/visual.ts";
 
 describe("createCheckbox", () => {
   it("creates checkbox with correct position and label", () => {
@@ -245,186 +240,128 @@ describe("updateRadioGroup", () => {
 
 describe("drawCheckbox", () => {
   it("produces border and fill rects", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const cb = createCheckbox(10, 20, "Test");
-    drawCheckbox(cb);
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
-    assert.ok(rects.length >= 2, "expected at least 2 rect calls (border + fill)");
-    disableDrawCallCapture();
+    const frame = recordFrame(() => drawCheckbox(cb));
+    const rects = frame.sprites.filter((s) => s.color);
+    assert.ok(rects.length >= 2, "expected at least 2 rects (border + fill)");
   });
 
   it("produces checkmark rect when checked", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const cb = createCheckbox(10, 20, "Test", true);
-    drawCheckbox(cb);
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
+    const frame = recordFrame(() => drawCheckbox(cb));
+    const rects = frame.sprites.filter((s) => s.color);
     const checkedCount = rects.length;
-    clearDrawCalls();
     const cb2 = createCheckbox(10, 20, "Test", false);
-    drawCheckbox(cb2);
-    const calls2 = getDrawCalls();
-    const uncheckedCount = calls2.filter((c: any) => c.type === "rect").length;
+    const frame2 = recordFrame(() => drawCheckbox(cb2));
+    const uncheckedCount = frame2.sprites.filter((s) => s.color).length;
     assert.ok(checkedCount > uncheckedCount, "checked should have more rects than unchecked");
-    disableDrawCallCapture();
   });
 
   it("produces label text call", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const cb = createCheckbox(10, 20, "Sound");
-    drawCheckbox(cb);
-    const calls = getDrawCalls();
-    const textCalls = calls.filter((c: any) => c.type === "text");
+    const frame = recordFrame(() => drawCheckbox(cb));
+    const textCalls = frame.texts;
     assert.ok(textCalls.length >= 1, "expected text call for label");
-    assert.ok((textCalls[0] as any).content.includes("Sound"));
-    disableDrawCallCapture();
+    assert.ok(textCalls[0].content.includes("Sound"));
   });
 
-  it("all calls have screenSpace true", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
+  it("draws everything in screen space", () => {
     const cb = createCheckbox(10, 20, "Test");
-    drawCheckbox(cb);
-    const calls = getDrawCalls();
-    for (const call of calls) {
-      assert.equal((call as any).screenSpace, true);
+    const frame = recordFrame(() => drawCheckbox(cb));
+    for (const call of [...frame.sprites, ...frame.texts]) {
+      assert.equal(call.screenSpace, true);
     }
-    disableDrawCallCapture();
   });
 
   it("focus indicator at layer 89 when focused", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const cb = createCheckbox(10, 20, "Test");
     cb.focused = true;
-    drawCheckbox(cb);
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
-    const layers = rects.map((c: any) => c.layer);
+    const frame = recordFrame(() => drawCheckbox(cb));
+    const rects = frame.sprites.filter((s) => s.color);
+    const layers = rects.map((c) => c.layer);
     assert.ok(layers.includes(89));
-    disableDrawCallCapture();
   });
 
   it("no focus indicator when not focused", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const cb = createCheckbox(10, 20, "Test");
     cb.focused = false;
-    drawCheckbox(cb);
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
-    const layers = rects.map((c: any) => c.layer);
+    const frame = recordFrame(() => drawCheckbox(cb));
+    const rects = frame.sprites.filter((s) => s.color);
+    const layers = rects.map((c) => c.layer);
     assert.equal(layers.includes(89), false);
-    disableDrawCallCapture();
   });
 
   it("no focus indicator when disabled", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const cb = createCheckbox(10, 20, "Test");
     cb.focused = true;
     cb.disabled = true;
-    drawCheckbox(cb);
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
-    const layers = rects.map((c: any) => c.layer);
+    const frame = recordFrame(() => drawCheckbox(cb));
+    const rects = frame.sprites.filter((s) => s.color);
+    const layers = rects.map((c) => c.layer);
     assert.equal(layers.includes(89), false);
-    disableDrawCallCapture();
   });
 
   it("border at layer 90, fill at layer 91", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const cb = createCheckbox(10, 20, "Test");
-    drawCheckbox(cb);
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
-    const layers = rects.map((c: any) => c.layer);
+    const frame = recordFrame(() => drawCheckbox(cb));
+    const rects = frame.sprites.filter((s) => s.color);
+    const layers = rects.map((c) => c.layer);
     assert.ok(layers.includes(90));
     assert.ok(layers.includes(91));
-    disableDrawCallCapture();
   });
 });
 
 describe("drawRadioGroup", () => {
   it("produces rects for each option", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const rg = createRadioGroup(10, 10, ["A", "B", "C"]);
-    drawRadioGroup(rg);
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
+    const frame = recordFrame(() => drawRadioGroup(rg));
+    const rects = frame.sprites.filter((s) => s.color);
     // 3 options: 3 border + 3 fill + 1 dot (selected) = 7 rects
     assert.ok(rects.length >= 7, `expected at least 7 rects, got ${rects.length}`);
-    disableDrawCallCapture();
   });
 
   it("produces text call for each option", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const rg = createRadioGroup(10, 10, ["Alpha", "Beta"]);
-    drawRadioGroup(rg);
-    const calls = getDrawCalls();
-    const textCalls = calls.filter((c: any) => c.type === "text");
+    const frame = recordFrame(() => drawRadioGroup(rg));
+    const textCalls = frame.texts;
     assert.equal(textCalls.length, 2);
-    assert.ok((textCalls[0] as any).content.includes("Alpha"));
-    assert.ok((textCalls[1] as any).content.includes("Beta"));
-    disableDrawCallCapture();
+    assert.ok(textCalls[0].content.includes("Alpha"));
+    assert.ok(textCalls[1].content.includes("Beta"));
   });
 
   it("selected dot produces extra rect at layer 92", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const rg = createRadioGroup(10, 10, ["A", "B"], 0);
-    drawRadioGroup(rg);
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
+    const frame = recordFrame(() => drawRadioGroup(rg));
+    const rects = frame.sprites.filter((s) => s.color);
     // 2 border + 2 fill + 1 dot = 5
     assert.equal(rects.length, 5);
-    const dotRects = rects.filter((c: any) => c.layer === 92);
+    const dotRects = rects.filter((c) => c.layer === 92);
     assert.equal(dotRects.length, 1);
-    disableDrawCallCapture();
   });
 
-  it("all calls have screenSpace true", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
+  it("draws everything in screen space", () => {
     const rg = createRadioGroup(10, 10, ["A", "B"]);
-    drawRadioGroup(rg);
-    const calls = getDrawCalls();
-    for (const call of calls) {
-      assert.equal((call as any).screenSpace, true);
+    const frame = recordFrame(() => drawRadioGroup(rg));
+    for (const call of [...frame.sprites, ...frame.texts]) {
+      assert.equal(call.screenSpace, true);
     }
-    disableDrawCallCapture();
   });
 
   it("focus indicator on selected option when focused", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const rg = createRadioGroup(10, 10, ["A", "B"], 0);
     rg.focused = true;
-    drawRadioGroup(rg);
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
-    const layers = rects.map((c: any) => c.layer);
+    const frame = recordFrame(() => drawRadioGroup(rg));
+    const rects = frame.sprites.filter((s) => s.color);
+    const layers = rects.map((c) => c.layer);
     assert.ok(layers.includes(89));
-    disableDrawCallCapture();
   });
 
   it("no focus indicator when not focused", () => {
-    enableDrawCallCapture();
-    clearDrawCalls();
     const rg = createRadioGroup(10, 10, ["A", "B"]);
     rg.focused = false;
-    drawRadioGroup(rg);
-    const calls = getDrawCalls();
-    const rects = calls.filter((c: any) => c.type === "rect");
-    const layers = rects.map((c: any) => c.layer);
+    const frame = recordFrame(() => drawRadioGroup(rg));
+    const rects = frame.sprites.filter((s) => s.color);
+    const layers = rects.map((c) => c.layer);
     assert.equal(layers.includes(89), false);
-    disableDrawCallCapture();
   });
 });

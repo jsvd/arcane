@@ -24,7 +24,7 @@ The Rust core owns everything performance-critical and platform-specific:
 
 #### Lighting System
 
-Point lights, directional lights, and spot lights are sent per-frame from TS to the Rust renderer via the render bridge. The sprite shader samples lights in the fragment stage.
+Each frame carries its own list of lights. The sprite shader samples them in the fragment stage.
 
 - **Point lights**: position, radius, color, intensity
 - **Directional lights**: angle, color, intensity (infinite distance, parallel rays)
@@ -78,20 +78,23 @@ MSDF (Multi-channel Signed Distance Field) text uses a custom fragment shader fo
 
 #### Rendering Pipeline — Pass Order
 
-The full per-frame GPU rendering pipeline executes in this order:
+A frame is an ordered list of passes. A pass has a target (a render target or the window), a space (`world` or `screen`) and its own sprites, shapes and SDF shapes. A later pass covers an earlier one, whatever the layers are. Within a pass, the layer decides. At the same layer, sprites come first, then shapes, then SDF.
 
 ```
-1. Radiance GI (compute)     — seed emissives/occluders, cascade ray-march, merge
-2. Sprite batch (instanced)  — instanced quad rendering, sorted by layer + texture
-3. Geometry batch (triangles) — colored triangles/lines, LoadOp::Load (overlay, no clear)
-4. GI compose                — sample GI texture, additive blend onto scene
-5. Post-process              — bloom, blur, vignette, CRT, custom effects
+1. Render targets            — passes of each target, in the order the game began them
+2. Radiance GI (compute)     — seed emissives/occluders, cascade ray-march, merge
+3. World passes              — through the camera, lit
+4. GI compose                — sample GI texture, additive blend onto the world
+5. Screen passes             — in viewport pixels, unlit
+6. Post-process              — bloom, blur, vignette, CRT, custom effects
 ```
 
-The geometry pipeline (`core/renderer/geometry.rs`, `shaders/geom.wgsl`) draws all shape primitives (circles, lines, triangles, arcs, sectors, ellipses, rings, capsules, polygons) as colored triangles via a dedicated `TriangleList` render pipeline. It shares the sprite pipeline's camera bind group and renders after the sprite batch using `LoadOp::Load` (overlay on top of sprites, no clear). Lines are expanded into quads (2 triangles) on the CPU side.
+`runtime/host/frame.ts` builds the list and `core/renderer/scene.rs` draws it. Today a game fills at most one world and one screen pass per target. The renderer takes any number, so clip regions can become passes of their own.
+
+The geometry pipeline (`core/renderer/geometry.rs`, `shaders/geom.wgsl`) draws all shape primitives (circles, lines, triangles, arcs, sectors, ellipses, rings, capsules, polygons) as colored triangles via a dedicated `TriangleList` render pipeline. It shares the sprite pipeline's camera bind group. Lines are expanded into quads (2 triangles) on the CPU side.
 
 ### Physics (`core/physics/`)
-- Homebrew 2D rigid body physics (not feature-gated. Runs in `arcane dev`, `describe` and `inspect`. `arcane test` and Node do not have it, see the [host audit](audits/host-boundaries.md))
+- Homebrew 2D rigid body physics (not feature-gated. Runs in `arcane dev`, `arcane test`, `describe` and `inspect`. In Node every physics function throws)
 - Shapes: AABB, circle, convex polygon
 - SAT collision detection, sequential impulse solver
 - Distance and revolute joint constraints
@@ -107,7 +110,7 @@ The geometry pipeline (`core/renderer/geometry.rs`, `shaders/geom.wgsl`) draws a
 - V8 embedding via deno_core
 - Script hot-reload (creates fresh V8 isolate on file change)
 - FFI bridge between TS game logic and Rust systems
-- Op files: `render_ops.rs` (sprites, camera, tilemap, lighting, audio), `physics_ops.rs` (bodies, constraints, queries), `geometry_ops.rs` (triangles, line segments via GeoState), `target_ops.rs` (render-to-texture)
+- Op files: `frame_ops.rs` (frame input, frame settings, passes), `render_ops.rs` (loading assets, audio, save files), `physics_ops.rs` (bodies, constraints, queries)
 
 ### Platform (`core/platform/`)
 - Windowing (winit)
@@ -115,10 +118,35 @@ The geometry pipeline (`core/renderer/geometry.rs`, `shaders/geom.wgsl`) draws a
 
 ## TypeScript Runtime
 
-The TypeScript runtime is where games are built. It runs in two modes:
+The TypeScript runtime is where games are built. It runs on one of two [hosts](#hosts-runtimehost), with the same code:
 
-1. **Hosted** — inside the Rust engine, with rendering and platform access
-2. **Headless** — standalone in Node/Deno, no engine, for testing and tooling
+1. **Native** — inside `arcane dev`, with a window, sound and save files
+2. **Headless** — in Node, `arcane test`, `describe` and `inspect`, for testing and tooling
+
+### Hosts (`runtime/host/`)
+
+A [`Host`](../runtime/host/types.ts) is whatever runs a game and carries out what it asks for. It is chosen once, when the engine loads. No other engine code looks for the native engine, and a test checks that.
+
+```
+host.readFrame()   →   FrameInput    time, viewport, keys, mouse, gamepad, touches
+                       your onFrame callback
+host.submitFrame() ←   FrameOutput   camera, lights, passes, shader parameters, audio
+```
+
+- **Input is one value per frame.** Everything that a frame reads stays the same until the next one. A recorded `FrameInput` could drive a game the same way.
+- **State lives in TypeScript.** Camera, bounds, tilemaps, lights and font metrics are ordinary variables that go out with the frame. Reading them back gives the same answer on both hosts.
+- **`load(asset)` answers at once** with an ID. The pixels or samples may arrive later.
+- **The headless host keeps IDs, saves and the last frame.** Tests read that frame with [`recordFrame()` and `playFrame()`](../runtime/testing/frames.ts). It draws and plays nothing.
+- **What a host cannot do is an error**, not a silent zero. Physics in Node is the one case.
+
+| | `arcane dev` | `arcane test`, `describe`, `inspect` | Node |
+|---|---|---|---|
+| Frames | Drawn | Kept for reading | Kept for reading |
+| Input | Window and devices | Idle, or what the test gives | Idle, or what the test gives |
+| Physics | Yes | Yes | Throws |
+| Save files | On disk | In memory | In memory |
+
+See [ADR-022](technical-decisions.md#adr-022-one-host-interface) for the reasons and the [host audit](audits/host-boundaries.md) for the measurements.
 
 ### Simulation (`runtime/sim/`)
 - A game is data plus rules: typed actions, ordered systems and reactions to events
@@ -166,22 +194,20 @@ const roll = left.rng.int(1, 20); // right still has its original cursor
 - Camera control
 - UI component tree
 
-The bridge translates high-level TypeScript commands into renderer instructions:
+Drawing functions pack what they are given into the current frame. The host gets all of it at the end:
 
 ```
-TypeScript                          Rust
-─────────                          ────
-drawSprite({...})           →      Batch sprite draw
-submitSpriteBatch(f32arr)   →      Bulk sprite submission (one op, N sprites)
-drawCircle(x, y, r, color) →      Geometry pipeline: colored triangles
-setCamera(x, y, zoom)      →      Update view matrix
-addPointLight(x, y, ...)   →      Update light uniform
-drawText(str, x, y, opts)  →      Emit text command
+TypeScript                          In the frame
+─────────                          ────────────
+drawSprite({...})           →      21 values in the pass's sprite buffer
+drawTilemap(id)             →      One sprite per visible tile, in order with other sprites
+drawText(str, x, y, opts)   →      One sprite per glyph, and the text for tests
+drawCircle(x, y, r, opts)   →      Triangles in the pass's shape buffer
+setCamera(x, y, zoom)       →      frame.camera
+addPointLight(x, y, ...)    →      frame.lighting.pointLights
 ```
 
-For performance-critical paths, bulk submission is available:
-- **Bulk sprite submission** (`op_submit_sprite_batch`): all frame sprites packed into a `Float32Array` and submitted in one op call instead of N individual calls.
-- **Bulk physics readback** (`getAllBodyStates()`): read all body states in one op call instead of N `getBodyState()` calls.
+The native host makes one call for each kind of draw in a pass, whatever the number of sprites. Physics calls go to Rust one by one, because batching them gained nothing. To read many bodies, use `getAllBodyStates()`.
 
 ### Procedural Generation (`runtime/procgen/`)
 - Wave Function Collapse (WFC) algorithm for tile-based level generation
@@ -194,6 +220,7 @@ For performance-critical paths, bulk submission is available:
 
 ### Testing (`runtime/testing/`)
 - Universal test harness (`describe`, `it`, `assert`) that runs in both Node and V8
+- **Frames**: `recordFrame(draw)` returns what a function drew, `playFrame(input)` runs the game's `onFrame` callback once with the given keys, mouse and time
 - **Sessions**: `createTASSession()` plays a game tick by tick, with named checkpoints and branches. It uses the game's own actions and its history is a [recording](simulation.md#recordings). [`seek` and `fork`](simulation.md#seek-and-fork) go to any tick of one
 - **Random play**: `checkRandomPlay()` plays seeded random games, checks the [invariants](simulation.md#invariants) of the game after each step and shortens a failing game
 - **Every state**: `checkReachableStates()` visits [every state](simulation.md#every-reachable-state) a small game can get to. It checks the invariants, whether a goal can be reached, and whether it can still be reached from everywhere
@@ -240,14 +267,15 @@ arcane/
 ├── core/                    # Rust engine core
 │   ├── renderer/            # wgpu-based 2D renderer
 │   │   ├── mod.rs           # Renderer: GPU, sprites, textures, camera, lighting
-│   │   ├── scene.rs         # Frame order: world, GI, screen space
+│   │   ├── frame.rs         # Frame and Pass: what one frame shows
+│   │   ├── requests.rs      # Textures, shaders, effects and targets to create or free
+│   │   ├── scene.rs         # Draws passes in order: targets, world, GI, screen space
 │   │   ├── sprite.rs        # Instanced quad rendering + lighting
 │   │   ├── geometry.rs      # GPU geometry batch: colored triangles/lines for shapes
-│   │   ├── tilemap.rs       # Tile data, atlas UV, camera culling
 │   │   ├── lighting.rs      # Point lights, ambient, GPU uniform
 │   │   ├── radiance.rs      # Radiance Cascades 2D GI compute pipeline
 │   │   ├── rendertarget.rs  # Off-screen render targets (render-to-texture)
-│   │   ├── msdf.rs          # MSDF font atlas, glyph metrics, SDF shader
+│   │   ├── msdf.rs          # MSDF font atlas and text shader
 │   │   ├── shader.rs        # Custom WGSL fragment shaders, 16 vec4 uniforms
 │   │   ├── postprocess.rs   # Bloom, blur, vignette, CRT effects
 │   │   └── shaders/
@@ -258,13 +286,14 @@ arcane/
 │   ├── audio/               # rodio-based sound loading + playback
 │   ├── physics/             # Homebrew 2D rigid body physics
 │   ├── agent/               # HTTP inspector + MCP server
-│   ├── scripting/           # V8 embedding, hot-reload, render/physics/geometry/target ops
+│   ├── scripting/           # V8 embedding, hot-reload, frame/render/physics ops
 │   └── platform/            # Windowing (winit), input (keyboard, mouse, gamepad, touch)
 │
 ├── runtime/                 # TypeScript game runtime
+│   ├── host/                # Host interface, native and headless hosts, the frame being built
 │   ├── sim/                 # defineGame, createWorld, step
 │   ├── state/               # PRNG, snapshot codec, diffs, queries
-│   ├── rendering/           # TS → Rust renderer bridge
+│   ├── rendering/           # Drawing, camera, input, audio
 │   │   ├── sprites.ts       # drawSprite(), clearSprites()
 │   │   ├── camera.ts        # Camera control, follow, bounds, deadzone
 │   │   ├── tilemap.ts       # Tilemaps, layers, auto-tiling
@@ -326,7 +355,7 @@ arcane/
 │   │   ├── astar.ts         # findPath() A* with binary min-heap
 │   │   └── hex.ts           # Hex A* pathfinding + flood-fill reachable
 │   ├── agent/               # Agent protocol, MCP tools, describe
-│   └── testing/             # Harness, snapshots, sessions and goal search, property-based testing
+│   └── testing/             # Harness, recorded frames, snapshots, sessions and goal search, property-based testing
 │
 ├── cli/                     # The arcane CLI
 │   └── commands/
@@ -370,6 +399,8 @@ world.state.hp // 15
 ```
 
 Game logic is pure functions over state. The engine core provides performance, not correctness.
+
+Drawing code is testable too. It runs on the headless [host](#hosts-runtimehost), which keeps each frame for the test to read.
 
 ## Dependency Choices
 

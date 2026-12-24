@@ -1,57 +1,35 @@
 import { describe, it, assert } from "../testing/harness.ts";
+import { recordFrame } from "../testing/frames.ts";
+import { headless } from "../host/index.ts";
 import { addPostProcessEffect, setEffectParam, removeEffect, clearEffects } from "./postprocess.ts";
 
-describe("postprocess headless", () => {
-  it("addPostProcessEffect bloom returns 0", () => {
-    assert.equal(addPostProcessEffect("bloom"), 0);
-  });
+const active = () => [...headless!.effects.values()];
 
-  it("addPostProcessEffect blur returns 0", () => {
-    assert.equal(addPostProcessEffect("blur"), 0);
-  });
-
-  it("addPostProcessEffect vignette returns 0", () => {
-    assert.equal(addPostProcessEffect("vignette"), 0);
-  });
-
-  it("addPostProcessEffect crt returns 0", () => {
-    assert.equal(addPostProcessEffect("crt"), 0);
-  });
-
-  it("setEffectParam does not throw", () => {
-    setEffectParam(0, 0, 1.0);
-    setEffectParam(0, 1, 0.5, 0.3);
-    setEffectParam(0, 2, 0.1, 0.2, 0.3);
-    setEffectParam(0, 3, 0.1, 0.2, 0.3, 0.4);
-  });
-
-  it("removeEffect does not throw", () => {
-    removeEffect(0);
-    removeEffect(999);
-  });
-
-  it("clearEffects does not throw", () => {
-    clearEffects();
-  });
-
-  it("chained add+set+remove does not throw", () => {
-    const id = addPostProcessEffect("bloom");
-    setEffectParam(id, 0, 0.7, 0.5, 3.0);
-    removeEffect(id);
-  });
-
-  it("chained add+add+clear does not throw", () => {
-    addPostProcessEffect("bloom");
+describe("post-processing effects", () => {
+  it("stay on until they are removed", () => {
+    const [bloom, crt, blur] = (["bloom", "crt", "blur"] as const).map(addPostProcessEffect);
+    assert.equal(new Set([bloom, crt, blur]).size, 3);
+    recordFrame(() => {});
+    assert.deepEqual(active(), ["bloom", "crt", "blur"]);
+    removeEffect(crt);
+    removeEffect(crt);
+    assert.deepEqual(active(), ["bloom", "blur"]);
     addPostProcessEffect("vignette");
     clearEffects();
+    assert.deepEqual(active(), []);
   });
 
-  it("multiple effects can be added", () => {
-    const a = addPostProcessEffect("bloom");
-    const b = addPostProcessEffect("crt");
-    const c = addPostProcessEffect("blur");
-    assert.equal(a, 0);
-    assert.equal(b, 0);
-    assert.equal(c, 0);
+  it("get the parameters written in a frame, once", () => {
+    const id = addPostProcessEffect("bloom");
+    const { effectParams } = recordFrame(() => {
+      setEffectParam(id, 0, 0.7, 0.5, 3);
+      setEffectParam(id, 1, 0.25);
+    });
+    assert.deepEqual(effectParams, [
+      { id, slot: 0, values: [0.7, 0.5, 3, 0] },
+      { id, slot: 1, values: [0.25, 0, 0, 0] },
+    ]);
+    assert.deepEqual(recordFrame(() => {}).effectParams, []);
+    clearEffects();
   });
 });
