@@ -7,7 +7,7 @@ import { defineGame } from "../../runtime/sim/index.ts";
 const WIDTH = 800;
 export const PLATFORM_H = 20;
 export const PLAYER_SIZE = 32;
-const CONFIG = { gravity: 800, jumpForce: -350, walkSpeed: 200, playerWidth: PLAYER_SIZE, playerHeight: PLAYER_SIZE };
+const CONFIG = { gravity: 800, jumpForce: -450, walkSpeed: 200, playerWidth: PLAYER_SIZE, playerHeight: PLAYER_SIZE };
 const DASH_SPEED = 600; // Fades within a few ticks
 
 export const platforms: Platform[] = [
@@ -15,9 +15,9 @@ export const platforms: Platform[] = [
   { x: 200, y: 350, w: 120, h: PLATFORM_H },
   { x: 400, y: 280, w: 120, h: PLATFORM_H },
   { x: 600, y: 210, w: 120, h: PLATFORM_H },
-  { x: 150, y: 150, w: 150, h: PLATFORM_H },
+  { x: 250, y: 150, w: 150, h: PLATFORM_H },
 ];
-const COINS = [{ x: 250, y: 320 }, { x: 450, y: 250 }, { x: 650, y: 180 }, { x: 200, y: 120 }];
+const COINS = [{ x: 250, y: 320 }, { x: 450, y: 250 }, { x: 650, y: 180 }, { x: 300, y: 120 }];
 
 type State = { player: PlatformerState; coins: typeof COINS; score: number };
 
@@ -28,7 +28,7 @@ function reaches({ x, y }: PlatformerState, coin: { x: number; y: number }): boo
 
 export const gamepadPlatformer = defineGame({
   id: "gamepad-platformer",
-  revision: 1,
+  revision: 2,
   tickRate: 60,
   events: { dashed: {} },
   setup: (): State => ({ player: createPlatformerState(100, 400), coins: COINS, score: 0 }),

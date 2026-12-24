@@ -139,6 +139,8 @@ All notable changes to Arcane are documented here.
 - **Global illumination** — light now travels as far as `cascadeCount` allows and stops at occluders on the way. Every compute pass used to run with the settings of cascade 0, and merging lost the distant light. Scenes with GI look brighter and cost more GPU time, mostly in the last cascade
 - **GI quality changes** — `setGIQuality()` takes full effect while the game runs. The cascade textures used to keep their first size
 - **Edits in a structured project** — the template gave `registerAgent` no `restore`, so from the second turn on every hot reload was refused. The game now goes on at the same turn
+- **The platformer demo could not be won** — the platform with the fourth coin was out of reach, and with it the coins at the top and on the left ledge. It hangs 40 lower now
+- **No coin of the gamepad platformer could be reached** — a jump was 74 high and the first platform hangs 100 up. The jump is as strong as in the platformer demo now, and the last platform hangs 100 nearer
 
 ### Removed
 - **Breaking: `getState`, `setState` and `actions` of `registerAgent()`, and `game.state()` and `name` of `createGame()`** — agents act through `step`, or press keys. A game without rules registers what it measures: `registerAgent({ name: "my-game", probes: { player: () => player } })`. `AgentConfig`, `ActionHandler` and `GameStateConfig` are gone. See [how to move a game](#moving-a-game-to-step)

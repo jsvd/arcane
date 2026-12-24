@@ -29,6 +29,17 @@ describe("gamepad platformer rules", () => {
     assert.equal(player.onGround, true);
   });
 
+  it("lets every coin be reached from the start", () => {
+    // Six ticks for each letter: left or right. A capital one starts with a jump
+    const way = "lrRrrrrrrrRrrrrrrrrrRrrrrrrrlllLllllllllllll";
+    const { coins, score } = play(createWorld(gamepadPlatformer, { seed: 1 }), way.length * 6, (tick) => {
+      const letter = way[Math.floor(tick / 6)];
+      const walk: Action = { type: "move", direction: letter.toLowerCase() === "l" ? "left" : "right" };
+      return tick % 6 === 0 && letter < "a" ? [walk, { type: "jump" }] : [walk];
+    });
+    assert.deepEqual([coins.length, score], [0, 40]);
+  });
+
   it("gives ten points for a coin, once", () => {
     const world = standing(100);
     const near = { ...world, state: { ...world.state, player: { ...world.state.player, x: 240, y: 318 } } };
