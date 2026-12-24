@@ -1,5 +1,6 @@
 // Node 24. Break a copy of the engine on purpose and check that the tests notice for the right reason.
 // node scripts/check-faults.mjs [fault name...]
+// node scripts/check-faults.mjs --list     print the faults as JSON and run nothing
 //
 // Each fault replaces one piece of source text in a temporary copy. A named test must then fail with
 // a named message. Any other failure, such as a syntax error, does not count. The working tree is
@@ -879,6 +880,13 @@ const faults = [
     caughtBy: [[SIGHT, "sees through glass that stops an arrow", /./], [POINTS, /random worlds/, /sight|projectile/]],
   },
 ];
+
+// For check-promises.mjs, which notices when a fault or one of its tests is gone.
+if (process.argv[2] === "--list") {
+  const caughtBy = (fault) => fault.caughtBy.map(([file, test]) => `${file} > ${test}`);
+  console.log(JSON.stringify(faults.map((fault) => ({ name: fault.name, breaks: fault.breaks, caughtBy: caughtBy(fault) }))));
+  process.exit();
+}
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
