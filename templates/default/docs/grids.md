@@ -58,6 +58,71 @@ const bounds = isoMapBounds(20, 20, ISO);
 setCameraBounds(bounds);
 ```
 
+## Height and Stacked Floors
+
+For bridges, balconies, stairs and holes, where one tile has several floors. A flat map does not need this.
+
+```typescript
+import {
+  clearance, occupants, pickSurfaces, spaceProblems, spaceToPixels, surfaceBelow, tileArea, TILE_UNITS as T,
+} from "@arcane/runtime/spatial";
+import type { IsoView, Space, Volume } from "@arcane/runtime/spatial";
+
+// tileZ: how many pixels one tile width of height moves a sprite up.
+const VIEW: IsoView = { tileW: 64, tileH: 32, tileZ: 32 };
+
+const level: Space = {
+  solids: [
+    { id: "yard", area: tileArea(0, 0, 8, 8), bottom: -16, top: 0 },
+    // The top is a floor, the bottom is a ceiling. A hole goes all the way through.
+    { id: "bridge", area: tileArea(3, 0, 1, 8), bottom: 2 * T - 16, top: 2 * T, holes: [tileArea(3, 6)] },
+    { id: "step", area: tileArea(2, 0), bottom: 0, top: T },
+  ],
+  connections: [{
+    id: "stairs", kind: "stairs",
+    path: [
+      { surface: "yard", area: tileArea(1, 0) },
+      { surface: "step", area: tileArea(2, 0) },
+      { surface: "bridge", area: tileArea(3, 0) },
+    ],
+  }],
+};
+```
+
+A tile is 64 units wide and height uses the same unit. `x` runs like `gx`, `y` like `gy` and `z` up. Use whole numbers. Keep `level` in the state of a `defineGame` game if it can change.
+
+```typescript
+const onTile = (id: string, gx: number, gy: number, feet: number, height: number): Volume =>
+  ({ id, area: tileArea(gx, gy), bottom: feet, top: feet + height });
+
+const hero = onTile("hero", 3, 2, 0, 80);
+const guard = onTile("guard", 3, 2, 2 * T, 80);           // Same tile, on the bridge
+occupants([...level.solids, guard], hero);                // [] : nothing in the way
+
+surfaceBelow(level.solids, 3.5 * T, 2.5 * T, 2 * T)?.id;  // "bridge"
+surfaceBelow(level.solids, 3.5 * T, 6.5 * T, 2 * T)?.id;  // "yard", through the hole
+surfaceBelow(level.solids, -1, 0, 0);                     // null: no floor. A floor at height 0 has top 0
+clearance(level.solids, tileArea(3, 2), 0)?.height;       // 112. A troll 120 high is blocked
+```
+
+Things that only touch do not collide, so an actor 112 high fits. When two answers are equal, the smaller ID wins.
+
+Draw and click:
+
+```typescript
+const feet = spaceToPixels(3.5 * T, 2.5 * T, hero.bottom, VIEW);
+drawSprite({ textureId: TEX, x: feet.x - 16, y: feet.y - 48, w: 32, h: 48, layer: isoDepthLayer(2) + 5 });
+
+const mouse = getMouseWorldPosition();
+const [nearest, ...behind] = pickSurfaces(level.solids, mouse.x, mouse.y, VIEW);
+if (nearest) selectTile(nearest.surface.id, Math.floor(nearest.x / T), Math.floor(nearest.y / T));
+```
+
+- Do not store a surface as a height or a list position. Store its ID.
+- `isoDepthLayer` knows no height. Give what stands on an upper floor a higher layer yourself.
+- `findPath` works on one flat grid. It does not use `connections`.
+- Check a level in a test: `assert.deepEqual(spaceProblems(level), [])`.
+
 ## Hex Grids
 
 Cube-coordinate system where q + r + s = 0. Supports pointy-top and flat-top orientations.

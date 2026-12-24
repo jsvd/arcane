@@ -4,10 +4,13 @@ import { breakout } from "../../demos/breakout/breakout.ts";
 import { encounter } from "../../demos/roguelike/encounter.ts";
 import { generatedRoguelike } from "../../demos/roguelike/generated.ts";
 import { sokoban } from "../../demos/sokoban/sokoban.ts";
+import { ruin } from "../../demos/two-storey-ruin/ruin.ts";
 import { cos, createRecorder, decodeRecording, defineGame, encodeRecording, replay, sin, step } from "../../runtime/sim/index.ts";
 import type { ActionOf, NewWorld, ReplayResult, SimGame } from "../../runtime/sim/index.ts";
 import { createRng } from "../../runtime/state/rng.ts";
 import type { Rng } from "../../runtime/state/rng.ts";
+import { clearance, occupants, pickSurfaces, spaceToPixels, surfaceBelow, tileArea } from "../../runtime/spatial/index.ts";
+import type { Volume } from "../../runtime/spatial/index.ts";
 
 const DIRECTIONS = ["up", "down", "left", "right"] as const;
 
@@ -71,6 +74,58 @@ const numbers = defineGame({
   ],
 });
 
+/** A walker in the ruin, which slowly breaks. The tile sizes are odd, so projecting has to round. */
+const heights = defineGame({
+  id: "heights",
+  revision: 1,
+  setup: () => ({ space: ruin, walker: { id: "walker", area: tileArea(0, 4), bottom: 192, top: 192 + 90 }, seen: {} as Record<string, unknown> }),
+  actions: {
+    step: {
+      description: "Move by some units and drop to the floor below",
+      args: { dx: "int", dy: "int" },
+      available: ({ space, walker }, { dx, dy }) => landing(space.solids, walker, dx, dy) !== null || "No room or no floor",
+      run: (s, { dx, dy }) => ({ ...s, walker: landing(s.space.solids, s.walker, dx, dy)! }),
+    },
+    smash: {
+      description: "Break a part of the upper floor",
+      args: { x: "int", y: "int" },
+      run: ({ space, ...s }, { x, y }) => ({
+        ...s,
+        space: {
+          ...space,
+          solids: space.solids.map((solid) => solid.id !== "upper" ? solid
+            : { ...solid, holes: [...solid.holes ?? [], { x0: x, y0: y, x1: x + 23, y1: y + 31 }] }),
+        },
+      }),
+    },
+  },
+  systems: [{
+    id: "look",
+    run(s, { rng }) {
+      const view = { tileW: 101, tileH: 47, tileZ: 37 };
+      const { solids } = s.space;
+      const { area, bottom } = s.walker;
+      const picked = pickSurfaces([...solids, s.walker], (rng.float() - 0.5) * 505, rng.float() * 235 - 111, view);
+      return {
+        ...s,
+        seen: {
+          at: spaceToPixels(area.x0, area.y0, bottom, view), room: clearance(solids, area, bottom),
+          picked: picked.map(({ surface, x, y }) => [surface.id, x, y]),
+        },
+      };
+    },
+  }],
+});
+
+function landing(solids: readonly Volume[], walker: Volume, dx: number, dy: number): Volume | null {
+  const { x0, y0, x1, y1 } = walker.area;
+  const area = { x0: x0 + dx, y0: y0 + dy, x1: x1 + dx, y1: y1 + dy };
+  // A step up of 48 units is allowed.
+  const floor = surfaceBelow(solids, area.x0, area.y0, walker.bottom + 48);
+  const moved = floor && { ...walker, area, bottom: floor.top, top: floor.top + 90 };
+  return moved && occupants(solids, moved).length === 0 ? moved : null;
+}
+
 type Trace = Readonly<{
   /** Play it here and return the recording as text. */
   record(): string;
@@ -114,6 +169,10 @@ export const traces: Record<string, Trace> = {
   "breakout": trace(breakout, { seed: 1, options: { width: 800, height: 600 } }, 1_500, (rng, i) => [
     ...(i % 60 < 40 ? [{ type: "move", direction: i % 240 < 120 ? "left" : "right" } as const] : []),
     ...(rng.int(1, 20) === 1 ? [{ type: "launch" } as const] : []),
+  ]),
+  "heights": trace(heights, { seed: 9 }, 600, (rng) => [
+    { type: "step", dx: rng.int(-40, 40), dy: rng.int(-40, 40) } as const,
+    ...(rng.int(1, 30) === 1 ? [{ type: "smash", x: rng.int(0, 300), y: rng.int(0, 300) } as const] : []),
   ]),
   "number stress": trace(numbers, { seed: 5 }, 400, (rng) => [
     ...(rng.int(1, 3) === 1 ? [{ type: "turn", by: rng.float() * 3 } as const] : []),

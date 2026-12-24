@@ -125,6 +125,11 @@ The TypeScript runtime is where games are built. It runs in two modes:
 - One function, `step`, applies them for player input, agents, previews, tests and replays
 - See [Simulation](simulation.md)
 
+### Height (`runtime/spatial/`)
+- Levels with stacked floors as plain data: volumes, holes and connections with stable IDs
+- Pure queries: the floor below a point, what occupies a box, head clearance, what is drawn at a pixel
+- See [Height and Stacked Surfaces](spatial.md)
+
 ### State (`runtime/state/`)
 - Seeded PRNG: pure functions and a handle
 - Snapshot codec for logical state
@@ -312,6 +317,7 @@ arcane/
 │   ├── particles/           # Particle emitter with pooling
 │   │   ├── emitter.ts       # spawnEmitter(), updateParticles()
 │   │   └── presets.ts       # Particle presets (fire, smoke, sparks)
+│   ├── spatial/             # Height, stacked surfaces, queries, isometric projection with height
 │   ├── pathfinding/         # A* pathfinding
 │   │   ├── astar.ts         # findPath() A* with binary min-heap
 │   │   └── hex.ts           # Hex A* pathfinding + flood-fill reachable
