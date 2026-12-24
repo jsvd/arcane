@@ -450,6 +450,7 @@ arcane/
 │   ├── check-encounter.mjs        — Prints the frames and forks of the reference encounter
 │   ├── check-two-storey.mjs       — Plays the two-storey encounter headless, in a window and in Chromium, and keeps its history
 │   ├── check-stacked-floors.mjs   — Compares stacked floors in a window with reference frames, and clicks on them
+│   ├── check-character.mjs        — Compares a lit character of bones behind a masked wall with painted references
 │   ├── smoke-test.sh              — Creates, tests and describes new projects from both templates
 │   ├── update-manifest.mjs        — Writes the manifest of the encounter again
 │   ├── prepublish.sh              — Copies what the CLI embeds, before publishing
