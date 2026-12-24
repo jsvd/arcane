@@ -70,7 +70,7 @@ Optional Rust verification study — [#19](https://github.com/jsvd/arcane/issues
 
 For each study, link a reproducible prototype, a quality comparison against a baseline and measured costs in [#4](https://github.com/jsvd/arcane/issues/4). Record a decision to adopt, reject or defer. Give a condition for revisiting any deferral. Production adoption is optional.
 
-[Embedded 3D](https://github.com/jsvd/arcane/issues/33) remains optional after [#32](https://github.com/jsvd/arcane/issues/32).
+[Embedded 3D](https://github.com/jsvd/arcane/issues/33) is not planned for now. The maintainer decided this on 24 December 2026.
 
 ## Decisions and evidence
 
