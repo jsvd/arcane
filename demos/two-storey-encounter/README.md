@@ -128,5 +128,5 @@ Found while making and changing this game. Each entry was worked around here.
 - Breaking the floor, changing equipment and choosing a floor need a keyboard, so the trick cannot be played by touch alone. Touch was not tried.
 - Native and browser pictures come from software renderers. A native capture and a browser one differ in up to 1.3% of the pixels, most of them the marks of the path to the mouse, which is in the middle of the native window.
 - Random play and the routes show nothing about games that were not played. The shortest ways were searched for once per revision and are not checked again.
-- The [light](../../docs/spatial.md#light) was never timed on a real graphics card, so T can switch it off. A browser does not draw it yet, so the building is evenly bright there.
+- The [light](../../docs/spatial.md#light) was never timed on a real graphics card, so T can switch it off. A browser does not draw it yet, so the building is evenly bright there, although the HUD still names the light that was asked for.
 - No sound.
