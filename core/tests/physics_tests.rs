@@ -3940,3 +3940,99 @@ fn test_stacked_boxes_have_two_contacts_each() {
         stack_contacts,
     );
 }
+
+// =========================================================================
+// Repeatability
+// =========================================================================
+
+/// 1,000 ticks of a pile with joints, bodies removed and added on the way.
+/// Returns a hash of every body and contact after each tick.
+fn repeatable_scene() -> Vec<u64> {
+    let mut world = PhysicsWorld::new(0.0, 400.0);
+    let add = |world: &mut PhysicsWorld, kind, shape, x, y| {
+        let material = Material { restitution: 0.2, friction: 0.5 };
+        world.add_body(kind, shape, x, y, 1.0, material, 0xFFFF, 0xFFFF)
+    };
+    let shape = |i: usize| match i % 3 {
+        0 => Shape::AABB { half_w: 12.0, half_h: 10.0 },
+        1 => Shape::Circle { radius: 11.0 },
+        _ => Shape::Polygon { vertices: vec![(-12.0, 9.0), (0.0, -12.0), (12.0, 9.0)] },
+    };
+    for (x, y, half_w, half_h) in [(200.0, 410.0, 220.0, 10.0), (-10.0, 200.0, 10.0, 220.0), (410.0, 200.0, 10.0, 220.0)] {
+        add(&mut world, BodyType::Static, Shape::AABB { half_w, half_h }, x, y);
+    }
+    let mut ids: Vec<BodyId> = (0..32)
+        .map(|i| {
+            let (column, row) = ((i % 8) as f32, (i / 8) as f32);
+            let x = 40.0 + column * 42.0 + row * 3.0;
+            add(&mut world, BodyType::Dynamic, shape(i), x, 380.0 - row * 26.0)
+        })
+        .collect();
+    let mut joints = Vec::new();
+    for (n, pair) in ids[24..].windows(2).enumerate() {
+        let (body_a, body_b) = (pair[0], pair[1]);
+        joints.push(world.add_constraint(if n % 2 == 0 {
+            Constraint::Distance {
+                id: 0, body_a, body_b, distance: 42.0, anchor_a: (0.0, 0.0), anchor_b: (0.0, 0.0),
+                soft: (n % 4 == 0).then(|| SoftConstraintParams::soft(4.0, 0.5)), accumulated_impulse: 0.0,
+            }
+        } else {
+            Constraint::Revolute {
+                id: 0, body_a, body_b, anchor_a: (21.0, 0.0), anchor_b: (-21.0, 0.0),
+                soft: None, accumulated_impulse: (0.0, 0.0),
+            }
+        }));
+    }
+
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64; // FNV-1a
+    (0..1000)
+        .map(|tick| {
+            if tick % 50 == 49 {
+                let n = tick / 50;
+                // The unjointed bodies come first, so no joint loses an end.
+                world.remove_body(ids.remove((n * 7) % 20));
+                let x = 60.0 + (n * 37 % 280) as f32;
+                let id = add(&mut world, BodyType::Dynamic, shape(n), x, 20.0);
+                world.set_velocity(id, 30.0 - n as f32, 50.0);
+                ids.insert(0, id);
+            }
+            if tick % 200 == 199 {
+                world.remove_constraint(joints.pop().unwrap());
+            }
+            world.step(1.0 / 60.0);
+
+            let mut mix = |value: u32| {
+                for byte in value.to_le_bytes() {
+                    hash = (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
+                }
+            };
+            for body in world.all_bodies() {
+                mix(body.id);
+                mix(body.sleeping.into());
+                for value in [body.x, body.y, body.angle, body.vx, body.vy, body.angular_velocity] {
+                    mix(value.to_bits());
+                }
+            }
+            for contact in world.get_contacts() {
+                mix(contact.body_a);
+                mix(contact.body_b);
+                mix(contact.penetration.to_bits());
+            }
+            hash
+        })
+        .collect()
+}
+
+#[test]
+fn identical_worlds_stay_identical() {
+    let (first, second) = (repeatable_scene(), repeatable_scene());
+    let split = first.iter().zip(&second).position(|(a, b)| a != b);
+    assert_eq!(split, None, "worlds differ from this tick on");
+
+    // Catches differences between processes and builds. A deliberate change to the
+    // solver changes this value too. Then check the other tests and update it.
+    // `sin` and `cos` come from the system library, so other platforms may differ.
+    if cfg!(all(target_os = "linux", target_env = "gnu", target_arch = "x86_64")) {
+        assert_eq!(first.last(), Some(&28895021918508399));
+    }
+}

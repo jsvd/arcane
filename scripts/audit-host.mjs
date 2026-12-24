@@ -175,7 +175,7 @@ claim("F8", "embedded V8 lacks globals that Node and browsers have", observed(({
 
 if (bench) {
   const tick = Number(run(bench, ["eval", "scripts/host/physics-repeat.ts", "--expr", "__firstDifference()"]));
-  claim("F9", "the same pile of 60 bodies simulated twice in one isolate differs within ten ticks", tick >= 0 && tick < 10, true);
+  claim("F9", "the same pile of 60 bodies simulated twice in one isolate agrees for 300 ticks", tick, -1);
 }
 
 if (!arcane) console.log("skipped  probes in arcane test and arcane describe: set ARCANE");

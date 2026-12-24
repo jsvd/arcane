@@ -8,7 +8,7 @@ For [#44](https://github.com/jsvd/arcane/issues/44). It feeds the decision in [#
 2. **Arcane has four hosts, not two, and none is written down.** Each engine module guesses its host by looking for one op. Physics works in `arcane describe` and does nothing in `arcane test` [N3, F2].
 3. **A second host is cheap.** 13 unmodified demo programs submit identical frames on a 49-line host with no Rust in it.
 4. **Batching more calls is not worth doing for speed.** Sprites are already batched. Batching the rest helped one of three scenes. At 10,000 sprites, a needless object per sprite in the TypeScript packing cost six times what crossing does. That is fixed here.
-5. **Native physics cannot be replayed.** The same pile of boxes, run twice in one process, differs from the first tick [F9].
+5. **Native physics could not be replayed.** The same pile of boxes, run twice in one process, differed from the first tick. Fixed since: pairs now have a fixed order [F9].
 
 ## Evidence
 
@@ -215,7 +215,7 @@ interface Host {
 
 | Issue | Implication |
 | --- | --- |
-| [#14](https://github.com/jsvd/arcane/issues/14) ticks and replay | Record `FrameInput`, or the actions made from it. Exclude native physics until its pair order is fixed, then check `sin` and `cos` across platforms. Rules must not call `performance`, `Date` or `Math.random` |
+| [#14](https://github.com/jsvd/arcane/issues/14) ticks and replay | Record `FrameInput`, or the actions made from it. Native physics repeats on one platform since its pair order was fixed. Check `sin` and `cos` before promising it across platforms. Rules must not call `performance`, `Date` or `Math.random` |
 | [#25](https://github.com/jsvd/arcane/issues/25) materials | Make a material a resource with an ID, loaded like a texture. Do not add fields to the 22-value sprite record. Each batch creates its own GPU buffer, so measure batches, not calls |
 | [#26](https://github.com/jsvd/arcane/issues/26) depth and stencil | Make `FrameOutput` an ordered list of passes first. Today tilemaps reach the queue at once and sprites at the end of the frame, so draw order between them is lost and a mask has nowhere to start or stop |
 | [#36](https://github.com/jsvd/arcane/issues/36) browser | Implement `Host`, starting with the roguelike, which calls 15 ops today. Compare its frames with the memory host before drawing anything. The WGSL, sprite buffer and synchronous saves carry over |
@@ -223,7 +223,7 @@ interface Host {
 ## Found nearby
 
 - **Hot reload never stopped on Linux.** The watcher also reported files being opened, and a reload opens every module. One reload led to 65 in 12 seconds. Fixed in [#79](https://github.com/jsvd/arcane/pull/79).
-- **Physics order is random.** `SpatialHash::get_pairs` walks a `HashMap`. Sorting its result made two runs agree for 300 ticks in a trial, which is not in this branch.
+- **Physics order was random.** `SpatialHash::get_pairs` walks a `HashMap`. It now sorts the pairs, and two runs agree for 1,000 ticks with joints and bodies that come and go. Fixed.
 - `op_draw_tilemap` culls to 800 by 600 whatever the window size, and ignores an active render target.
 - `/frame_stats` computes `fps` from script time alone.
 - `op_load_file` and `op_delete_file` accepted keys with `../`. Fixed in [#79](https://github.com/jsvd/arcane/pull/79).
