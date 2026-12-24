@@ -1,0 +1,25 @@
+{
+  "format": "arcane.failure",
+  "version": 1,
+  "expect": "fails",
+  "note": "Found by Z3 after the check for two accounts was deleted. The credit overwrites the debit",
+  "game": {
+    "module": "demos/verified-transfer/broken.ts",
+    "export": "selfTransferBank",
+    "id": "bank",
+    "revision": 1
+  },
+  "engine": {"version":"0.26.1"},
+  "invariant": {"id":"conserves-total","revision":1,"code":"conserves-total"},
+  "start": {"seed":1,"options":{"accounts":{"ann":4}}},
+  "original": {
+    "reason": "the total changed by 4",
+    "steps": [[{"type":"transfer","from":"ann","to":"ann","amount":4}]],
+    "hashes": ["061fe265b43e70","17e21ba09cf52f"]
+  },
+  "shortened": {
+    "reason": "the total changed by 4",
+    "steps": [[{"type":"transfer","from":"ann","to":"ann","amount":4}]],
+    "hashes": ["061fe265b43e70","17e21ba09cf52f"]
+  }
+}

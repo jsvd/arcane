@@ -1,0 +1,20 @@
+{
+  "format": "arcane.failure",
+  "version": 1,
+  "expect": "fails",
+  "note": "Found by Z3 after the credit was raised by one",
+  "game": {"module":"demos/verified-transfer/broken.ts","export":"generousBank","id":"bank","revision":1},
+  "engine": {"version":"0.26.1"},
+  "invariant": {"id":"conserves-total","revision":1,"code":"conserves-total"},
+  "start": {"seed":1,"options":{"accounts":{"ann":4,"bob":0}}},
+  "original": {
+    "reason": "the total changed by 1",
+    "steps": [[{"type":"transfer","from":"ann","to":"bob","amount":2}]],
+    "hashes": ["013fcbd000e863","0c8862a13fae70"]
+  },
+  "shortened": {
+    "reason": "the total changed by 1",
+    "steps": [[{"type":"transfer","from":"ann","to":"bob","amount":2}]],
+    "hashes": ["013fcbd000e863","0c8862a13fae70"]
+  }
+}

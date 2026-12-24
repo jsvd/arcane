@@ -90,6 +90,21 @@ Additional helpers:
 - `countTile(grid, tileId)` - Count occurrences of a tile
 - `findTile(grid, tileId)` - Get all `{x, y}` positions of a tile
 
+### Replacing Bad Levels
+
+`regenerate()` works with any generator. It tries other seeds until a level has no problem, at most `attempts` times, and keeps the original seed and every reason:
+
+```typescript
+import { regenerate } from "@arcane/runtime/procgen";
+
+const { found, rejected } = regenerate(17, {
+  attempts: 5,
+  generate: (seed) => createDungeon(seed),
+  problem: (dungeon) => (hasWayOut(dungeon) ? null : "no way to the stairs"),
+});
+// found: { seed, level }, or null after five bad levels. rejected[0] is { seed: 17, reason }
+```
+
 ### Batch Generation and Testing
 
 For quality assurance, use `generateAndTest()` to batch-generate levels and run a test function on each:

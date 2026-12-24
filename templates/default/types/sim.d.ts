@@ -221,6 +221,16 @@ declare module "@arcane/runtime/sim" {
       }>;
       legal: boolean;
   }>;
+  /**
+   * Every action that the rules allow in a state, for a policy to choose from. Lists and booleans give
+   * all their values. Other arguments come from the action's `choices`.
+   *
+   * @throws Error if an action needs `choices` and has none.
+   *
+   * @example
+   * const [first] = legalActions(skirmish, world.state); // { type: "equip", item: "sword" }
+   */
+  export declare function legalActions<G extends AnyGame>(game: G, state: StateOf<G>): readonly ActionOf<G>[];
   export {};
 
   /** Where two values first differ. A missing field reads as `undefined`. */

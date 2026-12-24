@@ -280,3 +280,25 @@ Engine modules looked for Rust operations by name, in 21 files, and fell back to
 - Passes replace a render target flag, a screen-space flag and separate queues for sprites, tiles and shapes. Clip regions can become passes too.
 - Sprites were already sent in one call. The interface is for correctness, not speed. Costs are in the [audit](audits/host-boundaries.md).
 - The cost is that tiles are packed in TypeScript now, one sprite each.
+
+---
+
+## ADR-023: No Solver in the Engine Yet
+
+**Proposed, 24 December 2026.** [The pilot](audits/verified-transfer.md) has the theorem, the costs and the limits.
+
+### Context
+Tests and bounded search cannot cover every balance and every number of accounts. A pilot proved these promises for one rule, a money transfer.
+
+### Options
+1. **A rule language in the engine, with a solver in CI.** None of the 19 actions in the engine's games fits the pilot's language.
+2. **A deductive tool such as Dafny or Lean.** Not reachable where the pilot was made, so not tried.
+3. **Defer.** Keep the pilot as an example that anyone can run.
+
+### Decision
+**Defer.** Invariants, random play and search of every state stay the way to check rules. `"proof"` stays a method in reports, and the pilot is its only user.
+
+### Rationale
+- The proof is about formulas. That the game does the same is only tested, and those tests alone found every mistake that was planted.
+- Running it is cheap. Writing it took about 540 lines for one rule.
+- The pilot lists what would change this.
