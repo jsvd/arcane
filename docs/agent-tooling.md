@@ -261,7 +261,7 @@ registerAgent({
 
 An answer refers to the rules as they are loaded now. If a recorded run plays differently with them, that is an error and not a guess. Record the run again.
 
-[explain-benchmark.md](audits/explain-benchmark.md) is the plan for measuring whether this helps an agent. It has not been run.
+[explain-benchmark.md](audits/explain-benchmark.md) is a plan for measuring whether this helps an agent. It has not been run. A [smaller trial](../scripts/trials/guide/README.md) has: on a small game every run was right with and without the commands, and agents hardly used them.
 
 ### Comparing rules in a running game
 
@@ -319,7 +319,7 @@ curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params
 {"jsonrpc":"2.0","result":{"content":[{"type":"text","text":"{\"code\":\"bad-request\",\"error\":\"\\\"args\\\" must be an object\"}"}],"isError":true},"id":7}
 ```
 
-Other codes are `refused`, for a comparison or branch that cannot be, `unsupported`, for something this host or game cannot do, `not-found` and `ambiguous` for a target of `impact`, and those of a rejected action. `run_tests` returns its output as plain text. An unknown tool or method, or a message that is not JSON, gets a JSON-RPC `error` instead of a result.
+Other codes are `refused`, for a comparison or branch that cannot be, `unsupported`, for something this host or game cannot do, `not-found` and `ambiguous` for a target of `impact`, `not-found` for a field of `explain` with `writers` that neither the state nor a run has, and those of a rejected action. `run_tests` returns its output as plain text. An unknown tool or method, or a message that is not JSON, gets a JSON-RPC `error` instead of a result.
 
 ### HTTP inspector
 

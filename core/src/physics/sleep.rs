@@ -1,4 +1,4 @@
-use super::types::{BodyType, Contact, RigidBody};
+use super::types::{BodyType, Constraint, Contact, RigidBody};
 
 // Velocity threshold must exceed gravity*dt to handle resting contact oscillation.
 // Bodies in resting contact briefly reach gravity-level speed each frame (during integration,
@@ -16,9 +16,12 @@ const MIN_THRESHOLD_SCALE: f32 = 0.001;
 /// Island-based sleep: groups of connected dynamic bodies sleep/wake together.
 /// This prevents cascading wake in stacks where individual bodies sleep at different
 /// times, corrupting the warm start cache and causing endless blinking.
+///
+/// What touches or hangs from a moving platform stays awake, however slow it is. Asleep, it would stay behind.
 pub fn update_sleep(
     bodies: &mut [Option<RigidBody>],
     contacts: &[Contact],
+    joints: &[Constraint],
     gravity: (f32, f32),
     dt: f32,
 ) {
@@ -27,7 +30,7 @@ pub fn update_sleep(
         return;
     }
 
-    // Build islands using union-find on contacts.
+    // Build islands using union-find on contacts and joints.
     // Each dynamic body starts as its own island.
     let mut parent: Vec<usize> = (0..len).collect();
 
@@ -47,22 +50,17 @@ pub fn update_sleep(
         }
     }
 
-    // Merge dynamic bodies that share contacts into the same island
-    for contact in contacts {
-        let a = contact.body_a as usize;
-        let b = contact.body_b as usize;
-        if a >= len || b >= len {
-            continue;
-        }
-        let a_dynamic = bodies[a]
-            .as_ref()
-            .map_or(false, |b| b.body_type == BodyType::Dynamic);
-        let b_dynamic = bodies[b]
-            .as_ref()
-            .map_or(false, |b| b.body_type == BodyType::Dynamic);
-
-        if a_dynamic && b_dynamic {
-            union(&mut parent, a, b);
+    // Merge dynamic bodies that share contacts or joints into the same island
+    let mut carried = vec![false; len];
+    let touching = contacts.iter().map(|contact| [contact.body_a, contact.body_b]);
+    for [a, b] in touching.chain(joints.iter().map(Constraint::bodies)) {
+        let (a, b) = (a as usize, b as usize);
+        let (Some(Some(body_a)), Some(Some(body_b))) = (bodies.get(a), bodies.get(b)) else { continue };
+        match (body_a.body_type == BodyType::Dynamic, body_b.body_type == BodyType::Dynamic) {
+            (true, true) => union(&mut parent, a, b),
+            (true, false) => carried[a] |= moves(body_b),
+            (false, true) => carried[b] |= moves(body_a),
+            (false, false) => {}
         }
     }
 
@@ -87,11 +85,11 @@ pub fn update_sleep(
 
     // Process each island
     for (_root, members) in &island_map {
-        // Check if ALL bodies in the island are below velocity threshold
+        // Check if ALL bodies in the island are below velocity threshold, and none is carried
         let all_below = members.iter().all(|&i| {
             let b = bodies[i].as_ref().unwrap();
             let speed_sq = b.vx * b.vx + b.vy * b.vy;
-            speed_sq < threshold_sq && b.angular_velocity.abs() < angular_threshold
+            !carried[i] && speed_sq < threshold_sq && b.angular_velocity.abs() < angular_threshold
         });
 
         if all_below {
@@ -114,7 +112,7 @@ pub fn update_sleep(
                 }
             }
         } else {
-            // Any body above threshold → wake and reset the entire island
+            // Any body above threshold or carried → wake and reset the entire island
             for &i in members {
                 let b = bodies[i].as_mut().unwrap();
                 b.sleep_timer = 0.0;
@@ -122,4 +120,9 @@ pub fn update_sleep(
             }
         }
     }
+}
+
+/// A static body with a speed stays where it is, but takes along what lies on it.
+fn moves(support: &RigidBody) -> bool {
+    support.vx != 0.0 || support.vy != 0.0 || support.angular_velocity != 0.0
 }

@@ -67,7 +67,8 @@ export function setBodyVelocity(id: BodyId, vx: number, vy: number): void {
 }
 
 /**
- * Set a body's angular velocity. Wakes the body if sleeping.
+ * Set a body's angular velocity. Wakes the body if sleeping. A new one of a kinematic body also wakes those that sleep
+ * on it.
  */
 export function setBodyAngularVelocity(id: BodyId, av: number): void {
   _requireWorld("setBodyAngularVelocity").setAngularVelocity(id, av);
@@ -98,6 +99,7 @@ export function setBodyPosition(id: BodyId, x: number, y: number): void {
 /**
  * Set collision filtering layers for a body.
  * Two bodies collide if (a.layer & b.mask) != 0 AND (b.layer & a.mask) != 0.
+ * Other layers than before wake the body, and those that sleep on it.
  */
 export function setCollisionLayers(id: BodyId, layer: number, mask: number): void {
   _requireWorld("setCollisionLayers").setCollisionLayers(id, layer, mask);

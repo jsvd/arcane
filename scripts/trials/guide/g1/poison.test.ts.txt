@@ -1,0 +1,37 @@
+import { assert, describe, it } from "@arcane/runtime/testing";
+import { createEncounter, routes, stepEncounter, type Action, type Encounter } from "../encounter.ts";
+import { checkRandomPlay } from "../random-play.ts";
+
+const start = () => createEncounter({ armor: false });
+const play = (actions: readonly Action[], state = start()): Encounter => actions.reduce(stepEncounter, state);
+
+describe("Poison alone", () => {
+  it("costs 1 HP after a hit, and doubles the next one", () => {
+    const bitten = play(routes.damage);
+    // 20, minus the hit of 4, minus 1
+    assert.deepEqual([bitten.game.player.hp, bitten.poison], [15, { turns: 2, antidotes: 1 }]);
+    // Minus a doubled hit of 8, minus 1
+    assert.equal(play(["equip"], bitten).game.player.hp, 6);
+  });
+
+  it("wears off after three turns without a hit", () => {
+    // The second blow kills the skeleton. The poison goes on, and the dead still do not hit
+    const bitten = play(routes.damage);
+    const turns = (["right", "left", "left", "left"] as const).map((_, i, all) => play(all.slice(0, i + 1), bitten));
+    assert.deepEqual(turns.map(({ game, poison }) => [game.player.hp, poison!.turns]), [[14, 1], [13, 0], [13, 0], [13, 0]]);
+  });
+
+  it("is cured by the antidote, which takes a turn and is there once", () => {
+    const refused = (state: Encounter) => stepEncounter(state, "drink").game === state.game;
+    assert.ok(refused(start()));
+    const state = play(["drink"], play(routes.damage));
+    assert.equal(state.game.turn, routes.damage.length + 1);
+    // Cured before the skeleton's turn, so its hit is not doubled. It poisons again: 15 - 4 - 1
+    assert.deepEqual([state.game.player.hp, state.poison], [10, { turns: 2, antidotes: 0 }]);
+    assert.ok(refused(state));
+  });
+
+  it("holds the promises of the encounter in random play", () => {
+    checkRandomPlay(start());
+  });
+});

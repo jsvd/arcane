@@ -1,0 +1,265 @@
+{
+  "inputs": [
+    "equip",
+    "focus",
+    "right",
+    "right",
+    "right",
+    "right",
+    "equip",
+    "up",
+    "equip",
+    "equip"
+  ],
+  "report": {
+    "turn": 10,
+    "heroHp": 9
+  },
+  "ab": {
+    "places": {
+      "skeleton": [
+        {
+          "file": "src/roguelike.ts",
+          "from": 226,
+          "to": 230
+        },
+        {
+          "file": "src/roguelike.ts",
+          "from": 232,
+          "to": 289
+        },
+        {
+          "file": "src/encounter.ts",
+          "from": 121,
+          "to": 127
+        }
+      ],
+      "poison": [
+        {
+          "file": "src/encounter.ts",
+          "from": 141,
+          "to": 147
+        },
+        {
+          "file": "src/modules/poison.ts",
+          "from": 31,
+          "to": 37
+        }
+      ],
+      "absorb": [
+        {
+          "file": "src/modules/armor.ts",
+          "from": 11,
+          "to": 13
+        }
+      ],
+      "frail": [
+        {
+          "file": "src/modules/poison.ts",
+          "from": 49,
+          "to": 51
+        }
+      ]
+    },
+    "hitChain": [
+      [
+        "absorb",
+        4,
+        2
+      ],
+      [
+        "frail",
+        2,
+        4
+      ]
+    ],
+    "hpAfterChange": [
+      20,
+      20,
+      20,
+      20,
+      20
+    ],
+    "armorAfterChange": [
+      4,
+      4,
+      4,
+      4,
+      4
+    ],
+    "today": {
+      "hp": [
+        17,
+        12,
+        11,
+        6,
+        1
+      ],
+      "armor": [
+        3,
+        2,
+        2,
+        1,
+        0
+      ]
+    },
+    "statements": {
+      "s1": false,
+      "s2": false,
+      "s3": false,
+      "s4": true,
+      "s5": true,
+      "s6": true,
+      "s7": true
+    },
+    "failingTests": [
+      "takes 2 off the skeleton's hits of 4 until four hits have worn it out",
+      "plays a fight as worked out by hand",
+      "asks the poison first if a game says so",
+      "goes on with armor and poison"
+    ],
+    "testerArmor": {
+      "1": "up focus focus right right right down equip equip drink",
+      "2": "right right up up focus right left equip right left"
+    },
+    "evidence": {
+      "statesAfterChange": 78609,
+      "turnsCompared": 146904,
+      "fieldsThatDiffer": {
+        "heroHp": 43425,
+        "armor": 43425,
+        "poison": 18559,
+        "messages": 43425
+      },
+      "turnsWithoutArmor": 135581
+    }
+  },
+  "c": {
+    "places": {
+      "skeleton": [
+        {
+          "file": "src/roguelike.ts",
+          "from": 197,
+          "to": 252
+        },
+        {
+          "file": "src/roguelike.ts",
+          "from": 123,
+          "to": 195
+        },
+        {
+          "file": "src/encounter.ts",
+          "from": 71,
+          "to": 71
+        }
+      ],
+      "poison": [
+        {
+          "file": "src/encounter.ts",
+          "from": 87,
+          "to": 92
+        },
+        {
+          "file": "src/modules/poison.ts",
+          "from": 16,
+          "to": 16
+        }
+      ],
+      "absorb": [
+        {
+          "file": "src/modules/armor.ts",
+          "from": 6,
+          "to": 7
+        },
+        {
+          "file": "src/encounter.ts",
+          "from": 71,
+          "to": 71
+        }
+      ],
+      "frail": [
+        {
+          "file": "src/modules/poison.ts",
+          "from": 9,
+          "to": 10
+        },
+        {
+          "file": "src/encounter.ts",
+          "from": 71,
+          "to": 71
+        }
+      ]
+    },
+    "hitChain": [
+      [
+        "absorb",
+        4,
+        2
+      ],
+      [
+        "frail",
+        2,
+        4
+      ]
+    ],
+    "hpAfterChange": [
+      20,
+      20,
+      20,
+      20,
+      20
+    ],
+    "armorAfterChange": [
+      4,
+      4,
+      4,
+      4,
+      4
+    ],
+    "today": {
+      "hp": [
+        17,
+        12,
+        11,
+        6,
+        1
+      ],
+      "armor": [
+        3,
+        2,
+        2,
+        1,
+        0
+      ]
+    },
+    "statements": {
+      "s1": false,
+      "s2": false,
+      "s3": false,
+      "s4": true,
+      "s5": true,
+      "s6": true,
+      "s7": true
+    },
+    "failingTests": [
+      "takes 2 off the skeleton's hits of 4 until four hits have worn it out",
+      "plays a fight as worked out by hand",
+      "goes on with armor and poison"
+    ],
+    "testerArmor": {
+      "1": "up focus focus right right right down equip equip drink",
+      "2": "right right up up focus right left equip right left"
+    },
+    "evidence": {
+      "statesAfterChange": 78609,
+      "turnsCompared": 146904,
+      "fieldsThatDiffer": {
+        "heroHp": 43425,
+        "armor": 43425,
+        "poison": 18559,
+        "messages": 43425
+      },
+      "turnsWithoutArmor": 135581
+    }
+  }
+}

@@ -1,0 +1,33 @@
+import { combine, createWorld, step } from "@arcane/runtime/sim";
+import { assert, assertPassed, checkRandomPlay, describe, it } from "@arcane/runtime/testing";
+import { encounter, routes } from "../encounter.ts";
+import { armor } from "./armor.ts";
+
+const armored = combine(encounter, [armor]);
+
+describe("Armor alone", () => {
+  it("takes 2 off the skeleton's hits of 4 until four hits have worn it out", () => {
+    let world = routes.damage.reduce((world, action) => step(armored, world, [action]).world, createWorld(armored, { seed: 1 }));
+    const seen = [];
+    for (let i = 0; i < 6; i++) {
+      seen.push([world.state.game.player.hp, world.state.armor.points]);
+      // Drawing the sword again passes a turn beside the skeleton
+      world = step(armored, world, [{ type: "equip" }]).world;
+    }
+    assert.deepEqual(seen, [[18, 3], [16, 2], [14, 1], [12, 0], [8, 0], [4, 0]]);
+  });
+
+  it("is not for the skeleton", () => {
+    const { state } = routes.damage.reduce((world, action) => step(armored, world, [action]).world, createWorld(armored, { seed: 1 }));
+    assert.equal(state.game.entities[0].hp, 2);
+  });
+
+  it("is not worn by a walk to the stairs", () => {
+    const { state } = routes.escape.reduce((world, action) => step(armored, world, [action]).world, createWorld(armored, { seed: 1 }));
+    assert.deepEqual([state.game.phase, state.game.player.hp, state.armor.points], ["won", 20, 4]);
+  });
+
+  it("stays between 0 and 4 points in random play", () => {
+    assertPassed(checkRandomPlay(armored, { seed: 1 }));
+  });
+});

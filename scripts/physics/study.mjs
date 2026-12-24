@@ -18,7 +18,7 @@ import { openWindow, root, sleep } from "../agent/window.mjs";
 import { findChrome, launch, serve, SOFTWARE_GPU } from "../browser/chrome.mjs";
 import { traces } from "../parity/traces.ts";
 import { createWorld, step } from "../../runtime/sim/index.ts";
-import { playMix, playYard } from "./script.ts";
+import { playLifts, playMix, playYard } from "./script.ts";
 import { yard } from "./yard.ts";
 
 const here = join(root, "scripts/physics");
@@ -64,6 +64,7 @@ function exact() {
   const scenes = {
     ...Object.fromEntries([10, 100, 500].map((bodies) => [`yard with ${bodies} bodies`, () => playYard(bodies, bodies === 500 ? 300 : 600)])),
     ...Object.fromEntries([1, 2, 3, 4, 5].map((seed) => [`random mix ${seed}`, () => playMix(seed, 400)])),
+    "slow lifts": () => playLifts(600),
   };
   for (const [name, play] of Object.entries(scenes)) {
     const { script, motion } = play();
