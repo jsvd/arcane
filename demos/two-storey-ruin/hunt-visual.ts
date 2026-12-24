@@ -1,20 +1,26 @@
-/** The hunt in a window. Rules, picture and agent use one compiled level. The arrow keys follow the edges of the tiles. */
+/**
+ * The hunt in a window. Rules, picture, mouse and agent use one compiled level.
+ * The arrow keys follow the edges of the tiles. A click walks one step towards the spot under the mouse.
+ */
 import { registerAgent } from "../../runtime/agent/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
-import { followTarget, isKeyPressed } from "../../runtime/rendering/index.ts";
+import { followTarget, getMouseWorldPosition, isKeyPressed, isMouseButtonPressed } from "../../runtime/rendering/index.ts";
 import { createWorld, step } from "../../runtime/sim/index.ts";
 import type { ActionOf, StepResult } from "../../runtime/sim/index.ts";
-import { compileLevel, legalSteps, spaceToPixels, TILE_UNITS as T } from "../../runtime/spatial/index.ts";
+import { compileLevel, findSpacePath, legalSteps, spaceToPixels, TILE_UNITS as T } from "../../runtime/spatial/index.ts";
 import { rgb } from "../../runtime/ui/index.ts";
 import { hunt, MOVERS } from "./hunt.ts";
-import { drawHunt } from "./ruin-view.ts";
+import { drawHunt, openRuin, spotAt } from "./ruin-view.ts";
 import { RUIN_VIEW, ruinSource } from "./ruin.ts";
 
 const KEYS = [["ArrowRight", 1, 0], ["ArrowDown", 0, 1], ["ArrowLeft", -1, 0], ["ArrowUp", 0, -1]] as const;
 const DENSITIES = [0.4, 1, 0];
+const FLOORS = ["auto", "ground", "upper"] as const;
 
 let world = createWorld(hunt, { seed: 1 });
 let density = 0;
+let floor = 0;
+let fade = 0.2;
 let refused = "";
 const commit = (result: StepResult<typeof hunt>) => {
   world = result.world;
@@ -29,25 +35,46 @@ const foliage = () => compileLevel({
 }).decoration;
 let decoration = foliage();
 
+/** What the mouse is over: the spot that is drawn there, and the hero's way to it. */
+function pointed() {
+  const { space, hero } = world.state;
+  const mouse = getMouseWorldPosition();
+  const spot = spotAt(openRuin(world.state, FLOORS[floor]), mouse.x, mouse.y);
+  return { spot, path: spot ? findSpacePath(space, MOVERS.hero, hero, spot).path : [] };
+}
+
 const game = createGame({ background: rgb(15, 23, 33) });
 game.onFrame(() => {
-  const { space, hero, phase } = world.state;
+  const middle = spaceToPixels(2.5 * T, 2.5 * T, 1.75 * T, RUIN_VIEW);
+  followTarget(middle.x, middle.y, 1.8);
+
+  const { space, hero } = world.state;
   const act = (action: ActionOf<typeof hunt>) => commit(step(hunt, world, [action]));
   if (isKeyPressed("r")) world = createWorld(hunt, { seed: 1 });
   else if (isKeyPressed("Space")) act({ type: "wait" });
+  else if (isKeyPressed("Tab")) floor = (floor + 1) % FLOORS.length;
+  else if (isKeyPressed("c")) fade = fade ? 0 : 0.2;
   else if (isKeyPressed("f")) {
     density = (density + 1) % DENSITIES.length;
     decoration = foliage();
+  } else if (isMouseButtonPressed(0)) {
+    const { spot, path } = pointed();
+    if (path.length > 1) act({ type: "walk", ...path[1] });
+    else if (spot) refused = `No way to "${spot.surface}" at (${spot.gx}, ${spot.gy})`;
+  } else if (isMouseButtonPressed(1)) {
+    const { spot } = pointed();
+    if (spot) act({ type: "smash", gx: spot.gx, gy: spot.gy });
   }
   for (const [key, dx, dy] of KEYS) {
     const to = legalSteps(space, MOVERS.hero, hero).find(({ gx, gy }) => gx === hero.gx + dx && gy === hero.gy + dy);
     if (isKeyPressed(key) && to) act({ type: "walk", ...to });
   }
 
-  const middle = spaceToPixels(2.5 * T, 2.5 * T, 1.5 * T, RUIN_VIEW);
-  followTarget(middle.x, middle.y, 1.8);
-  drawHunt(world.state, decoration);
+  const { phase } = world.state;
+  const path = phase === "playing" ? pointed().path.slice(1) : [];
+  drawHunt(world.state, decoration, { open: openRuin(world.state, FLOORS[floor]), fade, path });
   hud.text(phase === "playing" ? "Reach the far corner upstairs" : phase === "escaped" ? "You have the relic" : "The ghoul has you", 16, 16);
   hud.text(refused, 16, 40);
-  hud.text(`Arrows Walk   Space Wait   F Foliage ${DENSITIES[density]}   R Restart`, 16, 570, { scale: 1.5 });
+  hud.text("Click or arrows Walk   Right click Smash   Space Wait", 16, 562, { scale: 1.5 });
+  hud.text(`Tab Floor: ${FLOORS[floor]}   C ${fade ? "Fade" : "Cut away"}   F Foliage ${DENSITIES[density]}   R Restart`, 16, 580, { scale: 1.5 });
 });
