@@ -12,6 +12,7 @@ import { ruin } from "../../demos/two-storey-ruin/ruin.ts";
 import { cos, createRecorder, decodeRecording, defineGame, encodeRecording, fork, legalActions, replay, sin, step } from "../../runtime/sim/index.ts";
 import type { ActionOf, NewWorld, ReplayResult, SimGame, StateOf } from "../../runtime/sim/index.ts";
 import { deformMesh } from "../../runtime/rig/index.ts";
+import { played, yard } from "../physics/yard.ts";
 import { createRng } from "../../runtime/state/rng.ts";
 import type { Rng } from "../../runtime/state/rng.ts";
 import {
@@ -303,6 +304,8 @@ export const traces: Record<string, Trace> = {
   })),
   "levels": trace(levels, { seed: 34 }, 200, () => []),
   "lines": trace(lines, { seed: 31 }, 500, () => []),
+  // Piles, a rope, a seesaw and balls that come and go: see docs/rfcs/0002-physics-in-the-world.md
+  "yard with physics": trace(yard, { seed: 1, options: { bodies: 20 } }, 300, (_rng, i) => played(i + 1, 20)),
   "poses": trace(poses, { seed: 27 }, 200, () => []),
   "number stress": trace(numbers, { seed: 5 }, 400, (rng) => [
     ...(rng.int(1, 3) === 1 ? [{ type: "turn", by: rng.float() * 3 } as const] : []),
