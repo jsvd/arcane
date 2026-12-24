@@ -47,7 +47,7 @@ function drawAsteroid(x: number, y: number, r: number) {
 }
 
 // Cat — horizontal ellipse body + triangular ears + 4 legs + tail
-// Uses flip multiplier for left/right facing (see Common Mistake #35 in AGENTS.md)
+// Uses flip multiplier for left/right facing (see Common Mistakes in drawing.md)
 function drawCat(x: number, y: number, facingRight: boolean) {
   const flip = facingRight ? 1 : -1;
   drawEllipse(x, y, 20, 12, { color: FUR });                          // body (wide, not tall)

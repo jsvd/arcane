@@ -57,7 +57,7 @@ it("level 1 can be solved in 20 moves", () => {
 
 `"not-within-ticks"` means that no way of up to `maxTicks` exists with these moves. `"incomplete"` means that the search ran out of `maxStates` and knows nothing more, so do not read it as impossible.
 
-`session.recording()` returns a [recording](simulation.md#record-and-replay) of what was played. A session keeps all of it. To start one at a tick of a recording, use `createTASSession(maze, fork(maze, recording, 40, "try"))`.
+`session.recording()` returns a [recording](recordings.md#record-and-replay) of what was played. A session keeps all of it. To start one at a tick of a recording, use `createTASSession(maze, fork(maze, recording, 40, "try"))`.
 
 ## Every State of a Small Game
 
@@ -152,7 +152,7 @@ console.log(comparisonText(compareCorpora(playCorpus(game, plan), playCorpus(str
 - **Outcomes** are `won`, `lost`, `stuck` (the policy had no move, threw, or only had moves refused), `crash` (a rule threw), `out-of-budget` (more than `maxSteps`) and `unreachable`. For the last one, add `unreachable: (state) => reason or null` to the plan.
 - **Every number has its sample size and a 95% interval.** If the interval of a change includes 0, the change was not shown. Play more seeds.
 - **`play` starts one game.** Keep what the policy remembers in there, draw only from `rng`, and return null when there is no move. `legalActions(game, state)` from `@arcane/runtime/sim` lists what is allowed.
-- **Look at one game:** `recordGame(game, plan, "heads-on", 7).recording` is a [recording](simulation.md#record-and-replay) of seed 7. The comparison names the seed that changed most.
+- **Look at one game:** `recordGame(game, plan, "heads-on", 7).recording` is a [recording](recordings.md#record-and-replay) of seed 7. The comparison names the seed that changed most.
 - **Scripts are not players.** A win rate says how a script fares. It does not say whether the game is fun or fair. Let people play it.
 
 ## Testing What Is Drawn

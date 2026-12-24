@@ -132,4 +132,4 @@ it("loads a version 1 save", () => {
 
 ## Saves and recordings
 
-A [recording](simulation.md#record-and-replay) holds actions, not results. It replays only with the rules that made it, and `replay` refuses another `revision`. Migrations do not apply to it, even if its start state is migrated. To keep the result of an old recording, replay it with the old game, save, and migrate that save.
+A [recording](recordings.md#record-and-replay) holds actions, not results. It replays only with the rules that made it, and `replay` refuses another `revision`. Migrations do not apply to it, even if its start state is migrated. To keep the result of an old recording, replay it with the old game, save, and migrate that save.

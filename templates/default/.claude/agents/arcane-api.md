@@ -117,6 +117,7 @@ For pattern questions, read the relevant guide from `docs/`:
 
 | Topic | Guide |
 |---|---|
+| Which function to draw with, layers, common mistakes | `docs/drawing.md` |
 | Sprites, textures, viewport | `docs/rendering.md` |
 | Camera, coordinates, screen vs world | `docs/coordinates.md` |
 | Tweens, easing, chains | `docs/tweening.md` |
@@ -130,6 +131,7 @@ For pattern questions, read the relevant guide from `docs/`:
 | Entity handles, sprite groups | `docs/entities.md` |
 | Scene management | `docs/scenes.md` |
 | Actions, rules, reactions, status effects | `docs/simulation.md` |
+| Recordings, replays, branches, who changed a field | `docs/recordings.md` |
 | Save/load, auto-save, migrations | `docs/saves.md` |
 | Procedural generation, WFC | `docs/procgen.md` |
 | Audio, spatial sound, mixing | `docs/audio.md` |
