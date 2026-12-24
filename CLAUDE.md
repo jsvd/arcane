@@ -274,6 +274,7 @@ arcane/
 │   ├── tower-defense/             — Phase 5 demo: tower placement, enemy waves, pathfinding
 │   ├── two-storey-ruin/           — Shared test level for height, navigation, sight, authoring and stacked rendering, and a small game on it
 │   ├── ui-showcase/               — Phase 16 demo: interactive UI widgets
+│   ├── verified-transfer/         — Proof pilot: a transfer as data, run in a game and checked by Z3
 │   ├── visual-polish/             — Phase 21 demo: transitions, nine-slice, trails, floating text
 │   └── wfc-dungeon/               — Phase 18 demo: WFC procedural dungeon generation
 ├── templates/
@@ -284,6 +285,7 @@ arcane/
 │   ├── compare-policies.mjs       — Scripted players on two versions of the roguelike, on several workers
 │   ├── replay-failure.mjs         — Play saved failures again, or change what they expect
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
+│   ├── prove-transfer.mjs         — Optional: proves the rule in demos/verified-transfer with a pinned Z3
 │   ├── run-gpu-tests.sh           — Ignored renderer tests; needs a GPU or software Vulkan
 │   ├── smoke-demos.sh             — Starts every visual demo under Xvfb and checks that it renders
 │   ├── run-coverage.sh            — Node TS tests with V8 coverage

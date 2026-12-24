@@ -35,6 +35,7 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | A refused action changes nothing in a step | [invariants.test.ts](../../runtime/sim/invariants.test.ts): results changed by hand. `engine.rejection-is-atomic` in random play | Card battler, encounter and structured template, 100 random games each | `refusal-costs-a-turn`, `refusal-spends-dice` |
 | An invariant means the same in a live step and in random play | [random-play.test.ts](../../runtime/testing/random-play.test.ts): the found and the shortened game, saved, loaded, replayed and finished with `checked` | One game with a known shortest failure | `unchecked-live-step` |
 | A check that never applied or did not finish is not a pass, and only a proof is `proved` | [report.test.ts](../../runtime/testing/report.test.ts): every method with every cause | 4 methods, 5 causes | `vacuous-pass`, `unfinished-pass`, `tested-is-proved` |
+| The transfer rule keeps its promises for any balances and any number of accounts, **under listed assumptions** | [verified-transfer.md](verified-transfer.md): Z3 on the rule. [verified-transfer.test.ts](../../demos/verified-transfer/verified-transfer.test.ts): plain code against the game | The rule: all cases. The game: 15,104 cases | `rule-runs-differently`, `unknown-is-proved`, `other-code-is-proved` |
 | A failing game is shortened to one that fails in the same way | random-play.test.ts: shortest games worked out by hand | Three games | `shrunk-to-another-error` |
 | Card battler never loses or copies a card | Random play with an invariant over all zones | 100 random games of up to 100 steps | `duplicated-card` |
 | Height queries give the exact answer, and edges and ties do not depend on the order of the data | [reference.test.ts](../../runtime/spatial/reference.test.ts): counting unit cubes. [ruin.test.ts](../../demos/two-storey-ruin/ruin.test.ts): values worked out by hand | 400 random worlds of 6 × 6 × 6 units with up to 7 volumes, and one level | `shared-edge`, `touch-collides`, `holes-one-by-one`, `ties-by-position`, `far-floor-first` |
@@ -59,6 +60,7 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Scripted players | `node scripts/compare-policies.mjs --seeds 12 --workers 2 --check` | 9 s | Yes, in the Node job |
 | Larger corpus | `node scripts/compare-policies.mjs --seeds 400` | 190 s wall time on two workers | No |
 | Long sweep | `node scripts/sweep-spawns.mjs` | 1.4 s | No |
+| Proof of one rule | `node scripts/prove-transfer.mjs` | 9 s, install excluded | No |
 | GPU | `./scripts/run-gpu-tests.sh` | 3 s, build excluded | Yes, on software Vulkan |
 
 Measured on a shared two-core machine with load near 10. Wall time there was about three times CPU time.
@@ -90,7 +92,7 @@ IDs refer to probes in [audit-state.mjs](../../scripts/audit-state.mjs).
 
 ## Not proven
 
-- **Any unbounded claim.** Search results hold for the listed inputs, the tick limit and rules that read only their arguments. A finished `checkReachableStates` covers every state from one start with the dice of one seed.
+- **Any unbounded claim about the game.** The [transfer rule](verified-transfer.md) is proved as formulas, and its code is tested. Search results hold for the listed inputs, the tick limit and rules that read only their arguments. A finished `checkReachableStates` covers every state from one start with the dice of one seed.
 - **Randomness quality.** The first 24 die rolls for seed 7 match an outside calculation. Nothing tests distribution.
 - **Equal results in every host.** The 20 runs were compared on Linux x64 only. [Numbers](../simulation.md#numbers) lists what may differ elsewhere.
 - **Test completeness.** The faults were chosen by hand from past defects and likely mistakes, so they say nothing about faults nobody tried.
