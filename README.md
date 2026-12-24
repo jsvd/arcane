@@ -111,7 +111,7 @@ Save changes to `src/visual.ts` to reload the game. Reloading can reset gameplay
 ## CLI Commands
 
 ```bash
-arcane new <name>        # Create project from template
+arcane new <name>        # Create project from template (--structured for a rule-based example)
 arcane dev [entry.ts]    # Run with hot-reload + MCP server
 arcane test              # Run all *.test.ts files
 arcane check             # Type-check project

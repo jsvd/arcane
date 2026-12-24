@@ -26,10 +26,12 @@ src/
 - `visual.ts` stays thin — just bootstrap, input, frame loop. Delegate rendering to `render.ts`.
 - Import constants from `config.ts`, not inline magic numbers.
 
+**If `src/game.ts` calls `defineGame`, read [docs/simulation.md](docs/simulation.md) before changing a rule.** All rules are in `rules.ts` and registered in `game.ts`. `visual.ts` only sends actions and shows events. Consider the same structure when a new game has turns, items, statuses or cards.
+
 Hot-reload: saving any file restarts the game loop (~200ms). State resets to initial.
 
 Imports use `@arcane/runtime/{module}`:
-`state`, `rendering`, `ui`, `physics`, `pathfinding`, `tweening`, `particles`, `systems`, `scenes`, `persistence`, `input`, `agent`, `testing`, `game`
+`sim`, `state`, `rendering`, `ui`, `physics`, `pathfinding`, `tweening`, `particles`, `systems`, `scenes`, `persistence`, `input`, `agent`, `testing`, `game`
 
 ## Development Workflow
 
@@ -152,7 +154,7 @@ Read the **Essential** guides first, then the genre-specific guides for your gam
 
 **Platformer:** [game-patterns.md](docs/game-patterns.md) (platformer controller, coyote time, one-way platforms) -> [coordinates.md](docs/coordinates.md) (camera follow + bounds) -> [entities.md](docs/entities.md) (sprite groups for characters) -> [juice.md](docs/juice.md) (impact, shake on land/hit) -> [particles.md](docs/particles.md) (dust, death, fire effects) -> [tweening.md](docs/tweening.md) (animated pickups, screen flash) -> [input.md](docs/input.md) (gamepad support)
 
-**RPG / Roguelike:** [tilemaps.md](docs/tilemaps.md) (grid maps) -> [scenes.md](docs/scenes.md) (menu flow) -> [saves.md](docs/saves.md) (save/load, migrations) -> [procgen.md](docs/procgen.md) (WFC dungeons) -> [juice.md](docs/juice.md) (floating damage text, impact) -> [tweening.md](docs/tweening.md) (menu animations)
+**RPG / Roguelike / Cards:** [simulation.md](docs/simulation.md) (actions, rules, status effects) -> [tilemaps.md](docs/tilemaps.md) (grid maps) -> [scenes.md](docs/scenes.md) (menu flow) -> [saves.md](docs/saves.md) (save/load, migrations) -> [procgen.md](docs/procgen.md) (WFC dungeons) -> [juice.md](docs/juice.md) (floating damage text, impact) -> [tweening.md](docs/tweening.md) (menu animations)
 
 **Action / Shooter:** [physics.md](docs/physics.md) (rigid bodies, raycast) -> [particles.md](docs/particles.md) (explosions, muzzle flash) -> [juice.md](docs/juice.md) (hitstop, shake, impact) -> [input.md](docs/input.md) (gamepad + touch) -> [audio.md](docs/audio.md) (spatial audio)
 

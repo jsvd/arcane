@@ -6,13 +6,16 @@ use std::path::{Path, PathBuf};
 pub(crate) static TEMPLATE_DIR: Dir<'static> =
     include_dir!("$OUT_DIR/templates/default");
 
+/// Files that replace the src/ of the default template with `--structured`.
+static STRUCTURED_DIR: Dir<'static> = include_dir!("$OUT_DIR/templates/structured");
+
 pub(crate) static RUNTIME_DIR: Dir<'static> = include_dir!("$OUT_DIR/runtime");
 
 // Force recompilation when template contents change (build.rs writes this stamp)
 const _TEMPLATE_STAMP: &str = include_str!(concat!(env!("OUT_DIR"), "/template_stamp.txt"));
 
 /// Create a new Arcane project from template
-pub fn run(name: &str) -> Result<()> {
+pub fn run(name: &str, structured: bool) -> Result<()> {
     let project_dir = PathBuf::from(name);
 
     // Check if directory already exists
@@ -26,6 +29,9 @@ pub fn run(name: &str) -> Result<()> {
     match find_template_dir() {
         Some(template_dir) => copy_template_fs(&template_dir, &project_dir, name)?,
         None => copy_template_embedded(&TEMPLATE_DIR, &project_dir, name)?,
+    }
+    if structured {
+        use_structured_src(&project_dir, name)?;
     }
 
     // Copy runtime into project
@@ -74,6 +80,17 @@ pub(crate) fn find_template_dir() -> Option<PathBuf> {
     }
 
     None
+}
+
+/// Replace the src/ that was just created with the structured example.
+pub(crate) fn use_structured_src(project_dir: &Path, project_name: &str) -> Result<()> {
+    fs::remove_dir_all(project_dir.join("src"))?;
+    match find_template_dir() {
+        Some(default) => {
+            copy_template_fs(&default.with_file_name("structured"), project_dir, project_name)
+        }
+        None => copy_template_embedded(&STRUCTURED_DIR, project_dir, project_name),
+    }
 }
 
 /// Copy template from filesystem (dev-from-repo path).

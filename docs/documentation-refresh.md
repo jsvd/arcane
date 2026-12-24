@@ -62,6 +62,7 @@ If stale, commit the updated files.
 - `templates/default/src/visual.ts` — Does it compile? Does it use current API patterns?
 - `templates/default/src/game.ts` — Same check.
 - `templates/default/src/game.test.ts` — Same check.
+- `templates/structured/src/` — Same checks. Follow the poison example in `templates/default/docs/simulation.md` in a new project.
 - `templates/default/package.json` — Correct runtime dependency version?
 
 ## 5. Update `CONTRIBUTING.md`
