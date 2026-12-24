@@ -66,7 +66,11 @@ Optional Rust verification study — [#19](https://github.com/jsvd/arcane/issues
 
 **Exit** — The same two-storey encounter works natively and in a browser. Publish compatible saves, replay comparisons, visual evidence, measured costs and known limitations after successive changes.
 
-Optional experiments — [#29](https://github.com/jsvd/arcane/issues/29) after the GPU investigation and [#33](https://github.com/jsvd/arcane/issues/33) after [#32](https://github.com/jsvd/arcane/issues/32). A documented decision to defer is a valid research outcome.
+**Research required for exit** — Use the [lighting scene](https://github.com/jsvd/arcane/issues/29) after the GPU investigation to evaluate [Split Radiance Cascades](https://github.com/jsvd/arcane/issues/104). Use the [offline pipeline](https://github.com/jsvd/arcane/issues/35) to evaluate [editable character layers](https://github.com/jsvd/arcane/issues/105) and [sprite interpolation](https://github.com/jsvd/arcane/issues/106) through a second edit.
+
+For each study, link a reproducible prototype, a quality comparison against a baseline and measured costs in [#4](https://github.com/jsvd/arcane/issues/4). Record a decision to adopt, reject or defer. Give a condition for revisiting any deferral. Production adoption is optional.
+
+[Embedded 3D](https://github.com/jsvd/arcane/issues/33) remains optional after [#32](https://github.com/jsvd/arcane/issues/32).
 
 ## Decisions and evidence
 
