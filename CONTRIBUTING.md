@@ -117,6 +117,7 @@ It runs every check, prints one line for each and exits with 1 if one failed. Do
 | Name | Command | Checks |
 | --- | --- | --- |
 | `types` | `npx -y -p typescript@5.9.3 tsc -p tsconfig.json` | Strict types. Node and embedded V8 run TypeScript without checking it |
+| `versions` | `node scripts/check-version.mjs` | The version is the same in both crates, `Cargo.lock`, the runtime and its declarations |
 | `node` | `./scripts/run-tests.sh` | TypeScript tests in Node. No physics |
 | `declarations` | `./scripts/generate-declarations.sh` | The API files that games get are up to date |
 | `promises`, `faults` | See below | The tests check what they claim |

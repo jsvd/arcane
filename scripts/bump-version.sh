@@ -2,66 +2,37 @@
 set -euo pipefail
 
 # Usage: scripts/bump-version.sh <new-version>
-# Example: scripts/bump-version.sh 0.12.0
+# Example: scripts/bump-version.sh 0.27.0
+#
+# Changes the version everywhere in the working tree: both crates and the dependency between them,
+# Cargo.lock, the runtime and its declarations. It does not commit, tag, push or publish.
+# The other steps of a release are in docs/publishing-guide.md.
 
-if [ $# -ne 1 ]; then
-  echo "Usage: $0 <new-version>"
-  echo "Example: $0 0.12.0"
+NEW="${1:-}"
+if [ $# -ne 1 ] || ! [[ "$NEW" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "Usage: $0 <new-version>, such as 0.27.0"
   exit 1
 fi
+cd "$(dirname "$0")/.."
 
-NEW="$1"
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# With a suffix and without a space, -i works in both GNU and BSD sed
+replace() {
+  sed -i.bak -E "$1" "$2"
+  rm "$2.bak"
+}
 
-# Detect current version from core/Cargo.toml
-OLD=$(grep '^version = ' "$ROOT/core/Cargo.toml" | head -1 | sed 's/version = "\(.*\)"/\1/')
+# The first version in each manifest is that of the package
+replace "1,/^version = /s/^version = \".*\"/version = \"$NEW\"/" core/Cargo.toml
+replace "1,/^version = /s/^version = \".*\"/version = \"$NEW\"/" cli/Cargo.toml
+replace "s/^(arcane-core = \{ version = )\"[^\"]*\"/\1\"$NEW\"/" cli/Cargo.toml
+replace "s/(ENGINE_VERSION = )\".*\"/\1\"$NEW\"/" runtime/testing/version.ts
 
-if [ "$OLD" = "$NEW" ]; then
-  echo "Already at version $NEW"
-  exit 0
-fi
+# Only the entries of the two crates change
+cargo update --workspace --quiet
+./scripts/generate-declarations.sh > /dev/null
 
-echo "Bumping $OLD → $NEW"
-
-# 1. core/Cargo.toml — package version
-sed -i '' "s/^version = \"$OLD\"/version = \"$NEW\"/" "$ROOT/core/Cargo.toml"
-
-# 2. cli/Cargo.toml — package version + arcane-core dependency
-sed -i '' "s/^version = \"$OLD\"/version = \"$NEW\"/" "$ROOT/cli/Cargo.toml"
-sed -i '' "s/arcane-core = { version = \"$OLD\"/arcane-core = { version = \"$NEW\"/" "$ROOT/cli/Cargo.toml"
-
-# 3. runtime — the version in verification reports
-sed -i '' "s/\"$OLD\"/\"$NEW\"/" "$ROOT/runtime/testing/version.ts"
-
-# 4. Regenerate Cargo.lock
-echo "Regenerating Cargo.lock..."
-(cd "$ROOT" && cargo check --quiet 2>&1)
-
-# Verify no stale references remain in project-owned files
-FILES=(
-  "$ROOT/core/Cargo.toml"
-  "$ROOT/cli/Cargo.toml"
-  "$ROOT/runtime/testing/version.ts"
-)
-STALE=$(grep -n "$OLD" "${FILES[@]}" 2>/dev/null || true)
-if [ -n "$STALE" ]; then
-  echo ""
-  echo "WARNING: Stale references to $OLD found:"
-  echo "$STALE"
-  exit 1
-fi
-
+node scripts/check-version.mjs
 echo ""
-echo "Done! Files updated:"
-git -C "$ROOT" diff --stat
+git diff --stat
 echo ""
-echo "Next steps:"
-echo "  ./scripts/generate-declarations.sh"
-echo "  # Update README.md status section version"
-echo "  git add -p && git commit -m 'Bump to v$NEW'"
-echo "  git tag v$NEW"
-echo "  git push && git push --tags"
-echo ""
-echo "Publish:"
-echo "  cargo publish -p arcane-core"
-echo "  cargo publish -p arcane-engine --allow-dirty"
+echo "Next: the notes in CHANGELOG.md, then node scripts/check-version.mjs $NEW. See docs/publishing-guide.md"

@@ -1,67 +1,58 @@
 ---
 name: phase-complete
-description: Run the phase completion checklist. Runs all tests, discovers new files, and updates status lines in CLAUDE.md, README.md, MEMORY.md, and docs/roadmap.md.
-argument-hint: "[phase-number] [phase-name]"
+description: Close a milestone of the roadmap (M1 to M6). Checks its exit criteria against evidence, runs all checks, refreshes generated files and guides, and prepares the update of issue #4.
+argument-hint: "[milestone, such as M4]"
 allowed-tools: Bash, Read, Edit, Grep, Glob
 disable-model-invocation: true
 ---
 
-Complete the phase transition for Phase $ARGUMENTS.
+Check whether milestone $ARGUMENTS is complete, and prepare its handoff.
 
-## Step 1: Run all test suites
+Where things belong:
+
+| What | Where |
+|---|---|
+| Status, order of tasks, current focus, evidence of the milestone | [Issue #4](https://github.com/jsvd/arcane/issues/4) |
+| Results, commands and limits of one task | The issue of that task |
+| Goals and exit criteria | `ROADMAP.md`. It changes only when the goals do |
+| History of phases 0 to 28 | `docs/roadmap.md`. Never edit it |
+
+## Step 1: Compare the exit criteria with evidence
+
+Read the milestone in `ROADMAP.md` and in #4 (`gh api repos/jsvd/arcane/issues/4 --jq .body`), then each of its issues and their comments (`gh api repos/jsvd/arcane/issues/<n>/comments --jq '.[].body'`). For every exit criterion, find a result that names its revision: a test, a CI run, a pull request. A ticked box is not evidence.
+
+If a criterion has none, the milestone is not complete. Say which one, and go on only to report the state.
+
+## Step 2: Run the checks
 
 ```bash
 node scripts/verify.mjs
+node scripts/verify.mjs gpu windows   # with a GPU or Mesa's software Vulkan
 ```
 
-It exits with 1 if a check failed. Do not pipe it. Note the revision, the counts and what was skipped. Nothing may fail, and a skipped check is not a pass.
+Each exits with 1 if a check failed. Do not pipe them. Keep the revision they print, the counts, and what was skipped. A skipped check is not a pass.
 
-## Step 2: Discover what changed
+## Step 3: Find what changed
 
-Find new files added since the last git tag or significant commit:
+Compare with the revision where the milestone began. #4 or the previous milestone's evidence names it.
 
 ```bash
-git diff --name-status $(git describe --tags --abbrev=0 2>/dev/null || git rev-list --max-parents=0 HEAD)..HEAD -- runtime/ core/src/ cli/src/ demos/
+git diff --name-status <revision>..HEAD -- runtime core/src cli/src demos templates scripts
 ```
 
-Identify:
-- New runtime modules (new directories under `runtime/`)
-- New Rust modules (new `.rs` files under `core/src/`)
-- New demos (new directories under `demos/`)
-- New CLI commands
+- New modules, demos and commands: are they in the code map of `CLAUDE.md`, and in the README if players or game authors care?
+- Changed behavior: is it in the *Unreleased* section of `CHANGELOG.md`?
+- `verify.mjs` has written the declarations again. If `git diff --stat templates/default/types/` shows changes, they need a commit. There is one file per module
+- Follow `docs/documentation-refresh.md` for the guides
 
-## Step 3: Regenerate API declarations
+Do not write test totals, dates or "current status" into `README.md`, `AGENTS.md` or `CLAUDE.md`. They are wrong after the next change.
 
-```bash
-./scripts/generate-declarations.sh
-```
+## Step 4: Hand off
 
-Check if `templates/default/types/arcane.d.ts` changed. If so, it needs to be committed.
+Do not commit, and do not change GitHub unless the user asked for it. Give:
 
-## Step 4: Update status lines
-
-Update the test counts and phase status in these files. The format for the status line is:
-
-```
-XXXX TS (Node) + XXXX (V8) + XXX Rust tests passing
-```
-
-Files to update:
-1. **CLAUDE.md** — Status line at top (`Current status: ...`), key files section if new modules added
-2. **README.md** — Test count badges/status, feature list, demo count
-3. **MEMORY.md** (`~/.claude/projects/-Users-arkham-project-arcane/memory/MEMORY.md`) — Current Phase section, test counts, new key files
-4. **docs/roadmap.md** — Mark the phase as `Complete`, add deliverable checkmarks
-
-## Step 5: Update CLAUDE.md repository tree
-
-If new directories or key files were added, update the repository structure tree in CLAUDE.md. Keep descriptions concise (one line each).
-
-## Step 6: Summary
-
-Print a summary of everything that was updated:
-- Test counts (old -> new)
-- Files modified
-- New modules/demos discovered
-- Any issues found
-
-Do NOT commit — leave that to the user.
+- Each exit criterion with its evidence, or what is missing
+- The revision, the checks by name and count, and the skipped ones with what is unverified without them
+- Files that you changed
+- The proposed edit of #4: boxes to tick, evidence links, and the next focus. Read #4 again right before anyone applies it, because others edit it
+- Proposed changes to order or scope go to [#55](https://github.com/jsvd/arcane/issues/55)

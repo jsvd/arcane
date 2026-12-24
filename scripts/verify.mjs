@@ -31,6 +31,7 @@ export const checks = [
       ${TSC} --version > /dev/null || { echo "tsc is not installed and could not be downloaded"; exit 77; }
       ${TSC} -p tsconfig.json`,
   },
+  { name: "versions", what: "The version is the same in crates, lock file, runtime and declarations", run: "node scripts/check-version.mjs" },
   { name: "node", what: "TypeScript tests in Node", run: "./scripts/run-tests.sh", detail: passed(/^ℹ pass (\d+)$/gm) },
   {
     name: "declarations", what: "types/*.d.ts of the game template are up to date and valid",

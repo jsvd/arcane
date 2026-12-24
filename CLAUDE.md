@@ -308,6 +308,8 @@ arcane/
 │   ├── run-gpu-tests.sh           — Ignored renderer tests; needs a GPU or software Vulkan
 │   ├── check-agent-window.mjs     — Plays frames in a real window and compares pictures with ticks
 │   ├── verify.mjs                 — Runs the checks of CI here and says what passed, failed or was skipped
+│   ├── bump-version.sh            — Changes the engine version in the working tree, everywhere
+│   ├── check-version.mjs          — Checks that all copies of the version agree, and before a release its notes and tag
 │   ├── check-camera-window.mjs    — Checks in a real window where the camera puts the world
 │   ├── check-reload.mjs           — Edits a running game in a window: 100 times, and in every bad way
 │   ├── smoke-demos.sh             — Starts every visual demo under Xvfb and checks that it renders
