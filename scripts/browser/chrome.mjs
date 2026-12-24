@@ -132,10 +132,15 @@ export async function launch(flags = []) {
           if (frames) await this.frames(frames);
           await call("Input.dispatchKeyEvent", { type: "keyUp", key, code });
         },
-        /** A finger that goes down and up. The browser makes a mouse click of it. */
+        /**
+         * A finger that goes down and up. The browser makes a mouse click of it, on a slow machine some
+         * frames later. So wait for it, or the clicks of two taps can end up in one frame of the game.
+         */
         async tap(x, y) {
+          await this.evaluate(`void (window.clicked = new Promise((done) => addEventListener("mouseup", done, { once: true, capture: true })))`);
           await this.touches("touchStart", [{ x, y }]);
           await this.touches("touchEnd", []);
+          await this.evaluate("window.clicked.then(() => true)");
         },
         touches: (type, points) => call("Input.dispatchTouchEvent", { type, touchPoints: points }),
         /** PNG bytes. */
