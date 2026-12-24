@@ -1027,6 +1027,7 @@ declare module "@arcane/runtime/testing" {
    *     emptyFrame({ keysPressed: ["Space"] }),
    *   ],
    * });
+   * if (solution.status === "found") session.stepN(solution.inputs);
    * ```
    */
   /** Fluent builder for constructing input frame sequences. */
@@ -1083,18 +1084,55 @@ declare module "@arcane/runtime/testing" {
   }>;
   /** Options for creating a TAS session. */
   export type TASSessionOptions = Readonly<{
-      /** Maximum frames for goal search (safety limit). Default: 1000. */
+      /** Longest input sequence any goal search may try. Default: 1000. */
       maxSearchFrames?: number;
   }>;
   /** Options for the goal search. */
   export type GoalSearchOptions<S> = Readonly<{
-      /** Predicate: return true when the desired state is reached. */
+      /** Predicate: return true when the desired state is reached. Must not modify the state. */
       goal: (state: S) => boolean;
-      /** Maximum frames to search before giving up. */
+      /** Longest input sequence to try. The session's `maxSearchFrames` can shorten it. */
       maxFrames: number;
       /** Possible inputs to try at each frame (BFS over these). */
       inputs: readonly InputFrame[];
+      /**
+       * Distinct states to check before stopping. Default: 10,000. Memory grows with this number times
+       * the size of an encoded state, so raise it freely for small states and with care for large ones.
+       */
+      maxStates?: number;
   }>;
+  /** What a goal search covered. */
+  export type GoalSearchSummary = Readonly<{
+      /** Distinct states checked, including the starting state. */
+      explored: number;
+      /** The `maxFrames` the caller asked for. */
+      requestedFrames: number;
+      /** The frame limit that applied after `maxSearchFrames`. */
+      maxFrames: number;
+      /** The state limit that applied. */
+      maxStates: number;
+  }>;
+  /**
+   * Result of a goal search. Check `status` before drawing a conclusion.
+   *
+   * - `"found"` - `inputs` is a shortest sequence that reaches the goal.
+   * - `"not-within-frames"` - No sequence of up to `requestedFrames` inputs reaches the goal.
+   *   A longer sequence, or an input that was not listed, still might.
+   * - `"incomplete"` - A limit stopped the search, so nothing is known about the goal beyond
+   *   `completeFrames`. Never read this as unreachable.
+   */
+  export type GoalSearchResult = GoalSearchSummary & (Readonly<{
+      status: "found";
+      inputs: InputFrame[];
+  }> | Readonly<{
+      status: "not-within-frames";
+  }> | Readonly<{
+      status: "incomplete";
+      /** `"state-limit"`: raise `maxStates`. `"frame-limit"`: raise the session's `maxSearchFrames`. */
+      cause: "state-limit" | "frame-limit";
+      /** Every sequence of up to this many inputs was checked. */
+      completeFrames: number;
+  }>);
   /** A TAS session for frame-by-frame game exploration. */
   export type TASSession<S> = {
       /** Current game state (read-only snapshot). */
@@ -1119,10 +1157,13 @@ declare module "@arcane/runtime/testing" {
        */
       branch<R>(fn: (session: TASSession<S>) => R): R;
       /**
-       * BFS to find the shortest input sequence reaching a goal state.
-       * Returns the input array, or null if not reachable within maxFrames.
+       * BFS for the shortest input sequence reaching a goal state. Does not advance the session.
+       *
+       * States are merged only when their logical snapshots are identical, including RNG cursors.
+       * This is sound when the update function depends only on the state and input it receives.
+       * As with `step`, a state that cannot be captured as a snapshot throws.
        */
-      findInput(opts: GoalSearchOptions<S>): InputFrame[] | null;
+      findInput(opts: GoalSearchOptions<S>): GoalSearchResult;
       /** Get all inputs applied so far (for building a Recording). */
       getInputHistory(): InputFrame[];
       /** Build a Recording from the session's input history. */

@@ -52,3 +52,13 @@ Two fresh GPT-6.2 Sol sessions at medium reasoning each received the same local 
 Only the enemy turn in [roguelike.ts](roguelike.ts) changed. The radius session consulted dungeon, visibility and state APIs and completed its smoke test in 26.92 s including editing. The retreat session stopped after writing the edit. The coordinator checked movement, adjacency and range separately. No end-to-end time for that session or token totals were available.
 
 Both edits left the 28 original tests green. The two fixed trace assertions and the generated control caught changes in both copies. Both prefix replay tests still passed. Replaying a changed rule consistently can still produce the wrong outcome. Recovery consisted of discarding the two copies and rerunning the untouched baseline. No expected values were updated.
+
+## Enemy spawns and generator versions
+
+No two enemies start on one tile, and none starts on the hero. A spawn that draws a taken tile moves to the next free tile of its room, row by row, wrapping once. A spawn in a full room is skipped. Generation does not fail or retry. The rooms this generator makes have at least 16 tiles for two enemies, so only hand-built dungeons can fill one.
+
+```sh
+node scripts/sweep-spawns.mjs   # seeds 1 to 10,000; the tests cover 1 to 500
+```
+
+**Generator version 2.** Version 1 is v0.26.1 and earlier. Seeds are not stored with a generator version, so a replay recorded as a seed plus inputs cannot say which one it needs. Where version 1 stacked enemies (3,400 of seeds 1–10,000), version 2 moves the later enemy, and a replay of that seed can diverge. Other seeds generate the same state. The random stream is the same for every seed. Saved snapshots store positions, so loading one does not move anything.

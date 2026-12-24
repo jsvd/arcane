@@ -4,10 +4,11 @@ import "./roguelike.ts";
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
 import { createRng } from "../../runtime/state/index.ts";
 import { generateDungeon, isWalkable, blocksVision, WALL, FLOOR, CORRIDOR, STAIRS_DOWN } from "./dungeon.ts";
-import type { DungeonMap } from "./dungeon.ts";
+import type { DungeonMap, Room } from "./dungeon.ts";
 import { computeFOV, createVisibilityMap } from "./fov.ts";
-import { createRoguelikeGame, movePlayer } from "./roguelike.ts";
+import { createRoguelikeGame, movePlayer, spawnEnemies } from "./roguelike.ts";
 import type { RoguelikeState } from "./roguelike.ts";
+import { spawnProblems } from "./spawn-check.ts";
 
 // ---------------------------------------------------------------------------
 // Dungeon generation
@@ -479,6 +480,77 @@ describe("Roguelike game logic", () => {
     const newState = movePlayer(wonState, "right");
     assert.equal(newState.player.pos.x, wonState.player.pos.x);
     assert.equal(newState.player.pos.y, wonState.player.pos.y);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Enemy spawns
+// ---------------------------------------------------------------------------
+
+describe("Enemy spawns", () => {
+  it("seed 2 places every enemy on its own tile", () => {
+    assert.deepEqual(spawnProblems(createRoguelikeGame(2)), []);
+  });
+
+  // scripts/sweep-spawns.mjs covers seeds 1 to 10,000.
+  it("seeds 1 to 500 place enemies on free walkable tiles", () => {
+    for (let seed = 1; seed <= 500; seed++) {
+      assert.deepEqual(spawnProblems(createRoguelikeGame(seed)), [], `seed ${seed}`);
+    }
+  });
+
+  // Hand-built 4x3 map. The hero stands at (1,1); (2,1) is the only other floor.
+  const tiles = [
+    [WALL, WALL, WALL, WALL],
+    [WALL, FLOOR, FLOOR, WALL],
+    [WALL, WALL, WALL, WALL],
+  ];
+  const hero = { x: 1, y: 1 };
+  const spawnIn = (room: Room, seed: number) => {
+    const rng = createRng(seed);
+    const dungeon = { width: 4, height: 3, tiles, rooms: [{ x: 1, y: 1, w: 1, h: 1 }, room] };
+    return { enemies: spawnEnemies(rng, dungeon, hero), rng };
+  };
+
+  // Seeds 1 to 20 include rooms that ask for one enemy and rooms that ask for two.
+  const draws = (seed: number) => {
+    const rng = createRng(seed);
+    const wanted = rng.int(1, 2);
+    for (let i = 0; i < wanted * 3; i++) rng.float();
+    return { wanted, after: rng.snapshot() };
+  };
+
+  it("fills a one-cell room once and skips the second spawn", () => {
+    const wanted = new Set<number>();
+    for (let seed = 1; seed <= 20; seed++) {
+      const { enemies, rng } = spawnIn({ x: 2, y: 1, w: 1, h: 1 }, seed);
+      assert.deepEqual(enemies.map(e => [e.id, e.pos]), [["enemy_0", { x: 2, y: 1 }]]);
+      assert.deepEqual(rng.snapshot(), draws(seed).after);
+      wanted.add(draws(seed).wanted);
+    }
+    assert.equal(wanted.size, 2);
+  });
+
+  it("skips every spawn in a full room", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const { enemies, rng } = spawnIn({ x: 1, y: 1, w: 1, h: 1 }, seed);
+      assert.deepEqual(enemies, []);
+      assert.deepEqual(rng.snapshot(), draws(seed).after);
+    }
+  });
+
+  it("never spawns on a wall", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const { enemies } = spawnIn({ x: 0, y: 0, w: 4, h: 3 }, seed);
+      assert.deepEqual(enemies.map(e => e.pos), [{ x: 2, y: 1 }]);
+    }
+  });
+
+  it("gives equal seeds equal enemies and random state", () => {
+    const a = createRoguelikeGame(2);
+    const b = createRoguelikeGame(2);
+    assert.deepEqual(a.entities, b.entities);
+    assert.deepEqual(a.rng.snapshot(), b.rng.snapshot());
   });
 });
 
