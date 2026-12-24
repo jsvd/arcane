@@ -84,6 +84,35 @@ fn fs_material_cutout(in: MaterialVertex) -> @location(0) vec4<f32> {
     return vec4<f32>(color.rgb, 1.0);
 }
 
+// A mesh turns differently in every triangle, so the directions of the texture come from the picture itself.
+@fragment
+fn fs_material_mesh(in: MaterialVertex) -> @location(0) vec4<f32> {
+    return shade_material(with_mesh_axes(in));
+}
+
+@fragment
+fn fs_material_mesh_cutout(in: MaterialVertex) -> @location(0) vec4<f32> {
+    let color = shade_material(with_mesh_axes(in));
+    if color.a < 0.5 {
+        discard;
+    }
+    return vec4<f32>(color.rgb, 1.0);
+}
+
+fn with_mesh_axes(in: MaterialVertex) -> MaterialVertex {
+    let place_x = dpdx(in.world_position);
+    let place_y = dpdy(in.world_position);
+    let uv_x = dpdx(in.tex_coords);
+    let uv_y = dpdy(in.tex_coords);
+    // How the place changes with u and with v, times the determinant
+    let right = place_x * uv_y.y - place_y * uv_x.y;
+    let down = place_y * uv_x.x - place_x * uv_y.x;
+    let side = sign(uv_x.x * uv_y.y - uv_y.x * uv_x.y);
+    var out = in;
+    out.axes = vec4<f32>(side * right / max(length(right), 1e-20), -side * down / max(length(down), 1e-20));
+    return out;
+}
+
 fn shade_material(in: MaterialVertex) -> vec4<f32> {
     let tex_color = textureSample(t_diffuse, s_diffuse, in.tex_coords);
     let normal = decode_normal(textureSample(normal_map, s_diffuse, in.tex_coords).rgb);

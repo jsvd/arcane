@@ -43,6 +43,7 @@ MODULES=(
   "tweening:Tweening"
   "particles:Particles"
   "spatial:Spatial"
+  "rig:Rig"
   "pathfinding:Pathfinding"
   "scenes:Scenes"
   "persistence:Persistence"

@@ -5,6 +5,8 @@
 // Import from: @arcane/runtime/rendering
 
 declare module "@arcane/runtime/rendering" {
+  import type { MeshGeometry } from "@arcane/runtime/rig";
+  import type { Placement } from "@arcane/runtime/rig";
   /**
    * Opaque handle to a loaded texture. Returned by {@link loadTexture} or {@link createSolidTexture}.
    * IDs start at 1.
@@ -2970,6 +2972,27 @@ declare module "@arcane/runtime/rendering" {
    * });
    */
   export declare function createMaterial(options: MaterialOptions): MaterialId;
+
+  /** How to draw a mesh. What is not explained here works as in `drawSprite()`. */
+  export type MeshOptions = Placement & Pick<SpriteOptions, "layer" | "depth" | "translucent" | "tint" | "opacity" | "blendMode" | "screenSpace" | "shaderId" | "materialId"> & {
+      textureId: TextureId;
+      /** Where the vertices are now, for example from `deformMesh()`. Default: at rest, which uploads nothing. */
+      vertices?: Float32Array;
+  };
+  /**
+   * Draw textured triangles this frame. They take part in layers, depth, masks, lights and materials like a sprite, and
+   * draws with the same texture, material and layer keep their order.
+   *
+   * The first draw uploads the mesh, and it stays loaded. So make each mesh once and draw the same object every frame.
+   *
+   * @param mesh - From `compileMesh()`, or any object with the same arrays.
+   * @param opts - Position of the origin of the mesh in the world, and how to draw it.
+   *
+   * @example
+   * const bones = placeBones(skeleton, samplePose(walk, time));
+   * drawMesh(arm, { textureId: skin, x: hero.x, y: hero.y, flipX: hero.facesLeft, vertices: deformMesh(arm, bones) });
+   */
+  export declare function drawMesh(mesh: MeshGeometry, opts: MeshOptions): void;
 
   /** What a font needs besides its atlas. Sizes are in pixels at `fontSize`. */
   export type MSDFMetrics = {

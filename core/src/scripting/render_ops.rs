@@ -12,7 +12,7 @@ use deno_error::JsErrorBox;
 use super::frame_ops::FrameInput;
 use super::save_files;
 use crate::audio::{AudioBus, AudioCommand};
-use crate::renderer::{Frame, Material, Request, Sampling, TextureSource};
+use crate::renderer::{Frame, Material, MeshData, Request, Sampling, TextureSource};
 
 /// Shared between the ops and the window's main loop.
 /// The loop fills `input` before a frame, and takes `frame`, `requests` and `audio` after it.
@@ -34,6 +34,7 @@ pub struct RenderBridgeState {
     /// Shaders are new every time.
     next_shader_id: u32,
     next_effect_id: u32,
+    next_mesh_id: u32,
     /// Seconds the game has been running since it was loaded.
     pub elapsed_time: f64,
     /// Milliseconds from the start of the previous frame to the start of the last one.
@@ -86,6 +87,7 @@ impl RenderBridgeState {
             sounds: Ids::new(),
             next_shader_id: 1,
             next_effect_id: 1,
+            next_mesh_id: 1,
             elapsed_time: 0.0,
             frame_interval_ms: 0.0,
             script_time_ms: 0.0,
@@ -226,6 +228,22 @@ fn op_create_material(state: &mut OpState, normal: u32, emissive: u32, emissive_
     if new {
         bridge.requests.push(Request::Material { id, material });
     }
+    id
+}
+
+/// Create a mesh from two floats per position, two per UV and three 16-bit indices per triangle. It is new
+/// every time. runtime/rendering/mesh.ts asks once for each.
+#[deno_core::op2(fast)]
+fn op_create_mesh(state: &mut OpState, #[buffer] positions: &[u8], #[buffer] uvs: &[u8], #[buffer] indices: &[u8]) -> u32 {
+    let mut b = bridge(state);
+    let id = b.next_mesh_id;
+    b.next_mesh_id += 1;
+    let mesh = MeshData {
+        positions: bytemuck::pod_collect_to_vec(positions),
+        uvs: bytemuck::pod_collect_to_vec(uvs),
+        indices: bytemuck::pod_collect_to_vec(indices),
+    };
+    b.requests.push(Request::Mesh { id, mesh });
     id
 }
 
@@ -454,6 +472,7 @@ deno_core::extension!(
         op_create_font_texture,
         op_create_msdf_builtin_atlas,
         op_create_material,
+        op_create_mesh,
         op_create_shader,
         op_create_msdf_shader,
         op_add_effect,

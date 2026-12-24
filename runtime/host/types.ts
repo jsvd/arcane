@@ -93,8 +93,10 @@ export type Mask = {
 };
 
 export type Draws = {
-  /** `SPRITE_STRIDE` four-byte values per sprite, in the order that `drawSprite` packs them. */
+  /** `SPRITE_STRIDE` four-byte values per sprite or mesh, in the order that `drawSprite` and `drawMesh` pack them. */
   sprites: Float32Array;
+  /** x and y of each vertex of the deformed meshes. Their sprites say where they begin. */
+  vertices: Float32Array;
   /** `SHAPE_STRIDE` floats per triangle or line, in the order that `ui/shapes.ts` packs them. */
   shapes: Float32Array;
   sdf: readonly SdfShape[];
@@ -149,6 +151,7 @@ export type Asset =
   | { type: "color"; name: string; r: number; g: number; b: number; a: number }
   | { type: "pixels"; name: string; width: number; height: number; rgba: Uint8Array; raw?: boolean }
   | MaterialAsset
+  | MeshAsset
   /** The built-in 8x8 bitmap font. */
   | { type: "bitmap-font" }
   /** A distance field atlas. Without a path, that of the built-in font. */
@@ -162,6 +165,9 @@ export type Asset =
 
 /** Channels are texture IDs, or 0 for none. The same material keeps its ID. */
 export type MaterialAsset = { type: "material"; normal: number; emissive: number; emissiveIntensity: number };
+
+/** Textured triangles. Two numbers for each position and each UV, three for each triangle. Every one gets a new ID. */
+export type MeshAsset = { type: "mesh"; positions: Float32Array; uvs: Float32Array; indices: Uint16Array };
 
 export type AudioBusName = "sfx" | "music" | "ambient" | "voice";
 

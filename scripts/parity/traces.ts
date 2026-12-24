@@ -5,10 +5,12 @@ import { encounter } from "../../demos/roguelike/encounter.ts";
 import { generatedRoguelike } from "../../demos/roguelike/generated.ts";
 import { hardEncounter } from "../../demos/roguelike/modules/game.ts";
 import { sokoban } from "../../demos/sokoban/sokoban.ts";
+import { clips, newPuppet, parts, standOf } from "../../demos/marionette/marionette.ts";
 import { hunt, MOVERS } from "../../demos/two-storey-ruin/hunt.ts";
 import { ruin } from "../../demos/two-storey-ruin/ruin.ts";
 import { cos, createRecorder, decodeRecording, defineGame, encodeRecording, fork, replay, sin, step } from "../../runtime/sim/index.ts";
 import type { ActionOf, NewWorld, ReplayResult, SimGame, StateOf } from "../../runtime/sim/index.ts";
+import { deformMesh } from "../../runtime/rig/index.ts";
 import { createRng } from "../../runtime/state/rng.ts";
 import type { Rng } from "../../runtime/state/rng.ts";
 import {
@@ -177,6 +179,24 @@ const lines = defineGame({
   }],
 });
 
+/** A puppet somewhere between two random motions: its bones, its hand and every vertex. */
+const poses = defineGame({
+  id: "poses",
+  revision: 1,
+  setup: () => ({ bones: [] as unknown[], hand: null as unknown, vertices: [] as number[][] }),
+  actions: {},
+  systems: [{
+    id: "pose",
+    run(_, { rng }) {
+      const motion = () => ({ clip: rng.pick(Object.keys(clips) as (keyof typeof clips)[]), time: rng.float() * 3 });
+      const { bones, hand } = standOf(newPuppet(rng.float() * 800, rng.float() * 600, {
+        motion: { ...motion(), time: rng.float() * 0.25 }, before: motion(), facesLeft: rng.int(0, 1) === 1,
+      }));
+      return { bones: [...bones.bones], hand, vertices: parts.map((part) => [...deformMesh(part, bones)]) };
+    },
+  }],
+});
+
 type Trace = Readonly<{
   /** Play it here and return the recording as text. */
   record(): string;
@@ -257,6 +277,7 @@ export const traces: Record<string, Trace> = {
   ])),
   "levels": trace(levels, { seed: 34 }, 200, () => []),
   "lines": trace(lines, { seed: 31 }, 500, () => []),
+  "poses": trace(poses, { seed: 27 }, 200, () => []),
   "number stress": trace(numbers, { seed: 5 }, 400, (rng) => [
     ...(rng.int(1, 3) === 1 ? [{ type: "turn", by: rng.float() * 3 } as const] : []),
     ...(rng.int(1, 5) === 1 ? [{ type: "kick" } as const] : []),

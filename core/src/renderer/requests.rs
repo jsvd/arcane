@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use super::depth_stencil::Attachment;
 use super::postprocess::EffectType;
-use super::{Material, Renderer, Sampling, ShaderStore};
+use super::{Material, MeshData, Renderer, Sampling, ShaderStore};
 
 /// Something to create or free on the GPU. The game got its ID already. Requests are carried out in
 /// order, before the frame that follows them.
@@ -11,6 +11,7 @@ pub enum Request {
     Texture { id: u32, source: TextureSource, sampling: Sampling },
     /// Its textures were requested before.
     Material { id: u32, material: Material },
+    Mesh { id: u32, mesh: MeshData },
     /// Fragment shader source, without the declarations that `ShaderStore` adds.
     Shader { id: u32, name: String, source: String },
     Effect { id: u32, name: String },
@@ -60,6 +61,7 @@ impl Renderer {
             Request::Material { id, material } => {
                 self.sprites.create_material(&self.gpu.device, &self.gpu.queue, &self.textures, id, material);
             }
+            Request::Mesh { id, mesh } => self.sprites.create_mesh(&self.gpu.device, id, &mesh),
             Request::Shader { id, name, source } => {
                 self.shaders.create(&self.gpu.device, id, &name, &source);
             }
@@ -78,6 +80,7 @@ impl Renderer {
                 }
                 self.postprocess.clear();
                 self.sprites.clear_materials();
+                self.sprites.clear_meshes();
                 self.attachment = Attachment::default();
                 self.shaders = ShaderStore::new(&self.gpu);
             }

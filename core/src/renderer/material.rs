@@ -91,8 +91,8 @@ impl Materials {
         };
         Self {
             shader: SpriteShader::new(
-                device, "material", pipeline_layout, shader, ["vs_material", "fs_material", "fs_material_cutout"], format,
-                BLEND_ALPHA..=BLEND_SCREEN,
+                device, "material", pipeline_layout, shader, ["vs_material", "fs_material", "fs_material_cutout"],
+                ["fs_material_mesh", "fs_material_mesh_cutout"], format, BLEND_ALPHA..=BLEND_SCREEN,
             ),
             lighting_layout,
             material_layout,

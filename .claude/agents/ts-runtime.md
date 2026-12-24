@@ -26,6 +26,7 @@ The others:
 - `runtime/physics/` — Bodies, joints, queries, raycasts. The simulation is in Rust
 - `runtime/tweening/`, `runtime/particles/` — Tweens, easing, chains, emitters
 - `runtime/spatial/` — Height, stacked surfaces, movement and lines of sight. See `docs/spatial.md`
+- `runtime/rig/` — Characters with bones: skeletons, meshes, clips, poses and sockets
 - `runtime/pathfinding/` — A* on square and hex grids
 - `runtime/scenes/` — Scene stack, transitions, lifecycle
 - `runtime/persistence/` — Save slots, migrations, autosave
