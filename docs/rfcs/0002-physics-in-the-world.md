@@ -142,7 +142,7 @@ arcane dev scripts/physics/yard-visual.ts            # Left goes back in time, F
 ### Found on the way
 
 - **The solver was the slow part, not the language.** It looks for the exact contacts of every pair 16 times in a tick.
-- **Rust today can lose a ball.** A circle whose center is exactly on the right edge of a polygon gets the position `NaN`. The port keeps it.
+- **Rust could lose a ball.** A circle whose center was exactly on the right edge of a polygon got the position `NaN`. The port keeps the ball, and Rust does since.
 - **Rigid joints add up their impulses for as long as they exist,** and apply the difference of two sums. In 32 bits that gets coarser over time. How much it matters was not measured.
 - **Friction anchors do nothing.** Contacts are made new in every sub-step, so the anchor is always where the contact is.
 - **`getContacts()` also lists pairs that do not touch yet.** The prototype lists pairs that pushed, and how hard.

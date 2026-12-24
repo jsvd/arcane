@@ -86,6 +86,7 @@ All notable changes to Arcane are documented here.
 - **Draws after an error** — a frame that throws no longer leaves its sprites for the next one
 - **Endless loops** — a frame that hangs is stopped after 2 seconds and the game pauses. The watchdog only set a flag that nobody could read, so the window froze for good
 - **Reloads that left things behind** — sounds went on playing with the old code, and solid textures, fonts, render targets and sound data of every revision stayed in memory
+- **A ball could disappear** — a circle whose center was exactly on the right or top edge of a polygon got the position `NaN`
 - **Hot reload** — the camera, lighting, global illumination, custom shaders and effects start over. They used to keep the values of the old code
 - **Tiled sprites** — `drawSprite({ tileW, tileH })` repeats the texture, also with a material or a custom shader, for render targets and in the browser. Only the first tile was drawn, and its last pixels were stretched over the rest
 - **Rotation in mirrored scene nodes** — below a node with one negative scale, `getWorldTransform()` and `applyToSprite()` turn children and sprites the other way, as a mirror does. They kept the direction, so what hung from a rotated child ended up in the wrong place

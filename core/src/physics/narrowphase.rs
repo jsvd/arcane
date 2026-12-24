@@ -349,7 +349,9 @@ fn circle_vs_polygon(circle: &RigidBody, poly: &RigidBody, swapped: bool) -> Opt
     } else {
         let dx = circle.x - closest_point.0;
         let dy = circle.y - closest_point.1;
-        (dx / dist, dy / dist, radius - dist)
+        // The center can lie exactly on an edge
+        let (nx, ny) = if dist > 1e-8 { (dx / dist, dy / dist) } else { (1.0, 0.0) };
+        (nx, ny, radius - dist)
     };
 
     let (ba, bb, fnx, fny) = if swapped {
@@ -957,7 +959,9 @@ fn circle_vs_polygon_manifold(circle: &RigidBody, poly: &RigidBody, swapped: boo
     } else {
         let dx = circle.x - closest_point.0;
         let dy = circle.y - closest_point.1;
-        (dx / dist, dy / dist, radius - dist)
+        // The center can lie exactly on an edge
+        let (nx, ny) = if dist > 1e-8 { (dx / dist, dy / dist) } else { (1.0, 0.0) };
+        (nx, ny, radius - dist)
     };
 
     let (body_a, body_b, fnx, fny) = if swapped {
