@@ -1,8 +1,8 @@
-import {
-  createTDGame, placeTower, sellTower, startWave, stepWave,
-  TOWER_COSTS, TOWER_STATS,
-} from "./tower-defense.ts";
-import type { TDState, TowerType } from "./tower-defense.ts";
+import { canBuild, towerDefense, TOWER_COSTS, TOWER_STATS } from "./tower-defense.ts";
+import type { TowerType } from "./tower-defense.ts";
+import { registerAgent } from "../../runtime/agent/index.ts";
+import { createTicker, createWorld, step } from "../../runtime/sim/index.ts";
+import type { StepResult } from "../../runtime/sim/index.ts";
 import {
   setCamera, isKeyPressed, getMouseWorldPosition,
   drawSprite, getViewportSize,
@@ -39,96 +39,46 @@ const ENEMY_COLOR: Record<string, Color> = {
 };
 
 // --- State ---
-let state = createTDGame();
+const ticker = createTicker(towerDefense);
+let world = createWorld(towerDefense, { seed: 1 });
+/** The world one tick earlier, for drawing between the two. */
+let previous = world;
 let selectedTower: TowerType = "arrow";
 
-// --- Camera (center the map in viewport) ---
-const tdVp = getViewportSize();
-const camX = (state.mapWidth * TILE_SIZE - tdVp.width) / 2;
-const camY = (state.mapHeight * TILE_SIZE - tdVp.height) / 2;
-setCamera(camX, camY, 1);
+/** The only place where the live world changes, for keys and agents. */
+function commit(result: StepResult<typeof towerDefense>): void {
+  previous = world;
+  world = result.world;
+}
 
-// --- Game setup ---
-const game = createGame({ name: "tower-defense", autoClear: true });
-
-game.state<TDState>({
-  get: () => state,
-  set: (s) => { state = s; },
-  describe: (s, opts) => {
-    if (opts.verbosity === "minimal") {
-      return `Wave: ${s.currentWave + 1}/${s.waves.length}, Gold: ${s.gold}, Lives: ${s.lives}, Phase: ${s.phase}`;
-    }
-    const alive = s.enemies.filter((e) => e.alive).length;
-    return `Wave: ${s.currentWave + 1}/${s.waves.length} | Gold: ${s.gold} | Lives: ${s.lives} | Score: ${s.score} | Towers: ${s.towers.length} | Enemies alive: ${alive} | Phase: ${s.phase}`;
-  },
-  actions: {
-    placeTower: {
-      handler: (s, args) => placeTower(s, args.x as number, args.y as number, args.type as TowerType),
-      description: "Place a tower at (x, y) of given type",
-      args: [
-        { name: "x", type: "number" },
-        { name: "y", type: "number" },
-        { name: "type", type: "arrow | slow | splash" },
-      ],
-    },
-    startWave: {
-      handler: (s) => startWave(s),
-      description: "Start the next wave",
-    },
-    sellTower: {
-      handler: (s, args) => sellTower(s, args.towerId as string),
-      description: "Sell a tower by ID",
-      args: [
-        { name: "towerId", type: "string" },
-      ],
-    },
-  },
+registerAgent({
+  game: towerDefense, world: () => world, commit,
+  describe: (s) => `Wave: ${s.currentWave + 1}/${s.waves.length} | Gold: ${s.gold} | Lives: ${s.lives} | Score: ${s.score} | Towers: ${s.towers.length} | Enemies alive: ${s.enemies.filter((e) => e.alive).length} | Phase: ${s.phase}`,
 });
 
+// --- Camera (center the map in viewport) ---
+const { mapWidth, mapHeight } = world.state;
+const tdVp = getViewportSize();
+setCamera((mapWidth * TILE_SIZE - tdVp.width) / 2, (mapHeight * TILE_SIZE - tdVp.height) / 2, 1);
+
+const game = createGame({ name: "tower-defense" });
+
 // --- Game loop ---
-game.onFrame((ctx) => {
+game.onFrame(({ dt }) => {
   // --- Input ---
   if (isKeyPressed("1")) selectedTower = "arrow";
   if (isKeyPressed("2")) selectedTower = "slow";
   if (isKeyPressed("3")) selectedTower = "splash";
 
-  // Mouse to grid (in world coordinates)
   const mouse = getMouseWorldPosition();
-  const gridX = Math.floor(mouse.x / TILE_SIZE);
-  const gridY = Math.floor(mouse.y / TILE_SIZE);
-  const validGrid = gridX >= 0 && gridX < state.mapWidth && gridY >= 0 && gridY < state.mapHeight;
+  const at = { x: Math.floor(mouse.x / TILE_SIZE), y: Math.floor(mouse.y / TILE_SIZE) };
+  if (isKeyPressed("Space")) ticker.queue({ type: "placeTower", ...at, tower: selectedTower });
+  if (isKeyPressed("s")) ticker.queue({ type: "sellTower", ...at });
+  if (isKeyPressed("Enter")) ticker.queue({ type: "startWave" });
+  if (isKeyPressed("r")) ticker.queue({ type: "restart" });
+  ticker.advance(dt, (once) => commit(step(towerDefense, world, once)));
 
-  if (state.phase === "build" || state.phase === "between-waves") {
-    // Place tower
-    if (isKeyPressed("Space") && validGrid) {
-      state = placeTower(state, gridX, gridY, selectedTower);
-    }
-
-    // Sell tower under cursor
-    if (isKeyPressed("s") || isKeyPressed("S")) {
-      if (validGrid) {
-        const tower = state.towers.find((t) => t.pos.x === gridX && t.pos.y === gridY);
-        if (tower) state = sellTower(state, tower.id);
-      }
-    }
-
-    // Start wave
-    if (isKeyPressed("Enter")) {
-      state = startWave(state);
-    }
-  }
-
-  // Wave simulation
-  if (state.phase === "wave") {
-    state = stepWave(state, ctx.dt);
-  }
-
-  // Restart
-  if (isKeyPressed("r") || isKeyPressed("R")) {
-    if (state.phase === "won" || state.phase === "lost") {
-      state = createTDGame();
-    }
-  }
+  const { state } = world;
 
   // --- Render ---
 
@@ -149,18 +99,16 @@ game.onFrame((ctx) => {
   }
 
   // Range preview (build phase, hovering buildable cell)
-  if ((state.phase === "build" || state.phase === "between-waves") && validGrid) {
-    if (state.cells[gridY][gridX] === 1) {
-      const range = TOWER_STATS[selectedTower].range * TILE_SIZE;
-      drawSprite({
-        color: COL_RANGE,
-        x: gridX * TILE_SIZE + TILE_SIZE / 2 - range,
-        y: gridY * TILE_SIZE + TILE_SIZE / 2 - range,
-        w: range * 2, h: range * 2,
-        layer: 1,
-        tint: { r: 1, g: 1, b: 1, a: 0.15 },
-      });
-    }
+  if (canBuild(state) && state.cells[at.y]?.[at.x] === 1) {
+    const range = TOWER_STATS[selectedTower].range * TILE_SIZE;
+    drawSprite({
+      color: COL_RANGE,
+      x: at.x * TILE_SIZE + TILE_SIZE / 2 - range,
+      y: at.y * TILE_SIZE + TILE_SIZE / 2 - range,
+      w: range * 2, h: range * 2,
+      layer: 1,
+      tint: { r: 1, g: 1, b: 1, a: 0.15 },
+    });
   }
 
   // Towers
@@ -175,14 +123,16 @@ game.onFrame((ctx) => {
   }
 
   // Enemies
-  for (const enemy of state.enemies) {
-    if (!enemy.alive) continue;
+  state.enemies.forEach((enemy, i) => {
+    if (!enemy.alive) return;
+    const before = previous.state.enemies[i]?.pos ?? enemy.pos;
+    const x = (before.x + (enemy.pos.x - before.x) * ticker.fraction) * TILE_SIZE;
+    const y = (before.y + (enemy.pos.y - before.y) * ticker.fraction) * TILE_SIZE;
     const size = enemy.type === "tank" ? 32 : enemy.type === "fast" ? 20 : 24;
     const offset = (TILE_SIZE - size) / 2;
     drawSprite({
       color: ENEMY_COLOR[enemy.type],
-      x: enemy.pos.x * TILE_SIZE + offset,
-      y: enemy.pos.y * TILE_SIZE + offset,
+      x: x + offset, y: y + offset,
       w: size, h: size,
       layer: 3,
     });
@@ -190,9 +140,7 @@ game.onFrame((ctx) => {
     // Health bar (world-space, not HUD)
     if (enemy.hp < enemy.maxHp) {
       drawBar(
-        enemy.pos.x * TILE_SIZE + 4,
-        enemy.pos.y * TILE_SIZE - 6,
-        TILE_SIZE - 8, 4,
+        x + 4, y - 6, TILE_SIZE - 8, 4,
         enemy.hp / enemy.maxHp,
         {
           fillColor: { r: 0.2, g: 0.8, b: 0.2, a: 1 },
@@ -201,14 +149,10 @@ game.onFrame((ctx) => {
         },
       );
     }
-  }
+  });
 
   // --- HUD (screen-space) ---
-  const phaseText = state.phase === "build" || state.phase === "between-waves"
-    ? "BUILD"
-    : state.phase === "wave"
-      ? "WAVE"
-      : state.phase.toUpperCase();
+  const phaseText = canBuild(state) ? "BUILD" : state.phase.toUpperCase();
 
   hud.text(`${phaseText}  Wave: ${state.currentWave + 1}/${state.waves.length}`, 10, 10);
 
@@ -223,7 +167,7 @@ game.onFrame((ctx) => {
     tint: Colors.INFO,
   });
 
-  if (state.phase === "build" || state.phase === "between-waves") {
+  if (canBuild(state)) {
     hud.text("Space=Place  S=Sell  Enter=Start Wave", 10, 72.5, {
       scale: 1.5,
       tint: Colors.SUCCESS,

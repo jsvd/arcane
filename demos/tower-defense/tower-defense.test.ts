@@ -1,9 +1,8 @@
-// Type-check guard: ensures the visual entry point compiles (catches broken imports)
-import "./tower-defense.ts";
-
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
+import { createWorld, step } from "../../runtime/sim/index.ts";
+import type { ActionOf } from "../../runtime/sim/index.ts";
 import {
-  createTDGame, placeTower, sellTower, startWave, stepWave,
+  createTDGame, placeTower, sellTower, startWave, stepWave, towerDefense,
   TOWER_COSTS, TOWER_STATS, ENEMY_STATS,
 } from "./tower-defense.ts";
 import type { TDState } from "./tower-defense.ts";
@@ -388,5 +387,37 @@ describe("tower-defense", () => {
       assert.notEqual(s.phase, "wave");
       assert.ok(s.score >= 0, "score should be non-negative");
     });
+  });
+});
+
+describe("tower defense on fixed ticks", () => {
+  type Action = ActionOf<typeof towerDefense>;
+  const build = (x: number, y: number): Action => ({ type: "placeTower", x, y, tower: "arrow" });
+
+  it("plays all five waves as it did in the frame callback", () => {
+    let world = step(towerDefense, createWorld(towerDefense, { seed: 1 }), [build(3, 3), build(10, 5), build(6, 5), build(8, 6)]).world;
+    const waves = [];
+    for (let wave = 0; wave < 5; wave++) {
+      const start = world.tick;
+      world = step(towerDefense, world, [{ type: "startWave" }]).world;
+      while (world.state.phase === "wave") world = step(towerDefense, world, []).world;
+      const { phase, gold, score, lives } = world.state;
+      waves.push([world.tick - start, phase, gold, score, lives]);
+    }
+    // Recorded at 60 frames per second before the rules moved to step()
+    assert.deepEqual(waves, [
+      [623, "between-waves", 50, 50, 10], [718, "between-waves", 160, 160, 10], [625, "between-waves", 310, 310, 10],
+      [1136, "between-waves", 505, 505, 10], [1585, "won", 755, 755, 10],
+    ]);
+  });
+
+  it("says why it refuses", () => {
+    const start = createWorld(towerDefense, { seed: 1 });
+    const reasons = (world: typeof start, actions: Action[]) => step(towerDefense, world, actions).rejected.map(({ reason }) => reason);
+    assert.deepEqual(reasons(start, [build(0, 1), build(15, 0), { type: "sellTower", x: 1, y: 1 }, { type: "restart" }]),
+      ["Nothing can be built at 0, 1", "Nothing can be built at 15, 0", "There is no tower at 1, 1", "The game is not over"]);
+    assert.deepEqual(reasons({ ...start, state: { ...start.state, gold: 49 } }, [build(3, 3)]), ["This costs 50 gold, and there is 49"]);
+    assert.deepEqual(reasons(start, [build(3, 3), { type: "startWave" }, build(4, 3), { type: "sellTower", x: 3, y: 3 }]),
+      ["Only between the waves", "Only between the waves"]);
   });
 });
