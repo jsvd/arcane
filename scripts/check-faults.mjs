@@ -1901,6 +1901,33 @@ const faults = [
     ],
   },
   {
+    name: "gatehouse-saves-keep-old-places",
+    breaks: "Old saves get the new building, but whoever was on the stairs stays in the air",
+    file: "demos/two-storey-encounter/saves.ts",
+    from: "return step ? { surface: `stairs.${step}`, gx: step, gy: 0 } : spot;",
+    to: "return spot;",
+    caughtBy: [
+      [GATEHOUSE_HISTORY, "goes on from the saves of revision 1", /encounter.everyone-fits/],
+      [GATEHOUSE_SAVES, /anywhere in the old one/, /encounter.everyone-fits/],
+    ],
+  },
+  {
+    name: "gatehouse-two-on-one-step",
+    breaks: "Moving the stairs puts the hero and the guard on one step",
+    file: "demos/two-storey-encounter/saves.ts",
+    from: "const meet = guard.hp > 0 &&",
+    to: "const meet = false &&",
+    caughtBy: [[GATEHOUSE_SAVES, /anywhere in the old one/, /is in the way/]],
+  },
+  {
+    name: "gatehouse-two-names-for-a-step",
+    breaks: "A step can be named after a wall of the same height, and then a key that lies there is not found",
+    file: "demos/two-storey-encounter/encounter.ts",
+    from: "return supports(floor, tileArea(to.gx, to.gy)) || ",
+    to: "return true || ",
+    caughtBy: [[GATEHOUSE, "knows a step by one name only, although the low wall is as high", /./]],
+  },
+  {
     name: "gatehouse-step-hides-guard",
     breaks: "A click on the guard behind a faded step hits the step",
     file: "demos/two-storey-encounter/encounter-view.ts",

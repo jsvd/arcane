@@ -2,10 +2,14 @@ import { describe, it, assert } from "../../runtime/testing/harness.ts";
 import { createMemoryStorage } from "../../runtime/persistence/index.ts";
 import { createWorld } from "../../runtime/sim/index.ts";
 import type { World } from "../../runtime/sim/index.ts";
-import { encounter } from "./encounter.ts";
+import { decodeSnapshot } from "../../runtime/state/index.ts";
+import { bodyAt, spotProblem } from "../../runtime/spatial/index.ts";
+import type { Spot } from "../../runtime/spatial/index.ts";
+import { encounter, MOVERS } from "./encounter.ts";
 import type { Encounter } from "./encounter.ts";
 import revision1 from "./history/revision-1.json" with { type: "json" };
-import { openSaves } from "./saves.ts";
+import { gatehouse } from "./level.ts";
+import { openSaves, saveRules } from "./saves.ts";
 
 /** Load a kept save, after a change of its text. */
 function load(text: string, change: (text: string) => string = (same) => same) {
@@ -17,12 +21,40 @@ function stateOf(loaded: ReturnType<typeof load>): Encounter {
   if (!loaded.ok) throw new Error(loaded.message);
   return loaded.state.state;
 }
-const [, sword, shield] = revision1.saves.map(({ text }) => text);
+const [, sword, shield, trick] = revision1.saves.map(({ text }) => text);
 
 describe("saves of the gatehouse", () => {
-  it("puts what a hero of version 1 held into its slot, and changes nothing else about the hero", () => {
-    assert.deepEqual(stateOf(load(sword)).hero, { at: { surface: "upper", gx: 3, gy: 0 }, hp: 2, equipment: { hand: "sword", arm: null } });
-    assert.deepEqual(stateOf(load(shield)).hero, { at: { surface: "upper", gx: 3, gy: 0 }, hp: 4, equipment: { hand: null, arm: "shield" } });
+  it("puts what a hero of version 1 held into its slot", () => {
+    assert.deepEqual(stateOf(load(sword)).hero.equipment, { hand: "sword", arm: null });
+    assert.deepEqual(stateOf(load(shield)).hero.equipment, { hand: null, arm: "shield" });
+  });
+
+  it("moves the stairs of version 2 into the building of now, and keeps the broken floor", () => {
+    assert.deepEqual(stateOf(load(sword)).space, gatehouse.space);
+    const [, upper] = stateOf(load(trick)).space.solids;
+    // The stairwell, the terrace, and the cracked tile at (3, 1)
+    assert.deepEqual(upper.holes, [...gatehouse.space.solids[1].holes!, { x0: 192, y0: 64, x1: 256, y1: 128 }]);
+  });
+
+  it("finds a legal place in the new building for a hero and a guard anywhere in the old one", () => {
+    const [toSlots, ...later] = saveRules.migrations!;
+    let pairs = 0;
+    for (const text of [sword, trick]) {
+      const { state } = decodeSnapshot<World<unknown>>(JSON.stringify(JSON.parse(text).state));
+      const old = toSlots.up(state) as Encounter;
+      const { space } = old;
+      const spots = space.solids.flatMap(({ id }) => [...Array(25).keys()].map((i): Spot => ({ surface: id, gx: i % 5, gy: Math.floor(i / 5) })));
+      const heroes = spots.filter((at) => !spotProblem(space, MOVERS.hero, at));
+      const guards = spots.filter((at) => !spotProblem(space, MOVERS.guard, at));
+      for (const hero of heroes) for (const guard of guards) {
+        if (spotProblem(space, MOVERS.hero, hero, [{ id: "guard", ...bodyAt(space, MOVERS.guard, guard) }])) continue;
+        const before = { ...old, hero: { ...old.hero, at: hero }, guard: { ...old.guard, at: guard, seen: hero } };
+        saveRules.validate!(later.reduce<unknown>((data, { up }) => up(data), before) as Encounter);
+        pairs++;
+      }
+    }
+    // 20 tiles of the ground, 3 steps, one of them with a second name, and 21 or 20 tiles upstairs, for each of the two
+    assert.ok(pairs > 3_500, `${pairs}`);
   });
 
   it("refuses a thing that version 1 did not have", () => {

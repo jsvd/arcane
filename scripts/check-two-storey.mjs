@@ -25,7 +25,7 @@ mkdirSync(out, { recursive: true });
 const ENTRY = "demos/two-storey-encounter/encounter-visual.ts";
 
 /** Turns of a route after which a save is kept: on the stairs, in the middle of both fights, and with a broken floor. */
-const SAVES = [["fight", 6], ["fight", 11], ["shield", 12], ["trick", 10]];
+const SAVES = [["fight", 6], ["fight", 11], ["shield", 12], ["trick", 28]];
 
 /** The world after some turns of a route. */
 const worldAfter = (route, turns) => seek(encounter, record(routes[route]), turns);

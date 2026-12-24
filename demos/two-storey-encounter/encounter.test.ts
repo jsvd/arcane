@@ -76,7 +76,7 @@ describe("the gatehouse", () => {
   });
 
   it("drops the key with the floor that it lies on", () => {
-    const { state } = play(start({ hero: { at: on("upper", 3, 0) }, guard: { at: on("upper", 0, 1), hp: 0 }, key: on("upper", 3, 1) }), [{ type: "smash" }]);
+    const { state } = play(start({ hero: { at: on("upper", 2, 1) }, guard: { at: on("upper", 0, 1), hp: 0 }, key: on("upper", 3, 1) }), [{ type: "smash" }]);
     assert.deepEqual(state.key, on("ground", 3, 1));
   });
 
@@ -89,46 +89,52 @@ describe("the gatehouse", () => {
   });
 
   it("hits for 1 with bare hands, as in a save from revision 1", () => {
-    const beside = start({ hero: { at: on("upper", 3, 0), equipment: { hand: null, arm: "shield" } }, guard: { at: on("upper", 3, 1) } });
+    const beside = start({ hero: { at: on("upper", 4, 0), equipment: { hand: null, arm: "shield" } }, guard: { at: on("upper", 4, 1) } });
     assert.deepEqual(play(beside, [attack]).events, ["guard -1", "hero -1"]);
+  });
+
+  it("knows a step by one name only, although the low wall is as high", () => {
+    const foot = start({ hero: { at: on("ground", 0, 0) }, key: on("stairs.1", 1, 0) });
+    assert.equal(refused(foot, { type: "walk", ...on("low-wall", 1, 0) }), '"low-wall" is not at (1, 0)');
+    assert.equal(play(foot, [{ type: "walk", ...on("stairs.1", 1, 0) }]).state.key, "hero");
   });
 
   it("stops blows at the low wall", () => {
     const { state, events } = play(start({ hero: { at: on("ground", 1, 1) }, guard: { at: on("ground", 3, 1) } }), [wait]);
-    // The guard goes around it, by the north
-    assert.deepEqual([events, state.guard.at], [[], on("ground", 3, 0)]);
+    // The guard goes around it. In the north there are the stairs, so by the south
+    assert.deepEqual([events, state.guard.at], [[], on("ground", 3, 2)]);
     assert.equal(refused(start({ hero: { at: on("ground", 1, 1) }, guard: { at: on("ground", 1, 3) } }), attack), "The guard is out of reach");
   });
 
   it("sends the guard to where it last saw the hero, and then back to its post", () => {
-    // Seen on the third step. Then the hero hides under the floor, at the gate.
+    // Seen on the third step, with the guard at (3, 1). Then the hero hides under the floor, at the gate.
     const seen = play(start(), routes.fight.slice(0, 7));
-    assert.deepEqual(seen.state.guard.seen, on("stairs.3", 4, 1));
-    const hidden = { ...seen.world, state: { ...seen.state, hero: { ...seen.state.hero, at: on("ground", 0, 0) } } };
-    // From (1, 1) it is 4 steps to the top of the stairs and 1 down.
-    const there = play(hidden, Array(5).fill(wait));
-    assert.deepEqual(there.state.guard, { at: on("stairs.3", 4, 1), hp: 6, dazed: 0, seen: null });
-    // The way back to (0, 1) is one step longer than the way from (1, 1).
+    assert.deepEqual(seen.state.guard.seen, on("stairs.3", 3, 0));
+    const hidden = { ...seen.world, state: { ...seen.state, hero: { ...seen.state.hero, at: on("ground", 2, 4) } } };
+    // It is 2 steps to the top of the stairs and 1 down.
+    const there = play(hidden, Array(3).fill(wait));
+    assert.deepEqual(there.state.guard, { at: on("stairs.3", 3, 0), hp: 6, dazed: 0, seen: null });
+    // Up again, and from (4, 0) to (0, 1) it is 5 steps.
     const back = play(there.world, Array(6).fill(wait));
     assert.deepEqual(back.state.guard.at, on("upper", 0, 1));
   });
 
   it("plays the same way each time, line by line", () => {
     assert.deepEqual(traceOf(routes.fight).slice(8, 14), [
-      "8  hero upper(4,0) 6 sword  guard upper(2,1) 6  key guard  playing",
-      "9  hero upper(3,0) 6 sword  guard upper(3,1) 6  key guard  playing",
-      "10  hero upper(3,0) 4 sword  guard upper(3,1) 4  key guard  playing",
-      "11  hero upper(3,0) 2 sword  guard upper(3,1) 2  key guard  playing",
-      "12  hero upper(3,0) 2 sword  guard upper(3,1) 0  key upper(3,1)  playing",
-      "13  hero upper(3,1) 2 sword  guard upper(3,1) 0  key hero  playing",
+      "8  hero upper(4,0) 6 sword  guard upper(4,1) 6  key guard  playing",
+      "9  hero upper(4,0) 4 sword  guard upper(4,1) 4  key guard  playing",
+      "10  hero upper(4,0) 2 sword  guard upper(4,1) 2  key guard  playing",
+      "11  hero upper(4,0) 2 sword  guard upper(4,1) 0  key upper(4,1)  playing",
+      "12  hero upper(4,1) 2 sword  guard upper(4,1) 0  key hero  playing",
+      "13  hero upper(4,2) 2 sword  guard upper(4,1) 0  key hero  playing",
     ]);
   });
 
   it("keeps its promises in random games", () => {
     // From the start a random hero does not get out. So these start before a fight, near the gate with the key, and beside the dazed guard.
     const starts = [
-      start({ hero: { at: on("upper", 3, 2) }, guard: { at: on("upper", 2, 0) } }),
-      start({ hero: { at: on("ground", 3, 3) }, guard: { at: on("ground", 3, 0) }, key: "hero" }),
+      start({ hero: { at: on("upper", 3, 2) }, guard: { at: on("upper", 2, 1) } }),
+      start({ hero: { at: on("ground", 3, 3) }, guard: { at: on("ground", 4, 1) }, key: "hero" }),
       start({ hero: { at: on("ground", 3, 2) }, guard: { at: on("ground", 3, 1), dazed: 8 } }),
     ];
     const reports = starts.map((world) => checkRandomPlay(encounter, { seed: 2, runs: 60, world }));

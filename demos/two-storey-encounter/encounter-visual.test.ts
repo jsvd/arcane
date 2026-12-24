@@ -5,7 +5,7 @@ import { createWorld } from "../../runtime/sim/index.ts";
 import { spaceToPixels } from "../../runtime/spatial/index.ts";
 import type { Spot } from "../../runtime/spatial/index.ts";
 import { encounter } from "./encounter.ts";
-import type { Encounter } from "./encounter.ts";
+import type { Actor, Encounter } from "./encounter.ts";
 import { VIEW } from "./encounter-view.ts";
 import { traceLine, traceOf } from "./evidence.ts";
 import { keyFor, routes } from "./routes.ts";
@@ -16,12 +16,22 @@ const { __arcaneAgent: agent } = globalThis as unknown as { __arcaneAgent: Agent
 
 const HEIGHTS: Record<string, number> = { ground: 0, "stairs.1": 48, "stairs.2": 96, "stairs.3": 144, upper: 192 };
 const key = (name: string) => playFrame({ keysPressed: [name] });
-/** Click a tile near its far corner, where a step in front does not hide it, or `up` units above its middle. */
-function click({ surface, gx, gy }: Spot, up = 0) {
-  const inside = up ? 32 : 10;
-  const { x, y } = spaceToPixels(gx * 64 + inside, gy * 64 + inside, HEIGHTS[surface] + up, VIEW);
+/** The mouse `up` units above a point of a tile. */
+function mouseAt({ surface, gx, gy }: Spot, [x0, y0]: readonly number[], up: number, pressed: number[]) {
+  const { x, y } = spaceToPixels(gx * 64 + x0, gy * 64 + y0, HEIGHTS[surface] + up, VIEW);
   const { camera } = playFrame({});
-  return playFrame({ mouse: { x: (x - camera.x) * camera.zoom, y: (y - camera.y) * camera.zoom, down: [], pressed: [0] } });
+  return playFrame({ mouse: { x: (x - camera.x) * camera.zoom, y: (y - camera.y) * camera.zoom, down: [], pressed } });
+}
+/** Look for a part of something that can be seen, with Tab for the other views, and click it. */
+function click(target: Spot | Actor, spot: Spot, up = 0) {
+  for (let tabs = 0; tabs < 3; tabs++) {
+    for (const point of up ? [[32, 32]] : [[10, 10], [10, 54], [54, 10], [54, 54]]) {
+      mouseAt(spot, point, up, []);
+      if (JSON.stringify(agent.observe({ probes: ["pointed"] }).probes.pointed) === JSON.stringify(target)) return mouseAt(spot, point, up, [0]);
+    }
+    key("Tab");
+  }
+  throw new Error(`No view shows ${JSON.stringify(target)} at ${JSON.stringify(spot)} in turn ${now()}`);
 }
 const { rng } = createWorld(encounter, { seed: 1 });
 const now = () => {
@@ -36,17 +46,12 @@ const lines = (actions: readonly Action[], act: (action: Action) => unknown): st
 };
 const byKey = (action: Action) => key(keyFor(action, agent.captureSnapshot().state.hero.at));
 const byAgent = ({ type, ...args }: Action) => assert.equal(agent.executeAction(type, JSON.stringify(args)).status, "committed");
-/** Tab, until the view shows a floor. */
-const look = (floor: "auto" | "ground") => {
-  for (let i = 0; i < 3 && !playFrame({}).texts.some(({ content }) => content.includes(`Floor: ${floor}`)); i++) key("Tab");
-};
-/** Only the mouse, as far as it goes. A player who wants to see the ground under the upper floor looks at that floor. */
+/** Only the mouse, as far as it goes. */
 const byMouse = (action: Action) => {
   const { hero, guard } = agent.captureSnapshot().state;
-  look(hero.at.surface === "ground" ? "ground" : "auto");
-  if (action.type === "walk") return click(action);
-  if (action.type === "attack" || action.type === "steal") return click(guard.at, guard.dazed ? 16 : 56);
-  return action.type === "leave" ? click(hero.at, 48) : byKey(action);
+  if (action.type === "walk") return click({ surface: action.surface, gx: action.gx, gy: action.gy }, action);
+  if (action.type === "attack" || action.type === "steal") return click("guard", guard.at, guard.dazed ? 16 : 56);
+  return action.type === "leave" ? click("hero", hero.at, 48) : byKey(action);
 };
 
 describe("the gatehouse in a window", () => {

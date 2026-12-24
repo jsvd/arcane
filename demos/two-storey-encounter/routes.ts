@@ -7,24 +7,23 @@ export type Action = ActionOf<typeof encounter>;
 const walk = (surface: string, ...tiles: [gx: number, gy: number][]): Action[] => tiles.map(([gx, gy]) => ({ type: "walk", surface, gx, gy }));
 const attack: Action = { type: "attack", target: "guard" };
 
-/** Up the stairs. The guard sees the hero from the third step on, and stands on the cracked tile at the end. */
-const upstairs = [
-  ...walk("ground", [1, 4], [2, 4], [3, 4], [4, 4]),
-  ...walk("stairs.1", [4, 3]), ...walk("stairs.2", [4, 2]), ...walk("stairs.3", [4, 1]), ...walk("upper", [4, 0], [3, 0]),
-];
+/** Up the stairs at the north wall, where the guard waits at the end. */
+const climb = [...walk("stairs.1", [1, 0]), ...walk("stairs.2", [2, 0]), ...walk("stairs.3", [3, 0]), ...walk("upper", [4, 0])];
+const upstairs = [...walk("ground", [0, 3], [0, 2], [0, 1], [0, 0]), ...climb];
+/** Over the broken terrace to the gate, once the hero has the key. */
+const out: Action[] = [...walk("upper", [4, 1], [4, 2]), ...walk("ground", [4, 3], [4, 4], [3, 4], [2, 4]), { type: "leave" }];
 
 export const routes = {
   /** Kill the guard, take the key from the floor and drop through the hole to the gate. */
-  fight: [...upstairs, attack, attack, attack, ...walk("upper", [3, 1], [3, 2]), ...walk("ground", [3, 3], [3, 4], [2, 4]), { type: "leave" }],
+  fight: [...upstairs, attack, attack, attack, ...out],
   /** The same fight with the shield on the arm as well. */
-  shield: [
-    { type: "equip", item: "shield" }, ...upstairs, attack, attack, attack,
-    ...walk("upper", [3, 1], [3, 2]), ...walk("ground", [3, 3], [3, 4], [2, 4]), { type: "leave" },
-  ],
-  /** Break the floor under the guard, run down and take the key while it is dazed. Nobody is hurt. */
+  shield: [{ type: "equip", item: "shield" }, ...upstairs, attack, attack, attack, ...out],
+  /** Lure the guard down and up again, break the floor under it and take the key while it is dazed. Nobody is hurt. */
   trick: [
-    ...upstairs, { type: "smash" },
-    ...walk("upper", [4, 0]), ...walk("stairs.3", [4, 1]), ...walk("stairs.2", [4, 2]), ...walk("stairs.1", [4, 3]), ...walk("ground", [3, 3], [3, 2]),
+    ...upstairs, ...walk("stairs.3", [3, 0]), ...walk("stairs.2", [2, 0]), ...walk("stairs.1", [1, 0]),
+    ...walk("ground", [1, 1], [1, 2], [1, 3], [1, 2], [0, 2], [0, 1], [0, 0]), ...climb,
+    ...walk("upper", [4, 1], [3, 1], [2, 1]), { type: "smash" },
+    ...walk("upper", [2, 2], [3, 2]), ...walk("ground", [3, 3], [3, 2]),
     { type: "steal" }, ...walk("ground", [3, 3], [3, 4], [2, 4]), { type: "leave" },
   ],
   /** Meet the guard and do nothing. */

@@ -46,8 +46,8 @@ An agent has the same actions: `list_actions`, `execute_action` and the other [t
 | --- | --- | ---: | ---: | ---: |
 | `fight` | Sword | 18 | 2 | 0 |
 | `shield` | Sword and shield | 19 | 4 | 0 |
-| `trick` | Break the floor under the guard, and take the key while it is dazed. No blow falls | 21 | 6 | 6 |
-| `defeat` | Stand still beside the guard | 12 | 0 | 6 |
+| `trick` | Lure the guard down and up again, break the floor under it, and take the key while it is dazed. No blow falls | 35 | 6 | 6 |
+| `defeat` | Stand still beside the guard | 11 | 0 | 6 |
 
 ## Revisions
 
@@ -66,3 +66,18 @@ The hero has one thing in hand: the sword does 2, bare hands do 1, and the shiel
 | `fight`, `trick`, `defeat` | The same, turn by turn |
 | `shield` | Differs from turn 1: the hero wears `sword+shield`, where it had only the shield. The guard dies in turn 13 instead of 16, so the route is 3 turns shorter now |
 | Saves | Load. A hero who had put the sword away still has bare hands, and that fight ends as it would have in revision 1. Taking the sword out is one action |
+
+### Revision 3, save version 3: the stairs are at the north wall
+
+**Meant:** the stairs go east along the north wall, from (0, 0) to (4, 0), instead of north along the east wall. The old stairwell has a floor again. The terrace, the cracked tile, the gate, the guard's post and all numbers are the same.
+
+**Not meant, but accepted:** the trick takes 35 turns instead of 21. The guard now meets the hero right at the head of the stairs and never stands on the cracked tile by itself, so it has to be lured down and up again first. The fight takes as long as before.
+
+**Also fixed:** `stepProblem` accepts a spot with the name of any surface of the same height, so an agent could walk to the first step under the name `low-wall`. A key on that step was then not picked up. Such a walk is refused now. The arrow keys, the mouse and paths never gave that name.
+
+**The view changed too.** Behind the new stairs the old cutaway opened the floor under the hero's feet, and clicks fell through. Now the floor stays whole while the hero is upstairs, the east wall is always faded, and a faded floor can be clicked if nothing is behind it.
+
+| From revisions 1 and 2 | Now |
+| --- | --- |
+| All routes | Refused at the first step of the old stairs, in turn 5, or 6 with the shield. `shield` of revision 1 already differs in turn 1 |
+| Saves | Load into the new building with the floor that was broken. Whoever stood on an old step stands on the same step of the new stairs. Whoever stood where the new ones are stands on them. If the hero and the guard would meet on one step, the guard goes back to its post. From each kept save there is a way out, played in `history.test.ts` |

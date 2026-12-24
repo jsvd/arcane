@@ -161,7 +161,7 @@
         "gx": "int",
         "gy": "int"
       },
-      "available": "available(state, to) { if (playing(state) !== true) return playing(state); return stepProblem(state.space, MOVERS.hero, state.hero.at, to, others(state, \"hero\")) ?? true; }",
+      "available": "available(state, to) { if (playing(state) !== true) return playing(state); const problem = stepProblem(state.space, MOVERS.hero, state.hero.at, to, others(state, \"hero\")); if (problem) return problem; // `stepProblem` takes the name of any surface of the same height. Two names for one spot would not be `same` const floor = state.space.solids.find(({ id }) => id === to.surface) ; return supports(floor, tileArea(to.gx, to.gy)) || `\"${to.surface}\" is not at (${to.gx}, ${to.gy})`; }",
       "choices": "(state) => legalSteps(state.space, MOVERS.hero, state.hero.at)"
     }
   },
@@ -624,7 +624,7 @@
     },
     "two-storey-encounter-fight": {
       "game": "two-storey-encounter",
-      "revision": 2,
+      "revision": 3,
       "method": "example",
       "tool": "arcane.example",
       "module": "demos/two-storey-encounter/encounter.ts",
@@ -651,7 +651,7 @@
     },
     "two-storey-encounter-trick": {
       "game": "two-storey-encounter",
-      "revision": 2,
+      "revision": 3,
       "method": "example",
       "tool": "arcane.example",
       "module": "demos/two-storey-encounter/encounter.ts",
@@ -660,7 +660,7 @@
       },
       "limits": {
         "seed": 1,
-        "steps": 22
+        "steps": 36
       },
       "assumptions": [
         "Rules and invariants read only what they are given"
@@ -1052,10 +1052,29 @@
         "demos/two-storey-encounter/saves.test.ts > /version 1 held/"
       ]
     },
+    "gatehouse-saves-keep-old-places": {
+      "breaks": "Old saves get the new building, but whoever was on the stairs stays in the air",
+      "caughtBy": [
+        "demos/two-storey-encounter/history.test.ts > goes on from the saves of revision 1",
+        "demos/two-storey-encounter/saves.test.ts > /anywhere in the old one/"
+      ]
+    },
     "gatehouse-step-hides-guard": {
       "breaks": "A click on the guard behind a faded step hits the step",
       "caughtBy": [
         "demos/two-storey-encounter/encounter-visual.test.ts > /same \"trick\"/"
+      ]
+    },
+    "gatehouse-two-names-for-a-step": {
+      "breaks": "A step can be named after a wall of the same height, and then a key that lies there is not found",
+      "caughtBy": [
+        "demos/two-storey-encounter/encounter.test.ts > knows a step by one name only, although the low wall is as high"
+      ]
+    },
+    "gatehouse-two-on-one-step": {
+      "breaks": "Moving the stairs puts the hero and the guard on one step",
+      "caughtBy": [
+        "demos/two-storey-encounter/saves.test.ts > /anywhere in the old one/"
       ]
     },
     "glass-stops-sight": {

@@ -47,29 +47,38 @@ function onFloor(state: Encounter, { surface, gx, gy }: Spot, inset: number): Bo
   return { area: { x0: x0 + inset, y0: y0 + inset, x1: x1 - inset, y1: y1 - inset }, bottom: z, top: z };
 }
 
-/** The building with everything taken out that hides someone, the key or a step. Draw it and pick from it. */
+/**
+ * The building with everything taken out that hides someone, the key or a step. Draw it and pick from it.
+ * Upstairs the floor stays whole over the steps, because the player walks on it.
+ */
 export function openView(state: Encounter, floor: Floor): Cutaway {
-  const { solids } = state.space;
-  if (floor === "upper") return { solids: [...solids], cut: [] };
+  // The east wall stands in front of the last column, so it is always faded
+  const isWall = ({ id }: Volume) => id === "east-wall";
+  const solids = state.space.solids.filter((solid) => !isWall(solid));
+  const wall = state.space.solids.filter(isWall).flatMap(tileParts);
+  if (floor === "upper") return { solids, cut: wall };
   const show: Box[] = [
     ...alive(state).map((who) => drawnBody(state, who)),
-    ...solids.filter(isStep).map((step) => ({ ...step, bottom: step.top })),
+    ...(state.hero.at.surface === "upper" ? [] : solids.filter(isStep).map((step) => ({ ...step, bottom: step.top }))),
     ...(typeof state.key === "object" ? [onFloor(state, state.key, 16)] : []),
   ];
   const open = cutaway(solids, show, VIEW);
-  if (floor === "auto") return open;
+  if (floor === "auto") return { solids: open.solids, cut: [...open.cut, ...wall] };
   return {
     solids: open.solids.map((solid) => solid.id === "upper" ? { ...solid, holes: [solid.area] } : solid),
-    cut: [...open.cut.filter(({ id }) => id !== "upper"), ...solids.filter(({ id }) => id === "upper").flatMap(tileParts)],
+    cut: [...open.cut.filter(({ id }) => id !== "upper"), ...solids.filter(({ id }) => id === "upper").flatMap(tileParts), ...wall],
   };
 }
 
-/** What is drawn at a pixel: an actor by name, or the spot. An actor behind a faded step comes before the step. */
+/**
+ * What is drawn at a pixel: an actor by name, or the spot. An actor behind a faded step comes before the step.
+ * Clicks go through other faded parts. But if nothing is behind the upper floor, as at the head of the stairs, they hit it.
+ */
 export function pointedAt(state: Encounter, { solids, cut }: Cutaway, x: number, y: number): Actor | Spot | null {
   const bodies = alive(state).map((who) => drawnBody(state, who));
   const actor = pickSpots([...solids, ...bodies], x, y, VIEW)[0]?.surface;
   if (actor && actor in MOVERS) return actor as Actor;
-  return pickSpots([...solids, ...cut.filter(isStep)], x, y, VIEW)[0] ?? null;
+  return pickSpots([...solids, ...cut.filter(isStep)], x, y, VIEW)[0] ?? pickSpots(cut.filter(({ id }) => id === "upper"), x, y, VIEW)[0] ?? null;
 }
 
 const stone = ({ area }: Box): Color => {
