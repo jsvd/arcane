@@ -65,7 +65,7 @@ function firstFailure(game: AnyGame, start: World<any>, steps: Steps, check: Che
 
 /** @internal Play steps and write them down as a recording. */
 export function _record(game: AnyGame, start: StartOf<AnyGame>, steps: Steps): Recording {
-  const recorder = createRecorder(game, start);
+  const recorder = createRecorder(game, start, { keep: "all" });
   for (const actions of steps) recorder.record(_runStep(game, recorder.world, actions));
   return recorder.recording();
 }
@@ -185,7 +185,7 @@ function playAndCheck(game: AnyGame, plays: Iterable<Play>, expired: () => boole
 
   function playOne({ start, next }: Play): void {
     // Hashes are worked out for the runs that end up in the report.
-    const recorder = createRecorder(game, start, { hashes: false });
+    const recorder = createRecorder(game, start, { hashes: false, keep: "all" });
     const history: History = {
       first: recorder.world,
       broken: (actions, why) => ({ recording: recorder.recording(), actions, ...why }),

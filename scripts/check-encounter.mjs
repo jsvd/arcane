@@ -45,6 +45,18 @@ try {
     assert.ok(frame("r").includes("Dagger  /  ATK 5"));
   }
 
+  // Fight, go back one turn on a fork, escape there, and return to the fight.
+  frame("r");
+  frame("Tab");
+  for (const _ of routes.damage) frame("Space");
+  assert.ok(frame().includes("HP 16/20"));
+  assert.ok(frame("f").some((label) => label.includes("Escape route  /  Step 5 of 6  /  Branch 2 of 2")));
+  assert.ok(frame("Space").includes("Turn 6 / Escaped"));
+  assert.ok(frame().includes("HP 20/20"));
+  const back = frame("b");
+  assert.ok(back.includes("HP 16/20") && back.some((label) => label.includes("Damage route  /  Step 6 of 6")));
+  frame("r");
+
   // Force evaluation of the entry module again. This does not run the Rust watcher.
   for (let i = 0; i < reloadStep; ++i) frame("Space");
   assert.ok(frame().includes("2 turns remaining"));

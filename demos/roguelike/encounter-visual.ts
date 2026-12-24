@@ -2,8 +2,8 @@ import { createGame, hud } from "../../runtime/game/index.ts";
 import { isKeyPressed } from "../../runtime/rendering/index.ts";
 import { drawRect, rgb } from "../../runtime/ui/index.ts";
 import { STAIRS_DOWN, WALL } from "./dungeon.ts";
-import { step } from "../../runtime/sim/index.ts";
-import { createEncounter, encounter, eventText, focusLeft, reloadStep, routes, statusText } from "./encounter.ts";
+import { createRecorder, fork, step } from "../../runtime/sim/index.ts";
+import { encounter, eventText, focusLeft, reloadStep, routes, statusText } from "./encounter.ts";
 
 const ink = rgb(232, 240, 244);
 const muted = rgb(157, 177, 192);
@@ -14,27 +14,42 @@ const hero = rgb(102, 222, 209);
 const foe = rgb(250, 147, 132);
 const gold = rgb(250, 205, 124);
 
-let route: keyof typeof routes = "damage";
-let world = createEncounter();
-let events: string[] = [];
+type Route = keyof typeof routes;
+/** One way through the encounter. A fork adds another, and the one it came from stays as it was. */
+const newRun = (route: Route) => ({ route, recorder: createRecorder(encounter, { seed: 1 }), events: ["The hero enters the room."] });
+let runs = [newRun("damage")];
+let live = 0;
+const other = (route: Route): Route => (route === "damage" ? "escape" : "damage");
 
-function reset() {
-  world = createEncounter();
-  events = [];
+/** The routes differ only in their last action, so the other one can start at any turn before it. */
+function forkRun() {
+  const { route, recorder } = runs[live];
+  const tick = Math.min(recorder.world.tick, routes[route].length - 1);
+  const start = fork(encounter, recorder.recording(), tick, other(route));
+  live = runs.push({ route: other(route), recorder: createRecorder(encounter, start), events: [`Fork at turn ${tick}.`] }) - 1;
 }
 
 const game = createGame({ background: rgb(15, 23, 33) });
 game.onFrame(({ vpW, vpH }) => {
   if (isKeyPressed("Tab")) {
-    route = route === "damage" ? "escape" : "damage";
-    reset();
+    runs = [newRun(other(runs[live].route))];
+    live = 0;
   } else if (isKeyPressed("r")) {
-    reset();
-  } else if (isKeyPressed("Space") && world.tick < routes[route].length) {
-    const result = step(encounter, world, [routes[route][world.tick]]);
-    world = result.world;
-    events = result.events.map(eventText);
+    runs = [newRun(runs[live].route)];
+    live = 0;
+  } else if (isKeyPressed("f")) {
+    forkRun();
+  } else if (isKeyPressed("b")) {
+    live = (live + 1) % runs.length;
+  } else if (isKeyPressed("Space")) {
+    const { route, recorder: { world, record } } = runs[live];
+    if (world.tick < routes[route].length) {
+      const result = step(encounter, world, [routes[route][world.tick]]);
+      record(result);
+      runs[live].events = result.events.map(eventText);
+    }
   }
+  const { route, recorder: { world }, events } = runs[live];
 
   const scale = Math.min(vpW / 800, vpH / 600);
   const left = (vpW - 800 * scale) / 2;
@@ -54,7 +69,8 @@ game.onFrame(({ vpW, vpH }) => {
   const status = statusText(state);
 
   label("Roguelike encounter", 24, 25, ink, 3);
-  label(`${route === "damage" ? "Damage" : "Escape"} route  /  Step ${tick} of ${length}`, 24, 61, muted);
+  label(`${route === "damage" ? "Damage" : "Escape"} route  /  Step ${tick} of ${length}` +
+    (runs.length > 1 ? `  /  Branch ${live + 1} of ${runs.length}` : ""), 24, 61, muted);
   for (let i = 0; i < length; i++) {
     rect(24 + i * (752 / length), 88, 752 / length - 4, 3,
       i === reloadStep - 1 ? gold : i < tick ? hero : floor);
@@ -100,12 +116,11 @@ game.onFrame(({ vpW, vpH }) => {
 
   rect(24, 444, 752, 94, surface);
   label("Events", 40, 456, muted);
-  const lines = events.length ? events : ["The hero enters the room."];
-  lines.forEach((event, i) => label(event, 40, 477 + i * 15));
+  events.forEach((event, i) => label(event, 40, 477 + i * 15));
 
   const next = routes[route][tick];
   const hint = atReload ? "Reload checkpoint: save encounter-visual.ts to test hot reload."
     : next ? `Next action: ${next.type === "move" ? next.direction : next.type}` : "Route complete.";
   label(hint, 24, 552, atReload ? gold : muted);
-  label("Space  Step       Tab  Switch route       R  Reset", 24, 576);
+  label("Space Step   Tab Route   R Reset   F Fork   B Next branch", 24, 576);
 });

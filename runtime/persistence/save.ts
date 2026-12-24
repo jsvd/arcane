@@ -7,6 +7,7 @@ import type {
 } from "./types.ts";
 import { createMemoryStorage } from "./storage.ts";
 import { cloneSnapshot, _decodeSnapshotEnvelope, encodeSnapshot } from "../state/snapshot-codec.ts";
+import { _refuseEffectInRule } from "../sim/rule-scope.ts";
 
 const FORMAT = "arcane.save";
 
@@ -134,6 +135,7 @@ export function createSaveStore<S>(config: SaveStoreConfig<S>): SaveStore<S> {
   }
 
   function save(state: S, options: SaveOptions = {}): SaveResult {
+    _refuseEffectInRule("save");
     const { slot = "default", label, playtime } = options;
     const problem = check(state);
     if (problem) return { ok: false, ...problem };
@@ -186,6 +188,9 @@ export function createSaveStore<S>(config: SaveStoreConfig<S>): SaveStore<S> {
       }
     },
     readRaw: (slot = "default") => storage.read(prefix + slot),
-    remove: (slot = "default") => storage.remove(prefix + slot),
+    remove: (slot = "default") => {
+      _refuseEffectInRule("remove");
+      storage.remove(prefix + slot);
+    },
   };
 }

@@ -13,6 +13,7 @@ import { tween } from "./tween.ts";
 import { easeOutQuad } from "./easing.ts";
 import { drawRect } from "../ui/primitives.ts";
 import { getViewportSize } from "../rendering/input.ts";
+import { _refuseEffectInRule } from "../sim/rule-scope.ts";
 
 /** Internal camera shake state (global singleton). */
 let shakeState = {
@@ -36,6 +37,7 @@ export function shakeCamera(
   duration: number,
   frequency: number = 20,
 ): void {
+  _refuseEffectInRule("shakeCamera");
   shakeState.active = true;
 
   // Store original intensity for interpolation
@@ -121,6 +123,7 @@ export function flashScreen(
   duration: number,
   startOpacity: number = 0.8,
 ): void {
+  _refuseEffectInRule("flashScreen");
   flashState.active = true;
   flashState.r = r;
   flashState.g = g;
