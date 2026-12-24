@@ -54,7 +54,7 @@ function draw(physics: Physics): void {
   physics.bodies.forEach(drawShape);
 }
 
-createGame({ name: "yard", background: rgb(24, 28, 38) }).onFrame(({ dt, vpW, vpH }) => {
+createGame({ background: rgb(24, 28, 38) }).onFrame(({ dt, vpW, vpH }) => {
   setCamera(250 - vpW / 2, 220 - vpH / 2);
   if (isKeyPressed("r")) [runs, live, shown] = [[begin()], 0, null];
   if (isKeyPressed("b")) [live, shown] = [(live + 1) % runs.length, null];
