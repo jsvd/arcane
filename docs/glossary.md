@@ -153,6 +153,12 @@ A promise that must hold in every state or for every step of a game, with a stab
 **Random Play**
 Playing a game with random legal actions from a seed to find a broken invariant. `checkRandomPlay()` shortens a failing game. See `runtime/testing/random-play.ts`.
 
+**Policy**
+A scripted player with an ID and a version. It chooses the next actions from the state. See `runtime/testing/corpus.ts`.
+
+**Corpus**
+Many games, one for each policy and seed. `playCorpus()` plays it, and `compareCorpora()` compares two versions of a game on the same seeds. See [comparing versions](simulation.md#comparing-versions-of-a-game).
+
 **Dead End**
 A state from which the goal can no longer be reached, although the game goes on. Also called a softlock. `checkReachableStates()` finds a shortest way into one. See [every reachable state](simulation.md#every-reachable-state).
 

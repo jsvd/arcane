@@ -39,6 +39,9 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Card battler never loses or copies a card | Random play with an invariant over all zones | 100 random games of up to 100 steps | `duplicated-card` |
 | Height queries give the exact answer, and edges and ties do not depend on the order of the data | [reference.test.ts](../../runtime/spatial/reference.test.ts): counting unit cubes. [ruin.test.ts](../../demos/two-storey-ruin/ruin.test.ts): values worked out by hand | 400 random worlds of 6 × 6 × 6 units with up to 7 volumes, and one level | `shared-edge`, `touch-collides`, `holes-one-by-one`, `ties-by-position`, `far-floor-first` |
 | A level at height 0 is drawn and picked where flat isometric maps are | [spatial.test.ts](../../runtime/spatial/spatial.test.ts): the sprites of `drawIsoTilemap` and the tiles of `worldToGrid` | One 6 × 5 map, 97,263 pixels | `tile-corner-drawn` |
+| A corpus does not depend on the order of its seeds or the number of workers | [corpus.test.ts](../../runtime/testing/corpus.test.ts) and [balance.test.ts](../../demos/roguelike/balance.test.ts): the seeds in parts and backwards. `compare-policies.mjs --check`: real workers | 7 hand-made corridors, 12 dungeons, 3 policies | `corpus-follows-workers`, `shared-policy-stream` |
+| Games of a corpus are played and judged correctly | corpus.test.ts: fates worked out by hand. [The trials of #53](../../demos/roguelike/experiments/corpus.test.ts), which have their own loop | 7 seeds, and 32 trials | `blocked-level-played`, `budget-is-defeat`, `blocked-left-out`, `unlike-pairs` |
+| The 95% intervals are what they claim | [estimate.test.ts](../../runtime/testing/estimate.test.ts): Wilson's formula by hand, the binomial distribution, and how often the true mean is inside | 400 samples of 40 skewed values | `certain-from-two`, `narrow-interval` |
 
 ## Commands and cost
 
@@ -49,6 +52,8 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Suite, Node | `./scripts/run-tests.sh` | 38 s | Yes |
 | Suite, V8 | `cargo run -- test` | 134 s, build excluded | Yes |
 | Host parity | `node scripts/check-parity.mjs` | 6 s, build excluded | Yes, in the V8 job |
+| Scripted players | `node scripts/compare-policies.mjs --seeds 12 --workers 2 --check` | 9 s | Yes, in the Node job |
+| Larger corpus | `node scripts/compare-policies.mjs --seeds 400` | 190 s wall time on two workers | No |
 | Long sweep | `node scripts/sweep-spawns.mjs` | 1.4 s | No |
 | GPU | `./scripts/run-gpu-tests.sh` | 3 s, build excluded | Yes, on software Vulkan |
 

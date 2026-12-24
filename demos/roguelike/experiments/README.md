@@ -104,5 +104,5 @@ To change the experiment, edit the JSON file, run the test to get the new hash, 
 | --- | --- |
 | [#16](https://github.com/jsvd/arcane/issues/16) | Check ids, versions, case counts and a verdict that separates pass, fail and inconclusive. The small version here should move to that registry |
 | [#20](https://github.com/jsvd/arcane/issues/20) | Showing a changed check, limit or seed set as a review item, and marking old results as stale |
-| [#24](https://github.com/jsvd/arcane/issues/24) | A batch runner with paired per-seed results, uncertainty, revisions, and crashes kept apart from turn limits |
+| [#24](https://github.com/jsvd/arcane/issues/24) | A batch runner with paired per-seed results, uncertainty, revisions, and crashes kept apart from turn limits. It is [here](../../../docs/simulation.md#comparing-versions-of-a-game), and [plays the same trials](corpus.test.ts). `estimateMean(differences, { seed: 53 })` gives the registered interval |
 | [#38](https://github.com/jsvd/arcane/issues/38) | Time, tokens and changed lines for every attempt, including rejected ones |

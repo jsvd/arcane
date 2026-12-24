@@ -213,6 +213,12 @@ function playAndCheck(game: AnyGame, plays: Iterable<Play>, expired: () => boole
   return { game, explored, actions: tally.actions, findings: tally.findings(stopped) };
 }
 
+/** @internal By name first, so an action with many arguments does not crowd out the others. */
+export function _pickAction(rng: Rng, pool: readonly any[]): any {
+  const type = rng.pick([...new Set(pool.map((action) => action.type))]);
+  return rng.pick(pool.filter((action) => action.type === type));
+}
+
 /** Mostly legal actions, and one refused action in five so that refusals are tested too. */
 function randomActions(game: AnyGame, rng: Rng, maxSteps: number): Play["next"] {
   const malformed = _malformed(game);
@@ -230,9 +236,7 @@ function randomActions(game: AnyGame, rng: Rng, maxSteps: number): Play["next"] 
     const wanted = legal.length === 0 || rng.int(1, 5) === 1 ? refused : legal;
     const pool = wanted.length > 0 ? wanted : legal;
     if (pool.length === 0) return null;
-    // By name first, so an action with many arguments does not crowd out the others.
-    const type = rng.pick([...new Set(pool.map((action) => action.type))]);
-    return rng.pick(pool.filter((action) => action.type === type));
+    return _pickAction(rng, pool);
   }
 
   return (world, stepsTaken) => {

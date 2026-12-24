@@ -11,10 +11,199 @@ declare module "@arcane/runtime/testing" {
   import type { NewWorld } from "@arcane/runtime/sim";
   import type { RecorderOptions } from "@arcane/runtime/sim";
   import type { Recording } from "@arcane/runtime/sim";
+  import type { Rng } from "@arcane/runtime/state";
   import type { StartOf } from "@arcane/runtime/sim";
   import type { StateOf } from "@arcane/runtime/sim";
   import type { StepResult } from "@arcane/runtime/sim";
   import type { World } from "@arcane/runtime/sim";
+  /** How one policy did on a corpus. */
+  export type PolicySummary = Readonly<{
+      policy: string;
+      version: number;
+      /** All games, blocked levels and crashes included. */
+      games: number;
+      outcomes: Readonly<Record<Outcome, number>>;
+      /** Games won as a share of all games. */
+      completion: Estimate;
+      /** Steps of the games that were won. */
+      stepsToWin: Estimate;
+      /** The mean of each number that `measure` gave, over the games where it applies. */
+      measures: Readonly<Record<string, Estimate>>;
+      /** How often each reason was given, for outcomes that have one. */
+      reasons: Readonly<Record<string, number>>;
+  }>;
+  /** One seed, played by the same policy in two versions of a game. */
+  export type Pair = Readonly<{
+      seed: number;
+      before: number;
+      after: number;
+  }>;
+  /** The mean of the paired differences, after minus before, and the pair with the largest one. */
+  export type Change = Estimate & Readonly<{
+      outlier: Pair | null;
+  }>;
+  /** What changed for one policy between two corpora. */
+  export type PolicyComparison = Readonly<{
+      policy: string;
+      version: number;
+      /** Seeds played in both. */
+      pairs: number;
+      /** Seeds by how they ended before and after, for example `"lost to won": 5`. */
+      outcomes: Readonly<Record<string, number>>;
+      wonOnlyBefore: readonly number[];
+      wonOnlyAfter: readonly number[];
+      /** The change in the share of games won. */
+      completion: Estimate;
+      /** Over the seeds won in both. */
+      stepsToWin: Change;
+      /** For each number, over the seeds where it applies in both. */
+      measures: Readonly<Record<string, Change>>;
+  }>;
+  /** Two versions of a game, compared on the same seeds. */
+  export type CorpusComparison = Readonly<{
+      before: Pick<CorpusReport, "game" | "engine">;
+      after: Pick<CorpusReport, "game" | "engine">;
+      policies: readonly PolicyComparison[];
+  }>;
+  /** Work out rates and means for each policy. See {@link estimateShare} and {@link estimateMean} for the intervals. */
+  export declare function summarizeCorpus(report: CorpusReport): readonly PolicySummary[];
+  /**
+   * Compare two versions of a game seed by seed. Both corpora must have the same seeds, starts,
+   * policies and budget. The interval of a difference is about the seeds: what another sample of them
+   * could have given. It says nothing about players. There is one interval for each number, so with
+   * many of them expect some to miss.
+   *
+   * @throws Error if the corpora were not played with the same plan.
+   */
+  export declare function compareCorpora(before: CorpusReport, after: CorpusReport): CorpusComparison;
+  /** A report as short text. */
+  export declare function corpusText(report: CorpusReport): string;
+  /** A comparison as short text. */
+  export declare function comparisonText({ before, after, policies }: CorpusComparison): string;
+
+  /** A scripted player. It knows only what `play` gives it, so that the same seed plays the same game. */
+  export type Policy<G extends AnyGame> = Readonly<{
+      id: string;
+      /** Raise it when the policy chooses differently, so that older results are not compared with new ones. */
+      version: number;
+      /**
+       * Start one game and return the function that plays it. Whatever the policy remembers belongs in
+       * here, because games are played in any order. Draw only from `rng`.
+       *
+       * The returned function gives the actions of the next step, or null when it does not know how to go on.
+       */
+      play(rng: Rng, game: AnyGame): (state: StateOf<G>) => readonly ActionOf<G>[] | null;
+  }>;
+  /**
+   * How one game went.
+   *
+   * - `"won"`, `"lost"` - What `ended` said.
+   * - `"stuck"` - The policy had no move, threw, or in a turn-based game had every action refused.
+   * - `"unreachable"` - `unreachable` showed that the start cannot be won. No policy played it.
+   * - `"crash"` - A rule threw, or a `checked` game broke an invariant.
+   * - `"out-of-budget"` - Still going after `maxSteps`. That can be a slow policy or one that walks in circles.
+   */
+  export type Outcome = "won" | "lost" | "stuck" | "unreachable" | "crash" | "out-of-budget";
+  /** Which games to play and how to judge them. */
+  export type CorpusPlan<G extends AnyGame> = Readonly<{
+      /** Every policy plays every seed once. */
+      seeds: readonly number[];
+      policies: readonly Policy<G>[];
+      /** The step budget of one game. There is no time limit, because results would depend on the machine. */
+      maxSteps: number;
+      /** How the game of a seed starts. Default: `{ seed }`. */
+      start?(seed: number): NewWorld<G>;
+      /** Say when a game is over. */
+      ended(state: StateOf<G>): "won" | "lost" | null;
+      /** Look at a first state. Return why the game cannot be won from there, or null. Return a reason only if it is certain. */
+      unreachable?(state: StateOf<G>): string | null;
+      /**
+       * Numbers to compare, such as damage taken, from all states of a game in order. Null means that a
+       * number does not apply to this game. It is not called for `"unreachable"` and `"crash"`.
+       */
+      measure?(states: readonly StateOf<G>[]): Readonly<Record<string, number | null>>;
+  }>;
+  /** The game that one policy played on one seed. */
+  export type CorpusGame = Readonly<{
+      seed: number;
+      policy: string;
+      outcome: Outcome;
+      /** Why, for `"stuck"`, `"unreachable"` and `"crash"`. */
+      reason?: string;
+      /** Steps played. */
+      steps: number;
+      /** What `measure` returned. Empty for `"unreachable"` and `"crash"`. */
+      measures: Readonly<Record<string, number | null>>;
+      /** A hash of the last world. Missing if nothing was played. */
+      hash?: string;
+  }>;
+  /** Every game of a corpus as plain data, for `JSON.stringify`. Sorted by policy and seed. */
+  export type CorpusReport = Readonly<{
+      format: "arcane.corpus";
+      /** Version of this format. */
+      version: 1;
+      game: Readonly<{
+          id: string;
+          revision: number;
+      }>;
+      engine: Readonly<{
+          version: string;
+      }>;
+      policies: readonly Readonly<{
+          id: string;
+          version: number;
+      }>[];
+      maxSteps: number;
+      /** How the game of each seed started. Every policy got the same start. */
+      starts: readonly Readonly<{
+          seed: number;
+          start: NewWorld<AnyGame>;
+      }>[];
+      games: readonly CorpusGame[];
+  }>;
+  /** One game of a corpus, to look at or to keep. */
+  export type PlayedGame<G extends AnyGame> = Readonly<{
+      outcome: Outcome;
+      reason?: string;
+      /** The game up to its last complete step. `replay` plays it. */
+      recording: Recording<G>;
+      /** The actions of the step that crashed. To save the crash, give `[...recording.ticks, crashedOn]` to `checkExample`. */
+      crashedOn?: readonly ActionOf<G>[];
+  }>;
+  /** Random legal actions: one per step in a turn-based game, otherwise up to two. */
+  export declare const randomLegal: Policy<any>;
+  /**
+   * Play every policy on every seed and note how each game went. The rules are run by `step`, as in
+   * the live game. The same plan gives the same report, whatever the order of its seeds. So a large
+   * corpus can be split by seed, played in parallel and joined with {@link mergeCorpora}.
+   *
+   * @throws Error if a seed or a policy is listed twice, or if a function of the plan throws.
+   *
+   * @example
+   * const report = playCorpus(skirmish, {
+   *   seeds: [1, 2, 3, 4, 5, 6, 7, 8], policies: [randomLegal, headsOn], maxSteps: 200,
+   *   ended: ({ hero, goblin }) => (goblin.hp <= 0 ? "won" : hero.hp <= 0 ? "lost" : null),
+   *   measure: (states) => ({ damage: states[0].hero.hp - states.at(-1)!.hero.hp }),
+   * });
+   * console.log(corpusText(report));
+   */
+  export declare function playCorpus<G extends AnyGame>(game: G, plan: CorpusPlan<G>): CorpusReport;
+  /**
+   * Play one game of a corpus again and record it, for example an outlier that a comparison names.
+   *
+   * @example
+   * const { recording } = recordGame(skirmish, plan, "heads-on", 7);
+   * replay(skirmish, decodeRecording(encodeRecording(recording)));
+   */
+  export declare function recordGame<G extends AnyGame>(game: G, plan: CorpusPlan<G>, policy: string, seed: number): PlayedGame<G>;
+  /**
+   * Join reports about different seeds, such as those of several workers. The result is the report
+   * that one call of {@link playCorpus} with all the seeds gives.
+   *
+   * @throws Error if the parts differ in more than their seeds, or share a seed.
+   */
+  export declare function mergeCorpora(parts: readonly CorpusReport[]): CorpusReport;
+
   /**
    * Live debug session — input injection + frame probes + analysis.
    *
@@ -142,6 +331,42 @@ declare module "@arcane/runtime/testing" {
       x: number;
       y: number;
   }[], threshold: number): boolean;
+
+  /** A number worked out from a sample, and how far it can be trusted. */
+  export type Estimate = Readonly<{
+      /** The share or mean in the sample. Null without cases. */
+      value: number | null;
+      /** The 95% interval. Null when the sample cannot give one: no cases, or for a mean fewer than ten or all the same. */
+      interval: readonly [low: number, high: number] | null;
+      /** Cases in the sample. */
+      n: number;
+  }>;
+  /**
+   * A share of cases, such as games won, with the 95% Wilson score interval. The interval stays
+   * inside 0 to 1, and is not empty when all cases agree.
+   *
+   * @example
+   * estimateShare(8, 10); // { value: 0.8, interval: [0.49, 0.94], n: 10 }, rounded
+   */
+  export declare function estimateShare(count: number, n: number): Estimate;
+  /**
+   * A mean with a 95% percentile bootstrap interval: the sample is drawn again with replacement many
+   * times, and the interval holds the middle 95% of the means. It makes no assumption about the shape
+   * of the values. A few cases show too little of the spread, so with fewer than 10 there is no
+   * interval, and with fewer than about 20 it is rather too narrow.
+   *
+   * For a paired comparison, give it the difference of each pair.
+   *
+   * @param options.resamples - Default: 10,000.
+   * @param options.seed - Seed of the draws. Default: 1. The same values in the same order give the same interval.
+   *
+   * @example
+   * estimateMean(pairs.map(({ before, after }) => after.damage - before.damage));
+   */
+  export declare function estimateMean(values: readonly number[], options?: Readonly<{
+      resamples?: number;
+      seed?: number;
+  }>): Estimate;
 
   type Steps<G> = readonly (readonly ActionOf<G>[])[];
   /** Options for {@link checkReachableStates}: how the game starts, what to look for and how far to go. */

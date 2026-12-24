@@ -22,6 +22,7 @@ export type {
 } from "./types.ts";
 export { createWorld, defineGame } from "./game.ts";
 export { step } from "./step.ts";
+export { legalActions } from "./candidates.ts";
 export { checked } from "./invariants.ts";
 export { createTicker } from "./ticker.ts";
 export type { Ticker } from "./ticker.ts";
