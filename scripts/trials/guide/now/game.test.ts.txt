@@ -1,0 +1,48 @@
+import { combine, createWorld, step } from "@arcane/runtime/sim";
+import type { ActionOf } from "@arcane/runtime/sim";
+import { assert, assertPassed, checkRandomPlay, describe, it } from "@arcane/runtime/testing";
+import { encounter, routes } from "../encounter.ts";
+import type { Encounter } from "../encounter.ts";
+import { armor } from "./armor.ts";
+import { hardEncounter } from "./game.ts";
+import { poison } from "./poison.ts";
+
+type Action = ActionOf<typeof hardEncounter>;
+const wait: Action = { type: "equip" };
+const fight: readonly Action[] = [...routes.damage, wait, { type: "drink" }, { type: "move", direction: "right" }];
+
+const play = (game: typeof hardEncounter, actions: readonly Action[]) =>
+  actions.reduce((world, action) => step(game, world, [action]).world, createWorld(game, { seed: 1 })).state;
+const summary = ({ game, armor, poison }: ReturnType<typeof play>) =>
+  [game.turn, game.player.hp, game.entities[0].hp, armor.points, poison.turns, poison.antidotes];
+
+describe("Encounter with armor and poison", () => {
+  it("plays a fight as worked out by hand", () => {
+    // turn, hero, skeleton, armor, poisoned turns, antidotes
+    assert.deepEqual([6, 7, 8, 9].map((turns) => summary(play(hardEncounter, fight.slice(0, turns)))), [
+      [6, 17, 2, 3, 2, 1],
+      [7, 12, 2, 2, 2, 1],
+      [8, 9, 2, 1, 2, 0],
+      [9, 8, -4, 1, 1, 0],
+    ]);
+  });
+
+  it("asks the poison first if a game says so", () => {
+    const other = combine(encounter, [armor, poison], { after: { absorb: ["frail"] } });
+    assert.equal(play(other, fight.slice(0, 7)).game.player.hp, 10);
+  });
+
+  it("ends without a scratch on the way to the stairs", () => {
+    assert.deepEqual(summary(play(hardEncounter, routes.escape)), [6, 20, 10, 4, 0, 1]);
+  });
+
+  it("does not change the encounter without modules", () => {
+    const start = createWorld(encounter, { seed: 1 });
+    const { game }: Encounter = routes.damage.reduce((world, action) => step(encounter, world, [action]).world, start).state;
+    assert.deepEqual([game.player.hp, game.entities[0].hp], [16, 2]);
+  });
+
+  it("keeps its promises in random play", () => {
+    assertPassed(checkRandomPlay(hardEncounter, { seed: 1 }));
+  });
+});

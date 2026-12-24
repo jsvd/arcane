@@ -1,0 +1,20 @@
+import { assert, describe, it } from "@arcane/runtime/testing";
+import { createEncounter, routes, stepEncounter } from "./encounter.ts";
+import { addModules } from "./saves.ts";
+
+const before = routes.damage.slice(0, -1);
+/** Turn 5 of the damage route in the game without modules, beside the skeleton. */
+const { armor: _, poison: __, ...old } = before.reduce(stepEncounter, createEncounter({ armor: false, poison: false }));
+
+describe("A save from before there were modules", () => {
+  it("becomes the state of a new game at the same turn", () => {
+    const now = before.reduce(stepEncounter, createEncounter());
+    const plain = (state: typeof now) => ({ ...state, game: { ...state.game, rng: state.game.rng.snapshot() } });
+    assert.deepEqual(plain(addModules(old)), plain(now));
+  });
+
+  it("goes on with armor and poison", () => {
+    const state = stepEncounter(addModules(old), routes.damage.at(-1)!);
+    assert.deepEqual([state.game.player.hp, state.armor!.points, state.poison!.turns], [17, 3, 2]);
+  });
+});
