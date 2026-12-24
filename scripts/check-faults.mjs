@@ -1899,11 +1899,12 @@ if (process.argv[2] === "--list") {
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
-for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer", "demos/knight"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
-for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer", "scripts"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
-for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
-// Shaders and the font, which a browser build takes from there
-cpSync(join(root, "core/src/renderer"), join(copy, "core/src/renderer"), { recursive: true });
+const folders = [
+  "runtime", "scripts", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle",
+  "demos/two-storey-ruin", "demos/verified-transfer", "demos/knight",
+  "core/src/renderer", // Shaders and the font, which a browser build takes from there
+];
+for (const dir of folders) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 
 /** Run test files in the copy. Returns the number of passing tests and each failure with its reason. */
 async function runTests(files) {
