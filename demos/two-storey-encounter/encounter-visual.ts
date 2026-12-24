@@ -27,7 +27,7 @@ const ACTION_KEYS: [string, Action][] = [
 ];
 const GRAY = rgb(170, 184, 200);
 const FLOORS = ["auto", "ground", "upper"] as const;
-const LIGHTS: readonly Light[] = ["rays", "floors", "off"];
+const LIGHTS: readonly Light[] = ["off", "rays", "floors"];
 const START = "The gate is locked. The guard upstairs has the key";
 
 let recorder = createRecorder(encounter, { seed: 1 });
