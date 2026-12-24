@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 
 const CONTRACTS = "runtime/testing/contracts.test.ts";
 const PLAY = "demos/roguelike/play-contract.test.ts";
-const STATE = "runtime/state/*.test.ts";
 const MIGRATION = "runtime/persistence/migration.test.ts";
 const SIM = "runtime/sim/sim.test.ts";
 const RECORDING = "runtime/sim/recording.test.ts";
@@ -22,25 +21,23 @@ const EFFECTS = "demos/card-battler/effects.test.ts";
 
 const faults = [
   {
-    name: "dropped-observer",
-    breaks: "Agent actions replace the state without dispatching, as before #57",
-    file: "runtime/agent/protocol.ts",
-    from: "result = store.dispatch([mutation]);",
-    to: `store.replaceState(mutation.apply(store.getState() as S));
-      result = { state: store.getState() as S, diff: { entries: [] }, effects: [], valid: true };`,
+    name: "agent-bypasses-commit",
+    breaks: "Agent actions change the world without the commit that players use, as before #57",
+    file: "runtime/agent/sim.ts",
+    from: "commit(attempted.result);",
+    to: "commit({ ...attempted.result, events: [] });",
     caughtBy: [
-      [CONTRACTS, "holds for agent actions, with both actions previewed before each one", /observers saw a different fight/],
-      ["runtime/agent/commit.test.ts", "records one transaction and one notification for a hit", /\+ \[\]/],
+      [CONTRACTS, "holds for agent actions, with both actions previewed before each one", /a different fight/],
+      [SIM_AGENT, "resolves key presses, agent calls and headless steps the same, illegal actions included", /\[\]/],
     ],
   },
   {
-    name: "single-observer",
-    breaks: "Only the first matching observer hears about a change",
-    file: "runtime/state/observe.ts",
-    from: "{ path: entry.path, diff },\n            );",
-    to: "{ path: entry.path, diff },\n            );\n            break;",
-    caughtBy: [["runtime/agent/commit.test.ts",
-      "matches a player dispatch in state, notifications, diff, history and component index", /units\.\*\.\*/]],
+    name: "single-reaction",
+    breaks: "Only the first matching reaction hears about an event",
+    file: "runtime/sim/step.ts",
+    from: "apply(() => reaction.run(state, event, ctx));",
+    to: "apply(() => reaction.run(state, event, ctx));\n        break;",
+    caughtBy: [[SIM, "run in declared order for any registration order, and name what they answer", /finisher|defeated|goblin/]],
   },
   {
     name: "lost-rng",
@@ -48,30 +45,42 @@ const faults = [
     file: "runtime/state/snapshot-codec.ts",
     from: "return createRng(state);",
     to: "return createRng(state.seed);",
+    caughtBy: [["runtime/persistence/save.test.ts", "continues an RNG handle from its cursor", /2 !== 4/]],
+  },
+  {
+    name: "lost-cursor",
+    breaks: "A step restarts the random stream from the world's seed",
+    file: "runtime/sim/step.ts",
+    from: "const rng = createRng(world.rng);",
+    to: "const rng = createRng(world.rng.seed);",
     caughtBy: [
-      [CONTRACTS, "holds when every turn is saved, loaded and resumed in a new store", /^turn 1: wrong next die/],
+      [CONTRACTS, "holds when every turn is saved, loaded and resumed", /^turn \d: wrong/],
+      [CONTRACTS, "holds for a session played tick by tick and for the replay of its recording", /^tick \d: wrong/],
     ],
   },
   {
     name: "preview-spends-dice",
-    breaks: "Previews run on the live state instead of a copy",
+    breaks: "getState/setState previews run on the live state instead of a copy",
     file: "runtime/agent/protocol.ts",
     from: "cloneSnapshot(action.handler(cloneSnapshot(state), args))",
     to: "cloneSnapshot(action.handler(state, args))",
-    caughtBy: [[CONTRACTS, "holds for agent actions, with both actions previewed before each one", /preview 1: wrong/]],
+    caughtBy: [["runtime/agent/snapshot.test.ts", "can preview the same fork action that executes", /./]],
   },
   {
-    name: "restore-through-json",
-    breaks: "replaceState detaches its input with a JSON round trip, which drops the RNG handle",
-    file: "runtime/state/store.ts",
-    from: "state = newState;",
-    to: "state = JSON.parse(JSON.stringify(newState));",
-    caughtBy: [
-      [CONTRACTS, "holds when every turn is saved, loaded and resumed in a new store", /rng\.int is not a function/],
-      [CONTRACTS, "repeats after a rewind, with the component index back at the start", /rng\.int is not a function/],
-    ],
-    // The store and the RNG each still pass their own tests. Only using them together fails.
-    missedBy: [STATE],
+    name: "preview-commits",
+    breaks: "Simulating an action on a step game also commits it",
+    file: "runtime/agent/sim.ts",
+    from: "return { ok: true, state: attempted.result.world.state, events: attempted.result.events };",
+    to: "commit(attempted.result);\n      return { ok: true, state: attempted.result.world.state, events: attempted.result.events };",
+    caughtBy: [[CONTRACTS, "holds for agent actions, with both actions previewed before each one", /^preview 1: /]],
+  },
+  {
+    name: "refused-action-runs",
+    breaks: "A refused action still runs",
+    file: "runtime/sim/step.ts",
+    from: "rejected.push({ index, action, reason });\n        return;\n",
+    to: "rejected.push({ index, action, reason });\n        if (!Object.hasOwn(game.actions, type)) return;\n",
+    caughtBy: [[SIM, "rejects an illegal action without a draw and runs the others", /./]],
   },
   {
     name: "truncated-search",
@@ -90,17 +99,8 @@ const faults = [
     file: "runtime/testing/tas.ts",
     from: "encodeSnapshot({ state, rng })",
     to: "encodeSnapshot({ state })",
-    caughtBy: [[CONTRACTS, "finds a shortest unhurt win that an agent can then play in the live store",
+    caughtBy: [[CONTRACTS, "finds a shortest unhurt win that an agent can then play in the live game",
       /search missed a win that enumeration found/]],
-  },
-  {
-    name: "leaky-rejection",
-    breaks: "Update callbacks edit committed state, as before #11",
-    file: "runtime/state/transaction.ts",
-    from: "fn(copyDraft(current))",
-    to: "fn(current)",
-    caughtBy: [["runtime/state/isolation.test.ts",
-      "keeps gold, history, and observers unchanged when a dispatch is rejected", /5 !== 10/]],
   },
   {
     name: "unstamped-save",
@@ -283,7 +283,7 @@ const is = (expected, actual) => expected instanceof RegExp ? expected.test(actu
 const show = ({ file, test, reason }) => `${file} > ${test}: ${reason.split("\n").slice(0, 3).join(" ")}`;
 
 /** Describe everything that went wrong with one fault. An empty list means it was caught as expected. */
-async function check({ file, from, to, caughtBy, missedBy = [] }) {
+async function check({ file, from, to, caughtBy }) {
   const path = join(copy, file);
   const source = readFileSync(path, "utf8");
   const matches = source.split(from).length - 1;
@@ -296,11 +296,6 @@ async function check({ file, from, to, caughtBy, missedBy = [] }) {
       if (failures.some((f) => f.file === testFile && is(test, f.test) && reason.test(f.reason))) continue;
       problems.push(`not caught by ${testFile} > ${test} with ${reason}`,
         ...failures.map((f) => `  failed instead: ${show(f)}`));
-    }
-    if (missedBy.length) {
-      const own = await runTests(missedBy);
-      if (!own.passed) problems.push(`no tests ran for ${missedBy}`);
-      problems.push(...own.failures.map((f) => `no longer only visible across subsystems: ${show(f)}`));
     }
     return problems;
   } finally {
@@ -317,7 +312,7 @@ const started = performance.now();
 const seconds = () => ((performance.now() - started) / 1000).toFixed(1);
 
 // Without a clean control, a failure below would say nothing about the fault.
-const control = await runTests(selected.flatMap((f) => [...f.caughtBy.map(([file]) => file), ...(f.missedBy ?? [])]));
+const control = await runTests(selected.flatMap((f) => f.caughtBy.map(([file]) => file)));
 if (control.failures.length || !control.passed) {
   console.log(`FAIL  control: ${control.passed} tests pass without a fault`);
   for (const failure of control.failures) console.log(`      ${show(failure)}`);

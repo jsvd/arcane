@@ -20,13 +20,12 @@ You have access to: Read, Grep, Glob (read-only). You do NOT modify files.
 | game | `types/game.d.ts` | createGame, entities, HUD, collision events, color sprites, widget helpers, transforms |
 | input | `types/input.d.ts` | action mapping, gamepad, touch, mouse, keyboard |
 | ui | `types/ui.d.ts` | buttons, sliders, toggles, text input, layout, focus, panels, bars |
-| state | `types/state.d.ts` | store, transactions, queries, observers, PRNG, errors |
+| state | `types/state.d.ts` | PRNG, snapshot codec, diffs, queries, errors |
 | sim | `types/sim.d.ts` | defineGame, createWorld, step: actions, systems, reactions, events |
 | physics | `types/physics.d.ts` | rigid bodies, constraints, queries, AABB, raycast, contacts |
 | tweening | `types/tweening.d.ts` | tweens, easing, chains (sequence/parallel/stagger) |
 | particles | `types/particles.d.ts` | particle emitters, update, draw |
 | pathfinding | `types/pathfinding.d.ts` | A* grid pathfinding, hex pathfinding |
-| systems | `types/systems.d.ts` | system(), rule(), extend() |
 | scenes | `types/scenes.d.ts` | scene management, push/pop/replace, transitions |
 | persistence | `types/persistence.d.ts` | save/load, autosave, migrations, storage backends |
 | procgen | `types/procgen.d.ts` | WFC, constraints, validation |

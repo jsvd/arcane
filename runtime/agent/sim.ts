@@ -1,4 +1,5 @@
 import { step } from "../sim/step.ts";
+import { _errorMessage } from "../sim/values.ts";
 import type { ActionOf, Field, Fields, StateOf, StepResult, World } from "../sim/types.ts";
 import { get } from "../state/query.ts";
 import { cloneSnapshot } from "../state/snapshot-codec.ts";
@@ -7,7 +8,6 @@ import type { ActionInfo, ActionResult, AgentProtocol, AnySimGame, SimAgentConfi
 
 type Attempt<G extends AnySimGame> = { result: StepResult<G> } | { error: string };
 
-const message = (error: unknown): string => error instanceof Error ? error.message : String(error);
 const typeText = (field: Field): string =>
   typeof field === "string" ? field : field.map((value) => JSON.stringify(value)).join(" | ");
 
@@ -31,13 +31,13 @@ export function _createSimAgent<G extends AnySimGame>(config: SimAgentConfig<G>)
     try {
       args = parseArgs(argsJson);
     } catch (error) {
-      return { error: `Invalid JSON args: ${message(error)}` };
+      return { error: `Invalid JSON args: ${_errorMessage(error)}` };
     }
     try {
       const result = step(game, config.world(), [{ ...args, type: name } as ActionOf<G>]);
       return result.rejected.length > 0 ? { error: result.rejected[0].reason } : { result };
     } catch (error) {
-      return { error: message(error) };
+      return { error: _errorMessage(error) };
     }
   }
 
@@ -63,7 +63,7 @@ export function _createSimAgent<G extends AnySimGame>(config: SimAgentConfig<G>)
       } catch (error) {
         // Reporting a failure after the world changed would invite a retry that applies the action twice.
         const committed = config.world() === world;
-        const text = committed ? `Action committed, but commit then failed: ${message(error)}` : message(error);
+        const text = committed ? `Action committed, but commit then failed: ${_errorMessage(error)}` : _errorMessage(error);
         return { ok: committed, state: getState(), events: committed ? events : [], error: text };
       }
       return { ok: true, state: world.state, events };

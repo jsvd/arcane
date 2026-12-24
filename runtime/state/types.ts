@@ -41,7 +41,6 @@ type Primitive = string | number | boolean | null | undefined;
 /**
  * Deep recursive readonly utility type. Enforces immutability at the type level
  * by recursively wrapping all properties, arrays, Maps, and Sets as readonly.
- * Applied to state returned by {@link GameStore.getState} to prevent accidental mutation.
  */
 export type DeepReadonly<T> = T extends Primitive
   ? T

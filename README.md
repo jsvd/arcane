@@ -18,7 +18,7 @@ Changing the distance at which an enemy attacks should be easy to evaluate. Star
 ## What works today
 
 - Define scenes and rules in TypeScript. Run pure gameplay tests without a window or GPU.
-- Register game state and actions for inspection through the CLI and MCP. Projects can use the state store or supply their own accessors.
+- Register game state and actions for inspection through the CLI and MCP. Games that run on [`step`](docs/simulation.md) give agents their own actions. Other demos supply their own accessors.
 - Record inputs, check properties and sample frame data. Combine these measurements with visual checks for rendering changes.
 
 The [correctness audit](https://github.com/jsvd/arcane/issues/56) tracks limitations in rollback, simulated actions, search completeness and lighting. Cross-revision comparisons and state-preserving hot reload are [planned work](https://github.com/jsvd/arcane/issues/41).

@@ -5,55 +5,72 @@
 import { describe, it, assert } from "./harness.ts";
 import { registerAgent } from "../agent/protocol.ts";
 import { createSaveStore } from "../persistence/save.ts";
-import { defineGame, replay } from "../sim/index.ts";
-import type { World } from "../sim/index.ts";
-import { createRng, createStore } from "../state/index.ts";
-import type { GameStore, Rng } from "../state/index.ts";
+import { createWorld, defineGame, replay, step } from "../sim/index.ts";
+import type { EventOf, StepResult, World } from "../sim/index.ts";
+import { createRng } from "../state/rng.ts";
 import { createTASSession } from "./tas.ts";
 
 // --- Fixture: a corridor with the hero at 0, a rat at 2 and stairs at 3 ---
 
 type Unit = { x: number; hp: number };
-type Corridor = { rng: Rng; units: { hero: Unit; rat?: Unit }; phase: "playing" | "won" };
-type Place = Omit<Corridor, "rng">;
+type Corridor = { units: { hero: Unit; rat?: Unit }; phase: "playing" | "won" };
 type Action = "step" | "feint";
 
-const start = (): Corridor => ({
-  rng: createRng(7),
-  units: { hero: { x: 0, hp: 6 }, rat: { x: 2, hp: 7 } },
-  phase: "playing",
-});
+const playing = (s: Corridor) => s.phase === "playing" || "The hero has left";
 
 /** Step moves or attacks for 1d6. Feint wastes a die. A living rat next to the hero then hits for 2 on 4+. */
-function turn(s: Place, action: Action, rng: Pick<Rng, "int">): Place {
-  const hero = { ...s.units.hero };
-  let rat = s.units.rat && { ...s.units.rat };
-  if (action === "feint") rng.int(1, 6);
-  else if (rat && rat.x === hero.x + 1) rat.hp -= rng.int(1, 6);
-  else hero.x++;
-  if (rat && rat.hp <= 0) rat = undefined;
-  if (rat && rat.x === hero.x + 1 && rng.int(1, 6) >= 4) hero.hp -= 2;
-  return { units: rat ? { hero, rat } : { hero }, phase: hero.x === 3 ? "won" : "playing" };
-}
-
-const act = (s: Corridor, action: Action): Corridor =>
-  s.phase === "playing" ? { ...turn(s, action, s.rng), rng: s.rng } : s;
-
-/** The same rules for `step`, which keeps the random cursor in the world. */
 const corridor = defineGame({
   id: "corridor",
   revision: 1,
   turnBased: true,
-  setup: (): Place => ({ units: start().units, phase: "playing" }),
+  events: { damage: { target: ["hero", "rat"], amount: "int" }, defeated: {}, won: {} },
+  setup: (): Corridor => ({ units: { hero: { x: 0, hp: 6 }, rat: { x: 2, hp: 7 } }, phase: "playing" }),
   actions: {
-    step: { description: "Move or attack", available, run: (s, _args, ctx) => turn(s, "step", ctx.rng) },
-    feint: { description: "Waste a die", available, run: (s, _args, ctx) => turn(s, "feint", ctx.rng) },
+    step: {
+      description: "Move or attack",
+      available: playing,
+      run(s, _args, ctx): Corridor {
+        const { hero, rat } = s.units;
+        if (rat && rat.x === hero.x + 1) {
+          const amount = ctx.rng.int(1, 6);
+          ctx.emit("damage", { target: "rat", amount });
+          return { ...s, units: { hero, rat: { ...rat, hp: rat.hp - amount } } };
+        }
+        if (hero.x === 2) ctx.emit("won");
+        return { units: { ...s.units, hero: { ...hero, x: hero.x + 1 } }, phase: hero.x === 2 ? "won" : "playing" };
+      },
+    },
+    feint: {
+      description: "Waste a die",
+      available: playing,
+      run(s, _args, ctx) {
+        ctx.rng.int(1, 6);
+        return s;
+      },
+    },
   },
+  reactions: [{
+    id: "death",
+    on: "damage",
+    run(s, { target }, ctx) {
+      const { hero, rat } = s.units;
+      if (target !== "rat" || !rat || rat.hp > 0) return s;
+      ctx.emit("defeated");
+      return { ...s, units: { hero } };
+    },
+  }],
+  systems: [{
+    id: "rat",
+    run(s, ctx) {
+      const { hero, rat } = s.units;
+      if (!rat || rat.x !== hero.x + 1 || ctx.rng.int(1, 6) < 4) return s;
+      ctx.emit("damage", { target: "hero", amount: 2 });
+      return { ...s, units: { rat, hero: { ...hero, hp: hero.hp - 2 } } };
+    },
+  }],
 });
-function available({ phase }: Place): true | string {
-  return phase === "playing" || "The corridor is behind you";
-}
-const withRng = ({ state, rng }: World<Place>): Corridor => ({ ...state, rng: createRng(rng) });
+
+const start = () => createWorld(corridor, { seed: 7 });
 
 /**
  * First 1d6 rolls for seed 7, computed outside the engine by a Python transcription of
@@ -71,107 +88,120 @@ const TRACE: Row[] = [
   [2, 4, null, "playing", 6],
   [3, 4, null, "won", 6],
 ];
-const NOTICES = [
-  ["units.rat.hp", 7, 3],
-  ["units.hero.hp", 6, 4],
-  ["units.rat.hp", 3, 1],
-  ["units.rat", { x: 2, hp: 1 }, undefined],
-  ["phase", "playing", "won"],
+/** Every event of the six turns, in order and with its cause. Worked out by hand. */
+const HIT = { action: "step", index: 0 };
+const BITE = { system: "rat" };
+const HISTORY = [
+  [],
+  [{ type: "damage", target: "rat", amount: 4, cause: HIT }],
+  [{ type: "damage", target: "rat", amount: 2, cause: HIT }, { type: "damage", target: "hero", amount: 2, cause: BITE }],
+  [{ type: "damage", target: "rat", amount: 3, cause: HIT }, { type: "defeated", cause: { reaction: "death", event: 0 } }],
+  [],
+  [{ type: "won", cause: HIT }],
 ];
 
 /** Check the visible state, and the RNG cursor by the die it would roll next. Avoids the snapshot codec. */
-function assertRow(s: Corridor, [x, hp, ratHp, phase, used]: Row, label: string): void {
-  const { hero, rat } = s.units;
-  assert.deepEqual([hero.x, hero.hp, rat?.hp ?? null, s.phase], [x, hp, ratHp, phase], `${label}: wrong state`);
-  assert.equal(createRng(s.rng.snapshot()).int(1, 6), DICE[used], `${label}: wrong next die`);
+function assertRow(world: World<Corridor>, [x, hp, ratHp, phase, used]: Row, label: string): void {
+  const { hero, rat } = world.state.units;
+  assert.deepEqual([hero.x, hero.hp, rat?.hp ?? null, world.state.phase], [x, hp, ratHp, phase], `${label}: wrong state`);
+  assert.equal(createRng(world.rng).int(1, 6), DICE[used], `${label}: wrong next die`);
 }
 
-function watch(store: GameStore<Corridor>): unknown[][] {
-  const notices: unknown[][] = [];
-  for (const pattern of ["units.*.hp", "units.*", "phase"]) {
-    store.observe(pattern, (to, from, { path }) => { notices.push([path, from, to]); });
-  }
-  return notices;
+/** The live side of a game: one world, and the one commit that players and agents share. */
+function session(first: World<Corridor> = start()) {
+  let world = first;
+  const events: EventOf<typeof corridor>[][] = [];
+  const commit = (result: StepResult<typeof corridor>) => {
+    world = result.world;
+    events.push([...result.events]);
+  };
+  const agent = registerAgent({ game: corridor, world: () => world, commit });
+  return { agent, commit, events, world: () => world };
 }
 
-const agentFor = (store: GameStore<Corridor>) => registerAgent<Corridor>({
-  name: "corridor",
-  store,
-  actions: {
-    step: { description: "Move or attack", handler: (s) => act(s, "step") },
-    feint: { description: "Waste a die", handler: (s) => act(s, "feint") },
-  },
-});
-
-function play(agent: ReturnType<typeof agentFor>, action: Action): void {
+function play(agent: ReturnType<typeof session>["agent"], action: Action): void {
   const result = agent.executeAction(action);
   assert.ok(result.ok, result.error);
 }
 
 describe("one hand-calculated trace", () => {
-  it("holds for player dispatches", () => {
-    const store = createStore(start());
-    const notices = watch(store);
+  it("holds for player steps", () => {
+    const player = session();
     TRACE.forEach((row, i) => {
-      const result = store.dispatch([
-        { type: "step", path: "root", description: "Step", apply: (s) => act(s, "step") },
-      ]);
-      assert.ok(result.valid, result.error?.message);
-      assertRow(store.getState() as Corridor, row, `turn ${i + 1}`);
+      player.commit(step(corridor, player.world(), [{ type: "step" }]));
+      assertRow(player.world(), row, `turn ${i + 1}`);
     });
-    assert.deepEqual(notices, NOTICES, "observers saw a different fight");
+    assert.deepEqual(player.events, HISTORY, "a different fight");
   });
 
   it("holds for agent actions, with both actions previewed before each one", () => {
-    const store = createStore(start());
-    const notices = watch(store);
-    const agent = agentFor(store);
-    TRACE.forEach((row, i) => {
-      agent.simulateAction("feint");
-      assertRow(agent.simulateAction("step").state, row, `preview ${i + 1}`);
-      play(agent, "step");
-      assertRow(store.getState() as Corridor, row, `turn ${i + 1}`);
+    const live = session();
+    TRACE.forEach(([x, hp, ratHp, phase], i) => {
+      const before = live.world();
+      live.agent.simulateAction("feint");
+      const preview = live.agent.simulateAction("step").state;
+      assert.deepEqual(
+        [preview.units.hero.x, preview.units.hero.hp, preview.units.rat?.hp ?? null, preview.phase],
+        [x, hp, ratHp, phase], `preview ${i + 1}: wrong state`);
+      assert.equal(live.world(), before, `preview ${i + 1}: changed the world`);
+      play(live.agent, "step");
+      assertRow(live.world(), TRACE[i], `turn ${i + 1}`);
     });
-    assert.deepEqual(notices, NOTICES, "observers saw a different fight");
+    assert.deepEqual(live.events, HISTORY, "a different fight");
   });
 
   it("holds for a session played tick by tick and for the replay of its recording", () => {
-    const session = createTASSession(corridor, { seed: 7 });
-    TRACE.forEach((row, i) => assertRow(withRng(session.step([{ type: "step" }]).world), row, `tick ${i + 1}`));
+    const tas = createTASSession(corridor, { seed: 7 });
+    TRACE.forEach((row, i) => assertRow(tas.step([{ type: "step" }]).world, row, `tick ${i + 1}`));
     TRACE.forEach((row, i) => {
-      const { world, divergence } = replay(corridor, session.recording(), { to: i + 1 });
+      const { world, divergence } = replay(corridor, tas.recording(), { to: i + 1 });
       assert.equal(divergence, null);
-      assertRow(withRng(world), row, `replay to ${i + 1}`);
+      assertRow(world, row, `replay to ${i + 1}`);
     });
   });
 
-  it("holds when every turn is saved, loaded and resumed in a new store", () => {
-    const saves = createSaveStore<Corridor>({ version: 1 });
-    let store = createStore(start());
+  it("holds when every turn is saved, loaded and resumed", () => {
+    const saves = createSaveStore<World<Corridor>>({ version: 1 });
+    let world = start();
     TRACE.forEach((row, i) => {
-      assert.deepEqual(saves.save(store.getState() as Corridor), { ok: true });
+      assert.deepEqual(saves.save(world), { ok: true });
       const loaded = saves.load();
       if (!loaded.ok) throw new Error(loaded.message);
-      store = createStore<Corridor>({ rng: createRng(0), units: { hero: { x: 9, hp: 9 } }, phase: "won" });
-      store.replaceState(loaded.state);
-      play(agentFor(store), "step");
-      assertRow(store.getState() as Corridor, row, `turn ${i + 1}`);
+      const resumed = session(loaded.state);
+      play(resumed.agent, "step");
+      world = resumed.world();
+      assertRow(world, row, `turn ${i + 1}`);
+      assert.deepEqual(resumed.events, [HISTORY[i]]);
     });
   });
 
-  it("repeats after a rewind, with the component index back at the start", () => {
-    const store = createStore(start());
-    store.enableComponentIndex("units");
-    const agent = agentFor(store);
+  it("repeats after a rewind", () => {
+    const live = session();
     for (const attempt of [1, 2, 3]) {
-      assert.deepEqual([...store.getEntitiesWithComponent("hp")], ["hero", "rat"], `attempt ${attempt}: index`);
       TRACE.forEach((row, i) => {
-        play(agent, "step");
-        assertRow(store.getState() as Corridor, row, `attempt ${attempt} turn ${i + 1}`);
+        play(live.agent, "step");
+        assertRow(live.world(), row, `attempt ${attempt} turn ${i + 1}`);
       });
-      assert.deepEqual([...store.getEntitiesWithComponent("hp")], ["hero"], `attempt ${attempt}: index`);
-      agent.rewind();
+      live.agent.rewind();
+      assertRow(live.world(), [0, 6, 7, "playing", 0], `attempt ${attempt}: rewound`);
     }
+  });
+
+  it("changes nothing for a refused action or an unsaveable world", () => {
+    const live = session();
+    for (const action of ["step", "step", "step", "step", "step", "step"] as const) play(live.agent, action);
+    const won = live.world();
+    for (const attempt of [live.agent.simulateAction, live.agent.executeAction]) {
+      assert.equal(attempt("feint").error, "The hero has left");
+    }
+    assert.equal(live.world(), won);
+    assert.equal(live.events.length, 6);
+
+    const broken = session({ ...start(), state: { units: { hero: { x: 0, hp: NaN } }, phase: "playing" } });
+    for (const attempt of [broken.agent.simulateAction, broken.agent.executeAction]) {
+      assert.equal(attempt("step").error, "The given world failed: state.units.hero.hp is NaN");
+    }
+    assert.deepEqual(broken.events, []);
   });
 });
 
@@ -193,42 +223,41 @@ describe("search against exhaustive enumeration", () => {
   const sequences = (length: number) => Array.from({ length: 2 ** length }, (_, code) =>
     Array.from({ length }, (_, i): Action => (code >> i) & 1 ? "feint" : "step"));
 
-  const unhurt = (s: Place) => s.phase === "won" && s.units.hero.hp === 6;
+  const unhurt = (s: Corridor) => s.phase === "won" && s.units.hero.hp === 6;
   const moves = [[{ type: "step" }], [{ type: "feint" }]] as const;
 
-  it("finds a shortest unhurt win that an agent can then play in the live store", () => {
+  it("finds a shortest unhurt win that an agent can then play in the live game", () => {
     // The direct route is hit once, as in TRACE. Three feints line up two misses and a kill in two hits.
     assert.equal(outcome(Array.from({ length: 6 }, () => "step")), 4);
     let shortest = 0;
     while (!sequences(shortest).some((actions) => outcome(actions) === 6)) shortest++;
     assert.equal(shortest, 8);
 
-    const store = createStore(start());
-    const notices = watch(store);
-    const agent = agentFor(store);
-    const session = createTASSession(corridor, { seed: 7 });
+    const live = session();
+    const tas = createTASSession(corridor, { world: live.world() });
 
-    assert.equal(session.findActions({ goal: unhurt, moves, maxTicks: shortest - 1 }).status, "not-within-ticks",
+    assert.equal(tas.findActions({ goal: unhurt, moves, maxTicks: shortest - 1 }).status, "not-within-ticks",
       "search claims a win that enumeration rules out");
-    const result = session.findActions({ goal: unhurt, moves, maxTicks: 10 });
+    const result = tas.findActions({ goal: unhurt, moves, maxTicks: 10 });
     assert.equal(result.status, "found", "search missed a win that enumeration found");
     if (result.status !== "found") return;
     const plan = result.ticks.map(([{ type }]) => type);
     assert.equal(plan.length, shortest, "search found a longer win than enumeration");
     assert.equal(outcome(plan), 6, "the plan does not win unhurt under the hand model");
 
-    assertRow(store.getState() as Corridor, [0, 6, 7, "playing", 0], "after searching");
-    for (const action of plan) play(agent, action);
-    assert.ok(unhurt(store.getState() as Corridor), "the plan failed in the live store");
-    assert.deepEqual(notices.filter(([path]) => path === "phase"), [["phase", "playing", "won"]]);
-    assert.deepEqual(notices.filter(([path]) => path === "units.hero.hp"), []);
+    assertRow(live.world(), [0, 6, 7, "playing", 0], "after searching");
+    for (const action of plan) play(live.agent, action);
+    assert.ok(unhurt(live.world().state), "the plan failed in the live game");
+    const events = live.events.flat();
+    assert.equal(events.filter(({ type }) => type === "won").length, 1);
+    assert.deepEqual(events.filter((event) => event.type === "damage" && event.target === "hero"), []);
   });
 
   it("never reports a win as out of reach when a limit cut the search short", () => {
-    const session = createTASSession(corridor, { seed: 7 });
+    const tas = createTASSession(corridor, { seed: 7 });
     const seen = new Set<string>();
-    for (let maxStates = 1; maxStates <= 151; maxStates += 10) {
-      const { status } = session.findActions({ goal: unhurt, moves, maxTicks: 8, maxStates });
+    for (let maxStates = 1; maxStates <= 251; maxStates += 10) {
+      const { status } = tas.findActions({ goal: unhurt, moves, maxTicks: 8, maxStates });
       assert.ok(status !== "not-within-ticks", `limit ${maxStates}: reported a reachable win as out of reach`);
       seen.add(status);
     }

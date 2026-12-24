@@ -1,5 +1,4 @@
 import type { SimGame, StateOf, StepResult, World } from "../sim/types.ts";
-import type { GameStore } from "../state/store.ts";
 
 /**
  * Verbosity levels for the describe() output.
@@ -55,7 +54,7 @@ export type ActionResult<S> = Readonly<{
   state: S;
   /** What happened, if the game runs on `step`. */
   events?: readonly unknown[];
-  /** Why the action failed. When ok is true, an observer error raised after the commit: do not retry. */
+  /** Why the action failed. When ok is true, `commit` threw after the world changed: do not retry. */
   error?: string;
 }>;
 
@@ -110,17 +109,23 @@ export type ActionHandler<S> = (state: S, args: Record<string, unknown>) => S;
 export type DescribeFn<S> = (state: S, options: DescribeOptions) => string;
 
 /**
- * Configuration for registering an agent via {@link registerAgent}.
+ * Configuration of {@link registerAgent} for a demo that does not run on `step`: it keeps its
+ * state in variables and changes it from the frame callback. A game with rules should use
+ * {@link SimAgentConfig}.
  *
- * Supports two state access patterns:
- * - **Store-backed**: provide a `store` (GameStore) — state access is automatic.
- * - **Manual**: provide `getState()` and `setState()` functions.
+ * The engine cannot guarantee much here. A handler that writes outside the state it is given
+ * has already done so when it is previewed or refused. Nothing checks that player input does
+ * the same as an agent action.
  *
  * @typeParam S - The game state type.
  */
 export type AgentConfig<S> = {
   /** Display name for the game/agent (shown in CLI and inspector). */
   name: string;
+  /** Return the current state. */
+  getState: () => S;
+  /** Replace the current state. Called once per executed action and on rewind. */
+  setState: (s: S) => void;
   /**
    * Optional map of named actions the agent can execute.
    * Each action has a handler, description, and optional argument schema.
@@ -128,10 +133,7 @@ export type AgentConfig<S> = {
   actions?: Record<string, { handler: ActionHandler<S>; description: string; args?: ArgInfo[] }>;
   /** Optional custom describe function. Falls back to defaultDescribe() if not provided. */
   describe?: DescribeFn<S>;
-} & (
-  | { /** GameStore instance. Executed actions commit through `dispatch`. */ store: GameStore<S> }
-  | { /** Function to get current state. */ getState: () => S; /** Replace current state. Called once per executed action and on rewind. */ setState: (s: S) => void }
-);
+};
 
 export type AnySimGame = SimGame<any, any, any>;
 
@@ -174,14 +176,13 @@ export type AgentProtocol<S> = Readonly<{
   /** List all registered actions with their metadata. */
   listActions: () => readonly ActionInfo[];
   /**
-   * Execute a named action with optional JSON arguments. With a store, success is one observable
-   * dispatch. Rejections and handler errors return `ok: false` and commit nothing. If an observer
-   * throws, the action is already committed: the result has `ok: true` and an `error`.
+   * Execute a named action with optional JSON arguments. An unknown, refused or failing action
+   * returns `ok: false` and commits nothing.
    */
   executeAction: (name: string, argsJson?: string) => ActionResult<S>;
-  /** Simulate a named action without committing or notifying. Returns hypothetical state. */
+  /** Simulate a named action without committing. Returns the hypothetical state. */
   simulateAction: (name: string, argsJson?: string) => SimulateResult<S>;
-  /** Restore the snapshot captured at registerAgent() time. Skips observers and store history. */
+  /** Restore the state captured at registerAgent() time. */
   rewind: () => S;
   /** Capture a deep clone of the current state as a snapshot. */
   captureSnapshot: () => SnapshotData<S>;

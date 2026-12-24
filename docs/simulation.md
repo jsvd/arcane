@@ -15,7 +15,7 @@
 | Guarantee | How |
 | --- | --- |
 | The given world never changes | Rules return new state. `step` freezes every state it sees, so an edit throws and names the rule |
-| The world can be saved | A new part of the state is checked when it is frozen. `NaN`, functions and class instances are refused with their path |
+| The world can be saved | A new part of the state is checked when it is frozen. `NaN`, functions and class instances are refused with their path. A cycle is refused too |
 | A refused action changes nothing | `available` has no random numbers and no way to emit. `run` is not called |
 | A failed step changes nothing | `step` throws. The caller still holds the old world |
 | Registration order has no effect | Systems and reactions sort by `after`, then by ID |
@@ -120,3 +120,5 @@ Card battler was ported to test this, and [effects.test.ts](../demos/card-battle
 ## Agents
 
 `registerAgent({ game, world: () => world, commit })` gives an agent the game's actions, with their arguments, descriptions and refusals. An executed action is one `step`, then the `commit` that key presses use. A simulated action is a step whose world is dropped. A refused action returns its reason and does not call `commit`.
+
+Demos that do not run on `step` register `getState` and `setState` instead. The [architecture notes](architecture.md#agent-protocol-runtimeagent) list what that adapter cannot guarantee.

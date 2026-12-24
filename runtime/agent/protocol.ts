@@ -13,20 +13,10 @@ import { defaultDescribe } from "./describe.ts";
 import { _createSimAgent } from "./sim.ts";
 import type { StateOf } from "../sim/types.ts";
 import { get } from "../state/query.ts";
-import type { GameStore } from "../state/store.ts";
-import type { Mutation, TransactionResult } from "../state/transaction.ts";
 import { cloneSnapshot } from "../state/snapshot-codec.ts";
+import { _errorMessage } from "../sim/values.ts";
 
 declare const globalThis: { __arcaneAgent?: AgentProtocol<unknown> };
-
-/** Handlers and observers can throw anything, including values String() rejects. */
-function errorMessage(e: unknown): string {
-  try {
-    return e instanceof Error ? e.message : String(e);
-  } catch {
-    return "unknown error";
-  }
-}
 
 /**
  * Register this game with Arcane's agent protocol.
@@ -43,14 +33,11 @@ function errorMessage(e: unknown): string {
  * Give it a `game` made by `defineGame`, its `world` and the `commit` that player input uses. An
  * agent action is then one `step`, like a player's, and an illegal one is refused with its reason.
  *
- * With a `store`, an executed action is one dispatch: one history entry, a component index
- * refresh and observer notifications, as for a player action. With `getState`/`setState`,
- * a successful action calls `setState` once with a new state. History and notifications
- * are then the game's responsibility.
+ * A demo without `step` gives `getState` and `setState` instead. A successful action then calls
+ * `setState` once with a new state. See {@link AgentConfig} for what this cannot guarantee.
  *
  * @typeParam S - The game state type.
- * @param config - Agent configuration with name, state accessors, optional actions, and describe function.
- *   Provide either a `store` (GameStore) or `getState`/`setState` functions.
+ * @param config - A `game`, `world` and `commit`, or a name with `getState`/`setState` and actions.
  * @returns The created {@link AgentProtocol} instance (also installed on globalThis).
  *
  * @example
@@ -91,17 +78,9 @@ export function registerAgent(config: AgentConfig<any> | SimAgentConfig<any>): A
   return protocol;
 }
 
-/** The agent side of a game that keeps its state in a store or a variable. */
+/** The agent side of a demo that keeps its state in variables. */
 function createStateAgent<S>(config: AgentConfig<S>): AgentProtocol<S> {
-  const getState = "store" in config
-    ? () => config.store.getState() as S
-    : config.getState;
-
-  // Rewind is a restore, so observers and history do not see it.
-  const restoreState = "store" in config
-    ? (s: S) => config.store.replaceState(s)
-    : config.setState;
-
+  const { getState, setState } = config;
   const initialState = cloneSnapshot(getState());
 
   const actions = config.actions ?? {};
@@ -127,39 +106,9 @@ function createStateAgent<S>(config: AgentConfig<S>): AgentProtocol<S> {
     try {
       parseArgs(argsJson);
     } catch (e) {
-      return { ok: false, state: getState(), error: `Invalid JSON args: ${errorMessage(e)}` };
+      return { ok: false, state: getState(), error: `Invalid JSON args: ${_errorMessage(e)}` };
     }
     return run(action);
-  }
-
-  /** Commit through dispatch, so a store sees an agent action exactly as it sees a player's. */
-  function dispatchAction(store: GameStore<S>, name: string, action: Action, argsJson?: string): ActionResult<S> {
-    const mutation: Mutation<S> = {
-      type: "action",
-      path: "root",
-      description: `Agent action ${name}${argsJson ? ` ${argsJson}` : ""}`,
-      // Parse per application: a handler may edit its arguments, and history keeps this mutation.
-      apply: (state) => {
-        try {
-          return applyAction(action, state, parseArgs(argsJson));
-        } catch (e) {
-          throw new Error(errorMessage(e), { cause: e });
-        }
-      },
-    };
-
-    let result: TransactionResult<S>;
-    try {
-      result = store.dispatch([mutation]);
-    } catch (e) {
-      // A failed handler returns an invalid result, so this is an observer throwing after the
-      // commit. Reporting a failure would invite a retry that applies the action twice.
-      const error = `Action committed, but an observer failed: ${errorMessage(e)}`;
-      return { ok: true, state: getState(), error };
-    }
-    return result.valid
-      ? { ok: true, state: getState() }
-      : { ok: false, state: getState(), error: `Action failed: ${result.error!.context.reason}` };
   }
 
   return {
@@ -187,13 +136,12 @@ function createStateAgent<S>(config: AgentConfig<S>): AgentProtocol<S> {
 
     executeAction(name: string, argsJson?: string): ActionResult<S> {
       return withAction(name, argsJson, (action) => {
-        if ("store" in config) return dispatchAction(config.store, name, action, argsJson);
         try {
           const state = applyAction(action, getState(), parseArgs(argsJson));
-          config.setState(state);
+          setState(state);
           return { ok: true, state };
         } catch (e) {
-          return { ok: false, state: getState(), error: `Action failed: ${errorMessage(e)}` };
+          return { ok: false, state: getState(), error: `Action failed: ${_errorMessage(e)}` };
         }
       });
     },
@@ -203,13 +151,13 @@ function createStateAgent<S>(config: AgentConfig<S>): AgentProtocol<S> {
         try {
           return { ok: true, state: applyAction(action, getState(), parseArgs(argsJson)) };
         } catch (e) {
-          return { ok: false, state: getState(), error: `Simulation failed: ${errorMessage(e)}` };
+          return { ok: false, state: getState(), error: `Simulation failed: ${_errorMessage(e)}` };
         }
       });
     },
 
     rewind(): S {
-      restoreState(cloneSnapshot(initialState));
+      setState(cloneSnapshot(initialState));
       return cloneSnapshot(initialState);
     },
 

@@ -28,13 +28,12 @@ types/rendering.d.ts    — sprites, camera, tilemap, lighting, audio, animation
 types/game.d.ts         — createGame, entities, HUD, collision events, widget helpers
 types/input.d.ts        — action mapping, gamepad, touch
 types/ui.d.ts           — buttons, sliders, toggles, text input, layout, focus
-types/state.d.ts        — store, transactions, queries, observers, PRNG
+types/state.d.ts        — PRNG, snapshot codec, diffs, queries
 types/sim.d.ts          — defineGame, createWorld, step
 types/physics.d.ts      — rigid bodies, constraints, queries, AABB
 types/tweening.d.ts     — tweens, easing, chains (sequence/parallel/stagger)
 types/particles.d.ts    — particle emitters
 types/pathfinding.d.ts  — A* grid pathfinding, hex pathfinding
-types/systems.d.ts      — system(), rule(), extend()
 types/scenes.d.ts       — scene management, transitions
 types/persistence.d.ts  — save/load, autosave, migrations
 types/procgen.d.ts      — WFC, constraints, validation
