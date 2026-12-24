@@ -65,11 +65,11 @@ export function pageHtml({ starts, met, away, stairs, stumbling, hit, examples, 
 <style>
 :root { color-scheme: light dark; --ink: #1b2430; --soft: #566273; --line: #d5dbe2; --back: #fbfbf9; --mark: #0b6e66; }
 @media (prefers-color-scheme: dark) { :root { --ink: #e8edf2; --soft: #a3b0be; --line: #2f3b48; --back: #10171f; --mark: #66ded1; } }
-body { margin: 0 auto; max-width: 40rem; padding: 10px 14px; font: 13px/1.32 system-ui, sans-serif; color: var(--ink); background: var(--back); }
-h1 { font-size: 20px; line-height: 1.15; margin: 0 0 3px; } h2 { font-size: 13px; margin: 8px 0 1px; } p { margin: 0 0 3px; }
-a.play { display: block; margin: 7px 0; padding: 11px; border-radius: 8px; text-align: center; font-weight: 700; text-decoration: none; color: var(--back); background: var(--mark); }
-table { width: 100%; border-collapse: collapse; } th, td { text-align: left; font-weight: 400; padding: 2px 6px 2px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-thead th { font-weight: 700; } td { white-space: nowrap; font-variant-numeric: tabular-nums; } small { font-size: 11.5px; color: var(--soft); }
+body { margin: 0 auto; max-width: 40rem; padding: 16px; font: 16px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--back); }
+h1 { font-size: 24px; line-height: 1.2; margin: 0 0 6px; } h2 { font-size: 18px; margin: 22px 0 4px; } p { margin: 0 0 10px; }
+a.play { display: block; margin: 14px 0; padding: 15px; border-radius: 8px; text-align: center; font-weight: 700; text-decoration: none; color: var(--back); background: var(--mark); }
+table { width: 100%; border-collapse: collapse; } th, td { text-align: left; font-weight: 400; padding: 7px 8px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+thead th { font-weight: 700; } td { white-space: nowrap; font-variant-numeric: tabular-nums; } small { font-size: 14px; color: var(--soft); }
 </style>
 <h1>Should the skeleton rest?</h1>
 <p>One enemy rule could change, and you decide. Play first: what follows tells you what to look for.</p>
