@@ -692,6 +692,12 @@
         "demos/two-storey-ruin/ruin.test.ts > picks the ground through the hole and the upper floor elsewhere"
       ]
     },
+    "feet-not-compared": {
+      "breaks": "A generated frame whose feet leave the ground looks as good as the hand-made one",
+      "caughtBy": [
+        "runtime/assets/compare.test.ts > counts lost, added and recolored pixels, and feet that slide and lift"
+      ]
+    },
     "flipped-off-the-pivot": {
       "breaks": "A flipped sprite is mirrored around its center, so it jumps when it turns",
       "caughtBy": [
@@ -900,6 +906,12 @@
         "runtime/sim/seek.test.ts > writes down where each branch comes from"
       ]
     },
+    "lost-material": {
+      "breaks": "Sprites reach the host without their material",
+      "caughtBy": [
+        "runtime/rendering/material.test.ts > is in the frame next to the flips, with its channels"
+      ]
+    },
     "lost-rng": {
       "breaks": "Restoring a snapshot restarts the RNG from its seed, as before #12",
       "caughtBy": [
@@ -910,6 +922,12 @@
       "breaks": "The manifest lists things in the order they were registered",
       "caughtBy": [
         "runtime/sim/manifest.test.ts > gives the same text for the same registrations in another order"
+      ]
+    },
+    "material-beside-shader": {
+      "breaks": "A sprite with a custom shader is recorded with a material that is not drawn",
+      "caughtBy": [
+        "runtime/rendering/material.test.ts > is left out where a shader decides the look, and for the shadow"
       ]
     },
     "mixed-branches": {
@@ -932,10 +950,22 @@
         "runtime/testing/estimate.test.ts > covers the true mean about 95 times in 100"
       ]
     },
+    "normals-as-colors": {
+      "breaks": "Normal maps are converted from sRGB, which bends every normal",
+      "caughtBy": [
+        "runtime/rendering/material.test.ts > loads normals as values and emission as colors"
+      ]
+    },
     "old-run-described": {
       "breaks": "A recording from other rules is described as if it still played the same",
       "caughtBy": [
         "runtime/sim/manifest.test.ts > refuses a recording that these rules do not play the same"
+      ]
+    },
+    "one-image-two-meanings": {
+      "breaks": "An image used for normals and for colors is loaded once, with whichever meaning came first",
+      "caughtBy": [
+        "runtime/rendering/material.test.ts > does not mix up the values and the colors of one image"
       ]
     },
     "one-way-both-ways": {

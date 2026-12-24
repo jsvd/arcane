@@ -9,14 +9,16 @@
  * - Spot lights (flashlight cones)
  * - Point lights (classic falloff)
  * - Color temperature presets
+ * - Materials: a stone wall with a normal map and glowing runes
  * - Day/night cycle
  * - Toggle between old point-lights and new GI
  *
  * Controls:
  * - Arrow keys: Move player/cursor
  * - G: Toggle GI on/off
- * - 1-5: Switch scenes (dungeon, lava, outdoor, neon, comparison)
+ * - 1-6: Switch scenes (dungeon, lava, outdoor, neon, comparison, stone wall)
  * - T: Cycle time of day (outdoor scene)
+ * - M: Toggle materials (stone wall scene)
  * - +/-: Adjust GI intensity
  * - Mouse: Move spot light
  */
@@ -46,6 +48,7 @@ import {
 } from "../../runtime/rendering/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
 import { drawLine, rgb } from "../../runtime/ui/index.ts";
+import { createWall, WALL_SIZE } from "./stone-wall.ts";
 
 // --- Textures ---
 const TEX_WALL = createSolidTexture("wall", rgb(80, 80, 100));
@@ -58,6 +61,8 @@ const TEX_PLAYER = createSolidTexture("player", rgb(220, 200, 60));
 const TEX_GRASS = createSolidTexture("grass", rgb(40, 120, 40));
 const TEX_SKY = createSolidTexture("sky", rgb(100, 150, 220));
 
+const WALL = createWall();
+
 // Helper to reduce drawSprite boilerplate
 function sprite(textureId: number, x: number, y: number, w: number, h: number, layer: number) {
   drawSprite({ textureId, x, y, w, h, layer });
@@ -66,7 +71,8 @@ function sprite(textureId: number, x: number, y: number, w: number, h: number, l
 // --- State ---
 let giEnabled = true;
 let giIntensity = 0.5;
-let currentScene = 1; // 1-5
+let currentScene = 1; // 1-6
+let materialsEnabled = true;
 let timeOfDay = 0.5; // noon
 let playerX = 200;
 let playerY = 300;
@@ -348,6 +354,29 @@ function drawComparisonScene(dt: number, VPW: number, VPH: number) {
   hud.text("+ Radiance Cascades GI", halfW + 30, 70, { scale: 2 });
 }
 
+/** One lamp circles over a wall. Below it the same bricks are mirrored and turned. */
+function drawStoneWallScene(VPW: number, VPH: number) {
+  setBackgroundColor({ r: 0.02, g: 0.02, b: 0.03 });
+  setAmbientLight(0.06, 0.06, 0.09);
+  const wall = { textureId: WALL.textureId, materialId: materialsEnabled ? WALL.materialId : 0 };
+
+  for (let y = 0; y < VPH; y += WALL_SIZE) {
+    for (let x = 0; x < VPW; x += WALL_SIZE) {
+      drawSprite({ ...wall, x, y, w: WALL_SIZE, h: WALL_SIZE, layer: -10 });
+    }
+  }
+  // Two bricks wide and four high, cut from the same images
+  const block = { ...wall, y: VPH / 2 + 40, w: 128, h: 128, uv: { x: 0, y: 0, w: 0.5, h: 0.5 }, layer: -5 };
+  const variants = [{}, { flipX: true }, { flipY: true }, { rotation: Math.PI / 2 }, { rotation: frameCount * 0.01 }];
+  variants.forEach((variant, i) => drawSprite({ ...block, ...variant, x: VPW / 2 - 390 + i * 164 }));
+
+  const angle = frameCount * 0.02;
+  const lampX = VPW / 2 + Math.cos(angle) * VPW * 0.36;
+  const lampY = VPH / 2 + Math.sin(angle) * VPH * 0.32;
+  addPointLight(lampX, lampY, 320, 1, 0.75, 0.45, 1.1);
+  drawSprite({ color: { r: 1, g: 0.85, b: 0.6, a: 1 }, x: lampX - 4, y: lampY - 4, w: 8, h: 8, layer: 6 });
+}
+
 // --- Game bootstrap ---
 
 const game = createGame({ name: "lighting-showcase" });
@@ -399,6 +428,8 @@ game.onFrame((ctx) => {
   if (isKeyPressed("3")) currentScene = 3;
   if (isKeyPressed("4")) currentScene = 4;
   if (isKeyPressed("5")) currentScene = 5;
+  if (isKeyPressed("6")) currentScene = 6;
+  if (isKeyPressed("m")) materialsEnabled = !materialsEnabled;
 
   // Time of day (outdoor scene)
   if (isKeyPressed("t")) {
@@ -465,6 +496,9 @@ game.onFrame((ctx) => {
     case 5:
       drawComparisonScene(dt, VPW, VPH);
       break;
+    case 6:
+      drawStoneWallScene(VPW, VPH);
+      break;
   }
 
   // Draw player with lantern glow
@@ -489,8 +523,8 @@ game.onFrame((ctx) => {
   }
 
   // HUD
-  const sceneName = ["", "Dungeon", "Lava", "Outdoor", "Neon", "Comparison"][currentScene];
-  hud.text(`Scene: ${sceneName} (1-5)`, 10, 10, { scale: 1 });
+  const sceneName = ["", "Dungeon", "Lava", "Outdoor", "Neon", "Comparison", "Stone wall"][currentScene];
+  hud.text(`Scene: ${sceneName} (1-6)`, 10, 10, { scale: 1 });
   hud.text(`GI: ${giEnabled ? "ON" : "OFF"} (G)`, 10, 24, { scale: 1 });
   hud.text(`Intensity: ${giIntensity.toFixed(1)} (+/-)`, 10, 38, { scale: 1 });
   if (currentScene === 3) {
@@ -499,4 +533,5 @@ game.onFrame((ctx) => {
     ];
     hud.text(`Time: ${timeLabel} (T)`, 10, 52, { scale: 1 });
   }
+  if (currentScene === 6) hud.text(`Materials: ${materialsEnabled ? "ON" : "OFF"} (M)`, 10, 52, { scale: 1 });
 });

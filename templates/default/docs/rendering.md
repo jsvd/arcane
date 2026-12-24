@@ -241,6 +241,33 @@ const flicker = 1.0 + Math.sin(totalTime * 8) * 0.1;
 addPointLight(fireX, fireY, 80 * flicker, 1.0, 0.6, 0.2, flicker);
 ```
 
+## Materials: Normal Maps and Glow
+
+A material gives a sprite relief under point lights, and pixels that glow in the dark. Many sprites can share one.
+
+```typescript
+import { createMaterial, loadTexture } from "@arcane/runtime/rendering";
+
+const wall = loadTexture("assets/wall.png");
+const stone = createMaterial({
+  normal: "assets/wall-normal.png",     // green is up (OpenGL). Invert green for DirectX maps
+  emissive: "assets/wall-runes.png",    // black does not glow
+  emissiveIntensity: 1.5,
+});
+
+// In onFrame:
+drawSprite({ textureId: wall, materialId: stone, x: 0, y: 0, w: 128, h: 128 });
+```
+
+- Both images have the layout of the color texture, so atlas frames work: `atlas.draw(name, { x, y, materialId })`. `createTilemap()` and `drawAnimatedSprite()` take a `materialId` too. The resolution may differ.
+- Pass the path of the image, not a texture from `loadTexture()`. Normal maps are not colors and are read differently.
+- Only point lights show relief. Without one, a normal map changes nothing.
+- Glow shows on the sprite and does not light its surroundings. Add `addPointLight()` or, with GI, `addEmissive()`.
+- A sprite with a `shaderId` ignores its material.
+- If an image is missing, the log says so and the sprite is drawn without that channel.
+
+In tests, a recorded sprite has `materialId` and `material` with the channels.
+
 ## Global Illumination
 
 2D GI via Radiance Cascades. Emissive regions and point lights cast colored light; occluders block it. Light does not bounce. GI ignores directional lights and the cone of spot lights.

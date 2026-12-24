@@ -1,19 +1,20 @@
 use super::postprocess::EffectType;
-use super::{Renderer, ShaderStore};
+use super::{Material, Renderer, Sampling, ShaderStore};
 
 /// Something to create or free on the GPU. The game got its ID already. Requests are carried out in
 /// order, before the frame that follows them.
 #[derive(Clone, Debug)]
 pub enum Request {
-    /// `linear` smooths the texture when it is scaled and stores its values as they are, not as sRGB.
-    Texture { id: u32, source: TextureSource, linear: bool },
+    Texture { id: u32, source: TextureSource, sampling: Sampling },
+    /// Its textures were requested before.
+    Material { id: u32, material: Material },
     /// Fragment shader source, without the declarations that `ShaderStore` adds.
     Shader { id: u32, name: String, source: String },
     Effect { id: u32, name: String },
     RemoveEffect(u32),
     Target { id: u32, width: u32, height: u32 },
     RemoveTarget(u32),
-    /// The game was reloaded. Drop its shaders and effects. Textures stay, for games that load them again.
+    /// The game was reloaded. Drop its shaders, materials and effects. Textures stay, for games that load them again.
     Reload,
 }
 
@@ -42,18 +43,20 @@ impl Renderer {
     /// Carry out a request. An asset that cannot be loaded is reported and stays missing.
     pub fn handle(&mut self, request: Request) {
         match request {
-            Request::Texture { id, source, linear } => match source.read() {
-                Ok((width, height, rgba)) => {
-                    let (device, queue) = (&self.gpu.device, &self.gpu.queue);
+            Request::Texture { id, source, sampling } => {
+                let loaded = source.read().and_then(|(width, height, rgba)| {
                     let layout = &self.sprites.texture_bind_group_layout;
-                    if linear {
-                        self.textures.upload_raw_linear(device, queue, layout, id, &rgba, width, height);
-                    } else {
-                        self.textures.upload_raw(device, queue, layout, id, &rgba, width, height);
-                    }
+                    self.textures.upload(
+                        &self.gpu.device, &self.gpu.queue, layout, id, &rgba, [width, height], sampling,
+                    )
+                });
+                if let Err(message) = loaded {
+                    eprintln!("{message}");
                 }
-                Err(message) => eprintln!("{message}"),
-            },
+            }
+            Request::Material { id, material } => {
+                self.sprites.create_material(&self.gpu.device, &self.gpu.queue, &self.textures, id, material);
+            }
             Request::Shader { id, name, source } => {
                 self.shaders.create(&self.gpu.device, id, &name, &source);
             }
@@ -67,6 +70,7 @@ impl Renderer {
             Request::RemoveTarget(id) => self.destroy_render_target(id),
             Request::Reload => {
                 self.postprocess.clear();
+                self.sprites.clear_materials();
                 self.shaders = ShaderStore::new(&self.gpu);
             }
         }

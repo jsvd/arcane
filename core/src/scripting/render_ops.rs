@@ -12,7 +12,7 @@ use deno_error::JsErrorBox;
 use super::frame_ops::FrameInput;
 use super::save_files;
 use crate::audio::{AudioBus, AudioCommand};
-use crate::renderer::{Frame, Request, TextureSource};
+use crate::renderer::{Frame, Material, Request, Sampling, TextureSource};
 
 /// Shared between the ops and the window's main loop.
 /// The loop fills `input` before a frame, and takes `frame`, `requests` and `audio` after it.
@@ -27,6 +27,7 @@ pub struct RenderBridgeState {
     /// Folder of the save files.
     pub save_dir: PathBuf,
     textures: Ids,
+    materials: Ids,
     sounds: Ids,
     /// Shaders are new every time.
     next_shader_id: u32,
@@ -78,6 +79,7 @@ impl RenderBridgeState {
             save_dir: base_dir.join(".arcane").join("saves"),
             base_dir,
             textures: Ids::new(),
+            materials: Ids::new(),
             sounds: Ids::new(),
             next_shader_id: 1,
             next_effect_id: 1,
@@ -95,6 +97,7 @@ impl RenderBridgeState {
         self.audio.clear();
         self.requests.push(Request::Reload);
         self.next_shader_id = 1;
+        self.materials = Ids::new();
         self.elapsed_time = 0.0;
         self.textures.by_key.retain(|key, _| key.starts_with("file:"));
         // Sounds are small, so load them again in case they changed.
@@ -102,19 +105,18 @@ impl RenderBridgeState {
     }
 
     /// The ID of a texture that is created at most once per key.
-    fn texture(&mut self, key: String, linear: bool, source: impl FnOnce(&Self) -> TextureSource) -> u32 {
+    fn texture(&mut self, key: String, sampling: Sampling, source: impl FnOnce(&Self) -> TextureSource) -> u32 {
         let (id, new) = self.textures.get(key);
         if new {
             let source = source(self);
-            self.requests.push(Request::Texture { id, source, linear });
+            self.requests.push(Request::Texture { id, source, sampling });
         }
         id
     }
 
-    fn texture_file(&mut self, path: &str, linear: bool) -> u32 {
+    fn texture_file(&mut self, path: &str, sampling: Sampling) -> u32 {
         let path = self.base_dir.join(path).to_string_lossy().into_owned();
-        let filtering = if linear { "linear" } else { "nearest" };
-        self.texture(format!("file:{filtering}:{path}"), linear, |_| TextureSource::File(path))
+        self.texture(format!("file:{sampling:?}:{path}"), sampling, |_| TextureSource::File(path))
     }
 
     fn shader(&mut self, name: &str, source: &str) -> u32 {
@@ -131,36 +133,41 @@ fn bridge(state: &mut OpState) -> std::cell::RefMut<'_, RenderBridgeState> {
     state.borrow::<Bridge>().borrow_mut()
 }
 
+const COLORS: Sampling = Sampling { smooth: false, srgb: true };
+const DISTANCES: Sampling = Sampling { smooth: true, srgb: false };
+
 // --- Assets. The ID comes back at once, and the data is loaded before the frame is drawn. ---
 
-/// Load an image. `linear` smooths it when it is scaled, and stores its values as they are.
+/// Load an image. `smooth` blends its pixels when it is scaled. `raw` takes its values as they are,
+/// not as sRGB colors.
 #[deno_core::op2(fast)]
-fn op_load_texture(state: &mut OpState, #[string] path: &str, linear: bool) -> u32 {
-    bridge(state).texture_file(path, linear)
+fn op_load_texture(state: &mut OpState, #[string] path: &str, smooth: bool, raw: bool) -> u32 {
+    bridge(state).texture_file(path, Sampling { smooth, srgb: !raw })
 }
 
 /// Load the atlas of an MSDF font. Distances must not be converted from sRGB.
 #[deno_core::op2(fast)]
 fn op_load_msdf_atlas(state: &mut OpState, #[string] path: &str) -> u32 {
-    bridge(state).texture_file(path, true)
+    bridge(state).texture_file(path, DISTANCES)
 }
 
 /// Create a texture of one color, with channels from 0 to 255.
 #[deno_core::op2(fast)]
 fn op_create_solid_texture(state: &mut OpState, #[string] name: &str, r: u32, g: u32, b: u32, a: u32) -> u32 {
-    bridge(state).texture(format!("color:{name}"), false, |_| TextureSource::Pixels {
+    bridge(state).texture(format!("color:{name}"), COLORS, |_| TextureSource::Pixels {
         width: 1,
         height: 1,
         rgba: [r, g, b, a].map(|channel| channel.min(255) as u8).to_vec(),
     })
 }
 
-/// Create a texture from RGBA pixels.
+/// Create a texture from RGBA pixels. `raw` as in `op_load_texture`.
 #[deno_core::op2(fast)]
 fn op_upload_rgba_texture(
-    state: &mut OpState, #[string] name: &str, width: u32, height: u32, #[buffer] pixels: &[u8],
+    state: &mut OpState, #[string] name: &str, width: u32, height: u32, #[buffer] pixels: &[u8], raw: bool,
 ) -> u32 {
-    bridge(state).texture(format!("pixels:{name}"), false, |_| TextureSource::Pixels {
+    let sampling = Sampling { smooth: false, srgb: !raw };
+    bridge(state).texture(format!("pixels:{raw}:{name}"), sampling, |_| TextureSource::Pixels {
         width,
         height,
         rgba: pixels.to_vec(),
@@ -170,7 +177,7 @@ fn op_upload_rgba_texture(
 /// Create the built-in 8x8 bitmap font.
 #[deno_core::op2(fast)]
 fn op_create_font_texture(state: &mut OpState) -> u32 {
-    bridge(state).texture("bitmap-font".into(), false, |_| {
+    bridge(state).texture("bitmap-font".into(), COLORS, |_| {
         let (rgba, width, height) = crate::renderer::font::generate_builtin_font();
         TextureSource::Pixels { width, height, rgba }
     })
@@ -179,10 +186,22 @@ fn op_create_font_texture(state: &mut OpState) -> u32 {
 /// Create the atlas of the built-in MSDF font. Its metrics are in runtime/rendering/msdf-metrics.ts.
 #[deno_core::op2(fast)]
 fn op_create_msdf_builtin_atlas(state: &mut OpState) -> u32 {
-    bridge(state).texture("msdf-atlas".into(), true, |_| {
+    bridge(state).texture("msdf-atlas".into(), DISTANCES, |_| {
         let (rgba, width, height) = crate::renderer::msdf::generate_builtin_msdf_font();
         TextureSource::Pixels { width, height, rgba }
     })
+}
+
+/// Create a material from textures. 0 leaves a channel out. The same material keeps its ID.
+#[deno_core::op2(fast)]
+fn op_create_material(state: &mut OpState, normal: u32, emissive: u32, emissive_intensity: f64) -> u32 {
+    let material = Material { normal, emissive, emissive_intensity: emissive_intensity as f32 };
+    let mut bridge = bridge(state);
+    let (id, new) = bridge.materials.get(format!("{normal}:{emissive}:{emissive_intensity}"));
+    if new {
+        bridge.requests.push(Request::Material { id, material });
+    }
+    id
 }
 
 /// Create a custom fragment shader from WGSL source.
@@ -386,6 +405,7 @@ deno_core::extension!(
         op_upload_rgba_texture,
         op_create_font_texture,
         op_create_msdf_builtin_atlas,
+        op_create_material,
         op_create_shader,
         op_create_msdf_shader,
         op_add_effect,
@@ -415,19 +435,19 @@ mod tests {
     #[test]
     fn a_reload_keeps_image_files_and_starts_everything_else_over() {
         let mut b = RenderBridgeState::new(PathBuf::from("/game"));
-        let image = b.texture_file("a.png", false);
-        assert_eq!(b.texture_file("a.png", false), image);
-        assert_ne!(b.texture_file("a.png", true), image);
+        let image = b.texture_file("a.png", COLORS);
+        assert_eq!(b.texture_file("a.png", COLORS), image);
+        assert_ne!(b.texture_file("a.png", DISTANCES), image);
         let pixels = |_: &RenderBridgeState| TextureSource::Pixels { width: 1, height: 1, rgba: vec![0; 4] };
-        let red = b.texture("color:red".into(), false, pixels);
+        let red = b.texture("color:red".into(), COLORS, pixels);
         assert_eq!(b.shader("glow", ""), 1);
 
         b.frame.camera_zoom = 3.0;
         b.reload();
         assert!(matches!(b.requests.last(), Some(Request::Reload)));
         assert_eq!(b.frame.camera_zoom, 1.0);
-        assert_eq!(b.texture_file("a.png", false), image);
-        assert_ne!(b.texture("color:red".into(), false, pixels), red);
+        assert_eq!(b.texture_file("a.png", COLORS), image);
+        assert_ne!(b.texture("color:red".into(), COLORS, pixels), red);
         assert_eq!(b.shader("glow", ""), 1);
     }
 }

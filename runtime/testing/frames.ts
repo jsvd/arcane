@@ -13,7 +13,7 @@
 import { headless } from "../host/index.ts";
 import type { HeadlessHost } from "../host/headless.ts";
 import { IDLE_INPUT } from "../host/headless.ts";
-import { FLIP_X, FLIP_Y, SHAPE_STRIDE, SPRITE_STRIDE } from "../host/frame.ts";
+import { FLIP_X, FLIP_Y, MATERIAL_SHIFT, SHAPE_STRIDE, SPRITE_STRIDE } from "../host/frame.ts";
 import type { AudioCommand, FrameInput, FrameOutput, Lighting, Pass, SdfShape } from "../host/types.ts";
 import { _finishFrame } from "../rendering/loop.ts";
 
@@ -45,6 +45,10 @@ export type DrawnSprite = DrawnIn & {
   opacity: number;
   blendMode: "alpha" | "additive" | "multiply" | "screen";
   shaderId: number;
+  /** 0 without a material. */
+  materialId: number;
+  /** The channels of the material, as texture IDs or 0. Undefined without a material. */
+  material?: { normal: number; emissive: number; emissiveIntensity: number };
 };
 
 /** One triangle, or one line with a thickness. Circles and other shapes are made of these. */
@@ -163,6 +167,8 @@ function decodeSprites(host: HeadlessHost, floats: Float32Array): Omit<DrawnSpri
     const color = asset?.type === "color"
       ? { r: asset.r / 255, g: asset.g / 255, b: asset.b / 255, a: asset.a / 255 }
       : undefined;
+    const materialId = ints[i + 17] >>> MATERIAL_SHIFT;
+    const material = host.material(materialId);
     return {
       textureId: ints[i],
       ...(color && { color }),
@@ -172,7 +178,12 @@ function decodeSprites(host: HeadlessHost, floats: Float32Array): Omit<DrawnSpri
       tint: { r: floats[i + 10], g: floats[i + 11], b: floats[i + 12], a: floats[i + 13] },
       rotation: floats[i + 14], originX: floats[i + 15], originY: floats[i + 16],
       flipX: (ints[i + 17] & FLIP_X) !== 0, flipY: (ints[i + 17] & FLIP_Y) !== 0,
-      opacity: floats[i + 18], blendMode: BLEND_MODES[floats[i + 19]], shaderId: ints[i + 20],
+      opacity: floats[i + 18], blendMode: BLEND_MODES[floats[i + 19]], shaderId: ints[i + 20], materialId,
+      ...(material && {
+        material: {
+          normal: material.normal, emissive: material.emissive, emissiveIntensity: material.emissiveIntensity,
+        },
+      }),
     };
   });
 }

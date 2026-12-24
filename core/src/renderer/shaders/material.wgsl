@@ -1,0 +1,95 @@
+// Sprites with a material. This is compiled together with sprite.wgsl, which declares the camera,
+// the color texture, the lights and the vertex inputs. Sprites without a material never use it.
+//
+// Bind groups 0 and 1 are those of sprite.wgsl, and so is @group(2) @binding(0).
+
+// Light that global illumination is about to multiply the whole target by. Black without GI.
+@group(2) @binding(1)
+var gi_light: texture_2d<f32>;
+
+@group(2) @binding(2)
+var gi_sampler: sampler;
+
+struct Material {
+    emissive_intensity: f32,
+};
+
+// Both channels share the sampler and the UVs of the color texture.
+@group(3) @binding(0)
+var normal_map: texture_2d<f32>;
+
+@group(3) @binding(1)
+var emissive_map: texture_2d<f32>;
+
+@group(3) @binding(2)
+var<uniform> material: Material;
+
+// Height of a point light above the sprites, as a part of its radius.
+const LIGHT_HEIGHT: f32 = 0.5;
+
+struct MaterialVertex {
+    @builtin(position) clip_position: vec4<f32>,
+    @location(0) tex_coords: vec2<f32>,
+    @location(1) tint: vec4<f32>,
+    @location(2) world_position: vec2<f32>,
+    // World directions of the texture's right (xy) and up (zw)
+    @location(3) @interpolate(flat) axes: vec4<f32>,
+    @location(4) target_uv: vec2<f32>,
+};
+
+@vertex
+fn vs_material(vertex: VertexInput, instance: InstanceInput) -> MaterialVertex {
+    var out: MaterialVertex;
+
+    // Same placement as vs_main in sprite.wgsl
+    let pivot = instance.rotation_origin.yz * instance.size;
+    let pos = vertex.position * instance.size - pivot;
+    let cos_r = cos(instance.rotation_origin.x);
+    let sin_r = sin(instance.rotation_origin.x);
+    let rotated = vec2<f32>(pos.x * cos_r - pos.y * sin_r, pos.x * sin_r + pos.y * cos_r);
+    out.world_position = rotated + pivot + instance.world_pos;
+    out.clip_position = camera.view_proj * vec4<f32>(out.world_position, 0.0, 1.0);
+    out.tex_coords = instance.uv_offset + vertex.uv * instance.uv_size;
+    out.tint = instance.tint;
+
+    // A flip arrives as a negative UV size
+    let mirror = select(vec2<f32>(1.0), vec2<f32>(-1.0), instance.uv_size * instance.size < vec2<f32>(0.0));
+    out.axes = vec4<f32>(mirror.x * vec2<f32>(cos_r, sin_r), mirror.y * vec2<f32>(sin_r, -cos_r));
+    out.target_uv = out.clip_position.xy * vec2<f32>(0.5, -0.5) + 0.5;
+    return out;
+}
+
+// A texel as a unit vector: right, up, towards the viewer. 128 is zero, so (128, 128, 255) is exactly
+// flat. A texel that does not face the viewer is not a normal, such as black padding. It counts as flat.
+fn decode_normal(texel: vec3<f32>) -> vec3<f32> {
+    let n = (texel * 255.0 - 128.0) / 127.0;
+    if n.z <= 0.0 {
+        return vec3<f32>(0.0, 0.0, 1.0);
+    }
+    return normalize(n);
+}
+
+@fragment
+fn fs_material(in: MaterialVertex) -> @location(0) vec4<f32> {
+    let tex_color = textureSample(t_diffuse, s_diffuse, in.tex_coords);
+    let normal = decode_normal(textureSample(normal_map, s_diffuse, in.tex_coords).rgb);
+    let emissive = textureSample(emissive_map, s_diffuse, in.tex_coords);
+    let gi = textureSample(gi_light, gi_sampler, in.target_uv).rgb;
+
+    let slope = normal.x * in.axes.xy + normal.y * in.axes.zw;
+    var light_color = lighting.ambient;
+    for (var i = 0u; i < lighting.light_count; i = i + 1u) {
+        let light = lighting.lights[i];
+        let radius = light.pos_radius.z;
+        let to_light = light.pos_radius.xy - in.world_position;
+        let atten = smoothstep(radius, 0.0, length(to_light)) * light.color_intensity.a;
+        // Lambert, divided by what a flat surface gets. So 1 for a flat normal, as without a material.
+        let facing = max(normal.z + dot(slope, to_light) / max(radius * LIGHT_HEIGHT, 0.001), 0.0);
+        light_color = light_color + light.color_intensity.rgb * atten * facing;
+    }
+    light_color = clamp(light_color, vec3<f32>(0.0), vec3<f32>(1.0));
+
+    // Emission is not lit. GI scales everything that is in the target by (1 + light), so take that out.
+    let emission = emissive.rgb * emissive.a * material.emissive_intensity / (1.0 + gi);
+    return vec4<f32>(tex_color.rgb * in.tint.rgb * light_color + emission, tex_color.a * in.tint.a);
+}

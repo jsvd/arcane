@@ -1,4 +1,4 @@
-import type { Asset, FrameInput, FrameOutput, Host } from "./types.ts";
+import type { Asset, FrameInput, FrameOutput, Host, MaterialAsset } from "./types.ts";
 import type { Physics } from "./physics.ts";
 import type { StorageBackend } from "../persistence/types.ts";
 import { createMemoryStorage } from "../persistence/storage.ts";
@@ -11,6 +11,8 @@ export interface HeadlessHost extends Host {
   readonly lastFrame: FrameOutput | null;
   /** What {@link Host.load} was asked for when it returned this texture or render target. */
   texture(id: number): Asset | undefined;
+  /** What {@link Host.load} was asked for when it returned this material. */
+  material(id: number): MaterialAsset | undefined;
   /** Names of the effects that are on, by ID. */
   readonly effects: ReadonlyMap<number, string>;
 }
@@ -33,6 +35,7 @@ export function createHeadlessHost(native: {
 }): HeadlessHost {
   // The native host counts in the same order, so that both give a game the same IDs.
   const textures: Asset[] = [];
+  const materials: MaterialAsset[] = [];
   const cached = new Map<string, number>();
   const effects = new Map<number, string>();
   const counts = { shader: 0, effect: 0, sound: 0 };
@@ -52,6 +55,7 @@ export function createHeadlessHost(native: {
     input: IDLE_INPUT,
     get lastFrame() { return lastFrame; },
     texture: (id) => textures[id - 1],
+    material: (id) => materials[id - 1],
     effects,
 
     readFrame() { return this.input; },
@@ -61,9 +65,11 @@ export function createHeadlessHost(native: {
     },
     load(asset) {
       switch (asset.type) {
-        case "image": return texture(asset, `image:${asset.filtering}:${asset.path}`);
+        case "image": return texture(asset, `image:${asset.filtering}:${asset.raw || asset.filtering === "linear"}:${asset.path}`);
         case "color": return texture(asset, `color:${asset.name}`);
-        case "pixels": return texture(asset, `pixels:${asset.name}`);
+        case "pixels": return texture(asset, `pixels:${!!asset.raw}:${asset.name}`);
+        case "material":
+          return once(`material:${asset.normal}:${asset.emissive}:${asset.emissiveIntensity}`, () => materials.push(asset));
         case "bitmap-font": return texture(asset, "bitmap-font");
         case "msdf-atlas": return texture(asset, `msdf-atlas:${asset.path ?? ""}`);
         case "target": return texture(asset);

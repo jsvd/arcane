@@ -545,6 +545,14 @@ declare module "@arcane/runtime/testing" {
       opacity: number;
       blendMode: "alpha" | "additive" | "multiply" | "screen";
       shaderId: number;
+      /** 0 without a material. */
+      materialId: number;
+      /** The channels of the material, as texture IDs or 0. Undefined without a material. */
+      material?: {
+          normal: number;
+          emissive: number;
+          emissiveIntensity: number;
+      };
   };
   /** One triangle, or one line with a thickness. Circles and other shapes are made of these. */
   export type DrawnShape = DrawnIn & {

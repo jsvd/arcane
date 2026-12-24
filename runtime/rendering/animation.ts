@@ -1,4 +1,4 @@
-import type { TextureId } from "./types.ts";
+import type { MaterialId, TextureId } from "./types.ts";
 import { drawSprite } from "./sprites.ts";
 
 /**
@@ -292,7 +292,7 @@ export function getAnimationUV(
  * @param y - World Y position (top-left corner).
  * @param w - Width in world units.
  * @param h - Height in world units.
- * @param options - Optional layer and tint overrides.
+ * @param options - Optional layer, tint and material.
  */
 export function drawAnimatedSprite(
   anim: AnimationState,
@@ -303,6 +303,8 @@ export function drawAnimatedSprite(
   options?: {
     layer?: number;
     tint?: { r: number; g: number; b: number; a: number };
+    /** Its images have the layout of the sprite sheet. */
+    materialId?: MaterialId;
   },
 ): void {
   const def = registry.get(anim.defId);
@@ -317,6 +319,7 @@ export function drawAnimatedSprite(
     layer: options?.layer,
     uv: getAnimationUV(anim),
     tint: options?.tint,
+    materialId: options?.materialId,
   });
 }
 

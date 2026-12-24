@@ -4,6 +4,9 @@
  */
 export type TextureId = number;
 
+/** Opaque handle to a material. Returned by {@link createMaterial}. IDs start at 1. */
+export type MaterialId = number;
+
 /**
  * Options for drawing a sprite via {@link drawSprite}.
  *
@@ -85,6 +88,11 @@ export type SpriteOptions = {
   /** Custom shader handle from createShaderFromSource(). Default: 0 (built-in shader). */
   shaderId?: number;
   /**
+   * Material from createMaterial(): a normal map for point lights, an emissive map, or both.
+   * Not used with a `shaderId`, which decides the whole look, or for the `shadow`.
+   */
+  materialId?: MaterialId;
+  /**
    * Simple 2D shadow: draws a squashed, tinted duplicate beneath the sprite.
    * No GPU changes — pure sprite duplication with transform.
    */
@@ -164,4 +172,6 @@ export type TilemapOptions = {
   atlasColumns: number;
   /** Number of tile rows in the texture atlas. Must be a positive integer. */
   atlasRows: number;
+  /** Material from createMaterial() for all tiles. Its images have the layout of the atlas. */
+  materialId?: MaterialId;
 };

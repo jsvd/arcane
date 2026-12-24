@@ -1,6 +1,7 @@
 // Types
 export type {
   TextureId,
+  MaterialId,
   SpriteOptions,
   CameraState,
   MousePosition,
@@ -67,6 +68,10 @@ export { withScreenSpace, isScreenSpaceActive } from "./context.ts";
 
 // Textures
 export { loadTexture, createSolidTexture, uploadRgbaTexture, preloadAssets, isTextureLoaded, getLoadingProgress } from "./texture.ts";
+
+// Materials
+export type { MaterialImage, MaterialOptions } from "./material.ts";
+export { createMaterial } from "./material.ts";
 
 // Sprite Atlas
 export type {
