@@ -30,6 +30,7 @@ if (!findChrome()) {
   process.exit(77);
 }
 
+const GATEHOUSE = "demos/two-storey-encounter/encounter-visual.ts";
 const HUNT = "demos/two-storey-ruin/hunt-visual.ts";
 /** The files of a build, made when a page first asks for one. */
 function build(entry, options) {
@@ -42,11 +43,12 @@ const builds = {
   "/tools/breakout/": build("demos/breakout/breakout-visual.ts", { debug: true }),
   "/tools/sprites/": build("demos/sprite-demo/sprite-demo.ts", { debug: true }),
   "/tools/platformer/": build("demos/gamepad-platformer/gamepad-platformer.ts", { debug: true }),
+  "/tools/gatehouse/": build(GATEHOUSE, { debug: true }),
   "/tools/unknown/": build("scripts/browser/unknown.ts", { debug: true, allow: ['the effect "glitter"'] }),
   "/tools/replay/": build("scripts/browser/replay.ts", { debug: true }),
 };
 /** Still pictures. Each is compared with the native window. */
-const SCENES = ["basics", "masks", "materials", "meshes", "targets", "effects", "sdf", "gi", "lights"];
+const SCENES = ["basics", "masks", "materials", "meshes", "targets", "effects", "sdf", "gi", "lights", "space-light"];
 for (const name of SCENES) builds[`/scenes/${name}/`] = build(`scripts/browser/scenes/${name}.ts`, { debug: true });
 const server = await serve(builds);
 const browser = await launch([...SOFTWARE_GPU, "--autoplay-policy=document-user-activation-required"]);
@@ -370,32 +372,55 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
 /** Where to write the pictures that are compared, to look at them. */
 const pictures = process.env.ARCANE_PICTURES;
 const native = {};
+/** Two drivers may cover pixels on the edges of shapes differently. `rows` are those to compare, from and to. */
+function compare(name, shot, expected, rows = [0, 600]) {
+  if (pictures) for (const [host, png] of [["browser", shot], ["native", expected]]) writeFileSync(join(pictures, `${name}-${host}.png`), png);
+  const [mine, theirs] = [picture(shot), picture(expected)];
+  assert.deepEqual([mine.width, mine.height, theirs.width, theirs.height], [800, 600, 800, 600]);
+  let [far, most] = [0, 0];
+  for (let y = rows[0]; y < rows[1]; y++) for (let x = 0; x < theirs.width; x++) {
+    const [a, b] = [mine.at(x, y), theirs.at(x, y)];
+    const apart = Math.max(...a.map((value, i) => Math.abs(value - b[i])));
+    most = Math.max(most, apart);
+    if (apart > 8) far++;
+  }
+  const all = theirs.width * (rows[1] - rows[0]);
+  assert.ok(far < all * 0.002, `${far} pixels differ by more than 8 of 255, the most by ${most}`);
+  return `${far} of ${all} pixels differ by more than 8 of 255, the most by ${most}`;
+}
 for (const name of SCENES) native[`${name} looks like in the native window`] = async () => {
   const page = await open(`/scenes/${name}/`);
   await page.frames(10); // Its images have to arrive
   const shot = await page.screenshot();
   await closeClean(page);
   const window = await openWindow(join(root, `scripts/browser/scenes/${name}.ts`));
-  let expected;
   try {
-    expected = Buffer.from((await window.call("capture_frame")).image, "base64");
+    return compare(name, shot, Buffer.from((await window.call("capture_frame")).image, "base64"));
   } finally {
     window.close();
   }
-  if (pictures) for (const [host, png] of [["browser", shot], ["native", expected]]) writeFileSync(join(pictures, `${name}-${host}.png`), png);
-  const [mine, theirs] = [picture(shot), picture(expected)];
-  assert.deepEqual([mine.width, mine.height], [theirs.width, theirs.height]);
-  let [far, most] = [0, 0];
-  for (let y = 0; y < theirs.height; y++) for (let x = 0; x < theirs.width; x++) {
-    const [a, b] = [mine.at(x, y), theirs.at(x, y)];
-    const apart = Math.max(...a.map((value, i) => Math.abs(value - b[i])));
-    most = Math.max(most, apart);
-    if (apart > 8) far++;
+};
+native["the gatehouse in its light looks like in the native window"] = async () => {
+  // The mouse is in a corner in both, because the way to it is drawn
+  const page = await open("/tools/gatehouse/");
+  await page.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+  const window = await openWindow(join(root, GATEHOUSE));
+  const notes = [];
+  /** Without the texts, whose edges alone would be more than the tolerance. */
+  const building = [125, 485];
+  try {
+    for (const light of ["off", "rays", "floors"]) {
+      const keys = light === "off" ? [] : ["t"];
+      if (keys.length) await page.key("t");
+      await page.frames(3);
+      const { image } = await window.call("play_frames", { steps: [{ keys, frames: 1, mouse: { x: 1, y: 1 } }, { frames: 1 }], capture: true });
+      notes.push(`${light}: ${compare(`gatehouse-${light}`, await page.screenshot(), Buffer.from(image, "base64"), building)}`);
+    }
+  } finally {
+    window.close();
   }
-  const share = far / (theirs.width * theirs.height);
-  // Two drivers may cover pixels on the edges of shapes differently
-  assert.ok(share < 0.002, `${far} pixels differ by more than 8 of 255, the most by ${most}`);
-  return `${far} of ${theirs.width * theirs.height} pixels differ by more than 8 of 255, the most by ${most}`;
+  await closeClean(page);
+  return notes.join("\n      ");
 };
 
 /** Demos that players cannot get, and the reason that the build gives. docs/browser.md names them. */

@@ -1,7 +1,7 @@
-/** Global illumination: emission, occluders, point and spot lights, a sun, with a zoom, materials, a mask and the screen. */
+/** Global illumination: emission, occluders, point and spot lights, a sun, with a zoom, materials, a mask, a box in space and the screen. */
 import {
-  addDirectionalLight, addEmissive, addOccluder, addPointLight, addSpotLight, createMaterial, drawSprite, drawText, enableGlobalIllumination, onFrame, setAmbientLight,
-  setBackgroundColor, setCamera, setGIIntensity, withMask,
+  addDirectionalLight, addEmissive, addOccluder, addPointLight, addSpotLight, createMaterial, drawSprite, drawText, enableGlobalIllumination,
+  lightSpace, onFrame, setAmbientLight, setBackgroundColor, setCamera, setGIIntensity, withMask,
 } from "../../../runtime/rendering/index.ts";
 import { drawCircle, drawRect, rgb } from "../../../runtime/ui/index.ts";
 
@@ -28,6 +28,14 @@ onFrame(() => {
   addSpotLight({ x: 200, y: 380, angle: 0, b: 0.8 });
   addDirectionalLight({ angle: 1, intensity: 0.05 });
   withMask(() => drawCircle(420, 420, 40), () => drawSprite({ color: rgb(240, 240, 240), x: 380, y: 380, w: 80, h: 80, layer: 2 }));
+
+  // A floor of one tile, seen from above at an angle, that glows a little under a lamp of its own
+  const inSpace = { area: { x0: 896, y0: 768, x1: 960, y1: 832 }, bottom: -8, top: 0 };
+  drawSprite({ color: rgb(200, 200, 200), x: 32, y: 400, w: 64, h: 40, layer: 3, inSpace, materialId: glowing });
+  lightSpace({
+    solids: [], view: { tileW: 64, tileH: 32, tileZ: 32 }, ambient: { r: 0.1, g: 0.1, b: 0.1 }, shadows: "rays",
+    lights: [{ x: 964, y: 786, z: 60, radius: 200 }],
+  });
 
   drawRect(20, 520, 260, 60, { color: { r: 0.2, g: 0.2, b: 0.5, a: 0.8 }, screenSpace: true });
   drawText("Not lit", 40, 535, { scale: 3, screenSpace: true, layer: 1 });

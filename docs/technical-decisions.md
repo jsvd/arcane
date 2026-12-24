@@ -533,6 +533,7 @@ For [#146](https://github.com/jsvd/arcane/issues/146).
 - Reading the shaders from Rust files would tie a build to the source of the engine. Writing them into a project from `cli/build.rs` would do as well, but nothing could test it without a Rust build. The cost of the copy is one command after a change to a shader.
 - A command `arcane web` would still need Node to remove types and to find modules. It can call this script later.
 - **The cost stays: two implementations of one renderer.** Each new kind of draw has to be added twice, and until then the build stops at it. If that happens often, WebAssembly is worth measuring.
+- Light for stacked floors ([ADR-031](#adr-031-a-box-for-each-sprite-tells-light-where-it-is)) was the first new feature after this. It took about 90 lines and the same shader.
 - Physics still needs a decision of its own.
 
 ---
