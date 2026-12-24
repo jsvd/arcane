@@ -4033,7 +4033,7 @@ fn identical_worlds_stay_identical() {
     // solver changes this value too. Then check the other tests and update it.
     // `sin` and `cos` come from the system library, so other platforms may differ.
     if cfg!(all(target_os = "linux", target_env = "gnu", target_arch = "x86_64")) {
-        assert_eq!(first.last(), Some(&7266663919912416031));
+        assert_eq!(first.last(), Some(&14551928507388272427));
     }
 }
 
@@ -4325,6 +4325,28 @@ fn fast_balls_do_not_pass_through_each_other() {
         let [left, right] = [left, right].map(|id| world.get_body(id).unwrap().x);
         assert!(left < right, "gap {gap}: {left} and {right}");
     }
+}
+
+#[test]
+fn every_bounce_is_reported_as_a_contact() {
+    let mut missed = Vec::new();
+    for gap in 0..80 {
+        let mut world = PhysicsWorld::new(0.0, 0.0);
+        let bouncy = Material { restitution: 1.0, friction: 0.0 };
+        let wall = Shape::AABB { half_w: 1.0, half_h: 50.0 };
+        world.add_body(BodyType::Static, wall, 0.0, 0.0, 0.0, bouncy, 1, 1);
+        let ball = world.add_body(BodyType::Dynamic, Shape::Circle { radius: 5.0 }, -7.0 - gap as f32 * 0.5, 0.0, 1.0, bouncy, 1, 1);
+        world.set_velocity(ball, 2_000.0, 0.0);
+        let mut seen = 0;
+        for _ in 0..10 {
+            world.step(1.0 / 60.0);
+            seen += world.get_contacts().len();
+        }
+        if seen == 0 {
+            missed.push(gap);
+        }
+    }
+    assert!(missed.is_empty(), "{} of 80 bounced without a contact: {missed:?}", missed.len());
 }
 
 /// A box that rests exactly on the ground has no penetration, and is still held at both corners.

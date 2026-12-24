@@ -115,7 +115,7 @@ impl PhysicsWorld {
     fn step_manifolds(&mut self, fixed_dt: f32) {
         let sub_dt = fixed_dt / 4.0;
 
-        for sub_step in 0..4 {
+        for _ in 0..4 {
             // 1. New velocities. Bodies move only in step 5, once contacts have limited these velocities.
             // A body that moved first could be behind a thin wall before anything looked for contacts.
             for body in self.bodies.iter_mut().flatten() {
@@ -186,13 +186,11 @@ impl PhysicsWorld {
                 }
             }
 
-            // Accumulate contacts to frame_contacts (first sub-step only to avoid duplicates)
-            if sub_step == 0 {
-                for contact in &self.contacts {
-                    let key = (contact.body_a.min(contact.body_b), contact.body_a.max(contact.body_b));
-                    if self.frame_contact_pairs.insert(key) {
-                        self.frame_contacts.push(contact.clone());
-                    }
+            // A fast body can hit and leave between two frames, so contacts of every sub-step count
+            for contact in &self.contacts {
+                let key = (contact.body_a.min(contact.body_b), contact.body_a.max(contact.body_b));
+                if self.frame_contact_pairs.insert(key) {
+                    self.frame_contacts.push(contact.clone());
                 }
             }
 
