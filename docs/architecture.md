@@ -190,6 +190,7 @@ Limits:
 - A point light becomes a small emissive disc in GI and still lights sprites directly. A spot light becomes a small disc that shines in all directions. GI ignores its cone and range, and ignores directional lights.
 - The light texture has the resolution of the viewport and is clamped to 1.
 - `probeSpacing` and `interval` are in screen pixels. Zooming in keeps the cost and detail but shortens the reach in world units.
+- Neither GI nor point lights know heights, so light goes through floors. The [lighting study](audits/lighting-elevation.md) measured this and what could replace it.
 
 TS controls:
 - `enableGlobalIllumination()` / `disableGlobalIllumination()` — toggle
