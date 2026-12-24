@@ -222,9 +222,9 @@ interface Host {
 
 ## Found nearby
 
-- **Hot reload never stops on Linux.** The watcher also reports files being opened, and a reload opens every module. One reload led to 65 in 12 seconds, each resetting the game. The first load happens before the watcher starts, so the loop begins with the first edit. Other systems were not tried.
+- **Hot reload never stopped on Linux.** The watcher also reported files being opened, and a reload opens every module. One reload led to 65 in 12 seconds. Fixed in [#79](https://github.com/jsvd/arcane/pull/79).
 - **Physics order is random.** `SpatialHash::get_pairs` walks a `HashMap`. Sorting its result made two runs agree for 300 ticks in a trial, which is not in this branch.
 - `op_draw_tilemap` culls to 800 by 600 whatever the window size, and ignores an active render target.
 - `/frame_stats` computes `fps` from script time alone.
-- `op_load_file` and `op_delete_file` accept keys with `../`. Only saving checks them.
+- `op_load_file` and `op_delete_file` accepted keys with `../`. Fixed in [#79](https://github.com/jsvd/arcane/pull/79).
 - `env.d.ts` says V8 has `setTimeout`. It does not.
