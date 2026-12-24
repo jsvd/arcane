@@ -59,7 +59,7 @@ export const checks = [
   { name: "parity", what: "Whole games are the same in Node and embedded V8, tick by tick", run: `${build}node scripts/check-parity.mjs` },
   {
     name: "browser", what: "Browser builds play in Chromium: controls, saves, sound, and whole games as in Node",
-    run: "node scripts/check-browser.mjs",
+    run: "node scripts/check-browser.mjs && node scripts/check-two-storey.mjs --browser",
   },
   { name: "projects", what: "New projects from both templates pass their types and tests", run: `${build}./scripts/smoke-test.sh` },
   { name: "gpu", what: "Renderer tests that read pixels", gpu: true, run: "./scripts/run-gpu-tests.sh", detail: passed(/^test result: .*? (\d+) passed/gm) },
@@ -68,7 +68,7 @@ export const checks = [
     run: `command -v xvfb-run > /dev/null || { echo "xvfb-run is not installed"; exit 77; }
       ${build}./scripts/smoke-demos.sh && node scripts/check-agent-window.mjs &&
       node scripts/check-camera-window.mjs && node scripts/check-stacked-floors.mjs &&
-      node scripts/check-reload.mjs && node scripts/check-branches.mjs &&
+      node scripts/check-reload.mjs && node scripts/check-branches.mjs && node scripts/check-two-storey.mjs --window &&
       node scripts/check-browser.mjs --native`,
   },
 ];

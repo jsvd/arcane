@@ -76,7 +76,7 @@ function click(): void {
 }
 
 const game = createGame({ background: rgb(15, 23, 33) });
-game.onFrame(() => {
+game.onFrame(({ vpW, vpH }) => {
   const middle = spaceToPixels(2.5 * T, 2.5 * T, 1.75 * T, VIEW);
   followTarget(middle.x, middle.y, 1.8);
 
@@ -110,8 +110,9 @@ game.onFrame(() => {
   hud.text(`Guard ${state.guard.hp}/${GUARD_HP}${state.guard.dazed ? "  dazed" : state.guard.seen ? "  sees you" : ""}`, 108, 68, { scale: 1.5 });
   hud.bar(16, 90, state.bat.hp / BAT_HP, { fillColor: rgb(150, 120, 214) });
   hud.text(`Bat ${state.bat.hp}/${BAT_HP}${state.bat.rest ? "  rests" : ""}`, 108, 90, { scale: 1.5 });
-  drawRect(0, 488, 800, 112, { color: { r: 0.03, g: 0.05, b: 0.08, a: 0.8 }, screenSpace: true, layer: 90 });
-  log.slice(-3).forEach((line, i) => hud.text(line, 16, 494 + i * 18, { scale: 1.5 }));
-  hud.text("Arrows, click Walk   A, B, click Attack   E, click Take the key   G Leave", 16, 556, { scale: 1.25, tint: GRAY });
-  hud.text(`X Smash   1 Sword   2 Shield   Space Wait   Tab Floor: ${FLOORS[floor]}   S Save   L Load   R Restart`, 16, 574, { scale: 1, tint: GRAY });
+  // At the lower edge, whatever the shape of the window
+  drawRect(0, vpH - 112, vpW, 112, { color: { r: 0.03, g: 0.05, b: 0.08, a: 0.8 }, screenSpace: true, layer: 90 });
+  log.slice(-3).forEach((line, i) => hud.text(line, 16, vpH - 106 + i * 18, { scale: 1.5 }));
+  hud.text("Arrows, click Walk   A, B, click Attack   E, click Take the key   G Leave", 16, vpH - 44, { scale: 1.25, tint: GRAY });
+  hud.text(`X Smash   1 Sword   2 Shield   Space Wait   Tab Floor: ${FLOORS[floor]}   S Save   L Load   R Restart`, 16, vpH - 26, { scale: 1, tint: GRAY });
 });

@@ -97,6 +97,8 @@ jobs:
         run: node scripts/check-reload.mjs
       - name: Compare rules, play on in a branch and go back
         run: node scripts/check-branches.mjs
+      - name: The two-storey encounter plays the same in a window
+        run: node scripts/check-two-storey.mjs --window
       - name: Upload demo logs and frames
         if: failure()
         uses: actions/upload-artifact@v4
@@ -138,6 +140,7 @@ jobs:
           node-version: "24"
       # The runner has Chrome. It draws on the CPU
       - run: node scripts/check-browser.mjs
+      - run: node scripts/check-two-storey.mjs --browser
 
   headless-check:
     name: Headless build (no GPU)
