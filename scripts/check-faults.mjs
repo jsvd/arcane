@@ -1800,8 +1800,8 @@ const faults = [
     name: "browser-press-lost",
     breaks: "A key or click that ends before the next frame does nothing in a browser",
     file: "runtime/browser/input.ts",
-    from: "this.#held.delete(code);",
-    to: "this.#held.delete(code);\n    this.#pressed.clear();",
+    from: "KeyEvent): void {\n    this.#held.delete(code);",
+    to: "KeyEvent): void {\n    this.#held.delete(code);\n    this.#pressed.clear();",
     caughtBy: [[BROWSER, "sees a press that ended before the frame", /a/]],
   },
   {
