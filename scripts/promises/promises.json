@@ -1,0 +1,1394 @@
+{
+  "format": "arcane.promises",
+  "version": 1,
+  "actions": {
+    "bank/transfer": {
+      "args": {
+        "from": "string",
+        "to": "string",
+        "amount": "int"
+      },
+      "available": "function available(bank , args ) { return rule.guards.find(({ test }) => !holds(test, bank, args, doubles))?.reason ?? true; }",
+      "choices": null
+    },
+    "card-battler/endTurn": {
+      "args": {},
+      "available": "({ phase }) => phase === \"play\" || \"The turn has not started\"",
+      "choices": null
+    },
+    "card-battler/playCard": {
+      "args": {
+        "card": "int"
+      },
+      "available": "available({ phase, players, activePlayer }, args) { if (phase !== \"play\") return \"Cards can only be played after startTurn\"; const { hand, energy } = players[activePlayer]; const card = hand[args.card]; if (!card) return `There is no card ${args.card} in a hand of ${hand.length}`; return card.cost <= energy || `${card.name} costs ${card.cost} energy, and ${energy} is left`; }",
+      "choices": "({ players, activePlayer }) => players[activePlayer].hand.map((_, card) => ({ card }))"
+    },
+    "card-battler/startTurn": {
+      "args": {},
+      "available": "({ phase }) => phase === \"draw\" || \"The turn has already started\"",
+      "choices": null
+    },
+    "generated-roguelike/move": {
+      "args": {
+        "direction": [
+          "up",
+          "down",
+          "left",
+          "right",
+          "wait"
+        ]
+      },
+      "available": "(level, { direction }) => heroTurn(level, direction) !== level || \"The way is blocked\"",
+      "choices": null
+    },
+    "key-puzzle/move": {
+      "args": {
+        "direction": [
+          "up",
+          "down",
+          "left",
+          "right"
+        ]
+      },
+      "available": "available(state, { direction }) { if (state.escaped) return \"The hero is out\"; return !isSolid(state, ahead(state, direction)) || \"Something is in the way\"; }",
+      "choices": null
+    },
+    "key-puzzle/open": {
+      "args": {
+        "lock": [
+          "door",
+          "chest"
+        ]
+      },
+      "available": "available(state, { lock }) { if (state[lock] === \"open\") return `The ${lock} is open`; if (!isNextTo(state.hero, PLACES[lock])) return `The ${lock} is too far away`; return state.keys > 0 || \"The hero has no key\"; }",
+      "choices": null
+    },
+    "roguelike-encounter/equip": {
+      "args": {},
+      "available": "({ game } ) => game.phase === \"playing\" || \"The encounter is over\"",
+      "choices": null
+    },
+    "roguelike-encounter/focus": {
+      "args": {},
+      "available": "({ game } ) => game.phase === \"playing\" || \"The encounter is over\"",
+      "choices": null
+    },
+    "roguelike-encounter/move": {
+      "args": {
+        "direction": [
+          "up",
+          "down",
+          "left",
+          "right"
+        ]
+      },
+      "available": "available(state, { direction }) { if (playing(state) !== true) return playing(state); return act(state, direction).game !== state.game || \"A wall is in the way\"; }",
+      "choices": null
+    },
+    "ruin-hunt/fly": {
+      "args": {
+        "surface": "string",
+        "gx": "int",
+        "gy": "int"
+      },
+      "available": "(state, to) => canMove(state, \"raven\", to)",
+      "choices": "(state) => legalSteps(state.space, MOVERS.raven, state.raven)"
+    },
+    "ruin-hunt/smash": {
+      "args": {
+        "gx": "int",
+        "gy": "int"
+      },
+      "available": "available(state, { gx, gy }) { if (playing(state) !== true) return playing(state); if (state.hero.surface !== \"upper\") return \"The hero is not on the upper floor\"; if (Math.abs(gx - state.hero.gx) + Math.abs(gy - state.hero.gy) !== 1) return \"That tile is out of reach\"; if (gx === RELIC.gx && gy === RELIC.gy) return \"The relic lies there\"; const upper = state.space.solids.find(({ id }) => id === \"upper\") ; if (!supports(upper, tileArea(gx, gy))) return \"There is no floor left\"; const next = breakTile(state, gx, gy); return spotProblem(next.space, MOVERS.ghoul, next.ghoul, others(next, \"ghoul\")) ?? true; }",
+      "choices": "({ hero }) => [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([dx, dy]) => ({ gx: hero.gx + dx, gy: hero.gy + dy }))"
+    },
+    "ruin-hunt/wait": {
+      "args": {},
+      "available": "({ phase } ) => phase === \"playing\" || \"The hunt is over\"",
+      "choices": null
+    },
+    "ruin-hunt/walk": {
+      "args": {
+        "surface": "string",
+        "gx": "int",
+        "gy": "int"
+      },
+      "available": "(state, to) => canMove(state, \"hero\", to)",
+      "choices": "(state) => legalSteps(state.space, MOVERS.hero, state.hero)"
+    }
+  },
+  "promises": {
+    "bank/balances-in-range": {
+      "when": null,
+      "revision": 1,
+      "description": "Every balance is a whole number from 0 to 4294967295",
+      "promise": "balances-in-range"
+    },
+    "bank/conserves-total": {
+      "when": null,
+      "revision": 1,
+      "description": "The total over all accounts stays the same",
+      "promise": "same-total"
+    },
+    "bank/leaves-others-alone": {
+      "when": null,
+      "revision": 1,
+      "description": "An account that is not part of the transfer keeps its balance",
+      "promise": "others-unchanged"
+    },
+    "bank/moves-the-amount": {
+      "when": [
+        {
+          "exists": "from"
+        },
+        {
+          "exists": "to"
+        },
+        {
+          "not": {
+            "same": [
+              "from",
+              "to"
+            ]
+          }
+        },
+        {
+          "not": {
+            "atMost": [
+              "amount",
+              0
+            ]
+          }
+        },
+        {
+          "atMost": [
+            "amount",
+            {
+              "balance": "from"
+            }
+          ]
+        },
+        {
+          "atMost": [
+            {
+              "add": [
+                {
+                  "balance": "to"
+                },
+                "amount"
+              ]
+            },
+            4294967295
+          ]
+        }
+      ],
+      "revision": 1,
+      "description": "Any other transfer is accepted. The payer loses the amount and the receiver gains it",
+      "promise": "moves-amount"
+    },
+    "bank/refuses-insufficient-funds": {
+      "when": [
+        {
+          "exists": "from"
+        },
+        {
+          "not": {
+            "atMost": [
+              "amount",
+              {
+                "balance": "from"
+              }
+            ]
+          }
+        }
+      ],
+      "revision": 1,
+      "description": "A transfer of more than the payer has is refused and changes nothing",
+      "promise": "refused"
+    },
+    "bank/refuses-invalid-amount": {
+      "when": [
+        {
+          "atMost": [
+            "amount",
+            0
+          ]
+        }
+      ],
+      "revision": 1,
+      "description": "A transfer of nothing or less is refused and changes nothing",
+      "promise": "refused"
+    },
+    "bank/refuses-overflow": {
+      "when": [
+        {
+          "exists": "to"
+        },
+        {
+          "not": {
+            "atMost": [
+              {
+                "add": [
+                  {
+                    "balance": "to"
+                  },
+                  "amount"
+                ]
+              },
+              4294967295
+            ]
+          }
+        }
+      ],
+      "revision": 1,
+      "description": "A transfer of more than the receiver can hold is refused and changes nothing",
+      "promise": "refused"
+    },
+    "bank/refuses-same-account": {
+      "when": [
+        {
+          "same": [
+            "from",
+            "to"
+          ]
+        }
+      ],
+      "revision": 1,
+      "description": "A transfer from an account to itself is refused and changes nothing",
+      "promise": "refused"
+    },
+    "bank/refuses-unknown-payer": {
+      "when": [
+        {
+          "not": {
+            "exists": "from"
+          }
+        }
+      ],
+      "revision": 1,
+      "description": "A transfer from an account that does not exist is refused and changes nothing",
+      "promise": "refused"
+    },
+    "bank/refuses-unknown-receiver": {
+      "when": [
+        {
+          "not": {
+            "exists": "to"
+          }
+        }
+      ],
+      "revision": 1,
+      "description": "A transfer to an account that does not exist is refused and changes nothing",
+      "promise": "refused"
+    },
+    "card-battler/cards-cost-energy": {
+      "revision": 1,
+      "description": "A played card uses up its cost in energy and goes to the discard pile",
+      "when": "({ applied }) => applied.length === 1 && applied[0].type === \"playCard\"",
+      "step": "step({ before, applied: [action], after }) { const player = before.activePlayer; const [from, to] = [before.players[player], after.players[player]]; const card = action.type === \"playCard\" ? from.hand[action.card] : undefined; return (to.energy === from.energy - card .cost && to.discard.at(-1) === card) || `${card?.name} left ${to.energy} of ${from.energy} energy`; }"
+    },
+    "card-battler/cards-stay-put": {
+      "revision": 1,
+      "description": "Each player keeps the same ten cards, each in exactly one zone",
+      "when": null,
+      "state": "state({ players }) { for (const [index, { name, deck, hand, discard }] of players.entries()) { const held = [...deck, ...hand, ...discard].map(({ id }) => id).sort((a, b) => a - b); if (held.join() !== buildStarterDeck().map(({ id }) => id + index * 100).join()) return `${name} has cards ${held}`; } return true; }"
+    },
+    "card-battler/hp-and-energy-in-range": {
+      "revision": 1,
+      "description": "HP and energy stay between zero and their maximum",
+      "when": null,
+      "state": "state({ players }) { const bad = players.find(({ hp, maxHp, energy, maxEnergy }) => hp < 0 || hp > maxHp || energy < 0 || energy > maxEnergy); return !bad || `${bad.name} has ${bad.hp} HP and ${bad.energy} energy`; }"
+    },
+    "card-battler/winner-is-standing": {
+      "revision": 1,
+      "description": "The game ends exactly when a player has no HP, and the other one wins",
+      "when": null,
+      "state": "state({ players, phase, winner }) { const loser = players.findIndex(({ hp }) => hp === 0); const expected = loser < 0 ? null : 1 - loser; return (winner === expected && (phase === \"game_over\") === (winner !== null)) || `phase ${phase}, winner ${winner}`; }"
+    },
+    "engine.goal-reachable": {
+      "revision": 1,
+      "description": "The goal can be reached"
+    },
+    "engine.goal-stays-reachable": {
+      "revision": 1,
+      "description": "Every reachable state still has a way to the goal"
+    },
+    "engine.rejection-is-atomic": {
+      "revision": 1,
+      "description": "A refused action changes nothing, spends no random draws and emits no events",
+      "when": null,
+      "holds": "function rejectionIsAtomic(game , { step } ) { if (!step || step.result.rejected.length === 0) return null; const { before, actions, result } = step; const refused = new Set(result.rejected.map(({ index }) => index)); const kept = actions.map((_, index) => index).filter((index) => !refused.has(index)); // Written out, because a step that wrongly lets time pass would do so without the actions too. const expected = game.turnBased && kept.length === 0 ? { world: before, events: [] } : _runStep(game, before, kept.map((index) => actions[index])); const events = expected.events.map((event) => \"action\" in event.cause ? { ...event, cause: { ...event.cause, index: kept[event.cause.index] } } : event); const parts = { state: [result.world.state, expected.world.state], \"random cursor\": [result.world.rng, expected.world.rng], tick: [result.world.tick, expected.world.tick], \"list of events\": [result.events, events], }; const changed = Object.entries(parts).find(([, [a, b]]) => a !== b && encodeSnapshot(a) !== encodeSnapshot(b)); if (!changed) return true; const names = result.rejected.map(({ action }) => _show((action ).type)).join(\", \"); return `the ${changed[0]} is not the same as without the refused ${names}`; }"
+    },
+    "engine.steps-complete": {
+      "revision": 1,
+      "description": "Every step finishes. No rule throws, emits without end or returns state that a save would refuse",
+      "when": null,
+      "holds": "(_game, { step }) => (step ? true : null)"
+    },
+    "generated-roguelike/units-apart": {
+      "revision": 1,
+      "description": "Living units never share a tile",
+      "when": null,
+      "state": "state({ player, entities }) { const tiles = [player, ...entities].filter(({ hp }) => hp > 0).map(({ pos }) => `${pos.x},${pos.y}`); const shared = tiles.find((tile, i) => tiles.indexOf(tile) !== i); return shared === undefined || { code: \"shared-tile\", reason: `two units share (${shared})` }; }"
+    },
+    "key-puzzle/one-key-per-lock": {
+      "revision": 1,
+      "description": "Every open lock used up one of the keys that were found",
+      "when": null,
+      "state": "state({ keys, found, door, chest, chestHolds }) { const opened = [door, chest].filter((lock) => lock === \"open\").length; const gained = (found ? 1 : 0) + (chest === \"open\" && chestHolds === \"key\" ? 1 : 0); return keys === gained - opened || `${keys} keys left of ${gained}, with ${opened} locks open`; }"
+    },
+    "roguelike-encounter/focus-is-short": {
+      "revision": 1,
+      "description": "Focus adds 2 attack for at most four turns",
+      "when": "(state) => focusLeft(state) > 0",
+      "state": "(state) => (focusLeft(state) <= 4 && attackOf(state) >= state.game.player.attack + 2) || `${attackOf(state)} attack with ${focusLeft(state)} turns of Focus left`"
+    },
+    "roguelike-encounter/one-turn-per-action": {
+      "revision": 1,
+      "description": "Every action that runs takes one turn",
+      "when": null,
+      "step": "({ before, applied, after }) => after.game.turn - before.game.turn === applied.length || `turn ${before.game.turn} became ${after.game.turn}`"
+    },
+    "roguelike-encounter/steps-are-short": {
+      "revision": 1,
+      "description": "A unit moves at most one tile per turn, and the dead do not move or hit",
+      "when": null,
+      "step": "step({ before: { game: from }, after: { game: to } }) { const steps = [[from.player, to.player], ...from.entities.map((unit, i) => [unit, to.entities[i]])] .map(([a, b]) => ({ unit: a, steps: Math.abs(a.pos.x - b.pos.x) + Math.abs(a.pos.y - b.pos.y) })); const far = steps.find(({ unit, steps }) => steps > (unit.hp > 0 ? 1 : 0)); if (far) return `${far.unit.name} moved ${far.steps} tiles with ${far.unit.hp} HP`; return from.entities.some(({ hp }) => hp > 0) || to.player.hp === from.player.hp || \"a dead enemy hit the hero\"; }"
+    },
+    "roguelike-encounter/units-on-free-tiles": {
+      "revision": 1,
+      "description": "Living units stand on walkable tiles and never share one",
+      "when": null,
+      "state": "state({ game: { dungeon, player, entities } }) { const tiles = [player, ...entities].filter(({ hp }) => hp > 0).map(({ pos }) => pos); if (tiles.some(({ x, y }) => !isWalkable(dungeon.tiles[y][x]))) return \"a unit is in a wall\"; return new Set(tiles.map(({ x, y }) => `${x},${y}`)).size === tiles.length || \"two units share a tile\"; }"
+    },
+    "ruin-hunt/hunt.everyone-fits": {
+      "revision": 1,
+      "description": "Each actor is where its own rules allow it to be",
+      "when": "({ phase }) => phase !== \"caught\"",
+      "state": "state(state) { for (const id of Object.keys(MOVERS) ) { const problem = spotProblem(state.space, MOVERS[id], state[id], others(state, id)); if (problem) return `${id}: ${problem}`; } return true; }"
+    }
+  },
+  "checks": {
+    "bank-transfer-proof": {
+      "game": "bank",
+      "revision": 1,
+      "method": "proof",
+      "tool": "z3 5.5.0",
+      "evidence": "demos/verified-transfer/evidence.json",
+      "theorem": "f1680ef7ea2f4fb106e4514c1bb51f232570ea5912054290c56cdb21235d0038",
+      "limits": {
+        "timeoutMs": 20000
+      },
+      "assumptions": [
+        "Before the transfer, every balance is a whole number from 0 to the maximum. `setup` checks this and `balances-in-range` keeps it",
+        "The bank has any finite number of accounts, and each has one ID. The proof uses their positions in a list, in any order",
+        "The total over n accounts follows by induction from the two premises that the solver checked. The induction itself was not checked by a tool",
+        "interpret.ts does what encode.ts says. This is tested on boundary values and on every case of a small bank, and not proved",
+        "One transfer runs alone in a step. The game has no systems and no reactions, which is checked. Several transfers follow one by one",
+        "`step` keeps the state when an action is refused. The engine tests this and nothing here proves it",
+        "The solver, Node and the JavaScript engine are correct. The solver's proofs were not checked by another tool"
+      ],
+      "results": {
+        "proved": [
+          "balances-in-range",
+          "conserves-total",
+          "engine.steps-complete",
+          "leaves-others-alone",
+          "moves-the-amount",
+          "refuses-insufficient-funds",
+          "refuses-invalid-amount",
+          "refuses-overflow",
+          "refuses-same-account",
+          "refuses-unknown-payer",
+          "refuses-unknown-receiver"
+        ]
+      }
+    },
+    "card-battler-random-play": {
+      "game": "card-battler",
+      "revision": 1,
+      "method": "random-testing",
+      "tool": "arcane.random-play",
+      "module": "demos/card-battler/card-battler.ts",
+      "options": {},
+      "limits": {
+        "seed": 1,
+        "runs": 100,
+        "steps": 100
+      },
+      "assumptions": [
+        "Rules and invariants read only what they are given",
+        "Every game starts from a new world",
+        "One action per step",
+        "Arguments come from the declared values and `choices`"
+      ],
+      "results": {
+        "passed-within-bounds": [
+          "cards-cost-energy",
+          "cards-stay-put",
+          "engine.rejection-is-atomic",
+          "engine.steps-complete",
+          "hp-and-energy-in-range",
+          "winner-is-standing"
+        ]
+      }
+    },
+    "encounter-random-play": {
+      "game": "roguelike-encounter",
+      "revision": 1,
+      "method": "random-testing",
+      "tool": "arcane.random-play",
+      "module": "demos/roguelike/encounter.ts",
+      "options": {},
+      "limits": {
+        "seed": 1,
+        "runs": 100,
+        "steps": 50
+      },
+      "assumptions": [
+        "Rules and invariants read only what they are given",
+        "Every game starts from a new world",
+        "One action per step",
+        "Arguments come from the declared values and `choices`"
+      ],
+      "results": {
+        "passed-within-bounds": [
+          "engine.rejection-is-atomic",
+          "engine.steps-complete",
+          "focus-is-short",
+          "one-turn-per-action",
+          "steps-are-short",
+          "units-on-free-tiles"
+        ]
+      }
+    },
+    "generated-dungeon-random-play": {
+      "game": "generated-roguelike",
+      "revision": 1,
+      "method": "random-testing",
+      "tool": "arcane.random-play",
+      "module": "demos/roguelike/generated.ts",
+      "options": {
+        "options": {
+          "dungeon": 2
+        }
+      },
+      "limits": {
+        "seed": 1,
+        "runs": 10,
+        "steps": 50
+      },
+      "assumptions": [
+        "Rules and invariants read only what they are given",
+        "Every game starts from a new world",
+        "One action per step",
+        "Arguments come from the declared values and `choices`"
+      ],
+      "results": {
+        "passed-within-bounds": [
+          "engine.rejection-is-atomic",
+          "engine.steps-complete",
+          "units-apart"
+        ]
+      }
+    },
+    "hunt-random-play": {
+      "game": "ruin-hunt",
+      "revision": 1,
+      "method": "random-testing",
+      "tool": "arcane.random-play",
+      "module": "demos/two-storey-ruin/hunt.ts",
+      "options": {},
+      "limits": {
+        "seed": 1,
+        "runs": 15,
+        "steps": 50
+      },
+      "assumptions": [
+        "Rules and invariants read only what they are given",
+        "Every game starts from a new world",
+        "One action per step",
+        "Arguments come from the declared values and `choices`"
+      ],
+      "results": {
+        "passed-within-bounds": [
+          "engine.rejection-is-atomic",
+          "engine.steps-complete",
+          "hunt.everyone-fits"
+        ]
+      }
+    },
+    "key-puzzle-every-state": {
+      "game": "key-puzzle",
+      "revision": 1,
+      "method": "exhaustive",
+      "tool": "arcane.explore",
+      "module": "demos/key-puzzle/key-puzzle.ts",
+      "options": {
+        "options": {
+          "chest": "key"
+        },
+        "goal": "({ escaped }) => escaped"
+      },
+      "limits": {
+        "seed": 1,
+        "maxStates": 10000
+      },
+      "assumptions": [
+        "Rules and invariants read only what they are given",
+        "Every game starts from the given seed and options, and draws follow its random cursor",
+        "One action per step",
+        "Arguments come from the declared values and `choices`"
+      ],
+      "results": {
+        "passed-within-bounds": [
+          "engine.goal-reachable",
+          "engine.goal-stays-reachable",
+          "engine.rejection-is-atomic",
+          "engine.steps-complete",
+          "one-key-per-lock"
+        ]
+      }
+    }
+  },
+  "skipped": {
+    "agent-testing": {
+      "reason": "The game is written inside agent-testing.test.ts, which checks it"
+    },
+    "structured-template": {
+      "reason": "It imports the runtime as a new project does. smoke-test.sh runs its tests in one"
+    }
+  },
+  "tests": {
+    "agent-bypasses-commit": {
+      "breaks": "Agent actions change the world without the commit that players use, as before #57",
+      "caughtBy": [
+        "runtime/testing/contracts.test.ts > holds for agent actions, with both actions previewed before each one",
+        "runtime/agent/sim.test.ts > resolves key presses, agent calls and headless steps the same, illegal actions included"
+      ]
+    },
+    "assumption-is-progress": {
+      "breaks": "A new assumption is listed as something that was only added",
+      "caughtBy": [
+        "scripts/promises/inventory.test.ts > shows assumptions that came and went"
+      ]
+    },
+    "blocked-left-out": {
+      "breaks": "The completion rate leaves out blocked levels and crashes",
+      "caughtBy": [
+        "runtime/testing/corpus.test.ts > counts every game and works out rates and means by policy"
+      ]
+    },
+    "blocked-level-played": {
+      "breaks": "A level that cannot be won counts against the policy",
+      "caughtBy": [
+        "runtime/testing/corpus.test.ts > tells the ways a game can end apart",
+        "demos/roguelike/balance.test.ts > are replaced within a limit, with the original seed and the reason in the report"
+      ]
+    },
+    "blockers-by-position": {
+      "breaks": "The order of the data decides which of two volumes at the same distance is hit first",
+      "caughtBy": [
+        "runtime/spatial/trace.test.ts > sorts by distance, then by ID, for any order of the data"
+      ]
+    },
+    "bottomless-drop": {
+      "breaks": "A walker falls any distance, whatever it dares",
+      "caughtBy": [
+        "demos/two-storey-ruin/navigation.test.ts > lets a walker drop as deep as it dares, and never up",
+        "runtime/spatial/movement-reference.test.ts > /random levels/"
+      ]
+    },
+    "budget-is-defeat": {
+      "breaks": "A game that ran out of steps counts as lost",
+      "caughtBy": [
+        "runtime/testing/corpus.test.ts > tells the ways a game can end apart"
+      ]
+    },
+    "certain-from-two": {
+      "breaks": "Two cases are enough for an interval",
+      "caughtBy": [
+        "runtime/testing/estimate.test.ts > gives no interval when the sample shows too little spread"
+      ]
+    },
+    "copy-taken-for-read": {
+      "breaks": "A spread counts as reading every field, so every rule seems to use everything",
+      "caughtBy": [
+        "runtime/sim/manifest.test.ts > mark an object that was taken whole, because its use is unknown"
+      ]
+    },
+    "corpus-follows-workers": {
+      "breaks": "A corpus lists its games in the order in which they were played",
+      "caughtBy": [
+        "runtime/testing/corpus.test.ts > gives the same report for any order and any split of the seeds",
+        "demos/roguelike/balance.test.ts > play the same games in parts and in another order"
+      ]
+    },
+    "cut-exploration-passes": {
+      "breaks": "Invariants pass although the state limit stopped the exploration",
+      "caughtBy": [
+        "runtime/testing/explore.test.ts > claims nothing false, and no more than it looked at, when a limit cuts it short",
+        "demos/key-puzzle/key-puzzle.test.ts > does not call the fixed puzzle safe, or the broken one lost, after a search that was cut short"
+      ]
+    },
+    "dangling-room": {
+      "breaks": "The room of an object is not checked",
+      "caughtBy": [
+        "runtime/spatial/level.test.ts > finds a block in a room that does not exist"
+      ]
+    },
+    "dropped-means-unchanged": {
+      "breaks": "A tick that the trace no longer has is explained as one without changes",
+      "caughtBy": [
+        "runtime/sim/trace.test.ts > a tick that was dropped, not played or before the start"
+      ]
+    },
+    "duplicated-card": {
+      "breaks": "A played card also stays in the hand",
+      "caughtBy": [
+        "demos/card-battler/card-battler.test.ts > hold in random play, with every action used"
+      ]
+    },
+    "editable-state": {
+      "breaks": "Rules can edit the state they are given",
+      "caughtBy": [
+        "runtime/sim/sim.test.ts > explains a rule that edits its input, returns nothing or returns bad state"
+      ]
+    },
+    "endless-catch-up": {
+      "breaks": "Time that was not run after a stall is kept as a debt",
+      "caughtBy": [
+        "runtime/sim/ticker.test.ts > limits the ticks of one frame and drops the time it did not run"
+      ]
+    },
+    "endless-recorder": {
+      "breaks": "A recorder keeps every tick whatever its bound, as before #61",
+      "caughtBy": [
+        "runtime/sim/retention.test.ts > never holds fewer ticks than asked for, and never many more"
+      ]
+    },
+    "endless-trace": {
+      "breaks": "A trace keeps every write whatever its bound",
+      "caughtBy": [
+        "runtime/sim/trace.test.ts > never holds more than asked for, not even within one tick",
+        "runtime/sim/trace.test.ts > a tick that was dropped, not played or before the start"
+      ]
+    },
+    "explained-by-other-rules": {
+      "breaks": "A tick that these rules play differently is explained anyway",
+      "caughtBy": [
+        "runtime/sim/trace.test.ts > refuses another revision and rules that play it differently"
+      ]
+    },
+    "far-floor-first": {
+      "breaks": "Clicking a solid upper floor picks the ground behind it",
+      "caughtBy": [
+        "demos/two-storey-ruin/ruin.test.ts > picks the ground through the hole and the upper floor elsewhere"
+      ]
+    },
+    "foliage-on-everything": {
+      "breaks": "Decoration that runs out of space goes on tiles that are taken",
+      "caughtBy": [
+        "runtime/spatial/level.test.ts > stops when the space runs out, and says how many it wanted",
+        "demos/two-storey-ruin/level.test.ts > stops at the last free tile of each floor"
+      ]
+    },
+    "foliage-reshuffled": {
+      "breaks": "Another density gives another arrangement, not more or fewer pieces",
+      "caughtBy": [
+        "runtime/spatial/level.test.ts > adds pieces for a higher density and moves none"
+      ]
+    },
+    "foliage-takes-space": {
+      "breaks": "Decoration is part of the space that rules use",
+      "caughtBy": [
+        "demos/two-storey-ruin/level.test.ts > changes neither the layout, nor the encounters, nor the dice"
+      ]
+    },
+    "forgotten-camera": {
+      "breaks": "Without a window, the camera reads as the origin whatever was set, as before #81",
+      "caughtBy": [
+        "runtime/rendering/camera.test.ts > returns what was set, in whole units unless rounding is off",
+        "runtime/rendering/tilemap-draw.test.ts > follows a camera that its bounds hold back"
+      ]
+    },
+    "frame-is-no-tick": {
+      "breaks": "A game without step looks unchanged after a frame that changed it",
+      "caughtBy": [
+        "runtime/agent/request.test.ts > refuses an action after any frame or other action, because either may have changed it"
+      ]
+    },
+    "frontier-is-dead-end": {
+      "breaks": "A state that was not fully tried counts as one without a way to the goal",
+      "caughtBy": [
+        "runtime/testing/explore.test.ts > claims nothing false, and no more than it looked at, when a limit cuts it short",
+        "runtime/testing/explore.test.ts > reports a rule that throws, and does not guess what lies behind it",
+        "demos/key-puzzle/key-puzzle.test.ts > does not call the fixed puzzle safe, or the broken one lost, after a search that was cut short"
+      ]
+    },
+    "frozen-dice": {
+      "breaks": "A step keeps the random cursor of the world it was given",
+      "caughtBy": [
+        "runtime/sim/sim.test.ts > continues one random stream from step to step",
+        "runtime/agent/sim.test.ts > resolves key presses, agent calls and headless steps the same, illegal actions included"
+      ]
+    },
+    "glass-stops-sight": {
+      "breaks": "Everything that stops a projectile stops sight too",
+      "caughtBy": [
+        "demos/two-storey-ruin/sight.test.ts > sees through glass that stops an arrow",
+        "runtime/spatial/trace-reference.test.ts > /random worlds/"
+      ]
+    },
+    "greedy-search": {
+      "breaks": "The search follows the shortest guess and returns the first path it finds",
+      "caughtBy": [
+        "runtime/pathfinding/guarantees.test.ts > returns a cheapest path, diagonal false, weighted true",
+        "runtime/spatial/movement-reference.test.ts > /random levels/"
+      ]
+    },
+    "guessed-writer": {
+      "breaks": "An edited world is blamed on the next rule that runs",
+      "caughtBy": [
+        "runtime/sim/trace.test.ts > a world that was edited between two steps",
+        "runtime/sim/trace.test.ts > an object edited in place, also while an action is looked at"
+      ]
+    },
+    "heads-are-floors": {
+      "breaks": "Actors walk on the heads of other actors",
+      "caughtBy": [
+        "demos/two-storey-ruin/navigation.test.ts > notices blocked stairs, and says which step of an old path is affected"
+      ]
+    },
+    "hidden-frames-shown": {
+      "breaks": "The picture after played frames has the draws of all of them",
+      "caughtBy": [
+        "runtime/host/host.test.ts > after hidden ones has their render targets, parameters and sounds, but only its own draws",
+        "runtime/agent/request.test.ts > show only the last one, and read nothing real"
+      ]
+    },
+    "hidden-target-lost": {
+      "breaks": "A render target that was drawn once, in a hidden frame, stays empty",
+      "caughtBy": [
+        "runtime/host/host.test.ts > after hidden ones has their render targets, parameters and sounds, but only its own draws"
+      ]
+    },
+    "holes-one-by-one": {
+      "breaks": "Two holes that open an area together leave it blocked",
+      "caughtBy": [
+        "runtime/spatial/spatial.test.ts > count together, also where they overlap",
+        "runtime/spatial/reference.test.ts > /random worlds/"
+      ]
+    },
+    "id-of-rejected-sound": {
+      "breaks": "A sound that a full pool rejected gets an ID, as if it played",
+      "caughtBy": [
+        "runtime/rendering/audio.test.ts > pool enforcement with reject policy"
+      ]
+    },
+    "iso-culls-half": {
+      "breaks": "Isometric tiles in the right and lower part of the window are left out",
+      "caughtBy": [
+        "runtime/rendering/iso-tilemap.test.ts > draws everything that a window shows, and little more"
+      ]
+    },
+    "jump-to-the-next-tile": {
+      "breaks": "A step looks only at its end, so a slim actor passes a wall between two tiles",
+      "caughtBy": [
+        "demos/two-storey-ruin/navigation.test.ts > stops a slim actor at a wall between two tiles",
+        "runtime/spatial/movement-reference.test.ts > /random levels/"
+      ]
+    },
+    "last-key-forgotten": {
+      "breaks": "After a release nobody can tell which key was held last",
+      "caughtBy": [
+        "demos/isometric-dungeon/camera-stop.test.ts > drifts only while the last step ends, in the direction of the last held key, and then stays"
+      ]
+    },
+    "late-reactions": {
+      "breaks": "Reactions wait until every action has run",
+      "caughtBy": [
+        "runtime/sim/sim.test.ts > finish before the next action and before the systems"
+      ]
+    },
+    "layer-opacity-ignored": {
+      "breaks": "Every layer of a tilemap is opaque",
+      "caughtBy": [
+        "runtime/rendering/tilemap-draw.test.ts > draws each visible layer with its opacity, in the order of zOrder"
+      ]
+    },
+    "leftover-draws": {
+      "breaks": "What a frame drew before it threw is drawn again in the next one, as before #81",
+      "caughtBy": [
+        "runtime/host/host.test.ts > holds what was drawn before an error, and leaves nothing for the next one"
+      ]
+    },
+    "lenient-save-keys": {
+      "breaks": "Tests accept save keys that the engine refuses, as before #81",
+      "caughtBy": [
+        "runtime/persistence/storage.test.ts > refuses the keys that a file on disk cannot have"
+      ]
+    },
+    "limit-too-large": {
+      "breaks": "Segments are accepted that are too long to compare exactly",
+      "caughtBy": [
+        "runtime/spatial/trace.test.ts > /closest two fractions/"
+      ]
+    },
+    "line-hits-upper-faces": {
+      "breaks": "A line that only touches the top or the far side of a volume hits it",
+      "caughtBy": [
+        "runtime/spatial/trace.test.ts > touches the south-east edge, which does not",
+        "runtime/spatial/trace-reference.test.ts > /random worlds/"
+      ]
+    },
+    "line-ignores-holes": {
+      "breaks": "A shot through the opening is stopped by the floor around it",
+      "caughtBy": [
+        "demos/two-storey-ruin/sight.test.ts > straight down through the opening, past the bat",
+        "runtime/spatial/trace-reference.test.ts > /random worlds/"
+      ]
+    },
+    "listed-as-legal": {
+      "breaks": "The list of actions leaves out the game's guard, so an illegal action looks legal",
+      "caughtBy": [
+        "runtime/agent/request.test.ts > are exactly those that a player's step accepts, with the same reasons, in every state of a walk"
+      ]
+    },
+    "locked-in": {
+      "breaks": "An exit that the walker cannot reach is accepted",
+      "caughtBy": [
+        "runtime/spatial/level.test.ts > finds stairs that lead only out"
+      ]
+    },
+    "lost-code": {
+      "breaks": "A counterexample forgets which kind of failure it is",
+      "caughtBy": [
+        "runtime/testing/failure.test.ts > keep their code and are saved as the shortest game",
+        "demos/key-puzzle/failures.test.ts > is what a search finds now, five steps from the start"
+      ]
+    },
+    "lost-cursor": {
+      "breaks": "A step restarts the random stream from the world's seed",
+      "caughtBy": [
+        "runtime/testing/contracts.test.ts > holds when every turn is saved, loaded and resumed",
+        "runtime/testing/contracts.test.ts > holds for a session played tick by tick and for the replay of its recording"
+      ]
+    },
+    "lost-lineage": {
+      "breaks": "A branch of a branch forgets the first fork",
+      "caughtBy": [
+        "runtime/sim/seek.test.ts > writes down where each branch comes from"
+      ]
+    },
+    "lost-rng": {
+      "breaks": "Restoring a snapshot restarts the RNG from its seed, as before #12",
+      "caughtBy": [
+        "runtime/persistence/save.test.ts > continues an RNG handle from its cursor"
+      ]
+    },
+    "manifest-follows-registration": {
+      "breaks": "The manifest lists things in the order they were registered",
+      "caughtBy": [
+        "runtime/sim/manifest.test.ts > gives the same text for the same registrations in another order"
+      ]
+    },
+    "mixed-branches": {
+      "breaks": "Going back to a world keeps the ticks of the branch that was left",
+      "caughtBy": [
+        "runtime/sim/recording.test.ts > keeps branches apart when it goes back, also to one that was left",
+        "runtime/sim/recording.test.ts > records what a game commits, from keys and from an agent, and starts over on a rewind"
+      ]
+    },
+    "mixed-traces": {
+      "breaks": "After a rewind, a trace still has the ticks of the future that was left",
+      "caughtBy": [
+        "runtime/sim/trace.test.ts > what came before a rewind or another run"
+      ]
+    },
+    "narrow-interval": {
+      "breaks": "The interval holds the middle 80% of the means",
+      "caughtBy": [
+        "runtime/testing/estimate.test.ts > gives the interval that the binomial distribution predicts",
+        "runtime/testing/estimate.test.ts > covers the true mean about 95 times in 100"
+      ]
+    },
+    "old-run-described": {
+      "breaks": "A recording from other rules is described as if it still played the same",
+      "caughtBy": [
+        "runtime/sim/manifest.test.ts > refuses a recording that these rules do not play the same"
+      ]
+    },
+    "one-way-both-ways": {
+      "breaks": "A one-way connection can be used backwards",
+      "caughtBy": [
+        "demos/two-storey-ruin/navigation.test.ts > uses a one-way connection only along its path",
+        "runtime/spatial/movement-reference.test.ts > /random levels/"
+      ]
+    },
+    "one-way-is-enough": {
+      "breaks": "A way to the goal from the start counts as a way from every state",
+      "caughtBy": [
+        "runtime/testing/explore.test.ts > agrees on 400 small random games",
+        "demos/key-puzzle/key-puzzle.test.ts > can be won, but not from every state: the chest takes the only key"
+      ]
+    },
+    "other-code-is-proved": {
+      "breaks": "An action without its guards counts as made from the rule",
+      "caughtBy": [
+        "demos/verified-transfer/verified-transfer.test.ts > says nothing about code that the rule does not describe"
+      ]
+    },
+    "overlap-in-a-hole": {
+      "breaks": "The holes of the later of two solids are taken for solid",
+      "caughtBy": [
+        "runtime/spatial/level.test.ts > makes one floor for each room, one solid for each kind of wall, and the blocks"
+      ]
+    },
+    "overwritten-original": {
+      "breaks": "Saving replaces data that could not be loaded, as before #15",
+      "caughtBy": [
+        "runtime/persistence/migration.test.ts > diagnoses a newer version of the game and keeps the original"
+      ]
+    },
+    "partial-as-complete": {
+      "breaks": "A recording does not say that its first ticks were dropped",
+      "caughtBy": [
+        "runtime/sim/retention.test.ts > holds the last ticks in order, says which are missing, and still replays",
+        "runtime/sim/seek.test.ts > says when a tick has expired, and how to keep it"
+      ]
+    },
+    "preview-commits": {
+      "breaks": "Simulating an action on a step game also commits it",
+      "caughtBy": [
+        "runtime/testing/contracts.test.ts > holds for agent actions, with both actions previewed before each one",
+        "runtime/agent/request.test.ts > says whether it was simulated, committed or rejected, at which tick, and what changed"
+      ]
+    },
+    "preview-spends-dice": {
+      "breaks": "getState/setState previews run on the live state instead of a copy",
+      "caughtBy": [
+        "runtime/agent/snapshot.test.ts > can preview the same fork action that executes"
+      ]
+    },
+    "problem-in-level-tiles": {
+      "breaks": "A problem gives a tile of the level, which is not where the source says it",
+      "caughtBy": [
+        "runtime/spatial/level.test.ts > finds a block in a wall, at the first tile that both take up"
+      ]
+    },
+    "real-input-in-script": {
+      "breaks": "Played frames read the real keyboard, mouse and clock",
+      "caughtBy": [
+        "runtime/agent/request.test.ts > show only the last one, and read nothing real"
+      ]
+    },
+    "refusal-costs-a-turn": {
+      "breaks": "Systems run after a refused action in a turn-based game",
+      "caughtBy": [
+        "runtime/sim/sim.test.ts > passes time on every step, but only for an applied action when the game is turn based",
+        "demos/roguelike/encounter.test.ts > spends no turn on a wall or after the end, and says why",
+        "demos/roguelike/encounter.test.ts > hold in random play"
+      ]
+    },
+    "refusal-overlooked": {
+      "breaks": "A replay goes on when a recorded action is refused",
+      "caughtBy": [
+        "runtime/sim/recording.test.ts > an action that the rules now refuse, even without hashes"
+      ]
+    },
+    "refusal-spends-dice": {
+      "breaks": "A refused action moves the random cursor",
+      "caughtBy": [
+        "runtime/sim/sim.test.ts > rejects an illegal action without a draw and runs the others",
+        "runtime/testing/random-play.test.ts > shortens to the ticks and the one action that matter"
+      ]
+    },
+    "refused-action-blamed": {
+      "breaks": "A change is put down to the action at the same place in the list, which was refused",
+      "caughtBy": [
+        "runtime/sim/trace.test.ts > leaves out refused actions and says which of several did it"
+      ]
+    },
+    "refused-action-runs": {
+      "breaks": "A refused action still runs",
+      "caughtBy": [
+        "runtime/sim/sim.test.ts > rejects an illegal action without a draw and runs the others"
+      ]
+    },
+    "registration-order": {
+      "breaks": "Undeclared order follows the lists instead of the IDs",
+      "caughtBy": [
+        "runtime/sim/sim.test.ts > runs systems after the actions, in declared order for any registration order",
+        "demos/card-battler/effects.test.ts > saves a player only if defeat is declared to come later"
+      ]
+    },
+    "removed-promise-unseen": {
+      "breaks": "Only what is there now is compared, so a removed promise goes unnoticed",
+      "caughtBy": [
+        "scripts/promises/inventory.test.ts > names a promise that was removed, and the check that lost it"
+      ]
+    },
+    "repeated-press": {
+      "breaks": "A key press is given to every tick of a slow frame",
+      "caughtBy": [
+        "runtime/sim/ticker.test.ts > gives a queued action to exactly one tick"
+      ]
+    },
+    "replacement-is-neighbour": {
+      "breaks": "The replacement of a level is the level of the next seed",
+      "caughtBy": [
+        "runtime/procgen/regenerate.test.ts > does not hand out the level of a neighbouring seed"
+      ]
+    },
+    "rule-runs-differently": {
+      "breaks": "The transfer adds as if numbers had 32 bits. The proof is about the rule, so it still holds",
+      "caughtBy": [
+        "demos/verified-transfer/verified-transfer.test.ts > does the same as plain code at the edges of 32 bits"
+      ]
+    },
+    "rules-make-noise": {
+      "breaks": "A rule can play sounds and write saves, so every seek repeats them",
+      "caughtBy": [
+        "runtime/sim/seek.test.ts > are refused, because they would repeat on every seek"
+      ]
+    },
+    "rules-read-devices": {
+      "breaks": "Rules can read the clock, input and native physics",
+      "caughtBy": [
+        "runtime/sim/recording.test.ts > native physics is refused, with what to do instead",
+        "runtime/sim/recording.test.ts > so are the clock, input, camera, window size and GPU resources"
+      ]
+    },
+    "same-name-same-promise": {
+      "breaks": "A promise that kept its name counts as unchanged",
+      "caughtBy": [
+        "scripts/promises/inventory.test.ts > shows a promise that applies to fewer cases, although its name and revision are the same",
+        "scripts/promises/inventory.test.ts > tells a lower bound from a higher one"
+      ]
+    },
+    "same-place-twice": {
+      "breaks": "The order of the data names a place where two floors have the same height",
+      "caughtBy": [
+        "runtime/spatial/movement.test.ts > treats two names for one place as one place, and answers with the smaller ID",
+        "runtime/spatial/movement-reference.test.ts > /random levels/"
+      ]
+    },
+    "saved-failure-any-error": {
+      "breaks": "A saved failure takes an unrelated exception for the broken invariant",
+      "caughtBy": [
+        "runtime/testing/failure.test.ts > does not take another reason or another error for the saved one"
+      ]
+    },
+    "saved-failure-any-reason": {
+      "breaks": "A saved failure accepts any reason from its invariant",
+      "caughtBy": [
+        "runtime/testing/failure.test.ts > does not take another reason or another error for the saved one"
+      ]
+    },
+    "saved-failure-other-revision": {
+      "breaks": "A saved failure is played with whatever revision the game has",
+      "caughtBy": [
+        "runtime/testing/failure.test.ts > is turned into a regression test on purpose after a fix"
+      ]
+    },
+    "search-counts-ticks": {
+      "breaks": "The world's tick makes every state new, so no game is finite",
+      "caughtBy": [
+        "runtime/testing/explore.test.ts > does not count the world's tick, but does count a turn in the state",
+        "demos/key-puzzle/key-puzzle.test.ts > can be won from every state with a spare key in the chest"
+      ]
+    },
+    "search-ignores-inventory": {
+      "breaks": "The search merges states that differ only in the number of keys",
+      "caughtBy": [
+        "runtime/testing/explore.test.ts > keeps equal positions with different inventory apart"
+      ]
+    },
+    "search-ignores-rng": {
+      "breaks": "The search merges states that differ only in their RNG cursor",
+      "caughtBy": [
+        "runtime/testing/contracts.test.ts > finds a shortest unhurt win that an agent can then play in the live game",
+        "runtime/testing/explore.test.ts > keeps states apart that differ only in the random cursor of the world"
+      ]
+    },
+    "seek-past-physics": {
+      "breaks": "A game beside native physics goes back while its bodies stay",
+      "caughtBy": [
+        "runtime/sim/seek-physics.test.ts > cannot seek or fork while a physics world exists, and nothing changes"
+      ]
+    },
+    "shared-edge": {
+      "breaks": "The edge between two floors belongs to both",
+      "caughtBy": [
+        "runtime/spatial/spatial.test.ts > gives the edge between two floors to one of them",
+        "runtime/spatial/reference.test.ts > /random worlds/"
+      ]
+    },
+    "shared-foliage-stream": {
+      "breaks": "All layers of decoration use the same random stream",
+      "caughtBy": [
+        "runtime/spatial/level.test.ts > does not depend on other layers, and differs from them"
+      ]
+    },
+    "shared-history": {
+      "breaks": "A caller can change the recorder through a step result or a recording",
+      "caughtBy": [
+        "runtime/sim/retention.test.ts > cannot change what the recorder holds",
+        "runtime/sim/retention.test.ts > cannot change it through a step result either"
+      ]
+    },
+    "shared-policy-stream": {
+      "breaks": "All games of a policy draw from one stream, so a game depends on the ones before it",
+      "caughtBy": [
+        "runtime/testing/corpus.test.ts > gives the same report for any order and any split of the seeds",
+        "demos/roguelike/balance.test.ts > play the same games in parts and in another order",
+        "demos/roguelike/experiments/corpus.test.ts > gives the trials of the baseline skeleton"
+      ]
+    },
+    "short-path-search": {
+      "breaks": "findPath gives up after 100 tiles and says there is no path",
+      "caughtBy": [
+        "demos/roguelike/play-contract.test.ts > finds the stairs of a generated dungeon at the flood-fill distance"
+      ]
+    },
+    "short-recorder": {
+      "breaks": "A recorder drops ticks that it was asked to keep",
+      "caughtBy": [
+        "runtime/sim/retention.test.ts > never holds fewer ticks than asked for, and never many more"
+      ]
+    },
+    "shrunk-to-another-code": {
+      "breaks": "A shortened game may break the invariant in another way",
+      "caughtBy": [
+        "runtime/testing/failure.test.ts > keeps the code while it is shortened"
+      ]
+    },
+    "shrunk-to-another-error": {
+      "breaks": "A shortened game may fail with a different error than the one found",
+      "caughtBy": [
+        "runtime/testing/random-play.test.ts > reports a rule that throws, keeps the two errors apart, and passes nothing else"
+      ]
+    },
+    "silent-order": {
+      "breaks": "Two reactions that write the same field without a declared order are not reported",
+      "caughtBy": [
+        "runtime/sim/manifest.test.ts > report two reactions to one event that use the same field without a declared order"
+      ]
+    },
+    "silent-physics": {
+      "breaks": "In Node, physics calls do nothing and return zeros, as before #81",
+      "caughtBy": [
+        "runtime/physics/simulation.test.ts > stepPhysics says that there is none"
+      ]
+    },
+    "silent-without-world": {
+      "breaks": "Physics calls before createPhysicsWorld() do nothing and return an ID that no body has",
+      "caughtBy": [
+        "runtime/physics/simulation.test.ts > needs a world in a host that has physics"
+      ]
+    },
+    "single-reaction": {
+      "breaks": "Only the first matching reaction hears about an event",
+      "caughtBy": [
+        "runtime/sim/sim.test.ts > run in declared order for any registration order, and name what they answer"
+      ]
+    },
+    "stacked-moves": {
+      "breaks": "Enemies can walk onto each other",
+      "caughtBy": [
+        "demos/roguelike/play-contract.test.ts > keeps living units apart while the hero fights along the flood-fill route"
+      ]
+    },
+    "stacked-spawns": {
+      "breaks": "Enemies can spawn on a taken tile, as before #21",
+      "caughtBy": [
+        "demos/roguelike/roguelike.test.ts > /seed/",
+        "demos/roguelike/failures.test.ts > generated-shared-spawn.json expects \"passes\""
+      ]
+    },
+    "stairs-with-a-gap": {
+      "breaks": "Stairs whose steps are not side by side are accepted",
+      "caughtBy": [
+        "demos/two-storey-ruin/level.test.ts > reports stairs in the wrong order"
+      ]
+    },
+    "stale-action-runs": {
+      "breaks": "An action that was decided for an earlier tick still runs",
+      "caughtBy": [
+        "runtime/agent/request.test.ts > is refused when the game moved on, and tells the current tick"
+      ]
+    },
+    "stale-proof-counts": {
+      "breaks": "A proof still counts after the files that it is about changed",
+      "caughtBy": [
+        "scripts/promises/pull-request.test.ts > that weakens promises fails, and still asks for a review once the copy is written"
+      ]
+    },
+    "stale-rule-trusted": {
+      "breaks": "A rule with another text on the same line passes as the one that ran",
+      "caughtBy": [
+        "runtime/sim/trace.test.ts > are named, whether they moved, changed or are gone"
+      ]
+    },
+    "stale-target": {
+      "breaks": "Render targets are drawn after the window that shows them",
+      "caughtBy": [
+        "runtime/rendering/rendertarget.test.ts > are drawn before the window, in the order they were begun"
+      ]
+    },
+    "stale-unnoticed": {
+      "breaks": "A saved world that differs is not reported",
+      "caughtBy": [
+        "runtime/testing/failure.test.ts > gives a different error for changed content, a stale world, a missing action and a refused one"
+      ]
+    },
+    "stopped-search-says-no": {
+      "breaks": "A search that gave up says that there is no path",
+      "caughtBy": [
+        "runtime/pathfinding/guarantees.test.ts > separates a blocked route from a stopped search",
+        "runtime/pathfinding/guarantees.test.ts > does the same on a hex grid",
+        "demos/two-storey-ruin/navigation.test.ts > gives the same path for any order of the data, and says when it stopped early"
+      ]
+    },
+    "target-in-window": {
+      "breaks": "Draws for a render target go to the window, as sprites did before #81",
+      "caughtBy": [
+        "runtime/rendering/rendertarget.test.ts > receive sprites, text and shapes between begin and end"
+      ]
+    },
+    "tested-is-proved": {
+      "breaks": "A test that passed is reported as a proof",
+      "caughtBy": [
+        "runtime/testing/report.test.ts > say proved only for a finished proof",
+        "runtime/testing/random-play.test.ts > records what was checked, with what, and how far"
+      ]
+    },
+    "through-the-ceiling": {
+      "breaks": "Going up looks only at the room at the top, so a floor in between does not stop it",
+      "caughtBy": [
+        "demos/two-storey-ruin/navigation.test.ts > never goes through a floor between two cells at the same XY",
+        "runtime/spatial/movement-reference.test.ts > /random levels/"
+      ]
+    },
+    "ties-by-position": {
+      "breaks": "The order of the data decides between equal surfaces",
+      "caughtBy": [
+        "runtime/spatial/spatial.test.ts > go by ID in every query, for any order of the data"
+      ]
+    },
+    "tile-corner-drawn": {
+      "breaks": "The corner of a tile is drawn where old isometric maps draw its middle",
+      "caughtBy": [
+        "runtime/spatial/spatial.test.ts > draws the middle of each tile where drawIsoTilemap does"
+      ]
+    },
+    "touch-collides": {
+      "breaks": "An actor whose head touches the ceiling is stuck in it",
+      "caughtBy": [
+        "runtime/spatial/spatial.test.ts > lets things touch on every side",
+        "runtime/spatial/level.test.ts > lets solids touch, and lets a block stand in the hole of a floor"
+      ]
+    },
+    "traced-game-differs": {
+      "breaks": "A traced step does something else than a plain one",
+      "caughtBy": [
+        "runtime/sim/trace.test.ts > in random games, with dice, shuffles and refused actions"
+      ]
+    },
+    "truncated-search": {
+      "breaks": "A search stopped by its state limit reports a negative, as before #58",
+      "caughtBy": [
+        "runtime/testing/contracts.test.ts > never reports a win as out of reach when a limit cut the search short",
+        "runtime/testing/search.test.ts > reports the state limit instead of a negative when every state is distinct"
+      ]
+    },
+    "unchecked-live-step": {
+      "breaks": "Steps of a checked game skip its invariants",
+      "caughtBy": [
+        "runtime/sim/invariants.test.ts > throws on the step that breaks an invariant and names it with its revision",
+        "runtime/testing/random-play.test.ts > reports the same thing as a live step on the same actions"
+      ]
+    },
+    "unchecked-seek": {
+      "breaks": "Seeking with changed rules gives a world that the run never had",
+      "caughtBy": [
+        "runtime/sim/seek.test.ts > refuses other rules, also when nobody raised the revision"
+      ]
+    },
+    "undo-unnoticed": {
+      "breaks": "An action decided before an undo runs in another world with the same tick",
+      "caughtBy": [
+        "runtime/agent/request.test.ts > is refused when the game came back to the same tick another way"
+      ]
+    },
+    "unfinished-check-accepted": {
+      "breaks": "The result of a check that ran out of time can be written as reviewed",
+      "caughtBy": [
+        "scripts/promises/pull-request.test.ts > cannot accept a check that ran out of time, or a proof without its evidence"
+      ]
+    },
+    "unfinished-pass": {
+      "breaks": "A check that timed out or met something unsupported counts as passed",
+      "caughtBy": [
+        "runtime/testing/random-play.test.ts > does not pass a game with an argument it cannot generate",
+        "runtime/testing/report.test.ts > never treat a timeout, an unsupported construct, an error or a solver's unknown as good news"
+      ]
+    },
+    "unhashed-cursor": {
+      "breaks": "The hash of a world leaves out the random cursor",
+      "caughtBy": [
+        "runtime/sim/recording.test.ts > finds the first field that differs and gives different hashes"
+      ]
+    },
+    "unknown-is-proved": {
+      "breaks": "A solver that gives up counts as one that found nothing wrong",
+      "caughtBy": [
+        "demos/verified-transfer/verified-transfer.test.ts > proves nothing after a timeout, an unknown, an error or silence"
+      ]
+    },
+    "unlike-pairs": {
+      "breaks": "Corpora with other seeds or levels are compared as pairs",
+      "caughtBy": [
+        "runtime/testing/corpus.test.ts > refuses corpora that are not pairs"
+      ]
+    },
+    "unnoticed-edit": {
+      "breaks": "A trace holds the live objects, so an edit inside one is not seen",
+      "caughtBy": [
+        "runtime/sim/trace.test.ts > an object edited in place, also while an action is looked at"
+      ]
+    },
+    "unstamped-save": {
+      "breaks": "A migrated save keeps an old version number, so the next load migrates it again",
+      "caughtBy": [
+        "runtime/persistence/migration.test.ts > removes the old weapon bonus once, however often the save is loaded and written back"
+      ]
+    },
+    "untrusted-reads-kept": {
+      "breaks": "Reads are reported for a rule that behaved differently while it was watched",
+      "caughtBy": [
+        "runtime/sim/manifest.test.ts > report a rule that cannot be followed as unknown, and still see what it writes"
+      ]
+    },
+    "unverified-explanation": {
+      "breaks": "An explanation is called complete although the recording has nothing to compare with",
+      "caughtBy": [
+        "runtime/sim/trace.test.ts > does not claim more than the recording can show"
+      ]
+    },
+    "vacuous-pass": {
+      "breaks": "A property that never applied counts as passed",
+      "caughtBy": [
+        "runtime/testing/random-play.test.ts > does not let a vacuous invariant pass",
+        "runtime/testing/report.test.ts > never treat zero applicable cases as good news, not even in a proof"
+      ]
+    },
+    "wrong-rules-replayed": {
+      "breaks": "A recording is played with whatever revision the game has",
+      "caughtBy": [
+        "runtime/sim/recording.test.ts > another game, revision or rate, and says which"
+      ]
+    }
+  }
+}

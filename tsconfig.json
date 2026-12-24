@@ -38,7 +38,8 @@
     "runtime/**/*.ts",
     "demos/**/*.ts",
     "templates/structured/**/*.ts",
-    "scripts/parity/**/*.ts"
+    "scripts/parity/**/*.ts",
+    "scripts/promises/**/*.ts"
   ],
   "exclude": [
     "node_modules",
