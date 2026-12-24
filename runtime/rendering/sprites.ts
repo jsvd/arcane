@@ -15,6 +15,8 @@ const hasBatchOp =
 const SPRITE_STRIDE = 22;
 const MAX_BATCH_SPRITES = 16384;
 const _batchBuffer = new Float32Array(MAX_BATCH_SPRITES * SPRITE_STRIDE);
+/** The same memory, for the integer fields. One shared view: a new one per sprite tripled the cost. */
+const _batchInts = new Int32Array(_batchBuffer.buffer);
 let _batchCount = 0;
 
 // --- Color texture cache (moved from game/color-sprite.ts) ---
@@ -200,15 +202,13 @@ export function drawSprite(opts: SpriteOptions): void {
     _flushSpriteBatch();
   }
   const base = _batchCount * SPRITE_STRIDE;
-  // texture_id and layer are stored as f32 bit patterns of their u32/i32 values
-  // This matches the Rust side which reads them with f32::to_bits()
-  const view = new DataView(_batchBuffer.buffer);
-  view.setUint32(base * 4, texId, true); // texture_id as u32 bits in f32 slot
+  // Integers go in as bits, not as floats. The Rust side reads them with f32::to_bits().
+  _batchInts[base] = texId;
   _batchBuffer[base + 1] = x;
   _batchBuffer[base + 2] = y;
   _batchBuffer[base + 3] = w;
   _batchBuffer[base + 4] = h;
-  view.setInt32((base + 5) * 4, layer, true); // layer as i32 bits in f32 slot
+  _batchInts[base + 5] = layer;
   _batchBuffer[base + 6] = uvX;
   _batchBuffer[base + 7] = uvY;
   _batchBuffer[base + 8] = uvW;
@@ -224,7 +224,7 @@ export function drawSprite(opts: SpriteOptions): void {
   _batchBuffer[base + 18] = flipY;
   _batchBuffer[base + 19] = opacity;
   _batchBuffer[base + 20] = blendMode;
-  view.setUint32((base + 21) * 4, shaderId, true); // shader_id as u32 bits in f32 slot
+  _batchInts[base + 21] = shaderId;
   _batchCount++;
 }
 
