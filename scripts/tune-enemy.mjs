@@ -124,9 +124,11 @@ function stage(name) {
 function check() {
   const { entries } = openLog(LOG);
   const recorded = readLog(entries);
-  const changed = changedFiles();
-  if (changed.length) throw new Error(`Stale: these files changed since the run, so its results are about another game: ${changed.join(", ")}`);
-  console.log(`ok    ${Object.keys(hashFiles()).length} hashes of the game, its tests, goals, contracts and the engine are those from before the run`);
+  const { commit: opened, files } = JSON.parse(readFileSync(PROTECTED, "utf8"));
+  const changed = changesSince(files, hashFiles());
+  // Later work changes the engine. Then the results still count if every game comes out again
+  if (changed.length) console.log(`STALE these changed since ${opened.slice(0, 8)}, so only what is played again below counts: ${changed.join(", ")}`);
+  else console.log(`ok    the game, its tests, goals and contracts, and the engine are those of ${opened.slice(0, 8)}, from before the run: ${Object.keys(files).length} hashes`);
 
   const again = [entries[0]];
   const harness = createHarness(experiment, readProposals(), again, { write: (entry) => again.push(entry), now: () => 0, changedFiles: () => [], commit: "" });

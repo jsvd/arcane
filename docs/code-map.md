@@ -465,7 +465,8 @@ arcane/
 │   ├── bench-recording.mjs        — Cost of recordings, seek and fork
 │   ├── bench-trace.mjs            — Cost of tracing
 │   ├── measure-enemy-control.mjs  — Baseline of the enemy experiment
-│   ├── tune-enemy.mjs             — Runs the enemy experiment in stages, checks it again
+│   ├── tune-enemy.mjs             — Runs the enemy experiment in stages, checks it again, builds its page
+│   ├── check-enemy-page.mjs       — That page and its playtest in Chromium, at the size of a phone
 │   ├── sweep-spawns.mjs           — Enemy spawns of the roguelike for 10,000 seeds
 │   └── z3-requirements.txt        — The Z3 version of prove-transfer.mjs, with hashes
 ├── tools/                        — asset-gen-mcp/: an MCP server that generates sprites

@@ -91,9 +91,9 @@ In room ${theirLoss.room} it dies in turn ${theirLoss.mine.turns} of the propose
 <b>Strangest original:</b> room ${strange.room}, dead in turn ${strange.mine.turns}, but in the proposed one it kills the skeleton.</p>
 <h2>What the numbers cannot say</h2>
 <p><b>Whether it is more fun.</b> And ${Math.round(mean(turns))} turns is a long run: the stairs are about 5 turns away, and two hits kill the skeleton. You may hardly notice the change.
-Resting every 2nd turn also freed every hero, after ${Math.round(mean(faster.turns))} turns. On a tie the test takes what was tried first, and the smallest change was.</p>
+Resting every 2nd turn also freed every hero, after ${Math.round(mean(faster.turns))} turns. On a tie the test takes the first one tried, and that was the smallest change.</p>
 <h2>Your choice</h2>
-<p><b>Apply it,</b> <b>leave the original,</b> or <b>test “every 2nd turn”</b> on new starts. If you felt no difference, take one of the last two. <small>${games.toLocaleString("en")} games. A skeleton that never attacks was tried too, and rejected as planned.</small></p>
+<p><b>Apply it,</b> <b>leave the original,</b> or <b>test “every 2nd turn”</b> on new starts. If you felt no difference, take one of the last two. Applying is a small patch, but this room is the engine's reference, so 23 tests need new values. <small>${games.toLocaleString("en")} games. A skeleton that never attacks was rejected, as it should be.</small></p>
 </html>
 `;
 }
