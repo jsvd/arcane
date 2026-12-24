@@ -4,6 +4,8 @@ pub mod mcp;
 
 use std::sync::mpsc;
 
+use deno_core::serde_json::{Value, json};
+
 /// Options for frame capture to control file size.
 #[derive(Debug, Clone)]
 pub struct CaptureFrameOptions {
@@ -44,10 +46,12 @@ pub enum InspectorRequest {
     GetState { path: Option<String> },
     Describe { verbosity: Option<String> },
     ListActions,
-    ExecuteAction { name: String, payload: String },
-    Rewind { steps: u32 },
-    Simulate { action: String },
-    GetHistory,
+    /// `args` is the text of a JSON object.
+    ExecuteAction { name: String, args: String },
+    SimulateAction { name: String, args: String },
+    Rewind,
+    CaptureSnapshot,
+    HotReload,
     GetFrameStats,
     CaptureFrame { options: CaptureFrameOptions },
 }
@@ -81,9 +85,31 @@ impl InspectorResponse {
         Self {
             status,
             content_type: "application/json".into(),
-            body: format!("{{\"error\":\"{message}\"}}"),
+            body: json!({ "error": message }).to_string(),
         }
     }
+}
+
+/// Read the `{"name", "args"}` object that execute and simulate both take.
+/// Returns the name and the JSON text of `args`.
+fn parse_action(value: &Value) -> Result<(String, String), String> {
+    let object = value
+        .as_object()
+        .ok_or("Expected an object with \"name\" and optional \"args\"")?;
+    if let Some(key) = object.keys().find(|k| *k != "name" && *k != "args") {
+        return Err(format!("Unknown field \"{key}\". Expected \"name\" and \"args\""));
+    }
+    let name = object
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty())
+        .ok_or("\"name\" must be a non-empty string")?;
+    let args = match object.get("args") {
+        None | Some(Value::Null) => "{}".to_string(),
+        Some(args @ Value::Object(_)) => args.to_string(),
+        Some(_) => return Err("\"args\" must be an object".to_string()),
+    };
+    Ok((name.to_string(), args))
 }
 
 /// Sender half: used by the game loop to respond to inspector requests.
@@ -159,17 +185,19 @@ mod tests {
             InspectorRequest::ListActions,
             InspectorRequest::ExecuteAction {
                 name: "move".into(),
-                payload: "{}".into(),
+                args: "{}".into(),
             },
-            InspectorRequest::Rewind { steps: 3 },
-            InspectorRequest::Simulate {
-                action: "attack".into(),
+            InspectorRequest::Rewind,
+            InspectorRequest::SimulateAction {
+                name: "attack".into(),
+                args: "{}".into(),
             },
-            InspectorRequest::GetHistory,
+            InspectorRequest::CaptureSnapshot,
+            InspectorRequest::HotReload,
             InspectorRequest::GetFrameStats,
             InspectorRequest::CaptureFrame { options: CaptureFrameOptions::default() },
         ];
-        assert_eq!(requests.len(), 11);
+        assert_eq!(requests.len(), 12);
     }
 
     #[test]

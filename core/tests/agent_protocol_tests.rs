@@ -1,0 +1,262 @@
+//! Drives the agent protocol the way a client does: over HTTP, through the
+//! request channel and into a game registered in V8.
+
+#![cfg(feature = "renderer")]
+
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::thread;
+
+use arcane_core::agent::{dispatch, inspector, inspector_channel, mcp, RequestReceiver};
+use arcane_core::scripting::ArcaneRuntime;
+use deno_core::serde_json::{self, Value, json};
+
+/// Run a game on its own thread and answer requests, as the dev loop does.
+fn serve_game(rx: RequestReceiver, entry: Option<&'static str>) {
+    thread::spawn(move || {
+        let mut runtime = ArcaneRuntime::new();
+        if let Some(entry) = entry {
+            let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(entry);
+            tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap()
+                .block_on(runtime.execute_file(&path))
+                .unwrap();
+        }
+        while let Ok((req, resp_tx)) = rx.recv() {
+            let _ = resp_tx.send(dispatch::handle_request(&mut runtime, req));
+        }
+    });
+}
+
+const GAME: Option<&str> = Some("tests/fixtures/agent_game.ts");
+
+/// HTTP/1.0 keeps the response unchunked.
+fn send(port: u16, method: &str, path: &str, body: &str) -> (u16, String) {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    write!(
+        stream,
+        "{method} {path} HTTP/1.0\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    let status = response.split(' ').nth(1).unwrap().parse().unwrap();
+    let body = response.split_once("\r\n\r\n").unwrap().1.to_string();
+    (status, body)
+}
+
+fn parse(body: &str) -> Value {
+    serde_json::from_str(body).unwrap_or_else(|e| panic!("not JSON ({e}): {body}"))
+}
+
+struct Mcp(u16);
+
+impl Mcp {
+    fn start(entry: Option<&'static str>) -> Self {
+        let (tx, rx) = inspector_channel();
+        let (_, port) = mcp::start_mcp_server(0, tx, Arc::new(AtomicBool::new(false)));
+        serve_game(rx, entry);
+        Mcp(port.recv().unwrap())
+    }
+
+    fn rpc(&self, request: &str) -> Value {
+        parse(&send(self.0, "POST", "/", request).1)
+    }
+
+    /// Call a tool and return (isError, text).
+    fn call(&self, tool: &str, arguments: Value) -> (bool, String) {
+        let request = json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+            "params": {"name": tool, "arguments": arguments}});
+        let response = self.rpc(&request.to_string());
+        assert_eq!(response["id"], 7);
+        let result = &response["result"];
+        let text = result["content"][0]["text"].as_str().unwrap().to_string();
+        (result["isError"].as_bool().unwrap_or(false), text)
+    }
+
+    fn ok(&self, tool: &str, arguments: Value) -> Value {
+        let (is_error, text) = self.call(tool, arguments);
+        assert!(!is_error, "{tool} failed: {text}");
+        parse(&text)
+    }
+
+    fn err(&self, tool: &str, arguments: Value) -> String {
+        let (is_error, text) = self.call(tool, arguments);
+        assert!(is_error, "{tool} should fail: {text}");
+        parse(&text)["error"].as_str().unwrap().to_string()
+    }
+}
+
+struct Http(u16);
+
+impl Http {
+    fn start(entry: Option<&'static str>) -> Self {
+        let (tx, rx) = inspector_channel();
+        let (_, port) = inspector::start_inspector(0, tx);
+        serve_game(rx, entry);
+        Http(port.recv().unwrap())
+    }
+
+    fn get(&self, path: &str) -> (u16, String) {
+        send(self.0, "GET", path, "")
+    }
+
+    fn post(&self, path: &str, body: &str) -> (u16, Value) {
+        let (status, body) = send(self.0, "POST", path, body);
+        (status, parse(&body))
+    }
+}
+
+/// Quotes, backslash, braces, newlines, tab, control, line separator, non-ASCII.
+const AWKWARD: &str = "a \"q\" 'p' \\ } { \n\r\t \u{1} \u{2028} é 漢 🎮";
+
+#[test]
+fn mcp_simulates_with_name_and_args_without_committing() {
+    let mcp = Mcp::start(GAME);
+    let preview = mcp.ok("simulate_action", json!({"name": "say", "args": {"text": AWKWARD}}));
+    assert_eq!(preview["state"]["log"], json!([AWKWARD]));
+    assert_eq!(mcp.ok("get_state", json!({}))["count"], 0);
+
+    let bare = mcp.ok("simulate_action", json!({"name": "say"}));
+    assert_eq!(bare["state"]["log"], json!(["nothing"]));
+}
+
+#[test]
+fn mcp_executes_awkward_strings_unchanged() {
+    let mcp = Mcp::start(GAME);
+    let done = mcp.ok("execute_action", json!({"name": "say", "args": {"text": AWKWARD}}));
+    assert_eq!(done["state"]["log"], json!([AWKWARD]));
+}
+
+#[test]
+fn mcp_reads_top_level_fields_not_nested_ones() {
+    let mcp = Mcp::start(GAME);
+    let response = mcp.rpc(
+        r#"{"jsonrpc":"2.0","method":"tools/call","params":{"arguments":{"args":{"name":"fail","id":99,"text":"hi"},"name":"say"},"name":"execute_action"},"id":"abc"}"#,
+    );
+    assert_eq!(response["id"], "abc");
+    let text = response["result"]["content"][0]["text"].as_str().unwrap();
+    assert_eq!(parse(text)["state"]["log"], json!(["hi"]));
+}
+
+#[test]
+fn mcp_marks_action_failures_as_errors() {
+    let mcp = Mcp::start(GAME);
+    for tool in ["execute_action", "simulate_action"] {
+        assert_eq!(mcp.err(tool, json!({"name": "nope \"x\""})), "Unknown action: nope \"x\"");
+        let error = mcp.err(tool, json!({"name": "fail"}));
+        assert!(error.ends_with("failed: bad \"target\"\nsecond line"), "{error}");
+    }
+}
+
+#[test]
+fn mcp_rejects_bad_arguments() {
+    let mcp = Mcp::start(GAME);
+    for tool in ["execute_action", "simulate_action"] {
+        for arguments in [
+            json!({}),
+            json!({"name": 3}),
+            json!({"name": "say", "args": "text"}),
+            json!({"name": "say", "args": [1]}),
+            json!({"name": "say", "payload": {"text": "hi"}}),
+        ] {
+            mcp.err(tool, arguments);
+        }
+    }
+    mcp.err("inspect_scene", json!({}));
+    assert_eq!(mcp.ok("get_state", json!({}))["count"], 0);
+}
+
+#[test]
+fn mcp_answers_unparsable_requests_with_parse_error() {
+    let mcp = Mcp::start(GAME);
+    let response = mcp.rpc(r#"{"jsonrpc":"2.0","method":"ping","id":1"#);
+    assert_eq!(response["error"]["code"], -32700);
+}
+
+#[test]
+fn thrown_errors_reach_the_client_with_their_cause() {
+    let mcp = Mcp::start(GAME);
+    mcp.ok("execute_action", json!({"name": "breakState"}));
+    for tool in ["get_state", "capture_snapshot"] {
+        let error = mcp.err(tool, json!({}));
+        assert!(error.contains("getState \"broke\"\non two lines"), "{tool}: {error}");
+    }
+    let (is_error, text) = mcp.call("describe_state", json!({}));
+    assert!(is_error);
+    assert!(text.contains("getState \\\"broke\\\""), "{text}");
+}
+
+#[test]
+fn a_game_without_an_agent_is_an_error() {
+    let mcp = Mcp::start(None);
+    for tool in ["get_state", "describe_state", "list_actions", "rewind", "capture_snapshot"] {
+        assert!(mcp.err(tool, json!({})).starts_with("No agent registered"), "{tool}");
+    }
+}
+
+#[test]
+fn inspect_passes_the_path_through_and_reports_missing_values_as_null() {
+    let mcp = Mcp::start(GAME);
+    assert_eq!(mcp.ok("inspect_scene", json!({"path": "names.it's"})), json!(1));
+    assert_eq!(mcp.ok("inspect_scene", json!({"path": "a\n'b"})), Value::Null);
+    let (_, text) = mcp.call("describe_state", json!({"verbosity": "x'\ny"}));
+    assert_eq!(text, "count=0 verbosity=x'\ny");
+}
+
+#[test]
+fn http_simulate_and_action_take_the_same_body() {
+    let http = Http::start(GAME);
+    let body = json!({"name": "say", "args": {"text": AWKWARD}}).to_string();
+
+    let (status, preview) = http.post("/simulate", &body);
+    assert_eq!(status, 200);
+    assert_eq!(preview["state"]["log"], json!([AWKWARD]));
+    assert_eq!(parse(&http.get("/state").1)["count"], 0);
+
+    let (status, done) = http.post("/action", &body);
+    assert_eq!(status, 200);
+    assert_eq!(done["state"]["log"], json!([AWKWARD]));
+}
+
+#[test]
+fn http_failures_have_error_statuses_and_json_bodies() {
+    let http = Http::start(GAME);
+    for path in ["/action", "/simulate"] {
+        let (status, body) = http.post(path, r#"{"name":"fail"}"#);
+        assert_eq!(status, 422);
+        assert_eq!(body["ok"], false);
+
+        for bad in ["", "{", "[]", r#"{"args":{}}"#, r#"{"name":"say","payload":{}}"#] {
+            let (status, body) = http.post(path, bad);
+            assert_eq!(status, 400, "{path} {bad}");
+            assert!(body["error"].is_string());
+        }
+    }
+    let (status, body) = http.post("/nope\"\\", "");
+    assert_eq!(status, 404);
+    assert!(body["error"].as_str().unwrap().ends_with("/nope\"\\"));
+}
+
+#[test]
+fn http_snapshot_and_rewind() {
+    let http = Http::start(GAME);
+    http.post("/action", r#"{"name":"say"}"#);
+
+    let (status, snapshot) = http.get("/snapshot");
+    assert_eq!(status, 200);
+    assert_eq!(parse(&snapshot)["state"]["count"], 1);
+    assert_eq!(http.get("/history").0, 404);
+
+    // Rewind only restores the initial state, so it cannot honour a step count.
+    assert_eq!(http.post("/rewind", r#"{"steps":1}"#).0, 400);
+    assert_eq!(parse(&http.get("/state").1)["count"], 1);
+    let (status, state) = http.post("/rewind", "");
+    assert_eq!(status, 200);
+    assert_eq!(state["count"], 0);
+}

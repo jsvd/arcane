@@ -69,7 +69,6 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
         // Leak the handle — inspector runs for the lifetime of the process
         std::mem::forget(_handle);
         if let Ok(actual_port) = port_rx.recv() {
-            write_mcp_port_file(actual_port);
             eprintln!("[arcane] Inspector on http://localhost:{actual_port}");
         }
         rx
@@ -289,7 +288,7 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
 
         // Handle frame callback errors with error snapshots
         if let Err(ref e) = frame_result {
-            let error_msg = escape_js(&format!("{e}"));
+            let error_msg = format!("{e}");
             let snapshot_script =
                 "JSON.stringify(globalThis.__arcaneAgent?.captureSnapshot())".to_string();
             if let Ok(snapshot_json) = rt.eval_to_string(&snapshot_script) {
@@ -754,7 +753,7 @@ fn process_inspector_request(
     use arcane_core::agent::{InspectorRequest, InspectorResponse};
 
     match req {
-        InspectorRequest::Simulate { action } if action == "__hot_reload__" => {
+        InspectorRequest::HotReload => {
             reload_flag.store(true, Ordering::SeqCst);
             InspectorResponse::json(r#"{"ok":true,"reloading":true}"#.into())
         }
@@ -775,11 +774,6 @@ fn process_inspector_request(
     }
 }
 
-/// Escape single quotes and backslashes in a string for safe JS interpolation.
-fn escape_js(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('\'', "\\'")
-}
-
 /// Write an error snapshot to .arcane/snapshots/<timestamp>.json
 fn write_error_snapshot(snapshot_json: &str, error_msg: &str) {
     let dir = std::path::PathBuf::from(".arcane/snapshots");
@@ -794,8 +788,8 @@ fn write_error_snapshot(snapshot_json: &str, error_msg: &str) {
 
     // Wrap snapshot with error context
     let content = format!(
-        "{{\"error\":\"{}\",\"snapshot\":{}}}",
-        escape_js(error_msg),
+        "{{\"error\":{},\"snapshot\":{}}}",
+        serde_json::Value::from(error_msg),
         snapshot_json
     );
 

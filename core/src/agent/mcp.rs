@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use super::{InspectorRequest, RequestSender};
+use deno_core::serde_json::{self, Value, json};
+
+use super::{InspectorRequest, InspectorResponse, RequestSender};
 
 /// MCP tool definition sent to clients in the tools/list response.
 #[derive(Debug)]
@@ -148,157 +150,122 @@ pub fn start_mcp_server(
 
 /// Handle a JSON-RPC 2.0 request and return the response body.
 fn handle_jsonrpc(body: &str, request_tx: &RequestSender, reload_flag: &Arc<AtomicBool>) -> String {
-    // Parse the JSON-RPC method and params
-    let rpc_method = extract_json_string(body, "method").unwrap_or_default();
-    let rpc_id = extract_json_value(body, "id").unwrap_or_else(|| "null".to_string());
-    let params = extract_json_value(body, "params").unwrap_or_else(|| "{}".to_string());
+    let request: Value = match serde_json::from_str(body) {
+        Ok(request) => request,
+        Err(e) => return rpc_error(&Value::Null, -32700, &format!("Parse error: {e}")),
+    };
+    let id = &request["id"];
+    let params = &request["params"];
+    let method = request["method"].as_str().unwrap_or_default();
 
-    match rpc_method.as_str() {
+    let result = match method {
         "initialize" => {
-            let version = env!("CARGO_PKG_VERSION");
             // Negotiate protocol version: use client's version if provided, else default
-            let client_version = extract_json_string(&params, "protocolVersion")
-                .unwrap_or_else(|| "2024-11-05".to_string());
-            format!(
-                r#"{{"jsonrpc":"2.0","result":{{"protocolVersion":"{client_version}","capabilities":{{"tools":{{}}}},"serverInfo":{{"name":"arcane-mcp","version":"{version}"}}}},"id":{rpc_id}}}"#,
-            )
+            let client_version = params["protocolVersion"].as_str().unwrap_or("2024-11-05");
+            json!({
+                "protocolVersion": client_version,
+                "capabilities": { "tools": {} },
+                "serverInfo": { "name": "arcane-mcp", "version": env!("CARGO_PKG_VERSION") },
+            })
         }
-        "notifications/initialized" => {
-            // Client acknowledgment, no response needed for notifications
-            // But since we got it via HTTP POST, respond with empty result
-            format!(r#"{{"jsonrpc":"2.0","result":null,"id":{rpc_id}}}"#)
-        }
+        // Client acknowledgment. It arrives as an HTTP POST, so it gets an empty result.
+        "notifications/initialized" => Value::Null,
         "tools/list" => {
-            let tools_json = build_tools_list();
-            format!(
-                r#"{{"jsonrpc":"2.0","result":{{"tools":{tools_json}}},"id":{rpc_id}}}"#,
-            )
+            return format!(
+                r#"{{"jsonrpc":"2.0","result":{{"tools":{}}},"id":{id}}}"#,
+                build_tools_list()
+            );
         }
         "tools/call" => {
-            let tool_name = extract_json_string(&params, "name").unwrap_or_default();
-            let arguments =
-                extract_json_value(&params, "arguments").unwrap_or_else(|| "{}".to_string());
-
-            let result = call_tool(&tool_name, &arguments, request_tx, reload_flag);
-            let content = match result {
-                ToolResult::Text(text) => {
-                    format!(r#"{{"type":"text","text":{text}}}"#)
-                }
-                ToolResult::Image { base64, mime_type } => {
-                    format!(r#"{{"type":"image","data":"{base64}","mimeType":"{mime_type}"}}"#)
-                }
-            };
-            format!(
-                r#"{{"jsonrpc":"2.0","result":{{"content":[{content}]}},"id":{rpc_id}}}"#,
-            )
+            let name = params["name"].as_str().unwrap_or_default();
+            if !MCP_TOOLS.iter().any(|tool| tool.name == name) {
+                return rpc_error(id, -32602, &format!("Unknown tool: {name}"));
+            }
+            let response = call_tool(name, &params["arguments"], request_tx, reload_flag);
+            tool_result(response)
         }
-        "ping" => {
-            format!(r#"{{"jsonrpc":"2.0","result":{{}},"id":{rpc_id}}}"#)
-        }
-        _ => {
-            format!(
-                r#"{{"jsonrpc":"2.0","error":{{"code":-32601,"message":"Method not found: {rpc_method}"}},"id":{rpc_id}}}"#,
-            )
-        }
-    }
+        "ping" => json!({}),
+        _ => return rpc_error(id, -32601, &format!("Method not found: {method}")),
+    };
+    json!({ "jsonrpc": "2.0", "result": result, "id": id }).to_string()
 }
 
-/// Result of an MCP tool call — either text or an image.
-enum ToolResult {
-    Text(String),
-    Image { base64: String, mime_type: String },
+fn rpc_error(id: &Value, code: i32, message: &str) -> String {
+    json!({ "jsonrpc": "2.0", "error": { "code": code, "message": message }, "id": id }).to_string()
+}
+
+/// An MCP tool result. A failed tool is a result with `isError`, not a JSON-RPC error.
+fn tool_result(response: InspectorResponse) -> Value {
+    let is_error = response.status >= 400;
+    // Image responses carry a base64 PNG in the body.
+    let content = if response.content_type == "image/png" {
+        json!({ "type": "image", "data": response.body, "mimeType": "image/png" })
+    } else {
+        json!({ "type": "text", "text": response.body })
+    };
+    json!({ "content": [content], "isError": is_error })
 }
 
 /// Call an MCP tool by dispatching to the game loop via the inspector channel.
-fn call_tool(name: &str, arguments: &str, request_tx: &RequestSender, reload_flag: &Arc<AtomicBool>) -> ToolResult {
+fn call_tool(
+    name: &str,
+    arguments: &Value,
+    request_tx: &RequestSender,
+    reload_flag: &Arc<AtomicBool>,
+) -> InspectorResponse {
+    let string = |key: &str| arguments[key].as_str().map(str::to_string);
     let inspector_req = match name {
-        "get_state" => {
-            let path = extract_json_string(arguments, "path");
-            InspectorRequest::GetState { path }
-        }
-        "describe_state" => {
-            let verbosity = extract_json_string(arguments, "verbosity");
-            InspectorRequest::Describe { verbosity }
-        }
+        "get_state" => InspectorRequest::GetState { path: string("path") },
+        "describe_state" => InspectorRequest::Describe {
+            verbosity: string("verbosity"),
+        },
         "list_actions" => InspectorRequest::ListActions,
-        "execute_action" => {
-            let action_name = extract_json_string(arguments, "name").unwrap_or_default();
-            let args = extract_json_value(arguments, "args").unwrap_or_else(|| "{}".to_string());
-            InspectorRequest::ExecuteAction {
-                name: action_name,
-                payload: args,
+        "execute_action" | "simulate_action" => match super::parse_action(arguments) {
+            Ok((action, args)) if name == "execute_action" => {
+                InspectorRequest::ExecuteAction { name: action, args }
             }
-        }
-        "inspect_scene" => {
-            let path = extract_json_string(arguments, "path");
-            InspectorRequest::GetState { path }
-        }
-        "capture_snapshot" => InspectorRequest::GetHistory,
+            Ok((action, args)) => InspectorRequest::SimulateAction { name: action, args },
+            Err(message) => return InspectorResponse::error(400, message),
+        },
+        "inspect_scene" => match string("path") {
+            Some(path) => InspectorRequest::GetState { path: Some(path) },
+            None => return InspectorResponse::error(400, "\"path\" must be a string".into()),
+        },
+        "capture_snapshot" => InspectorRequest::CaptureSnapshot,
         "hot_reload" => {
             // Probe the game loop channel to check if the window is still running.
             // If the receiver (mcp_rx in frame_callback) has been dropped (window closed),
             // send() returns Err immediately — no blocking wait.
             let (probe_tx, _probe_rx) = mpsc::channel();
             if request_tx.send((InspectorRequest::Health, probe_tx)).is_err() {
-                return ToolResult::Text(json_encode(
-                    "{\"ok\":false,\"error\":\"Game window is not running. Start it with: arcane dev src/visual.ts\"}",
-                ));
+                return InspectorResponse::error(
+                    503,
+                    "Game window is not running. Start it with: arcane dev src/visual.ts".into(),
+                );
             }
             // Game loop alive — set the reload flag directly.
             // This works even if the main thread is hung (frame watchdog also detects hangs).
             // The probe_rx is dropped here; the frame callback's send() for Health will fail
             // silently (error is ignored with let _ = resp_tx.send(...)).
             reload_flag.store(true, Ordering::SeqCst);
-            return ToolResult::Text(json_encode("{\"ok\":true,\"reloading\":true}"));
+            return InspectorResponse::json(r#"{"ok":true,"reloading":true}"#.into());
         }
-        "run_tests" => {
-            // Spawn `arcane test` as a subprocess instead of going through the agent protocol.
-            // The old approach sent InspectorRequest::Simulate { action: "__run_tests__" }
-            // which required the game to register a "__run_tests__" action — no game does this.
-            let exe = std::env::current_exe().unwrap_or_else(|_| "arcane".into());
-            match std::process::Command::new(&exe)
-                .arg("test")
-                .output()
-            {
-                Ok(output) => {
-                    let stdout = String::from_utf8_lossy(&output.stdout);
-                    let stderr = String::from_utf8_lossy(&output.stderr);
-                    let combined = if stderr.is_empty() {
-                        stdout.to_string()
-                    } else {
-                        format!("{stdout}\n{stderr}")
-                    };
-                    let summary = if output.status.success() {
-                        format!("Tests passed.\n\n{combined}")
-                    } else {
-                        format!("Tests failed.\n\n{combined}")
-                    };
-                    return ToolResult::Text(json_encode(&summary));
-                }
-                Err(e) => {
-                    return ToolResult::Text(json_encode(&format!("Failed to run arcane test: {e}")));
-                }
-            }
-        }
-        "rewind" => InspectorRequest::Rewind { steps: 0 },
-        "simulate_action" => {
-            let action_name = extract_json_string(arguments, "name").unwrap_or_default();
-            let args = extract_json_value(arguments, "args").unwrap_or_else(|| "{}".to_string());
-            InspectorRequest::Simulate {
-                action: format!("{{\"name\":\"{action_name}\",\"args\":{args}}}"),
-            }
-        }
+        // A subprocess, so it works without anything registered in the game.
+        "run_tests" => return run_tests(),
+        "rewind" => InspectorRequest::Rewind,
         "get_frame_stats" => InspectorRequest::GetFrameStats,
         "capture_frame" => {
-            let scale = extract_json_number(arguments, "scale").unwrap_or(1.0) as f32;
-            let scale = scale.clamp(0.1, 1.0);
-            let region_x = extract_json_number(arguments, "regionX").and_then(|n| Some(n as u32));
-            let region_y = extract_json_number(arguments, "regionY").and_then(|n| Some(n as u32));
-            let region_w = extract_json_number(arguments, "regionWidth").and_then(|n| Some(n as u32));
-            let region_h = extract_json_number(arguments, "regionHeight").and_then(|n| Some(n as u32));
-
-            let region = match (region_x, region_y, region_w, region_h) {
-                (Some(x), Some(y), Some(w), Some(h)) if w > 0 && h > 0 => Some((x, y, w, h)),
+            let number = |key: &str| arguments[key].as_f64();
+            let scale = (number("scale").unwrap_or(1.0) as f32).clamp(0.1, 1.0);
+            let region = match (
+                number("regionX"),
+                number("regionY"),
+                number("regionWidth"),
+                number("regionHeight"),
+            ) {
+                (Some(x), Some(y), Some(w), Some(h)) if w >= 1.0 && h >= 1.0 => {
+                    Some((x as u32, y as u32, w as u32, h as u32))
+                }
                 _ => None,
             };
 
@@ -306,31 +273,42 @@ fn call_tool(name: &str, arguments: &str, request_tx: &RequestSender, reload_fla
                 options: crate::agent::CaptureFrameOptions { scale, region },
             }
         }
-        _ => {
-            return ToolResult::Text(json_encode(&format!("Unknown tool: {name}")));
-        }
+        _ => return InspectorResponse::error(500, format!("Tool has no handler: {name}")),
     };
 
     // Send request to game loop and wait for response
     let (resp_tx, resp_rx) = mpsc::channel();
 
     if request_tx.send((inspector_req, resp_tx)).is_err() {
-        return ToolResult::Text(json_encode("Game loop disconnected"));
+        return InspectorResponse::error(503, "Game loop disconnected".into());
     }
 
-    match resp_rx.recv_timeout(Duration::from_secs(10)) {
-        Ok(resp) => {
-            // Image responses use content_type "image/png" and body is base64-encoded PNG
-            if resp.content_type == "image/png" {
-                ToolResult::Image {
-                    base64: resp.body,
-                    mime_type: "image/png".into(),
-                }
+    resp_rx
+        .recv_timeout(Duration::from_secs(10))
+        .unwrap_or_else(|_| InspectorResponse::error(504, "Game loop timeout".into()))
+}
+
+/// Run `arcane test` and return its output.
+fn run_tests() -> InspectorResponse {
+    let exe = std::env::current_exe().unwrap_or_else(|_| "arcane".into());
+    match std::process::Command::new(&exe).arg("test").output() {
+        Ok(output) => {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let combined = if stderr.is_empty() {
+                stdout.to_string()
             } else {
-                ToolResult::Text(json_encode(&resp.body))
+                format!("{stdout}\n{stderr}")
+            };
+            if output.status.success() {
+                InspectorResponse::text(format!("Tests passed.\n\n{combined}"))
+            } else {
+                let mut response = InspectorResponse::text(format!("Tests failed.\n\n{combined}"));
+                response.status = 500;
+                response
             }
         }
-        Err(_) => ToolResult::Text(json_encode("Game loop timeout")),
+        Err(e) => InspectorResponse::error(500, format!("Failed to run arcane test: {e}")),
     }
 }
 
@@ -346,17 +324,6 @@ fn build_tools_list() -> String {
         })
         .collect();
     format!("[{}]", tools.join(","))
-}
-
-/// Encode a string as a JSON string value (with escaping).
-fn json_encode(s: &str) -> String {
-    let escaped = s
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('\n', "\\n")
-        .replace('\r', "\\r")
-        .replace('\t', "\\t");
-    format!("\"{escaped}\"")
 }
 
 /// Encode bytes as base64 (standard alphabet, with padding).
@@ -425,97 +392,6 @@ fn build_cors_response() -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
     build_json_response(204, "")
 }
 
-// --- Simple JSON extraction (reuse inspector pattern) ---
-
-fn extract_json_string(json: &str, key: &str) -> Option<String> {
-    let pattern = format!("\"{}\"", key);
-    let start = json.find(&pattern)?;
-    let rest = &json[start + pattern.len()..];
-    let rest = rest.trim_start();
-    let rest = rest.strip_prefix(':')?;
-    let rest = rest.trim_start();
-
-    if rest.starts_with('"') {
-        let rest = &rest[1..];
-        let end = rest.find('"')?;
-        Some(rest[..end].to_string())
-    } else {
-        let end = rest
-            .find(|c: char| c == ',' || c == '}' || c == ']' || c.is_whitespace())
-            .unwrap_or(rest.len());
-        let val = rest[..end].to_string();
-        if val == "null" {
-            None
-        } else {
-            Some(val)
-        }
-    }
-}
-
-fn extract_json_number(json: &str, key: &str) -> Option<f64> {
-    let pattern = format!("\"{}\"", key);
-    let start = json.find(&pattern)?;
-    let rest = &json[start + pattern.len()..];
-    let rest = rest.trim_start();
-    let rest = rest.strip_prefix(':')?;
-    let rest = rest.trim_start();
-
-    let end = rest
-        .find(|c: char| c == ',' || c == '}' || c == ']' || c.is_whitespace())
-        .unwrap_or(rest.len());
-    rest[..end].parse::<f64>().ok()
-}
-
-fn extract_json_value(json: &str, key: &str) -> Option<String> {
-    let pattern = format!("\"{}\"", key);
-    let start = json.find(&pattern)?;
-    let rest = &json[start + pattern.len()..];
-    let rest = rest.trim_start();
-    let rest = rest.strip_prefix(':')?;
-    let rest = rest.trim_start();
-
-    if rest.starts_with('{') {
-        let mut depth = 0;
-        for (i, c) in rest.char_indices() {
-            match c {
-                '{' => depth += 1,
-                '}' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        return Some(rest[..=i].to_string());
-                    }
-                }
-                _ => {}
-            }
-        }
-        None
-    } else if rest.starts_with('[') {
-        let mut depth = 0;
-        for (i, c) in rest.char_indices() {
-            match c {
-                '[' => depth += 1,
-                ']' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        return Some(rest[..=i].to_string());
-                    }
-                }
-                _ => {}
-            }
-        }
-        None
-    } else if rest.starts_with('"') {
-        let inner = &rest[1..];
-        let end = inner.find('"')?;
-        Some(format!("\"{}\"", &inner[..end]))
-    } else {
-        let end = rest
-            .find(|c: char| c == ',' || c == '}' || c == ']' || c.is_whitespace())
-            .unwrap_or(rest.len());
-        Some(rest[..end].to_string())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -537,40 +413,6 @@ mod tests {
             assert!(!tool.description.is_empty());
             assert!(tool.input_schema.starts_with('{'));
         }
-    }
-
-    #[test]
-    fn json_encode_escapes_special_chars() {
-        assert_eq!(json_encode("hello"), r#""hello""#);
-        assert_eq!(json_encode(r#"a"b"#), r#""a\"b""#);
-        assert_eq!(json_encode("a\nb"), r#""a\nb""#);
-        assert_eq!(json_encode("a\\b"), r#""a\\b""#);
-    }
-
-    #[test]
-    fn extract_json_string_basic() {
-        let json = r#"{"name": "test", "value": 42}"#;
-        assert_eq!(extract_json_string(json, "name"), Some("test".to_string()));
-    }
-
-    #[test]
-    fn extract_json_string_null() {
-        let json = r#"{"path": null}"#;
-        assert_eq!(extract_json_string(json, "path"), None);
-    }
-
-    #[test]
-    fn extract_json_value_object() {
-        let json = r#"{"args": {"x": 1, "y": 2}}"#;
-        let val = extract_json_value(json, "args");
-        assert_eq!(val, Some(r#"{"x": 1, "y": 2}"#.to_string()));
-    }
-
-    #[test]
-    fn extract_json_value_array() {
-        let json = r#"{"items": [1, 2, 3]}"#;
-        let val = extract_json_value(json, "items");
-        assert_eq!(val, Some("[1, 2, 3]".to_string()));
     }
 
     fn test_reload_flag() -> Arc<AtomicBool> {

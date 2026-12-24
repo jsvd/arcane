@@ -29,7 +29,7 @@ pub fn run(entry: String, verbosity: Option<String>) -> Result<()> {
     })?;
 
     let verbosity_arg = verbosity
-        .map(|v| format!("'{v}'"))
+        .map(|v| serde_json::Value::from(v).to_string())
         .unwrap_or_else(|| "undefined".to_string());
 
     let eval_source = format!(

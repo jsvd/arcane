@@ -1,90 +1,102 @@
 //! Answers agent protocol requests by evaluating them in the game's V8 runtime.
 //! Requests that need the window (frame stats, capture, reload) belong to the host.
+//!
+//! A response status of 400 or more means the request failed.
+
+use deno_core::serde_json::Value;
 
 use super::{InspectorRequest, InspectorResponse};
 use crate::scripting::ArcaneRuntime;
 
 pub fn handle_request(runtime: &mut ArcaneRuntime, req: InspectorRequest) -> InspectorResponse {
-    match req {
-        InspectorRequest::Health => InspectorResponse::json(r#"{"status":"ok"}"#.into()),
-        InspectorRequest::GetState { path: None } => eval_json(
-            runtime,
-            "JSON.stringify(globalThis.__arcaneAgent?.getState(), null, 2)",
-        ),
-        InspectorRequest::GetState { path: Some(p) } => {
-            let escaped = escape_js(&p);
-            eval_json(
-                runtime,
-                &format!(
-                    "JSON.stringify(globalThis.__arcaneAgent?.inspect('{}'), null, 2)",
-                    escaped
-                ),
-            )
+    let response = match req {
+        InspectorRequest::Health => Ok(InspectorResponse::json(r#"{"status":"ok"}"#.into())),
+        InspectorRequest::GetState { path: None } => {
+            eval(runtime, "JSON.stringify(agent.getState(), null, 2)").map(InspectorResponse::json)
         }
+        InspectorRequest::GetState { path: Some(path) } => eval(
+            runtime,
+            &format!(
+                "JSON.stringify(agent.inspect({}), null, 2) ?? 'null'",
+                js_string(&path)
+            ),
+        )
+        .map(InspectorResponse::json),
         InspectorRequest::Describe { verbosity } => {
-            let v = verbosity
-                .map(|v| format!("'{}'", escape_js(&v)))
-                .unwrap_or_else(|| "undefined".to_string());
-            let script = format!(
-                "globalThis.__arcaneAgent?.describe({{ verbosity: {} }}) ?? 'No agent registered.'",
-                v
-            );
-            match runtime.eval_to_string(&script) {
-                Ok(result) => InspectorResponse::text(result),
-                Err(e) => InspectorResponse::error(500, format!("{e}")),
-            }
-        }
-        InspectorRequest::ListActions => eval_json(
-            runtime,
-            "JSON.stringify(globalThis.__arcaneAgent?.listActions())",
-        ),
-        InspectorRequest::ExecuteAction { name, payload } => {
-            let escaped_name = escape_js(&name);
-            let escaped_payload = escape_js(&payload);
-            eval_json(
+            let verbosity = verbosity.map_or_else(|| "undefined".to_string(), |v| js_string(&v));
+            eval(
                 runtime,
-                &format!(
-                    "JSON.stringify(globalThis.__arcaneAgent?.executeAction('{}', '{}'))",
-                    escaped_name, escaped_payload
-                ),
+                &format!("agent.describe({{ verbosity: {verbosity} }})"),
             )
+            .map(InspectorResponse::text)
         }
-        InspectorRequest::Simulate { action } => {
-            let escaped = escape_js(&action);
-            eval_json(
-                runtime,
-                &format!(
-                    "JSON.stringify(globalThis.__arcaneAgent?.simulateAction('{}'))",
-                    escaped
-                ),
-            )
+        InspectorRequest::ListActions => {
+            eval(runtime, "JSON.stringify(agent.listActions())").map(InspectorResponse::json)
         }
-        InspectorRequest::Rewind { steps: _ } => eval_json(
-            runtime,
-            "JSON.stringify(globalThis.__arcaneAgent?.rewind())",
-        ),
-        InspectorRequest::GetHistory => eval_json(
-            runtime,
-            "JSON.stringify(globalThis.__arcaneAgent?.captureSnapshot())",
-        ),
-        InspectorRequest::GetFrameStats | InspectorRequest::CaptureFrame { .. } => {
-            InspectorResponse::error(500, "Request must be handled by the window host".into())
+        InspectorRequest::ExecuteAction { name, args } => {
+            run_action(runtime, "executeAction", &name, &args)
         }
-    }
+        InspectorRequest::SimulateAction { name, args } => {
+            run_action(runtime, "simulateAction", &name, &args)
+        }
+        InspectorRequest::Rewind => {
+            eval(runtime, "JSON.stringify(agent.rewind())").map(InspectorResponse::json)
+        }
+        InspectorRequest::CaptureSnapshot => {
+            eval(runtime, "JSON.stringify(agent.captureSnapshot())").map(InspectorResponse::json)
+        }
+        InspectorRequest::HotReload
+        | InspectorRequest::GetFrameStats
+        | InspectorRequest::CaptureFrame { .. } => Err(InspectorResponse::error(
+            500,
+            "Request must be handled by the window host".into(),
+        )),
+    };
+    response.unwrap_or_else(|error| error)
 }
 
-/// Evaluate a script that returns JSON and wrap it as an InspectorResponse.
-fn eval_json(
+/// Run an action. A result with `ok: false` keeps its body and gets status 422.
+fn run_action(
     runtime: &mut ArcaneRuntime,
-    script: &str,
-) -> InspectorResponse {
-    match runtime.eval_to_string(script) {
-        Ok(result) => InspectorResponse::json(result),
-        Err(e) => InspectorResponse::error(500, format!("{e}")),
+    method: &str,
+    name: &str,
+    args: &str,
+) -> Result<InspectorResponse, InspectorResponse> {
+    // The leading flag avoids parsing the whole result here to find `ok`.
+    let out = eval(
+        runtime,
+        &format!(
+            "(r => (r.ok ? '+' : '-') + JSON.stringify(r))(agent.{method}({}, {}))",
+            js_string(name),
+            js_string(args)
+        ),
+    )?;
+    let (flag, body) = out.split_at(1);
+    let mut response = InspectorResponse::json(body.to_string());
+    if flag == "-" {
+        response.status = 422;
     }
+    Ok(response)
 }
 
-/// Escape single quotes and backslashes in a string for safe JS interpolation.
-fn escape_js(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('\'', "\\'")
+/// Evaluate `expression` with `agent` bound to the registered agent.
+fn eval(runtime: &mut ArcaneRuntime, expression: &str) -> Result<String, InspectorResponse> {
+    let script = format!(
+        "(agent => agent ? '=' + ({expression}) : '')(globalThis.__arcaneAgent)"
+    );
+    // `{:#}` includes the thrown error, not only the outermost context.
+    let out = runtime
+        .eval_to_string(&script)
+        .map_err(|e| InspectorResponse::error(500, format!("{e:#}")))?;
+    out.strip_prefix('=').map(str::to_string).ok_or_else(|| {
+        InspectorResponse::error(
+            404,
+            "No agent registered. Call registerAgent() in the game.".into(),
+        )
+    })
+}
+
+/// A JavaScript string literal for `s`. Every JSON string is one.
+fn js_string(s: &str) -> String {
+    Value::from(s).to_string()
 }
