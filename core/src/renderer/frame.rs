@@ -48,6 +48,32 @@ pub struct Pass {
     pub sprites: Vec<SpriteCommand>,
     pub shapes: Vec<GeoCommand>,
     pub sdf: Vec<SdfCommand>,
+    /// Draws refer to these by their `mask`. Layers order masked draws like any other.
+    pub masks: Vec<Mask>,
+}
+
+/// An area that limits draws. What it shows does not matter, only which pixels are covered with an
+/// alpha of at least 0.5.
+#[derive(Clone, Debug, Default)]
+pub struct Mask {
+    /// An earlier mask that this one lies in, from 1. 0 for none.
+    pub within: u32,
+    /// Draw outside of the area.
+    pub inverted: bool,
+    pub world: Area,
+    pub screen: Area,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Area {
+    pub sprites: Vec<SpriteCommand>,
+    pub shapes: Vec<GeoCommand>,
+}
+
+impl Pass {
+    pub fn has_depth(&self) -> bool {
+        self.sprites.iter().any(|sprite| sprite.depth.is_some())
+    }
 }
 
 /// A colored triangle or a thick line.
@@ -59,6 +85,8 @@ pub enum GeoCommand {
         x3: f32, y3: f32,
         r: f32, g: f32, b: f32, a: f32,
         layer: i32,
+        /// Index into the masks of the pass, from 1. 0 for none.
+        mask: u32,
     },
     LineSeg {
         x1: f32, y1: f32,
@@ -66,6 +94,8 @@ pub enum GeoCommand {
         thickness: f32,
         r: f32, g: f32, b: f32, a: f32,
         layer: i32,
+        /// Index into the masks of the pass, from 1. 0 for none.
+        mask: u32,
     },
 }
 
@@ -74,6 +104,12 @@ impl GeoCommand {
         match self {
             GeoCommand::Triangle { layer, .. } => *layer,
             GeoCommand::LineSeg { layer, .. } => *layer,
+        }
+    }
+
+    pub fn mask(&self) -> u32 {
+        match self {
+            GeoCommand::Triangle { mask, .. } | GeoCommand::LineSeg { mask, .. } => *mask,
         }
     }
 }

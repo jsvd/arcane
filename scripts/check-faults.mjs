@@ -56,6 +56,7 @@ const TRANSFER = "demos/verified-transfer/verified-transfer.test.ts";
 const ASSETS = "runtime/assets/build.test.ts";
 const COMPARE = "runtime/assets/compare.test.ts";
 const ATLAS = "runtime/rendering/atlas.test.ts";
+const MASK = "runtime/rendering/mask.test.ts";
 const KNIGHT = "demos/knight/knight.test.ts";
 const PROMISES = "scripts/promises/inventory.test.ts";
 const RELOAD = "runtime/agent/reload.test.ts";
@@ -128,7 +129,7 @@ const faults = [
     name: "hidden-target-lost",
     breaks: "A render target that was drawn once, in a hidden frame, stays empty",
     file: "runtime/host/frame.ts",
-    from: "for (const surface of begun) surface.kept = true;",
+    from: "for (const target of begun) target.kept = true;",
     to: "for (const surface of begun) surface.clear();\n  begun = [];",
     caughtBy: [[HOST, "after hidden ones has their render targets, parameters and sounds, but only its own draws", /100/]],
   },
@@ -753,7 +754,7 @@ const faults = [
     name: "target-in-window",
     breaks: "Draws for a render target go to the window, as sprites did before #81",
     file: "runtime/host/frame.ts",
-    from: "  current = surface;",
+    from: "  drawInto(next);",
     to: "",
     caughtBy: [["runtime/rendering/rendertarget.test.ts", "receive sprites, text and shapes between begin and end", /-   4,/]],
   },
@@ -790,6 +791,38 @@ const faults = [
     caughtBy: [["runtime/rendering/material.test.ts", "is left out where a shader decides the look, and for the shadow", /./]],
   },
   {
+    name: "endless-mask",
+    breaks: "A mask goes on after withMask()",
+    file: "runtime/host/frame.ts",
+    from: "    owner.mask = within;\n",
+    to: "",
+    caughtBy: [[MASK, "does not outlast an error, or the frame", /\+     true\n-     false/]],
+  },
+  {
+    name: "old-mask-area",
+    breaks: "The area of a mask keeps what an earlier frame drew into it",
+    file: "runtime/host/frame.ts",
+    from: "      mask.area.clear();\n",
+    to: "",
+    caughtBy: [[MASK, "does not outlast an error, or the frame", /\+   \d+\n-   0/]],
+  },
+  {
+    name: "unmasked-screen",
+    breaks: "Masked draws in screen space are lost when nothing else is on the screen",
+    file: "runtime/host/frame.ts",
+    from: "|| each.usedMasks().some((mask) => !mask.draws[space].empty)",
+    to: "",
+    caughtBy: [[MASK, "limits sprites, shapes and text in both spaces, and nothing outside of it", /-     3,/]],
+  },
+  {
+    name: "lost-depth",
+    breaks: "Sprites reach the host with a depth of 0",
+    file: "runtime/rendering/sprites.ts",
+    from: "opts.depth ?? 0",
+    to: "0",
+    caughtBy: [[MASK, "is in the frame next to the blend mode, the flips and the material", /\+     0,\n-     -2.5,/]],
+  },
+  {
     name: "stale-target",
     breaks: "Render targets are drawn after the window that shows them",
     file: "runtime/host/frame.ts",
@@ -801,7 +834,7 @@ const faults = [
     name: "leftover-draws",
     breaks: "What a frame drew before it threw is drawn again in the next one, as before #81",
     file: "runtime/host/frame.ts",
-    from: "for (const surface of surfaces) surface.clear();",
+    from: "for (const each of surfaces) each.clear();",
     to: "",
     caughtBy: [["runtime/host/host.test.ts", "holds what was drawn before an error, and leaves nothing for the next one", /\+   1,\n    2/]],
   },

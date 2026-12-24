@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use super::depth_stencil::Attachment;
 use super::postprocess::EffectType;
 use super::{Material, Renderer, Sampling, ShaderStore};
 
@@ -77,6 +78,7 @@ impl Renderer {
                 }
                 self.postprocess.clear();
                 self.sprites.clear_materials();
+                self.attachment = Attachment::default();
                 self.shaders = ShaderStore::new(&self.gpu);
             }
         }

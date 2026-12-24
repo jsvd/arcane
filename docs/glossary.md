@@ -115,7 +115,7 @@ The HTTP API exposed on localhost during dev mode. Allows querying state, execut
 An automatic capture of full game state when an error occurs. Includes the state tree, triggering action, stack trace, and text description. Gives agents everything needed to reproduce bugs.
 
 **Hot Reload**
-Reloading TypeScript code in sub-second when source files change. Creates a fresh V8 isolate — game state resets, but the window and GPU context persist. Feels near-instant because there's no cold start of the Rust engine.
+Loading changed TypeScript into the running game. The new code is tried in a second V8 isolate, and the old code goes on if it fails. A game on `step` keeps its world, and other games start over. The window and the GPU context stay. See [Hot Reload](testing-hot-reload.md).
 
 ---
 
@@ -138,6 +138,9 @@ Lighting computed by casting rays from every part of the scene to its emissive s
 
 **Emissive**
 A rectangle that emits light into the GI system. Added every frame with `addEmissive()`, separately from any sprite.
+
+**Mask**
+An area that limits what is drawn, made with `withMask()`. It lasts for one frame and can be inverted or nested. See [Architecture](architecture.md#masks-and-depth).
 
 **Material**
 A normal map, an emissive map or both, made with `createMaterial()` and shared by any number of sprites with `materialId`. Its emission shows on the sprite and does not light the scene, unlike an emissive. See [Architecture](architecture.md#materials).
@@ -181,7 +184,7 @@ A state from which the goal can no longer be reached, although the game goes on.
 The states that a search found but did not fully try. A search with an empty frontier has seen everything.
 
 **Verdict**
-What a check says about an invariant: `proved`, `passed-within-bounds`, `failed`, `not-applicable` or `unknown`. See [what a verdict means](simulation.md#what-a-verdict-means).
+What a check says about a promise: `proved`, `passed-within-bounds`, `failed`, `not-applicable` or `unknown`. See [what a verdict means](simulation.md#what-a-verdict-means) and [what a check shows](verification.md).
 
 **Tick**
 One call of `step`, and the unit of time in a game's rules. A real-time game runs a fixed number of them per second, whatever the frame rate. See [fixed ticks](simulation.md#fixed-ticks).

@@ -288,9 +288,7 @@ impl PostProcessPipeline {
     }
 
     /// Ensure offscreen targets exist and match surface dimensions.
-    fn ensure_targets(&mut self, gpu: &GpuContext) {
-        let w = gpu.config.width;
-        let h = gpu.config.height;
+    fn ensure_targets(&mut self, device: &wgpu::Device, [w, h]: [u32; 2]) {
 
         let needs_recreate = self
             .target_a
@@ -299,19 +297,19 @@ impl PostProcessPipeline {
             .unwrap_or(true);
 
         if needs_recreate {
-            self.target_a = Some(self.create_target(gpu, w, h, "postprocess_a"));
-            self.target_b = Some(self.create_target(gpu, w, h, "postprocess_b"));
+            self.target_a = Some(self.create_target(device, w, h, "postprocess_a"));
+            self.target_b = Some(self.create_target(device, w, h, "postprocess_b"));
         }
     }
 
     fn create_target(
         &self,
-        gpu: &GpuContext,
+        device: &wgpu::Device,
         width: u32,
         height: u32,
         label: &str,
     ) -> OffscreenTarget {
-        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some(label),
             size: wgpu::Extent3d {
                 width,
@@ -329,7 +327,7 @@ impl PostProcessPipeline {
 
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
 
-        let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some(&format!("{label}_bind_group")),
             layout: &self.texture_bind_group_layout,
             entries: &[
@@ -355,8 +353,8 @@ impl PostProcessPipeline {
 
     /// Get the offscreen target view for sprite rendering.
     /// Sprites render here instead of the surface when effects are active.
-    pub fn sprite_target(&mut self, gpu: &GpuContext) -> &wgpu::TextureView {
-        self.ensure_targets(gpu);
+    pub fn sprite_target(&mut self, device: &wgpu::Device, size: [u32; 2]) -> &wgpu::TextureView {
+        self.ensure_targets(device, size);
         &self.target_a.as_ref().unwrap().view
     }
 
@@ -364,7 +362,8 @@ impl PostProcessPipeline {
     /// Call after sprites have been rendered to sprite_target().
     pub fn apply(
         &mut self,
-        gpu: &GpuContext,
+        queue: &wgpu::Queue,
+        size: [u32; 2],
         encoder: &mut wgpu::CommandEncoder,
         surface_view: &wgpu::TextureView,
     ) {
@@ -373,13 +372,13 @@ impl PostProcessPipeline {
             return;
         }
 
-        let resolution = [gpu.config.width as f32, gpu.config.height as f32];
+        let resolution = size.map(|n| n as f32);
 
         // Flush all param buffers with current resolution
         for (_, entry) in self.effects.iter_mut() {
             entry.param_data[0] = resolution[0];
             entry.param_data[1] = resolution[1];
-            gpu.queue.write_buffer(
+            queue.write_buffer(
                 &entry.param_buffer,
                 0,
                 bytemuck::cast_slice(&entry.param_data),

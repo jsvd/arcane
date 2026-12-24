@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use wgpu::util::DeviceExt;
 
 use super::gpu::GpuContext;
+use super::sprite::{SpriteShader, BLEND_ALPHA};
 
 /// Maximum number of vec4 uniform slots per custom shader (built-in + user).
 /// Layout: 2 vec4s for built-ins (time, delta, resolution, mouse, padding) + 14 user vec4s.
@@ -50,7 +51,7 @@ var<uniform> shader_params: ShaderParams;
 }
 
 struct ShaderEntry {
-    pipeline: wgpu::RenderPipeline,
+    shader: SpriteShader,
     uniform_buffer: wgpu::Buffer,
     uniform_bind_group: wgpu::BindGroup,
     param_data: [f32; MAX_PARAM_SLOTS * 4],
@@ -185,95 +186,11 @@ impl ShaderStore {
                 source: wgpu::ShaderSource::Wgsl(full_wgsl.into()),
             });
 
-        let vertex_layout = wgpu::VertexBufferLayout {
-            array_stride: 16, // QuadVertex: 2×f32 + 2×f32 = 16 bytes
-            step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: &[
-                wgpu::VertexAttribute {
-                    offset: 0,
-                    shader_location: 0,
-                    format: wgpu::VertexFormat::Float32x2,
-                },
-                wgpu::VertexAttribute {
-                    offset: 8,
-                    shader_location: 1,
-                    format: wgpu::VertexFormat::Float32x2,
-                },
-            ],
-        };
-
-        let instance_layout = wgpu::VertexBufferLayout {
-            array_stride: 64, // SpriteInstance: 16 floats × 4 bytes = 64
-            step_mode: wgpu::VertexStepMode::Instance,
-            attributes: &[
-                wgpu::VertexAttribute {
-                    offset: 0,
-                    shader_location: 2,
-                    format: wgpu::VertexFormat::Float32x2,
-                },
-                wgpu::VertexAttribute {
-                    offset: 8,
-                    shader_location: 3,
-                    format: wgpu::VertexFormat::Float32x2,
-                },
-                wgpu::VertexAttribute {
-                    offset: 16,
-                    shader_location: 4,
-                    format: wgpu::VertexFormat::Float32x2,
-                },
-                wgpu::VertexAttribute {
-                    offset: 24,
-                    shader_location: 5,
-                    format: wgpu::VertexFormat::Float32x2,
-                },
-                wgpu::VertexAttribute {
-                    offset: 32,
-                    shader_location: 6,
-                    format: wgpu::VertexFormat::Float32x4,
-                },
-                wgpu::VertexAttribute {
-                    offset: 48,
-                    shader_location: 7,
-                    format: wgpu::VertexFormat::Float32x4,
-                },
-            ],
-        };
-
-        let pipeline =
-            device
-                .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                    label: Some("custom_shader_pipeline"),
-                    layout: Some(&self.pipeline_layout),
-                    vertex: wgpu::VertexState {
-                        module: &shader_module,
-                        entry_point: Some("vs_main"),
-                        buffers: &[vertex_layout, instance_layout],
-                        compilation_options: Default::default(),
-                    },
-                    fragment: Some(wgpu::FragmentState {
-                        module: &shader_module,
-                        entry_point: Some("fs_main"),
-                        targets: &[Some(wgpu::ColorTargetState {
-                            format: self.surface_format,
-                            blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                            write_mask: wgpu::ColorWrites::ALL,
-                        })],
-                        compilation_options: Default::default(),
-                    }),
-                    primitive: wgpu::PrimitiveState {
-                        topology: wgpu::PrimitiveTopology::TriangleList,
-                        strip_index_format: None,
-                        front_face: wgpu::FrontFace::Ccw,
-                        cull_mode: None,
-                        polygon_mode: wgpu::PolygonMode::Fill,
-                        unclipped_depth: false,
-                        conservative: false,
-                    },
-                    depth_stencil: None,
-                    multisample: wgpu::MultisampleState::default(),
-                    multiview: None,
-                    cache: None,
-                });
+        // Never drawn as a cutout or a mask, because the source may use any alpha
+        let shader = SpriteShader::new(
+            device, "custom_shader", self.pipeline_layout.clone(), shader_module, ["vs_main", "fs_main", "fs_main"],
+            self.surface_format, BLEND_ALPHA..=BLEND_ALPHA,
+        );
 
         // Create uniform buffer (zero-initialized)
         let uniform_buffer =
@@ -296,7 +213,7 @@ impl ShaderStore {
         self.shaders.insert(
             id,
             ShaderEntry {
-                pipeline,
+                shader,
                 uniform_buffer,
                 uniform_bind_group,
                 param_data: [0.0; MAX_PARAM_SLOTS * 4],
@@ -350,9 +267,12 @@ impl ShaderStore {
         }
     }
 
-    /// Get the pipeline for a custom shader.
-    pub fn get_pipeline(&self, id: u32) -> Option<&wgpu::RenderPipeline> {
-        self.shaders.get(&id).map(|e| &e.pipeline)
+    pub fn contains(&self, id: u32) -> bool {
+        self.shaders.contains_key(&id)
+    }
+
+    pub(super) fn get_shader(&self, id: u32) -> Option<&SpriteShader> {
+        self.shaders.get(&id).map(|e| &e.shader)
     }
 
     /// Get the uniform bind group for a custom shader (group 3).

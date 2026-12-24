@@ -79,7 +79,8 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
     // Translate to world position
     let world_xy = pos + instance.world_pos;
 
-    let world = vec4<f32>(world_xy.x, world_xy.y, 0.0, 1.0);
+    // Only sprites with a depth have a last value other than 0. The camera keeps z as it is.
+    let world = vec4<f32>(world_xy.x, world_xy.y, instance.rotation_origin.w, 1.0);
     out.clip_position = camera.view_proj * world;
     out.tex_coords = instance.uv_offset + vertex.uv * instance.uv_size;
     out.tint = instance.tint;
@@ -90,6 +91,20 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
 
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
+    return shade_sprite(in);
+}
+
+// A pixel is either opaque or not there, which is what a depth buffer and a mask can hold.
+@fragment
+fn fs_cutout(in: VertexOutput) -> @location(0) vec4<f32> {
+    let color = shade_sprite(in);
+    if color.a < 0.5 {
+        discard;
+    }
+    return vec4<f32>(color.rgb, 1.0);
+}
+
+fn shade_sprite(in: VertexOutput) -> vec4<f32> {
     let tex_color = textureSample(t_diffuse, s_diffuse, in.tex_coords);
 
     // Accumulate lighting

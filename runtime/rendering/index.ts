@@ -66,6 +66,9 @@ export {
 // Screen-space context
 export { withScreenSpace, isScreenSpaceActive } from "./context.ts";
 
+// Masks
+export { withMask } from "./mask.ts";
+
 // Textures
 export { loadTexture, createSolidTexture, uploadRgbaTexture, preloadAssets, isTextureLoaded, getLoadingProgress } from "./texture.ts";
 
