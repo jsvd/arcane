@@ -41,6 +41,9 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Height queries give the exact answer, and edges and ties do not depend on the order of the data | [reference.test.ts](../../runtime/spatial/reference.test.ts): counting unit cubes. [ruin.test.ts](../../demos/two-storey-ruin/ruin.test.ts): values worked out by hand | 400 random worlds of 6 × 6 × 6 units with up to 7 volumes, and one level | `shared-edge`, `touch-collides`, `holes-one-by-one`, `ties-by-position`, `far-floor-first` |
 | A traced line reports exactly the volumes it goes through, nearest first, with ties by ID | [trace-reference.test.ts](../../runtime/spatial/trace-reference.test.ts): single points in exact whole numbers. [sight.test.ts](../../demos/two-storey-ruin/sight.test.ts) and [trace.test.ts](../../runtime/spatial/trace.test.ts): values worked out by hand | 6,000 lines in 500 worlds of 6 × 6 × 6 units, 500 lines at the largest coordinates, and one level | `line-hits-upper-faces`, `line-ignores-holes`, `blockers-by-position`, `limit-too-large`, `glass-stops-sight` |
 | A level at height 0 is drawn and picked where flat isometric maps are | [spatial.test.ts](../../runtime/spatial/spatial.test.ts): the sprites of `drawIsoTilemap` and the tiles of `worldToGrid` | One 6 × 5 map, 97,263 pixels | `tile-corner-drawn` |
+| A corpus does not depend on the order of its seeds or the number of workers | [corpus.test.ts](../../runtime/testing/corpus.test.ts) and [balance.test.ts](../../demos/roguelike/balance.test.ts): the seeds in parts and backwards. `compare-policies.mjs --check`: real workers | 7 hand-made corridors, 12 dungeons, 3 policies | `corpus-follows-workers`, `shared-policy-stream` |
+| Games of a corpus are played and judged correctly | corpus.test.ts: fates worked out by hand. [The trials of #53](../../demos/roguelike/experiments/corpus.test.ts), which have their own loop | 7 seeds, and 32 trials | `blocked-level-played`, `budget-is-defeat`, `blocked-left-out`, `unlike-pairs` |
+| The 95% intervals are what they claim | [estimate.test.ts](../../runtime/testing/estimate.test.ts): Wilson's formula by hand, the binomial distribution, and how often the true mean is inside | 400 samples of 40 skewed values | `certain-from-two`, `narrow-interval` |
 | A path over several floors is a cheapest one, consists of legal steps and does not depend on the order of the data. A step is legal exactly when the body fits all the way | [movement-reference.test.ts](../../runtime/spatial/movement-reference.test.ts): a body pushed through unit cubes, and repeated relaxation. [navigation.test.ts](../../demos/two-storey-ruin/navigation.test.ts): lengths counted by hand | 200 random levels of 4 × 4 tiles with two floors, stairs, walls and actors. One level | `bottomless-drop`, `through-the-ceiling`, `jump-to-the-next-tile`, `one-way-both-ways`, `heads-are-floors`, `same-place-twice` |
 
 ## Commands and cost
@@ -52,6 +55,8 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Suite, Node | `./scripts/run-tests.sh` | 38 s | Yes |
 | Suite, V8 | `cargo run -- test` | 134 s, build excluded | Yes |
 | Host parity | `node scripts/check-parity.mjs` | 6 s, build excluded | Yes, in the V8 job |
+| Scripted players | `node scripts/compare-policies.mjs --seeds 12 --workers 2 --check` | 9 s | Yes, in the Node job |
+| Larger corpus | `node scripts/compare-policies.mjs --seeds 400` | 190 s wall time on two workers | No |
 | Long sweep | `node scripts/sweep-spawns.mjs` | 1.4 s | No |
 | Proof of one rule | `node scripts/prove-transfer.mjs` | 9 s, install excluded | No |
 | GPU | `./scripts/run-gpu-tests.sh` | 3 s, build excluded | Yes, on software Vulkan |

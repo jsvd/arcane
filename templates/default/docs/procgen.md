@@ -73,3 +73,19 @@ const testResult = generateAndTest({
 });
 // testResult.passed, testResult.failed, testResult.generationFailures
 ```
+
+## Replacing bad levels
+
+`regenerate` works with any generator, also your own. It tries other seeds until a level has no problem, or the attempts run out.
+
+```typescript
+import { regenerate } from "@arcane/runtime/procgen";
+
+const { found, rejected } = regenerate(seed, {
+  attempts: 5,
+  generate: (seed) => createDungeon(seed),
+  problem: (dungeon) => (hasWayOut(dungeon) ? null : "no way to the stairs"),
+});
+const dungeon = found?.level ?? FALLBACK_LEVEL;   // found is null when all five were bad
+// rejected lists the levels that were thrown away, the original seed first: [{ seed, reason }]
+```

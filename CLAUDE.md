@@ -123,6 +123,9 @@ arcane/
 │   │   ├── tas.ts                 — createTASSession(): tick by tick play, branches, goal search
 │   │   ├── search.ts              — Breadth-first search over distinct states, shared by tas.ts and explore.ts
 │   │   ├── explore.ts             — checkReachableStates(): invariants, goals and dead ends over every state
+│   │   ├── corpus.ts              — playCorpus(), recordGame(), mergeCorpora(): policies on many seeds
+│   │   ├── corpus-summary.ts      — summarizeCorpus(), compareCorpora() and their text
+│   │   ├── estimate.ts            — Rates and means with 95% intervals
 │   │   ├── random-play.ts         — checkRandomPlay(), checkExample(): invariants in random games, shrinking
 │   │   ├── report.ts              — Verification reports and verdicts, assertPassed()
 │   │   ├── version.ts             — ENGINE_VERSION, for reports
@@ -132,13 +135,14 @@ arcane/
 │   │   ├── wfc.ts                 — Wave Function Collapse algorithm
 │   │   ├── constraints.ts         — reachability, exactCount, minCount, maxCount, border
 │   │   ├── validate.ts            — validateLevel, generateAndTest
+│   │   ├── regenerate.ts          — regenerate(): replace a bad level within a limit, for any generator
 │   │   └── index.ts               — Barrel export
 │   ├── sim/                       — The rule core: see docs/simulation.md
 │   │   ├── types.ts               — SimGame, World, StepResult, ActionOf, EventOf, RuleContext
 │   │   ├── game.ts                — defineGame() checks and orders rules, createWorld()
 │   │   ├── step.ts                — step(): actions, systems, reactions, events
 │   │   ├── invariants.ts          — checked(), the engine's own invariants
-│   │   ├── candidates.ts          — Actions worth trying in a state
+│   │   ├── candidates.ts          — Actions worth trying in a state, legalActions()
 │   │   ├── values.ts              — Argument checks, state freezing
 │   │   ├── manifest.ts            — describeGame(): rules, events, readers and writers as plain data
 │   │   ├── manifest-schema.ts     — parseManifest()
@@ -275,6 +279,7 @@ arcane/
 │   └── structured/                — src/ of `arcane new --structured`: actions, rules, content, tests
 ├── scripts/
 │   ├── generate-declarations.sh   — Generates per-module .d.ts files from runtime source JSDoc
+│   ├── compare-policies.mjs       — Scripted players on two versions of the roguelike, on several workers
 │   ├── replay-failure.mjs         — Play saved failures again, or change what they expect
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
 │   ├── prove-transfer.mjs         — Optional: proves the rule in demos/verified-transfer with a pinned Z3

@@ -28,6 +28,16 @@ node scripts/replay-failure.mjs demos/roguelike/failures/*.json
 
 "HP is never below zero" is a [policy for these examples](hp-policy.ts), not a combat rule. [generated.ts](generated.ts) is the generated dungeon as a game for `step`.
 
+## Scripted players
+
+[balance.ts](balance.ts) has three players for the generated dungeon and the corpus they play. `random-legal` picks any legal move, `stairs-first` takes a shortest way, and `cautious` lets enemies come so that it hits first. The last two know the whole map.
+
+```sh
+node scripts/compare-policies.mjs --seeds 40 --out /tmp/corpus
+```
+
+This changes the hero's attack from 5 to 6 and compares the same seeds. [What the numbers mean, and a larger run](../../docs/simulation.md#comparing-versions-of-a-game). Damage can pass the hero's 20 HP, because the last hit does not stop at zero. `collapsedRoguelike` closes corridor tiles, so some of its levels are blocked and must be replaced.
+
 ## Expected trace
 
 The fixed 12 × 7 room has a wall border and stairs at (5,4). The hero and a single visible skeleton start seven tiles apart, just outside the six-tile pursuit range. Both stay on row 3 until escape. The RNG starts at seed 1. Equipping the sword and activating Focus each consume one wait. Focus adds two attack points for the next four turns. Attack is worked out when it is needed. The table shows its value after the turn, so the hit on turn 6A still uses 8.
