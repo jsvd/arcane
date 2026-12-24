@@ -24,7 +24,7 @@ import {
   getContacts, queryAABB, raycast,
 } from "@arcane/runtime/physics";
 
-// 1. Create world with gravity (call once at init)
+// 1. Create world with gravity (call once at init). Without a world, the calls below throw
 createPhysicsWorld({ gravityX: 0, gravityY: 400 });
 
 // 2. Create bodies
@@ -81,7 +81,7 @@ const wedge = createBody({
 
 ```typescript
 applyImpulse(ball, 0, -200);    // instant velocity change (jump)
-applyForce(ball, 100, 0);        // continuous push (wind)
+applyForce(ball, 100, 0);        // push for one stepPhysics(). Call it every frame for wind
 setBodyVelocity(ball, 0, 0);     // directly set velocity
 ```
 
@@ -91,6 +91,8 @@ setBodyVelocity(ball, 0, 0);     // directly set velocity
 const joint = createDistanceJoint(bodyA, bodyB, 50);           // fixed distance
 const hinge = createRevoluteJoint(bodyA, bodyB, pivotX, pivotY); // rotation around point
 ```
+
+Both bodies must exist. `destroyBody` also removes the joints of the body.
 
 Soft variants (`createSoftDistanceJoint`, `createSoftRevoluteJoint`) use spring-damper dynamics for ropes, bungees, and springy connections — see `types/physics.d.ts` for parameters.
 

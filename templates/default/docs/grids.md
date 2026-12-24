@@ -8,7 +8,7 @@ Diamond-projection coordinate transforms for isometric 2.5D games.
 import {
   isoToWorld, worldToGrid, screenToIso,
   isoDepthLayer, isoMapBounds, isoNeighbors,
-  createIsoTilemap, setIsoTile, drawIsoTilemap,
+  createIsoTilemap, setIsoTile, setIsoTileTexture, drawIsoTilemap,
   type IsoConfig,
 } from "@arcane/runtime/rendering";
 import { getCamera, getViewportSize, setCameraBounds } from "@arcane/runtime/rendering";
@@ -46,12 +46,10 @@ drawSprite({
 ### Iso Tilemap
 
 ```typescript
-const map = createIsoTilemap({
-  width: 20, height: 20, config: ISO,
-  textureId: tileAtlas, atlasColumns: 8, atlasRows: 8, tileSize: 64,
-});
+const map = createIsoTilemap({ width: 20, height: 20, ...ISO });
+setIsoTileTexture(map, 1, grassTexture); // One texture per tile ID
 setIsoTile(map, 3, 5, 1);
-drawIsoTilemap(map, cam.x, cam.y, VPW, VPH);
+drawIsoTilemap(map, getCamera()); // Skips tiles outside the window
 
 // Camera bounds for the map
 const bounds = isoMapBounds(20, 20, ISO);

@@ -374,7 +374,7 @@ export function drawLayeredTilemap(
     const drawX = x + parallaxOffsetX;
     const drawY = y + parallaxOffsetY;
 
-    drawTilemap(layer.tilemapId, drawX, drawY, baseLayer + layer.zOrder);
+    drawTilemap(layer.tilemapId, drawX, drawY, baseLayer + layer.zOrder, layer.opacity);
   }
 }
 
@@ -459,12 +459,14 @@ export function getTile(id: TilemapId, gx: number, gy: number): number {
  * @param x - World X offset for the tilemap origin. Default: 0.
  * @param y - World Y offset for the tilemap origin. Default: 0.
  * @param layer - Draw order layer. Default: 0.
+ * @param opacity - Opacity of all tiles (0-1). Default: 1.
  */
 export function drawTilemap(
   id: TilemapId,
   x: number = 0,
   y: number = 0,
   layer: number = 0,
+  opacity: number = 1,
 ): void {
   const { textureId, width, height, tileSize, atlasColumns, atlasRows, tiles } = tilemapOf(id);
 
@@ -487,7 +489,7 @@ export function drawTilemap(
       const cell = tile - 1;
       _drawTile(
         textureId, x + gx * tileSize, y + gy * tileSize, tileSize, layer,
-        (cell % atlasColumns) * uvW, Math.floor(cell / atlasColumns) * uvH, uvW, uvH,
+        (cell % atlasColumns) * uvW, Math.floor(cell / atlasColumns) * uvH, uvW, uvH, opacity,
       );
     }
   }
