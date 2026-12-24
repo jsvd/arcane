@@ -108,7 +108,8 @@
       "generator": "gated-flow",
       "version": "1",
       "inputs": ["rest", "low"],
-      "params": { "span": 2, "times": [1], "pixels": "hard" }
+      "params": { "span": 2, "times": [1], "pixels": "hard" },
+      "fixes": [{ "cell": 0, "file": "fixes/breath-0.png", "replaces": "a6a715044f18" }]
     },
     "step": {
       "license": "Apache-2.0",
@@ -116,7 +117,8 @@
       "generator": "gated-flow",
       "version": "1",
       "inputs": ["rest", "lunge"],
-      "params": { "span": 2, "times": [1], "pixels": "hard" }
+      "params": { "span": 2, "times": [1], "pixels": "hard" },
+      "fixes": [{ "cell": 0, "file": "fixes/step-0.png", "replaces": "59513110486a" }]
     }
   },
   "sprites": {
