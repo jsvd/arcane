@@ -3,8 +3,10 @@ import "./breakout.ts";
 
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
 import { aabbOverlap, circleAABBOverlap, circleAABBResolve } from "../../runtime/physics/aabb.ts";
+import { createRecorder, createTicker, createWorld, replay, step } from "../../runtime/sim/index.ts";
+import type { ActionOf } from "../../runtime/sim/index.ts";
 import {
-  createBreakoutGame, stepPhysics, movePaddle, launchBall, buildLevel,
+  breakout, createBreakoutGame, stepPhysics, movePaddle, launchBall, buildLevel,
   PADDLE_W, BALL_RADIUS, BALL_SPEED,
   BRICK_ROWS, BRICK_COLS, BRICK_W, BRICK_H, BRICK_TOP, BRICK_GAP,
 } from "./breakout.ts";
@@ -203,7 +205,7 @@ describe("movePaddle", () => {
 
   it("ball does not follow paddle in playing phase", () => {
     let state = createBreakoutGame();
-    state = launchBall(state);
+    state = launchBall(state, 0.5);
     const origBallX = state.ballX;
     const moved = movePaddle(state, 50);
     assert.equal(moved.ballX, origBallX);
@@ -442,5 +444,58 @@ describe("stepPhysics frame-rate independence", () => {
     const next = stepPhysics(state, 1 / 60);
     assert.equal(next.ballX, state.ballX);
     assert.equal(next.ballY, state.ballY);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The game on fixed ticks
+// ---------------------------------------------------------------------------
+
+describe("breakout on fixed ticks", () => {
+  const options = { width: DEFAULT_FIELD_W, height: DEFAULT_FIELD_H };
+  const TICKS = 600;
+
+  /** Launch once, then sweep the paddle from side to side. */
+  function actionsAt(tick: number): ActionOf<typeof breakout>[] {
+    if (tick === 5) return [{ type: "launch" }];
+    return [{ type: "move", direction: tick % 90 < 45 ? "right" : "left" }];
+  }
+
+  function play(frames: readonly number[]) {
+    const ticker = createTicker(breakout);
+    const recorder = createRecorder(breakout, { seed: 3, options });
+    for (let i = 0; recorder.world.tick < TICKS; i++) {
+      ticker.advance(frames[i % frames.length], () => {
+        const { world } = recorder;
+        if (world.tick < TICKS) recorder.record(step(breakout, world, actionsAt(world.tick)));
+      });
+    }
+    return recorder;
+  }
+
+  it("gives the same game at 30, 60 and 240 frames per second and with stalls", () => {
+    const { world } = play([1 / 60]);
+    assert.ok(world.state.score > 0, "the ball hit nothing");
+    for (const frames of [[1 / 30], [1 / 240], [0.004, 0.5, 0.017]]) assert.deepEqual(play(frames).world, world);
+  });
+
+  it("replays its recording", () => {
+    const recorder = play([1 / 60]);
+    const { world, checked, divergence } = replay(breakout, recorder.recording());
+    assert.equal(divergence, null);
+    assert.equal(checked, TICKS + 1);
+    assert.deepEqual(world, recorder.world);
+  });
+
+  it("launches once, at an angle drawn from the seed, and restarts only after the end", () => {
+    const ready = createWorld(breakout, { seed: 3, options });
+    const { world, rejected } = step(breakout, ready, [{ type: "restart" }, { type: "launch" }, { type: "launch" }]);
+    assert.deepEqual(rejected.map(({ index, reason }) => [index, reason]),
+      [[0, "The game is not over"], [2, "The ball is already in play"]]);
+    const { ballVX, ballVY } = world.state;
+    assert.ok(Math.abs(Math.hypot(ballVX, ballVY) - BALL_SPEED) < 1e-9);
+    assert.ok(ballVY < 0);
+    const lost = { ...world, state: { ...world.state, phase: "lost" as const, score: 50 } };
+    assert.equal(step(breakout, lost, [{ type: "restart" }]).world.state.score, 0);
   });
 });

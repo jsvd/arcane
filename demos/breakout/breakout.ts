@@ -1,5 +1,6 @@
 import { circleAABBOverlap, circleAABBResolve } from "../../runtime/physics/index.ts";
 import type { AABB } from "../../runtime/physics/index.ts";
+import { cos, defineGame, sin } from "../../runtime/sim/index.ts";
 
 // Game constants (not resolution-dependent)
 export const PADDLE_W = 100;
@@ -13,6 +14,7 @@ export const BRICK_GAP = 4;
 export const BRICK_ROWS = 6;
 export const BRICK_COLS = 11;
 export const BRICK_TOP = 50;
+export const TICK_RATE = 60;
 
 export type Brick = { x: number; y: number; w: number; h: number; hp: number; row: number };
 
@@ -72,14 +74,15 @@ export function createBreakoutGame(fieldW = 800, fieldH = 600): BreakoutState {
   };
 }
 
-export function launchBall(state: BreakoutState): BreakoutState {
+/** Launch at a slight angle. `spread` runs from 0, far left, to 1, far right. */
+export function launchBall(state: BreakoutState, spread: number): BreakoutState {
   if (state.phase !== "ready") return state;
-  const angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.5;
+  const angle = -Math.PI / 2 + (spread - 0.5) * 0.5;
   return {
     ...state,
     phase: "playing",
-    ballVX: Math.cos(angle) * BALL_SPEED,
-    ballVY: Math.sin(angle) * BALL_SPEED,
+    ballVX: cos(angle) * BALL_SPEED,
+    ballVY: sin(angle) * BALL_SPEED,
   };
 }
 
@@ -127,8 +130,8 @@ export function stepPhysics(state: BreakoutState, dt: number): BreakoutState {
     const hitPos = (ballX - paddleX) / PADDLE_W; // 0..1
     const angle = (hitPos - 0.5) * (Math.PI * 2 / 3); // -60deg to +60deg
     const speed = Math.sqrt(ballVX * ballVX + ballVY * ballVY);
-    ballVX = Math.sin(angle) * speed;
-    ballVY = -Math.cos(angle) * speed;
+    ballVX = sin(angle) * speed;
+    ballVY = -cos(angle) * speed;
   }
 
   // Brick collisions
@@ -184,3 +187,29 @@ export function stepPhysics(state: BreakoutState, dt: number): BreakoutState {
 
   return { ...state, ballX, ballY, ballVX, ballVY, bricks, score, lives, phase };
 }
+
+export const breakout = defineGame({
+  id: "breakout",
+  revision: 1,
+  tickRate: TICK_RATE,
+  setup: (_rng, { width, height }: { width: number; height: number }) => createBreakoutGame(width, height),
+  actions: {
+    move: {
+      description: "Move the paddle for one tick",
+      args: { direction: ["left", "right"] },
+      run: (state, { direction }): BreakoutState =>
+        movePaddle(state, (direction === "left" ? -PADDLE_SPEED : PADDLE_SPEED) / TICK_RATE),
+    },
+    launch: {
+      description: "Launch the ball",
+      available: ({ phase }) => phase === "ready" || "The ball is already in play",
+      run: (state, _args, ctx) => launchBall(state, ctx.rng.float()),
+    },
+    restart: {
+      description: "Play again",
+      available: ({ phase }) => phase === "won" || phase === "lost" || "The game is not over",
+      run: ({ fieldW, fieldH }) => createBreakoutGame(fieldW, fieldH),
+    },
+  },
+  systems: [{ id: "ball", run: (state) => stepPhysics(state, 1 / TICK_RATE) }],
+});

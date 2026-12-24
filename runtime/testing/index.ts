@@ -1,32 +1,6 @@
 // Testing harness
 export { describe, it, assert } from "./harness.ts";
 
-// Snapshot-Replay testing
-export {
-  startRecording,
-  stopRecording,
-  replay,
-  diffReplays,
-  createRecording,
-  emptyFrame,
-  replayWithSnapshots,
-  compareReplaySnapshots,
-} from "./replay.ts";
-export type {
-  InputFrame,
-  StateSnapshot,
-  Recording,
-  RecordingSession,
-  FrameAssertion,
-  ReplayOptions,
-  ReplayResult,
-  DiffResult,
-  UpdateFn,
-  SnapshotCaptureFn,
-  ReplayWithSnapshotsOptions,
-  ReplayWithSnapshotsResult,
-} from "./replay.ts";
-
 // World Snapshots
 export {
   captureWorldSnapshot,
@@ -65,6 +39,7 @@ export {
   combineGenerators,
 } from "./property.ts";
 export type {
+  InputFrame,
   InputGenerator,
   Invariant,
   PropertyUpdateFn,
@@ -73,17 +48,9 @@ export type {
   PropertyResult,
 } from "./property.ts";
 
-// TAS (Tool-Assisted Speedrun) session
-export {
-  inputSequence,
-  createTASSession,
-  serializeRecording,
-  deserializeRecording,
-} from "./tas.ts";
+// Sessions for stepping, branching and goal search
+export { createTASSession } from "./tas.ts";
 export type {
-  InputSequenceBuilder,
-  Checkpoint,
-  TASSessionOptions,
   GoalSearchOptions,
   GoalSearchResult,
   GoalSearchSummary,

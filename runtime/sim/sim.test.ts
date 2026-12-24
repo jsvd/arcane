@@ -1,8 +1,8 @@
 import { describe, it, assert } from "../testing/harness.ts";
 import { decodeSnapshot, encodeSnapshot } from "../state/snapshot-codec.ts";
 import { createRng } from "../state/rng.ts";
-import { createWorld, defineGame, step } from "./index.ts";
-import type { ActionOf, EventOf, ReactionRule, StateOf, StepResult, SystemRule } from "./index.ts";
+import { createRecorder, createWorld, defineGame, replay, step } from "./index.ts";
+import type { ActionOf, EventOf, ReactionRule, Recording, StateOf, StepResult, SystemRule } from "./index.ts";
 
 type State = { hero: number; goblin: number; thorns: number; log: string[] };
 
@@ -100,6 +100,13 @@ describe("defineGame", () => {
       /"wake" is after "thorns", but they react to different events \("rested" and "damage"\)/);
   });
 
+  it("rejects a tick rate that cannot work", () => {
+    const define = (rules: object) => () => fight(rules);
+    assert.throws(define({ tickRate: 0 }), /tickRate is 0. Use a number of ticks per second, such as 60/);
+    assert.throws(define({ tickRate: NaN }), /tickRate is NaN/);
+    assert.throws(define({ tickRate: 60, turnBased: true }), /cannot have both turnBased and tickRate/);
+  });
+
   it("rejects an unknown event, a reserved field and an unknown field kind", () => {
     const define = () => defineGame({
       id: "broken",
@@ -156,6 +163,7 @@ describe("step", () => {
     assert.deepEqual(result, {
       world: { tick: 1, rng: world.rng, state: { hero: 10, goblin: 4, thorns: 1, log: [] } },
       events: [{ type: "damage", target: "goblin", amount: 2, cause: { action: "hit", index: 0 } }],
+      applied: [{ type: "hit", amount: 2 }],
       rejected: [],
     });
     assert.equal(world.state.goblin, 6);
@@ -190,6 +198,7 @@ describe("step", () => {
     const [dead, swing, rest] = [{ type: "hit", amount: 1 }, { type: "swing" }, { type: "rest" }] as const;
     const result = step(game, world, [dead, swing, rest]);
     assert.deepEqual(result.rejected, [{ index: 1, action: swing, reason: "The goblin is already dead" }]);
+    assert.deepEqual(result.applied, [dead, rest]);
     assert.deepEqual(result.events.map(({ type, cause }) => [type, cause]), [
       ["damage", { action: "hit", index: 0 }], ["rested", { action: "rest", index: 2 }],
     ]);
@@ -388,6 +397,20 @@ export function _types(): void {
   step(game, world, [{ type: "fly" }]);
   // @ts-expect-error missing argument
   step(game, world, [{ type: "move", to }]);
+
+  const maze = defineGame({ id: "maze", revision: 1, setup: (_rng, { size }: { size: number }) => ({ size }), actions: {} });
+  createWorld(maze, { seed: 1, options: { size: 3 } });
+  // @ts-expect-error the maze needs a size
+  createWorld(maze, { seed: 1 });
+  // @ts-expect-error the size is a number
+  createWorld(maze, { seed: 1, options: { size: "3" } });
+  // @ts-expect-error this game takes no options
+  createWorld(game, { seed: 1, options: { size: 3 } });
+  const recorder = createRecorder(game, { seed: 1 });
+  const recording: Recording<typeof game> = recorder.recording();
+  replay(game, { ...recording, ticks: [[{ type: "move", to: "left", steps: 1 }]] });
+  // @ts-expect-error up is not a side
+  replay(game, { ...recording, ticks: [[{ type: "move", to: "up", steps: 1 }]] });
 
   defineGame({
     id: "mistakes",

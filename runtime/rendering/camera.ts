@@ -2,6 +2,7 @@ import type { CameraState } from "./types.ts";
 import { tween } from "../tweening/tween.ts";
 import { getDeltaTime } from "./loop.ts";
 import { getCameraShakeOffset } from "../tweening/helpers.ts";
+import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
 
 const hasRenderOps =
   typeof (globalThis as any).Deno !== "undefined" &&
@@ -123,6 +124,7 @@ export function setCamera(
  * @returns Current camera top-left position and zoom level.
  */
 export function getCamera(): CameraState {
+  _refuseDeviceInRule("getCamera");
   if (!hasRenderOps) return { x: 0, y: 0, zoom: 1 };
   const [x, y, zoom] = (globalThis as any).Deno.core.ops.op_get_camera();
   // Round to ensure pixel-aligned values (guards against f32/f64 precision drift)

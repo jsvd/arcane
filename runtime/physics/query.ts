@@ -1,4 +1,5 @@
 import type { BodyId, Contact, ContactManifold, ManifoldPoint, RayHit } from "./types.ts";
+import { _refusePhysicsInRule } from "../sim/rule-scope.ts";
 
 const hasPhysicsOps =
   typeof (globalThis as any).Deno !== "undefined" &&
@@ -9,6 +10,7 @@ const hasPhysicsOps =
  * Returns an empty array in headless mode.
  */
 export function queryAABB(minX: number, minY: number, maxX: number, maxY: number): BodyId[] {
+  _refusePhysicsInRule("queryAABB");
   if (!hasPhysicsOps) return [];
   return (globalThis as any).Deno.core.ops.op_query_aabb(minX, minY, maxX, maxY);
 }
@@ -25,6 +27,7 @@ export function queryAABB(minX: number, minY: number, maxX: number, maxY: number
  * @param maxDistance - Maximum ray distance. Default: 1000.
  */
 export function raycast(originX: number, originY: number, dirX: number, dirY: number, maxDistance?: number): RayHit | null {
+  _refusePhysicsInRule("raycast");
   if (!hasPhysicsOps) return null;
   const dist = maxDistance ?? 1000.0;
   const result: number[] = (globalThis as any).Deno.core.ops.op_raycast(originX, originY, dirX, dirY, dist);
@@ -42,6 +45,7 @@ export function raycast(originX: number, originY: number, dirX: number, dirY: nu
  * Returns an empty array in headless mode.
  */
 export function getContacts(): Contact[] {
+  _refusePhysicsInRule("getContacts");
   if (!hasPhysicsOps) return [];
   const flat: number[] = (globalThis as any).Deno.core.ops.op_get_contacts();
   const contacts: Contact[] = [];
@@ -89,6 +93,7 @@ export function getContacts(): Contact[] {
  * }
  */
 export function getManifolds(): ContactManifold[] {
+  _refusePhysicsInRule("getManifolds");
   if (!hasPhysicsOps) return [];
   const flat: number[] = (globalThis as any).Deno.core.ops.op_get_manifolds();
   const manifolds: ContactManifold[] = [];
