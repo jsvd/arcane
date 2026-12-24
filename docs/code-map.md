@@ -395,6 +395,7 @@ arcane/
 │   ├── compare-policies.mjs       — Scripted players on two versions of the roguelike, on several workers
 │   ├── replay-failure.mjs         — Play saved failures again, or change what they expect
 │   ├── inbetween/                 — Rejected prototype for middle frames of sprites, and its test character: see docs/audits
+│   ├── layers/                    — Rejected prototype that splits a picture into layers, meshes from alpha, and its test character: see docs/audits
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
 │   ├── prove-transfer.mjs         — Optional: proves the rule in demos/verified-transfer with a pinned Z3
 │   ├── run-gpu-tests.sh           — Ignored renderer tests; needs a GPU or software Vulkan
