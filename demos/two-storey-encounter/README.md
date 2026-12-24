@@ -13,23 +13,25 @@ cargo run -- dev demos/two-storey-encounter/encounter-visual.ts    # a window
 node --test demos/two-storey-encounter/*.test.ts                   # rules, window, saves and history, without a window
 node scripts/check-two-storey.mjs                                  # every route through the agent, with a trace of each turn
 node scripts/check-two-storey.mjs --window --browser               # the same in a native window and in Chromium, with captures
-node runtime/browser/build.mjs demos/two-storey-encounter/encounter-visual.ts --out dist/gatehouse --title "The Gatehouse" --allow lightSpace
+node runtime/browser/build.mjs demos/two-storey-encounter/encounter-visual.ts --out dist/gatehouse --title "The Gatehouse"
 arcane explain key --run trick --entry demos/two-storey-encounter/encounter-visual.ts   # which rule moved the key, and why
 ```
 
-`--window` needs `xvfb-run`, a Vulkan driver and a binary in `ARCANE_BIN`. `--browser` needs Chromium, in a usual place or in `CHROME_PATH`. In the window an agent plays over MCP, in Chromium the keys do. Every route is saved in turn 10, restarted and loaded again. Each turn must be the same line of text as in Node. Captures and traces go to `target/two-storey`, or to `--out`.
+`--window` needs `xvfb-run`, a Vulkan driver and a binary in `ARCANE_BIN`. `--browser` needs Chromium, in a usual place or in `CHROME_PATH`. In the window an agent plays over MCP. In Chromium the keys do, and then fingers on the buttons of a phone. Every route is saved in turn 10, restarted and loaded again. Each turn must be the same line of text as in Node. Captures and traces go to `target/two-storey`, or to `--out`.
 
-| Key | |
-| --- | --- |
-| Arrows, or a click | Walk one step. The arrows follow the edges of the tiles |
-| A, B, or a click on the enemy | Attack the guard or the bat |
-| E, or a click on the dazed guard | Take the key |
-| X | Break the cracked tile, from a tile beside it |
-| G, or a click on the hero at the gate | Unlock the gate and leave |
-| 1, 2 | Sword, shield |
-| Space | Wait |
-| Tab, S, L, R | Choose a floor, save, load, restart |
-| T | Light: off, with shadow rays, or with one test for each floor. It changes only the picture |
+| Key | Gamepad | |
+| --- | --- | --- |
+| Arrows, or a click | Cross | Walk one step. The arrows follow the edges of the tiles |
+| A, B, or a click on the enemy | X, Y | Attack the guard or the bat |
+| E, or a click on the dazed guard | A | Take the key |
+| X | Right trigger | Break the cracked tile, from a tile beside it |
+| G, or a click on the hero at the gate | B | Unlock the gate and leave |
+| 1, 2 | Bumpers | Sword, shield |
+| Space | Left trigger | Wait |
+| Tab, S, L, R | Select, none, none, Start | Choose a floor, save, load, restart |
+| T | Left stick, pressed | Light: off, with shadow rays, or with one test for each floor. It changes only the picture |
+
+On a phone the page has a button for each of them, and the arrows as a cross. Tapping works like clicking.
 
 An agent has the same actions: `list_actions`, `execute_action` and the other [tools](../../docs/agent-tooling.md).
 
@@ -125,7 +127,7 @@ Found while making and changing this game. Each entry was worked around here.
 ## Limits
 
 - **Nobody has played it by hand.** All games were played by tests, an agent over MCP and scripted keys. Whether it is fun, fair or clear is open.
-- Breaking the floor, changing equipment and choosing a floor need a keyboard, so the trick cannot be played by touch alone. Touch was not tried.
+- Touch was played by a script in Chromium, with the buttons alone at 390 by 844 pixels. No real phone and no real gamepad was tried.
 - Native and browser pictures come from software renderers. A native capture and a browser one differ in up to 1.3% of the pixels, most of them the marks of the path to the mouse, which is in the middle of the native window.
 - Random play and the routes show nothing about games that were not played. The shortest ways were searched for once per revision and are not checked again.
 - The [light](../../docs/spatial.md#light) was never timed on a real graphics card, so the game starts without it. T switches it on. A browser does not draw it yet, so the building stays evenly bright there, although the HUD names the light that was asked for.

@@ -19,10 +19,12 @@ import {
   getGamepadAxis,
   isTouchActive,
   getTouchPosition,
+  setMinViewport,
 } from "../../runtime/rendering/index.ts";
 
 import {
   createInputMap,
+  setTouchControls,
   isActionDown,
   isActionPressed,
   createInputBuffer,
@@ -68,6 +70,9 @@ const inputMap = createInputMap({
   jump: ["Space", "w", "ArrowUp", "GamepadA"],
   dash: ["Shift", "GamepadX"],
 });
+
+setTouchControls(inputMap, { directions: { left: "moveLeft", right: "moveRight" }, buttons: { dash: "Dash", jump: "Jump" } });
+setMinViewport(800, 480); // The ground is at 450
 
 const buffer = createInputBuffer(1.0);
 const dashCombo = { sequence: ["moveRight", "moveRight", "dash"], window: 0.8 };

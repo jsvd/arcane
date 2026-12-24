@@ -1,5 +1,5 @@
 import { createHeadlessHost, withFileKeys } from "../host/headless.ts";
-import type { Asset, FrameInput, Host } from "../host/types.ts";
+import type { Asset, FrameInput, FrameOutput, Host } from "../host/types.ts";
 import type { StorageBackend } from "../persistence/types.ts";
 import type { AudioPlayer } from "./audio.ts";
 import { isEffect } from "./effects.ts";
@@ -22,6 +22,8 @@ export type PageParts = {
   /** Start to download a file of the game. Rejects if it is not there. */
   fetchFile(path: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer>; blob(): Promise<unknown> }>;
   decodeImage(blob: unknown): Promise<{ width: number; height: number }>;
+  /** Put these around the picture, and draw it so that this much fits. Said for every frame. */
+  arrange(layout: Pick<FrameOutput, "touchControls" | "minViewport">): void;
   /** Called once for each thing that the game uses and this host cannot do. */
   unsupported(what: Unsupported): void;
   /** Something of the game is broken, such as a missing file. The game goes on. */
@@ -75,6 +77,7 @@ export function createPageHost(page: PageParts): Host {
     readFrame: () => input = { ...page.readInput(), soundsEnded: audio.takeEnded() },
     submitFrame(frame) {
       for (const what of unsupportedInFrame(frame)) report(what);
+      page.arrange(frame);
       renderer.render(frame, input);
       audio.run(frame.audio);
     },

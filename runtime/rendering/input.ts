@@ -273,6 +273,22 @@ export function getViewportSize(): { width: number; height: number } {
 }
 
 /**
+ * Say how much of the game has to fit into the window, in logical pixels. Where a page has less room, such as on a phone,
+ * it draws everything smaller, and {@link getViewportSize} and the mouse stay in the units of the game. A window with more
+ * room shows more, as before. A native window does not do this.
+ *
+ * @param width - Least width. Default: 800, as a new native window has it. 0 for any.
+ * @param height - Least height. Default: 600. 0 for any.
+ *
+ * @example
+ * setMinViewport(480, 320); // This game has large pictures, and is easier to see if it is not made that small
+ */
+export function setMinViewport(width: number, height: number): void {
+  if (!(width >= 0 && height >= 0 && width + height < Infinity)) throw new Error(`setMinViewport(): ${width} x ${height} is not a size`);
+  draft.minViewport = { width, height };
+}
+
+/**
  * Get the display scale factor (e.g. 2.0 on Retina/HiDPI, 1.0 on standard displays).
  */
 export function getScaleFactor(): number {
