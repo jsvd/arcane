@@ -35,7 +35,7 @@ Several jobs often fail for one reason. Then run the same thing here. `node scri
 
 | Job | On this computer |
 |---|---|
-| TypeScript tests (Node) | `node scripts/verify.mjs versions types node policies` |
+| TypeScript tests (Node) | `node scripts/verify.mjs versions guides types node policies` |
 | Tests catch injected faults | `node scripts/verify.mjs faults` |
 | Promises, bounded results and recorded proofs | `node scripts/verify.mjs promises` |
 | Rust tests | `node scripts/verify.mjs rust` |
@@ -48,6 +48,7 @@ Several jobs often fail for one reason. Then run the same thing here. `node scri
 Common causes:
 
 - **`types/*.d.ts` are stale** — run `./scripts/generate-declarations.sh`, read the diff and commit it
+- **A guide names something that is gone, or the code map lacks a file** — `node scripts/check-guides.mjs` gives the line and a suggestion
 - **A version is not the same everywhere** — run `./scripts/bump-version.sh`, see `docs/publishing-guide.md`
 - **A fault's text no longer matches** — the code moved. Update the fault in `scripts/check-faults.mjs`
 - **The copy of the promises is out of date** — see `docs/reviewing-promises.md`
@@ -59,4 +60,4 @@ Common causes:
 - For each failure, the first error with file and line, the cause, and the fix. Say whether you reproduced it here
 - What CI did not run
 
-Results belong to that commit. Put them on the pull request or the issue of the task. Do not copy test totals into `README.md`, `AGENTS.md`, `CLAUDE.md` or a memory file. Do not push a fix without being asked.
+Results belong to that commit. Put them on the pull request or the issue of the task. Do not copy test totals into `README.md`, `AGENTS.md` or a memory file. Do not push a fix without being asked.

@@ -6,8 +6,8 @@ Build game objects by combining different shapes. Each example mixes primitives 
 
 ```typescript
 // Spaceship — triangle body + rectangle wings + circle cockpit
-function drawShip(x: number, y: number, angle: number) {
-  drawTriangle(x, y - 20, x - 12, y + 10, x + 12, y + 10, { color: HULL, rotation: angle });
+function drawShip(x: number, y: number) {
+  drawTriangle(x, y - 20, x - 12, y + 10, x + 12, y + 10, { color: HULL });
   drawRect(x - 18, y - 2, 8, 12, { color: WING });   // left wing
   drawRect(x + 10, y - 2, 8, 12, { color: WING });   // right wing
   drawCircle(x, y - 8, 5, { color: COCKPIT });       // cockpit

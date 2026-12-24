@@ -1,0 +1,180 @@
+{
+  "format": "arcane.assets",
+  "version": 1,
+  "id": "smith",
+  "frame": { "w": 56, "h": 44 },
+  "padding": 1,
+  "pivot": { "x": 19, "y": 44 },
+  "alpha": "hard",
+  "requires": { "points": ["hand"], "shapes": ["body", "hammer"] },
+  "sources": {
+    "rest": {
+      "license": "Apache-2.0",
+      "origin": "Keyframe, drawn for Arcane as text",
+      "generator": "pixel-text",
+      "version": "1",
+      "inputs": ["keys/rest.txt"],
+      "params": {
+        "colors": {
+          "k": "#1a1620", "h": "#5a3420", "l": "#e8b48c", "q": "#b97a5c", "e": "#3c78c8", "r": "#8c4a26", "s": "#c8d0c0",
+          "t": "#8c988c", "a": "#7c5030", "p": "#543420", "b": "#30241c", "g": "#e8b838", "j": "#48588c", "y": "#2c365c",
+          "n": "#6c3c1c", "m": "#44260f", "i": "#a8b0bc", "o": "#687080", "x": "#e4ecf4", "w": "#c08844"
+        }
+      }
+    },
+    "high": {
+      "license": "Apache-2.0",
+      "origin": "Keyframe, drawn for Arcane as text",
+      "generator": "pixel-text",
+      "version": "1",
+      "inputs": ["keys/high.txt"],
+      "params": {
+        "colors": {
+          "k": "#1a1620", "h": "#5a3420", "l": "#e8b48c", "q": "#b97a5c", "e": "#3c78c8", "r": "#8c4a26", "s": "#c8d0c0",
+          "t": "#8c988c", "a": "#7c5030", "p": "#543420", "b": "#30241c", "g": "#e8b838", "j": "#48588c", "y": "#2c365c",
+          "n": "#6c3c1c", "m": "#44260f", "i": "#a8b0bc", "o": "#687080", "x": "#e4ecf4", "w": "#c08844"
+        }
+      }
+    },
+    "impact": {
+      "license": "Apache-2.0",
+      "origin": "Keyframe, drawn for Arcane as text",
+      "generator": "pixel-text",
+      "version": "1",
+      "inputs": ["keys/impact.txt"],
+      "params": {
+        "colors": {
+          "k": "#1a1620", "h": "#5a3420", "l": "#e8b48c", "q": "#b97a5c", "e": "#3c78c8", "r": "#8c4a26", "s": "#c8d0c0",
+          "t": "#8c988c", "a": "#7c5030", "p": "#543420", "b": "#30241c", "g": "#e8b838", "j": "#48588c", "y": "#2c365c",
+          "n": "#6c3c1c", "m": "#44260f", "i": "#a8b0bc", "o": "#687080", "x": "#e4ecf4", "w": "#c08844"
+        }
+      }
+    },
+    "low": {
+      "license": "Apache-2.0",
+      "origin": "Keyframe, drawn for Arcane as text",
+      "generator": "pixel-text",
+      "version": "1",
+      "inputs": ["keys/low.txt"],
+      "params": {
+        "colors": {
+          "k": "#1a1620", "h": "#5a3420", "l": "#e8b48c", "q": "#b97a5c", "e": "#3c78c8", "r": "#8c4a26", "s": "#c8d0c0",
+          "t": "#8c988c", "a": "#7c5030", "p": "#543420", "b": "#30241c", "g": "#e8b838", "j": "#48588c", "y": "#2c365c",
+          "n": "#6c3c1c", "m": "#44260f", "i": "#a8b0bc", "o": "#687080", "x": "#e4ecf4", "w": "#c08844"
+        }
+      }
+    },
+    "lunge": {
+      "license": "Apache-2.0",
+      "origin": "Keyframe, drawn for Arcane as text",
+      "generator": "pixel-text",
+      "version": "1",
+      "inputs": ["keys/lunge.txt"],
+      "params": {
+        "colors": {
+          "k": "#1a1620", "h": "#5a3420", "l": "#e8b48c", "q": "#b97a5c", "e": "#3c78c8", "r": "#8c4a26", "s": "#c8d0c0",
+          "t": "#8c988c", "a": "#7c5030", "p": "#543420", "b": "#30241c", "g": "#e8b838", "j": "#48588c", "y": "#2c365c",
+          "n": "#6c3c1c", "m": "#44260f", "i": "#a8b0bc", "o": "#687080", "x": "#e4ecf4", "w": "#c08844"
+        }
+      }
+    },
+    "raise": {
+      "license": "Apache-2.0",
+      "origin": "Between rest and high, by scripts/inbetween/adapter.mjs",
+      "generator": "gated-flow",
+      "version": "1",
+      "inputs": ["rest", "high"],
+      "params": { "span": 3, "times": [1, 2], "pixels": "hard" }
+    },
+    "swing": {
+      "license": "Apache-2.0",
+      "origin": "Between high and impact, by scripts/inbetween/adapter.mjs",
+      "generator": "gated-flow",
+      "version": "1",
+      "inputs": ["high", "impact"],
+      "params": { "span": 2, "times": [1], "pixels": "hard" }
+    },
+    "recover": {
+      "license": "Apache-2.0",
+      "origin": "Between impact and rest, by scripts/inbetween/adapter.mjs",
+      "generator": "gated-flow",
+      "version": "1",
+      "inputs": ["impact", "rest"],
+      "params": { "span": 2, "times": [1], "pixels": "hard" }
+    },
+    "breath": {
+      "license": "Apache-2.0",
+      "origin": "Between rest and low, by scripts/inbetween/adapter.mjs",
+      "generator": "gated-flow",
+      "version": "1",
+      "inputs": ["rest", "low"],
+      "params": { "span": 2, "times": [1], "pixels": "hard" },
+      "fixes": [{ "cell": 0, "file": "fixes/breath-0.png", "replaces": "a6a715044f18" }]
+    },
+    "step": {
+      "license": "Apache-2.0",
+      "origin": "Between rest and lunge, by scripts/inbetween/adapter.mjs",
+      "generator": "gated-flow",
+      "version": "1",
+      "inputs": ["rest", "lunge"],
+      "params": { "span": 2, "times": [1], "pixels": "hard" },
+      "fixes": [{ "cell": 0, "file": "fixes/step-0.png", "replaces": "59513110486a" }]
+    }
+  },
+  "sprites": {
+    "strike": {
+      "source": "rest",
+      "cells": [
+        0, ["raise", 0], ["raise", 1], ["high", 0], ["high", 0], ["high", 0], ["high", 0], ["swing", 0], ["impact", 0],
+        ["impact", 0], ["impact", 0], ["recover", 0], 0
+      ],
+      "fps": 12,
+      "loop": false,
+      "grounded": true,
+      "points": {
+        "hand": [
+          { "x": 27, "y": 33 }, { "x": 29, "y": 28 }, { "x": 27, "y": 19 }, { "x": 25, "y": 13 }, { "x": 25, "y": 13 },
+          { "x": 25, "y": 13 }, { "x": 25, "y": 13 }, { "x": 33, "y": 21 }, { "x": 33, "y": 34 }, { "x": 33, "y": 34 },
+          { "x": 33, "y": 34 }, { "x": 30, "y": 35 }, { "x": 27, "y": 33 }
+        ]
+      },
+      "shapes": {
+        "body": { "x": 16, "y": 17, "w": 14, "h": 27 },
+        "hammer": [
+          { "x": 35, "y": 14, "w": 10, "h": 8 }, { "x": 30, "y": 5, "w": 10, "h": 8 }, { "x": 19, "y": 2, "w": 10, "h": 5 },
+          { "x": 4, "y": 3, "w": 10, "h": 8 }, { "x": 4, "y": 3, "w": 10, "h": 8 }, { "x": 4, "y": 3, "w": 10, "h": 8 },
+          { "x": 4, "y": 3, "w": 10, "h": 8 }, { "x": 39, "y": 1, "w": 10, "h": 8 }, { "x": 46, "y": 33, "w": 5, "h": 10 },
+          { "x": 46, "y": 33, "w": 5, "h": 10 }, { "x": 46, "y": 33, "w": 5, "h": 10 }, { "x": 40, "y": 23, "w": 10, "h": 8 },
+          { "x": 35, "y": 14, "w": 10, "h": 8 }
+        ]
+      }
+    },
+    "breathe": {
+      "source": "rest",
+      "cells": [0, ["breath", 0], ["low", 0], ["low", 0], ["breath", 0]],
+      "fps": 6,
+      "loop": true,
+      "grounded": true,
+      "points": { "hand": [{"x": 27, "y": 33}, {"x": 28, "y": 34}, {"x": 28, "y": 35}, {"x": 28, "y": 35}, {"x": 28, "y": 34}] },
+      "shapes": {
+        "body": { "x": 16, "y": 17, "w": 14, "h": 27 },
+        "hammer": [
+          { "x": 35, "y": 14, "w": 10, "h": 8 }, { "x": 36, "y": 15, "w": 10, "h": 8 }, { "x": 36, "y": 16, "w": 10, "h": 8 },
+          { "x": 36, "y": 16, "w": 10, "h": 8 }, { "x": 36, "y": 15, "w": 10, "h": 8 }
+        ]
+      }
+    },
+    "step": {
+      "source": "rest",
+      "cells": [0, ["step", 0], ["lunge", 0]],
+      "fps": 8,
+      "loop": false,
+      "grounded": true,
+      "points": { "hand": [{"x": 27, "y": 33}, {"x": 30, "y": 33}, {"x": 33, "y": 34}] },
+      "shapes": {
+        "body": { "x": 16, "y": 17, "w": 14, "h": 27 },
+        "hammer": [{"x": 35, "y": 14, "w": 10, "h": 8}, {"x": 38, "y": 14, "w": 10, "h": 8}, {"x": 41, "y": 15, "w": 10, "h": 8}]
+      }
+    }
+  }
+}

@@ -7,7 +7,7 @@ Custom fragment shaders for per-sprite visual effects. Three tiers from zero-WGS
 One-liner factories that return a `ShaderEffect` with named uniform accessors. No WGSL needed.
 
 ```typescript
-import { outlineEffect, flashEffect, dissolveEffect, pixelateEffect, hologramEffect, waterEffect, glowEffect, grayscaleEffect } from "@arcane/runtime/rendering/effects";
+import { outlineEffect, flashEffect, dissolveEffect, pixelateEffect, hologramEffect, waterEffect, glowEffect, grayscaleEffect } from "@arcane/runtime/rendering";
 
 // Create an effect with options
 const fx = outlineEffect({ color: [1, 0, 0, 1], width: 2 });
@@ -39,7 +39,9 @@ Time-based presets (dissolve, hologram, water) use `shader_params.time` automati
 ```typescript
 const fx = dissolveEffect();
 
-onFrame((dt) => {
+let elapsed = 0;
+onFrame(() => {
+  elapsed += getDeltaTime();
   const t = Math.sin(elapsed * 0.8) * 0.5 + 0.5;
   fx.set("threshold", t); // ping-pong dissolve
   drawSprite({ textureId: tex, x, y, w: 64, h: 64, shaderId: fx.shaderId });

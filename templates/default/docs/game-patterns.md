@@ -79,7 +79,7 @@ const platforms: Platform[] = [
 let player = createPlatformerState(100, 100);
 
 // In onFrame:
-const dir = (isActionDown("right", input) ? 1 : 0) - (isActionDown("left", input) ? 1 : 0);
+const dir = isActionDown("right", input) ? 1 : isActionDown("left", input) ? -1 : 0;
 player = platformerMove(player, dir, isActionDown("run", input), config);
 if (isActionPressed("jump", input)) player = platformerJump(player, config);
 player = platformerStep(player, dt, platforms, config);
@@ -164,7 +164,7 @@ Utility functions for level design validation -- checking clearable gaps, sizing
 ```typescript
 import { getJumpHeight, getAirtime, getJumpReach } from "@arcane/runtime/game";
 
-const config = { gravity: 980, jumpForce: -400, walkSpeed: 160, runSpeed: 280 };
+const config = { playerWidth: 16, playerHeight: 24, gravity: 980, jumpForce: -400, walkSpeed: 160, runSpeed: 280 };
 
 const height = getJumpHeight(config);    // ~81.6 px
 const airtime = getAirtime(config);      // ~0.816 sec

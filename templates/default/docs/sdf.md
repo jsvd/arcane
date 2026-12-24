@@ -33,7 +33,7 @@ clearSdfEntities();
 sdfEntity({
   shape: sdfCircle(30),
   fill: solid("#ff0000"),
-  position: [100, 200],
+  position: { x: 100, y: 200 },
   layer: LAYERS.ENTITIES,
 });
 
@@ -47,14 +47,14 @@ When using gradients on non-square shapes, the gradient may not span the full sh
 ```typescript
 // Problem: bounds must fit width, but gradient spans full bounds height
 sdfEntity({
-  shape: sdfTriangle([0, 37], [-43, -37], [43, -37]),
+  shape: sdfTriangle({ x: 0, y: 37 }, { x: -43, y: -37 }, { x: 43, y: -37 }),
   fill: gradient("#000066", "#ff0000", 90),         // Gradient doesn't reach edges!
   bounds: 43,
 });
 
 // Solution: scale adjusts gradient to fit actual shape extent
 sdfEntity({
-  shape: sdfTriangle([0, 37], [-43, -37], [43, -37]),
+  shape: sdfTriangle({ x: 0, y: 37 }, { x: -43, y: -37 }, { x: 43, y: -37 }),
   fill: gradient("#000066", "#ff0000", 90, 43 / 37),  // scale = bounds / half-height
   bounds: 43,
 });
@@ -77,7 +77,7 @@ If your shape extends beyond bounds, it gets clipped. If your shape is smaller t
 sdfEntity({
   shape: wideShape,
   fill: gradient("#green", "#white", 90, boundsX / shapeHalfHeight),
-  position: [SCREEN_WIDTH / 2, y],
+  position: { x: SCREEN_WIDTH / 2, y: y },
   bounds: SCREEN_WIDTH / 2,
 });
 ```
@@ -96,7 +96,7 @@ sdfIntersect(a, b)          // Keep only overlap
 ### Transforms
 
 ```typescript
-sdfOffset(shape, x, y)      // Move shape
+sdfOffset(shape, { x: x, y: y })      // Move shape
 sdfRound(shape, r)          // Round corners by r pixels
 sdfScale(shape, s)          // Scale shape (bakes into shader)
 sdfRotate(shape, degrees)   // Rotate (bakes into shader)
@@ -107,7 +107,7 @@ sdfRotate(shape, degrees)   // Rotate (bakes into shader)
 ### Domain Transforms
 
 ```typescript
-sdfRepeat(shape, spacingX, spacingY)  // Infinite tiling
+sdfRepeat(shape, { x: spacingX, y: spacingY })  // Infinite tiling
 sdfMirrorX(shape)                      // X-axis symmetry
 ```
 
@@ -115,11 +115,11 @@ sdfMirrorX(shape)                      // X-axis symmetry
 
 ```typescript
 solid("#ff0000")                           // Flat color
-gradient("#blue", "#red", 90)              // Linear gradient (angle in degrees)
-gradient("#blue", "#red", 90, 1.5)         // With scale for non-square shapes
-glow("#ff0000", 0.25)                      // Soft glow (lower intensity = larger)
-solidOutline("#fill", "#stroke", 2)        // Fill with outline
-outlineFill("#stroke", 2)                  // Outline only
+gradient("#0000ff", "#ff0000", 90)              // Linear gradient (angle in degrees)
+gradient("#0000ff", "#ff0000", 90, 1.5)         // With scale for non-square shapes
+glow("#ff0000", 40)                        // Soft glow that reaches 40 pixels. Default: 20
+solidOutline("#ffffff", "#000000", 2)        // Fill with outline
+outlineFill("#000000", 2)                  // Outline only
 cosinePalette(a, b, c, d)                  // Animated rainbow palette
 ```
 
@@ -135,8 +135,8 @@ breathe(time, speed, min, max)  // Opacity pulse
 
 sdfEntity({
   shape: sdfStar(20, 5, 0.4),
-  fill: glow("#gold", 0.2),
-  position: [x, y],
+  fill: glow("#ffd700", 40),
+  position: { x: x, y: y },
   scale: pulse(time, 2, 0.9, 1.1),
   rotation: spin(time, 45),
   opacity: breathe(time, 3, 0.7, 1.0),
@@ -148,7 +148,7 @@ sdfEntity({
 
 SDF uses math coordinates: **+Y is up**, **+X is right**. This differs from screen coordinates where Y increases downward.
 
-- `sdfOffset(shape, 10, 20)` moves shape right and **up**
+- `sdfOffset(shape, { x: 10, y: 20 })` moves shape right and **up**
 - `gradient(..., 90)` goes from bottom to top
 - Triangle `[0, 50]` is the top vertex, `[0, -50]` is bottom
 

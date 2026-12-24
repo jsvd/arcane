@@ -1,0 +1,35 @@
+{
+  "key": "a7bc9b6b5570ec971910cd2480de63b3338f0c39cd99a0632f72d4fa40caeec8",
+  "output": "bdcc85545ce248ccb76ed920e1892aa79523814eba9e57ddfbeb101ec15f505d",
+  "generator": "pixel-text",
+  "version": "1",
+  "params": {
+    "colors": {
+      "k": "#1a1620",
+      "h": "#5a3420",
+      "l": "#e8b48c",
+      "q": "#b97a5c",
+      "e": "#3c78c8",
+      "r": "#8c4a26",
+      "s": "#c8d0c0",
+      "t": "#8c988c",
+      "a": "#7c5030",
+      "p": "#543420",
+      "b": "#30241c",
+      "g": "#e8b838",
+      "j": "#48588c",
+      "y": "#2c365c",
+      "n": "#6c3c1c",
+      "m": "#44260f",
+      "i": "#a8b0bc",
+      "o": "#687080",
+      "x": "#e4ecf4",
+      "w": "#c08844"
+    }
+  },
+  "inputs": {
+    "keys/rest.txt": "0492da1eaa5eccb0f723c65e3a77b09ca17d543fbba5f69f266b95ccbc1c7e58"
+  },
+  "license": "Apache-2.0",
+  "origin": "Keyframe, drawn for Arcane as text"
+}

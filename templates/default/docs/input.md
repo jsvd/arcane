@@ -26,7 +26,7 @@ import {
   getGamepadAxis, getGamepadCount,
 } from "@arcane/runtime/rendering";
 
-if (isGamepadConnected(0)) {
+if (isGamepadConnected()) {
   // Analog sticks: -1 to 1 (apply deadzone!)
   const rawX = getGamepadAxis("LeftStickX");
   const rawY = getGamepadAxis("LeftStickY");

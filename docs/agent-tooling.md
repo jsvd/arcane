@@ -1,15 +1,6 @@
 # Agent Tooling
 
-Start with [the engine contributor guide](../AGENTS.md). The examples below describe tools and roles that may be available in a particular development environment.
-
-## Philosophy
-
-Arcane is built by AI agents. The tooling for building Arcane should itself be agent-native. This means:
-
-1. **Specialized agents** for distinct domains (Rust core, TS runtime, testing, docs)
-2. **CLI tools** for engine operations (`arcane test`, `arcane dev`, `arcane describe`, etc.)
-3. **MCP server** for live game interaction (inspect state, execute actions, hot-reload)
-4. **Self-evolution** — the tooling set is reviewed and updated as the project matures
+What an agent can use to run, read and change a game: the [commands](#cli-tools) and the [MCP server](#mcp-server). They work with any assistant, and all but the pictures work from a plain shell. To work on the engine, start with [AGENTS.md](../AGENTS.md).
 
 ## Agent Capabilities and Limitations
 
@@ -24,57 +15,6 @@ Check what the current session can capture and inspect. Use a small scene with a
 | Did the sound play at the right moment? | Trace the audio event against the tick and inspect recorded output when available. Ask a listener to judge the mix. |
 
 For a missing capability, report the skipped check, the evidence you gathered instead and the uncertainty that remains. Use scripted inputs for frame-sensitive interactions. Pair subjective visual or audio judgments with a human playtest.
-
-## Agent Teams
-
-Agent teams coordinate multiple Claude Code sessions working on the same repository. The agent definitions below describe *roles* — when spawning teammates, use these roles to scope each teammate's domain, file access, and knowledge.
-
-### Mapping Agents to Teammates
-
-Each agent definition describes a role a teammate can fill. When the team lead spawns a teammate, the spawn prompt should include:
-
-1. **Domain** — which agent role this teammate fills (e.g., "You are the ts-runtime agent")
-2. **File scope** — which files the teammate owns (from the agent's file scope)
-3. **Relevant knowledge** — key patterns, conventions, or context the teammate needs
-
-Teammates load `CLAUDE.md` automatically, so project-wide rules don't need to be repeated in spawn prompts.
-
-### Task List Conventions
-
-- Task subjects use imperative form: "Add event order tests", not "Event order tests"
-- Task descriptions include acceptance criteria and file scope
-- Each task lists the specific files the teammate should create or modify
-- Tasks are self-contained — a teammate should be able to complete one without waiting on others
-
-See [Development Workflow](development-workflow.md#agent-teams) for when to use agent teams vs subagents vs worktrees.
-
-## Agents
-
-Agents are defined in `AGENTS.md` files. Each handles a specific domain.
-
-#### `rust-engine` — Rust Core Agent
-- **When**: Working on anything under `core/` — renderer, physics, audio, scripting ops, platform
-- **Tools**: `cargo build/test/clippy/check`, wgpu docs
-- **Knowledge**: Rust idioms, wgpu API, deno_core `#[op2]` patterns, feature gating (`renderer`)
-- **File scope**: `core/**/*.rs`, `cli/**/*.rs`, `Cargo.toml`, `Cargo.lock`
-
-#### `ts-runtime` — TypeScript Runtime Agent
-- **When**: Working on anything under `runtime/` — state, rendering, physics, UI, scenes, procgen, testing
-- **Tools**: `./scripts/run-tests.sh` (Node), `cargo run -- test` (V8)
-- **Knowledge**: TypeScript patterns, functional state management, zero-dependency constraint
-- **File scope**: `runtime/**/*.ts`, `package.json`, `tsconfig.json`
-
-#### `test` — Test Agent
-- **When**: Writing or running tests for any layer
-- **Tools**: `arcane test` (headless V8), `cargo test` (Rust), `./scripts/run-tests.sh` (Node)
-- **Knowledge**: Testing patterns for game logic, state-based testing, deterministic test seeds, invariants in random play, snapshot-replay
-- **File scope**: `**/*.test.ts`, `core/**/tests/**`
-
-#### `docs` — Documentation Agent
-- **When**: Updating design documents, ensuring cross-document consistency
-- **Tools**: File search, cross-reference checking
-- **Knowledge**: ADR format, Arcane architecture, document cross-references
-- **File scope**: `docs/**/*.md`, `README.md`, `CLAUDE.md`, `CONTRIBUTING.md`
 
 ## CLI Tools
 
@@ -94,26 +34,6 @@ All engine operations are available as CLI commands:
 | `arcane impact <target>` | What a change of a field, rule or event can reach, and which tests to run first |
 | `arcane call <entry.ts> <tool> [json] ...` | Send [MCP tools](#the-same-without-a-window) to a game without a window, in one process |
 | `arcane catalog [pack-id]` | Browse and select CC0 sprites/sounds in a visual browser UI. Persistent cross-pack cart. `--sounds` for sound packs, `--browser <app>` to choose browser |
-
-### Claude Code Skills
-
-| Skill | Description |
-|---|---|
-| `/test-all` | Run the tests in Node, embedded V8 and Rust, the type check, host parity and the headless build, and report what passed, failed or was skipped |
-| `/phase-complete [M4]` | Compare a milestone's exit criteria with evidence, run the checks, and prepare the update of [#4](https://github.com/jsvd/arcane/issues/4) |
-| `/api-sync` | Regenerate `templates/default/types/*.d.ts` from runtime source and check for drift |
-| `/release X.Y.Z` | Follow the [publishing guide](publishing-guide.md): version, notes, preflight and pull request, then after approval the tag, crates.io and GitHub release |
-| `/ci-check` | What CI found for a commit, and the first cause of each failure |
-| `/verify` | Run the checks of CI with `scripts/verify.mjs`. The "did I break anything?" button |
-
-### Custom Agents
-
-| Agent | Model | Description |
-|---|---|---|
-| `arcane-tester` | Sonnet | Runs suites and reports failures. |
-| `arcane-api` | Sonnet | Read-only API expert. Answers "how do I...?" questions, recommends patterns, warns about gotchas. |
-| `rust-engine` | Inherited | Rust core specialist. deno_core rules, feature gating, render bridge. |
-| `ts-runtime` | Inherited | TS runtime specialist. Zero-dependency, dual-runtime, coordinate system. |
 
 ## MCP Server
 
@@ -471,68 +391,35 @@ registerAgent({
 
 See [Simulation](simulation.md) for the first form.
 
-## Self-Evolution Process
+## Helpers for Claude Code
 
-The agent/CLI/MCP tool set is not static. It evolves as the project matures.
+Optional. They live in `.claude/` and add no steps: each one runs commands that [CONTRIBUTING.md](../CONTRIBUTING.md#running-tests) and the [publishing guide](publishing-guide.md) list for everyone.
 
-### Review Triggers
-
-Re-evaluate the tooling set when:
-1. **Pain point accumulation** — the same manual workflow is repeated 3+ times
-2. **Agent failure pattern** — an agent consistently struggles with a task type
-3. **New capability** — a new engine feature enables new tooling
-
-### Review Process
-
-At each review:
-
-1. **Audit agents**: Is each one being used? Is it scoped correctly? Too broad = unfocused. Too narrow = overhead.
-2. **Audit MCP tools**: Does each tool expose the right granularity? Are there engine capabilities not yet exposed?
-3. **Identify gaps**: What tasks are agents doing manually that could be automated?
-4. **Act**: Create, retire, or update tools. Document changes.
-
-### Evolution Log
-
-| Change | Reason |
+| Skill | Does |
 |---|---|
-| Initial agent definitions | Project bootstrap |
-| Add agent teams guidance | Enable coordinated multi-session development |
-| `/sprite` and `/sound` agentic skills | Asset discovery via Asset Palace catalog |
-| MCP server, JSON-RPC 2.0 | Live game interaction for AI agents |
-| Snapshot-replay, invariants in random play | Determinism testing, automated regression |
-| WFC procedural generation with constraints | Code-defined level generation |
-| Radiance Cascades GI + advanced lighting | 2D global illumination, emissive surfaces |
-| Recorded frames + visual testing assertions | Structured rendering validation for headless tests |
-| `arcane-api` conversational agent | "How do I...?" synthesis beyond mechanical `/api` grep |
-| `understand`, `explain`, `impact` | Finding a writer and what a change reaches took a search of the source |
-| `arcane catalog` persistent cart + file selector | Multi-pack selection workflow, sheet file chooser, grid alignment fix |
+| `/verify` | Runs the checks of CI with `scripts/verify.mjs` |
+| `/test-all` | Runs only the tests, the type check, host parity and the headless build |
+| `/api-sync` | Writes `templates/default/types/*.d.ts` again and shows what changed |
+| `/ci-check` | Says what CI found for a commit, and the first cause of each failure |
+| `/phase-complete M4` | Compares a milestone's exit criteria with evidence, and prepares the update of [#4](https://github.com/jsvd/arcane/issues/4) |
+| `/release X.Y.Z` | Follows the publishing guide. Asks before anything becomes public |
+| `/asset-generation` | Makes sprites with an image generator, after asking whether an SDF shape would do |
 
-### Creating New Agents
+| Agent | Knows | Files |
+|---|---|---|
+| `rust-engine` | wgpu, `deno_core` operations, the `renderer` feature | `core/`, `cli/`, Cargo files |
+| `ts-runtime` | Rules, the host boundary, both JavaScript hosts, coordinates | `runtime/` |
+| `arcane-tester` | Runs the checks and explains failures. Changes nothing | None |
 
-When a new agent is needed:
+New games get their own helpers, in `templates/default/.claude/`: the agent `arcane-api` and the skills `/start`, `/check`, `/api`, `/sprite` and `/sound`.
 
-1. Define its **domain** — what part of the codebase/problem space it owns
-2. Define its **triggers** — when should it be activated
-3. Define its **tools** — what tools it has access to
-4. Define its **knowledge** — what domain expertise it needs
-5. Define its **file scope** — what files it can read/write
-6. Add it to `AGENTS.md`
-7. Test it on representative tasks before relying on it
+[Development workflow](development-workflow.md) says how to share a task between several agents.
 
-### Creating New MCP Tools
+## Changing the tools
 
-When a new MCP tool is needed:
+Add a command or tool when the same work has been done by hand several times, or when agents keep failing at the same step. Remove one that nobody uses, because every tool costs context.
 
-1. Identify the **engine capability** to expose
-2. Define the **API** — methods, parameters, return types
-3. Implement in the MCP server
-4. Test with Claude Code to verify it's usable
-5. Document in this file
+1. **Prefer a command** of `arcane` or a script. Everyone can run and test it, with or without an assistant. A skill should only call it.
+2. **A tool of the MCP server** returns data, not text to be parsed. Define it in [mcp.rs](../core/src/agent/mcp.rs), test it, and add it to [Available Tools](#available-tools).
+3. **A helper for Claude Code** is a file in `.claude/agents/` or `.claude/skills/`. Give it one area and only the tools it needs, try it on a real task, and add it to the tables above.
 
-## Guiding Principles
-
-1. **Agents should match the architecture.** The two-layer design (Rust + TS) maps to two primary agents. Don't fight the architecture.
-2. **CLI tools over custom skills.** Prefer `arcane <command>` over slash commands — CLI tools are testable, scriptable, and available outside Claude Code.
-3. **MCP tools expose capabilities, not UI.** Tools should be programmatic, composable, and queryable — not wrappers around CLI output parsing.
-4. **Retire aggressively.** An unused agent/tool is worse than none — it's noise that slows down context loading.
-5. **Dog-food everything.** If building Arcane with these tools is painful, the tools are wrong. The development experience IS the product validation.

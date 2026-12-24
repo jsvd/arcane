@@ -133,6 +133,8 @@ Stop after step 2 if porting card battler needs rules that edit state in place, 
 
 After step 3, the store can return from `git revert` of one PR.
 
+*That was true for some hours. On 24 December 2026 at `29f86e4`, reverting [#88](https://github.com/jsvd/arcane/pull/88) already gives 16 conflicts, because saved failures, traces, branches and agents build on `step`. The old store is still in v0.26.1.*
+
 ## Effect on the roadmap
 
 | Proceed | Revise | Defer |

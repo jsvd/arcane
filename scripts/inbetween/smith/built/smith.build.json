@@ -1,0 +1,289 @@
+{
+  "format": "arcane.build",
+  "version": 1,
+  "compiler": "arcane.sheet 1",
+  "sources": {
+    "rest": {
+      "license": "Apache-2.0",
+      "origin": "Keyframe, drawn for Arcane as text",
+      "generator": "pixel-text",
+      "version": "1",
+      "inputs": [
+        "keys/rest.txt"
+      ],
+      "params": {
+        "colors": {
+          "k": "#1a1620",
+          "h": "#5a3420",
+          "l": "#e8b48c",
+          "q": "#b97a5c",
+          "e": "#3c78c8",
+          "r": "#8c4a26",
+          "s": "#c8d0c0",
+          "t": "#8c988c",
+          "a": "#7c5030",
+          "p": "#543420",
+          "b": "#30241c",
+          "g": "#e8b838",
+          "j": "#48588c",
+          "y": "#2c365c",
+          "n": "#6c3c1c",
+          "m": "#44260f",
+          "i": "#a8b0bc",
+          "o": "#687080",
+          "x": "#e4ecf4",
+          "w": "#c08844"
+        }
+      },
+      "pixels": "bdcc85545ce248ccb76ed920e1892aa79523814eba9e57ddfbeb101ec15f505d"
+    },
+    "high": {
+      "license": "Apache-2.0",
+      "origin": "Keyframe, drawn for Arcane as text",
+      "generator": "pixel-text",
+      "version": "1",
+      "inputs": [
+        "keys/high.txt"
+      ],
+      "params": {
+        "colors": {
+          "k": "#1a1620",
+          "h": "#5a3420",
+          "l": "#e8b48c",
+          "q": "#b97a5c",
+          "e": "#3c78c8",
+          "r": "#8c4a26",
+          "s": "#c8d0c0",
+          "t": "#8c988c",
+          "a": "#7c5030",
+          "p": "#543420",
+          "b": "#30241c",
+          "g": "#e8b838",
+          "j": "#48588c",
+          "y": "#2c365c",
+          "n": "#6c3c1c",
+          "m": "#44260f",
+          "i": "#a8b0bc",
+          "o": "#687080",
+          "x": "#e4ecf4",
+          "w": "#c08844"
+        }
+      },
+      "pixels": "6fc489485338ac246550ecd83e001c84aba572fbbd8e94d395db09b81ef8eb36"
+    },
+    "impact": {
+      "license": "Apache-2.0",
+      "origin": "Keyframe, drawn for Arcane as text",
+      "generator": "pixel-text",
+      "version": "1",
+      "inputs": [
+        "keys/impact.txt"
+      ],
+      "params": {
+        "colors": {
+          "k": "#1a1620",
+          "h": "#5a3420",
+          "l": "#e8b48c",
+          "q": "#b97a5c",
+          "e": "#3c78c8",
+          "r": "#8c4a26",
+          "s": "#c8d0c0",
+          "t": "#8c988c",
+          "a": "#7c5030",
+          "p": "#543420",
+          "b": "#30241c",
+          "g": "#e8b838",
+          "j": "#48588c",
+          "y": "#2c365c",
+          "n": "#6c3c1c",
+          "m": "#44260f",
+          "i": "#a8b0bc",
+          "o": "#687080",
+          "x": "#e4ecf4",
+          "w": "#c08844"
+        }
+      },
+      "pixels": "6ebb52f7074ca08fe7fc76b45c6d6930bbae43aff7ceef003d2ccc5a0e37cac3"
+    },
+    "low": {
+      "license": "Apache-2.0",
+      "origin": "Keyframe, drawn for Arcane as text",
+      "generator": "pixel-text",
+      "version": "1",
+      "inputs": [
+        "keys/low.txt"
+      ],
+      "params": {
+        "colors": {
+          "k": "#1a1620",
+          "h": "#5a3420",
+          "l": "#e8b48c",
+          "q": "#b97a5c",
+          "e": "#3c78c8",
+          "r": "#8c4a26",
+          "s": "#c8d0c0",
+          "t": "#8c988c",
+          "a": "#7c5030",
+          "p": "#543420",
+          "b": "#30241c",
+          "g": "#e8b838",
+          "j": "#48588c",
+          "y": "#2c365c",
+          "n": "#6c3c1c",
+          "m": "#44260f",
+          "i": "#a8b0bc",
+          "o": "#687080",
+          "x": "#e4ecf4",
+          "w": "#c08844"
+        }
+      },
+      "pixels": "267f369a82db8f97cbaa7e691c4ff072323d046c527c1c7283cc2ea4156813f8"
+    },
+    "lunge": {
+      "license": "Apache-2.0",
+      "origin": "Keyframe, drawn for Arcane as text",
+      "generator": "pixel-text",
+      "version": "1",
+      "inputs": [
+        "keys/lunge.txt"
+      ],
+      "params": {
+        "colors": {
+          "k": "#1a1620",
+          "h": "#5a3420",
+          "l": "#e8b48c",
+          "q": "#b97a5c",
+          "e": "#3c78c8",
+          "r": "#8c4a26",
+          "s": "#c8d0c0",
+          "t": "#8c988c",
+          "a": "#7c5030",
+          "p": "#543420",
+          "b": "#30241c",
+          "g": "#e8b838",
+          "j": "#48588c",
+          "y": "#2c365c",
+          "n": "#6c3c1c",
+          "m": "#44260f",
+          "i": "#a8b0bc",
+          "o": "#687080",
+          "x": "#e4ecf4",
+          "w": "#c08844"
+        }
+      },
+      "pixels": "a5e8ff5ff3cc5ae2649f6b92e9eb3cac929589fd9e59d264b072928dc834af70"
+    },
+    "raise": {
+      "license": "Apache-2.0",
+      "origin": "Between rest and high, by scripts/inbetween/adapter.mjs",
+      "generator": "gated-flow",
+      "version": "1",
+      "inputs": [
+        "rest",
+        "high"
+      ],
+      "params": {
+        "span": 3,
+        "times": [
+          1,
+          2
+        ],
+        "pixels": "hard"
+      },
+      "pixels": "4ca6859f6c5488aef780960982f9a412c1509751b99efea152bb46d0a4d47a19"
+    },
+    "swing": {
+      "license": "Apache-2.0",
+      "origin": "Between high and impact, by scripts/inbetween/adapter.mjs",
+      "generator": "gated-flow",
+      "version": "1",
+      "inputs": [
+        "high",
+        "impact"
+      ],
+      "params": {
+        "span": 2,
+        "times": [
+          1
+        ],
+        "pixels": "hard"
+      },
+      "pixels": "5c982f2cc8a1e931b93ece5259365917f5a65a004743f14f544b53e2da0753d8"
+    },
+    "recover": {
+      "license": "Apache-2.0",
+      "origin": "Between impact and rest, by scripts/inbetween/adapter.mjs",
+      "generator": "gated-flow",
+      "version": "1",
+      "inputs": [
+        "impact",
+        "rest"
+      ],
+      "params": {
+        "span": 2,
+        "times": [
+          1
+        ],
+        "pixels": "hard"
+      },
+      "pixels": "4b31a0bc30748457ac7cb82c849781062ba7a2e5a6923b3e5dff71a7e65b383d"
+    },
+    "breath": {
+      "license": "Apache-2.0",
+      "origin": "Between rest and low, by scripts/inbetween/adapter.mjs",
+      "generator": "gated-flow",
+      "version": "1",
+      "inputs": [
+        "rest",
+        "low"
+      ],
+      "params": {
+        "span": 2,
+        "times": [
+          1
+        ],
+        "pixels": "hard"
+      },
+      "fixes": [
+        {
+          "cell": 0,
+          "file": "fixes/breath-0.png",
+          "replaces": "a6a715044f18"
+        }
+      ],
+      "pixels": "8d1f00cb594b431bf9586f8447800bc37fa7612463c391ee46d47bd0c23d34b4"
+    },
+    "step": {
+      "license": "Apache-2.0",
+      "origin": "Between rest and lunge, by scripts/inbetween/adapter.mjs",
+      "generator": "gated-flow",
+      "version": "1",
+      "inputs": [
+        "rest",
+        "lunge"
+      ],
+      "params": {
+        "span": 2,
+        "times": [
+          1
+        ],
+        "pixels": "hard"
+      },
+      "fixes": [
+        {
+          "cell": 0,
+          "file": "fixes/step-0.png",
+          "replaces": "59513110486a"
+        }
+      ],
+      "pixels": "403766304fbb8272a3cfa69ddea4cd0e60fd3c5c6ca09511d4a80c0dcd6f9ff7"
+    }
+  },
+  "sheets": {
+    "color": {
+      "file": "smith.ed3f9d8d154f.png",
+      "key": "c667fe1939b8f9bb24457bae2b236e99e2008263c0f1de69f2931de12547bdf2",
+      "pixels": "ed3f9d8d154fffc80790e8fab9b17a39ae9d28291ed73debc1783074aaebb390"
+    }
+  }
+}

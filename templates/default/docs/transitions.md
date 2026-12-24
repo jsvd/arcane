@@ -71,9 +71,8 @@ startScreenTransition("fade", 0.5, {}, () => {
 Transitions integrate with the scene manager automatically:
 
 ```typescript
-import { replaceScene } from "@arcane/runtime/scenes";
+import { createSceneInstance, replaceScene } from "@arcane/runtime/scenes";
 
-replaceScene("gameplay", {
-  transition: { type: "diamond", duration: 0.5, color: { r: 0, g: 0, b: 0 } },
-});
+// gameplay is a definition made with createScene()
+replaceScene(createSceneInstance(gameplay), { type: "fade", duration: 0.5, color: { r: 0, g: 0, b: 0 } });
 ```

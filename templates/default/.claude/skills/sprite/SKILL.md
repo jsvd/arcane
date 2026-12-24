@@ -103,8 +103,8 @@ const crate = loadTexture("assets/rpg-urban/Sprites/crate.png");
 ## Atlas API Reference
 
 ```typescript
-// Draw sprite centered at position
-atlas.draw("sprite-name", { x, y, scale?, rotation?, flipX?, opacity?, layer? });
+// Draw sprite centered at position. Only x and y are required
+atlas.draw("sprite-name", { x, y, scale, rotation, flipX, opacity, layer });
 
 // Get SpriteOptions for manual drawSprite()
 const opts = atlas.sprite("sprite-name", { x, y });

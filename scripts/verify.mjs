@@ -32,6 +32,7 @@ export const checks = [
       ${TSC} -p tsconfig.json`,
   },
   { name: "versions", what: "The version is the same in crates, lock file, runtime and declarations", run: "node scripts/check-version.mjs" },
+  { name: "guides", what: "Links, modules, commands and examples in the guides, and the code map", run: "node scripts/check-guides.mjs" },
   { name: "node", what: "TypeScript tests in Node", run: "./scripts/run-tests.sh", detail: passed(/^ℹ pass (\d+)$/gm) },
   {
     name: "declarations", what: "types/*.d.ts of the game template are up to date and valid",

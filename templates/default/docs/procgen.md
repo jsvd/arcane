@@ -81,7 +81,7 @@ const testResult = generateAndTest({
 ```typescript
 import { regenerate } from "@arcane/runtime/procgen";
 
-const { found, rejected } = regenerate(seed, {
+const { found, rejected } = regenerate(42, {
   attempts: 5,
   generate: (seed) => createDungeon(seed),
   problem: (dungeon) => (hasWayOut(dungeon) ? null : "no way to the stairs"),
