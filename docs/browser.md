@@ -1,9 +1,9 @@
 # Playing in a Browser
 
-`node scripts/build-browser.mjs` turns a game into static files. The game's TypeScript stays the same. It runs from a checkout of the engine, with Node 24.
+`node runtime/browser/build.mjs` turns a game into static files. The game's TypeScript stays the same. It runs from a checkout of the engine, with Node 24.
 
 ```sh
-node scripts/build-browser.mjs demos/two-storey-ruin/hunt-visual.ts --out dist/hunt --title "The Hunt"
+node runtime/browser/build.mjs demos/two-storey-ruin/hunt-visual.ts --out dist/hunt --title "The Hunt"
 ```
 
 Put the folder on any web server, under any path. Players need a browser with WebGPU and an `https` address (`localhost` works too). Otherwise the page says so.

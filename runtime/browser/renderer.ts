@@ -2,16 +2,16 @@
  * Draws frames with WebGPU and the WGSL of the native renderer. The order of draws comes from plan.ts.
  */
 import type { FrameInput, FrameOutput, Lighting, MaterialAsset, MeshAsset } from "../host/types.ts";
+import { createEffects } from "./effects.ts";
+import type { EffectName } from "./effects.ts";
 import type { Pixels } from "./font.ts";
 import {
   COPY_DST, createTools, FRAGMENT, INDEX_BUFFER, RENDER_ATTACHMENT, TEXTURE_BINDING, TEXTURE_COPY_DST, UNIFORM, VERTEX, VERTEX_BUFFER,
 } from "./gpu.ts";
 import type { Gpu, Uniform } from "./gpu.ts";
+import { shaders } from "./native.ts";
 import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, planPass, STENCIL_START, viewMatrix } from "./plan.ts";
 import type { Batch, Floats, Phase, Stencil, Step } from "./plan.ts";
-
-/** Files in core/src/renderer/shaders. */
-export type Shaders = { sprite: string; material: string; geom: string; msdf: string };
 
 /** How a shader reads an image. */
 type Sampling = { smooth: boolean; srgb: boolean };
@@ -100,19 +100,23 @@ export interface Renderer {
   addMesh(id: number, mesh: MeshAsset): void;
   addTarget(id: number, width: number, height: number): void;
   removeTarget(id: number): void;
+  /** Effects are applied in the order that they were added. */
+  addEffect(id: number, effect: EffectName): void;
+  removeEffect(id: number): void;
   /** Without a source, the text shader. */
   addShader(id: number, name: string, source?: string): void;
   render(frame: FrameOutput, input: FrameInput): void;
 }
 
-export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, shaders: Shaders, fail: (message: string) => void): Renderer {
+export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (message: string) => void): Renderer {
   const canvasFormat = gpu.getPreferredCanvasFormat();
   // Shaders give linear light, as in the native window
   const format = `${canvasFormat}-srgb`;
   const context = canvas.getContext("webgpu");
   context.configure({ device, format: canvasFormat, viewFormats: [format], alphaMode: "opaque" });
 
-  const { bind, bindLayout, compile, filled, pipelineLayout, uniform } = createTools(device, fail);
+  const tools = createTools(device, fail);
+  const { bind, bindLayout, compile, filled, pipelineLayout, uniform } = tools;
   const cameraLayout = bindLayout(VERTEX, "buffer");
   const lightingLayout = bindLayout(FRAGMENT, "buffer");
   const paramsLayout = bindLayout(FRAGMENT, "buffer");
@@ -330,6 +334,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, shaders: Shad
   };
 
   const window: Surface = { view: null, width: 0, height: 0 };
+  const effects = createEffects(tools, format);
 
   return {
     addPixels(id, { width, height, rgba }, sampling) {
@@ -363,13 +368,15 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, shaders: Shad
       targets.delete(id);
       textures.delete(id);
     },
+    addEffect: effects.add,
+    removeEffect: effects.remove,
     addShader(id, name, source = shaders.msdf) {
       let module = modules.get(source);
       if (!module) modules.set(source, module = compile(name, customShader(shaders.sprite, source)));
       custom.set(id, { module, params: new Float32Array(PARAMS * 4), uniform: uniform(PARAMS * 4, paramsLayout) });
     },
 
-    render({ camera, background, lighting, passes, shaderParams }, input) {
+    render({ camera, background, lighting, passes, shaderParams, effectParams }, input) {
       numbers.clear();
       // The passes of a render target follow each other, and those of the window come last
       const surfaces: { target: number | null; steps: Step[] }[] = [];
@@ -383,9 +390,11 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, shaders: Shad
       };
       setLights(spaces.world.lighting.buffer, lighting);
       setParams(shaderParams, input);
+      effects.setParams(effectParams);
 
-      const shown = context.getCurrentTexture();
-      Object.assign(window, { view: shown.createView({ format }), width: shown.width, height: shown.height });
+      const { width, height } = canvas;
+      const shown = context.getCurrentTexture().createView({ format });
+      Object.assign(window, { view: effects.any ? effects.input(width, height) : shown, width, height });
       const corner = { x: 0, y: 0, zoom: 1 };
       for (const { target, steps } of surfaces) {
         const surface = target === null ? window : targets.get(target);
@@ -397,6 +406,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, shaders: Shad
         device.queue.writeBuffer(spaces.screen.camera.buffer, 0, viewMatrix(corner, size));
         const encoder = device.createCommandEncoder();
         drawSteps(encoder, surface, clear, steps, buffers);
+        if (target === null && effects.any) effects.apply(encoder, shown);
         // The next surface has another camera in the same buffer
         device.queue.submit([encoder.finish()]);
       }

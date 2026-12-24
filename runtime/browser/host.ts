@@ -2,6 +2,7 @@ import { createHeadlessHost, withFileKeys } from "../host/headless.ts";
 import type { Asset, FrameInput, Host } from "../host/types.ts";
 import type { StorageBackend } from "../persistence/types.ts";
 import type { AudioPlayer } from "./audio.ts";
+import { isEffect } from "./effects.ts";
 import { bitmapFont, distanceFont } from "./font.ts";
 import type { Renderer } from "./renderer.ts";
 import { unsupportedAsset, unsupportedInFrame } from "./unsupported.ts";
@@ -63,6 +64,7 @@ export function createPageHost(page: PageParts): Host {
       case "material": return renderer.addMaterial(id, asset);
       case "mesh": return renderer.addMesh(id, asset);
       case "target": return renderer.addTarget(id, asset.width, asset.height);
+      case "effect": return isEffect(asset.effect) ? renderer.addEffect(id, asset.effect) : undefined; // Reported above
       case "shader": return renderer.addShader(id, asset.name, asset.source);
       case "msdf-shader": return renderer.addShader(id, "msdf");
       case "sound": return audio.add(id, page.fetchFile(asset.path).then((file) => file.arrayBuffer()), asset.path);
@@ -87,6 +89,7 @@ export function createPageHost(page: PageParts): Host {
     release(kind, id) {
       ids.release(kind, id);
       if (kind === "target") renderer.removeTarget(id);
+      else renderer.removeEffect(id);
     },
     readText(path) {
       const text = page.texts.get(path);

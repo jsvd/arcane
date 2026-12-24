@@ -2,15 +2,17 @@
 //
 //   node scripts/check-browser.mjs             controls, saves, sound, messages, and whole games against Node
 //   node scripts/check-browser.mjs --native    only compare pictures with those of the native window
-//                       --scene=<name>       only this one, from scripts/browser/scenes. Repeat it for more
 //   node scripts/check-browser.mjs --timings   only measure download, cold start and frames
+//                       --only=<text>        only checks with this in their name
 //
 // Needs Chromium: CHROME_PATH, or one in the usual places. It draws on the CPU, so no GPU is needed, and its
 // times say nothing about real hardware. --native also needs ARCANE_BIN, xvfb-run and a Vulkan driver, and
 // ARCANE_PICTURES=<folder> keeps its pictures.
 // scripts/check-parity.mjs plays the same recordings from Node in embedded V8.
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { cpSync, globSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decodeRecording } from "../runtime/sim/index.ts";
 import { encodeSnapshot } from "../runtime/state/index.ts";
@@ -18,7 +20,8 @@ import { playFrame } from "../runtime/testing/index.ts";
 import { decodePng } from "../runtime/assets/png.mjs";
 import { openWindow, root } from "./agent/window.mjs";
 import { findChrome, launch, serve, SOFTWARE_GPU } from "./browser/chrome.mjs";
-import { buildBrowser } from "./build-browser.mjs";
+import { newProject } from "./browser/project.mjs";
+import { buildBrowser } from "../runtime/browser/build.mjs";
 import { LOOSE_NUMBERS, traces } from "./parity/traces.ts";
 
 if (!findChrome()) {
@@ -27,18 +30,21 @@ if (!findChrome()) {
 }
 
 const HUNT = "demos/two-storey-ruin/hunt-visual.ts";
-const build = (entry, options) => buildBrowser({ entry: join(root, entry), ...options }).files;
+/** The files of a build, made when a page first asks for one. */
+function build(entry, options) {
+  let files;
+  return { get: (name) => (files ??= buildBrowser({ entry: join(root, entry), ...options }).files).get(name) };
+}
 const builds = {
   "/games/hunt/": build(HUNT),
   "/tools/hunt/": build(HUNT, { debug: true }),
   "/tools/breakout/": build("demos/breakout/breakout-visual.ts", { debug: true }),
   "/tools/sprites/": build("demos/sprite-demo/sprite-demo.ts", { debug: true }),
-  "/tools/lights/": build("demos/lighting-showcase/lighting-showcase.ts", { debug: true, allow: ["gi", "effects"] }),
+  "/tools/lights/": build("demos/lighting-showcase/lighting-showcase.ts", { debug: true, allow: ["gi"] }),
   "/tools/replay/": build("scripts/browser/replay.ts", { debug: true }),
 };
 /** Still pictures. Each is compared with the native window. */
-const only = process.argv.filter((arg) => arg.startsWith("--scene=")).map((arg) => arg.slice(8));
-const SCENES = only.length ? only : ["basics", "masks", "materials", "meshes", "targets"];
+const SCENES = ["basics", "masks", "materials", "meshes", "targets", "effects"];
 for (const name of SCENES) builds[`/scenes/${name}/`] = build(`scripts/browser/scenes/${name}.ts`, { debug: true });
 const server = await serve(builds);
 const browser = await launch([...SOFTWARE_GPU, "--autoplay-policy=document-user-activation-required"]);
@@ -115,6 +121,33 @@ const played = {
     const world = (file) => JSON.stringify(JSON.parse(file), (name, value) => name === "timestamp" ? undefined : value);
     assert.equal(world(text), world(host.storage.read(host.storage.list()[0])), "The browser has another world than Node");
     await page.close();
+  },
+
+  async "a new project is built with its own files and played"() {
+    const folder = mkdtempSync(join(tmpdir(), "arcane-project-"));
+    try {
+      // As a user would: with an image in assets/, and the command of the project. --debug lets us look inside
+      const project = newProject(join(folder, "game"));
+      cpSync(join(root, "scripts/browser/scenes/soft.png"), join(project, "assets/soft.png"));
+      const source = readFileSync(join(project, "src/visual.ts"), "utf8");
+      assert.match(source, /game\.onFrame\(\(ctx\) => \{/);
+      writeFileSync(join(project, "src/visual.ts"), `import { drawSprite, loadTexture } from "@arcane/runtime/rendering";
+const soft = loadTexture("../assets/soft.png");
+${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft, x: 0, y: 0, w: 64, h: 64, layer: 1000, screenSpace: true });")}`);
+      const built = spawnSync("npm", ["run", "--silent", "web", "--", "--debug"], { cwd: project, encoding: "utf8" });
+      assert.equal(built.status, 0, built.stderr);
+      const out = join(project, "dist/web");
+      const paths = globSync("**/*", { cwd: out }).filter((path) => statSync(join(out, path)).isFile());
+      builds["/project/"] = new Map(paths.map((path) => [path, readFileSync(join(out, path))]));
+      const page = await open("/project/");
+      await page.frames(10);
+      const { at } = picture(await page.screenshot());
+      assert.deepEqual([at(16, 16), at(48, 16), at(16, 48), at(48, 48)], [[188, 188, 188], [60, 60, 60], [230, 120, 40], [40, 120, 230]]);
+      await closeClean(page);
+      return built.stdout.trim().replace(/^.*: /, "");
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
   },
 
   async "a save survives a reload"() {
@@ -270,6 +303,7 @@ for (const name of SCENES) native[`${name} looks like in the native window`] = a
 
 const timings = {};
 for (const path of ["hunt", "breakout", "sprites"]) timings[path] = async () => {
+  builds[`/tools/${path}/`].get("index.html"); // Building takes time too
   const [starts, median] = [[], (list) => list.toSorted((a, b) => a - b)[list.length >> 1]];
   let line;
   for (let i = 0; i < 5; i++) {
@@ -298,7 +332,9 @@ function picture(png) {
 
 let failed = 0;
 try {
+  const only = process.argv.find((arg) => arg.startsWith("--only="))?.slice(7) ?? "";
   for (const [name, check] of Object.entries(process.argv.includes("--native") ? native : process.argv.includes("--timings") ? timings : played)) {
+    if (!name.includes(only)) continue;
     try {
       const note = await check();
       console.log(`ok    ${name}${note ? `\n      ${note}` : ""}`);

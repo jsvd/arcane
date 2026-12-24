@@ -1,5 +1,5 @@
 /**
- * Starts a game in a web page: `node scripts/build-browser.mjs` writes a page that calls {@link start}.
+ * Starts a game in a web page: `node runtime/browser/build.mjs` writes a page that calls {@link start}.
  * No engine module may be imported here that needs a host, because the host is made first.
  */
 import type { FrameInput, Host } from "../host/types.ts";
@@ -7,8 +7,8 @@ import { createAudioPlayer } from "./audio.ts";
 import type { AudioPlayer } from "./audio.ts";
 import { createPageHost } from "./host.ts";
 import { PageInput } from "./input.ts";
+import { glyphs } from "./native.ts";
 import { createRenderer } from "./renderer.ts";
-import type { Shaders } from "./renderer.ts";
 import { createWebStorage } from "./storage.ts";
 import { UNSUPPORTED } from "./unsupported.ts";
 import type { Unsupported } from "./unsupported.ts";
@@ -20,9 +20,6 @@ export type Game = {
   files: string;
   /** Text files to fetch before the game starts. */
   texts: readonly string[];
-  shaders: Shaders;
-  /** The built-in font as hexadecimal digits, 8 bytes for each glyph. */
-  glyphs: string;
   /** Only in debug builds: gets everything that a tool may want to look at. */
   debug?: (page: DebugPage) => void;
 };
@@ -40,7 +37,7 @@ export type DebugPage = {
 /** Longest time that one frame may take for the game, as in the native window. */
 const MAX_FRAME = 0.25;
 
-export async function start({ load, files, texts, shaders, glyphs, debug }: Game): Promise<void> {
+export async function start({ load, files, texts, debug }: Game): Promise<void> {
   const { document, navigator, window, performance, fetch, AudioContext, createImageBitmap, URL } = globalThis as any;
   const canvas = document.querySelector("canvas");
   const message = document.querySelector("#message");
@@ -99,7 +96,7 @@ export async function start({ load, files, texts, shaders, glyphs, debug }: Game
   const audio = createAudioPlayer(new AudioContext(), fail);
   const host = createPageHost({
     readInput, audio, fail, fetchFile,
-    renderer: createRenderer(navigator.gpu, device, canvas, shaders, fail),
+    renderer: createRenderer(navigator.gpu, device, canvas, fail),
     // Asked for each time, because a browser that forbids storage throws here
     storage: createWebStorage(() => window.localStorage, `arcane:${new URL(".", document.baseURI).pathname}:`),
     glyphs: Uint8Array.from(glyphs.match(/../g)!, (byte) => parseInt(byte, 16)),

@@ -1,8 +1,8 @@
 import type { Asset, AudioCommand, FrameOutput } from "../host/types.ts";
+import { isEffect } from "./effects.ts";
 
 /** What a browser build cannot do yet, and what the player gets instead. */
 export const UNSUPPORTED = {
-  effects: "Post-processing effects are left out",
   sdf: "SDF shapes are left out. drawCircle() and the other shapes work",
   gi: "Global illumination is left out, with directional and spot lights. Ambient and point lights work",
   gamepads: "Gamepads are not read",
@@ -25,7 +25,7 @@ export function unsupportedAsset(asset: Asset): Unsupported | null {
     case "image": case "color": case "pixels": case "bitmap-font": case "msdf-atlas":
     case "material": case "mesh": case "target": case "shader": case "msdf-shader": case "sound":
       return null;
-    case "effect": return known("effects");
+    case "effect": return isEffect(asset.effect) ? null : unknown(`the effect "${asset.effect}"`);
     default: return unknown(`assets of type "${(asset as { type: string }).type}"`);
   }
 }

@@ -359,6 +359,8 @@ describe("the host of a page", () => {
         addMesh: (id, { indices }) => { calls.push(["mesh", id, indices.length]); },
         addTarget: (id, width, height) => { calls.push(["target", id, width, height]); },
         removeTarget: (id) => { calls.push(["remove target", id]); },
+        addEffect: (id, effect) => { calls.push(["effect", id, effect]); },
+        removeEffect: (id) => { calls.push(["remove effect", id]); },
         addShader: (id, name) => { calls.push(["shader", id, name]); },
         render: () => { calls.push(["render"]); },
       },
@@ -381,13 +383,14 @@ describe("the host of a page", () => {
     const { host, calls } = createPage();
     const other = createHeadlessHost({});
     assert.deepEqual(assets.map((asset) => host.load(asset)), assets.map((asset) => other.load(asset)));
-    assert.deepEqual(calls, [["pixels", 1, 1, 1], ["pixels", 3, 128, 48], ["pixels", 4, 256, 96], ["shader", 1, "s"], ["shader", 2, "msdf"], ["material", 1, 1], ["target", 5, 2, 3], ["mesh", 1, 3]]);
+    assert.deepEqual(calls, [["pixels", 1, 1, 1], ["pixels", 3, 128, 48], ["pixels", 4, 256, 96], ["shader", 1, "s"], ["shader", 2, "msdf"], ["material", 1, 1], ["target", 5, 2, 3], ["mesh", 1, 3], ["effect", 1, "crt"]]);
   });
 
-  it("frees a render target", () => {
+  it("frees a render target and an effect", () => {
     const { host, calls } = createPage();
     host.release("target", host.load({ type: "target", width: 8, height: 8 }));
-    assert.deepEqual(calls, [["target", 1, 8, 8], ["remove target", 1]]);
+    host.release("effect", host.load({ type: "effect", effect: "blur" }));
+    assert.deepEqual(calls, [["target", 1, 8, 8], ["remove target", 1], ["effect", 1, "blur"], ["remove effect", 1]]);
   });
 
   it("takes smooth images as colors, and only raw ones as values", async () => {
@@ -415,14 +418,15 @@ describe("the host of a page", () => {
     R.disableGlobalIllumination();
     host.submitFrame(frame);
     host.submitFrame(frame);
-    assert.deepEqual(said, ["effects", "gi"]);
+    assert.deepEqual(said, ["gi"]);
     assert.equal(calls.filter(([name]) => name === "render").length, 2);
   });
 
   it("names assets, draws and sounds that it has never heard of", () => {
     const { host, said } = createPage();
     host.load({ type: "hologram" } as unknown as Asset);
-    assert.deepEqual(said, ['assets of type "hologram"']);
+    host.load({ type: "effect", effect: "glitter" });
+    assert.deepEqual(said, ['assets of type "hologram"', 'the effect "glitter"']);
     const { frame } = plan(() => at(1));
     const [pass] = frame.passes;
     const newer = { ...frame, passes: [{ ...pass, smoke: new Float32Array(2), empty: [] } as Pass], audio: [{ type: "sing" } as unknown as AudioCommand] };

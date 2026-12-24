@@ -1855,7 +1855,7 @@ const faults = [
   {
     name: "browser-agent-shipped",
     breaks: "Players get the agent protocol, which can change the game",
-    file: "scripts/browser/probe.mjs",
+    file: "runtime/browser/probe.mjs",
     from: 'mode === "public" && ',
     to: "false && ",
     caughtBy: [[BROWSER_BUILD, "leaves out the agent and the test tools, unless it is for debugging", /engine\/agent/]],
@@ -1863,7 +1863,7 @@ const faults = [
   {
     name: "browser-unsupported-built",
     breaks: "A game that a browser cannot show is packaged without a word",
-    file: "scripts/build-browser.mjs",
+    file: "runtime/browser/build.mjs",
     from: "if (refused.length) {",
     to: "if (false) {",
     caughtBy: [[BROWSER_BUILD, "stops at what a browser cannot show, until that is allowed", /Missing expected exception/]],

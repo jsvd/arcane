@@ -1,34 +1,24 @@
 // Node 24. Build a game as static files that a browser can play.
 //
-//   node scripts/build-browser.mjs <entry.ts> --out <folder> [--title <text>] [--include <file or folder>]...
+//   node runtime/browser/build.mjs <entry.ts> --out <folder> [--title <text>] [--include <file or folder>]...
 //                                  [--allow <feature>]... [--debug]
 //
-// The entry is the file that `arcane dev` takes. The build plays its first two seconds without a window to
+// It needs only the runtime folder that it lies in, so it is the same in a project and in the repository of the
+// engine. The entry is the file that `arcane dev` takes. The build plays its first two seconds without a window to
 // see which modules, images, sounds and engine features it uses. It stops if a browser cannot show one of
 // them: --allow says that this is fine. Files that the game loads later have to be named with --include,
-// relative to the entry. --debug keeps the agent protocol, for tests. See docs/browser.md.
+// relative to the entry. --debug keeps the agent protocol, for tests.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, globSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const runtime = join(root, "runtime");
+const here = dirname(fileURLToPath(import.meta.url));
+const runtime = join(here, "..");
 
-/** The glyphs of the built-in font in font.rs, as hexadecimal digits. */
-export function builtInGlyphs() {
-  const source = readFileSync(join(root, "core/src/renderer/font.rs"), "utf8");
-  // Comments hold brackets and other characters of the font
-  const table = source.replace(/\/\/.*/g, "").match(/const FONT_DATA: \[u8; 768\] = \[([^\]]*)\]/)?.[1];
-  const bytes = table?.match(/0x[0-9A-Fa-f]{2}/g) ?? [];
-  if (bytes.length !== 768) throw new Error(`font.rs has ${bytes.length} bytes of glyphs where 768 were expected`);
-  return bytes.map((byte) => byte.slice(2)).join("").toLowerCase();
-}
-
-const shader = (name) => readFileSync(join(root, `core/src/renderer/shaders/${name}.wgsl`), "utf8");
 const slashes = (path) => path.split(sep).join("/");
 const inside = (path, folder) => path.startsWith(folder + sep);
 const TEXT = /\.(json|txt|csv|fnt|wgsl|md)$/;
@@ -37,7 +27,7 @@ const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
 /** What the game loads and draws in its first frames, from a process of its own. */
 function probe(entry, debug) {
-  const child = spawnSync(process.execPath, [join(root, "scripts/browser/probe.mjs"), entry, debug ? "debug" : "public"], {
+  const child = spawnSync(process.execPath, [join(here, "probe.mjs"), entry, debug ? "debug" : "public"], {
     encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "ignore", "pipe", "pipe"],
   });
   if (child.error) throw child.error;
@@ -49,11 +39,22 @@ function probe(entry, debug) {
   return JSON.parse(child.output[3]);
 }
 
+/** The folder, or the nearest one above it, that holds all paths. */
+function shared(folder, paths) {
+  while (!paths.every((path) => inside(path, folder))) folder = dirname(folder);
+  return folder;
+}
+
+/** The nearest folder above that has a package.json. Without one, the folder itself. */
+function projectOf(folder) {
+  for (let at = folder; at !== dirname(at); at = dirname(at)) if (existsSync(join(at, "package.json"))) return at;
+  return folder;
+}
+
 /** Where each module goes in the build. */
 function placeModules(modules) {
   const game = modules.map(({ path }) => path).filter((path) => !inside(path, runtime));
-  let folder = dirname(game[0]);
-  while (!game.every((path) => inside(path, folder))) folder = dirname(folder);
+  const folder = shared(dirname(game[0]), game);
   return new Map(modules.map(({ path }) => {
     if (!path.endsWith(".ts")) throw new Error(`${path} cannot be built. Only .ts modules can`);
     const place = inside(path, runtime) ? join("engine", relative(runtime, path)) : join("game", relative(folder, path));
@@ -96,22 +97,22 @@ export function buildBrowser({ entry, title = "Arcane", include = [], allow = []
     if (!statSync(full).isDirectory()) paths.add(path);
     else for (const file of globSync("**/*", { cwd: full })) if (statSync(join(full, file)).isFile()) paths.add(slashes(join(path, file)));
   }
-  for (const path of paths) {
-    const full = resolve(base, path);
-    if (!inside(full, base)) throw new Error(`${path} is outside the folder of the entry, so a page cannot load it`);
-    if (!existsSync(full)) throw new Error(`The game loads ${path}, and ${full} does not exist`);
-    files.set(`files/${path}`, readFileSync(full));
-  }
+  const project = projectOf(base);
+  const loaded = [...paths].map((path) => resolve(base, path));
+  [...paths].forEach((path, i) => {
+    if (isAbsolute(path)) throw new Error(`${path} is an absolute path, which a page cannot load. Use one from the folder of the entry`);
+    if (!inside(loaded[i], project)) throw new Error(`${path} is outside ${project}, so it is not published with the game`);
+    if (!existsSync(loaded[i])) throw new Error(`The game loads ${path}, and ${loaded[i]} does not exist`);
+  });
+  // The entry can load files from folders beside its own, such as ../assets
+  const folder = shared(base, loaded);
+  const place = (path) => slashes(join("files", relative(folder, path)));
+  for (const path of loaded) files.set(place(path), readFileSync(path));
 
-  files.set("native.js", `// From core/src/renderer
-export const shaders = ${JSON.stringify({ sprite: shader("sprite"), material: shader("material"), geom: shader("geom"), msdf: shader("msdf") })};
-export const glyphs = "${builtInGlyphs()}";
-`);
   files.set("main.js", `import { start } from "./${places.get(join(runtime, "browser/start.ts"))}";
-import { glyphs, shaders } from "./native.js";
 start({
-  load: () => import("./${places.get(entry)}"), files: new URL("files/", import.meta.url).href,
-  texts: ${JSON.stringify([...paths].filter((path) => TEXT.test(path)).sort())}, shaders, glyphs,${debug ? "\n  debug: (page) => { window.__arcanePage = page; }," : ""}
+  load: () => import("./${places.get(entry)}"), files: new URL("${place(base)}/", import.meta.url).href,
+  texts: ${JSON.stringify([...paths].filter((path) => TEXT.test(path)).sort())},${debug ? "\n  debug: (page) => { window.__arcanePage = page; }," : ""}
 });
 `);
 
@@ -119,13 +120,13 @@ start({
   const hash = createHash("sha256");
   const sorted = [...files].sort(([a], [b]) => a < b ? -1 : 1);
   for (const [path, content] of sorted) hash.update(`${path}\0`).update(content).update("\0");
-  const folder = `build-${hash.digest("hex").slice(0, 12)}`;
-  const built = new Map(sorted.map(([path, content]) => [`${folder}/${path}`, Buffer.from(content)]));
+  const version = `build-${hash.digest("hex").slice(0, 12)}`;
+  const built = new Map(sorted.map(([path, content]) => [`${version}/${path}`, Buffer.from(content)]));
   // Without the list, the browser would find the modules one import after the other
   const preload = sorted.filter(([path]) => path.endsWith(".js") && !path.startsWith("files/"))
-    .map(([path]) => `<link rel="modulepreload" href="${folder}/${path}">`).join("\n");
-  const page = readFileSync(join(root, "scripts/browser/index.html"), "utf8")
-    .replace("{{title}}", () => escapeHtml(title)).replace("{{preload}}", () => preload).replace("{{main}}", `${folder}/main.js`);
+    .map(([path]) => `<link rel="modulepreload" href="${version}/${path}">`).join("\n");
+  const page = readFileSync(join(here, "index.html"), "utf8")
+    .replace("{{title}}", () => escapeHtml(title)).replace("{{preload}}", () => preload).replace("{{main}}", `${version}/main.js`);
   built.set("index.html", Buffer.from(page));
   return { files: built, unsupported };
 }
@@ -156,7 +157,7 @@ if (import.meta.main) {
         include: { type: "string", multiple: true }, allow: { type: "string", multiple: true },
       },
     });
-    if (positionals.length !== 1 || !values.out) throw new Error("Usage: node scripts/build-browser.mjs <entry.ts> --out <folder>");
+    if (positionals.length !== 1 || !values.out) throw new Error("Usage: node runtime/browser/build.mjs <entry.ts> --out <folder>");
     const { files, unsupported } = buildBrowser({ entry: positionals[0], ...values });
     writeBuild(files, values.out);
     const bytes = [...files.values()].reduce((sum, { length }) => sum + length, 0);

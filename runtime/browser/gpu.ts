@@ -30,9 +30,12 @@ export function createTools(device: Gpu, fail: (message: string) => void) {
       buffer.unmap();
       return buffer;
     },
-    /** Compile WGSL. The browser reports its errors later. */
+    /**
+     * Compile WGSL. The browser reports its errors later. It would refuse to read a texture after an `if`, which the
+     * native window allows. That is about mipmaps, which no texture has here.
+     */
     compile(name: string, code: string) {
-      const module = device.createShaderModule({ code });
+      const module = device.createShaderModule({ code: `diagnostic(off, derivative_uniformity); ${code}` });
       module.getCompilationInfo().then(({ messages }: Gpu) => {
         for (const { type, message, lineNum } of messages) {
           if (type === "error") fail(`The shader "${name}" does not compile. Line ${lineNum}: ${message}`);
