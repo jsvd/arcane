@@ -97,14 +97,32 @@ declare module "@arcane/runtime/host" {
       b: number;
   };
   /**
-   * Things drawn together. Within a pass the layer decides the order, then submission order among
-   * sprites that share a shader, blend mode, texture and material. A later pass covers an earlier one.
+   * Things drawn together. Within a pass the layer decides the order, then the depth of sprites that have
+   * one, then submission order among sprites that share a mask, shader, blend mode, texture and material.
+   * A later pass covers an earlier one.
    */
-  export type Pass = {
+  export type Pass = Draws & {
       /** The render target to draw into, or null for the window. */
       target: number | null;
       /** `world` is seen through the camera and lit. `screen` is in viewport pixels and unlit. */
       space: "world" | "screen";
+      /** Draws that are limited to an area. Layers order them together with the draws of the pass itself. */
+      masks: readonly Mask[];
+  };
+  export type Mask = {
+      /** The mask that this one lies in: its position in `Pass.masks`, or null. It comes before this one. */
+      within: number | null;
+      /** Show the draws outside of the area. */
+      inverted: boolean;
+      /** Pixels that these cover with an alpha of at least 0.5. They are not shown. No SDF and no custom shaders. */
+      area: {
+          world: Draws;
+          screen: Draws;
+      };
+      /** What is limited, in the space of the pass. */
+      draws: Draws;
+  };
+  export type Draws = {
       /** `SPRITE_STRIDE` four-byte values per sprite, in the order that `drawSprite` packs them. */
       sprites: Float32Array;
       /** `SHAPE_STRIDE` floats per triangle or line, in the order that `ui/shapes.ts` packs them. */

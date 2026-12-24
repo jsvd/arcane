@@ -1,7 +1,12 @@
+use std::cell::RefCell;
+use std::cmp::Ordering;
+use std::collections::HashMap;
+
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 
 use super::camera::Camera2D;
+use super::depth_stencil::Stencil;
 use super::gpu::GpuContext;
 use super::lighting::LightingUniform;
 use super::material::{Material, Materials};
@@ -41,6 +46,37 @@ pub struct SpriteCommand {
     pub shader_id: u32,
     /// 0 for none. A sprite with a custom shader ignores it.
     pub material_id: u32,
+    /// Orders sprites within the layer. Greater is nearer.
+    pub depth: Option<f32>,
+    /// With a depth, blend instead of cutting out.
+    pub translucent: bool,
+    /// Index into the masks of the [`Pass`](super::Pass), from 1. 0 for none.
+    pub mask: u32,
+}
+
+/// How a sprite takes part in its layer. The phases follow each other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Phase {
+    /// No depth.
+    Flat,
+    /// A pixel is opaque or absent, so the order of these does not matter.
+    Cutout,
+    /// Drawn from far to near. It hides nothing.
+    Translucent,
+}
+
+impl SpriteCommand {
+    pub fn phase(&self) -> Phase {
+        if self.depth.is_none() {
+            Phase::Flat
+        } else if self.translucent || self.blend_mode != BLEND_ALPHA || self.shader_id != 0
+            || self.tint_a * self.opacity < 1.0
+        {
+            Phase::Translucent
+        } else {
+            Phase::Cutout
+        }
+    }
 }
 
 /// What drawing some sprites took.
@@ -52,17 +88,44 @@ pub struct SpriteStats {
     pub bind_groups: u32,
 }
 
-/// Sort for drawing by layer. Within a layer, group by shader, blend mode, texture and material
-/// so that sprites batch.
+/// Sort for drawing by layer, then by phase and translucent sprites by depth. Otherwise group by
+/// mask, shader, blend mode, texture and material so that sprites batch.
 pub fn sort_sprites(commands: &mut [SpriteCommand]) {
+    commands.sort_by(|a, b| {
+        let phase = a.phase();
+        a.layer
+            .cmp(&b.layer)
+            .then(phase.cmp(&b.phase()))
+            .then_with(|| if phase == Phase::Translucent { by_depth(a, b) } else { Ordering::Equal })
+            .then_with(|| by_state(a, b))
+    });
+}
+
+/// Sort so that a frame looks the same without a depth buffer. This makes more batches.
+pub fn sort_sprites_by_depth(commands: &mut [SpriteCommand]) {
     commands.sort_by(|a, b| {
         a.layer
             .cmp(&b.layer)
-            .then(a.shader_id.cmp(&b.shader_id))
-            .then(a.blend_mode.cmp(&b.blend_mode))
-            .then(a.texture_id.cmp(&b.texture_id))
-            .then(a.material_id.cmp(&b.material_id))
+            .then_with(|| by_depth(a, b))
+            .then_with(|| a.phase().cmp(&b.phase()))
+            .then_with(|| by_state(a, b))
     });
+}
+
+fn by_depth(a: &SpriteCommand, b: &SpriteCommand) -> Ordering {
+    match (a.depth, b.depth) {
+        (Some(a), Some(b)) => a.total_cmp(&b),
+        (a, b) => a.is_some().cmp(&b.is_some()),
+    }
+}
+
+fn by_state(a: &SpriteCommand, b: &SpriteCommand) -> Ordering {
+    a.mask
+        .cmp(&b.mask)
+        .then(a.shader_id.cmp(&b.shader_id))
+        .then(a.blend_mode.cmp(&b.blend_mode))
+        .then(a.texture_id.cmp(&b.texture_id))
+        .then(a.material_id.cmp(&b.material_id))
 }
 
 /// Per-vertex data for the unit quad.
@@ -82,7 +145,7 @@ struct SpriteInstance {
     uv_offset: [f32; 2],
     uv_size: [f32; 2],
     tint: [f32; 4],
-    /// [rotation_radians, origin_x (0-1), origin_y (0-1), padding]
+    /// [rotation_radians, origin_x (0-1), origin_y (0-1), depth]
     rotation_origin: [f32; 4],
 }
 
@@ -148,116 +211,137 @@ fn blend_state_for(mode: u8) -> wgpu::BlendState {
     }
 }
 
-/// One pipeline per blend mode for instanced sprites, with the given vertex and fragment functions.
-pub(super) fn blend_pipelines(
-    device: &wgpu::Device,
-    name: &str,
-    layout: &wgpu::PipelineLayout,
-    shader: &wgpu::ShaderModule,
-    [vertex, fragment]: [&str; 2],
+/// A fragment shader for instanced sprites with its pipelines.
+pub(super) struct SpriteShader {
+    name: &'static str,
+    layout: wgpu::PipelineLayout,
+    module: wgpu::ShaderModule,
+    /// Vertex function, fragment function, and the fragment function of cutouts and masks.
+    functions: [&'static str; 3],
     format: wgpu::TextureFormat,
-) -> [wgpu::RenderPipeline; 4] {
-    // Vertex buffer layouts
-    let vertex_layout = wgpu::VertexBufferLayout {
-        array_stride: std::mem::size_of::<QuadVertex>() as wgpu::BufferAddress,
-        step_mode: wgpu::VertexStepMode::Vertex,
-        attributes: &[
-            wgpu::VertexAttribute {
-                offset: 0,
-                shader_location: 0,
-                format: wgpu::VertexFormat::Float32x2,
-            },
-            wgpu::VertexAttribute {
-                offset: 8,
-                shader_location: 1,
-                format: wgpu::VertexFormat::Float32x2,
-            },
-        ],
-    };
+    /// By blend mode, phase and use of the stencil. Each is made when it is first needed.
+    pipelines: RefCell<HashMap<(u8, Phase, Stencil), wgpu::RenderPipeline>>,
+}
 
-    let instance_layout = wgpu::VertexBufferLayout {
-        array_stride: std::mem::size_of::<SpriteInstance>() as wgpu::BufferAddress,
-        step_mode: wgpu::VertexStepMode::Instance,
-        attributes: &[
-            wgpu::VertexAttribute {
-                offset: 0,
-                shader_location: 2,
-                format: wgpu::VertexFormat::Float32x2, // world_pos
-            },
-            wgpu::VertexAttribute {
-                offset: 8,
-                shader_location: 3,
-                format: wgpu::VertexFormat::Float32x2, // size
-            },
-            wgpu::VertexAttribute {
-                offset: 16,
-                shader_location: 4,
-                format: wgpu::VertexFormat::Float32x2, // uv_offset
-            },
-            wgpu::VertexAttribute {
-                offset: 24,
-                shader_location: 5,
-                format: wgpu::VertexFormat::Float32x2, // uv_size
-            },
-            wgpu::VertexAttribute {
-                offset: 32,
-                shader_location: 6,
-                format: wgpu::VertexFormat::Float32x4, // tint
-            },
-            wgpu::VertexAttribute {
-                offset: 48,
-                shader_location: 7,
-                format: wgpu::VertexFormat::Float32x4, // rotation_origin
-            },
-        ],
-    };
+impl SpriteShader {
+    /// The pipelines for `blend_modes` without masks and depth are made at once.
+    pub fn new(
+        device: &wgpu::Device,
+        name: &'static str,
+        layout: wgpu::PipelineLayout,
+        module: wgpu::ShaderModule,
+        functions: [&'static str; 3],
+        format: wgpu::TextureFormat,
+        blend_modes: std::ops::RangeInclusive<u8>,
+    ) -> Self {
+        let shader = Self { name, layout, module, functions, format, pipelines: RefCell::default() };
+        for blend in blend_modes {
+            shader.pipeline(device, blend, Phase::Flat, Stencil::Absent);
+        }
+        shader
+    }
 
-    // Create one pipeline per blend mode
-    let blend_names = ["alpha", "additive", "multiply", "screen"];
-    let pipelines: Vec<wgpu::RenderPipeline> = (0..4u8)
-        .map(|mode| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(&format!("{name}_pipeline_{}", blend_names[mode as usize])),
-                layout: Some(layout),
-                vertex: wgpu::VertexState {
-                    module: shader,
-                    entry_point: Some(vertex),
-                    buffers: &[vertex_layout.clone(), instance_layout.clone()],
-                    compilation_options: Default::default(),
+    fn pipeline(&self, device: &wgpu::Device, blend: u8, phase: Phase, stencil: Stencil) -> wgpu::RenderPipeline {
+        let mut pipelines = self.pipelines.borrow_mut();
+        pipelines.entry((blend, phase, stencil)).or_insert_with(|| self.create(device, blend, phase, stencil)).clone()
+    }
+
+    fn create(&self, device: &wgpu::Device, blend: u8, phase: Phase, stencil: Stencil) -> wgpu::RenderPipeline {
+        let [vertex, plain, cutout] = self.functions;
+        let fragment = if phase == Phase::Cutout || stencil.is_area() { cutout } else { plain };
+        // Vertex buffer layouts
+        let vertex_layout = wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<QuadVertex>() as wgpu::BufferAddress,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &[
+                wgpu::VertexAttribute {
+                    offset: 0,
+                    shader_location: 0,
+                    format: wgpu::VertexFormat::Float32x2,
                 },
-                fragment: Some(wgpu::FragmentState {
-                    module: shader,
-                    entry_point: Some(fragment),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend: Some(blend_state_for(mode)),
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                    compilation_options: Default::default(),
-                }),
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleList,
-                    strip_index_format: None,
-                    front_face: wgpu::FrontFace::Ccw,
-                    cull_mode: None,
-                    polygon_mode: wgpu::PolygonMode::Fill,
-                    unclipped_depth: false,
-                    conservative: false,
+                wgpu::VertexAttribute {
+                    offset: 8,
+                    shader_location: 1,
+                    format: wgpu::VertexFormat::Float32x2,
                 },
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                multiview: None,
-                cache: None,
-            })
+            ],
+        };
+
+        let instance_layout = wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<SpriteInstance>() as wgpu::BufferAddress,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &[
+                wgpu::VertexAttribute {
+                    offset: 0,
+                    shader_location: 2,
+                    format: wgpu::VertexFormat::Float32x2, // world_pos
+                },
+                wgpu::VertexAttribute {
+                    offset: 8,
+                    shader_location: 3,
+                    format: wgpu::VertexFormat::Float32x2, // size
+                },
+                wgpu::VertexAttribute {
+                    offset: 16,
+                    shader_location: 4,
+                    format: wgpu::VertexFormat::Float32x2, // uv_offset
+                },
+                wgpu::VertexAttribute {
+                    offset: 24,
+                    shader_location: 5,
+                    format: wgpu::VertexFormat::Float32x2, // uv_size
+                },
+                wgpu::VertexAttribute {
+                    offset: 32,
+                    shader_location: 6,
+                    format: wgpu::VertexFormat::Float32x4, // tint
+                },
+                wgpu::VertexAttribute {
+                    offset: 48,
+                    shader_location: 7,
+                    format: wgpu::VertexFormat::Float32x4, // rotation_origin
+                },
+            ],
+        };
+
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(&format!("{}_pipeline_{blend}_{phase:?}_{stencil:?}", self.name)),
+            layout: Some(&self.layout),
+            vertex: wgpu::VertexState {
+                module: &self.module,
+                entry_point: Some(vertex),
+                buffers: &[vertex_layout, instance_layout],
+                compilation_options: Default::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &self.module,
+                entry_point: Some(fragment),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: self.format,
+                    blend: Some(blend_state_for(blend)),
+                    write_mask: stencil.color_writes(),
+                })],
+                compilation_options: Default::default(),
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                strip_index_format: None,
+                front_face: wgpu::FrontFace::Ccw,
+                cull_mode: None,
+                polygon_mode: wgpu::PolygonMode::Fill,
+                unclipped_depth: false,
+                conservative: false,
+            },
+            depth_stencil: stencil.state(phase),
+            multisample: wgpu::MultisampleState::default(),
+            multiview: None,
+            cache: None,
         })
-        .collect();
-
-    pipelines.try_into().unwrap()
+    }
 }
 
 pub struct SpritePipeline {
-    /// One pipeline per blend mode: [alpha, additive, multiply, screen]
-    pipelines: [wgpu::RenderPipeline; 4],
+    shader: SpriteShader,
     vertex_buffer: wgpu::Buffer,
     index_buffer: wgpu::Buffer,
     world: SpaceBindings,
@@ -268,11 +352,11 @@ pub struct SpritePipeline {
     materials: Option<Materials>,
 }
 
-/// The pipeline that is set in a render pass: a blend mode or a custom shader.
+/// The shader that is set in a render pass.
 #[derive(Clone, Copy, PartialEq)]
-enum Pipeline {
-    Plain(u8),
-    Material(u8),
+enum Shader {
+    Plain,
+    Material,
     Custom(u32),
 }
 
@@ -382,8 +466,10 @@ impl SpritePipeline {
                     push_constant_ranges: &[],
                 });
 
-        let pipelines =
-            blend_pipelines(device, "sprite", &pipeline_layout, &shader, ["vs_main", "fs_main"], surface_format);
+        let shader = SpriteShader::new(
+            device, "sprite", pipeline_layout, shader, ["vs_main", "fs_main", "fs_cutout"], surface_format,
+            BLEND_ALPHA..=BLEND_SCREEN,
+        );
 
         let vertex_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("quad_vertex_buffer"),
@@ -431,7 +517,7 @@ impl SpritePipeline {
         };
 
         Self {
-            pipelines,
+            shader,
             vertex_buffer,
             index_buffer,
             world: space_bindings(),
@@ -533,6 +619,22 @@ impl SpritePipeline {
             occlusion_query_set: None,
         });
 
+        self.draw(device, textures, shaders, commands, screen_space, &mut render_pass, Stencil::Absent, gi_light)
+    }
+
+    /// Draw a sorted list of sprites in a render pass whose attachment they use as `stencil` says.
+    /// The area of a mask takes neither materials nor custom shaders.
+    pub(super) fn draw(
+        &self,
+        device: &wgpu::Device,
+        textures: &TextureStore,
+        shaders: &super::shader::ShaderStore,
+        commands: &[SpriteCommand],
+        screen_space: bool,
+        render_pass: &mut wgpu::RenderPass<'_>,
+        stencil: Stencil,
+        gi_light: Option<&wgpu::TextureView>,
+    ) -> SpriteStats {
         render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
         render_pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
         let space = self.space(screen_space);
@@ -541,49 +643,41 @@ impl SpritePipeline {
 
         let mut stats = SpriteStats { bind_groups: 2, ..Default::default() };
 
-        // Batch by shader_id + blend_mode + texture_id + material_id (commands pre-sorted)
-        let mut current: Option<Pipeline> = None;
+        // Batch by everything that needs another pipeline or binding (commands pre-sorted)
+        let state = |c: &SpriteCommand| {
+            if stencil.is_area() {
+                return (0, BLEND_ALPHA, c.texture_id, 0, Phase::Flat);
+            }
+            (c.shader_id, c.blend_mode.min(3), c.texture_id, c.material_id, c.phase())
+        };
+        let mut current: Option<(Shader, u8, Phase)> = None;
         // Group 2 of sprites with a material, made for the first of them
         let mut material_lighting: Option<wgpu::BindGroup> = None;
-        let mut i = 0;
-        while i < commands.len() {
-            let shader = commands[i].shader_id;
-            let blend = commands[i].blend_mode.min(3);
-            let tex_id = commands[i].texture_id;
-            let material_id = commands[i].material_id;
-            let batch_start = i;
-            while i < commands.len()
-                && commands[i].shader_id == shader
-                && commands[i].blend_mode.min(3) == blend
-                && commands[i].texture_id == tex_id
-                && commands[i].material_id == material_id
-            {
-                i += 1;
-            }
-            let batch = &commands[batch_start..i];
+        for batch in commands.chunk_by(|a, b| state(a) == state(b)) {
+            let (shader, blend, tex_id, material_id, phase) = state(&batch[0]);
             let material = self.materials.as_ref()
                 .filter(|_| shader == 0 && material_id != 0)
                 .and_then(|materials| Some((materials, materials.get(material_id)?)));
 
             let wanted = match (shader, material) {
-                (0, None) => Pipeline::Plain(blend),
-                (0, Some(_)) => Pipeline::Material(blend),
-                _ => Pipeline::Custom(shader),
+                (0, None) => (Shader::Plain, blend, phase),
+                (0, Some(_)) => (Shader::Material, blend, phase),
+                _ => (Shader::Custom(shader), BLEND_ALPHA, phase), // It has no other blend mode
             };
             if current != Some(wanted) {
-                let pipeline = match wanted {
-                    Pipeline::Plain(_) => &self.pipelines[blend as usize],
-                    Pipeline::Material(_) => &material.unwrap().0.pipelines[blend as usize],
-                    Pipeline::Custom(_) => match shaders.get_pipeline(shader) {
-                        Some(pipeline) => pipeline,
+                let source = match wanted.0 {
+                    Shader::Plain => &self.shader,
+                    Shader::Material => &material.unwrap().0.shader,
+                    Shader::Custom(_) => match shaders.get_shader(shader) {
+                        Some(custom) => custom,
                         None => continue, // skip batch if shader not loaded
                     },
                 };
-                render_pass.set_pipeline(pipeline);
+                render_pass.set_pipeline(&source.pipeline(device, wanted.1, phase, stencil));
                 stats.pipelines += 1;
 
                 // Group 2 has another layout for materials
-                let had_material = matches!(current, Some(Pipeline::Material(_)));
+                let had_material = matches!(current, Some((Shader::Material, ..)));
                 match material {
                     Some((materials, _)) if !had_material => {
                         let lighting = material_lighting.get_or_insert_with(|| {
@@ -628,13 +722,14 @@ impl SpritePipeline {
                         uv_y += uv_h;
                         uv_h = -uv_h;
                     }
+                    let depth = if phase == Phase::Flat { 0.0 } else { cmd.depth.unwrap_or(0.0) };
                     SpriteInstance {
                         world_pos: [cmd.x, cmd.y],
                         size: [cmd.w, cmd.h],
                         uv_offset: [uv_x, uv_y],
                         uv_size: [uv_w, uv_h],
                         tint: [cmd.tint_r, cmd.tint_g, cmd.tint_b, cmd.tint_a * cmd.opacity],
-                        rotation_origin: [cmd.rotation, cmd.origin_x, cmd.origin_y, 0.0],
+                        rotation_origin: [cmd.rotation, cmd.origin_x, cmd.origin_y, depth],
                     }
                 })
                 .collect();

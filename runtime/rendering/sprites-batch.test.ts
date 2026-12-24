@@ -19,7 +19,7 @@ function unpack(bytes: DataView, sprite: number) {
   return {
     texture: view.getUint32(0, true), rect: floats(1, 5), layer: view.getInt32(20, true), uv: floats(6, 10),
     tint: floats(10, 14), rotation: floats(14, 15), origin: floats(15, 17), flags: view.getUint32(68, true),
-    opacity: floats(18, 19), blend: floats(19, 20), shader: view.getUint32(80, true),
+    opacity: floats(18, 19), depth: floats(19, 20), shader: view.getUint32(80, true),
   };
 }
 
@@ -28,13 +28,14 @@ describe("packed sprites", () => {
     const bytes = packed(() => drawSprite({
       textureId: 4_000_000_000, x: 1.5, y: -2, w: 3, h: 4, layer: -7, uv: { x: 0.25, y: 0.5, w: 0.125, h: 0.75 },
       tint: { r: 0.5, g: 0.25, b: 0.125, a: 1 }, rotation: 1.25, originX: 0, originY: 1, flipX: true, flipY: false,
-      opacity: 0.5, blendMode: "screen", shaderId: 9, screenSpace: true,
+      opacity: 0.5, blendMode: "screen", shaderId: 9, screenSpace: true, depth: 2.5,
     }));
     assert.equal(bytes.byteLength, 84);
     assert.deepEqual(unpack(bytes, 0), {
       texture: 4_000_000_000, rect: [1.5, -2, 3, 4], layer: -7, uv: [0.25, 0.5, 0.125, 0.75],
-      tint: [0.5, 0.25, 0.125, 1], rotation: [1.25], origin: [0, 1], flags: 1, // flipX
-      opacity: [0.5], blend: [3], shader: 9,
+      tint: [0.5, 0.25, 0.125, 1], rotation: [1.25], origin: [0, 1],
+      flags: 1 + 4 + 3 * 16, // flipX, a depth and the blend mode
+      opacity: [0.5], depth: [2.5], shader: 9,
     });
     assert.equal(headless!.lastFrame!.passes[0].space, "screen");
   });

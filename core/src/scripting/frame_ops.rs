@@ -11,7 +11,7 @@ use deno_core::OpState;
 
 use super::render_ops::RenderBridgeState;
 use crate::renderer::{
-    DirectionalLight, EmissiveSurface, GeoCommand, Occluder, Pass, PointLight, SdfCommand, SdfFill,
+    Area, DirectionalLight, EmissiveSurface, GeoCommand, Mask, Occluder, Pass, PointLight, SdfCommand, SdfFill,
     SpotLight, SpriteCommand,
 };
 
@@ -205,14 +205,17 @@ fn with_pass(state: &mut OpState, add: impl FnOnce(&mut Pass)) {
 /// Number of four-byte values per sprite in the batch buffer.
 /// Layout: [texture_id, x, y, w, h, layer, uv_x, uv_y, uv_w, uv_h,
 ///          tint_r, tint_g, tint_b, tint_a, rotation, origin_x, origin_y,
-///          flags, opacity, blend_mode, shader_id]
-/// The bits of the flags above the flips are the material_id.
+///          flags, opacity, depth, shader_id]
 pub const SPRITE_STRIDE: usize = 21;
 
 /// Bits of the `flags` slot. Matches runtime/host/frame.ts.
 const FLAG_FLIP_X: u32 = 1;
 const FLAG_FLIP_Y: u32 = 2;
-const MATERIAL_SHIFT: u32 = 2;
+const FLAG_DEPTH: u32 = 4;
+const FLAG_TRANSLUCENT: u32 = 8;
+/// Two bits of blend mode, and the material above them.
+const BLEND_SHIFT: u32 = 4;
+const MATERIAL_SHIFT: u32 = 6;
 
 fn parse_sprite(s: &[f32]) -> SpriteCommand {
     let flags = s[17].to_bits();
@@ -237,36 +240,68 @@ fn parse_sprite(s: &[f32]) -> SpriteCommand {
         flip_x: flags & FLAG_FLIP_X != 0,
         flip_y: flags & FLAG_FLIP_Y != 0,
         opacity: s[18],
-        blend_mode: (s[19] as u8).min(3),
+        blend_mode: (flags >> BLEND_SHIFT & 3) as u8,
         shader_id: s[20].to_bits(),
         material_id: flags >> MATERIAL_SHIFT,
+        depth: (flags & FLAG_DEPTH != 0).then_some(s[19]),
+        translucent: flags & FLAG_TRANSLUCENT != 0,
+        mask: 0,
     }
 }
 
 #[deno_core::op2(fast)]
 fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8]) {
-    let floats: &[f32] = bytemuck::cast_slice(data);
-    with_pass(state, |pass| pass.sprites.extend(floats.chunks_exact(SPRITE_STRIDE).map(parse_sprite)));
+    with_pass(state, |pass| {
+        let mask = pass.masks.len() as u32;
+        pass.sprites.extend(records(data, SPRITE_STRIDE).map(|s| SpriteCommand { mask, ..parse_sprite(s) }));
+    });
+}
+
+/// Packed records of `stride` floats. An empty buffer may have no usable address.
+fn records(data: &[u8], stride: usize) -> std::slice::ChunksExact<'_, f32> {
+    let floats: &[f32] = if data.is_empty() { &[] } else { bytemuck::cast_slice(data) };
+    floats.chunks_exact(stride)
+}
+
+/// Add a mask to the pass that was started last. The draws that follow in this pass are limited to it.
+/// `within` is an earlier mask of the pass, counted from 1, or 0. The buffers are its area: sprites and
+/// shapes in the world, then on the screen.
+#[deno_core::op2(fast)]
+fn op_add_mask(
+    state: &mut OpState, within: u32, inverted: bool, #[buffer] world_sprites: &[u8], #[buffer] world_shapes: &[u8],
+    #[buffer] screen_sprites: &[u8], #[buffer] screen_shapes: &[u8],
+) {
+    let area = |sprites, shapes| Area {
+        sprites: records(sprites, SPRITE_STRIDE).map(parse_sprite).collect(),
+        shapes: records(shapes, SHAPE_STRIDE).map(|s| parse_shape(s, 0)).collect(),
+    };
+    with_pass(state, |pass| {
+        let within = within.min(pass.masks.len() as u32);
+        let (world, screen) = (area(world_sprites, world_shapes), area(screen_sprites, screen_shapes));
+        pass.masks.push(Mask { within, inverted, world, screen });
+    });
 }
 
 /// Number of floats per shape: kind, layer, r, g, b, a, then the corners of a triangle (kind 0),
 /// or the two ends of a line, its thickness and a 0 (kind 1). Matches runtime/ui/shapes.ts.
 const SHAPE_STRIDE: usize = 12;
 
-fn parse_shape(s: &[f32]) -> GeoCommand {
+fn parse_shape(s: &[f32], mask: u32) -> GeoCommand {
     let (layer, r, g, b, a) = (s[1] as i32, s[2], s[3], s[4], s[5]);
     let (x1, y1, x2, y2) = (s[6], s[7], s[8], s[9]);
     if s[0] == 0.0 {
-        GeoCommand::Triangle { x1, y1, x2, y2, x3: s[10], y3: s[11], r, g, b, a, layer }
+        GeoCommand::Triangle { x1, y1, x2, y2, x3: s[10], y3: s[11], r, g, b, a, layer, mask }
     } else {
-        GeoCommand::LineSeg { x1, y1, x2, y2, thickness: s[10], r, g, b, a, layer }
+        GeoCommand::LineSeg { x1, y1, x2, y2, thickness: s[10], r, g, b, a, layer, mask }
     }
 }
 
 #[deno_core::op2(fast)]
 fn op_submit_shapes(state: &mut OpState, #[buffer] data: &[u8]) {
-    let floats: &[f32] = bytemuck::cast_slice(data);
-    with_pass(state, |pass| pass.shapes.extend(floats.chunks_exact(SHAPE_STRIDE).map(parse_shape)));
+    with_pass(state, |pass| {
+        let mask = pass.masks.len() as u32;
+        pass.shapes.extend(records(data, SHAPE_STRIDE).map(|s| parse_shape(s, mask)));
+    });
 }
 
 /// Number of floats per SDF shape: fill type, color (4), second color (4), fill parameter, gradient
@@ -297,6 +332,7 @@ fn parse_sdf(sdf_expr: &str, s: &[f32; SDF_FLOATS]) -> SdfCommand {
         rotation: s[15],
         scale: s[16],
         opacity: s[17],
+        mask: 0,
     }
 }
 
@@ -304,7 +340,10 @@ fn parse_sdf(sdf_expr: &str, s: &[f32; SDF_FLOATS]) -> SdfCommand {
 #[deno_core::op2(fast)]
 fn op_submit_sdf(state: &mut OpState, #[string] expr: &str, #[buffer] data: &[u8]) {
     if let Ok(floats) = bytemuck::cast_slice::<u8, f32>(data).try_into() {
-        with_pass(state, |pass| pass.sdf.push(parse_sdf(expr, floats)));
+        with_pass(state, |pass| {
+            let mask = pass.masks.len() as u32;
+            pass.sdf.push(SdfCommand { mask, ..parse_sdf(expr, floats) });
+        });
     }
 }
 
@@ -327,6 +366,7 @@ deno_core::extension!(
         op_submit_sprite_batch,
         op_submit_shapes,
         op_submit_sdf,
+        op_add_mask,
     ],
 );
 
@@ -339,18 +379,20 @@ mod tests {
         let mut slots: Vec<f32> = (0..SPRITE_STRIDE).map(|i| i as f32).collect();
         slots[0] = f32::from_bits(7);
         slots[5] = f32::from_bits(-3i32 as u32);
-        slots[19] = 2.0;
         slots[20] = f32::from_bits(9);
-        // Bits as sprites.ts writes them: 1 flips x, 2 flips y, and the material counts in fours.
-        for (bits, flags, material) in [
-            (0, [false, false], 0), (1, [true, false], 0), (2, [false, true], 0), (3, [true, true], 0),
-            (4, [false, false], 1), (4 * 77 + 3, [true, true], 77),
+        // Bits as sprites.ts writes them: 1 flips x, 2 flips y, 4 says that slot 19 is a depth, 8 is
+        // translucent, the blend mode counts in sixteens and the material in sixty-fours.
+        for (bits, flags, depth, blend, material) in [
+            (0, [false; 3], None, 0, 0), (1, [true, false, false], None, 0, 0), (2, [false, true, false], None, 0, 0),
+            (4, [false; 3], Some(19.0), 0, 0), (12, [false, false, true], Some(19.0), 0, 0),
+            (16 * 3, [false; 3], None, 3, 0), (64, [false; 3], None, 0, 1),
+            (64 * 77 + 16 * 2 + 15, [true; 3], Some(19.0), 2, 77),
         ] {
             slots[17] = f32::from_bits(bits);
             let c = parse_sprite(&slots);
-            assert_eq!([c.flip_x, c.flip_y], flags, "flags {bits}");
-            assert_eq!(c.material_id, material, "flags {bits}");
-            assert_eq!((c.texture_id, c.layer, c.blend_mode, c.shader_id), (7, -3, 2, 9));
+            assert_eq!([c.flip_x, c.flip_y, c.translucent], flags, "flags {bits}");
+            assert_eq!((c.depth, c.blend_mode, c.material_id), (depth, blend, material), "flags {bits}");
+            assert_eq!((c.texture_id, c.layer, c.shader_id, c.mask), (7, -3, 9, 0));
             assert_eq!([c.x, c.y, c.w, c.h], [1.0, 2.0, 3.0, 4.0]);
             assert_eq!([c.uv_x, c.uv_y, c.uv_w, c.uv_h], [6.0, 7.0, 8.0, 9.0]);
             assert_eq!([c.tint_r, c.tint_g, c.tint_b, c.tint_a], [10.0, 11.0, 12.0, 13.0]);
@@ -364,16 +406,16 @@ mod tests {
         slots[0] = 0.0;
         slots[1] = -4.0;
         assert_eq!(
-            parse_shape(&slots),
+            parse_shape(&slots, 2),
             GeoCommand::Triangle {
-                x1: 6.0, y1: 7.0, x2: 8.0, y2: 9.0, x3: 10.0, y3: 11.0, r: 2.0, g: 3.0, b: 4.0, a: 5.0, layer: -4,
+                x1: 6.0, y1: 7.0, x2: 8.0, y2: 9.0, x3: 10.0, y3: 11.0, r: 2.0, g: 3.0, b: 4.0, a: 5.0, layer: -4, mask: 2,
             }
         );
         slots[0] = 1.0;
         assert_eq!(
-            parse_shape(&slots),
+            parse_shape(&slots, 2),
             GeoCommand::LineSeg {
-                x1: 6.0, y1: 7.0, x2: 8.0, y2: 9.0, thickness: 10.0, r: 2.0, g: 3.0, b: 4.0, a: 5.0, layer: -4,
+                x1: 6.0, y1: 7.0, x2: 8.0, y2: 9.0, thickness: 10.0, r: 2.0, g: 3.0, b: 4.0, a: 5.0, layer: -4, mask: 2,
             }
         );
     }

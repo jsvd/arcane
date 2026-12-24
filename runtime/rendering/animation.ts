@@ -292,7 +292,7 @@ export function getAnimationUV(
  * @param y - World Y position (top-left corner).
  * @param w - Width in world units.
  * @param h - Height in world units.
- * @param options - Optional layer, tint and material.
+ * @param options - Optional layer, tint, material and depth.
  */
 export function drawAnimatedSprite(
   anim: AnimationState,
@@ -305,6 +305,8 @@ export function drawAnimatedSprite(
     tint?: { r: number; g: number; b: number; a: number };
     /** Its images have the layout of the sprite sheet. */
     materialId?: MaterialId;
+    /** Order within the layer, as in drawSprite(). Greater is nearer. */
+    depth?: number;
   },
 ): void {
   const def = registry.get(anim.defId);
@@ -320,6 +322,7 @@ export function drawAnimatedSprite(
     uv: getAnimationUV(anim),
     tint: options?.tint,
     materialId: options?.materialId,
+    depth: options?.depth,
   });
 }
 

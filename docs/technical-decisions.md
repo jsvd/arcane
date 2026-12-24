@@ -321,3 +321,24 @@ Materials add emission to sprites. GI is composed later and multiplies the finis
 - Sprites without a material do not change.
 - The cost is precision. Where GI doubles the light, emission has 128 steps instead of 256.
 - Custom shaders that add emission of their own still get multiplied, as before.
+
+## ADR-025: Masks and Depth Inside a Pass
+
+### Context
+Characters should show through windows, stand behind walls and in front of others, and roofs should open above them. Layers alone need a layer for every row, and nothing could be cut to a shape. Games that use neither should not pay or change.
+
+### Options
+1. **A masked group is a pass of its own.** Simple, but a later pass covers an earlier one. One mask in the world would cut the layers of the whole frame in two.
+2. **Each group goes into a texture first.** This gives soft edges, but costs a texture per group and changes how additive and multiplied sprites blend.
+3. **A stencil within the pass.** Masked draws keep their place among the layers.
+
+For depth: a range that the game sets up, or ranks.
+
+### Decision
+**The stencil, one mask at a time** (`core/src/renderer/depth_stencil.rs`). A mask is drawn again when another one was needed in between. **Depths become ranks** in one sort per pass.
+
+### Rationale
+- The stencil is cleared each time, so a mask cannot leak. There is no limit on the number of masks, unlike with a bit for each.
+- Drawing all masks once would be cheaper with many masks on many layers. Nothing needs that yet.
+- A range fails when a level grows or two depths come close. Ranks cannot.
+- Cutouts are fully opaque. Only that makes the result independent of the order. It also makes sorting a complete substitute where the attachment is missing, and tests compare the two byte for byte.

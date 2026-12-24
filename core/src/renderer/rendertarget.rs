@@ -12,12 +12,16 @@
 
 use std::collections::HashMap;
 
+use super::depth_stencil::Attachment;
+
 /// A single off-screen render target.
 pub struct RenderTargetEntry {
     pub texture: wgpu::Texture,
     pub view: wgpu::TextureView,
     pub width: u32,
     pub height: u32,
+    /// Made when something with a mask or a depth is drawn into the target, and freed with it.
+    pub attachment: Attachment,
 }
 
 /// Stores all live render targets, keyed by their ID (which doubles as TextureId).
@@ -70,6 +74,7 @@ impl RenderTargetStore {
                 view,
                 width,
                 height,
+                attachment: Attachment::default(),
             },
         );
     }

@@ -48,7 +48,7 @@ fn vs_material(vertex: VertexInput, instance: InstanceInput) -> MaterialVertex {
     let sin_r = sin(instance.rotation_origin.x);
     let rotated = vec2<f32>(pos.x * cos_r - pos.y * sin_r, pos.x * sin_r + pos.y * cos_r);
     out.world_position = rotated + pivot + instance.world_pos;
-    out.clip_position = camera.view_proj * vec4<f32>(out.world_position, 0.0, 1.0);
+    out.clip_position = camera.view_proj * vec4<f32>(out.world_position, instance.rotation_origin.w, 1.0);
     out.tex_coords = instance.uv_offset + vertex.uv * instance.uv_size;
     out.tint = instance.tint;
 
@@ -71,6 +71,20 @@ fn decode_normal(texel: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn fs_material(in: MaterialVertex) -> @location(0) vec4<f32> {
+    return shade_material(in);
+}
+
+// See fs_cutout in sprite.wgsl
+@fragment
+fn fs_material_cutout(in: MaterialVertex) -> @location(0) vec4<f32> {
+    let color = shade_material(in);
+    if color.a < 0.5 {
+        discard;
+    }
+    return vec4<f32>(color.rgb, 1.0);
+}
+
+fn shade_material(in: MaterialVertex) -> vec4<f32> {
     let tex_color = textureSample(t_diffuse, s_diffuse, in.tex_coords);
     let normal = decode_normal(textureSample(normal_map, s_diffuse, in.tex_coords).rgb);
     let emissive = textureSample(emissive_map, s_diffuse, in.tex_coords);

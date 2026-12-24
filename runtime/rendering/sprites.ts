@@ -3,7 +3,9 @@ import { getCamera } from "./camera.ts";
 import { createSolidTexture } from "./texture.ts";
 import { _warnColor } from "../ui/colors.ts";
 import { resolveScreenSpace } from "./context.ts";
-import { clearWindowSprites, drawPass, FLIP_X, FLIP_Y, MATERIAL_SHIFT } from "../host/frame.ts";
+import {
+  BLEND_SHIFT, clearWindowSprites, drawPass, FLIP_X, FLIP_Y, HAS_DEPTH, MATERIAL_SHIFT, TRANSLUCENT,
+} from "../host/frame.ts";
 
 // --- Color texture cache (moved from game/color-sprite.ts) ---
 /** @internal Color texture cache. Keyed by "r_g_b_a" string. */
@@ -157,9 +159,11 @@ export function drawSprite(opts: SpriteOptions): void {
   floats[base + 15] = opts.originX ?? 0.5;
   floats[base + 16] = opts.originY ?? 0.5;
   const materialId = opts.shaderId ? 0 : opts.materialId ?? 0;
-  ints[base + 17] = (opts.flipX ? FLIP_X : 0) | (opts.flipY ? FLIP_Y : 0) | (materialId << MATERIAL_SHIFT);
+  const blend = blendModeMap[opts.blendMode ?? "alpha"] ?? 0;
+  ints[base + 17] = (opts.flipX ? FLIP_X : 0) | (opts.flipY ? FLIP_Y : 0) | (opts.depth === undefined ? 0 : HAS_DEPTH)
+    | (opts.translucent ? TRANSLUCENT : 0) | (blend << BLEND_SHIFT) | (materialId << MATERIAL_SHIFT);
   floats[base + 18] = opts.opacity ?? 1;
-  floats[base + 19] = blendModeMap[opts.blendMode ?? "alpha"] ?? 0;
+  floats[base + 19] = opts.depth ?? 0;
   ints[base + 20] = opts.shaderId ?? 0;
 }
 
