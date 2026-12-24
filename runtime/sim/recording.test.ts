@@ -1,7 +1,9 @@
 import { describe, it, assert } from "../testing/harness.ts";
 import { registerAgent } from "../agent/protocol.ts";
 import { host } from "../host/index.ts";
-import { createBody, getBodyState, raycast, stepPhysics } from "../physics/index.ts";
+import {
+  createBody, createPhysicsWorld, destroyPhysicsWorld, getBodyState, raycast, stepPhysics,
+} from "../physics/index.ts";
 import { getCamera, getDeltaTime, getViewportSize, isKeyDown, isTextureLoaded } from "../rendering/index.ts";
 import { createRng } from "../state/rng.ts";
 import { decodeSnapshot, encodeSnapshot } from "../state/snapshot-codec.ts";
@@ -425,8 +427,11 @@ describe("rules cannot reach outside the world", () => {
         `^System "peek" failed: ${name}\\(\\) cannot be used in a rule\\. Native physics keeps its bodies outside the world, ` +
         "so saves and recordings miss them\\. Keep positions in the state and use aabbOverlap"));
       // Outside the rules the host answers again, also after a step that threw.
-      if (host.physics) call();
-      else assert.match(failure(call), /^There is no physics in Node/);
+      if (host.physics) {
+        createPhysicsWorld();
+        call();
+        destroyPhysicsWorld();
+      } else assert.match(failure(call), /^There is no physics in Node/);
     }
   });
 

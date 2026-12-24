@@ -326,6 +326,13 @@ impl Constraint {
             Constraint::Revolute { id, .. } => *id,
         }
     }
+
+    pub fn bodies(&self) -> [BodyId; 2] {
+        match *self {
+            Constraint::Distance { body_a, body_b, .. } => [body_a, body_b],
+            Constraint::Revolute { body_a, body_b, .. } => [body_a, body_b],
+        }
+    }
 }
 
 /// Compute inverse mass, inertia, and inverse inertia for a shape.

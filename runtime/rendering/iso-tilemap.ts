@@ -225,14 +225,12 @@ export function drawIsoTilemap(
   if (camera) {
     const vp = getViewportSize();
     const scale = 1 / camera.zoom;
-    const hw = (vp.width / 2) * scale;
-    const hh = (vp.height / 2) * scale;
-    // Add margin for tile dimensions
+    // The camera is the top-left corner of the view. Add margin for tile dimensions
     const margin = Math.max(config.tileW, config.tileH) * 2;
-    cullMinX = camera.x - hw - margin;
-    cullMinY = camera.y - hh - margin;
-    cullMaxX = camera.x + hw + margin;
-    cullMaxY = camera.y + hh + margin;
+    cullMinX = camera.x - margin;
+    cullMinY = camera.y - margin;
+    cullMaxX = camera.x + vp.width * scale + margin;
+    cullMaxY = camera.y + vp.height * scale + margin;
   }
 
   // Back-to-front: iterate gy ascending, gx ascending

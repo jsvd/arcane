@@ -11,6 +11,8 @@ import {
   computeIsoAutotile4,
 } from "./iso-tilemap.ts";
 import type { CameraState } from "./types.ts";
+import { onFrame } from "./loop.ts";
+import { playFrame, recordFrame } from "../testing/frames.ts";
 
 // ---------------------------------------------------------------------------
 // Creation
@@ -173,6 +175,29 @@ describe("drawIsoTilemap", () => {
       x: 0, y: 0, zoom: 1,
     };
     drawIsoTilemap(tm, cam);
+  });
+
+  it("draws everything that a window shows, and little more", () => {
+    const map = createIsoTilemap({ width: 80, height: 80, tileW: 64, tileH: 32 });
+    fillIsoTiles(map, 0, 0, 80, 80, 1);
+    setIsoTileTexture(map, 1, 42);
+    recordFrame(() => {}); // Drops what earlier tests drew
+    const drawn = (camera?: CameraState) => {
+      onFrame(() => drawIsoTilemap(map, camera));
+      return playFrame({ viewport: { width: 1000, height: 700, scale: 1 } }).sprites.map(({ x, y }) => ({ x, y }));
+    };
+    const all = drawn();
+    assert.equal(all.length, 6400);
+    for (const camera of [{ x: -500, y: 900, zoom: 1 }, { x: 0, y: 1000, zoom: 2 }, { x: -1000, y: 500, zoom: 0.5 }]) {
+      // The camera is the top-left corner. Tiles are 64 by 32, and may be drawn 128 outside.
+      const within = (margin: number) => all.filter(({ x, y }) =>
+        x + 64 > camera.x - margin && x < camera.x + 1000 / camera.zoom + margin &&
+        y + 32 > camera.y - margin && y < camera.y + 700 / camera.zoom + margin);
+      const tiles = new Set(drawn(camera).map(({ x, y }) => `${x},${y}`));
+      const missing = within(0).filter(({ x, y }) => !tiles.has(`${x},${y}`));
+      assert.equal(missing.length, 0, `zoom ${camera.zoom}: ${missing.length} of ${within(0).length} tiles are missing`);
+      assert.ok(tiles.size <= within(129).length, `zoom ${camera.zoom}: draws ${tiles.size} tiles`);
+    }
   });
 
   it("does not crash with offsets", () => {

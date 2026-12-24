@@ -322,11 +322,8 @@ fn scan_sprites_recursive(
     }
 }
 
-fn list_pack_pngs(pack_id: &str) -> Vec<String> {
-    let pack_dir = cache_dir().join(pack_id);
-    if !pack_dir.exists() {
-        return Vec::new();
-    }
+fn list_pack_pngs(packs: &Path, pack_id: &str) -> Vec<String> {
+    let Some(pack_dir) = pack_dir(packs, pack_id) else { return Vec::new() };
     let mut files = Vec::new();
     collect_pngs_recursive(&pack_dir, &pack_dir, &mut files);
     files.sort();
@@ -642,19 +639,19 @@ pub fn run(pack_id: Option<String>, sounds: bool, browser: Option<String>) -> Re
 
             ("GET", p) if p.starts_with("/pack-files/") => {
                 let id = p.strip_prefix("/pack-files/").unwrap_or("");
-                let files = list_pack_pngs(id);
+                let files = list_pack_pngs(&cache_dir(), id);
                 let json = serde_json::to_string(&files).unwrap_or_else(|_| "[]".to_string());
                 respond_json(&json)
             }
 
             ("GET", p) if p.starts_with("/sprite/") => {
                 let rest = p.strip_prefix("/sprite/").unwrap_or("");
-                serve_sprite(rest)
+                serve_pack_file(rest)
             }
 
             ("GET", p) if p.starts_with("/audio/") => {
                 let rest = p.strip_prefix("/audio/").unwrap_or("");
-                serve_audio(rest)
+                serve_pack_file(rest)
             }
 
             ("POST", p) if p.starts_with("/download/") => {
@@ -779,29 +776,27 @@ fn render_sounds(packs: &[CatalogPack]) -> String {
 // File serving
 // ---------------------------------------------------------------------------
 
-fn serve_sprite(path: &str) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
-    // path is "{packId}/{relativePath...}"
-    let (pack_id, relative) = match path.find('/') {
-        Some(idx) => (&path[..idx], &path[idx + 1..]),
-        None => return respond_404("Invalid sprite path"),
-    };
-
-    let decoded = urlencoding_decode(relative);
-    let file_path = cache_dir().join(pack_id).join(&decoded);
-
-    respond_file(&file_path)
+/// The folder of a downloaded pack, or None if `id` leads anywhere else.
+fn pack_dir(packs: &Path, id: &str) -> Option<PathBuf> {
+    let packs = packs.canonicalize().ok()?;
+    let dir = packs.join(id).canonicalize().ok()?;
+    (dir.parent() == Some(packs.as_path())).then_some(dir)
 }
 
-fn serve_audio(path: &str) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
-    let (pack_id, relative) = match path.find('/') {
-        Some(idx) => (&path[..idx], &path[idx + 1..]),
-        None => return respond_404("Invalid audio path"),
-    };
+/// The file for "{pack id}/{encoded path}", or None if it does not exist or is outside the pack.
+/// Compares resolved paths, so `..`, absolute paths and symbolic links cannot get around it.
+fn pack_file(packs: &Path, path: &str) -> Option<PathBuf> {
+    let (id, relative) = path.split_once('/')?;
+    let dir = pack_dir(packs, id)?;
+    let file = dir.join(urlencoding_decode(relative)).canonicalize().ok()?;
+    file.starts_with(&dir).then_some(file)
+}
 
-    let decoded = urlencoding_decode(relative);
-    let file_path = cache_dir().join(pack_id).join(&decoded);
-
-    respond_file(&file_path)
+fn serve_pack_file(path: &str) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
+    match pack_file(&cache_dir(), path) {
+        Some(file) => respond_file(&file),
+        None => respond_404("File not found"),
+    }
 }
 
 /// Simple percent-decoding for URL paths
@@ -879,6 +874,70 @@ mod tests {
         assert_eq!(hex_val(b'f'), 15);
         assert_eq!(hex_val(b'A'), 10);
         assert_eq!(hex_val(b'F'), 15);
+    }
+
+    /// `packs/tiles` with a file, and a secret file at each place that a bad path could reach.
+    fn packs_with_secrets(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("arcane-catalog-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let packs = root.join("packs");
+        fs::create_dir_all(packs.join("tiles/My Sprites")).unwrap();
+        fs::create_dir_all(packs.join("other")).unwrap();
+        for file in ["packs/tiles/My Sprites/hero.png", "packs/tiles/a..b.png", "packs/other/secret.png", "packs/secret.png", "secret.png"] {
+            fs::write(root.join(file), file).unwrap();
+        }
+        packs
+    }
+
+    #[test]
+    fn pack_files_are_found_by_encoded_path() {
+        let packs = packs_with_secrets("found");
+        for path in ["tiles/My%20Sprites/hero.png", "tiles/My%20Sprites%2Fhero.png", "tiles/a..b.png", "tiles/%61%2e%2eb.png"] {
+            assert!(pack_file(&packs, path).is_some(), "{path}");
+        }
+        assert_eq!(list_pack_pngs(&packs, "tiles"), ["My Sprites/hero.png", "a..b.png"]);
+        fs::remove_dir_all(packs.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn nothing_outside_a_pack_is_served() {
+        let packs = packs_with_secrets("outside");
+        let absolute = packs.join("secret.png").display().to_string();
+        let encoded = absolute.replace('/', "%2F");
+        for path in [
+            "tiles/../secret.png",
+            "tiles/../../secret.png",
+            "tiles/../other/secret.png",
+            "tiles/%2e%2e/secret.png",
+            "tiles/%2E%2E%2Fsecret.png",
+            "tiles/.%2e/%2e./secret.png",
+            "tiles/My%20Sprites/..%2f..%2f..%2fsecret.png",
+            "../secret.png",
+            "../packs/secret.png",
+            "./secret.png",
+            "/secret.png",
+            "tiles",
+            &format!("tiles/{absolute}"),
+            &format!("tiles/{encoded}"),
+        ] {
+            assert_eq!(pack_file(&packs, path), None, "{path}");
+        }
+        for id in ["..", ".", "", "../..", "tiles/..", &absolute] {
+            assert!(list_pack_pngs(&packs, id).is_empty(), "{id}");
+        }
+        fs::remove_dir_all(packs.parent().unwrap()).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_out_of_a_pack_are_not_followed() {
+        let packs = packs_with_secrets("links");
+        std::os::unix::fs::symlink(packs.join("secret.png"), packs.join("tiles/link.png")).unwrap();
+        std::os::unix::fs::symlink(&packs, packs.join("tiles/up")).unwrap();
+        for path in ["tiles/link.png", "tiles/up/secret.png"] {
+            assert_eq!(pack_file(&packs, path), None, "{path}");
+        }
+        fs::remove_dir_all(packs.parent().unwrap()).unwrap();
     }
 
     #[test]
