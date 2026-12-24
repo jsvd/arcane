@@ -99,6 +99,8 @@ jobs:
         run: node scripts/check-reload.mjs
       - name: Compare rules, play on in a branch and go back
         run: node scripts/check-branches.mjs
+      - name: One session that pauses, goes back, forks, reloads, compares and gets the original back
+        run: node scripts/check-session.mjs
       - name: The two-storey encounter plays the same in a window
         run: node scripts/check-two-storey.mjs --window
       - name: Upload demo logs and frames

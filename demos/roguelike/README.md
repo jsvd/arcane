@@ -65,6 +65,25 @@ From turn 2 with the rest of the damage route:
 
 In the viewer, **C** plays the rest of the route with the usual and the next other rules and shows the first difference. **1** or **2** takes over that branch there. Then the arrow keys move, **E** draws the sword and **Q** is Focus. **X** drops both and goes back to the run, which waited. [What agents can do with it](../../docs/agent-tooling.md#comparing-rules-in-a-running-game).
 
+## One session with all of it
+
+[check-session.mjs](../../scripts/check-session.mjs) changes the encounter while it runs, and gets the original back. You can do the same by hand: everything but the first two rows is a key in the viewer or an edit of [encounter.ts](encounter.ts).
+
+```sh
+cargo build && node scripts/check-session.mjs     # needs Xvfb and Vulkan
+```
+
+| Do | See |
+| --- | --- |
+| Space twice, and `pause` as an agent | Turn 2, before the skeleton sees the hero. Hero 20 HP, skeleton 10 |
+| `compare_branches` and `resume_branch` with `"tick": 1` | Turn 1: the sword, but no Focus yet. `discard_branches` goes back to turn 2 |
+| **F**, then Space four times | The fork escapes over the stairs. **B** goes back to turn 2 |
+| Save `encounter.ts` with a syntax error | Refused. The old rules go on at turn 2 |
+| Add a field to the state in `setup` | Refused, because no migration says what it is in turn 2 |
+| Give the sword 3 more attack instead of 1 | Loaded, still turn 2. The hit on turn 6 would now take all 10 HP |
+| **C** until it compares `short-sight`, then **2** | The first difference is at turn 3, where the skeleton stays at 9. Play on there, and **X** goes back to turn 2 |
+| Undo the edit, then Space four times | The damage route ends as in the table below: 16 HP against 2 |
+
 ## Expected trace
 
 The fixed 12 × 7 room has a wall border and stairs at (5,4). The hero and a single visible skeleton start seven tiles apart, just outside the six-tile pursuit range. Both stay on row 3 until escape. The RNG starts at seed 1. Equipping the sword and activating Focus each consume one wait. Focus adds two attack points for the next four turns. Attack is worked out when it is needed. The table shows its value after the turn, so the hit on turn 6A still uses 8.

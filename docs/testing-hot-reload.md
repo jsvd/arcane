@@ -114,6 +114,7 @@ V8 keeps a stack of entered isolates per thread, and an isolate may only be drop
 | [reload.test.ts](../runtime/agent/reload.test.ts) | The kept world against an uninterrupted run, migrations, every refusal |
 | `cargo test -p arcane-engine reload` | Two isolates, held saves, hangs, half-written files, revisions, textures and sounds bound once in 20 edits. No window |
 | [check-reload.mjs](../scripts/check-reload.mjs) | A real window: 100 edits, bad edits, a hang, and the roguelike encounter before its hit |
+| [check-session.mjs](../scripts/check-session.mjs) | A real window: two bad edits and a good one in [one session](../demos/roguelike/README.md#one-session-with-all-of-it) with forks and compared rules |
 
 ```sh
 cargo build && node scripts/check-reload.mjs       # 100 edits, needs Xvfb and Vulkan
