@@ -51,21 +51,21 @@ declare module "@arcane/runtime/pathfinding" {
        */
       heuristic?: "manhattan" | "euclidean" | "chebyshev";
   };
-  /**
-   * Result returned by {@link findPath}.
-   */
-  export type PathResult = {
-      /** Whether a path from start to goal was found. */
+  /** What a path search found. */
+  export type SearchResult<Place> = {
+      /** Whether there is a path. */
       found: boolean;
       /** True when `maxIterations` stopped the search. A path may still exist. */
       truncated: boolean;
-      /** Ordered array of tile positions from start to goal (inclusive). Empty if not found. */
-      path: Vec2[];
-      /** Total movement cost of the path. 0 if not found. */
+      /** Every place from start to goal, both included. Empty if not found. */
+      path: Place[];
+      /** Total cost of the path. 0 if not found. */
       cost: number;
-      /** Number of tiles explored during the search. Useful for profiling. */
+      /** Places looked at. Useful for profiling. */
       explored: number;
   };
+  /** Result returned by {@link findPath}. The path has tile positions. */
+  export type PathResult = SearchResult<Vec2>;
 
   /**
    * Find the shortest path between two tiles on a grid using A* search
@@ -101,7 +101,7 @@ declare module "@arcane/runtime/pathfinding" {
    * Hex pathfinding — A* and flood-fill reachability on hex grids.
    *
    * Uses cube coordinates (q, r, s) throughout.
-   * Reuses the binary min-heap pattern from astar.ts but adapted for hex neighbors.
+   * The search is the one of findPath.
    */
   /** Grid abstraction for hex pathfinding. */
   export type HexPathGrid = {
@@ -125,19 +125,8 @@ declare module "@arcane/runtime/pathfinding" {
       /** Cells to explore before giving up. Default: 10000, because a hex grid has no declared size. */
       maxIterations?: number;
   };
-  /** Result of a hex pathfinding search. */
-  export type HexPathResult = {
-      /** Whether a path was found. */
-      found: boolean;
-      /** True when `maxIterations` stopped the search. A path may still exist. */
-      truncated: boolean;
-      /** Ordered array of hex coordinates from start to goal (inclusive). */
-      path: HexCoord[];
-      /** Total movement cost of the path. */
-      cost: number;
-      /** Number of cells explored during search. */
-      explored: number;
-  };
+  /** Result of a hex pathfinding search. The path has hex coordinates. */
+  export type HexPathResult = SearchResult<HexCoord>;
   /**
    * Find the shortest path between two hex cells using A* with hex distance heuristic.
    *
@@ -186,5 +175,6 @@ declare module "@arcane/runtime/pathfinding" {
    * @returns Array of reachable hex coordinates.
    */
   export declare function reachableToArray(reachable: Map<string, number>): HexCoord[];
+
 
 }

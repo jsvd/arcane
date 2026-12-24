@@ -11,6 +11,9 @@ export function _overlap(a: Area, b: Area): Area | null {
   return x0 < x1 && y0 < y1 ? { x0, y0, x1, y1 } : null;
 }
 
+export const _within = (part: Area, area: Area) =>
+  part.x0 >= area.x0 && part.y0 >= area.y0 && part.x1 <= area.x1 && part.y1 <= area.y1;
+
 /** Whether something of an area is left after cutting out the holes from index `i` on. */
 function remains(area: Area, holes: readonly Area[], i = 0): boolean {
   for (; i < holes.length; i++) {
@@ -88,6 +91,5 @@ export function clearance<V extends Volume>(
 
 /** Whether an area lies fully on top of a volume, with no part over a hole or past the edge. */
 export function supports({ area, holes = [] }: Volume, part: Area): boolean {
-  return part.x0 >= area.x0 && part.y0 >= area.y0 && part.x1 <= area.x1 && part.y1 <= area.y1 &&
-    !holes.some((hole) => _overlap(hole, part));
+  return _within(part, area) && !holes.some((hole) => _overlap(hole, part));
 }
