@@ -192,7 +192,7 @@ game.onFrame((ctx) => {
   });
 
   // Game over screen
-  if (state.phase === "lost") {
+  if (state.phase === "dead") {
     hud.label("DEFEATED! Refresh to restart", 400 - 160, 300 - 20, {
       textColor: Colors.LOSE,
       bgColor: Colors.HUD_BG,
