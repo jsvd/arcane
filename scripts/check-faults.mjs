@@ -22,6 +22,7 @@ const MANIFEST = "runtime/sim/manifest.test.ts";
 const TICKER = "runtime/sim/ticker.test.ts";
 const SIM_AGENT = "runtime/agent/sim.test.ts";
 const REQUESTS = "runtime/agent/request.test.ts";
+const QUESTIONS = "runtime/agent/ask.test.ts";
 const HOST = "runtime/host/host.test.ts";
 const CAMERA_STOP = "demos/isometric-dungeon/camera-stop.test.ts";
 const EFFECTS = "demos/card-battler/effects.test.ts";
@@ -1076,6 +1077,86 @@ const faults = [
     from: 'found.code !== code ? [{ by, reason: "changed", was, now }] : ',
     to: "",
     caughtBy: [[CHANGES, "are named, whether they moved, changed or are gone", /moved/]],
+  },
+  {
+    name: "tests-look-complete",
+    breaks: "A list of tests does not say that others can fail too",
+    file: "runtime/agent/queries.ts",
+    from: 'selection: "approximate", note: TEST_NOTE,',
+    to: 'selection: "approximate", note: "",',
+    caughtBy: [[QUESTIONS, "still warns about tests when it knows none", /run all of them/]],
+  },
+  {
+    name: "copied-means-unused",
+    breaks: "A rule that copied the object around a field is not mentioned",
+    file: "runtime/agent/queries.ts",
+    from: "else if (!possible.has(by))",
+    to: "else if (false)",
+    caughtBy: [[QUESTIONS, "follows armor over the hit to HP and everything behind it, nearest first", /action:stab/]],
+  },
+  {
+    name: "cut-in-silence",
+    breaks: "A list is cut without a count of what is missing",
+    file: "runtime/agent/queries.ts",
+    from: "if (list.length > limit) more[name] = list.length - limit;",
+    to: "",
+    caughtBy: [[QUESTIONS, "says how much a limit cut, and keeps what is unknown about the whole game", /./]],
+  },
+  {
+    name: "no-reader-means-unused",
+    breaks: "A field that nobody was seen to read looks unused",
+    file: "runtime/agent/queries.ts",
+    from: 'const unseen: Unknown = "field" in target &&',
+    to: "const unseen: Unknown = false &&",
+    caughtBy: [[QUESTIONS, "does not take a field without readers for unused", /That does not mean that none does/]],
+  },
+  {
+    name: "filter-in-silence",
+    breaks: "A narrowed impact looks like the whole one",
+    file: "runtime/agent/queries.ts",
+    from: "const narrowed = paths ?",
+    to: "const narrowed = false ?",
+    caughtBy: [[QUESTIONS, "follows only the chosen fields, and says so", /were not followed/]],
+  },
+  {
+    name: "guessed-target",
+    breaks: "A name that fits several things is taken for the first one",
+    file: "runtime/agent/ask.ts",
+    from: "if (found.length > 1) {",
+    to: "if (false) {",
+    caughtBy: [[QUESTIONS, "with a mistake is refused, with what is wrong", /200 !== 422/]],
+  },
+  {
+    name: "frame-of-another-past",
+    breaks: "A tick is said to be on a frame that showed another world",
+    file: "runtime/agent/ask.ts",
+    from: "entry.world.tick === tick && !_worldDifference(wanted, entry.world)",
+    to: "entry.world.tick === tick",
+    caughtBy: [[QUESTIONS, "are not those of the same tick before a rewind", /null/]],
+  },
+  {
+    name: "hidden-frame-seen",
+    breaks: "Frames that an agent played hidden look like shown ones",
+    file: "runtime/agent/ask.ts",
+    from: "...(found.hidden ? { hidden: true } : {})",
+    to: "",
+    caughtBy: [[QUESTIONS, "say when an agent played them hidden", /hidden/]],
+  },
+  {
+    name: "unrecorded-change",
+    breaks: "A live world that something else changed is explained as if its recording were right",
+    file: "runtime/agent/ask.ts",
+    from: "hash !== undefined && hash !== _hashWorld(world())",
+    to: "false",
+    caughtBy: [[QUESTIONS, "notices that the live world is not the recorded one", /not recorded/]],
+  },
+  {
+    name: "question-reads-clock",
+    breaks: "Evidence and views can read the keyboard or draw while a question is answered",
+    file: "runtime/agent/ask.ts",
+    from: "return known ??= _asRule(() => {",
+    to: "return known ??= ((run) => run())(() => {",
+    caughtBy: [[QUESTIONS, "refuses evidence that would touch the screen or the clock", /isKeyPressed/]],
   },
   {
     name: "foliage-takes-space",

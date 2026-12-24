@@ -48,7 +48,8 @@ pub enum InspectorRequest {
     GetState { path: Option<String> },
     Describe { verbosity: Option<String> },
     /// Answered by `request` of the game's agent, which also checks the parameters. `method` is one of
-    /// `list_actions`, `execute_action`, `simulate_action` and `observe`. `params` is JSON text.
+    /// `list_actions`, `execute_action`, `simulate_action`, `observe`, `understand`, `explain` and `impact`.
+    /// `params` is JSON text.
     Agent { method: &'static str, params: String },
     /// `play_frames` of the game's agent, and a picture of the last frame if `capture` is set.
     PlayFrames { params: String, capture: Option<CaptureFrameOptions> },

@@ -33,6 +33,19 @@ export function beginFrame(scripted?: FrameInput): void {
   if (input.keysDown.length > 0) lastHeld = { frame: frames, keys: input.keysDown };
 }
 
+type FrameListener = (frame: number, hidden: boolean) => void;
+let listener: FrameListener | null = null;
+
+/** Tell the agent protocol about every frame that ended. There is one agent, so there is one listener. */
+export function onFrameEnd(listen: FrameListener | null): void {
+  listener = listen;
+}
+
+/** Say that the frame is over. A hidden one was run for its effect and nobody can look at it. */
+export function endFrame(hidden: boolean): void {
+  listener?.(frames, hidden);
+}
+
 // --- Packed draws ---
 
 /** Four-byte values per sprite and floats per shape. Rust reads the same layouts in render_ops.rs. */

@@ -1,5 +1,5 @@
 import { createRecorder, describeGame, step } from "../../runtime/sim/index.ts";
-import type { GameManifest, Recording } from "../../runtime/sim/index.ts";
+import type { GameManifest, ManifestOptions, Recording } from "../../runtime/sim/index.ts";
 import { encounter, routes, statusText } from "./encounter.ts";
 import type { Action } from "./encounter.ts";
 
@@ -9,12 +9,9 @@ function record(actions: readonly Action[]): Recording<typeof encounter> {
   return recorder.recording();
 }
 
-/**
- * What the encounter consists of, and who reads and writes each field on its two routes.
- * encounter.manifest.json is a checked copy. After a change run `node scripts/update-manifest.mjs`.
- */
-export function describeEncounter(): GameManifest {
-  return describeGame(encounter, {
+/** The two routes and what the screen reads, for the manifest and for agents that ask about the rules. */
+export function encounterEvidence(): ManifestOptions<typeof encounter> {
+  return {
     runs: {
       damage: { recording: record(routes.damage), test: "encounter.test.ts" },
       escape: { recording: record(routes.escape), test: "encounter.test.ts" },
@@ -28,5 +25,13 @@ export function describeEncounter(): GameManifest {
         "state.game.player.pos.x", "state.game.player.pos.y",
       ],
     },
-  });
+  };
+}
+
+/**
+ * What the encounter consists of, and who reads and writes each field on its two routes.
+ * encounter.manifest.json is a checked copy. After a change run `node scripts/update-manifest.mjs`.
+ */
+export function describeEncounter(): GameManifest {
+  return describeGame(encounter, encounterEvidence());
 }

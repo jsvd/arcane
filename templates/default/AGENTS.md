@@ -173,6 +173,17 @@ arcane describe src/visual.ts     # Text description of current game state (agen
 arcane inspect src/visual.ts "player"  # Query a specific state path
 ```
 
+If `src/game.ts` calls `defineGame`, ask about the rules before you read or change them:
+
+```
+arcane understand                 # Actions, systems, events, invariants and who uses each field, with lines
+arcane explain hero.hp --writers  # Which rules write a field
+arcane explain hero.hp --run win --tick 6   # Why it changed in one tick of a recorded run
+arcane impact hero.hp             # What a change can reach, and which tests to run first
+```
+
+The answers cover the runs in `src/evidence.ts`. Read what they list as unknown. The choice of tests is approximate, so run `arcane test` before you finish.
+
 ### Asset Skills
 
 Use `/sprite` and `/sound` to find and setup game assets:

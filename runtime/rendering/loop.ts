@@ -1,4 +1,4 @@
-import { beginFrame, frameInput, skipFrame, submitFrame } from "../host/frame.ts";
+import { beginFrame, endFrame, frameInput, skipFrame, submitFrame } from "../host/frame.ts";
 import type { FrameInput } from "../host/types.ts";
 import { getCamera } from "./camera.ts";
 import { _resetTextShaders } from "./text.ts";
@@ -28,6 +28,7 @@ export function onFrame(callback: () => void): void {
     } finally {
       // After an error, show what was drawn until then
       _finishFrame(hidden);
+      endFrame(hidden);
     }
   };
 }

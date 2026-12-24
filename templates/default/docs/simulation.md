@@ -356,7 +356,24 @@ manifest.unknown;    // rules that never ran, and rules that could not be follow
 
 ## Find who changes a field
 
-[`describeGame`](#describe-a-game) answers this for the runs you give it. To find every place, also those that no run reached, search. In the structured example, all rules are in `rules.ts` and all registrations are in `game.ts`.
+```bash
+arcane explain goblin.hp --writers
+arcane impact goblin.hp            # who depends on it, and which tests to run first
+```
+
+This needs `evidence`, the same runs and views as for [`describeGame`](#describe-a-game):
+
+```typescript
+registerAgent({
+  game: skirmish, world: () => recorder.world, commit,
+  recording: () => recorder.recording(),   // for "why did it change?" in the live game
+  evidence: () => ({ runs: { win: { recording: winningRun(), test: "game.test.ts" } } }),
+});
+```
+
+Add a run for each new action or effect. What no run reaches is reported as unknown. `arcane explain` and the MCP tools `understand`, `explain` and `impact` answer the same in a running game.
+
+The answers cover only the runs you give. To find every place, also those that no run reached, search. In the structured example, all rules are in `rules.ts` and all registrations are in `game.ts`.
 
 1. Search `rules.ts` for the field name. Only that file writes state. For `hp` this finds `hurt`, which all damage goes through, and the two functions that create an enemy.
 2. Search `game.ts` for the function. The entry around it says when it runs: an action, a system or a reaction.

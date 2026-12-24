@@ -611,6 +611,12 @@
         "runtime/testing/estimate.test.ts > gives no interval when the sample shows too little spread"
       ]
     },
+    "copied-means-unused": {
+      "breaks": "A rule that copied the object around a field is not mentioned",
+      "caughtBy": [
+        "runtime/agent/ask.test.ts > follows armor over the hit to HP and everything behind it, nearest first"
+      ]
+    },
     "copy-taken-for-read": {
       "breaks": "A spread counts as reading every field, so every rule seems to use everything",
       "caughtBy": [
@@ -629,6 +635,12 @@
       "caughtBy": [
         "runtime/testing/explore.test.ts > claims nothing false, and no more than it looked at, when a limit cuts it short",
         "demos/key-puzzle/key-puzzle.test.ts > does not call the fixed puzzle safe, or the broken one lost, after a search that was cut short"
+      ]
+    },
+    "cut-in-silence": {
+      "breaks": "A list is cut without a count of what is missing",
+      "caughtBy": [
+        "runtime/agent/ask.test.ts > says how much a limit cut, and keeps what is unknown about the whole game"
       ]
     },
     "dangling-room": {
@@ -686,6 +698,12 @@
         "demos/two-storey-ruin/ruin.test.ts > picks the ground through the hole and the upper floor elsewhere"
       ]
     },
+    "filter-in-silence": {
+      "breaks": "A narrowed impact looks like the whole one",
+      "caughtBy": [
+        "runtime/agent/ask.test.ts > follows only the chosen fields, and says so"
+      ]
+    },
     "foliage-on-everything": {
       "breaks": "Decoration that runs out of space goes on tiles that are taken",
       "caughtBy": [
@@ -718,6 +736,12 @@
         "runtime/agent/request.test.ts > refuses an action after any frame or other action, because either may have changed it"
       ]
     },
+    "frame-of-another-past": {
+      "breaks": "A tick is said to be on a frame that showed another world",
+      "caughtBy": [
+        "runtime/agent/ask.test.ts > are not those of the same tick before a rewind"
+      ]
+    },
     "frontier-is-dead-end": {
       "breaks": "A state that was not fully tried counts as one without a way to the goal",
       "caughtBy": [
@@ -747,6 +771,12 @@
         "runtime/spatial/movement-reference.test.ts > /random levels/"
       ]
     },
+    "guessed-target": {
+      "breaks": "A name that fits several things is taken for the first one",
+      "caughtBy": [
+        "runtime/agent/ask.test.ts > with a mistake is refused, with what is wrong"
+      ]
+    },
     "guessed-writer": {
       "breaks": "An edited world is blamed on the next rule that runs",
       "caughtBy": [
@@ -758,6 +788,12 @@
       "breaks": "Actors walk on the heads of other actors",
       "caughtBy": [
         "demos/two-storey-ruin/navigation.test.ts > notices blocked stairs, and says which step of an old path is affected"
+      ]
+    },
+    "hidden-frame-seen": {
+      "breaks": "Frames that an agent played hidden look like shown ones",
+      "caughtBy": [
+        "runtime/agent/ask.test.ts > say when an agent played them hidden"
       ]
     },
     "hidden-frames-shown": {
@@ -913,6 +949,12 @@
         "runtime/testing/estimate.test.ts > covers the true mean about 95 times in 100"
       ]
     },
+    "no-reader-means-unused": {
+      "breaks": "A field that nobody was seen to read looks unused",
+      "caughtBy": [
+        "runtime/agent/ask.test.ts > does not take a field without readers for unused"
+      ]
+    },
     "old-run-described": {
       "breaks": "A recording from other rules is described as if it still played the same",
       "caughtBy": [
@@ -975,6 +1017,12 @@
       "breaks": "A problem gives a tile of the level, which is not where the source says it",
       "caughtBy": [
         "runtime/spatial/level.test.ts > finds a block in a wall, at the first tile that both take up"
+      ]
+    },
+    "question-reads-clock": {
+      "breaks": "Evidence and views can read the keyboard or draw while a question is answered",
+      "caughtBy": [
+        "runtime/agent/ask.test.ts > refuses evidence that would touch the screen or the clock"
       ]
     },
     "real-input-in-script": {
@@ -1264,6 +1312,12 @@
         "runtime/testing/random-play.test.ts > records what was checked, with what, and how far"
       ]
     },
+    "tests-look-complete": {
+      "breaks": "A list of tests does not say that others can fail too",
+      "caughtBy": [
+        "runtime/agent/ask.test.ts > still warns about tests when it knows none"
+      ]
+    },
     "through-the-ceiling": {
       "breaks": "Going up looks only at the room at the top, so a floor in between does not stop it",
       "caughtBy": [
@@ -1357,6 +1411,12 @@
       "breaks": "A trace holds the live objects, so an edit inside one is not seen",
       "caughtBy": [
         "runtime/sim/trace.test.ts > an object edited in place, also while an action is looked at"
+      ]
+    },
+    "unrecorded-change": {
+      "breaks": "A live world that something else changed is explained as if its recording were right",
+      "caughtBy": [
+        "runtime/agent/ask.test.ts > notices that the live world is not the recorded one"
       ]
     },
     "unstamped-save": {

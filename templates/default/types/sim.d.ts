@@ -875,6 +875,8 @@ declare module "@arcane/runtime/sim" {
        */
       explain(field: string, tick?: number): Explanation;
   }>;
+  /** Keys from the state inwards. Null stands for `[*]`. */
+  export type Path = readonly (string | null)[];
   /**
    * Trace a game: step it, and later ask which rules changed a field, from the action or system that began it
    * to the write. A game that is stepped with plain `step` is not traced and pays nothing.

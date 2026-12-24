@@ -107,6 +107,7 @@ arcane/
 │           ├── describe.rs        — `arcane describe` — text description of game state
 │           ├── inspect.rs         — `arcane inspect` — query specific state paths
 │           ├── call.rs            — `arcane call` — MCP tools without a window
+│           ├── ask.rs             — `arcane understand`, `explain`, `impact` — questions about the rules
 │           ├── check.rs           — `arcane check` — fast type-check
 │           └── catalog.rs         — `arcane catalog` — visual asset browser with persistent cart
 ├── runtime/
@@ -237,6 +238,8 @@ arcane/
 │   │   ├── protocol.ts            — registerAgent(), AgentProtocol on globalThis
 │   │   ├── sim.ts                 — Agent adapter for games that run on step()
 │   │   ├── adapter.ts, request.ts, view.ts — Adapter interface, request checks and results, selected state
+│   │   ├── ask.ts                 — Answers understand, explain and impact: evidence, recording, frames
+│   │   ├── queries.ts, query-text.ts — The same questions on a manifest, and the answers as text
 │   │   ├── describe.ts            — Default text description renderer (minimal/normal/detailed)
 │   │   ├── mcp.ts                 — MCP tool definitions, request builders
 │   │   ├── index.ts               — Barrel export

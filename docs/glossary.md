@@ -103,7 +103,7 @@ A level as an author writes it: a legend, rooms with maps, blocks, connections, 
 ## Agent Protocol
 
 **Agent Protocol**
-The built-in system for AI agent interaction. Includes CLI commands (`arcane describe`, `arcane inspect`, `arcane call`), HTTP inspector, MCP server (JSON-RPC 2.0), text description renderer, and headless execution. See [agent-tooling.md](agent-tooling.md).
+The built-in system for AI agent interaction. Includes CLI commands (`arcane describe`, `arcane inspect`, `arcane call`, `arcane understand`, `arcane explain`, `arcane impact`), HTTP inspector, MCP server (JSON-RPC 2.0), text description renderer, and headless execution. See [agent-tooling.md](agent-tooling.md).
 
 **Text Description Renderer**
 A renderer that outputs natural language instead of pixels. Describes game state in text so agents can "see" without vision. The primary way agents perceive the game.

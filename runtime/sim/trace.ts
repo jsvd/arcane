@@ -98,7 +98,7 @@ export type Tracer<G extends AnyGame> = Readonly<{
 }>;
 
 /** Keys from the state inwards. Null stands for `[*]`. */
-type Path = readonly (string | null)[];
+export type Path = readonly (string | null)[];
 /** One value for each traced field. */
 type Values = readonly unknown[];
 type Write = Readonly<{ cause: Cause | null; before: Values; after: Values; run: string; state: unknown }>;
@@ -111,7 +111,7 @@ type TracedTick = Readonly<{
   refused: readonly number[];
 }>;
 
-function parsePath(text: string): Path {
+export function _parsePath(text: string): Path {
   const rest = text.startsWith("state") ? text.slice("state".length) : null;
   if (rest === null) throw new Error(`Field ${JSON.stringify(text)} must start with "state", as in state.hero.hp`);
   const keys: (string | null)[] = [];
@@ -197,7 +197,7 @@ function trace<G extends AnyGame>(game: G, { fields = ["state"], keep: limit = 1
   if (limit !== "all" && !(Number.isInteger(limit) && limit > 0)) {
     throw new Error(`keep must be "all" or a whole number of writes and events from 1, not ${limit}`);
   }
-  const traced = fields.map(parsePath);
+  const traced = fields.map(_parsePath);
   const played = observer?.watched(game) ?? game;
   const lookup = createLookup(game);
   const known = new WeakSet<object>();
@@ -231,7 +231,7 @@ function trace<G extends AnyGame>(game: G, { fields = ["state"], keep: limit = 1
   }
 
   function explain(field: string, tick?: number): Explanation {
-    const path = parsePath(field);
+    const path = _parsePath(field);
     if (path.includes(null)) throw new Error(`${field} is many fields. Name one entry, as in ${field.replace("[*]", "[0]")}`);
     const about = { game: game.id, revision: game.revision, field };
     const nothing = (reason: string, at: number | null = tick ?? null): Explanation =>
@@ -341,7 +341,7 @@ function trace<G extends AnyGame>(game: G, { fields = ["state"], keep: limit = 1
 function readsOf(observer: Observer, by: string, run: string, state: unknown): FieldRead[] {
   return observer.reads().filter((read) => read.by === by && read.runs.has(run))
     .map(({ path, whole, at }): FieldRead => whole ? { path, whole, at }
-      : path.includes("[*]") ? { path, at } : { path, value: valueAt(state, parsePath(path)), at })
+      : path.includes("[*]") ? { path, at } : { path, value: valueAt(state, _parsePath(path)), at })
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
