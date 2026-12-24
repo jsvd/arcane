@@ -43,7 +43,7 @@ pub fn handle_request(runtime: &mut ArcaneRuntime, req: InspectorRequest) -> Ins
         InspectorRequest::CaptureSnapshot => {
             eval(runtime, "JSON.stringify(agent.captureSnapshot())").map(InspectorResponse::json)
         }
-        InspectorRequest::HotReload | InspectorRequest::GetFrameStats => Err(InspectorResponse::error(
+        InspectorRequest::HotReload { .. } | InspectorRequest::Pause(_) | InspectorRequest::GetFrameStats => Err(InspectorResponse::error(
             501,
             "This needs a window. Use arcane dev".into(),
         )),

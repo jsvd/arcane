@@ -22,6 +22,7 @@ export type {
   SimAgentConfig,
   AgentProtocol,
 } from "./types.ts";
+export type { SaveRules } from "./reload.ts";
 
 // Protocol
 export { registerAgent } from "./protocol.ts";

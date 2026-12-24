@@ -108,6 +108,15 @@ An agent sees which actions are legal and why others are not, previews them, and
 arcane call src/visual.ts list_actions execute_action '{"name":"attack","tick":0}'
 ```
 
+While `arcane dev` runs, an edit keeps this world: the game goes on at the same tick with the new rules. If you change the shape of the state, the old code goes on until you say how to read the old state, or start over with `hot_reload` and `{"state":"reset"}`:
+
+```ts
+registerAgent({
+  game: skirmish, world: () => world, commit,
+  saves: { version: 2, migrations: [{ version: 2, description: "add mana", up: (s: any) => ({ ...s, mana: 3 }) }] },
+});
+```
+
 | You want | Do this |
 | --- | --- |
 | Undo | Keep the old `world` and assign it back |

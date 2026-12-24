@@ -37,8 +37,18 @@ export type Adapter<S> = Readonly<{
   /** Run an action without touching the live game. A throw rejects it. */
   attempt(name: string, args: Record<string, unknown>): Attempt<S>;
   rewind(): S;
+  /** Absent for a game whose variables cannot stand for all of it. */
+  reload?: ReloadHandler;
   /** Answer `understand`, `explain` or `impact`. Only for games on `step`. */
   ask?(method: string, question: Question): Reply;
+}>;
+
+/** Both throw with the reason if they cannot. */
+export type ReloadHandler = Readonly<{
+  /** The live world as text. */
+  keep(): string;
+  /** Make a world that other code kept the live one. */
+  restore(kept: string): void;
 }>;
 
 /** Seconds of game time per played frame, for the same run on every machine. */
@@ -192,6 +202,25 @@ export function _createProtocol<S>(
     },
 
     rewind: adapter.rewind,
+    keepWorld() {
+      if (!adapter.reload) return JSON.stringify({ error: 'it does not run on step. Use registerAgent({ game, world, commit })' });
+      try {
+        return JSON.stringify({ kept: adapter.reload.keep() });
+      } catch (error) {
+        return JSON.stringify({ error: _errorMessage(error) });
+      }
+    },
+    restoreWorld(kept) {
+      if (!adapter.reload) {
+        return JSON.stringify({ error: "The new code does not run on step, so it cannot go on from the kept world" });
+      }
+      try {
+        adapter.reload.restore(kept);
+        return "{}";
+      } catch (error) {
+        return JSON.stringify({ error: _errorMessage(error) });
+      }
+    },
     captureSnapshot: () => ({ state: cloneSnapshot(getState()), tick: tick(), timestamp: Date.now() }),
     request: (method, paramsJson) => _answer(protocol, adapter, probes, method, paramsJson),
   };

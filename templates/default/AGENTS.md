@@ -28,21 +28,21 @@ src/
 
 **If `src/game.ts` calls `defineGame`, read [docs/simulation.md](docs/simulation.md) before changing a rule.** All rules are in `rules.ts` and registered in `game.ts`. `visual.ts` only sends actions and shows events. Consider the same structure when a new game has turns, items, statuses or cards.
 
-Hot-reload: saving any file restarts the game loop (~200ms). State resets to initial.
+Hot-reload: saving any `.ts` file loads the new code. A game that registers with `registerAgent({ game, world, commit })` goes on at the same tick. Any other game starts over. If the new code fails, the old code goes on, and the reason is in the terminal and in the answer of `hot_reload`.
 
 Imports use `@arcane/runtime/{module}`:
 `sim`, `state`, `rendering`, `ui`, `physics`, `spatial`, `pathfinding`, `tweening`, `particles`, `systems`, `scenes`, `persistence`, `input`, `agent`, `testing`, `game`
 
 ## Development Workflow
 
-**Run `/check` after every code change.** Type errors break hot-reload silently — the game window shows the last working state while errors accumulate. Verify proactively; don't wait for the user to notice.
+**Run `/check` after every code change.** With a type error, the game window goes on with the old code. Verify proactively; don't wait for the user to notice.
 
 **Visual richness should permeate the development process, this is a game for humans.** A game with good mechanics but flat visuals feels unfinished. Add particles, glows, multiple layers, and shape variety as you build.
 
 ### The Iteration Cycle (Agent Environments)
 
 1. **Write a change**
-2. **Run `/check`** — catches type errors immediately (hot-reload fails silently on TS errors)
+2. **Run `/check`** — catches type errors immediately (with one, the window keeps the old code)
 3. **Verify visually** — run `/start` to ensure the game window is open; hot-reload picks up saved files automatically within ~200ms
 4. **Write a test** — Arcane games are code-first; test more than a typical game. Each `foo.ts` should have a `foo.test.ts`
 5. **Commit** — small, working increments
@@ -199,6 +199,6 @@ The skills search Asset Palace, download packs to `assets/`, and generate ready-
 
 **IMPORTANT:** `arcane` is a native Rust binary — **never** use `npx arcane`, `node arcane`, or `npm run arcane`.
 
-**MCP / hot_reload:** If `hot_reload` returns `{"ok":false,"error":"Game window is not running..."}`, run `/start` to launch the game and retry.
+**MCP / hot_reload:** It waits and answers `reloaded`, `unchanged` or `refused` with the reason. If the state got a new field, raise `saves.version` in `registerAgent` and add a migration, or call it with `{"state":"reset"}`. If the error is "Game window is not running...", run `/start` to launch the game and retry.
 
 **MCP state looks empty?** Likely a TS error preventing `initGame()` from running. Run `/check` to see the error, fix it, then `/start` again.

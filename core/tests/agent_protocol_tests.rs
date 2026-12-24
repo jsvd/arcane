@@ -6,8 +6,6 @@
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::thread;
 use std::time::Duration;
 
@@ -74,7 +72,7 @@ struct Mcp(u16);
 impl Mcp {
     fn start(entry: Option<&'static str>) -> Self {
         let (tx, rx) = inspector_channel();
-        let (_, port) = mcp::start_mcp_server(0, tx, Arc::new(AtomicBool::new(false)));
+        let (_, port) = mcp::start_mcp_server(0, tx);
         serve_game(rx, entry);
         Mcp(port.recv().unwrap())
     }

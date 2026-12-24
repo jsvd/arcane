@@ -263,7 +263,7 @@ struct App {
 
 impl App {
     /// Frames alternate between the engine's own `render_frame` and the same steps taken apart.
-    fn render(&mut self, frame: Frame) {
+    fn render(&mut self, mut frame: Frame) {
         let start = Instant::now();
         let requests = std::mem::take(&mut self.session.bridge.borrow_mut().requests);
         let samples = &mut self.session.samples;
@@ -277,7 +277,7 @@ impl App {
 
         if self.index % 2 == 0 {
             let start = Instant::now();
-            r.render_frame(frame).unwrap();
+            r.render_frame(&mut frame).unwrap();
             samples.add("render_frame", start);
             r.gpu.device.poll(wgpu::Maintain::Wait);
             samples.add("render_frame_and_gpu", start);

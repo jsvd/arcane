@@ -11,6 +11,7 @@ declare module "@arcane/runtime/agent" {
   import type { ManifestOptions } from "@arcane/runtime/sim";
   import type { Path } from "@arcane/runtime/sim";
   import type { Recording } from "@arcane/runtime/sim";
+  import type { SaveStoreConfig } from "@arcane/runtime/persistence";
   import type { SimGame } from "@arcane/runtime/sim";
   import type { StateOf } from "@arcane/runtime/sim";
   import type { StepResult } from "@arcane/runtime/sim";
@@ -262,6 +263,16 @@ declare module "@arcane/runtime/agent" {
       world: () => World<StateOf<G>>;
       /** Make a step's world the live one and show its events. Use the same function for player input. */
       commit: (result: StepResult<G>) => void;
+      /**
+       * How `arcane dev` reads the world again after the code changed: the save version, migrations and checks,
+       * the same ones as for `createSaveStore`. Default: version 1. A state with another shape needs a new version.
+       */
+      saves?: SaveRules<StateOf<G>>;
+      /**
+       * Go on from a world that was kept over a reload. Default: `commit` it, without events. Needed when the
+       * game has more to set than the world, such as a new recorder: `createRecorder(game, { world })`.
+       */
+      restore?: (world: World<StateOf<G>>) => void;
       /** The live game so far, such as `() => recorder.recording()`. Without it, `explain` knows nothing about the live game. */
       recording?: () => Recording<G>;
       /**
@@ -317,6 +328,10 @@ declare module "@arcane/runtime/agent" {
       request: (method: string, paramsJson: string) => string;
       /** Restore the state captured at registerAgent() time. */
       rewind: () => S;
+      /** For `arcane dev`: the live world as JSON for the next code, `{ kept }` or `{ error }`. */
+      keepWorld: () => string;
+      /** For `arcane dev`: go on from what `keepWorld` kept. Returns `{}` or `{ error }` as JSON. */
+      restoreWorld: (kept: string) => string;
       /** Capture a deep clone of the current state as a snapshot. */
       captureSnapshot: () => SnapshotData<S>;
   }>;
@@ -345,8 +360,17 @@ declare module "@arcane/runtime/agent" {
       /** Run an action without touching the live game. A throw rejects it. */
       attempt(name: string, args: Record<string, unknown>): Attempt<S>;
       rewind(): S;
+      /** Absent for a game whose variables cannot stand for all of it. */
+      reload?: ReloadHandler;
       /** Answer `understand`, `explain` or `impact`. Only for games on `step`. */
       ask?(method: string, question: Question): Reply;
+  }>;
+  /** Both throw with the reason if they cannot. */
+  export type ReloadHandler = Readonly<{
+      /** The live world as text. */
+      keep(): string;
+      /** Make a world that other code kept the live one. */
+      restore(kept: string): void;
   }>;
 
   /** The parameters of a question, already checked for their types. */
@@ -684,6 +708,9 @@ declare module "@arcane/runtime/agent" {
   }>;
   export {};
 
+
+  /** How a save store reads a state. `arcane dev` uses the same rules for a reload. */
+  export type SaveRules<S> = Pick<SaveStoreConfig<S>, "version" | "migrations" | "validate" | "missingContent">;
 
 
 

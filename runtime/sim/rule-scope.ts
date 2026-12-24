@@ -14,6 +14,12 @@ export function _asRule<T>(run: () => T): T {
   }
 }
 
+// A script that `arcane dev` stopped because it hung may have been in a rule. Its `finally` blocks did not run.
+// Call this where the host calls into the game, which never happens inside a rule.
+export function _leaveStoppedRule(): void {
+  _ruleScope.active = false;
+}
+
 function refuse(call: string, why: string): void {
   if (_ruleScope.active) throw new Error(`${call}() cannot be used in a rule. ${why}`);
 }

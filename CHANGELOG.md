@@ -46,6 +46,9 @@ All notable changes to Arcane are documented here.
 - **Levels as data** — `compileLevel()` in `@arcane/runtime/spatial` makes a level from a tile legend, rooms with maps, blocks, stairs and named places. Unknown and repeated IDs, overlapping solids, stairs that nobody can follow and exits that cannot be reached are refused, each with its room, object and tile. Seeded decoration is separate: its density changes neither the layout nor the dice, and it stops when the space runs out. The two-storey ruin is written this way, and `hunt-visual.ts` shows it in a window. See [Levels as Data](docs/world-authoring.md#levels-as-data)
 - **`choices`** — an action with a number or text argument lists the values worth trying in a state, for random play
 - **`getTypedText()`** — the text typed this frame, with Shift, the keyboard layout and key repeat applied. Use it for text entry instead of polling every letter. `InputOverride` has a matching `typedText`
+- **Reloads that keep the game** — after an edit, a game on `step` goes on at the same tick. The new code is tried in a second isolate first. If it has a type or syntax error, throws, hangs or cannot read the state, the running game goes on untouched and the reason is reported. `saves` in `registerAgent` takes the version, migrations and checks of save files, and `restore` puts the world in place. Saves that refused code wrote never reach the disk. See [Hot Reload](docs/testing-hot-reload.md)
+- **`pause` and `resume`** for agents — in any game. A real-time game can be stepped with `play_frames`, and its actions are no longer stale
+- **Revisions** — `hot_reload` waits and says `reloaded`, `unchanged` or `refused`. The file watcher and agents never load the same edit twice, and a request for another `revision` is stale
 
 ### Security
 - **Debug servers were open to the network** — the MCP server, which is on by default, and the HTTP inspector accepted requests from other machines and from any web page. They could run game actions, run tests and reload. Both now listen on 127.0.0.1 only and refuse requests with a foreign `Host` or `Origin`. The catalog browser had the same hole for web pages. There is no option to expose them
@@ -57,6 +60,8 @@ All notable changes to Arcane are documented here.
 - **Render targets** — sprites, text, shapes and SDF drawn between `beginRenderTarget()` and `endRenderTarget()` go into the target. They used to land in the window. Several targets of different sizes in one frame each keep their own scale
 - **Order of tiles and sprites** — tiles and sprites on the same layer keep the order in which they were drawn. Tiles used to come first
 - **Draws after an error** — a frame that throws no longer leaves its sprites for the next one
+- **Endless loops** — a frame that hangs is stopped after 2 seconds and the game pauses. The watchdog only set a flag that nobody could read, so the window froze for good
+- **Reloads that left things behind** — sounds went on playing with the old code, and solid textures, fonts, render targets and sound data of every revision stayed in memory
 - **Hot reload** — the camera, lighting, global illumination, custom shaders and effects start over. They used to keep the values of the old code
 - **Texture filtering** — loading one image with `"nearest"` and with `"linear"` gives two textures. The second call used to return the first
 - **`clearLights()`** — also removes directional and spot lights

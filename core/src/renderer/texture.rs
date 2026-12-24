@@ -144,6 +144,16 @@ impl TextureStore {
         self.textures.get(&id).map(|entry| &entry.view)
     }
 
+    /// Free every texture that is not in `keep`.
+    pub fn retain(&mut self, keep: &std::collections::HashSet<TextureId>) {
+        self.textures.retain(|id, _| keep.contains(id));
+    }
+
+    /// Textures on the GPU, without render targets.
+    pub fn count(&self) -> usize {
+        self.textures.len()
+    }
+
     /// Get the bind group for a texture handle (regular textures and render targets).
     pub fn get_bind_group(&self, id: TextureId) -> Option<&wgpu::BindGroup> {
         self.textures

@@ -1,4 +1,5 @@
 import type { FrameInput } from "../host/types.ts";
+import type { SaveRules } from "./reload.ts";
 import type { ManifestOptions } from "../sim/manifest.ts";
 import type { Recording } from "../sim/recording.ts";
 import type { SimGame, StateOf, StepResult, World } from "../sim/types.ts";
@@ -255,6 +256,16 @@ export type SimAgentConfig<G extends AnySimGame> = {
   world: () => World<StateOf<G>>;
   /** Make a step's world the live one and show its events. Use the same function for player input. */
   commit: (result: StepResult<G>) => void;
+  /**
+   * How `arcane dev` reads the world again after the code changed: the save version, migrations and checks,
+   * the same ones as for `createSaveStore`. Default: version 1. A state with another shape needs a new version.
+   */
+  saves?: SaveRules<StateOf<G>>;
+  /**
+   * Go on from a world that was kept over a reload. Default: `commit` it, without events. Needed when the
+   * game has more to set than the world, such as a new recorder: `createRecorder(game, { world })`.
+   */
+  restore?: (world: World<StateOf<G>>) => void;
   /** The live game so far, such as `() => recorder.recording()`. Without it, `explain` knows nothing about the live game. */
   recording?: () => Recording<G>;
   /**
@@ -311,6 +322,10 @@ export type AgentProtocol<S> = Readonly<{
   request: (method: string, paramsJson: string) => string;
   /** Restore the state captured at registerAgent() time. */
   rewind: () => S;
+  /** For `arcane dev`: the live world as JSON for the next code, `{ kept }` or `{ error }`. */
+  keepWorld: () => string;
+  /** For `arcane dev`: go on from what `keepWorld` kept. Returns `{}` or `{ error }` as JSON. */
+  restoreWorld: (kept: string) => string;
   /** Capture a deep clone of the current state as a snapshot. */
   captureSnapshot: () => SnapshotData<S>;
 }>;

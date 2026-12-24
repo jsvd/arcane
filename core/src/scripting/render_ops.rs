@@ -2,7 +2,7 @@
 //! The other side of these ops is runtime/host/native.ts.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -26,6 +26,8 @@ pub struct RenderBridgeState {
     pub base_dir: PathBuf,
     /// Folder of the save files.
     pub save_dir: PathBuf,
+    /// Saves that code on trial wrote or, for `None`, deleted. They reach the folder if the code is accepted.
+    held_saves: Option<BTreeMap<String, Option<String>>>,
     textures: Ids,
     materials: Ids,
     sounds: Ids,
@@ -77,6 +79,7 @@ impl RenderBridgeState {
             requests: Vec::new(),
             audio: Vec::new(),
             save_dir: base_dir.join(".arcane").join("saves"),
+            held_saves: None,
             base_dir,
             textures: Ids::new(),
             materials: Ids::new(),
@@ -90,18 +93,40 @@ impl RenderBridgeState {
         }
     }
 
-    /// Prepare for the same game with new code. Everything that the old code set goes away, except
-    /// textures from files, which are slow to load and rarely change.
-    pub fn reload(&mut self) {
-        self.frame = Frame::default();
-        self.audio.clear();
-        self.requests.push(Request::Reload);
-        self.next_shader_id = 1;
-        self.materials = Ids::new();
-        self.elapsed_time = 0.0;
-        self.textures.by_key.retain(|key, _| key.starts_with("file:"));
-        // Sounds are small, so load them again in case they changed.
-        self.sounds.by_key.clear();
+    /// A bridge to try new code of the same game with. The old code goes on with this one unless the new
+    /// code is accepted. It starts everything over, except textures from files, which are slow to load and
+    /// rarely change. Sounds are small, so they are loaded again.
+    pub fn trial(&self) -> Self {
+        let mut textures = Ids { next: self.textures.next, by_key: self.textures.by_key.clone() };
+        textures.by_key.retain(|key, _| key.starts_with("file:"));
+        let keep: HashSet<u32> = textures.by_key.values().copied().collect();
+        // The old code may have asked for a kept texture just now.
+        let mut requests: Vec<Request> = self.requests.iter()
+            .filter(|request| matches!(request, Request::Texture { id, .. } if keep.contains(id)))
+            .cloned()
+            .collect();
+        requests.push(Request::Reload { keep });
+        Self {
+            input: FrameInput { viewport: self.input.viewport.clone(), ..Default::default() },
+            requests,
+            audio: vec![AudioCommand::Reset],
+            save_dir: self.save_dir.clone(),
+            held_saves: Some(BTreeMap::new()),
+            textures,
+            ..Self::new(self.base_dir.clone())
+        }
+    }
+
+    /// End a trial: write the saves that the new code asked for. Returns what failed.
+    pub fn accept(&mut self) -> Vec<String> {
+        let held = self.held_saves.take().unwrap_or_default();
+        held.iter()
+            .filter_map(|(key, value)| match value {
+                Some(value) => save_files::write(&self.save_dir, key, value).err(),
+                None => save_files::delete(&self.save_dir, key).err(),
+            })
+            .map(|error| error.to_string())
+            .collect()
     }
 
     /// The ID of a texture that is created at most once per key.
@@ -366,34 +391,57 @@ fn op_set_master_volume(state: &mut OpState, volume: f64) {
 
 // --- Save files ---
 
-fn save_dir(state: &mut OpState) -> PathBuf {
-    bridge(state).save_dir.clone()
-}
-
 /// Write a save file.
 #[deno_core::op2(fast)]
 fn op_save_file(state: &mut OpState, #[string] key: &str, #[string] value: &str) -> Result<(), JsErrorBox> {
-    save_files::write(&save_dir(state), key, value)
+    let b = &mut *bridge(state);
+    match &mut b.held_saves {
+        Some(held) => {
+            save_files::check_key(key)?;
+            held.insert(key.into(), Some(value.into()));
+            Ok(())
+        }
+        None => save_files::write(&b.save_dir, key, value),
+    }
 }
 
 /// Load a save file. Returns null if there is none.
 #[deno_core::op2]
 #[string]
 fn op_load_file(state: &mut OpState, #[string] key: &str) -> Result<Option<String>, JsErrorBox> {
-    save_files::read(&save_dir(state), key)
+    let b = bridge(state);
+    match b.held_saves.as_ref().and_then(|held| held.get(key)) {
+        Some(value) => Ok(value.clone()),
+        None => save_files::read(&b.save_dir, key),
+    }
 }
 
 /// Delete a save file, if there is one.
 #[deno_core::op2(fast)]
 fn op_delete_file(state: &mut OpState, #[string] key: &str) -> Result<(), JsErrorBox> {
-    save_files::delete(&save_dir(state), key)
+    let b = &mut *bridge(state);
+    match &mut b.held_saves {
+        Some(held) => {
+            save_files::check_key(key)?;
+            held.insert(key.into(), None);
+            Ok(())
+        }
+        None => save_files::delete(&b.save_dir, key),
+    }
 }
 
 /// List all save file keys.
 #[deno_core::op2]
 #[serde]
 fn op_list_save_files(state: &mut OpState) -> Result<Vec<String>, JsErrorBox> {
-    save_files::list(&save_dir(state))
+    let b = bridge(state);
+    let mut keys = save_files::list(&b.save_dir)?;
+    if let Some(held) = &b.held_saves {
+        keys.retain(|key| !held.contains_key(key));
+        keys.extend(held.iter().filter(|(_, value)| value.is_some()).map(|(key, _)| key.clone()));
+        keys.sort();
+    }
+    Ok(keys)
 }
 
 deno_core::extension!(
@@ -443,11 +491,20 @@ mod tests {
         assert_eq!(b.shader("glow", ""), 1);
 
         b.frame.camera_zoom = 3.0;
-        b.reload();
-        assert!(matches!(b.requests.last(), Some(Request::Reload)));
-        assert_eq!(b.frame.camera_zoom, 1.0);
-        assert_eq!(b.texture_file("a.png", COLORS), image);
-        assert_ne!(b.texture("color:red".into(), COLORS, pixels), red);
-        assert_eq!(b.shader("glow", ""), 1);
+        let mut next = b.trial();
+        // The image was not on the GPU yet, so it still has to be created. The rest is freed.
+        let [Request::Texture { id, .. }, Request::Texture { .. }, Request::Reload { keep }] = &next.requests[..] else {
+            panic!("{:?}", next.requests);
+        };
+        assert_eq!(*id, image);
+        assert!(keep.contains(&image) && !keep.contains(&red));
+        assert!(matches!(next.audio[..], [AudioCommand::Reset]));
+        assert_eq!(next.frame.camera_zoom, 1.0);
+        assert_eq!(next.texture_file("a.png", COLORS), image);
+        assert_ne!(next.texture("color:red".into(), COLORS, pixels), red);
+        assert_eq!(next.shader("glow", ""), 1);
+        // Trying has not touched the old code.
+        assert_eq!(b.texture("color:red".into(), COLORS, pixels), red);
+        assert_eq!(b.shader("glow", ""), 2);
     }
 }

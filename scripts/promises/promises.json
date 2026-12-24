@@ -1120,6 +1120,37 @@
         "demos/card-battler/effects.test.ts > saves a player only if defeat is declared to come later"
       ]
     },
+    "reload-breaks-invariant": {
+      "breaks": "New code goes on from a world that breaks one of its invariants",
+      "caughtBy": [
+        "runtime/agent/reload.test.ts > refuses a state that the checks or invariants of the new code reject"
+      ]
+    },
+    "reload-hides-new-field": {
+      "breaks": "A field that the state got under the same version is missing after a reload, and nobody says so",
+      "caughtBy": [
+        "runtime/agent/reload.test.ts > refuses a state with another shape under the same version, and names the field",
+        "runtime/agent/reload.test.ts > knows a changed shape also when the game registered again later on"
+      ]
+    },
+    "reload-not-verified": {
+      "breaks": "A game that drops the kept world counts as going on",
+      "caughtBy": [
+        "runtime/agent/reload.test.ts > notices when the world did not become the live one"
+      ]
+    },
+    "reload-restarts-dice": {
+      "breaks": "New code goes on with the random cursor of a new game",
+      "caughtBy": [
+        "runtime/agent/reload.test.ts > goes on at the same tick with the same random draws"
+      ]
+    },
+    "reload-skips-checks": {
+      "breaks": "New code goes on from a state that its own checks refuse",
+      "caughtBy": [
+        "runtime/agent/reload.test.ts > refuses a state that the checks or invariants of the new code reject"
+      ]
+    },
     "removed-promise-unseen": {
       "breaks": "Only what is there now is compared, so a removed promise goes unnoticed",
       "caughtBy": [
