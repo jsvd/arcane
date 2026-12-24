@@ -190,7 +190,7 @@ A checkpoint shares everything that did not change with its neighbours. So the p
 
 ## The same result in every host
 
-Rules run in Node during tests and in embedded V8 in `arcane test` and `arcane dev`. One command plays 20 seeded runs in both and compares the state after every tick:
+Rules run in Node during tests and in embedded V8 in `arcane test` and `arcane dev`. One command plays 21 seeded runs in both and compares the state after every tick:
 
 ```sh
 cargo build -p arcane-engine
@@ -306,6 +306,8 @@ const uncounted = defineGame({ ...sokoban, systems: [{ id: "forget-moves", run: 
 ```
 
 ### What a verdict means
+
+[What a check shows](verification.md) compares these with other evidence, such as tests, scripted players and pictures.
 
 A [report](../runtime/testing/report.ts) is plain data with a `format` and a `version`. It names the game and its revision, the engine version, the method, the tool, the assumptions, the limits and what was explored. Each result has the property's ID and revision, the number of cases, how many applied, and a counterexample if there is one. `reportText(report)` gives the short version.
 

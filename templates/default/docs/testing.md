@@ -20,6 +20,18 @@ Run tests:
 arcane test           # discovers and runs all *.test.ts files headlessly
 ```
 
+## What a Pass Shows
+
+| Check | A pass means | It does not mean |
+| --- | --- | --- |
+| A test with fixed inputs | These inputs give this result | Other inputs do too |
+| [Random play](#random-play) | The promise held in the games of this seed | No game breaks it |
+| [Every state](#every-state-of-a-small-game), with `frontier 0` | It holds in every state from this start, with the dice of this seed | It holds for other levels or seeds |
+| [Recorded frame](#testing-what-is-drawn) | The game drew this sprite here | Anyone can see it, or it looks right |
+| Someone played it | How it was for them | The rules are correct |
+
+`NOT TESTED` and `UNKNOWN` are not passes, and `assertPassed` throws for both. When you report a result, copy its name, seed and limits, and name what you skipped. Show that the check can fail: break the rule once and see it fail. [More about evidence](https://github.com/jsvd/arcane/blob/main/docs/verification.md).
+
 ## Recordings and Goal Search
 
 For a game built with [`defineGame`](simulation.md), `createTASSession` plays tick by tick. It can go back to a named point, try things in a branch and search for the shortest way to a goal.
