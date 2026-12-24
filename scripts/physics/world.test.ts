@@ -126,6 +126,39 @@ describe("a pile", () => {
   });
 });
 
+describe("a slow lift", () => {
+  const lift = createKind({ type: "box", halfW: 200, halfH: 10 }, { type: "moved" });
+  const resting = (() => {
+    let physics = addBody(heavy, { id: "lift", kind: lift, x: 0, y: 110 });
+    for (const [i, y] of [90, 70, 50].entries()) physics = addBody(physics, { id: `c${i}`, kind: crate, x: 100, y });
+    physics = addBody(physics, { id: "a", kind: createKind({ type: "circle", radius: 10 }), x: 0, y: 90 });
+    for (const [id, above, y] of [["one", "lift", 140], ["two", "one", 170]] as const) {
+      physics = addBody(physics, { id, kind: createKind(ball.shape, { mask: 0 }), x: 0, y });
+      physics = addJoint(physics, { id, a: above, b: id, hold: { length: 30 } });
+    }
+    return run(physics, 180);
+  })();
+  const places = { c0: 90, c1: 70, c2: 50, a: 90, one: 140, two: 170 };
+
+  it("takes along what rests on it and hangs from it, and lets it sleep after a stop", () => {
+    for (const speed of [0.5, 5, -5, 30]) {
+      const moved = run(setBody(resting, "lift", { vy: speed }), 240);
+      const stopped = run(setBody(moved, "lift", { vy: 0 }), 60);
+      for (const [id, y] of Object.entries(places)) {
+        assert.ok(getBody(resting, id).asleep, `${id} is awake before the start`);
+        near(getBody(moved, id).y, y + speed * 4, 0.5, `${id} at ${speed}:`);
+        assert.ok(!getBody(moved, id).asleep, `${id} sleeps at ${speed}`);
+        assert.ok(getBody(stopped, id).asleep, `${id} is awake after the stop from ${speed}`);
+      }
+    }
+  });
+
+  it("takes boxes along sideways", () => {
+    const moved = run(setBody(resting, "lift", { vx: 5 }), 240);
+    for (const id of ["c0", "c1", "c2"]) near(getBody(moved, id).x, 120, 0.5, `${id}:`);
+  });
+});
+
 describe("joints", () => {
   const two = (x: number) => addBody(addBody(heavy, { id: "hook", kind: createKind(ball.shape, { type: "fixed", mask: 0 }), x: 0, y: 0 }), { id: "a", kind: ball, x, y: 0 });
 

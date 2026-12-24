@@ -532,7 +532,7 @@ fn test_body_sleeps_after_being_still() {
     ))];
     // Run update_sleep many times with small dt so sleep_timer accumulates > 0.5
     for _ in 0..100 {
-        update_sleep(&mut bodies, &[], (0.0, 400.0), 0.016);
+        update_sleep(&mut bodies, &[], &[], (0.0, 400.0), 0.016);
     }
     assert!(bodies[0].as_ref().unwrap().sleeping);
 }
@@ -549,7 +549,7 @@ fn test_moving_body_does_not_sleep() {
     ))];
     bodies[0].as_mut().unwrap().vx = 10.0;
     for _ in 0..100 {
-        update_sleep(&mut bodies, &[], (0.0, 400.0), 0.016);
+        update_sleep(&mut bodies, &[], &[], (0.0, 400.0), 0.016);
     }
     assert!(!bodies[0].as_ref().unwrap().sleeping);
 }
@@ -577,7 +577,7 @@ fn test_sleeping_body_wakes_on_contact_with_awake_body() {
         tangent: (0.0, 0.0),
     }];
 
-    update_sleep(&mut bodies, &contacts, (0.0, 400.0), 0.016);
+    update_sleep(&mut bodies, &contacts, &[], (0.0, 400.0), 0.016);
     assert!(!bodies[0].as_ref().unwrap().sleeping);
 }
 
@@ -4059,7 +4059,7 @@ fn identical_worlds_stay_identical() {
     // solver changes this value too. Then check the other tests and update it.
     // `sin` and `cos` come from the system library, so other platforms may differ.
     if cfg!(all(target_os = "linux", target_env = "gnu", target_arch = "x86_64")) {
-        assert_eq!(first.last(), Some(&10371521457310733497));
+        assert_eq!(first.last(), Some(&14662791684157249685));
     }
 }
 
@@ -4327,6 +4327,187 @@ fn a_stack_sleeps_under_weak_and_strong_gravity() {
             assert!(body.sleeping, "gravity {gravity}: {} is awake at speed {}", body.id, body.vy);
             assert!((body.y - y).abs() < 1.0, "gravity {gravity}: {} instead of {y}", body.y);
         }
+    }
+}
+
+// =========================================================================
+// Nothing sleeps on a support that moves
+// =========================================================================
+
+/// Slower and faster than the 8 units per second below which a body may sleep.
+const LIFT_SPEEDS: [f32; 4] = [0.5, 5.0, 7.9, 30.0];
+const DIRECTIONS: [(f32, f32); 4] = [(0.0, 1.0), (0.0, -1.0), (1.0, 0.0), (-1.0, 0.0)];
+
+fn is_asleep(world: &PhysicsWorld, id: BodyId) -> bool {
+    world.get_body(id).unwrap().sleeping
+}
+
+/// A lift whose top is at y = 100, with a box, a ball and a stack of three on it. Returns the lift, and each rider with
+/// its place and the share of a move sideways that it goes along with.
+fn lift_with_riders(world: &mut PhysicsWorld) -> (BodyId, Vec<(BodyId, f32, f32, f32)>) {
+    let lift = add_box(world, BodyType::Kinematic, 200.0, 0.0, 110.0);
+    let mut riders: Vec<_> = [(-100.0, 90.0), (100.0, 90.0), (100.0, 70.0), (100.0, 50.0)]
+        .map(|(x, y)| (add_box(world, BodyType::Dynamic, 10.0, x, y), x, y, 1.0))
+        .into();
+    let still = Material { restitution: 0.0, friction: 0.5 };
+    let ball = world.add_body(BodyType::Dynamic, Shape::Circle { radius: 10.0 }, 0.0, 90.0, 1.0, still, 0xFFFF, 0xFFFF);
+    // Friction also turns a ball. A disk rolls without sliding once it has a third of the speed of the floor
+    riders.push((ball, 0.0, 90.0, 1.0 / 3.0));
+    (lift, riders)
+}
+
+#[test]
+fn riders_stay_on_a_lift_at_any_speed() {
+    for was_asleep in [false, true] {
+        for speed in LIFT_SPEEDS {
+            for (dx, dy) in DIRECTIONS {
+                let mut world = PhysicsWorld::new(0.0, 400.0);
+                let (lift, riders) = lift_with_riders(&mut world);
+                if was_asleep {
+                    run(&mut world, 3.0);
+                    assert!(riders.iter().all(|rider| is_asleep(&world, rider.0)));
+                }
+                world.set_velocity(lift, dx * speed, dy * speed);
+                run(&mut world, 4.0);
+                let way = speed * 4.0;
+                // Friction of half the weight needs v²/400 units to give a box the speed of the lift
+                let slip = 0.5 + speed * speed / 400.0;
+                for &(id, x, y, share) in &riders {
+                    let body = world.get_body(id).unwrap();
+                    let (x, y) = (x + dx * way * share, y + dy * way);
+                    assert!((body.x - x).abs() < slip && (body.y - y).abs() < 0.5 && !body.sleeping,
+                        "({dx}, {dy}) at {speed}, asleep before: {was_asleep}: body {id} is at {}, {} and not at {x}, {y}. Asleep: {}",
+                        body.x, body.y, body.sleeping);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn riders_sleep_again_when_a_lift_stops() {
+    let mut world = PhysicsWorld::new(0.0, 400.0);
+    let (lift, riders) = lift_with_riders(&mut world);
+    let mut moved = 0.0;
+    for speed in [5.0, -5.0, 5.0] {
+        world.set_velocity(lift, 0.0, speed);
+        run(&mut world, 2.0);
+        moved += speed * 2.0;
+        world.set_velocity(lift, 0.0, 0.0);
+        run(&mut world, 1.0);
+        for &(id, _, y, _) in &riders {
+            let body = world.get_body(id).unwrap();
+            assert!(body.sleeping && (body.y - y - moved).abs() < 0.5, "body {id} is at {}, asleep: {}", body.y, body.sleeping);
+        }
+    }
+}
+
+/// A static body with a speed does not move, but takes along what lies on it.
+#[test]
+fn a_slow_belt_takes_boxes_along() {
+    let mut world = PhysicsWorld::new(0.0, 400.0);
+    let belt = add_box(&mut world, BodyType::Static, 200.0, 0.0, 110.0);
+    let rider = add_box(&mut world, BodyType::Dynamic, 10.0, 0.0, 90.0);
+    world.set_velocity(belt, 5.0, 0.0);
+    run(&mut world, 4.0);
+    let x = world.get_body(rider).unwrap().x;
+    assert!((x - 20.0).abs() < 0.5, "the box is at {x}");
+}
+
+#[test]
+fn a_rider_sinks_with_a_beam_that_turns() {
+    for speed in [0.05, 0.3, 10.0] {
+        let mut world = PhysicsWorld::new(0.0, 400.0);
+        let shape = Shape::Polygon { vertices: vec![(-200.0, -10.0), (200.0, -10.0), (200.0, 10.0), (-200.0, 10.0)] };
+        let rough = Material { restitution: 0.0, friction: 1.0 };
+        let beam = world.add_body(BodyType::Kinematic, shape, 0.0, 110.0, 1.0, rough, 0xFFFF, 0xFFFF);
+        let rider = add_box(&mut world, BodyType::Dynamic, 10.0, 150.0, 90.0);
+        run(&mut world, 3.0);
+        assert!(is_asleep(&world, rider));
+        world.set_angular_velocity(beam, speed);
+        run(&mut world, 1.0);
+        let y = world.get_body(rider).unwrap().y;
+        // The beam below it sinks by 150 tan(0.05) = 7.5, and by more when it turns faster
+        assert!(y > 95.0, "at {speed} the rider is still at {y}");
+    }
+}
+
+#[test]
+fn what_hangs_from_a_moving_anchor_goes_along() {
+    for joint in [distance_joint, |a, b, _| Constraint::Revolute {
+        id: 0, body_a: a, body_b: b, anchor_a: (0.0, 0.0), anchor_b: (0.0, -30.0), soft: None, accumulated_impulse: (0.0, 0.0),
+    }] {
+        for speed in LIFT_SPEEDS {
+            for (dx, dy) in DIRECTIONS {
+                let mut world = PhysicsWorld::new(0.0, 400.0);
+                let anchor = add_ball(&mut world, BodyType::Kinematic, 0.0, 0.0, 1.0);
+                let weights = [30.0, 60.0, 90.0].map(|y| add_ball(&mut world, BodyType::Dynamic, 0.0, y, 1.0));
+                for (a, b) in [(anchor, weights[0]), (weights[0], weights[1]), (weights[1], weights[2])] {
+                    world.add_constraint(joint(a, b, 30.0));
+                }
+                run(&mut world, 3.0);
+                assert!(weights.iter().all(|&id| is_asleep(&world, id)));
+                world.set_velocity(anchor, dx * speed, dy * speed);
+                run(&mut world, 4.0);
+                for (id, y) in weights.into_iter().zip([30.0, 60.0, 90.0]) {
+                    let body = world.get_body(id).unwrap();
+                    // A start sideways makes it swing. A pendulum of 90 units swings by v / √(400 / 90) = 0.47 v
+                    let swing = 1.0 + dx.abs() * speed;
+                    assert!((body.x - dx * speed * 4.0).abs() < swing && (body.y - y - dy * speed * 4.0).abs() < swing && !body.sleeping,
+                        "({dx}, {dy}) at {speed}: weight {id} is at {}, {}. Asleep: {}", body.x, body.y, body.sleeping);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn sleeping_bodies_fall_when_layers_let_them_through() {
+    for kind in [BodyType::Static, BodyType::Kinematic, BodyType::Dynamic] {
+        // The support stops holding, or the lowest box stops being held
+        for of_support in [true, false] {
+            let mut world = PhysicsWorld::new(0.0, 400.0);
+            let floor = add_box(&mut world, BodyType::Static, 200.0, 0.0, 300.0);
+            let support = add_box(&mut world, kind, 100.0, 0.0, 280.0);
+            world.set_collision_layers(floor, 2, 0xFFFF);
+            world.set_collision_layers(support, 1, 0xFFFF);
+            let stack = [260.0, 240.0].map(|y| add_box(&mut world, BodyType::Dynamic, 10.0, 0.0, y));
+            run(&mut world, 5.0);
+            assert!(stack.iter().all(|&id| is_asleep(&world, id)));
+
+            world.set_collision_layers(support, 1, 0xFFFF); // As it was
+            assert!(stack.iter().all(|&id| is_asleep(&world, id)), "nothing changed, and they woke");
+            if of_support {
+                world.set_collision_layers(support, 0, 0);
+            } else {
+                world.set_collision_layers(stack[0], 0xFFFF, 2);
+            }
+            run(&mut world, 1.0);
+            // The lower box lands on the floor. The other one lands on it, and also on the support if that still holds it
+            let y = stack.map(|id| world.get_body(id).unwrap().y);
+            assert!((y[0] - 280.0).abs() < 1.0 && (y[1] - 260.0).abs() < 1.0, "{kind:?}, of the support: {of_support}: the boxes are at {y:?}");
+        }
+    }
+}
+
+#[test]
+fn what_sleeps_on_a_hanging_plank_falls_when_a_joint_is_cut() {
+    let mut world = PhysicsWorld::new(0.0, 400.0);
+    let hooks = [-40.0, 40.0].map(|x| add_ball(&mut world, BodyType::Static, x, 0.0, 1.0));
+    let plank = add_box(&mut world, BodyType::Dynamic, 50.0, 0.0, 100.0);
+    let joints = [-40.0, 40.0].into_iter().zip(hooks).map(|(x, hook)| world.add_constraint(Constraint::Revolute {
+        id: 0, body_a: hook, body_b: plank, anchor_a: (0.0, 0.0), anchor_b: (x, -100.0), soft: None, accumulated_impulse: (0.0, 0.0),
+    })).collect::<Vec<_>>();
+    let stack = [80.0, 60.0].map(|y| add_box(&mut world, BodyType::Dynamic, 10.0, 0.0, y));
+    run(&mut world, 3.0);
+    assert!(stack.iter().all(|&id| is_asleep(&world, id)));
+    for joint in joints {
+        world.remove_constraint(joint);
+    }
+    run(&mut world, 1.0);
+    for id in stack {
+        let y = world.get_body(id).unwrap().y;
+        assert!(y > 200.0, "body {id} hangs at {y}"); // Free fall is 200 further down
     }
 }
 

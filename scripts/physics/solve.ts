@@ -188,7 +188,8 @@ export function solve(physics: Physics, dt: number): Readonly<{ physics: Physics
       }
     }
   }
-  fallAsleep(movers, pairs, pull, dt);
+  const joined = joints.map(({ a, b }) => [places.get(a)!, places.get(b)!] as const);
+  fallAsleep(movers, [...pairs.map(({ ia, ib }) => [ia, ib] as const), ...joined], pull, dt);
 
   return {
     physics: { ...physics, bodies: bodies.map((body, i) => after(body, movers[i])), pushes: writePushes(pushes, count) },
@@ -472,14 +473,24 @@ function moveJoint(joint: Joint, a: Mover, b: Mover): void {
   shift(a, b, x * a.invMass, y * a.invMass, -(x * b.invMass), -(y * b.invMass));
 }
 
-/** Bodies that touch fall asleep together, when all of them have hardly moved for half a second. */
-function fallAsleep(movers: readonly Mover[], pairs: readonly Pair[], pull: number, dt: number): void {
+/**
+ * Bodies that touch or are joined fall asleep together, when all of them have hardly moved for half a second. On a
+ * platform that moves they stay awake, however slow it is. Else they would stay behind.
+ */
+function fallAsleep(movers: readonly Mover[], links: readonly (readonly [number, number])[], pull: number, dt: number): void {
   const parent = movers.map((_, i) => i);
   function find(i: number): number {
     while (parent[i] !== i) i = parent[i] = parent[parent[i]];
     return i;
   }
-  for (const { a, b, ia, ib } of pairs) if (a.free && b.free) parent[find(ib)] = find(ia);
+  const carried = new Set<Mover>();
+  const moves = ({ vx, vy, spin }: Mover) => vx !== 0 || vy !== 0 || spin !== 0;
+  for (const [ia, ib] of links) {
+    const [a, b] = [movers[ia], movers[ib]];
+    if (a.free && b.free) parent[find(ib)] = find(ia);
+    else if (a.free && moves(b)) carried.add(a);
+    else if (b.free && moves(a)) carried.add(b);
+  }
   // With weak gravity a body in the air is slow for a while, and must not stop there
   const scale = clamp(pull / 40, 0.001, 1);
   const islands = new Map<number, { calm: boolean; still: number; members: Mover[] }>();
@@ -489,7 +500,7 @@ function fallAsleep(movers: readonly Mover[], pairs: readonly Pair[], pull: numb
     let island = islands.get(root);
     if (!island) islands.set(root, island = { calm: true, still: Infinity, members: [] });
     island.members.push(m);
-    island.calm &&= m.vx * m.vx + m.vy * m.vy < 8 * scale * (8 * scale) && Math.abs(m.spin) < 0.5 * scale;
+    island.calm &&= !carried.has(m) && m.vx * m.vx + m.vy * m.vy < 8 * scale * (8 * scale) && Math.abs(m.spin) < 0.5 * scale;
     island.still = Math.min(island.still, m.still + dt);
   });
   for (const { calm, still, members } of islands.values()) {

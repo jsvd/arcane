@@ -53,6 +53,8 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | An asset build that fails, at any write, leaves a whole build that a game can load | [build.test.ts](../../runtime/assets/build.test.ts): a disk that fails at each write in turn, and sheets compared with drawings | One small manifest, 22 kinds of mistake | `sheet-published-last`, `unchecked-sprites-published`, `shared-padding` |
 | An asset build makes only what depends on a change, and never loses hand-made work | Same file: lists of what was made. [build-assets.test.mjs](../../scripts/build-assets.test.mjs): the command on real files, without a network | The same manifest, and the knight | `everything-rebuilt`, `stale-image-kept`, `stale-fix-applied`, `hand-edit-overwritten` |
 | Collision shapes and points are where the sprite is drawn, also when flipped | [atlas.test.ts](../../runtime/rendering/atlas.test.ts) and [knight.test.ts](../../demos/knight/knight.test.ts): positions worked out by hand | Two sprites, without rotation | `flipped-off-the-pivot` |
+| Every pass of global illumination reads its own cascade, and light from upper cascades arrives | [gpu_tests.rs](../../core/src/renderer/radiance/gpu_tests.rs): the textures of each pass against a separate calculation on the CPU | Small scenes with one to four cascades, a blocked ray and a moving emitter. Software Vulkan only | None. The tests failed before the fixes of [#59](https://github.com/jsvd/arcane/issues/59) and [#60](https://github.com/jsvd/arcane/issues/60) |
+| A lit character of bones behind a masked wall has the pixels that its numbers say | [check-character.mjs](../../scripts/check-character.mjs): a picture painted without the engine, within 3 of 255 | One scene at three times. Software Vulkan only | None. By hand: a frozen pose, no mask, no normal map, a lamp that stays and a wall behind |
 
 ## Commands and cost
 
@@ -84,7 +86,8 @@ Each fault must fail a named test with a named message, after the same tests pas
 | Node 24.24.0, Linux x64 | Run | Run | Pass |
 | Embedded V8, Linux x64 | Run | Not run. Failure messages differ | Pass |
 | GPU | Not applicable | None defined | 91 renderer tests pass on lavapipe, a software adapter, in CI at `1bc8667`. **Real hardware skipped** |
-| macOS, Windows, browser | — | — | **Skipped.** No host available |
+| Chromium 159, Linux x64 | Not run. [Whole games](../browser.md#what-was-checked) are replayed instead | Not run | Pass, with software rendering |
+| macOS, Windows, other browsers | — | — | **Skipped.** No host available |
 | Sound | — | — | **Skipped.** No device available |
 
 Without an adapter, the GPU script prints `SKIPPED` and exits 77. Plain `cargo test` lists those tests as ignored.
@@ -95,8 +98,7 @@ IDs refer to probes in [audit-state.mjs](../../scripts/audit-state.mjs).
 
 | Case | Effect | Owner |
 | --- | --- | --- |
-| Physics state cannot be captured [A4] | Replay and search exclude it | [#46](https://github.com/jsvd/arcane/issues/46) |
-| Radiance cascades may read the wrong index or drop upper levels | Lighting output is unverified | [#59](https://github.com/jsvd/arcane/issues/59), [#60](https://github.com/jsvd/arcane/issues/60) |
+| Physics state cannot be captured [A4] | Replay, search, seek and fork exclude it | [#148](https://github.com/jsvd/arcane/issues/148) |
 
 ## Not proven
 

@@ -437,6 +437,7 @@ arcane/
 │   ├── check-version.mjs          — Checks that all copies of the version agree, and before a release its notes and tag
 │   ├── check-camera-window.mjs    — Checks in a real window where the camera puts the world
 │   ├── check-branches.mjs         — Compares rules in a window, takes pictures of both, plays on in one and goes back
+│   ├── check-session.mjs          — One session with a running encounter: pause, go back, fork, reload, compare, restore
 │   ├── compare-branches.mjs       — Roguelike encounter with two sets of rules from one turn, and its manifests
 │   ├── check-reload.mjs           — Edits a running game in a window: 100 times, and in every bad way
 │   ├── smoke-demos.sh             — Starts every visual demo under Xvfb and checks that it renders
@@ -451,6 +452,7 @@ arcane/
 │   ├── check-encounter.mjs        — Prints the frames and forks of the reference encounter
 │   ├── check-two-storey.mjs       — Plays the two-storey encounter headless, in a window and in Chromium, and keeps its history
 │   ├── check-stacked-floors.mjs   — Compares stacked floors in a window with reference frames, and clicks on them
+│   ├── check-character.mjs        — Compares a lit character of bones behind a masked wall with painted references
 │   ├── smoke-test.sh              — Creates, tests and describes new projects from both templates
 │   ├── update-manifest.mjs        — Writes the manifest of the encounter again
 │   ├── prepublish.sh              — Copies what the CLI embeds, before publishing

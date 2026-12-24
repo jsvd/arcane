@@ -1,7 +1,9 @@
 // None of these tests needs a solver. scripts/prove-transfer.mjs runs the real one.
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
-import { createWorld, defineGame, step } from "../../runtime/sim/index.ts";
+import { checked, createWorld, defineGame, replay, step } from "../../runtime/sim/index.ts";
+import type { ActionOf } from "../../runtime/sim/index.ts";
 import { decodeFailure, replayFailure, updateFailure } from "../../runtime/testing/failure.ts";
+import { checkReachableStates } from "../../runtime/testing/explore.ts";
 import { assertPassed } from "../../runtime/testing/report.ts";
 import { bank, bankWith } from "./bank.ts";
 import { generousBank, handWrittenBank, mistakes, selfTransferBank } from "./broken.ts";
@@ -13,7 +15,7 @@ import wrapped from "./failures/wrapped-balance.json" with { type: "json" };
 import { proveTransfer, theoremText } from "./prove.ts";
 import type { Solver } from "./prove.ts";
 import { transferRule, U32_MAX } from "./rule.ts";
-import type { Test } from "./rule.ts";
+import type { Rule, Test } from "./rule.ts";
 
 /** The first case in which a bank does something else than the plain code in cases.ts. */
 const firstWrong = (game: typeof bank, cases: readonly Case[], max: number): Case | undefined =>
@@ -61,6 +63,37 @@ describe("The promises", () => {
   for (const [name, { rule, breaks }] of Object.entries(mistakes)) {
     it(`notice this mistake: ${name}`, () => {
       assert.deepEqual(brokenPromises(bankWith(rule(transferRule(2))), smallBank(2)), breaks);
+    });
+  }
+});
+
+describe("A search of every state of a small bank", () => {
+  const names = ["ann", "bob", "eve", "nobody"];
+  const choices = () => names.flatMap((from) => names.flatMap((to) => [-1, 0, 1, 2, 3, 4].map((amount) => ({ from, to, amount }))));
+  /** The bank with a list of transfers to try. Four coins in three accounts of at most 3. */
+  function explore(rule: Rule) {
+    const { actions: { transfer }, ...rest } = bankWith(rule);
+    const game = defineGame({ ...rest, actions: { transfer: { ...transfer, choices } } });
+    return { game, report: checkReachableStates(game, { seed: 1, options: { accounts: { ann: 3, bob: 1, eve: 0 } } }) };
+  }
+
+  it("finds every promise kept", () => {
+    const { report } = explore(transferRule(3));
+    assertPassed(report);
+    // 15 ways to spread 4 coins over 3 accounts, without the 3 in which one account has them all. 4 * 4 * 6 transfers in each
+    assert.deepEqual([report.explored.states, report.explored.steps, report.explored.frontier], [12, 12 * 96, 0]);
+  });
+
+  for (const name of ["one coin too many", "no check for two accounts"]) {
+    it(`finds this mistake in one step that can be played again: ${name}`, () => {
+      const { rule, breaks } = mistakes[name];
+      const { game, report } = explore(rule(transferRule(3)));
+      const failed = report.results.filter(({ verdict }) => verdict === "failed");
+      assert.deepEqual(failed.map(({ property }) => property.id).sort(), breaks);
+      const { recording, actions } = failed.find(({ property }) => property.id === "conserves-total")!.counterexample!;
+      assert.equal(recording.ticks.length, 0);
+      const { world } = replay(game, recording);
+      assert.throws(() => step(checked(game), world, actions as ActionOf<typeof game>[]), /conserves-total/);
     });
   }
 });

@@ -1485,6 +1485,14 @@ const faults = [
     caughtBy: [[QUESTIONS, "with a mistake is refused, with what is wrong", /200 !== 422/]],
   },
   {
+    name: "unknown-field-unwritten",
+    breaks: "A misspelt field is said to have no writers",
+    file: "runtime/agent/ask.ts",
+    from: "if (!_isField(manifest, field, world().state)) {",
+    to: "if (false) {",
+    caughtBy: [[QUESTIONS, "with a mistake is refused, with what is wrong", /200 !== 422/]],
+  },
+  {
     name: "frame-of-another-past",
     breaks: "A tick is said to be on a frame that showed another world",
     file: "runtime/agent/ask.ts",

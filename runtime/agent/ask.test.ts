@@ -495,6 +495,7 @@ describe("a question", () => {
       ["explain", { field: "foes.*.hp" }, 400, /is many fields/],
       ["explain", { field: "hero.hp", run: "flight" }, 400, /Unknown run "flight"\. Name one of its runs with "run": fight, dress, hunt/],
       ["explain", { field: "hero.hp", writers: true, tick: 1 }, 400, /takes no "tick" or "run"/],
+      ["explain", { field: "heroe.hp", writers: true }, 422, /has no field "state\.heroe\.hp", now or in its runs/],
       ["impact", { target: "combat.damage" }, 422, /no field, rule or event "combat\.damage"/],
       ["impact", { target: "event:armor" }, 422, /no field, rule or event/],
       ["impact", { target: "score" }, 422, /can be system:score or state\.score/],

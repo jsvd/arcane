@@ -319,7 +319,7 @@ curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params
 {"jsonrpc":"2.0","result":{"content":[{"type":"text","text":"{\"code\":\"bad-request\",\"error\":\"\\\"args\\\" must be an object\"}"}],"isError":true},"id":7}
 ```
 
-Other codes are `refused`, for a comparison or branch that cannot be, `unsupported`, for something this host or game cannot do, `not-found` and `ambiguous` for a target of `impact`, and those of a rejected action. `run_tests` returns its output as plain text. An unknown tool or method, or a message that is not JSON, gets a JSON-RPC `error` instead of a result.
+Other codes are `refused`, for a comparison or branch that cannot be, `unsupported`, for something this host or game cannot do, `not-found` and `ambiguous` for a target of `impact`, `not-found` for a field of `explain` with `writers` that neither the state nor a run has, and those of a rejected action. `run_tests` returns its output as plain text. An unknown tool or method, or a message that is not JSON, gets a JSON-RPC `error` instead of a result.
 
 ### HTTP inspector
 
