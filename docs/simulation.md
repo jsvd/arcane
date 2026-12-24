@@ -330,7 +330,7 @@ The verdict is worked out in one place from the counts, so a tool cannot claim m
 - **A counterexample from `checkReachableStates` has the fewest steps.** One from random play is only shortened.
 - **Random play is a sample.** Look at `actions` in the report: an action that never ran was not tested.
 - **The engine version is that of the last release.** Two builds between releases carry the same one.
-- **A changed rule does not change a revision by itself.** Raise the game's or the invariant's.
+- **A changed rule does not change a revision by itself.** Raise the game's or the invariant's. In this repository, [CI lists changed promises](reviewing-promises.md) for the reviewer.
 - **A time limit is checked between steps.** It cannot stop a rule that never returns.
 - **Invariants see the end of a step,** not the states between two reactions.
 

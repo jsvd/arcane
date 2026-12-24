@@ -45,6 +45,8 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Games of a corpus are played and judged correctly | corpus.test.ts: fates worked out by hand. [The trials of #53](../../demos/roguelike/experiments/corpus.test.ts), which have their own loop | 7 seeds, and 32 trials | `blocked-level-played`, `budget-is-defeat`, `blocked-left-out`, `unlike-pairs` |
 | The 95% intervals are what they claim | [estimate.test.ts](../../runtime/testing/estimate.test.ts): Wilson's formula by hand, the binomial distribution, and how often the true mean is inside | 400 samples of 40 skewed values | `certain-from-two`, `narrow-interval` |
 | A path over several floors is a cheapest one, consists of legal steps and does not depend on the order of the data. A step is legal exactly when the body fits all the way | [movement-reference.test.ts](../../runtime/spatial/movement-reference.test.ts): a body pushed through unit cubes, and repeated relaxation. [navigation.test.ts](../../demos/two-storey-ruin/navigation.test.ts): lengths counted by hand | 200 random levels of 4 × 4 tiles with two floors, stairs, walls and actors. One level | `bottomless-drop`, `through-the-ceiling`, `jump-to-the-next-tile`, `one-way-both-ways`, `heads-are-floors`, `same-place-twice` |
+| A promise that was removed, narrowed or changed, a new assumption and a lower limit are listed for review, although names and revisions stay the same | [inventory.test.ts](../../scripts/promises/inventory.test.ts): one change at a time, with the expected lines written by hand. [pull-request.test.ts](../../scripts/promises/pull-request.test.ts): edits to a copy of the repository | One small game, and one pull request with four weaker promises | `same-name-same-promise`, `removed-promise-unseen`, `assumption-is-progress` |
+| A check that did not finish cannot be recorded as reviewed, and a proof does not count after its files changed | pull-request.test.ts | One check without time, one lost file, one changed file | `unfinished-check-accepted`, `stale-proof-counts` |
 
 ## Commands and cost
 
@@ -52,6 +54,7 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | --- | --- | ---: | --- |
 | Fast | `node --test runtime/testing/contracts.test.ts demos/roguelike/play-contract.test.ts` | 1 s | Yes, in the Node and V8 jobs |
 | Faults | `node scripts/check-faults.mjs [name...]` | 13–16 s | Yes, own job |
+| Promises | `node scripts/check-promises.mjs` | 2 s | Yes, own job. [What it compares](../reviewing-promises.md) |
 | Suite, Node | `./scripts/run-tests.sh` | 38 s | Yes |
 | Suite, V8 | `cargo run -- test` | 134 s, build excluded | Yes |
 | Host parity | `node scripts/check-parity.mjs` | 6 s, build excluded | Yes, in the V8 job |
