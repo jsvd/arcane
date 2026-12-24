@@ -14,6 +14,9 @@ const CONTRACTS = "runtime/testing/contracts.test.ts";
 const PLAY = "demos/roguelike/play-contract.test.ts";
 const STATE = "runtime/state/*.test.ts";
 const MIGRATION = "runtime/persistence/migration.test.ts";
+const SIM = "runtime/sim/sim.test.ts";
+const SIM_AGENT = "runtime/agent/sim.test.ts";
+const EFFECTS = "demos/card-battler/effects.test.ts";
 
 const faults = [
   {
@@ -142,12 +145,62 @@ const faults = [
     to: "if (true) {",
     caughtBy: [[PLAY, "keeps living units apart while the hero fights along the flood-fill route", /enemy_\d+ and enemy_\d+ share/]],
   },
+  {
+    name: "registration-order",
+    breaks: "Undeclared order follows the lists instead of the IDs",
+    file: "runtime/sim/game.ts",
+    from: "[...byId.values()].sort((a, b) => (a.id < b.id ? -1 : 1))",
+    to: "[...byId.values()]",
+    caughtBy: [
+      [SIM, "runs systems after the actions, in declared order for any registration order", /burn/],
+      [EFFECTS, "saves a player only if defeat is declared to come later", /null/],
+    ],
+  },
+  {
+    name: "frozen-dice",
+    breaks: "A step keeps the random cursor of the world it was given",
+    file: "runtime/sim/step.ts",
+    from: "rng: rng.snapshot()",
+    to: "rng: world.rng",
+    caughtBy: [
+      [SIM, "continues one random stream from step to step", /./],
+      // Keys, agents and headless steps still agree with each other. Only the written-out draws notice.
+      [SIM_AGENT, "resolves key presses, agent calls and headless steps the same, illegal actions included", /equipped/],
+    ],
+  },
+  {
+    name: "refusal-costs-a-turn",
+    breaks: "Systems run after a refused action in a turn-based game",
+    file: "runtime/sim/step.ts",
+    from: "if (game.turnBased && rejected.length === actions.length)",
+    to: "if (false)",
+    caughtBy: [
+      [SIM, "passes time on every step, but only for an applied action when the game is turn based", /true/],
+      ["demos/roguelike/encounter.test.ts", "spends no turn on a wall or after the end, and says why", /./],
+    ],
+  },
+  {
+    name: "editable-state",
+    breaks: "Rules can edit the state they are given",
+    file: "runtime/sim/values.ts",
+    from: "  Object.freeze(value);\n",
+    to: "",
+    caughtBy: [[SIM, "explains a rule that edits its input, returns nothing or returns bad state", /did not fail/]],
+  },
+  {
+    name: "late-reactions",
+    breaks: "Reactions wait until every action has run",
+    file: "runtime/sim/step.ts",
+    from: "for (; handled < events.length; handled++)",
+    to: "for (; !(\"action\" in by) && handled < events.length; handled++)",
+    caughtBy: [[SIM, "finish before the next action and before the systems", /saw/]],
+  },
 ];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
-for (const dir of ["runtime", "demos/roguelike"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
+for (const dir of ["runtime", "demos/roguelike", "demos/card-battler"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 
 /** Run test files in the copy. Returns the number of passing tests and each failure with its reason. */
 async function runTests(files) {

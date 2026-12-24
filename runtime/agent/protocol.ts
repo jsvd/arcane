@@ -1,6 +1,8 @@
 import type {
   AgentConfig,
   AgentProtocol,
+  AnySimGame,
+  SimAgentConfig,
   ActionInfo,
   ActionResult,
   SimulateResult,
@@ -8,6 +10,8 @@ import type {
   DescribeOptions,
 } from "./types.ts";
 import { defaultDescribe } from "./describe.ts";
+import { _createSimAgent } from "./sim.ts";
+import type { StateOf } from "../sim/types.ts";
 import { get } from "../state/query.ts";
 import type { GameStore } from "../state/store.ts";
 import type { Mutation, TransactionResult } from "../state/transaction.ts";
@@ -36,6 +40,9 @@ function errorMessage(e: unknown): string {
  * The protocol supports executing/simulating actions, rewinding to initial state,
  * and capturing snapshots.
  *
+ * Give it a `game` made by `defineGame`, its `world` and the `commit` that player input uses. An
+ * agent action is then one `step`, like a player's, and an illegal one is refused with its reason.
+ *
  * With a `store`, an executed action is one dispatch: one history entry, a component index
  * refresh and observer notifications, as for a player action. With `getState`/`setState`,
  * a successful action calls `setState` once with a new state. History and notifications
@@ -45,6 +52,18 @@ function errorMessage(e: unknown): string {
  * @param config - Agent configuration with name, state accessors, optional actions, and describe function.
  *   Provide either a `store` (GameStore) or `getState`/`setState` functions.
  * @returns The created {@link AgentProtocol} instance (also installed on globalThis).
+ *
+ * @example
+ * ```ts
+ * let world = createWorld(skirmish, { seed: 7 });
+ * function commit(result: StepResult<typeof skirmish>) {
+ *   world = result.world;
+ *   show(result.events);
+ * }
+ *
+ * if (isKeyPressed("Space")) commit(step(skirmish, world, [{ type: "hit" }]));
+ * registerAgent({ game: skirmish, world: () => world, commit });
+ * ```
  *
  * @example
  * ```ts
@@ -64,7 +83,16 @@ function errorMessage(e: unknown): string {
  * });
  * ```
  */
-export function registerAgent<S>(config: AgentConfig<S>): AgentProtocol<S> {
+export function registerAgent<G extends AnySimGame>(config: SimAgentConfig<G>): AgentProtocol<StateOf<G>>;
+export function registerAgent<S>(config: AgentConfig<S>): AgentProtocol<S>;
+export function registerAgent(config: AgentConfig<any> | SimAgentConfig<any>): AgentProtocol<any> {
+  const protocol = "game" in config ? _createSimAgent(config) : createStateAgent(config);
+  (globalThis as any).__arcaneAgent = protocol;
+  return protocol;
+}
+
+/** The agent side of a game that keeps its state in a store or a variable. */
+function createStateAgent<S>(config: AgentConfig<S>): AgentProtocol<S> {
   const getState = "store" in config
     ? () => config.store.getState() as S
     : config.getState;
@@ -134,7 +162,7 @@ export function registerAgent<S>(config: AgentConfig<S>): AgentProtocol<S> {
       : { ok: false, state: getState(), error: `Action failed: ${result.error!.context.reason}` };
   }
 
-  const protocol: AgentProtocol<S> = {
+  return {
     name: config.name,
 
     getState(): S {
@@ -192,7 +220,4 @@ export function registerAgent<S>(config: AgentConfig<S>): AgentProtocol<S> {
       };
     },
   };
-
-  (globalThis as any).__arcaneAgent = protocol;
-  return protocol;
 }
