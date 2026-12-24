@@ -13,6 +13,7 @@
 
 import {
   isKeyPressed,
+  getTypedText,
   drawText,
 } from "../../runtime/rendering/index.ts";
 import {
@@ -109,24 +110,13 @@ const saveProfileBtn = createButton(0, 0, 140, 30, "Save Profile", { textScale: 
 const profileBackBtn = createButton(0, 0, 120, 30, "< Back", { textScale: 1 });
 
 // ---- Collected key events for text input ----
-const TRACKED_KEYS = [
-  "a","b","c","d","e","f","g","h","i","j","k","l","m",
-  "n","o","p","q","r","s","t","u","v","w","x","y","z",
-  "A","B","C","D","E","F","G","H","I","J","K","L","M",
-  "N","O","P","Q","R","S","T","U","V","W","X","Y","Z",
-  "0","1","2","3","4","5","6","7","8","9",
-  " ","_","-",".",
-  "Backspace","Delete","ArrowLeft","ArrowRight","Home","End",
-];
+const EDITING_KEYS = ["Backspace", "Delete", "ArrowLeft", "ArrowRight", "Home", "End"];
 
 function collectKeyEvents(): TextInputKeyEvent[] {
-  const events: TextInputKeyEvent[] = [];
-  for (const k of TRACKED_KEYS) {
-    if (isKeyPressed(k)) {
-      events.push({ key: k, pressed: true });
-    }
-  }
-  return events;
+  return [
+    ...[...getTypedText()].map((key) => ({ key, pressed: true })),
+    ...EDITING_KEYS.map((key) => ({ key, pressed: isKeyPressed(key) })),
+  ];
 }
 
 function showStatus(msg: string): void {

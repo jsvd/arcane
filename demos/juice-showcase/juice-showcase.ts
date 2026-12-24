@@ -5,7 +5,7 @@
  * - Tweening with various easing functions
  * - Camera shake
  * - Screen flash
- * - Rust-native particle effects (high-performance backend)
+ * - Particle bursts that clean up after themselves
  * - Geometry-pipeline shapes: ring shockwaves, sector hit cones
  *
  * Controls:

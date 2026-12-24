@@ -39,3 +39,33 @@ fn eval_to_string_json_stringify() {
     assert!(result.contains("\"a\": 1"));
     assert!(result.contains("\"b\": \"two\""));
 }
+
+/// Games are type-checked against `runtime/env.d.ts`, so everything it declares
+/// has to exist here too.
+#[test]
+fn declared_globals_exist() {
+    let declarations = include_str!("../../runtime/env.d.ts");
+    let name = |line: &str| line.split(|c: char| !c.is_alphanumeric()).next().unwrap().to_string();
+    let (mut object, mut checked) = (None, 0);
+    let mut runtime = ArcaneRuntime::new();
+    for line in declarations.lines() {
+        let function = if let Some(rest) = line.strip_prefix("declare var ") {
+            object = Some(name(rest));
+            continue;
+        } else if let Some(rest) = line.strip_prefix("declare function ") {
+            name(rest)
+        } else if let (Some(object), Some(rest)) = (&object, line.strip_prefix("  ")) {
+            format!("{object}.{}", name(rest))
+        } else {
+            object = None;
+            continue;
+        };
+        checked += 1;
+        assert_eq!(
+            runtime.eval_to_string(&format!("typeof globalThis.{function}")).unwrap(),
+            "function",
+            "{function}"
+        );
+    }
+    assert!(checked >= 6, "found only {checked} declarations");
+}

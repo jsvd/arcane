@@ -50,8 +50,8 @@ for (const [ids, reason] of Object.entries(retired)) console.log(`retired  ${ids
 
 // --- Adoption (A) ---
 
-claim("A4", "no runtime registers the physics snapshot ops",
-  () => read("core/src/scripting/runtime.rs").includes("replay_ext"), false);
+claim("A4", "no op captures or restores the physics world",
+  () => matching(sources("core/src/scripting/*.rs"), /op_\w*physics_state/), []);
 
 // --- Owners outside the game state (O) ---
 

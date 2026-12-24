@@ -1,4 +1,5 @@
 use anyhow::Result;
+use arcane_core::agent::local_http;
 use include_dir::{include_dir, Dir};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -493,30 +494,14 @@ fn build_response(
 
     let status = tiny_http::StatusCode(status);
     let ct = tiny_http::Header::from_bytes(&b"Content-Type"[..], content_type.as_bytes()).unwrap();
-    let cors =
-        tiny_http::Header::from_bytes(&b"Access-Control-Allow-Origin"[..], &b"*"[..]).unwrap();
-    let cors_headers = tiny_http::Header::from_bytes(
-        &b"Access-Control-Allow-Headers"[..],
-        &b"Content-Type"[..],
-    )
-    .unwrap();
-    let cors_methods = tiny_http::Header::from_bytes(
-        &b"Access-Control-Allow-Methods"[..],
-        &b"GET, POST, OPTIONS"[..],
-    )
-    .unwrap();
 
     tiny_http::Response::new(
         status,
-        vec![ct, cors, cors_headers, cors_methods],
+        vec![ct],
         std::io::Cursor::new(data),
         Some(data_len),
         None,
     )
-}
-
-fn build_cors_preflight() -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
-    build_response(204, "text/plain", &[])
 }
 
 // ---------------------------------------------------------------------------
@@ -596,13 +581,8 @@ pub fn run(pack_id: Option<String>, sounds: bool, browser: Option<String>) -> Re
     }
 
     // Start server on auto-assigned port
-    let server = tiny_http::Server::http("127.0.0.1:0")
+    let (server, port) = local_http::bind(0)
         .map_err(|e| anyhow::anyhow!("Failed to start server: {}", e))?;
-
-    let port = match server.server_addr() {
-        tiny_http::ListenAddr::IP(addr) => addr.port(),
-        _ => 0,
-    };
 
     // Determine initial URL
     let url = if sounds {
@@ -623,7 +603,7 @@ pub fn run(pack_id: Option<String>, sounds: bool, browser: Option<String>) -> Re
     open_browser(&url, browser.as_deref());
 
     // Request loop
-    for mut request in server.incoming_requests() {
+    for mut request in local_http::requests(&server) {
         let url_str = request.url().to_string();
         let method = request.method().as_str().to_uppercase();
 
@@ -639,8 +619,6 @@ pub fn run(pack_id: Option<String>, sounds: bool, browser: Option<String>) -> Re
         let path = url_str.split('?').next().unwrap_or(&url_str);
 
         let resp = match (method.as_str(), path) {
-            ("OPTIONS", _) => build_cors_preflight(),
-
             ("GET", "/") => {
                 let html = render_browse(&catalog.packs);
                 respond_html(&html)

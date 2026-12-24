@@ -132,6 +132,8 @@ arcane mcp my-game.ts              # Auto-discovers or launches dev server
 
 The server responds to standard MCP protocol messages: `initialize`, `tools/list`, `tools/call`, and `ping`.
 
+The MCP server, the HTTP inspector and `arcane catalog` listen on 127.0.0.1 only. They answer 403 when the `Host` or `Origin` header names another machine, so web pages cannot use them. Clients may leave out both headers. To reach a game on another machine, use an SSH tunnel.
+
 ### Available Tools
 
 Check `tools/list` against the [server definitions](../core/src/agent/mcp.rs) for the running version. Preview and rewind use the [logical snapshot codec](architecture.md#logical-snapshots) to preserve Arcane RNG cursors. Inspector responses are JSON for display. To save resumable state in TypeScript, use `encodeSnapshot(agent.captureSnapshot().state)`.
@@ -147,7 +149,7 @@ Check `tools/list` against the [server definitions](../core/src/agent/mcp.rs) fo
 | `simulate_action` | Preview a registered action on a cloned state | `{ name: string, args?: object }` |
 | `rewind` | Restore the snapshot taken at agent registration | *none* |
 | `run_tests` | Run the game tests | *none* |
-| `get_frame_stats` | Inspect timing and draw statistics | *none* |
+| `get_frame_stats` | Last frame: `fps`, `frame_ms` between frames, `script_ms` in the game script, `draw_calls` | *none* |
 | `capture_frame` | Capture a PNG, optionally scaled or cropped | `{ scale?, regionX?, regionY?, regionWidth?, regionHeight? }` |
 | `hot_reload` | Trigger a hot-reload of the game script | *none* |
 

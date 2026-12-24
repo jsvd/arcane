@@ -208,6 +208,7 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
             let mut bridge = bridge_for_loop.borrow_mut();
             bridge.keys_down = state.input.keys_down.clone();
             bridge.keys_pressed = state.input.keys_pressed.clone();
+            bridge.typed_text = state.input.typed_text.clone();
             bridge.mouse_x = state.input.mouse_x;
             bridge.mouse_y = state.input.mouse_y;
             bridge.mouse_buttons_down = state.input.mouse_buttons.clone();
@@ -277,7 +278,8 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
         {
             let mut bridge = bridge_for_loop.borrow_mut();
             let draw_calls = bridge.sprite_commands.len();
-            bridge.frame_time_ms = frame_elapsed_ms;
+            bridge.frame_interval_ms = state.frame_interval * 1000.0;
+            bridge.script_time_ms = frame_elapsed_ms;
             bridge.draw_call_count = draw_calls;
         }
 
@@ -759,19 +761,19 @@ fn process_inspector_request(
         }
         InspectorRequest::GetFrameStats => {
             let b = bridge.borrow();
-            let frame_time_ms = b.frame_time_ms;
-            let draw_calls = b.draw_call_count;
-            let fps = if frame_time_ms > 0.0 {
-                1000.0 / frame_time_ms
-            } else {
-                0.0
-            };
-            InspectorResponse::json(format!(
-                "{{\"frame_time_ms\":{frame_time_ms:.2},\"draw_calls\":{draw_calls},\"fps\":{fps:.1}}}"
-            ))
+            InspectorResponse::json(frame_stats(b.frame_interval_ms, b.script_time_ms, b.draw_call_count))
         }
         other => arcane_core::agent::dispatch::handle_request(runtime, other),
     }
+}
+
+/// The interval covers everything between frames: script, rendering and waiting for
+/// the display. Only it gives the frame rate.
+fn frame_stats(interval_ms: f64, script_ms: f64, draw_calls: usize) -> String {
+    let fps = if interval_ms > 0.0 { 1000.0 / interval_ms } else { 0.0 };
+    format!(
+        r#"{{"fps":{fps:.1},"frame_ms":{interval_ms:.2},"script_ms":{script_ms:.2},"draw_calls":{draw_calls}}}"#
+    )
 }
 
 /// Write an error snapshot to .arcane/snapshots/<timestamp>.json
@@ -1073,7 +1075,7 @@ fn start_file_watcher(
 
 #[cfg(test)]
 mod tests {
-    use super::changes_script;
+    use super::{changes_script, frame_stats};
     use notify::event::{
         AccessKind, AccessMode, CreateKind, DataChange, Flag, MetadataKind, ModifyKind, RemoveKind,
         RenameMode,
@@ -1082,6 +1084,15 @@ mod tests {
 
     fn event(kind: EventKind, paths: &[&str]) -> Event {
         paths.iter().fold(Event::new(kind), |e, p| e.add_path(p.into()))
+    }
+
+    #[test]
+    fn frame_rate_comes_from_the_interval_and_not_from_script_time() {
+        assert_eq!(
+            frame_stats(20.0, 1.25, 7),
+            r#"{"fps":50.0,"frame_ms":20.00,"script_ms":1.25,"draw_calls":7}"#
+        );
+        assert!(frame_stats(0.0, 0.0, 0).starts_with(r#"{"fps":0.0,"#));
     }
 
     #[test]

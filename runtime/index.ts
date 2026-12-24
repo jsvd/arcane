@@ -9,7 +9,7 @@
  * Instead of individual submodule imports:
  * ```typescript
  * import { drawSprite } from "@arcane/runtime/rendering";
- * import { createStore } from "@arcane/runtime/state";
+ * import { step } from "@arcane/runtime/sim";
  * ```
  */
 

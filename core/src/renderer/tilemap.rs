@@ -48,6 +48,7 @@ impl Tilemap {
     }
 
     /// Bake visible tiles into sprite commands. Only emits tiles within camera view.
+    /// The camera position is the top-left corner of the view, as in `Camera2D`.
     pub fn bake_visible(
         &self,
         world_offset_x: f32,
@@ -59,14 +60,11 @@ impl Tilemap {
         viewport_w: f32,
         viewport_h: f32,
     ) -> Vec<SpriteCommand> {
-        let half_w = viewport_w / (2.0 * camera_zoom);
-        let half_h = viewport_h / (2.0 * camera_zoom);
-
         // Visible world bounds
-        let view_left = camera_x - half_w;
-        let view_right = camera_x + half_w;
-        let view_top = camera_y - half_h;
-        let view_bottom = camera_y + half_h;
+        let view_left = camera_x;
+        let view_right = camera_x + viewport_w / camera_zoom;
+        let view_top = camera_y;
+        let view_bottom = camera_y + viewport_h / camera_zoom;
 
         // Convert to tile grid indices (clamp to tilemap bounds)
         let min_gx = ((view_left - world_offset_x) / self.tile_size)
@@ -205,7 +203,7 @@ mod tests {
         tm.set_tile(0, 1, 5); // atlas pos (0,1)
 
         // Camera sees the whole map
-        let cmds = tm.bake_visible(0.0, 0.0, 0, 32.0, 32.0, 1.0, 200.0, 200.0);
+        let cmds = tm.bake_visible(0.0, 0.0, 0, -68.0, -68.0, 1.0, 200.0, 200.0);
         assert_eq!(cmds.len(), 3);
 
         let uv_w = 1.0 / 4.0; // 0.25
@@ -239,9 +237,9 @@ mod tests {
             }
         }
 
-        // Camera at (80, 80) zoom=1, viewport 64x64 -> sees 32px radius
+        // Camera at (48, 48) zoom=1, viewport 64x64
         // Visible: world x=[48..112], y=[48..112] -> tiles [3..7] in each axis
-        let cmds = tm.bake_visible(0.0, 0.0, 0, 80.0, 80.0, 1.0, 64.0, 64.0);
+        let cmds = tm.bake_visible(0.0, 0.0, 0, 48.0, 48.0, 1.0, 64.0, 64.0);
 
         // Should NOT emit all 100 tiles
         assert!(cmds.len() < 100);
@@ -264,7 +262,7 @@ mod tests {
         // Only set one tile; rest are 0 (empty)
         tm.set_tile(1, 1, 3);
 
-        let cmds = tm.bake_visible(0.0, 0.0, 0, 24.0, 24.0, 1.0, 200.0, 200.0);
+        let cmds = tm.bake_visible(0.0, 0.0, 0, -76.0, -76.0, 1.0, 200.0, 200.0);
         assert_eq!(cmds.len(), 1);
         assert!((cmds[0].x - 16.0).abs() < 1e-5);
         assert!((cmds[0].y - 16.0).abs() < 1e-5);
@@ -295,7 +293,7 @@ mod tests {
         tm.set_tile(1, 1, 2);
 
         // Offset the tilemap by (100, 200)
-        let cmds = tm.bake_visible(100.0, 200.0, 5, 116.0, 216.0, 1.0, 200.0, 200.0);
+        let cmds = tm.bake_visible(100.0, 200.0, 5, 16.0, 116.0, 1.0, 200.0, 200.0);
         assert_eq!(cmds.len(), 2);
 
         assert!((cmds[0].x - 100.0).abs() < 1e-5);
@@ -311,7 +309,7 @@ mod tests {
         let mut tm = Tilemap::new(42, 1, 1, 24.0, 2, 2);
         tm.set_tile(0, 0, 3); // atlas pos (0,1) for 2-column atlas
 
-        let cmds = tm.bake_visible(10.0, 20.0, 7, 22.0, 32.0, 1.0, 100.0, 100.0);
+        let cmds = tm.bake_visible(10.0, 20.0, 7, -28.0, -18.0, 1.0, 100.0, 100.0);
         assert_eq!(cmds.len(), 1);
 
         let c = &cmds[0];

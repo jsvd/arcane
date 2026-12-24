@@ -21,6 +21,8 @@ export interface InputOverride {
   keysDown?: readonly string[];
   /** Keys newly pressed this frame. */
   keysPressed?: readonly string[];
+  /** Text typed this frame, for {@link getTypedText}. */
+  typedText?: string;
   /** Mouse position in screen pixels. */
   mouseX?: number;
   /** Mouse position in screen pixels. */
@@ -41,7 +43,7 @@ let _inputOverride: InputOverride | null = null;
 
 /**
  * Set synthetic input override. While active, all input query functions
- * (isKeyDown, isKeyPressed, getMousePosition, isMouseButtonDown, isMouseButtonPressed)
+ * (isKeyDown, isKeyPressed, getTypedText, getMousePosition, isMouseButtonDown, isMouseButtonPressed)
  * return values from this override instead of reading real input.
  */
 export function setInputOverride(override: InputOverride): void {
@@ -69,6 +71,7 @@ export function getInputOverride(): InputOverride | null {
  * - Uppercase letters: "A" → "a"
  * - DOM codes: "KeyA" → "a", "KeyR" → "r"
  * - Mixed case: "SPACE" / "space" → "Space"
+ * - The space character: " " → "Space"
  */
 export function normalizeKeyName(key: string): KeyName {
   // Handle DOM-style codes like "KeyA", "KeyR"
@@ -96,6 +99,7 @@ export function normalizeKeyName(key: string): KeyName {
 
   // Special keys - normalize to title case
   const specialKeys: Record<string, KeyName> = {
+    " ": "Space",
     "space": "Space",
     "enter": "Enter",
     "tab": "Tab",
@@ -129,6 +133,10 @@ export function normalizeKeyName(key: string): KeyName {
  * - Arrow keys: `"arrowup"`, `"ArrowUp"`, `"ARROWUP"` → all normalize to `"ArrowUp"`
  * - Function keys: `"f1"`, `"F1"` → both normalize to `"F1"`
  * - Special keys: `"space"`, `"Space"`, `"SPACE"` → all normalize to `"Space"`
+ *
+ * A key keeps its name while Shift is held. One that types a different symbol with
+ * Shift answers to both: on a US keyboard, Shift and `=` make `"="` and `"+"` true.
+ * All keys are released when the window loses focus. For text entry, use {@link getTypedText}.
  *
  * @param key - Key name (automatically normalized to canonical format).
  * @returns true if the key is currently held down, false otherwise.
@@ -171,6 +179,24 @@ export function isKeyPressed(key: string): boolean {
   }
   if (!hasRenderOps) return false;
   return (globalThis as any).Deno.core.ops.op_is_key_pressed(normalizeKeyName(key));
+}
+
+/**
+ * Get the text typed this frame, as the keyboard layout and Shift produce it:
+ * `"a"`, `"A"`, `"!"`. A held key repeats. Usually empty or one character long.
+ * Keys that type nothing, such as Enter, Backspace and Ctrl+C, are left out.
+ * Returns `""` in headless mode.
+ *
+ * @returns The text typed since the last frame.
+ *
+ * @example
+ * name += getTypedText();
+ * if (isKeyPressed("Backspace")) name = name.slice(0, -1);
+ */
+export function getTypedText(): string {
+  if (_inputOverride) return _inputOverride.typedText ?? "";
+  if (!hasRenderOps) return "";
+  return (globalThis as any).Deno.core.ops.op_get_typed_text();
 }
 
 /**

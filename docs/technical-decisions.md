@@ -198,6 +198,9 @@ The TS particle system issued one `drawSprite()` op call per particle per frame.
 - Readback via `op_get_emitter_sprite_data(id)` returns a packed `Float32Array` that TS renders.
 - Original TS particle system remains as headless-compatible fallback.
 
+### Superseded, December 2026
+Particles are simulated in TypeScript only. Sprites are batched since then, so a particle no longer costs a crossing. Only `spawnBurst()` had come to use the Rust path, and its TypeScript twin had no gravity and drew nothing, so the two disagreed. See the [host audit](audits/host-boundaries.md).
+
 ---
 
 ## ADR-019: Catalog Persistent Cart + Sheet File Selector

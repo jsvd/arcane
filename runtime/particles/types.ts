@@ -206,9 +206,8 @@ export interface Affector {
 /**
  * Options for {@link spawnBurst}: a self-destructing particle burst.
  *
- * Creates a Rust-native (or TS-native in headless) emitter that emits
- * `count` particles over `duration` seconds, then automatically cleans up
- * once all particles have died.
+ * It emits `count` particles over `duration` seconds and goes away once all of
+ * them have died.
  */
 export interface BurstOptions {
   /** Number of particles to emit. Default: 20. */
@@ -237,7 +236,7 @@ export interface BurstOptions {
   gravityX?: number;
   /** Gravity Y acceleration. Default: 300. */
   gravityY?: number;
-  /** Texture ID for particle rendering. Default: 0. */
+  /** Texture ID for particle rendering. Default: a white texture. */
   textureId?: number;
   /** Sprite size in pixels. Default: 8. */
   size?: number;

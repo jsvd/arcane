@@ -12,7 +12,9 @@ if (isKeyDown("ArrowRight")) player.x += speed * dt;
 if (isKeyPressed("Space")) jump();
 ```
 
-Key names use the `KeyName` type: `"ArrowLeft"`, `"ArrowRight"`, `"ArrowUp"`, `"ArrowDown"`, `"Space"`, `"Enter"`, `"Escape"`, `"Shift"`, `"Control"`, `"Alt"`, `"a"` through `"z"`, `"Digit0"` through `"Digit9"`. Space is `"Space"`, not `" "`.
+A key keeps its name while Shift is held, so `"a"` works for both a and A. For text entry, read `getTypedText()`: it returns what was typed this frame, such as `"A"` or `"!"`.
+
+Key names use the `KeyName` type: `"ArrowLeft"`, `"ArrowRight"`, `"ArrowUp"`, `"ArrowDown"`, `"Space"`, `"Enter"`, `"Escape"`, `"Shift"`, `"Control"`, `"Alt"`, `"a"` through `"z"`, `"Digit0"` through `"Digit9"`.
 
 ## Gamepad
 
