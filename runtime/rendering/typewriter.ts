@@ -181,7 +181,7 @@ export function drawTypewriter(
     scale: options?.scale ?? 1,
     tint: options?.tint ?? { r: 1, g: 1, b: 1, a: 1 },
     layer: options?.layer ?? 100,
-    screenSpace: options?.screenSpace ?? false,
+    screenSpace: options?.screenSpace,
   });
 }
 

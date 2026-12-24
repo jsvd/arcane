@@ -11,11 +11,16 @@ const hasBatchOp =
   typeof (globalThis as any).Deno?.core?.ops?.op_submit_sprite_batch === "function";
 
 // --- Batch sprite buffer ---
-// Pre-allocate a Float32Array for batching sprites (22 f32s per sprite, max 16384 sprites).
-const SPRITE_STRIDE = 22;
+// Pre-allocate a Float32Array for batching sprites (21 f32s per sprite, max 16384 sprites).
+const SPRITE_STRIDE = 21;
 const MAX_BATCH_SPRITES = 16384;
 const _batchBuffer = new Float32Array(MAX_BATCH_SPRITES * SPRITE_STRIDE);
 let _batchCount = 0;
+
+// Bits of the flags slot. Matches render_ops.rs.
+const FLAG_FLIP_X = 1;
+const FLAG_FLIP_Y = 2;
+const FLAG_SCREEN_SPACE = 4;
 
 // --- Color texture cache (moved from game/color-sprite.ts) ---
 /** @internal Color texture cache. Keyed by "r_g_b_a" string. */
@@ -127,8 +132,11 @@ export function drawSprite(opts: SpriteOptions): void {
       opacity: shadowColor.a,
       blendMode: opts.blendMode,
       shaderId: opts.shaderId,
+      screenSpace: opts.screenSpace,
     });
   }
+
+  const ss = resolveScreenSpace(opts.screenSpace);
 
   _logDrawCall({
     type: "sprite",
@@ -144,6 +152,7 @@ export function drawSprite(opts: SpriteOptions): void {
     opacity: opts.opacity ?? 1,
     blendMode: opts.blendMode ?? "alpha",
     shaderId: opts.shaderId ?? 0,
+    screenSpace: ss,
   });
   if (!hasBatchOp) return;
 
@@ -154,12 +163,11 @@ export function drawSprite(opts: SpriteOptions): void {
   const texId = resolvedTexId;
   let x = opts.x;
   let y = opts.y;
-  let w = opts.w;
-  let h = opts.h;
+  const w = opts.w;
+  const h = opts.h;
   const layer = opts.layer ?? 0;
 
   // --- Parallax: offset position based on camera and factor ---
-  const ss = resolveScreenSpace(opts.screenSpace);
   if (opts.parallax !== undefined && opts.parallax !== 1 && !ss) {
     const cam = getCamera();
     const rawOffsetX = cam.x * (1 - opts.parallax);
@@ -168,15 +176,6 @@ export function drawSprite(opts: SpriteOptions): void {
     y = y + Math.floor(rawOffsetY);
   }
 
-  // Screen-space conversion: transform screen pixels to world coordinates
-  if (ss) {
-    const cam = getCamera();
-    // World position = camera top-left + screen offset scaled by zoom
-    x = cam.x + x / cam.zoom;
-    y = cam.y + y / cam.zoom;
-    w = w / cam.zoom;
-    h = h / cam.zoom;
-  }
   const uvX = uv.x;
   const uvY = uv.y;
   const uvW = uv.w;
@@ -188,8 +187,8 @@ export function drawSprite(opts: SpriteOptions): void {
   const rotation = opts.rotation ?? 0;
   const originX = opts.originX ?? 0.5;
   const originY = opts.originY ?? 0.5;
-  const flipX = opts.flipX ? 1 : 0;
-  const flipY = opts.flipY ? 1 : 0;
+  const flags = (opts.flipX ? FLAG_FLIP_X : 0) | (opts.flipY ? FLAG_FLIP_Y : 0) |
+    (ss ? FLAG_SCREEN_SPACE : 0);
   const opacity = opts.opacity ?? 1;
   const blendMode = blendModeMap[opts.blendMode ?? "alpha"] ?? 0;
   const shaderId = opts.shaderId ?? 0;
@@ -220,11 +219,10 @@ export function drawSprite(opts: SpriteOptions): void {
   _batchBuffer[base + 14] = rotation;
   _batchBuffer[base + 15] = originX;
   _batchBuffer[base + 16] = originY;
-  _batchBuffer[base + 17] = flipX;
-  _batchBuffer[base + 18] = flipY;
-  _batchBuffer[base + 19] = opacity;
-  _batchBuffer[base + 20] = blendMode;
-  view.setUint32((base + 21) * 4, shaderId, true); // shader_id as u32 bits in f32 slot
+  view.setUint32((base + 17) * 4, flags, true); // flags as u32 bits in f32 slot
+  _batchBuffer[base + 18] = opacity;
+  _batchBuffer[base + 19] = blendMode;
+  view.setUint32((base + 20) * 4, shaderId, true); // shader_id as u32 bits in f32 slot
   _batchCount++;
 }
 

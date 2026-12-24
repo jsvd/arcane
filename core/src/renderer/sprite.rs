@@ -13,6 +13,9 @@ pub const BLEND_MULTIPLY: u8 = 2;
 pub const BLEND_SCREEN: u8 = 3;
 
 /// A sprite draw command queued from TypeScript.
+///
+/// With `screen_space`, `x, y, w, h` are viewport pixels and the sprite is unlit.
+/// Otherwise they are world units.
 #[derive(Debug, Clone)]
 pub struct SpriteCommand {
     pub texture_id: u32,
@@ -37,6 +40,20 @@ pub struct SpriteCommand {
     pub opacity: f32,
     pub blend_mode: u8,
     pub shader_id: u32,
+    pub screen_space: bool,
+}
+
+/// Sort for drawing: world before screen space, then by layer. Within a layer,
+/// group by shader, blend mode and texture so that sprites batch.
+pub fn sort_sprites(commands: &mut [SpriteCommand]) {
+    commands.sort_by(|a, b| {
+        a.screen_space
+            .cmp(&b.screen_space)
+            .then(a.layer.cmp(&b.layer))
+            .then(a.shader_id.cmp(&b.shader_id))
+            .then(a.blend_mode.cmp(&b.blend_mode))
+            .then(a.texture_id.cmp(&b.texture_id))
+    });
 }
 
 /// Per-vertex data for the unit quad.
@@ -127,9 +144,15 @@ pub struct SpritePipeline {
     pipelines: [wgpu::RenderPipeline; 4],
     vertex_buffer: wgpu::Buffer,
     index_buffer: wgpu::Buffer,
+    world: SpaceBindings,
+    screen: SpaceBindings,
+    pub texture_bind_group_layout: wgpu::BindGroupLayout,
+}
+
+/// Camera and lighting uniforms for one coordinate space.
+struct SpaceBindings {
     camera_buffer: wgpu::Buffer,
     camera_bind_group: wgpu::BindGroup,
-    pub texture_bind_group_layout: wgpu::BindGroupLayout,
     lighting_buffer: wgpu::Buffer,
     lighting_bind_group: wgpu::BindGroup,
 }
@@ -341,66 +364,58 @@ impl SpritePipeline {
             usage: wgpu::BufferUsages::INDEX,
         });
 
-        let camera_uniform = CameraUniform {
-            view_proj: Camera2D::default().view_proj(),
+        // Default lighting is full white. Screen space never changes it.
+        let default_lighting = super::lighting::LightingState::default().to_uniform();
+        let default_camera = CameraUniform { view_proj: Camera2D::default().view_proj() };
+        let space_bindings = || {
+            let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("camera_uniform_buffer"),
+                contents: bytemuck::cast_slice(&[default_camera]),
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            });
+            let lighting_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("lighting_uniform_buffer"),
+                contents: bytemuck::cast_slice(&[default_lighting]),
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            });
+            let camera_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("camera_bind_group"),
+                layout: &camera_bind_group_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: camera_buffer.as_entire_binding(),
+                }],
+            });
+            let lighting_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("lighting_bind_group"),
+                layout: &lighting_bind_group_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: lighting_buffer.as_entire_binding(),
+                }],
+            });
+            SpaceBindings { camera_buffer, camera_bind_group, lighting_buffer, lighting_bind_group }
         };
-
-        let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("camera_uniform_buffer"),
-            contents: bytemuck::cast_slice(&[camera_uniform]),
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        });
-
-        let camera_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("camera_bind_group"),
-            layout: &camera_bind_group_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: camera_buffer.as_entire_binding(),
-            }],
-        });
-
-        // Lighting uniform buffer (272 bytes = LightingUniform size)
-        let default_lighting = LightingUniform {
-            ambient: [1.0, 1.0, 1.0],
-            light_count: 0,
-            lights: [super::lighting::LightData {
-                pos_radius: [0.0; 4],
-                color_intensity: [0.0; 4],
-            }; super::lighting::MAX_LIGHTS],
-        };
-
-        let lighting_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("lighting_uniform_buffer"),
-            contents: bytemuck::cast_slice(&[default_lighting]),
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        });
-
-        let lighting_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("lighting_bind_group"),
-            layout: &lighting_bind_group_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: lighting_buffer.as_entire_binding(),
-            }],
-        });
 
         Self {
             pipelines,
             vertex_buffer,
             index_buffer,
-            camera_buffer,
-            camera_bind_group,
+            world: space_bindings(),
+            screen: space_bindings(),
             texture_bind_group_layout,
-            lighting_buffer,
-            lighting_bind_group,
         }
     }
 
     /// Return the camera uniform bind group (group 0).
     /// Used by other pipelines (e.g. GeometryBatch) that share the same view-proj matrix.
-    pub fn camera_bind_group(&self) -> &wgpu::BindGroup {
-        &self.camera_bind_group
+    /// The screen-space one maps viewport pixels and ignores the camera.
+    pub fn camera_bind_group(&self, screen_space: bool) -> &wgpu::BindGroup {
+        &self.space(screen_space).camera_bind_group
+    }
+
+    fn space(&self, screen_space: bool) -> &SpaceBindings {
+        if screen_space { &self.screen } else { &self.world }
     }
 
     /// Write camera and lighting uniforms to GPU buffers. Call once per frame
@@ -413,23 +428,16 @@ impl SpritePipeline {
         lighting: &LightingUniform,
     ) {
         let _ = device; // device not needed for buffer writes, but kept for consistency
-        let camera_uniform = CameraUniform {
-            view_proj: camera.view_proj(),
-        };
-        queue.write_buffer(
-            &self.camera_buffer,
-            0,
-            bytemuck::cast_slice(&[camera_uniform]),
-        );
-        queue.write_buffer(
-            &self.lighting_buffer,
-            0,
-            bytemuck::cast_slice(&[*lighting]),
-        );
+        let screen_camera = Camera2D { viewport_size: camera.viewport_size, ..Default::default() };
+        for (space, camera) in [(&self.world, camera), (&self.screen, &screen_camera)] {
+            let uniform = CameraUniform { view_proj: camera.view_proj() };
+            queue.write_buffer(&space.camera_buffer, 0, bytemuck::cast_slice(&[uniform]));
+        }
+        queue.write_buffer(&self.world.lighting_buffer, 0, bytemuck::cast_slice(&[*lighting]));
     }
 
     /// Render a sorted list of sprite commands.
-    /// Commands should be sorted by layer → shader_id → blend_mode → texture_id.
+    /// Commands should be sorted with [`sort_sprites`].
     ///
     /// `clear_color`: `Some(color)` → `LoadOp::Clear(color)` (first pass),
     ///                 `None` → `LoadOp::Load` (subsequent passes).
@@ -464,21 +472,22 @@ impl SpritePipeline {
             occlusion_query_set: None,
         });
 
-        render_pass.set_bind_group(0, &self.camera_bind_group, &[]);
-        render_pass.set_bind_group(2, &self.lighting_bind_group, &[]);
         render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
         render_pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
 
-        // Batch by shader_id + blend_mode + texture_id (commands pre-sorted)
+        // Batch by space + shader_id + blend_mode + texture_id (commands pre-sorted)
+        let mut current_space: Option<bool> = None;
         let mut current_shader: Option<u32> = None;
         let mut current_blend: Option<u8> = None;
         let mut i = 0;
         while i < commands.len() {
+            let screen_space = commands[i].screen_space;
             let shader = commands[i].shader_id;
             let blend = commands[i].blend_mode.min(3);
             let tex_id = commands[i].texture_id;
             let batch_start = i;
             while i < commands.len()
+                && commands[i].screen_space == screen_space
                 && commands[i].shader_id == shader
                 && commands[i].blend_mode.min(3) == blend
                 && commands[i].texture_id == tex_id
@@ -486,6 +495,13 @@ impl SpritePipeline {
                 i += 1;
             }
             let batch = &commands[batch_start..i];
+
+            if current_space != Some(screen_space) {
+                let space = self.space(screen_space);
+                render_pass.set_bind_group(0, &space.camera_bind_group, &[]);
+                render_pass.set_bind_group(2, &space.lighting_bind_group, &[]);
+                current_space = Some(screen_space);
+            }
 
             // Switch pipeline: built-in (shader_id 0) vs custom
             if shader == 0 {
