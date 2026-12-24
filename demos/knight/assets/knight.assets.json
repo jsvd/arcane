@@ -1,0 +1,69 @@
+{
+  "format": "arcane.assets",
+  "version": 1,
+  "id": "knight",
+  "frame": { "w": 32, "h": 30 },
+  "padding": 1,
+  "pivot": { "x": 9, "y": 30 },
+  "alpha": "hard",
+  "requires": { "points": ["hand"], "shapes": ["body"] },
+  "sources": {
+    "drawn": {
+      "license": "Apache-2.0",
+      "origin": "Drawn for Arcane, as text",
+      "generator": "pixel-text",
+      "version": "1",
+      "inputs": ["knight.txt"],
+      "params": {
+        "colors": {
+          "k": "#1c1a2b", "s": "#b9c4d6", "d": "#76829c", "r": "#c8323c", "e": "#58e0ff", "b": "#2f58b8", "c": "#1f3c82",
+          "f": "#182c5c", "n": "#7a4a2a", "m": "#54321e", "w": "#eef4ff", "g": "#e0a83a"
+        }
+      },
+      "channels": { "emissive": "glow" }
+    },
+    "glow": {
+      "license": "Apache-2.0",
+      "origin": "The eyes of the same drawing",
+      "generator": "pixel-text",
+      "version": "1",
+      "inputs": ["knight.txt"],
+      "params": { "colors": { "e": "#58e0ff" }, "others": "transparent" }
+    },
+    "swing": {
+      "license": "Apache-2.0",
+      "origin": "Halfway between the drawn attack cells. The result was not usable, so cell 0 is drawn by hand",
+      "generator": "interpolate",
+      "version": "1",
+      "inputs": ["drawn"],
+      "params": { "pairs": [[6, 7]], "method": "follow" },
+      "fixes": [{ "cell": 0, "file": "fixes/swing-0.png", "replaces": "5724600850b5" }],
+      "channels": { "emissive": "swing-glow" }
+    },
+    "swing-glow": {
+      "license": "Apache-2.0",
+      "origin": "The eyes of the hand-made cell",
+      "file": "fixes/swing-0-glow.png"
+    }
+  },
+  "sprites": {
+    "idle": {
+      "source": "drawn", "cells": [4, 5], "fps": 2, "loop": true, "grounded": true,
+      "points": { "hand": [{ "x": 14, "y": 17 }, { "x": 14, "y": 18 }] },
+      "shapes": { "body": { "x": 4, "y": 8, "w": 10, "h": 22 } }
+    },
+    "walk": {
+      "source": "drawn", "cells": [0, 1, 2, 3], "fps": 8, "loop": true, "grounded": true,
+      "points": { "hand": [{ "x": 14, "y": 18 }, { "x": 14, "y": 17 }, { "x": 14, "y": 18 }, { "x": 14, "y": 17 }] },
+      "shapes": { "body": { "x": 4, "y": 8, "w": 10, "h": 22 } }
+    },
+    "attack": {
+      "source": "drawn", "cells": [6, ["swing", 0], 7], "fps": 10, "loop": false, "grounded": true,
+      "points": { "hand": [{ "x": 15, "y": 14 }, { "x": 16, "y": 15 }, { "x": 15, "y": 17 }] },
+      "shapes": {
+        "body": { "x": 4, "y": 8, "w": 11, "h": 22 },
+        "blade": [{ "x": 14, "y": 1, "w": 3, "h": 9 }, { "x": 18, "y": 2, "w": 9, "h": 10 }, { "x": 19, "y": 16, "w": 12, "h": 3 }]
+      }
+    }
+  }
+}

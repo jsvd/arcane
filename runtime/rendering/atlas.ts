@@ -10,18 +10,33 @@ import type { Color } from "../ui/types.ts";
 
 // --- Asset Palace JSON Types ---
 
-/** Static sprite definition (pixel coordinates). */
-export type StaticSpriteDef = {
+/** A collision box, or a circle around (x, y), in pixels from the top-left corner of the frame. */
+export type FrameShape =
+  | { x: number; y: number; w: number; h: number }
+  | { x: number; y: number; radius: number };
+
+/** One picture in a sheet. `x`, `y`, `w` and `h` are pixels in the sheet, everything else is pixels in the frame. */
+export type FrameDef = {
   x: number;
   y: number;
   w?: number;
   h?: number;
+  /** The point that lands on the position of the sprite. Default: the center. */
+  pivot?: { x: number; y: number };
+  /** Named places, such as the hand that holds a weapon. */
+  points?: Record<string, { x: number; y: number }>;
+  /** Named collision shapes. */
+  shapes?: Record<string, FrameShape>;
+};
+
+/** Static sprite definition (pixel coordinates). */
+export type StaticSpriteDef = FrameDef & {
   file?: string;
 };
 
 /** Animated sprite definition (multiple frames). */
 export type AnimatedSpriteDef = {
-  frames: Array<{ x: number; y: number; w?: number; h?: number }>;
+  frames: FrameDef[];
   fps?: number;
   loop?: boolean;
   file?: string;
@@ -38,6 +53,11 @@ export type PackDefinition = {
   license?: string;
   downloadUrl?: string;
   primarySheet: string;
+  /**
+   * Sheets with the same layout as `primarySheet` and other properties of the same pixels. Drawing ignores them.
+   * `normal`: red to the right, green up, blue toward the viewer, 128 is zero. `emissive`: light that a pixel gives off.
+   */
+  channels?: { normal?: string; emissive?: string };
   tileSize?: number;
   /** Sheet dimensions in pixels (required for UV normalization). */
   sheetWidth: number;
@@ -54,9 +74,9 @@ export type LoadAtlasOptions = {
 
 /** Options for drawing a sprite from an atlas. */
 export type AtlasSpriteOptions = {
-  /** World X position (sprite is centered here). */
+  /** World X position of the pivot. Without a pivot in the definition, the sprite is centered here. */
   x: number;
-  /** World Y position (sprite is centered here). */
+  /** World Y position of the pivot. Without a pivot in the definition, the sprite is centered here. */
   y: number;
   /** Uniform scale (1 = original pixel size). */
   scale?: number;
@@ -68,9 +88,9 @@ export type AtlasSpriteOptions = {
   layer?: number;
   /** Rotation in radians. */
   rotation?: number;
-  /** Rotation origin X (0-1). Default: 0.5. */
+  /** Rotation origin X (0-1). Default: the pivot, or 0.5. */
   originX?: number;
-  /** Rotation origin Y (0-1). Default: 0.5. */
+  /** Rotation origin Y (0-1). Default: the pivot, or 0.5. */
   originY?: number;
   /** Mirror horizontally. */
   flipX?: boolean;
@@ -88,6 +108,20 @@ export type AtlasSpriteOptions = {
   materialId?: MaterialId;
   /** For animated sprites: frame index (0-based). */
   frame?: number;
+};
+
+/** Where to place a sprite with {@link placeSprite}. The same fields as for drawing it. */
+export type PlaceOptions = Pick<AtlasSpriteOptions, "x" | "y" | "scale" | "flipX" | "flipY" | "frame">;
+
+/** A sprite in the world. Everything is in world units. */
+export type PlacedSprite = {
+  /** Top-left corner of the picture. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  points: Record<string, { x: number; y: number }>;
+  shapes: Record<string, FrameShape>;
 };
 
 /** Sprite info returned by atlas.info(). */
@@ -145,6 +179,56 @@ export type SpriteAtlas = {
 /** Check if a sprite def is animated. */
 function isAnimated(def: SpriteDef): def is AnimatedSpriteDef {
   return "frames" in def;
+}
+
+/** The picture of a sprite, by name and frame. */
+function findFrame(def: Pick<PackDefinition, "id" | "sprites">, name: string, frame: number = 0): FrameDef {
+  const spriteDef = Object.hasOwn(def.sprites, name) ? def.sprites[name] : undefined;
+  if (!spriteDef) throw new Error(`Atlas "${def.id}": sprite "${name}" not found`);
+  return isAnimated(spriteDef) ? spriteDef.frames[frame % spriteDef.frames.length] : spriteDef;
+}
+
+/** Where the pivot is in the picture as it is drawn, as a fraction of its size. */
+function pivotFraction(frame: FrameDef, w: number, h: number, flipX = false, flipY = false): { x: number; y: number } {
+  const x = frame.pivot ? frame.pivot.x / w : 0.5;
+  const y = frame.pivot ? frame.pivot.y / h : 0.5;
+  return { x: flipX ? 1 - x : x, y: flipY ? 1 - y : y };
+}
+
+/**
+ * Where a sprite, its points and its collision shapes are in the world. Needs no window and no texture, so
+ * rules and tests can use it. A flipped sprite is mirrored around its pivot. Rotation is not supported.
+ *
+ * @param def - The definition that the atlas was loaded from.
+ * @param name - Name of the sprite.
+ * @param opts - Position of the pivot, and the same scale, flip and frame as for drawing.
+ *
+ * @example
+ * const { points, shapes } = placeSprite(knight, "attack", { x: 100, y: 200, frame: 1, flipX: true });
+ * drawSword(points.hand);
+ * if ("w" in shapes.blade && aabbOverlap(shapes.blade, enemy)) hit(enemy);
+ */
+export function placeSprite(def: PackDefinition, name: string, opts: PlaceOptions): PlacedSprite {
+  const frame = findFrame(def, name, opts.frame);
+  const scale = opts.scale ?? 1;
+  const width = frame.w ?? def.tileSize ?? 16;
+  const height = frame.h ?? def.tileSize ?? 16;
+  const pivot = pivotFraction(frame, width, height, opts.flipX, opts.flipY);
+  const x = opts.x - pivot.x * width * scale;
+  const y = opts.y - pivot.y * height * scale;
+  // `size` is the extent of a box, because its mirrored left edge is its old right edge.
+  const placeX = (px: number, size = 0) => x + (opts.flipX ? width - px - size : px) * scale;
+  const placeY = (py: number, size = 0) => y + (opts.flipY ? height - py - size : py) * scale;
+
+  const points: PlacedSprite["points"] = {};
+  for (const [key, point] of Object.entries(frame.points ?? {})) points[key] = { x: placeX(point.x), y: placeY(point.y) };
+  const shapes: PlacedSprite["shapes"] = {};
+  for (const [key, shape] of Object.entries(frame.shapes ?? {})) {
+    shapes[key] = "radius" in shape
+      ? { x: placeX(shape.x), y: placeY(shape.y), radius: shape.radius * scale }
+      : { x: placeX(shape.x, shape.w), y: placeY(shape.y, shape.h), w: shape.w * scale, h: shape.h * scale };
+  }
+  return { x, y, w: width * scale, h: height * scale, points, shapes };
 }
 
 /**
@@ -230,26 +314,11 @@ export function loadAtlasFromDef(
     },
 
     sprite(name: string, opts: AtlasSpriteOptions): SpriteOptions {
-      const spriteDef = sprites[name];
-      if (!spriteDef) {
-        throw new Error(`Atlas "${def.id}": sprite "${name}" not found`);
-      }
-
-      let px: number, py: number, pw: number, ph: number;
-
-      if (isAnimated(spriteDef)) {
-        const frameIdx = opts.frame ?? 0;
-        const frame = spriteDef.frames[frameIdx % spriteDef.frames.length];
-        px = frame.x;
-        py = frame.y;
-        pw = frame.w ?? tileSize;
-        ph = frame.h ?? tileSize;
-      } else {
-        px = spriteDef.x;
-        py = spriteDef.y;
-        pw = spriteDef.w ?? tileSize;
-        ph = spriteDef.h ?? tileSize;
-      }
+      const frame = findFrame(def, name, opts.frame);
+      const px = frame.x;
+      const py = frame.y;
+      const pw = frame.w ?? tileSize;
+      const ph = frame.h ?? tileSize;
 
       // Apply overrides
       const w = opts.w ?? pw;
@@ -264,11 +333,11 @@ export function loadAtlasFromDef(
         h: ph / sheetHeight,
       };
 
-      // Build SpriteOptions - center sprite at position
+      const pivot = pivotFraction(frame, pw, ph, opts.flipX, opts.flipY);
       const result: SpriteOptions = {
         textureId,
-        x: opts.x - (w * scale) / 2,
-        y: opts.y - (h * scale) / 2,
+        x: opts.x - pivot.x * w * scale,
+        y: opts.y - pivot.y * h * scale,
         w: w * scale,
         h: h * scale,
         uv,
@@ -277,8 +346,8 @@ export function loadAtlasFromDef(
 
       if (opts.rotation !== undefined) {
         result.rotation = opts.rotation;
-        result.originX = opts.originX ?? 0.5;
-        result.originY = opts.originY ?? 0.5;
+        result.originX = opts.originX ?? pivot.x;
+        result.originY = opts.originY ?? pivot.y;
       }
       if (opts.flipX) result.flipX = true;
       if (opts.flipY) result.flipY = true;

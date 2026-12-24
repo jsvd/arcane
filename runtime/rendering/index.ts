@@ -75,16 +75,20 @@ export { createMaterial } from "./material.ts";
 
 // Sprite Atlas
 export type {
+  FrameShape,
+  FrameDef,
   StaticSpriteDef,
   AnimatedSpriteDef,
   SpriteDef,
   PackDefinition,
   LoadAtlasOptions,
   AtlasSpriteOptions,
+  PlaceOptions,
+  PlacedSprite,
   SpriteInfo,
   SpriteAtlas,
 } from "./atlas.ts";
-export { loadAtlasFromDef, createAtlasBuilder } from "./atlas.ts";
+export { loadAtlasFromDef, createAtlasBuilder, placeSprite } from "./atlas.ts";
 
 // Placeholder sprites (prototyping)
 export type { PlaceholderShape, PlaceholderOptions } from "./placeholder.ts";
