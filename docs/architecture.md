@@ -126,6 +126,32 @@ A sprite is translucent if it says so, or if its opacity or tint alpha is below 
 
 The times are medians of 300 frames with an optimized engine on Mesa's software Vulkan with 2 busy cores. They do not describe real hardware. The counts hold everywhere. A draw call makes one buffer. Without masks and depth, the numbers of buffers, textures, bind groups and pipelines are the same as before. Pipelines for masks and depth are made when they are first needed, which can make that frame longer.
 
+#### Meshes
+
+`drawMesh()` draws textured triangles instead of the quad of a sprite. A mesh is a sprite command with other vertex buffers (`core/src/renderer/mesh.rs`). So it has the same shaders, layers, depth, masks, lights, materials, blend modes and custom shaders, and keeps its place among sprites of the same texture.
+
+| | Uploaded | Size |
+| --- | --- | ---: |
+| Triangles, UVs and positions at rest | Once, with the first draw. They stay until a hot reload | 6 bytes per triangle, 16 per vertex |
+| Positions of a deformed mesh | Every frame, for each draw | 8 bytes per vertex |
+| A mesh at rest, or a stiff one in a hand | Never again | – |
+
+Meshes at rest that follow each other with the same texture and material share a draw call. A deformed mesh has one of its own.
+
+A normal map turns with every triangle. The directions of the texture come from screen derivatives, in shader functions that only meshes use.
+
+**Cost** of 100 meshes with 200 vertices and 198 triangles each, next to 1,000 sprites:
+
+| | Draw calls | Uploaded per frame | Record |
+| --- | ---: | ---: | ---: |
+| 1,000 sprites | 1 | – | 0.4 to 0.9 ms |
+| 100 meshes at rest | 1 | – | 0.4 to 0.5 ms |
+| 100 deformed meshes | 100 | 160 KB | 4 to 18 ms |
+
+The times are the medians of five runs in a debug build, on Mesa's software Vulkan with 2 very busy cores. They do not describe real hardware. The counts and bytes hold everywhere, and `a_moving_mesh_uploads_only_its_positions` in `core/tests/renderer_gpu/meshes.rs` checks them. Sprites without a mesh have the same draw calls, buffers, bind groups and pipelines as before. Pipelines for meshes are made when they are first needed.
+
+**Not supported:** UVs that move, vertex colors, more than 65,536 vertices in a mesh, and a depth for each vertex. The Rust side leaves out a mesh whose vertices are missing. It does not check indices, because `compileMesh()` did.
+
 #### Global Illumination — Radiance Cascades
 
 Arcane implements 2D global illumination using Radiance Cascades, a multi-scale ray-marching approach run as a GPU compute pipeline (`core/renderer/radiance.rs`, `shaders/radiance.wgsl`).
@@ -296,6 +322,7 @@ Drawing functions pack what they are given into the current frame. The host gets
 TypeScript                          In the frame
 ─────────                          ────────────
 drawSprite({...})           →      21 values in the pass's sprite buffer
+drawMesh(mesh, {...})       →      The same 21 values, and the vertices if it is deformed
 drawTilemap(id)             →      One sprite per visible tile, in order with other sprites
 drawText(str, x, y, opts)   →      One sprite per glyph, and the text for tests
 drawCircle(x, y, r, opts)   →      Triangles in the pass's shape buffer
@@ -304,6 +331,28 @@ addPointLight(x, y, ...)    →      frame.lighting.pointLights
 ```
 
 The native host makes one call for each kind of draw in a pass, whatever the number of sprites. Physics calls go to Rust one by one, because batching them gained nothing. To read many bodies, use `getAllBodyStates()`.
+
+### Bones and Poses (`runtime/rig/`)
+Three kinds of plain data stay apart, so each can be exchanged:
+
+| Data | Has | Knows nothing of |
+|---|---|---|
+| `Skeleton` | Bones with parents, and named sockets | Meshes, textures, animation |
+| `Mesh` | Positions, UVs, triangles, and weights by bone name | Textures and animation |
+| `Clip`, `Pose` | Offsets from rest, by bone name | Meshes, textures and the size of the bones |
+
+```
+samplePose(clip, time) → blendPoses(a, b, amount) → placeBones(skeleton, pose) → deformMesh(mesh, bones) → drawMesh()
+                                                                               → placeSocket(bones, "hand", at)
+```
+
+- All of it is TypeScript without a window. It uses `sin()` and `cos()` from `runtime/sim`, so rules may ask where a blade is, and `node scripts/check-parity.mjs` finds the same bones and vertices in Node and embedded V8.
+- The `compile` functions refuse wrong indices, circles of bones, missing bones, weights that do not add up to 1 and keys out of order. The error has every problem with its file and place, such as `arm.json: weights[7]`.
+- A vertex is the weighted mean of where its bones take it (linear blend skinning). A joint that bends far gets thinner. More columns do not help, a corrective bone does.
+- One character of the [demo](../demos/marionette/marionette.ts) has 14 bones and 240 vertices. Its pose and its vertices took 0.15 ms in Node on the busy machine of the table above.
+- There is no importer. [ADR-027](technical-decisions.md#adr-027-bones-and-meshes-in-a-format-of-our-own) compares formats.
+
+See the [guide for game authors](../templates/default/docs/animation.md#characters-with-bones).
 
 ### Procedural Generation (`runtime/procgen/`)
 - Wave Function Collapse (WFC) algorithm for tile-based level generation
@@ -371,6 +420,7 @@ arcane/
 │   │   ├── scene.rs         # Draws passes in order: targets, world, GI, screen space
 │   │   ├── depth_stencil.rs # Masks and depth
 │   │   ├── sprite.rs        # Instanced quad rendering + lighting
+│   │   ├── mesh.rs          # Textured triangles for sprites
 │   │   ├── geometry.rs      # GPU geometry batch: colored triangles/lines for shapes
 │   │   ├── lighting.rs      # Point lights, ambient, GPU uniform
 │   │   ├── radiance.rs      # Radiance Cascades 2D GI compute pipeline

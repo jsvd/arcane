@@ -364,3 +364,37 @@ Isometric levels with bridges and roofs need an order for tiles, walls and actor
 - Rows fail for a bat beside a wall on the same tile, and for an actor between two tiles.
 - Depth per pixel needs a depth image for every sprite, and changes the renderer. The comparison needs neither, and is exact for boxes.
 - It costs more than a formula: 1.2 ms for 833 parts. If that becomes too much, the parts of the solids can keep their order while only actors are sorted in.
+
+---
+
+## ADR-027: Bones and Meshes in a Format of Our Own
+
+### Context
+Characters should bend, blend from one motion into another, and hold things that can be exchanged ([#27](https://github.com/jsvd/arcane/issues/27)). Later, a mesh should come from an image and take poses that exist ([#105](https://github.com/jsvd/arcane/issues/105)). Editors for such characters exist, each with a file format.
+
+### Options for the format
+**This table is from general knowledge and was not checked against a source.** Check the license and the current version of a format before anyone writes an importer.
+
+| Format | Fits | Against it |
+|---|---|---|
+| Spine | Weighted meshes, sockets and blending. The most used one for 2D | The runtimes need a license for the editor from everyone who builds with them. Whether a separate reader of the JSON does is a legal question |
+| DragonBones | Much like Spine. The runtimes were under the MIT license | Development seemed to have stopped |
+| glTF 2.0 | An open standard for bones, weights and clips. Many tools write it | Made for 3D: quaternions, 4 by 4 matrices and binary buffers. No draw order and no convention for 2D |
+| Live2D Cubism | Fine deformation of faces | Closed core library, and a license that depends on revenue |
+| Rive | Bones, meshes and state machines, with runtimes under the MIT license | A binary format made for vector graphics and its own renderer |
+| Spriter SCML, Lottie | Simple text formats | Mostly parts that move as a whole. Lottie has vector shapes and no bones for meshes |
+
+### Options for the work of each frame
+1. **Deform in a shader.** Uploads only the bones, but needs another vertex layout, a limit on bones, and gives a test nothing to compare.
+2. **Deform in Rust.** Fast, but Node would need a second implementation.
+3. **Deform in TypeScript** and upload the positions.
+
+### Decision
+**A plain data format of our own, and no importer** (`runtime/rig/`). **Deform in TypeScript.** Skeletons, meshes and clips are separate and refer to each other only by the names of bones. A clip holds offsets from rest.
+
+### Rationale
+- None of the formats is open, made for 2D and alive at once, as far as we know. An importer can turn any of them into ours later, outside the runtime.
+- Names and offsets let characters of different sizes share a clip. That is what #105 needs.
+- The same function gives the drawn vertices, the place of a sword in a rule and the numbers in a test.
+- The cost is time on the CPU and 8 bytes for each vertex and frame. For crowds, a shader could take over behind `drawMesh()`, and the TypeScript version would be its reference.
+- Angles blend from number to number and not by the shorter way. A blend then never jumps, but a clip that ends after a whole turn turns back.
