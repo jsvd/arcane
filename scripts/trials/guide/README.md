@@ -57,7 +57,20 @@ Three runs for each arm. The same model and settings for all nine, and all in ne
 
 ### Arm d: after the guide was changed
 
-Arm d asks whether [#166](https://github.com/jsvd/arcane/issues/166) made the answer cheaper. It is arm a with the engine, guide and binary of that change. The game, the questions, the prompt and the key are the same. **It has not been run yet.**
+Arm d asks whether [#166](https://github.com/jsvd/arcane/issues/166) made the answer cheaper. It is arm a with the engine, guide and binary of that change. The game, the questions, the prompt and the key are the same.
+
+| Run | Right | Wrong or missing | Tokens | Tool calls | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| d-1 | 27 of 27 | 0 | 111,199 | 12 | 142 |
+| d-2 | 27 of 27 | 0 | 114,816 | 9 | 175 |
+| d-3 | 27 of 27 | 0 | 118,315 | 12 | 127 |
+
+Run on 24 December 2026, two hours after the others, with the same model, three at once.
+
+- **By the rule from before the runs, no clear difference from arm a.** The mean fell from 125,387 to 114,777, by 8%. But the dearest run of d took 248 tokens more than the cheapest of a.
+- **G1 is still cheaper.** Every run of c took fewer tokens than every run of d, 102,000 on average.
+- **`understand`, `explain` and `impact` were not used.** The guide now says that a search is cheaper on a game of this size, so this was expected.
+- What `arcane` printed fell from 28 to 34 KB in each run to 4 to 13 KB.
 
 **Whoever changed the guide knew the questions**, the answers and the logs of the nine runs. Arm d is not blind, and it cannot show that the guide is better for other tasks. What was done against it:
 
