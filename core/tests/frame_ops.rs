@@ -57,16 +57,27 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
     assert_eq!((target.target, target.screen_space), (Some(3), false));
     assert_eq!((target.sprites[0].texture_id, target.sprites[0].w), (1, 32.0));
     assert_eq!((world.target, world.screen_space), (None, false));
-    let [sprite, with_material] = &world.sprites[..] else { panic!() };
+    let [sprite, with_material, masked] = &world.sprites[..] else { panic!() };
     assert_eq!([sprite.x, sprite.y, sprite.w, sprite.h], [5.0, 6.0, 7.0, 8.0]);
     assert_eq!((sprite.texture_id, sprite.shader_id, sprite.blend_mode, sprite.flip_y), (2, 1, 1, false));
     assert_eq!((sprite.material_id, with_material.material_id, with_material.flip_x), (0, 1, true));
     let line = GeoCommand::LineSeg {
-        x1: 1.0, y1: 2.0, x2: 3.0, y2: 4.0, thickness: 5.0, r: 0.0, g: 1.0, b: 0.0, a: 1.0, layer: 6,
+        x1: 1.0, y1: 2.0, x2: 3.0, y2: 4.0, thickness: 5.0, r: 0.0, g: 1.0, b: 0.0, a: 1.0, layer: 6, mask: 0,
     };
-    assert_eq!(world.shapes, [line]);
+    let [first_shape, masked_line] = &world.shapes[..] else { panic!() };
+    assert_eq!(*first_shape, line);
+    assert_eq!((masked_line.layer(), masked_line.mask()), (7, 2));
     assert!(matches!(world.sdf[0].fill, SdfFill::Glow { color: [0.0, 0.0, 1.0, 1.0], intensity: 2.0 }));
-    assert_eq!((world.sdf[0].x, world.sdf[0].y, world.sdf[0].layer), (1.0, 2.0, 9));
+    assert_eq!((world.sdf[0].x, world.sdf[0].y, world.sdf[0].layer, world.sdf[0].mask), (1.0, 2.0, 9, 2));
+
+    // Masks count from 1. The second lies within the first.
+    assert_eq!((sprite.mask, sprite.depth, sprite.translucent), (0, None, false));
+    assert_eq!((masked.mask, masked.depth, masked.translucent, masked.w), (2, Some(1.5), true, 2.0));
+    let [outer, inner] = &world.masks[..] else { panic!("{:?}", world.masks) };
+    assert_eq!((outer.within, outer.inverted, inner.within, inner.inverted), (0, false, 1, true));
+    assert_eq!((outer.world.sprites[0].w, outer.world.shapes.len(), outer.screen.sprites.len()), (9.0, 0, 0));
+    assert_eq!((inner.screen.shapes.len(), inner.world.sprites.len(), inner.world.shapes.len()), (1, 0, 0));
+    assert!(target.masks.is_empty() && screen.masks.is_empty());
     assert_eq!((screen.target, screen.screen_space), (None, true));
     assert_eq!((screen.sprites[0].layer, screen.sprites[0].flip_y), (-5, true));
 

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use wgpu::util::DeviceExt;
 
-use super::sprite::blend_pipelines;
+use super::sprite::{SpriteShader, BLEND_ALPHA, BLEND_SCREEN};
 use super::texture::{TextureId, TextureStore};
 
 /// Extra channels for sprites. Each has the layout of the color texture, but may have another size.
@@ -19,8 +19,7 @@ pub struct Material {
 /// The pipelines and bind groups of sprites with a material. Made with the first material, so
 /// a game without materials pays nothing.
 pub(super) struct Materials {
-    /// One pipeline per blend mode
-    pub pipelines: [wgpu::RenderPipeline; 4],
+    pub shader: SpriteShader,
     lighting_layout: wgpu::BindGroupLayout,
     material_layout: wgpu::BindGroupLayout,
     flat: wgpu::TextureView,
@@ -91,8 +90,9 @@ impl Materials {
                 .create_view(&Default::default())
         };
         Self {
-            pipelines: blend_pipelines(
-                device, "material", &pipeline_layout, &shader, ["vs_material", "fs_material"], format,
+            shader: SpriteShader::new(
+                device, "material", pipeline_layout, shader, ["vs_material", "fs_material", "fs_material_cutout"], format,
+                BLEND_ALPHA..=BLEND_SCREEN,
             ),
             lighting_layout,
             material_layout,

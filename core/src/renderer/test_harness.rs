@@ -20,6 +20,7 @@ pub struct TestGpu {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub format: wgpu::TextureFormat,
+    pub depth_stencil: bool,
 }
 
 /// A GPU context for headless testing that provides the same interface
@@ -89,6 +90,7 @@ impl TestGpu {
             device,
             queue,
             format: wgpu::TextureFormat::Rgba8Unorm,
+            depth_stencil: super::depth_stencil::supported(&adapter),
         })
     }
 

@@ -7,6 +7,8 @@ pub struct GpuContext {
     pub queue: wgpu::Queue,
     pub surface: wgpu::Surface<'static>,
     pub config: wgpu::SurfaceConfiguration,
+    /// Whether the driver can give masks and depth what they need.
+    pub depth_stencil: bool,
 }
 
 impl GpuContext {
@@ -66,6 +68,7 @@ impl GpuContext {
             queue,
             surface,
             config,
+            depth_stencil: super::depth_stencil::supported(&adapter),
         })
     }
 }

@@ -13,8 +13,10 @@
 import { headless } from "../host/index.ts";
 import type { HeadlessHost } from "../host/headless.ts";
 import { IDLE_INPUT } from "../host/headless.ts";
-import { FLIP_X, FLIP_Y, MATERIAL_SHIFT, SHAPE_STRIDE, SPRITE_STRIDE } from "../host/frame.ts";
-import type { AudioCommand, FrameInput, FrameOutput, Lighting, Pass, SdfShape } from "../host/types.ts";
+import {
+  BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, MATERIAL_SHIFT, SHAPE_STRIDE, SPRITE_STRIDE, TRANSLUCENT,
+} from "../host/frame.ts";
+import type { AudioCommand, Draws, FrameInput, FrameOutput, Lighting, Pass, SdfShape } from "../host/types.ts";
 import { _finishFrame } from "../rendering/loop.ts";
 
 /** Where something was drawn. */
@@ -23,6 +25,18 @@ export type DrawnIn = {
   screenSpace: boolean;
   /** The render target it went into, or null for the window. */
   target: number | null;
+  /** The mask that limits it. Undefined without one. */
+  mask?: DrawnMask;
+};
+
+/** One call of `withMask()`. Everything that it limits refers to the same object. */
+export type DrawnMask = {
+  inverted: boolean;
+  /** What makes the area. */
+  sprites: DrawnSprite[];
+  shapes: DrawnShape[];
+  /** The mask that this one is nested in. */
+  within?: DrawnMask;
 };
 
 /** One textured quad: a sprite, a glyph, a tile or a part of a UI widget. */
@@ -35,6 +49,9 @@ export type DrawnSprite = DrawnIn & {
   w: number;
   h: number;
   layer: number;
+  /** Undefined without one. */
+  depth?: number;
+  translucent: boolean;
   uv: { x: number; y: number; w: number; h: number };
   tint: { r: number; g: number; b: number; a: number };
   rotation: number;
@@ -73,7 +90,7 @@ export type DrawnText = DrawnIn & {
 
 /**
  * One frame as the host received it. Lists are in submission order: render targets, then the world,
- * then screen space. Within each of them, layers decide what covers what.
+ * then screen space. In each of them, masked draws come last. Within each of them, layers decide what covers what.
  */
 export type RecordedFrame = {
   sprites: DrawnSprite[];
@@ -139,10 +156,9 @@ export function playFrame(input: Partial<FrameInput> = {}): RecordedFrame {
 
 function decode(host: HeadlessHost, frame: FrameOutput): RecordedFrame {
   const { camera, background, lighting, audio } = frame;
-  const all = <T>(read: (pass: Pass) => T[]) =>
-    frame.passes.flatMap((pass) => read(pass).map((item) => ({
-      ...item, screenSpace: pass.space === "screen", target: pass.target,
-    })));
+  const groups = frame.passes.flatMap((pass) => decodeMasks(host, pass));
+  const all = <T>(read: (draws: Draws) => T[]) =>
+    groups.flatMap(({ draws, ...drawnIn }) => read(draws).map((item) => ({ ...item, ...drawnIn })));
   const params = (flat: readonly number[]) =>
     Array.from({ length: flat.length / 6 }, (_, i): DrawnParam => {
       const [id, slot, ...values] = flat.slice(i * 6, i * 6 + 6);
@@ -152,11 +168,33 @@ function decode(host: HeadlessHost, frame: FrameOutput): RecordedFrame {
     camera, background, lighting, audio,
     shaderParams: params(frame.shaderParams),
     effectParams: params(frame.effectParams),
-    sprites: all((pass) => decodeSprites(host, pass.sprites)),
-    shapes: all((pass) => decodeShapes(pass.shapes)),
-    texts: all((pass) => [...pass.texts]),
-    sdf: all((pass) => [...pass.sdf]),
+    sprites: all((draws) => decodeSprites(host, draws.sprites)),
+    shapes: all((draws) => decodeShapes(draws.shapes)),
+    texts: all((draws) => [...draws.texts]),
+    sdf: all((draws) => [...draws.sdf]),
   };
+}
+
+/** The draws of a pass without a mask, and then those of each mask. */
+function decodeMasks(host: HeadlessHost, pass: Pass): (DrawnIn & { draws: Draws })[] {
+  const { target } = pass;
+  const masks: DrawnMask[] = [];
+  for (const { inverted, within, area } of pass.masks) {
+    const spaces = [{ draws: area.world, screenSpace: false }, { draws: area.screen, screenSpace: true }];
+    masks.push({
+      inverted,
+      sprites: spaces.flatMap(({ draws, screenSpace }) =>
+        decodeSprites(host, draws.sprites).map((sprite) => ({ ...sprite, screenSpace, target }))),
+      shapes: spaces.flatMap(({ draws, screenSpace }) =>
+        decodeShapes(draws.shapes).map((shape) => ({ ...shape, screenSpace, target }))),
+      ...(within !== null && { within: masks[within] }),
+    });
+  }
+  const screenSpace = pass.space === "screen";
+  return [
+    { draws: pass, screenSpace, target },
+    ...pass.masks.map(({ draws }, index) => ({ draws, screenSpace, target, mask: masks[index] })),
+  ];
 }
 
 function decodeSprites(host: HeadlessHost, floats: Float32Array): Omit<DrawnSprite, keyof DrawnIn>[] {
@@ -167,7 +205,8 @@ function decodeSprites(host: HeadlessHost, floats: Float32Array): Omit<DrawnSpri
     const color = asset?.type === "color"
       ? { r: asset.r / 255, g: asset.g / 255, b: asset.b / 255, a: asset.a / 255 }
       : undefined;
-    const materialId = ints[i + 17] >>> MATERIAL_SHIFT;
+    const flags = ints[i + 17];
+    const materialId = flags >>> MATERIAL_SHIFT;
     const material = host.material(materialId);
     return {
       textureId: ints[i],
@@ -177,8 +216,9 @@ function decodeSprites(host: HeadlessHost, floats: Float32Array): Omit<DrawnSpri
       uv: { x: floats[i + 6], y: floats[i + 7], w: floats[i + 8], h: floats[i + 9] },
       tint: { r: floats[i + 10], g: floats[i + 11], b: floats[i + 12], a: floats[i + 13] },
       rotation: floats[i + 14], originX: floats[i + 15], originY: floats[i + 16],
-      flipX: (ints[i + 17] & FLIP_X) !== 0, flipY: (ints[i + 17] & FLIP_Y) !== 0,
-      opacity: floats[i + 18], blendMode: BLEND_MODES[floats[i + 19]], shaderId: ints[i + 20], materialId,
+      flipX: (flags & FLIP_X) !== 0, flipY: (flags & FLIP_Y) !== 0,
+      ...(flags & HAS_DEPTH && { depth: floats[i + 19] }), translucent: (flags & TRANSLUCENT) !== 0,
+      opacity: floats[i + 18], blendMode: BLEND_MODES[(flags >>> BLEND_SHIFT) & 3], shaderId: ints[i + 20], materialId,
       ...(material && {
         material: {
           normal: material.normal, emissive: material.emissive, emissiveIntensity: material.emissiveIntensity,

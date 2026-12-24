@@ -115,6 +115,45 @@ setPartVisible(knight, "sword", hasSword);
 
 Parts with `flipWithParent: false` stay in place when the group flips (useful for symmetrical elements). Part opacity multiplies with group opacity.
 
+## Depth Within a Layer
+
+Give things that walk around each other the same `layer`, and the y of their feet as `depth`. Greater is nearer. The order in which you draw them does not matter.
+
+```typescript
+drawSprite({ textureId: hero, x, y, w: 32, h: 48, layer: 1, depth: y + 48 });
+drawSprite({ textureId: wallWithWindows, x: 200, y: 100, w: 128, h: 128, layer: 1, depth: 228 });
+drawSprite({ textureId: smoke, x: 220, y: 90, w: 64, h: 64, layer: 1, depth: 240, translucent: true });
+```
+
+- Holes in a texture show what is behind. A pixel is left out if its alpha is below 0.5, and opaque otherwise.
+- Set `translucent: true` for textures to look through, such as glass, smoke and soft edges. An `opacity` below 1 does it too.
+- Any finite numbers work. The layer still comes first.
+- Within a layer, sprites without a depth are behind the others. Shapes, text and tilemaps have no depth. Put them on another layer.
+- `atlas.draw()` and `drawAnimatedSprite()` take a `depth` too.
+
+## Masks
+
+`withMask(area, draw)` shows what `draw` draws only where `area` covers the screen. The area itself is not shown.
+
+```typescript
+// A round window into another place
+withMask(() => drawCircle(200, 150, 60), () => drawTilemap(otherWorld));
+
+// Open the roof above the player
+withMask(() => drawCircle(player.x, player.y, 48), () => drawSprite(roof), { invert: true });
+
+// A list that ends at the edge of its panel
+withMask(() => drawRect(20, 40, 200, 160, { screenSpace: true }), () => drawList(items, scroll));
+```
+
+- The area can be sprites with holes, shapes, tiles, or text with `font: getDefaultFont()`. What counts is an alpha of at least 0.5.
+- Everything can be masked, also text and SDF shapes. Layers work as if there was no mask.
+- Masks inside `draw` are limited to the outer one.
+- A mask has hard edges and lasts for one frame.
+- Each change of the mask costs a render pass. Draw many things in one `withMask()`, on few layers.
+
+In tests, a recorded sprite has `depth` and `mask`. `mask.shapes` and `mask.sprites` are the area. The headless host does not cut anything out.
+
 ## Text
 
 ### Bitmap Text (Fixed-Size)

@@ -1,4 +1,4 @@
-import type { AudioBusName, AudioCommand, FrameOutput, Host, SdfShape } from "./types.ts";
+import type { AudioBusName, AudioCommand, Draws, FrameOutput, Host, SdfShape } from "./types.ts";
 import type { Physics } from "./physics.ts";
 
 /** The operations of core/src/scripting/render_ops.rs, by name. */
@@ -78,12 +78,22 @@ function submitFrame(ops: Ops, frame: FrameOutput): void {
 
   for (const pass of frame.passes) {
     ops.op_begin_pass(pass.target ?? 0, pass.space === "screen"); // No target has ID 0
-    if (pass.sprites.length) ops.op_submit_sprite_batch(bytes(pass.sprites));
-    if (pass.shapes.length) ops.op_submit_shapes(bytes(pass.shapes));
-    for (const shape of pass.sdf) ops.op_submit_sdf(shape.expr, bytes(packSdf(shape)));
+    submitDraws(ops, pass);
+    for (const { within, inverted, area: { world, screen }, draws } of pass.masks) {
+      // Rust counts masks from 1. What follows belongs to this one.
+      ops.op_add_mask(within === null ? 0 : within + 1, inverted,
+        bytes(world.sprites), bytes(world.shapes), bytes(screen.sprites), bytes(screen.shapes));
+      submitDraws(ops, draws);
+    }
   }
 
   for (const command of frame.audio) submitAudio(ops, command);
+}
+
+function submitDraws(ops: Ops, { sprites, shapes, sdf }: Draws): void {
+  if (sprites.length) ops.op_submit_sprite_batch(bytes(sprites));
+  if (shapes.length) ops.op_submit_shapes(bytes(shapes));
+  for (const shape of sdf) ops.op_submit_sdf(shape.expr, bytes(packSdf(shape)));
 }
 
 function bytes({ buffer, byteOffset, byteLength }: Float32Array): Uint8Array {

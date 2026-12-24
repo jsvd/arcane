@@ -45,7 +45,9 @@ use std::hash::{Hash, Hasher};
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 
+use super::depth_stencil::Stencil;
 use super::gpu::GpuContext;
+use super::sprite::Phase;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -90,6 +92,8 @@ pub struct SdfCommand {
     pub scale: f32,
     /// Opacity (0..1).
     pub opacity: f32,
+    /// Index into the masks of the [`Pass`](super::Pass), from 1. 0 for none.
+    pub mask: u32,
 }
 
 // ---------------------------------------------------------------------------
@@ -703,8 +707,8 @@ struct CameraUniform {
 
 /// Manages cached SDF pipelines and renders SDF commands.
 pub struct SdfPipelineStore {
-    /// Cached render pipelines keyed by `compute_pipeline_key(expr, fill)`.
-    pipelines: HashMap<u64, wgpu::RenderPipeline>,
+    /// Cached render pipelines keyed by `compute_pipeline_key(expr, fill)` and the use of the stencil.
+    pipelines: HashMap<(u64, Stencil), wgpu::RenderPipeline>,
     /// Shared pipeline layout (all SDF pipelines use the same bind group layout).
     pipeline_layout: wgpu::PipelineLayout,
     /// Camera bind group layout (group 0).
@@ -876,8 +880,15 @@ impl SdfPipelineStore {
         fill: &SdfFill,
     ) -> u64 {
         let key = compute_pipeline_key(sdf_expr, fill);
+        self.ensure_pipeline(device, sdf_expr, fill, Stencil::Absent);
+        key
+    }
+
+    /// Compile the pipeline of a shape for the attachment of its render pass, unless it is cached.
+    fn ensure_pipeline(&mut self, device: &wgpu::Device, sdf_expr: &str, fill: &SdfFill, stencil: Stencil) {
+        let key = (compute_pipeline_key(sdf_expr, fill), stencil);
         if self.pipelines.contains_key(&key) {
-            return key;
+            return;
         }
 
         let wgsl = generate_sdf_shader(sdf_expr, fill);
@@ -975,14 +986,13 @@ impl SdfPipelineStore {
                 unclipped_depth: false,
                 conservative: false,
             },
-            depth_stencil: None,
+            depth_stencil: stencil.state(Phase::Flat),
             multisample: wgpu::MultisampleState::default(),
             multiview: None,
             cache: None,
         });
 
         self.pipelines.insert(key, pipeline);
-        key
     }
 
     /// Return the camera bind group layout for sharing with the sprite pipeline.
@@ -1009,11 +1019,6 @@ impl SdfPipelineStore {
             return;
         }
 
-        // Ensure all pipelines are compiled
-        for cmd in commands {
-            self.get_or_create_pipeline(device, &cmd.sdf_expr, &cmd.fill);
-        }
-
         let load_op = match clear_color {
             Some(color) => wgpu::LoadOp::Clear(color),
             None => wgpu::LoadOp::Load,
@@ -1033,6 +1038,22 @@ impl SdfPipelineStore {
             timestamp_writes: None,
             occlusion_query_set: None,
         });
+
+        self.draw(device, &mut render_pass, commands, Stencil::Absent);
+    }
+
+    /// Draw shapes in a render pass whose attachment they use as `stencil` says.
+    pub(super) fn draw(
+        &mut self,
+        device: &wgpu::Device,
+        render_pass: &mut wgpu::RenderPass<'_>,
+        commands: &[SdfCommand],
+        stencil: Stencil,
+    ) {
+        // Ensure all pipelines are compiled
+        for cmd in commands {
+            self.ensure_pipeline(device, &cmd.sdf_expr, &cmd.fill, stencil);
+        }
 
         render_pass.set_bind_group(0, &self.camera_bind_group, &[]);
         render_pass.set_bind_group(1, &self.time_bind_group, &[]);
@@ -1054,7 +1075,7 @@ impl SdfPipelineStore {
             }
 
             let batch = &commands[batch_start..i];
-            let pipeline = match self.pipelines.get(&key) {
+            let pipeline = match self.pipelines.get(&(key, stencil)) {
                 Some(p) => p,
                 None => continue, // should not happen after ensure step
             };

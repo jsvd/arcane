@@ -277,12 +277,12 @@ fn test_flush_commands_with_layer_sorting() {
         GeoCommand::Triangle {
             x1: 0.0, y1: 0.0, x2: 64.0, y2: 0.0, x3: 32.0, y3: 64.0,
             r: 1.0, g: 0.0, b: 0.0, a: 1.0,
-            layer: 0,
+            layer: 0, mask: 0,
         },
         GeoCommand::Triangle {
             x1: 16.0, y1: 16.0, x2: 48.0, y2: 16.0, x3: 32.0, y3: 48.0,
             r: 0.0, g: 1.0, b: 0.0, a: 1.0,
-            layer: 1, // Higher layer, renders on top
+            layer: 1, mask: 0, // Higher layer, renders on top
         },
     ];
 
@@ -481,7 +481,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     shaders.create(&gpu.device, 1, "passthrough", source);
 
-    assert!(shaders.get_pipeline(1).is_some());
+    assert!(shaders.contains(1));
     assert!(shaders.get_bind_group(1).is_some());
 }
 
@@ -507,7 +507,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     shaders.flush(&gpu.queue, 0.0, 0.016, [800.0, 600.0], [0.0, 0.0]);
 
     // If we got here without panicking, param setting works
-    assert!(shaders.get_pipeline(1).is_some());
+    assert!(shaders.contains(1));
 }
 
 #[test]
@@ -516,7 +516,7 @@ fn test_shader_missing_returns_none() {
     let gpu = TestGpu::new().expect("Failed to create GPU context");
     let shaders = gpu.create_shader_store();
 
-    assert!(shaders.get_pipeline(9999).is_none());
+    assert!(!shaders.contains(9999));
     assert!(shaders.get_bind_group(9999).is_none());
 }
 
@@ -740,7 +740,7 @@ fn test_sdf_solid_circle_render() {
         sdf_expr: "length(p) - 20.0".to_string(),
         fill: SdfFill::Solid { color: [1.0, 0.0, 0.0, 1.0] },
         x: 32.0, y: 32.0, bounds: 25.0, layer: 0,
-        rotation: 0.0, scale: 1.0, opacity: 1.0,
+        rotation: 0.0, scale: 1.0, opacity: 1.0, mask: 0,
     }];
 
     let mut encoder = gpu.device.create_command_encoder(
@@ -772,7 +772,7 @@ fn test_sdf_outline_circle() {
         sdf_expr: "length(p) - 20.0".to_string(),
         fill: SdfFill::Outline { color: [0.0, 1.0, 0.0, 1.0], thickness: 3.0 },
         x: 32.0, y: 32.0, bounds: 25.0, layer: 0,
-        rotation: 0.0, scale: 1.0, opacity: 1.0,
+        rotation: 0.0, scale: 1.0, opacity: 1.0, mask: 0,
     }];
 
     let mut encoder = gpu.device.create_command_encoder(
@@ -806,7 +806,7 @@ fn test_sdf_gradient_no_panic() {
             scale: 1.0,
         },
         x: 32.0, y: 32.0, bounds: 25.0, layer: 0,
-        rotation: 0.0, scale: 1.0, opacity: 1.0,
+        rotation: 0.0, scale: 1.0, opacity: 1.0, mask: 0,
     }];
 
     let mut encoder = gpu.device.create_command_encoder(
@@ -834,13 +834,13 @@ fn test_sdf_multiple_shapes() {
             sdf_expr: "length(p) - 10.0".to_string(),
             fill: SdfFill::Solid { color: [1.0, 0.0, 0.0, 1.0] },
             x: 16.0, y: 16.0, bounds: 15.0, layer: 0,
-            rotation: 0.0, scale: 1.0, opacity: 1.0,
+            rotation: 0.0, scale: 1.0, opacity: 1.0, mask: 0,
         },
         SdfCommand {
             sdf_expr: "length(p) - 10.0".to_string(),
             fill: SdfFill::Solid { color: [0.0, 0.0, 1.0, 1.0] },
             x: 48.0, y: 48.0, bounds: 15.0, layer: 1,
-            rotation: 0.0, scale: 1.0, opacity: 1.0,
+            rotation: 0.0, scale: 1.0, opacity: 1.0, mask: 0,
         },
     ];
 
@@ -867,7 +867,7 @@ fn test_sdf_glow_fill() {
         sdf_expr: "length(p) - 15.0".to_string(),
         fill: SdfFill::Glow { color: [1.0, 1.0, 0.0, 1.0], intensity: 2.0 },
         x: 32.0, y: 32.0, bounds: 25.0, layer: 0,
-        rotation: 0.0, scale: 1.0, opacity: 1.0,
+        rotation: 0.0, scale: 1.0, opacity: 1.0, mask: 0,
     }];
 
     let mut encoder = gpu.device.create_command_encoder(
@@ -907,7 +907,7 @@ fn make_sprite(tex_id: u32, x: f32, y: f32, w: f32, h: f32, layer: i32) -> arcan
         tint_r: 1.0, tint_g: 1.0, tint_b: 1.0, tint_a: 1.0,
         rotation: 0.0, origin_x: 0.5, origin_y: 0.5,
         flip_x: false, flip_y: false, opacity: 1.0,
-        blend_mode: 0, shader_id: 0, material_id: 0,
+        blend_mode: 0, shader_id: 0, material_id: 0, depth: None, translucent: false, mask: 0,
     }
 }
 
@@ -1152,7 +1152,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     shaders.flush(&gpu.queue, 1.0, 0.016, [800.0, 600.0], [100.0, 200.0]);
 
     // No panic = success
-    assert!(shaders.get_pipeline(1).is_some());
+    assert!(shaders.contains(1));
 }
 
 #[test]
@@ -1175,7 +1175,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     shaders.flush(&gpu.queue, 2.5, 0.016, [1024.0, 768.0], [50.0, 75.0]);
 
     // If we got here without panicking, built-in injection works
-    assert!(shaders.get_pipeline(1).is_some());
+    assert!(shaders.contains(1));
 }
 
 #[test]
@@ -1201,8 +1201,8 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     shaders.create(&gpu.device, 1, "shader1", source1);
     shaders.create(&gpu.device, 2, "shader2", source2);
 
-    assert!(shaders.get_pipeline(1).is_some());
-    assert!(shaders.get_pipeline(2).is_some());
+    assert!(shaders.contains(1));
+    assert!(shaders.contains(2));
     assert!(shaders.get_bind_group(1).is_some());
     assert!(shaders.get_bind_group(2).is_some());
 
@@ -1210,8 +1210,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 }
 
 // NOTE: PostProcess render tests (bloom, vignette, CRT) require &GpuContext
-// (needs a window surface for sprite_target/apply). Only API tests above are headless.
-// Full render-path postprocess tests would need `arcane dev` or a real window.
+// here. The path with post-processing is in renderer_gpu/masks.rs.
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Expanded Texture tests
@@ -1276,8 +1275,8 @@ fn test_texture_overwrite() {
 // ═══════════════════════════════════════════════════════════════════════════
 
 use arcane_core::renderer::{
-    EmissiveSurface, LightingState, Material, Pass, PointLight, RadianceState, Sampling, Scene,
-    ShaderStore, SpriteCommand, SpritePipeline, SpriteStats, TextureStore, sort_sprites,
+    Attachment, EmissiveSurface, LightingState, Material, Pass, PointLight, RadianceState, Sampling, Scene,
+    ShaderStore, SpriteCommand, SpritePipeline, SpriteStats, Surface, TextureStore, sort_sprites,
 };
 
 const GRAY: [f32; 4] = [0.4, 0.4, 0.4, 1.0];
@@ -1313,7 +1312,7 @@ fn place(screen_space: bool, [x, y, w, h]: [f32; 4]) -> [f32; 4] {
 /// The half of a rectangle above its falling diagonal.
 fn geo(screen_space: bool, rect: [f32; 4], [r, g, b, a]: [f32; 4], layer: i32) -> GeoCommand {
     let [x, y, w, h] = place(screen_space, rect);
-    GeoCommand::Triangle { x1: x, y1: y, x2: x + w, y2: y, x3: x + w, y3: y + h, r, g, b, a, layer }
+    GeoCommand::Triangle { x1: x, y1: y, x2: x + w, y2: y, x3: x + w, y3: y + h, r, g, b, a, layer, mask: 0 }
 }
 
 /// A square that covers the whole view, in the world.
@@ -1322,7 +1321,7 @@ fn sdf(color: [f32; 4], layer: i32) -> SdfCommand {
         sdf_expr: "max(abs(p.x), abs(p.y)) - 100.0".into(),
         fill: SdfFill::Solid { color },
         x: CAMERA[0] + 16.0, y: CAMERA[1] + 16.0, bounds: 100.0, layer,
-        rotation: 0.0, scale: 1.0, opacity: 1.0,
+        rotation: 0.0, scale: 1.0, opacity: 1.0, mask: 0,
     }
 }
 
@@ -1362,11 +1361,18 @@ impl Shot {
 }
 
 fn pass(screen_space: bool, sprites: Vec<SpriteCommand>, shapes: Vec<GeoCommand>, sdf: Vec<SdfCommand>) -> Pass {
-    Pass { target: None, screen_space, sprites, shapes, sdf }
+    Pass { target: None, screen_space, sprites, shapes, sdf, masks: vec![] }
 }
 
 /// Draw a 64×64 frame the way `Renderer::render_frame` does.
-fn shoot(mut passes: Vec<Pass>, lighting: &LightingState, gi: Option<&RadianceState>) -> Shot {
+fn shoot(passes: Vec<Pass>, lighting: &LightingState, gi: Option<&RadianceState>) -> Shot {
+    shoot_with(passes, lighting, gi, true)
+}
+
+/// `depth_stencil: false` is what a device without such attachments gets.
+fn shoot_with(
+    mut passes: Vec<Pass>, lighting: &LightingState, gi: Option<&RadianceState>, depth_stencil: bool,
+) -> Shot {
     let gpu = TestGpu::new().expect("Failed to create GPU context");
     let pipeline = gpu.create_sprite_pipeline();
     let mut geometry = gpu.create_geometry_batch();
@@ -1406,8 +1412,13 @@ fn shoot(mut passes: Vec<Pass>, lighting: &LightingState, gi: Option<&RadianceSt
         sprites: &pipeline,
         geometry: &mut geometry,
         sdf: &mut sdf_pipeline,
+        depth_stencil,
     }
-    .render(&mut passes, &mut encoder, &target.view, wgpu::Color::BLACK, gi.map(|_| &radiance));
+    .render(
+        &mut passes, &mut encoder,
+        Surface { color: &target.view, size: [64, 64], attachment: &mut Attachment::default() },
+        wgpu::Color::BLACK, gi.map(|_| &radiance),
+    );
     gpu.queue.submit([encoder.finish()]);
     let pixels = target.read_pixels(&gpu).expect("Failed to read pixels");
     Shot { target, pixels }
@@ -1572,11 +1583,11 @@ fn each_render_target_shows_its_own_area_and_takes_every_kind_of_draw() {
         let mut screen = make_sprite(WHITE_TEX, 0.0, half, half, half, 0);
         [screen.tint_r, screen.tint_g, screen.tint_b] = [0.0, 0.0, 1.0];
         let triangle = GeoCommand::Triangle {
-            x1: half, y1: half, x2: size, y2: half, x3: size, y3: size, r: 0.0, g: 1.0, b: 0.0, a: 1.0, layer: 0,
+            x1: half, y1: half, x2: size, y2: half, x3: size, y3: size, r: 0.0, g: 1.0, b: 0.0, a: 1.0, layer: 0, mask: 0,
         };
         [
-            Pass { target: Some(id), screen_space: false, sprites: vec![world], shapes: vec![triangle], sdf: vec![] },
-            Pass { target: Some(id), screen_space: true, sprites: vec![screen], shapes: vec![], sdf: vec![] },
+            Pass { target: Some(id), ..pass(false, vec![world], vec![triangle], vec![]) },
+            Pass { target: Some(id), ..pass(true, vec![screen], vec![], vec![]) },
         ]
     };
     // Two sizes in one frame. Each needs a camera of its own.
@@ -1589,8 +1600,9 @@ fn each_render_target_shows_its_own_area_and_takes_every_kind_of_draw() {
         sprites: &pipeline,
         geometry: &mut geometry,
         sdf: &mut sdf_pipeline,
+        depth_stencil: true,
     }
-    .render_targets(&targets, &mut passes, &LightingState::default().to_uniform());
+    .render_targets(&mut targets, &mut passes, &LightingState::default().to_uniform());
 
     // Copy each target into one that can be read, by drawing it as a sprite.
     for (id, size) in [(7, 64), (8, 16)] {
@@ -1695,10 +1707,13 @@ impl Stage {
             sprites: &self.sprites,
             geometry: &mut gpu.create_geometry_batch(),
             sdf: &mut gpu.create_sdf_pipeline(),
+            depth_stencil: true,
         }
         .render(
             &mut [pass(screen_space, sprites.to_vec(), vec![], vec![])],
-            &mut encoder, &target.view, wgpu::Color::BLACK, gi.map(|_| &radiance),
+            &mut encoder,
+            Surface { color: &target.view, size: [64, 64], attachment: &mut Attachment::default() },
+            wgpu::Color::BLACK, gi.map(|_| &radiance),
         );
         gpu.queue.submit([encoder.finish()]);
         Shot { pixels: target.read_pixels(gpu).unwrap(), target }
@@ -2057,3 +2072,6 @@ fn a_thousand_sprites_stay_in_one_batch_per_material() {
         println!("{name}: {want:?}, median {:.2?} to record, {:.2?} until the GPU is done", record[60], total[60]);
     }
 }
+
+#[path = "renderer_gpu/masks.rs"]
+mod masks;

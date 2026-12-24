@@ -10,15 +10,17 @@
  * - Point lights (classic falloff)
  * - Color temperature presets
  * - Materials: a stone wall with a normal map and glowing runes
+ * - Masks and depth: a hero behind walls with windows and glass, a hole cut into the walls, a well
  * - Day/night cycle
  * - Toggle between old point-lights and new GI
  *
  * Controls:
  * - Arrow keys: Move player/cursor
  * - G: Toggle GI on/off
- * - 1-6: Switch scenes (dungeon, lava, outdoor, neon, comparison, stone wall)
+ * - 1-7: Switch scenes (dungeon, lava, outdoor, neon, comparison, stone wall, hall)
  * - T: Cycle time of day (outdoor scene)
  * - M: Toggle materials (stone wall scene)
+ * - C: Toggle the hole in the walls (hall scene)
  * - +/-: Adjust GI intensity
  * - Mouse: Move spot light
  */
@@ -48,6 +50,7 @@ import {
 } from "../../runtime/rendering/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
 import { drawLine, rgb } from "../../runtime/ui/index.ts";
+import { drawHall } from "./hall.ts";
 import { createWall, WALL_SIZE } from "./stone-wall.ts";
 
 // --- Textures ---
@@ -71,8 +74,9 @@ function sprite(textureId: number, x: number, y: number, w: number, h: number, l
 // --- State ---
 let giEnabled = true;
 let giIntensity = 0.5;
-let currentScene = 1; // 1-6
+let currentScene = 1; // 1-7
 let materialsEnabled = true;
+let cutaway = true;
 let timeOfDay = 0.5; // noon
 let playerX = 200;
 let playerY = 300;
@@ -377,6 +381,14 @@ function drawStoneWallScene(VPW: number, VPH: number) {
   drawSprite({ color: { r: 1, g: 0.85, b: 0.6, a: 1 }, x: lampX - 4, y: lampY - 4, w: 8, h: 8, layer: 6 });
 }
 
+/** The hall is dim, and the hero carries a lamp. */
+function drawHallScene(VPW: number, VPH: number) {
+  setBackgroundColor({ r: 0.02, g: 0.02, b: 0.03 });
+  setAmbientLight(0.4, 0.4, 0.48);
+  drawHall(WALL, { x: playerX, y: playerY }, { width: VPW, height: VPH }, cutaway, frameCount / 60);
+  addPointLight(playerX, playerY - 20, 260, 1, 0.75, 0.45, 0.8);
+}
+
 // --- Game bootstrap ---
 
 const game = createGame({ name: "lighting-showcase" });
@@ -429,6 +441,8 @@ game.onFrame((ctx) => {
   if (isKeyPressed("4")) currentScene = 4;
   if (isKeyPressed("5")) currentScene = 5;
   if (isKeyPressed("6")) currentScene = 6;
+  if (isKeyPressed("7")) currentScene = 7;
+  if (isKeyPressed("c")) cutaway = !cutaway;
   if (isKeyPressed("m")) materialsEnabled = !materialsEnabled;
 
   // Time of day (outdoor scene)
@@ -499,10 +513,13 @@ game.onFrame((ctx) => {
     case 6:
       drawStoneWallScene(VPW, VPH);
       break;
+    case 7:
+      drawHallScene(VPW, VPH);
+      break;
   }
 
-  // Draw player with lantern glow
-  sprite(TEX_PLAYER, playerX - 8, playerY - 8, 16, 16, 5);
+  // Draw player with lantern glow. The hall draws its own.
+  if (currentScene !== 7) sprite(TEX_PLAYER, playerX - 8, playerY - 8, 16, 16, 5);
   addPointLight(playerX, playerY, 80, 0.9, 0.8, 0.6, 0.5);
 
   // Spot light following mouse (flashlight cone)
@@ -523,8 +540,8 @@ game.onFrame((ctx) => {
   }
 
   // HUD
-  const sceneName = ["", "Dungeon", "Lava", "Outdoor", "Neon", "Comparison", "Stone wall"][currentScene];
-  hud.text(`Scene: ${sceneName} (1-6)`, 10, 10, { scale: 1 });
+  const sceneName = ["", "Dungeon", "Lava", "Outdoor", "Neon", "Comparison", "Stone wall", "Hall"][currentScene];
+  hud.text(`Scene: ${sceneName} (1-7)`, 10, 10, { scale: 1 });
   hud.text(`GI: ${giEnabled ? "ON" : "OFF"} (G)`, 10, 24, { scale: 1 });
   hud.text(`Intensity: ${giIntensity.toFixed(1)} (+/-)`, 10, 38, { scale: 1 });
   if (currentScene === 3) {
@@ -534,4 +551,5 @@ game.onFrame((ctx) => {
     hud.text(`Time: ${timeLabel} (T)`, 10, 52, { scale: 1 });
   }
   if (currentScene === 6) hud.text(`Materials: ${materialsEnabled ? "ON" : "OFF"} (M)`, 10, 52, { scale: 1 });
+  if (currentScene === 7) hud.text(`Hole in the walls: ${cutaway ? "ON" : "OFF"} (C)   Arrows: walk behind them`, 10, 52, { scale: 1 });
 });
