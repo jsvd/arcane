@@ -8,6 +8,7 @@
 | [Card battler](../demos/card-battler/card-battler.ts) | Phases, two sides, shuffles, a reaction. [More card effects](../demos/card-battler/effects.test.ts) as an exercise |
 | [Roguelike encounter](../demos/roguelike/encounter.ts) | Existing rules wrapped as actions and ordered systems |
 | [Sokoban](../demos/sokoban/sokoban.ts) | Undo by keeping old worlds. The level is a start option. [Goal search](../demos/sokoban/session.test.ts) finds the solution |
+| [Hunt](../demos/two-storey-ruin/hunt.ts) | Walking, flying and pathfinding over two floors that can break |
 | [Key puzzle](../demos/key-puzzle/key-puzzle.ts) | A dead end that only a [search of every state](#every-reachable-state) finds, and the level that fixes it |
 | [Breakout](../demos/breakout/breakout.ts) | A real-time game on [fixed ticks](#fixed-ticks) |
 
@@ -186,14 +187,14 @@ A checkpoint shares everything that did not change with its neighbours. So the p
 
 ## The same result in every host
 
-Rules run in Node during tests and in embedded V8 in `arcane test` and `arcane dev`. One command plays 16 seeded runs in both and compares the state after every tick:
+Rules run in Node during tests and in embedded V8 in `arcane test` and `arcane dev`. One command plays 20 seeded runs in both and compares the state after every tick:
 
 ```sh
 cargo build -p arcane-engine
 node scripts/check-parity.mjs     # ARCANE_BIN names another binary
 ```
 
-The [runs](../scripts/parity/traces.ts) cover the encounter, card battler, sokoban, the generated roguelike, breakout, a walker and random lines of sight in the [two-storey ruin](spatial.md#the-two-storey-ruin) and a stress test for numbers. A control with one number changed in its last bit must be reported with its tick, field and actions. CI runs it in the V8 job.
+The [runs](../scripts/parity/traces.ts) cover the encounter, card battler, sokoban, the generated roguelike, breakout, a walker, the hunt and random lines of sight in the [two-storey ruin](spatial.md#the-two-storey-ruin) and a stress test for numbers. A control with one number changed in its last bit must be reported with its tick, field and actions. CI runs it in the V8 job.
 
 ### Numbers
 

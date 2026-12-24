@@ -1,4 +1,5 @@
 import type { Vec2 } from "../state/types.ts";
+import { _notFound, _search } from "./search.ts";
 import type { PathGrid, PathOptions, PathResult } from "./types.ts";
 
 // Cardinal directions: right, down, left, up
@@ -10,49 +11,6 @@ const DIAGONAL_DX = [1, 1, -1, -1];
 const DIAGONAL_DY = [1, -1, 1, -1];
 
 const SQRT2 = Math.SQRT2;
-
-// --- Binary min-heap ---
-
-type HeapEntry = { index: number; f: number };
-
-function heapPush(heap: HeapEntry[], entry: HeapEntry): void {
-  heap.push(entry);
-  let i = heap.length - 1;
-  while (i > 0) {
-    const parent = (i - 1) >> 1;
-    if (heap[parent].f <= heap[i].f) break;
-    const tmp = heap[parent];
-    heap[parent] = heap[i];
-    heap[i] = tmp;
-    i = parent;
-  }
-}
-
-function heapPop(heap: HeapEntry[]): HeapEntry | undefined {
-  const len = heap.length;
-  if (len === 0) return undefined;
-  const top = heap[0];
-  const last = heap[len - 1];
-  heap.length = len - 1;
-  if (len > 1) {
-    heap[0] = last;
-    let i = 0;
-    const half = heap.length >> 1;
-    while (i < half) {
-      let child = (i << 1) + 1;
-      const right = child + 1;
-      if (right < heap.length && heap[right].f < heap[child].f) {
-        child = right;
-      }
-      if (heap[child].f >= heap[i].f) break;
-      const tmp = heap[child];
-      heap[child] = heap[i];
-      heap[i] = tmp;
-      i = child;
-    }
-  }
-  return top;
-}
 
 // --- Heuristics ---
 
@@ -133,88 +91,31 @@ export function findPath(
     gx < 0 || gx >= width || gy < 0 || gy >= height ||
     !isWalkable(sx, sy) || !isWalkable(gx, gy)
   ) {
-    return { found: false, truncated: false, path: [], cost: 0, explored: 0 };
+    return _notFound();
   }
-
-  const size = width * height;
-  const gCost = new Float64Array(size);
-  const parentIdx = new Int32Array(size);
-  const closed = new Uint8Array(size);
-
-  // Initialize g-costs to infinity
-  gCost.fill(Infinity);
-
-  const startIdx = sy * width + sx;
-  const goalIdx = gy * width + gx;
-  gCost[startIdx] = 0;
-  parentIdx[startIdx] = -1;
-
-  const heap: HeapEntry[] = [];
-  heapPush(heap, { index: startIdx, f: heuristic(gx - sx, gy - sy) });
 
   const numCardinal = 4;
   const numDirs = diagonal ? 8 : 4;
 
-  let iterations = 0;
+  return _search({
+    start: sy * width + sx,
+    goal: gy * width + gx,
+    size: width * height,
+    maxIterations,
+    estimate: (tile) => heuristic(gx - tile % width, gy - ((tile / width) | 0)),
+    expand(tile, reach) {
+      const cx = tile % width;
+      const cy = (tile / width) | 0;
 
-  while (heap.length > 0) {
-    const current = heapPop(heap)!;
-    const ci = current.index;
+      for (let d = 0; d < numDirs; d++) {
+        const isDiag = d >= numCardinal;
+        const nx = cx + (isDiag ? DIAGONAL_DX[d - numCardinal] : CARDINAL_DX[d]);
+        const ny = cy + (isDiag ? DIAGONAL_DY[d - numCardinal] : CARDINAL_DY[d]);
 
-    if (closed[ci]) continue;
-    if (iterations >= maxIterations) {
-      return { found: false, truncated: true, path: [], cost: 0, explored: iterations };
-    }
-    closed[ci] = 1;
-    iterations++;
-
-    if (ci === goalIdx) {
-      // Reconstruct path
-      const path: Vec2[] = [];
-      let idx = goalIdx;
-      while (idx !== -1) {
-        path.push({ x: idx % width, y: (idx / width) | 0 });
-        idx = parentIdx[idx];
+        if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+        if (!isWalkable(nx, ny)) continue;
+        reach(ny * width + nx, getCost ? getCost(nx, ny) : (isDiag ? SQRT2 : 1));
       }
-      path.reverse();
-      return { found: true, truncated: false, path, cost: gCost[goalIdx], explored: iterations };
-    }
-
-    const cx = ci % width;
-    const cy = (ci / width) | 0;
-
-    for (let d = 0; d < numDirs; d++) {
-      let nx: number, ny: number;
-      let isDiag: boolean;
-      if (d < numCardinal) {
-        nx = cx + CARDINAL_DX[d];
-        ny = cy + CARDINAL_DY[d];
-        isDiag = false;
-      } else {
-        nx = cx + DIAGONAL_DX[d - numCardinal];
-        ny = cy + DIAGONAL_DY[d - numCardinal];
-        isDiag = true;
-      }
-
-      if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
-      if (!isWalkable(nx, ny)) continue;
-
-      const ni = ny * width + nx;
-      if (closed[ni]) continue;
-
-      const moveCost = getCost
-        ? getCost(nx, ny)
-        : (isDiag ? SQRT2 : 1);
-
-      const newG = gCost[ci] + moveCost;
-      if (newG < gCost[ni]) {
-        gCost[ni] = newG;
-        parentIdx[ni] = ci;
-        const h = heuristic(gx - nx, gy - ny);
-        heapPush(heap, { index: ni, f: newG + h });
-      }
-    }
-  }
-
-  return { found: false, truncated: false, path: [], cost: 0, explored: iterations };
+    },
+  }, (tile) => ({ x: tile % width, y: (tile / width) | 0 }));
 }

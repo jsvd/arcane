@@ -1,4 +1,4 @@
-export type { PathGrid, PathOptions, PathResult } from "./types.ts";
+export type { PathGrid, PathOptions, PathResult, SearchResult } from "./types.ts";
 export { findPath } from "./astar.ts";
 
 // Hex pathfinding
