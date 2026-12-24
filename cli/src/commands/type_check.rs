@@ -1,5 +1,6 @@
 use anyhow::{bail, Context, Result};
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 use super::new::RUNTIME_DIR;
@@ -19,9 +20,9 @@ const DEFAULT_ARGS: &[&str] = &[
     "--lib", "es2022",
 ];
 
-/// Run TypeScript type checking on an entry file.
-/// Returns Ok(()) if types are valid, Err if type errors exist.
-pub fn check_types(entry_path: &Path) -> Result<()> {
+/// Check the types of these files and of all that belongs to their projects. An error says what is wrong.
+/// A tsconfig names the files of its project, so one run covers every file below it.
+pub fn check_types<P: AsRef<Path>>(files: &[P]) -> Result<()> {
     // First, check if tsc is available
     let tsc_check = Command::new("tsc").arg("--version").output();
 
@@ -31,33 +32,42 @@ pub fn check_types(entry_path: &Path) -> Result<()> {
         return Ok(()); // Don't block if tsc isn't installed
     }
 
-    // tsc runs in the project directory, where a relative path would mean another file.
-    let entry_path = &std::path::absolute(entry_path)?;
-    let project_root = entry_path
-        .parent()
-        .with_context(|| "Cannot determine project directory")?;
-
-    // Look for tsconfig.json in the project directory or parent directories
-    let tsconfig_path = find_tsconfig(project_root);
+    let mut projects: BTreeMap<Option<PathBuf>, Vec<PathBuf>> = BTreeMap::new();
+    for file in files {
+        // tsc runs in another directory, where a relative path would mean another file.
+        let mut file = std::path::absolute(file)?;
+        // Unix keeps `..`, and the search for a tsconfig would climb into the folder before it.
+        if file.components().any(|part| part == Component::ParentDir) {
+            file = file.canonicalize()?;
+        }
+        let directory = file.parent().with_context(|| "Cannot determine project directory")?;
+        projects.entry(find_tsconfig(directory)).or_default().push(file);
+    }
 
     eprintln!("[type-check] Running TypeScript type checker...");
+    for (tsconfig, files) in &projects {
+        run_tsc(tsconfig.as_deref(), files)?;
+    }
+    eprintln!("[type-check] ✅ No type errors found");
+    Ok(())
+}
 
+fn run_tsc(tsconfig: Option<&Path>, files: &[PathBuf]) -> Result<()> {
+    // tsc finds the tsconfig of its directory, and prints paths from there.
+    let directory = tsconfig.unwrap_or(&files[0]).parent().with_context(|| "Cannot determine project directory")?;
     let mut cmd = Command::new("tsc");
-    cmd.arg("--noEmit")
-        .arg("--pretty")
-        .current_dir(project_root);
+    cmd.arg("--noEmit").arg("--pretty").current_dir(directory);
 
-    // tsc finds a tsconfig by itself. Without one, name the file, the settings and
-    // the globals that the runtime provides.
+    // Without one, name the files, the settings and the globals that the runtime provides.
     let env_file = std::env::temp_dir().join(format!("arcane-env-{}.d.ts", std::process::id()));
-    if tsconfig_path.is_none() {
+    if tsconfig.is_none() {
         let env = RUNTIME_DIR.get_file("env.d.ts").context("Missing runtime/env.d.ts")?;
         std::fs::write(&env_file, env.contents()).context("Cannot write type declarations")?;
-        cmd.args(DEFAULT_ARGS).arg(entry_path).arg(&env_file);
+        cmd.args(DEFAULT_ARGS).args(files).arg(&env_file);
     }
 
     let output = cmd.output();
-    if tsconfig_path.is_none() {
+    if tsconfig.is_none() {
         let _ = std::fs::remove_file(&env_file);
     }
     let output = output.with_context(|| "Failed to run tsc")?;
@@ -69,13 +79,11 @@ pub fn check_types(entry_path: &Path) -> Result<()> {
             String::from_utf8_lossy(&output.stderr)
         );
     }
-
-    eprintln!("[type-check] ✅ No type errors found");
     Ok(())
 }
 
 /// Find tsconfig.json by walking up from the project directory
-fn find_tsconfig(start_dir: &Path) -> Option<std::path::PathBuf> {
+fn find_tsconfig(start_dir: &Path) -> Option<PathBuf> {
     let mut current = start_dir;
     loop {
         let tsconfig = current.join("tsconfig.json");

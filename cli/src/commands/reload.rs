@@ -81,7 +81,7 @@ impl Session {
     /// Load a game for the first time. Without older code to fall back on, an error is returned.
     pub fn start(entry: PathBuf, type_check: bool) -> Result<Self> {
         if type_check {
-            type_check::check_types(&entry)?;
+            type_check::check_types(&[&entry])?;
         }
         let folder = entry.parent().unwrap_or(Path::new(".")).to_path_buf();
         let bridge = Rc::new(RefCell::new(RenderBridgeState::new(folder)));
@@ -183,7 +183,7 @@ impl Session {
     fn try_code(&mut self, reset: bool) -> Result<Accepted, (String, Option<Sources>)> {
         if self.type_check {
             // It also checks files that the game does not load, so the sources do not tell whether to try again.
-            type_check::check_types(&self.entry).map_err(|error| (format!("{error:#}"), None))?;
+            type_check::check_types(&[&self.entry]).map_err(|error| (format!("{error:#}"), None))?;
         }
         // Nothing was read yet, so the same code is tried again once the reason is gone.
         let kept = if reset { Err("it was asked to".to_string()) } else {

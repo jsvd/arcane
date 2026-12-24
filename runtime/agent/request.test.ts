@@ -255,6 +255,25 @@ describe("a focused view", () => {
     assert.deepEqual(changes(["enemies.*.hp"]), []);
   });
 
+  it("counts the cells of a list, so that tiles in sight do not hide what else changed", () => {
+    const cave = defineGame({
+      id: "cave", revision: 1,
+      setup: () => ({ seen: Array.from({ length: 12 }, () => Array(10).fill(false) as boolean[]), dice: [1, 1, 1, 1], hero: { hp: 5 } }),
+      actions: { lamp: { description: "", run: (s) => ({ seen: s.seen.map((row) => row.map(() => true)), dice: [2, 2, 2, 1], hero: { hp: 4 } }) } },
+    });
+    const world = createWorld(cave, { seed: 1 });
+    const send = sender(registerAgent({ game: cave, world: () => world, commit() {} }));
+    const lit = (paths?: string[]) => send("simulate_action", { name: "lamp", paths }).body;
+    const dice = [0, 1, 2].map((i) => ({ path: `dice.${i}`, before: 1, after: 2 }));
+    const hurt = { path: "hero.hp", before: 5, after: 4 };
+    assert.deepEqual(lit().changes, [{ path: "seen", count: 120 }, ...dice, hurt]);
+    assert.equal(lit().moreChanges, undefined);
+    // Who names the list or a part of it gets the cells
+    assert.deepEqual(lit(["seen.0.3", "hero"]).changes, [{ path: "seen.0.3", before: false, after: true }, hurt]);
+    const all = lit(["seen"]);
+    assert.deepEqual([all.changes.length, all.changes[0], all.moreChanges], [100, { path: "seen.0.0", before: false, after: true }, 20]);
+  });
+
   it("names a list entry by index when IDs could be mistaken for one", () => {
     const numbers = defineGame({
       id: "numbers", revision: 1, setup: () => ({ units: [{ id: 1, hp: 3 }, { id: 0, hp: 5 }] }),

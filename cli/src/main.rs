@@ -56,7 +56,9 @@ enum Commands {
     },
     /// Send requests to a game without a window, with the tools of the MCP server
     ///
-    /// Example: arcane call game.ts list_actions execute_action '{"name":"hit"}' observe
+    /// Example: arcane call game.ts execute_action '{"name":"hit"}' execute_action '{"name":"rest"}' get_state
+    ///
+    /// Each action prints its events and what it changed. The whole state is only needed once, at the end.
     Call {
         /// Path to the TypeScript entry file
         entry: String,

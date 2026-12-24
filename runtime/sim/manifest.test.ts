@@ -1,6 +1,7 @@
 import { describe, it, assert } from "../testing/harness.ts";
 import { createRecorder, defineGame, describeGame, encodeRecording, parseManifest, step } from "./index.ts";
 import type { ActionOf, GameManifest, ReactionRule, Recording, SystemRule } from "./index.ts";
+import { _DEFINED_AT, _placesOf } from "./source.ts";
 import type { AnyGame } from "./types.ts";
 
 type Unit = { hp: number; pos: { x: number } };
@@ -21,7 +22,7 @@ const newState = (): State => ({
 
 /** The line of the caller, to compare with the places in a manifest. */
 const line = (): number => Number(/:(\d+):\d+\)?$/.exec(new Error().stack!.split("\n")[2])![1]);
-const FILE = "manifest.test.ts";
+const FILE = "runtime/sim/manifest.test.ts";
 
 const powerOf = (state: State): number => state.weapon.power; const powerLine = line();
 
@@ -147,13 +148,20 @@ describe("describeGame", () => {
     assert.match(reasonFor(manifest, "game:arena"), /unknown/);
   });
 
+  it("names a file from the project folder, or from the game if that lies elsewhere", () => {
+    const [root] = /(?:file:\/\/)?\/[^\s()]*?(?=runtime\/sim\/manifest\.test\.ts)/.exec(new Error().stack!)!;
+    const definedIn = (url: string) => _placesOf({ [_DEFINED_AT]: { url, line: 7 } }).source;
+    assert.equal(definedIn(`${root}src/deep/game.ts`), "src/deep/game.ts:7");
+    assert.equal(definedIn("file:///elsewhere/src/game.ts"), "game.ts:7");
+  });
+
   it("says in which line of which file each rule starts", () => {
     const burnLine = line() + 1;
     const burn: System = { id: "burn", run: ({ hero, ...s }) => ({ ...s, hero }) };
     // This one never looks at its input, so there is nothing to find it by.
     const blind: System = { id: "blind", run: () => ({}) as State };
     const { source, actions: [found], systems } = describeGame(arena({ systems: [burn, blind] }));
-    assert.match(source!, /^manifest\.test\.ts:\d+$/);
+    assert.match(source!, /^runtime\/sim\/manifest\.test\.ts:\d+$/);
     assert.equal(found.source, `${FILE}:${attackLine}`);
     assert.equal(found.guard!.source, `${FILE}:${attackLine - 1}`);
     assert.deepEqual(systems.map((rule) => [rule.id, rule.source]), [["blind", null], ["burn", `${FILE}:${burnLine}`]]);
@@ -316,7 +324,7 @@ describe("problems", () => {
     assert.deepEqual(others, []);
     assert.deepEqual([problem.kind, problem.about, problem.names], ["undeclared-order", ["reaction:execute", "reaction:venom"], ["state.foes[*].hp"]]);
     assert.match(problem.message, /^Reactions to "hit": "execute" and "venom" both use state\.foes\[\*\]\.hp, but no "after" says which runs first/);
-    assert.ok(problem.at.every((place) => /^manifest\.test\.ts:\d+$/.test(place!)), JSON.stringify(problem.at));
+    assert.ok(problem.at.every((place) => /^runtime\/sim\/manifest\.test\.ts:\d+$/.test(place!)), JSON.stringify(problem.at));
   });
 
   it("are gone once the order is declared, directly or through another reaction", () => {

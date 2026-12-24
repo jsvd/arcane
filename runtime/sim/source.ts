@@ -39,17 +39,21 @@ function framesOf(stack = ""): Frame[] {
 const OWN = framesOf(new Error().stack)[0]?.url;
 const TRACKER = OWN?.replace(/source\.ts$/, "observe.ts");
 const ENGINE = OWN?.replace(/sim\/[^/]*$/, "");
+/** The project is the folder that holds `runtime/`. */
+const PROJECT = ENGINE?.replace(/[^/]*\/$/, "");
 
 // The place that called the function which calls this one.
 export function _callerFrame(): Frame | undefined {
   return framesOf(new Error().stack)[2];
 }
 
-// Turns frames into places such as "rules.ts:40", relative to the folder of the file that defines the game.
+// Turns frames into places such as "src/rules.ts:40", relative to the project folder. A game outside of it gets
+// them relative to the file that defines it.
 export function _placesOf(game: object): Finder {
   const defined = (game as { [_DEFINED_AT]?: Frame })[_DEFINED_AT];
+  const base = PROJECT !== undefined && defined?.url.startsWith(PROJECT) ? PROJECT : defined?.url;
   const show = (frame: Frame | undefined): string | null =>
-    frame && defined ? `${relative(frame.url, defined.url)}:${frame.line}` : null;
+    frame && base !== undefined ? `${relative(frame.url, base)}:${frame.line}` : null;
   // An engine helper is not part of the game, unless the game is part of the engine, as in its tests.
   const skipped = ({ url }: Frame): boolean => url === OWN || url === TRACKER ||
     (ENGINE !== undefined && url.startsWith(ENGINE) && !defined?.url.startsWith(ENGINE));
@@ -60,6 +64,7 @@ export function _placesOf(game: object): Finder {
   };
 }
 
+/** The path from a folder, given with a slash at its end or as a file in it. */
 function relative(url: string, base: string): string {
   const [to, from] = [url, base].map((path) =>
     (path.startsWith("file://") ? decodeURIComponent(path.slice("file://".length)) : path).split("/"));

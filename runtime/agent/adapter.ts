@@ -3,6 +3,7 @@ import { IDLE_INPUT } from "../host/headless.ts";
 import { host } from "../host/index.ts";
 import type { FrameInput } from "../host/types.ts";
 import { cloneSnapshot } from "../state/snapshot-codec.ts";
+import { _isObject } from "../sim/compare.ts";
 import { _errorMessage } from "../sim/values.ts";
 import { defaultDescribe } from "./describe.ts";
 import { _answer, _probeProblem } from "./request.ts";
@@ -61,6 +62,8 @@ export type ReloadHandler = Readonly<{
 const FRAME_TIME = 1 / 60;
 /** Changes listed per action or frame. */
 const MAX_CHANGES = 100;
+/** Changed cells of one list that are named one by one. */
+const MAX_CELLS = 3;
 
 function parseArgs(argsJson: string | undefined): Record<string, unknown> {
   const args: unknown = argsJson ? JSON.parse(argsJson) : {};
@@ -69,11 +72,25 @@ function parseArgs(argsJson: string | undefined): Record<string, unknown> {
   return args as Record<string, unknown>;
 }
 
+/** Tiles that come into sight would bury the change that matters. So lists of numbers, texts and flags only say how many entries changed. */
+function countCells(changes: readonly StateChange[], paths: readonly string[] = []): readonly StateChange[] {
+  const groups = new Map<string, StateChange[]>();
+  for (const change of changes) {
+    const { path, before, after } = change;
+    const list = path.replace(/(\.\d+)+$/, "");
+    const asked = paths.some((wanted) => wanted === list || wanted.startsWith(`${list}.`));
+    const key = asked || _isObject(before) || _isObject(after) ? path : list;
+    const cells = groups.get(key);
+    if (cells) cells.push(change); else groups.set(key, [change]);
+  }
+  return [...groups].flatMap(([path, cells]) => cells.length > MAX_CELLS ? [{ path, count: cells.length }] : cells);
+}
+
 // The changes between two states, cut to a length that an agent can read.
 export function _listChanges(
   before: unknown, after: unknown, paths?: readonly string[],
 ): Readonly<{ changes: readonly StateChange[]; moreChanges?: number }> {
-  const changes = _changes(before, after, paths);
+  const changes = countCells(_changes(before, after, paths), paths);
   if (changes.length <= MAX_CHANGES) return { changes };
   return { changes: changes.slice(0, MAX_CHANGES), moreChanges: changes.length - MAX_CHANGES };
 }

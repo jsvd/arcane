@@ -13,8 +13,8 @@ function record(actions: readonly Action[]): Recording<typeof encounter> {
 export function encounterEvidence(): ManifestOptions<typeof encounter> {
   return {
     runs: {
-      damage: { recording: record(routes.damage), test: "encounter.test.ts" },
-      escape: { recording: record(routes.escape), test: "encounter.test.ts" },
+      damage: { recording: record(routes.damage), test: "demos/roguelike/encounter.test.ts" },
+      escape: { recording: record(routes.escape), test: "demos/roguelike/encounter.test.ts" },
     },
     views: {
       status: statusText,

@@ -888,6 +888,18 @@
         "runtime/testing/corpus.test.ts > tells the ways a game can end apart"
       ]
     },
+    "cells-bury-the-hit": {
+      "breaks": "Tiles in sight are listed one by one until the list is full, and the lost HP behind them is cut",
+      "caughtBy": [
+        "runtime/agent/request.test.ts > counts the cells of a list, so that tiles in sight do not hide what else changed"
+      ]
+    },
+    "cells-withheld": {
+      "breaks": "Who asks for a list by name still gets only a count",
+      "caughtBy": [
+        "runtime/agent/request.test.ts > counts the cells of a list, so that tiles in sight do not hide what else changed"
+      ]
+    },
     "centered-origin": {
       "breaks": "The world origin is in the middle of the screen, as before 0.23 and as a guide still said",
       "caughtBy": [
@@ -1574,6 +1586,13 @@
       "breaks": "The place of a sprite in space goes to the first sprite of the frame",
       "caughtBy": [
         "runtime/rendering/space-light.test.ts > goes with its sprite, also in a mask, and takes nothing from the others"
+      ]
+    },
+    "places-from-the-game-file": {
+      "breaks": "A module's rule is found at ../encounter.ts, which no command takes from the project folder",
+      "caughtBy": [
+        "runtime/sim/manifest.test.ts > names a file from the project folder, or from the game if that lies elsewhere",
+        "runtime/agent/ask.test.ts > explains a change with each modifier"
       ]
     },
     "poison-blamed-on-the-dead": {

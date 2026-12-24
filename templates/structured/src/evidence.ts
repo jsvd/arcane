@@ -26,7 +26,7 @@ function record(actions: readonly Action[]) {
 }
 
 export const evidence = (): ManifestOptions<typeof game> => ({
-  runs: { win: { recording: record(winningRun), test: "game.test.ts" } },
+  runs: { win: { recording: record(winningRun), test: "src/game.test.ts" } },
   // What render.ts draws. Written by hand, because drawing only runs in a frame.
   views: {
     screen: ["state.hero.hp", "state.hero.maxHp", "state.enemy.id", "state.enemy.hp", "state.inventory[*]", "state.weapon"],

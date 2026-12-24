@@ -37,6 +37,8 @@ Every run also said that the armor of the tester cannot be known, made the right
 | Output of `arcane call`, to try the change | 22 KB in each run | Does not exist | 6,000 |
 | `docs/simulation.md`, if it was read | 27 KB | Does not exist | 7,600 |
 
+(The last two are upper limits. a-1 sent the output of `arcane call` into a file, which still lies in its folder. Found later, with [#166](https://github.com/jsvd/arcane/issues/166).)
+
 Together that is 9,000 to 19,000 of the 23,000 tokens. It is not the whole story: b-2 never used `arcane call` and still needed 134,406. The log does not show what an agent read.
 
 **The seconds mean little.** Three runs went at once and then six, on two busy cores. Part of the difference is ours, though: `arcane test` checks the types of the whole project once for every test file.
@@ -53,10 +55,24 @@ a against b shows what the three commands add. a against c shows what engine, gu
 
 Three runs for each arm. The same model and settings for all nine, and all in new contexts.
 
+### Arm d: after the guide was changed
+
+Arm d asks whether [#166](https://github.com/jsvd/arcane/issues/166) made the answer cheaper. It is arm a with the engine, guide and binary of that change. The game, the questions, the prompt and the key are the same. **It has not been run yet.**
+
+**Whoever changed the guide knew the questions**, the answers and the logs of the nine runs. Arm d is not blind, and it cannot show that the guide is better for other tasks. What was done against it:
+
+- `AGENTS.md` names no rule, field or number of this game. Its examples use the weapon of the structured template. `docs/simulation.md` has the same examples as in arm a, now without those that went to `templates/default/docs/recordings.md`.
+- Nothing in the guide was written for one question. "Find who writes it, see what it can reach" was asked for in the issue, and it is close to what `takesHp` and `hitChain` ask.
+- The rule for "better" is the one [below](#what-counts-against-the-commands). Compare the tokens of all runs of d with all runs of a.
+
+d also has whatever else was merged between `6d8f102` and that change, and it runs on another day. If the computer is quieter, only the seconds should differ.
+
+Its binary is `/home/claude/trials-bin/arcane-166`. For another computer, build the CLI at the merge of #166 and give it with `--arcane`. Arms a and b need a binary of `6d8f102` in the same way, because `arcane new` writes the guide and the engine that are inside it.
+
 ## Run it
 
 ```sh
-node scripts/trials/guide/make.mjs a 1            # /home/claude/trials/a-1, and prints the prompt
+node scripts/trials/guide/make.mjs a 1            # /home/claude/trials/a-1, and prints the prompt. Arms: a, b, c, d
 node --no-warnings scripts/trials/guide/score.mjs # after the runs: a table. --json has every question
 ```
 

@@ -18,11 +18,8 @@ pub fn run(path: Option<String>) -> anyhow::Result<()> {
 
     println!("Discovered {} test file(s)\n", test_files.len());
 
-    // Type check all test files before running them
     if !type_check::should_skip_type_check() {
-        for file in &test_files {
-            type_check::check_types(file)?;
-        }
+        type_check::check_types(&test_files)?;
     }
 
     // Create import map once for resolving @arcane/runtime imports
@@ -39,10 +36,9 @@ pub fn run(path: Option<String>) -> anyhow::Result<()> {
     let mut all_failures: Vec<TestResult> = Vec::new();
 
     for file in &test_files {
-        let display = file
-            .strip_prefix(&root)
-            .unwrap_or(file)
-            .display();
+        // A single file is its own root, and nothing would be left of its name
+        let inside = file.strip_prefix(&root).ok().filter(|path| !path.as_os_str().is_empty());
+        let display = inside.unwrap_or(file).display();
         print!("{display} ... ");
 
         match run_test_file_with_import_map(file, import_map.clone()) {

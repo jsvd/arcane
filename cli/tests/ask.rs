@@ -100,7 +100,7 @@ fn the_hit_of_the_encounter_is_found_in_its_rule() {
     let answer: Value = serde_json::from_str(&printed).unwrap();
     assert_eq!((&answer["tick"], &answer["from"], &answer["to"]), (&json!(6), &json!(20), &json!(16)));
     assert_eq!(answer["writes"][0]["by"], "system:enemies");
-    assert!(answer["writes"][0]["causes"][0]["source"].as_str().unwrap().starts_with("encounter.ts:"));
+    assert!(answer["writes"][0]["causes"][0]["source"].as_str().unwrap().starts_with("demos/roguelike/encounter.ts:"));
 }
 
 #[test]

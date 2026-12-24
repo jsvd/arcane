@@ -1,6 +1,7 @@
 // Makes the project folder of one run.
-//   node scripts/trials/guide/make.mjs <arm> <run> [--out /home/claude/trials] [--arcane /home/claude/arcane-bin]
-// Arms: a = engine with understand, explain and impact, b = the same without them, c = the engine at G1.
+//   node scripts/trials/guide/make.mjs <arm> <run> [--out /home/claude/trials] [--arcane <binary>]
+// Arms: a = engine with understand, explain and impact, b = the same without them, c = the engine at G1,
+// d = a with the engine and guide after #166. The binary is /home/claude/arcane-bin, which has to be NOW, and LESS for d.
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,14 +10,16 @@ import { parseArgs } from "node:util";
 
 /** The rules of the game, and the engine at the start of the roadmap. */
 const NOW = "6d8f102", G1 = "b0a82cb";
+const LESS = "/home/claude/trials-bin/arcane-166";
 const here = import.meta.dirname;
 const repo = resolve(here, "../../..");
 
 const { values, positionals: [arm, run] } = parseArgs({
   allowPositionals: true,
-  options: { out: { type: "string", default: "/home/claude/trials" }, arcane: { type: "string", default: "/home/claude/arcane-bin" } },
+  options: { out: { type: "string", default: "/home/claude/trials" }, arcane: { type: "string" } },
 });
-if (!["a", "b", "c"].includes(arm) || !/^\w+$/.test(run ?? "")) throw new Error("Usage: make.mjs <a|b|c> <run>");
+if (!["a", "b", "c", "d"].includes(arm) || !/^\w+$/.test(run ?? "")) throw new Error("Usage: make.mjs <a|b|c|d> <run>");
+values.arcane ??= arm === "d" ? LESS : "/home/claude/arcane-bin";
 const name = `${arm}-${run}`;
 const out = resolve(values.out);
 const project = join(out, name);

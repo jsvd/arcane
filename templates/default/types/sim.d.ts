@@ -389,7 +389,7 @@ declare module "@arcane/runtime/sim" {
   export declare function parseManifest(json: string): GameManifest;
 
   /**
-   * Where a rule is written, as "file:line", relative to the folder of the file that calls `defineGame`.
+   * Where a rule is written, as "file:line" from the project folder, the one that holds `runtime/`.
    * The line is the first one in the rule that uses its input. Null means that it could not be found.
    */
   type Place = string | null;
@@ -536,7 +536,7 @@ declare module "@arcane/runtime/sim" {
   export type ManifestOptions<G extends AnyGame> = Readonly<{
       /**
        * Recordings to play, by name. Their steps show which fields each rule reads and writes. `test` names a test
-       * file that plays the same run, relative to the game's file. It is copied, not checked.
+       * file that plays the same run, as `arcane test` takes it. It is copied, not checked.
        */
       runs?: Readonly<Record<string, Readonly<{
           recording: Recording<G>;
@@ -558,7 +558,7 @@ declare module "@arcane/runtime/sim" {
    *
    * @example
    * const manifest = describeGame(encounter, {
-   *   runs: { damage: { recording, test: "encounter.test.ts" } },
+   *   runs: { damage: { recording, test: "src/encounter.test.ts" } },
    *   views: { status: statusText },
    * });
    * const hp = manifest.paths.find(({ path }) => path === "state.game.player.hp");
@@ -1122,7 +1122,7 @@ declare module "@arcane/runtime/sim" {
    *
    * @example
    * const { writes } = explainChange(skirmish, decodeRecording(json), "state.goblin.hp", 12);
-   * writes[0].reads; // [{ path: "state.goblin.armor", value: 2, at: "rules.ts:14" }, …]
+   * writes[0].reads; // [{ path: "state.goblin.armor", value: 2, at: "src/rules.ts:14" }, …]
    */
   export declare function explainChange<G extends AnyGame>(game: G, recording: Recording<G>, field: string, tick: number): Explanation;
   /** A rule of an explanation that is not the same any more. */

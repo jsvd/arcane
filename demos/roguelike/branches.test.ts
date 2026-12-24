@@ -125,7 +125,7 @@ describe("other rules for the skeleton, from turn 2 of the encounter", () => {
       "  refused for tick 9: move right. The encounter is over. Then: stop", "  retreat: stays 20. No rule changed it",
       "Control: unchanged played twice is the same",
     ]) assert.ok(text.split("\n").includes(line), `${line}\nis not in\n${text}`);
-    assert.match(text, /unchanged: 20 -> 16 by system:enemies \(encounter\.ts:\d+\)/);
+    assert.match(text, /unchanged: 20 -> 16 by system:enemies \(demos\/roguelike\/encounter\.ts:\d+\)/);
     assert.ok(text.split("\n").length < 30);
   });
 
