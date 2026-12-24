@@ -19,6 +19,7 @@ const pixels = new Uint8Array([1, 2, 3, 4]);
 const material = createMaterial({
   normal: "hero-normal.png", emissive: { name: "glow", width: 1, height: 1, pixels }, emissiveIntensity: 0.5,
 });
+loadTexture("hero.png", { filtering: "linear" });
 const sound = loadSound("no-such-file.ogg");
 sdfEntity({ shape: sdfCircle(5), fill: { type: "glow", color: "#0000ff", spread: 15 }, position: { x: 1, y: 2 }, layer: 9 });
 
@@ -39,7 +40,7 @@ onFrame(() => {
 
   drawSprite({ textureId: red, x: 1, y: 2, w: 3, h: 4, layer: -5, screenSpace: true, flipY: true });
   drawSprite({ textureId: image, x: 5, y: 6, w: 7, h: 8, shaderId: shader, blendMode: "additive" });
-  drawSprite({ textureId: image, x: 0, y: 0, w: 1, h: 1, flipX: true, materialId: material });
+  drawSprite({ textureId: image, x: 0, y: 0, w: 1, h: 1, tileW: 0.5, flipX: true, materialId: material });
   drawLine(1, 2, 3, 4, { thickness: 5, layer: 6, color: { r: 0, g: 1, b: 0, a: 1 } });
   withMask(() => drawSprite({ textureId: red, x: 0, y: 0, w: 9, h: 9 }), () => {
     withMask(() => drawLine(0, 0, 9, 9, { screenSpace: true }), () => {

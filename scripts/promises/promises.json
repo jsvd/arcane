@@ -1337,6 +1337,12 @@
         "runtime/rendering/mesh.test.ts > keeps the vertices of each draw apart, in every place that can be drawn into"
       ]
     },
+    "mirror-keeps-turn": {
+      "breaks": "A child in a mirrored scene node turns the same way as outside of the mirror",
+      "caughtBy": [
+        "runtime/game/transform.test.ts > turn their children the other way"
+      ]
+    },
     "missing-part-unnoticed": {
       "breaks": "A world from before a module was added fails somewhere inside the module",
       "caughtBy": [
@@ -1785,6 +1791,12 @@
         "runtime/sim/sim.test.ts > run in declared order for any registration order, and name what they answer"
       ]
     },
+    "smooth-too-bright": {
+      "breaks": "A browser takes the colors of a smooth image for linear light",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > takes smooth images as colors, and only raw ones as values"
+      ]
+    },
     "stacked-moves": {
       "breaks": "Enemies can walk onto each other",
       "caughtBy": [
@@ -1898,6 +1910,12 @@
       "breaks": "The corner of a tile is drawn where old isometric maps draw its middle",
       "caughtBy": [
         "runtime/spatial/spatial.test.ts > draws the middle of each tile where drawIsoTilemap does"
+      ]
+    },
+    "tiles-stretch": {
+      "breaks": "The host is not told to repeat the texture of a tiled sprite, so its edge pixels go on instead",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > repeat the texture of tiled sprites and their shadows, and of no others"
       ]
     },
     "touch-collides": {

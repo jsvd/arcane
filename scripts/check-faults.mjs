@@ -909,12 +909,36 @@ const faults = [
     caughtBy: [["runtime/rendering/material.test.ts", "is in the frame next to the flips, with its channels", /\+\s+0,\n-\s+\d+,/]],
   },
   {
+    name: "mirror-keeps-turn",
+    breaks: "A child in a mirrored scene node turns the same way as outside of the mirror",
+    file: "runtime/game/transform.ts",
+    from: "scaleX * scaleY < 0 ? -rotation : rotation",
+    to: "rotation",
+    caughtBy: [["runtime/game/transform.test.ts", "turn their children the other way", /-   60,/]],
+  },
+  {
+    name: "tiles-stretch",
+    breaks: "The host is not told to repeat the texture of a tiled sprite, so its edge pixels go on instead",
+    file: "runtime/rendering/sprites.ts",
+    from: " | (tiled ? REPEAT : 0)",
+    to: "",
+    caughtBy: [["runtime/browser/browser.test.ts", "repeat the texture of tiled sprites and their shadows, and of no others", /-\s+true,\n-\s+1/]],
+  },
+  {
     name: "normals-as-colors",
     breaks: "Normal maps are converted from sRGB, which bends every normal",
     file: "runtime/rendering/material.ts",
     from: 'load("normal", normal, true)',
     to: 'load("normal", normal, false)',
     caughtBy: [["runtime/rendering/material.test.ts", "loads normals as values and emission as colors", /\+   raw: false,\n-   raw: true/]],
+  },
+  {
+    name: "smooth-too-bright",
+    breaks: "A browser takes the colors of a smooth image for linear light",
+    file: "runtime/browser/host.ts",
+    from: 'asset.filtering === "linear", srgb: !asset.raw',
+    to: 'asset.filtering === "linear", srgb: asset.filtering === "nearest" && !asset.raw',
+    caughtBy: [["runtime/browser/browser.test.ts", "takes smooth images as colors, and only raw ones as values", /srgb/]],
   },
   {
     name: "one-image-two-meanings",
@@ -1982,11 +2006,12 @@ if (process.argv[2] === "--list") {
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
-for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin", "demos/two-storey-encounter", "demos/verified-transfer", "demos/knight"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
-for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer", "scripts"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
-for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
-// Shaders and the font, which a browser build takes from there
-cpSync(join(root, "core/src/renderer"), join(copy, "core/src/renderer"), { recursive: true });
+const folders = [
+  "runtime", "scripts", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle",
+  "demos/two-storey-ruin", "demos/two-storey-encounter", "demos/verified-transfer", "demos/knight",
+  "core/src/renderer", // Shaders and the font, which a browser build takes from there
+];
+for (const dir of folders) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 
 /** Run test files in the copy. Returns the number of passing tests and each failure with its reason. */
 async function runTests(files) {

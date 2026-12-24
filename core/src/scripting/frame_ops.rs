@@ -214,14 +214,16 @@ fn with_pass(state: &mut OpState, add: impl FnOnce(&mut Pass)) {
 /// other two are not used.
 pub const SPRITE_STRIDE: usize = 21;
 
-/// Bits of the `flags` slot. Matches runtime/host/frame.ts.
+/// Bits of the `flags` slot. Matches runtime/host/layout.ts.
 const FLAG_FLIP_X: u32 = 1;
 const FLAG_FLIP_Y: u32 = 2;
 const FLAG_DEPTH: u32 = 4;
 const FLAG_TRANSLUCENT: u32 = 8;
-/// Two bits of blend mode, and the material above them.
+/// Two bits of blend mode.
 const BLEND_SHIFT: u32 = 4;
-const MATERIAL_SHIFT: u32 = 6;
+const FLAG_REPEAT: u32 = 64;
+/// The material is above the other bits.
+const MATERIAL_SHIFT: u32 = 7;
 /// The top bit, above the material.
 const FLAG_MESH: u32 = 1 << 31;
 
@@ -244,6 +246,7 @@ fn parse_sprite(s: &[f32], vertices: u32) -> SpriteCommand {
         uv_y: uv[1],
         uv_w: uv[2],
         uv_h: uv[3],
+        repeat: flags & FLAG_REPEAT != 0,
         tint_r: s[10],
         tint_g: s[11],
         tint_b: s[12],
@@ -405,17 +408,18 @@ mod tests {
         slots[5] = f32::from_bits(-3i32 as u32);
         slots[20] = f32::from_bits(9);
         // Bits as sprites.ts writes them: 1 flips x, 2 flips y, 4 says that slot 19 is a depth, 8 is
-        // translucent, the blend mode counts in sixteens and the material in sixty-fours.
-        for (bits, flags, depth, blend, material) in [
-            (0, [false; 3], None, 0, 0), (1, [true, false, false], None, 0, 0), (2, [false, true, false], None, 0, 0),
-            (4, [false; 3], Some(19.0), 0, 0), (12, [false, false, true], Some(19.0), 0, 0),
-            (16 * 3, [false; 3], None, 3, 0), (64, [false; 3], None, 0, 1),
-            (64 * 77 + 16 * 2 + 15, [true; 3], Some(19.0), 2, 77),
+        // translucent, the blend mode counts in sixteens, 64 repeats the texture and the material counts in 128s.
+        for (bits, flags, depth, blend, repeat, material) in [
+            (0, [false; 3], None, 0, false, 0), (1, [true, false, false], None, 0, false, 0),
+            (2, [false, true, false], None, 0, false, 0),
+            (4, [false; 3], Some(19.0), 0, false, 0), (12, [false, false, true], Some(19.0), 0, false, 0),
+            (16 * 3, [false; 3], None, 3, false, 0), (64, [false; 3], None, 0, true, 0), (128, [false; 3], None, 0, false, 1),
+            (128 * 77 + 64 + 16 * 2 + 15, [true; 3], Some(19.0), 2, true, 77),
         ] {
             slots[17] = f32::from_bits(bits);
             let c = parse_sprite(&slots, 100);
             assert_eq!([c.flip_x, c.flip_y, c.translucent], flags, "flags {bits}");
-            assert_eq!((c.depth, c.blend_mode, c.material_id), (depth, blend, material), "flags {bits}");
+            assert_eq!((c.depth, c.blend_mode, c.repeat, c.material_id), (depth, blend, repeat, material), "flags {bits}");
             assert_eq!((c.texture_id, c.layer, c.shader_id, c.mask), (7, -3, 9, 0));
             assert_eq!(c.mesh, None);
             assert_eq!([c.x, c.y, c.w, c.h], [1.0, 2.0, 3.0, 4.0]);
@@ -425,18 +429,18 @@ mod tests {
         }
     }
 
-    /// A mesh takes the slots of the UVs. The largest material that fits next to its bit is 2^25 - 1.
+    /// A mesh takes the slots of the UVs. The largest material that fits next to its bit is 2^24 - 1.
     #[test]
     fn parse_sprite_reads_a_mesh() {
         let mut slots: Vec<f32> = (0..SPRITE_STRIDE).map(|i| i as f32).collect();
         slots[6] = f32::from_bits(5);
         for (first, want) in [(0, None), (1, Some(100)), (8, Some(107))] {
             slots[7] = f32::from_bits(first);
-            slots[17] = f32::from_bits((1 << 31) + 64 * ((1 << 25) - 1) + 16 + 4);
+            slots[17] = f32::from_bits((1 << 31) + 128 * ((1 << 24) - 1) + 16 + 4);
             let c = parse_sprite(&slots, 100);
             assert_eq!(c.mesh, Some(MeshUse { id: 5, first_vertex: want }));
             assert_eq!([c.uv_x, c.uv_y, c.uv_w, c.uv_h], [0.0, 0.0, 1.0, 1.0]);
-            assert_eq!((c.material_id, c.blend_mode, c.depth, c.flip_x), ((1 << 25) - 1, 1, Some(19.0), false));
+            assert_eq!((c.material_id, c.blend_mode, c.depth, c.flip_x), ((1 << 24) - 1, 1, Some(19.0), false));
         }
     }
 

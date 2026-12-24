@@ -143,6 +143,44 @@ describe("transform: parent-child composition", () => {
   });
 });
 
+describe("transform: mirrored parents", () => {
+  // Expected values are drawn on paper: y goes down, so a positive quarter turn takes "right" to "down"
+  const QUARTER = Math.PI / 2;
+  /** A parent with this scale, a child in it turned by a quarter, and a grandchild 10 to the child's right. */
+  const chain = (scaleX: number, scaleY: number) => {
+    resetAll();
+    const parent = createNode();
+    setNodeTransform(parent, 100, 50, 0, scaleX, scaleY);
+    const child = createNode(parent);
+    setNodeTransform(child, 0, 0, QUARTER);
+    const grandchild = createNode(child);
+    setNodeTransform(grandchild, 10, 0);
+    const { x, y, rotation } = getWorldTransform(grandchild);
+    return [x, y, rotation].map((value) => Math.round(value * 1e6) / 1e6 + 0);
+  };
+  const turn = Math.round(QUARTER * 1e6) / 1e6;
+
+  it("turn their children the other way", () => {
+    assert.deepEqual(chain(1, 1), [100, 60, turn]);
+    // In a mirror, down stays down. The child turns to the left on screen
+    assert.deepEqual(chain(-1, 1), [100, 60, -turn]);
+    // Upside down, down becomes up
+    assert.deepEqual(chain(1, -1), [100, 40, -turn]);
+  });
+
+  it("turn them the same way when both axes are mirrored, which is half a turn", () => {
+    assert.deepEqual(chain(-1, -1), [100, 40, turn]);
+  });
+
+  it("turn the rotation of a sprite", () => {
+    resetAll();
+    const node = createNode();
+    setNodeTransform(node, 100, 50, 0.25, -2, 2);
+    const { x, y, w, h, rotation } = applyToSprite(node, { x: 0, y: 0, w: 10, h: 20, rotation: 1 });
+    assert.deepEqual([x, y, w, h, rotation], [100, 50, -20, 40, -0.75]);
+  });
+});
+
 describe("transform: destroyNode", () => {
   it("removes the node", () => {
     resetAll();

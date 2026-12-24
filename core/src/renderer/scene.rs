@@ -352,7 +352,7 @@ mod tests {
     fn sprite(layer: i32) -> SpriteCommand {
         SpriteCommand {
             texture_id: 1, x: 0.0, y: 0.0, w: 16.0, h: 16.0, layer,
-            uv_x: 0.0, uv_y: 0.0, uv_w: 1.0, uv_h: 1.0,
+            uv_x: 0.0, uv_y: 0.0, uv_w: 1.0, uv_h: 1.0, repeat: false,
             tint_r: 1.0, tint_g: 1.0, tint_b: 1.0, tint_a: 1.0,
             rotation: 0.0, origin_x: 0.5, origin_y: 0.5,
             flip_x: false, flip_y: false, opacity: 1.0,

@@ -32,7 +32,7 @@ fn test_solid_color_white() {
     );
 
     assert!(id > 0, "Texture ID should be positive");
-    assert!(textures.get_bind_group(id).is_some());
+    assert!(textures.get_bind_group(id, false).is_some());
     assert_eq!(textures.get_dimensions(id), Some((1, 1)));
 }
 
@@ -55,7 +55,7 @@ fn test_solid_color_red() {
     );
 
     assert!(id > 0);
-    assert!(textures.get_bind_group(id).is_some());
+    assert!(textures.get_bind_group(id, false).is_some());
 }
 
 #[test]
@@ -123,7 +123,7 @@ fn test_upload_raw_checkerboard() {
         4,
     );
 
-    assert!(textures.get_bind_group(id).is_some());
+    assert!(textures.get_bind_group(id, false).is_some());
     assert_eq!(textures.get_dimensions(id), Some((4, 4)));
 }
 
@@ -133,7 +133,7 @@ fn test_missing_texture_returns_none() {
     let gpu = TestGpu::new().expect("Failed to create GPU context");
     let textures = gpu.create_texture_store();
 
-    assert!(textures.get_bind_group(9999).is_none());
+    assert!(textures.get_bind_group(9999, false).is_none());
     assert!(textures.get_dimensions(9999).is_none());
 }
 
@@ -905,7 +905,7 @@ fn make_sprite(tex_id: u32, x: f32, y: f32, w: f32, h: f32, layer: i32) -> arcan
     arcane_core::renderer::SpriteCommand {
         texture_id: tex_id,
         x, y, w, h, layer,
-        uv_x: 0.0, uv_y: 0.0, uv_w: 1.0, uv_h: 1.0,
+        uv_x: 0.0, uv_y: 0.0, uv_w: 1.0, uv_h: 1.0, repeat: false,
         tint_r: 1.0, tint_g: 1.0, tint_b: 1.0, tint_a: 1.0,
         rotation: 0.0, origin_x: 0.5, origin_y: 0.5,
         flip_x: false, flip_y: false, opacity: 1.0,
@@ -1241,7 +1241,7 @@ fn test_large_texture_1024() {
         tex_id, &pixels, 1024, 1024,
     );
 
-    assert!(textures.get_bind_group(tex_id).is_some());
+    assert!(textures.get_bind_group(tex_id, false).is_some());
     assert_eq!(textures.get_dimensions(tex_id), Some((1024, 1024)));
 }
 
@@ -1260,7 +1260,7 @@ fn test_texture_overwrite() {
         &gpu.device, &gpu.queue, &sprites.texture_bind_group_layout,
         tex_id, &red_pixels, 4, 4,
     );
-    assert!(textures.get_bind_group(tex_id).is_some());
+    assert!(textures.get_bind_group(tex_id, false).is_some());
 
     // Re-upload green 8x8 to the same ID
     let green_pixels: Vec<u8> = (0..8*8).flat_map(|_| vec![0, 255, 0, 255]).collect();
@@ -1268,7 +1268,7 @@ fn test_texture_overwrite() {
         &gpu.device, &gpu.queue, &sprites.texture_bind_group_layout,
         tex_id, &green_pixels, 8, 8,
     );
-    assert!(textures.get_bind_group(tex_id).is_some());
+    assert!(textures.get_bind_group(tex_id, false).is_some());
     assert_eq!(textures.get_dimensions(tex_id), Some((8, 8)));
 }
 
@@ -2079,3 +2079,5 @@ fn a_thousand_sprites_stay_in_one_batch_per_material() {
 mod masks;
 #[path = "renderer_gpu/meshes.rs"]
 mod meshes;
+#[path = "renderer_gpu/textures.rs"]
+mod textures;

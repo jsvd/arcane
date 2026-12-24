@@ -110,7 +110,7 @@ busVolumes.set("voice", 1.0);
  * Caches by path -- loading the same path twice returns the same handle.
  *
  * @param path - File path to an audio file (relative to game entry file or absolute).
- * @returns Sound handle for use with playSound(), stopSound().
+ * @returns Sound handle for use with playSound().
  */
 export function loadSound(path: string): SoundId {
   return host.load({ type: "sound", path });
@@ -196,18 +196,6 @@ export function playMusic(path: string, volume: number = 1.0): InstanceId {
   const instanceId = playSound(id, { volume, loop: true, bus: "music" });
   currentMusicInstance = instanceId;
   return instanceId;
-}
-
-/**
- * Stop a specific playing sound by sound ID.
- * Deprecated: use stopInstance() with an instance ID returned by playSound() instead.
- * This function is now a no-op; stop individual sounds using stopInstance().
- *
- * @param id - Sound handle from loadSound() (unused).
- * @deprecated Use stopInstance() with the InstanceId from playSound().
- */
-export function stopSound(_id: SoundId): void {
-  // Legacy sound-id-keyed stop removed. Use stopInstance(instanceId) instead.
 }
 
 /**

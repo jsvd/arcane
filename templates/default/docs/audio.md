@@ -5,7 +5,7 @@
 ## Loading & Playing Sounds
 
 ```typescript
-import { loadSound, playSound, stopSound, setVolume } from "@arcane/runtime/rendering";
+import { loadSound, playSound, setInstanceVolume, stopInstance } from "@arcane/runtime/rendering";
 
 const sfx = loadSound("explosion.ogg");  // cached by path
 const id = playSound(sfx, { volume: 0.8, bus: "sfx", pitchVariation: 0.1 });

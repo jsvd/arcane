@@ -147,7 +147,7 @@ type Rect = { x: number; y: number; width: number; height: number };
 
 /** What {@link Host.load} can load. Paths are relative to the game's entry file. */
 export type Asset =
-  /** `raw` values are data, such as normals. Without it they are sRGB colors, unless filtering is linear. */
+  /** `raw` values are data, such as normals. Without it they are sRGB colors. */
   | { type: "image"; path: string; filtering: "nearest" | "linear"; raw?: boolean }
   /** Channels from 0 to 255. */
   | { type: "color"; name: string; r: number; g: number; b: number; a: number }

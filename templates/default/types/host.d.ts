@@ -204,7 +204,7 @@ declare module "@arcane/runtime/host" {
   };
   /** What {@link Host.load} can load. Paths are relative to the game's entry file. */
   export type Asset = 
-  /** `raw` values are data, such as normals. Without it they are sRGB colors, unless filtering is linear. */
+  /** `raw` values are data, such as normals. Without it they are sRGB colors. */
   {
       type: "image";
       path: string;
