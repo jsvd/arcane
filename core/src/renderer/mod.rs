@@ -595,14 +595,7 @@ impl Renderer {
                         .then(a.blend_mode.cmp(&b.blend_mode))
                         .then(a.texture_id.cmp(&b.texture_id))
                 });
-                // Orthographic camera: (0,0) = top-left of the render target
-                let target_camera = Camera2D {
-                    x: tw as f32 / 2.0,
-                    y: th as f32 / 2.0,
-                    zoom: 1.0,
-                    viewport_size: [tw as f32, th as f32],
-                    ..Camera2D::default()
-                };
+                let target_camera = Camera2D::for_target(tw, th);
                 self.sprites.prepare(&self.gpu.device, &self.gpu.queue, &target_camera, &lighting_uniform);
                 self.sprites.render(
                     &self.gpu.device,

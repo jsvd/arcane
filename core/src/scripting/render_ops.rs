@@ -10,7 +10,7 @@ use super::save_files;
 use crate::renderer::SpriteCommand;
 use crate::renderer::TilemapStore;
 use crate::renderer::PointLight;
-use crate::renderer::camera::CameraBounds;
+use crate::renderer::camera::{Camera2D, CameraBounds};
 use crate::renderer::msdf::MsdfFontStore;
 
 /// Audio command queued from TS ops, drained by the frame callback.
@@ -549,22 +549,40 @@ pub fn op_get_tile(state: &mut OpState, tilemap_id: u32, gx: u32, gy: u32) -> u3
         .unwrap_or(0)
 }
 
-/// Draw a tilemap's visible tiles as sprite commands (camera-culled).
+/// Draw a tilemap's visible tiles as sprite commands, into the active render target if any.
 /// Accepts f64 (JavaScript's native number type), converts to f32 for GPU.
 #[deno_core::op2(fast)]
 pub fn op_draw_tilemap(state: &mut OpState, tilemap_id: u32, world_x: f64, world_y: f64, layer: i32) {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    let mut b = bridge.borrow_mut();
-    let cam_x = b.camera_x;
-    let cam_y = b.camera_y;
-    let cam_zoom = b.camera_zoom;
-    // Default viewport for culling; actual viewport is synced by renderer
-    let vp_w = 800.0;
-    let vp_h = 600.0;
+    let mut bridge = state.borrow::<Rc<RefCell<RenderBridgeState>>>().borrow_mut();
+    let mut targets = state.borrow::<Rc<RefCell<super::target_ops::TargetState>>>().borrow_mut();
 
-    if let Some(tm) = b.tilemaps.get(tilemap_id) {
-        let cmds = tm.bake_visible(world_x as f32, world_y as f32, layer, cam_x, cam_y, cam_zoom, vp_w, vp_h);
-        b.sprite_commands.extend(cmds);
+    let camera = match targets.active_target {
+        Some(id) => match targets.sizes.get(&id) {
+            Some(&(width, height)) => Camera2D::for_target(width, height),
+            None => return, // destroyed
+        },
+        None => {
+            // The renderer clamps the camera like this before it draws the frame.
+            let mut camera = Camera2D {
+                x: bridge.camera_x,
+                y: bridge.camera_y,
+                zoom: bridge.camera_zoom,
+                viewport_size: [bridge.viewport_width, bridge.viewport_height],
+                bounds: bridge.camera_bounds,
+            };
+            camera.clamp_to_bounds();
+            camera
+        }
+    };
+
+    let Some(tilemap) = bridge.tilemaps.get(tilemap_id) else { return };
+    let [width, height] = camera.viewport_size;
+    let tiles = tilemap.bake_visible(
+        world_x as f32, world_y as f32, layer, camera.x, camera.y, camera.zoom, width, height,
+    );
+    match targets.active_target {
+        Some(id) => targets.target_sprite_queues.entry(id).or_default().extend(tiles),
+        None => bridge.sprite_commands.extend(tiles),
     }
 }
 

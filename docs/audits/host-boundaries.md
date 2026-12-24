@@ -222,7 +222,7 @@ interface Host {
 - **Shift changed key names.** `isKeyDown("a")` was false with Shift held, and pressing A, then Shift, then releasing A left `a` down for good. Fixed: the window tracks physical keys, and letters keep their lowercase name. The DOM's `event.key` has the same trap, so a browser host needs the same rule.
 - **Hot reload never stopped on Linux.** The watcher also reported files being opened, and a reload opens every module. One reload led to 65 in 12 seconds. Fixed in [#79](https://github.com/jsvd/arcane/pull/79).
 - **Physics order was random.** `SpatialHash::get_pairs` walks a `HashMap`. It now sorts the pairs, and two runs agree for 1,000 ticks with joints and bodies that come and go. Fixed.
-- `op_draw_tilemap` culls to 800 by 600 whatever the window size, and ignores an active render target.
+- `op_draw_tilemap` culled to 800 by 600 around the camera corner, which left three quarters of the window empty, and ignored an active render target. Fixed.
 - `/frame_stats` computes `fps` from script time alone.
 - `op_load_file` and `op_delete_file` accepted keys with `../`. Fixed in [#79](https://github.com/jsvd/arcane/pull/79).
 - `env.d.ts` says V8 has `setTimeout`. It does not.

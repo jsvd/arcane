@@ -14,7 +14,7 @@
 /// - `op_create_render_target` allocates an ID from the shared `next_texture_id` counter
 ///   (avoiding any collision with regular textures) and queues GPU resource creation.
 /// - `op_begin_render_target` sets `active_target = Some(id)`. While active,
-///   `op_submit_sprite_batch` routes commands to the target's
+///   `op_submit_sprite_batch` and `op_draw_tilemap` route commands to the target's
 ///   queue instead of the main bridge sprite list.
 /// - `op_end_render_target` clears `active_target`.
 /// - dev.rs drains `create_queue`, `target_sprite_queues`, and `destroy_queue`
@@ -33,6 +33,8 @@ use crate::scripting::render_ops::RenderBridgeState;
 pub struct TargetState {
     /// If Some, sprite commands route to this target instead of the main pass.
     pub active_target: Option<u32>,
+    /// Width and height of every live target.
+    pub sizes: HashMap<u32, (u32, u32)>,
     /// GPU resource creation requests, drained by dev.rs each frame.
     pub create_queue: Vec<(u32, u32, u32)>, // (id, width, height)
     /// GPU resource destroy requests, drained by dev.rs each frame.
@@ -45,6 +47,7 @@ impl TargetState {
     pub fn new() -> Self {
         Self {
             active_target: None,
+            sizes: HashMap::new(),
             create_queue: Vec::new(),
             destroy_queue: Vec::new(),
             target_sprite_queues: HashMap::new(),
@@ -68,9 +71,9 @@ fn op_create_render_target(state: &mut OpState, w: f64, h: f64) -> u32 {
         id
     };
     let ts = state.borrow_mut::<Rc<RefCell<TargetState>>>();
-    ts.borrow_mut()
-        .create_queue
-        .push((id, w as u32, h as u32));
+    let mut ts = ts.borrow_mut();
+    ts.sizes.insert(id, (w as u32, h as u32));
+    ts.create_queue.push((id, w as u32, h as u32));
     id
 }
 
@@ -96,6 +99,7 @@ fn op_destroy_render_target(state: &mut OpState, id: u32) {
     let ts = state.borrow_mut::<Rc<RefCell<TargetState>>>();
     let mut ts = ts.borrow_mut();
     ts.destroy_queue.push(id);
+    ts.sizes.remove(&id);
     ts.target_sprite_queues.remove(&id);
     // If this target was active, end it
     if ts.active_target == Some(id) {
