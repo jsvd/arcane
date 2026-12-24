@@ -20,6 +20,7 @@ Run everything from the repository root with Node 24.
 | Host parity | `node scripts/check-parity.mjs` | Same, or the first tick that differs | These runs are equal in Node and embedded V8 on this machine | Equality on other systems |
 | The same games in a browser | `node scripts/check-browser.mjs` | Same as Node, or the first tick that differs | These runs are equal in the browser that it names | Equality in other browsers, or in [functions whose last digit is open](simulation.md#numbers) |
 | Machine-checked proof | `node scripts/prove-transfer.mjs` | `proved`, `failed`, `unknown` | It holds in every case of the model, under the listed assumptions | Anything about code that the model does not describe |
+| Model checking of Rust, optional | [`scripts/kani/check.sh`](audits/rust-model-checking.md) | `SUCCESSFUL`, `FAILED`, or it did not end | It holds for every number in the stated range and this number of corners | Anything about code that was replaced, or about a check that did not end |
 | Recorded frame, rendered pixels, GPU time | [Three different things](rendering-philosophy.md#what-a-rendering-check-shows) | | | |
 | Human playtest | Someone plays it | What they did and said | How it was for these people, in this build | That a rule is correct, or that others will agree |
 

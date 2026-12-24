@@ -380,6 +380,44 @@ fn a_ball_whose_center_is_on_an_edge_of_a_polygon_stays_in_the_world() {
     }
 }
 
+/// The block reaches to x = 50 and y = 10. Kani found the first two balls: one in the code before #155, and one after
+/// `<` was changed to `<=` where a near contact is refused. See docs/audits/rust-model-checking.md
+#[test]
+fn a_ball_that_reaches_a_polygon_has_a_contact_with_real_numbers() {
+    use arcane_core::physics::narrowphase::test_collision_manifold_speculative;
+
+    let vertices = vec![(-50.0, -10.0), (50.0, -10.0), (50.0, 10.0), (-50.0, 10.0)];
+    let block = make_body(1, BodyType::Static, Shape::Polygon { vertices }, 0.0, 0.0, 0.0);
+    let margin = 5.0;
+    let check = |x: f32, y: f32, radius: f32| {
+        let ball = make_body(0, BodyType::Dynamic, Shape::Circle { radius }, x, y, 1.0);
+        let (beside, above) = ((x.abs() - 50.0).max(0.0), (y.abs() - 10.0).max(0.0));
+        let distance = beside.hypot(above);
+        for (a, b) in [(&ball, &block), (&block, &ball)] {
+            let contact = test_collision_manifold_speculative(a, b, margin);
+            assert!(contact.is_some() || distance > radius, "({x}, {y}) with radius {radius} has no contact");
+            // Rounding decides within the last unit
+            assert!(contact.is_none() || distance < radius + margin + 1.0, "({x}, {y}) with radius {radius} is too far away");
+            if let Some(contact) = contact {
+                let point = &contact.points[0];
+                let length = contact.normal.0.hypot(contact.normal.1);
+                assert!((length - 1.0).abs() < 1e-3, "({x}, {y}) with radius {radius}: {contact:?}");
+                assert!(point.penetration.abs() <= radius + 10.001, "({x}, {y}) with radius {radius}: {contact:?}");
+            }
+        }
+    };
+    check(-7.174648e-43, 10.0, 2.0);
+    check(56.0, -9.0, 6.0);
+    // Whole numbers meet edges, corners and exact distances often
+    for x in -70..=70 {
+        for y in -30..=30 {
+            for radius in 1..=12 {
+                check(x as f32, y as f32, radius as f32);
+            }
+        }
+    }
+}
+
 // =========================================================================
 // Solver
 // =========================================================================
