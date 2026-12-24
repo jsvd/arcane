@@ -29,7 +29,7 @@ export { combine, defineModule } from "./modules.ts";
 export type { GameModule } from "./modules.ts";
 export { step } from "./step.ts";
 export { legalActions } from "./candidates.ts";
-export { checked } from "./invariants.ts";
+export { assertState, checked } from "./invariants.ts";
 export { createTicker } from "./ticker.ts";
 export type { Ticker } from "./ticker.ts";
 export { createRecorder, decodeRecording, encodeRecording, replay } from "./recording.ts";

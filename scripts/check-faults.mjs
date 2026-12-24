@@ -1690,6 +1690,17 @@ const faults = [
     caughtBy: [[RELOAD, "refuses a state that the checks or invariants of the new code reject", /it was accepted/]],
   },
   {
+    name: "loaded-state-unchecked",
+    breaks: "A save that breaks an invariant of the game loads, and nobody is told",
+    file: "runtime/sim/invariants.ts",
+    from: "if (problem) throw new Error(problem);",
+    to: "",
+    caughtBy: [
+      [INVARIANTS, "keeps a save that breaks an invariant from loading, and from being written", /./],
+      [GATEHOUSE_SAVES, "neither loads nor saves a state that breaks a promise", /./],
+    ],
+  },
+  {
     name: "reload-not-verified",
     breaks: "A game that drops the kept world counts as going on",
     file: "runtime/agent/reload.ts",

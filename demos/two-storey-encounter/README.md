@@ -113,7 +113,6 @@ Found while making and changing this game. Each entry was worked around here.
 | **Moving a level that saves contain.** The [guide](../../docs/spatial.md#data) says to keep a space that can change in the state. Then every change of the building needs a migration with a copy of the new one, and new places for everyone in it | Half of [saves.ts](saves.ts), and a test over all pairs of places |
 | **Who can reach whom.** There is no query for "beside" with height | `beside` in [encounter.ts](encounter.ts). The first version let the bat fly into the hero's head |
 | **A lock in level data.** `compileLevel` checks that an exit can be reached, and knows no doors or keys | The gate is a tile with a rule. That the key can be had is only shown by the routes |
-| **Checking a loaded state.** Invariants run in a step, not on loading | `validate` in saves.ts calls them by hand |
 | **One migration for a reload and a file.** `registerAgent` migrates the state, a save file of a world needs a wrapper | A few lines in saves.ts, as in the takeover guide |
 | **A cutaway that knows where the player walks.** It opens every floor before a thing that has to be seen, also the one under the hero | `openView` in [encounter-view.ts](encounter-view.ts) had to be rewritten when the stairs moved |
 | **Drawing a space.** Boxes, order, cutaway and picking are there, but each game joins them itself. This one borrows `drawBox` from the ruin | About 100 lines, much like [ruin-view.ts](../two-storey-ruin/ruin-view.ts) |

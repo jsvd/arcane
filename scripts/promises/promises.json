@@ -1264,6 +1264,13 @@
         "runtime/agent/request.test.ts > are exactly those that a player's step accepts, with the same reasons, in every state of a walk"
       ]
     },
+    "loaded-state-unchecked": {
+      "breaks": "A save that breaks an invariant of the game loads, and nobody is told",
+      "caughtBy": [
+        "runtime/sim/invariants.test.ts > keeps a save that breaks an invariant from loading, and from being written",
+        "demos/two-storey-encounter/saves.test.ts > neither loads nor saves a state that breaks a promise"
+      ]
+    },
     "locked-in": {
       "breaks": "An exit that the walker cannot reach is accepted",
       "caughtBy": [

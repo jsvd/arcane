@@ -1,7 +1,8 @@
 import { describe, it, assert } from "../testing/harness.ts";
 import { registerAgent } from "../agent/protocol.ts";
 import { createRng } from "../state/rng.ts";
-import { checked, createWorld, defineGame, step } from "./index.ts";
+import { createMemoryStorage, createSaveStore } from "../persistence/index.ts";
+import { assertState, checked, createWorld, defineGame, step } from "./index.ts";
 import type { Invariant, StepResult } from "./index.ts";
 
 type State = { hp: number; potions: number };
@@ -99,6 +100,31 @@ describe("checked", () => {
     assert.match(broken(() => {}), /could not be checked: it returned undefined. Return true, or the reason/);
     assert.match(broken(() => false), /could not be checked: it returned false/);
     assert.match(broken(() => ""), /could not be checked: it returned ""/);
+  });
+});
+
+describe("assertState", () => {
+  it("throws for a state that breaks an invariant, and leaves out promises about steps", () => {
+    const game = tavern([hpLimit, potionsRunOut]);
+    assert.equal(assertState(game, { hp: 10, potions: 2 }), undefined);
+    assert.throws(() => assertState(game, { hp: 13, potions: 2 }), /"hp-limit": HP is 13$/);
+  });
+
+  it("names an invariant that cannot read the state", () => {
+    const game = tavern([{ ...hpLimit, state: (s) => s.hp.toFixed(0) === "5" || "HP is not 5" }]);
+    assert.throws(() => assertState(game, { potions: 2 } as State), /"hp-limit" could not be checked: .*toFixed/);
+  });
+
+  it("keeps a save that breaks an invariant from loading, and from being written", () => {
+    const game = tavern([hpLimit]);
+    const storage = createMemoryStorage();
+    createSaveStore<State>({ version: 1, storage }).save({ hp: 13, potions: 2 });
+    const store = createSaveStore<State>({ version: 1, storage, validate: (state) => assertState(game, state) });
+    const loaded = store.load();
+    assert.equal(loaded.ok, false);
+    assert.match(loaded.ok ? "" : `${loaded.reason}: ${loaded.message}`, /^invalid-state: .*"hp-limit": HP is 13/);
+    assert.equal(store.save({ hp: 11, potions: 2 }, { slot: "other" }).ok, false);
+    assert.equal(store.save({ hp: 9, potions: 2 }, { slot: "other" }).ok, true);
   });
 });
 
