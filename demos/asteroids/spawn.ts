@@ -5,7 +5,7 @@ const ATTEMPTS = 100;
 
 /** A random point away from the ship. A small field may have no such point. */
 export function asteroidSpawnPosition(
-  rng: Rng,
+  rng: Pick<Rng, "float">,
   fieldW: number,
   fieldH: number,
   shipX: number,
@@ -14,7 +14,7 @@ export function asteroidSpawnPosition(
   for (let i = 0; i < ATTEMPTS; i++) {
     const x = rng.float() * fieldW;
     const y = rng.float() * fieldH;
-    if (Math.hypot(x - shipX, y - shipY) >= SAFE_DISTANCE) return { x, y };
+    if (Math.sqrt((x - shipX) ** 2 + (y - shipY) ** 2) >= SAFE_DISTANCE) return { x, y };
   }
   // The field wraps, so half a field away on each axis is as far as it gets.
   return {

@@ -9,6 +9,7 @@ import { clips, newPuppet, parts, standOf } from "../../demos/marionette/marione
 import { hunt, MOVERS } from "../../demos/two-storey-ruin/hunt.ts";
 import { encounter as gatehouse } from "../../demos/two-storey-encounter/encounter.ts";
 import { ruin } from "../../demos/two-storey-ruin/ruin.ts";
+import { asteroids } from "../../demos/asteroids/rules.ts";
 import { platformer } from "../../demos/platformer/platformer.ts";
 import { towerDefense } from "../../demos/tower-defense/tower-defense.ts";
 import { cos, createRecorder, decodeRecording, defineGame, encodeRecording, fork, legalActions, replay, sin, step } from "../../runtime/sim/index.ts";
@@ -318,5 +319,8 @@ export const traces: Record<string, Trace> = {
   "platformer": trace(platformer, { seed: 1 }, 1_500, (rng, i) => [
     ...(i % 90 < 80 ? [{ type: "move", direction: i % 700 < 400 ? "right" : "left" } as const] : []),
     ...(rng.int(1, 20) === 1 ? [{ type: "jump" } as const] : []),
+  ]),
+  "asteroids": trace(asteroids, { seed: 42, options: { width: 800, height: 600 } }, 1_800, () => [
+    { type: "turn", direction: "left" }, { type: "thrust" }, { type: "shoot" },
   ]),
 };
