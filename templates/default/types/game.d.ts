@@ -915,6 +915,8 @@ declare module "@arcane/runtime/game" {
       w: number;
       h: number;
       rotation?: number;
+      originX?: number;
+      originY?: number;
       [key: string]: unknown;
   }): {
       x: number;
