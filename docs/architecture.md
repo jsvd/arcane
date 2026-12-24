@@ -114,6 +114,8 @@ The TypeScript runtime is where games are built. It runs in two modes:
 
 [`transaction`](../runtime/state/transaction.ts) computes one diff from the original state to the final result. [`dispatch`](../runtime/state/store.ts) publishes that result on success, records one history entry, refreshes affected indexes and notifies observers. If a mutation throws, the store keeps the original state and publishes nothing.
 
+Store-backed agent actions commit through the same `dispatch`. The history entry has one mutation of type `action`, described by the action name and its JSON arguments. `replaceState` is the separate restore path. It refreshes the component index but skips history and observers. Agent rewind uses it. See [agent commits](#agent-protocol-runtimeagent) for the guarantees of each adapter.
+
 | Operation | Data exposed to the callback | What commits |
 | --- | --- | --- |
 | `set`, `push`, `removeKey` | No callback | A path copy with the requested change |
@@ -193,10 +195,21 @@ For performance-critical paths, bulk submission is available:
 - State snapshots for determinism verification
 
 ### Agent Protocol (`runtime/agent/`)
-- `registerAgent()` installs `globalThis.__arcaneAgent` with `getState`, `setState`, `describe`, `listActions`, `executeAction`, `simulate`, `rewind`, `captureSnapshot`
+- `registerAgent()` installs `globalThis.__arcaneAgent` with `getState`, `inspect`, `describe`, `listActions`, `executeAction`, `simulateAction`, `rewind`, `captureSnapshot`
 - Rust evaluates TS expressions via `eval_to_string` to interact with the agent
 - HTTP inspector (`--inspector <port>` on `arcane dev`) polls requests in the frame callback
 - **MCP server** — `arcane dev` starts JSON-RPC on an automatic port. Use `--mcp-port <port>` or `--no-mcp`. See the [tool reference](agent-tooling.md#available-tools) and query `tools/list` for the running version.
+
+| | `store` | `getState` / `setState` |
+|---|---|---|
+| Executed action | One `dispatch`: state, history entry, component index, then observers | One `setState` call with a new state |
+| Preview, unknown action, invalid arguments, handler error | Nothing changes and nothing is recorded | `setState` is not called |
+| Rewind | `replaceState`: no history entry and no notification | One `setState` call, indistinguishable from an action |
+| Diff, history and notifications | Provided by the store | The game's responsibility |
+
+Handlers receive a detached copy. A handler that reaches live state through a closure is outside this isolation, as is any external effect. `result.state` is the live state, so treat it as read-only.
+
+If a store observer throws, the action is already committed and the remaining observers are skipped. The result has `ok: true` and an `error` describing the observer failure. Do not retry it. If a plain `setState` throws, the result has `ok: false`, but Arcane cannot tell whether the setter had already changed the state.
 
 ## Directory Structure
 

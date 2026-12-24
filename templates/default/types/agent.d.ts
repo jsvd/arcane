@@ -49,11 +49,11 @@ declare module "@arcane/runtime/agent" {
    * @typeParam S - The game state type.
    */
   export type ActionResult<S> = Readonly<{
-      /** True if the action executed successfully. */
+      /** True if the action was committed. */
       ok: boolean;
-      /** The game state after execution (unchanged if ok is false). */
+      /** The live game state after execution. */
       state: S;
-      /** Error message if ok is false. */
+      /** Why the action failed. When ok is true, an observer error raised after the commit: do not retry. */
       error?: string;
   }>;
   /**
@@ -126,7 +126,7 @@ declare module "@arcane/runtime/agent" {
   } & ({
       store: GameStore<S>;
   } | {
-      getState: () => S; /** Function to replace current state. */
+      getState: () => S; /** Replace current state. Called once per executed action and on rewind. */
       setState: (s: S) => void;
   });
   /**
@@ -148,11 +148,15 @@ declare module "@arcane/runtime/agent" {
       describe: (options?: DescribeOptions) => string;
       /** List all registered actions with their metadata. */
       listActions: () => readonly ActionInfo[];
-      /** Execute a named action with optional JSON arguments. Commits state changes. */
+      /**
+       * Execute a named action with optional JSON arguments. With a store, success is one observable
+       * dispatch. Rejections and handler errors return `ok: false` and commit nothing. If an observer
+       * throws, the action is already committed: the result has `ok: true` and an `error`.
+       */
       executeAction: (name: string, argsJson?: string) => ActionResult<S>;
-      /** Simulate a named action without committing. Returns hypothetical state. */
+      /** Simulate a named action without committing or notifying. Returns hypothetical state. */
       simulateAction: (name: string, argsJson?: string) => SimulateResult<S>;
-      /** Reset state to the initial snapshot captured at registerAgent() time. */
+      /** Restore the snapshot captured at registerAgent() time. Skips observers and store history. */
       rewind: () => S;
       /** Capture a deep clone of the current state as a snapshot. */
       captureSnapshot: () => SnapshotData<S>;
@@ -250,6 +254,11 @@ declare module "@arcane/runtime/agent" {
    *
    * The protocol supports executing/simulating actions, rewinding to initial state,
    * and capturing snapshots.
+   *
+   * With a `store`, an executed action is one dispatch: one history entry, a component index
+   * refresh and observer notifications, as for a player action. With `getState`/`setState`,
+   * a successful action calls `setState` once with a new state. History and notifications
+   * are then the game's responsibility.
    *
    * @typeParam S - The game state type.
    * @param config - Agent configuration with name, state accessors, optional actions, and describe function.

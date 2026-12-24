@@ -149,9 +149,10 @@ export function createStore<S>(initialState: S): GameStore<S> {
 
         // Update component index if enabled and relevant paths changed
         if (indexedCollectionPath !== null) {
-          const prefix = indexedCollectionPath + ".";
-          const needsUpdate = result.diff.entries.some(
-            (e) => e.path === indexedCollectionPath || e.path.startsWith(prefix),
+          // Replacing an ancestor (loading a level, say) reports only the ancestor's path.
+          const indexed = indexedCollectionPath + ".";
+          const needsUpdate = result.diff.entries.some(({ path }) =>
+            path === "root" || `${path}.`.startsWith(indexed) || indexed.startsWith(`${path}.`),
           );
           if (needsUpdate) {
             rebuildIndex();

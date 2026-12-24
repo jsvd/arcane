@@ -315,6 +315,18 @@ describe("component index", () => {
     assert.equal(store.getEntitiesWithComponent("speed").size, 2);
   });
 
+  it("index rebuilds when a dispatch replaces an ancestor of the collection", () => {
+    type World = { level: { entities: Record<string, { hp: number }> } | null };
+    const store = createStore<World>({ level: null });
+    store.enableComponentIndex("level.entities");
+
+    store.dispatch([set<World>("level", { entities: { e1: { hp: 5 } } })]);
+    assert.deepEqual([...store.getEntitiesWithComponent("hp")], ["e1"]);
+
+    store.dispatch([set<World>("level", null)]);
+    assert.equal(store.getEntitiesWithComponent("hp").size, 0);
+  });
+
   it("returns empty set for unknown component", () => {
     const store = createStore<ECSState>({
       entities: { e1: { hp: 100 } },
