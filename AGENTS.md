@@ -7,11 +7,11 @@ This page alone says how to choose, check and hand off work. If another page say
 ## 1. Choose one task
 
 1. **Take what you were asked to do.** For "continue Arcane", open [#4](https://github.com/jsvd/arcane/issues/4) and read **Current focus**.
-2. If the focus has landed, is blocked or has an owner, take the first open task in the active milestone of #4 that has no owner and whose prerequisites are done. Go by the order there, not by issue number or priority label. Skip epics.
-3. **Check that nobody has it.** Read the whole issue with its comments, and look at the open pull requests and the branches. It is taken if #4 lists it as in progress, if it has an assignee or a comment that claims it, or if a branch has its number and is not merged. "Depends on" in the issue names what must be closed first. If you may write on GitHub, claim it in a comment.
+2. If the focus has landed, is blocked or has an owner, take the first open task in the active milestone of #4 that has no owner and whose prerequisites are done. Go by the order there, not by issue number or priority label. Skip epics. Work marked optional comes only when nothing else is ready, and then ask the maintainer first.
+3. **Check that nobody has it.** Read the whole issue with its comments, and look at the open pull requests and the branches. It is taken if #4 lists it as in progress, if it has an assignee or a comment that claims it, or if a branch has its number and is not merged. "Depends on" in the issue names what must be closed first. If you may write on GitHub, claim it in a comment that names your branch, because a branch without commits or on one computer cannot be seen.
 4. Look at your own checkout for unfinished work before you edit.
 
-All of this works from a plain shell, without an account:
+All of this works from a plain shell, without an account. `origin` must be GitHub: in a copy of a copy, `git fetch` shows the branches of the other copy.
 
 ```sh
 api=https://api.github.com/repos/jsvd/arcane
@@ -78,7 +78,7 @@ node scripts/verify.mjs types node               # only some, while you work
 node scripts/verify.mjs gpu windows              # after changes to rendering, windows, input or reloads
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md#running-tests) says what each check does. After a change to a public API in `runtime/`, commit the declarations that `./scripts/generate-declarations.sh` writes. After adding or removing a file, change the [code map](docs/code-map.md). `node scripts/verify.mjs guides` finds guides that no longer fit.
+`node scripts/check-promises.mjs --against origin/main` lists promises that your change makes weaker, as CI does. [CONTRIBUTING.md](CONTRIBUTING.md#running-tests) says what each check does. After a change to a public API in `runtime/`, commit the declarations that `./scripts/generate-declarations.sh` writes. After adding or removing a file, change the [code map](docs/code-map.md). `node scripts/verify.mjs guides` finds guides that no longer fit.
 
 A passing example, a bounded search and a proof are different things. A search that stopped early is not a pass, and neither is a skipped check.
 
