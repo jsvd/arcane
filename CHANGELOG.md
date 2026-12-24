@@ -64,6 +64,7 @@ All notable changes to Arcane are documented here.
 - **Bodies asleep in the air** — a body slower than 8 pixels per second for half a second stopped, also while falling. With the default gravity of 9.81 anything dropped from rest hung in the air. The limit now shrinks with weak gravity, and without gravity only a body that hardly moves sleeps, so a slow drift goes on
 - **Physics without a world** — calls before `createPhysicsWorld()` did nothing, and `createBody()` returned an ID that no body has. They now throw and say what to do. Only `destroyPhysicsWorld()` may be called without a world
 - **Opacity of tilemap layers** — `drawLayeredTilemap()` drew every layer opaque. It now uses the `opacity` of the layer and `setLayerOpacity()`. `drawTilemap()` also takes an opacity
+- **Rejected sounds** — `playSound()` returns 0 when a full pool with `policy: "reject"` refuses the sound. It used to return an ID, as if the sound played
 - **Previews over MCP** — `simulate_action` always answered `Unknown action`
 - **Agent errors** — a thrown error is reported with its message instead of `Agent eval failed` alone. Error bodies and error snapshots are valid JSON
 - **Agent arguments** — quotes, braces and newlines in names, arguments, paths and request ids are no longer cut off or cause syntax errors

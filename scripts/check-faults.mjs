@@ -559,6 +559,14 @@ const faults = [
     caughtBy: [["runtime/rendering/tilemap-draw.test.ts", "draws each visible layer with its opacity, in the order of zOrder", /-     0\.4/]],
   },
   {
+    name: "id-of-rejected-sound",
+    breaks: "A sound that a full pool rejected gets an ID, as if it played",
+    file: "runtime/rendering/audio.ts",
+    from: "        return 0;",
+    to: "        return instanceId;",
+    caughtBy: [["runtime/rendering/audio.test.ts", "pool enforcement with reject policy", /should have no instance/]],
+  },
+  {
     name: "target-in-window",
     breaks: "Draws for a render target go to the window, as sprites did before #81",
     file: "runtime/host/frame.ts",
