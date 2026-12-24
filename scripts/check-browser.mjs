@@ -234,7 +234,7 @@ const played = {
 const native = {
   async "a picture looks like that of the native window"() {
     const page = await open("/tools/scene/");
-    await page.frames(3);
+    await page.frames(10); // Its image has to arrive
     const mine = picture(await page.screenshot());
     await closeClean(page);
     const window = await openWindow(join(root, "scripts/browser/scene.ts"));

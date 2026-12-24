@@ -19,6 +19,7 @@ const pixels = new Uint8Array([1, 2, 3, 4]);
 const material = createMaterial({
   normal: "hero-normal.png", emissive: { name: "glow", width: 1, height: 1, pixels }, emissiveIntensity: 0.5,
 });
+loadTexture("hero.png", { filtering: "linear" });
 const sound = loadSound("no-such-file.ogg");
 sdfEntity({ shape: sdfCircle(5), fill: { type: "glow", color: "#0000ff", spread: 15 }, position: { x: 1, y: 2 }, layer: 9 });
 

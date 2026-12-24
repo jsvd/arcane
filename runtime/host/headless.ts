@@ -74,7 +74,7 @@ export function createHeadlessHost(native: {
     },
     load(asset) {
       switch (asset.type) {
-        case "image": return texture(asset, `image:${asset.filtering}:${asset.raw || asset.filtering === "linear"}:${asset.path}`);
+        case "image": return texture(asset, `image:${asset.filtering}:${!!asset.raw}:${asset.path}`);
         case "color": return texture(asset, `color:${asset.name}`);
         case "pixels": return texture(asset, `pixels:${!!asset.raw}:${asset.name}`);
         case "material":

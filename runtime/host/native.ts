@@ -11,10 +11,7 @@ export function createNativeHost(ops: Ops, physics: Physics): Host {
     submitFrame: (frame) => submitFrame(ops, frame),
     load(asset) {
       switch (asset.type) {
-        case "image": {
-          const smooth = asset.filtering === "linear";
-          return ops.op_load_texture(asset.path, smooth, smooth || !!asset.raw);
-        }
+        case "image": return ops.op_load_texture(asset.path, asset.filtering === "linear", !!asset.raw);
         case "color": return ops.op_create_solid_texture(asset.name, asset.r, asset.g, asset.b, asset.a);
         case "pixels": return ops.op_upload_rgba_texture(asset.name, asset.width, asset.height, asset.rgba, !!asset.raw);
         case "material": return ops.op_create_material(asset.normal, asset.emissive, asset.emissiveIntensity);

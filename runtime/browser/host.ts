@@ -51,10 +51,7 @@ export function createPageHost(page: PageParts): Host {
     const crisp = { smooth: false, srgb: true };
     const distances = { smooth: true, srgb: false };
     switch (asset.type) {
-      case "image": {
-        const smooth = asset.filtering === "linear";
-        return loadImage(id, asset.path, { smooth, srgb: !smooth && !asset.raw });
-      }
+      case "image": return loadImage(id, asset.path, { smooth: asset.filtering === "linear", srgb: !asset.raw });
       case "color":
         return renderer.addPixels(id, { width: 1, height: 1, rgba: new Uint8Array([asset.r, asset.g, asset.b, asset.a]) }, crisp);
       case "pixels":

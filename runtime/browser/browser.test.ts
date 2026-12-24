@@ -298,7 +298,7 @@ describe("the host of a page", () => {
       fetchFile: () => new Promise(() => {}), decodeImage: () => new Promise(() => {}),
       unsupported: ({ feature }) => { said.push(feature); }, fail: () => {}, ...more,
     };
-    return { host: createPageHost(page), calls, said };
+    return { host: createPageHost(page), page, calls, said };
   }
   const assets: Asset[] = [
     { type: "color", name: "red", r: 255, g: 0, b: 0, a: 255 }, { type: "image", path: "a.png", filtering: "nearest" },
@@ -312,6 +312,20 @@ describe("the host of a page", () => {
     const other = createHeadlessHost({});
     assert.deepEqual(assets.map((asset) => host.load(asset)), assets.map((asset) => other.load(asset)));
     assert.deepEqual(calls, [["pixels", 1, 1, 1], ["pixels", 3, 128, 48], ["pixels", 4, 256, 96], ["shader", 1, "s"], ["shader", 2, "msdf"]]);
+  });
+
+  it("takes smooth images as colors, and only raw ones as values", async () => {
+    const got: unknown[] = [];
+    const { host } = createPage({
+      fetchFile: async () => ({ arrayBuffer: async () => new ArrayBuffer(0), blob: async () => null }),
+      decodeImage: async () => ({ width: 1, height: 1 }),
+      renderer: { ...createPage().page.renderer, addImage: (id, _, sampling) => { got[id - 1] = sampling; } },
+    });
+    host.load({ type: "image", path: "a.png", filtering: "nearest" });
+    host.load({ type: "image", path: "a.png", filtering: "linear" });
+    host.load({ type: "image", path: "a.png", filtering: "linear", raw: true });
+    for (let i = 0; i < 10; i++) await null; // Until the files have arrived
+    assert.deepEqual(got, [{ smooth: false, srgb: true }, { smooth: true, srgb: true }, { smooth: true, srgb: false }]);
   });
 
   it("tells the game which sounds ended", () => {

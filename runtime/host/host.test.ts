@@ -213,7 +213,8 @@ describe("the headless host", () => {
       image("a.png", "nearest"), image("b.png", "nearest"), image("a.png", "nearest"), image("a.png", "linear"),
       h.load({ type: "target", width: 1, height: 1 }), h.load({ type: "target", width: 1, height: 1 }),
       h.load({ type: "msdf-atlas" }), h.load({ type: "msdf-atlas" }),
-    ], [1, 2, 1, 3, 4, 5, 6, 6]);
+      h.load({ type: "image", path: "a.png", filtering: "linear", raw: true }),
+    ], [1, 2, 1, 3, 4, 5, 6, 6, 7]);
     assert.deepEqual([
       h.load({ type: "shader", name: "x", source: "" }), h.load({ type: "shader", name: "x", source: "" }),
       h.load({ type: "msdf-shader" }), h.load({ type: "effect", effect: "crt" }),

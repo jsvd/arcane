@@ -1,6 +1,6 @@
 /** One still picture with every kind of draw that a browser build supports, to compare it with the native window. */
 import {
-  addPointLight, createShaderFromSource, drawSprite, drawText, getDefaultFont, onFrame, setAmbientLight,
+  addPointLight, createShaderFromSource, drawSprite, drawText, getDefaultFont, loadTexture, onFrame, setAmbientLight,
   setBackgroundColor, setCamera, setShaderParam, uploadRgbaTexture,
 } from "../../runtime/rendering/index.ts";
 import { drawCircle, drawLine, drawRect, rgb } from "../../runtime/ui/index.ts";
@@ -9,6 +9,7 @@ import { drawCircle, drawLine, drawRect, rgb } from "../../runtime/ui/index.ts";
 const corners = uploadRgbaTexture("corners", 2, 2, new Uint8Array([
   255, 60, 60, 255, 60, 255, 60, 255, 60, 60, 255, 255, 255, 255, 60, 128,
 ]));
+const soft = loadTexture("soft.png", { filtering: "linear" });
 const stripes = createShaderFromSource("stripes", `
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
@@ -29,6 +30,7 @@ onFrame(() => {
   drawSprite({ textureId: corners, x: 180, y: 20, w: 60, h: 40, flipY: true, rotation: 0.5 });
   drawSprite({ textureId: corners, x: 260, y: 20, w: 60, h: 60, uv: { x: 0.5, y: 0, w: 0.5, h: 1 }, tint: rgb(255, 200, 200) });
   drawSprite({ textureId: corners, x: 480, y: 22, w: 60, h: 60, tileW: 32, tileH: 24 });
+  drawSprite({ textureId: soft, x: 480, y: 110, w: 60, h: 60 });
   (["alpha", "additive", "multiply", "screen"] as const).forEach((blendMode, i) =>
     drawSprite({ color: { r: 0.8, g: 0.4, b: 0.2, a: 1 }, x: 20 + i * 80, y: 110, w: 60, h: 60, blendMode, opacity: 0.7 }));
 

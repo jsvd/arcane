@@ -921,6 +921,14 @@ const faults = [
     caughtBy: [["runtime/rendering/material.test.ts", "loads normals as values and emission as colors", /\+   raw: false,\n-   raw: true/]],
   },
   {
+    name: "smooth-too-bright",
+    breaks: "A browser takes the colors of a smooth image for linear light",
+    file: "runtime/browser/host.ts",
+    from: 'asset.filtering === "linear", srgb: !asset.raw',
+    to: 'asset.filtering === "linear", srgb: asset.filtering === "nearest" && !asset.raw',
+    caughtBy: [["runtime/browser/browser.test.ts", "takes smooth images as colors, and only raw ones as values", /srgb/]],
+  },
+  {
     name: "one-image-two-meanings",
     breaks: "An image used for normals and for colors is loaded once, with whichever meaning came first",
     file: "runtime/host/headless.ts",
