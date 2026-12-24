@@ -63,10 +63,10 @@ It runs every check, prints one line for each and exits with 1 if one failed. Do
 | `rust` | `cargo test --workspace` | Rust tests that need no GPU |
 | `v8` | `cargo run -- test` | TypeScript tests in embedded V8, with physics |
 | `parity` | `node scripts/check-parity.mjs` | Games are the same in Node and V8 |
-| `browser` | `node scripts/check-browser.mjs` | [Browser builds](docs/browser.md) play in a real Chromium, and whole games are the same as in Node. Without a Chromium it is skipped |
+| `browser` | `node scripts/check-browser.mjs` and `check-two-storey.mjs --browser` | [Browser builds](docs/browser.md) play in a real Chromium, and whole games are the same as in Node. Without a Chromium it is skipped |
 | `projects` | `./scripts/smoke-test.sh` | New projects pass their types and tests |
 | `gpu` | `./scripts/run-gpu-tests.sh` | Pixels of the renderer. Needs a GPU or a software Vulkan driver |
-| `windows` | `./scripts/smoke-demos.sh`, `node scripts/check-agent-window.mjs`, `check-camera-window.mjs`, `check-stacked-floors.mjs`, `check-reload.mjs`, `check-branches.mjs` and `check-browser.mjs --native` | Demos, pictures, input, camera, stacked floors, reloads and compared rules in real windows, and a browser's picture against the native one. Also needs `xvfb-run` |
+| `windows` | `./scripts/smoke-demos.sh`, `node scripts/check-agent-window.mjs`, `check-camera-window.mjs`, `check-stacked-floors.mjs`, `check-reload.mjs`, `check-branches.mjs`, `check-two-storey.mjs --window` and `check-browser.mjs --native` | Demos, pictures, input, camera, stacked floors, reloads and compared rules in real windows, and a browser's picture against the native one. Also needs `xvfb-run` |
 
 Nothing may fail before you submit a pull request. Report what was skipped. A skipped check is not a pass. `arcane check`, `arcane test` and `arcane dev` skip the type check with a warning when `tsc` is not installed, and still exit with 0.
 

@@ -7,8 +7,9 @@ import { hardEncounter } from "../../demos/roguelike/modules/game.ts";
 import { sokoban } from "../../demos/sokoban/sokoban.ts";
 import { clips, newPuppet, parts, standOf } from "../../demos/marionette/marionette.ts";
 import { hunt, MOVERS } from "../../demos/two-storey-ruin/hunt.ts";
+import { encounter as gatehouse } from "../../demos/two-storey-encounter/encounter.ts";
 import { ruin } from "../../demos/two-storey-ruin/ruin.ts";
-import { cos, createRecorder, decodeRecording, defineGame, encodeRecording, fork, replay, sin, step } from "../../runtime/sim/index.ts";
+import { cos, createRecorder, decodeRecording, defineGame, encodeRecording, fork, legalActions, replay, sin, step } from "../../runtime/sim/index.ts";
 import type { ActionOf, NewWorld, ReplayResult, SimGame, StateOf } from "../../runtime/sim/index.ts";
 import { deformMesh } from "../../runtime/rig/index.ts";
 import { createRng } from "../../runtime/state/rng.ts";
@@ -294,6 +295,12 @@ export const traces: Record<string, Trace> = {
     i % 3 === 0 ? { type: "fly", ...rng.pick(legalSteps(space, MOVERS.raven, raven)) } as const
       : { type: "walk", ...rng.pick(legalSteps(space, MOVERS.hero, hero)) } as const,
   ])),
+  // Any legal action, and more often a step, so that the two meet.
+  ...each([1, 2, 3], "two-storey encounter", (seed) => trace(gatehouse, { seed }, 60, (rng, i, state) => {
+    const actions = legalActions(gatehouse, state);
+    const steps = actions.filter(({ type }) => type === "walk");
+    return actions.length ? [rng.pick(i % 3 && steps.length ? steps : actions)] : [];
+  })),
   "levels": trace(levels, { seed: 34 }, 200, () => []),
   "lines": trace(lines, { seed: 31 }, 500, () => []),
   "poses": trace(poses, { seed: 27 }, 200, () => []),
