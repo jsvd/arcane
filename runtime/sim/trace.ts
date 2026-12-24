@@ -3,8 +3,9 @@ import { _createObserver } from "./observe.ts";
 import { _checkRules, _coverage } from "./recording.ts";
 import type { Recording } from "./recording.ts";
 import { seek } from "./seek.ts";
-import { _placesOf } from "./source.ts";
+import { _placesOf, _written } from "./source.ts";
 import { _watchedStep } from "./step.ts";
+import type { Modified } from "./step.ts";
 import type { ActionOf, AnyGame, Cause, StateOf, StepResult, World } from "./types.ts";
 
 /** A field that a rule looked at before it wrote. This is not proof that it made a difference. */
@@ -33,6 +34,17 @@ type RuleRun = Readonly<{
   event?: Readonly<{ index: number; type: string; values: Readonly<Record<string, unknown>> }>;
 }>;
 
+/** What one modifier did to a value that the writer asked for. */
+type ModifierRun = Pick<RuleRun, "source" | "code"> & Readonly<{
+  /** The modifier, as in "modifier:absorb". */
+  by: string;
+  /** The value, and which one it was about. */
+  of: string;
+  about: Readonly<Record<string, unknown>>;
+  before: unknown;
+  after: unknown;
+}>;
+
 /** One change of the field. */
 type FieldWrite = Readonly<{
   /** The rule that ran while the field changed, or null when it changed outside every rule. */
@@ -41,6 +53,8 @@ type FieldWrite = Readonly<{
   after: unknown;
   /** From the action or system that began it to the rule that wrote. Empty when `by` is null. */
   causes: readonly RuleRun[];
+  /** The modifiers that the writer asked, in order, for this field or for others. Left out when it asked none. */
+  modified?: readonly ModifierRun[];
   /** What the writer looked at. Only `explainChange` finds out. Left out when it is not known. */
   reads?: readonly FieldRead[];
 }>;
@@ -72,7 +86,7 @@ export type TracerOptions = Readonly<{
    * Default: the whole state, which also keeps old versions of everything that changed.
    */
   fields?: readonly string[];
-  /** How many writes and events to hold, or `"all"`. Whole ticks are dropped, the oldest first. Default: 10,000. */
+  /** How many writes, modified values and events to hold, or `"all"`. Whole ticks are dropped, the oldest first. Default: 10,000. */
   keep?: number | "all";
 }>;
 
@@ -81,7 +95,7 @@ export type Tracer<G extends AnyGame> = Readonly<{
   /** The first and last tick that can be explained, or null before the first step. After a drop, `first` can be later than `last`. */
   first: number | null;
   last: number | null;
-  /** Writes and events held now. Never more than `keep`. */
+  /** Writes, modified values and events held now. Never more than `keep`. */
   held: number;
   /**
    * The same as `step(game, world, actions)`, with the same result. Use it where the live world is stepped,
@@ -101,7 +115,7 @@ export type Tracer<G extends AnyGame> = Readonly<{
 export type Path = readonly (string | null)[];
 /** One value for each traced field. */
 type Values = readonly unknown[];
-type Write = Readonly<{ cause: Cause | null; before: Values; after: Values; run: string; state: unknown }>;
+type Write = Readonly<{ cause: Cause | null; before: Values; after: Values; modified: readonly Modified[]; run: string; state: unknown }>;
 type TracedTick = Readonly<{
   tick: number;
   writes: readonly Write[];
@@ -165,11 +179,12 @@ function createLookup(game: AnyGame): (by: string) => Pick<RuleRun, "source" | "
     ...Object.entries<AnyGame["actions"][string]>(game.actions).map(([id, { run }]): [string, unknown] => [`action:${id}`, run]),
     ...(game.systems ?? []).map(({ id, run }): [string, unknown] => [`system:${id}`, run]),
     ...(game.reactions ?? []).map(({ id, run }): [string, unknown] => [`reaction:${id}`, run]),
+    ...(game.modifiers ?? []).map(({ id, run }): [string, unknown] => [`modifier:${id}`, run]),
   ]);
   const found = new Map<string, Pick<RuleRun, "source" | "code">>();
   return (by) => {
     if (!rules.has(by)) return null;
-    if (!found.has(by)) found.set(by, { source: places.of(rules.get(by)), code: _hashText(String(rules.get(by))) });
+    if (!found.has(by)) found.set(by, { source: places.of(rules.get(by)), code: _hashText(String(_written(rules.get(by)))) });
     return found.get(by)!;
   };
 }
@@ -220,12 +235,15 @@ function trace<G extends AnyGame>(game: G, { fields = ["state"], keep: limit = 1
     seen = look(world.state);
   }
 
+  const sizeOf = ({ writes, events }: TracedTick): number =>
+    writes.reduce((sum, { modified }) => sum + 1 + modified.length, events.length);
+
   function add(tick: TracedTick): void {
     ticks.push(tick);
-    held += tick.writes.length + tick.events.length;
+    held += sizeOf(tick);
     while (limit !== "all" && held > limit) {
       const dropped = ticks.shift()!;
-      held -= dropped.writes.length + dropped.events.length;
+      held -= sizeOf(dropped);
       first = dropped.tick + 1;
     }
   }
@@ -262,8 +280,11 @@ function trace<G extends AnyGame>(game: G, { fields = ["state"], keep: limit = 1
     const outside = changes.filter(({ cause }) => cause === null).length;
     const unknown = outside === 0 ? [] : [`${field} changed outside the rules of a traced step. ` +
       "The world was edited, or came from a step that was not traced. What did it is not known"];
-    const writes = changes.map(({ cause, before, after, run, state }): FieldWrite => {
-      const write = { by: cause && refOf(cause), before: pick(before), after: pick(after), causes: cause ? causesOf(cause, at!) : [] };
+    const writes = changes.map(({ cause, before, after, modified, run, state }): FieldWrite => {
+      const write = {
+        by: cause && refOf(cause), before: pick(before), after: pick(after), causes: cause ? causesOf(cause, at!) : [],
+        ...(modified.length > 0 ? { modified: modified.map(({ id, ...rest }) => ({ by: `modifier:${id}`, ...lookup(`modifier:${id}`)!, ...rest })) } : {}),
+      };
       if (!observer || !cause) return write;
       const untracked = observer.untracked.get(write.by!);
       if (untracked === undefined) return { ...write, reads: readsOf(observer, write.by!, run, state) };
@@ -313,16 +334,18 @@ function trace<G extends AnyGame>(game: G, { fields = ["state"], keep: limit = 1
       const writes: Write[] = [];
       let now = seen;
       let state: unknown = world.state;
-      const result = _watchedStep(played, world, actions, watch);
+      let modified: Modified[] = [];
+      const result = _watchedStep(played, world, actions, { state: watch, modified: (by) => modified.push(by) });
       if (result.world === world) return result;
       watch(result.world.state, null);
 
       function watch(next: unknown, cause: Cause | null): void {
         const values = look(next);
-        if (differ(now, values)) writes.push({ cause, before: now, after: values, run: String(runs), state: observer && state });
+        if (differ(now, values)) writes.push({ cause, before: now, after: values, modified, run: String(runs), state: observer && state });
         now = values;
         if (cause) return;
         state = next;
+        modified = [];
         observer?.begin(String(++runs));
       }
 
@@ -400,7 +423,8 @@ export function staleRules(game: AnyGame, explanation: Explanation): readonly St
   if (explanation.game !== game.id) return other("gone");
   if (explanation.revision !== game.revision) return other("revision");
   const lookup = createLookup(game);
-  const rules = new Map(explanation.writes.flatMap(({ causes }) => causes).map((rule) => [rule.by, rule]));
+  const rules = new Map(explanation.writes.flatMap(({ causes, modified = [] }) => [...causes, ...modified])
+    .map(({ by, source, code }) => [by, { by, source, code }]));
   return [...rules.values()].flatMap(({ by, source: was, code }): StaleRule[] => {
     const found = lookup(by);
     if (!found) return [{ by, reason: "gone", was, now: null }];

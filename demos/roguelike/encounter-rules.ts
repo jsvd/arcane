@@ -4,7 +4,7 @@ import { defineGame } from "../../runtime/sim/index.ts";
 import type { Policy } from "../../runtime/testing/corpus.ts";
 import type { RuleSets } from "../../runtime/agent/index.ts";
 import { isWalkable, STAIRS_DOWN } from "./dungeon.ts";
-import { encounter, report } from "./encounter.ts";
+import { encounter, landing, report } from "./encounter.ts";
 import type { Encounter } from "./encounter.ts";
 import { DEFAULT_ENEMY_RULES, enemyTurn } from "./roguelike.ts";
 import type { Level, Vec2 } from "./roguelike.ts";
@@ -53,7 +53,7 @@ export function encounterWith(options: Partial<SkeletonRules> = {}): typeof enco
         if (state.game.phase !== "playing") return state;
         const { hp } = state.game.entities[0];
         const game = (hp > 0 && hp < retreatBelow ? retreat(state.game, alertRadius) : null)
-          ?? enemyTurn(state.game, { ...DEFAULT_ENEMY_RULES, alertRadius });
+          ?? enemyTurn(state.game, { ...DEFAULT_ENEMY_RULES, alertRadius }, landing(ctx));
         report(state.game, game, ctx);
         return { ...state, game };
       },

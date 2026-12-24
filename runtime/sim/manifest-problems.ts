@@ -28,6 +28,9 @@ export function _problemsOf(
     ...unordered("system", game.systems, "Systems"),
     ...game.events.flatMap(({ id }) =>
       unordered("reaction", game.reactions.filter(({ on }) => on === id), `Reactions to ${_show(id)}:`)),
+    ...game.modifiable.flatMap(({ id }) => pairsWithoutOrder(game.modifiers.filter(({ of }) => of === id)).map(([a, b]) =>
+      problem("undeclared-order", [`modifier:${a}`, `modifier:${b}`], [id], `Modifiers ${_show(a)} and ${_show(b)} ` +
+        `both change ${_show(id)}, but no "after" says which runs first. Their IDs decide, so a rename can change the game`))),
     ...eventCycles(game).map(({ events, reactions }) =>
       problem("event-cycle", reactions.map((id) => `reaction:${id}`), events, events.length === 1
         ? `Event ${list(events)} can cause itself again through ${list(reactions)}. Check that something ends the loop`

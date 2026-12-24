@@ -3,6 +3,7 @@ import { battler } from "../../demos/card-battler/card-battler.ts";
 import { breakout } from "../../demos/breakout/breakout.ts";
 import { encounter } from "../../demos/roguelike/encounter.ts";
 import { generatedRoguelike } from "../../demos/roguelike/generated.ts";
+import { hardEncounter } from "../../demos/roguelike/modules/game.ts";
 import { sokoban } from "../../demos/sokoban/sokoban.ts";
 import { hunt, MOVERS } from "../../demos/two-storey-ruin/hunt.ts";
 import { ruin } from "../../demos/two-storey-ruin/ruin.ts";
@@ -227,6 +228,11 @@ export const traces: Record<string, Trace> = {
   ...each([1, 2, 3, 4], "encounter", (seed) => trace(encounter, { seed }, 40, (rng) => [rng.pick([
     { type: "equip" }, { type: "focus" }, ...DIRECTIONS.map((direction) => ({ type: "move", direction }) as const),
     { type: "move", direction: "right" }, { type: "move", direction: "right" },
+  ] as const)])),
+  // Mostly to the right, where the skeleton is. Beside it, half of the turns wait, so that armor wears out and poison lasts.
+  ...each([1, 2, 3, 4], "encounter with modules", (seed) => trace(hardEncounter, { seed }, 40, (rng) => [rng.pick([
+    { type: "equip" }, { type: "focus" }, { type: "drink" }, { type: "move", direction: "left" },
+    ...[1, 2, 3].map(() => ({ type: "move", direction: "right" }) as const),
   ] as const)])),
   ...each([1, 2], "card battler", (seed) => trace(battler, { seed }, 300, (rng) => [rng.pick([
     { type: "startTurn" }, { type: "endTurn" },

@@ -12,6 +12,13 @@ type Read = "field" | "whole";
 type Seen<T> = T & { by: string; runs: Set<string> };
 type SeenRead = Seen<{ path: string; whole: boolean; at: string | null }>;
 
+const originals = new WeakMap<object, object>();
+
+// The object that a stand-in is for, or the given one. The engine uses it to copy a state without reading it.
+export function _original<T extends object>(value: T): T {
+  return (originals.get(value) ?? value) as T;
+}
+
 type Observer = Readonly<{
   /** Name the run that the next calls belong to. */
   begin(name: string): void;
@@ -23,6 +30,8 @@ type Observer = Readonly<{
   reads(): readonly SeenRead[];
   writes(): readonly Seen<{ path: string }>[];
   emits(): readonly Seen<{ event: string }>[];
+  /** Which rules asked for which modifiable values. */
+  asks(): readonly Seen<{ value: string }>[];
   /** How often each rule ran, by run. */
   calls: ReadonlyMap<string, Readonly<Record<string, number>>>;
   /** Rules whose reads could not be followed, with the reason. */
@@ -37,7 +46,6 @@ const pathOf = (path: string, owner: object, key: string): string =>
 // There is one stand-in per object, so comparing two of them gives the same answer as before.
 function createTracker(report: (path: string, read: Read | "reached") => void) {
   const standIns = new Map<object, { proxy: object; paths: Set<string> }>();
-  const originals = new WeakMap<object, object>();
 
   function track(value: unknown, path: string): unknown {
     if (!_isObject(value)) return value;
@@ -111,6 +119,7 @@ export function _createObserver(reading: () => string | null): Observer {
   const reads = new Map<string, SeenRead>();
   const writes = new Map<string, Seen<{ path: string }>>();
   const emits = new Map<string, Seen<{ event: string }>>();
+  const asks = new Map<string, Seen<{ value: string }>>();
   const calls = new Map<string, Record<string, number>>();
   const untracked = new Map<string, string>();
   /** The first line that read something. A stack is slow to make, so later ones are not looked up. */
@@ -166,13 +175,20 @@ export function _createObserver(reading: () => string | null): Observer {
         note(emits, by, type, () => ({ event: type }));
         (ctx.emit as (type: string, values?: unknown) => void)(type, values);
       };
+      // The second run gets the same answers, so that each modifier runs once.
+      const answers: unknown[] = [];
+      const modify = (value: string, ...given: unknown[]): unknown => {
+        note(asks, by, value, () => ({ value }));
+        answers.push((ctx.modify as unknown as (value: string, ...given: unknown[]) => unknown)(value, ...given));
+        return answers.at(-1);
+      };
       const cursor = (ctx.rng as Rng).snapshot();
-      const next = rule(state, ...rest, { rng: ctx.rng, emit });
+      const next = rule(state, ...rest, { rng: ctx.rng, emit, modify });
       count(by);
       _changesBetween(state, next, "state", pathOf, (path) => note(writes, by, path, () => ({ path })));
 
       const rng = createRng(cursor);
-      follow(by, (track) => rule(track(state), ...rest, { rng, emit: () => {} }), (result) => {
+      follow(by, (track) => rule(track(state), ...rest, { rng, emit: () => {}, modify: () => answers.shift() }), (result) => {
         const difference = _worldDifference({ state: next, rng: (ctx.rng as Rng).snapshot(), tick: 0 },
           { state: result, rng: rng.snapshot(), tick: 0 });
         return difference && `It gave another ${difference.path} when it ran a second time on a stand-in for the state. ` +
@@ -182,11 +198,12 @@ export function _createObserver(reading: () => string | null): Observer {
     };
   }
 
-  function watchGuard(by: string, available: (state: unknown, args: unknown) => true | string) {
-    return (state: unknown, args: unknown): true | string => {
-      const answer = available(state, args);
+  /** For guards and modifiers, which return an answer and not a state. */
+  function watchAnswer<T>(by: string, rule: (state: unknown, ...rest: any[]) => T) {
+    return (state: unknown, ...rest: unknown[]): T => {
+      const answer = rule(state, ...rest);
       count(by);
-      follow(by, (track) => available(track(state) as object, args),
+      follow(by, (track) => rule(track(state), ...rest),
         (second) => second === answer ? null : "It gave another answer when it ran a second time on a stand-in for the state");
       return answer;
     };
@@ -199,14 +216,17 @@ export function _createObserver(reading: () => string | null): Observer {
     watched(game) {
       const actions = Object.fromEntries(Object.entries<AnyGame["actions"][string]>(game.actions).map(([name, action]) => [name, {
         ...action,
-        ...(action.available ? { available: watchGuard(`guard:${name}`, (state, args) => action.available!(state, args as never)) } : {}),
+        ...(action.available ? { available: watchAnswer(`guard:${name}`, (state, args) => action.available!(state, args as never)) } : {}),
         run: watch(`action:${name}`, (state, args, ctx) => action.run(state, args, ctx)),
       }]));
       const systems = game.systems?.map((system) => ({ ...system, run: watch(`system:${system.id}`, (state, ctx) => system.run(state, ctx)) }));
       const reactions = game.reactions?.map((reaction) => ({
         ...reaction, run: watch(`reaction:${reaction.id}`, (state, event, ctx) => reaction.run(state, event, ctx)),
       }));
-      return { ...game, actions, systems, reactions };
+      const modifiers = game.modifiers?.map((modifier) => ({
+        ...modifier, run: watchAnswer(`modifier:${modifier.id}`, (state, value, about) => modifier.run(state, value as never, about)),
+      }));
+      return { ...game, actions, systems, reactions, modifiers };
     },
     look(by, view) {
       count(by);
@@ -215,6 +235,7 @@ export function _createObserver(reading: () => string | null): Observer {
     reads: () => [...reads.values()],
     writes: () => [...writes.values()],
     emits: () => [...emits.values()],
+    asks: () => [...asks.values()],
     calls,
     untracked,
   };
