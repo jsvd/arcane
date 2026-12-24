@@ -1,0 +1,170 @@
+{
+  "id": "skeleton-disengage",
+  "revision": "fnv1a64-5239ca7d3d86d97f",
+  "issue": 53,
+  "question": "Can a small change to one skeleton's pursuit give players more chances to disengage while it stays dangerous?",
+  "encounter": {
+    "base": "The 12 by 7 room of the #43 encounter: one hero, one skeleton, stairs at (5,4). No equipment or Focus.",
+    "startDistances": [3, 4, 5, 6, 7],
+    "minStairsDistance": 3
+  },
+  "parameters": {
+    "alertRadius": {
+      "unit": "steps",
+      "meaning": "The skeleton ignores a hero farther away than this.",
+      "baseline": 6,
+      "permitted": [4, 5, 6]
+    },
+    "restEvery": {
+      "unit": "turns",
+      "meaning": "The skeleton skips its pursuit step on turns divisible by this, but still attacks. 0 means it never rests.",
+      "baseline": 0,
+      "permitted": [0, 2, 3, 4]
+    }
+  },
+  "control": {
+    "id": "passive-skeleton",
+    "rules": {
+      "alertRadius": 0,
+      "restEvery": 0
+    },
+    "expected": "Best naive scores, passes the hard checks, fails minimum threat. If any part does not hold, stop."
+  },
+  "policies": {
+    "random-legal": 1,
+    "goal-seeking": 1,
+    "break-away": 1,
+    "loiter": 1
+  },
+  "seeds": {
+    "baseline": [
+      1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016,
+      1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029, 1030, 1031, 1032,
+      1033, 1034, 1035, 1036, 1037, 1038, 1039, 1040, 1041, 1042, 1043, 1045, 1046, 1047, 1048, 1049,
+      1050, 1051, 1052, 1053, 1055, 1056, 1057, 1058, 1059, 1060, 1061, 1062, 1063, 1064, 1065, 1066
+    ],
+    "tuning": [
+      2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016,
+      2017, 2018, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030, 2032, 2033, 2034,
+      2035, 2036, 2037, 2038, 2039, 2040, 2041, 2042, 2043, 2044, 2045, 2046, 2047, 2048, 2049, 2050,
+      2051, 2052, 2053, 2054, 2055, 2056, 2057, 2058, 2060, 2061, 2062, 2063, 2065, 2066, 2067, 2068
+    ],
+    "heldOut": [
+      3001, 3002, 3003, 3004, 3005, 3006, 3008, 3009, 3010, 3011, 3012, 3013, 3014, 3015, 3016, 3018,
+      3019, 3020, 3021, 3022, 3023, 3024, 3025, 3026, 3027, 3028, 3029, 3030, 3031, 3032, 3033, 3034,
+      3035, 3036, 3037, 3038, 3040, 3041, 3042, 3043, 3044, 3045, 3046, 3047, 3048, 3050, 3051, 3052,
+      3053, 3055, 3056, 3057, 3058, 3059, 3060, 3061, 3062, 3064, 3065, 3066, 3067, 3068, 3069, 3070,
+      3071, 3072, 3073, 3074, 3076, 3077, 3078, 3079, 3080, 3081, 3082, 3083, 3084, 3085, 3086, 3088,
+      3089, 3090, 3092, 3094, 3096, 3097, 3100, 3101, 3102, 3103, 3104, 3105, 3106, 3107, 3109, 3110,
+      3111, 3112, 3113, 3114, 3115, 3116, 3117, 3120, 3121, 3122, 3123, 3124, 3125, 3127, 3128, 3129,
+      3131, 3132, 3133, 3136, 3137, 3138, 3139, 3140, 3141, 3143, 3144, 3145, 3147, 3148, 3149, 3151
+    ]
+  },
+  "budget": {
+    "maxAttempts": 6,
+    "maxTurns": 60,
+    "maxTrials": 3072,
+    "maxSeconds": 600
+  },
+  "hardChecks": [
+    {
+      "id": "save-roundtrip",
+      "version": 1,
+      "statement": "On every turn, a save loads to the same state, and the next turn played from it matches uninterrupted play."
+    },
+    {
+      "id": "legal-movement",
+      "version": 1,
+      "statement": "On every turn, each living actor moves at most one step, onto a walkable tile that no other living actor holds. Dead actors stay put."
+    },
+    {
+      "id": "winning-witness",
+      "version": 1,
+      "statement": "Every seed has a recorded win that replays from its start to the same final state."
+    }
+  ],
+  "threat": {
+    "loiterHitShare": 0.4,
+    "carelessDamageShare": 0.5,
+    "statement": "Of the seeds where the baseline skeleton hits a hero who stands still, the candidate must hit at least loiterHitShare. Over random-legal and goal-seeking play, it must deal at least carelessDamageShare of the baseline damage. Both must hold."
+  },
+  "preferences": {
+    "primary": {
+      "id": "disengage-share",
+      "policy": "break-away",
+      "direction": "higher",
+      "gapTiles": 4,
+      "minEffect": 0.2,
+      "minContactShare": 0.8,
+      "statement": "Of the trials with contact, the share where the hero then gets gapTiles or more from the living skeleton at the end of a turn.",
+      "comparison": "Mean paired difference from the baseline over seeds with contact in both runs, with a 95% percentile bootstrap interval from 10,000 resamples of seeds (generator seed 53)."
+    },
+    "naive": [
+      "turns-to-contact",
+      "escape-share",
+      "damage"
+    ],
+    "naiveUse": "Reported beside every result, over random-legal and goal-seeking play. Never used to rank or select."
+  },
+  "selection": "Rank only candidates that pass every hard check and minimum threat on the tuning seeds. Take the highest disengage-share. On a tie take the earlier attempt. Evaluate that one candidate once on the held-out seeds.",
+  "stopping": [
+    {
+      "id": "baseline-drift",
+      "rule": "Stop before the first attempt if the baseline or the control does not reproduce the measurements in the README."
+    },
+    {
+      "id": "attempts",
+      "rule": "Stop proposing after maxAttempts. A rejected proposal, a crash and an interrupted run each use one attempt."
+    },
+    {
+      "id": "budget",
+      "rule": "Stop at maxTrials or maxSeconds. Report the attempts that did not finish."
+    },
+    {
+      "id": "held-out-once",
+      "rule": "Stop after the held-out evaluation. A failure there ends the experiment. It does not return to tuning."
+    },
+    {
+      "id": "revision",
+      "rule": "Any change to this file ends the run. Approve the new revision and start again with new held-out seeds."
+    }
+  ],
+  "inconclusive": [
+    {
+      "id": "few-contacts",
+      "rule": "The hero reaches contact in both runs on fewer than minContactShare of the seeds."
+    },
+    {
+      "id": "weak-effect",
+      "rule": "The held-out interval includes zero, or the held-out effect is below minEffect."
+    },
+    {
+      "id": "no-baseline-threat",
+      "rule": "The baseline never hits the loitering hero or deals no damage to careless play, so there is no threat to compare with."
+    },
+    {
+      "id": "check-without-cases",
+      "rule": "A hard check had no applicable cases or did not finish."
+    },
+    {
+      "id": "out-of-budget",
+      "rule": "A limit stopped the run before the held-out evaluation finished."
+    }
+  ],
+  "manualQuestions": [
+    {
+      "id": "earned-escape",
+      "question": "Play the baseline and the candidate from the same start, without being told which is which. When you got away, did it feel earned, or did the skeleton seem to give up? What told you?"
+    },
+    {
+      "id": "readable-rest",
+      "question": "Could you tell when the skeleton was about to pause, and did you plan a move around it?"
+    }
+  ],
+  "evidence": {
+    "#16": "Each hard check needs a stable id, a version, the number of cases it applied to, and a verdict that separates pass, fail and inconclusive.",
+    "#20": "A change to a check, a threshold, a permitted value or a seed set must appear as a review item, and results from an older revision must show as stale.",
+    "#24": "Per-seed outcomes for every policy with seeds, inputs, policy versions and game revision, paired by seed, with uncertainty and with crashes and turn limits kept apart.",
+    "#38": "Elapsed time, tokens and changed lines for each attempt, including rejected and unfinished ones."
+  }
+}

@@ -80,14 +80,6 @@ interface DemoState {
     scale: number;
     targetScale: number;
   }>;
-  buttons: Array<{
-    x: number;
-    y: number;
-    w: number;
-    h: number;
-    label: string;
-    action: () => void;
-  }>;
 }
 
 const state: DemoState = {
@@ -98,11 +90,19 @@ const state: DemoState = {
     { x: 400, y: 250, scale: 1, targetScale: 1 },
     { x: 600, y: 250, scale: 1, targetScale: 1 },
   ],
-  buttons: [],
 };
 
-// Initialize buttons
-state.buttons = [
+// Buttons hold callbacks, so they stay outside the state registered with the agent.
+type Button = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  label: string;
+  action: () => void;
+};
+
+const buttons: Button[] = [
   {
     x: 40,
     y: 420,
@@ -366,7 +366,7 @@ game.onFrame((ctx) => {
   const mouse = getMousePosition();
   if (isMouseButtonPressed(0)) {
     let clickedButton = false;
-    for (const button of state.buttons) {
+    for (const button of buttons) {
       if (
         mouse.x >= button.x &&
         mouse.x <= button.x + button.w &&
@@ -426,7 +426,7 @@ game.onFrame((ctx) => {
 
   // Buttons (screen space UI)
   const screenMouse = getMousePosition();
-  for (const button of state.buttons) {
+  for (const button of buttons) {
     const isHovered =
       screenMouse.x >= button.x &&
       screenMouse.x <= button.x + button.w &&
@@ -455,7 +455,7 @@ game.onFrame((ctx) => {
     });
 
     hud.text(button.label, button.x + 10, button.y + 12, {
-      scale: 1.5,
+      scale: 1.2,
       layer: 3,
     });
   }
@@ -520,7 +520,7 @@ game.onFrame((ctx) => {
     screenSpace: true,
   });
 
-  hud.text("Tip: Click a tool button, then click anywhere to trigger the effect", HUDLayout.BOTTOM_LEFT.x + 10, HUDLayout.BOTTOM_LEFT.y - 30, {
+  hud.text("Tip: Click a tool button, then click anywhere to use it", HUDLayout.BOTTOM_LEFT.x + 10, HUDLayout.BOTTOM_LEFT.y - 30, {
     scale: HUDLayout.SMALL_TEXT_SCALE,
     tint: Colors.LIGHT_GRAY,
     layer: 111,

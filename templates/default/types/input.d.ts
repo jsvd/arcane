@@ -255,21 +255,31 @@ declare module "@arcane/runtime/input" {
    *
    * Note: Distinct from procgen's `Direction` (cardinal directions for WFC adjacency).
    */
-  export declare enum SpriteDirection {
-      NW = 0,// Northwest (up-left)
-      N = 1,// North (up)
-      NE = 2,// Northeast (up-right)
-      W = 3,// West (left)
-      E = 4,// East (right)
-      SW = 5,// Southwest (down-left)
-      S = 6,// South (down)
-      SE = 7
-  }
+  export declare const SpriteDirection: {
+      readonly NW: 0;
+      readonly N: 1;
+      readonly NE: 2;
+      readonly W: 3;
+      readonly E: 4;
+      readonly SW: 5;
+      readonly S: 6;
+      readonly SE: 7;
+  };
+  export type SpriteDirection = (typeof SpriteDirection)[keyof typeof SpriteDirection];
   /**
    * Backwards compatibility alias: Direction = SpriteDirection
    * Exported as both value (so Direction.N works) and type.
    */
-  export declare const Direction: typeof SpriteDirection;
+  export declare const Direction: {
+      readonly NW: 0;
+      readonly N: 1;
+      readonly NE: 2;
+      readonly W: 3;
+      readonly E: 4;
+      readonly SW: 5;
+      readonly S: 6;
+      readonly SE: 7;
+  };
   export type Direction = SpriteDirection;
   /**
    * Direction mapping options

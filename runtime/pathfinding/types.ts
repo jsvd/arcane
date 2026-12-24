@@ -23,7 +23,7 @@ export type PathGrid = {
    * If omitted, cardinal moves cost 1 and diagonal moves cost sqrt(2).
    * @param x - Tile X coordinate.
    * @param y - Tile Y coordinate.
-   * @returns Movement cost. Must be > 0. Higher values = harder to traverse.
+   * @returns Movement cost. Must be >= 1. Lower costs can make the returned path longer than the shortest one.
    */
   cost?: (x: number, y: number) => number;
 };
@@ -34,13 +34,14 @@ export type PathGrid = {
 export type PathOptions = {
   /** Allow diagonal movement (8-directional). Default: false (4-directional). */
   diagonal?: boolean;
-  /** Maximum A* iterations before giving up. Default: 10000. Prevents runaway on large grids. */
+  /** Tiles to explore before giving up. Default: the whole grid. Set it to cap the time spent per call. */
   maxIterations?: number;
   /**
    * Heuristic function for distance estimation.
-   * - `"manhattan"` — sum of axis distances. Best for 4-directional movement. (Default)
-   * - `"euclidean"` — straight-line distance. Best for any-angle movement.
-   * - `"chebyshev"` — max of axis distances. Best for 8-directional movement.
+   * - `"manhattan"` — sum of axis distances. Default for 4-directional movement. Overestimates
+   *   diagonal moves, so with `diagonal` it can return a longer path in exchange for speed.
+   * - `"euclidean"` — straight-line distance.
+   * - `"chebyshev"` — max of axis distances. Default with `diagonal`.
    */
   heuristic?: "manhattan" | "euclidean" | "chebyshev";
 };
@@ -51,6 +52,8 @@ export type PathOptions = {
 export type PathResult = {
   /** Whether a path from start to goal was found. */
   found: boolean;
+  /** True when `maxIterations` stopped the search. A path may still exist. */
+  truncated: boolean;
   /** Ordered array of tile positions from start to goal (inclusive). Empty if not found. */
   path: Vec2[];
   /** Total movement cost of the path. 0 if not found. */

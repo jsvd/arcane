@@ -1,0 +1,205 @@
+// Node 24. Break a copy of the engine on purpose and check that the tests notice for the right reason.
+// node scripts/check-faults.mjs [fault name...]
+//
+// Each fault replaces one piece of source text in a temporary copy. A named test must then fail with
+// a named message. Any other failure, such as a syntax error, does not count. The working tree is
+// never edited. A fault whose text no longer matches exactly once is an error: update or replace it.
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
+import { run } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const CONTRACTS = "runtime/testing/contracts.test.ts";
+const PLAY = "demos/roguelike/play-contract.test.ts";
+const STATE = "runtime/state/*.test.ts";
+
+const faults = [
+  {
+    name: "dropped-observer",
+    breaks: "Agent actions replace the state without dispatching, as before #57",
+    file: "runtime/agent/protocol.ts",
+    from: "result = store.dispatch([mutation]);",
+    to: `store.replaceState(mutation.apply(store.getState() as S));
+      result = { state: store.getState() as S, diff: { entries: [] }, effects: [], valid: true };`,
+    caughtBy: [
+      [CONTRACTS, "holds for agent actions, with both actions previewed before each one", /observers saw a different fight/],
+      ["runtime/agent/commit.test.ts", "records one transaction and one notification for a hit", /\+ \[\]/],
+    ],
+  },
+  {
+    name: "single-observer",
+    breaks: "Only the first matching observer hears about a change",
+    file: "runtime/state/observe.ts",
+    from: "{ path: entry.path, diff },\n            );",
+    to: "{ path: entry.path, diff },\n            );\n            break;",
+    caughtBy: [["runtime/agent/commit.test.ts",
+      "matches a player dispatch in state, notifications, diff, history and component index", /units\.\*\.\*/]],
+  },
+  {
+    name: "lost-rng",
+    breaks: "Restoring a snapshot restarts the RNG from its seed, as before #12",
+    file: "runtime/state/snapshot-codec.ts",
+    from: "return createRng(state);",
+    to: "return createRng(state.seed);",
+    caughtBy: [
+      [CONTRACTS, "holds when every turn is saved, loaded and resumed in a new store", /^turn 1: wrong next die/],
+      [CONTRACTS, "holds for a replay and for a frame-stepped session", /^frame 0: wrong next die/],
+    ],
+  },
+  {
+    name: "preview-spends-dice",
+    breaks: "Previews run on the live state instead of a copy",
+    file: "runtime/agent/protocol.ts",
+    from: "cloneSnapshot(action.handler(cloneSnapshot(state), args))",
+    to: "cloneSnapshot(action.handler(state, args))",
+    caughtBy: [[CONTRACTS, "holds for agent actions, with both actions previewed before each one", /preview 1: wrong/]],
+  },
+  {
+    name: "restore-through-json",
+    breaks: "replaceState detaches its input with a JSON round trip, which drops the RNG handle",
+    file: "runtime/state/store.ts",
+    from: "state = newState;",
+    to: "state = JSON.parse(JSON.stringify(newState));",
+    caughtBy: [
+      [CONTRACTS, "holds when every turn is saved, loaded and resumed in a new store", /s\.rng\.int is not a function/],
+      [CONTRACTS, "repeats after a rewind, with the component index back at the start", /s\.rng\.int is not a function/],
+    ],
+    // The store and the RNG each still pass their own tests. Only using them together fails.
+    missedBy: [STATE],
+  },
+  {
+    name: "truncated-search",
+    breaks: "A search stopped by its state limit reports a negative, as before #58",
+    file: "runtime/testing/tas.ts",
+    from: 'return { status: "incomplete", cause: "state-limit", completeFrames: depth, ...summary() };',
+    to: 'return { status: "not-within-frames", ...summary() };',
+    caughtBy: [
+      [CONTRACTS, "never reports a win as out of reach when a limit cut the search short", /limit 1: reported a reachable win/],
+      ["runtime/testing/search.test.ts", "reports the state limit instead of a negative when every state is distinct", /not-within-frames/],
+    ],
+  },
+  {
+    name: "search-ignores-rng",
+    breaks: "The search merges states that differ only in their RNG cursor",
+    file: "runtime/testing/tas.ts",
+    from: "const node: Node = { state: encodeSnapshot(state), via: { parent, input } };\n            if (visited.has(node.state)) continue;",
+    to: `const node: Node = { state: encodeSnapshot(state), via: { parent, input } };
+            const key = JSON.stringify(state);
+            if (visited.has(key)) continue;
+            visited.add(key);`,
+    caughtBy: [[CONTRACTS, "finds a shortest unhurt win that an agent can then play in the live store",
+      /search missed a win that enumeration found/]],
+  },
+  {
+    name: "leaky-rejection",
+    breaks: "Update callbacks edit committed state, as before #11",
+    file: "runtime/state/transaction.ts",
+    from: "fn(copyDraft(current))",
+    to: "fn(current)",
+    caughtBy: [["runtime/state/isolation.test.ts",
+      "keeps gold, history, and observers unchanged when a dispatch is rejected", /5 !== 10/]],
+  },
+  {
+    name: "short-path-search",
+    breaks: "findPath gives up after 100 tiles and says there is no path",
+    file: "runtime/pathfinding/astar.ts",
+    from: "options?.maxIterations ?? Infinity",
+    to: "options?.maxIterations ?? 100",
+    caughtBy: [[PLAY, "finds the stairs of a generated dungeon at the flood-fill distance", /findPath missed a route of \d+ steps/]],
+  },
+  {
+    name: "stacked-spawns",
+    breaks: "Enemies can spawn on a taken tile, as before #21",
+    file: "demos/roguelike/roguelike.ts",
+    from: " && !taken.some(p => p.x === x && p.y === y)",
+    to: "",
+    caughtBy: [["demos/roguelike/roguelike.test.ts", /seed/, /shares \(\d+,\d+\) with enemy_\d+/]],
+  },
+  {
+    name: "stacked-moves",
+    breaks: "Enemies can walk onto each other",
+    file: "demos/roguelike/roguelike.ts",
+    from: "if (!blocked) {",
+    to: "if (true) {",
+    caughtBy: [[PLAY, "keeps living units apart while the hero fights along the flood-fill route", /enemy_\d+ and enemy_\d+ share/]],
+  },
+];
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
+process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
+for (const dir of ["runtime", "demos/roguelike"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
+
+/** Run test files in the copy. Returns the number of passing tests and each failure with its reason. */
+async function runTests(files) {
+  const failures = [];
+  let passed = 0;
+  const globPatterns = [...new Set(files)];
+  for await (const { type, data } of run({ cwd: copy, globPatterns, concurrency: true })) {
+    if (data?.details?.type === "suite") continue;
+    if (type === "test:pass") passed++;
+    if (type === "test:fail") {
+      const { error } = data.details;
+      // Failed tests wrap the assertion. A file that cannot load has its own name and no assertion.
+      failures.push({ file: relative(copy, data.file ?? ""), test: data.name, reason: String(error.cause?.message ?? error.message) });
+    }
+  }
+  return { passed, failures };
+}
+
+const is = (expected, actual) => expected instanceof RegExp ? expected.test(actual) : expected === actual;
+const show = ({ file, test, reason }) => `${file} > ${test}: ${reason.split("\n").slice(0, 3).join(" ")}`;
+
+/** Describe everything that went wrong with one fault. An empty list means it was caught as expected. */
+async function check({ file, from, to, caughtBy, missedBy = [] }) {
+  const path = join(copy, file);
+  const source = readFileSync(path, "utf8");
+  const matches = source.split(from).length - 1;
+  if (matches !== 1) return [`its text occurs ${matches} times in ${file}, expected once: ${from}`];
+  writeFileSync(path, source.replace(from, () => to));
+  try {
+    const problems = [];
+    const { failures } = await runTests(caughtBy.map(([testFile]) => testFile));
+    for (const [testFile, test, reason] of caughtBy) {
+      if (failures.some((f) => f.file === testFile && is(test, f.test) && reason.test(f.reason))) continue;
+      problems.push(`not caught by ${testFile} > ${test} with ${reason}`,
+        ...failures.map((f) => `  failed instead: ${show(f)}`));
+    }
+    if (missedBy.length) {
+      const own = await runTests(missedBy);
+      if (!own.passed) problems.push(`no tests ran for ${missedBy}`);
+      problems.push(...own.failures.map((f) => `no longer only visible across subsystems: ${show(f)}`));
+    }
+    return problems;
+  } finally {
+    writeFileSync(path, source);
+  }
+}
+
+const names = process.argv.slice(2);
+const unknown = names.filter((name) => !faults.some((fault) => fault.name === name));
+if (unknown.length) throw new Error(`Unknown fault: ${unknown}. Known: ${faults.map((f) => f.name).join(", ")}`);
+const selected = faults.filter(({ name }) => !names.length || names.includes(name));
+
+const started = performance.now();
+const seconds = () => ((performance.now() - started) / 1000).toFixed(1);
+
+// Without a clean control, a failure below would say nothing about the fault.
+const control = await runTests(selected.flatMap((f) => [...f.caughtBy.map(([file]) => file), ...(f.missedBy ?? [])]));
+if (control.failures.length || !control.passed) {
+  console.log(`FAIL  control: ${control.passed} tests pass without a fault`);
+  for (const failure of control.failures) console.log(`      ${show(failure)}`);
+  process.exit(1);
+}
+console.log(`ok    control: ${control.passed} tests pass without a fault`);
+
+let bad = 0;
+for (const fault of selected) {
+  const problems = await check(fault);
+  if (problems.length) bad++;
+  console.log(`${problems.length ? "FAIL " : "caught"} ${fault.name}: ${fault.breaks}`);
+  for (const problem of problems) console.log(`      ${problem}`);
+}
+console.log(`\n${selected.length - bad} of ${selected.length} faults caught for the expected reason, ${seconds()} s`);
+process.exitCode = bad ? 1 : 0;

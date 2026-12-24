@@ -28,7 +28,7 @@ declare module "@arcane/runtime/pathfinding" {
        * If omitted, cardinal moves cost 1 and diagonal moves cost sqrt(2).
        * @param x - Tile X coordinate.
        * @param y - Tile Y coordinate.
-       * @returns Movement cost. Must be > 0. Higher values = harder to traverse.
+       * @returns Movement cost. Must be >= 1. Lower costs can make the returned path longer than the shortest one.
        */
       cost?: (x: number, y: number) => number;
   };
@@ -38,13 +38,14 @@ declare module "@arcane/runtime/pathfinding" {
   export type PathOptions = {
       /** Allow diagonal movement (8-directional). Default: false (4-directional). */
       diagonal?: boolean;
-      /** Maximum A* iterations before giving up. Default: 10000. Prevents runaway on large grids. */
+      /** Tiles to explore before giving up. Default: the whole grid. Set it to cap the time spent per call. */
       maxIterations?: number;
       /**
        * Heuristic function for distance estimation.
-       * - `"manhattan"` — sum of axis distances. Best for 4-directional movement. (Default)
-       * - `"euclidean"` — straight-line distance. Best for any-angle movement.
-       * - `"chebyshev"` — max of axis distances. Best for 8-directional movement.
+       * - `"manhattan"` — sum of axis distances. Default for 4-directional movement. Overestimates
+       *   diagonal moves, so with `diagonal` it can return a longer path in exchange for speed.
+       * - `"euclidean"` — straight-line distance.
+       * - `"chebyshev"` — max of axis distances. Default with `diagonal`.
        */
       heuristic?: "manhattan" | "euclidean" | "chebyshev";
   };
@@ -54,6 +55,8 @@ declare module "@arcane/runtime/pathfinding" {
   export type PathResult = {
       /** Whether a path from start to goal was found. */
       found: boolean;
+      /** True when `maxIterations` stopped the search. A path may still exist. */
+      truncated: boolean;
       /** Ordered array of tile positions from start to goal (inclusive). Empty if not found. */
       path: Vec2[];
       /** Total movement cost of the path. 0 if not found. */
@@ -67,13 +70,14 @@ declare module "@arcane/runtime/pathfinding" {
    * with a binary min-heap for the open set.
    *
    * Returns immediately if start equals goal, or if either endpoint is
-   * out of bounds / unwalkable. Stops early if `maxIterations` is exceeded.
+   * out of bounds / unwalkable. By default `found: false` means there is no path.
+   * If `maxIterations` is set, check `truncated` first.
    *
    * @param grid - The pathfinding grid with dimensions, walkability, and optional cost function.
    * @param start - Starting tile position (integer coordinates).
    * @param goal - Goal tile position (integer coordinates).
    * @param options - Optional search parameters: diagonal movement, max iterations, heuristic.
-   * @returns A {@link PathResult} with `found`, `path`, `cost`, and `explored` count.
+   * @returns A {@link PathResult} with `found`, `truncated`, `path`, `cost`, and `explored` count.
    *
    * @example
    * ```ts
@@ -110,19 +114,21 @@ declare module "@arcane/runtime/pathfinding" {
        * If omitted, all moves cost 1.
        * @param q - Cube q coordinate.
        * @param r - Cube r coordinate.
-       * @returns Movement cost. Must be > 0.
+       * @returns Movement cost. Must be >= 1. Lower costs can make the returned path longer than the shortest one.
        */
       cost?: (q: number, r: number) => number;
   };
   /** Options for hex pathfinding. */
   export type HexPathOptions = {
-      /** Maximum iterations before giving up. Default: 10000. */
+      /** Cells to explore before giving up. Default: 10000, because a hex grid has no declared size. */
       maxIterations?: number;
   };
   /** Result of a hex pathfinding search. */
   export type HexPathResult = {
       /** Whether a path was found. */
       found: boolean;
+      /** True when `maxIterations` stopped the search. A path may still exist. */
+      truncated: boolean;
       /** Ordered array of hex coordinates from start to goal (inclusive). */
       path: HexCoord[];
       /** Total movement cost of the path. */
@@ -139,7 +145,7 @@ declare module "@arcane/runtime/pathfinding" {
    * @param start - Starting hex coordinate.
    * @param goal - Goal hex coordinate.
    * @param options - Optional max iterations.
-   * @returns HexPathResult with found, path, cost, and explored count.
+   * @returns HexPathResult with found, truncated, path, cost, and explored count.
    *
    * @example
    * ```ts
