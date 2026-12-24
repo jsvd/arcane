@@ -2,7 +2,7 @@
 
 For [#46](https://github.com/jsvd/arcane/issues/46). Evidence: the [state ownership audit](../audits/state-ownership.md) (#45), the [host boundary audit](../audits/host-boundaries.md) (#44) and the [engine guarantees](../audits/engine-guarantees.md) (#62).
 
-**Status: accepted.** Decided on 24 December 2026 while the maintainer was away, and reviewed by him later that day. He asked about extensibility, which stays open in [#122](https://github.com/jsvd/arcane/issues/122): separate modules cannot change a hit before it lands, and games cannot be put together from parts. [Reversing the decision](#if-this-is-wrong) says what to undo.
+**Status: accepted.** Decided on 24 December 2026 while the maintainer was away, and reviewed by him later that day. He asked about extensibility: separate modules could not change a hit before it lands, and games could not be put together from parts. [#122](https://github.com/jsvd/arcane/issues/122) [added both](#modules). [Reversing the decision](#if-this-is-wrong) says what to undo.
 
 ## Decision
 
@@ -119,13 +119,21 @@ A small demo that only animates things keeps its frame callback and does not nee
 
 Five details changed from the first draft and are included above: a broken rule throws instead of returning a failed result, `turnBased`, declared events, ordered systems, and freezing that is always on.
 
-**The stop condition below was close.** A reaction cannot change a hit before it lands, so armor belongs in the function that applies damage. That works while a game owns its rules. It would not work for extensions written by someone else. Other open points: there is no `before`, renaming a reaction can change a result when no order is declared (#47 should report that), and `setup` took no options, which #14 added for sokoban's levels.
+**The stop condition below was close.** A reaction cannot change a hit before it lands, so armor belongs in the function that applies damage. That works while a game owns its rules. It would not work for extensions written by someone else, which is why [modifiers](#modules) came later. Other open points: there is no `before`, renaming a reaction can change a result when no order is declared (#47 should report that), and `setup` took no options, which #14 added for sokoban's levels.
 
 **[#14](https://github.com/jsvd/arcane/issues/14)** added fixed ticks, recordings and the parity check. It found that `Math.sin` and `Math.cos` differ between Node and embedded V8, so [rules have their own](../simulation.md#numbers). Agents and keys now share one recorder, because each step result lists the actions that ran.
 
 **[#47](https://github.com/jsvd/arcane/issues/47)** reads a [manifest](../simulation.md#manifest) from `defineGame`. It reports two reactions that share a field without a declared order. Which fields a rule uses is not declared anywhere, so it is observed by playing recordings and never complete.
 
 **[#61](https://github.com/jsvd/arcane/issues/61) and [#50](https://github.com/jsvd/arcane/issues/50)** put a [bound on recorders](../simulation.md#how-long-a-recorder-keeps) and added [`seek` and `fork`](../simulation.md#seek-and-fork). Because worlds are values, a branch is only another recorder. Rules can no longer start sounds, particles or saves, so nothing has to be muted while a run is played again.
+
+## Modules
+
+**[#122](https://github.com/jsvd/arcane/issues/122)** closes the two gaps. `step` keeps its meaning and gains one thing, `ctx.modify`, with which a rule offers a value to ordered, pure modifiers before it uses it. `combine` adds modules to a game and returns an ordinary game. A module writes only its own part of the state, and asks for everything else with an event.
+
+Armor and poison joined the encounter without edits to who hits when. The shared combat rules got one parameter, which says how much of a hit lands, and the encounter got two events with a reaction each. A step takes 25.4 µs with both modules and 23.5 µs without. Two other shapes were built and rejected, one of them with today's reactions only. See [ADR-028](../technical-decisions.md#adr-028-modules-own-their-part-and-ask-for-the-rest) and [Modules](../simulation.md#modules).
+
+Still open: how this feels with many modules. Two were tried, in a turn-based game, by the author of the design.
 
 ## If this is wrong
 

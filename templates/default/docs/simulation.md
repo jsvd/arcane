@@ -57,6 +57,7 @@ result.rejected;           // actions that did not run, each with its reason
 | `reactions` | What happens because of an event, such as loot after a defeat |
 | `invariants` | What must always hold. See [below](#say-what-must-always-hold) |
 | `events` | What rules tell each other and the screen. Each one names its cause |
+| `modifiable`, `modifiers` | A value that others may change before it is used, such as damage. See [below](#add-a-feature-as-a-module) |
 
 Arguments and event fields are `"int"`, `"number"`, `"string"`, `"boolean"` or a list of strings.
 
@@ -78,7 +79,7 @@ Arguments and event fields are `"int"`, `"number"`, `"string"`, `"boolean"` or a
 
 Events are handled in the order they were emitted. A reaction sees the state after the whole rule that emitted the event.
 
-Systems, and reactions to the same event, run in the order given by `after`. Where nothing is declared, their IDs decide, so the order of the lists has no effect. Write `after: ["loot"]` whenever the order matters.
+Systems, reactions to the same event, and modifiers of the same value run in the order given by `after`. Where nothing is declared, their IDs decide, so the order of the lists has no effect. Write `after: ["loot"]` whenever the order matters.
 
 A refused action changes nothing and spends no random draws. If a rule throws, `step` throws and you still hold the old world.
 
@@ -477,6 +478,60 @@ it("poisons with a dagger until the poison runs out", () => {
 });
 ```
 
+## Add a feature as a module
+
+A status effect as above is part of the game. A feature that should be kept apart, switched off or shared can be a module. It has its own part of the state and its own rules. Start with the game itself. For one or two effects a module is more to read, not less.
+
+**1. The game offers something.** A value that others may change, and events that it answers:
+
+```typescript
+events: { damage: { target: ["hero", "goblin"], amount: "int" }, heal: { amount: "int" } },
+modifiable: { damage: { value: "int", about: { target: ["hero", "goblin"] } } },
+// in the rule that hits
+const amount = ctx.modify("damage", attackOf(state), { target: "goblin" });
+// so that modules can ask for HP
+reactions: [{ id: "heal", on: "heal", run: (state, { amount }): State => ({ ...state, hero: { hp: state.hero.hp + amount } }) }],
+```
+
+**2. The module.** First what it is and sees, then what it does. Rules get its own part under its ID and what `reads` lists. They return its own part.
+
+```typescript
+import { combine, defineModule } from "@arcane/runtime/sim";
+
+const amulet = defineModule(skirmish, {
+  id: "amulet",
+  revision: 1,
+  reads: { heroIsWeak: ({ hero }) => hero.hp < 5 },
+  setup: () => ({ charges: 2 }),
+}, {
+  modifiers: [{
+    id: "ward",
+    of: "damage",
+    run: ({ amulet }, amount, { target }) => target === "hero" && amulet.charges > 0 ? Math.max(0, amount - 1) : amount,
+  }],
+  systems: [{
+    id: "glow",
+    run({ amulet, heroIsWeak }, ctx) {
+      if (!heroIsWeak || amulet.charges === 0) return amulet;
+      ctx.emit("heal", { amount: 3 });
+      return { charges: amulet.charges - 1 };
+    },
+  }],
+});
+```
+
+**3. Put them together.** The result is an ordinary game for `step`, recorders, agents and tests. Test a module alone with `combine(skirmish, [amulet])`.
+
+```typescript
+export const game = combine(skirmish, [amulet, armor], { after: { ward: ["absorb"] } });
+createWorld(game, { seed: 7 }).state.amulet.charges; // 2
+```
+
+- **Order.** The list has none. If two modules change one value, say which comes first with `after`. `describeGame(game).problems` lists pairs that lack it.
+- **A module cannot change the game's state.** It changes a `modifiable` value, or emits an event that the game reacts to.
+- **Rules of the game must return `{ ...state, … }`,** or the parts of modules get lost.
+- **Saves.** Adding or removing a module changes the state. Raise the save version and [migrate](saves.md). Recordings fit only the same modules with the same revisions.
+
 ## Common mistakes
 
 | Message | Fix |
@@ -487,6 +542,7 @@ it("poisons with a dagger until the poison runs out", () => {
 | `more than 1000 events in one step` | Two reactions answer each other. Check `event.cause`, or use up a charge |
 | `broke an invariant` | The named promise does not hold after this step. Fix the rule, or the promise if it was wrong |
 | `Reaction "b" is after "a", which does not exist` | Fix the ID in `after` |
+| `the state has no "armor", the part of that module` | An old save needs a migration, or a rule of the game returned a state without `...state` |
 | `getDeltaTime() cannot be used in a rule` | Read it outside, and pass the value in as an action or a start option |
 | `Tick 12: … was refused` in a replay | The rules changed since the recording. Raise `revision` and record again |
 | `Type 'boolean' is not assignable to type 'string \| true'` | `available` needs a reason: `hp > 0 \|\| "It is dead"` |

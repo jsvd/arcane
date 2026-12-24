@@ -73,6 +73,15 @@ A rule that runs once per tick, after the actions.
 **Reaction**
 A rule that runs for each event of one type. `after` orders systems and reactions, and IDs decide the rest.
 
+**Modifiable value**
+A value that a rule lets others change before it uses it, such as the damage of a hit. The rule asks with `ctx.modify`.
+
+**Modifier**
+A pure function that changes one modifiable value. `after` and IDs order them.
+
+**Rule module**
+A feature written apart from a game, with its own part of the state and its own rules. `combine` adds modules to a game and returns an ordinary game. See [Modules](simulation.md#modules). Not a JavaScript module.
+
 ---
 
 ## World

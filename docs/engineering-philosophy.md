@@ -56,7 +56,7 @@ The three laws look at the code as it is. A game is also changed again and again
 
 | Question | Try it on the [encounter](../demos/roguelike/README.md) | A bad sign |
 |---|---|---|
-| **Observability.** Can they find the rule behind a hit? | `arcane explain game.player.hp --run damage --entry demos/roguelike/encounter-visual.ts` answers `20 -> 16  system:enemies  encounter.ts:111` | The attribution is `unknown` or `incomplete`, or the answer takes a search of the source |
+| **Observability.** Can they find the rule behind a hit? | `arcane explain game.player.hp --run damage --entry demos/roguelike/encounter-visual.ts` answers `20 -> 16  system:enemies  encounter.ts:123` | The attribution is `unknown` or `incomplete`, or the answer takes a search of the source |
 | **Evolvability.** Can they change it without a rewrite? | The diff has the rule, its tests and its revision | Callers, the renderer or unrelated rules had to change too |
 | **Regressions.** Can they measure what else changed? | Tests, [saved failures](simulation.md#saved-failures), [promises](reviewing-promises.md) and [the same seeds before and after](simulation.md#comparing-versions-of-a-game) | An expected value was updated without a reason |
 | **Recovery.** Can they get the original back? | [`fork`](simulation.md#seek-and-fork) leaves the parent run as it was. The old commit plays the old recording. [Old saves](save-migrations.md) load | The change overwrote the only copy of a recording or a save |

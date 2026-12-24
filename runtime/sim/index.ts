@@ -4,9 +4,13 @@ export type {
   Broken,
   Cause,
   EventOf,
+  EventsOf,
   Field,
   Fields,
   Invariant,
+  Modifiable,
+  ModifiableOf,
+  ModifierRule,
   NewWorld,
   OptionsOf,
   ReactionRule,
@@ -21,6 +25,8 @@ export type {
   World,
 } from "./types.ts";
 export { createWorld, defineGame } from "./game.ts";
+export { combine, defineModule } from "./modules.ts";
+export type { GameModule } from "./modules.ts";
 export { step } from "./step.ts";
 export { legalActions } from "./candidates.ts";
 export { checked } from "./invariants.ts";

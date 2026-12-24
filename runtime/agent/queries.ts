@@ -32,6 +32,8 @@ export type Overview = Head<"arcane.overview"> & More & Readonly<{
   /** In the order in which they run. So are the reactions of each event. */
   systems: readonly Readonly<{ id: string; source: string | null }>[];
   events: readonly Readonly<{ id: string; emitters: readonly string[]; reactions: readonly Readonly<{ id: string; source: string | null }>[] }>[];
+  /** Values that modifiers change, in the order in which they run, and the rules that ask for them. */
+  modifiable: readonly Readonly<{ id: string; askers: readonly string[]; modifiers: readonly Readonly<{ id: string; source: string | null }>[] }>[];
   invariants: readonly Readonly<{ id: string; description: string; source: string | null }>[];
   views: readonly Readonly<{ id: string; source: string | null }>[];
   /** Who was seen to use each field. Those that only took it with everything around it are left out. */
@@ -74,7 +76,7 @@ type Reached = Readonly<{
 export type Impact = Head<"arcane.impact"> & More & Readonly<{
   target: string;
   source: string | null;
-  /** The rules that make it: those that write the field or emit the event. */
+  /** The rules that make it: those that write the field or emit the event, and the modifiers of a value. */
   producers: readonly Readonly<{ by: string; basis: Basis; source: string | null }>[];
   /** Rules, guards and views that use it, directly or through others. */
   consumers: readonly (Reached & Readonly<{ by: string; basis: Basis; source: string | null }>)[];
@@ -114,14 +116,15 @@ function cutter(limit: number) {
 
 const headOf = <F extends string>(format: F, { game, revision }: GameManifest): Head<F> => ({ format, version: 1, game, revision });
 
-/** Where everything with a ref is written. An event has no line of its own. */
+/** Where everything with a ref is written. Events and modifiable values have no line of their own. */
 function sourcesOf(manifest: GameManifest): ReadonlyMap<string, string | null> {
   return new Map([
     ...manifest.actions.flatMap(({ id, source, guard }): [string, string | null][] =>
       [[`action:${id}`, source], ...(guard ? [[`guard:${id}`, guard.source] as [string, string | null]] : [])]),
-    ...(["systems", "reactions", "invariants", "views"] as const).flatMap((kind) =>
+    ...(["systems", "reactions", "modifiers", "invariants", "views"] as const).flatMap((kind) =>
       manifest[kind].map(({ id, source }): [string, string | null] => [`${kind.slice(0, -1)}:${id}`, source])),
     ...manifest.events.map(({ id }): [string, string | null] => [`event:${id}`, null]),
+    ...manifest.modifiable.map(({ id }): [string, string | null] => [`modifiable:${id}`, null]),
   ]);
 }
 
@@ -130,7 +133,7 @@ function runsOf(manifest: GameManifest): ReadonlyMap<string, readonly string[]> 
   return new Map([
     ...manifest.actions.flatMap(({ id, calls, guard }): [string, string[]][] =>
       [[`action:${id}`, Object.keys(calls)], [`guard:${id}`, Object.keys(guard?.calls ?? {})]]),
-    ...(["systems", "reactions", "invariants", "views"] as const).flatMap((kind) =>
+    ...(["systems", "reactions", "modifiers", "invariants", "views"] as const).flatMap((kind) =>
       manifest[kind].map(({ id, calls }): [string, string[]] => [`${kind.slice(0, -1)}:${id}`, Object.keys(calls)])),
   ]);
 }
@@ -215,6 +218,10 @@ export function _understand(manifest: GameManifest, { paths, limit }: QueryOptio
   const events = manifest.events.map(({ id, emitters }) => ({
     id, emitters: names(emitters), reactions: reactions.filter(({ on }) => on === id).map(line),
   })).filter(({ emitters, reactions }) => !users || reactions.length > 0 || emitters.some(keeps));
+  const modifiers = manifest.modifiers.filter(({ id }) => keeps(`modifier:${id}`));
+  const modifiable = manifest.modifiable.map(({ id, askers }) => ({
+    id, askers: names(askers), modifiers: modifiers.filter(({ of }) => of === id).map(line),
+  })).filter(({ askers, modifiers }) => !users || modifiers.length > 0 || askers.some(keeps));
   const fields = manifest.paths.filter(({ path }) => wants(path)).map(({ path, readers, writers }) =>
     ({ path, writers: names(writers), readers: names(readers.filter(({ whole }) => !whole)) }))
     .filter(({ writers, readers }) => writers.length + readers.length > 0);
@@ -225,6 +232,7 @@ export function _understand(manifest: GameManifest, { paths, limit }: QueryOptio
       ({ id, description, args, source, guard: guard && guard.source })),
     systems: cut("systems", manifest.systems.filter(({ id }) => keeps(`system:${id}`))).map(line),
     events: cut("events", events),
+    modifiable: cut("modifiable", modifiable),
     invariants: cut("invariants", manifest.invariants.filter(({ id }) => keeps(`invariant:${id}`)))
       .map(({ id, description, source }) => ({ id, description, source })),
     views: cut("views", manifest.views.filter(({ id }) => keeps(`view:${id}`))).map(line),
@@ -281,8 +289,8 @@ function testsOf({ runs }: GameManifest, ids: readonly string[]): string[] {
 }
 
 // Follow a change from its target to everything that was seen to depend on it: from a field to its readers, from
-// a rule to what it writes and emits, from an event to its reactions, and from a guard to its action. Each
-// thing is visited once, at its shortest distance, so loops end.
+// a rule to what it writes and emits, from an event to its reactions, from a modifier to the rules that ask for its
+// value, and from a guard to its action. Each thing is visited once, at its shortest distance, so loops end.
 export function _impact(manifest: GameManifest, target: Target, { paths, limit }: QueryOptions): Impact {
   const { cut, more } = cutter(limit);
   const [wants, sources, ran] = [filterOf(paths), sourcesOf(manifest), runsOf(manifest)];
@@ -329,6 +337,11 @@ export function _impact(manifest: GameManifest, target: Target, { paths, limit }
   for (let distance = 1; changed.length + emitted.length + rules.length > 0; distance++) {
     const next: string[] = [];
     for (const by of rules) if (by.startsWith("guard:")) reach(by.replace("guard:", "action:"), "registered", distance, by, next);
+    for (const { id, askers, modifiers } of manifest.modifiable) {
+      if (!rules.some((by) => by === `modifiable:${id}` || modifiers.some((modifier) => by === `modifier:${modifier}`))) continue;
+      // "observed" comes after "inferred" in the list, and says more.
+      for (const { by, basis } of [...askers].reverse()) reach(by, basis, distance, `modifiable:${id}`, next);
+    }
     for (const { path, via } of changed) {
       for (const { keys, readers } of entries) {
         if (!related(keys, path)) continue;
@@ -347,7 +360,11 @@ export function _impact(manifest: GameManifest, target: Target, { paths, limit }
 
   const producers = byRef([...("field" in target
     ? entries.filter(({ keys }) => related(keys, _parsePath(target.field))).flatMap(({ writers }) => writers)
-    : manifest.events.filter(({ id }) => name === `event:${id}`).flatMap(({ emitters }) => emitters)
+    : [
+      ...manifest.events.filter(({ id }) => name === `event:${id}`).flatMap(({ emitters }) => emitters),
+      ...manifest.modifiable.filter(({ id }) => name === `modifiable:${id}`)
+        .flatMap(({ modifiers }) => modifiers.map((id) => ({ by: `modifier:${id}`, basis: "registered" }) as const)),
+    ]
     // An observed emitter is named in the text too. Say the stronger of the two.
   )].sort((a, b) => compare(b.basis, a.basis))).filter(({ by }, i, all) => all[i - 1]?.by !== by)
     .map(({ by, basis }) => ({ by, basis, source: sources.get(by) ?? null }));

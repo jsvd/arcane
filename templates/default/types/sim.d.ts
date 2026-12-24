@@ -19,18 +19,42 @@ declare module "@arcane/runtime/sim" {
       readonly [N in keyof F]: ValueOf<F[N]>;
   };
   /**
+   * A value that a rule lets others change before it uses it, for example the damage of a hit:
+   * `{ value: "int", about: { target: ["hero", "goblin"] } }`. `about` says which one it is.
+   */
+  export type Modifiable = Readonly<{
+      value: Field;
+      about?: Fields;
+  }>;
+  type ModifiedValue<D> = 0 extends 1 & D ? any : D extends {
+      readonly value: infer F;
+  } ? ValueOf<F> : never;
+  type AboutOf<D> = 0 extends 1 & D ? any : D extends {
+      readonly about: infer F;
+  } ? ValuesOf<F> : {};
+  /**
    * What a rule can use besides the state. It is only valid while the rule runs.
    *
    * @typeParam E - The game's events. In a function outside `defineGame`, write `RuleContext<typeof events>`.
+   * @typeParam V - The game's modifiable values, for a function that calls `modify`.
    */
-  export type RuleContext<E> = Readonly<{
+  export type RuleContext<E, V = {}> = Readonly<{
       /** Random draws. The step stores the cursor in the world. */
       rng: Pick<Rng, "int" | "float" | "pick" | "shuffle" | "roll">;
       /** Report something that happened. Reactions to it run after the current rule returns. */
       emit<K extends keyof E>(type: K, ...values: {} extends ValuesOf<E[K]> ? [] : [ValuesOf<E[K]>]): void;
+      /**
+       * Give a value to its modifiers, in order, and return what they make of it. They see the state from
+       * before the current rule. Without modifiers it is the same value.
+       */
+      modify<K extends keyof V>(name: K, value: ModifiedValue<V[K]>, ...about: {} extends AboutOf<V[K]> ? [] : [AboutOf<V[K]>]): ModifiedValue<V[K]>;
   }>;
-  /** Something a player or agent can ask for. */
-  export interface ActionRule<S, F, E> {
+  /**
+   * Something a player or agent can ask for.
+   *
+   * @typeParam N - What `run` returns. The state, or in a module its own part.
+   */
+  export interface ActionRule<S, F, E, V = {}, N = S> {
       /** What the action does, for agents and tools. */
       description: string;
       /** Arguments. They are checked before `available` runs. */
@@ -46,25 +70,39 @@ declare module "@arcane/runtime/sim" {
        * Return the next state. Do not edit the given one. With a named state type, write
        * `run(state, args, ctx): State`, so that TypeScript catches a misspelled field.
        */
-      run(state: S, args: ValuesOf<F>, ctx: RuleContext<E>): S;
+      run(state: S, args: ValuesOf<F>, ctx: RuleContext<E, V>): N;
   }
   /** A rule that runs once per tick, after the actions. */
-  export interface SystemRule<S, E> {
+  export interface SystemRule<S, E, V = {}, N = S> {
       id: string;
       /** IDs of systems that run earlier. IDs decide where nothing is declared. */
       after?: readonly string[];
-      run(state: S, ctx: RuleContext<E>): S;
+      run(state: S, ctx: RuleContext<E, V>): N;
   }
   /** A rule that runs for each event of one type. */
-  export type ReactionRule<S, E> = {
+  export type ReactionRule<S, E, V = {}, N = S> = {
       [K in keyof E]: {
           id: string;
           on: K;
           /** IDs of reactions to the same event that run earlier. IDs decide where nothing is declared. */
           after?: readonly string[];
-          run(state: S, event: GameEvent<E, K>, ctx: RuleContext<E>): S;
+          run(state: S, event: GameEvent<E, K>, ctx: RuleContext<E, V>): N;
       };
   }[keyof E];
+  /**
+   * Changes a modifiable value when a rule asks for it. It gets no random numbers and cannot emit, so the
+   * same state and value always give the same result.
+   */
+  export type ModifierRule<S, V> = {
+      [K in keyof V]: {
+          id: string;
+          /** The value that it changes. */
+          of: K;
+          /** IDs of modifiers of the same value that run earlier. IDs decide where nothing is declared. */
+          after?: readonly string[];
+          run(state: S, value: ModifiedValue<V[K]>, about: AboutOf<V[K]>): ModifiedValue<V[K]>;
+      };
+  }[keyof V];
   /** One step, as an invariant sees it. */
   export type Transition<S, A, E> = Readonly<{
       before: S;
@@ -119,13 +157,16 @@ declare module "@arcane/runtime/sim" {
    * @typeParam A - Argument fields by action name.
    * @typeParam E - Fields by event type.
    * @typeParam O - What `setup` needs to know besides the seed, such as a level.
+   * @typeParam V - Modifiable values by name.
    */
-  export type SimGame<S, A, E, O = any> = Readonly<{
+  export type SimGame<S, A, E, O = any, V = any> = Readonly<{
       id: string;
       /** Raise it when a rule change makes old recordings play differently. */
       revision: number;
       /** Events the rules can emit, with their fields. */
       events?: E;
+      /** Values that modifiers can change, for rules that ask with `ctx.modify`. */
+      modifiable?: V;
       /**
        * Return the first state. Write it above the rules, because their state type comes from here.
        * Options are plain data, so a recording can start the same game again.
@@ -133,10 +174,11 @@ declare module "@arcane/runtime/sim" {
       setup(rng: RuleContext<E>["rng"], options: O): S;
       /** Actions by name. */
       actions: {
-          readonly [K in keyof A]: ActionRule<NoInfer<S>, A[K], E>;
+          readonly [K in keyof A]: ActionRule<NoInfer<S>, A[K], E, V>;
       };
-      systems?: readonly SystemRule<NoInfer<S>, E>[];
-      reactions?: readonly ReactionRule<NoInfer<S>, E>[];
+      systems?: readonly SystemRule<NoInfer<S>, E, V>[];
+      reactions?: readonly ReactionRule<NoInfer<S>, E, V>[];
+      modifiers?: readonly ModifierRule<NoInfer<S>, V>[];
       /** What must always hold. Tests check them, and so does every step of a `checked` game. */
       invariants?: readonly Invariant<NoInfer<S>, NoInfer<A>, NoInfer<E>>[];
       /** Time passes only when an action applies. A step without one returns the same world. */
@@ -145,6 +187,8 @@ declare module "@arcane/runtime/sim" {
       tickRate?: number;
       /** Events allowed in one step. More than this makes the step throw. Default: 1000. */
       maxEvents?: number;
+      /** Set by `combine`. The ID without the modules. */
+      base?: string;
       /** Set by `checked`. Throws when a step broke an invariant. */
       check?(game: AnyGame, before: World<any>, actions: readonly any[], result: StepResult): void;
   }>;
@@ -181,6 +225,10 @@ declare module "@arcane/runtime/sim" {
   export type AnyGame = SimGame<any, any, any>;
   /** The state of a game: `StateOf<typeof game>`. */
   export type StateOf<G> = G extends SimGame<infer S, any, any> ? S : never;
+  /** The events of a game with their fields: `EventsOf<typeof game>`. */
+  export type EventsOf<G> = G extends SimGame<any, any, infer E> ? E : never;
+  /** The modifiable values of a game: `ModifiableOf<typeof game>`. */
+  export type ModifiableOf<G> = G extends SimGame<any, any, any, any, infer V> ? V : never;
   /** The start options of a game: `OptionsOf<typeof game>`. */
   export type OptionsOf<G> = G extends SimGame<any, any, any, infer O> ? O : never;
   /** How a new world starts. `options` is required when `setup` needs it. */
@@ -248,7 +296,7 @@ declare module "@arcane/runtime/sim" {
 
   /**
    * Check a game and put its rules in order. Types are inferred, so no generics are needed.
-   * Systems and reactions run in the order given by `after`, then by ID. The order of the
+   * Systems, reactions and modifiers run in the order given by `after`, then by ID. The order of the
    * lists has no effect.
    *
    * @throws Error listing every duplicate ID, unknown reference, order cycle and bad field, with the lines of the rules.
@@ -275,7 +323,9 @@ declare module "@arcane/runtime/sim" {
    */
   export declare function defineGame<S, const A, const E extends {
       readonly [type: string]: Fields;
-  } = {}, O = undefined>(game: SimGame<S, A, E, O>): SimGame<S, A, E, O>;
+  } = {}, O = undefined, const V extends {
+      readonly [name: string]: Modifiable;
+  } = {}>(game: SimGame<S, A, E, O, V>): SimGame<S, A, E, O, V>;
   /**
    * Create the first world of a game. It is plain data. The same seed and options give the same world.
    * To start from a state that `setup` cannot make, write `{ ...createWorld(game, { seed }), state }`.
@@ -335,8 +385,8 @@ declare module "@arcane/runtime/sim" {
    */
   type Place = string | null;
   /**
-   * What something is and its ID: "action:move", "guard:move", "system:enemies", "reaction:loot", "view:hud" or
-   * "invariant:hp". In `about` also "event:damage", "run:escape" or "game:dungeon".
+   * What something is and its ID: "action:move", "guard:move", "system:enemies", "reaction:loot", "modifier:absorb",
+   * "view:hud" or "invariant:hp". In `about` also "event:damage", "modifiable:damage", "run:escape" or "game:dungeon".
    */
   type Ref = string;
   /** How often something ran in each run. Empty means never, so nothing is known about what it does. */
@@ -359,7 +409,7 @@ declare module "@arcane/runtime/sim" {
       basis: "observed";
       runs: readonly string[];
   }>;
-  /** "inferred" means that the rule's own text names the event. It may emit it under conditions that no run met. */
+  /** "inferred" means that the rule's own text names the event or value. It may use it under conditions that no run met. */
   type Emitter = Readonly<{
       by: Ref;
       basis: "observed" | "inferred";
@@ -415,6 +465,22 @@ declare module "@arcane/runtime/sim" {
           after: readonly string[];
           source: Place;
           calls: Calls;
+      }>[];
+      /** In the order in which they run. Only the order within one value matters. */
+      modifiers: readonly Readonly<{
+          id: string;
+          of: string;
+          after: readonly string[];
+          source: Place;
+          calls: Calls;
+      }>[];
+      /** By name. The rules that ask for each value, and its modifiers in the order in which they run. */
+      modifiable: readonly Readonly<{
+          id: string;
+          value: Field;
+          about: Fields;
+          askers: readonly Emitter[];
+          modifiers: readonly string[];
       }>[];
       /** By name. `reactions` is in the order in which they run. */
       events: readonly Readonly<{
@@ -492,6 +558,123 @@ declare module "@arcane/runtime/sim" {
   export declare function describeGame<G extends AnyGame>(game: G, options?: ManifestOptions<G>): GameManifest;
   export {};
 
+  type Reads<S> = Readonly<Record<string, (state: S) => unknown>>;
+  /** What the rules of a module get: its own part under its ID, and what it declared to read. */
+  type View<Id extends string, P, R> = Readonly<Record<Id, P>> & {
+      readonly [N in keyof R]: R[N] extends (state: any) => infer V ? V : never;
+  };
+  /** What a module is and what it sees. `S` is the state of the game. */
+  type ModuleHead<S, Id extends string, P, R, E> = Readonly<{
+      /** The name of its part of the state, so `state.armor` for "armor". */
+      id: Id;
+      /** Raise it when a rule change makes old recordings play differently. */
+      revision: number;
+      /** All that it sees of the game, by name. Each is worked out when a rule looks at it. */
+      reads?: R & Reads<S>;
+      /** Return its part of the first state. */
+      setup(): P;
+      /** Events that it adds. Its rules may emit these and those of the game. */
+      events?: E & Readonly<Record<string, Fields>>;
+  }>;
+  /**
+   * What a module does. `H` and `V` are the events and modifiable values of the game. This is an argument of its own,
+   * because TypeScript knows the types of an earlier argument in all of the rules, and those of an earlier field only in some.
+   */
+  type ModuleRules<H, V, Id extends string, P, R, A, E> = Readonly<{
+      /** Actions that it adds. Like every rule here, they return the module's own part. */
+      actions?: {
+          readonly [K in keyof A]: ActionRule<View<Id, NoInfer<P>, NoInfer<R>>, A[K], H & NoInfer<E>, V, NoInfer<P>>;
+      };
+      systems?: readonly SystemRule<View<Id, NoInfer<P>, NoInfer<R>>, H & NoInfer<E>, V, NoInfer<P>>[];
+      /** Reactions to its own events and to those of the game. */
+      reactions?: readonly ReactionRule<View<Id, NoInfer<P>, NoInfer<R>>, H & NoInfer<E>, V, NoInfer<P>>[];
+      /** Changes to values that the game declares as `modifiable`. */
+      modifiers?: readonly ModifierRule<View<Id, NoInfer<P>, NoInfer<R>>, V>[];
+      invariants?: readonly Invariant<View<Id, NoInfer<P>, NoInfer<R>>, NoInfer<A>, H & NoInfer<E>>[];
+  }>;
+  /** What a module needs of the game that it joins. */
+  type Host<G> = Readonly<{
+      state: StateOf<G>;
+      events: EventsOf<G>;
+      modifiable: ModifiableOf<G>;
+  }>;
+  /**
+   * A feature with its own part of the state and its own rules, for games that have what it needs. Create one with
+   * `defineModule` and add it with `combine`.
+   *
+   * @typeParam P - Its part of the state.
+   * @typeParam H - What it needs of a game.
+   */
+  export type GameModule<Id extends string = string, P = any, A = any, E = any, H = any> = Readonly<{
+      id: Id;
+      revision: number;
+      /** Return its part of the first state. */
+      setup(): P;
+      /** Only for types. */
+      _types?: Readonly<{
+          part: P;
+          actions: A;
+          events: E;
+          needs: (host: H) => void;
+      }>;
+  }>;
+  type Union<T> = (T extends unknown ? (value: T) => void : never) extends (value: infer I) => void ? I : never;
+  type TypesOf<M> = M extends {
+      readonly _types?: infer T;
+  } ? NonNullable<T> : never;
+  type PartsOf<M> = {
+      readonly [X in M as X extends {
+          id: infer Id extends string;
+      } ? Id : never]: TypesOf<X> extends {
+          part: infer P;
+      } ? P : never;
+  };
+  type Added<M, K extends "actions" | "events"> = Union<M extends unknown ? TypesOf<M>[K & keyof TypesOf<M>] : never>;
+  /** A game with modules, as an ordinary game. */
+  type Combined<G, M> = G extends SimGame<infer S, infer A, infer E, any, infer V> ? SimGame<S & PartsOf<M>, A & Added<M, "actions">, E & Added<M, "events">, OptionsOf<G>, V> : never;
+  /**
+   * Write a feature apart from the game. The types of its rules come from the game and from `head`.
+   *
+   * Its rules get their own part of the state and what `reads` lists, and return their own part. They cannot
+   * change anything else. To have an effect on the game, a module changes a `modifiable` value or emits an event
+   * that the game reacts to.
+   *
+   * @param game - A game that has what the module needs. It is only used for its types.
+   * @param head - Its ID, its part of the state, what it reads and its events.
+   * @param rules - Actions, systems, reactions, modifiers and invariants.
+   *
+   * @example
+   * const armor = defineModule(skirmish, {
+   *   id: "armor",
+   *   revision: 1,
+   *   setup: () => ({ hero: 2 }),
+   * }, {
+   *   modifiers: [{
+   *     id: "absorb",
+   *     of: "damage",
+   *     run: ({ armor }, amount, { target }) => target === "hero" ? Math.max(0, amount - armor.hero) : amount,
+   *   }],
+   * });
+   */
+  export declare function defineModule<G extends AnyGame, const Id extends string, P, const R = {}, const A = {}, const E = {}>(game: G, head: ModuleHead<StateOf<G>, Id, P, R, E>, rules: ModuleRules<EventsOf<G>, ModifiableOf<G>, Id, P, R, A, E>): GameModule<Id, P, A, E, Host<G>>;
+  /**
+   * Add modules to a game. The result is an ordinary game with the parts of the modules beside the fields of its
+   * own state. Its ID names the modules and their revisions, so a recording fits one combination.
+   *
+   * The order of the list has no effect. Where the order of rules from different modules matters, say so with `after`.
+   *
+   * @param options.after - More `after` for rules by ID, as in `{ after: { frail: ["absorb"] } }`.
+   * @throws Error listing every name that is used twice, and every problem that `defineGame` finds.
+   *
+   * @example
+   * const game = combine(skirmish, [armor, poison]);
+   * createWorld(game, { seed: 7 }).state.armor.hero; // 2
+   */
+  export declare function combine<G extends AnyGame, const M extends readonly GameModule<string, any, any, any, Host<G>>[]>(game: G, modules: M, { after }?: Readonly<{
+      after?: Readonly<Record<string, readonly string[]>>;
+  }>): Combined<G, M[number]>;
+  export {};
+
   /** Something seen of one rule, guard, view or invariant, in the named runs. */
   type Seen<T> = T & {
       by: string;
@@ -516,6 +699,10 @@ declare module "@arcane/runtime/sim" {
       }>[];
       emits(): readonly Seen<{
           event: string;
+      }>[];
+      /** Which rules asked for which modifiable values. */
+      asks(): readonly Seen<{
+          value: string;
       }>[];
       /** How often each rule ran, by run. */
       calls: ReadonlyMap<string, Readonly<Record<string, number>>>;
@@ -719,6 +906,7 @@ declare module "@arcane/runtime/sim" {
   }>;
   export {};
 
+  type Values = Readonly<Record<string, unknown>>;
   /**
    * Apply actions to a world and return the next one. The given world does not change.
    *
@@ -736,7 +924,20 @@ declare module "@arcane/runtime/sim" {
    * result.events; // [{ type: "damage", target: "goblin", amount: 2, cause: { action: "hit", index: 0 } }]
    */
   export declare function step<G extends AnyGame>(game: G, world: World<StateOf<G>>, actions: readonly ActionOf<G>[]): StepResult<G>;
-  type Watch = (state: unknown, cause: Cause | null) => void;
+  /** What one modifier did to a value. */
+  export type Modified = Readonly<{
+      id: string;
+      of: string;
+      about: Values;
+      before: unknown;
+      after: unknown;
+  }>;
+  type Watch = Readonly<{
+      /** Called with the state before each rule, without a cause, and after it, with the rule as the cause. */
+      state(state: unknown, cause: Cause | null): void;
+      /** Called after each modifier that the current rule asked. */
+      modified(by: Modified): void;
+  }>;
   export {};
 
   /** Turns measured frame time into whole ticks. */
@@ -815,6 +1016,16 @@ declare module "@arcane/runtime/sim" {
           values: Readonly<Record<string, unknown>>;
       }>;
   }>;
+  /** What one modifier did to a value that the writer asked for. */
+  type ModifierRun = Pick<RuleRun, "source" | "code"> & Readonly<{
+      /** The modifier, as in "modifier:absorb". */
+      by: string;
+      /** The value, and which one it was about. */
+      of: string;
+      about: Readonly<Record<string, unknown>>;
+      before: unknown;
+      after: unknown;
+  }>;
   /** One change of the field. */
   type FieldWrite = Readonly<{
       /** The rule that ran while the field changed, or null when it changed outside every rule. */
@@ -823,6 +1034,8 @@ declare module "@arcane/runtime/sim" {
       after: unknown;
       /** From the action or system that began it to the rule that wrote. Empty when `by` is null. */
       causes: readonly RuleRun[];
+      /** The modifiers that the writer asked, in order, for this field or for others. Left out when it asked none. */
+      modified?: readonly ModifierRun[];
       /** What the writer looked at. Only `explainChange` finds out. Left out when it is not known. */
       reads?: readonly FieldRead[];
   }>;
@@ -852,7 +1065,7 @@ declare module "@arcane/runtime/sim" {
        * Default: the whole state, which also keeps old versions of everything that changed.
        */
       fields?: readonly string[];
-      /** How many writes and events to hold, or `"all"`. Whole ticks are dropped, the oldest first. Default: 10,000. */
+      /** How many writes, modified values and events to hold, or `"all"`. Whole ticks are dropped, the oldest first. Default: 10,000. */
       keep?: number | "all";
   }>;
   /** Steps a game and remembers which rule changed what. */
@@ -860,7 +1073,7 @@ declare module "@arcane/runtime/sim" {
       /** The first and last tick that can be explained, or null before the first step. After a drop, `first` can be later than `last`. */
       first: number | null;
       last: number | null;
-      /** Writes and events held now. Never more than `keep`. */
+      /** Writes, modified values and events held now. Never more than `keep`. */
       held: number;
       /**
        * The same as `step(game, world, actions)`, with the same result. Use it where the live world is stepped,

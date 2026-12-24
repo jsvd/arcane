@@ -11,6 +11,9 @@ function causeName(cause: Cause): string {
   return "action" in cause ? cause.action : "system" in cause ? cause.system : cause.reaction;
 }
 
+type Values = Readonly<Record<string, unknown>>;
+type AnyModifier = Readonly<{ id: string; of: PropertyKey; run(state: unknown, value: unknown, about: Values): unknown }>;
+
 /** A rule's message, with a hint when it tripped over the frozen state. */
 function explain(error: unknown): string {
   const message = _errorMessage(error);
@@ -54,8 +57,15 @@ export function step<G extends AnyGame>(
   return _watchedStep(game, world, actions);
 }
 
-// Called with the state before each rule, without a cause, and after it, with the rule as the cause.
-type Watch = (state: unknown, cause: Cause | null) => void;
+/** What one modifier did to a value. */
+export type Modified = Readonly<{ id: string; of: string; about: Values; before: unknown; after: unknown }>;
+
+type Watch = Readonly<{
+  /** Called with the state before each rule, without a cause, and after it, with the rule as the cause. */
+  state(state: unknown, cause: Cause | null): void;
+  /** Called after each modifier that the current rule asked. */
+  modified(by: Modified): void;
+}>;
 
 // `step`, with someone looking on.
 export function _watchedStep<G extends AnyGame>(
@@ -90,14 +100,34 @@ export function _runStep<G extends AnyGame>(
     }
     events.push(Object.freeze({ type, ...values, cause }));
   }
-  const ctx: RuleContext<any> = { rng, emit: emit as RuleContext<any>["emit"] };
+
+  function modify(name: string, value: unknown, about: Values = {}): unknown {
+    if (!Object.hasOwn(game.modifiable ?? {}, name)) throw new Error(`${_show(name)} is not one of the game's modifiable values`);
+    const { value: field, about: fields = {} } = game.modifiable[name];
+    const problem = _valueProblem({ value: field }, { value }) ?? _valueProblem(fields, about);
+    if (problem) throw new Error(`modifiable "${name}": ${problem}`);
+    for (const { id, of, run } of (game.modifiers ?? []) as readonly AnyModifier[]) {
+      if (of !== name) continue;
+      const before = value;
+      try {
+        value = run(state, before, about);
+        const problem = _valueProblem({ value: field }, { value });
+        if (problem) throw new Error(`its ${problem}`);
+      } catch (error) {
+        throw new Error(`modifier "${id}" of "${name}": ${explain(error)}`, { cause: error });
+      }
+      watch?.modified({ id, of: name, about, before, after: value });
+    }
+    return value;
+  }
+  const ctx = { rng, emit, modify } as unknown as RuleContext<any, any>;
 
   function apply(rule: () => StateOf<G>): void {
-    watch?.(state, null);
+    watch?.state(state, null);
     const next = rule();
     if (next === undefined) throw new Error("it returned nothing. Return the next state");
     state = _seal(next);
-    watch?.(state, cause);
+    watch?.state(state, cause);
   }
 
   /** Run one action or system, then the reactions to its events and to theirs. */
