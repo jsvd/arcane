@@ -6,7 +6,6 @@ import { headless } from "../host/index.ts";
 import { isKeyDown, isKeyPressed, isMouseButtonPressed, getMousePosition } from "../rendering/input.ts";
 import { getDeltaTime, onFrame } from "../rendering/loop.ts";
 import { drawSprite } from "../rendering/sprites.ts";
-import { playFrame } from "../testing/frames.ts";
 import { registerAgent } from "./protocol.ts";
 import type { AgentProtocol } from "./types.ts";
 
@@ -257,44 +256,62 @@ describe("a focused view", () => {
   });
 
   it("names a list entry by index when IDs could be mistaken for one", () => {
-    let state = { units: [{ id: 1, hp: 3 }, { id: 0, hp: 5 }] };
-    const agent = registerAgent({
-      name: "numbers", getState: () => state, setState: (s) => { state = s; },
-      actions: { hurt: { description: "", handler: (s) => ({ units: [s.units[0], { id: 0, hp: 4 }] }) } },
+    const numbers = defineGame({
+      id: "numbers", revision: 1, setup: () => ({ units: [{ id: 1, hp: 3 }, { id: 0, hp: 5 }] }),
+      actions: { hurt: { description: "", run: (s) => ({ units: [s.units[0], { id: 0, hp: 4 }] }) } },
     });
+    let world = createWorld(numbers, { seed: 1 });
+    const agent = registerAgent({ game: numbers, world: () => world, commit: (r) => { world = r.world; } });
     assert.equal(agent.inspect("units.0.hp"), 3);
     assert.deepEqual(sender(agent)("execute_action", { name: "hurt" }).body.changes, [{ path: "units.1.hp", before: 5, after: 4 }]);
   });
 });
 
 describe("a game without step", () => {
-  function counter() {
-    let state = { n: 0 };
-    const agent = registerAgent({
-      name: "counter", getState: () => state, setState: (s) => { state = s; },
-      actions: { add: { description: "", handler: (s) => ({ n: s.n + 1 }) } },
+  /** Edits its object in place, as a small game may. */
+  function start() {
+    const ball = { x: 0, trail: [] as { x: number }[] };
+    onFrame(() => {
+      if (isKeyDown("d")) ball.x++;
+      for (const dot of ball.trail) dot.x += 10;
+      ball.trail.push({ x: ball.x });
     });
-    onFrame(() => { state = { n: state.n + 10 }; });
-    return { agent, send: sender(agent), state: () => state };
+    const agent = registerAgent({ name: "ball", probes: { ball: () => ball, broken: () => { throw new Error("no sensor"); } } });
+    return { agent, send: sender(agent) };
   }
 
-  it("refuses an action after any frame or other action, because either may have changed it", () => {
-    const { send, state } = counter();
-    const { tick } = send("observe").body;
-    playFrame();
-    assert.equal(send("execute_action", { name: "add", tick }).status, 409);
-    const now = send("observe").body.tick;
-    assert.equal(send("execute_action", { name: "add", tick: now }).status, 200);
-    assert.equal(send("execute_action", { name: "add", tick: now }).status, 409);
-    assert.deepEqual(state(), { n: 11 });
+  it("shows what its probes measure, as its state too", () => {
+    const { agent, send } = start();
+    const { body } = send("observe", { paths: ["ball.x", "score"] });
+    assert.deepEqual([body.probes, body.view, body.missing], [{ ball: { x: 0, trail: [] }, broken: { error: "no sensor" } }, { "ball.x": 0 }, ["score"]]);
+    assert.deepEqual([agent.name, agent.inspect("ball.x"), agent.getState().ball], ["ball", 0, { x: 0, trail: [] }]);
+    assert.match(agent.describe(), /ball: \{2 keys\}/);
   });
 
-  it("admits that it cannot say what is legal, and has no world to compare", () => {
-    const { send } = counter();
-    assert.equal(send("list_actions").body.actions[0].availability, "unknown");
-    const { status, body } = send("execute_action", { name: "add", world: "00" });
-    assert.equal(status, 400);
-    assert.match(body.error, /no world to compare/);
+  it("keeps what was measured in each played frame, and lists no changes twice", () => {
+    const { ok, frames } = start().agent.play([{ keys: ["d"], frames: 2 }], { probes: ["ball"] });
+    assert.ok(ok);
+    assert.deepEqual(frames.map(({ probes, changes }) => [probes.ball, changes]),
+      [[{ x: 1, trail: [{ x: 1 }] }, []], [{ x: 2, trail: [{ x: 11 }, { x: 2 }] }, []]]);
+  });
+
+  it("refuses frames that were meant for an earlier one, because each may have changed it", () => {
+    const { send } = start();
+    const { tick } = send("observe").body;
+    assert.equal(send("play_frames", { steps: [{ frames: 1 }], tick }).status, 200);
+    assert.equal(send("play_frames", { steps: [{ frames: 1 }], tick }).status, 409);
+  });
+
+  it("has no actions, no way back and no world, and says so", () => {
+    const { agent, send } = start();
+    assert.deepEqual(send("list_actions").body.actions, []);
+    const { status, body } = send("execute_action", { name: "jump" });
+    assert.deepEqual([status, body.code, body.error],
+      [422, "unknown-action", "This game does not run on step, so it has no actions. Play its keys with play_frames"]);
+    assert.throws(() => agent.rewind(), /does not run on step, so it cannot go back/);
+    const other = send("execute_action", { name: "jump", world: "00" });
+    assert.equal(other.status, 400);
+    assert.match(other.body.error, /no world to compare/);
   });
 });
 
@@ -360,22 +377,6 @@ describe("played frames", () => {
     assert.deepEqual(seen, [[1 / 60, 0, 0, false], [1 / 60, 0, 0, false], [1 / 60, 30, 40, true], [1 / 60, 30, 40, false]]);
     const { passes } = headless!.lastFrame!;
     assert.deepEqual([passes.length, passes[0].sprites.length, passes[0].sprites[1]], [1, 21, 4]);
-  });
-
-  it("keep what was measured and changed in each, also when the game edits its objects in place", () => {
-    const ball = { x: 0, trail: [] as { x: number }[] };
-    onFrame(() => {
-      ball.x++;
-      for (const dot of ball.trail) dot.x += 10;
-      ball.trail.push({ x: ball.x });
-    });
-    const agent = registerAgent({ name: "ball", getState: () => ball, setState: () => {}, probes: { ball: () => ball } });
-    const { frames } = agent.play([{ frames: 2 }], { paths: ["trail"] });
-    assert.deepEqual(frames.map(({ probes }) => probes.ball), [{ x: 1, trail: [{ x: 1 }] }, { x: 2, trail: [{ x: 11 }, { x: 2 }] }]);
-    assert.deepEqual(frames.map(({ changes }) => changes), [
-      [{ path: "trail.0", after: { x: 1 } }],
-      [{ path: "trail.0.x", before: 1, after: 11 }, { path: "trail.1", after: { x: 2 } }],
-    ]);
   });
 
   it("report a probe that fails without losing the others", () => {

@@ -1,6 +1,7 @@
 /**
  * Arrow keys walk, Space attacks, H shows the pivot, the hand and the collision boxes.
  */
+import { registerAgent } from "../../runtime/agent/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
 import { isKeyDown, isKeyPressed, loadAtlasFromDef, placeSprite } from "../../runtime/rendering/index.ts";
 import { drawCircle, drawRect } from "../../runtime/ui/index.ts";
@@ -11,15 +12,11 @@ const GROUND = 420;
 const DUMMY = { x: 560, y: GROUND - 120, w: 40, h: 120 };
 
 const atlas = loadAtlasFromDef(sheet, { basePath: "assets/built/" });
-const game = createGame({ name: "knight", zoom: 1 });
+const game = createGame({ zoom: 1 });
 let hero: Hero = { x: 300, y: GROUND, facesLeft: false, action: "idle", time: 0 };
 let showShapes = false;
 
-game.state<{ hero: Hero }>({
-  get: () => ({ hero }),
-  set: (state) => { hero = state.hero; },
-  describe: ({ hero: { x, action, facesLeft } }) => `Knight at ${x.toFixed(0)}, ${action}, facing ${facesLeft ? "left" : "right"}`,
-});
+registerAgent({ name: "knight", probes: { hero: () => hero } });
 
 game.onFrame(({ dt }) => {
   if (isKeyPressed("h")) showShapes = !showShapes;

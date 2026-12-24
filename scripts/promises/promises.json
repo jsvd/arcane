@@ -1052,7 +1052,7 @@
     "frame-is-no-tick": {
       "breaks": "A game without step looks unchanged after a frame that changed it",
       "caughtBy": [
-        "runtime/agent/request.test.ts > refuses an action after any frame or other action, because either may have changed it"
+        "runtime/agent/request.test.ts > refuses frames that were meant for an earlier one, because each may have changed it"
       ]
     },
     "frame-of-another-past": {
@@ -1539,12 +1539,6 @@
       "caughtBy": [
         "runtime/testing/contracts.test.ts > holds for agent actions, with both actions previewed before each one",
         "runtime/agent/request.test.ts > says whether it was simulated, committed or rejected, at which tick, and what changed"
-      ]
-    },
-    "preview-spends-dice": {
-      "breaks": "getState/setState previews run on the live state instead of a copy",
-      "caughtBy": [
-        "runtime/agent/snapshot.test.ts > can preview the same fork action that executes"
       ]
     },
     "problem-in-level-tiles": {

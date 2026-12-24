@@ -372,24 +372,13 @@ import { registerAgent } from "@arcane/runtime/agent";
 // A game that runs on step(). The agent gets its actions, arguments and refusals.
 registerAgent({ game, world: () => world, commit });
 
-// Any other game.
-registerAgent({
-  name: "my-game",
-  getState: () => gameState,
-  setState: (s) => { gameState = s; },
-  actions: {
-    move: {
-      description: "Move the player right by args.dx",
-      handler: (s, args) => ({ ...s, player: { ...s.player, x: s.player.x + Number(args.dx ?? 1) } }),
-      args: [{ name: "dx", type: "number" }],
-    },
-  },
-  describe: (s) => `Player at ${s.player.x},${s.player.y}`,
-  probes: { camera: getCamera },
-});
+// A game or demo without rules on step(). An agent sees what the probes measure and plays its keys.
+registerAgent({ name: "my-game", probes: { player: () => player, camera: getCamera } });
 ```
 
-`probes` measure what is not in the state. Both forms take them, and so does `game.state()`. They run on every observation and must not change anything.
+`probes` measure what is not in the state. Both forms take them. They run on every observation and must not change anything.
+
+In the second form there is no state, so `get_state`, `describe_state` and `inspect_scene` show the probes. `execute_action`, `simulate_action` and `rewind` are refused, and an edit starts the game over. To change something, press its key with `play_frames`.
 
 See [Simulation](simulation.md) for the first form.
 

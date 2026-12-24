@@ -12,7 +12,6 @@ import { registerAgent } from "../runtime/agent/index.ts";
 import { createSaveStore } from "../runtime/persistence/save.ts";
 import { createRng } from "../runtime/state/index.ts";
 import { createRecorder, defineGame, replay, step } from "../runtime/sim/index.ts";
-import { playFrame } from "../runtime/testing/frames.ts";
 import { createRoguelikeGame, movePlayer } from "../demos/roguelike/roguelike.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -43,6 +42,7 @@ const retired = {
   "A3": "the rule system (runtime/systems) was removed",
   "R1 R2 R3 R4 R5 R6 R7": "transaction and the mutation primitives were removed. step is covered by runtime/sim/sim.test.ts",
   "E1 E2 E3 E4 E5": "store observers were removed. Reactions and their order are covered by runtime/sim/sim.test.ts",
+  "T1 T2": "the roguelike screen runs on step, so keys and agents make the same step, and nobody can edit its state. runtime/agent/sim.test.ts and demos/roguelike/roguelike-visual.test.ts cover both",
   "H1 H2": "the store history was removed. A recording is now the actions of each step",
 };
 for (const [ids, reason] of Object.entries(retired)) console.log(`retired  ${ids}: ${reason}`);
@@ -69,42 +69,6 @@ claim("O1", "fixed: a hot reload starts over with the frame, shaders and effects
 }), { startsOver: true, stopsAudio: true });
 
 // --- Trace of a hit in the generated roguelike (T) ---
-
-await import("../demos/roguelike/roguelike-visual.ts");
-const agent = globalThis.__arcaneAgent;
-const frame = (key) => playFrame({ keysPressed: key ? [key] : [] }).texts.map((text) => text.content);
-/** Put the first enemy to the right of the hero, through the reference that inspection returns. */
-function stageFight() {
-  const game = agent.getState();
-  const [enemy] = game.entities;
-  enemy.pos = { x: game.player.pos.x + 1, y: game.player.pos.y };
-  return { heroHp: game.player.hp, enemyHp: enemy.hp, enemyAttack: enemy.attack };
-}
-const outcome = ({ player, entities, turn, messages }) => ({ player, entities, turn, messages });
-
-claim("T1", "a key press and an agent action resolve the same hit, and inspection returns live state", () => {
-  const start = stageFight();
-  const labels = frame("ArrowRight");
-  const byKey = structuredClone(outcome(agent.getState()));
-  agent.rewind();
-  stageFight();
-  const result = agent.executeAction("move", '{"direction":"right"}');
-  assert.deepEqual(outcome(agent.getState()), byKey);
-  return {
-    ok: result.ok,
-    enemyLost: start.enemyHp - byKey.entities[0].hp,
-    retaliated: start.heroHp - byKey.player.hp === start.enemyAttack,
-    hudShowsNewHp: labels.includes(`HP: ${byKey.player.hp}/${byKey.player.maxHp}`),
-  };
-}, { ok: true, enemyLost: 5, retaliated: true, hudShowsNewHp: true });
-
-claim("T2", "fixed: the defeat label appears", () => {
-  agent.rewind();
-  agent.getState().player.hp = 1;
-  stageFight();
-  const labels = frame("ArrowRight");
-  return { phase: agent.getState().phase, label: labels.some((text) => text.startsWith("DEFEATED")) };
-}, { phase: "dead", label: true });
 
 claim("T3", "fixed: movePlayer leaves the visibility grid of the state it was given alone", () => {
   const before = createRoguelikeGame(1);
@@ -156,8 +120,7 @@ claim("P3", "fixed: a rule that reads module state is reported at its first tick
 }, [2, "state.ids[1]", 1]);
 
 claim("P4", "inspector JSON shows an RNG in the state as an empty object", () => {
-  const protocol = registerAgent({ name: "probe", getState: () => ({ rng: createRng(1) }), setState() {} });
-  return JSON.stringify(protocol.getState());
+  return JSON.stringify(registerAgent({ name: "probe", probes: { rng: () => createRng(1) } }).getState());
 }, '{"rng":{}}');
 
 claim("P5", "an RNG handle advances the input state of a rule, and a plain PRNGState does not", () => {

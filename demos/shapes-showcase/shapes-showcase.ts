@@ -90,7 +90,7 @@ function starPolygon(
 }
 
 // --- Game setup ---
-const game = createGame({ name: "shapes-showcase" });
+const game = createGame();
 
 game.onFrame((ctx) => {
   const dt = ctx.dt;
