@@ -56,6 +56,7 @@ All notable changes to Arcane are documented here.
 - **Revisions** — `hot_reload` waits and says `reloaded`, `unchanged` or `refused`. The file watcher and agents never load the same edit twice, and a request for another `revision` is stale
 
 ### Documentation
+- **How APIs change** — until 1.0 a change may break an API, with a **Breaking** line here that names the replacement. The old promise of a deprecation phase was not kept by any recent change. See [API design](docs/api-design.md#changing-a-public-api)
 - **What a check shows** — [a page](docs/verification.md) on which evidence supports which claim, for tests, searches, proofs, pictures and playtests. Guides that promised more than was tested are corrected. Among them: fast bodies in rigid body physics can pass through thin walls
 
 ### Security

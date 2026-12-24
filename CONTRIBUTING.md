@@ -7,21 +7,16 @@ Arcane is built by humans and AI agents working together. This guide covers both
 Read these first:
 - [README.md](README.md) — what Arcane is
 - [docs/engineering-philosophy.md](docs/engineering-philosophy.md) — how we build (The Three Laws, Definition of Done)
-- [AGENTS.md](AGENTS.md) — selecting, verifying and handing off engine work
-- [CLAUDE.md](CLAUDE.md) — code map and conventions
+- [AGENTS.md](AGENTS.md) — the workflow: choosing, checking and handing off a task. It counts if this page says something else
+- [docs/code-map.md](docs/code-map.md) — which file does what
 
-## The Contribution Workflow
+## A Contribution, Step by Step
 
-### 1. Pick or Propose Work
+[AGENTS.md](AGENTS.md) has the steps, for humans too. This adds what is special about writing one.
 
-- Check [issue #4](https://github.com/jsvd/arcane/issues/4) for current work and [ROADMAP.md](ROADMAP.md) for milestone goals.
-- Reuse the matching issue. For new scope, discuss priorities in [#55](https://github.com/jsvd/arcane/issues/55) and open an issue before implementation.
-- For bugs: describe the actual vs expected behavior, with steps to reproduce
-- For features: describe the user-facing behavior, not the implementation
+**Describe the work.** Reuse the issue if there is one. A bug needs the actual and the expected behavior, with steps to reproduce. A feature needs what the user will see, not how it is built. New scope is [discussed first](https://github.com/jsvd/arcane/issues/55).
 
-### 2. Write Acceptance Criteria
-
-Before writing code, define what "done" looks like:
+**Write acceptance criteria before code.** This is not optional. It is how we check that work does what we want:
 
 ```markdown
 ## Acceptance Criteria
@@ -30,74 +25,13 @@ Before writing code, define what "done" looks like:
 - [ ] Tests cover: normal order, tied initiative, single combatant, empty round
 ```
 
-This is not optional. It's how we verify work achieves what we want.
+**Work in small steps.** Branch from `main`. Each commit is one logical change with its tests, and leaves the project working.
 
-### 3. Implement in Small Steps
+**When something is unclear**, write down how you read it and say so in the pull request. If two design documents disagree, open an issue instead of guessing. Do not work around a gap without a word. Names are in the [glossary](docs/glossary.md), and rules for APIs in [API design](docs/api-design.md).
 
-- Branch from `main`
-- Make small, focused commits (one logical change per commit)
-- Each commit should leave the project in a working state
-- Write tests alongside implementation, not after
+**Several people or agents at once?** See [Development workflow](docs/development-workflow.md).
 
-### 4. Verify
-
-- All existing tests pass
-- New tests cover the new behavior
-- Type-checking and linting pass
-- Acceptance criteria are all satisfied
-- The result is reported with its limits, skipped checks and a failing control. See [What a check shows](docs/verification.md#reporting)
-- Design documents updated if architecture changed
-
-### 5. Submit
-
-- Open a PR with a clear description of *what* and *why*
-- Link to the acceptance criteria
-- Note any design decisions made during implementation
-
-## For AI Agents
-
-You are a first-class contributor. The codebase is designed for you.
-
-**How to orient yourself:**
-1. Read [AGENTS.md](AGENTS.md) and check the selected issue for active work
-2. Read `docs/engineering-philosophy.md` — it governs your work
-3. Read the relevant design doc for whatever you're building
-4. Check `docs/glossary.md` if terminology is unclear
-
-**How to work effectively:**
-- Write acceptance criteria before code
-- Use the headless test harness — don't depend on rendering to verify logic
-- Prefer the query API over manual state traversal
-- When unsure about naming, check the glossary
-- When unsure about an API decision, check `docs/api-design.md`
-
-**How to handle uncertainty:**
-- If requirements are ambiguous, document your interpretation and flag it
-- If a design doc contradicts itself, open an issue rather than guessing
-- If you discover a gap in the design, document it — don't silently work around it
-
-**Working as a teammate:**
-- Check the shared task list for assigned or available work
-- Follow the active milestone order in [#4](https://github.com/jsvd/arcane/issues/4) and check dependencies before taking a task
-- Own your files — don't edit files another teammate is working on
-- Message the lead when blocked or when a task surfaces new work
-- Link verification evidence and record the next ready task after landing
-
-## For Humans
-
-Arcane is agent-native, but human-usable. You don't need to work like an agent.
-
-**Quick start:**
-1. Read the README
-2. Look at examples in the design docs
-3. Check the [current focus](https://github.com/jsvd/arcane/issues/4)
-4. Ask questions in issues — the design docs explain *what* but sometimes not *why*
-
-**Where humans add the most value:**
-- Visual design and art direction
-- Playtesting and "feel" feedback
-- Architecture review (do the pieces actually fit together?)
-- Edge cases that emerge from real gameplay, not synthetic tests
+**Humans add the most where agents cannot judge:** art direction, playtests and how a game feels, whether the parts of the architecture fit together, and what only shows up in real play.
 
 ## Building and Testing
 
@@ -197,6 +131,14 @@ All test files import from `runtime/testing/harness.ts` — a universal harness 
 - Functions do one thing
 - No abbreviations in public APIs (`getCharacter`, not `getChar`)
 - No commented-out code — Git remembers
+
+### Documents
+- Plain and short. An example says more than an explanation, and a rule needs its reason
+- TypeScript examples are valid, use the real API and come from real games: an RPG, a roguelike, a platformer
+- ASCII diagrams, not images
+- Link with relative paths, and link a term to the place that defines it
+- One fact lives in one place. If a design changes, change every document that describes it
+- A decision in [technical-decisions.md](docs/technical-decisions.md) has Context, Options, Decision and Rationale. Never rewrite an old one. Mark it as superseded
 
 ## Commit Messages
 

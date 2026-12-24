@@ -71,11 +71,11 @@ If stale, commit the updated files.
 - Are prerequisite versions correct?
 - Do all referenced files and paths still exist?
 
-## 6. Update `CLAUDE.md`
+## 6. Update `AGENTS.md` and the code map
 
-- **Contributor entry point** — Check the link to [AGENTS.md](../AGENTS.md) and verify that the game template remains separate.
-- **Repository Structure** tree — does it list all current directories and key files? Remove deleted entries, add new ones.
-- **File descriptions** — are they accurate?
+- [AGENTS.md](../AGENTS.md) is the only page with the workflow. Do its commands work, and do its links lead to what they promise? Does another page repeat it, or say something else?
+- `CLAUDE.md` only points to it. Move any rule that was added there.
+- [Code map](code-map.md): are the descriptions still true?
 
 ## 7. Cross-cut checks
 

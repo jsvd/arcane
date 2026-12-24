@@ -88,7 +88,7 @@ Resist adding functions. Every function added is a function that must be learned
 
 ```typescript
 // The type signature tells the agent everything it needs to know
-function castSpell(
+declare function castSpell(
   state: GameState,
   params: {
     caster: EntityId,
@@ -165,13 +165,30 @@ Every error message answers: what was attempted, why it failed, and (when possib
 - One primary export per file, file named after the export
 - Test files: `<module>.test.ts` next to the source
 
-## Deprecation
+## Changing a Public API
 
-When an API needs to change:
+Public is what games and their tools can name: the declarations in [`templates/default/types/`](../templates/default/types/), the commands and options of `arcane`, the MCP tools, and the files that games write.
 
-1. Mark the old API with `@deprecated` and a migration note
-2. Introduce the new API
-3. Both coexist for one phase
-4. Remove the old API in the following phase
+**Until 1.0, a change may break it.** The old form goes when the new one arrives, without a `@deprecated` copy or a compatibility layer. Two ways to do one thing cost every reader, and agents copy whichever they find first. A break has a price in return:
 
-Never break a public API without a deprecation period. Agents may have generated code using the old API — give them time to update.
+1. The pull request says what was wrong with the old form, and what breaks.
+2. The same pull request changes every caller: demos, both templates, guides and declarations.
+3. `CHANGELOG.md` gets a line that starts with **Breaking:** and names the old form and what to use instead. If old code still compiles and now does something else, say that first. No type checker will find it.
+4. The next release raises the [minor version](publishing-guide.md#1-choose-the-version).
+
+**Saves belong to players.** Code can be fixed by its author, and a save cannot. A game's own changes go through [migrations](save-migrations.md). If the engine can no longer read a file, it says why and leaves the file as it is.
+
+### Exceptions
+
+**Keeping both forms** for a while is right when a known game cannot move at once. Its issue names the game. The old form gets `@deprecated`, with its replacement and the version that removes it.
+
+**Changing how games are written**, such as removing a module, is too much for one pull request. [#88](https://github.com/jsvd/arcane/pull/88), which removed the store, is the example:
+
+| Step | What it needs | For the store |
+|---|---|---|
+| Review | An RFC with measurements, alternatives, what breaks and a condition for stopping. The maintainer decides. The decision goes into the [log](technical-decisions.md) | [RFC 1](rfcs/0001-one-step.md), [#46](https://github.com/jsvd/arcane/issues/46) and [ADR-020](technical-decisions.md#adr-020-one-step-for-every-game-rule) |
+| Migrate | Port real games while the old form still works. Stop if they get worse | [#84](https://github.com/jsvd/arcane/pull/84) ported three games |
+| Remove | A pull request of its own, with a table from old to new | #88, and the table in the [changelog](../CHANGELOG.md) |
+| Roll back | The RFC says what to undo, and until when that is cheap | [If this is wrong](rfcs/0001-one-step.md#if-this-is-wrong) |
+
+What shipped and what was decided are two things. #88 landed on `main` on 24 December 2026 and is in no release up to 0.26.1. The maintainer accepted RFC 1 later that day, so the decision no longer waits for a review. Open is only whether separate modules may extend a game's rules, in [#122](https://github.com/jsvd/arcane/issues/122). Until that is decided, do not describe it as part of the engine.

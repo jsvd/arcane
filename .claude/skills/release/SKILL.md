@@ -13,7 +13,7 @@ Release Arcane by following [docs/publishing-guide.md](../../../docs/publishing-
 - Then run the preflight: `node scripts/check-version.mjs X.Y.Z`, then `node scripts/verify.mjs`. Do not pipe them, because a pipe hides the exit code
 - If one fails, stop. Fix the cause and run the preflight again. Never go on to a tag with a failed check, and never edit a check to make it pass
 - Regenerated declarations in `templates/default/types/` belong to the release commit
-- Do not write a version or test totals into `README.md`, `AGENTS.md` or `CLAUDE.md`. Results go into the pull request, with the revision that they are for
+- Do not write a version or test totals into `README.md` or `AGENTS.md`. Results go into the pull request, with the revision that they are for
 - Name a co-author in the commit message only if the current session's own instructions give one
 
 ## 2. Ask

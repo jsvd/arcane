@@ -59,4 +59,4 @@ Common causes:
 - For each failure, the first error with file and line, the cause, and the fix. Say whether you reproduced it here
 - What CI did not run
 
-Results belong to that commit. Put them on the pull request or the issue of the task. Do not copy test totals into `README.md`, `AGENTS.md`, `CLAUDE.md` or a memory file. Do not push a fix without being asked.
+Results belong to that commit. Put them on the pull request or the issue of the task. Do not copy test totals into `README.md`, `AGENTS.md` or a memory file. Do not push a fix without being asked.
