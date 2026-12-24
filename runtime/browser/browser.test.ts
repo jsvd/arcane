@@ -33,7 +33,7 @@ function plan(draw: () => void) {
   host.submitFrame = (given) => {
     submitFrame.call(host, given);
     frame = given;
-    steps = given.passes.flatMap((pass) => planPass(pass, numbers));
+    steps = given.passes.flatMap((pass) => planPass(pass, numbers, given.lighting.space !== undefined));
   };
   try {
     recordFrame(draw);
@@ -222,6 +222,33 @@ describe("the draw calls of a browser", () => {
     const placed = planned.batches.map((batch) => batch.kind !== "sdf" ? batch.kind
       : `${batch.stencil} ${Array.from({ length: batch.count }, (_, i) => planned.sdf.data[(batch.first + i) * SDF_FLOATS])}`);
     assert.deepEqual(placed, ["sprites", "inside 3", "sprites", "shapes", "ignore 5", "inside 1", "inside 2,4"]);
+  });
+
+  it("light sprites in space apart from the others, each with its place", () => {
+    const area = (x0: number) => ({ x0, y0: 1, x1: x0 + 8, y1: 9 });
+    const draw = (lit: boolean) => () => {
+      const materialId = R.createMaterial({ emissiveIntensity: 9 });
+      at(1, { inSpace: { area: area(100), bottom: 2, top: 3 } });
+      at(2);
+      at(3, { inSpace: { area: area(300), bottom: 4, top: 5, upright: true } });
+      R.withMask(() => at(9, { inSpace: { area: area(900), bottom: 0, top: 1 } }), () => {
+        at(4);
+        at(5, { materialId, inSpace: { area: area(500), bottom: 6, top: 7 } });
+      });
+      if (lit) R.lightSpace({ solids: [], view: { tileW: 64, tileH: 32, tileZ: 32 }, ambient: { r: 0, g: 0, b: 0 }, lights: [], shadows: "rays" });
+    };
+    const lit = plan(draw(true));
+    // What limits a mask is not lit at all
+    assert.deepEqual(spriteBatches(lit.batches).map(({ stencil, inSpace, count, first }) => [stencil, inSpace, count, lit.instances.data[first * INSTANCE_FLOATS]]),
+      [["add", false, 1, 9], ["ignore", false, 1, 2], ["ignore", true, 2, 1], ["inside", false, 1, 4], ["inside", true, 1, 5]]);
+    assert.deepEqual(spriteBatches(lit.batches).filter(({ inSpace }) => inSpace).map(({ place }) => place), [0, 2]);
+    assert.deepEqual([...lit.places.data.subarray(0, lit.places.length)],
+      [100, 1, 2, 0, 108, 9, 3, 0, 300, 1, 4, 1, 308, 9, 5, 0, 500, 1, 6, 0, 508, 9, 7, 0]);
+
+    const dark = plan(draw(false));
+    assert.equal(dark.places.length, 0);
+    assert.deepEqual(order(dark), order(lit));
+    assert.deepEqual(spriteBatches(dark.batches).map(({ count }) => count), [1, 3, 1, 1]);
   });
 
   it("use a view with the camera in the top left corner", () => {
@@ -620,11 +647,11 @@ describe("the host of a page", () => {
     });
     R.disableGlobalIllumination();
     host.submitFrame(frame);
-    assert.deepEqual(said, ["lightSpace"]);
+    assert.deepEqual(said, []);
     const newer = { ...frame, lighting: { ...frame.lighting, fog: [1] }, weather: "rain", nothing: null };
     host.submitFrame(newer);
     host.submitFrame(newer);
-    assert.deepEqual(said, ['lightSpace', '"weather" of a frame', 'lights of the kind "fog"']);
+    assert.deepEqual(said, ['"weather" of a frame', 'lights of the kind "fog"']);
     assert.equal(calls.filter(([name]) => name === "render").length, 3);
   });
 

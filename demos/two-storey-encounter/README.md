@@ -130,5 +130,5 @@ Found while making and changing this game. Each entry was worked around here.
 - Touch was played by a script in Chromium, with the buttons alone at 390 by 844 pixels. No real phone and no real gamepad was tried.
 - Native and browser pictures come from software renderers. A native capture and a browser one differ in up to 1.3% of the pixels, most of them the marks of the path to the mouse, which is in the middle of the native window.
 - Random play and the routes show nothing about games that were not played. The shortest ways were searched for once per revision and are not checked again.
-- The [light](../../docs/spatial.md#light) was never timed on a real graphics card, so the game starts without it. T switches it on. A browser does not draw it yet, so the building stays evenly bright there, although the HUD names the light that was asked for.
+- The [light](../../docs/spatial.md#light) was never timed on a real graphics card, so the game starts without it. T switches it on.
 - No sound.

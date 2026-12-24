@@ -834,6 +834,12 @@
         "runtime/browser/browser.test.ts > says once what it cannot do, and goes on"
       ]
     },
+    "browser-places-shifted": {
+      "breaks": "A browser lights sprites as if they were where another one is",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > light sprites in space apart from the others, each with its place"
+      ]
+    },
     "browser-press-lost": {
       "breaks": "A key or click that ends before the next frame does nothing in a browser",
       "caughtBy": [
@@ -862,12 +868,6 @@
       "breaks": "A shader of the native renderer changes, and browser builds keep the old one",
       "caughtBy": [
         "scripts/build-browser.test.mjs > is up to date"
-      ]
-    },
-    "browser-silent-about-space-light": {
-      "breaks": "A browser leaves out the lights in space without naming them",
-      "caughtBy": [
-        "runtime/browser/browser.test.ts > says once what it cannot do, and goes on"
       ]
     },
     "browser-small-picture-missed": {

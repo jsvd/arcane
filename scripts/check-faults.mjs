@@ -934,12 +934,12 @@ const faults = [
     caughtBy: [[SPACE_LIGHT, "is refused in a rule, because light decides nothing", /./]],
   },
   {
-    name: "browser-silent-about-space-light",
-    breaks: "A browser leaves out the lights in space without naming them",
-    file: "runtime/browser/unsupported.ts",
-    from: "if (frame.lighting.space) found.push(LIGHT_SPACE);",
-    to: "",
-    caughtBy: [[BROWSER, "says once what it cannot do, and goes on", /-\s+'lightSpace'/]],
+    name: "browser-places-shifted",
+    breaks: "A browser lights sprites as if they were where another one is",
+    file: "runtime/browser/plan.ts",
+    from: "sprites[before + places[at]].place",
+    to: "sprites[before + at / PLACE_STRIDE].place",
+    caughtBy: [[BROWSER, "light sprites in space apart from the others, each with its place", /./]],
   },
   {
     name: "mirror-keeps-turn",

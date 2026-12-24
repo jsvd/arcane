@@ -1,7 +1,8 @@
 /**
  * Draws frames with WebGPU and the WGSL of the native renderer. The order of draws comes from plan.ts.
  */
-import type { FrameInput, FrameOutput, Lighting, MaterialAsset, MeshAsset } from "../host/types.ts";
+import { MAX_SPACE_BOXES, MAX_SPACE_LIGHTS } from "../host/layout.ts";
+import type { FrameInput, FrameOutput, Lighting, MaterialAsset, MeshAsset, SpaceLighting } from "../host/types.ts";
 import { createEffects } from "./effects.ts";
 import type { EffectName } from "./effects.ts";
 import type { Pixels } from "./font.ts";
@@ -10,7 +11,7 @@ import {
 } from "./gpu.ts";
 import type { Gpu, Uniform } from "./gpu.ts";
 import { shaders } from "./native.ts";
-import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, planPass, STENCIL_START, viewMatrix } from "./plan.ts";
+import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, PLACE_FLOATS, planPass, STENCIL_START, viewMatrix } from "./plan.ts";
 import type { Batch, Floats, Phase, Stencil, Step } from "./plan.ts";
 import { createRadiance } from "./radiance.ts";
 import { SDF_FLOATS, sdfShader } from "./sdf.ts";
@@ -25,10 +26,12 @@ type Surface = {
   depths?: Gpu;
 };
 type Buffers = {
-  instances: Gpu; corners: Gpu; sdf: Gpu; vertices: Gpu;
-  /** Lights for materials that GI is about to shine on, or null. */
-  giLighting: Gpu;
+  instances: Gpu; corners: Gpu; sdf: Gpu; vertices: Gpu; places: Gpu;
+  /** For the world, if GI is about to shine on it. */
+  gi?: MaterialLights;
 };
+/** Bind groups with the lights of sprites that have a material, and of those in space. */
+type MaterialLights = { material: Gpu; space: Gpu };
 
 const MAX_LIGHTS = 8;
 /** Of a custom shader: 2 built in and 14 of the game, four numbers each. */
@@ -84,6 +87,7 @@ const SDF_BUFFERS = [
   { arrayStride: 16, attributes: attributes(0, 2, 2) },
   { arrayStride: SDF_FLOATS * 4, stepMode: "instance", attributes: attributes(2, 2, 1, 1, 1, 1, 2, 4) },
 ];
+const PLACE_BUFFERS = [...SPRITE_BUFFERS, { arrayStride: PLACE_FLOATS * 4, stepMode: "instance", attributes: attributes(8, 4, 4) }];
 const SHAPE_BUFFERS = [{ arrayStride: CORNER_FLOATS * 4, attributes: attributes(0, 2, 4) }];
 
 /** The WGSL around the fragment shader of a game, as `build_custom_wgsl` in shader.rs. */
@@ -133,6 +137,8 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   const paramsLayout = bindLayout(FRAGMENT, "buffer");
   const textureLayout = bindLayout(FRAGMENT, "texture", "sampler");
   const materialLightingLayout = bindLayout(FRAGMENT, "buffer", "texture", "sampler");
+  /** The same, and the lights that have a height. */
+  const spaceLightingLayout = bindLayout(FRAGMENT, "buffer", "texture", "sampler", "buffer");
   const materialLayout = bindLayout(FRAGMENT, "texture", "texture", "buffer");
   const layouts = {
     shape: pipelineLayout(cameraLayout),
@@ -140,11 +146,14 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     sprite: pipelineLayout(cameraLayout, textureLayout, lightingLayout),
     custom: pipelineLayout(cameraLayout, textureLayout, lightingLayout, paramsLayout),
     material: pipelineLayout(cameraLayout, textureLayout, materialLightingLayout, materialLayout),
+    space: pipelineLayout(cameraLayout, textureLayout, spaceLightingLayout, materialLayout),
   };
   const spriteModule = compile("sprite", shaders.sprite);
   const shapeModule = compile("geom", shaders.geom);
   /** Compiled for the first sprite with a material. */
   let materialModule: Gpu;
+  /** Compiled for the first sprite that `lightSpace()` lights. */
+  let spaceModule: Gpu;
 
   /** What a material has where it says nothing: a flat surface that does not glow. */
   const texel = (...rgba: number[]) => {
@@ -156,13 +165,16 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   const black = texel(0, 0, 0, 0);
   const smoothSampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
 
+  const spaceNumbers = new Float32Array(12 + (MAX_SPACE_LIGHTS + MAX_SPACE_BOXES) * 8);
+  const spaceLights = device.createBuffer({ size: spaceNumbers.byteLength, usage: UNIFORM | COPY_DST });
+  /** `gi` is the light that GI will multiply the picture by afterwards. */
+  const materialLights = (lights: Gpu, gi: Gpu): MaterialLights => ({
+    material: bind(materialLightingLayout, { buffer: lights }, gi, smoothSampler),
+    space: bind(spaceLightingLayout, { buffer: lights }, gi, smoothSampler, { buffer: spaceLights }),
+  });
   const space = () => {
     const lighting = uniform(4 + MAX_LIGHTS * 8, lightingLayout);
-    return {
-      camera: uniform(16, cameraLayout), lighting,
-      /** The same lights for sprites with a material, without GI. */
-      materialLighting: bind(materialLightingLayout, { buffer: lighting.buffer }, black, smoothSampler),
-    };
+    return { camera: uniform(16, cameraLayout), lighting, materials: materialLights(lighting.buffer, black) };
   };
   const spaces = { world: space(), screen: space() };
 
@@ -184,7 +196,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   const pipelineOf = (batch: Batch, hasMaterial = false) => {
     const { stencil } = batch;
     const key = batch.kind === "shapes" ? `shapes ${stencil}` : batch.kind === "sdf" ? `sdf ${stencil} ${batch.key}`
-      : `${hasMaterial || batch.shader} ${batch.blend} ${batch.phase} ${stencil} ${batch.mesh > 0}`;
+      : `${batch.inSpace ? "space" : hasMaterial || batch.shader} ${batch.blend} ${batch.phase} ${stencil} ${batch.mesh > 0}`;
     let found = pipelines.get(key);
     if (!found) {
       found = batch.kind === "shapes" ? shapePipeline(stencil) : batch.kind === "sdf" ? sdfPipeline(batch) : spritePipeline(batch, hasMaterial);
@@ -200,6 +212,10 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     const buffers = batch.mesh ? MESH_BUFFERS : SPRITE_BUFFERS;
     if (batch.shader) return createPipeline(layouts.custom, custom.get(batch.shader)!.module, ["vs_main", "fs_main"], buffers, batch);
     const isCutout = batch.phase === "cutout" || isArea(batch.stencil);
+    if (batch.inSpace) {
+      spaceModule ??= compile("space light", shaders.sprite + shaders.material + shaders.space_light);
+      return createPipeline(layouts.space, spaceModule, ["vs_space", isCutout ? "fs_space_cutout" : "fs_space"], PLACE_BUFFERS, batch);
+    }
     if (!hasMaterial) return createPipeline(layouts.sprite, spriteModule, ["vs_main", isCutout ? "fs_cutout" : "fs_main"], buffers, batch);
     materialModule ??= compile("material", shaders.sprite + shaders.material);
     const fragment = `fs_material${batch.mesh ? "_mesh" : ""}${isCutout ? "_cutout" : ""}`;
@@ -229,6 +245,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   const uploadCorners = vertexBuffer();
   const uploadSdf = vertexBuffer();
   const uploadVertices = vertexBuffer();
+  const uploadPlaces = vertexBuffer();
   const numbers = new FrameNumbers();
 
   // --- What the game loaded ---
@@ -239,6 +256,8 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   const targets = new Map<number, Surface & { texture: Gpu }>();
   const meshes = new Map<number, { positions: Gpu; uvs: Gpu; indices: Gpu; count: number }>();
   const materials = new Map<number, MaterialAsset & { group?: Gpu }>();
+  /** For sprites in space, whose shader always reads one. */
+  const noMaterial: MaterialAsset & { group?: Gpu } = { type: "material", normal: 0, emissive: 0, emissiveIntensity: 0 };
   const bindMaterial = (material: MaterialAsset & { group?: Gpu }) => {
     if (material.group) return material.group;
     const intensity = filled(UNIFORM, new Float32Array([material.emissiveIntensity, 0, 0, 0]));
@@ -274,6 +293,21 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     device.queue.writeBuffer(target, 0, data);
   };
   setLights(spaces.screen.lighting.buffer, { ambient: { r: 1, g: 1, b: 1 }, pointLights: [] });
+
+  const setSpaceLights = ({ shadows, view, ambient, lights, boxes }: SpaceLighting) => {
+    spaceNumbers.fill(0);
+    spaceNumbers.set([view.tileW, view.tileH, view.tileZ, 0, ambient.r, ambient.g, ambient.b, 0]);
+    const count = Math.min(boxes.length / 6, MAX_SPACE_BOXES);
+    const used = lights.slice(0, MAX_SPACE_LIGHTS);
+    new Uint32Array(spaceNumbers.buffer).set([used.length, count, shadows === "rays" ? 1 : 0], 8);
+    used.forEach((l, i) => spaceNumbers.set([l.x, l.y, l.z, l.radius, l.r, l.g, l.b, l.intensity], 12 + i * 8));
+    for (let i = 0; i < count; i++) {
+      const at = 12 + (MAX_SPACE_LIGHTS + i) * 8;
+      spaceNumbers.set(boxes.subarray(i * 6, i * 6 + 3), at);
+      spaceNumbers.set(boxes.subarray(i * 6 + 3, i * 6 + 6), at + 4);
+    }
+    device.queue.writeBuffer(spaceLights, 0, spaceNumbers);
+  };
 
   let time = 0;
   const setParams = (list: readonly number[], { dt, viewport, mouse }: FrameInput) => {
@@ -321,9 +355,9 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     pass.end();
   };
 
-  const drawStep = (pass: Gpu, { attached, batches }: Step, { instances, corners, sdf, vertices, giLighting }: Buffers) => {
+  const drawStep = (pass: Gpu, { attached, batches }: Step, { instances, corners, sdf, vertices, places, gi }: Buffers) => {
     for (const batch of batches) {
-      const { camera, lighting, materialLighting } = spaces[batch.space];
+      const { camera, lighting, materials: ownLights } = spaces[batch.space];
       if (attached) pass.setStencilReference(batch.reference);
       pass.setBindGroup(0, camera.group);
       if (batch.kind === "shapes") {
@@ -343,12 +377,21 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       const texture = textures.get(batch.texture);
       const mesh = meshes.get(batch.mesh);
       if (!texture || (batch.shader && !custom.has(batch.shader))) continue; // Not loaded yet
-      const material = materials.get(batch.material);
+      const material = materials.get(batch.material) ?? (batch.inSpace ? noMaterial : undefined);
+      const lights = batch.space === "world" && gi || ownLights;
       pass.setPipeline(pipelineOf(batch, material !== undefined));
       pass.setBindGroup(1, batch.repeat ? texture.repeated : texture.clamped);
-      pass.setBindGroup(2, !material ? lighting.group : batch.space === "world" && giLighting || materialLighting);
+      pass.setBindGroup(2, batch.inSpace ? lights.space : material ? lights.material : lighting.group);
       if (batch.shader) pass.setBindGroup(3, custom.get(batch.shader)!.uniform.group);
       else if (material) pass.setBindGroup(3, bindMaterial(material));
+      if (batch.inSpace) {
+        // Their places are apart, so both begin where this batch does
+        pass.setVertexBuffer(0, quad);
+        pass.setVertexBuffer(1, instances, batch.first * INSTANCE_FLOATS * 4);
+        pass.setVertexBuffer(2, places, batch.place * PLACE_FLOATS * 4);
+        pass.draw(6, batch.count);
+        continue;
+      }
       pass.setVertexBuffer(1, instances);
       if (!mesh) {
         pass.setVertexBuffer(0, quad);
@@ -415,14 +458,15 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       const add = (target: number | null) => surfaces.push({ target, world: [], screen: [] });
       for (const pass of passes) {
         if (surfaces.at(-1)?.target !== pass.target) add(pass.target);
-        surfaces.at(-1)![pass.space].push(...planPass(pass, numbers));
+        surfaces.at(-1)![pass.space].push(...planPass(pass, numbers, lighting.space !== undefined));
       }
       if (surfaces.at(-1)?.target !== null) add(null);
       const buffers = {
         instances: uploadInstances(numbers.instances), corners: uploadCorners(numbers.corners),
-        sdf: uploadSdf(numbers.sdf), vertices: uploadVertices(numbers.vertices), giLighting: null,
+        sdf: uploadSdf(numbers.sdf), vertices: uploadVertices(numbers.vertices), places: uploadPlaces(numbers.places),
       };
       setLights(spaces.world.lighting.buffer, lighting);
+      if (lighting.space) setSpaceLights(lighting.space);
       setParams(shaderParams, input);
       effects.setParams(effectParams);
 
@@ -442,8 +486,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
         if (target === null && lighting.gi.enabled) {
           radiance ??= createRadiance(tools, format);
           const light = radiance.compute(encoder, lighting, camera, input.viewport);
-          const giLighting = bind(materialLightingLayout, { buffer: spaces.world.lighting.buffer }, light, smoothSampler);
-          drawSteps(encoder, surface, clear, world, { ...buffers, giLighting });
+          drawSteps(encoder, surface, clear, world, { ...buffers, gi: materialLights(spaces.world.lighting.buffer, light) });
           radiance.compose(encoder, surface.view); // It never reaches the screen space
           if (screen.length) drawSteps(encoder, surface, undefined, screen, buffers);
         } else {
