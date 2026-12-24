@@ -18,7 +18,7 @@ export const evidence = (): ManifestOptions<typeof encounter> => ({
   runs: Object.fromEntries((Object.keys(routes) as Route[]).map((name) =>
     [name, { recording: record(routes[name]), test: "encounter.test.ts" }])),
   // What encounter-view.ts and the HUD draw. Written by hand, because drawing only runs in a frame.
-  views: { screen: ["state.space.solids", "state.hero.at", "state.hero.hp", "state.hero.equipment", "state.guard.at", "state.guard.hp", "state.guard.dazed", "state.guard.seen", "state.key", "state.phase"] },
+  views: { screen: ["state.space.solids", "state.hero.at", "state.hero.hp", "state.hero.equipment", "state.guard.at", "state.guard.hp", "state.guard.dazed", "state.guard.seen", "state.bat.at", "state.bat.hp", "state.bat.rest", "state.key", "state.phase"] },
 });
 
 const spotText = ({ surface, gx, gy }: Spot): string => `${surface}(${gx},${gy})`;
@@ -26,9 +26,10 @@ const spotText = ({ surface, gx, gy }: Spot): string => `${surface}(${gx},${gy})
 export const wornText = ({ hero: { equipment: { hand, arm } } }: Pick<Encounter, "hero">): string => [hand, arm].filter(Boolean).join("+") || "bare";
 
 /** One line about a world. It stays comparable when the shape of the state changes: new parts go at the end. */
-export function traceLine({ tick, state: { hero, guard, key, phase } }: World<Encounter>): string {
+export function traceLine({ tick, state: { hero, guard, bat, key, phase } }: World<Encounter>): string {
   return `${tick}  hero ${spotText(hero.at)} ${hero.hp} ${wornText({ hero })}  guard ${spotText(guard.at)} ${guard.hp}${guard.dazed ? ` dazed ${guard.dazed}` : ""}`
-    + `  key ${typeof key === "string" ? key : spotText(key)}  ${phase}`;
+    + `  key ${typeof key === "string" ? key : spotText(key)}  ${phase}`
+    + `  bat ${bat.hp ? spotText(bat.at) : "dead"}${bat.rest ? ` rests ${bat.rest}` : ""}`;
 }
 
 /** Play actions and return a line for the start and for each turn. A refused action adds its reason. */

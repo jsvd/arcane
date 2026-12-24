@@ -2,6 +2,7 @@
  * The gatehouse: a small game on two floors. The gate is locked, and the guard upstairs has the key.
  *
  * There are two ways out. Fight the guard for the key, or break the floor under it and take the key while it is dazed.
+ * A bat comes for whoever it sees. It flies, also through the holes in the floor.
  * README.md lists what each revision of these rules changed.
  */
 import {
@@ -12,16 +13,22 @@ import { defineGame } from "../../runtime/sim/index.ts";
 import type { RuleContext } from "../../runtime/sim/index.ts";
 import { gatehouse } from "./level.ts";
 
-/** Both walk. Only the hero dares to drop through a hole. */
+/** Only the hero dares to drop through a hole, and only the bat goes up through one. */
 export const MOVERS = {
   hero: { height: 96, uses: ["stairs"], drop: 3 * T },
   guard: { height: 112, uses: ["stairs"] },
+  bat: { height: 32, width: 32, flies: true },
 } satisfies Record<string, Mover>;
 export type Actor = keyof typeof MOVERS;
+type Enemy = Exclude<Actor, "hero">;
 
 export const HERO_HP = 6;
 export const GUARD_HP = 6;
+export const BAT_HP = 1;
 const GUARD_DAMAGE = 2;
+const BAT_DAMAGE = 1;
+/** Turns that the bat stays away after a bite. */
+const BAT_REST = 4;
 /** Turns that the guard needs to get up after a fall. */
 const DAZED = 8;
 
@@ -37,15 +44,17 @@ export type Encounter = Readonly<{
   hero: Readonly<{ at: Spot; hp: number; equipment: Readonly<{ hand: "sword" | null; arm: "shield" | null }> }>;
   /** `seen` is where the guard last saw the hero. It goes there, and then back to its post. */
   guard: Readonly<{ at: Spot; hp: number; dazed: number; seen: Spot | null }>;
+  /** It comes when it sees the hero and does not `rest`. Otherwise it goes back to its perch. */
+  bat: Readonly<{ at: Spot; hp: number; rest: number }>;
   /** There is one key. Someone has it, or it lies somewhere. */
   key: "hero" | "guard" | Spot;
   phase: "playing" | "escaped" | "dead";
 }>;
 
 const events = {
-  struck: { target: ["hero", "guard"], damage: "int" },
+  struck: { target: ["hero", "guard", "bat"], damage: "int" },
   fell: { gx: "int", gy: "int" },
-  died: { who: ["hero", "guard"] },
+  died: { who: ["hero", "guard", "bat"] },
   took: { who: ["hero", "guard"] },
   escaped: {},
 } as const;
@@ -64,15 +73,23 @@ export const others = (state: Encounter, ...except: Actor[]): Volume[] => (Objec
   .filter((who) => !except.includes(who) && state[who].hp > 0)
   .map((who) => ({ id: who, ...bodyAt(state.space, MOVERS[who], state[who].at) }));
 
-/** Whether two spots are one step of the guard apart, so nobody hits through walls or over a ledge. */
-const beside = (state: Encounter): boolean => stepProblem(state.space, MOVERS.guard, state.guard.at, state.hero.at) === null;
+/**
+ * Whether the hero is one step of an enemy away from it. So nobody hits through walls, and the guard not over a ledge.
+ * The bat can also be level with the hero's head. Then the hero is in the way of a step, without being at its end.
+ */
+function beside({ space, hero, ...enemies }: Encounter, enemy: Enemy): boolean {
+  const { at } = enemies[enemy];
+  if (enemy === "guard") return stepProblem(space, MOVERS.guard, at, hero.at) === null;
+  const body = { id: "hero", ...bodyAt(space, MOVERS.hero, hero.at) };
+  return legalSteps(space, MOVERS.bat, at, [body]).length < legalSteps(space, MOVERS.bat, at).length;
+}
 
-/** What is between the guard's eyes and the hero's chest. */
-export function sightOf(state: Encounter): LineCheck {
+/** What is between the eyes of an enemy and the hero's chest. */
+export function sightOf(state: Encounter, enemy: Enemy): LineCheck {
   const at = (spot: Spot, up: number): Point3 => ({
     x: spot.gx * T + T / 2, y: spot.gy * T + T / 2, z: state.space.solids.find(({ id }) => id === spot.surface)!.top + up,
   });
-  return checkLine(state.space.solids, at(state.guard.at, 96), at(state.hero.at, 64), "sight");
+  return checkLine(state.space.solids, at(state[enemy].at, enemy === "guard" ? 96 : 16), at(state.hero.at, 64), "sight");
 }
 
 /** The state after the cracked tile broke. Whoever and whatever is on it falls to the floor below. */
@@ -86,6 +103,12 @@ function breakTile(state: Encounter): Encounter {
   const key = typeof state.key === "object" && same(state.key, places.crack) ? below : state.key;
   if (!same(state.guard.at, places.crack)) return { ...next, key };
   return { ...next, key, guard: { ...state.guard, at: below, dazed: DAZED, seen: null } };
+}
+
+function strikeBat(state: Encounter, ctx: Context): Encounter {
+  ctx.emit("struck", { target: "bat", damage: state.bat.hp });
+  ctx.emit("died", { who: "bat" });
+  return { ...state, bat: { ...state.bat, hp: 0, rest: 0 } };
 }
 
 function strikeGuard(state: Encounter, ctx: Context): Encounter {
@@ -108,13 +131,14 @@ function strikeHero(state: Encounter, ctx: Context, strength: number): Encounter
 
 export const encounter = defineGame({
   id: "two-storey-encounter",
-  revision: 3,
+  revision: 4,
   turnBased: true,
   events,
   setup: (): Encounter => ({
     space,
     hero: { at: places.hero, hp: HERO_HP, equipment: { hand: "sword", arm: null } },
     guard: { at: places.guard, hp: GUARD_HP, dazed: 0, seen: null },
+    bat: { at: places.bat, hp: BAT_HP, rest: 0 },
     key: "guard",
     phase: "playing",
   }),
@@ -147,13 +171,13 @@ export const encounter = defineGame({
     },
     attack: {
       description: "Hit an enemy beside the hero",
-      args: { target: ["guard"] },
-      available(state) {
+      args: { target: ["guard", "bat"] },
+      available(state, { target }) {
         if (playing(state) !== true) return playing(state);
-        if (state.guard.hp === 0) return "The guard is dead";
-        return beside(state) || "The guard is out of reach";
+        if (state[target].hp === 0) return `The ${target} is dead`;
+        return beside(state, target) || `The ${target} is out of reach`;
       },
-      run: (state, _, ctx) => strikeGuard(state, ctx),
+      run: (state, { target }, ctx) => target === "guard" ? strikeGuard(state, ctx) : strikeBat(state, ctx),
     },
     steal: {
       description: "Take the key from the dazed guard beside the hero",
@@ -161,7 +185,7 @@ export const encounter = defineGame({
         if (playing(state) !== true) return playing(state);
         if (state.key !== "guard") return "The guard does not have the key";
         if (state.guard.dazed === 0) return "The guard is on its feet";
-        return beside(state) || "The guard is out of reach";
+        return beside(state, "guard") || "The guard is out of reach";
       },
       run(state, _, ctx): Encounter {
         ctx.emit("took", { who: "hero" });
@@ -177,7 +201,8 @@ export const encounter = defineGame({
           return "The cracked tile is broken already";
         }
         if (surface !== "upper" || Math.abs(gx - places.crack.gx) + Math.abs(gy - places.crack.gy) !== 1) return "The cracked tile is out of reach";
-        return true;
+        const next = breakTile(state);
+        return (next.guard.hp > 0 && spotProblem(next.space, MOVERS.guard, next.guard.at, others(next, "guard"))) || true;
       },
       run(state, _, ctx): Encounter {
         const next = breakTile(state);
@@ -207,11 +232,11 @@ export const encounter = defineGame({
         const { guard, hero } = state;
         if (state.phase !== "playing" || guard.hp === 0) return state;
         if (guard.dazed > 0) return { ...state, guard: { ...guard, dazed: guard.dazed - 1 } };
-        if (beside(state)) return strikeHero({ ...state, guard: { ...guard, seen: hero.at } }, ctx, GUARD_DAMAGE);
-        const seen = sightOf(state).blocker === null ? hero.at : guard.seen;
+        if (beside(state, "guard")) return strikeHero({ ...state, guard: { ...guard, seen: hero.at } }, ctx, GUARD_DAMAGE);
+        const seen = sightOf(state, "guard").blocker === null ? hero.at : guard.seen;
         const goal = seen ?? places.guard;
         // The path is worked out anew each turn, so nothing can be out of date. Without a way the guard stays.
-        const { path } = findSpacePath(state.space, MOVERS.guard, guard.at, goal);
+        const { path } = findSpacePath(state.space, MOVERS.guard, guard.at, goal, { obstacles: others(state, "guard", "hero") });
         const at = path[1] && !same(path[1], hero.at) ? path[1] : guard.at;
         return { ...state, guard: { ...guard, at, seen: seen && same(at, seen) ? null : seen } };
       },
@@ -228,11 +253,25 @@ export const encounter = defineGame({
         return { ...state, key: who };
       },
     },
+    {
+      id: "bat",
+      after: ["key"],
+      run(state, ctx): Encounter {
+        const { bat, hero } = state;
+        if (state.phase !== "playing" || bat.hp === 0) return state;
+        const awake = bat.rest === 0;
+        if (awake && beside(state, "bat")) return strikeHero({ ...state, bat: { ...bat, rest: BAT_REST } }, ctx, BAT_DAMAGE);
+        const hunts = awake && sightOf(state, "bat").blocker === null;
+        const obstacles = hunts ? others(state, "bat", "hero") : others(state, "bat");
+        const { path } = findSpacePath(state.space, MOVERS.bat, bat.at, hunts ? hero.at : places.bat, { obstacles });
+        return { ...state, bat: { ...bat, at: path[1] ?? bat.at, rest: Math.max(0, bat.rest - 1) } };
+      },
+    },
   ],
 
   invariants: [
     {
-      id: "encounter.everyone-fits", revision: 1, description: "Everyone alive is where the rules of movement allow it",
+      id: "encounter.everyone-fits", revision: 2, description: "Everyone alive is where the rules of movement allow it",
       state(state) {
         for (const who of Object.keys(MOVERS) as Actor[]) {
           const problem = state[who].hp > 0 && spotProblem(state.space, MOVERS[who], state[who].at, others(state, who));
@@ -256,9 +295,10 @@ export const encounter = defineGame({
       step: ({ before }) => (before.key === "hero" && same(before.hero.at, places.gate)) || "The hero left without the key",
     },
     {
-      id: "encounter.hp-in-bounds", revision: 1, description: "HP stay between 0 and the start, and the hero is dead at 0",
-      state({ hero, guard, phase }) {
-        if (hero.hp < 0 || hero.hp > HERO_HP || guard.hp < 0 || guard.hp > GUARD_HP) return `Hero ${hero.hp}, guard ${guard.hp}`;
+      id: "encounter.hp-in-bounds", revision: 2, description: "HP stay between 0 and the start, and the hero is dead at 0",
+      state({ hero, guard, bat, phase }) {
+        const inBounds = (hp: number, most: number) => hp >= 0 && hp <= most;
+        if (!inBounds(hero.hp, HERO_HP) || !inBounds(guard.hp, GUARD_HP) || !inBounds(bat.hp, BAT_HP)) return `Hero ${hero.hp}, guard ${guard.hp}, bat ${bat.hp}`;
         return (hero.hp === 0) === (phase === "dead") || `The hero has ${hero.hp} HP and the phase is ${phase}`;
       },
     },

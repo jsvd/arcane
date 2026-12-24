@@ -10,7 +10,7 @@ import { checked, createRecorder, step } from "../../runtime/sim/index.ts";
 import type { EventOf, StepResult } from "../../runtime/sim/index.ts";
 import { findSpacePath, legalSteps, spaceToPixels, TILE_UNITS as T } from "../../runtime/spatial/index.ts";
 import { drawRect, rgb } from "../../runtime/ui/index.ts";
-import { encounter as rules, GUARD_HP, HERO_HP, MOVERS, others, same } from "./encounter.ts";
+import { BAT_HP, encounter as rules, GUARD_HP, HERO_HP, MOVERS, others, same } from "./encounter.ts";
 import { evidence, wornText } from "./evidence.ts";
 import { drawEncounter, openView, pointedAt, VIEW } from "./encounter-view.ts";
 import { gatehouse } from "./level.ts";
@@ -21,7 +21,7 @@ import { openSaves, saveRules } from "./saves.ts";
 const encounter = checked(rules);
 const KEYS = [["ArrowRight", 1, 0], ["ArrowDown", 0, 1], ["ArrowLeft", -1, 0], ["ArrowUp", 0, -1]] as const;
 const ACTION_KEYS: [string, Action][] = [
-  ["Space", { type: "wait" }], ["a", { type: "attack", target: "guard" }], ["e", { type: "steal" }],
+  ["Space", { type: "wait" }], ["a", { type: "attack", target: "guard" }], ["b", { type: "attack", target: "bat" }], ["e", { type: "steal" }],
   ["x", { type: "smash" }], ["g", { type: "leave" }], ["1", { type: "equip", item: "sword" }], ["2", { type: "equip", item: "shield" }],
 ];
 const GRAY = rgb(170, 184, 200);
@@ -35,7 +35,7 @@ const saves = openSaves(createFileStorage());
 
 function eventText(event: EventOf<typeof rules>): string {
   switch (event.type) {
-    case "struck": return event.target === "hero" ? `The hero loses ${event.damage} HP` : `The ${event.target} loses ${event.damage} HP`;
+    case "struck": return event.damage === 0 ? "The shield stops the bat" : event.target === "hero" ? `The hero loses ${event.damage} HP` : `The ${event.target} loses ${event.damage} HP`;
     case "fell": return "The floor breaks and the guard falls";
     case "died": return `The ${event.who} is dead`;
     case "took": return `The ${event.who} has the key`;
@@ -64,11 +64,12 @@ function pointed() {
   return { target, path: goal ? findSpacePath(state.space, MOVERS.hero, state.hero.at, goal, { obstacles: others(state, "hero") }).path : [] };
 }
 
-/** What a click does: hit or rob the guard, use the gate or wait on the own tile, else walk. */
+/** What a click does: hit an enemy or rob the guard, use the gate or wait on the own tile, else walk. */
 function click(): void {
   const { state } = recorder.world;
   const { target, path } = pointed();
   if (target === "guard") act(state.guard.dazed && state.key === "guard" ? { type: "steal" } : { type: "attack", target });
+  else if (target === "bat") act({ type: "attack", target });
   else if (target === "hero" || (target && same(target, state.hero.at))) act(same(state.hero.at, gatehouse.places.gate) ? { type: "leave" } : { type: "wait" });
   else if (path.length > 1) act({ type: "walk", ...path[1] });
   else if (target) log.push(`No way to "${target.surface}" at (${target.gx}, ${target.gy})`);
@@ -107,8 +108,10 @@ game.onFrame(() => {
   hud.text(`Hero ${state.hero.hp}/${HERO_HP}  ${wornText(state)}`, 108, 44);
   hud.bar(16, 68, state.guard.hp / GUARD_HP, { fillColor: rgb(226, 92, 84) });
   hud.text(`Guard ${state.guard.hp}/${GUARD_HP}${state.guard.dazed ? "  dazed" : state.guard.seen ? "  sees you" : ""}`, 108, 66);
+  hud.bar(16, 90, state.bat.hp / BAT_HP, { fillColor: rgb(150, 120, 214) });
+  hud.text(`Bat ${state.bat.hp}/${BAT_HP}${state.bat.rest ? "  rests" : ""}`, 108, 88);
   drawRect(0, 488, 800, 112, { color: { r: 0.03, g: 0.05, b: 0.08, a: 0.8 }, screenSpace: true, layer: 90 });
   log.slice(-3).forEach((line, i) => hud.text(line, 16, 494 + i * 18, { scale: 1.5 }));
-  hud.text("Arrows, click Walk   A, click Attack   E, click Take the key   G Leave", 16, 556, { scale: 1.25, tint: GRAY });
+  hud.text("Arrows, click Walk   A, B, click Attack   E, click Take the key   G Leave", 16, 556, { scale: 1.25, tint: GRAY });
   hud.text(`X Smash   1 Sword   2 Shield   Space Wait   Tab Floor: ${FLOORS[floor]}   S Save   L Load   R Restart`, 16, 574, { scale: 1, tint: GRAY });
 });

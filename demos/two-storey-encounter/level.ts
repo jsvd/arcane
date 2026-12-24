@@ -11,7 +11,7 @@ import type { LevelSource } from "../../runtime/spatial/index.ts";
  *  G . . c .        . . w . .            o  hole: the stairwell, and the broken terrace at (3, 3) and (4, 3)
  *  . . . . .        . . w . .            w  low wall on the west edge of the tile, 48 high
  *  . . . o o        . . . . .            H  hero           E  gate, the exit       1 2 3  steps
- *  . . . . .        H . E . .
+ *  . . . . B        H . E . .            B  bat
  * ```
  *
  * Until revision 2 the stairs went north along the east wall, from (4, 4) to (4, 0), as in the ruin.
@@ -38,6 +38,7 @@ export const gatehouseSource = {
   exits: [{ id: "gate", room: "ground", at: [2, 4] }],
   places: [
     { id: "guard", room: "upper", at: [0, 1] },
+    { id: "bat", room: "upper", at: [4, 4] },
     { id: "crack", room: "upper", at: [3, 1] },
   ],
   decoration: [

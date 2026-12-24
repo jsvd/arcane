@@ -1,12 +1,12 @@
 # Handoff
 
 ```
-Revision:  the commit of this file. Rules revision 3, save version 3
-Changed:   the stairs are at the north wall instead of the east wall (level.ts, saves.ts, encounter-view.ts)
-Check:     node --test demos/two-storey-encounter/*.test.ts: 41 passed
-Expected:  every route needs other steps. The fights cost the same
-Saves:     versions 1 and 2 load, with the hero and the guard anywhere (saves.test.ts), and can still be won (history.test.ts)
+Revision:  the commit of this file. Rules revision 4, save version 4
+Changed:   a bat flies to the hero, bites for 1 and rests (encounter.ts, saves.ts, level.ts, art.ts, encounter-view.ts)
+Check:     node --test demos/two-storey-encounter/*.test.ts: 51 passed
+Expected:  fights take one turn more. The trick needs the shield to stay unhurt. Standing still is lost in the same turn
+Saves:     versions 1 to 3 load, with the bat on its perch (saves.test.ts), and can still be won (history.test.ts)
 Not done:  nobody played it by hand
-Risk:      the trick is 14 turns longer, and nothing in the game hints at it
-Next:      add the flying enemy
+Risk:      nothing tells a player that the shield stops the bat. The bat may be a nuisance rather than a danger
+Next:      let someone play it
 ```

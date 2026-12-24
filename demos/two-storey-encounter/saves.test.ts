@@ -57,6 +57,16 @@ describe("saves of the gatehouse", () => {
     assert.ok(pairs > 3_500, `${pairs}`);
   });
 
+  it("puts the bat of version 4 on its perch, or beside it if someone is there", () => {
+    const addBat = saveRules.migrations![2];
+    const batFor = (hero: number, guard: number) => {
+      const { bat: _, ...old } = stateOf(load(sword));
+      const at = (gx: number) => ({ surface: "upper", gx, gy: 4 });
+      return (addBat.up({ ...old, hero: { ...old.hero, at: at(hero) }, guard: { ...old.guard, at: at(guard) } }) as Encounter).bat.at.gx;
+    };
+    assert.deepEqual([batFor(0, 1), batFor(4, 0), batFor(0, 4), batFor(4, 3), batFor(3, 4)], [4, 3, 3, 2, 2]);
+  });
+
   it("refuses a thing that version 1 did not have", () => {
     const loaded = load(shield, (text) => text.replace('"shield"', '"halberd"'));
     assert.ok(!loaded.ok && loaded.reason === "migration-failed" && loaded.message.includes("The hero wears an unknown thing: halberd"));

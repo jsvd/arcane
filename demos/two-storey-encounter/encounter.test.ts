@@ -14,11 +14,12 @@ type Result = StepResult<typeof game>;
 const on = (surface: string, gx: number, gy: number): Spot => ({ surface, gx, gy });
 const wait: Action = { type: "wait" };
 const attack: Action = { type: "attack", target: "guard" };
+const swat: Action = { type: "attack", target: "bat" };
 
-function start({ hero, guard, ...changes }: { hero?: Partial<Encounter["hero"]>; guard?: Partial<Encounter["guard"]> } & Partial<Pick<Encounter, "key">> = {}) {
+function start({ hero, guard, bat, ...changes }: { hero?: Partial<Encounter["hero"]>; guard?: Partial<Encounter["guard"]>; bat?: Partial<Encounter["bat"]> } & Partial<Pick<Encounter, "key">> = {}) {
   const world = createWorld(encounter, { seed: 1 });
   const { state } = world;
-  return { ...world, state: { ...state, ...changes, hero: { ...state.hero, ...hero }, guard: { ...state.guard, ...guard } } };
+  return { ...world, state: { ...state, ...changes, hero: { ...state.hero, ...hero }, guard: { ...state.guard, ...guard }, bat: { ...state.bat, ...bat } } };
 }
 /** Play actions that must all be legal, and return the last result with all events. */
 function play(world: ReturnType<typeof start>, actions: readonly Action[]): { state: Encounter; world: Result["world"]; events: string[] } {
@@ -38,13 +39,14 @@ describe("the gatehouse", () => {
   it("is won by a fight over the key", () => {
     // Worked out by hand: the sword does 2 of the guard's 6 HP, and the guard hits back twice for 2 before it dies.
     const { state, events } = play(start(), routes.fight);
-    assert.deepEqual(events, ["guard -2", "hero -2", "guard -2", "hero -2", "guard -2", "died guard", "took hero", "escaped"]);
+    assert.deepEqual(events, ["guard -2", "hero -2", "guard -2", "hero -2", "guard -2", "died guard", "bat -1", "died bat", "took hero", "escaped"]);
     assert.deepEqual([state.phase, state.key, ...hp(state)], ["escaped", "hero", 2, 0]);
   });
 
   it("is won without a blow, by breaking the floor under the guard", () => {
     const { state, events } = play(start(), routes.trick);
-    assert.deepEqual(events, ["fell", "took hero", "escaped"]);
+    // The bat bites once, and the shield takes it
+    assert.deepEqual(events, ["fell", "hero -0", "took hero", "escaped"]);
     assert.deepEqual([state.phase, ...hp(state)], ["escaped", 6, 6]);
   });
 
@@ -70,7 +72,7 @@ describe("the gatehouse", () => {
   });
 
   it("gives a key on the floor to whoever steps on it, also to the guard", () => {
-    const lying = start({ hero: { at: on("upper", 3, 4) }, guard: { at: on("upper", 0, 1) }, key: on("upper", 1, 1) });
+    const lying = start({ hero: { at: on("upper", 3, 4) }, guard: { at: on("upper", 0, 1) }, bat: { hp: 0 }, key: on("upper", 1, 1) });
     const { state, events } = play(lying, [wait]);
     assert.deepEqual([state.key, events], ["guard", ["took guard"]]);
   });
@@ -83,7 +85,7 @@ describe("the gatehouse", () => {
   it("wears the shield beside the sword, so the same fight costs half", () => {
     // The sword still does 2. The shield takes 1 off each of the two hits.
     const { state, events } = play(start(), routes.shield);
-    assert.deepEqual(events, ["guard -2", "hero -1", "guard -2", "hero -1", "guard -2", "died guard", "took hero", "escaped"]);
+    assert.deepEqual(events, ["guard -2", "hero -1", "guard -2", "hero -1", "guard -2", "died guard", "bat -1", "died bat", "took hero", "escaped"]);
     assert.deepEqual([state.hero.equipment, ...hp(state)], [{ hand: "sword", arm: "shield" }, 4, 0]);
     assert.equal(refused(start(), { type: "equip", item: "sword" }), "The hero wears the sword already");
   });
@@ -119,14 +121,44 @@ describe("the gatehouse", () => {
     assert.deepEqual(back.state.guard.at, on("upper", 0, 1));
   });
 
+  it("bites once, rests for four turns, and stays on its perch while it sees nobody", () => {
+    // The hero stands under the terrace, so the bat comes down through the hole at (4, 3). Its way back is one up and one south.
+    const world = start({ hero: { at: on("ground", 4, 2) }, guard: { hp: 0 }, key: "hero", bat: { at: on("ground", 4, 3) } });
+    const { world: bitten, state, events } = play(world, [wait]);
+    assert.deepEqual([events, state.bat], [["hero -1"], { at: on("ground", 4, 3), hp: 1, rest: 4 }]);
+    const rested = play(bitten, [wait, wait, wait, wait]);
+    assert.deepEqual([rested.events, rested.state.bat], [[], { at: on("upper", 4, 4), hp: 1, rest: 0 }]);
+    // The floor is between them
+    assert.deepEqual(play(rested.world, [wait, wait, wait]).state.bat, rested.state.bat);
+    // On the terrace it sees the hero at once: one turn to come, one to bite
+    const seen = start({ hero: { at: on("upper", 2, 4) }, guard: { hp: 0 }, key: "hero" });
+    assert.deepEqual(play(seen, [wait]).state.bat.at, on("upper", 3, 4));
+    assert.deepEqual(play(seen, [wait, wait]).events, ["hero -1"]);
+  });
+
+  it("cannot be hit by the bat through the floor, and the shield stops it", () => {
+    const below = start({ hero: { at: on("ground", 2, 4) }, guard: { hp: 0 }, key: "hero", bat: { at: on("upper", 2, 4) } });
+    assert.deepEqual(play(below, [wait]).events, []);
+    assert.equal(refused(below, swat), "The bat is out of reach");
+    const shielded = start({ hero: { at: on("upper", 2, 3), equipment: { hand: null, arm: "shield" } }, guard: { hp: 0 }, key: "hero", bat: { at: on("upper", 2, 4) } });
+    assert.deepEqual(play(shielded, [wait]).events, ["hero -0"]);
+    assert.deepEqual(play(shielded, [swat]).events, ["bat -1", "died bat"]);
+  });
+
+  it("makes the guard go around the bat", () => {
+    // From (1, 4) the way to (4, 4) is along the south, where the bat is
+    const { state } = play(start({ hero: { at: on("ground", 4, 4) }, guard: { at: on("ground", 2, 4) }, bat: { at: on("ground", 3, 4), rest: 4 } }), [wait]);
+    assert.deepEqual(state.guard.at, on("ground", 2, 3));
+  });
+
   it("plays the same way each time, line by line", () => {
     assert.deepEqual(traceOf(routes.fight).slice(8, 14), [
-      "8  hero upper(4,0) 6 sword  guard upper(4,1) 6  key guard  playing",
-      "9  hero upper(4,0) 4 sword  guard upper(4,1) 4  key guard  playing",
-      "10  hero upper(4,0) 2 sword  guard upper(4,1) 2  key guard  playing",
-      "11  hero upper(4,0) 2 sword  guard upper(4,1) 0  key upper(4,1)  playing",
-      "12  hero upper(4,1) 2 sword  guard upper(4,1) 0  key hero  playing",
-      "13  hero upper(4,2) 2 sword  guard upper(4,1) 0  key hero  playing",
+      "8  hero upper(4,0) 6 sword  guard upper(4,1) 6  key guard  playing  bat upper(4,2)",
+      "9  hero upper(4,0) 4 sword  guard upper(4,1) 4  key guard  playing  bat upper(3,2)",
+      "10  hero upper(4,0) 2 sword  guard upper(4,1) 2  key guard  playing  bat upper(3,1)",
+      "11  hero upper(4,0) 2 sword  guard upper(4,1) 0  key upper(4,1)  playing  bat upper(4,1)",
+      "12  hero upper(4,0) 2 sword  guard upper(4,1) 0  key upper(4,1)  playing  bat dead",
+      "13  hero upper(4,1) 2 sword  guard upper(4,1) 0  key hero  playing  bat dead",
     ]);
   });
 

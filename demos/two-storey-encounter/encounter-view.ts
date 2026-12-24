@@ -117,7 +117,8 @@ export function drawEncounter(state: Encounter, { floor = "auto", path = [] }: {
     }
   }
 
-  const { hero, guard, key } = state;
+  const { hero, guard, bat, key } = state;
+  if (bat.hp > 0) stand(drawnBody(state, "bat"), [["bat", 0, bat.rest ? -4 : -10]]);
   if (hero.hp > 0) {
     stand(drawnBody(state, "hero"), [
       ["hero", 0, 0],

@@ -119,10 +119,11 @@
     "two-storey-encounter/attack": {
       "args": {
         "target": [
-          "guard"
+          "guard",
+          "bat"
         ]
       },
-      "available": "available(state) { if (playing(state) !== true) return playing(state); if (state.guard.hp === 0) return \"The guard is dead\"; return beside(state) || \"The guard is out of reach\"; }",
+      "available": "available(state, { target }) { if (playing(state) !== true) return playing(state); if (state[target].hp === 0) return `The ${target} is dead`; return beside(state, target) || `The ${target} is out of reach`; }",
       "choices": null
     },
     "two-storey-encounter/equip": {
@@ -142,12 +143,12 @@
     },
     "two-storey-encounter/smash": {
       "args": {},
-      "available": "available(state) { if (playing(state) !== true) return playing(state); const { surface, gx, gy } = state.hero.at; if (!supports(state.space.solids.find(({ id }) => id === \"upper\") , tileArea(places.crack.gx, places.crack.gy))) { return \"The cracked tile is broken already\"; } if (surface !== \"upper\" || Math.abs(gx - places.crack.gx) + Math.abs(gy - places.crack.gy) !== 1) return \"The cracked tile is out of reach\"; return true; }",
+      "available": "available(state) { if (playing(state) !== true) return playing(state); const { surface, gx, gy } = state.hero.at; if (!supports(state.space.solids.find(({ id }) => id === \"upper\") , tileArea(places.crack.gx, places.crack.gy))) { return \"The cracked tile is broken already\"; } if (surface !== \"upper\" || Math.abs(gx - places.crack.gx) + Math.abs(gy - places.crack.gy) !== 1) return \"The cracked tile is out of reach\"; const next = breakTile(state); return (next.guard.hp > 0 && spotProblem(next.space, MOVERS.guard, next.guard.at, others(next, \"guard\"))) || true; }",
       "choices": null
     },
     "two-storey-encounter/steal": {
       "args": {},
-      "available": "available(state) { if (playing(state) !== true) return playing(state); if (state.key !== \"guard\") return \"The guard does not have the key\"; if (state.guard.dazed === 0) return \"The guard is on its feet\"; return beside(state) || \"The guard is out of reach\"; }",
+      "available": "available(state) { if (playing(state) !== true) return playing(state); if (state.key !== \"guard\") return \"The guard does not have the key\"; if (state.guard.dazed === 0) return \"The guard is on its feet\"; return beside(state, \"guard\") || \"The guard is out of reach\"; }",
       "choices": null
     },
     "two-storey-encounter/wait": {
@@ -416,7 +417,7 @@
       "state": "state(state) { for (const id of Object.keys(MOVERS) ) { const problem = spotProblem(state.space, MOVERS[id], state[id], others(state, id)); if (problem) return `${id}: ${problem}`; } return true; }"
     },
     "two-storey-encounter/encounter.everyone-fits": {
-      "revision": 1,
+      "revision": 2,
       "description": "Everyone alive is where the rules of movement allow it",
       "when": null,
       "state": "state(state) { for (const who of Object.keys(MOVERS) ) { const problem = state[who].hp > 0 && spotProblem(state.space, MOVERS[who], state[who].at, others(state, who)); if (problem) return `${who}: ${problem}`; } return true; }"
@@ -428,10 +429,10 @@
       "step": "({ before }) => (before.key === \"hero\" && same(before.hero.at, places.gate)) || \"The hero left without the key\""
     },
     "two-storey-encounter/encounter.hp-in-bounds": {
-      "revision": 1,
+      "revision": 2,
       "description": "HP stay between 0 and the start, and the hero is dead at 0",
       "when": null,
-      "state": "state({ hero, guard, phase }) { if (hero.hp < 0 || hero.hp > HERO_HP || guard.hp < 0 || guard.hp > GUARD_HP) return `Hero ${hero.hp}, guard ${guard.hp}`; return (hero.hp === 0) === (phase === \"dead\") || `The hero has ${hero.hp} HP and the phase is ${phase}`; }"
+      "state": "state({ hero, guard, bat, phase }) { const inBounds = (hp , most ) => hp >= 0 && hp <= most; if (!inBounds(hero.hp, HERO_HP) || !inBounds(guard.hp, GUARD_HP) || !inBounds(bat.hp, BAT_HP)) return `Hero ${hero.hp}, guard ${guard.hp}, bat ${bat.hp}`; return (hero.hp === 0) === (phase === \"dead\") || `The hero has ${hero.hp} HP and the phase is ${phase}`; }"
     },
     "two-storey-encounter/encounter.key-is-somewhere": {
       "revision": 1,
@@ -624,7 +625,7 @@
     },
     "two-storey-encounter-fight": {
       "game": "two-storey-encounter",
-      "revision": 3,
+      "revision": 4,
       "method": "example",
       "tool": "arcane.example",
       "module": "demos/two-storey-encounter/encounter.ts",
@@ -633,7 +634,7 @@
       },
       "limits": {
         "seed": 1,
-        "steps": 19
+        "steps": 20
       },
       "assumptions": [
         "Rules and invariants read only what they are given"
@@ -651,7 +652,7 @@
     },
     "two-storey-encounter-trick": {
       "game": "two-storey-encounter",
-      "revision": 3,
+      "revision": 4,
       "method": "example",
       "tool": "arcane.example",
       "module": "demos/two-storey-encounter/encounter.ts",
@@ -660,7 +661,7 @@
       },
       "limits": {
         "seed": 1,
-        "steps": 36
+        "steps": 37
       },
       "assumptions": [
         "Rules and invariants read only what they are given"
@@ -1025,11 +1026,30 @@
         "runtime/agent/sim.test.ts > resolves key presses, agent calls and headless steps the same, illegal actions included"
       ]
     },
+    "gatehouse-bat-on-someone": {
+      "breaks": "Old saves get the bat on its perch, also when someone stands there",
+      "caughtBy": [
+        "demos/two-storey-encounter/saves.test.ts > puts the bat of version 4 on its perch, or beside it if someone is there"
+      ]
+    },
+    "gatehouse-bat-through-the-head": {
+      "breaks": "The bat only bites a hero at the end of its step, so it flies into a hero who stands on the stairs",
+      "caughtBy": [
+        "demos/two-storey-encounter/failures.test.ts > /who reaches up to the floor above/",
+        "demos/two-storey-encounter/encounter.test.ts > keeps its promises in random games"
+      ]
+    },
     "gatehouse-gate-without-key": {
       "breaks": "The hero leaves the gatehouse without the key",
       "caughtBy": [
         "demos/two-storey-encounter/encounter.test.ts > keeps the gate shut without the key",
         "demos/two-storey-encounter/encounter.test.ts > keeps its promises in random games"
+      ]
+    },
+    "gatehouse-guard-into-bat": {
+      "breaks": "The guard looks for its way without the bat, and walks into it",
+      "caughtBy": [
+        "demos/two-storey-encounter/encounter.test.ts > makes the guard go around the bat"
       ]
     },
     "gatehouse-key-in-the-air": {

@@ -5,6 +5,7 @@ import type { TextureId } from "../../runtime/rendering/index.ts";
 const PALETTE: Record<string, readonly [number, number, number]> = {
   k: [24, 26, 38], t: [44, 150, 150], T: [102, 222, 209], s: [238, 196, 160], h: [96, 60, 44], b: [92, 66, 50],
   r: [168, 52, 56], R: [226, 92, 84], g: [120, 128, 142], G: [186, 194, 206], y: [255, 205, 60], Y: [196, 140, 30], w: [246, 248, 252],
+  p: [84, 64, 128], P: [150, 120, 214],
 };
 
 const ART = {
@@ -56,6 +57,16 @@ const ART = {
     "...gG..gG...",
     "...gg..gg...",
     "..kkk..kkk..",
+  ],
+  bat: [
+    "p..............p",
+    "pp....p..p....pp",
+    "pPp...pppp...pPp",
+    "pPPpppPyyPpppPPp",
+    "pPPPPPPPPPPPPPPp",
+    ".pPpPPPwwPPPpPp.",
+    "..p..pPPPPp..p..",
+    "......pppp......",
   ],
   fallen: [
     "................",

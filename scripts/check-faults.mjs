@@ -1928,6 +1928,33 @@ const faults = [
     caughtBy: [[GATEHOUSE, "knows a step by one name only, although the low wall is as high", /./]],
   },
   {
+    name: "gatehouse-bat-through-the-head",
+    breaks: "The bat only bites a hero at the end of its step, so it flies into a hero who stands on the stairs",
+    file: "demos/two-storey-encounter/encounter.ts",
+    from: 'if (enemy === "guard") return stepProblem(space, MOVERS.guard, at, hero.at) === null;',
+    to: "return stepProblem(space, MOVERS[enemy], at, hero.at) === null;",
+    caughtBy: [
+      ["demos/two-storey-encounter/failures.test.ts", /who reaches up to the floor above/, /./],
+      [GATEHOUSE, "keeps its promises in random games", /./],
+    ],
+  },
+  {
+    name: "gatehouse-guard-into-bat",
+    breaks: "The guard looks for its way without the bat, and walks into it",
+    file: "demos/two-storey-encounter/encounter.ts",
+    from: 'guard.at, goal, { obstacles: others(state, "guard", "hero") });',
+    to: "guard.at, goal);",
+    caughtBy: [[GATEHOUSE, "makes the guard go around the bat", /is in the way/]],
+  },
+  {
+    name: "gatehouse-bat-on-someone",
+    breaks: "Old saves get the bat on its perch, also when someone stands there",
+    file: "demos/two-storey-encounter/saves.ts",
+    from: "const at = [4, 3, 2].map(",
+    to: "const at = [4].map(",
+    caughtBy: [[GATEHOUSE_SAVES, "puts the bat of version 4 on its perch, or beside it if someone is there", /./]],
+  },
+  {
     name: "gatehouse-step-hides-guard",
     breaks: "A click on the guard behind a faded step hits the step",
     file: "demos/two-storey-encounter/encounter-view.ts",

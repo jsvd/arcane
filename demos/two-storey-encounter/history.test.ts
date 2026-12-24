@@ -13,6 +13,8 @@ import { traceOf } from "./evidence.ts";
 import revision1 from "./history/revision-1.json" with { type: "json" };
 import revision2 from "./history/revision-2.json" with { type: "json" };
 import revision3 from "./history/revision-3.json" with { type: "json" };
+import revision4 from "./history/revision-4.json" with { type: "json" };
+import { routes } from "./routes.ts";
 import type { Action } from "./routes.ts";
 import { openSaves } from "./saves.ts";
 
@@ -24,15 +26,18 @@ type Kept = Readonly<{
 
 const walk = (surface: string, ...tiles: [gx: number, gy: number][]): Action[] => tiles.map(([gx, gy]) => ({ type: "walk", surface, gx, gy }));
 const attack: Action = { type: "attack", target: "guard" };
-const toGate: Action[] = [...walk("upper", [4, 1], [4, 2]), ...walk("ground", [4, 3], [4, 4], [3, 4], [2, 4]), { type: "leave" }];
-const byTrick: Action[] = [
-  ...walk("upper", [4, 0], [4, 1], [4, 2]), ...walk("ground", [4, 3], [3, 3], [3, 2]), { type: "steal" }, ...walk("ground", [3, 3], [3, 4], [2, 4]), { type: "leave" },
-];
+const swat: Action = { type: "attack", target: "bat" };
 const head = walk("upper", [4, 0]);
+const home: Action[] = [...walk("ground", [3, 3], [3, 4], [2, 4]), { type: "leave" }];
+/** Over the key at (4, 1) and through the hole at (3, 3), before the bat is there. */
+const past = [...walk("upper", [4, 1], [3, 1], [3, 2]), ...home];
+/** The same with the bat killed at (4, 2), and through the hole at (4, 3). */
+const through: Action[] = [...walk("upper", [4, 1]), { type: "wait" }, swat, ...walk("upper", [4, 2]), ...walk("ground", [4, 3], [4, 4], [3, 4], [2, 4]), { type: "leave" }];
 /** The guard has not seen anyone on the old stairs yet, so the hero meets it one tile further on. */
-const lateGuard: Action[] = [
-  ...walk("stairs.3", [3, 0]), ...head, ...walk("upper", [4, 1]), attack, attack, attack,
-  ...walk("upper", [3, 1], [3, 2]), ...walk("ground", [3, 3], [3, 4], [2, 4]), { type: "leave" },
+const lateGuard = [...walk("stairs.3", [3, 0]), ...head, ...walk("upper", [4, 1]), attack, attack, attack, ...walk("upper", [3, 1], [3, 2]), ...home];
+/** From the new stairs and with the bat, the way to the dazed guard is one turn too long. So it has to be fought. */
+const tooLate = [
+  ...head, ...walk("upper", [4, 1]), swat, ...walk("upper", [4, 2]), ...walk("ground", [4, 3], [3, 3], [3, 2]), attack, attack, attack, ...walk("ground", [3, 1], [3, 2]), ...home,
 ];
 
 /** Revision 3: the stairs are gone from the east wall, so everyone who took them stands before air. */
@@ -40,57 +45,76 @@ const NO_STAIRS = (turn: number, worn: string) => `${turn}  hero stairs.1(4,3) 6
 
 /** For each old save: the line right after loading, a way to win from there, and the line at the end. Without it, the old game goes on as it did. */
 type SavesNow = Readonly<Record<string, readonly [loaded: string, then: readonly Action[], end: string]>>;
+/** The saves of revisions 1 and 2 differ only in what the hero wears. */
+const OLD_BUILDING: SavesNow = {
+  "fight 6": [
+    "6  hero stairs.2(2,0) 6 sword  guard upper(0,1) 6  key guard  playing  bat upper(4,4)", lateGuard,
+    "18  hero ground(2,4) 1 sword  guard upper(3,1) 0  key hero  escaped  bat upper(4,4)"],
+  "fight 11": [
+    "11  hero stairs.3(3,0) 2 sword  guard upper(3,1) 2  key guard  playing  bat upper(4,4)", [...head, attack, ...past],
+    "20  hero ground(2,4) 1 sword  guard upper(4,1) 0  key hero  escaped  bat upper(4,4)"],
+  "trick 10": [
+    "10  hero stairs.3(3,0) 6 sword  guard ground(3,1) 6 dazed 7  key guard  playing  bat upper(4,4)", tooLate,
+    "26  hero ground(2,4) 2 sword  guard ground(3,1) 0  key hero  escaped  bat dead"],
+};
+/** Revision 4: the bat has come to the dead guard and stands before the way out. */
+const BAT_IN_THE_WAY = (turn: number, hero: string) =>
+  `${turn}  hero upper(4,1) ${hero}  guard upper(4,1) 0  key hero  playing -> refused walk: "bat" is in the way`;
+
 const HISTORY: readonly Readonly<{ kept: Kept; now: Readonly<Record<string, string>>; saves?: SavesNow }>[] = [
   {
     kept: revision1,
     now: {
       fight: NO_STAIRS(5, "sword"), trick: NO_STAIRS(5, "sword"), defeat: NO_STAIRS(5, "sword"),
       // Revision 2: the shield goes on the arm, and the sword stays in the hand
-      shield: "1  hero ground(0,4) 6 shield  guard upper(0,1) 6  key guard  playing -> 1  hero ground(0,4) 6 sword+shield  guard upper(0,1) 6  key guard  playing",
+      shield: "1  hero ground(0,4) 6 shield  guard upper(0,1) 6  key guard  playing -> 1  hero ground(0,4) 6 sword+shield  guard upper(0,1) 6  key guard  playing  bat upper(4,4)",
     },
     saves: {
-      "fight 6": [
-        "6  hero stairs.2(2,0) 6 sword  guard upper(0,1) 6  key guard  playing", lateGuard,
-        "18  hero ground(2,4) 2 sword  guard upper(3,1) 0  key hero  escaped"],
-      "fight 11": [
-        "11  hero stairs.3(3,0) 2 sword  guard upper(3,1) 2  key guard  playing", [...head, attack, ...toGate],
-        "20  hero ground(2,4) 2 sword  guard upper(4,1) 0  key hero  escaped"],
+      ...OLD_BUILDING,
       "shield 12": [
-        "12  hero stairs.3(3,0) 4 shield  guard upper(3,1) 4  key guard  playing", [...head, { type: "equip", item: "sword" }, attack, attack, ...toGate],
-        "23  hero ground(2,4) 2 sword+shield  guard upper(4,1) 0  key hero  escaped"],
-      "trick 10": [
-        "10  hero stairs.3(3,0) 6 sword  guard ground(3,1) 6 dazed 7  key guard  playing", byTrick,
-        "21  hero ground(2,4) 6 sword  guard ground(3,4) 6  key hero  escaped"],
+        "12  hero stairs.3(3,0) 4 shield  guard upper(3,1) 4  key guard  playing  bat upper(4,4)", [...head, { type: "equip", item: "sword" }, attack, attack, ...past],
+        "23  hero ground(2,4) 2 sword+shield  guard upper(4,1) 0  key hero  escaped  bat upper(4,4)"],
     },
   },
   {
     kept: revision2,
     now: { fight: NO_STAIRS(5, "sword"), shield: NO_STAIRS(6, "sword+shield"), trick: NO_STAIRS(5, "sword"), defeat: NO_STAIRS(5, "sword") },
     saves: {
-      "fight 6": [
-        "6  hero stairs.2(2,0) 6 sword  guard upper(0,1) 6  key guard  playing", lateGuard,
-        "18  hero ground(2,4) 2 sword  guard upper(3,1) 0  key hero  escaped"],
-      "fight 11": [
-        "11  hero stairs.3(3,0) 2 sword  guard upper(3,1) 2  key guard  playing", [...head, attack, ...toGate],
-        "20  hero ground(2,4) 2 sword  guard upper(4,1) 0  key hero  escaped"],
+      ...OLD_BUILDING,
       "shield 12": [
-        "12  hero stairs.3(3,0) 4 sword+shield  guard upper(3,1) 2  key guard  playing", [...head, attack, ...toGate],
-        "21  hero ground(2,4) 4 sword+shield  guard upper(4,1) 0  key hero  escaped"],
-      "trick 10": [
-        "10  hero stairs.3(3,0) 6 sword  guard ground(3,1) 6 dazed 7  key guard  playing", byTrick,
-        "21  hero ground(2,4) 6 sword  guard ground(3,4) 6  key hero  escaped"],
+        "12  hero stairs.3(3,0) 4 sword+shield  guard upper(3,1) 2  key guard  playing  bat upper(4,4)", [...head, attack, ...past],
+        "21  hero ground(2,4) 4 sword+shield  guard upper(4,1) 0  key hero  escaped  bat upper(4,4)"],
     },
   },
   {
     kept: revision3,
-    now: { fight: "same", shield: "same", trick: "same", defeat: "same" },
+    now: {
+      fight: BAT_IN_THE_WAY(12, "2 sword"), shield: BAT_IN_THE_WAY(13, "4 sword+shield"), defeat: "same",
+      // The bat bites a hero without a shield who waits upstairs for the guard to fall
+      trick: "27  hero upper(2,2) 6 sword  guard ground(3,1) 6 dazed 6  key guard  playing -> 27  hero upper(2,2) 5 sword  guard ground(3,1) 6 dazed 6  key guard  playing  bat upper(2,3) rests 4",
+    },
+    saves: {
+      "fight 6": [
+        "6  hero stairs.2(2,0) 6 sword  guard upper(2,1) 6  key guard  playing  bat upper(4,4)", routes.fight.slice(6),
+        "19  hero ground(2,4) 2 sword  guard upper(4,1) 0  key hero  escaped  bat dead"],
+      "fight 11": [
+        "11  hero upper(4,0) 2 sword  guard upper(4,1) 0  key upper(4,1)  playing  bat upper(4,4)", through,
+        "20  hero ground(2,4) 2 sword  guard upper(4,1) 0  key hero  escaped  bat dead"],
+      "shield 12": [
+        "12  hero upper(4,0) 4 sword+shield  guard upper(4,1) 0  key upper(4,1)  playing  bat upper(4,4)", through,
+        "21  hero ground(2,4) 4 sword+shield  guard upper(4,1) 0  key hero  escaped  bat dead"],
+      "trick 28": [
+        "28  hero upper(3,2) 6 sword  guard ground(3,1) 6 dazed 5  key guard  playing  bat upper(4,4)", [...walk("ground", [3, 3], [3, 2]), { type: "steal" }, ...home],
+        "35  hero ground(2,4) 6 sword  guard ground(3,2) 6  key hero  escaped  bat upper(4,4)"],
+    },
   },
+  { kept: revision4, now: { fight: "same", shield: "same", trick: "same", defeat: "same" } },
 ];
 
 const actionsOf = (recording: string) => (decodeRecording(recording).ticks as readonly (readonly Action[])[]).map(([action]) => action);
-/** "same", or the first line that differs, with the old and the new one. */
+/** "same", or the first line that differs, with the old and the new one. What later revisions added at the end of a line does not count. */
 function compare(before: readonly string[], after: readonly string[]): string {
-  const at = before.findIndex((line, i) => line !== after[i]);
+  const at = before.findIndex((line, i) => line !== after[i] && !after[i]?.startsWith(`${line}  `));
   return at < 0 ? "same" : `${before[at]} -> ${after[at]}`;
 }
 function load(text: string): World<Encounter> {

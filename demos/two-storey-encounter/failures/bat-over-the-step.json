@@ -1,0 +1,86 @@
+{
+  "format": "arcane.failure",
+  "version": 1,
+  "expect": "passes",
+  "note": "The bat flew into the hero on a step, at the height of the floor above",
+  "game": {
+    "module": "demos/two-storey-encounter/encounter.ts",
+    "export": "encounter",
+    "id": "two-storey-encounter",
+    "revision": 4
+  },
+  "engine": {"version":"0.26.1"},
+  "invariant": {"id":"encounter.everyone-fits","revision":2},
+  "start": {
+    "world": {
+      "tick": 0,
+      "rng": {
+        "__brand": "PRNGState",
+        "seed": 1,
+        "s0": -1767835285,
+        "s1": 314344336,
+        "s2": -1759602332,
+        "s3": 2041432039
+      },
+      "state": {
+        "space": {
+          "solids": [
+            {"id":"ground","area":{"x0":0,"y0":0,"x1":320,"y1":320},"bottom":-16,"top":0},
+            {
+              "id": "upper",
+              "area": {"x0":0,"y0":0,"x1":320,"y1":320},
+              "bottom": 176,
+              "top": 192,
+              "holes": [{"x0":64,"y0":0,"x1":256,"y1":64},{"x0":192,"y0":192,"x1":320,"y1":256}]
+            },
+            {"id":"stairs.1","area":{"x0":64,"y0":0,"x1":128,"y1":64},"bottom":0,"top":48},
+            {"id":"stairs.2","area":{"x0":128,"y0":0,"x1":192,"y1":64},"bottom":0,"top":96},
+            {"id":"stairs.3","area":{"x0":192,"y0":0,"x1":256,"y1":64},"bottom":0,"top":144},
+            {"id":"east-wall","area":{"x0":320,"y0":0,"x1":336,"y1":320},"bottom":-16,"top":256},
+            {"id":"low-wall","area":{"x0":128,"y0":64,"x1":144,"y1":192},"bottom":0,"top":48}
+          ],
+          "connections": [
+            {
+              "id": "stairs",
+              "kind": "stairs",
+              "path": [
+                {"surface":"ground","area":{"x0":0,"y0":0,"x1":64,"y1":64}},
+                {"surface":"stairs.1","area":{"x0":64,"y0":0,"x1":128,"y1":64}},
+                {"surface":"stairs.2","area":{"x0":128,"y0":0,"x1":192,"y1":64}},
+                {"surface":"stairs.3","area":{"x0":192,"y0":0,"x1":256,"y1":64}},
+                {"surface":"upper","area":{"x0":256,"y0":0,"x1":320,"y1":64}}
+              ]
+            }
+          ]
+        },
+        "hero": {"at":{"surface":"upper","gx":3,"gy":2},"hp":6,"equipment":{"hand":"sword","arm":null}},
+        "guard": {"at":{"surface":"upper","gx":2,"gy":1},"hp":6,"dazed":0,"seen":null},
+        "bat": {"at":{"surface":"upper","gx":4,"gy":4},"hp":1,"rest":0},
+        "key": "guard",
+        "phase": "playing"
+      }
+    }
+  },
+  "original": {
+    "reason": "hero: \"bat\" is in the way",
+    "steps": [
+      [{"surface":"upper","gx":3,"gy":1,"type":"walk"}],
+      [{"surface":"stairs.3","gx":3,"gy":0,"type":"walk"}],
+      [{"type":"wait"}],
+      [{"item":"shield","type":"equip"}],
+      [{"target":"guard","type":"attack"}]
+    ],
+    "hashes": ["15582960a30f49","10b9d084a068a1","1194b7d64e8c14","11e382895c95d3","0de0db5093c227","108e108b6131a0"]
+  },
+  "shortened": {
+    "reason": "hero: \"bat\" is in the way",
+    "steps": [
+      [{"surface":"upper","gx":3,"gy":1,"type":"walk"}],
+      [{"surface":"stairs.3","gx":3,"gy":0,"type":"walk"}],
+      [{"type":"wait"}],
+      [{"item":"shield","type":"equip"}],
+      [{"target":"guard","type":"attack"}]
+    ],
+    "hashes": ["15582960a30f49","10b9d084a068a1","1194b7d64e8c14","11e382895c95d3","0de0db5093c227","108e108b6131a0"]
+  }
+}

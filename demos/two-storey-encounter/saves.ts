@@ -77,7 +77,19 @@ const moveStairs: Migration = {
   },
 };
 
-export const saveRules: SaveRules<Encounter> = { version: 3, validate, migrations: [wearShieldAndSword, moveStairs] };
+const addBat: Migration = {
+  version: 4,
+  description: "a bat that flies",
+  up(data) {
+    const state = data as Pick<Encounter, "hero" | "guard">;
+    // Its perch, or the next tile if someone stands there. Two people cannot take three tiles
+    const at = [4, 3, 2].map((gx): Spot => ({ surface: "upper", gx, gy: 4 }))
+      .find((spot) => [state.hero.at, state.guard.at].every((other) => other.surface !== spot.surface || other.gx !== spot.gx || other.gy !== spot.gy))!;
+    return { ...state, bat: { at, hp: 1, rest: 0 } };
+  },
+};
+
+export const saveRules: SaveRules<Encounter> = { version: 4, validate, migrations: [wearShieldAndSword, moveStairs, addBat] };
 
 export const openSaves = (storage: StorageBackend): SaveStore<World<Encounter>> => createSaveStore<World<Encounter>>({
   storage, version: saveRules.version, prefix: "gatehouse_",

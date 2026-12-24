@@ -50,6 +50,7 @@ const byAgent = ({ type, ...args }: Action) => assert.equal(agent.executeAction(
 const byMouse = (action: Action) => {
   const { hero, guard } = agent.captureSnapshot().state;
   if (action.type === "walk") return click({ surface: action.surface, gx: action.gx, gy: action.gy }, action);
+  if (action.type === "attack" && action.target === "bat") return click("bat", agent.captureSnapshot().state.bat.at, 16);
   if (action.type === "attack" || action.type === "steal") return click("guard", guard.at, guard.dazed ? 16 : 56);
   return action.type === "leave" ? click("hero", hero.at, 48) : byKey(action);
 };

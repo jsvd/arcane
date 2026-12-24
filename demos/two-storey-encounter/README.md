@@ -2,7 +2,7 @@
 
 The acceptance game of [#37](https://github.com/jsvd/arcane/issues/37). It is small, it can be won and lost, and it is changed again and again. Each revision of its rules leaves its saves and recordings in [history/](history), and later revisions have to deal with them.
 
-The gate is locked. The guard upstairs has the only key. Take the key and leave.
+The gate is locked. The guard upstairs has the only key. Take the key and leave. A bat comes for you when it sees you.
 
 ## Play and check
 
@@ -17,7 +17,7 @@ node scripts/check-two-storey.mjs                                  # every route
 | Key | |
 | --- | --- |
 | Arrows, or a click | Walk one step. The arrows follow the edges of the tiles |
-| A, or a click on the guard | Attack |
+| A, B, or a click on the enemy | Attack the guard or the bat |
 | E, or a click on the dazed guard | Take the key |
 | X | Break the cracked tile, from a tile beside it |
 | G, or a click on the hero at the gate | Unlock the gate and leave |
@@ -38,15 +38,16 @@ An agent has the same actions: `list_actions`, `execute_action` and the other [t
 | [evidence.ts](evidence.ts) | Runs for `arcane explain`, and one line of text for a world |
 | [encounter-view.ts](encounter-view.ts), [art.ts](art.ts) | Drawing and picking. The figures are text in the code, made for this game under the license of the repository |
 | [encounter-visual.ts](encounter-visual.ts) | Keys, mouse, HUD, save files and the agent |
+| [failures/](failures) | A mistake that random play found, as a file that must stay fixed |
 | [history/](history) | What each revision left behind. Written once by `node scripts/check-two-storey.mjs --keep` |
 
 ## Routes
 
 | Route | How | Turns | Hero HP | Guard HP |
 | --- | --- | ---: | ---: | ---: |
-| `fight` | Sword | 18 | 2 | 0 |
-| `shield` | Sword and shield | 19 | 4 | 0 |
-| `trick` | Lure the guard down and up again, break the floor under it, and take the key while it is dazed. No blow falls | 35 | 6 | 6 |
+| `fight` | Sword, for the guard and the bat | 19 | 2 | 0 |
+| `shield` | The same with the shield | 20 | 4 | 0 |
+| `trick` | Lure the guard down and up again, break the floor under it, and take the key while it is dazed. The hero hits nobody, and the shield stops the one bite | 36 | 6 | 6 |
 | `defeat` | Stand still beside the guard | 11 | 0 | 6 |
 
 ## Revisions
@@ -81,3 +82,19 @@ The hero has one thing in hand: the sword does 2, bare hands do 1, and the shiel
 | --- | --- |
 | All routes | Refused at the first step of the old stairs, in turn 5, or 6 with the shield. `shield` of revision 1 already differs in turn 1 |
 | Saves | Load into the new building with the floor that was broken. Whoever stood on an old step stands on the same step of the new stairs. Whoever stood where the new ones are stands on them. If the hero and the guard would meet on one step, the guard goes back to its post. From each kept save there is a way out, played in `history.test.ts` |
+
+### Revision 4, save version 4: a bat that flies
+
+**Meant:** a bat hangs over the south-east corner. When it sees the hero, it comes, also down through the holes in the floor. It bites for 1, flies back and rests for four turns. The shield stops its bite. One hit of any kind kills it. It is an obstacle like the others, so it can be in the way.
+
+**Not meant, but accepted:** after the fight the bat hovers over the key, so it has to be killed first, which takes a turn. The guard walks around the bat, and waits if it cannot.
+
+**Found on the way:** the bat flew into a hero on the stairs, whose head is level with the floor above. Random play found it. [failures/bat-over-the-step.json](failures/bat-over-the-step.json) is the shortened game.
+
+| From | Now |
+| --- | --- |
+| Routes of revisions 1 and 2 | As in revision 3 |
+| `fight` and `shield` of revision 3 | The bat is in the way in turn 12 and 13, when the hero goes for the key |
+| `trick` of revision 3 | The bat bites in turn 27, because the hero has no shield |
+| `defeat` of revision 3 | The same, turn by turn |
+| Saves | Load, with the bat on its perch, or on the next tile if someone is there. From each kept save there is a way out. The save of the trick from revisions 1 and 2 has to end in a fight now: from the new stairs, and past the bat, the way to the dazed guard is one turn too long |
