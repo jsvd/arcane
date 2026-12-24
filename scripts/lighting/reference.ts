@@ -25,9 +25,11 @@ export function aroundFace(face: number, u: number, v: number, out: Float64Array
 
 /** Light that leaves the hit of the last `nearest`, over pi, for a torch at a point. Zero in its shadow. */
 export function thrownBack(surfaces: Surfaces, x: number, y: number, z: number, tx: number, ty: number, tz: number): number {
-  const [nx, ny, nz] = NORMALS[hit.face];
-  const [px, py, pz] = [x + nx * LIFT, y + ny * LIFT, z + nz * LIFT];
-  const [dx, dy, dz] = [tx - px, ty - py, tz - pz];
+  // No arrays are taken apart in here, because that costs more than the ray.
+  const normal = NORMALS[hit.face];
+  const nx = normal[0], ny = normal[1], nz = normal[2];
+  const px = x + nx * LIFT, py = y + ny * LIFT, pz = z + nz * LIFT;
+  const dx = tx - px, dy = ty - py, dz = tz - pz;
   const facing = dx * nx + dy * ny + dz * nz;
   if (facing <= 0 || blocked(surfaces.boxes, px, py, pz, tx, ty, tz)) return 0;
   const squared = dx * dx + dy * dy + dz * dz;
@@ -60,8 +62,8 @@ export function reference(surfaces: Surfaces, { torch }: Balcony, samples: numbe
       aroundFace(faces[i], u, v, way);
       const t = nearest(boxes, x, y, z, way[0], way[1], way[2]);
       if (t === Infinity) continue;
-      const [tx, ty, tz] = ball[Math.floor(noise(pixel, k * 3 + 1002, seed) * 256)];
-      sum += thrownBack(surfaces, x + way[0] * t, y + way[1] * t, z + way[2] * t, tx, ty, tz);
+      const to = ball[Math.floor(noise(pixel, k * 3 + 1002, seed) * 256)];
+      sum += thrownBack(surfaces, x + way[0] * t, y + way[1] * t, z + way[2] * t, to[0], to[1], to[2]);
     }
     bounce[pixel] = sum / (side * side);
   });

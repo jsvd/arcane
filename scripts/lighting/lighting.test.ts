@@ -40,11 +40,18 @@ describe("rays of light", () => {
         // Lines that start inside a box, end on a face or run through an edge are left out: light starts outside, and rounds.
         if (exact.some(({ t, normal }) => t === 0 || t === 1 || !normal)) continue;
         const t = nearest(boxes, from.x, from.y, from.z, to.x - from.x, to.y - from.y, to.z - from.z);
-        assert.equal(blocked(boxes, from.x, from.y, from.z, to.x, to.y, to.z), exact.length > 0);
-        if (!exact.length) {
-          assert.ok(!(t < 1));
+        const stops = blocked(boxes, from.x, from.y, from.z, to.x, to.y, to.z);
+        if (!exact.length && stops) {
+          // Only a line that touches an edge may differ: there two of its coordinates are those of the box.
+          const { area: { x0, y0, x1, y1 }, bottom, top } = volumes.find(({ id }) => id === boxes.ids[hit.box])!;
+          const near = (a: number, b: number, faces: number[]) => faces.some((face) => Math.abs(a + (b - a) * t - face) < 1e-9);
+          const touched = [near(from.x, to.x, [x0, x1]), near(from.y, to.y, [y0, y1]), near(from.z, to.z, [bottom, top])];
+          assert.ok(touched.filter(Boolean).length >= 2);
           continue;
         }
+        assert.equal(stops, exact.length > 0);
+        assert.equal(t < 1, exact.length > 0);
+        if (!exact.length) continue;
         met++;
         assert.ok(Math.abs(t - exact[0].t) < 1e-9);
         assert.equal(boxes.ids[hit.box], exact[0].volume.id);

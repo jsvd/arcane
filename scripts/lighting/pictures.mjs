@@ -37,7 +37,7 @@ function difference(state, light, right) {
   return pixels;
 }
 
-/** Put pictures in rows, each cut to `part` and enlarged by a whole number. Colors are cut to 5 bits to save space. */
+/** Put pictures in rows, each cut to `part` and enlarged by a whole number. */
 function sheet(file, rows, { x = 4, y = 0, width = WIDTH - 8, height = HEIGHT, scale = 1 } = {}) {
   const [w, h] = [width * scale + SPACE, height * scale + SPACE];
   const size = { width: w * rows[0].length - SPACE, height: h * rows.length - SPACE };
@@ -47,7 +47,7 @@ function sheet(file, rows, { x = 4, y = 0, width = WIDTH - 8, height = HEIGHT, s
       for (let px = 0; px < width * scale; px++) {
         const from = ((y + Math.floor(py / scale)) * WIDTH + x + Math.floor(px / scale)) * 3;
         const to = ((j * h + py) * size.width + i * w + px) * 4;
-        for (let c = 0; c < 3; c++) data[to + c] = picture[from + c] & 0xf8;
+        for (let c = 0; c < 3; c++) data[to + c] = picture[from + c];
       }
     }
   }));

@@ -18,7 +18,7 @@ export type SplitSettings = Readonly<{
   spacing: number;
   /** 1 turns splitting off: all rays go to the nearest probes, whatever they hit. */
   cascades: number;
-  /** Rays for each visible pixel. */
+  /** Rays for each visible pixel. 1/4 is one for every 2 by 2 pixels, and 1/16 one for every 4 by 4. */
   rays: number;
   /** End of the first interval in probe spacings. Each interval above ends four times as far. */
   reach: number;
@@ -155,9 +155,11 @@ export class SplitCascades {
       const [x, y, z] = [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]];
       const px = pixel % WIDTH - pan, py = Math.floor(pixel / WIDTH);
       const [tileX, tileY] = [px >> 3, py >> 3];
+      const place = interleave(px & 7, py & 7);
+      if (settings.rays < 1 && place % (1 / settings.rays) !== 0) return;
       for (let k = 0; k < settings.rays; k++) {
         // Within a square of 8 by 8 pixels the rays are spread evenly
-        const order = interleave(px & 7, py & 7) + 64 * k;
+        const order = place + 64 * k;
         const u = (order * 0.7548776662466927 + noise(tileX, tileY, seed * 2)) % 1;
         const v = (order * 0.5698402909980532 + noise(tileX, tileY, seed * 2 + 1)) % 1;
         aroundFace(faces[i], u, v, way);

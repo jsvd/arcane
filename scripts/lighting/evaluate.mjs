@@ -1,7 +1,7 @@
 // Node 24. Measures the methods of docs/audits/lighting-elevation.md and draws its pictures.
 // node scripts/lighting/evaluate.mjs [folder for the result, default docs/audits/lighting-elevation]
 //
-// The brute-force references take most of the time, about ten minutes on two cores. They are kept in
+// The brute-force references take most of the time, about five minutes on two cores, and as long again for the rest. They are kept in
 // LIGHT_CACHE, by default a folder in the system's temporary folder. Delete it after changing the scene.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
@@ -12,12 +12,12 @@ import { play, VARIANTS } from "./balcony.ts";
 import { gather, SplitCascades } from "./cascades.ts";
 import { engineGi } from "./engine-gi.ts";
 import { flicker, regionsOf, stray, wrong } from "./measure.ts";
-import { engine, floors, shadowRays, unshadowed } from "./methods.ts";
+import { directAt, engine, floors, shadowRays, unshadowed } from "./methods.ts";
 import { reference } from "./reference.ts";
 import { HEIGHT, surfacesOf, WIDTH } from "./view.ts";
 import { drawPictures } from "./pictures.mjs";
 
-export const SAMPLES = 576;
+export const SAMPLES = 256;
 const cache = process.env.LIGHT_CACHE ?? join(tmpdir(), "arcane-light-references");
 const fitted = JSON.parse(readFileSync(new URL("fitted.json", import.meta.url), "utf8"));
 const size = WIDTH * HEIGHT;
@@ -78,7 +78,12 @@ function measure(variant) {
   const regions = views.map((view, i) => regionsOf(view, rights[i]));
   const noShade = closed.map((shot) => loadReference(shot));
   // Where the opening lets the torch in, and where the thin wall keeps it out
-  const pools = shots.map((_, i) => regions[i].all.filter((p) => rights[i].direct[p] > 0 && noShade[i].direct[p] === 0));
+  const closedViews = closed.map(({ state }) => surfacesOf(state));
+  const pools = shots.map((_, i) => {
+    const onFloor = (view) => new Set(view.pixels.filter((_, k) => !view.storeys[k]));
+    const [now, before] = [onFloor(views[i]), onFloor(closedViews[i])];
+    return regions[i].all.filter((p) => now.has(p) && before.has(p) && rights[i].direct[p] > 0 && noShade[i].direct[p] === 0);
+  });
   const behind = shots.map((_, i) => views[i].pixels.reduce((found, pixel, k) => {
     const [x, y, z] = views[i].points.subarray(k * 3, k * 3 + 3);
     if (y > 250 && z < 1 && x > 72 && x < 248 && rights[i].direct[pixel] === 0 && noShade[i].direct[pixel] > 0) found.push(pixel);
@@ -105,7 +110,7 @@ function measure(variant) {
       counts.push(result.counts);
       lights.push(result.light);
       if (variant === "opening") {
-        const without = runClosed(surfacesOf(closed[i].state), closed[i].state, pan).light;
+        const without = runClosed(closedViews[i], closed[i].state, pan).light;
         for (const pixel of pools[i]) {
           added += result.light[pixel] - without[pixel];
           addedRight += rights[i].light[pixel] - noShade[i].light[pixel];
@@ -126,6 +131,8 @@ function measure(variant) {
       openingAdds: variant === "opening" ? added / addedRight : null,
       wrong: over((i) => regions[i].all, wrong),
       wrongInShade: over((i) => regions[i].shade, wrong),
+      wrongShielded: over((i) => regions[i].shielded, wrong),
+      wrongInRoom: over((i) => regions[i].inRoom, wrong),
       flicker: { still: change("still", both), walk: change("walk", steady), pan: change("pan", both), torch: change("torch", both) },
       raysPerPixel: Math.max(...counts.map((c, i) => c.rays / views[i].pixels.length)),
       reads: Math.max(...counts.map((c) => c.reads ?? 0)),
@@ -141,15 +148,32 @@ function measure(variant) {
   const again = loadReference(shots[at], 1);
   const noiseFloor = { wrong: wrong(regions[at].all, again.light, rights[at].light), wrongInShade: wrong(regions[at].shade, again.light, rights[at].light) };
 
-  // The same frame with more rays
-  const budget = [1, 2, 4, 8].map((rays) => {
-    const [state, view] = [shots[at].state, views[at]];
-    const error = ({ light }) => wrong(regions[at].shade, light, rights[at].light);
+  // The same frame with fewer and more rays, and how much it changes when the camera moves by one pixel
+  const budget = [1 / 16, 1 / 4, 1, 2, 4, 8].map((rays) => {
+    const [state, view, right] = [shots[at].state, views[at], rights[at].light];
+    const both = (run) => {
+      const [first, second] = [run(0), run(1)];
+      return { wrong: wrong(regions[at].shade, first, right), inRoom: wrong(regions[at].inRoom, first, right), pan: flicker(regions[at].all, [first, second], [right, right]) };
+    };
     return {
-      rays, split: error(new SplitCascades({ rays }).render(view, state)), oneCascade: error(new SplitCascades({ rays, cascades: 1 }).render(view, state)),
-      noSharing: error(gather(view, state, rays)),
+      rays, split: both((pan) => new SplitCascades({ rays }).render(view, state, pan).light),
+      oneCascade: both((pan) => new SplitCascades({ rays, cascades: 1 }).render(view, state, pan).light),
+      noSharing: rays < 1 ? null : both((pan) => gather(view, state, rays, pan).light),
     };
   });
+
+  // The stones of the balcony alone, with the same straight light for all: flat, normals, and short shadow rays
+  const relief = Object.fromEntries([["flat", 0], ["normals", 0], ["shadows", 2], ["shadows", 4], ["shadows", 8], ["shadows", 16]].map(([kind, reads]) => {
+    const lights = shots.map(({ state: { torch } }, i) => {
+      const light = rights[i].bounce.slice();
+      views[i].pixels.forEach((pixel, k) => { light[pixel] += directAt(views[i], k, torch.x, torch.y, torch.z, kind, reads); });
+      return light;
+    });
+    const stones = views.map((view) => [...view.pixels.filter((_, k) => view.stones[k] && view.storeys[k])]);
+    const moving = shots.flatMap((shot, i) => shot.phase === "torch" ? [flicker(stones[i], [lights[i - 1], lights[i]], [rights[i - 1].light, rights[i].light]).mean] : []);
+    return [`${kind}${reads || ""}`, { wrong: average(lights.map((light, i) => wrong(stones[i], light, rights[i].light))), torch: average(moving) }];
+  }));
+  const share = (field) => shots.reduce((sum, _, i) => sum + pools[i].reduce((part, p) => part + rights[i][field][p] - noShade[i][field][p], 0), 0);
 
   // Frames after the torch jumps, until the brightness is within a tenth of where it ends
   const [from, to] = [shots[0], shots[32]];
@@ -161,7 +185,9 @@ function measure(variant) {
     return [name, after.findIndex((_, i) => after.slice(i).every((value) => value <= end * 1.1)) + 1];
   }));
 
-  return { results, noiseFloor, budget, warmUp, region: { shielded: regions[at].shielded.length, pool: pools[at].length, behind: behind[at].length, visible: views[at].pixels.length } };
+  return {
+    results, noiseFloor, budget, relief, warmUp, straightShareOfPool: share("direct") / share("light"),
+    region: { shielded: regions[at].shielded.length, pool: pools[at].length, behind: behind[at].length, visible: views[at].pixels.length } };
 }
 
 if (!isMainThread) {
@@ -212,11 +238,11 @@ if (!isMainThread) {
     console.log(`\n${variant}`);
     console.table(Object.fromEntries(Object.entries(rounded[variant].results).map(([name, r]) => [name, {
       "stray %": +(100 * r.strayShielded / unit).toFixed(2), "behind wall %": r.strayBehindWall === null ? "" : +(100 * r.strayBehindWall / unit).toFixed(2),
-      "opening adds %": r.openingAdds === null ? "" : +(100 * r.openingAdds).toFixed(1), wrong: r.wrong, shade: r.wrongInShade,
+      "opening adds %": r.openingAdds === null ? "" : +(100 * r.openingAdds).toFixed(1), wrong: r.wrong, shade: r.wrongInShade, shielded: r.wrongShielded, room: r.wrongInRoom,
       "walk mean": r.flicker.walk.mean, "walk p99": r.flicker.walk.p99, "pan mean": r.flicker.pan.mean, "pan p99": r.flicker.pan.p99, "torch mean": r.flicker.torch.mean,
       rays: r.raysPerPixel, bytes: r.bytes, ms: r.scriptMs.median,
     }])));
-    const { noiseFloor, budget, warmUp, region } = rounded[variant];
-    console.log(JSON.stringify({ noiseFloor, budget, warmUp, region }));
+    const { results, ...rest } = rounded[variant];
+    console.log(JSON.stringify(rest));
   }
 }

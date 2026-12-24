@@ -12,20 +12,24 @@ export type Regions = Readonly<{
   shade: Region;
   /** The part of it under the balcony. */
   shielded: Region;
+  /** The part of the shade inside the room: without the outer sides and tops of the walls, where the scene is cut open. */
+  inRoom: Region;
 }>;
 
 /** Regions as pixels, without the one who walks. */
 export function regionsOf(surfaces: Surfaces, { direct }: Reference): Regions {
   const { pixels, points, storeys, owners, boxes } = surfaces;
-  const all: number[] = [], shade: number[] = [], shielded: number[] = [];
+  const all: number[] = [], shade: number[] = [], shielded: number[] = [], inRoom: number[] = [];
   pixels.forEach((pixel, i) => {
     if (boxes.ids[owners[i]] === "hero") return;
     all.push(pixel);
     if (direct[pixel] > 0) return;
     shade.push(pixel);
-    if (!storeys[i] && points[i * 3 + 1] < 136) shielded.push(pixel);
+    const [x, y, z] = [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]];
+    if (!storeys[i] && y < 136) shielded.push(pixel);
+    if (x > 0 && x < 320 && y > 0 && y < 320 && z > 0 && z < 288) inRoom.push(pixel);
   });
-  return { all, shade, shielded };
+  return { all, shade, shielded, inRoom };
 }
 
 const mean = (region: Region, value: (pixel: number) => number) =>

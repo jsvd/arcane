@@ -29,7 +29,7 @@ export const hit = { box: -1, face: 0 };
 
 /** The distance to the first box, in lengths of the direction, or Infinity. Fills `hit`. Ignores boxes that hold the origin. */
 export function nearest({ count, data }: Boxes, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number): number {
-  const [ix, iy, iz] = [1 / dx, 1 / dy, 1 / dz];
+  const ix = 1 / dx, iy = 1 / dy, iz = 1 / dz;
   let best = Infinity;
   hit.box = -1;
   for (let i = 0, at = 0; i < count; i++, at += 6) {
@@ -50,7 +50,7 @@ export function nearest({ count, data }: Boxes, ox: number, oy: number, oz: numb
 
 /** Whether a box lies between two points. */
 export function blocked({ count, data }: Boxes, ox: number, oy: number, oz: number, tx: number, ty: number, tz: number): boolean {
-  const [ix, iy, iz] = [1 / (tx - ox), 1 / (ty - oy), 1 / (tz - oz)];
+  const ix = 1 / (tx - ox), iy = 1 / (ty - oy), iz = 1 / (tz - oz);
   for (let at = 0; at < count * 6; at += 6) {
     const xa = (data[at] - ox) * ix, xb = (data[at + 3] - ox) * ix;
     const ya = (data[at + 1] - oy) * iy, yb = (data[at + 4] - oy) * iy;
