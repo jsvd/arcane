@@ -611,6 +611,13 @@
         "runtime/testing/estimate.test.ts > gives no interval when the sample shows too little spread"
       ]
     },
+    "click-behind-the-wall": {
+      "breaks": "A click on the side of a wall selects the floor that the wall hides",
+      "caughtBy": [
+        "runtime/spatial/iso-stack.test.ts > gives what is seen on the sides of a wall, a floor and a hole",
+        "runtime/spatial/iso-stack-reference.test.ts > agree in 80 random worlds"
+      ]
+    },
     "copied-means-unused": {
       "breaks": "A rule that copied the object around a field is not mentioned",
       "caughtBy": [
@@ -641,6 +648,13 @@
       "breaks": "A list is cut without a count of what is missing",
       "caughtBy": [
         "runtime/agent/ask.test.ts > says how much a limit cut, and keeps what is unknown about the whole game"
+      ]
+    },
+    "cuts-the-floor-behind": {
+      "breaks": "The cutaway takes out what is behind an actor, and leaves the roof",
+      "caughtBy": [
+        "runtime/spatial/iso-stack.test.ts > opens the bridge over an actor and the wall in front of it, and nothing for one on the bridge",
+        "runtime/spatial/iso-stack-reference.test.ts > agree in 80 random worlds"
       ]
     },
     "dangling-room": {
@@ -821,6 +835,13 @@
         "demos/two-storey-ruin/navigation.test.ts > notices blocked stairs, and says which step of an old path is affected"
       ]
     },
+    "height-out-of-order": {
+      "breaks": "The drawing order forgets that something ends below something else, so who walks under a bridge is drawn over it",
+      "caughtBy": [
+        "demos/two-storey-ruin/bridge.test.ts > look like the three reference frames",
+        "runtime/spatial/iso-stack-reference.test.ts > agree in 80 random worlds"
+      ]
+    },
     "hidden-frame-seen": {
       "breaks": "Frames that an agent played hidden look like shown ones",
       "caughtBy": [
@@ -838,6 +859,12 @@
       "breaks": "A render target that was drawn once, in a hidden frame, stays empty",
       "caughtBy": [
         "runtime/host/host.test.ts > after hidden ones has their render targets, parameters and sounds, but only its own draws"
+      ]
+    },
+    "holes-drawn-shut": {
+      "breaks": "A floor is drawn over its own holes",
+      "caughtBy": [
+        "runtime/spatial/iso-stack.test.ts > cuts along the tiles and around holes, and keeps the ID"
       ]
     },
     "holes-one-by-one": {
@@ -1065,6 +1092,12 @@
       "caughtBy": [
         "runtime/sim/retention.test.ts > holds the last ticks in order, says which are missing, and still replays",
         "runtime/sim/seek.test.ts > says when a tick has expired, and how to keep it"
+      ]
+    },
+    "pick-by-position": {
+      "breaks": "The order of the data decides which of two equal floors is clicked",
+      "caughtBy": [
+        "runtime/spatial/iso-stack.test.ts > gives an edge between two tiles or two floors to one of them, for any order of the data"
       ]
     },
     "preview-commits": {
