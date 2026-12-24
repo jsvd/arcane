@@ -69,7 +69,6 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
         // Leak the handle — inspector runs for the lifetime of the process
         std::mem::forget(_handle);
         if let Ok(actual_port) = port_rx.recv() {
-            write_mcp_port_file(actual_port);
             eprintln!("[arcane] Inspector on http://localhost:{actual_port}");
         }
         rx
@@ -289,7 +288,7 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
 
         // Handle frame callback errors with error snapshots
         if let Err(ref e) = frame_result {
-            let error_msg = escape_js(&format!("{e}"));
+            let error_msg = format!("{e}");
             let snapshot_script =
                 "JSON.stringify(globalThis.__arcaneAgent?.captureSnapshot())".to_string();
             if let Ok(snapshot_json) = rt.eval_to_string(&snapshot_script) {
@@ -744,7 +743,7 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
     Ok(())
 }
 
-/// Process a single inspector request by evaluating TS via the agent protocol.
+/// Process a single inspector request. Requests that need the window are handled here.
 fn process_inspector_request(
     runtime: &mut ArcaneRuntime,
     req: arcane_core::agent::InspectorRequest,
@@ -754,73 +753,10 @@ fn process_inspector_request(
     use arcane_core::agent::{InspectorRequest, InspectorResponse};
 
     match req {
-        InspectorRequest::Health => InspectorResponse::json(r#"{"status":"ok"}"#.into()),
-        InspectorRequest::GetState { path: None } => eval_json(
-            runtime,
-            "JSON.stringify(globalThis.__arcaneAgent?.getState(), null, 2)",
-        ),
-        InspectorRequest::GetState { path: Some(p) } => {
-            let escaped = escape_js(&p);
-            eval_json(
-                runtime,
-                &format!(
-                    "JSON.stringify(globalThis.__arcaneAgent?.inspect('{}'), null, 2)",
-                    escaped
-                ),
-            )
+        InspectorRequest::HotReload => {
+            reload_flag.store(true, Ordering::SeqCst);
+            InspectorResponse::json(r#"{"ok":true,"reloading":true}"#.into())
         }
-        InspectorRequest::Describe { verbosity } => {
-            let v = verbosity
-                .map(|v| format!("'{}'", escape_js(&v)))
-                .unwrap_or_else(|| "undefined".to_string());
-            let script = format!(
-                "globalThis.__arcaneAgent?.describe({{ verbosity: {} }}) ?? 'No agent registered.'",
-                v
-            );
-            match runtime.eval_to_string(&script) {
-                Ok(result) => InspectorResponse::text(result),
-                Err(e) => InspectorResponse::error(500, format!("{e}")),
-            }
-        }
-        InspectorRequest::ListActions => eval_json(
-            runtime,
-            "JSON.stringify(globalThis.__arcaneAgent?.listActions())",
-        ),
-        InspectorRequest::ExecuteAction { name, payload } => {
-            let escaped_name = escape_js(&name);
-            let escaped_payload = escape_js(&payload);
-            eval_json(
-                runtime,
-                &format!(
-                    "JSON.stringify(globalThis.__arcaneAgent?.executeAction('{}', '{}'))",
-                    escaped_name, escaped_payload
-                ),
-            )
-        }
-        InspectorRequest::Simulate { action } => {
-            if action == "__hot_reload__" {
-                reload_flag.store(true, Ordering::SeqCst);
-                return arcane_core::agent::InspectorResponse::json(
-                    r#"{"ok":true,"reloading":true}"#.into(),
-                );
-            }
-            let escaped = escape_js(&action);
-            eval_json(
-                runtime,
-                &format!(
-                    "JSON.stringify(globalThis.__arcaneAgent?.simulateAction('{}'))",
-                    escaped
-                ),
-            )
-        }
-        InspectorRequest::Rewind { steps: _ } => eval_json(
-            runtime,
-            "JSON.stringify(globalThis.__arcaneAgent?.rewind())",
-        ),
-        InspectorRequest::GetHistory => eval_json(
-            runtime,
-            "JSON.stringify(globalThis.__arcaneAgent?.captureSnapshot())",
-        ),
         InspectorRequest::GetFrameStats => {
             let b = bridge.borrow();
             let frame_time_ms = b.frame_time_ms;
@@ -834,28 +770,8 @@ fn process_inspector_request(
                 "{{\"frame_time_ms\":{frame_time_ms:.2},\"draw_calls\":{draw_calls},\"fps\":{fps:.1}}}"
             ))
         }
-        InspectorRequest::CaptureFrame { .. } => {
-            // Should be handled as a deferred capture in the polling loop.
-            // If we get here, it means capture was routed incorrectly.
-            InspectorResponse::error(500, "Frame capture must be deferred to render loop".into())
-        }
+        other => arcane_core::agent::dispatch::handle_request(runtime, other),
     }
-}
-
-/// Evaluate a script that returns JSON and wrap it as an InspectorResponse.
-fn eval_json(
-    runtime: &mut ArcaneRuntime,
-    script: &str,
-) -> arcane_core::agent::InspectorResponse {
-    match runtime.eval_to_string(script) {
-        Ok(result) => arcane_core::agent::InspectorResponse::json(result),
-        Err(e) => arcane_core::agent::InspectorResponse::error(500, format!("{e}")),
-    }
-}
-
-/// Escape single quotes and backslashes in a string for safe JS interpolation.
-fn escape_js(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('\'', "\\'")
 }
 
 /// Write an error snapshot to .arcane/snapshots/<timestamp>.json
@@ -872,8 +788,8 @@ fn write_error_snapshot(snapshot_json: &str, error_msg: &str) {
 
     // Wrap snapshot with error context
     let content = format!(
-        "{{\"error\":\"{}\",\"snapshot\":{}}}",
-        escape_js(error_msg),
+        "{{\"error\":{},\"snapshot\":{}}}",
+        serde_json::Value::from(error_msg),
         snapshot_json
     );
 
