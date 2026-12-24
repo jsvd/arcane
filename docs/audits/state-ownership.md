@@ -169,7 +169,7 @@ const thorns = {
 
 ## Proof obligations
 
-These are obligations and counterexamples, not proofs. [#16](https://github.com/jsvd/arcane/issues/16) should register them as named invariants. [#18](https://github.com/jsvd/arcane/issues/18) is the pilot for a checked proof.
+These are obligations and counterexamples, not proofs. [#16](https://github.com/jsvd/arcane/issues/16) should register them as named invariants. [#18](https://github.com/jsvd/arcane/issues/18) was the pilot for a [checked proof](verified-transfer.md).
 
 ### A rejected mutation
 
