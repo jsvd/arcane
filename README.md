@@ -20,8 +20,10 @@ Changing the distance at which an enemy attacks should be easy to evaluate. Star
 - Define scenes and rules in TypeScript. Run pure gameplay tests without a window or GPU.
 - Register game state and actions for inspection through the CLI and MCP. Games that run on [`step`](docs/simulation.md) give agents their own actions. Other demos show what they measure, and agents press their keys.
 - Record inputs, check properties and sample frame data. Combine these measurements with visual checks for rendering changes.
+- Build a game as a web page from the same TypeScript, with buttons for phones. It needs WebGPU, and only Chromium was tried. See [Playing in a Browser](docs/browser.md).
+- Build levels with stacked floors, stairs and bridges. The [gatehouse](demos/two-storey-encounter/README.md) is a small encounter on two floors that uses them.
 
-[Engine guarantees](docs/audits/engine-guarantees.md) lists what is tested and what is not. Not verified so far: physical GPUs, sound, and systems other than Linux x64. That games stay easy to change is the goal, and [the measurement](https://github.com/jsvd/arcane/issues/38) has not been run. Two versions of a game can be [compared on the same seeds](docs/simulation.md#comparing-versions-of-a-game). Doing so in a running game is [in progress](https://github.com/jsvd/arcane/issues/41).
+[Engine guarantees](docs/audits/engine-guarantees.md) lists what is tested and what is not. Not verified so far: physical GPUs, sound, and systems other than Linux x64. That games stay easy to change is the goal, and [the measurement](https://github.com/jsvd/arcane/issues/38) has not been run. Two versions of a game can be [compared on the same seeds](docs/simulation.md#comparing-versions-of-a-game). It also works [in a running game](docs/agent-tooling.md#comparing-rules-in-a-running-game).
 
 ## What It Looks Like
 
@@ -82,21 +84,23 @@ arcane new my-game && cd my-game
 arcane dev
 ```
 
+**The published version, 0.26.1, is older than this page.** What the [changelog](CHANGELOG.md) lists under *Unreleased* needs a build [from source](#development).
+
 Save a change to reload the game. A game on `step` goes on at the same tick, and other games start over. If the new code fails, the old code goes on. See [Hot Reload](docs/testing-hot-reload.md).
 
 ## Features
 
-**Rendering**: Sprites, shapes, tilemaps, parallax, MSDF text, post-processing (bloom, CRT), custom WGSL shaders, 2D global illumination
+**Rendering**: Sprites, shapes, tilemaps, parallax, MSDF text, post-processing (bloom, CRT), custom WGSL shaders, 2D global illumination, masks, normal maps and glow. Optional [light for stacked floors](docs/spatial.md#light) with shadows, not timed on a real graphics card yet
 
-**Animation**: Sprite sheets, state machines, transitions, blending, frame events
+**Animation**: Sprite sheets, state machines, transitions, blending, frame events, meshes and characters with bones
 
-**Physics**: Rigid bodies, circle/AABB collision, joints, raycasts, sleep system (Rust-native)
+**Physics**: Rigid bodies, circle/AABB collision, joints, raycasts, sleep system (Rust-native). Not in Node tests or browser builds, see [the proposal to change that](docs/rfcs/0002-physics-in-the-world.md)
 
 **Audio**: Spatial audio, crossfade, bus mixing, pooling, pitch variation
 
 **UI**: Buttons, sliders, checkboxes, text input, focus management, nine-slice panels
 
-**Input**: Keyboard, mouse, gamepad, multi-touch, action mapping with buffering
+**Input**: Keyboard, mouse, gamepad, multi-touch, action mapping with buffering, buttons on touch screens in browser builds
 
 **Grids**: Cartesian, isometric, hexagonal coordinate systems with pathfinding. [Stacked floors](docs/spatial.md) for bridges and stairs, with paths for walkers and fliers
 
@@ -115,6 +119,7 @@ arcane new <name>        # Create project from template (--structured for a rule
 arcane dev [entry.ts]    # Run with hot-reload + MCP server
 arcane test              # Run all *.test.ts files
 arcane check             # Type-check project
+npm run web              # In a project: build it for browsers into dist/web
 arcane call <entry.ts> list_actions observe   # Use the MCP tools without a window
 arcane explain player.hp --writers     # Which rules write a field. Also: arcane understand, arcane impact
 ```

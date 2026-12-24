@@ -4,14 +4,16 @@ import { isEffect } from "./effects.ts";
 /** What a page leaves out, and what the player gets instead. */
 export type Unsupported = { feature: string; effect: string };
 
-export const GAMEPADS: Unsupported = { feature: "gamepads", effect: "Gamepads are not read" };
+export const STRANGE_GAMEPAD: Unsupported = {
+  feature: "a gamepad without the standard mapping", effect: "The browser does not know its buttons and sticks, so they are not read",
+};
 const LIGHT_SPACE: Unsupported = { feature: "lightSpace", effect: "lightSpace() is left out. Sprites look as they do without it" };
 
 /** Something that a newer engine has and this host has never heard of. */
 const unknown = (feature: string): Unsupported => ({ feature, effect: "The browser host does not know it, so it is left out" });
 
 /** Everything that the renderer looks at. */
-const FRAME_FIELDS = ["camera", "background", "lighting", "passes", "shaderParams", "effectParams", "audio"];
+const FRAME_FIELDS = ["camera", "background", "lighting", "passes", "shaderParams", "effectParams", "audio", "touchControls", "minViewport"];
 const LIGHTING_FIELDS = ["ambient", "pointLights", "directionalLights", "spotLights", "emissives", "occluders", "gi", "space"];
 const PASS_FIELDS = ["target", "space", "masks", "sprites", "vertices", "places", "shapes", "sdf", "texts"];
 const SOUND_COMMANDS: AudioCommand["type"][] = [

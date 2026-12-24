@@ -173,7 +173,9 @@ arcane/
 │   │   ├── gpu.ts                 — Short forms for WebGPU
 │   │   ├── native.ts              — Shaders and font of the native renderer, written by scripts/generate-native.mjs
 │   │   ├── font.ts                — Textures of the built-in font
-│   │   ├── input.ts               — PageInput: DOM events into FrameInput
+│   │   ├── input.ts               — PageInput: DOM events into FrameInput. fitViewport(): the picture on a small screen
+│   │   ├── controls.ts            — Buttons beside the picture on a touch screen
+│   │   ├── gamepad.ts             — PageGamepads: gamepads into FrameInput
 │   │   ├── audio.ts               — Sound commands with Web Audio
 │   │   ├── storage.ts             — Saves in localStorage
 │   │   ├── unsupported.ts         — What a browser cannot show, and what the player gets instead
@@ -301,6 +303,7 @@ arcane/
 │   │   ├── actions.ts                — createInputMap(), isActionDown(), buffering
 │   │   ├── direction.ts              — One direction from keys or a stick
 │   │   ├── presets.ts                — WASD_ARROWS and other maps
+│   │   ├── touch.ts               — setTouchControls(): actions as buttons on a touch screen
 │   │   ├── index.ts                  — Barrel export
 │   ├── tweening/                 — Values that change over time
 │   │   ├── types.ts                  — Tween types

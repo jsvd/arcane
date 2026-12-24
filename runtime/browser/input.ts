@@ -8,7 +8,16 @@ export type KeyEvent = {
 };
 export type Point = { clientX: number; clientY: number };
 export type TouchPoint = Point & { identifier: number };
-export type Box = { left: number; top: number };
+/** Where the picture is on the page. `scale`: CSS pixels for each logical pixel of the game. */
+export type Box = { left: number; top: number; scale: number };
+type Size = { width: number; height: number };
+
+/** What a game sees of a picture with this size on the page. If that is less than it needs, everything is drawn smaller. */
+export function fitViewport({ width, height }: Size, least: Size, pixelRatio: number): { viewport: FrameInput["viewport"]; scale: number } {
+  const scale = Math.min(1, width / (least.width || 1), height / (least.height || 1));
+  const units = (size: number) => scale === 1 ? size : Math.round(size / scale);
+  return { viewport: { width: units(width), height: units(height), scale: pixelRatio * scale }, scale };
+}
 
 /** What a key types without Shift on a US keyboard. A page cannot ask for the layout. */
 const UNSHIFTED: Record<string, string> = {
@@ -32,6 +41,8 @@ const TAKEN = /^(Arrow.+|Space|Tab|Backspace|PageUp|PageDown|Home|End|'|\/)$/;
 
 /** DOM buttons are left, middle, right. Those of the engine are left, right, middle. */
 const BUTTONS = [0, 2, 1];
+
+export const NO_GAMEPAD: FrameInput["gamepad"] = { count: 0, name: "", down: [], pressed: [], axes: {} };
 
 /** Collects what happens between two frames. A press is seen even if it ended before the frame. */
 export class PageInput {
@@ -65,8 +76,15 @@ export class PageInput {
     if (key === "Meta") this.#held.clear();
   }
 
-  mouseMove({ clientX, clientY }: Point, { left, top }: Box): void {
-    this.#mouse = { x: clientX - left, y: clientY - top };
+  /** The keys that something else than a keyboard holds now, such as a finger on a button. A frame cannot tell it from keys. */
+  hold(source: string, keys: readonly string[]): void {
+    const codes = keys.map((key) => `${source}: ${key}`);
+    for (const code of [...this.#held.keys()]) if (code.startsWith(`${source}: `) && !codes.includes(code)) this.#held.delete(code);
+    keys.forEach((key, i) => { if (!this.#held.has(codes[i])) this.keyDown({ key: key === "Space" ? " " : key, code: codes[i] }); });
+  }
+
+  mouseMove({ clientX, clientY }: Point, { left, top, scale }: Box): void {
+    this.#mouse = { x: (clientX - left) / scale, y: (clientY - top) / scale };
   }
 
   mouseDown(button: number): void {
@@ -81,9 +99,9 @@ export class PageInput {
   }
 
   /** All fingers that are on the canvas now. */
-  touch(points: Iterable<TouchPoint>, { left, top }: Box): void {
+  touch(points: Iterable<TouchPoint>, { left, top, scale }: Box): void {
     const now = new Map([...points].map(({ identifier, clientX, clientY }) =>
-      [identifier, { x: clientX - left, y: clientY - top }]));
+      [identifier, { x: (clientX - left) / scale, y: (clientY - top) / scale }]));
     for (const id of this.#touches.keys()) if (!now.has(id)) this.#touches.delete(id);
     for (const [id, point] of now) this.#touches.set(id, point);
   }
@@ -96,12 +114,12 @@ export class PageInput {
   }
 
   /** The input of a frame. What was pressed and typed is gone after it. */
-  read(dt: number, viewport: FrameInput["viewport"]): FrameInput {
+  read(dt: number, viewport: FrameInput["viewport"], gamepad = NO_GAMEPAD): FrameInput {
     const input: FrameInput = {
       dt, viewport,
       keysDown: [...this.#down()], keysPressed: [...this.#pressed], typedText: this.#typed,
       mouse: { ...this.#mouse, down: [...this.#buttons], pressed: [...this.#buttonsPressed] },
-      gamepad: { count: 0, name: "", down: [], pressed: [], axes: {} },
+      gamepad,
       touches: [...this.#touches.values()],
     };
     this.#pressed.clear();

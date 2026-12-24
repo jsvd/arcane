@@ -3,14 +3,17 @@ import { recordFrame } from "../testing/frames.ts";
 import * as agent from "../agent/index.ts";
 import { createHeadlessHost, IDLE_INPUT } from "../host/headless.ts";
 import { host } from "../host/index.ts";
-import type { Asset, AudioCommand, FrameOutput, Pass, SdfShape } from "../host/types.ts";
+import type { Asset, AudioCommand, FrameOutput, Pass, SdfShape, TouchControls } from "../host/types.ts";
 import { createMemoryStorage } from "../persistence/storage.ts";
 import * as R from "../rendering/index.ts";
 import { drawCircle, drawLine, drawTriangle } from "../ui/shapes.ts";
 import { createAudioPlayer } from "./audio.ts";
 import { createPageHost } from "./host.ts";
 import type { PageParts } from "./host.ts";
-import { keyNames, PageInput } from "./input.ts";
+import { crossKeys } from "./controls.ts";
+import { PageGamepads } from "./gamepad.ts";
+import type { PagePad } from "./gamepad.ts";
+import { fitViewport, keyNames, PageInput } from "./input.ts";
 import * as noAgent from "./no-agent.ts";
 import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, lightNumbers, planPass, viewMatrix } from "./plan.ts";
 import type { Batch, Step } from "./plan.ts";
@@ -328,7 +331,7 @@ describe("the input of a page", () => {
   const viewport = { width: 100, height: 100, scale: 1 };
   const read = (input: PageInput) => input.read(0.016, viewport);
   const a = { key: "a", code: "KeyA" };
-  const box = { left: 10, top: 20 };
+  const box = { left: 10, top: 20, scale: 1 };
 
   it("holds a key until it is released, and presses it once", () => {
     const input = new PageInput();
@@ -390,6 +393,55 @@ describe("the input of a page", () => {
     assert.deepEqual(read(input).mouse.down, [2]);
   });
 
+  it("counts in the units of the game where the picture is made smaller", () => {
+    const { viewport, scale } = fitViewport({ width: 400, height: 700 }, { width: 800, height: 600 }, 3);
+    assert.deepEqual([viewport, scale], [{ width: 800, height: 1400, scale: 1.5 }, 0.5]);
+    const input = new PageInput();
+    input.mouseMove({ clientX: 210, clientY: 120 }, { left: 10, top: 20, scale });
+    input.touch([{ identifier: 1, clientX: 110, clientY: 20 }], { left: 10, top: 20, scale });
+    const { mouse, touches } = read(input);
+    assert.deepEqual([mouse.x, mouse.y, touches], [400, 200, [{ x: 200, y: 0 }]]);
+  });
+
+  it("does not change a picture that has room, or a game that takes any size", () => {
+    const seen = (width: number, height: number, least: [number, number]) => {
+      const { viewport, scale } = fitViewport({ width, height }, { width: least[0], height: least[1] }, 2);
+      return [viewport.width, viewport.height, viewport.scale, scale];
+    };
+    assert.deepEqual(seen(1000, 600, [800, 600]), [1000, 600, 2, 1]);
+    assert.deepEqual(seen(390, 500, [0, 0]), [390, 500, 2, 1]);
+    assert.deepEqual(seen(844, 300, [800, 600]), [1688, 600, 1, 0.5]);
+  });
+
+  it("cannot tell a button on the screen from a key", () => {
+    const frames = (down: (input: PageInput, key: string, code: string) => void, up: (input: PageInput, code: string) => void) => {
+      const input = new PageInput();
+      const steps: (() => void)[] = [
+        () => down(input, "a", "KeyA"), () => {}, () => down(input, "Space", "Space"), () => up(input, "KeyA"), () => up(input, "Space"),
+        () => { down(input, "ArrowLeft", "ArrowLeft"); up(input, "ArrowLeft"); }, () => down(input, "1", "Digit1"),
+      ];
+      return steps.map((step) => { step(); return read(input); });
+    };
+    const keys = frames((input, key, code) => input.keyDown({ key: key === "Space" ? " " : key, code }), (input, code) => input.keyUp({ key: "", code }));
+    const buttons = frames((input, key, code) => input.hold(code, [key]), (input, code) => input.hold(code, []));
+    assert.deepEqual(buttons, keys);
+    assert.deepEqual(keys[2], { ...IDLE_INPUT, dt: 0.016, viewport, keysDown: ["a", "Space"], keysPressed: ["Space"], typedText: " " });
+  });
+
+  it("holds a key until the last finger leaves it, and all keys of a finger until it moves on", () => {
+    const input = new PageInput();
+    input.hold("one", ["a"]);
+    input.hold("two", ["a", "d"]);
+    input.hold("one", []);
+    let frame = read(input);
+    assert.deepEqual([frame.keysDown, frame.keysPressed], [["a", "d"], ["a", "d"]]);
+    input.hold("two", ["d", "w"]);
+    frame = read(input);
+    assert.deepEqual([frame.keysDown, frame.keysPressed], [["d", "w"], ["w"]]);
+    input.releaseAll();
+    assert.deepEqual(read(input).keysDown, []);
+  });
+
   it("keeps the oldest finger first, whatever the browser reports first", () => {
     const input = new PageInput();
     const [one, two] = [{ identifier: 7, clientX: 10, clientY: 20 }, { identifier: 3, clientX: 11, clientY: 22 }];
@@ -408,6 +460,64 @@ describe("the input of a page", () => {
     input.releaseAll();
     const frame = read(input);
     assert.deepEqual([frame.keysDown, frame.mouse.down, frame.touches], [[], [], []]);
+  });
+});
+
+describe("the cross for a thumb", () => {
+  const all = { left: "a", right: "d", up: "w", down: "s" };
+  const at = (x: number, y: number, directions: TouchControls["directions"] = all, diagonals = false) =>
+    crossKeys({ buttons: [], directions, diagonals }, x, y).join("");
+
+  it("holds the nearest direction, and nothing in the middle or outside", () => {
+    assert.deepEqual([at(-0.9, 0.1), at(0.5, 0.4), at(0.1, -0.8), at(0.3, 0.5)], ["a", "d", "w", "s"]);
+    assert.deepEqual([at(0.1, 0.1), at(1.1, 0), at(0, -1.01)], ["", "", ""]);
+    assert.equal(at(0.7, 0.7).length, 1);
+  });
+
+  it("holds two between directions only if the game wants that", () => {
+    assert.deepEqual([at(0.7, 0.7, all, true), at(-0.6, -0.8, all, true), at(0.9, 0.2, all, true)], ["ds", "aw", "d"]);
+  });
+
+  it("asks only for the side where there is no up and down, and leaves out what is missing", () => {
+    const sides = { left: "a", right: "d" };
+    assert.deepEqual([at(-0.3, 0.9, sides), at(0.3, -0.9, sides)], ["a", "d"]);
+    assert.deepEqual([at(0.1, 0.8, { ...sides, up: "w" }), at(0.1, -0.8, { ...sides, up: "w" })], ["", "w"]);
+  });
+});
+
+describe("a gamepad in a page", () => {
+  /** With these buttons down, by their place in the standard mapping, and values for triggers. */
+  const pad = (down: number[], axes: number[] = [0, 0, 0, 0], values: Record<number, number> = {}): PagePad => ({
+    id: "Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)", connected: true, mapping: "standard", axes,
+    buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: down.includes(i) || values[i] > 0, value: values[i] ?? Number(down.includes(i)) })),
+  });
+
+  it("has the names of the Xbox layout, and presses once", () => {
+    const pads = new PageGamepads();
+    assert.deepEqual(pads.read([null, pad([0, 14])]), { count: 1, name: "Xbox 360 Controller", down: ["A", "DPadLeft"], pressed: ["A", "DPadLeft"], axes: {} });
+    assert.deepEqual(pads.read([pad([0, 3]), null, pad([])]), { count: 2, name: "Xbox 360 Controller", down: ["A", "Y"], pressed: ["Y"], axes: {} });
+    assert.deepEqual(pads.read([null]), { count: 0, name: "", down: [], pressed: [], axes: {} });
+    // Every button of the standard mapping, https://www.w3.org/TR/gamepad/#remapping
+    const names = Array.from({ length: 17 }, (_, i) => new PageGamepads().read([pad([i])]).down.join());
+    assert.deepEqual(names, ["A", "B", "X", "Y", "LeftBumper", "RightBumper", "LeftTrigger", "RightTrigger", "Select", "Start",
+      "LeftStick", "RightStick", "DPadUp", "DPadDown", "DPadLeft", "DPadRight", "Guide"]);
+  });
+
+  it("has sticks that are negative to the left and upwards, and leaves out those at rest", () => {
+    const { axes } = new PageGamepads().read([pad([], [-1, -0.5, 0.0005, 1.00001])]);
+    assert.deepEqual(axes, { LeftStickX: -1, LeftStickY: -0.5, RightStickY: 1 });
+  });
+
+  it("presses a trigger at three quarters and releases it a little later", () => {
+    const pads = new PageGamepads();
+    const states = [0.5, 0.75, 0.7, 0.65].map((value) => pads.read([pad([], undefined, { 7: value })]));
+    assert.deepEqual(states.map(({ down, pressed, axes }) => [down.length, pressed.length, axes.RightTrigger]),
+      [[0, 0, 0.5], [1, 1, 0.75], [1, 0, 0.7], [0, 0, 0.65]]);
+  });
+
+  it("does not guess the buttons of an unknown one", () => {
+    const strange = { ...pad([0], [1, 1]), id: "0079-0011-Old Pad", mapping: "" };
+    assert.deepEqual(new PageGamepads().read([strange]), { count: 1, name: "Old Pad", down: [], pressed: [], axes: {} });
   });
 });
 
@@ -487,6 +597,7 @@ describe("the host of a page", () => {
       audio: { add: () => {}, run: (commands) => { calls.push(["audio", commands.length]); }, takeEnded: () => [7] },
       storage: createMemoryStorage(), glyphs: new Uint8Array(768), texts: new Map([["level.txt", "#.#"]]),
       fetchFile: () => new Promise(() => {}), decodeImage: () => new Promise(() => {}),
+      arrange: ({ minViewport }) => { calls.push(["arrange", minViewport.width]); },
       unsupported: ({ feature }) => { said.push(feature); }, fail: () => {}, ...more,
     };
     return { host: createPageHost(page), page, calls, said };

@@ -40,6 +40,7 @@ export {
   isMouseButtonDown,
   isMouseButtonPressed,
   getViewportSize,
+  setMinViewport,
   getScaleFactor,
   setBackgroundColor,
   screenToWorld,

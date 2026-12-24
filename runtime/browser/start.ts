@@ -2,16 +2,21 @@
  * Starts a game in a web page: `node runtime/browser/build.mjs` writes a page that calls {@link start}.
  * No engine module may be imported here that needs a host, because the host is made first.
  */
-import type { FrameInput, Host } from "../host/types.ts";
+import type { FrameInput, FrameOutput, Host } from "../host/types.ts";
 import { createAudioPlayer } from "./audio.ts";
 import type { AudioPlayer } from "./audio.ts";
+import { createControls } from "./controls.ts";
+import { PageGamepads } from "./gamepad.ts";
 import { createPageHost } from "./host.ts";
-import { PageInput } from "./input.ts";
+import { fitViewport, PageInput } from "./input.ts";
+import type { Box } from "./input.ts";
 import { glyphs } from "./native.ts";
 import { createRenderer } from "./renderer.ts";
 import { createWebStorage } from "./storage.ts";
-import { GAMEPADS } from "./unsupported.ts";
+import { STRANGE_GAMEPAD } from "./unsupported.ts";
 import type { Unsupported } from "./unsupported.ts";
+
+type Layout = Pick<FrameOutput, "touchControls" | "minViewport">;
 
 export type Game = {
   /** Load the entry module of the game. */
@@ -20,6 +25,8 @@ export type Game = {
   files: string;
   /** Text files to fetch before the game starts. */
   texts: readonly string[];
+  /** What surrounds the picture in the first frame, so that nothing moves when it is drawn. */
+  layout: Layout;
   /** Only in debug builds: gets everything that a tool may want to look at. */
   debug?: (page: DebugPage) => void;
 };
@@ -37,7 +44,7 @@ export type DebugPage = {
 /** Longest time that one frame may take for the game, as in the native window. */
 const MAX_FRAME = 0.25;
 
-export async function start({ load, files, texts, debug }: Game): Promise<void> {
+export async function start({ load, files, texts, layout, debug }: Game): Promise<void> {
   const { document, navigator, window, performance, fetch, AudioContext, createImageBitmap, URL } = globalThis as any;
   const canvas = document.querySelector("canvas");
   const message = document.querySelector("#message");
@@ -62,7 +69,9 @@ export async function start({ load, files, texts, debug }: Game): Promise<void> 
     unsupported.push(what);
     console.warn(`[arcane] Not supported in a browser: ${what.feature}. ${what.effect}`);
   };
-  window.addEventListener("gamepadconnected", () => report(GAMEPADS), { once: true });
+  window.addEventListener("gamepadconnected", ({ gamepad }: any) => {
+    if (gamepad.mapping !== "standard" && !unsupported.includes(STRANGE_GAMEPAD)) report(STRANGE_GAMEPAD);
+  });
   window.addEventListener("error", ({ message: text }: any) => stop(`The game stopped. ${text}`));
   window.addEventListener("unhandledrejection", ({ reason }: any) => stop(`The game stopped. ${reason}`));
 
@@ -81,21 +90,47 @@ export async function start({ load, files, texts, debug }: Game): Promise<void> 
   };
 
   const input = new PageInput();
+  const gamepads = new PageGamepads();
+  const connectedPads = () => {
+    try {
+      return navigator.getGamepads();
+    } catch {
+      return []; // The page is in a frame that must not ask
+    }
+  };
+  const find = (selector: string) => document.querySelector(selector);
+  const controls = createControls({ root: find("nav"), cross: find("#cross"), buttons: find("#buttons") }, (finger, keys) => {
+    audio.unlock();
+    input.hold(finger, keys);
+  });
+  let { minViewport } = layout;
+  const arrange = (next: Layout) => {
+    controls.show(next.touchControls);
+    ({ minViewport } = next);
+  };
+  arrange(layout);
+
   let dt = 0;
+  /** CSS pixels for each logical pixel of the game. */
+  let pictureScale = 1;
   const readInput = (): FrameInput => {
-    const scale = window.devicePixelRatio;
+    const ratio = window.devicePixelRatio;
     // A hidden page can have no size, which no GPU texture can
     const width = Math.max(canvas.clientWidth, 1);
     const height = Math.max(canvas.clientHeight, 1);
-    const [w, h] = [Math.round(width * scale), Math.round(height * scale)];
+    const [w, h] = [Math.round(width * ratio), Math.round(height * ratio)];
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
-    return input.read(dt, { width, height, scale });
+    const { viewport, scale } = fitViewport({ width, height }, minViewport, ratio);
+    pictureScale = scale;
+    const gamepad = gamepads.read(connectedPads());
+    if (gamepad.pressed.length) audio.unlock();
+    return input.read(dt, viewport, gamepad);
   };
 
   const audio = createAudioPlayer(new AudioContext(), fail);
   const host = createPageHost({
-    readInput, audio, fail, fetchFile,
+    readInput, arrange, audio, fail, fetchFile,
     renderer: createRenderer(navigator.gpu, device, canvas, fail),
     // Asked for each time, because a browser that forbids storage throws here
     storage: createWebStorage(() => window.localStorage, `arcane:${new URL(".", document.baseURI).pathname}:`),
@@ -104,7 +139,15 @@ export async function start({ load, files, texts, debug }: Game): Promise<void> 
     decodeImage: (blob) => createImageBitmap(blob, { premultiplyAlpha: "none", colorSpaceConversion: "none" }),
     unsupported: report,
   });
-  listen(window, canvas, input, audio);
+  const box = (): Box => {
+    const { left, top } = canvas.getBoundingClientRect();
+    return { left, top, scale: pictureScale };
+  };
+  const release = () => {
+    controls.release();
+    input.releaseAll();
+  };
+  listen(window, canvas, input, audio, box, release);
   // runtime/host/index.ts takes it from here
   window.__arcaneHost = host;
   await load();
@@ -144,8 +187,12 @@ export async function start({ load, files, texts, debug }: Game): Promise<void> 
 }
 
 /** Pass the events of the page on. A tap also clicks, because browsers turn it into mouse events. */
-function listen(window: any, canvas: any, input: PageInput, audio: AudioPlayer): void {
-  const box = () => canvas.getBoundingClientRect();
+function listen(window: any, canvas: any, input: PageInput, audio: AudioPlayer, box: () => Box, release: () => void): void {
+  const { document } = window;
+  // Controls for fingers are only for screens that are touched
+  const useTouch = () => document.body.classList.add("touch");
+  if (window.matchMedia("(pointer: coarse)").matches) useTouch();
+  else window.addEventListener("touchstart", useTouch, { once: true, passive: true });
   const touch = (event: any) => input.touch(event.targetTouches, box());
   window.addEventListener("keydown", (event: any) => {
     audio.unlock();
@@ -162,5 +209,7 @@ function listen(window: any, canvas: any, input: PageInput, audio: AudioPlayer):
   canvas.addEventListener("contextmenu", (event: any) => event.preventDefault());
   for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) canvas.addEventListener(type, touch, { passive: true });
   canvas.addEventListener("touchend", () => audio.unlock());
-  window.addEventListener("blur", () => input.releaseAll());
+  // A page that is not in front does not hear about releases
+  window.addEventListener("blur", release);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) release(); });
 }

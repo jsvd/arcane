@@ -41,12 +41,35 @@ The folder `build-<hash>` is named after its contents, so a browser never mixes 
 | Lights and global illumination | The same | |
 | Keyboard | DOM events | The name of a key without Shift is known for US symbols and digits only |
 | Mouse | DOM events | |
-| Touch | All fingers. A tap is also a click, so a game for the mouse can be tapped | A window gives no clicks for touches |
+| Touch | All fingers. A tap is also a click, so a game for the mouse can be tapped. [Buttons](#phones) for the rest | A window gives no clicks for touches, and shows no buttons |
+| Gamepads | The first one, if the browser knows its layout | Sticks are not cleaned near the middle. [Up and the triggers](#gamepads) differ from the window, which does not do what the guide says |
 | Sound | Web Audio | It starts with the first click, touch or key, as browsers demand. Short sounds before that are lost, often with that of the first key itself. Loops wait. Panning works, which the native player ignores. How loud distant sounds are was not compared |
 | Saves | `localStorage`, apart for each path on a site | A browser can delete them, and holds about 5 MB for a site |
 | Images | Decoded by the browser | They appear when they have arrived. Nothing waits for them |
 
 A page knows when the game runs: the first frame leaves the [performance mark](https://developer.mozilla.org/docs/Web/API/Performance/mark) `arcane:first-frame`.
+
+### Phones
+
+A game says which of its actions need a button. The page shows them where the screen is touched, below the picture when the phone is upright and beside it when it lies on its side. They never cover the picture. Nothing else of the game changes, because a button presses the key of its action. A frame, an agent and a recording cannot tell the two apart.
+
+```ts
+const input = createInputMap({ left: ["ArrowLeft"], right: ["ArrowRight"], jump: ["Space", "GamepadA"] });
+setTouchControls(input, { directions: { left: "left", right: "right" }, buttons: { jump: "Jump" } });
+setMinViewport(480, 320);   // optional
+```
+
+- Each button is at least 48 pixels large. Several fingers can hold several of them.
+- A button is released when the finger slides off it, and when the page loses focus. On the cross for directions a finger can slide from one to the other. It holds one direction at a time, unless the game sets `diagonals`.
+- `setTouchControls()` can be called again, for example for another text.
+- **The whole picture fits.** Every game gets room for at least 800 by 600 pixels of its own, the size of a new native window. On a smaller screen everything is drawn smaller, as sharp as the screen allows, and the mouse and fingers are counted in the units of the game. `setMinViewport()` changes the least size. A game that lays itself out for any size can set 0.
+- The page keeps out of the notch and the corners, and follows the address bar when it comes and goes.
+
+A game that is played with taps, or not on phones, needs none of this.
+
+### Gamepads
+
+Names, the triggers' points of 0.75 and 0.65, and the first gamepad of several are those of the native window. The values follow the [input guide](../templates/default/docs/input.md): a stick is **negative upwards**, and triggers have an axis. According to the source of its library, the native window gives sticks that are positive upwards, and no axes for triggers. That was not tried with a gamepad. A browser is asked once for each frame, so a press that begins and ends between two frames is not seen.
 
 ## What does not work
 
@@ -54,14 +77,15 @@ A page knows when the game runs: the first frame leaves the [performance mark](h
 | --- | --- | --- |
 | Rigid body physics | Nothing: the game does not start | An error. `--allow` does not help |
 | `lightSpace()` | Its sprites as without it: evenly bright, unless the game also sets ambient light | `lightSpace` |
-| Gamepads | No input | Nothing. The console says so when one is connected |
+| Gamepads whose layout the browser does not know | Its name, and no input | Nothing. The console says so when one is connected |
+| Rumble | None, as in the native window | Nothing |
 | Text input on a phone | No keyboard opens | Nothing |
 | Reverb | None, as in the native player | Nothing |
 | Hot reload, inspector, MCP server | Not there | Nothing |
 
 A kind of draw, light, effect, asset or sound command that this host has never heard of is named and left out, and the build stops at it. `--allow` with that name builds anyway. So a new feature of the engine cannot disappear without a word.
 
-Of the 34 demos that open a window, 31 build as they are. The gatehouse needs `--allow lightSpace`. `demos/roguelike/encounter-visual.ts` needs `--debug`, because it compares rules with agent tools, and `physics-playground` cannot be built. `node scripts/check-browser.mjs --demos` compares this with the build of each.
+Of the 34 demos that open a window, 32 build as they are. The gatehouse is one of them, because it starts without its light. Who switches it on sees no difference, and the console says why. `demos/roguelike/encounter-visual.ts` needs `--debug`, because it compares rules with agent tools, and `physics-playground` cannot be built. `node scripts/check-browser.mjs --demos` compares this with the build of each.
 
 ## Rules that give the same everywhere
 
@@ -69,7 +93,9 @@ A recording from Node or `arcane test` plays the same in a browser, tick by tick
 
 ## What was checked
 
-`node scripts/check-browser.mjs` builds games, serves them under a path and plays them. It wins the hunt by taps in the public build and compares the save with that of Node. It builds a new project with nothing but its own files. It checks keys, fingers, the window size, an image, sound after the first key, a save over a reload and the messages. It replays 29 whole games of 5,079 ticks from Node.
+`node scripts/check-browser.mjs` builds games, serves them under a path and plays them. It wins the hunt by taps in the public build and compares the save with that of Node. It builds a new project with nothing but its own files. It checks keys, fingers, buttons on the screen, a gamepad that a script pretends to be, the window size, an image, sound after the first key, a save over a reload and the messages. It replays 29 whole games of 5,079 ticks from Node.
+
+`node scripts/check-two-storey.mjs --browser` plays the [gatehouse](../demos/two-storey-encounter/README.md) to each of its ends, once with keys and once on a screen of 390 by 844 pixels with the buttons alone. Every turn is the same as in Node.
 
 `--demos` builds every visual demo, plays up to 20 frames of it and looks for errors, not at the picture.
 
@@ -88,7 +114,7 @@ A recording from Node or `arcane test` plays the same in a browser, tick by tick
 
 What differs lies at edges of glyphs, circles and turned sprites. Two drivers draw these scenes, SwiftShader and lavapipe, both on the CPU.
 
-**Tested only in** Chromium 159.0.8154.112 on Linux, without a screen and with software rendering (SwiftShader). **Not tested:** Firefox, Safari, Edge, phones, other systems, real GPUs, real touch screens and whether the sound can be heard. The software renderer needs `--enable-unsafe-webgpu` and three more flags. Without them this Chromium finds no graphics device, which is how the message for players was checked.
+**Tested only in** Chromium 159.0.8154.112 on Linux, without a screen and with software rendering (SwiftShader). **Not tested:** Firefox, Safari, Edge, phones, other systems, real GPUs, real touch screens, **real gamepads**, a real address bar and whether the sound can be heard. The software renderer needs `--enable-unsafe-webgpu` and three more flags. Without them this Chromium finds no graphics device, which is how the message for players was checked.
 
 | Public build | Files | Size | Sent with gzip |
 | --- | ---: | ---: | ---: |

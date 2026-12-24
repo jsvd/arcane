@@ -48,7 +48,9 @@ host.readText = (path) => {
   assets.add(path);
   return readText.call(host, join(dirname(entry), path));
 };
+let layout;
 host.submitFrame = (frame) => {
+  layout ??= { touchControls: frame.touchControls, minViewport: frame.minViewport };
   unsupportedInFrame(frame).forEach(report);
   submitFrame.call(host, frame);
 };
@@ -61,4 +63,4 @@ for (let i = 0; i < FRAMES; i++) {
 }
 
 const modules = [...graph].map(([path, imports]) => ({ path, imports })).sort((a, b) => a.path < b.path ? -1 : 1);
-writeFileSync(3, JSON.stringify({ modules, assets: [...assets].sort(), unsupported: [...unsupported.values()] }));
+writeFileSync(3, JSON.stringify({ layout, modules, assets: [...assets].sort(), unsupported: [...unsupported.values()] }));
