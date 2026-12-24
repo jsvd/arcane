@@ -2,11 +2,13 @@
  * Hex pathfinding — A* and flood-fill reachability on hex grids.
  *
  * Uses cube coordinates (q, r, s) throughout.
- * Reuses the binary min-heap pattern from astar.ts but adapted for hex neighbors.
+ * The search is the one of findPath.
  */
 
 import { hex, hexDistance, hexNeighbors, hexEqual } from "../rendering/hex.ts";
 import type { HexCoord } from "../rendering/hex.ts";
+import { _notFound, _numbered, _search } from "./search.ts";
+import type { SearchResult } from "./types.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -36,64 +38,8 @@ export type HexPathOptions = {
   maxIterations?: number;
 };
 
-/** Result of a hex pathfinding search. */
-export type HexPathResult = {
-  /** Whether a path was found. */
-  found: boolean;
-  /** True when `maxIterations` stopped the search. A path may still exist. */
-  truncated: boolean;
-  /** Ordered array of hex coordinates from start to goal (inclusive). */
-  path: HexCoord[];
-  /** Total movement cost of the path. */
-  cost: number;
-  /** Number of cells explored during search. */
-  explored: number;
-};
-
-// ---------------------------------------------------------------------------
-// Binary min-heap (adapted for hex)
-// ---------------------------------------------------------------------------
-
-type HeapEntry = { key: string; f: number };
-
-function heapPush(heap: HeapEntry[], entry: HeapEntry): void {
-  heap.push(entry);
-  let i = heap.length - 1;
-  while (i > 0) {
-    const parent = (i - 1) >> 1;
-    if (heap[parent].f <= heap[i].f) break;
-    const tmp = heap[parent];
-    heap[parent] = heap[i];
-    heap[i] = tmp;
-    i = parent;
-  }
-}
-
-function heapPop(heap: HeapEntry[]): HeapEntry | undefined {
-  const len = heap.length;
-  if (len === 0) return undefined;
-  const top = heap[0];
-  const last = heap[len - 1];
-  heap.length = len - 1;
-  if (len > 1) {
-    heap[0] = last;
-    let i = 0;
-    const half = heap.length >> 1;
-    while (i < half) {
-      let child = (i << 1) + 1;
-      const right = child + 1;
-      if (right < heap.length && heap[right].f < heap[child].f) {
-        child = right;
-      }
-      if (heap[child].f >= heap[i].f) break;
-      const tmp = heap[child];
-      heap[child] = heap[i];
-      heap[i] = tmp;
-      i = child;
-    }
-  }
-  return top;
-}
+/** Result of a hex pathfinding search. The path has hex coordinates. */
+export type HexPathResult = SearchResult<HexCoord>;
 
 function hexKey(q: number, r: number): string {
   return `${q},${r}`;
@@ -139,74 +85,22 @@ export function findHexPath(
 
   // Check endpoints
   if (!grid.isWalkable(start.q, start.r) || !grid.isWalkable(goal.q, goal.r)) {
-    return { found: false, truncated: false, path: [], cost: 0, explored: 0 };
+    return _notFound();
   }
 
-  const gCost = new Map<string, number>();
-  const parent = new Map<string, string | null>();
-  const closed = new Set<string>();
-
-  const startKey = hexKey(start.q, start.r);
-  const goalKey = hexKey(goal.q, goal.r);
-
-  gCost.set(startKey, 0);
-  parent.set(startKey, null);
-
-  const heap: HeapEntry[] = [];
-  heapPush(heap, { key: startKey, f: hexDistance(start, goal) });
-
-  let iterations = 0;
-
-  while (heap.length > 0) {
-    const current = heapPop(heap)!;
-    const key = current.key;
-
-    if (closed.has(key)) continue;
-    if (iterations >= maxIterations) {
-      return { found: false, truncated: true, path: [], cost: 0, explored: iterations };
-    }
-    closed.add(key);
-    iterations++;
-
-    if (key === goalKey) {
-      // Reconstruct path
-      const path: HexCoord[] = [];
-      let k: string | null = goalKey;
-      while (k !== null) {
-        const [q, r] = k.split(",").map(Number);
-        path.push(hex(q, r));
-        k = parent.get(k) ?? null;
+  const cells = _numbered((cell: HexCoord) => hexKey(cell.q, cell.r));
+  return _search({
+    start: cells.numberOf(start),
+    goal: cells.numberOf(goal),
+    maxIterations,
+    estimate: (n) => hexDistance(cells.at(n), goal),
+    expand(n, reach) {
+      const { q, r } = cells.at(n);
+      for (const next of hexNeighbors(q, r)) {
+        if (grid.isWalkable(next.q, next.r)) reach(cells.numberOf(next), getCost ? getCost(next.q, next.r) : 1);
       }
-      path.reverse();
-      return { found: true, truncated: false, path, cost: gCost.get(goalKey)!, explored: iterations };
-    }
-
-    // Parse current position
-    const [cq, cr] = key.split(",").map(Number);
-    const currentG = gCost.get(key)!;
-
-    // Expand neighbors
-    const neighbors = hexNeighbors(cq, cr);
-    for (const n of neighbors) {
-      if (!grid.isWalkable(n.q, n.r)) continue;
-
-      const nKey = hexKey(n.q, n.r);
-      if (closed.has(nKey)) continue;
-
-      const moveCost = getCost ? getCost(n.q, n.r) : 1;
-      const newG = currentG + moveCost;
-      const oldG = gCost.get(nKey);
-
-      if (oldG === undefined || newG < oldG) {
-        gCost.set(nKey, newG);
-        parent.set(nKey, key);
-        const h = hexDistance(n, goal);
-        heapPush(heap, { key: nKey, f: newG + h });
-      }
-    }
-  }
-
-  return { found: false, truncated: false, path: [], cost: 0, explored: iterations };
+    },
+  }, cells.at);
 }
 
 // ---------------------------------------------------------------------------
