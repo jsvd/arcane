@@ -49,7 +49,7 @@ const one = (value: number) => value.toFixed(1).replace("-", "−");
 const signed = (value: number) => (value > 0 ? "+" : "") + one(value);
 const change = ({ value, interval }: Estimate) => `${signed(value!)} (${interval!.map(signed).join(" to ")})`;
 
-export function pageHtml({ games, starts, met, away, stairs, stumbling, hit, examples, tuning }: Facts, playLink: string): string {
+export function pageHtml({ starts, met, away, stairs, stumbling, hit, examples, tuning }: Facts, playLink: string): string {
   const turns = away.chosen.turns;
   const faster = tuning.find(({ id }) => id === "pause-2")!;
   const [win, loss, strange] = examples.original;
@@ -72,12 +72,12 @@ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; fon
 thead th { font-weight: 700; } td { white-space: nowrap; font-variant-numeric: tabular-nums; } small { font-size: 11.5px; color: var(--soft); }
 </style>
 <h1>Should the skeleton rest?</h1>
-<p>You decide whether one enemy rule in the roguelike room changes. Nothing has changed yet. Play before you read on: the rest tells you what to look for.</p>
+<p>One enemy rule could change, and you decide. Play first: what follows tells you what to look for.</p>
 <a class="play" href="${playLink}">Play both first, without knowing which is which</a>
 <p><b>Asked:</b> can players get away from the skeleton more often, while it stays dangerous?</p>
 <p><b>Original:</b> it walks as fast as you. Once it is beside you, you cannot shake it off.<br>
 <b>Proposed:</b> the same, but it takes no step in every 4th turn. It still hits if you stand beside it.</p>
-<table><thead>${row(`<b>Scripted players, ${starts} new starts</b>`, "<b>Original</b>", "<b>Proposed</b>")}</thead><tbody>
+<table><thead>${row(`<b>Scripts, ${starts} new starts</b>`, "<b>Original</b>", "<b>Proposed</b>")}</thead><tbody>
 ${row("Got away after it had caught up", `${Math.round(away.original.share * met)} of ${met}`, `${Math.round(away.chosen.share * met)} of ${met}`)}
 ${row("Turns of running that took", "never", `${Math.round(mean(turns))} (${Math.min(...turns)} to ${Math.max(...turns)})`)}
 ${row(`HP lost on the way to the stairs<br><small>change ${change(stairs.change)}</small>`, one(stairs.before.value!), one(stairs.after.value!))}
@@ -90,10 +90,10 @@ ${row("Hits someone who stands still", `${hit.original} of ${starts}`, `${hit.ch
 In room ${theirLoss.room} it dies in turn ${theirLoss.mine.turns} of the proposed one, which is also its <b>strangest</b> game: in the original that hero kills the skeleton and wins.
 <b>Strangest original:</b> room ${strange.room}, dead in turn ${strange.mine.turns}, but in the proposed one it kills the skeleton.</p>
 <h2>What the numbers cannot say</h2>
-<p><b>Whether it is more fun.</b> And ${Math.round(mean(turns))} turns is a long run: the stairs are about 5 turns away, and two hits kill the skeleton. You may hardly notice the change.
-Resting every 2nd turn also freed every hero, after ${Math.round(mean(faster.turns))} turns. On a tie the test takes the first one tried, and that was the smallest change.</p>
+<p><b>Whether it is more fun.</b> Scripts played, not people. And ${Math.round(mean(turns))} turns is a long run: the stairs are about 5 turns away, and two hits kill the skeleton. You may hardly notice the change.
+On the 64 starts for tuning, resting every 2nd turn freed every hero after ${Math.round(mean(faster.turns))} turns. It was tried later, and on a tie the first one counts.</p>
 <h2>Your choice</h2>
-<p><b>Apply it,</b> <b>leave the original,</b> or <b>test “every 2nd turn”</b> on new starts. If you felt no difference, take one of the last two. Applying is a small patch, but this room is the engine's reference, so 23 tests need new values. <small>${games.toLocaleString("en")} games. A skeleton that never attacks was rejected, as it should be.</small></p>
+<p><b>Apply it, leave the original,</b> or <b>test “every 2nd turn”</b> on new starts. If you felt no difference, take one of the last two. To apply it, 23 tests need new values, because this room is the engine's reference.</p>
 </html>
 `;
 }
