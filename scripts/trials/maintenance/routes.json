@@ -1,0 +1,44 @@
+[
+  {
+    "name": "the ending with a friend",
+    "since": 5,
+    "until": 7,
+    "play": "left, left, up, take potion, right, right, right, talk help, down, down, down, down, down, right, right, right, right, right, right",
+    "ending": "friend"
+  },
+  {
+    "name": "the ending with a friend",
+    "since": 8,
+    "play": "left, left, up, take potion, right, right, right, talk help, down, up, down, down, down, down, right, right, right, right, right, right",
+    "ending": "friend"
+  },
+  {
+    "name": "poison on the stairs",
+    "since": 2,
+    "until": 3,
+    "play": "down, down, down, down, right, right, right, right, right, right, up, left, right, right",
+    "poisoned": true
+  },
+  {
+    "name": "poison on the stairs",
+    "since": 4,
+    "until": 6,
+    "play": "down, down, down, down, right, right, right, right, right, right, up, left, right, right",
+    "poisoned": true,
+    "ending": "alone"
+  },
+  {
+    "name": "poison on the stairs",
+    "since": 7,
+    "play": "down, down, down, down, right, right, right, right, right, right, up, left, right, right",
+    "poisoned": true,
+    "ending": "alone"
+  },
+  {
+    "name": "the last HP on the stairs",
+    "since": 7,
+    "play": "down, down, down, down, right, right, right, right, right, right, up, up, up, left, right, right",
+    "poisoned": true,
+    "ending": "alone"
+  }
+]
