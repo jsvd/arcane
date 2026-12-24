@@ -113,6 +113,7 @@ All notable changes to Arcane are documented here.
 - **Isometric tilemaps cut off** — `drawIsoTilemap()` with a camera drew only the upper left quarter of the window and a margin. It took the camera for the middle of the view, but it is the top-left corner
 - **Atlases from a loaded texture** — `createAtlasBuilder()` ignored its `textureId` and drew from an image that does not exist
 - **Polygons without an area** — `createBody()` with fewer than three vertices returned an ID that no body has. It now throws
+- **Reloads of half-written files** — under load, a hot reload could read a file that was only partly saved and refuse it, for example because it `never calls onFrame()`. Code whose files change while it is tried is now tried again, up to three times
 - **Previews over MCP** — `simulate_action` always answered `Unknown action`
 - **Agent errors** — a thrown error is reported with its message instead of `Agent eval failed` alone. Error bodies and error snapshots are valid JSON
 - **Agent arguments** — quotes, braces and newlines in names, arguments, paths and request ids are no longer cut off or cause syntax errors
