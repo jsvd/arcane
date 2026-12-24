@@ -112,6 +112,7 @@ All notable changes to Arcane are documented here.
 - **Rejected sounds** — `playSound()` returns 0 when a full pool with `policy: "reject"` refuses the sound. It used to return an ID, as if the sound played
 - **Isometric tilemaps cut off** — `drawIsoTilemap()` with a camera drew only the upper left quarter of the window and a margin. It took the camera for the middle of the view, but it is the top-left corner
 - **Atlases from a loaded texture** — `createAtlasBuilder()` ignored its `textureId` and drew from an image that does not exist
+- **Polygons without an area** — `createBody()` with fewer than three vertices returned an ID that no body has. It now throws
 - **Previews over MCP** — `simulate_action` always answered `Unknown action`
 - **Agent errors** — a thrown error is reported with its message instead of `Agent eval failed` alone. Error bodies and error snapshots are valid JSON
 - **Agent arguments** — quotes, braces and newlines in names, arguments, paths and request ids are no longer cut off or cause syntax errors
