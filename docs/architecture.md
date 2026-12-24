@@ -95,7 +95,7 @@ The geometry pipeline (`core/renderer/geometry.rs`, `shaders/geom.wgsl`) draws a
 Particle simulation runs in Rust (`core/src/scripting/particle_ops.rs`) for performance. TS creates emitters via `op_create_emitter(configJSON)`, then each frame calls `op_update_emitter(id, dt, cx, cy)` which runs integration, spawning, and killing in Rust using xorshift32 RNG and semi-implicit Euler. TS reads back packed sprite data via `op_get_emitter_sprite_data(id)` and renders via `drawSprite()`. This eliminates the O(N) per-particle op-crossing overhead of the previous pure-TS simulation.
 
 ### Physics (`core/physics/`)
-- Homebrew 2D rigid body physics (NOT feature-gated — runs headless too)
+- Homebrew 2D rigid body physics (not feature-gated. Runs in `arcane dev`, `describe` and `inspect`. `arcane test` and Node do not have it, see the [host audit](audits/host-boundaries.md))
 - Shapes: AABB, circle, convex polygon
 - SAT collision detection, sequential impulse solver
 - Distance and revolute joint constraints

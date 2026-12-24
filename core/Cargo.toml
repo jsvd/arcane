@@ -36,6 +36,10 @@ gilrs = { version = "0.11", optional = true }
 tempfile = "3"
 naga = { version = "24", features = ["wgsl-in"] }
 
+[[example]]
+name = "host_bench"
+required-features = ["renderer"]
+
 [features]
 default = ["renderer"]
 renderer = ["dep:wgpu", "dep:winit", "dep:image", "dep:bytemuck", "dep:notify", "dep:notify-debouncer-mini", "dep:pollster", "dep:log", "dep:env_logger", "dep:tiny_http", "dep:rodio", "dep:gilrs"]
