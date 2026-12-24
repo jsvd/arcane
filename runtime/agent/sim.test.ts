@@ -157,6 +157,23 @@ describe("registerAgent with a step game", () => {
     assert.deepEqual(shown, []);
   });
 
+  it("reports the same reason from preview and execution for any thrown value", () => {
+    const thrown: Record<string, unknown> = { error: new Error("blocked"), string: "blocked", null: null, opaque: Object.create(null) };
+    const throws = defineGame({
+      id: "throws", revision: 1, setup: () => ({ hp: 10 }),
+      actions: Object.fromEntries(Object.entries(thrown).map(([name, value]) => [name, { description: name, run: () => { throw value; } }])),
+    });
+    const world = createWorld(throws, { seed: 1 });
+    const agent = registerAgent({ game: throws, world: () => world, commit: () => { throw new Error("committed"); } });
+    for (const [name, reason] of [["error", "blocked"], ["string", "blocked"], ["null", "null"], ["opaque", "unknown error"]]) {
+      for (const attempt of [agent.simulateAction, agent.executeAction]) {
+        assert.deepEqual(attempt(name), {
+          status: "rejected", ok: false, tick: 0, state: { hp: 10 }, code: "error", error: `Action "${name}" failed: ${reason}`,
+        });
+      }
+    }
+  });
+
   it("rewinds through commit, random cursor included", () => {
     const { agent, getWorld } = session();
     const start = getWorld();

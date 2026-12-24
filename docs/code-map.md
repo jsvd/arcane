@@ -346,7 +346,7 @@ arcane/
 │   │   ├── autosave.ts            — createAutoSave()
 │   │   └── index.ts               — Barrel export
 │   ├── agent/
-│   │   ├── types.ts               — AgentConfig, ActionInfo, DescribeOptions, etc.
+│   │   ├── types.ts               — SimAgentConfig, ProbeAgentConfig, ActionInfo, DescribeOptions, etc.
 │   │   ├── protocol.ts            — registerAgent(), AgentProtocol on globalThis
 │   │   ├── sim.ts                 — Agent adapter for games that run on step()
 │   │   ├── reload.ts              — Keeps the world of such a game over a reload

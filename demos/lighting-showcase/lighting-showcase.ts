@@ -25,6 +25,7 @@
  * - Mouse: Move spot light
  */
 
+import { registerAgent } from "../../runtime/agent/index.ts";
 import {
   drawSprite,
   isKeyDown,
@@ -391,18 +392,14 @@ function drawHallScene(VPW: number, VPH: number) {
 
 // --- Game bootstrap ---
 
-const game = createGame({ name: "lighting-showcase" });
+const game = createGame();
 
-game.state({
-  get: () => ({
-    scene: currentScene,
-    giEnabled,
-    giIntensity,
-    timeOfDay,
-    playerX,
-    playerY,
-  }),
-  set: () => {},
+registerAgent({
+  name: "lighting-showcase",
+  probes: {
+    settings: () => ({ scene: currentScene, giEnabled, giIntensity, timeOfDay }),
+    player: () => ({ x: playerX, y: playerY }),
+  },
 });
 
 game.onFrame((ctx) => {

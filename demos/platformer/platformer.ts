@@ -6,6 +6,7 @@ import {
   platformerStep,
 } from "../../runtime/game/index.ts";
 import type { PlatformerState as ControllerState } from "../../runtime/game/index.ts";
+import { defineGame } from "../../runtime/sim/index.ts";
 
 // Constants
 export const GRAVITY = 800;
@@ -190,3 +191,36 @@ export function stepPhysics(state: PlatformerState, dt: number): PlatformerState
 
   return s;
 }
+
+const TICK_RATE = 60;
+const playing = ({ phase }: PlatformerState) => phase === "playing" || "The game is over";
+
+export const platformer = defineGame({
+  id: "platformer",
+  revision: 1,
+  tickRate: TICK_RATE,
+  setup: createPlatformerGame,
+  actions: {
+    move: {
+      description: "Walk for one tick",
+      args: { direction: ["left", "right"] },
+      available: playing,
+      run: (state, { direction }) => movePlayer(state, direction === "left" ? -1 : 1, 1 / TICK_RATE),
+    },
+    jump: {
+      description: "Jump from the ground",
+      available: (state) => state.phase !== "playing" ? playing(state) : state.onGround || "Already in the air",
+      run: jump,
+    },
+    restart: {
+      description: "Play again after the end",
+      available: ({ phase }) => phase !== "playing" || "The game is not over",
+      run: createPlatformerGame,
+    },
+  },
+  systems: [{
+    id: "physics",
+    // Walking lasts as long as the key, so its speed is gone after each tick
+    run: (state) => ({ ...stepPhysics(state, 1 / TICK_RATE), playerVX: 0 }),
+  }],
+});

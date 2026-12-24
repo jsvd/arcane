@@ -1,9 +1,8 @@
 import { describe, it, assert } from "../testing/harness.ts";
 import { registerAgent } from "./protocol.ts";
 import { defaultDescribe } from "./describe.ts";
-import type { AgentConfig, DescribeOptions } from "./types.ts";
-
-// --- Test state types ---
+import { createWorld, defineGame } from "../sim/index.ts";
+import type { SimAgentConfig } from "./types.ts";
 
 type RPGState = {
   player: { hp: number; maxHp: number; pos: { x: number; y: number } };
@@ -22,50 +21,33 @@ const makeState = (): RPGState => ({
   phase: "playing",
 });
 
-// Helper to create a get/setState-backed agent
-function makeAgent(initial?: RPGState) {
-  let state = initial ?? makeState();
-  return registerAgent<RPGState>({
-    name: "test-agent",
-    getState: () => state,
-    setState: (s) => { state = s; },
-    actions: {
-      move: {
-        handler: (s, args) => ({
-          ...s,
-          player: {
-            ...s.player,
-            pos: {
-              x: s.player.pos.x + (args.dx as number ?? 0),
-              y: s.player.pos.y + (args.dy as number ?? 0),
-            },
-          },
-          turn: s.turn + 1,
-        }),
-        description: "Move the player by (dx, dy)",
-        args: [
-          { name: "dx", type: "number" },
-          { name: "dy", type: "number" },
-        ],
-      },
-      wait: {
-        handler: (s) => ({ ...s, turn: s.turn + 1 }),
-        description: "Wait one turn",
-      },
-      failAction: {
-        handler: () => { throw new Error("intentional failure"); },
-        description: "Always fails",
-      },
+const rpg = defineGame({
+  id: "test-agent",
+  revision: 1,
+  setup: makeState,
+  actions: {
+    move: {
+      description: "Move the player by (dx, dy)",
+      args: { dx: "int", dy: "int" },
+      run: (s, { dx, dy }) => ({ ...s, player: { ...s.player, pos: { x: s.player.pos.x + dx, y: s.player.pos.y + dy } } }),
     },
-  });
+    wait: { description: "Wait one turn", run: (s) => s },
+    failAction: { description: "Always fails", run: () => { throw new Error("intentional failure"); } },
+  },
+  systems: [{ id: "turn", run: (s) => ({ ...s, turn: s.turn + 1 }) }],
+});
+
+function makeAgent(more: Partial<SimAgentConfig<typeof rpg>> = {}) {
+  let world = createWorld(rpg, { seed: 1 });
+  return registerAgent({ game: rpg, world: () => world, commit: (result) => { world = result.world; }, ...more });
 }
 
 // --- registerAgent ---
 
 describe("registerAgent", () => {
-  it("returns a protocol with the agent name", () => {
-    const agent = makeAgent();
-    assert.equal(agent.name, "test-agent");
+  it("returns a protocol with the name of the game, or another one", () => {
+    assert.equal(makeAgent().name, "test-agent");
+    assert.equal(makeAgent({ name: "arena" }).name, "arena");
   });
 
   it("installs on globalThis.__arcaneAgent", () => {
@@ -122,24 +104,12 @@ describe("describe", () => {
   });
 
   it("accepts a custom describe function", () => {
-    let state = makeState();
-    const agent = registerAgent<RPGState>({
-      name: "custom-desc",
-      getState: () => state,
-      setState: (s) => { state = s; },
-      describe: (s) => `Turn ${s.turn}, HP: ${s.player.hp}/${s.player.maxHp}`,
-    });
+    const agent = makeAgent({ describe: (s) => `Turn ${s.turn}, HP: ${s.player.hp}/${s.player.maxHp}` });
     assert.equal(agent.describe(), "Turn 1, HP: 20/20");
   });
 
   it("passes options to describe function", () => {
-    let state = makeState();
-    const agent = registerAgent<RPGState>({
-      name: "opts-desc",
-      getState: () => state,
-      setState: (s) => { state = s; },
-      describe: (s, opts) => `v=${opts.verbosity ?? "normal"}, p=${opts.path ?? "none"}`,
-    });
+    const agent = makeAgent({ describe: (s, opts) => `v=${opts.verbosity ?? "normal"}, p=${opts.path ?? "none"}` });
     assert.equal(agent.describe({ verbosity: "minimal" }), "v=minimal, p=none");
     assert.equal(agent.describe({ path: "player" }), "v=normal, p=player");
   });
@@ -165,16 +135,6 @@ describe("listActions", () => {
     assert.equal(moveAction!.description, "Move the player by (dx, dy)");
     assert.equal(moveAction!.args!.length, 2);
     assert.equal(moveAction!.args![0].name, "dx");
-  });
-
-  it("returns empty array when no actions registered", () => {
-    let state = makeState();
-    const agent = registerAgent<RPGState>({
-      name: "no-actions",
-      getState: () => state,
-      setState: (s) => { state = s; },
-    });
-    assert.deepEqual(agent.listActions(), []);
   });
 });
 
@@ -267,13 +227,6 @@ describe("rewind", () => {
     const restored = agent.rewind();
     assert.equal(restored.turn, 1);
     assert.equal(restored.player.pos.x, 1);
-    assert.equal(agent.getState().turn, 1);
-  });
-
-  it("returns a deep clone (modifying it does not affect agent)", () => {
-    const agent = makeAgent();
-    const restored = agent.rewind();
-    (restored as any).turn = 999;
     assert.equal(agent.getState().turn, 1);
   });
 });

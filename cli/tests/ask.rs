@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 
 const ENCOUNTER: &str = "demos/roguelike/encounter-visual.ts";
 /// Does not run on `step`.
-const PLAIN: &str = "core/tests/fixtures/agent_game.ts";
+const PLAIN: &str = "core/tests/fixtures/plain_game.ts";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").canonicalize().unwrap()

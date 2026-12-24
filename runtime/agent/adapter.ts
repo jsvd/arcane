@@ -18,15 +18,15 @@ import { _changes, _valueAt } from "./view.ts";
 export type Attempt<S> =
   | Readonly<{
     state: S;
-    events?: readonly unknown[];
+    events: readonly unknown[];
     /** Make its state the live one. */
     commit(): void;
-    /** Whether that has happened, after `commit` threw. Left out if nobody can tell. */
-    isLive?(): boolean;
+    /** Whether that has happened, after `commit` threw. */
+    isLive(): boolean;
   }>
   | Readonly<{ code: RejectionCode; error: string }>;
 
-/** What the two kinds of game do differently. The rest of the protocol is the same for both. */
+/** What a game on `step` and a game with only probes do differently. The rest of the protocol is the same for both. */
 export type Adapter<S> = Readonly<{
   name: string;
   getState(): S;
@@ -38,7 +38,7 @@ export type Adapter<S> = Readonly<{
   /** Run an action without touching the live game. A throw rejects it. */
   attempt(name: string, args: Record<string, unknown>): Attempt<S>;
   rewind(): S;
-  /** Absent for a game whose variables cannot stand for all of it. */
+  /** Only for games on `step`. */
   reload?: ReloadHandler;
   /** Answer `understand`, `explain` or `impact`. Only for games on `step`. */
   ask?(method: string, question: Question): Reply;
@@ -89,6 +89,18 @@ export function _view(state: unknown, paths: readonly string[] | undefined): Pic
   };
 }
 
+/** What some probes measure now. A copy, because a game may hand out an object that it goes on changing. */
+export function _measure(probes: Probes, names: readonly string[] = Object.keys(probes)): Record<string, unknown> {
+  return Object.fromEntries(names.map((name) => {
+    try {
+      const json = JSON.stringify(probes[name]());
+      return [name, json === undefined ? null : JSON.parse(json)];
+    } catch (error) {
+      return [name, { error: _errorMessage(error) }];
+    }
+  }));
+}
+
 export function _createProtocol<S>(
   adapter: Adapter<S>, { describe = defaultDescribe, probes = {} }: { describe?: DescribeFn<S>; probes?: Probes },
 ): AgentProtocol<S> {
@@ -130,13 +142,13 @@ export function _createProtocol<S>(
     }
     if ("code" in attempt) return reject(attempt.code, attempt.error);
     const { state, events } = attempt;
-    const done = () => ({ status, ok: true, tick: tick(), state, ...(events ? { events } : {}) });
+    const done = () => ({ status, ok: true, tick: tick(), state, events });
     if (status === "simulated") return done();
     try {
       attempt.commit();
     } catch (error) {
       // Reporting a failure after the world changed would invite a retry that applies the action twice.
-      if (!attempt.isLive?.()) return reject("error", `Action "${name}" was not committed: ${_errorMessage(error)}`);
+      if (!attempt.isLive()) return reject("error", `Action "${name}" was not committed: ${_errorMessage(error)}`);
       return { ...done(), error: `Action committed, but commit then failed: ${_errorMessage(error)}` };
     }
     return done();
@@ -148,22 +160,14 @@ export function _createProtocol<S>(
   }
 
   /** Everything of an observation that every frame has. */
-  function look(names: readonly string[] = Object.keys(probes)): Omit<Observation, "world" | "view" | "missing"> {
+  function look(names?: readonly string[]): Omit<Observation, "world" | "view" | "missing"> {
     const { keysDown, keysPressed, mouse } = frameInput();
     return {
       frame: frameCount(),
       tick: tick(),
       input: { keysDown, keysPressed, mouse },
       lastHeld: lastHeldKeys(),
-      probes: Object.fromEntries(names.map((name) => {
-        try {
-          // A copy, because a game may hand out an object that it goes on changing
-          const json = JSON.stringify(probes[name]());
-          return [name, json === undefined ? null : JSON.parse(json)];
-        } catch (error) {
-          return [name, { error: _errorMessage(error) }];
-        }
-      })),
+      probes: _measure(probes, names),
     };
   }
 
