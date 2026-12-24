@@ -45,6 +45,7 @@ const PATHS = "runtime/pathfinding/guarantees.test.ts";
 const TRACE = "runtime/spatial/trace.test.ts";
 const POINTS = "runtime/spatial/trace-reference.test.ts";
 const SIGHT = "demos/two-storey-ruin/sight.test.ts";
+const TRANSFER = "demos/verified-transfer/verified-transfer.test.ts";
 
 const faults = [
   {
@@ -879,6 +880,30 @@ const faults = [
     to: "true",
     caughtBy: [[SIGHT, "sees through glass that stops an arrow", /./], [POINTS, /random worlds/, /sight|projectile/]],
   },
+  {
+    name: "rule-runs-differently",
+    breaks: "The transfer adds as if numbers had 32 bits. The proof is about the rule, so it still holds",
+    file: "demos/verified-transfer/interpret.ts",
+    from: "add: (a, b) => exact(a + b)",
+    to: "add: (a, b) => exact((a + b) | 0)",
+    caughtBy: [[TRANSFER, "does the same as plain code at the edges of 32 bits", /2147483647/]],
+  },
+  {
+    name: "unknown-is-proved",
+    breaks: "A solver that gives up counts as one that found nothing wrong",
+    file: "demos/verified-transfer/prove.ts",
+    from: 'if (said === "sat" || said === "unsat") return said;',
+    to: 'if (said === "sat" || said === "unsat") return said;\n    if (said === "unknown") return "unsat";',
+    caughtBy: [[TRANSFER, "proves nothing after a timeout, an unknown, an error or silence", /inconclusive/]],
+  },
+  {
+    name: "other-code-is-proved",
+    breaks: "An action without its guards counts as made from the rule",
+    file: "demos/verified-transfer/interpret.ts",
+    from: "return rule && args && available && rules.get(args) === rule && rules.get(available) === rule ? rule : null;",
+    to: "return rule ?? null;",
+    caughtBy: [[TRANSFER, "says nothing about code that the rule does not describe", /unsupported/]],
+  },
 ];
 
 // For check-promises.mjs, which notices when a fault or one of its tests is gone.
@@ -891,7 +916,7 @@ if (process.argv[2] === "--list") {
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
-for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/key-puzzle", "demos/two-storey-ruin"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
+for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 
 /** Run test files in the copy. Returns the number of passing tests and each failure with its reason. */
 async function runTests(files) {
