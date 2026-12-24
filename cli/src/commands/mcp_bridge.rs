@@ -39,7 +39,10 @@ pub fn run(entry: String, port_override: Option<u16>) -> Result<()> {
 
         // JSON-RPC 2.0: notifications have no "id" field and MUST NOT receive a response.
         // Detect notifications by checking if the message lacks an "id" key.
-        let is_notification = !trimmed.contains("\"id\"");
+        let id = serde_json::from_str::<serde_json::Value>(trimmed)
+            .ok()
+            .map_or(Some(serde_json::Value::Null), |v| v.get("id").cloned());
+        let is_notification = id.is_none();
 
         match proxy_request(port, trimmed) {
             Ok(response) => {
@@ -65,10 +68,7 @@ pub fn run(entry: String, port_override: Option<u16>) -> Result<()> {
                             }
                             Err(e) => {
                                 if !is_notification {
-                                    let error_resp = format!(
-                                        r#"{{"jsonrpc":"2.0","error":{{"code":-32000,"message":"{}"}},"id":null}}"#,
-                                        e.to_string().replace('"', "\\\"")
-                                    );
+                                    let error_resp = bridge_error(&id, &format!("{e:#}"));
                                     let _ = writeln!(stdout_lock, "{error_resp}");
                                     let _ = stdout_lock.flush();
                                 }
@@ -77,9 +77,9 @@ pub fn run(entry: String, port_override: Option<u16>) -> Result<()> {
                     }
                     Err(e) => {
                         if !is_notification {
-                            let error_resp = format!(
-                                r#"{{"jsonrpc":"2.0","error":{{"code":-32000,"message":"Failed to relaunch dev server: {}"}},"id":null}}"#,
-                                e.to_string().replace('"', "\\\"")
+                            let error_resp = bridge_error(
+                                &id,
+                                &format!("Failed to relaunch dev server: {e:#}"),
                             );
                             let _ = writeln!(stdout_lock, "{error_resp}");
                             let _ = stdout_lock.flush();
@@ -94,6 +94,16 @@ pub fn run(entry: String, port_override: Option<u16>) -> Result<()> {
     kill_child(&mut child);
 
     Ok(())
+}
+
+/// A JSON-RPC error for a request the bridge could not deliver.
+fn bridge_error(id: &Option<serde_json::Value>, message: &str) -> String {
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "error": { "code": -32000, "message": message },
+        "id": id,
+    })
+    .to_string()
 }
 
 /// Ensure the MCP server is running. Returns the port it's listening on.
@@ -303,6 +313,15 @@ mod tests {
         // discover_port reads .arcane/mcp-port from cwd; in test cwd it won't exist
         // (unless a dev server happens to be running). Just verify it doesn't panic.
         let _ = discover_port();
+    }
+
+    #[test]
+    fn bridge_error_is_valid_json_with_the_request_id() {
+        let id = Some(serde_json::json!("a-7"));
+        let parsed: serde_json::Value =
+            serde_json::from_str(&bridge_error(&id, "line one\n\"two\"")).unwrap();
+        assert_eq!(parsed["id"], "a-7");
+        assert_eq!(parsed["error"]["message"], "line one\n\"two\"");
     }
 
     #[test]

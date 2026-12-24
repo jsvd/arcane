@@ -32,6 +32,14 @@ pub fn run(output: String) -> Result<()> {
     let json: serde_json::Value = response.json()
         .context("Failed to parse MCP response")?;
 
+    let result = &json["result"];
+    if result["isError"] == true {
+        return Err(anyhow!(
+            "Capture failed: {}",
+            result["content"][0]["text"].as_str().unwrap_or_default()
+        ));
+    }
+
     // Extract base64 image data from response
     let image_data = json
         .get("result")

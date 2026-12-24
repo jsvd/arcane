@@ -218,3 +218,20 @@ The TS particle system issued one `drawSprite()` op call per particle per frame.
 - Multi-pack workflows are the common case — a game needs sprites from one pack and sounds from another.
 - LocalStorage is the simplest persistence that survives page navigation without server-side state.
 - The file selector fixes the grid alignment bug at its root (wrong image) rather than adding compensating offsets.
+
+---
+
+## ADR-020: One Step for Every Game Rule
+
+**Provisional, 24 December 2026.** [RFC 1](rfcs/0001-one-step.md) has the evidence, alternatives and rollback plan.
+
+### Context
+Two of 31 demos use the store. Its observers depend on registration order and run after the commit. No logical tick exists, and headless runs silently skip native work.
+
+### Decision
+**Game rules run in one pure function, `step(game, world, actions)`.** Player input, agents, previews, tests and replays all call it. The store, mutation primitives and rule system are removed. Rust with embedded V8 stays, behind one host interface ([#81](https://github.com/jsvd/arcane/issues/81)). This is a breaking release with no compatibility layer.
+
+### Rationale
+- One path for every caller removes the class of bug behind #57.
+- State and the random cursor are plain data, so saves, forks and rewinds cannot lose part of a game.
+- Crossing into Rust costs about 11 µs in an idle roguelike frame, so replacing the host would not make games faster.

@@ -1,13 +1,13 @@
 # Host boundary audit
 
-For [#44](https://github.com/jsvd/arcane/issues/44). It feeds the decision in [#46](https://github.com/jsvd/arcane/issues/46) and follows the [state audit](state-ownership.md). Revision `bae18d6` plus this branch, 24 December 2026. A host is whatever runs a game's TypeScript and carries out what it asks for: today Node, embedded V8 or a window.
+For [#44](https://github.com/jsvd/arcane/issues/44). It feeds the decision in [#46](https://github.com/jsvd/arcane/issues/46) and follows the [state audit](state-ownership.md). Timings are from revision `bae18d6` plus this branch, 24 December 2026. Claims and comparisons were rerun on `2adb7ad`. A host is whatever runs a game's TypeScript and carries out what it asks for: today Node, embedded V8 or a window.
 
 ## Conclusions
 
 1. **Keep Rust with embedded V8, and split it off behind one small host interface.** Speed gives no reason to replace it. An idle roguelike frame spends about 90 µs in script, of which about 11 µs is crossing into Rust.
 2. **Arcane has four hosts, not two, and none is written down.** Each engine module guesses its host by looking for one op. Physics works in `arcane describe` and does nothing in `arcane test` [N3, F2].
 3. **A second host is cheap.** 13 unmodified demo programs submit identical frames on a 49-line host with no Rust in it.
-4. **Batching more calls is not worth doing for speed.** Sprites are already batched. Batching everything else helped one of three scenes. A one-line waste in the TypeScript packing cost more than all the crossings, and is fixed here.
+4. **Batching more calls is not worth doing for speed.** Sprites are already batched. Batching the rest helped one of three scenes. At 10,000 sprites, a needless object per sprite in the TypeScript packing cost six times what crossing does. That is fixed here.
 5. **Native physics cannot be replayed.** The same pile of boxes, run twice in one process, differs from the first tick [F9].
 
 ## Evidence
@@ -167,7 +167,7 @@ The existing batch is worth keeping. With one crossing per sprite, 10,000 take 1
 
 ## Prototype 2: a host without Rust
 
-[memory.ts](../../scripts/host/memory.ts) implements the same interface in 49 lines and runs in Node. It hands out IDs, holds the camera and computes glyph positions. It draws nothing.
+[memory.ts](../../scripts/host/memory.ts) implements the same interface in 49 lines and runs in Node. It hands out IDs, holds the camera and knows the font's metrics. It draws nothing.
 
 | | |
 | --- | --- |
