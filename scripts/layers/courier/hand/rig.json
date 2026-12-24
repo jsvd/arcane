@@ -1,0 +1,21 @@
+{
+  "skeleton": {
+    "id": "courier",
+    "bones": [
+      { "id": "hips", "x": 50, "y": 90 },
+      { "id": "chest", "parent": "hips", "x": 0, "y": -30 },
+      { "id": "head", "parent": "chest", "x": 0, "y": -14 },
+      { "id": "hem", "parent": "chest", "x": 0, "y": 0 },
+      { "id": "upperArm", "parent": "chest", "x": 16, "y": -2 },
+      { "id": "forearm", "parent": "upperArm", "x": 4, "y": 22 }
+    ],
+    "sockets": [{ "id": "hand", "bone": "forearm", "x": 0, "y": 21 }]
+  },
+  "layers": {
+    "legs": { "bones": ["hips"] },
+    "torso": { "bones": ["chest"] },
+    "arm": { "bones": ["upperArm", "forearm"], "soft": 5 },
+    "cloak": { "bones": ["chest", "hem"], "soft": 14 },
+    "head": { "bones": ["head"] }
+  }
+}
