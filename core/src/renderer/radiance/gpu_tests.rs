@@ -614,7 +614,7 @@ fn render_lit_view(
     let sprite = crate::renderer::SpriteCommand {
         texture_id: white,
         x: camera.x, y: camera.y, w: VIEW[0] / camera.zoom, h: VIEW[1] / camera.zoom, layer: 0,
-        uv_x: 0.0, uv_y: 0.0, uv_w: 1.0, uv_h: 1.0,
+        uv_x: 0.0, uv_y: 0.0, uv_w: 1.0, uv_h: 1.0, repeat: false,
         tint_r: 1.0, tint_g: 1.0, tint_b: 1.0, tint_a: 1.0,
         rotation: 0.0, origin_x: 0.5, origin_y: 0.5,
         flip_x: false, flip_y: false, opacity: 1.0, blend_mode: 0, shader_id: 0, material_id: 0,

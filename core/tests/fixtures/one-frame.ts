@@ -39,7 +39,7 @@ onFrame(() => {
 
   drawSprite({ textureId: red, x: 1, y: 2, w: 3, h: 4, layer: -5, screenSpace: true, flipY: true });
   drawSprite({ textureId: image, x: 5, y: 6, w: 7, h: 8, shaderId: shader, blendMode: "additive" });
-  drawSprite({ textureId: image, x: 0, y: 0, w: 1, h: 1, flipX: true, materialId: material });
+  drawSprite({ textureId: image, x: 0, y: 0, w: 1, h: 1, tileW: 0.5, flipX: true, materialId: material });
   drawLine(1, 2, 3, 4, { thickness: 5, layer: 6, color: { r: 0, g: 1, b: 0, a: 1 } });
   withMask(() => drawSprite({ textureId: red, x: 0, y: 0, w: 9, h: 9 }), () => {
     withMask(() => drawLine(0, 0, 9, 9, { screenSpace: true }), () => {

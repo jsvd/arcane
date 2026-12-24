@@ -33,6 +33,8 @@ pub struct SpriteCommand {
     pub uv_y: f32,
     pub uv_w: f32,
     pub uv_h: f32,
+    /// Repeat the texture where the UVs go beyond 0 to 1, instead of the pixels at its edge.
+    pub repeat: bool,
     pub tint_r: f32,
     pub tint_g: f32,
     pub tint_b: f32,
@@ -95,7 +97,7 @@ pub struct SpriteStats {
 }
 
 /// Sort for drawing by layer, then by phase and translucent sprites by depth. Otherwise group by
-/// mask, shader, blend mode, texture and material so that sprites batch.
+/// mask, shader, blend mode, texture, material and repeat so that sprites batch.
 pub fn sort_sprites(commands: &mut [SpriteCommand]) {
     commands.sort_by(|a, b| {
         let phase = a.phase();
@@ -132,6 +134,7 @@ fn by_state(a: &SpriteCommand, b: &SpriteCommand) -> Ordering {
         .then(a.blend_mode.cmp(&b.blend_mode))
         .then(a.texture_id.cmp(&b.texture_id))
         .then(a.material_id.cmp(&b.material_id))
+        .then(a.repeat.cmp(&b.repeat))
 }
 
 /// Per-vertex data for the unit quad. Those of a mesh are in two buffers, so that the positions can change alone.
@@ -692,16 +695,16 @@ impl SpritePipeline {
         // Batch by everything that needs another pipeline or binding (commands pre-sorted)
         let state = |c: &SpriteCommand| {
             if stencil.is_area() {
-                return (0, BLEND_ALPHA, c.texture_id, 0, Phase::Flat, c.mesh);
+                return (0, BLEND_ALPHA, c.texture_id, c.repeat, 0, Phase::Flat, c.mesh);
             }
-            (c.shader_id, c.blend_mode.min(3), c.texture_id, c.material_id, c.phase(), c.mesh)
+            (c.shader_id, c.blend_mode.min(3), c.texture_id, c.repeat, c.material_id, c.phase(), c.mesh)
         };
         let mut current: Option<(Shader, u8, Phase, bool)> = None;
         let mut quad_is_set = true;
         // Group 2 of sprites with a material, made for the first of them
         let mut material_lighting: Option<wgpu::BindGroup> = None;
         for batch in commands.chunk_by(|a, b| state(a) == state(b)) {
-            let (shader, blend, tex_id, material_id, phase, mesh) = state(&batch[0]);
+            let (shader, blend, tex_id, repeat, material_id, phase, mesh) = state(&batch[0]);
             let has_mesh = mesh.is_some();
             let mesh = match mesh {
                 None => None,
@@ -755,7 +758,7 @@ impl SpritePipeline {
             }
 
             // Get texture bind group
-            let bind_group = match textures.get_bind_group(tex_id) {
+            let bind_group = match textures.get_bind_group(tex_id, repeat) {
                 Some(bg) => bg,
                 None => continue, // skip if texture not loaded
             };

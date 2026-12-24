@@ -8,9 +8,43 @@ pub type TextureId = u32;
 /// Entry for a single loaded texture.
 struct TextureEntry {
     view: wgpu::TextureView,
-    bind_group: wgpu::BindGroup,
+    bindings: Bindings,
     width: u32,
     height: u32,
+}
+
+/// A texture with a sampler, for each way to read beyond its edges.
+struct Bindings {
+    /// Go on with the pixels at the edge, so that a smooth image does not mix in those of the opposite edge.
+    clamped: wgpu::BindGroup,
+    /// Start again at the opposite edge.
+    repeated: wgpu::BindGroup,
+}
+
+impl Bindings {
+    fn new(
+        device: &wgpu::Device, layout: &wgpu::BindGroupLayout, label: &str, view: &wgpu::TextureView,
+        filter: wgpu::FilterMode,
+    ) -> Self {
+        let bind = |address| {
+            let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+                address_mode_u: address,
+                address_mode_v: address,
+                mag_filter: filter,
+                min_filter: filter,
+                ..Default::default()
+            });
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some(label),
+                layout,
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(view) },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&sampler) },
+                ],
+            })
+        };
+        Self { clamped: bind(wgpu::AddressMode::ClampToEdge), repeated: bind(wgpu::AddressMode::Repeat) }
+    }
 }
 
 /// How a shader reads an image.
@@ -28,9 +62,9 @@ pub struct TextureStore {
     path_to_id: HashMap<String, TextureId>,
     next_id: TextureId,
     /// Bind groups for render targets. The render target textures themselves are
-    /// owned by `RenderTargetStore`; we only hold the bind group (which keeps the
+    /// owned by `RenderTargetStore`; we only hold the bind groups (which keep the
     /// GPU resource alive via wgpu's internal reference counting).
-    render_target_bgs: HashMap<TextureId, (wgpu::BindGroup, u32, u32)>,
+    render_target_bgs: HashMap<TextureId, (Bindings, u32, u32)>,
 }
 
 impl TextureStore {
@@ -107,20 +141,8 @@ impl TextureStore {
         );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let filter = if sampling.smooth { wgpu::FilterMode::Linear } else { wgpu::FilterMode::Nearest };
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: filter,
-            min_filter: filter,
-            ..Default::default()
-        });
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(&format!("texture_bind_group_{id}")),
-            layout: bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&sampler) },
-            ],
-        });
-        self.textures.insert(id, TextureEntry { view, bind_group, width, height });
+        let bindings = Bindings::new(device, bind_group_layout, &format!("texture_bind_group_{id}"), &view, filter);
+        self.textures.insert(id, TextureEntry { view, bindings, width, height });
         Ok(())
     }
 
@@ -155,11 +177,13 @@ impl TextureStore {
     }
 
     /// Get the bind group for a texture handle (regular textures and render targets).
-    pub fn get_bind_group(&self, id: TextureId) -> Option<&wgpu::BindGroup> {
-        self.textures
+    /// With `repeat`, UVs outside of 0 to 1 start the texture again.
+    pub fn get_bind_group(&self, id: TextureId, repeat: bool) -> Option<&wgpu::BindGroup> {
+        let bindings = self.textures
             .get(&id)
-            .map(|e| &e.bind_group)
-            .or_else(|| self.render_target_bgs.get(&id).map(|(bg, _, _)| bg))
+            .map(|e| &e.bindings)
+            .or_else(|| self.render_target_bgs.get(&id).map(|(bindings, _, _)| bindings))?;
+        Some(if repeat { &bindings.repeated } else { &bindings.clamped })
     }
 
     /// Get texture dimensions (regular textures and render targets).
@@ -173,8 +197,8 @@ impl TextureStore {
     /// Register a render target's TextureView as a samplable texture.
     ///
     /// The texture itself is owned by `RenderTargetStore`; we only create the
-    /// bind group here. wgpu's internal reference counting keeps the GPU
-    /// resource alive for as long as the bind group exists.
+    /// bind groups here. wgpu's internal reference counting keeps the GPU
+    /// resource alive for as long as they exist.
     pub fn register_render_target(
         &mut self,
         device: &wgpu::Device,
@@ -184,29 +208,12 @@ impl TextureStore {
         width: u32,
         height: u32,
     ) {
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
-        let bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(&format!("render_target_bg_{id}")),
-            layout: bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-            ],
-        });
-        self.render_target_bgs.insert(id, (bg, width, height));
+        let label = format!("render_target_bg_{id}");
+        let bindings = Bindings::new(device, bind_group_layout, &label, view, wgpu::FilterMode::Linear);
+        self.render_target_bgs.insert(id, (bindings, width, height));
     }
 
-    /// Remove a render target's bind group. Call after destroying the render target.
+    /// Remove a render target's bind groups. Call after destroying the render target.
     pub fn unregister_render_target(&mut self, id: TextureId) {
         self.render_target_bgs.remove(&id);
     }

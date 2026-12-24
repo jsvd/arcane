@@ -94,6 +94,17 @@ describe("the draw calls of a browser", () => {
       [10, 20, 30, 40, 0.5, 0.625, -0.25, -0.125, 1, 0.5, 0.25, 0.25, 2, 0, 1, 0]);
   });
 
+  it("repeat the texture of tiled sprites and their shadows, and of no others", () => {
+    const { batches, instances } = plan(() => {
+      at(1, { tileW: 4, tileH: 2, shadow: {} });
+      at(2);
+      at(3, { tileH: 8 });
+    });
+    assert.deepEqual(batches.map((batch) => batch.kind === "sprites" && [batch.repeat, batch.count]), [[true, 1], [false, 1], [true, 2]]);
+    const uvSizes = Array.from({ length: 4 }, (_, i) => [...instances.data.subarray(i * INSTANCE_FLOATS + 6, i * INSTANCE_FLOATS + 8)]);
+    assert.deepEqual(uvSizes, [[2, 4], [1, 1], [2, 4], [1, 1]]); // The shadow is half as high, and so are its tiles
+  });
+
   it("make a quad of a line, half the thickness to each side", () => {
     const { corners } = plan(() => {
       drawTriangle(1, 2, 3, 4, 5, 6, { color: { r: 1, g: 0, b: 0, a: 1 } });

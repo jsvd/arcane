@@ -22,12 +22,13 @@ onFrame(() => {
   setCamera(-20, -10, 1.25);
   addPointLight(150, 120, 140, 1, 0.8, 0.4, 0.8);
 
-  // World: flips, rotation, part of a texture, blend modes on a grey floor
+  // World: flips, rotation, part of a texture, tiles, blend modes on a grey floor
   drawSprite({ color: rgb(128, 128, 128), x: 0, y: 0, w: 600, h: 240, layer: -1 });
   drawSprite({ textureId: corners, x: 20, y: 20, w: 60, h: 60 });
   drawSprite({ textureId: corners, x: 100, y: 20, w: 60, h: 60, flipX: true });
   drawSprite({ textureId: corners, x: 180, y: 20, w: 60, h: 40, flipY: true, rotation: 0.5 });
   drawSprite({ textureId: corners, x: 260, y: 20, w: 60, h: 60, uv: { x: 0.5, y: 0, w: 0.5, h: 1 }, tint: rgb(255, 200, 200) });
+  drawSprite({ textureId: corners, x: 480, y: 22, w: 60, h: 60, tileW: 32, tileH: 24 });
   (["alpha", "additive", "multiply", "screen"] as const).forEach((blendMode, i) =>
     drawSprite({ color: { r: 0.8, g: 0.4, b: 0.2, a: 1 }, x: 20 + i * 80, y: 110, w: 60, h: 60, blendMode, opacity: 0.7 }));
 

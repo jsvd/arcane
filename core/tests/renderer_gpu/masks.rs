@@ -81,7 +81,7 @@ impl Game {
         self.frame([64, 64], passes, None)
     }
 
-    fn target(&mut self, id: u32, size: u32) {
+    pub fn target(&mut self, id: u32, size: u32) {
         let Stage { gpu, sprites, textures, .. } = &mut self.stage;
         self.targets.create(&gpu.device, id, size, size, gpu.format);
         let view = self.targets.get_view(id).unwrap();

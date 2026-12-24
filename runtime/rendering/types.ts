@@ -42,9 +42,9 @@ export type SpriteOptions = {
    * Ignored when `screenSpace` is true.
    */
   parallax?: number;
-  /** Tile width for UV repeat. The texture repeats `w / tileW` times horizontally. */
+  /** Width of one tile. The whole texture repeats `w / tileW` times horizontally, and `uv` is ignored. */
   tileW?: number;
-  /** Tile height for UV repeat. The texture repeats `h / tileH` times vertically. */
+  /** Height of one tile. The whole texture repeats `h / tileH` times vertically, and `uv` is ignored. */
   tileH?: number;
   /** Draw order layer. Lower values are drawn first (behind). Default: 0. Use 100+ for HUD elements. */
   layer?: number;

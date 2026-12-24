@@ -905,6 +905,14 @@ const faults = [
     caughtBy: [["runtime/rendering/material.test.ts", "is in the frame next to the flips, with its channels", /\+\s+0,\n-\s+\d+,/]],
   },
   {
+    name: "tiles-stretch",
+    breaks: "The host is not told to repeat the texture of a tiled sprite, so its edge pixels go on instead",
+    file: "runtime/rendering/sprites.ts",
+    from: " | (tiled ? REPEAT : 0)",
+    to: "",
+    caughtBy: [["runtime/browser/browser.test.ts", "repeat the texture of tiled sprites and their shadows, and of no others", /-\s+true,\n-\s+1/]],
+  },
+  {
     name: "normals-as-colors",
     breaks: "Normal maps are converted from sRGB, which bends every normal",
     file: "runtime/rendering/material.ts",

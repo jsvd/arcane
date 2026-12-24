@@ -65,6 +65,7 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
     assert_eq!([sprite.x, sprite.y, sprite.w, sprite.h], [5.0, 6.0, 7.0, 8.0]);
     assert_eq!((sprite.texture_id, sprite.shader_id, sprite.blend_mode, sprite.flip_y), (2, 1, 1, false));
     assert_eq!((sprite.material_id, with_material.material_id, with_material.flip_x), (0, 1, true));
+    assert_eq!((sprite.repeat, with_material.repeat, with_material.uv_w, with_material.uv_h), (false, true, 2.0, 1.0));
     let line = GeoCommand::LineSeg {
         x1: 1.0, y1: 2.0, x2: 3.0, y2: 4.0, thickness: 5.0, r: 0.0, g: 1.0, b: 0.0, a: 1.0, layer: 6, mask: 0,
     };
