@@ -26,6 +26,9 @@ const REPORT = "runtime/testing/report.test.ts";
 const SPATIAL = "runtime/spatial/spatial.test.ts";
 const CUBES = "runtime/spatial/reference.test.ts";
 const RUIN = "demos/two-storey-ruin/ruin.test.ts";
+const TRACE = "runtime/spatial/trace.test.ts";
+const POINTS = "runtime/spatial/trace-reference.test.ts";
+const SIGHT = "demos/two-storey-ruin/sight.test.ts";
 
 const faults = [
   {
@@ -426,6 +429,46 @@ const faults = [
     from: "isoToWorld(x / TILE_UNITS - 0.5, y / TILE_UNITS - 0.5, view)",
     to: "isoToWorld(x / TILE_UNITS, y / TILE_UNITS, view)",
     caughtBy: [[SPATIAL, "draws the middle of each tile where drawIsoTilemap does", /./]],
+  },
+  {
+    name: "line-hits-upper-faces",
+    breaks: "A line that only touches the top or the far side of a volume hits it",
+    file: "runtime/spatial/trace.ts",
+    from: "after: b < a ? 1 : 0",
+    to: "after: b < a ? 0 : 1",
+    caughtBy: [[TRACE, "touches the south-east edge, which does not", /./], [POINTS, /random worlds/, /./]],
+  },
+  {
+    name: "line-ignores-holes",
+    breaks: "A shot through the opening is stopped by the floor around it",
+    file: "runtime/spatial/trace.ts",
+    from: "if (!holes) return [box];",
+    to: "return [box];",
+    caughtBy: [[SIGHT, "straight down through the opening, past the bat", /upper/], [POINTS, /random worlds/, /./]],
+  },
+  {
+    name: "blockers-by-position",
+    breaks: "The order of the data decides which of two volumes at the same distance is hit first",
+    file: "runtime/spatial/trace.ts",
+    from: "distance(a.start, b.start) || _byId(a.volume, b.volume)",
+    to: "distance(a.start, b.start)",
+    caughtBy: [[TRACE, "sorts by distance, then by ID, for any order of the data", /a\.10/]],
+  },
+  {
+    name: "limit-too-large",
+    breaks: "Segments are accepted that are too long to compare exactly",
+    file: "runtime/spatial/trace.ts",
+    from: "TRACE_LIMIT = 2 ** 25",
+    to: "TRACE_LIMIT = 2 ** 28",
+    caughtBy: [[TRACE, /closest two fractions/, /./]],
+  },
+  {
+    name: "glass-stops-sight",
+    breaks: "Everything that stops a projectile stops sight too",
+    file: "runtime/spatial/line.ts",
+    from: "!volume.passes?.includes(kind)",
+    to: "true",
+    caughtBy: [[SIGHT, "sees through glass that stops an arrow", /./], [POINTS, /random worlds/, /sight|projectile/]],
   },
 ];
 

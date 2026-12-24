@@ -3,7 +3,7 @@ import type { Area, Box, Volume } from "./types.ts";
 // Every query compares the given numbers and rounds nothing, so no tolerance is needed.
 // Intervals hold their lower end and not their upper one. Things that only touch do not overlap.
 
-function overlap(a: Area, b: Area): Area | null {
+export function _overlap(a: Area, b: Area): Area | null {
   const x0 = Math.max(a.x0, b.x0);
   const y0 = Math.max(a.y0, b.y0);
   const x1 = Math.min(a.x1, b.x1);
@@ -14,7 +14,7 @@ function overlap(a: Area, b: Area): Area | null {
 /** Whether something of an area is left after cutting out the holes from index `i` on. */
 function remains(area: Area, holes: readonly Area[], i = 0): boolean {
   for (; i < holes.length; i++) {
-    const cut = overlap(area, holes[i]);
+    const cut = _overlap(area, holes[i]);
     if (!cut) continue;
     // The strips above and below the hole, then what is left and right of it.
     const rest = [
@@ -27,7 +27,7 @@ function remains(area: Area, holes: readonly Area[], i = 0): boolean {
 }
 
 function overlapsArea({ area, holes = [] }: Volume, other: Area): boolean {
-  const shared = overlap(area, other);
+  const shared = _overlap(area, other);
   return shared !== null && remains(shared, holes);
 }
 
@@ -89,5 +89,5 @@ export function clearance<V extends Volume>(
 /** Whether an area lies fully on top of a volume, with no part over a hole or past the edge. */
 export function supports({ area, holes = [] }: Volume, part: Area): boolean {
   return part.x0 >= area.x0 && part.y0 >= area.y0 && part.x1 <= area.x1 && part.y1 <= area.y1 &&
-    !holes.some((hole) => overlap(hole, part));
+    !holes.some((hole) => _overlap(hole, part));
 }
