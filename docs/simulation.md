@@ -207,13 +207,14 @@ The [runs](../scripts/parity/traces.ts) cover the encounter, card battler, sokob
 | Whole numbers | Exact up to 2^53. Beyond that they are rounded, the same way everywhere |
 | Bit operations, `Math.imul`, `ctx.rng` | Exact, on 32-bit integers |
 | **`Math.sin`, `Math.cos`** | **They differ.** About 3 in 100 results have another last digit in Node 24 (V8 13.6) than in embedded V8 14.5. Use `sin` and `cos` from `@arcane/runtime/sim`, which use only exact operations |
-| `Math.tan`, `atan2`, `hypot`, `pow`, `**`, `exp`, `log` and the rest | The standard leaves the last digit open. 200,000 calls of each gave the same results in both hosts. Another engine or a later V8 may differ |
+| **`Math.tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `log`, `log2`, `log10`, `cbrt`, `sinh`, `cosh`, `tanh`** | **They differ in browsers.** 200,000 calls of each gave the same results in Node and embedded V8. In Chromium 159, from 0.2% (`log2`) to 26% (`sinh`) of the results differ from Node 24. Do not use them in rules |
+| `Math.hypot`, `pow`, `**` | The standard leaves the last digit open. 200,000 calls of each gave the same results in all three. Another engine or a later V8 may differ |
 | `NaN`, `Infinity` | Refused in the state |
 | `toLocaleString`, `localeCompare`, `Intl`, dates | Depend on the machine. Do not use them in rules |
 
 The difference comes from how V8 is built. The embedded build uses another library for these two functions (`v8_use_libm_trig_functions` in its build files).
 
-**Checked** on Linux x64 with Node 24.24 and the embedded V8. **Not checked:** other processors and systems, and browsers.
+**Checked** on Linux x64 with Node 24.24, the embedded V8 and Chromium 159, where [`check-browser.mjs`](browser.md#what-was-checked) replays the same runs. **Not checked:** other processors, systems and browsers.
 
 ### What a recording cannot cover
 

@@ -1,0 +1,13 @@
+{
+  "key": "be4b3afe3995d92e9085898f2127d81770a9b351724438bf13bfdf967b23e06c",
+  "output": "2eba57631705a423e79348a6cdda66b31c67f5920961c073d90e781111170401",
+  "generator": "plain-layers",
+  "version": "1",
+  "params": {},
+  "inputs": {
+    "flat/first.png": "4e788d0ea428a10e9fadb2f18598e389235eea1b0c0cbd877aea11a9c7ea2675",
+    "marks.json": "4d6bef15228b981ea853d38e02e50475c2966ec88a978b6717c0fb7d7b9c1c85"
+  },
+  "license": "Apache-2.0",
+  "origin": "Split from flat/first.png, which was painted for Arcane, with the marks of a person"
+}

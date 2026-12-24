@@ -40,7 +40,9 @@
     "templates/structured/**/*.ts",
     "scripts/inbetween/**/*.ts",
     "scripts/lighting/**/*.ts",
+    "scripts/layers/**/*.ts",
     "scripts/parity/**/*.ts",
+    "scripts/browser/**/*.ts",
     "scripts/promises/**/*.ts"
   ],
   "exclude": [

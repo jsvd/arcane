@@ -1,7 +1,8 @@
 import type { SpriteOptions, TextureId } from "./types.ts";
 import type { MeshGeometry, Placement } from "../rig/types.ts";
 import { host } from "../host/index.ts";
-import { drawPass, HAS_MESH } from "../host/frame.ts";
+import { drawPass } from "../host/frame.ts";
+import { HAS_MESH } from "../host/layout.ts";
 import { resolveScreenSpace } from "./context.ts";
 import { drawSprite } from "./sprites.ts";
 

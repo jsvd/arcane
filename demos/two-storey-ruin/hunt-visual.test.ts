@@ -55,6 +55,19 @@ describe("the hunt in a window", () => {
     assertTextDrawn(key("Tab"), "Floor: auto");
   });
 
+  it("goes on from a save", () => {
+    assertTextDrawn(key("l"), "is empty", { screenSpace: true });
+    key("ArrowUp");
+    const saved = agent.getState();
+    assertTextDrawn(key("s"), "Saved", { screenSpace: true });
+    key("Space");
+    key("r");
+    assert.deepEqual(agent.inspect("hero"), on("ground", 0, 4));
+    assertTextDrawn(key("l"), "Loaded", { screenSpace: true });
+    assert.deepEqual(agent.getState(), saved);
+    key("r");
+  });
+
   it("can be won with the mouse", () => {
     const ground = (...tiles: [number, number][]) => tiles.map(([gx, gy]) => on("ground", gx, gy));
     // The way from hunt.test.ts, down and around the low wall. Each click has to give the very spot that was drawn.

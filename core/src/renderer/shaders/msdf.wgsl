@@ -64,8 +64,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     let dist = msdf_sample_distance(in.tex_coords, screen_px_range);
 
-    // Compute adaptive AA width using screen-space derivative
-    let aa_width = fwidth(dist) * 0.5;
+    // Compute adaptive AA width using screen-space derivative.
+    // Never 0: far from an edge the distance is constant, and smoothstep of two equal edges can be anything.
+    let aa_width = max(fwidth(dist) * 0.5, 0.0001);
 
     var outline_alpha = 0.0;
     if (outline_width > 0.0 && outline_a > 0.0) {
