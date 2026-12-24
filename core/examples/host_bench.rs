@@ -306,8 +306,8 @@ impl App {
         let mut clear = Some(wgpu::Color::BLACK);
         for pass in &passes {
             r.sprites.render(
-                &r.gpu.device, &r.gpu.queue, &r.textures, &r.shaders, &pass.sprites, pass.screen_space, &view,
-                &mut encoder, clear.take(), None,
+                &r.gpu.device, &r.gpu.queue, &r.textures, &r.shaders, &pass.sprites, &pass.vertices, pass.screen_space,
+                &view, &mut encoder, clear.take(), None,
             );
         }
         samples.add("encode", start);

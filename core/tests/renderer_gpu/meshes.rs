@@ -221,6 +221,26 @@ fn relief_turns_with_the_triangles() {
     }
 }
 
+/// The area of a mask has vertices of its own, apart from those of the pass.
+#[test]
+#[ignore] // requires GPU
+fn a_bent_mesh_can_be_the_area_of_a_mask() {
+    let mut game = game();
+    let moved = |dx: f32| -> Vec<[f32; 2]> { strip(8, [48.0, 24.0]).positions.iter().map(|[x, y]| [x + dx, y + x]).collect() };
+    let mut area = mask(0, false, &[]);
+    area.world.sprites = vec![strip_at(0.0, 0.0, Some(0), None)];
+    area.world.vertices = moved(8.0);
+    let inside = SpriteCommand { mask: 1, ..rect([0.0, 0.0, 64.0, 64.0], RED, 0, None) };
+    let shot = game.draw(&[Pass { vertices: moved(-99.0), ..world(vec![inside], vec![area]) }]);
+    // At 20 across, the strip goes from 12 to 36 down
+    for (name, x, y, want) in [
+        ("above", 20, 8, [0, 0, 0, 255]), ("in the strip", 20, 24, RED_PX), ("below", 20, 40, [0, 0, 0, 255]),
+        ("in the strip further right", 40, 44, RED_PX), ("left of it", 4, 10, [0, 0, 0, 255]),
+    ] {
+        shot.check(name, x, y, want);
+    }
+}
+
 #[test]
 #[ignore] // requires GPU
 fn a_mesh_without_all_its_vertices_is_left_out() {

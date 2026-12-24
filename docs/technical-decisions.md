@@ -367,7 +367,7 @@ Isometric levels with bridges and roofs need an order for tiles, walls and actor
 
 ---
 
-## ADR-027: Bones and Meshes in a Format of Our Own
+## ADR-029: Bones and Meshes in a Format of Our Own
 
 ### Context
 Characters should bend, blend from one motion into another, and hold things that can be exchanged ([#27](https://github.com/jsvd/arcane/issues/27)). Later, a mesh should come from an image and take poses that exist ([#105](https://github.com/jsvd/arcane/issues/105)). Editors for such characters exist, each with a file format.

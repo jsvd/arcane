@@ -350,7 +350,7 @@ samplePose(clip, time) → blendPoses(a, b, amount) → placeBones(skeleton, pos
 - The `compile` functions refuse wrong indices, circles of bones, missing bones, weights that do not add up to 1 and keys out of order. The error has every problem with its file and place, such as `arm.json: weights[7]`.
 - A vertex is the weighted mean of where its bones take it (linear blend skinning). A joint that bends far gets thinner. More columns do not help, a corrective bone does.
 - One character of the [demo](../demos/marionette/marionette.ts) has 14 bones and 240 vertices. Its pose and its vertices took 0.15 ms in Node on the busy machine of the table above.
-- There is no importer. [ADR-027](technical-decisions.md#adr-027-bones-and-meshes-in-a-format-of-our-own) compares formats.
+- There is no importer. [ADR-029](technical-decisions.md#adr-029-bones-and-meshes-in-a-format-of-our-own) compares formats.
 
 See the [guide for game authors](../templates/default/docs/animation.md#characters-with-bones).
 
