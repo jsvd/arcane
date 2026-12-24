@@ -24,6 +24,12 @@ import type { AnimationState } from "../../runtime/rendering/index.ts";
 import { Colors, rgb } from "../../runtime/ui/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
 
+/** Text in the colors of the palette, but paler. */
+const TEXT_INFO = rgb(170, 231, 243);
+const TEXT_LIGHT_GRAY = rgb(231, 231, 231);
+const TEXT_SUCCESS = rgb(124, 231, 149);
+const TEXT_WARNING = rgb(255, 218, 0);
+
 // --- Types ---
 type State = {
   x: number;
@@ -266,41 +272,41 @@ game.onFrame((ctx) => {
     : "ℹ Using placeholders (see README.md)";
 
   hud.text(assetStatus, 10, 10, {
-    tint: state.assetsLoaded ? Colors.SUCCESS : Colors.WARNING,
+    tint: state.assetsLoaded ? TEXT_SUCCESS : TEXT_WARNING,
   });
 
   // Show detected spritesheet grid info
   if (state.assetsLoaded) {
     hud.text(`Grid: ${COLS} cols × ${ROWS} rows = ${COLS * ROWS} frames @ ${FRAME_W}×${FRAME_H} px`, 10, 35, {
       scale: 1.5,
-      tint: Colors.LIGHT_GRAY,
+      tint: TEXT_LIGHT_GRAY,
     });
   }
 
   hud.text("Arrow Keys: Move  |  Space: Sound  |  R: Reset  |  F: Toggle Filtering", 10, 60, {
     scale: 1.5,
-    tint: Colors.LIGHT_GRAY,
+    tint: TEXT_LIGHT_GRAY,
   });
 
   // Show current filtering mode
   if (state.assetsLoaded) {
     const filteringText = state.filtering === "nearest" ? "Nearest (pixel-perfect)" : "Linear (smooth)";
     hud.text(`Filtering: ${filteringText}`, 10, 85, {
-      tint: Colors.INFO,
+      tint: TEXT_INFO,
     });
   }
 
   const dirText = state.dirY === -1 ? "Up" : state.dirY === 1 ? "Down" : state.dirX === -1 ? "Left" : state.dirX === 1 ? "Right" : "Idle";
   const statusText = state.isWalking ? `Walking ${dirText}` : `Idle (${dirText})`;
   hud.text(`Status: ${statusText}`, 10, 110, {
-    tint: Colors.INFO,
+    tint: TEXT_INFO,
   });
 
   if (state.assetsLoaded && state.isWalking) {
     const frameNum = state.walkAnim.frame;
     hud.text(`Frame: ${frameNum + 1}/${COLS} from Row ${row}`, 10, 135, {
       scale: 1.5,
-      tint: Colors.LIGHT_GRAY,
+      tint: TEXT_LIGHT_GRAY,
     });
   }
 });

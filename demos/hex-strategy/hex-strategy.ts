@@ -39,15 +39,15 @@ const HEX_SIZE = 32;
 const CONFIG: HexConfig = { hexSize: HEX_SIZE, orientation: "pointy" };
 
 // --- Colors ---
-const COL_GRASS = rgb(90, 160, 70);
-const COL_GRASS_DARK = rgb(70, 130, 55);
-const COL_FOREST = rgb(40, 100, 35);
+const COL_GRASS = rgb(160, 208, 143);
+const COL_GRASS_DARK = rgb(143, 189, 128);
+const COL_FOREST = rgb(110, 168, 104);
 const COL_FOREST_TREE = rgb(30, 80, 25);
-const COL_MOUNTAIN = rgb(140, 130, 120);
+const COL_MOUNTAIN = rgb(196, 189, 182);
 const COL_MOUNTAIN_PEAK = rgb(200, 195, 190);
-const COL_WATER = rgb(50, 100, 200);
+const COL_WATER = rgb(122, 168, 229);
 const COL_WATER_SHINE = rgb(80, 140, 230);
-const COL_SAND = rgb(220, 200, 150);
+const COL_SAND = rgb(239, 229, 202);
 
 // --- Textures ---
 const TEX_FOREST_TREE = createSolidTexture("forest_tree", COL_FOREST_TREE);
@@ -183,7 +183,7 @@ function drawReachableHighlight(unit: Unit, cells: Map<string, number>): void {
     if (q === unit.q && r === unit.r) continue;
     const world = hexToWorld(hex(q, r), CONFIG);
     const verts = hexVertices(world.x, world.y, HEX_SIZE, CONFIG.orientation);
-    const col = rgb(80, 220, 120);
+    const col = rgb(152, 239, 182);
     col.a = 0.15 + (remaining / unit.movement) * 0.15;
     drawPolygon(verts, { color: col, layer: 50 });
   }
@@ -204,7 +204,7 @@ function drawHoverHighlight(): void {
   if (terrain.has(hexKey(hoverHex.q, hoverHex.r))) {
     const world = hexToWorld(hoverHex, CONFIG);
     const verts = hexVertices(world.x, world.y, HEX_SIZE, CONFIG.orientation);
-    const col = rgb(100, 200, 255);
+    const col = rgb(168, 229, 255);
     col.a = 0.15;
     drawPolygon(verts, { color: col, layer: 40 });
   }
@@ -230,7 +230,7 @@ function drawHUD(): void {
 
   hud.text(terrainText, 12, 28, {
     scale: 0.8,
-    tint: { r: 0.7, g: 0.7, b: 0.7, a: 1 },
+    tint: { r: 0.85, g: 0.85, b: 0.85, a: 1 },
   });
 }
 
@@ -274,7 +274,7 @@ function updateCamera(): void {
 
 // --- Game bootstrap ---
 const game = createGame({
-  background: { r: 13 / 255, g: 20 / 255, b: 38 / 255 },
+  background: { r: 64 / 255, g: 79 / 255, b: 108 / 255 },
 });
 
 game.onFrame(() => {

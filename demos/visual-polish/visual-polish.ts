@@ -85,8 +85,8 @@ const goldTex = createSolidTexture("gold", rgb(255, 200, 50));
 const trail = createTrail({
   maxLength: 40,
   width: 6,
-  color: { r: 0.2, g: 0.6, b: 1, a: 0.9 },
-  endColor: { r: 0.8, g: 0.2, b: 1, a: 0 },
+  color: { r: 0.07, g: 0.47, b: 1, a: 0.9 },
+  endColor: { r: 0.17, g: 0.28, b: 1, a: 0 },
   maxAge: 0.8,
   layer: 3,
   blendMode: "additive",
@@ -113,12 +113,12 @@ let hitCount = 0;
 // Scene counter for transitions
 let sceneIndex = 0;
 const sceneColors = [
-  { r: 0.05, g: 0.05, b: 0.1 },
-  { r: 0.1, g: 0.05, b: 0.05 },
-  { r: 0.05, g: 0.1, b: 0.05 },
+  { r: 0.25, g: 0.25, b: 0.35 },
+  { r: 0.35, g: 0.25, b: 0.25 },
+  { r: 0.25, g: 0.35, b: 0.25 },
 ];
 
-const game = createGame({ background: { r: 20 / 255, g: 20 / 255, b: 41 / 255 } });
+const game = createGame({ background: { r: 79 / 255, g: 79 / 255, b: 112 / 255 } });
 
 game.onFrame((ctx) => {
   const dt = ctx.dt;
@@ -158,7 +158,7 @@ game.onFrame((ctx) => {
       flash: { r: 1, g: 0.9, b: 0.7, duration: 0.08, opacity: 0.4 },
       particles: {
         count: 12,
-        color: { r: 1, g: 0.8, b: 0.3, a: 1 },
+        color: { r: 1, g: 0.91, b: 0.58, a: 1 },
         velocityX: [-80, 80],
         velocityY: [-120, -20],
         lifetime: [0.2, 0.5],
@@ -168,7 +168,7 @@ game.onFrame((ctx) => {
     // Floating damage number
     const offsetX = (Math.random() - 0.5) * 30;
     spawnFloatingText(target.x + offsetX, target.y - 20, `-${dmg}`, {
-      color: { r: 1, g: 0.3, b: 0.2, a: 1 },
+      color: { r: 1, g: 0.58, b: 0.48, a: 1 },
       rise: 40,
       duration: 0.8,
       scale: 2,
@@ -179,7 +179,7 @@ game.onFrame((ctx) => {
     if (target.hp <= 0) {
       target.hp = 100;
       spawnFloatingText(target.x, target.y + 40, "RESPAWN!", {
-        color: { r: 0.3, g: 1, b: 0.3, a: 1 },
+        color: { r: 0.58, g: 1, b: 0.58, a: 1 },
         rise: 30,
         duration: 1.2,
         scale: 1.5,
@@ -231,7 +231,7 @@ game.onFrame((ctx) => {
     w: vpW,
     h: 80,
     layer: 0,
-    tint: { r: 0.3, g: 0.4, b: 0.3, a: 1 },
+    tint: { r: 0.58, g: 0.67, b: 0.58, a: 1 },
   });
 
   // Target with shadow
@@ -256,7 +256,7 @@ game.onFrame((ctx) => {
     w: hpBarW,
     h: 6,
     layer: 4,
-    tint: { r: 0.3, g: 0.1, b: 0.1, a: 0.8 },
+    tint: { r: 0.58, g: 0.35, b: 0.35, a: 0.8 },
   });
   drawSprite({
     textureId: greenTex,
@@ -278,14 +278,14 @@ game.onFrame((ctx) => {
     w: vpW - 100,
     h: 70,
     layer: 80,
-    tint: { r: 0.6, g: 0.6, b: 0.8, a: 0.95 },
+    tint: { r: 0.8, g: 0.8, b: 0.91, a: 0.95 },
   });
 
   // Typewriter text inside dialogue box
   drawTypewriter(typewriter, 66, vpH - 148, {
     scale: 1,
     layer: 85,
-    tint: { r: 0.9, g: 0.9, b: 1, a: 1 },
+    tint: { r: 0.95, g: 0.95, b: 1, a: 1 },
   });
 
   // Floating texts
@@ -311,7 +311,7 @@ game.onFrame((ctx) => {
 
   hud.text("1-5: Transitions  SPACE: Hit  T: Dialogue  R: Reset", 10, vpH - 20, {
     scale: 1,
-    tint: { r: 0.7, g: 0.7, b: 0.7, a: 0.8 },
+    tint: { r: 0.85, g: 0.85, b: 0.85, a: 0.8 },
   });
 
   // Hitstop indicator

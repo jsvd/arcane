@@ -31,7 +31,7 @@ export function drawHall(
 ): void {
   for (let y = 0; y < view.height; y += WALL_SIZE) {
     for (let x = 0; x < view.width; x += WALL_SIZE) {
-      drawSprite({ textureId: wall.textureId, x, y, w: WALL_SIZE, h: WALL_SIZE, tint: rgb(70, 75, 95), layer: STANDING - 2 });
+      drawSprite({ textureId: wall.textureId, x, y, w: WALL_SIZE, h: WALL_SIZE, tint: rgb(143, 148, 164), layer: STANDING - 2 });
     }
   }
   drawWell(110, view.height * 0.55, time);
@@ -71,7 +71,7 @@ function drawWell(x: number, y: number, time: number): void {
     // The second mask is a disc without its middle, and the first one still cuts it off at the edge
     const moon = x - rx + (time * 14) % (2 * rx);
     withMask(() => drawCircle(moon + 8, y - 6, 16), () => {
-      drawCircle(moon, y, 18, { color: rgb(250, 240, 200), layer: STANDING - 1 });
+      drawCircle(moon, y, 18, { color: rgb(253, 248, 229), layer: STANDING - 1 });
     }, { invert: true });
   });
 }

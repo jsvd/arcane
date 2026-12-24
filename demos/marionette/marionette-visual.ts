@@ -22,7 +22,7 @@ const sheet = uploadRgbaTexture("marionette", SHEET.width, SHEET.height, paintSh
 const flames = uploadRgbaTexture("flame", FLAME.width * FLAME.frames, FLAME.height, paintFlame());
 let flame = playAnimation(createAnimation(flames, FLAME.width, FLAME.height, FLAME.frames, 9));
 
-const game = createGame({ zoom: 1, background: { r: 0.16, g: 0.13, b: 0.22 } });
+const game = createGame({ zoom: 1, background: { r: 0.44, g: 0.4, b: 0.51 } });
 let hero = newPuppet(230, 520);
 let rival = newPuppet(520, 440, { facesLeft: true, holds: "torch" });
 let clock = 0;
@@ -51,10 +51,10 @@ function drawPuppet(puppet: Puppet): void {
   bones.bones.forEach((bone, i) => {
     const { parent } = bones.skeleton.bones[i];
     const point = (b: typeof bone) => [at.x + b.x * mirror, at.y + b.y] as const;
-    if (parent >= 0) drawLine(...point(bones.bones[parent]), ...point(bone), { thickness: 2, color: { r: 1, g: 1, b: 0.3, a: 1 }, layer: 3 });
-    drawCircle(...point(bone), 3, { color: { r: 1, g: 0.3, b: 0.8, a: 1 }, layer: 3 });
+    if (parent >= 0) drawLine(...point(bones.bones[parent]), ...point(bone), { thickness: 2, color: { r: 1, g: 1, b: 0.58, a: 1 }, layer: 3 });
+    drawCircle(...point(bone), 3, { color: { r: 1, g: 0.58, b: 0.91, a: 1 }, layer: 3 });
   });
-  drawCircle(hand.x, hand.y, 4, { color: { r: 0.3, g: 1, b: 0.5, a: 1 }, layer: 3 });
+  drawCircle(hand.x, hand.y, 4, { color: { r: 0.58, g: 1, b: 0.74, a: 1 }, layer: 3 });
 }
 
 game.onFrame(({ dt }) => {

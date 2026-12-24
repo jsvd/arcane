@@ -18,6 +18,10 @@ import { Colors, HUDLayout } from "../../runtime/ui/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
 import { rgb } from "../../runtime/ui/types.ts";
 
+/** Text in the colors of the palette, but paler. */
+const TEXT_LIGHT_GRAY = rgb(231, 231, 231);
+const TEXT_WIN = rgb(124, 255, 170);
+
 // --- Constants ---
 
 const TILE_SIZE = 32;
@@ -182,13 +186,13 @@ app.onFrame((ctx) => {
   // Controls hint
   hud.text("WASD/Arrows=Move  Z=Undo  R=Reset", HUDLayout.TOP_LEFT.x, HUDLayout.TOP_LEFT.y + HUDLayout.LINE_HEIGHT * 2, {
     scale: HUDLayout.SMALL_TEXT_SCALE,
-    tint: Colors.LIGHT_GRAY,
+    tint: TEXT_LIGHT_GRAY,
   });
 
   // Victory screen
   if (current.won) {
     hud.label(`VICTORY! ${current.moves} moves`, vpW / 2, vpH / 2 - 20, {
-      textColor: Colors.WIN,
+      textColor: TEXT_WIN,
       padding: 12,
       align: "center",
     });

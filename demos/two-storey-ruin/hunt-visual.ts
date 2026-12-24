@@ -48,7 +48,7 @@ function pointed() {
   return { spot, path: spot ? findSpacePath(space, MOVERS.hero, hero, spot, { obstacles }).path : [] };
 }
 
-const game = createGame({ background: rgb(15, 23, 33) });
+const game = createGame({ background: rgb(69, 85, 101) });
 game.onFrame(() => {
   const middle = spaceToPixels(2.5 * T, 2.5 * T, 1.75 * T, RUIN_VIEW);
   followTarget(middle.x, middle.y, 1.8);

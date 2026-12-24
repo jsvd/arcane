@@ -21,6 +21,7 @@ import {
   drawRect,
   drawPanel,
   Colors,
+  rgb,
   withAlpha,
   createButton,
   drawButton,
@@ -50,6 +51,14 @@ import {
   hud,
 } from "../../runtime/game/index.ts";
 import type { FrameInput } from "../../runtime/game/index.ts";
+
+/** Text in the colors of the palette, but paler. */
+const TEXT_GRAY = rgb(188, 188, 188);
+const TEXT_INFO = rgb(170, 231, 243);
+const TEXT_LIGHT_GRAY = rgb(231, 231, 231);
+const TEXT_PRIMARY = rgb(124, 203, 255);
+const TEXT_SUCCESS = rgb(124, 231, 149);
+const TEXT_WARNING = rgb(255, 218, 0);
 
 // ---- State ----
 type Page = "menu" | "settings" | "profile";
@@ -167,7 +176,7 @@ game.onFrame((ctx) => {
   // Title
   drawText("UI Showcase", 10, 10, {
     scale: 3,
-    tint: Colors.PRIMARY,
+    tint: TEXT_PRIMARY,
     layer: 100,
     screenSpace: true,
   });
@@ -180,7 +189,7 @@ game.onFrame((ctx) => {
   };
   drawText(pageNames[currentPage], 10, 40, {
     scale: 1,
-    tint: Colors.LIGHT_GRAY,
+    tint: TEXT_LIGHT_GRAY,
     layer: 100,
     screenSpace: true,
   });
@@ -190,7 +199,7 @@ game.onFrame((ctx) => {
     const alpha = Math.min(1, statusTimer);
     drawText(statusMessage, ctx.viewport.width / 2 - statusMessage.length * 4, ctx.viewport.height - 30, {
       scale: 1,
-      tint: { ...Colors.SUCCESS, a: alpha },
+      tint: { ...TEXT_SUCCESS, a: alpha },
       layer: 110,
       screenSpace: true,
     });
@@ -212,7 +221,7 @@ game.onFrame((ctx) => {
   // Controls hint
   drawText("Tab: cycle focus | Enter: activate | Esc: back", 10, ctx.viewport.height - 14, {
     scale: 1,
-    tint: withAlpha(Colors.GRAY, 0.6),
+    tint: withAlpha(TEXT_GRAY, 0.6),
     layer: 100,
     screenSpace: true,
   });
@@ -258,13 +267,13 @@ function renderMenuPage(
     screenSpace: true,
   });
   drawText("Buttons support hover,", pos.x, pos.y + 220, {
-    scale: 1, tint: Colors.LIGHT_GRAY, layer: 95, screenSpace: true,
+    scale: 1, tint: TEXT_LIGHT_GRAY, layer: 95, screenSpace: true,
   });
   drawText("press, disabled states", pos.x, pos.y + 232, {
-    scale: 1, tint: Colors.LIGHT_GRAY, layer: 95, screenSpace: true,
+    scale: 1, tint: TEXT_LIGHT_GRAY, layer: 95, screenSpace: true,
   });
   drawText("and Tab focus navigation", pos.x, pos.y + 244, {
-    scale: 1, tint: Colors.LIGHT_GRAY, layer: 95, screenSpace: true,
+    scale: 1, tint: TEXT_LIGHT_GRAY, layer: 95, screenSpace: true,
   });
 }
 
@@ -277,7 +286,7 @@ function renderSettingsPage(
 
   // Audio section
   drawText("Audio", left, startY, {
-    scale: 2, tint: Colors.WARNING, layer: 100, screenSpace: true,
+    scale: 2, tint: TEXT_WARNING, layer: 100, screenSpace: true,
   });
 
   masterVol.x = left;
@@ -299,7 +308,7 @@ function renderSettingsPage(
   const rightCol = vpW / 2 + 20;
 
   drawText("Display", rightCol, startY, {
-    scale: 2, tint: Colors.WARNING, layer: 100, screenSpace: true,
+    scale: 2, tint: TEXT_WARNING, layer: 100, screenSpace: true,
   });
 
   fullscreenCb.x = rightCol;
@@ -319,7 +328,7 @@ function renderSettingsPage(
 
   // Quality section
   drawText("Quality", rightCol, startY + 120, {
-    scale: 2, tint: Colors.WARNING, layer: 100, screenSpace: true,
+    scale: 2, tint: TEXT_WARNING, layer: 100, screenSpace: true,
   });
 
   qualityRadio.x = rightCol;
@@ -357,7 +366,7 @@ function renderProfilePage(
 
   // Name input
   drawText("Player Name", left, startY, {
-    scale: 2, tint: Colors.INFO, layer: 100, screenSpace: true,
+    scale: 2, tint: TEXT_INFO, layer: 100, screenSpace: true,
   });
 
   nameInput.x = left;
@@ -368,7 +377,7 @@ function renderProfilePage(
 
   // Class selection
   drawText("Character Class", left, startY + 80, {
-    scale: 2, tint: Colors.INFO, layer: 100, screenSpace: true,
+    scale: 2, tint: TEXT_INFO, layer: 100, screenSpace: true,
   });
 
   classRadio.x = left;

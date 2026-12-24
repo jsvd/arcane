@@ -40,10 +40,10 @@ const START_Y = 40;
 
 // Color palette for distinct shapes
 const COLORS = [
-  "#e74c3c", "#3498db", "#2ecc71", "#f39c12", "#9b59b6",
-  "#1abc9c", "#e67e22", "#2980b9", "#27ae60", "#8e44ad",
-  "#16a085", "#d35400", "#c0392b", "#2c3e50", "#f1c40f",
-  "#7f8c8d", "#e91e63", "#00bcd4", "#ff5722", "#795548",
+  "#f49485", "#7dcbee", "#76e7b2", "#facd4b", "#cd9fdc",
+  "#5adfcd", "#f4bb66", "#70bcdd", "#6dd7a5", "#c58dd7",
+  "#53d0bf", "#eb9b00", "#e18272", "#738798", "#f9e345",
+  "#bbc4c4", "#f560a7", "#00dfeb", "#ff9e66", "#b79c91",
 ];
 
 // Define all primitives with their shapes and labels
@@ -82,7 +82,7 @@ for (let i = 0; i < primitives.length; i++) {
 
 // Game setup
 const game = createGame({
-  background: { r: 15 / 255, g: 15 / 255, b: 22 / 255 },
+  background: { r: 69 / 255, g: 69 / 255, b: 83 / 255 },
 });
 
 game.onFrame((_ctx) => {
@@ -96,7 +96,7 @@ game.onFrame((_ctx) => {
     const y = START_Y + row * CELL_H - 2;
 
     drawText(primitives[i].label, x - primitives[i].label.length * 3, y, {
-      tint: { r: 0.7, g: 0.7, b: 0.7, a: 1 },
+      tint: { r: 0.85, g: 0.85, b: 0.85, a: 1 },
     });
   }
 

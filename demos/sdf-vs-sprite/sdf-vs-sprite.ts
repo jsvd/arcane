@@ -37,9 +37,9 @@ let scaleMultiplier = 1.0;
 const RED = { r: 0.9, g: 0.2, b: 0.2, a: 1 };
 const GREEN = { r: 0.2, g: 0.8, b: 0.3, a: 1 };
 const BLUE = { r: 0.2, g: 0.4, b: 0.9, a: 1 };
-const YELLOW = { r: 0.95, g: 0.8, b: 0.2, a: 1 };
+const YELLOW = { r: 0.98, g: 0.91, b: 0.48, a: 1 };
 const WHITE = { r: 1, g: 1, b: 1, a: 1 };
-const GRAY = { r: 0.3, g: 0.3, b: 0.35, a: 1 };
+const GRAY = { r: 0.58, g: 0.58, b: 0.63, a: 1 };
 
 // Layout
 const COL_WIDTH = 140;
@@ -86,13 +86,13 @@ function frame(): void {
   });
   drawText(`Zoom: ${zoom.toFixed(2)}x | Scale: ${scaleMultiplier.toFixed(1)}x`, 10, 30, {
     scale: 1,
-    tint: { r: 0.7, g: 0.7, b: 0.7, a: 1 },
+    tint: { r: 0.85, g: 0.85, b: 0.85, a: 1 },
     screenSpace: true,
     layer: 200,
   });
   drawText(`UP/DOWN: zoom | LEFT/RIGHT: scale | R: reset`, 10, 45, {
     scale: 0.8,
-    tint: { r: 0.5, g: 0.5, b: 0.5, a: 1 },
+    tint: { r: 0.74, g: 0.74, b: 0.74, a: 1 },
     screenSpace: true,
     layer: 200,
   });
@@ -241,7 +241,7 @@ function frame(): void {
   });
   drawText("- Zoom in to see the AA differences more clearly", 10, obsY + 63, {
     scale: 0.8,
-    tint: { r: 0.6, g: 0.6, b: 0.6, a: 1 },
+    tint: { r: 0.8, g: 0.8, b: 0.8, a: 1 },
     screenSpace: true,
     layer: 200,
   });

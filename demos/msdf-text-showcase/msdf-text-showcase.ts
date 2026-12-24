@@ -31,14 +31,14 @@ let interactiveShadowSoftness = 1.0;
 // --- Helpers ---
 
 const white = { r: 1, g: 1, b: 1, a: 1 };
-const gray = { r: 0.6, g: 0.6, b: 0.6, a: 1 };
-const red = { r: 1, g: 0.2, b: 0.2, a: 1 };
-const green = { r: 0.2, g: 1, b: 0.3, a: 1 };
-const blue = { r: 0.3, g: 0.4, b: 1, a: 1 };
-const yellow = { r: 1, g: 0.9, b: 0.2, a: 1 };
-const cyan = { r: 0.2, g: 0.9, b: 1, a: 1 };
-const magenta = { r: 1, g: 0.2, b: 0.8, a: 1 };
-const orange = { r: 1, g: 0.6, b: 0.1, a: 1 };
+const gray = { r: 0.8, g: 0.8, b: 0.8, a: 1 };
+const red = { r: 1, g: 0.48, b: 0.48, a: 1 };
+const green = { r: 0.48, g: 1, b: 0.58, a: 1 };
+const blue = { r: 0.58, g: 0.67, b: 1, a: 1 };
+const yellow = { r: 1, g: 0.95, b: 0.48, a: 1 };
+const cyan = { r: 0.48, g: 0.95, b: 1, a: 1 };
+const magenta = { r: 1, g: 0.48, b: 0.91, a: 1 };
+const orange = { r: 1, g: 0.8, b: 0.35, a: 1 };
 const black = { r: 0, g: 0, b: 0, a: 1 };
 const blackAlpha = { r: 0, g: 0, b: 0, a: 0.6 };
 
@@ -191,7 +191,7 @@ function drawSection2_Outlines() {
     tint: yellow,
     screenSpace: true,
     layer: 200,
-    outline: { width: 1.0, color: { r: 0.1, g: 0.05, b: 0, a: 1 } },
+    outline: { width: 1.0, color: { r: 0.35, g: 0.25, b: 0, a: 1 } },
   });
   y += 50;
 
@@ -199,7 +199,7 @@ function drawSection2_Outlines() {
   drawText("Neon glow effect", 40, y, {
     msdfFont: msdf,
     scale: 2.5,
-    tint: { r: 0.1, g: 0.1, b: 0.15, a: 1 },
+    tint: { r: 0.35, g: 0.35, b: 0.42, a: 1 },
     screenSpace: true,
     layer: 200,
     outline: { width: 1.5, color: cyan },
@@ -270,7 +270,7 @@ function drawSection3_Shadows() {
     shadow: {
       offsetX: 3,
       offsetY: 3,
-      color: { r: 0.5, g: 0.2, b: 0, a: 0.7 },
+      color: { r: 0.74, g: 0.48, b: 0, a: 0.7 },
       softness: 2.0,
     },
   });
@@ -289,7 +289,7 @@ function drawSection4_Combined() {
     tint: yellow,
     screenSpace: true,
     layer: 200,
-    outline: { width: 1.0, color: { r: 0.4, g: 0.2, b: 0, a: 1 } },
+    outline: { width: 1.0, color: { r: 0.67, g: 0.48, b: 0, a: 1 } },
     shadow: {
       offsetX: 4,
       offsetY: 4,
@@ -303,14 +303,14 @@ function drawSection4_Combined() {
   drawText("Frozen Depths", 40, y, {
     msdfFont: msdf,
     scale: 3.0,
-    tint: { r: 0.8, g: 0.9, b: 1, a: 1 },
+    tint: { r: 0.91, g: 0.95, b: 1, a: 1 },
     screenSpace: true,
     layer: 200,
-    outline: { width: 0.8, color: { r: 0.1, g: 0.3, b: 0.6, a: 1 } },
+    outline: { width: 0.8, color: { r: 0.35, g: 0.58, b: 0.8, a: 1 } },
     shadow: {
       offsetX: 3,
       offsetY: 3,
-      color: { r: 0, g: 0.1, b: 0.3, a: 0.6 },
+      color: { r: 0, g: 0.35, b: 0.58, a: 0.6 },
       softness: 2.5,
     },
   });
@@ -320,14 +320,14 @@ function drawSection4_Combined() {
   drawText("INFERNO", 40, y, {
     msdfFont: msdf,
     scale: 3.5,
-    tint: { r: 1, g: 0.8, b: 0.2, a: 1 },
+    tint: { r: 1, g: 0.91, b: 0.48, a: 1 },
     screenSpace: true,
     layer: 200,
-    outline: { width: 1.2, color: { r: 0.8, g: 0.1, b: 0, a: 1 } },
+    outline: { width: 1.2, color: { r: 0.91, g: 0.35, b: 0, a: 1 } },
     shadow: {
       offsetX: 3,
       offsetY: 5,
-      color: { r: 0.3, g: 0, b: 0, a: 0.8 },
+      color: { r: 0.58, g: 0, b: 0, a: 0.8 },
       softness: 3.0,
     },
   });
@@ -547,7 +547,7 @@ function drawSection7_CustomFont() {
     tint: cyan,
     screenSpace: true,
     layer: 200,
-    outline: { width: 1.0, color: { r: 0, g: 0.2, b: 0.4, a: 1 } },
+    outline: { width: 1.0, color: { r: 0, g: 0.48, b: 0.67, a: 1 } },
   });
   y += baseLineHeight * 1.5 + 5;
 
@@ -588,7 +588,7 @@ function drawSection7_CustomFont() {
 
 // --- Game Bootstrap ---
 
-const game = createGame({ background: { r: 38 / 255, g: 38 / 255, b: 51 / 255 } });
+const game = createGame({ background: { r: 108 / 255, g: 108 / 255, b: 124 / 255 } });
 
 // --- Main Frame Loop ---
 

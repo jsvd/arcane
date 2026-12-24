@@ -6,6 +6,10 @@ import type { StepResult } from "../../runtime/sim/index.ts";
 import { Colors, HUDLayout, rgb } from "../../runtime/ui/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
 
+/** Text in the colors of the palette, but paler. */
+const TEXT_LOSE = rgb(255, 124, 124);
+const TEXT_WIN = rgb(124, 255, 170);
+
 // --- Colors ---
 const COL_PLAYER = rgb(100, 180, 255);
 const COL_PLATFORM = rgb(80, 60, 40);
@@ -71,7 +75,7 @@ game.onFrame(({ dt, vpW, vpH }) => {
 
   // Player
   const playerTint = state.facing === "left"
-    ? { r: 0.8, g: 0.9, b: 1, a: 1 }
+    ? { r: 0.91, g: 0.95, b: 1, a: 1 }
     : { r: 1, g: 1, b: 1, a: 1 };
   drawSprite({
     color: COL_PLAYER,
@@ -95,13 +99,13 @@ game.onFrame(({ dt, vpW, vpH }) => {
   // Phase indicator
   if (state.phase === "won") {
     hud.label("YOU WIN! Press R to restart", vpW / 2, vpH / 2 - 20, {
-      textColor: Colors.WIN,
+      textColor: TEXT_WIN,
       padding: 12,
       align: "center",
     });
   } else if (state.phase === "dead") {
     hud.label("GAME OVER! Press R to restart", vpW / 2, vpH / 2 - 20, {
-      textColor: Colors.LOSE,
+      textColor: TEXT_LOSE,
       scale: 2,
       align: "center",
     });

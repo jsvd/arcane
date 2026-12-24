@@ -31,7 +31,7 @@ game.onFrame(({ vpW, vpH }) => {
     (vpH - size) / 2,
     size,
     size,
-    { color: rgb(60, 180, 255) },
+    { color: rgb(133, 219, 255) },
   );
 
   // Title text
