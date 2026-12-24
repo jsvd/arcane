@@ -1,9 +1,10 @@
-/** One still picture with every kind of draw that a browser build supports, to compare it with the native window. */
+/** Sprites, blend modes, depth, shapes, text and a custom shader. Each file here is one still picture that
+ * check-browser.mjs --native compares with the native window. */
 import {
   addPointLight, createShaderFromSource, drawSprite, drawText, getDefaultFont, loadTexture, onFrame, setAmbientLight,
   setBackgroundColor, setCamera, setShaderParam, uploadRgbaTexture,
-} from "../../runtime/rendering/index.ts";
-import { drawCircle, drawLine, drawRect, rgb } from "../../runtime/ui/index.ts";
+} from "../../../runtime/rendering/index.ts";
+import { drawCircle, drawLine, drawRect, rgb } from "../../../runtime/ui/index.ts";
 
 /** Four different corners, half of one see-through, so that flips and blending show. */
 const corners = uploadRgbaTexture("corners", 2, 2, new Uint8Array([

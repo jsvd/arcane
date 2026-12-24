@@ -60,13 +60,14 @@ type_check "$PROJECT"
 echo "  OK"
 
 # 5. Run describe (headless agent protocol)
-echo "[5/7] Running arcane describe..."
+echo "[5/7] Running arcane describe and building for browsers..."
 DESCRIBE_OUT=$(cd "$PROJECT" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" describe src/visual.ts 2>&1)
 if echo "$DESCRIBE_OUT" | grep -qi "error\|failed\|panic"; then
   echo "  FAIL: describe returned error:"
   echo "  $DESCRIBE_OUT"
   exit 1
 fi
+(cd "$PROJECT" && node --no-warnings runtime/browser/build.mjs src/visual.ts --out dist/web) || { echo "  FAIL: no browser build"; exit 1; }
 echo "  OK: $DESCRIBE_OUT"
 
 # 6. The structured template

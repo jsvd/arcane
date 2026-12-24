@@ -1,4 +1,4 @@
-// Run by build-browser.mjs: play the first frames of a game on the headless host, and tell what it loaded and used.
+// Run by build.mjs: play the first frames of a game on the headless host, and tell what it loaded and used.
 // The modules are those that Node resolved, so nothing has to parse import statements.
 import { writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -6,7 +6,7 @@ import { dirname, join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const FRAMES = 120;
-const runtime = join(dirname(fileURLToPath(import.meta.url)), "../../runtime");
+const runtime = join(dirname(fileURLToPath(import.meta.url)), "..");
 const agent = join(runtime, "agent") + sep;
 const [entry, mode] = process.argv.slice(2);
 
