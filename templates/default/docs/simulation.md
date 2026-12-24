@@ -379,6 +379,7 @@ This needs `evidence`, the same runs and views as for [`describeGame`](#describe
 registerAgent({
   game: skirmish, world: () => recorder.world, commit,
   recording: () => recorder.recording(),   // for "why did it change?" in the live game
+  restore: (world) => { recorder = createRecorder(skirmish, { world }); },   // after an edit. Declare it with `let`
   evidence: () => ({ runs: { win: { recording: winningRun(), test: "game.test.ts" } } }),
 });
 ```

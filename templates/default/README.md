@@ -39,6 +39,8 @@ arcane test
 
 ## Development
 
+**Taking over this game?** Start with [docs/taking-over.md](docs/taking-over.md).
+
 **In agent environments** (Claude Code, Cursor, etc.):
 - `/start` — Ensure the game is running (detects existing instance, prevents duplicate starts)
 - `/check` — Type-check and test after code changes

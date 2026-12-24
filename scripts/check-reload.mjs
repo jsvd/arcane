@@ -8,11 +8,11 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { openWindow, root, shownTick, sleep } from "./agent/window.mjs";
+import { binary, openWindow, root, shownTick, sleep } from "./agent/window.mjs";
 
 const edits = Number(process.argv[2] ?? 100);
 const copy = mkdtempSync(join(tmpdir(), "arcane-reload-"));
-for (const path of ["runtime", "demos/roguelike", "scripts/agent/reload-game.ts"]) {
+for (const path of ["runtime", "templates", "demos/roguelike", "scripts/agent/reload-game.ts"]) {
   mkdirSync(dirname(join(copy, path)), { recursive: true });
   cpSync(join(root, path), join(copy, path), { recursive: true });
 }
@@ -204,10 +204,27 @@ async function checkEncounter() {
   console.log("ok    the encounter goes on at turn 5 with a stronger sword, also after a failed edit");
 }
 
+// --- What `arcane new --structured` makes ---
+
+async function checkTemplate() {
+  // In the copy, so that the templates of this repository are used and not those inside the binary
+  execFileSync(binary, ["new", "cellar", "--structured"], { cwd: copy });
+  window = await openWindow(join(copy, "cellar/src/visual.ts"));
+  // Two turns: a recorder that was not replaced would take the world after one turn for its next step
+  for (let i = 0; i < 2; i++) assert.equal((await window.call("execute_action", { name: "attack" })).body.status, "committed");
+  const before = await observe();
+  edit("cellar/src/content.ts", "hp: 15", "hp: 12");
+  const { state, tick } = await reload("reloaded");
+  assert.deepEqual([state, tick, (await observe()).world], ["kept", 2, before.world]);
+  console.log("ok    a new structured project goes on at turn 2 after an edit");
+}
+
 try {
   await checkManyEdits();
   window.close();
   await checkEncounter();
+  window.close();
+  await checkTemplate();
 } catch (error) {
   console.error(window?.log.slice(-6000));
   throw error;
