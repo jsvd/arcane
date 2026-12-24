@@ -263,7 +263,9 @@ const held: [keys: string[], action: ActionOf<typeof asteroids>][] = [
   [["Space"], { type: "shoot" }],
 ];
 
-createGame().onFrame(({ dt }) => {
+const game = createGame();
+
+game.onFrame(({ dt }) => {
   if (isKeyPressed("p")) togglePostProcess();
   if (isKeyPressed("r")) ticker.queue({ type: "restart" });
   ticker.advance(dt, (once) => {
