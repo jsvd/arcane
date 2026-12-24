@@ -1,5 +1,7 @@
 import { _flushSpriteBatch } from "./sprites.ts";
 import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
+import { getCamera } from "./camera.ts";
+import { _lighting, clearEmissives, clearLights, clearOccluders } from "./lighting.ts";
 
 const hasRenderOps =
   typeof (globalThis as any).Deno !== "undefined" &&
@@ -30,7 +32,29 @@ export function onFrame(callback: () => void): void {
     callback();
     // Flush any batched sprites to Rust before the renderer draws this frame
     _flushSpriteBatch();
+    submitView();
   };
+}
+
+/** Send the camera and the lights of this frame, and start the next one without lights. */
+function submitView(): void {
+  if (!hasRenderOps) return;
+  const ops = (globalThis as any).Deno.core.ops;
+  const { x, y, zoom } = getCamera();
+  ops.op_set_camera(x, y, zoom);
+  const { ambient, gi } = _lighting;
+  ops.op_set_ambient_light(ambient.r, ambient.g, ambient.b);
+  ops.op_set_gi(gi.enabled, gi.intensity, gi.probeSpacing, gi.interval, gi.cascadeCount);
+  for (const l of _lighting.pointLights) ops.op_add_point_light(l.x, l.y, l.radius, l.r, l.g, l.b, l.intensity);
+  for (const l of _lighting.directionalLights) ops.op_add_directional_light(l.angle, l.r, l.g, l.b, l.intensity);
+  for (const l of _lighting.spotLights) {
+    ops.op_add_spot_light(l.x, l.y, l.angle, l.spread, l.range, l.r, l.g, l.b, l.intensity);
+  }
+  for (const e of _lighting.emissives) ops.op_add_emissive(e.x, e.y, e.width, e.height, e.r, e.g, e.b, e.intensity);
+  for (const o of _lighting.occluders) ops.op_add_occluder(o.x, o.y, o.width, o.height);
+  clearLights();
+  clearEmissives();
+  clearOccluders();
 }
 
 /**

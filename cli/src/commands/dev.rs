@@ -144,22 +144,11 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
     // Frame callback: sync input → call TS → collect sprite commands
     let frame_callback = Box::new(move |state: &mut RenderState| -> Result<()> {
         // Sync viewport (logical pixels), scale factor, and clear color between renderer and bridge.
-        // Also sync the renderer's clamped camera position back to the bridge so that
-        // getCamera() returns the position the GPU actually rendered with (after bounds clamping),
-        // not the unclamped position TS requested. Without this, screenToWorld() computes
-        // wrong world coordinates whenever camera bounds clamp the position.
         if let Some(ref mut renderer) = state.renderer {
             let mut bridge = bridge_for_loop.borrow_mut();
             bridge.viewport_width = renderer.camera.viewport_size[0];
             bridge.viewport_height = renderer.camera.viewport_size[1];
             bridge.scale_factor = renderer.scale_factor;
-            // Only sync clamped camera back if TS hasn't called setCamera() since last frame.
-            // Without this guard, a setCamera() during module init gets clobbered by the
-            // renderer's default (0, 0) before the renderer ever reads the TS value.
-            if !bridge.camera_dirty {
-                bridge.camera_x = renderer.camera.x;
-                bridge.camera_y = renderer.camera.y;
-            }
             // Sync clear color from bridge → renderer (TS can set it via op)
             renderer.clear_color = bridge.clear_color;
 
@@ -440,14 +429,14 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
         }
 
         // Process MSDF builtin font texture creation requests
-        let pending_msdf_builtin: Vec<(u32, u32)> = {
+        let pending_msdf_builtin: Vec<u32> = {
             let mut bridge = bridge_for_loop.borrow_mut();
             std::mem::take(&mut bridge.msdf_builtin_queue)
         };
 
         if let Some(ref mut renderer) = state.renderer {
-            for (_font_id, tex_id) in pending_msdf_builtin {
-                let (pixels, width, height, _font) =
+            for tex_id in pending_msdf_builtin {
+                let (pixels, width, height) =
                     arcane_core::renderer::msdf::generate_builtin_msdf_font();
                 renderer.textures.upload_raw_linear(
                     &renderer.gpu.device, &renderer.gpu.queue,
@@ -490,14 +479,15 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
         }
 
         // Process MSDF shader creation requests
-        let pending_msdf_shaders: Vec<(u32, String)> = {
+        let pending_msdf_shaders: Vec<u32> = {
             let mut bridge = bridge_for_loop.borrow_mut();
             std::mem::take(&mut bridge.msdf_shader_queue)
         };
 
         if let Some(ref mut renderer) = state.renderer {
-            for (id, source) in pending_msdf_shaders {
-                renderer.shaders.create(&renderer.gpu.device, id, "msdf", &source);
+            for id in pending_msdf_shaders {
+                let source = arcane_core::renderer::msdf::MSDF_FRAGMENT_SOURCE;
+                renderer.shaders.create(&renderer.gpu.device, id, "msdf", source);
             }
         }
 
@@ -643,52 +633,12 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
             state.camera_x = bridge.camera_x;
             state.camera_y = bridge.camera_y;
             state.camera_zoom = bridge.camera_zoom;
-            state.camera_bounds = bridge.camera_bounds;
-            bridge.camera_dirty = false;
 
-            // Sync lighting state to renderer
+            let lighting = std::mem::take(&mut bridge.lighting);
+            let radiance = std::mem::take(&mut bridge.radiance);
             if let Some(ref mut renderer) = state.renderer {
-                renderer.lighting.ambient = bridge.ambient_light;
-                renderer.lighting.lights = bridge.point_lights.drain(..).collect();
-
-                // Sync GI / radiance cascade state
-                renderer.radiance_state.enabled = bridge.gi_enabled;
-                renderer.radiance_state.gi_intensity = bridge.gi_intensity;
-                renderer.radiance_state.probe_spacing = bridge.gi_probe_spacing;
-                renderer.radiance_state.interval = bridge.gi_interval;
-                renderer.radiance_state.cascade_count = bridge.gi_cascade_count;
-
-                renderer.radiance_state.emissives = bridge.emissives.drain(..).map(|e| {
-                    arcane_core::renderer::EmissiveSurface {
-                        x: e[0], y: e[1], width: e[2], height: e[3],
-                        r: e[4], g: e[5], b: e[6], intensity: e[7],
-                    }
-                }).collect();
-
-                renderer.radiance_state.occluders = bridge.occluders.drain(..).map(|o| {
-                    arcane_core::renderer::Occluder {
-                        x: o[0], y: o[1], width: o[2], height: o[3],
-                    }
-                }).collect();
-
-                renderer.radiance_state.directional_lights = bridge.directional_lights.drain(..).map(|d| {
-                    arcane_core::renderer::DirectionalLight {
-                        angle: d[0], r: d[1], g: d[2], b: d[3], intensity: d[4],
-                    }
-                }).collect();
-
-                renderer.radiance_state.spot_lights = bridge.spot_lights.drain(..).map(|s| {
-                    arcane_core::renderer::SpotLight {
-                        x: s[0], y: s[1], angle: s[2], spread: s[3], range: s[4],
-                        r: s[5], g: s[6], b: s[7], intensity: s[8],
-                    }
-                }).collect();
-            } else {
-                bridge.point_lights.clear();
-                bridge.emissives.clear();
-                bridge.occluders.clear();
-                bridge.directional_lights.clear();
-                bridge.spot_lights.clear();
+                renderer.lighting = lighting;
+                renderer.radiance_state = radiance;
             }
         }
 
@@ -943,13 +893,12 @@ fn reload_runtime(
     // This is the key fix: ensures only one isolate exists on the thread at a time.
     *runtime = None;
 
-    // Reset transient bridge state but preserve ID mappings and tilemaps.
+    // Reset transient bridge state but preserve ID mappings.
     // We reuse the same Rc so the new runtime's ops write to the same bridge
     // that the frame callback reads from.
     {
         let mut b = bridge.borrow_mut();
         b.sprite_commands.clear();
-        b.point_lights.clear();
         b.texture_load_queue.clear();
         b.texture_load_queue_linear.clear();
         b.raw_texture_upload_queue.clear();
@@ -962,10 +911,6 @@ fn reload_runtime(
         b.effect_remove_queue.clear();
         b.effect_clear = true;
         b.elapsed_time = 0.0;
-        b.emissives.clear();
-        b.occluders.clear();
-        b.directional_lights.clear();
-        b.spot_lights.clear();
         b.msdf_builtin_queue.clear();
         b.msdf_shader_queue.clear();
         b.msdf_texture_load_queue.clear();

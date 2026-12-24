@@ -8,10 +8,9 @@ use deno_error::JsErrorBox;
 use super::save_files;
 
 use crate::renderer::SpriteCommand;
-use crate::renderer::TilemapStore;
-use crate::renderer::PointLight;
-use crate::renderer::camera::{Camera2D, CameraBounds};
-use crate::renderer::msdf::MsdfFontStore;
+use crate::renderer::{
+    DirectionalLight, EmissiveSurface, LightingState, Occluder, PointLight, RadianceState, SpotLight,
+};
 
 /// Audio command queued from TS ops, drained by the frame callback.
 #[derive(Clone, Debug)]
@@ -64,8 +63,6 @@ pub struct RenderBridgeState {
     pub camera_x: f32,
     pub camera_y: f32,
     pub camera_zoom: f32,
-    /// True when TS called setCamera() this frame (prevents sync-back from overwriting it).
-    pub camera_dirty: bool,
     pub delta_time: f64,
     /// Accumulated elapsed time in seconds (reset on hot-reload).
     pub elapsed_time: f64,
@@ -101,12 +98,10 @@ pub struct RenderBridgeState {
     pub next_texture_id: u32,
     /// Map of path → already-assigned texture ID.
     pub texture_path_to_id: std::collections::HashMap<String, u32>,
-    /// Tilemap storage (managed by tilemap ops).
-    pub tilemaps: TilemapStore,
-    /// Lighting: ambient color (0-1 per channel). Default white = no darkening.
-    pub ambient_light: [f32; 3],
-    /// Lighting: point lights for this frame.
-    pub point_lights: Vec<PointLight>,
+    /// Ambient light and point lights of this frame.
+    pub lighting: LightingState,
+    /// Global illumination of this frame, with the lights that only it uses.
+    pub radiance: RadianceState,
     /// Audio commands queued by TS, drained each frame.
     pub audio_commands: Vec<BridgeAudioCommand>,
     /// Next sound ID to assign.
@@ -140,34 +135,10 @@ pub struct RenderBridgeState {
     pub effect_clear: bool,
     /// Next effect ID to assign.
     pub next_effect_id: u32,
-    /// Camera bounds (world-space limits).
-    pub camera_bounds: Option<CameraBounds>,
-    /// Whether global illumination (radiance cascades) is enabled.
-    pub gi_enabled: bool,
-    /// GI intensity multiplier.
-    pub gi_intensity: f32,
-    /// GI probe spacing override (None = default 8).
-    pub gi_probe_spacing: Option<f32>,
-    /// GI interval override (None = default 4).
-    pub gi_interval: Option<f32>,
-    /// GI cascade count override (None = default 4).
-    pub gi_cascade_count: Option<u32>,
-    /// Emissive surfaces for GI: (x, y, w, h, r, g, b, intensity).
-    pub emissives: Vec<[f32; 8]>,
-    /// Occluders for GI: (x, y, w, h).
-    pub occluders: Vec<[f32; 4]>,
-    /// Directional lights: (angle, r, g, b, intensity).
-    pub directional_lights: Vec<[f32; 5]>,
-    /// Spot lights: (x, y, angle, spread, range, r, g, b, intensity).
-    pub spot_lights: Vec<[f32; 9]>,
-    /// MSDF font storage.
-    pub msdf_fonts: MsdfFontStore,
-    /// Queue for creating built-in MSDF font: (font_id, texture_id).
-    pub msdf_builtin_queue: Vec<(u32, u32)>,
-    /// Queue for creating MSDF shader: (shader_id, wgsl_source).
-    pub msdf_shader_queue: Vec<(u32, String)>,
-    /// Pool of MSDF shader IDs (same WGSL, separate uniform buffers for per-draw-call params).
-    pub msdf_shader_pool: Vec<u32>,
+    /// Texture IDs to create as the atlas of the built-in MSDF font.
+    pub msdf_builtin_queue: Vec<u32>,
+    /// Shader IDs to create as the MSDF text shader.
+    pub msdf_shader_queue: Vec<u32>,
     /// Pending MSDF texture loads (needs linear sampling, not sRGB).
     pub msdf_texture_load_queue: Vec<(String, u32)>,
     /// Raw RGBA texture upload queue: (texture_id, width, height, pixels).
@@ -188,7 +159,6 @@ impl RenderBridgeState {
             camera_x: 0.0,
             camera_y: 0.0,
             camera_zoom: 1.0,
-            camera_dirty: false,
             delta_time: 0.0,
             elapsed_time: 0.0,
             keys_down: std::collections::HashSet::new(),
@@ -210,9 +180,8 @@ impl RenderBridgeState {
             base_dir,
             next_texture_id: 1,
             texture_path_to_id: std::collections::HashMap::new(),
-            tilemaps: TilemapStore::new(),
-            ambient_light: [1.0, 1.0, 1.0],
-            point_lights: Vec::new(),
+            lighting: LightingState::default(),
+            radiance: RadianceState::default(),
             audio_commands: Vec::new(),
             next_sound_id: 1,
             sound_path_to_id: std::collections::HashMap::new(),
@@ -230,20 +199,8 @@ impl RenderBridgeState {
             effect_remove_queue: Vec::new(),
             effect_clear: false,
             next_effect_id: 1,
-            camera_bounds: None,
-            gi_enabled: false,
-            gi_intensity: 1.0,
-            gi_probe_spacing: None,
-            gi_interval: None,
-            gi_cascade_count: None,
-            emissives: Vec::new(),
-            occluders: Vec::new(),
-            directional_lights: Vec::new(),
-            spot_lights: Vec::new(),
-            msdf_fonts: MsdfFontStore::new(),
             msdf_builtin_queue: Vec::new(),
             msdf_shader_queue: Vec::new(),
-            msdf_shader_pool: Vec::new(),
             msdf_texture_load_queue: Vec::new(),
             raw_texture_upload_queue: Vec::new(),
             frame_interval_ms: 0.0,
@@ -345,16 +302,6 @@ pub fn op_set_camera(state: &mut OpState, x: f64, y: f64, zoom: f64) {
     b.camera_x = x as f32;
     b.camera_y = y as f32;
     b.camera_zoom = zoom as f32;
-    b.camera_dirty = true;
-}
-
-/// Get camera state as [x, y, zoom].
-#[deno_core::op2]
-#[serde]
-pub fn op_get_camera(state: &mut OpState) -> Vec<f64> {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    let b = bridge.borrow();
-    vec![b.camera_x as f64, b.camera_y as f64, b.camera_zoom as f64]
 }
 
 /// Register a texture to be loaded. Returns a texture ID immediately.
@@ -522,82 +469,6 @@ pub fn op_upload_rgba_texture(
     id
 }
 
-/// Create a tilemap. Returns tilemap ID.
-#[deno_core::op2(fast)]
-pub fn op_create_tilemap(
-    state: &mut OpState,
-    texture_id: u32,
-    width: u32,
-    height: u32,
-    tile_size: f64,
-    atlas_columns: u32,
-    atlas_rows: u32,
-) -> u32 {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    bridge
-        .borrow_mut()
-        .tilemaps
-        .create(texture_id, width, height, tile_size as f32, atlas_columns, atlas_rows)
-}
-
-/// Set a tile in a tilemap.
-#[deno_core::op2(fast)]
-pub fn op_set_tile(state: &mut OpState, tilemap_id: u32, gx: u32, gy: u32, tile_id: u32) {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    if let Some(tm) = bridge.borrow_mut().tilemaps.get_mut(tilemap_id) {
-        tm.set_tile(gx, gy, tile_id as u16);
-    }
-}
-
-/// Get a tile from a tilemap.
-#[deno_core::op2(fast)]
-pub fn op_get_tile(state: &mut OpState, tilemap_id: u32, gx: u32, gy: u32) -> u32 {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    bridge
-        .borrow()
-        .tilemaps
-        .get(tilemap_id)
-        .map(|tm| tm.get_tile(gx, gy) as u32)
-        .unwrap_or(0)
-}
-
-/// Draw a tilemap's visible tiles as sprite commands, into the active render target if any.
-/// Accepts f64 (JavaScript's native number type), converts to f32 for GPU.
-#[deno_core::op2(fast)]
-pub fn op_draw_tilemap(state: &mut OpState, tilemap_id: u32, world_x: f64, world_y: f64, layer: i32) {
-    let mut bridge = state.borrow::<Rc<RefCell<RenderBridgeState>>>().borrow_mut();
-    let mut targets = state.borrow::<Rc<RefCell<super::target_ops::TargetState>>>().borrow_mut();
-
-    let camera = match targets.active_target {
-        Some(id) => match targets.sizes.get(&id) {
-            Some(&(width, height)) => Camera2D::for_target(width, height),
-            None => return, // destroyed
-        },
-        None => {
-            // The renderer clamps the camera like this before it draws the frame.
-            let mut camera = Camera2D {
-                x: bridge.camera_x,
-                y: bridge.camera_y,
-                zoom: bridge.camera_zoom,
-                viewport_size: [bridge.viewport_width, bridge.viewport_height],
-                bounds: bridge.camera_bounds,
-            };
-            camera.clamp_to_bounds();
-            camera
-        }
-    };
-
-    let Some(tilemap) = bridge.tilemaps.get(tilemap_id) else { return };
-    let [width, height] = camera.viewport_size;
-    let tiles = tilemap.bake_visible(
-        world_x as f32, world_y as f32, layer, camera.x, camera.y, camera.zoom, width, height,
-    );
-    match targets.active_target {
-        Some(id) => targets.target_sprite_queues.entry(id).or_default().extend(tiles),
-        None => bridge.sprite_commands.extend(tiles),
-    }
-}
-
 // --- Lighting ops ---
 
 /// Set the ambient light color (0-1 per channel).
@@ -605,7 +476,7 @@ pub fn op_draw_tilemap(state: &mut OpState, tilemap_id: u32, world_x: f64, world
 #[deno_core::op2(fast)]
 pub fn op_set_ambient_light(state: &mut OpState, r: f64, g: f64, b: f64) {
     let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    bridge.borrow_mut().ambient_light = [r as f32, g as f32, b as f32];
+    bridge.borrow_mut().lighting.ambient = [r as f32, g as f32, b as f32];
 }
 
 /// Add a point light at world position (x,y) with radius, color, and intensity.
@@ -622,7 +493,7 @@ pub fn op_add_point_light(
     intensity: f64,
 ) {
     let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    bridge.borrow_mut().point_lights.push(PointLight {
+    bridge.borrow_mut().lighting.lights.push(PointLight {
         x: x as f32,
         y: y as f32,
         radius: radius as f32,
@@ -631,13 +502,6 @@ pub fn op_add_point_light(
         b: b as f32,
         intensity: intensity as f32,
     });
-}
-
-/// Clear all point lights for this frame.
-#[deno_core::op2(fast)]
-pub fn op_clear_lights(state: &mut OpState) {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    bridge.borrow_mut().point_lights.clear();
 }
 
 // --- Audio ops ---
@@ -843,82 +707,25 @@ pub fn op_clear_effects(state: &mut OpState) {
     bridge.borrow_mut().effect_clear = true;
 }
 
-// --- Camera bounds ops ---
-
-/// Set camera bounds (world-space limits).
-#[deno_core::op2(fast)]
-pub fn op_set_camera_bounds(state: &mut OpState, min_x: f64, min_y: f64, max_x: f64, max_y: f64) {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    bridge.borrow_mut().camera_bounds = Some(CameraBounds {
-        min_x: min_x as f32,
-        min_y: min_y as f32,
-        max_x: max_x as f32,
-        max_y: max_y as f32,
-    });
-}
-
-/// Clear camera bounds (no limits).
-#[deno_core::op2(fast)]
-pub fn op_clear_camera_bounds(state: &mut OpState) {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    bridge.borrow_mut().camera_bounds = None;
-}
-
-/// Get camera bounds as [minX, minY, maxX, maxY] or empty if none.
-#[deno_core::op2]
-#[serde]
-pub fn op_get_camera_bounds(state: &mut OpState) -> Vec<f64> {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    let b = bridge.borrow();
-    match b.camera_bounds {
-        Some(bounds) => vec![
-            bounds.min_x as f64,
-            bounds.min_y as f64,
-            bounds.max_x as f64,
-            bounds.max_y as f64,
-        ],
-        None => vec![],
-    }
-}
-
 // --- Global Illumination ops ---
 
-/// Enable radiance cascades global illumination.
+/// Global illumination settings, sent with every frame.
 #[deno_core::op2(fast)]
-pub fn op_enable_gi(state: &mut OpState) {
+pub fn op_set_gi(
+    state: &mut OpState,
+    enabled: bool,
+    intensity: f64,
+    probe_spacing: f64,
+    interval: f64,
+    cascade_count: u32,
+) {
     let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    bridge.borrow_mut().gi_enabled = true;
-}
-
-/// Disable radiance cascades global illumination.
-#[deno_core::op2(fast)]
-pub fn op_disable_gi(state: &mut OpState) {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    bridge.borrow_mut().gi_enabled = false;
-}
-
-/// Set the GI intensity multiplier.
-#[deno_core::op2(fast)]
-pub fn op_set_gi_intensity(state: &mut OpState, intensity: f64) {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    bridge.borrow_mut().gi_intensity = intensity as f32;
-}
-
-/// Set GI quality parameters (probe spacing, interval, cascade count).
-/// Pass 0 for any parameter to keep the current/default value.
-#[deno_core::op2(fast)]
-pub fn op_set_gi_quality(state: &mut OpState, probe_spacing: f64, interval: f64, cascade_count: f64) {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    let mut b = bridge.borrow_mut();
-    if probe_spacing > 0.0 {
-        b.gi_probe_spacing = Some(probe_spacing as f32);
-    }
-    if interval > 0.0 {
-        b.gi_interval = Some(interval as f32);
-    }
-    if cascade_count > 0.0 {
-        b.gi_cascade_count = Some(cascade_count as u32);
-    }
+    let radiance = &mut bridge.borrow_mut().radiance;
+    radiance.enabled = enabled;
+    radiance.gi_intensity = intensity as f32;
+    radiance.probe_spacing = Some(probe_spacing as f32);
+    radiance.interval = Some(interval as f32);
+    radiance.cascade_count = Some(cascade_count);
 }
 
 /// Add an emissive surface (light source) for GI.
@@ -935,37 +742,28 @@ pub fn op_add_emissive(
     intensity: f64,
 ) {
     let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    bridge.borrow_mut().emissives.push([
-        x as f32,
-        y as f32,
-        w as f32,
-        h as f32,
-        r as f32,
-        g as f32,
-        b as f32,
-        intensity as f32,
-    ]);
-}
-
-/// Clear all emissive surfaces.
-#[deno_core::op2(fast)]
-pub fn op_clear_emissives(state: &mut OpState) {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    bridge.borrow_mut().emissives.clear();
+    bridge.borrow_mut().radiance.emissives.push(EmissiveSurface {
+        x: x as f32,
+        y: y as f32,
+        width: w as f32,
+        height: h as f32,
+        r: r as f32,
+        g: g as f32,
+        b: b as f32,
+        intensity: intensity as f32,
+    });
 }
 
 /// Add a rectangular occluder that blocks light.
 #[deno_core::op2(fast)]
 pub fn op_add_occluder(state: &mut OpState, x: f64, y: f64, w: f64, h: f64) {
     let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    bridge.borrow_mut().occluders.push([x as f32, y as f32, w as f32, h as f32]);
-}
-
-/// Clear all occluders.
-#[deno_core::op2(fast)]
-pub fn op_clear_occluders(state: &mut OpState) {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    bridge.borrow_mut().occluders.clear();
+    bridge.borrow_mut().radiance.occluders.push(Occluder {
+        x: x as f32,
+        y: y as f32,
+        width: w as f32,
+        height: h as f32,
+    });
 }
 
 /// Add a directional light (infinite distance, parallel rays).
@@ -979,13 +777,13 @@ pub fn op_add_directional_light(
     intensity: f64,
 ) {
     let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    bridge.borrow_mut().directional_lights.push([
-        angle as f32,
-        r as f32,
-        g as f32,
-        b as f32,
-        intensity as f32,
-    ]);
+    bridge.borrow_mut().radiance.directional_lights.push(DirectionalLight {
+        angle: angle as f32,
+        r: r as f32,
+        g: g as f32,
+        b: b as f32,
+        intensity: intensity as f32,
+    });
 }
 
 /// Add a spot light with position, direction, and spread.
@@ -1003,17 +801,17 @@ pub fn op_add_spot_light(
     intensity: f64,
 ) {
     let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    bridge.borrow_mut().spot_lights.push([
-        x as f32,
-        y as f32,
-        angle as f32,
-        spread as f32,
-        range as f32,
-        r as f32,
-        g as f32,
-        b as f32,
-        intensity as f32,
-    ]);
+    bridge.borrow_mut().radiance.spot_lights.push(SpotLight {
+        x: x as f32,
+        y: y as f32,
+        angle: angle as f32,
+        spread: spread as f32,
+        range: range as f32,
+        r: r as f32,
+        g: g as f32,
+        b: b as f32,
+        intensity: intensity as f32,
+    });
 }
 
 // --- Phase 20: New audio ops ---
@@ -1175,202 +973,58 @@ pub fn op_set_bus_volume(state: &mut OpState, bus: u32, volume: f64) {
 
 // --- MSDF text ops ---
 
-/// Create the built-in MSDF font (from CP437 bitmap data converted to SDF).
-/// Returns a JSON string: { "fontId": N, "textureId": M, "shaderId": S }
-#[deno_core::op2]
-#[string]
-pub fn op_create_msdf_builtin_font(state: &mut OpState) -> String {
+/// The atlas of the built-in font. Returns its texture ID.
+/// Its metrics are in runtime/rendering/msdf-metrics.ts.
+#[deno_core::op2(fast)]
+pub fn op_create_msdf_builtin_atlas(state: &mut OpState) -> u32 {
     let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
     let mut b = bridge.borrow_mut();
-
-    // Check if already created
-    let key = "__msdf_builtin__".to_string();
-    if let Some(&tex_id) = b.texture_path_to_id.get(&key) {
-        // Already created — find the font ID
-        // The font was registered with the texture_id as the lookup key
-        let font_id_key = format!("__msdf_font_{tex_id}__");
-        if let Some(&font_id) = b.texture_path_to_id.get(&font_id_key) {
-            let pool = &b.msdf_shader_pool;
-            let shader_id = pool.first().copied().unwrap_or(0);
-            let pool_json: Vec<String> = pool.iter().map(|id| id.to_string()).collect();
-            return format!(
-                "{{\"fontId\":{},\"textureId\":{},\"shaderId\":{},\"shaderPool\":[{}]}}",
-                font_id, tex_id, shader_id, pool_json.join(",")
-            );
-        }
+    let key = "__msdf_builtin__";
+    if let Some(&id) = b.texture_path_to_id.get(key) {
+        return id;
     }
-
-    // Assign texture ID
-    let tex_id = b.next_texture_id;
+    let id = b.next_texture_id;
     b.next_texture_id += 1;
-    b.texture_path_to_id.insert(key, tex_id);
-
-    // Generate MSDF atlas data and register font
-    let (_pixels, _width, _height, mut font) =
-        crate::renderer::msdf::generate_builtin_msdf_font();
-    font.texture_id = tex_id;
-
-    // Register font in the store
-    let font_id = b.msdf_fonts.register(font);
-    b.texture_path_to_id
-        .insert(format!("__msdf_font_{tex_id}__"), font_id);
-
-    // Queue the texture for GPU upload.
-    // dev.rs will call generate_builtin_msdf_font() again and upload pixels.
-    b.msdf_builtin_queue.push((font_id, tex_id));
-
-    // Ensure MSDF shader pool exists
-    let pool = ensure_msdf_shader_pool(&mut b);
-    let shader_id = pool.first().copied().unwrap_or(0);
-    let pool_json: Vec<String> = pool.iter().map(|id| id.to_string()).collect();
-
-    format!(
-        "{{\"fontId\":{},\"textureId\":{},\"shaderId\":{},\"shaderPool\":[{}]}}",
-        font_id, tex_id, shader_id, pool_json.join(",")
-    )
+    b.texture_path_to_id.insert(key.to_string(), id);
+    b.msdf_builtin_queue.push(id);
+    id
 }
 
-/// Get MSDF glyph metrics for a text string. Returns JSON array of glyph info.
-/// Each glyph: { "uv": [x, y, w, h], "advance": N, "width": N, "height": N, "offsetX": N, "offsetY": N }
-#[deno_core::op2]
-#[string]
-pub fn op_get_msdf_glyphs(
-    state: &mut OpState,
-    font_id: u32,
-    #[string] text: &str,
-) -> String {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    let b = bridge.borrow();
-
-    let font = match b.msdf_fonts.get(font_id) {
-        Some(f) => f,
-        None => return "[]".to_string(),
-    };
-
-    let mut entries = Vec::new();
-    for ch in text.chars() {
-        if let Some(glyph) = font.get_glyph(ch) {
-            entries.push(format!(
-                "{{\"char\":{},\"uv\":[{},{},{},{}],\"advance\":{},\"width\":{},\"height\":{},\"offsetX\":{},\"offsetY\":{}}}",
-                ch as u32,
-                glyph.uv_x, glyph.uv_y, glyph.uv_w, glyph.uv_h,
-                glyph.advance, glyph.width, glyph.height,
-                glyph.offset_x, glyph.offset_y,
-            ));
-        }
-    }
-
-    format!("[{}]", entries.join(","))
-}
-
-/// Get MSDF font info. Returns JSON: { "fontSize": N, "lineHeight": N, "distanceRange": N, "textureId": N }
-#[deno_core::op2]
-#[string]
-pub fn op_get_msdf_font_info(state: &mut OpState, font_id: u32) -> String {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    let b = bridge.borrow();
-
-    match b.msdf_fonts.get(font_id) {
-        Some(font) => format!(
-            "{{\"fontSize\":{},\"lineHeight\":{},\"distanceRange\":{},\"textureId\":{}}}",
-            font.font_size, font.line_height, font.distance_range, font.texture_id,
-        ),
-        None => "null".to_string(),
-    }
-}
-
-/// Load an MSDF font from an atlas image path + metrics JSON (string or file path).
-/// Returns a JSON string: { "fontId": N, "textureId": M, "shaderId": S }
-#[deno_core::op2]
-#[string]
-pub fn op_load_msdf_font(
-    state: &mut OpState,
-    #[string] atlas_path: &str,
-    #[string] metrics_json_or_path: &str,
-) -> String {
+/// Load the atlas image of an MSDF font. Returns its texture ID.
+#[deno_core::op2(fast)]
+pub fn op_load_msdf_atlas(state: &mut OpState, #[string] path: &str) -> u32 {
     let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
     let mut b = bridge.borrow_mut();
-
-    // Resolve atlas path
-    let resolved = if std::path::Path::new(atlas_path).is_absolute() {
-        atlas_path.to_string()
-    } else {
-        b.base_dir.join(atlas_path).to_string_lossy().to_string()
-    };
-
-    // Load atlas texture (reuse existing if already loaded)
-    let tex_id = if let Some(&id) = b.texture_path_to_id.get(&resolved) {
-        id
-    } else {
-        let id = b.next_texture_id;
-        b.next_texture_id += 1;
-        b.texture_path_to_id.insert(resolved.clone(), id);
-        b.msdf_texture_load_queue.push((resolved, id));
-        id
-    };
-
-    // Determine if metrics_json_or_path is a file path or raw JSON.
-    // If it ends with .json and doesn't start with '{', treat as file path.
-    let metrics_json: String = if metrics_json_or_path.trim_start().starts_with('{') {
-        metrics_json_or_path.to_string()
-    } else {
-        // Treat as file path
-        let json_path = if std::path::Path::new(metrics_json_or_path).is_absolute() {
-            metrics_json_or_path.to_string()
-        } else {
-            b.base_dir
-                .join(metrics_json_or_path)
-                .to_string_lossy()
-                .to_string()
-        };
-        match std::fs::read_to_string(&json_path) {
-            Ok(content) => content,
-            Err(e) => {
-                return format!("{{\"error\":\"Failed to read metrics file {}: {}\"}}", json_path, e);
-            }
-        }
-    };
-
-    // Parse metrics
-    let font = match crate::renderer::msdf::parse_msdf_metrics(&metrics_json, tex_id) {
-        Ok(f) => f,
-        Err(e) => {
-            return format!("{{\"error\":\"{}\"}}", e);
-        }
-    };
-
-    let font_id = b.msdf_fonts.register(font);
-    let pool = ensure_msdf_shader_pool(&mut b);
-    let shader_id = pool.first().copied().unwrap_or(0);
-    let pool_json: Vec<String> = pool.iter().map(|id| id.to_string()).collect();
-
-    format!(
-        "{{\"fontId\":{},\"textureId\":{},\"shaderId\":{},\"shaderPool\":[{}]}}",
-        font_id, tex_id, shader_id, pool_json.join(",")
-    )
+    let resolved = b.base_dir.join(path).to_string_lossy().to_string();
+    if let Some(&id) = b.texture_path_to_id.get(&resolved) {
+        return id;
+    }
+    let id = b.next_texture_id;
+    b.next_texture_id += 1;
+    b.texture_path_to_id.insert(resolved.clone(), id);
+    b.msdf_texture_load_queue.push((resolved, id));
+    id
 }
 
-/// Pool size for MSDF shaders (same WGSL, different uniform buffers).
-const MSDF_SHADER_POOL_SIZE: usize = 8;
+/// Read a text file of the game, such as font metrics.
+#[deno_core::op2]
+#[string]
+pub fn op_read_text(state: &mut OpState, #[string] path: &str) -> Result<String, JsErrorBox> {
+    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
+    let path = bridge.borrow().base_dir.join(path);
+    std::fs::read_to_string(&path)
+        .map_err(|e| JsErrorBox::generic(format!("cannot read {}: {e}", path.display())))
+}
 
-/// Ensure the MSDF shader pool exists in the bridge state. Returns the pool of shader IDs.
-fn ensure_msdf_shader_pool(b: &mut RenderBridgeState) -> Vec<u32> {
-    if !b.msdf_shader_pool.is_empty() {
-        return b.msdf_shader_pool.clone();
-    }
-
-    let source = crate::renderer::msdf::MSDF_FRAGMENT_SOURCE.to_string();
-    let mut pool = Vec::with_capacity(MSDF_SHADER_POOL_SIZE);
-
-    for _ in 0..MSDF_SHADER_POOL_SIZE {
-        let id = b.next_shader_id;
-        b.next_shader_id += 1;
-        b.msdf_shader_queue.push((id, source.clone()));
-        pool.push(id);
-    }
-
-    b.msdf_shader_pool = pool.clone();
-    pool
+/// Create one more copy of the MSDF text shader. Each has its own parameters. Returns a shader ID.
+#[deno_core::op2(fast)]
+pub fn op_create_msdf_shader(state: &mut OpState) -> u32 {
+    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
+    let mut b = bridge.borrow_mut();
+    let id = b.next_shader_id;
+    b.next_shader_id += 1;
+    b.msdf_shader_queue.push(id);
+    id
 }
 
 // --- Gamepad ops ---
@@ -1448,7 +1102,6 @@ deno_core::extension!(
         op_clear_sprites,
         op_submit_sprite_batch,
         op_set_camera,
-        op_get_camera,
         op_load_texture,
         op_load_texture_linear,
         op_upload_rgba_texture,
@@ -1460,13 +1113,8 @@ deno_core::extension!(
         op_is_mouse_button_pressed,
         op_get_delta_time,
         op_create_solid_texture,
-        op_create_tilemap,
-        op_set_tile,
-        op_get_tile,
-        op_draw_tilemap,
         op_set_ambient_light,
         op_add_point_light,
-        op_clear_lights,
         op_load_sound,
         op_stop_all_sounds,
         op_set_master_volume,
@@ -1491,23 +1139,15 @@ deno_core::extension!(
         op_set_effect_param,
         op_remove_effect,
         op_clear_effects,
-        op_set_camera_bounds,
-        op_clear_camera_bounds,
-        op_get_camera_bounds,
-        op_enable_gi,
-        op_disable_gi,
-        op_set_gi_intensity,
-        op_set_gi_quality,
+        op_set_gi,
         op_add_emissive,
-        op_clear_emissives,
         op_add_occluder,
-        op_clear_occluders,
         op_add_directional_light,
         op_add_spot_light,
-        op_create_msdf_builtin_font,
-        op_get_msdf_glyphs,
-        op_get_msdf_font_info,
-        op_load_msdf_font,
+        op_create_msdf_builtin_atlas,
+        op_load_msdf_atlas,
+        op_create_msdf_shader,
+        op_read_text,
         op_get_gamepad_count,
         op_get_gamepad_name,
         op_is_gamepad_button_down,

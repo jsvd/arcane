@@ -1,15 +1,42 @@
-const hasRenderOps =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_set_ambient_light ===
-    "function";
+/** Everything that lights a frame. Ambient light and GI settings stay. The lists start empty every frame. */
+export type Lighting = {
+  ambient: { r: number; g: number; b: number };
+  pointLights: PointLight[];
+  directionalLights: Required<DirectionalLightOptions>[];
+  spotLights: Required<SpotLightOptions>[];
+  emissives: Required<EmissiveOptions>[];
+  occluders: OccluderOptions[];
+  gi: Required<GIQualityOptions> & { enabled: boolean; intensity: number };
+};
 
-// --- Existing point-light API (backward compatible) ---
+/** A light that shines in all directions. */
+export type PointLight = {
+  x: number;
+  y: number;
+  radius: number;
+  r: number;
+  g: number;
+  b: number;
+  intensity: number;
+};
+
+/** @internal What the next frame is lit with. */
+export const _lighting: Lighting = {
+  ambient: { r: 1, g: 1, b: 1 },
+  pointLights: [],
+  directionalLights: [],
+  spotLights: [],
+  emissives: [],
+  occluders: [],
+  gi: { enabled: false, intensity: 1, probeSpacing: 8, interval: 4, cascadeCount: 4 },
+};
+
+// --- Ambient and point lights ---
 
 /**
  * Set the ambient light color applied to all sprites.
  * (1, 1, 1) = full white (no darkening, the default).
  * (0, 0, 0) = complete darkness (only point lights visible).
- * No-op in headless mode.
  *
  * Accepts either a Color object or three separate 0.0-1.0 float arguments:
  * - `setAmbientLight(rgb(255, 200, 150))` — Color object
@@ -20,19 +47,15 @@ const hasRenderOps =
  * @param b - Blue channel, 0.0-1.0 (ignored if first arg is Color).
  */
 export function setAmbientLight(rOrColor: number | { r: number; g: number; b: number }, g?: number, b?: number): void {
-  if (!hasRenderOps) return;
-  if (typeof rOrColor === "object") {
-    (globalThis as any).Deno.core.ops.op_set_ambient_light(rOrColor.r, rOrColor.g, rOrColor.b);
-  } else {
-    (globalThis as any).Deno.core.ops.op_set_ambient_light(rOrColor, g ?? 1, b ?? 1);
-  }
+  _lighting.ambient = typeof rOrColor === "object"
+    ? { r: rOrColor.r, g: rOrColor.g, b: rOrColor.b }
+    : { r: rOrColor, g: g ?? 1, b: b ?? 1 };
 }
 
 /**
  * Add a point light at a world position.
  * Point lights illuminate sprites within their radius, blending with the ambient light.
- * Must be called every frame (lights are cleared at frame start).
- * No-op in headless mode.
+ * Call it every frame. Each frame starts without lights.
  *
  * @param x - Light center X in world units.
  * @param y - Light center Y in world units.
@@ -51,26 +74,17 @@ export function addPointLight(
   b: number = 1,
   intensity: number = 1,
 ): void {
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_add_point_light(
-    x,
-    y,
-    radius,
-    r,
-    g,
-    b,
-    intensity,
-  );
+  _lighting.pointLights.push({ x, y, radius, r, g, b, intensity });
 }
 
 /**
- * Clear all point lights for this frame.
- * Called automatically at frame start by the renderer; manual use is rarely needed.
- * No-op in headless mode.
+ * Remove the point, directional and spot lights added so far in this frame.
+ * Every frame starts without lights, so this is rarely needed.
  */
 export function clearLights(): void {
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_clear_lights();
+  _lighting.pointLights = [];
+  _lighting.directionalLights = [];
+  _lighting.spotLights = [];
 }
 
 // --- Global Illumination (Radiance Cascades) ---
@@ -80,33 +94,27 @@ export function clearLights(): void {
  * Emissive surfaces and point lights cast light through the scene, and occluders block it.
  * Light does not bounce off surfaces.
  * Existing point lights and ambient light continue to work alongside GI.
- * No-op in headless mode.
  */
 export function enableGlobalIllumination(): void {
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_enable_gi();
+  _lighting.gi.enabled = true;
 }
 
 /**
  * Disable Radiance Cascades global illumination.
  * Falls back to the basic point-light system.
- * No-op in headless mode.
  */
 export function disableGlobalIllumination(): void {
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_disable_gi();
+  _lighting.gi.enabled = false;
 }
 
 /**
  * Set the global illumination intensity multiplier.
  * Higher values = brighter GI light. Default: 1.0.
- * No-op in headless mode.
  *
  * @param intensity - GI brightness, 0.0+. Default: 1.0.
  */
 export function setGIIntensity(intensity: number): void {
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_set_gi_intensity(intensity);
+  _lighting.gi.intensity = intensity;
 }
 
 /** Options for GI quality. */
@@ -130,17 +138,13 @@ export interface GIQualityOptions {
  * Smaller probeSpacing produces smoother light gradients but costs more GPU.
  * Call once at startup (persists across frames).
  *
- * No-op in headless mode.
- *
- * @param options - Quality configuration.
+ * @param options - Settings to change. The others keep their value.
  */
 export function setGIQuality(options: GIQualityOptions): void {
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_set_gi_quality(
-    options.probeSpacing ?? 0,
-    options.interval ?? 0,
-    options.cascadeCount ?? 0,
-  );
+  const { gi } = _lighting;
+  gi.probeSpacing = options.probeSpacing || gi.probeSpacing;
+  gi.interval = options.interval || gi.interval;
+  gi.cascadeCount = options.cascadeCount || gi.cascadeCount;
 }
 
 // --- Emissive Surfaces ---
@@ -168,36 +172,21 @@ export interface EmissiveOptions {
 /**
  * Add an emissive surface that radiates light in GI mode.
  * Emissive surfaces act as area light sources when GI is enabled.
- * Must be called every frame (cleared at frame start).
- * No-op in headless mode or when GI is disabled.
+ * Call it every frame. Each frame starts without them.
+ * No effect when GI is disabled.
  *
  * @param options - Emissive surface configuration.
  */
 export function addEmissive(options: EmissiveOptions): void {
-  if (!hasRenderOps) return;
-  const r = options.r ?? 1;
-  const g = options.g ?? 1;
-  const b = options.b ?? 1;
-  const intensity = options.intensity ?? 1;
-  (globalThis as any).Deno.core.ops.op_add_emissive(
-    options.x,
-    options.y,
-    options.width,
-    options.height,
-    r,
-    g,
-    b,
-    intensity,
-  );
+  const { x, y, width, height, r = 1, g = 1, b = 1, intensity = 1 } = options;
+  _lighting.emissives.push({ x, y, width, height, r, g, b, intensity });
 }
 
 /**
  * Clear all emissive surfaces for this frame.
- * No-op in headless mode.
  */
 export function clearEmissives(): void {
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_clear_emissives();
+  _lighting.emissives = [];
 }
 
 // --- Occluders ---
@@ -217,28 +206,21 @@ export interface OccluderOptions {
 /**
  * Add a rectangular occluder that blocks light in GI mode.
  * Occluders cast shadows when light rays encounter them.
- * Must be called every frame (cleared at frame start).
- * No-op in headless mode or when GI is disabled.
+ * Call it every frame. Each frame starts without them.
+ * No effect when GI is disabled.
  *
  * @param options - Occluder rectangle.
  */
 export function addOccluder(options: OccluderOptions): void {
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_add_occluder(
-    options.x,
-    options.y,
-    options.width,
-    options.height,
-  );
+  const { x, y, width, height } = options;
+  _lighting.occluders.push({ x, y, width, height });
 }
 
 /**
  * Clear all occluders for this frame.
- * No-op in headless mode.
  */
 export function clearOccluders(): void {
-  if (!hasRenderOps) return;
-  (globalThis as any).Deno.core.ops.op_clear_occluders();
+  _lighting.occluders = [];
 }
 
 // --- Directional Lights ---
@@ -260,24 +242,13 @@ export interface DirectionalLightOptions {
 /**
  * Add a directional light (sun/moon — infinite distance, parallel rays).
  * Directional lights affect the entire scene uniformly from a given angle.
- * Must be called every frame (cleared with clearLights()).
- * No-op in headless mode.
+ * Call it every frame. Each frame starts without lights.
  *
  * @param options - Directional light configuration.
  */
 export function addDirectionalLight(options: DirectionalLightOptions): void {
-  if (!hasRenderOps) return;
-  const r = options.r ?? 1;
-  const g = options.g ?? 1;
-  const b = options.b ?? 1;
-  const intensity = options.intensity ?? 1;
-  (globalThis as any).Deno.core.ops.op_add_directional_light(
-    options.angle,
-    r,
-    g,
-    b,
-    intensity,
-  );
+  const { angle, r = 1, g = 1, b = 1, intensity = 1 } = options;
+  _lighting.directionalLights.push({ angle, r, g, b, intensity });
 }
 
 // --- Spot Lights ---
@@ -306,30 +277,13 @@ export interface SpotLightOptions {
 
 /**
  * Add a spot light (positioned cone of light, like a flashlight).
- * Must be called every frame (cleared with clearLights()).
- * No-op in headless mode.
+ * Call it every frame. Each frame starts without lights.
  *
  * @param options - Spot light configuration.
  */
 export function addSpotLight(options: SpotLightOptions): void {
-  if (!hasRenderOps) return;
-  const spread = options.spread ?? 0.5;
-  const range = options.range ?? 200;
-  const r = options.r ?? 1;
-  const g = options.g ?? 1;
-  const b = options.b ?? 1;
-  const intensity = options.intensity ?? 1;
-  (globalThis as any).Deno.core.ops.op_add_spot_light(
-    options.x,
-    options.y,
-    options.angle,
-    spread,
-    range,
-    r,
-    g,
-    b,
-    intensity,
-  );
+  const { x, y, angle, spread = 0.5, range = 200, r = 1, g = 1, b = 1, intensity = 1 } = options;
+  _lighting.spotLights.push({ x, y, angle, spread, range, r, g, b, intensity });
 }
 
 // --- Color Temperature Presets ---

@@ -226,6 +226,34 @@ export function drawSprite(opts: SpriteOptions): void {
   _batchCount++;
 }
 
+/** @internal Queue one tile: an unrotated, untinted world-space sprite. */
+export function _drawTile(
+  textureId: number, x: number, y: number, size: number, layer: number,
+  uvX: number, uvY: number, uvW: number, uvH: number,
+): void {
+  if (!hasBatchOp) return;
+  if (_batchCount >= MAX_BATCH_SPRITES) _flushSpriteBatch();
+  const base = _batchCount++ * SPRITE_STRIDE;
+  _batchInts[base] = textureId;
+  _batchBuffer[base + 1] = x;
+  _batchBuffer[base + 2] = y;
+  _batchBuffer[base + 3] = size;
+  _batchBuffer[base + 4] = size;
+  _batchInts[base + 5] = layer;
+  _batchBuffer[base + 6] = uvX;
+  _batchBuffer[base + 7] = uvY;
+  _batchBuffer[base + 8] = uvW;
+  _batchBuffer[base + 9] = uvH;
+  _batchBuffer.fill(1, base + 10, base + 14); // white
+  _batchBuffer[base + 14] = 0;
+  _batchBuffer[base + 15] = 0.5;
+  _batchBuffer[base + 16] = 0.5;
+  _batchInts[base + 17] = 0;
+  _batchBuffer[base + 18] = 1;
+  _batchBuffer[base + 19] = 0;
+  _batchInts[base + 20] = 0;
+}
+
 /**
  * Flush the sprite batch buffer to the Rust renderer.
  * Called automatically by clearSprites() at the frame boundary.

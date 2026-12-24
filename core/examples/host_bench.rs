@@ -265,8 +265,8 @@ impl Session {
             self.hashes.push(fnv(&format!(
                 "{:?}{:?}{:?}{:?}{:?}{:?}",
                 drained.sprites, drained.geometry, (b.camera_x, b.camera_y, b.camera_zoom),
-                b.point_lights.iter().map(|l| (l.x, l.y, l.radius, l.intensity)).collect::<Vec<_>>(),
-                b.ambient_light, b.clear_color,
+                b.lighting.lights.iter().map(|l| (l.x, l.y, l.radius, l.intensity)).collect::<Vec<_>>(),
+                b.lighting.ambient, b.clear_color,
             )));
         }
         drained
@@ -275,11 +275,8 @@ impl Session {
     /// Queues that a headless run has no use for.
     fn discard(&mut self) {
         let mut b = self.bridge.borrow_mut();
-        b.point_lights.clear();
-        b.emissives.clear();
-        b.occluders.clear();
-        b.directional_lights.clear();
-        b.spot_lights.clear();
+        b.lighting = Default::default();
+        b.radiance = Default::default();
         b.shader_param_queue.clear();
         b.effect_param_queue.clear();
         b.audio_commands.clear();
@@ -348,18 +345,18 @@ impl App {
             let rgba = [part(3), part(2), part(1), part(0)].map(|c| c.expect("only solid textures"));
             renderer.textures.upload_raw(device, queue, layout, id, &rgba, 1, 1);
         }
-        for (_, id) in b.msdf_builtin_queue.drain(..) {
-            let (pixels, w, h, _) = arcane_core::renderer::msdf::generate_builtin_msdf_font();
+        for id in b.msdf_builtin_queue.drain(..) {
+            let (pixels, w, h) = arcane_core::renderer::msdf::generate_builtin_msdf_font();
             renderer.textures.upload_raw_linear(device, queue, layout, id, &pixels, w, h);
         }
-        for (id, source) in b.msdf_shader_queue.drain(..) {
-            renderer.shaders.create(device, id, "msdf", &source);
+        for id in b.msdf_shader_queue.drain(..) {
+            let source = arcane_core::renderer::msdf::MSDF_FRAGMENT_SOURCE;
+            renderer.shaders.create(device, id, "msdf", source);
         }
         for (id, index, v) in b.shader_param_queue.drain(..) {
             renderer.shaders.set_param(id, index, v[0], v[1], v[2], v[3]);
         }
-        renderer.lighting.ambient = b.ambient_light;
-        renderer.lighting.lights = b.point_lights.drain(..).collect();
+        renderer.lighting = std::mem::take(&mut b.lighting);
         renderer.camera.x = b.camera_x;
         renderer.camera.y = b.camera_y;
         renderer.camera.zoom = b.camera_zoom;

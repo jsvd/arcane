@@ -3,6 +3,8 @@ import { drawSprite } from "./sprites.ts";
 import { getViewportSize } from "./input.ts";
 import { _logDrawCall } from "../testing/visual.ts";
 import { resolveScreenSpace } from "./context.ts";
+import { builtinMetrics, parseMetrics } from "./msdf-metrics.ts";
+import type { MSDFMetrics } from "./msdf-metrics.ts";
 
 // --- Types ---
 
@@ -71,26 +73,17 @@ export type MSDFGlyph = {
  * instances so that multiple `drawText()` calls in the same frame can use
  * different outline/shadow parameters without overwriting each other.
  */
-export type MSDFFont = {
-  /** Internal font ID (from the Rust MSDF font store). */
-  fontId: number;
+export type MSDFFont = MSDFMetrics & {
   /** Texture handle for the MSDF atlas. */
   textureId: TextureId;
-  /** Shader ID for the MSDF rendering pipeline (first slot in the pool). Backward-compatible shorthand for `shaderPool[0]`. */
+  /** First shader of the pool. */
   shaderId: number;
   /**
-   * Pool of shader IDs (same WGSL, separate uniform buffers).
-   * Each unique outline/shadow/scale combo in a frame claims a pool slot.
-   * The pool resets every frame. With 8 slots, up to 8 distinct param combos
-   * can coexist. Beyond 8, slots wrap around (last params win for that slot).
+   * Shaders with the same code and separate parameters.
+   * Each distinct outline, shadow and scale in a frame takes one, starting over every frame.
+   * Beyond 8, they are shared and the last parameters win.
    */
   shaderPool: number[];
-  /** Font size the atlas was generated at. */
-  fontSize: number;
-  /** Line height in pixels at the native font size. */
-  lineHeight: number;
-  /** SDF distance range in pixels. */
-  distanceRange: number;
 };
 
 /** Options for {@link drawText} and {@link measureText}. */
@@ -153,12 +146,11 @@ const hasMsdfOps =
 let defaultFont: BitmapFont | null = null;
 let defaultMsdfFont: MSDFFont | null = null;
 
-// Cache for MSDF glyph metrics per font
-const msdfGlyphCache: Map<string, MSDFGlyph> = new Map();
-
 // --- MSDF shader pool state ---
 
-/** Pool of MSDF shader IDs (populated from first font creation). */
+const SHADER_POOL_SIZE = 8;
+
+/** The same shader several times, shared by all fonts. Created with the first font. */
 let msdfShaderPool: number[] = [];
 
 /** Per-frame allocation counter into the pool. */
@@ -226,7 +218,6 @@ export function loadFont(
 
 /**
  * Get the default built-in 8x8 CP437 bitmap font, lazily initialized.
- * In headless mode returns a dummy font (textureId 0).
  *
  * @returns The built-in BitmapFont (8x8 glyphs, 16 columns, 6 rows, ASCII 32-127).
  */
@@ -265,7 +256,6 @@ export function getDefaultFont(): BitmapFont {
  * Get the default built-in MSDF font, lazily initialized.
  * This is a signed distance field version of the CP437 bitmap font,
  * providing resolution-independent text with support for outlines and shadows.
- * In headless mode returns a dummy font.
  *
  * @returns The built-in MSDFFont.
  *
@@ -280,44 +270,17 @@ export function getDefaultFont(): BitmapFont {
 export function getDefaultMSDFFont(): MSDFFont {
   if (defaultMsdfFont !== null) return defaultMsdfFont;
 
-  if (hasMsdfOps) {
-    const resultJson: string = (
-      globalThis as any
-    ).Deno.core.ops.op_create_msdf_builtin_font();
-    const result = JSON.parse(resultJson);
-
-    // Get font info for additional metadata
-    const infoJson: string = (
-      globalThis as any
-    ).Deno.core.ops.op_get_msdf_font_info(result.fontId);
-    const info = JSON.parse(infoJson);
-
-    const pool: number[] = result.shaderPool ?? [result.shaderId];
-    if (msdfShaderPool.length === 0) msdfShaderPool = pool;
-
-    defaultMsdfFont = {
-      fontId: result.fontId,
-      textureId: result.textureId,
-      shaderId: result.shaderId,
-      shaderPool: pool,
-      fontSize: info.fontSize,
-      lineHeight: info.lineHeight,
-      distanceRange: info.distanceRange,
-    };
-  } else {
-    // Headless dummy
-    defaultMsdfFont = {
-      fontId: 0,
-      textureId: 0,
-      shaderId: 0,
-      shaderPool: [0],
-      fontSize: 8,
-      lineHeight: 8,
-      distanceRange: 4,
-    };
-  }
-
+  const textureId = hasMsdfOps ? (globalThis as any).Deno.core.ops.op_create_msdf_builtin_atlas() : 0;
+  defaultMsdfFont = createMSDFFont(textureId, builtinMetrics());
   return defaultMsdfFont;
+}
+
+function createMSDFFont(textureId: TextureId, metrics: MSDFMetrics): MSDFFont {
+  if (msdfShaderPool.length === 0) {
+    msdfShaderPool = Array.from({ length: SHADER_POOL_SIZE }, () =>
+      hasMsdfOps ? (globalThis as any).Deno.core.ops.op_create_msdf_shader() : 0);
+  }
+  return { ...metrics, textureId, shaderId: msdfShaderPool[0], shaderPool: msdfShaderPool };
 }
 
 /**
@@ -328,124 +291,42 @@ export function getDefaultMSDFFont(): MSDFFont {
  * distance field values are sampled correctly by the MSDF shader.
  *
  * @param atlasPath - Path to the MSDF atlas PNG image.
- * @param metricsJson - JSON string containing glyph metrics (msdf-atlas-gen format).
+ * @param metrics - The metrics JSON that msdf-bmfont or msdf-atlas-gen wrote, or the path of that file.
  * @returns MSDFFont descriptor for use with drawText(). Includes a `shaderPool` for
  *   per-draw-call outline/shadow parameters.
  *
  * @example
- * const metrics = await fetch("fonts/roboto-msdf.json").then(r => r.text());
- * const font = loadMSDFFont("fonts/roboto-msdf.png", metrics);
+ * const font = loadMSDFFont("fonts/roboto-msdf.png", "fonts/roboto-msdf.json");
  * drawText("Custom font!", 10, 10, { msdfFont: font, scale: 2, screenSpace: true });
  */
 export function loadMSDFFont(
   atlasPath: string,
-  metricsJson: string,
+  metrics: string,
 ): MSDFFont {
-  if (!hasMsdfOps) {
-    // Headless dummy
-    return {
-      fontId: 0,
-      textureId: 0,
-      shaderId: 0,
-      shaderPool: [0],
-      fontSize: 32,
-      lineHeight: 38,
-      distanceRange: 4,
-    };
-  }
-
-  const resultJson: string = (
-    globalThis as any
-  ).Deno.core.ops.op_load_msdf_font(atlasPath, metricsJson);
-  const result = JSON.parse(resultJson);
-
-  if (result.error) {
-    throw new Error(`Failed to load MSDF font: ${result.error}`);
-  }
-
-  // Get font info
-  const infoJson: string = (
-    globalThis as any
-  ).Deno.core.ops.op_get_msdf_font_info(result.fontId);
-  const info = JSON.parse(infoJson);
-
-  const pool: number[] = result.shaderPool ?? [result.shaderId];
-  if (msdfShaderPool.length === 0) msdfShaderPool = pool;
-
-  return {
-    fontId: result.fontId,
-    textureId: result.textureId,
-    shaderId: result.shaderId,
-    shaderPool: pool,
-    fontSize: info.fontSize,
-    lineHeight: info.lineHeight,
-    distanceRange: info.distanceRange,
-  };
+  const json = metrics.trimStart().startsWith("{") ? metrics : readText(metrics);
+  const parsed = parseMetrics(json);
+  const textureId = hasMsdfOps ? (globalThis as any).Deno.core.ops.op_load_msdf_atlas(atlasPath) : 0;
+  return createMSDFFont(textureId, parsed);
 }
 
-/**
- * Get MSDF glyph metrics for a character from a loaded MSDF font.
- * Results are cached for performance.
- */
+function readText(path: string): string {
+  const read = (globalThis as any).Deno?.core?.ops?.op_read_text;
+  if (!read) throw new Error(`Cannot read ${path} here. Pass the metrics as text.`);
+  return read(path);
+}
+
+/** Characters that the font does not have are skipped. */
 function getMSDFGlyphs(font: MSDFFont, text: string): MSDFGlyph[] {
-  if (!hasMsdfOps) {
-    // Headless: return dummy glyphs
-    return text.split("").map((ch) => ({
-      char: ch.charCodeAt(0),
-      uv: [0, 0, 1, 1] as [number, number, number, number],
-      advance: font.fontSize,
-      width: font.fontSize,
-      height: font.fontSize,
-      offsetX: 0,
-      offsetY: 0,
-    }));
-  }
-
-  // Check cache for each character
   const glyphs: MSDFGlyph[] = [];
-  const uncachedChars: string[] = [];
-
-  for (const ch of text) {
-    const cacheKey = `${font.fontId}:${ch.charCodeAt(0)}`;
-    const cached = msdfGlyphCache.get(cacheKey);
-    if (cached) {
-      glyphs.push(cached);
-    } else {
-      uncachedChars.push(ch);
-    }
+  for (const char of text) {
+    const glyph = font.glyphs.get(char.codePointAt(0)!);
+    if (glyph) glyphs.push(glyph);
   }
-
-  // Fetch any uncached glyphs in batch
-  if (uncachedChars.length > 0) {
-    const uniqueChars = [...new Set(uncachedChars)].join("");
-    const resultJson: string = (
-      globalThis as any
-    ).Deno.core.ops.op_get_msdf_glyphs(font.fontId, uniqueChars);
-    const fetchedGlyphs: MSDFGlyph[] = JSON.parse(resultJson);
-
-    // Cache them
-    for (const g of fetchedGlyphs) {
-      const cacheKey = `${font.fontId}:${g.char}`;
-      msdfGlyphCache.set(cacheKey, g);
-    }
-
-    // Rebuild result with all glyphs in order
-    glyphs.length = 0;
-    for (const ch of text) {
-      const cacheKey = `${font.fontId}:${ch.charCodeAt(0)}`;
-      const glyph = msdfGlyphCache.get(cacheKey);
-      if (glyph) {
-        glyphs.push(glyph);
-      }
-    }
-  }
-
   return glyphs;
 }
 
 /**
  * Measure the pixel dimensions of text rendered with an MSDF font.
- * Pure math with cached glyph data -- works in headless mode.
  */
 function measureMSDFTextInternal(
   text: string,
@@ -453,7 +334,6 @@ function measureMSDFTextInternal(
   scale: number,
 ): TextMeasurement {
   const glyphs = getMSDFGlyphs(font, text);
-  const fontScale = scale * (font.fontSize / font.fontSize); // Always 1 here, but scale is applied
   let width = 0;
   for (const g of glyphs) {
     width += g.advance * scale;
@@ -469,7 +349,7 @@ function measureMSDFTextInternal(
 /**
  * Measure the pixel dimensions of a text string without drawing it.
  * Works with both bitmap fonts and MSDF fonts.
- * Pure math -- works in headless mode.
+ * Characters that the font does not have take no space.
  *
  * @param text - The string to measure.
  * @param options - Font and scale options. Default font and scale 1 if omitted.
@@ -479,17 +359,13 @@ export function measureText(
   text: string,
   options?: TextOptions,
 ): TextMeasurement {
-  // Auto-select MSDF font when no font is explicitly specified and MSDF ops are available
-  const msdfFont = options?.msdfFont ?? ((!options?.font && hasMsdfOps) ? getDefaultMSDFFont() : undefined);
-
-  // MSDF path (default when renderer is available)
+  const msdfFont = options?.msdfFont ?? (options?.font ? undefined : getDefaultMSDFFont());
   if (msdfFont) {
     const scale = options?.scale ?? 1;
     return measureMSDFTextInternal(text, msdfFont, scale);
   }
 
-  // Bitmap path (fallback for headless or explicit bitmap font)
-  const font = options?.font ?? getDefaultFont();
+  const font = options!.font!;
   const scale = options?.scale ?? 1;
   return {
     width: text.length * font.glyphW * scale,
@@ -550,31 +426,28 @@ export function drawText(
     }
   }
 
-  // Auto-select MSDF font when no font is explicitly specified and MSDF ops are available.
-  // This makes text look crisp by default without requiring the caller to know about MSDF.
-  const effectiveOptions = (!options?.font && !options?.msdfFont && hasMsdfOps)
-    ? { ...options, msdfFont: getDefaultMSDFFont() }
-    : options;
+  // MSDF text is crisp at any scale, so it is the default
+  const effectiveOptions = options?.font || options?.msdfFont
+    ? options
+    : { ...options, msdfFont: getDefaultMSDFFont() };
 
   _logDrawCall({
     type: "text",
     content: text,
     x: alignedX,
     y,
-    scale: effectiveOptions?.scale ?? 1,
-    layer: effectiveOptions?.layer ?? 100,
+    scale: effectiveOptions.scale ?? 1,
+    layer: effectiveOptions.layer ?? 100,
     screenSpace: resolveScreenSpace(options?.screenSpace),
   });
   if (!hasRenderOps) return;
 
-  // MSDF path (now the default when renderer is available)
-  if (effectiveOptions?.msdfFont) {
+  if (effectiveOptions.msdfFont) {
     drawMSDFTextInternal(text, alignedX, y, effectiveOptions);
     return;
   }
 
-  // Bitmap path (fallback for headless or explicit bitmap font)
-  const font = options?.font ?? getDefaultFont();
+  const font = options!.font!;
   const scale = options?.scale ?? 1;
   const layer = options?.layer ?? 100;
   const tint = options?.tint;

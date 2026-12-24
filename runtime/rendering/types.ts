@@ -146,7 +146,7 @@ export type MousePosition = {
 
 /**
  * Opaque handle to a tilemap. Returned by {@link createTilemap}.
- * A value of 0 means "no tilemap" (headless mode fallback).
+ * IDs start at 1.
  */
 export type TilemapId = number;
 

@@ -19,6 +19,15 @@ import {
 } from "../../runtime/testing/visual.ts";
 import type { TextDrawCall } from "../../runtime/testing/visual.ts";
 
+const FONT_JSON = JSON.stringify({
+  info: { size: 48 },
+  common: { lineHeight: 60, scaleW: 256, scaleH: 256 },
+  chars: [
+    { id: 65, x: 0, y: 0, width: 32, height: 54, xadvance: 30 },
+    { id: 66, x: 32, y: 0, width: 32, height: 54, xadvance: 20 },
+  ],
+});
+
 describe("text", () => {
   it("loadFont creates BitmapFont with correct fields", () => {
     const font = loadFont(42, 16, 16, 8, 12, 0);
@@ -214,7 +223,6 @@ describe("text alignment", () => {
 describe("msdf text", () => {
   it("getDefaultMSDFFont returns a font with expected properties", () => {
     const font = getDefaultMSDFFont();
-    assert.equal(typeof font.fontId, "number");
     assert.equal(typeof font.textureId, "number");
     assert.equal(typeof font.shaderId, "number");
     assert.equal(font.fontSize, 8);
@@ -230,7 +238,6 @@ describe("msdf text", () => {
 
   it("MSDFFont has all required fields", () => {
     const font = getDefaultMSDFFont();
-    assert.ok("fontId" in font, "should have fontId");
     assert.ok("textureId" in font, "should have textureId");
     assert.ok("shaderId" in font, "should have shaderId");
     assert.ok("fontSize" in font, "should have fontSize");
@@ -241,7 +248,7 @@ describe("msdf text", () => {
   it("measureText with MSDF font returns correct dimensions", () => {
     const font = getDefaultMSDFFont();
     const m = measureText("Hello", { msdfFont: font });
-    // Headless mode: each glyph advance = fontSize = 8, 5 chars = 40
+    // Each glyph advances 8, 5 chars = 40
     assert.equal(m.width, 40);
     assert.equal(m.height, 8); // lineHeight = 8
   });
@@ -312,12 +319,11 @@ describe("msdf text", () => {
     assert.ok(true, "drawText with outline + shadow completed without error");
   });
 
-  it("loadMSDFFont returns dummy in headless mode", () => {
-    const font = loadMSDFFont("nonexistent.png", "{}");
-    assert.equal(typeof font.fontId, "number");
-    assert.equal(typeof font.textureId, "number");
-    assert.equal(typeof font.shaderId, "number");
-    assert.equal(font.fontSize, 32);
+  it("loadMSDFFont measures with the metrics it was given", () => {
+    const font = loadMSDFFont("atlas.png", FONT_JSON);
+    assert.equal(font.fontSize, 48);
+    // "A" advances 30 and "B" 20. "?" is not in the font.
+    assert.deepEqual(measureText("AB?A", { msdfFont: font, scale: 0.5 }), { width: 40, height: 30 });
   });
 
   it("bitmap drawText still works unchanged", () => {
@@ -329,8 +335,7 @@ describe("msdf text", () => {
     assert.ok(true, "all bitmap drawText variants completed without error");
   });
 
-  it("measureText without MSDF uses bitmap path", () => {
-    // Without msdfFont, should use the bitmap font measurement
+  it("measureText measures the built-in font by default", () => {
     const m = measureText("Test");
     assert.equal(m.width, 32); // 4 * 8
     assert.equal(m.height, 8);
@@ -379,11 +384,10 @@ describe("msdf text", () => {
     assert.equal(font.shaderId, font.shaderPool[0]);
   });
 
-  it("loadMSDFFont headless returns shaderPool with one entry", () => {
-    const font = loadMSDFFont("nonexistent.png", "{}");
-    assert.ok(Array.isArray(font.shaderPool), "shaderPool should be an array");
-    assert.equal(font.shaderPool.length, 1);
-    assert.equal(font.shaderPool[0], 0);
+  it("all fonts share one pool of 8 shaders", () => {
+    const font = loadMSDFFont("atlas.png", FONT_JSON);
+    assert.equal(font.shaderPool.length, 8);
+    assert.deepEqual(font.shaderPool, getDefaultMSDFFont().shaderPool);
   });
 
   it("multiple drawText calls with different outline params don't throw", () => {

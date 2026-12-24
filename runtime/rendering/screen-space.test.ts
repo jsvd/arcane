@@ -6,7 +6,6 @@ import { describe, it, assert } from "../testing/harness.ts";
 
 type Submitted = { x: number; y: number; w: number; h: number; layer: number; screenSpace: boolean };
 
-const CAMERA = [100, 50, 2];
 const SPRITE_STRIDE = 21;
 const FLAGS_SLOT = 17;
 const FLAG_SCREEN_SPACE = 4;
@@ -41,17 +40,12 @@ Object.assign(g.Deno.core.ops, {
   ) {
     submitted.push({ x, y, w: thickness, h: 0, layer, screenSpace });
   },
-  op_get_camera: () => CAMERA,
   op_get_viewport_size: () => [800, 600],
   op_create_solid_texture: () => 1,
   op_load_texture: () => 1,
   op_create_font_texture: () => 2,
-  op_create_msdf_builtin_font: () => JSON.stringify({ fontId: 1, textureId: 3, shaderId: 7, shaderPool: [7, 8] }),
-  op_get_msdf_font_info: () => JSON.stringify({ fontSize: 8, lineHeight: 8, distanceRange: 4 }),
-  op_get_msdf_glyphs: (_font: number, chars: string) =>
-    JSON.stringify([...chars].map((c) => ({
-      char: c.charCodeAt(0), uv: [0, 0, 1, 1], advance: 8, width: 8, height: 8, offsetX: 0, offsetY: 0,
-    }))),
+  op_create_msdf_builtin_atlas: () => 3,
+  op_create_msdf_shader: () => 7,
   op_set_shader_param: () => {},
 });
 
@@ -60,6 +54,8 @@ const S = await import("./sprites.ts");
 const UI = await import("../ui/index.ts");
 const { hud } = await import("../game/hud.ts");
 const { flashScreen } = await import("../tweening/helpers.ts");
+
+R.setCamera(100, 50, 2);
 
 function submit(draw: () => void): Submitted[] {
   submitted = [];

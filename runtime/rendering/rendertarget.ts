@@ -1,4 +1,5 @@
 import type { TextureId } from "./types.ts";
+import { _flushSpriteBatch } from "./sprites.ts";
 
 const hasRenderTargetOps =
   typeof (globalThis as any).Deno !== "undefined" &&
@@ -9,6 +10,14 @@ const hasRenderTargetOps =
  * The same value can be used as a `TextureId` in `drawSprite()`.
  */
 export type RenderTargetId = number;
+
+const sizes = new Map<RenderTargetId, { width: number; height: number }>();
+let active: RenderTargetId | null = null;
+
+/** @internal Size of the target that is being drawn into, or null for the window. */
+export function _activeTargetSize(): { width: number; height: number } | null {
+  return active === null ? null : sizes.get(active) ?? null;
+}
 
 /**
  * Create an off-screen RGBA render target of the given pixel dimensions.
@@ -38,10 +47,12 @@ export type RenderTargetId = number;
  */
 export function createRenderTarget(width: number, height: number): RenderTargetId {
   if (!hasRenderTargetOps) return 0;
-  return (globalThis as any).Deno.core.ops.op_create_render_target(
+  const id = (globalThis as any).Deno.core.ops.op_create_render_target(
     width | 0,
     height | 0,
   );
+  sizes.set(id, { width: width | 0, height: height | 0 });
+  return id;
 }
 
 /**
@@ -62,6 +73,8 @@ export function createRenderTarget(width: number, height: number): RenderTargetI
  */
 export function beginRenderTarget(id: RenderTargetId): void {
   if (!hasRenderTargetOps) return;
+  _flushSpriteBatch(); // What was drawn so far belongs to the window
+  active = id;
   (globalThis as any).Deno.core.ops.op_begin_render_target(id);
 }
 
@@ -75,6 +88,8 @@ export function beginRenderTarget(id: RenderTargetId): void {
  */
 export function endRenderTarget(): void {
   if (!hasRenderTargetOps) return;
+  _flushSpriteBatch();
+  active = null;
   (globalThis as any).Deno.core.ops.op_end_render_target();
 }
 
@@ -105,5 +120,7 @@ export function getRenderTargetTextureId(id: RenderTargetId): TextureId {
  */
 export function destroyRenderTarget(id: RenderTargetId): void {
   if (!hasRenderTargetOps) return;
+  if (active === id) endRenderTarget();
+  sizes.delete(id);
   (globalThis as any).Deno.core.ops.op_destroy_render_target(id);
 }
