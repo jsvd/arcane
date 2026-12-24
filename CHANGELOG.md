@@ -33,6 +33,7 @@ All notable changes to Arcane are documented here.
 
 ### Security
 - **Debug servers were open to the network** — the MCP server, which is on by default, and the HTTP inspector accepted requests from other machines and from any web page. They could run game actions, run tests and reload. Both now listen on 127.0.0.1 only and refuse requests with a foreign `Host` or `Origin`. The catalog browser had the same hole for web pages. There is no option to expose them
+- **Catalog files** — `arcane catalog` served any file that the user could read, for paths with `..` or an absolute path in `/sprite/` and `/audio/`. `/pack-files/` listed images elsewhere. All three now stay inside the folder of the pack, also for encoded paths and symbolic links
 
 ### Fixed
 - **Wrong answers without a window** — `getCamera()`, `screenToWorld()`, `getTile()` and text sizes now give the same answer in tests as in a window. They used to return zeros or other defaults, and every texture had ID 0
