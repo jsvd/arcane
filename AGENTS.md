@@ -78,7 +78,7 @@ node scripts/verify.mjs types node               # only some, while you work
 node scripts/verify.mjs gpu windows              # after changes to rendering, windows, input or reloads
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md#running-tests) says what each check does. After a change to a public API in `runtime/`, commit the declarations that `./scripts/generate-declarations.sh` writes. After adding or removing a file, change the [code map](docs/code-map.md).
+[CONTRIBUTING.md](CONTRIBUTING.md#running-tests) says what each check does. After a change to a public API in `runtime/`, commit the declarations that `./scripts/generate-declarations.sh` writes. After adding or removing a file, change the [code map](docs/code-map.md). `node scripts/verify.mjs guides` finds guides that no longer fit.
 
 A passing example, a bounded search and a proof are different things. A search that stopped early is not a pass, and neither is a skipped check.
 

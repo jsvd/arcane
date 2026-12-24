@@ -53,6 +53,7 @@ It runs every check, prints one line for each and exits with 1 if one failed. Do
 | --- | --- | --- |
 | `types` | `npx -y -p typescript@5.9.3 tsc -p tsconfig.json` | Strict types. Node and embedded V8 run TypeScript without checking it |
 | `versions` | `node scripts/check-version.mjs` | The version is the same in both crates, `Cargo.lock`, the runtime and its declarations |
+| `guides` | `node scripts/check-guides.mjs` | Guides link to, name and import only what exists. Their commands and examples fit the engine, and the [code map](docs/code-map.md) fits the files |
 | `node` | `./scripts/run-tests.sh` | TypeScript tests in Node. No physics |
 | `declarations` | `./scripts/generate-declarations.sh` | The API files that games get are up to date |
 | `promises`, `faults` | See below | The tests check what they claim |
@@ -71,6 +72,8 @@ Nothing may fail before you submit a pull request. Report what was skipped. A sk
 `node scripts/check-parity.mjs` plays the same seeded games in Node and in embedded V8 and compares every tick. Run it after changing `runtime/sim`, the snapshot codec or a game it covers. It needs `cargo build`, or a binary in `ARCANE_BIN`.
 
 `node runtime/assets/build.mjs demos` builds the sheets of the demos from their [sources](templates/default/docs/assets.md#building-a-sheet-from-sources). Run it after changing a file in `demos/knight/assets`, and commit `built/` and `generated/`.
+
+`node scripts/check-guides.mjs` prints file, line, reason and a suggestion for each problem in a guide. It reads commands and never runs them. [Documentation refresh](docs/documentation-refresh.md#1-run-the-check) says what it covers, how to excuse a line that is right on purpose, and what a person still has to read.
 
 `node scripts/update-manifest.mjs` writes the encounter's [manifest](docs/simulation.md#manifest) again. Run it when `encounter-manifest.test.ts` says that the copy is out of date, and review the diff.
 

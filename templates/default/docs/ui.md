@@ -74,7 +74,7 @@ Immediate-mode buttons with hover/press states. Call update then draw each frame
 
 ```typescript
 import { createButton, updateButton, drawButton } from "@arcane/runtime/ui";
-import { getMousePosition, isKeyPressed } from "@arcane/runtime/rendering";
+import { getMousePosition, isKeyPressed, isMouseButtonDown } from "@arcane/runtime/rendering";
 
 const btn = createButton(100, 200, 120, 40, "Start Game", {
   normalColor: { r: 0.2, g: 0.4, b: 0.8, a: 1 },
@@ -83,7 +83,8 @@ const btn = createButton(100, 200, 120, 40, "Start Game", {
 });
 
 // In onFrame:
-const { x: mx, y: my, leftDown } = getMousePosition();
+const { x: mx, y: my } = getMousePosition();
+const leftDown = isMouseButtonDown(0);
 updateButton(btn, mx, my, leftDown, isKeyPressed("Enter"));
 drawButton(btn);
 if (btn.clicked) { /* handle click */ }
@@ -102,7 +103,8 @@ const volume = createSlider(100, 150, 200, 0, 100, 75, "Volume", {
 });
 
 // In onFrame:
-const { x: mx, y: my, leftDown } = getMousePosition();
+const { x: mx, y: my } = getMousePosition();
+const leftDown = isMouseButtonDown(0);
 updateSlider(volume, mx, my, leftDown, isKeyPressed("ArrowLeft"), isKeyPressed("ArrowRight"));
 drawSlider(volume);
 if (volume.changed) { setMusicVolume(volume.value / 100); }

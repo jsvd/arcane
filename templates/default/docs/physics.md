@@ -67,9 +67,9 @@ const wedge = createBody({
   shape: {
     type: "polygon",
     vertices: [
-      { x: 0, y: -20 },   // top
-      { x: 20, y: 20 },   // bottom-right
-      { x: -20, y: 20 },  // bottom-left
+      [0, -20],   // top
+      [20, 20],   // bottom-right
+      [-20, 20],  // bottom-left
     ],
   },
   x: 400, y: 300,
@@ -133,7 +133,7 @@ for (const manifold of getManifolds()) {
     const stateA = getBodyState(manifold.bodyA);
     const worldX = stateA.x + point.localAX;
     const worldY = stateA.y + point.localAY;
-    drawCircle({ x: worldX, y: worldY, radius: 3, color: rgb(255, 0, 0) });
+    drawCircle(worldX, worldY, 3, { color: rgb(255, 0, 0) });
   }
 }
 ```

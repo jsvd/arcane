@@ -8,34 +8,34 @@ SDF (Signed Distance Function) shapes let agents create beautiful 2D visuals ent
 import {
   sdfCircle, sdfBox, sdfRoundedBox, sdfOffset, sdfSmoothUnion,
   sdfEntity, compileToWgsl,
-} from "@arcane/runtime/rendering/sdf.ts";
+} from "@arcane/runtime/rendering";
 
 // A glowing orb
 sdfEntity({
   shape: sdfCircle(16),
-  fill: { type: "glow", color: "#44aaff", intensity: 3.0 },
-  position: [100, 100],
+  fill: { type: "glow", color: "#44aaff", spread: 17 },
+  position: { x: 100, y: 100 },
 });
 
 // A stone platform
 sdfEntity({
   shape: sdfRoundedBox(60, 10, 3),
-  fill: { type: "gradient", from: "#6b6b6b", to: "#3d3d3d", angle: 90 },
-  position: [200, 300],
+  fill: { type: "gradient", from: "#6b6b6b", to: "#3d3d3d", angle: 90, scale: 1 },
+  position: { x: 200, y: 300 },
 });
 
 // A tree
 const tree = sdfSmoothUnion(4,
   sdfRoundedBox(4, 15, 2),        // trunk
-  sdfOffset(sdfCircle(12), 0, -20),  // main canopy
-  sdfOffset(sdfCircle(9), -8, -15),  // left canopy
-  sdfOffset(sdfCircle(9), 8, -15),   // right canopy
-  sdfOffset(sdfCircle(7), 0, -30),   // top
+  sdfOffset(sdfCircle(12), { x: 0, y: -20 }),  // main canopy
+  sdfOffset(sdfCircle(9), { x: -8, y: -15 }),  // left canopy
+  sdfOffset(sdfCircle(9), { x: 8, y: -15 }),   // right canopy
+  sdfOffset(sdfCircle(7), { x: 0, y: -30 }),   // top
 );
 sdfEntity({
   shape: tree,
-  fill: { type: "gradient", from: "#5a3a1a", to: "#2d8a4e", angle: 90 },
-  position: [400, 280],
+  fill: { type: "gradient", from: "#5a3a1a", to: "#2d8a4e", angle: 90, scale: 1 },
+  position: { x: 400, y: 280 },
 });
 ```
 
@@ -57,7 +57,7 @@ TypeScript SDF API
     sdfEntity() registers shape + fill
            |
            v
-  Rust SDF pipeline (core/renderer/sdf.rs)
+  Rust SDF pipeline (core/src/renderer/sdf.rs)
     - Generates complete WGSL shader per unique (expression, fill) pair
     - Caches compiled GPU pipelines by hash
     - Renders as instanced screen-aligned quads
@@ -139,11 +139,11 @@ A line segment between two points. Returns unsigned distance (no interior).
 
 | Param | Type | Description |
 |-------|------|-------------|
-| `from` | `[x, y]` | Start point |
-| `to` | `[x, y]` | End point |
+| `from` | `{ x, y }` | Start point |
+| `to` | `{ x, y }` | End point |
 
 ```ts
-const beam = sdfRound(sdfSegment([0, 0], [40, 0]), 2);
+const beam = sdfRound(sdfSegment({ x: 0, y: 0 }, { x: 40, y: 0 }), 2);
 // Looks like: a thick horizontal line (use sdfRound() to give it width)
 ```
 
@@ -153,12 +153,12 @@ A triangle defined by three vertices.
 
 | Param | Type | Description |
 |-------|------|-------------|
-| `p0` | `[x, y]` | First vertex |
-| `p1` | `[x, y]` | Second vertex |
-| `p2` | `[x, y]` | Third vertex |
+| `p0` | `{ x, y }` | First vertex |
+| `p1` | `{ x, y }` | Second vertex |
+| `p2` | `{ x, y }` | Third vertex |
 
 ```ts
-const arrowHead = sdfTriangle([0, -15], [-10, 5], [10, 5]);
+const arrowHead = sdfTriangle({ x: 0, y: -15 }, { x: -10, y: 5 }, { x: 10, y: 5 });
 // Looks like: an upward-pointing triangle
 ```
 
@@ -365,8 +365,8 @@ Combine shapes. The result contains the interior of all input shapes.
 ```ts
 const snowman = sdfUnion(
   sdfCircle(20),                   // body
-  sdfOffset(sdfCircle(14), 0, -30),  // head
-  sdfOffset(sdfCircle(10), 0, -54),  // hat? top
+  sdfOffset(sdfCircle(14), { x: 0, y: -30 }),  // head
+  sdfOffset(sdfCircle(10), { x: 0, y: -54 }),  // hat? top
 );
 // Looks like: three circles stacked vertically with hard edges at overlap
 ```
@@ -389,8 +389,8 @@ Keep only the region inside ALL input shapes.
 
 ```ts
 const lens = sdfIntersect(
-  sdfOffset(sdfCircle(20), -8, 0),
-  sdfOffset(sdfCircle(20), 8, 0),
+  sdfOffset(sdfCircle(20), { x: -8, y: 0 }),
+  sdfOffset(sdfCircle(20), { x: 8, y: 0 }),
 );
 // Looks like: a lens/vesica shape (overlap of two circles)
 ```
@@ -409,8 +409,8 @@ Blend shapes together with smooth transitions at boundaries. The `k` parameter c
 ```ts
 const blob = sdfSmoothUnion(5,
   sdfCircle(15),
-  sdfOffset(sdfCircle(12), 20, 0),
-  sdfOffset(sdfCircle(10), 10, -15),
+  sdfOffset(sdfCircle(12), { x: 20, y: 0 }),
+  sdfOffset(sdfCircle(10), { x: 10, y: -15 }),
 );
 // Looks like: an organic blob, shapes melt into each other
 ```
@@ -422,19 +422,19 @@ Smooth subtraction with a fillet at the cut boundary.
 ```ts
 const bitten = sdfSmoothSubtract(3,
   sdfCircle(20),                   // apple
-  sdfOffset(sdfCircle(8), 15, -5),   // bite
+  sdfOffset(sdfCircle(8), { x: 15, y: -5 }),   // bite
 );
 // Looks like: a circle with a smooth bite taken out
 ```
 
 ## Transforms
 
-### `sdfOffset(shape, x, y)`
+### `sdfOffset(shape, { x: x, y: y })`
 
 Translate a shape by (x, y).
 
 ```ts
-const raised = sdfOffset(sdfCircle(10), 0, -30);
+const raised = sdfOffset(sdfCircle(10), { x: 0, y: -30 });
 // Moves the circle 30 units up (negative y = up in screen coords)
 ```
 
@@ -462,17 +462,17 @@ Mirror a shape along the X axis (left-right symmetry). Build one half, get both.
 
 ```ts
 const wing = sdfMirrorX(
-  sdfOffset(sdfEllipse(20, 8), 15, 0),  // one wing
+  sdfOffset(sdfEllipse(20, 8), { x: 15, y: 0 }),  // one wing
 );
 // Looks like: two wings mirrored around the center
 ```
 
-### `sdfRepeat(shape, spacingX, spacingY)`
+### `sdfRepeat(shape, { x: spacingX, y: spacingY })`
 
 Repeat a shape infinitely on a 2D grid. Each repetition is spaced by (spacingX, spacingY).
 
 ```ts
-const dots = sdfRepeat(sdfCircle(3), 20, 20);
+const dots = sdfRepeat(sdfCircle(3), { x: 20, y: 20 });
 // Looks like: an infinite grid of small circles, 20 units apart
 ```
 
@@ -486,7 +486,7 @@ Expand the boundary outward, rounding all corners and edges. Equivalent to a Min
 const softBox = sdfRound(sdfBox(15, 15), 3);
 // Looks like: a box with rounded corners (similar to sdfRoundedBox but works on any shape)
 
-const thickLine = sdfRound(sdfSegment([0, 0], [40, 0]), 2);
+const thickLine = sdfRound(sdfSegment({ x: 0, y: 0 }, { x: 40, y: 0 }), 2);
 // Looks like: a horizontal capsule (gives width to a zero-width segment)
 ```
 
@@ -533,7 +533,7 @@ fill: { type: "solid_outline", fill: "#3366cc", outline: "#ffffff", thickness: 2
 Linear gradient mapped through a rotation angle. The angle is in degrees: 0 = left-to-right, 90 = bottom-to-top.
 
 ```ts
-fill: { type: "gradient", from: "#5a3a1a", to: "#2d8a4e", angle: 90 }
+fill: { type: "gradient", from: "#5a3a1a", to: "#2d8a4e", angle: 90, scale: 1 }
 // Brown at bottom, green at top (good for trees)
 ```
 
@@ -542,8 +542,8 @@ fill: { type: "gradient", from: "#5a3a1a", to: "#2d8a4e", angle: 90 }
 Exponential falloff outside the shape boundary. Creates a bloom/halo effect. The shape interior is fully lit, and the glow fades with distance.
 
 ```ts
-fill: { type: "glow", color: "#ffcc00", intensity: 4.0 }
-// intensity controls falloff speed: higher = tighter glow, lower = wider spread
+fill: { type: "glow", color: "#ffcc00", spread: 12 }
+// spread is how far the glow reaches, in pixels: higher = wider
 ```
 
 | Intensity | Effect |
@@ -592,14 +592,14 @@ Copy-paste ready recipes for common game entities. Each includes the shape, sugg
 ```ts
 const tree = sdfSmoothUnion(4,
   sdfRoundedBox(4, 15, 2),        // trunk
-  sdfOffset(sdfCircle(14), 0, -20),  // main canopy
-  sdfOffset(sdfCircle(10), -9, -15), // left canopy
-  sdfOffset(sdfCircle(10), 9, -15),  // right canopy
-  sdfOffset(sdfCircle(8), 0, -32),   // top
+  sdfOffset(sdfCircle(14), { x: 0, y: -20 }),  // main canopy
+  sdfOffset(sdfCircle(10), { x: -9, y: -15 }), // left canopy
+  sdfOffset(sdfCircle(10), { x: 9, y: -15 }),  // right canopy
+  sdfOffset(sdfCircle(8), { x: 0, y: -32 }),   // top
 );
 ```
 
-**Fill:** `{ type: "gradient", from: "#5a3a1a", to: "#2d8a4e", angle: 90 }`
+**Fill:** `{ type: "gradient", from: "#5a3a1a", to: "#2d8a4e", angle: 90, scale: 1 }`
 
 **Looks like:** A deciduous tree with a brown trunk blending into a rounded green canopy. The smooth union merges the foliage circles into one organic mass.
 
@@ -612,13 +612,13 @@ const tree = sdfSmoothUnion(4,
 ```ts
 const pine = sdfSmoothUnion(2,
   sdfRoundedBox(3, 18, 1),                       // trunk
-  sdfOffset(sdfTriangle([0, -50], [-18, -15], [18, -15]), 0, 0),  // bottom tier
-  sdfOffset(sdfTriangle([0, -55], [-14, -25], [14, -25]), 0, 0),  // middle tier
-  sdfOffset(sdfTriangle([0, -60], [-10, -35], [10, -35]), 0, 0),  // top tier
+  sdfOffset(sdfTriangle({ x: 0, y: -50 }, { x: -18, y: -15 }, { x: 18, y: -15 }), { x: 0, y: 0 }),  // bottom tier
+  sdfOffset(sdfTriangle({ x: 0, y: -55 }, { x: -14, y: -25 }, { x: 14, y: -25 }), { x: 0, y: 0 }),  // middle tier
+  sdfOffset(sdfTriangle({ x: 0, y: -60 }, { x: -10, y: -35 }, { x: 10, y: -35 }), { x: 0, y: 0 }),  // top tier
 );
 ```
 
-**Fill:** `{ type: "gradient", from: "#4a2a0a", to: "#1a5a2a", angle: 90 }`
+**Fill:** `{ type: "gradient", from: "#4a2a0a", to: "#1a5a2a", angle: 90, scale: 1 }`
 
 **Looks like:** A conifer tree with layered triangular branches tapering upward over a narrow trunk.
 
@@ -630,13 +630,13 @@ const pine = sdfSmoothUnion(2,
 
 ```ts
 const mountain = sdfSmoothUnion(6,
-  sdfTriangle([0, -40], [-50, 10], [50, 10]),       // main peak
-  sdfOffset(sdfTriangle([0, -25], [-35, 10], [35, 10]), -20, 5), // left foothill
-  sdfOffset(sdfTriangle([0, -20], [-25, 10], [25, 10]), 25, 8),  // right foothill
+  sdfTriangle({ x: 0, y: -40 }, { x: -50, y: 10 }, { x: 50, y: 10 }),       // main peak
+  sdfOffset(sdfTriangle({ x: 0, y: -25 }, { x: -35, y: 10 }, { x: 35, y: 10 }), { x: -20, y: 5 }), // left foothill
+  sdfOffset(sdfTriangle({ x: 0, y: -20 }, { x: -25, y: 10 }, { x: 25, y: 10 }), { x: 25, y: 8 }),  // right foothill
 );
 ```
 
-**Fill:** `{ type: "gradient", from: "#4a4a5a", to: "#8a8a9a", angle: 90 }`
+**Fill:** `{ type: "gradient", from: "#4a4a5a", to: "#8a8a9a", angle: 90, scale: 1 }`
 
 **Looks like:** A mountain range with one tall central peak and two lower foothills blending into it. Gray rock gradient, darker at base.
 
@@ -649,10 +649,10 @@ const mountain = sdfSmoothUnion(6,
 ```ts
 const cloud = sdfSmoothUnion(6,
   sdfEllipse(20, 10),              // center body
-  sdfOffset(sdfCircle(12), -14, -4),  // left bump
-  sdfOffset(sdfCircle(14), 8, -6),    // right bump
-  sdfOffset(sdfCircle(9), -22, 2),    // far left
-  sdfOffset(sdfCircle(10), 20, 0),    // far right
+  sdfOffset(sdfCircle(12), { x: -14, y: -4 }),  // left bump
+  sdfOffset(sdfCircle(14), { x: 8, y: -6 }),    // right bump
+  sdfOffset(sdfCircle(9), { x: -22, y: 2 }),    // far left
+  sdfOffset(sdfCircle(10), { x: 20, y: 0 }),    // far right
 );
 ```
 
@@ -684,7 +684,7 @@ const stonePlatform = sdfRound(sdfBox(48, 6), 2);
 const woodPlatform = sdfRoundedBox(48, 5, 1);
 ```
 
-**Fill:** `{ type: "gradient", from: "#8B6914", to: "#A07828", angle: 0 }`
+**Fill:** `{ type: "gradient", from: "#8B6914", to: "#A07828", angle: 0, scale: 1 }`
 
 **Looks like:** A wooden plank platform with a horizontal wood-grain gradient from darker to lighter brown.
 
@@ -703,7 +703,7 @@ const facetedGem = sdfIntersect(
 );
 ```
 
-**Fill:** `{ type: "glow", color: "#44ddff", intensity: 3.0 }`
+**Fill:** `{ type: "glow", color: "#44ddff", spread: 17 }`
 
 **Looks like:** A glowing diamond shape. The glow fill makes it shimmer and stand out against any background.
 
@@ -717,7 +717,7 @@ const facetedGem = sdfIntersect(
 const healthHeart = sdfHeart(10);
 ```
 
-**Fill:** `{ type: "glow", color: "#ff3355", intensity: 4.0 }`
+**Fill:** `{ type: "glow", color: "#ff3355", spread: 12 }`
 
 **Looks like:** A classic heart symbol with a warm red glow, point facing down.
 
@@ -731,7 +731,7 @@ const healthHeart = sdfHeart(10);
 const bonusStar = star5(12, 0.4);
 ```
 
-**Fill:** `{ type: "glow", color: "#ffdd00", intensity: 3.5 }`
+**Fill:** `{ type: "glow", color: "#ffdd00", spread: 14 }`
 
 **Looks like:** A five-pointed star with a bright golden glow.
 
@@ -745,9 +745,9 @@ const bonusStar = star5(12, 0.4);
 const shield = sdfSmoothUnion(2,
   sdfIntersect(
     sdfCircle(16),
-    sdfOffset(sdfBox(16, 20), 0, 4),  // clip bottom into flat base
+    sdfOffset(sdfBox(16, 20), { x: 0, y: 4 }),  // clip bottom into flat base
   ),
-  sdfOffset(sdfCross(10, 3, 0), 0, 0),  // cross emblem
+  sdfOffset(sdfCross(10, 3, 0), { x: 0, y: 0 }),  // cross emblem
 );
 ```
 
@@ -764,11 +764,11 @@ const shield = sdfSmoothUnion(2,
 ```ts
 const house = sdfUnion(
   sdfBox(16, 12),                                    // walls
-  sdfOffset(sdfTriangle([0, -20], [-20, -4], [20, -4]), 0, 0),  // roof
+  sdfOffset(sdfTriangle({ x: 0, y: -20 }, { x: -20, y: -4 }, { x: 20, y: -4 }), { x: 0, y: 0 }),  // roof
 );
 ```
 
-**Fill:** `{ type: "gradient", from: "#8B7355", to: "#CC4444", angle: 90 }`
+**Fill:** `{ type: "gradient", from: "#8B7355", to: "#CC4444", angle: 90, scale: 1 }`
 
 **Looks like:** A simple house with brown walls and a red triangular roof.
 
@@ -781,13 +781,13 @@ const house = sdfUnion(
 ```ts
 const sword = sdfUnion(
   sdfRoundedBox(2, 20, 1),          // blade
-  sdfOffset(sdfRoundedBox(7, 2, 1), 0, 16),  // crossguard
-  sdfOffset(sdfRoundedBox(2, 6, 1), 0, 22),  // grip
-  sdfOffset(sdfCircle(3), 0, 28),     // pommel
+  sdfOffset(sdfRoundedBox(7, 2, 1), { x: 0, y: 16 }),  // crossguard
+  sdfOffset(sdfRoundedBox(2, 6, 1), { x: 0, y: 22 }),  // grip
+  sdfOffset(sdfCircle(3), { x: 0, y: 28 }),     // pommel
 );
 ```
 
-**Fill:** `{ type: "gradient", from: "#ccccdd", to: "#666677", angle: 90 }`
+**Fill:** `{ type: "gradient", from: "#ccccdd", to: "#666677", angle: 90, scale: 1 }`
 
 **Looks like:** A medieval sword with a straight blade, crossguard, grip, and round pommel. Metallic silver gradient.
 
@@ -800,7 +800,7 @@ const sword = sdfUnion(
 ```ts
 const arrow = sdfUnion(
   sdfRoundedBox(1, 18, 0.5),                         // shaft
-  sdfOffset(sdfTriangle([0, -22], [-5, -14], [5, -14]), 0, 0), // head
+  sdfOffset(sdfTriangle({ x: 0, y: -22 }, { x: -5, y: -14 }, { x: 5, y: -14 }), { x: 0, y: 0 }), // head
 );
 ```
 
@@ -836,12 +836,12 @@ const detailedCoin = sdfUnion(
 ```ts
 const water = sdfSmoothUnion(8,
   sdfEllipse(60, 4),
-  sdfOffset(sdfEllipse(40, 3), 15, -2),
-  sdfOffset(sdfEllipse(35, 3), -20, 1),
+  sdfOffset(sdfEllipse(40, 3), { x: 15, y: -2 }),
+  sdfOffset(sdfEllipse(35, 3), { x: -20, y: 1 }),
 );
 ```
 
-**Fill:** `{ type: "gradient", from: "#1a4a8a", to: "#3a8acc", angle: 0 }`
+**Fill:** `{ type: "gradient", from: "#1a4a8a", to: "#3a8acc", angle: 0, scale: 1 }`
 
 **Looks like:** A wavy water surface with smooth undulations. The gradient runs horizontally for a water shimmer effect.
 
@@ -853,15 +853,15 @@ const water = sdfSmoothUnion(8,
 
 ```ts
 const grass = sdfSmoothUnion(2,
-  sdfOffset(sdfEllipse(3, 10), -4, 0),
-  sdfOffset(sdfEllipse(3, 12), 0, -1),
-  sdfOffset(sdfEllipse(3, 10), 4, 0),
-  sdfOffset(sdfEllipse(2, 8), -7, 2),
-  sdfOffset(sdfEllipse(2, 8), 7, 2),
+  sdfOffset(sdfEllipse(3, 10), { x: -4, y: 0 }),
+  sdfOffset(sdfEllipse(3, 12), { x: 0, y: -1 }),
+  sdfOffset(sdfEllipse(3, 10), { x: 4, y: 0 }),
+  sdfOffset(sdfEllipse(2, 8), { x: -7, y: 2 }),
+  sdfOffset(sdfEllipse(2, 8), { x: 7, y: 2 }),
 );
 ```
 
-**Fill:** `{ type: "gradient", from: "#2a6a1a", to: "#4a9a3a", angle: 90 }`
+**Fill:** `{ type: "gradient", from: "#2a6a1a", to: "#4a9a3a", angle: 90, scale: 1 }`
 
 **Looks like:** A small clump of grass blades, darker at the base and lighter at the tips.
 
@@ -874,13 +874,13 @@ const grass = sdfSmoothUnion(2,
 ```ts
 const bush = sdfSmoothUnion(5,
   sdfEllipse(14, 10),
-  sdfOffset(sdfCircle(8), -10, -3),
-  sdfOffset(sdfCircle(9), 8, -4),
-  sdfOffset(sdfCircle(6), 0, -10),
+  sdfOffset(sdfCircle(8), { x: -10, y: -3 }),
+  sdfOffset(sdfCircle(9), { x: 8, y: -4 }),
+  sdfOffset(sdfCircle(6), { x: 0, y: -10 }),
 );
 ```
 
-**Fill:** `{ type: "gradient", from: "#2a5a1a", to: "#3a8a2a", angle: 90 }`
+**Fill:** `{ type: "gradient", from: "#2a5a1a", to: "#3a8a2a", angle: 90, scale: 1 }`
 
 **Looks like:** A round, bushy shrub. Dark green at the bottom, lighter at the top.
 
@@ -893,12 +893,12 @@ const bush = sdfSmoothUnion(5,
 ```ts
 const rock = sdfSmoothUnion(3,
   sdfEllipse(14, 10),
-  sdfOffset(sdfEllipse(10, 8), 6, -3),
-  sdfOffset(sdfEllipse(8, 6), -5, -5),
+  sdfOffset(sdfEllipse(10, 8), { x: 6, y: -3 }),
+  sdfOffset(sdfEllipse(8, 6), { x: -5, y: -5 }),
 );
 ```
 
-**Fill:** `{ type: "gradient", from: "#4a4a4a", to: "#7a7a7a", angle: 90 }`
+**Fill:** `{ type: "gradient", from: "#4a4a4a", to: "#7a7a7a", angle: 90, scale: 1 }`
 
 **Looks like:** An irregular rocky boulder with lumpy edges. Gray gradient, darker at base.
 
@@ -911,11 +911,11 @@ const rock = sdfSmoothUnion(3,
 ```ts
 const turret = sdfUnion(
   sdfBox(12, 18),                                          // tower body
-  sdfOffset(sdfBox(15, 3), 0, -18),                           // parapet base
+  sdfOffset(sdfBox(15, 3), { x: 0, y: -18 }),                           // parapet base
   // Crenellations
-  sdfOffset(sdfBox(3, 4), -10, -24),
-  sdfOffset(sdfBox(3, 4), 0, -24),
-  sdfOffset(sdfBox(3, 4), 10, -24),
+  sdfOffset(sdfBox(3, 4), { x: -10, y: -24 }),
+  sdfOffset(sdfBox(3, 4), { x: 0, y: -24 }),
+  sdfOffset(sdfBox(3, 4), { x: 10, y: -24 }),
 );
 ```
 
@@ -930,7 +930,7 @@ const turret = sdfUnion(
 ### Flower
 
 ```ts
-const petal = sdfOffset(sdfEllipse(4, 8), 0, -8);
+const petal = sdfOffset(sdfEllipse(4, 8), { x: 0, y: -8 });
 const flower = sdfSmoothUnion(2,
   sdfCircle(4),                  // center
   petal,                      // top petal
@@ -941,7 +941,7 @@ const flower = sdfSmoothUnion(2,
 );
 ```
 
-**Fill:** `{ type: "gradient", from: "#ffaa00", to: "#ff4488", angle: 90 }`
+**Fill:** `{ type: "gradient", from: "#ffaa00", to: "#ff4488", angle: 90, scale: 1 }`
 
 **Looks like:** A five-petaled flower with an orange center blending to pink petals.
 
@@ -952,7 +952,7 @@ const flower = sdfSmoothUnion(2,
 ### Sun
 
 ```ts
-const sunRay = sdfOffset(sdfRoundedBox(2, 8, 1), 0, -18);
+const sunRay = sdfOffset(sdfRoundedBox(2, 8, 1), { x: 0, y: -18 });
 const sun = sdfSmoothUnion(3,
   sdfCircle(10),
   sunRay,
@@ -966,7 +966,7 @@ const sun = sdfSmoothUnion(3,
 );
 ```
 
-**Fill:** `{ type: "glow", color: "#ffdd44", intensity: 2.0 }`
+**Fill:** `{ type: "glow", color: "#ffdd44", spread: 25 }`
 
 **Looks like:** A sun with eight rays radiating outward. The glow fill gives it a warm halo.
 
@@ -993,19 +993,19 @@ const crescentMoon = sdfMoon(8, 14, 12);
 ```ts
 const flame = sdfSmoothUnion(4,
   sdfEgg(8, 3),                     // main flame body
-  sdfOffset(sdfEgg(5, 2), 0, -10),    // upper tongue
-  sdfOffset(sdfCircle(3), -3, -4),    // left flicker
-  sdfOffset(sdfCircle(3), 3, -4),     // right flicker
+  sdfOffset(sdfEgg(5, 2), { x: 0, y: -10 }),    // upper tongue
+  sdfOffset(sdfCircle(3), { x: -3, y: -4 }),    // left flicker
+  sdfOffset(sdfCircle(3), { x: 3, y: -4 }),     // right flicker
 );
 const torch = sdfUnion(
-  sdfOffset(sdfRoundedBox(3, 10, 1), 0, 16),  // handle
+  sdfOffset(sdfRoundedBox(3, 10, 1), { x: 0, y: 16 }),  // handle
   flame,                                   // flame
 );
 ```
 
-**Fill (flame):** `{ type: "glow", color: "#ff8822", intensity: 2.5 }`
+**Fill (flame):** `{ type: "glow", color: "#ff8822", spread: 20 }`
 
-**Fill (complete torch):** `{ type: "gradient", from: "#8B6914", to: "#ff8822", angle: 90 }`
+**Fill (complete torch):** `{ type: "gradient", from: "#8B6914", to: "#ff8822", angle: 90, scale: 1 }`
 
 **Looks like:** A torch with a wooden handle and a flickering flame. The glow fill on the flame alone gives a warm light effect.
 
@@ -1018,9 +1018,9 @@ const torch = sdfUnion(
 ```ts
 const key = sdfUnion(
   sdfRing(5, 2),                          // bow (ring at top)
-  sdfOffset(sdfRoundedBox(1.5, 10, 0.5), 0, 12),  // shaft
-  sdfOffset(sdfRoundedBox(4, 1.5, 0.5), 2, 20),   // bit (teeth)
-  sdfOffset(sdfRoundedBox(3, 1.5, 0.5), 1.5, 16), // second bit
+  sdfOffset(sdfRoundedBox(1.5, 10, 0.5), { x: 0, y: 12 }),  // shaft
+  sdfOffset(sdfRoundedBox(4, 1.5, 0.5), { x: 2, y: 20 }),   // bit (teeth)
+  sdfOffset(sdfRoundedBox(3, 1.5, 0.5), { x: 1.5, y: 16 }), // second bit
 );
 ```
 
@@ -1037,12 +1037,12 @@ const key = sdfUnion(
 ```ts
 const potion = sdfSmoothUnion(2,
   sdfEllipse(8, 10),                         // bottle body
-  sdfOffset(sdfRoundedBox(3, 5, 1), 0, -12),   // neck
-  sdfOffset(sdfRoundedBox(5, 2, 1), 0, -16),   // cap
+  sdfOffset(sdfRoundedBox(3, 5, 1), { x: 0, y: -12 }),   // neck
+  sdfOffset(sdfRoundedBox(5, 2, 1), { x: 0, y: -16 }),   // cap
 );
 ```
 
-**Fill:** `{ type: "gradient", from: "#6622aa", to: "#aa44ff", angle: 90 }`
+**Fill:** `{ type: "gradient", from: "#6622aa", to: "#aa44ff", angle: 90, scale: 1 }`
 
 **Looks like:** A round potion bottle with a narrow neck and cap, filled with purple liquid.
 
@@ -1055,14 +1055,14 @@ const potion = sdfSmoothUnion(2,
 ```ts
 const skull = sdfSmoothUnion(2,
   sdfEllipse(10, 12),                        // cranium
-  sdfOffset(sdfRoundedBox(8, 4, 2), 0, 10),    // jaw
+  sdfOffset(sdfRoundedBox(8, 4, 2), { x: 0, y: 10 }),    // jaw
 );
 // Subtract eye sockets and nose
 const skullComplete = sdfSubtract(
   skull,
-  sdfOffset(sdfCircle(3), -4, -2),    // left eye
-  sdfOffset(sdfCircle(3), 4, -2),     // right eye
-  sdfOffset(sdfTriangle([0, 3], [-2, 6], [2, 6]), 0, 0),  // nose
+  sdfOffset(sdfCircle(3), { x: -4, y: -2 }),    // left eye
+  sdfOffset(sdfCircle(3), { x: 4, y: -2 }),     // right eye
+  sdfOffset(sdfTriangle({ x: 0, y: 3 }, { x: -2, y: 6 }, { x: 2, y: 6 }), { x: 0, y: 0 }),  // nose
 );
 ```
 
@@ -1084,7 +1084,7 @@ const crystal = sdfIntersect(
 );
 ```
 
-**Fill:** `{ type: "glow", color: "#88ccff", intensity: 3.0 }`
+**Fill:** `{ type: "glow", color: "#88ccff", spread: 17 }`
 
 **Looks like:** A hexagonal crystal shape formed by intersecting three rotated rectangles. The glow fill gives it a magical shimmer.
 
@@ -1097,11 +1097,11 @@ const crystal = sdfIntersect(
 ```ts
 const flag = sdfUnion(
   sdfRoundedBox(1.5, 25, 0.5),                                // pole
-  sdfOffset(sdfTriangle([0, -25], [20, -20], [0, -15]), 0, 0),   // flag pennant
+  sdfOffset(sdfTriangle({ x: 0, y: -25 }, { x: 20, y: -20 }, { x: 0, y: -15 }), { x: 0, y: 0 }),   // flag pennant
 );
 ```
 
-**Fill:** `{ type: "gradient", from: "#666666", to: "#cc2222", angle: 0 }`
+**Fill:** `{ type: "gradient", from: "#666666", to: "#cc2222", angle: 0, scale: 1 }`
 
 **Looks like:** A flagpole with a red triangular pennant. Gray pole on the left, red flag flowing right.
 
@@ -1144,10 +1144,10 @@ const flag = sdfUnion(
     ```ts
     // Define once
     const TREE_SHAPE = sdfSmoothUnion(4, ...);
-    const TREE_FILL: SdfFill = { type: "gradient", from: "#5a3a1a", to: "#2d8a4e", angle: 90 };
+    const TREE_FILL: SdfFill = { type: "gradient", from: "#5a3a1a", to: "#2d8a4e", angle: 90, scale: 1 };
 
     // Stamp many times -- same pipeline, instanced rendering
     for (let i = 0; i < 20; i++) {
-      sdfEntity({ shape: TREE_SHAPE, fill: TREE_FILL, position: [i * 60, 280] });
+      sdfEntity({ shape: TREE_SHAPE, fill: TREE_FILL, position: { x: i * 60, y: 280 } });
     }
     ```

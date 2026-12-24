@@ -112,8 +112,8 @@ import {
 // Glowing collectible gem
 sdfEntity({
   shape: sdfStar(14, 4, 0.5),
-  fill: glow("#00ffaa", 0.2),  // lower intensity = bigger glow
-  position: [gemX, gemY + bob(time, 2, 3)],  // gentle bobbing
+  fill: glow("#00ffaa", 40),  // reaches 40 pixels
+  position: { x: gemX, y: gemY + bob(time, 2, 3) },  // gentle bobbing
   rotation: spin(time, 45),                   // slow spin
   scale: pulse(time, 3, 0.9, 1.1),           // pulsing size
   bounds: 50,  // large bounds for glow effect
@@ -123,8 +123,8 @@ sdfEntity({
 // Pulsing heart pickup
 sdfEntity({
   shape: sdfHeart(18),
-  fill: glow("#ff3366", 0.15),
-  position: [heartX, heartY],
+  fill: glow("#ff3366", 50),
+  position: { x: heartX, y: heartY },
   scale: pulse(time, 2.5, 0.95, 1.15),
   opacity: breathe(time, 2.5, 0.75, 1.0),
   bounds: 70,

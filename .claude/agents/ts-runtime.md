@@ -122,7 +122,7 @@ If you add, remove or change an exported function:
 1. Update its doc comment
 2. Run `./scripts/generate-declarations.sh`
 3. Read the diff of `templates/default/types/<module>.d.ts`, one file per module, and commit it with the change
-4. For a new module, add it to that script and to the module lists in `templates/default/AGENTS.md`, `templates/default/.claude/skills/api/SKILL.md` and `templates/default/.claude/agents/arcane-api.md`
+4. Run `node scripts/check-guides.mjs`. It finds guides that use the old form, and the lists that a new module is missing from
 
 ## Verification
 

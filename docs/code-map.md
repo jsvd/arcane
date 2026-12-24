@@ -2,7 +2,7 @@
 
 What lies where in this repository. For how the parts work together, read [Architecture](architecture.md).
 
-Add a line when you add a file, and remove it with the file. A folder without lines below it needs no more than its own line, and tests (`*.test.*`) need none.
+Add a line when you add a file, and remove it with the file. A folder without lines below it needs no more than its own line, and tests (`*.test.*`) need none. `node scripts/check-guides.mjs` compares this map with the files, and CI does too.
 
 ```
 arcane/
@@ -45,7 +45,7 @@ arcane/
 │   ├── save-migrations.md         — Save versions, writing a migration, replays and saves
 │   ├── reviewing-promises.md      — What CI flags when a promise gets weaker, and how to accept a change
 │   ├── verification.md            — Which evidence supports which claim, and how to report it
-│   ├── documentation-refresh.md   — Checklist for auditing and refreshing all docs
+│   ├── documentation-refresh.md   — What check-guides.mjs covers, and what a person has to read
 │   ├── publishing-guide.md        — crates.io release process and checklist
 │   ├── testing-hot-reload.md      — What a hot reload keeps, refused code, revisions, pause, hangs
 │   └── rendering-philosophy.md    — Rendering UX design principles and layer conventions
@@ -401,6 +401,7 @@ arcane/
 │   ├── run-coverage.sh            — Node TS tests with V8 coverage
 │   ├── run-coverage-rust.sh       — Rust tests with cargo-llvm-cov coverage
 │   ├── check-faults.mjs           — Breaks a copy of the engine and checks that the tests notice
+│   ├── check-guides.mjs           — Compares the guides with the engine: links, modules, commands, examples, this map
 │   ├── check-parity.mjs           — Plays the same games in Node and in embedded V8
 │   ├── check-encounter.mjs        — Prints the frames and forks of the reference encounter
 │   ├── check-stacked-floors.mjs   — Compares stacked floors in a window with reference frames, and clicks on them

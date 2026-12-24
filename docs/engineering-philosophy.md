@@ -106,7 +106,7 @@ This happens because:
    - What a host cannot do throws. A silent zero would make a test pass for the wrong reason
 
 2. **Runtime Validation** (Development)
-   - Color values are validated via `warnColor()` — logs warning if any channel > 1.0
+   - The `ui` functions warn once for each function that gets a color channel above 1.0
    - Catches common mistake of using 0-255 instead of 0.0-1.0
    - Use `rgb(255, 0, 0)` helper to convert from 0-255 to normalized floats
 

@@ -108,7 +108,7 @@ game.onFrame((ctx) => {
 
   // Select sprite based on direction
   const spriteId = getAnimationFrame(direction, isMoving);
-  drawSprite({ textureId: spriteId, x: player.wx, y: player.wy });
+  drawSprite({ textureId: spriteId, x: player.wx, y: player.wy, w: 32, h: 48 });
 });
 ```
 
@@ -139,6 +139,8 @@ drawSprite({
   textureId: playerTexture,
   x: playerWx,
   y: playerWy,
+  w: 32,
+  h: 48,
   layer: layer + 100,  // Offset to ensure visibility
 });
 ```
@@ -152,7 +154,7 @@ drawSprite({
 
 ```typescript
 // HUD stays on top of world geometry
-hud.text("Score: 100", 10, 10, { screenSpace: true });
+hud.text("Score: 100", 10, 10);
 ```
 
 ## Bridges, Balconies and Stairs
@@ -253,7 +255,8 @@ setCamera(x, y, zoom, { disableRounding: true });
 **Solution:** Always use `screenSpace: true` for HUD elements.
 
 ```typescript
-hud.text("Text", x, y, { screenSpace: true });
+hud.text("Text", 10, 10);                         // always on the screen
+drawText("Text", 10, 10, { screenSpace: true });  // on the screen only if you say so
 ```
 
 ### 4. Wrong Direction Animation
