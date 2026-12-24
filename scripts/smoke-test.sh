@@ -5,7 +5,7 @@ set -euo pipefail
 # `arcane new` + `arcane test` + `arcane describe`
 #
 # Run from repo root: scripts/smoke-test.sh
-# Requires: cargo (a built release binary, or builds one)
+# ARCANE_BIN: binary to test. Default: builds a release binary
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMPDIR=$(mktemp -d)
@@ -21,9 +21,12 @@ echo "Temp dir: $TMPDIR"
 echo ""
 
 # 1. Build release binary
-echo "[1/6] Building release binary..."
-cargo build --release --quiet 2>&1
-ARCANE="$ROOT/target/release/arcane"
+if [ -z "${ARCANE_BIN:-}" ]; then
+  echo "[1/6] Building release binary..."
+  cargo build --release --quiet 2>&1
+  ARCANE_BIN="${CARGO_TARGET_DIR:-$ROOT/target}/release/arcane"
+fi
+ARCANE="$ARCANE_BIN"
 echo "  OK"
 
 # 2. Scaffold a new project
