@@ -1,0 +1,74 @@
+# Engine guarantees: evidence and limits
+
+For [#62](https://github.com/jsvd/arcane/issues/62). It feeds the decision in [#46](https://github.com/jsvd/arcane/issues/46). Based on revision `a283964`, 24 December 2026. The [state audit](state-ownership.md) covers ownership and design.
+
+**A green run means the examples below behave as stated.** It proves nothing for other games, inputs or state sizes.
+
+## Tested guarantees
+
+Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.test.ts) and those marked **P** in [play-contract.test.ts](../../demos/roguelike/play-contract.test.ts). Faults are defined in [check-faults.mjs](../../scripts/check-faults.mjs).
+
+| Guarantee | Independent evidence | Tested domain | Fault caught |
+| --- | --- | --- | --- |
+| Player, agent, replay, frame stepping and a resumed save give the same turns | C: a six-turn fight worked out by hand, with dice computed outside the engine | One fight, seed 7 | `lost-rng` |
+| A committed agent action notifies observers as a player action does | C: hand-written notifications. [commit.test.ts](../../runtime/agent/commit.test.ts) | One fight, three path patterns | `dropped-observer`, `single-observer` |
+| A preview leaves state and dice alone | C: both actions previewed before each turn | One fight | `preview-spends-dice` |
+| Rewind restores state, dice and component index | C: the same fight three times | One fight | `restore-through-json` |
+| A search finds a shortest win, and the plan works in the live store | C: every sequence of up to 8 inputs, played on plain numbers | 511 sequences, two inputs | `search-ignores-rng` |
+| A truncated search never reports a negative | C: 16 state limits. [search.test.ts](../../runtime/testing/search.test.ts): 300 random games | Up to 7 states and 5 frames per random game | `truncated-search` |
+| A rejected transaction changes nothing | [isolation.test.ts](../../runtime/state/isolation.test.ts) | Plain acyclic data reached through the draft | `leaky-rejection` |
+| No two units spawn on one tile | Direct occupancy check | Seeds 1–500 in tests, 1–10,000 in the sweep | `stacked-spawns` |
+| Living units never share a tile or enter a wall | P: direct occupancy check each turn | One route per dungeon, seeds 1–20 | `stacked-moves` |
+| `findPath` returns the shortest route to the stairs | P: flood fill over the tiles | Seeds 1–20, 50 × 40, unit cost | `short-path-search` |
+
+`restore-through-json` is the cross-subsystem case. With it injected, every test in `runtime/state/` still passes. The RNG handle is lost only when a store holding one is restored and played on. The script checks both halves.
+
+## Commands and cost
+
+| Tier | Command | CPU time | In CI |
+| --- | --- | ---: | --- |
+| Fast | `node --test runtime/testing/contracts.test.ts demos/roguelike/play-contract.test.ts` | 1 s | Yes, in the Node and V8 jobs |
+| Faults | `node scripts/check-faults.mjs [name...]` | 13–16 s | Yes, own job |
+| Suite, Node | `./scripts/run-tests.sh` | 38 s | Yes |
+| Suite, V8 | `cargo run -- test` | 134 s, build excluded | Yes |
+| Long sweep | `node scripts/sweep-spawns.mjs` | 1.4 s | No |
+| GPU | `./scripts/run-gpu-tests.sh` | 3 s, build excluded | Yes, on software Vulkan |
+
+Measured on a shared two-core machine with load near 10. Wall time there was about three times CPU time.
+
+Each fault must fail a named test with a named message, after the same tests pass on an unbroken copy. A syntax error or an unrelated failure does not count. A fault whose source text has changed is reported as an error, so refactoring that code means updating the fault.
+
+**Seeds.** 7 for the fight. 58 for the random search games. 1–20, 1–500 and 1–10,000 for dungeons, plus seed 2, the original overlap in [#21](https://github.com/jsvd/arcane/issues/21).
+
+## Runtime matrix
+
+| Host | Contracts | Faults | Status here |
+| --- | --- | --- | --- |
+| Node 24.24.0, Linux x64 | Run | Run | Pass |
+| Embedded V8, Linux x64 | Run | Not run. Failure messages differ | Pass |
+| GPU | Not applicable | None defined | 49 renderer tests pass on lavapipe, a software adapter. **Real hardware skipped** |
+| macOS, Windows, browser | — | — | **Skipped.** No host available |
+| Sound | — | — | **Skipped.** No device available |
+
+Without an adapter, the GPU script prints `SKIPPED` and exits 77. Plain `cargo test` lists those tests as ignored.
+
+## Unresolved cases
+
+IDs refer to probes in [audit-state.mjs](../../scripts/audit-state.mjs).
+
+| Case | Effect | Owner |
+| --- | --- | --- |
+| `findPath` stops at 10,000 tiles and returns the same `found: false` as a blocked route | A 150 × 151 serpentine with an 11,474-step route is reported as having none. Raising `maxIterations` finds it | No issue yet. Same defect as [#58](https://github.com/jsvd/arcane/issues/58) |
+| `saveGame` drops an RNG handle without an error [T4] | The loaded game cannot roll. The contract saves an encoded snapshot instead | [#15](https://github.com/jsvd/arcane/issues/15) |
+| Observers miss fields inside an added or removed parent [E3, E4] | A health bar misses a spawn | [#46](https://github.com/jsvd/arcane/issues/46) |
+| A dispatch inside an observer shows later observers the newest change first [E1] | Events arrive out of order | [#46](https://github.com/jsvd/arcane/issues/46) |
+| Store history continues across a rewind and holds closures [H2] | Reapplying it does not rebuild the state | [#61](https://github.com/jsvd/arcane/issues/61) |
+| Physics state cannot be captured [A4] | Replay and search exclude it | [#46](https://github.com/jsvd/arcane/issues/46) |
+| Radiance cascades may read the wrong index or drop upper levels | Lighting output is unverified | [#59](https://github.com/jsvd/arcane/issues/59), [#60](https://github.com/jsvd/arcane/issues/60) |
+
+## Not proven
+
+- **Any unbounded claim.** Search results hold for the listed inputs, the frame limit and an update that reads only its arguments.
+- **Randomness quality.** The first 24 die rolls for seed 7 match an outside calculation. Nothing tests distribution.
+- **Equal results across hosts.** Node and V8 each match the same expected values here. No test compares a full game between them ([#14](https://github.com/jsvd/arcane/issues/14)).
+- **Test completeness.** Eleven faults are caught. They were chosen by hand from past defects and likely mistakes, so they say nothing about faults nobody tried.

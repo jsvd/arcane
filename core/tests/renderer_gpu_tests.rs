@@ -1,7 +1,7 @@
 //! GPU-accelerated renderer tests.
 //!
-//! These tests require a GPU and are marked `#[ignore]` for CI.
-//! Run locally with: `cargo test --lib -p arcane-core -- --ignored`
+//! These tests require a GPU or a software Vulkan driver, so they are marked `#[ignore]`.
+//! Run them with `./scripts/run-gpu-tests.sh`. CI runs them on Mesa's software Vulkan.
 //! Or with coverage: `./scripts/run-coverage-rust.sh --gpu`
 
 use arcane_core::renderer::camera::Camera2D;

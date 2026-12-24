@@ -13,7 +13,7 @@ Arcane is built by AI agents. The tooling for building Arcane should itself be a
 
 ## Agent Capabilities and Limitations
 
-Check what the current session can capture and inspect. Use a small scene with a known result before relying on a new tool. A screenshot command can work even if the agent has no image input. A capable agent can still lack access to a GPU.
+Check what the current session can capture and inspect. Use a small scene with a known result before relying on a new tool. A screenshot command can work even if the agent has no image input. A capable agent can still lack access to a GPU. Mesa's software Vulkan driver can run the [renderer tests and demos](../CONTRIBUTING.md#running-tests) without one, but its timings say nothing about real hardware.
 
 | Question | Evidence to collect |
 | --- | --- |
