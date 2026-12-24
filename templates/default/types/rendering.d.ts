@@ -10,6 +10,8 @@ declare module "@arcane/runtime/rendering" {
    * IDs start at 1.
    */
   export type TextureId = number;
+  /** Opaque handle to a material. Returned by {@link createMaterial}. IDs start at 1. */
+  export type MaterialId = number;
   /**
    * Options for drawing a sprite via {@link drawSprite}.
    *
@@ -106,6 +108,11 @@ declare module "@arcane/runtime/rendering" {
       /** Custom shader handle from createShaderFromSource(). Default: 0 (built-in shader). */
       shaderId?: number;
       /**
+       * Material from createMaterial(): a normal map for point lights, an emissive map, or both.
+       * Not used with a `shaderId`, which decides the whole look, or for the `shadow`.
+       */
+      materialId?: MaterialId;
+      /**
        * Simple 2D shadow: draws a squashed, tinted duplicate beneath the sprite.
        * No GPU changes — pure sprite duplication with transform.
        */
@@ -172,6 +179,8 @@ declare module "@arcane/runtime/rendering" {
       atlasColumns: number;
       /** Number of tile rows in the texture atlas. Must be a positive integer. */
       atlasRows: number;
+      /** Material from createMaterial() for all tiles. Its images have the layout of the atlas. */
+      materialId?: MaterialId;
   };
 
   /**
@@ -509,7 +518,7 @@ declare module "@arcane/runtime/rendering" {
    * @param y - World Y position (top-left corner).
    * @param w - Width in world units.
    * @param h - Height in world units.
-   * @param options - Optional layer and tint overrides.
+   * @param options - Optional layer, tint and material.
    */
   export declare function drawAnimatedSprite(anim: AnimationState, x: number, y: number, w: number, h: number, options?: {
       layer?: number;
@@ -519,6 +528,8 @@ declare module "@arcane/runtime/rendering" {
           b: number;
           a: number;
       };
+      /** Its images have the layout of the sprite sheet. */
+      materialId?: MaterialId;
   }): void;
   /**
    * Reset an animation to frame 0 (restart from beginning).
@@ -613,6 +624,8 @@ declare module "@arcane/runtime/rendering" {
       blendMode?: "alpha" | "additive" | "multiply" | "screen";
       /** Screen-space rendering (for HUD). */
       screenSpace?: boolean;
+      /** Material from createMaterial(). Its images have the layout of the sheet. */
+      materialId?: MaterialId;
       /** For animated sprites: frame index (0-based). */
       frame?: number;
   };
@@ -2796,6 +2809,61 @@ declare module "@arcane/runtime/rendering" {
    * @returns Delta time in seconds (fractional).
    */
   export declare function getDeltaTime(): number;
+
+  /**
+   * An image for a material channel: the path of a PNG, or pixels. Pixels are cached by name, as
+   * in `uploadRgbaTexture()`.
+   */
+  export type MaterialImage = string | {
+      name: string;
+      width: number;
+      height: number;
+      pixels: Uint8Array;
+  };
+  /**
+   * What a material adds to the color texture of a sprite. Both images have the layout of that texture:
+   * the UVs of a sprite or an atlas frame apply to them unchanged. They may be larger or smaller.
+   * They are filtered like the color texture.
+   */
+  export type MaterialOptions = {
+      /**
+       * Normal map: the direction that each pixel faces. Red is right, green is up in the image, blue is
+       * towards the viewer, and 128 is zero, so `(128, 128, 255)` is flat. This is the OpenGL convention.
+       * For a DirectX map, invert green. Values are used as they are, not as sRGB. Alpha is ignored.
+       * Default: flat.
+       */
+      normal?: MaterialImage;
+      /**
+       * What each pixel gives off, as sRGB colors with straight alpha. It is added to the lit color, so
+       * it shows in the dark. Lights and GI do not change it. The sprite's own alpha and opacity do.
+       * Default: nothing.
+       */
+      emissive?: MaterialImage;
+      /** Multiplies the emissive image. Default: 1. */
+      emissiveIntensity?: number;
+  };
+  /**
+   * Create a material: a normal map, an emissive map, or both. Any number of sprites and atlas frames
+   * can share it. Equal options give the same handle.
+   *
+   * Point lights shade the normal map. Ambient light, GI, directional and spot lights reach the
+   * surface as if it were flat. Emission does not light other sprites: use `addEmissive()` for that.
+   * If an image cannot be loaded, that channel is absent and the log says why.
+   *
+   * @param options - The channels.
+   * @returns Material handle for `materialId` in drawSprite(), atlas.draw() and createTilemap().
+   *
+   * @example
+   * const wall = loadTexture("assets/wall.png");
+   * const stone = createMaterial({ normal: "assets/wall-normal.png", emissive: "assets/wall-runes.png" });
+   *
+   * onFrame(() => {
+   *   setAmbientLight(0.1, 0.1, 0.15);
+   *   addPointLight(torch.x, torch.y, 200, 1, 0.7, 0.4);
+   *   drawSprite({ textureId: wall, materialId: stone, x: 0, y: 0, w: 128, h: 128 });
+   * });
+   */
+  export declare function createMaterial(options: MaterialOptions): MaterialId;
 
   /** What a font needs besides its atlas. Sizes are in pixels at `fontSize`. */
   export type MSDFMetrics = {
