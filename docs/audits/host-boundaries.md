@@ -225,4 +225,4 @@ interface Host {
 - `op_draw_tilemap` culled to 800 by 600 around the camera corner, which left three quarters of the window empty, and ignored an active render target. Fixed.
 - `/frame_stats` computed `fps` from script time alone. Fixed.
 - `op_load_file` and `op_delete_file` accepted keys with `../`. Fixed in [#79](https://github.com/jsvd/arcane/pull/79).
-- `env.d.ts` says V8 has `setTimeout`. It does not.
+- `env.d.ts` said V8 has `setTimeout` and `crypto.getRandomValues`. It does not. Fixed.

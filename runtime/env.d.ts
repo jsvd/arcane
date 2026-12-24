@@ -1,5 +1,7 @@
 /**
  * Ambient type declarations for globals available in both Node and V8 runtimes.
+ * V8 has no timers, performance, structuredClone, TextEncoder, URL or fetch, so
+ * they are left out. Use the frame callback and getDeltaTime() to wait.
  * Replaces the @types/node dependency that was previously required.
  */
 
@@ -12,15 +14,10 @@ declare var console: {
   debug(...args: unknown[]): void;
 };
 
-// Web Crypto API (polyfilled in ArcaneRuntime for V8)
+// Polyfilled in ArcaneRuntime for V8, which has no other part of Web Crypto
 declare var crypto: {
-  getRandomValues<T extends ArrayBufferView>(array: T): T;
   randomUUID(): string;
 };
-
-// setTimeout/clearTimeout (available in Node and polyfilled in V8)
-declare function setTimeout(handler: (...args: unknown[]) => void, timeout?: number): number;
-declare function clearTimeout(id: number): void;
 
 // Node module declarations (conditionally imported by test harness)
 declare module "node:test" {
