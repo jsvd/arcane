@@ -44,6 +44,8 @@ Coordinates of a space are whole numbers. `spaceProblems` reports the ones that 
 
 **The top of a volume is its surface**, and both have one ID. So a bridge is a floor from above and a ceiling from below, and the two cannot disagree. A wall has a surface too. Whether an actor may stand there is for the rules to say.
 
+**A volume can let something through.** `passes: ["sight"]` makes it glass for [lines](#lines-for-sight-and-projectiles). Nothing else looks at it.
+
 **A hole goes through the whole volume.** Breaking a floor tile adds a hole and keeps the ID. Paths, saves and selections that name the surface stay valid.
 
 **Keep the space in the state if it can change.** Otherwise a constant is enough.
@@ -71,6 +73,80 @@ They take a list of volumes, so solids and actors can be asked together: `occupa
 | `pickSurfaces(volumes, px, py, view)` | The surfaces drawn at a pixel, nearest first |
 
 Each looks at every volume. With 1,000 of them, a query takes 4 to 11 µs and a pick 70 µs. Medians with Node 24 on a shared two-core machine.
+
+## Lines for sight and projectiles
+
+`traceSegment(volumes, from, to)` lists everything a straight line goes through, nearest first. `checkLine(volumes, from, to, kind)` says what stops it. Both use the same volumes as movement and drawing.
+
+```ts
+import { checkLine, traceSegment } from "@arcane/runtime/spatial";
+
+const eye = { x: 96, y: 96, z: 72 };
+const aim = { x: 288, y: 96, z: 24 };
+const bat = { id: "bat", area: tileArea(4, 1), bottom: 16, top: 48 };
+const glass = { id: "glass", area: { x0: 160, y0: 64, x1: 164, y1: 128 }, bottom: 0, top: 96, passes: ["sight"] };
+const all = [...level.solids, glass, bat];
+
+checkLine(all, eye, aim, "sight").blocker?.id;     // "bat", so the eye sees it
+checkLine(all, eye, aim, "projectile").reason;
+// '"glass" stops projectile at (160, 96, 56), on a side facing west'
+
+traceSegment(all, eye, aim).map((hit) => [hit.volume.id, hit.at.x]);   // [["glass", 160], ["bat", 256]]
+```
+
+A hit has the volume, where the line goes in (`at`) and comes out (`exit`), how far along that is (`t`, 0 to 1) and the `normal` of the face. A volume with holes can be hit more than once.
+
+### What counts as a hit
+
+**A line hits a volume if one of its points is in the volume.** Both ends of the line count. The rest follows from the [half-open intervals](#edges-ties-and-tolerance):
+
+| The line | Hit? |
+| --- | --- |
+| Runs along the top of a floor or a wall, or ends on it | No |
+| Runs along the underside, or ends on it | Yes |
+| Runs along or touches the west or north face, `x0` or `y0` | Yes |
+| Runs along or touches the east or south face, `x1` or `y1` | No |
+| Runs along the seam between two walls | One of them, so nothing slips through |
+| Runs straight down the edge of a hole | On the west and north edge it falls through. On the east and south edge it hits |
+| Is a single point | Every volume that holds the point |
+
+So a line from the eye to a spot on the floor is not stopped by that floor. A shot that should hit the floor must end below its top. A line hits the same volumes at the same points in both directions.
+
+**Two crates that meet only at a corner have a gap on one diagonal.** If their tiles are `(0, 0)` and `(1, 1)`, a line through the shared corner meets the second one. If they are `(1, 0)` and `(0, 1)`, the corner belongs to neither, and an exact hit on it goes through. Movement has no such gap, because an actor has a width.
+
+**The normal is null** where the line starts inside the volume, and where it goes in at an edge or a corner, because no single face is meant. The same corner gives the same answer whether a box or a hole makes it. `reason` says "right at the start" or "on an edge" there.
+
+**Equal distances are sorted by ID,** and a volume that is only touched counts like any other.
+
+### Sight and projectiles differ on purpose
+
+`kind` is any name. A volume stops every kind that its `passes` does not list, so a new kind is stopped by everything, and a misspelled one too.
+
+| Volume | `passes` |
+| --- | --- |
+| Wall, floor, crate | None |
+| Glass, a grille, a force field | `["sight"]` |
+| Smoke, a curtain, leaves | `["projectile"]` |
+
+Actors have no rule of their own. If a guard should not hide what is behind them, pass them with `passes: ["sight"]`. Leave out whoever looks or shoots, because the line starts inside them. A target in the list is the blocker when it is hit.
+
+### Precision
+
+Coordinates are whole numbers, at most `TRACE_LIMIT` (2^25 units, half a million tiles) for the ends of a line. Volumes can be larger. A trace throws and names what does not fit, also when it is a volume that the line would miss. Round the position of an actor that moves by fractions before you trace.
+
+A line crosses a face at the fraction `n / d` of its length. Within the limit `n` and `d` are at most 2^26. Two of them are compared by multiplying crosswise, and those products are at most 2^52, which a number holds exactly. So the order, the ties and what counts as a hit are never rounded.
+
+Only results are rounded: each coordinate of `at` and `exit`, and `t`, by one division. The coordinate on the face that was crossed is exact. `t` keeps the order of the exact values and is equal only for equal distances, so hits of two traces of the same line can be compared by it.
+
+### Seeing and inspecting a line
+
+What `checkLine` returns is plain data. Keep it in the state or send it with an event. Then `arcane inspect game.ts shot.reason`, the HTTP inspector, agents and recordings show the first blocker and the reason. An agent sees it in a simulated action too.
+
+`lineOverlay(line, volumes, view)` turns it into segments and points in pixels: the free part, the part behind the blocker, and the edges of the volumes that were met. It traces nothing again, so the picture cannot disagree with the rules. Press V in the [isometric dungeon](../demos/isometric-dungeon/isometric-dungeon.ts) to see it.
+
+### Cost
+
+A trace looks at every volume. With 1,000 boxes it takes about 30 µs when it hits few of them and 100 µs when it hits 62. With a hole in each it takes 60 and 200 µs. A line through the ruin takes 3 µs. Medians with Node 24 on a shared two-core machine. To fill a field of view with lines, trace against the volumes nearby.
 
 ## Drawing
 
@@ -105,9 +181,9 @@ Drawing order is not part of this module. `isoDepthLayer` still sorts by row and
 
 ## The two-storey ruin
 
-[ruin.ts](../demos/two-storey-ruin/ruin.ts) is a 5 by 5 level with two floors, stairs, a stairwell, a hole and a low wall. Navigation, sight, rendering and authoring use this one level, so that their answers can be compared. Its [tests](../demos/two-storey-ruin/ruin.test.ts) have the expected values written out.
+[ruin.ts](../demos/two-storey-ruin/ruin.ts) is a 5 by 5 level with two floors, stairs, a stairwell, a hole and a low wall. Navigation, sight, rendering and authoring use this one level, so that their answers can be compared. Its tests for [space](../demos/two-storey-ruin/ruin.test.ts) and for [lines](../demos/two-storey-ruin/sight.test.ts) have the expected values written out.
 
-The queries are also compared with a [second implementation](../runtime/spatial/reference.test.ts) that counts unit cubes, in 400 random worlds. The [parity check](simulation.md#the-same-result-in-every-host) runs them in Node and embedded V8.
+The queries are also compared with a [second implementation](../runtime/spatial/reference.test.ts) that counts unit cubes, in 400 random worlds. Lines are compared with [another one](../runtime/spatial/trace-reference.test.ts) that only asks whether single points are inside, with whole numbers of any size: 6,000 lines in 500 small worlds, and 500 lines at the limit whose crossings almost coincide. The [parity check](simulation.md#the-same-result-in-every-host) runs them in Node and embedded V8.
 
 ## Limits
 
@@ -115,4 +191,6 @@ The queries are also compared with a [second implementation](../runtime/spatial/
 - `surfaceBelow` looks at one point and does not check for room. A point inside a wall gives the floor under the wall.
 - A connection says what it joins. Who can use it, how high a step may be and whether it goes both ways are rules for navigation ([#30](https://github.com/jsvd/arcane/issues/30)).
 - `spaceProblems` does not report overlapping solids or stairs that nobody can climb.
+- Lines are straight and have no width. A thrown arc is several lines. A thick projectile needs more than one line too.
+- There is no field of view for a whole level. [fov.ts](../demos/roguelike/fov.ts) in the roguelike demo does that for a flat grid, by its own rules.
 - Only the diamond isometric view has a projection.

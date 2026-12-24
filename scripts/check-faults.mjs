@@ -15,6 +15,8 @@ const PLAY = "demos/roguelike/play-contract.test.ts";
 const MIGRATION = "runtime/persistence/migration.test.ts";
 const SIM = "runtime/sim/sim.test.ts";
 const RECORDING = "runtime/sim/recording.test.ts";
+const RETENTION = "runtime/sim/retention.test.ts";
+const SEEK = "runtime/sim/seek.test.ts";
 const MANIFEST = "runtime/sim/manifest.test.ts";
 const TICKER = "runtime/sim/ticker.test.ts";
 const SIM_AGENT = "runtime/agent/sim.test.ts";
@@ -35,6 +37,9 @@ const SAVED = "demos/roguelike/failures.test.ts";
 const SPATIAL = "runtime/spatial/spatial.test.ts";
 const CUBES = "runtime/spatial/reference.test.ts";
 const RUIN = "demos/two-storey-ruin/ruin.test.ts";
+const TRACE = "runtime/spatial/trace.test.ts";
+const POINTS = "runtime/spatial/trace-reference.test.ts";
+const SIGHT = "demos/two-storey-ruin/sight.test.ts";
 
 const faults = [
   {
@@ -581,6 +586,84 @@ const faults = [
     caughtBy: [[REGENERATE, "does not hand out the level of a neighbouring seed", /101 !== 200/]],
   },
   {
+    name: "endless-recorder",
+    breaks: "A recorder keeps every tick whatever its bound, as before #61",
+    file: "runtime/sim/recording.ts",
+    from: "latest = add(applied, latest);\n      drop();",
+    to: "latest = add(applied, latest);",
+    caughtBy: [[RETENTION, "never holds fewer ticks than asked for, and never many more", /keep 1: 3 at tick 3/]],
+  },
+  {
+    name: "short-recorder",
+    breaks: "A recorder drops ticks that it was asked to keep",
+    file: "runtime/sim/recording.ts",
+    from: "earliest(latest, world.tick - keep)",
+    to: "earliest(latest, world.tick)",
+    caughtBy: [[RETENTION, "never holds fewer ticks than asked for, and never many more", /keep \d+: \d+ at tick \d+/]],
+  },
+  {
+    name: "partial-as-complete",
+    breaks: "A recording does not say that its first ticks were dropped",
+    file: "runtime/sim/recording.ts",
+    from: "...(partial ? { missing: { from: startTick + 1, to: first } } : {}),",
+    to: "",
+    caughtBy: [
+      [RETENTION, "holds the last ticks in order, says which are missing, and still replays", /undefined/],
+      [SEEK, "says when a tick has expired, and how to keep it", /./],
+    ],
+  },
+  {
+    name: "shared-history",
+    breaks: "A caller can change the recorder through a step result or a recording",
+    file: "runtime/sim/recording.ts",
+    from: "Object.freeze([...actions])",
+    to: "actions",
+    caughtBy: [
+      [RETENTION, "cannot change what the recorder holds", /./],
+      [RETENTION, "cannot change it through a step result either", /./],
+    ],
+  },
+  {
+    name: "partial-draw-log",
+    breaks: "Assertions pass on a draw log that lost calls",
+    file: "runtime/testing/visual.ts",
+    from: "if (log.dropped > 0) {",
+    to: "if (false) {",
+    caughtBy: [["runtime/testing/visual.test.ts", "holds a limited number of calls, and refuses to pass off a part as the whole", /./]],
+  },
+  {
+    name: "unchecked-seek",
+    breaks: "Seeking with changed rules gives a world that the run never had",
+    file: "runtime/sim/seek.ts",
+    from: "hashes[tick - first] !== _hashWorld(world)",
+    to: "false",
+    caughtBy: [[SEEK, "refuses other rules, also when nobody raised the revision", /./]],
+  },
+  {
+    name: "seek-past-physics",
+    breaks: "A game beside native physics goes back while its bodies stay",
+    file: "runtime/sim/seek.ts",
+    from: "if (_physicsWorld.exists) {",
+    to: "if (false) {",
+    caughtBy: [["runtime/sim/seek-physics.test.ts", "cannot seek or fork while a physics world exists, and nothing changes", /./]],
+  },
+  {
+    name: "lost-lineage",
+    breaks: "A branch of a branch forgets the first fork",
+    file: "runtime/sim/seek.ts",
+    from: "[...parents, entry]",
+    to: "[entry]",
+    caughtBy: [[SEEK, "writes down where each branch comes from", /./]],
+  },
+  {
+    name: "rules-make-noise",
+    breaks: "A rule can play sounds and write saves, so every seek repeats them",
+    file: "runtime/sim/rule-scope.ts",
+    from: 'refuse(call, "It would happen again',
+    to: 'void ("It would happen again',
+    caughtBy: [[SEEK, "are refused, because they would repeat on every seek", /./]],
+  },
+  {
     name: "shared-edge",
     breaks: "The edge between two floors belongs to both",
     file: "runtime/spatial/query.ts",
@@ -630,6 +713,46 @@ const faults = [
     from: "isoToWorld(x / TILE_UNITS - 0.5, y / TILE_UNITS - 0.5, view)",
     to: "isoToWorld(x / TILE_UNITS, y / TILE_UNITS, view)",
     caughtBy: [[SPATIAL, "draws the middle of each tile where drawIsoTilemap does", /./]],
+  },
+  {
+    name: "line-hits-upper-faces",
+    breaks: "A line that only touches the top or the far side of a volume hits it",
+    file: "runtime/spatial/trace.ts",
+    from: "after: b < a ? 1 : 0",
+    to: "after: b < a ? 0 : 1",
+    caughtBy: [[TRACE, "touches the south-east edge, which does not", /./], [POINTS, /random worlds/, /./]],
+  },
+  {
+    name: "line-ignores-holes",
+    breaks: "A shot through the opening is stopped by the floor around it",
+    file: "runtime/spatial/trace.ts",
+    from: "if (!holes) return [box];",
+    to: "return [box];",
+    caughtBy: [[SIGHT, "straight down through the opening, past the bat", /upper/], [POINTS, /random worlds/, /./]],
+  },
+  {
+    name: "blockers-by-position",
+    breaks: "The order of the data decides which of two volumes at the same distance is hit first",
+    file: "runtime/spatial/trace.ts",
+    from: "distance(a.start, b.start) || _byId(a.volume, b.volume)",
+    to: "distance(a.start, b.start)",
+    caughtBy: [[TRACE, "sorts by distance, then by ID, for any order of the data", /a\.10/]],
+  },
+  {
+    name: "limit-too-large",
+    breaks: "Segments are accepted that are too long to compare exactly",
+    file: "runtime/spatial/trace.ts",
+    from: "TRACE_LIMIT = 2 ** 25",
+    to: "TRACE_LIMIT = 2 ** 28",
+    caughtBy: [[TRACE, /closest two fractions/, /./]],
+  },
+  {
+    name: "glass-stops-sight",
+    breaks: "Everything that stops a projectile stops sight too",
+    file: "runtime/spatial/line.ts",
+    from: "!volume.passes?.includes(kind)",
+    to: "true",
+    caughtBy: [[SIGHT, "sees through glass that stops an arrow", /./], [POINTS, /random worlds/, /sight|projectile/]],
   },
 ];
 

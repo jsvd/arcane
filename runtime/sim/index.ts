@@ -28,8 +28,9 @@ export { createTicker } from "./ticker.ts";
 export type { Ticker } from "./ticker.ts";
 export { createRecorder, decodeRecording, encodeRecording, replay } from "./recording.ts";
 export type {
-  Divergence, Recorder, RecorderOptions, Recording, ReplayResult, StartOf,
+  Divergence, Lineage, Recorder, RecorderOptions, Recording, ReplayResult, StartOf,
 } from "./recording.ts";
+export { fork, seek } from "./seek.ts";
 export type { Difference } from "./compare.ts";
 export { cos, sin } from "./trig.ts";
 export { describeGame } from "./manifest.ts";

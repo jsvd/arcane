@@ -105,6 +105,7 @@ registerAgent({ game: skirmish, world: () => world, commit });
 | You want | Do this |
 | --- | --- |
 | Undo | Keep the old `world` and assign it back |
+| Go back to any tick, or try two ways | [`seek` and `fork`](#go-back-and-try-something-else) |
 | Preview | Call `step` and ignore the world it returns |
 | Save | `saves.save(world)`. See [saves](saves.md) |
 | Find broken rules | `assertPassed(checkRandomPlay(game, { seed: 1 }))` in a test |
@@ -214,8 +215,42 @@ it("replays the bug report", () => {
 - **Raise `revision`** when a rule change makes old recordings play differently. `replay` refuses another revision instead of guessing.
 - **`divergence`** names the first tick that differs and its actions. Record with `{ checkpointEvery: 1 }` to also get the field and both values.
 - `replay(game, recording, { to: 40 })` stops at tick 40, to look at the world there.
+- **A recorder keeps the last 36,000 ticks,** ten minutes at 60 per second. After that a recording starts from a later world, and `missing` says which ticks are gone. Use `{ keep: "all" }` for a whole run, or a smaller number. `recorder.clear()` drops everything before now.
 - After an undo, call `recorder.rewind(world)`. After loading a save, start a new one: `createRecorder(game, { world })`.
 - To check that your rules do not read anything outside the state, replay a recording right after making it.
+
+## Go back and try something else
+
+`seek` gives the world at any tick of a recording. `fork` starts a branch there. A branch is a recorder of its own, so the first run stays as it was and can go on later.
+
+```typescript
+import { createRecorder, fork, seek, step } from "@arcane/runtime/sim";
+import type { Recorder, StepResult } from "@arcane/runtime/sim";
+
+const options = { checkpointEvery: 60 };              // seek plays at most 59 ticks
+let live = createRecorder(runner, { seed: 1 }, options);
+const branches = new Map<string, Recorder<typeof runner>>([["main", live]]);
+
+function commit(result: StepResult<typeof runner>): void {
+  live.record(result);
+  for (const event of result.events) playSoundFor(event);   // the only place that makes noise
+}
+// Draw live.world. Give agents world: () => live.world.
+
+const recording = live.recording();
+seek(runner, recording, 200).state;                   // look at tick 200. Nothing else happens
+
+live = createRecorder(runner, fork(runner, recording, 200, "jump early"), options);
+branches.set("jump early", live);                     // play on from tick 200
+
+live = branches.get("main")!;                         // back, exactly as it was
+branches.delete("jump early");                        // forget the branch
+```
+
+- **Seeking is silent.** It returns a world and no events, so no sound plays twice. This works because rules only emit events. A rule that calls `playSound`, `shakeCamera`, `spawnBurst`, `saves.save` or something like them throws.
+- `encodeRecording(live.recording())` of a branch is complete. It holds the world where it began and `start.lineage`, the forks that led to it.
+- Both throw, and change nothing, for a tick that is not in the recording or was dropped, for rules with another `revision` or another result, and while a native physics world exists.
+- Give each branch its own ticker, and register the agent again after a switch if it should `rewind` to the start of that branch.
 
 ## Say what must always hold
 

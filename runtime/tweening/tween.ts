@@ -12,6 +12,7 @@ import type {
   EasingFunction,
 } from "./types.ts";
 import { TweenState } from "./types.ts";
+import { _refuseEffectInRule } from "../sim/rule-scope.ts";
 
 /** Active tweens being updated */
 const activeTweens: Tween[] = [];
@@ -57,6 +58,7 @@ export function tween(
   duration: number,
   options: TweenOptions = {},
 ): Tween {
+  _refuseEffectInRule("tween");
   const tweenInstance: Tween = {
     id: `tween_${tweenIdCounter++}`,
     state: options.delay && options.delay > 0 ? TweenState.PENDING : TweenState.ACTIVE,

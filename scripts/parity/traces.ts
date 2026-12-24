@@ -5,12 +5,14 @@ import { encounter } from "../../demos/roguelike/encounter.ts";
 import { generatedRoguelike } from "../../demos/roguelike/generated.ts";
 import { sokoban } from "../../demos/sokoban/sokoban.ts";
 import { ruin } from "../../demos/two-storey-ruin/ruin.ts";
-import { cos, createRecorder, decodeRecording, defineGame, encodeRecording, replay, sin, step } from "../../runtime/sim/index.ts";
+import { cos, createRecorder, decodeRecording, defineGame, encodeRecording, fork, replay, sin, step } from "../../runtime/sim/index.ts";
 import type { ActionOf, NewWorld, ReplayResult, SimGame } from "../../runtime/sim/index.ts";
 import { createRng } from "../../runtime/state/rng.ts";
 import type { Rng } from "../../runtime/state/rng.ts";
-import { clearance, occupants, pickSurfaces, spaceToPixels, surfaceBelow, tileArea } from "../../runtime/spatial/index.ts";
-import type { Volume } from "../../runtime/spatial/index.ts";
+import {
+  checkLine, clearance, lineOverlay, occupants, pickSurfaces, spaceToPixels, surfaceBelow, tileArea, traceSegment,
+} from "../../runtime/spatial/index.ts";
+import type { LineCheck, LineOverlay, Point3, SegmentHit, Volume } from "../../runtime/spatial/index.ts";
 
 const DIRECTIONS = ["up", "down", "left", "right"] as const;
 
@@ -126,6 +128,24 @@ function landing(solids: readonly Volume[], walker: Volume, dx: number, dy: numb
   return moved && occupants(solids, moved).length === 0 ? moved : null;
 }
 
+/** Random lines through the ruin, with positions that have to be rounded. The upper floor lets sight through. */
+const lines = defineGame({
+  id: "lines",
+  revision: 1,
+  setup: () => ({ hits: [] as SegmentHit[], checks: [] as LineCheck[], drawn: null as LineOverlay | null }),
+  actions: {},
+  systems: [{
+    id: "look",
+    run(_, { rng }) {
+      const point = (): Point3 => ({ x: rng.int(-40, 360), y: rng.int(-40, 360), z: rng.int(-20, 280) });
+      const [from, to] = [point(), point()];
+      const volumes = ruin.solids.map((solid): Volume => solid.id === "upper" ? { ...solid, passes: ["sight"] } : solid);
+      const checks = ["sight", "projectile"].map((kind) => checkLine(volumes, from, to, kind));
+      return { hits: traceSegment(volumes, from, to), checks, drawn: lineOverlay(checks[0], volumes, { tileW: 101, tileH: 47, tileZ: 37 }) };
+    },
+  }],
+});
+
 type Trace = Readonly<{
   /** Play it here and return the recording as text. */
   record(): string;
@@ -148,9 +168,30 @@ function trace<G extends SimGame<any, any, any>>(
   };
 }
 
+/** A branch of another trace, taken where it has no checkpoint and played on from there. */
+function branch<G extends SimGame<any, any, any>>(
+  game: G, parent: Trace, tick: number, length: number, choose: (rng: Rng, i: number) => ActionOf<G>[],
+): Trace {
+  return {
+    ...parent,
+    record() {
+      const { checkpoints: _, ...recording } = decodeRecording<G>(parent.record());
+      const recorder = createRecorder(game, fork(game, recording, tick, "branch"), { checkpointEvery: 1 });
+      const rng = createRng(tick);
+      for (let i = 0; i < length; i++) recorder.record(step(game, recorder.world, choose(rng, i)));
+      return encodeRecording(recorder.recording());
+    },
+  };
+}
+
 const LEVEL = "#######\n#     #\n# .$. #\n# $.$ #\n# .$. #\n#  @  #\n#######";
 const each = (seeds: number[], name: string, make: (seed: number) => Trace): Record<string, Trace> =>
   Object.fromEntries(seeds.map((seed) => [`${name} ${seed}`, make(seed)]));
+
+const breakoutRun = trace(breakout, { seed: 1, options: { width: 800, height: 600 } }, 1_500, (rng, i) => [
+  ...(i % 60 < 40 ? [{ type: "move", direction: i % 240 < 120 ? "left" : "right" } as const] : []),
+  ...(rng.int(1, 20) === 1 ? [{ type: "launch" } as const] : []),
+]);
 
 export const traces: Record<string, Trace> = {
   ...each([1, 2, 3, 4], "encounter", (seed) => trace(encounter, { seed }, 40, (rng) => [rng.pick([
@@ -166,14 +207,14 @@ export const traces: Record<string, Trace> = {
   // Mostly right and down, where the dungeon and its enemies are.
   ...each([1, 2, 3], "generated roguelike", (seed) => trace(generatedRoguelike, { seed, options: { dungeon: seed } }, 150,
     (rng) => [{ type: "move", direction: rng.pick(["right", "right", "down", "down", "left", "up", "wait"] as const) } as const])),
-  "breakout": trace(breakout, { seed: 1, options: { width: 800, height: 600 } }, 1_500, (rng, i) => [
-    ...(i % 60 < 40 ? [{ type: "move", direction: i % 240 < 120 ? "left" : "right" } as const] : []),
-    ...(rng.int(1, 20) === 1 ? [{ type: "launch" } as const] : []),
-  ]),
+  "breakout": breakoutRun,
+  "breakout, forked at tick 700": branch(breakout, breakoutRun, 700, 300, (rng) =>
+    [{ type: "move", direction: rng.pick(["left", "right"] as const) } as const]),
   "heights": trace(heights, { seed: 9 }, 600, (rng) => [
     { type: "step", dx: rng.int(-40, 40), dy: rng.int(-40, 40) } as const,
     ...(rng.int(1, 30) === 1 ? [{ type: "smash", x: rng.int(0, 300), y: rng.int(0, 300) } as const] : []),
   ]),
+  "lines": trace(lines, { seed: 31 }, 500, () => []),
   "number stress": trace(numbers, { seed: 5 }, 400, (rng) => [
     ...(rng.int(1, 3) === 1 ? [{ type: "turn", by: rng.float() * 3 } as const] : []),
     ...(rng.int(1, 5) === 1 ? [{ type: "kick" } as const] : []),

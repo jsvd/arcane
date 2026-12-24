@@ -857,7 +857,7 @@ declare module "@arcane/runtime/testing" {
    * Start a session at a new world or at an existing one.
    *
    * @param start - `{ seed, options }` for a new world, or `{ world }`.
-   * @param options - What the recording keeps for checking a replay.
+   * @param options - What the recording keeps. A session keeps every tick unless `keep` says otherwise.
    *
    * @example
    * const session = createTASSession(encounter, { seed: 1 });
@@ -1032,8 +1032,13 @@ declare module "@arcane/runtime/testing" {
    * Call {@link getDrawCalls} to retrieve captured calls.
    * Call {@link clearDrawCalls} between frames to reset.
    * Call {@link disableDrawCallCapture} to stop capturing.
+   *
+   * @param options.limit - Most calls to hold. Later ones are dropped, and reading the log then throws
+   *   until it is cleared, because an assertion on part of a log proves nothing. Default: 100,000.
    */
-  export declare function enableDrawCallCapture(): void;
+  export declare function enableDrawCallCapture({ limit }?: {
+      limit?: number;
+  }): void;
   /**
    * Disable draw call capture and clear the log.
    */
@@ -1043,6 +1048,7 @@ declare module "@arcane/runtime/testing" {
    * {@link enableDrawCallCapture}. Returns a copy of the array.
    *
    * @returns Array of DrawCall objects, or empty array if capture is not enabled.
+   * @throws Error if there were more calls than the capture may hold.
    */
   export declare function getDrawCalls(): DrawCall[];
   /**

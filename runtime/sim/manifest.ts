@@ -232,6 +232,8 @@ export function describeGame<G extends AnyGame>(game: G, options: ManifestOption
     ...[...untracked].map(([about, reason]) => ({ about, reason: `Its reads could not be followed. ${reason}` })),
     ...[...impure].map((id) => ({ about: `run:${id}`, reason:
       "It ended differently when it was played again, so a rule depends on something outside the state" })),
+    ...entriesOf(options.runs).flatMap(([id, { recording: { missing } }]) => missing ? [{ about: `run:${id}`, reason:
+      `Its recording lacks ticks ${missing.from} to ${missing.to}, so what the rules did there was not seen` }] : []),
     ...(runs.length ? [] : declared).map(({ by, path }) => ({ about: by, reason: `There are no runs to check ${path} against` })),
     ...manifest.events.filter(({ emitters }) => emitters.length === 0)
       .map(({ id }) => ({ about: `event:${id}`, reason: "No rule was found to emit it" })),

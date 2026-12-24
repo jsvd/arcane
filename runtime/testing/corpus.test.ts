@@ -237,6 +237,12 @@ describe("recordGame", () => {
     assert.throws(() => recordGame(corridor, plan, "runner", 1), /No policy "runner".*walker/);
   });
 
+  it("keeps a long game from its first step", () => {
+    const long = { ...alone(walker, [1]), maxSteps: 40_000, start: (seed: number) => ({ seed, options: { exit: 50_000, sting: 0 } }) };
+    const { recording } = recordGame(corridor, long, "walker", 1);
+    assert.deepEqual([recording.ticks.length, "seed" in recording.start], [40_000, true]);
+  });
+
   it("keeps the step that crashed, to be saved as a failure", () => {
     const { recording, crashedOn, outcome } = recordGame(corridor, plan, "walker", 4);
     assert.deepEqual([outcome, crashedOn, recording.ticks.length], ["crash", [{ type: "walk" }], 1]);

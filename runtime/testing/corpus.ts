@@ -237,7 +237,7 @@ export function playCorpus<G extends AnyGame>(game: G, plan: CorpusPlan<G>): Cor
 export function recordGame<G extends AnyGame>(game: G, plan: CorpusPlan<G>, policy: string, seed: number): PlayedGame<G> {
   const player = plan.policies.find(({ id }) => id === policy);
   if (!player) throw new Error(`No policy "${policy}". The plan has ${plan.policies.map(({ id }) => id).join(", ")}`);
-  const recorder = createRecorder(game, startOf(plan, seed));
+  const recorder = createRecorder(game, startOf(plan, seed), { keep: "all" });
   const blocked = plan.unreachable?.(recorder.world.state) ?? null;
   const ending: Ending<G> = blocked !== null ? { outcome: "unreachable", reason: blocked }
     : playGame(game, plan, player, recorder.world, recorder.record);

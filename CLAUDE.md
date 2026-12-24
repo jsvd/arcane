@@ -142,9 +142,10 @@ arcane/
 │   │   ├── source.ts              — Lines of rules, from error stacks
 │   │   ├── ticker.ts              — createTicker(): frame time into fixed ticks
 │   │   ├── recording.ts           — createRecorder(), replay(), encodeRecording(), decodeRecording()
+│   │   ├── seek.ts                — seek(), fork(): any tick of a recording, branches with a lineage
 │   │   ├── compare.ts             — World hashes, first difference between two worlds
 │   │   ├── trig.ts                — sin() and cos() that are the same in every host
-│   │   ├── rule-scope.ts          — Refuses device and physics calls inside rules
+│   │   ├── rule-scope.ts          — Refuses device, physics and effect calls inside rules
 │   │   └── index.ts               — Barrel export
 │   ├── state/
 │   │   ├── types.ts               — EntityId, Vec2, DeepReadonly
@@ -191,8 +192,10 @@ arcane/
 │   │   ├── focus.ts               — createFocusManager(), updateFocus(), tab navigation
 │   │   └── index.ts               — Barrel export
 │   ├── spatial/                   — Stacked surfaces: see docs/spatial.md
-│   │   ├── types.ts               — TILE_UNITS, Area, Volume, Connection, Space, IsoView
+│   │   ├── types.ts               — TILE_UNITS, Area, Volume, Connection, Space, Point3, IsoView
 │   │   ├── query.ts               — surfaceBelow(), occupants(), clearance(), supports()
+│   │   ├── trace.ts               — traceSegment(): exact hits of a line, in order
+│   │   ├── line.ts                — checkLine(): what stops sight or a projectile, lineOverlay()
 │   │   ├── iso-view.ts            — spaceToPixels(), pixelsToSpace(), pickSurfaces()
 │   │   ├── space.ts               — tileArea(), spaceProblems()
 │   │   └── index.ts               — Barrel export

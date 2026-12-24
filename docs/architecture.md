@@ -127,7 +127,7 @@ The TypeScript runtime is where games are built. It runs in two modes:
 
 ### Height (`runtime/spatial/`)
 - Levels with stacked floors as plain data: volumes, holes and connections with stable IDs
-- Pure queries: the floor below a point, what occupies a box, head clearance, what is drawn at a pixel
+- Pure queries: the floor below a point, what occupies a box, head clearance, what is drawn at a pixel, what stops a line of sight or a projectile
 - See [Height and Stacked Surfaces](spatial.md)
 
 ### State (`runtime/state/`)
@@ -193,7 +193,7 @@ For performance-critical paths, bulk submission is available:
 
 ### Testing (`runtime/testing/`)
 - Universal test harness (`describe`, `it`, `assert`) that runs in both Node and V8
-- **Sessions**: `createTASSession()` plays a game tick by tick, with named checkpoints and branches. It uses the game's own actions and its history is a [recording](simulation.md#recordings)
+- **Sessions**: `createTASSession()` plays a game tick by tick, with named checkpoints and branches. It uses the game's own actions and its history is a [recording](simulation.md#recordings). [`seek` and `fork`](simulation.md#seek-and-fork) go to any tick of one
 - **Random play**: `checkRandomPlay()` plays seeded random games, checks the [invariants](simulation.md#invariants) of the game after each step and shortens a failing game
 - **Every state**: `checkReachableStates()` visits [every state](simulation.md#every-reachable-state) a small game can get to. It checks the invariants, whether a goal can be reached, and whether it can still be reached from everywhere
 - **Corpora**: `playCorpus()` lets scripted policies play many seeds, and `compareCorpora()` compares two versions of a game [seed by seed](simulation.md#comparing-versions-of-a-game), with sample sizes and intervals
