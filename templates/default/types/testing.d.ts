@@ -5,6 +5,12 @@
 // Import from: @arcane/runtime/testing
 
 declare module "@arcane/runtime/testing" {
+  import type { AnimationId } from "@arcane/runtime/rendering";
+  import type { AnimationState } from "@arcane/runtime/rendering";
+  import type { BlendState } from "@arcane/runtime/rendering";
+  import type { FSMState } from "@arcane/runtime/rendering";
+  import type { InputOverride } from "@arcane/runtime/rendering";
+  import type { PRNGState } from "@arcane/runtime/state";
   /**
    * Live debug session — input injection + frame probes + analysis.
    *

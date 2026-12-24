@@ -5,6 +5,16 @@
 // Import from: @arcane/runtime/game
 
 declare module "@arcane/runtime/game" {
+  import type { BodyDef } from "@arcane/runtime/physics";
+  import type { BodyId } from "@arcane/runtime/physics";
+  import type { ButtonState } from "@arcane/runtime/ui";
+  import type { CheckboxState } from "@arcane/runtime/ui";
+  import type { Color } from "@arcane/runtime/ui";
+  import type { Contact } from "@arcane/runtime/physics";
+  import type { FocusManagerState } from "@arcane/runtime/ui";
+  import type { LayeredTilemap } from "@arcane/runtime/rendering";
+  import type { SliderState } from "@arcane/runtime/ui";
+  import type { TextureId } from "@arcane/runtime/rendering";
   /**
    * Convenience layer types for the Arcane game module.
    */

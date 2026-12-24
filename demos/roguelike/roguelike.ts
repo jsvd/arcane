@@ -33,6 +33,9 @@ export type RoguelikeState = {
   phase: "playing" | "dead" | "won";
 };
 
+/** The part of the game that turns read and change. No turn draws a random number. */
+export type Level = Omit<RoguelikeState, "rng">;
+
 /** How enemies react to a visible hero. Saves do not store these rules. */
 export type EnemyRules = Readonly<{
   /** Enemies ignore a hero more than this many steps away. At 0 they never act. */
@@ -151,31 +154,27 @@ function roomCenter(room: Room): Vec2 {
   };
 }
 
-export function movePlayer(
-  state: RoguelikeState,
+export function movePlayer<S extends Level>(
+  state: S,
   direction: Direction,
   rules: EnemyRules = DEFAULT_ENEMY_RULES,
-): RoguelikeState {
+): S {
+  const acted = heroTurn(state, direction);
+  return acted === state || acted.phase !== "playing" ? acted : enemyTurn(acted, rules);
+}
+
+/** The hero moves, waits or hits. Returns the given state if the game is over or the way is blocked. */
+export function heroTurn<S extends Level>(state: S, direction: Direction, attack = state.player.attack): S {
   if (state.phase !== "playing") return state;
 
   const delta = DIR_DELTA[direction];
   const newX = state.player.pos.x + delta.x;
   const newY = state.player.pos.y + delta.y;
 
-  let newState = { ...state, messages: [...state.messages] };
-
   // Trim messages to last 20
-  if (newState.messages.length > 20) {
-    newState.messages = newState.messages.slice(-20);
-  }
-
-  // Check for wait
-  if (direction === "wait") {
-    newState.turn++;
-    newState = moveEnemies(newState, rules);
-    newState.fov = computeFOV(newState.dungeon, newState.player.pos.x, newState.player.pos.y, 8, newState.fov);
-    return newState;
-  }
+  const newState = { ...state, messages: state.messages.slice(-20) };
+  newState.turn++;
+  if (direction === "wait") return newState;
 
   // Check bounds and walkability
   if (newX < 0 || newX >= state.dungeon.width || newY < 0 || newY >= state.dungeon.height) {
@@ -192,7 +191,7 @@ export function movePlayer(
 
   if (enemyIdx >= 0) {
     const enemy = newState.entities[enemyIdx];
-    const newHp = enemy.hp - state.player.attack;
+    const newHp = enemy.hp - attack;
     const updatedEntities = [...newState.entities];
     updatedEntities[enemyIdx] = { ...enemy, hp: newHp };
     newState.entities = updatedEntities;
@@ -200,36 +199,30 @@ export function movePlayer(
     if (newHp <= 0) {
       newState.messages.push(`You defeated the ${enemy.name}!`);
     } else {
-      newState.messages.push(`You hit the ${enemy.name} for ${state.player.attack} damage.`);
+      newState.messages.push(`You hit the ${enemy.name} for ${attack} damage.`);
     }
-
-    newState.turn++;
-    newState = moveEnemies(newState, rules);
-    newState.fov = computeFOV(newState.dungeon, newState.player.pos.x, newState.player.pos.y, 8, newState.fov);
     return newState;
   }
 
   // Move player
   newState.player = { ...newState.player, pos: { x: newX, y: newY } };
-  newState.turn++;
 
   // Check for stairs
   if (state.dungeon.tiles[newY][newX] === STAIRS_DOWN) {
     newState.messages.push("You descend the stairs... You win!");
     newState.phase = "won";
-    return newState;
   }
-
-  // Enemy turn
-  newState = moveEnemies(newState, rules);
-
-  // Recompute FOV
-  newState.fov = computeFOV(newState.dungeon, newX, newY, 8, newState.fov);
-
   return newState;
 }
 
-function moveEnemies(state: RoguelikeState, rules: EnemyRules): RoguelikeState {
+/** Every visible enemy chases or hits the hero, then the hero looks around. */
+export function enemyTurn<S extends Level>(state: S, rules: EnemyRules = DEFAULT_ENEMY_RULES): S {
+  const newState = moveEnemies(state, rules);
+  const { x, y } = newState.player.pos;
+  return { ...newState, fov: computeFOV(newState.dungeon, x, y, 8, newState.fov) };
+}
+
+function moveEnemies<S extends Level>(state: S, rules: EnemyRules): S {
   const newEntities = [...state.entities];
   let player = { ...state.player };
   const messages = [...state.messages];

@@ -2,7 +2,8 @@ import { createGame, hud } from "../../runtime/game/index.ts";
 import { isKeyPressed } from "../../runtime/rendering/index.ts";
 import { drawRect, rgb } from "../../runtime/ui/index.ts";
 import { STAIRS_DOWN, WALL } from "./dungeon.ts";
-import { createEncounter, reloadStep, routes, stepEncounter } from "./encounter.ts";
+import { step } from "../../runtime/sim/index.ts";
+import { attackOf, createEncounter, encounter, eventText, focusLeft, reloadStep, routes } from "./encounter.ts";
 
 const ink = rgb(232, 240, 244);
 const muted = rgb(157, 177, 192);
@@ -14,12 +15,12 @@ const foe = rgb(250, 147, 132);
 const gold = rgb(250, 205, 124);
 
 let route: keyof typeof routes = "damage";
-let step = 0;
-let encounter = createEncounter();
+let world = createEncounter();
+let events: string[] = [];
 
 function reset() {
-  step = 0;
-  encounter = createEncounter();
+  world = createEncounter();
+  events = [];
 }
 
 const game = createGame({ background: rgb(15, 23, 33) });
@@ -29,9 +30,10 @@ game.onFrame(({ vpW, vpH }) => {
     reset();
   } else if (isKeyPressed("r")) {
     reset();
-  } else if (isKeyPressed("Space") && step < routes[route].length) {
-    encounter = stepEncounter(encounter, routes[route][step]);
-    step++;
+  } else if (isKeyPressed("Space") && world.tick < routes[route].length) {
+    const result = step(encounter, world, [routes[route][world.tick]]);
+    world = result.world;
+    events = result.events.map(eventText);
   }
 
   const scale = Math.min(vpW / 800, vpH / 600);
@@ -44,17 +46,18 @@ game.onFrame(({ vpW, vpH }) => {
   const label = (value: string, px: number, py: number, tint = ink, size = 1.5) =>
     hud.text(value, x(px), y(py), { tint, scale: size * scale });
 
-  const { dungeon, player, entities, phase, turn } = encounter.game;
+  const { tick, state } = world;
+  const { dungeon, player, entities, phase, turn } = state.game;
   const enemy = entities.find((entity) => entity.type === "enemy" && entity.hp > 0);
   const length = routes[route].length;
-  const atReload = step === reloadStep;
-  const { effectTurns } = encounter;
+  const atReload = tick === reloadStep;
+  const effectTurns = focusLeft(state);
 
   label("Roguelike encounter", 24, 25, ink, 3);
-  label(`${route === "damage" ? "Damage" : "Escape"} route  /  Step ${step} of ${length}`, 24, 61, muted);
+  label(`${route === "damage" ? "Damage" : "Escape"} route  /  Step ${tick} of ${length}`, 24, 61, muted);
   for (let i = 0; i < length; i++) {
     rect(24 + i * (752 / length), 88, 752 / length - 4, 3,
-      i === reloadStep - 1 ? gold : i < step ? hero : floor);
+      i === reloadStep - 1 ? gold : i < tick ? hero : floor);
   }
 
   rect(24, 108, 464, 320, surface);
@@ -89,7 +92,7 @@ game.onFrame(({ vpW, vpH }) => {
     width: 240 * scale, height: 7 * scale, fillColor: hero, bgColor: floor,
   });
   label("Equipment", 520, 224, muted);
-  label(`${encounter.equipment}  /  ATK ${player.attack}`, 520, 245);
+  label(`${state.equipment}  /  ATK ${attackOf(state)}`, 520, 245);
   label("Focus", 520, 283, muted);
   label(effectTurns > 0 ? `${effectTurns} ${effectTurns === 1 ? "turn" : "turns"} remaining` : "Inactive",
     520, 304, effectTurns > 0 ? gold : ink);
@@ -98,12 +101,12 @@ game.onFrame(({ vpW, vpH }) => {
 
   rect(24, 444, 752, 94, surface);
   label("Events", 40, 456, muted);
-  const events = encounter.events.length ? encounter.events : ["The hero enters the room."];
-  events.forEach((event, i) => label(event, 40, 477 + i * 15));
+  const lines = events.length ? events : ["The hero enters the room."];
+  lines.forEach((event, i) => label(event, 40, 477 + i * 15));
 
-  const next = routes[route][step];
+  const next = routes[route][tick];
   const hint = atReload ? "Reload checkpoint: save encounter-visual.ts to test hot reload."
-    : next ? `Next action: ${next}` : "Route complete.";
+    : next ? `Next action: ${next.type === "move" ? next.direction : next.type}` : "Route complete.";
   label(hint, 24, 552, atReload ? gold : muted);
   label("Space  Step       Tab  Switch route       R  Reset", 24, 576);
 });

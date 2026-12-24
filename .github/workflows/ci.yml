@@ -91,6 +91,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
       - run: npm install
       - run: cargo run -- test
+      - name: Create, test and describe new projects
+        run: ./scripts/smoke-test.sh
+        env:
+          ARCANE_BIN: ${{ github.workspace }}/target/debug/arcane
 
   headless-check:
     name: Headless build (no GPU)

@@ -1,0 +1,136 @@
+import type { PRNGState } from "../state/prng.ts";
+import type { Rng } from "../state/rng.ts";
+
+/** What an action argument or event field holds. A list names the allowed strings. */
+export type Field = "int" | "number" | "string" | "boolean" | readonly string[];
+
+/** Named fields, for example `{ target: ["hero", "goblin"], amount: "int" }`. */
+export type Fields = { readonly [name: string]: Field };
+
+type ValueOf<F> = F extends readonly (infer V)[] ? V
+  : F extends "int" | "number" ? number
+  : F extends "string" ? string
+  : F extends "boolean" ? boolean
+  : never;
+
+/** The values described by {@link Fields}. */
+export type ValuesOf<F> = { readonly [N in keyof F]: ValueOf<F[N]> };
+
+/**
+ * What a rule can use besides the state. It is only valid while the rule runs.
+ *
+ * @typeParam E - The game's events. In a function outside `defineGame`, write `RuleContext<typeof events>`.
+ */
+export type RuleContext<E> = Readonly<{
+  /** Random draws. The step stores the cursor in the world. */
+  rng: Pick<Rng, "int" | "float" | "pick" | "shuffle" | "roll">;
+  /** Report something that happened. Reactions to it run after the current rule returns. */
+  emit<K extends keyof E>(type: K, ...values: {} extends ValuesOf<E[K]> ? [] : [ValuesOf<E[K]>]): void;
+}>;
+
+/** Something a player or agent can ask for. */
+export interface ActionRule<S, F, E> {
+  /** What the action does, for agents and tools. */
+  description: string;
+  /** Arguments. They are checked before `available` runs. */
+  args?: F & Fields;
+  /** Return true, or the reason why the action cannot be used now. */
+  available?(state: S, args: ValuesOf<F>): true | string;
+  /**
+   * Return the next state. Do not edit the given one. With a named state type, write
+   * `run(state, args, ctx): State`, so that TypeScript catches a misspelled field.
+   */
+  run(state: S, args: ValuesOf<F>, ctx: RuleContext<E>): S;
+}
+
+/** A rule that runs once per tick, after the actions. */
+export interface SystemRule<S, E> {
+  id: string;
+  /** IDs of systems that run earlier. IDs decide where nothing is declared. */
+  after?: readonly string[];
+  run(state: S, ctx: RuleContext<E>): S;
+}
+
+/** A rule that runs for each event of one type. */
+export type ReactionRule<S, E> = {
+  [K in keyof E]: {
+    id: string;
+    on: K;
+    /** IDs of reactions to the same event that run earlier. IDs decide where nothing is declared. */
+    after?: readonly string[];
+    run(state: S, event: GameEvent<E, K>, ctx: RuleContext<E>): S;
+  };
+}[keyof E];
+
+/**
+ * A game: its first state and every rule that can change it. Create one with `defineGame`.
+ *
+ * @typeParam S - The state, taken from `setup`.
+ * @typeParam A - Argument fields by action name.
+ * @typeParam E - Fields by event type.
+ */
+export type SimGame<S, A, E> = Readonly<{
+  id: string;
+  /** Raise it when a rule change makes old recordings play differently. */
+  revision: number;
+  /** Events the rules can emit, with their fields. */
+  events?: E;
+  /** Return the first state. Write it above the rules, because their state type comes from here. */
+  setup(rng: RuleContext<E>["rng"]): S;
+  /** Actions by name. */
+  actions: { readonly [K in keyof A]: ActionRule<NoInfer<S>, A[K], E> };
+  systems?: readonly SystemRule<NoInfer<S>, E>[];
+  reactions?: readonly ReactionRule<NoInfer<S>, E>[];
+  /** Time passes only when an action applies. A step without one returns the same world. */
+  turnBased?: boolean;
+  /** Events allowed in one step. More than this makes the step throw. Default: 1000. */
+  maxEvents?: number;
+}>;
+
+/** Everything needed to continue a game, as plain data. */
+export type World<S> = Readonly<{
+  /** Steps taken since the start. */
+  tick: number;
+  /** The random cursor. */
+  rng: PRNGState;
+  state: S;
+}>;
+
+/** The rule that emitted an event. `index` and `event` are positions in the step's actions and events. */
+export type Cause =
+  | Readonly<{ action: string; index: number }>
+  | Readonly<{ system: string }>
+  | Readonly<{ reaction: string; event: number }>;
+
+type GameEvent<E, K extends keyof E = keyof E> =
+  { [T in K]: Readonly<{ type: T; cause: Cause }> & ValuesOf<E[T]> }[K];
+
+type AnyGame = SimGame<any, any, any>;
+
+/** The state of a game: `StateOf<typeof game>`. */
+export type StateOf<G> = G extends SimGame<infer S, any, any> ? S : never;
+
+/** Every action of a game, as `{ type, ...args }`: `ActionOf<typeof game>`. */
+export type ActionOf<G> = G extends SimGame<any, infer A, any>
+  ? { [K in keyof A]: Readonly<{ type: K }> & ValuesOf<A[K]> }[keyof A]
+  : never;
+
+/** Every event of a game, as `{ type, cause, ...values }`: `EventOf<typeof game>`. */
+export type EventOf<G> = G extends SimGame<any, any, infer E> ? GameEvent<E> : never;
+
+/** An action that did not run. */
+export type Rejection<G extends AnyGame = AnyGame> = Readonly<{
+  /** Position in the actions given to the step. */
+  index: number;
+  action: ActionOf<G>;
+  reason: string;
+}>;
+
+/** What one step did. */
+export type StepResult<G extends AnyGame = AnyGame> = Readonly<{
+  world: World<StateOf<G>>;
+  /** What happened, in order. */
+  events: readonly EventOf<G>[];
+  /** Actions that did not run. */
+  rejected: readonly Rejection<G>[];
+}>;

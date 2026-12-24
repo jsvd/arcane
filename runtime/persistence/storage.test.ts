@@ -1,5 +1,6 @@
 import { describe, it, assert } from "../testing/harness.ts";
 import { createMemoryStorage, createFileStorage } from "./storage.ts";
+import { createSaveStore } from "./save.ts";
 
 describe("createMemoryStorage", () => {
   it("write then read returns same value", () => {
@@ -78,14 +79,19 @@ describe("createFileStorage", () => {
 });
 
 describe("createFileStorage with host ops", () => {
-  /** Run with host ops backed by a map, returning what the Rust ops return. */
+  /** Run with host ops that behave like the Rust ops in core/src/scripting/save_files.rs. */
   function withOps(files: Map<string, string>, run: (storage: ReturnType<typeof createFileStorage>) => void): void {
     const g = globalThis as { Deno?: unknown };
     const original = g.Deno;
+    const checked = (key: string) => {
+      if (!/^[\w-]+$/.test(key)) throw new TypeError(`invalid save key "${key}"`);
+      if (key === "locked") throw new Error("cannot reach the disk");
+      return key;
+    };
     g.Deno = { core: { ops: {
-      op_save_file: (key: string, value: string) => /^[\w-]+$/.test(key) && !!files.set(key, value),
-      op_load_file: (key: string) => files.get(key) ?? "",
-      op_delete_file: (key: string) => key !== "locked" && files.delete(key),
+      op_save_file: (key: string, value: string) => { files.set(checked(key), value); },
+      op_load_file: (key: string) => files.get(checked(key)) ?? null,
+      op_delete_file: (key: string) => { files.delete(checked(key)); },
       op_list_save_files: () => [...files.keys()],
     } } };
     try {
@@ -103,13 +109,39 @@ describe("createFileStorage with host ops", () => {
     });
   });
 
-  it("throws when the host refuses to write or delete", () => {
-    withOps(new Map([["locked", "x"]]), (storage) => {
-      assert.throws(() => storage.write("my slot", "x"), /cannot write "my slot"/);
-      assert.throws(() => storage.remove("locked"), /cannot delete "locked"/);
+  it("names a rejected key, and passes on other host errors", () => {
+    withOps(new Map(), (storage) => {
+      const name = (run: () => unknown) => {
+        try { run(); } catch (error) { return (error as Error).name; }
+        return "no error";
+      };
+      for (const run of [() => storage.write("../x", "v"), () => storage.read("../x"), () => storage.remove("../x")]) {
+        assert.equal(name(run), "InvalidKeyError");
+      }
+      assert.equal(name(() => storage.read("locked")), "Error");
       storage.remove("missing");
-      storage.write("slot", "y");
-      assert.equal(storage.read("slot"), "y");
+    });
+  });
+
+  it("reports a rejected slot as invalid-key, not as empty or unreadable", () => {
+    withOps(new Map(), (storage) => {
+      const saves = createSaveStore<number>({ version: 1, storage });
+      const loaded = saves.load("my slot");
+      assert.equal(!loaded.ok && loaded.reason, "invalid-key");
+      const saved = saves.save(1, { slot: "my slot" });
+      assert.equal(!saved.ok && saved.reason, "invalid-key");
+      assert.throws(() => saves.has("my slot"), /invalid save key/);
+    });
+  });
+
+  it("keeps an unreadable slot", () => {
+    withOps(new Map([["arcane_save_locked", "x"]]), (storage) => {
+      const unreadable = { ...storage, read: (): string => { throw new Error("not UTF-8"); } };
+      const saves = createSaveStore<number>({ version: 1, storage: unreadable });
+      assert.equal(saves.has("locked"), true);
+      assert.equal(saves.has("other"), false);
+      const saved = saves.save(1, { slot: "locked" });
+      assert.equal(!saved.ok && saved.reason, "slot-unreadable");
     });
   });
 });

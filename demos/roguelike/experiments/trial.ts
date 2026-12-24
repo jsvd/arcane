@@ -2,7 +2,7 @@ import { createRng, decodeSnapshot, encodeSnapshot, type Rng } from "../../../ru
 import { isWalkable, STAIRS_DOWN } from "../dungeon.ts";
 import { createEncounter } from "../encounter.ts";
 import { computeFOV } from "../fov.ts";
-import { movePlayer, type Direction, type EnemyRules, type RoguelikeState, type Vec2 } from "../roguelike.ts";
+import { movePlayer, type Direction, type EnemyRules, type Level, type RoguelikeState, type Vec2 } from "../roguelike.ts";
 import type { Experiment, PolicyId } from "./experiment.ts";
 
 type Policy = { version: number; choose(state: RoguelikeState, contacted: boolean, rng: Rng): Direction };
@@ -31,9 +31,9 @@ const DIRECTIONS = Object.keys(STEP) as Direction[];
 
 export const steps = (a: Vec2, b: Vec2): number => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 const after = ({ x, y }: Vec2, direction: Direction): Vec2 => ({ x: x + STEP[direction].x, y: y + STEP[direction].y });
-const tileAt = ({ dungeon }: RoguelikeState, { x, y }: Vec2) => dungeon.tiles[y][x];
+const tileAt = ({ dungeon }: Level, { x, y }: Vec2) => dungeon.tiles[y][x];
 
-function openTiles(state: RoguelikeState): Vec2[] {
+function openTiles(state: Level): Vec2[] {
   return state.dungeon.tiles.flatMap((row, y) => row.flatMap((tile, x) => isWalkable(tile) ? [{ x, y }] : []));
 }
 
@@ -75,7 +75,7 @@ export const policies: Record<PolicyId, Policy> = {
 
 /** The #43 room with the start tiles drawn from the seed. The distance is drawn first, so each is equally likely. */
 export function startState({ encounter }: Experiment, rng: Rng): RoguelikeState {
-  const { game } = createEncounter();
+  const { game } = createEncounter().state;
   const tiles = openTiles(game).filter(tile => tileAt(game, tile) !== STAIRS_DOWN);
   const stairs = openTiles(game).find(tile => tileAt(game, tile) === STAIRS_DOWN)!;
   const distance = rng.pick(encounter.startDistances);

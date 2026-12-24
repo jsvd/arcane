@@ -2,12 +2,12 @@ import { describe, it, assert } from "../../runtime/testing/harness.ts";
 import { createEncounter } from "./encounter.ts";
 import { computeFOV } from "./fov.ts";
 import {
-  DEFAULT_ENEMY_RULES, movePlayer, type Direction, type EnemyRules, type RoguelikeState,
+  DEFAULT_ENEMY_RULES, movePlayer, type Direction, type EnemyRules, type Level,
 } from "./roguelike.ts";
 
 /** Hero at `heroX` and skeleton at `enemyX`, both on the top row of the encounter room. */
-function topRow(heroX: number, enemyX: number): RoguelikeState {
-  const { game } = createEncounter();
+function topRow(heroX: number, enemyX: number): Level {
+  const { game } = createEncounter().state;
   return {
     ...game,
     player: { ...game.player, pos: { x: heroX, y: 1 } },
@@ -16,7 +16,7 @@ function topRow(heroX: number, enemyX: number): RoguelikeState {
   };
 }
 
-function play(start: RoguelikeState, inputs: Direction[], rules?: EnemyRules) {
+function play(start: Level, inputs: Direction[], rules?: EnemyRules) {
   let state = start;
   const enemyX = inputs.map(input => (state = movePlayer(state, input, rules)).entities[0].pos.x);
   return { enemyX, hp: state.player.hp };

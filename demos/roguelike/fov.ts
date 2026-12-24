@@ -18,20 +18,15 @@ export function createVisibilityMap(width: number, height: number): VisibilityMa
   return { width, height, visible, explored };
 }
 
+/** What is visible from (ox, oy). Tiles explored in `existing` stay explored. It is not changed. */
 export function computeFOV(
   map: DungeonMap,
   ox: number, oy: number,
   radius: number,
   existing?: VisibilityMap,
 ): VisibilityMap {
-  const vis = existing ?? createVisibilityMap(map.width, map.height);
-
-  // Clear visible (keep explored)
-  for (let y = 0; y < vis.height; y++) {
-    for (let x = 0; x < vis.width; x++) {
-      vis.visible[y][x] = false;
-    }
-  }
+  const vis = createVisibilityMap(map.width, map.height);
+  if (existing) vis.explored = existing.explored.map(row => row.slice());
 
   // Origin is always visible
   if (ox >= 0 && ox < vis.width && oy >= 0 && oy < vis.height) {

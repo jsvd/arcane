@@ -69,7 +69,6 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
         // Leak the handle — inspector runs for the lifetime of the process
         std::mem::forget(_handle);
         if let Ok(actual_port) = port_rx.recv() {
-            write_mcp_port_file(actual_port);
             eprintln!("[arcane] Inspector on http://localhost:{actual_port}");
         }
         rx
@@ -289,7 +288,7 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
 
         // Handle frame callback errors with error snapshots
         if let Err(ref e) = frame_result {
-            let error_msg = escape_js(&format!("{e}"));
+            let error_msg = format!("{e}");
             let snapshot_script =
                 "JSON.stringify(globalThis.__arcaneAgent?.captureSnapshot())".to_string();
             if let Ok(snapshot_json) = rt.eval_to_string(&snapshot_script) {
@@ -744,7 +743,7 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
     Ok(())
 }
 
-/// Process a single inspector request by evaluating TS via the agent protocol.
+/// Process a single inspector request. Requests that need the window are handled here.
 fn process_inspector_request(
     runtime: &mut ArcaneRuntime,
     req: arcane_core::agent::InspectorRequest,
@@ -754,73 +753,10 @@ fn process_inspector_request(
     use arcane_core::agent::{InspectorRequest, InspectorResponse};
 
     match req {
-        InspectorRequest::Health => InspectorResponse::json(r#"{"status":"ok"}"#.into()),
-        InspectorRequest::GetState { path: None } => eval_json(
-            runtime,
-            "JSON.stringify(globalThis.__arcaneAgent?.getState(), null, 2)",
-        ),
-        InspectorRequest::GetState { path: Some(p) } => {
-            let escaped = escape_js(&p);
-            eval_json(
-                runtime,
-                &format!(
-                    "JSON.stringify(globalThis.__arcaneAgent?.inspect('{}'), null, 2)",
-                    escaped
-                ),
-            )
+        InspectorRequest::HotReload => {
+            reload_flag.store(true, Ordering::SeqCst);
+            InspectorResponse::json(r#"{"ok":true,"reloading":true}"#.into())
         }
-        InspectorRequest::Describe { verbosity } => {
-            let v = verbosity
-                .map(|v| format!("'{}'", escape_js(&v)))
-                .unwrap_or_else(|| "undefined".to_string());
-            let script = format!(
-                "globalThis.__arcaneAgent?.describe({{ verbosity: {} }}) ?? 'No agent registered.'",
-                v
-            );
-            match runtime.eval_to_string(&script) {
-                Ok(result) => InspectorResponse::text(result),
-                Err(e) => InspectorResponse::error(500, format!("{e}")),
-            }
-        }
-        InspectorRequest::ListActions => eval_json(
-            runtime,
-            "JSON.stringify(globalThis.__arcaneAgent?.listActions())",
-        ),
-        InspectorRequest::ExecuteAction { name, payload } => {
-            let escaped_name = escape_js(&name);
-            let escaped_payload = escape_js(&payload);
-            eval_json(
-                runtime,
-                &format!(
-                    "JSON.stringify(globalThis.__arcaneAgent?.executeAction('{}', '{}'))",
-                    escaped_name, escaped_payload
-                ),
-            )
-        }
-        InspectorRequest::Simulate { action } => {
-            if action == "__hot_reload__" {
-                reload_flag.store(true, Ordering::SeqCst);
-                return arcane_core::agent::InspectorResponse::json(
-                    r#"{"ok":true,"reloading":true}"#.into(),
-                );
-            }
-            let escaped = escape_js(&action);
-            eval_json(
-                runtime,
-                &format!(
-                    "JSON.stringify(globalThis.__arcaneAgent?.simulateAction('{}'))",
-                    escaped
-                ),
-            )
-        }
-        InspectorRequest::Rewind { steps: _ } => eval_json(
-            runtime,
-            "JSON.stringify(globalThis.__arcaneAgent?.rewind())",
-        ),
-        InspectorRequest::GetHistory => eval_json(
-            runtime,
-            "JSON.stringify(globalThis.__arcaneAgent?.captureSnapshot())",
-        ),
         InspectorRequest::GetFrameStats => {
             let b = bridge.borrow();
             let frame_time_ms = b.frame_time_ms;
@@ -834,28 +770,8 @@ fn process_inspector_request(
                 "{{\"frame_time_ms\":{frame_time_ms:.2},\"draw_calls\":{draw_calls},\"fps\":{fps:.1}}}"
             ))
         }
-        InspectorRequest::CaptureFrame { .. } => {
-            // Should be handled as a deferred capture in the polling loop.
-            // If we get here, it means capture was routed incorrectly.
-            InspectorResponse::error(500, "Frame capture must be deferred to render loop".into())
-        }
+        other => arcane_core::agent::dispatch::handle_request(runtime, other),
     }
-}
-
-/// Evaluate a script that returns JSON and wrap it as an InspectorResponse.
-fn eval_json(
-    runtime: &mut ArcaneRuntime,
-    script: &str,
-) -> arcane_core::agent::InspectorResponse {
-    match runtime.eval_to_string(script) {
-        Ok(result) => arcane_core::agent::InspectorResponse::json(result),
-        Err(e) => arcane_core::agent::InspectorResponse::error(500, format!("{e}")),
-    }
-}
-
-/// Escape single quotes and backslashes in a string for safe JS interpolation.
-fn escape_js(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('\'', "\\'")
 }
 
 /// Write an error snapshot to .arcane/snapshots/<timestamp>.json
@@ -872,8 +788,8 @@ fn write_error_snapshot(snapshot_json: &str, error_msg: &str) {
 
     // Wrap snapshot with error context
     let content = format!(
-        "{{\"error\":\"{}\",\"snapshot\":{}}}",
-        escape_js(error_msg),
+        "{{\"error\":{},\"snapshot\":{}}}",
+        serde_json::Value::from(error_msg),
         snapshot_json
     );
 
@@ -1086,47 +1002,61 @@ fn reload_runtime(
     Ok(())
 }
 
+/// Whether a watcher event can mean that a .ts file has new content.
+/// Reading a file raises events too, and a reload reads every file.
+fn changes_script(event: &notify::Event) -> bool {
+    use notify::event::{EventKind, ModifyKind};
+    // The watcher dropped events, so anything may have changed.
+    if event.need_rescan() {
+        return true;
+    }
+    let may_change = matches!(
+        event.kind,
+        EventKind::Any
+            | EventKind::Create(_)
+            | EventKind::Remove(_)
+            | EventKind::Modify(ModifyKind::Any | ModifyKind::Data(_) | ModifyKind::Name(_))
+    );
+    may_change && event.paths.iter().any(|p| p.extension().is_some_and(|ext| ext == "ts"))
+}
+
 /// Start a file watcher that sets the reload flag when .ts files change.
 fn start_file_watcher(
     base_dir: &Path,
     entry_path: &Path,
     reload_flag: Arc<AtomicBool>,
-) -> Option<notify_debouncer_mini::Debouncer<notify::RecommendedWatcher>> {
-    use notify::RecursiveMode;
-    use notify_debouncer_mini::new_debouncer;
+) -> Option<notify::RecommendedWatcher> {
+    use notify::{RecursiveMode, Watcher};
     use std::time::Duration;
 
-    let flag = reload_flag;
-    let mut debouncer = match new_debouncer(
-        Duration::from_millis(200),
-        move |res: Result<Vec<notify_debouncer_mini::DebouncedEvent>, notify::Error>| {
-            match res {
-                Ok(events) => {
-                    let has_ts_change = events.iter().any(|e| {
-                        e.path
-                            .extension()
-                            .map(|ext| ext == "ts")
-                            .unwrap_or(false)
-                    });
-                    if has_ts_change {
-                        flag.store(true, Ordering::Relaxed);
-                    }
-                }
-                Err(e) => eprintln!("[watcher] Error: {e:?}"),
+    let (changed, changes) = std::sync::mpsc::channel();
+    let mut watcher = match notify::recommended_watcher(
+        move |res: notify::Result<notify::Event>| match res {
+            Ok(event) if changes_script(&event) => {
+                let _ = changed.send(());
             }
+            Ok(_) => {}
+            Err(e) => eprintln!("[watcher] Error: {e:?}"),
         },
     ) {
-        Ok(d) => d,
+        Ok(w) => w,
         Err(e) => {
             eprintln!("[watcher] Failed to start file watcher: {e}");
             return None;
         }
     };
 
+    // One save raises several events, so wait for a quiet moment before reloading.
+    // The thread ends when the watcher is dropped.
+    std::thread::spawn(move || {
+        while changes.recv().is_ok() {
+            while changes.recv_timeout(Duration::from_millis(200)).is_ok() {}
+            reload_flag.store(true, Ordering::Relaxed);
+        }
+    });
+
     // Watch the entry file's directory and the runtime directory
-    let _ = debouncer
-        .watcher()
-        .watch(base_dir, RecursiveMode::Recursive);
+    let _ = watcher.watch(base_dir, RecursiveMode::Recursive);
 
     // Also watch the runtime/ directory if it's not under base_dir
     let runtime_dir = entry_path
@@ -1135,8 +1065,69 @@ fn start_file_watcher(
         .map(|p| p.join("runtime"));
 
     if let Some(ref rd) = runtime_dir {
-        let _ = debouncer.watcher().watch(rd, RecursiveMode::Recursive);
+        let _ = watcher.watch(rd, RecursiveMode::Recursive);
     }
 
-    Some(debouncer)
+    Some(watcher)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::changes_script;
+    use notify::event::{
+        AccessKind, AccessMode, CreateKind, DataChange, Flag, MetadataKind, ModifyKind, RemoveKind,
+        RenameMode,
+    };
+    use notify::{Event, EventKind};
+
+    fn event(kind: EventKind, paths: &[&str]) -> Event {
+        paths.iter().fold(Event::new(kind), |e, p| e.add_path(p.into()))
+    }
+
+    #[test]
+    fn reading_a_script_is_not_a_change() {
+        for kind in [
+            EventKind::Access(AccessKind::Open(AccessMode::Any)),
+            EventKind::Access(AccessKind::Close(AccessMode::Read)),
+            // A write also raises Modify(Data), which is what counts.
+            EventKind::Access(AccessKind::Close(AccessMode::Write)),
+            EventKind::Modify(ModifyKind::Metadata(MetadataKind::Any)),
+            EventKind::Other,
+        ] {
+            assert!(!changes_script(&event(kind, &["game/a.ts"])), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn writing_creating_renaming_and_removing_a_script_are_changes() {
+        for kind in [
+            EventKind::Create(CreateKind::File),
+            EventKind::Modify(ModifyKind::Data(DataChange::Any)),
+            EventKind::Modify(ModifyKind::Any),
+            EventKind::Modify(ModifyKind::Name(RenameMode::To)),
+            EventKind::Modify(ModifyKind::Name(RenameMode::From)),
+            EventKind::Remove(RemoveKind::File),
+        ] {
+            assert!(changes_script(&event(kind, &["game/a.ts"])), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn renaming_a_temporary_file_over_a_script_is_a_change() {
+        let kind = EventKind::Modify(ModifyKind::Name(RenameMode::Both));
+        assert!(changes_script(&event(kind, &["game/.a.swp", "game/a.ts"])));
+    }
+
+    #[test]
+    fn other_files_are_ignored() {
+        let kind = EventKind::Modify(ModifyKind::Data(DataChange::Any));
+        for path in ["game/save.json", "game/a.ts~", "game/ts"] {
+            assert!(!changes_script(&event(kind, &[path])), "{path}");
+        }
+    }
+
+    #[test]
+    fn lost_events_count_as_a_change() {
+        assert!(changes_script(&Event::new(EventKind::Other).set_flag(Flag::Rescan)));
+    }
 }

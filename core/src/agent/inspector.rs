@@ -2,6 +2,8 @@ use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use deno_core::serde_json::{self, Value};
+
 use super::{InspectorRequest, InspectorResponse, RequestSender};
 
 /// Start the HTTP inspector server on a background thread.
@@ -41,13 +43,9 @@ pub fn start_inspector(port: u16, request_tx: RequestSender) -> (JoinHandle<()>,
             };
 
             let inspector_req = match parse_route(&method, &url, &body) {
-                Some(req) => req,
-                None => {
-                    let resp = build_http_response(InspectorResponse::error(
-                        404,
-                        format!("Unknown route: {method} {url}"),
-                    ));
-                    let _ = request.respond(resp);
+                Ok(req) => req,
+                Err(response) => {
+                    let _ = request.respond(build_http_response(response));
                     continue;
                 }
             };
@@ -78,18 +76,22 @@ pub fn start_inspector(port: u16, request_tx: RequestSender) -> (JoinHandle<()>,
     (handle, port_rx)
 }
 
-fn parse_route(method: &str, url: &str, body: &str) -> Option<InspectorRequest> {
+fn parse_route(
+    method: &str,
+    url: &str,
+    body: &str,
+) -> Result<InspectorRequest, InspectorResponse> {
     // Strip query string for matching
     let path = url.split('?').next().unwrap_or(url);
 
-    match (method, path) {
-        ("GET", "/health") => Some(InspectorRequest::Health),
-        ("GET", "/state") => Some(InspectorRequest::GetState { path: None }),
+    let request = match (method, path) {
+        ("GET", "/health") => InspectorRequest::Health,
+        ("GET", "/state") => InspectorRequest::GetState { path: None },
         ("GET", p) if p.starts_with("/state/") => {
             let state_path = p.strip_prefix("/state/").unwrap_or("");
-            Some(InspectorRequest::GetState {
+            InspectorRequest::GetState {
                 path: Some(state_path.to_string()),
-            })
+            }
         }
         ("GET", "/describe") => {
             // Parse verbosity from query string
@@ -101,11 +103,11 @@ fn parse_route(method: &str, url: &str, body: &str) -> Option<InspectorRequest> 
                         .find(|p| p.starts_with("verbosity="))
                         .map(|p| p.strip_prefix("verbosity=").unwrap_or("").to_string())
                 });
-            Some(InspectorRequest::Describe { verbosity })
+            InspectorRequest::Describe { verbosity }
         }
-        ("GET", "/actions") => Some(InspectorRequest::ListActions),
-        ("GET", "/history") => Some(InspectorRequest::GetHistory),
-        ("GET", "/frame_stats") => Some(InspectorRequest::GetFrameStats),
+        ("GET", "/actions") => InspectorRequest::ListActions,
+        ("GET", "/snapshot") => InspectorRequest::CaptureSnapshot,
+        ("GET", "/frame_stats") => InspectorRequest::GetFrameStats,
         ("GET", "/capture") => {
             // Parse optional query parameters: ?scale=0.5&regionX=0&regionY=0&regionWidth=400&regionHeight=300
             let scale = (url
@@ -125,29 +127,43 @@ fn parse_route(method: &str, url: &str, body: &str) -> Option<InspectorRequest> 
                 _ => None,
             };
 
-            Some(InspectorRequest::CaptureFrame {
+            InspectorRequest::CaptureFrame {
                 options: crate::agent::CaptureFrameOptions { scale, region },
-            })
+            }
         }
         ("POST", "/action") => {
-            // Parse action name and payload from JSON body
-            // Simple JSON parsing: {"name": "...", "payload": ...}
-            let (name, payload) = parse_action_body(body);
-            Some(InspectorRequest::ExecuteAction { name, payload })
-        }
-        ("POST", "/rewind") => {
-            // Parse steps from JSON body: {"steps": N}
-            let steps = parse_rewind_body(body);
-            Some(InspectorRequest::Rewind { steps })
+            let (name, args) = parse_action_body(body)?;
+            InspectorRequest::ExecuteAction { name, args }
         }
         ("POST", "/simulate") => {
-            // Body is the action string/JSON
-            Some(InspectorRequest::Simulate {
-                action: body.to_string(),
-            })
+            let (name, args) = parse_action_body(body)?;
+            InspectorRequest::SimulateAction { name, args }
         }
-        _ => None,
-    }
+        ("POST", "/rewind") => {
+            if !matches!(body.trim(), "" | "{}") {
+                return Err(InspectorResponse::error(
+                    400,
+                    "Rewind takes no body. It restores the initial state".into(),
+                ));
+            }
+            InspectorRequest::Rewind
+        }
+        ("POST", "/hot_reload") => InspectorRequest::HotReload,
+        _ => {
+            return Err(InspectorResponse::error(
+                404,
+                format!("Unknown route: {method} {url}"),
+            ));
+        }
+    };
+    Ok(request)
+}
+
+fn parse_action_body(body: &str) -> Result<(String, String), InspectorResponse> {
+    serde_json::from_str::<Value>(body)
+        .map_err(|e| format!("Invalid JSON: {e}"))
+        .and_then(|value| super::parse_action(&value))
+        .map_err(|message| InspectorResponse::error(400, message))
 }
 
 fn extract_query_number(query_string: &str, param_name: &str) -> Option<f64> {
@@ -156,80 +172,6 @@ fn extract_query_number(query_string: &str, param_name: &str) -> Option<f64> {
     let rest = &query_string[start + pattern.len()..];
     let end = rest.find(|c: char| c == '&').unwrap_or(rest.len());
     rest[..end].parse::<f64>().ok()
-}
-
-fn parse_action_body(body: &str) -> (String, String) {
-    // Simple extraction — find "name" and "payload" fields
-    let name = extract_json_string(body, "name").unwrap_or_default();
-    let payload = extract_json_value(body, "payload").unwrap_or_else(|| "{}".to_string());
-    (name, payload)
-}
-
-fn parse_rewind_body(body: &str) -> u32 {
-    extract_json_string(body, "steps")
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(1)
-}
-
-/// Extract a string value for a given key from simple JSON.
-fn extract_json_string(json: &str, key: &str) -> Option<String> {
-    let pattern = format!("\"{}\"", key);
-    let start = json.find(&pattern)?;
-    let rest = &json[start + pattern.len()..];
-    // Skip whitespace and colon
-    let rest = rest.trim_start();
-    let rest = rest.strip_prefix(':')?;
-    let rest = rest.trim_start();
-
-    if rest.starts_with('"') {
-        // String value
-        let rest = &rest[1..];
-        let end = rest.find('"')?;
-        Some(rest[..end].to_string())
-    } else {
-        // Number or other — read until comma, brace, or whitespace
-        let end = rest
-            .find(|c: char| c == ',' || c == '}' || c == ']' || c.is_whitespace())
-            .unwrap_or(rest.len());
-        Some(rest[..end].to_string())
-    }
-}
-
-/// Extract a raw JSON value for a given key.
-fn extract_json_value(json: &str, key: &str) -> Option<String> {
-    let pattern = format!("\"{}\"", key);
-    let start = json.find(&pattern)?;
-    let rest = &json[start + pattern.len()..];
-    let rest = rest.trim_start();
-    let rest = rest.strip_prefix(':')?;
-    let rest = rest.trim_start();
-
-    if rest.starts_with('{') {
-        // Find matching brace
-        let mut depth = 0;
-        for (i, c) in rest.char_indices() {
-            match c {
-                '{' => depth += 1,
-                '}' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        return Some(rest[..=i].to_string());
-                    }
-                }
-                _ => {}
-            }
-        }
-        None
-    } else if rest.starts_with('"') {
-        let inner = &rest[1..];
-        let end = inner.find('"')?;
-        Some(format!("\"{}\"", &inner[..end]))
-    } else {
-        let end = rest
-            .find(|c: char| c == ',' || c == '}' || c == ']' || c.is_whitespace())
-            .unwrap_or(rest.len());
-        Some(rest[..end].to_string())
-    }
 }
 
 fn build_http_response(resp: InspectorResponse) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
@@ -294,23 +236,27 @@ mod tests {
     }
 
     #[test]
-    fn parse_route_unknown_returns_none() {
-        assert!(parse_route("GET", "/unknown", "").is_none());
-        assert!(parse_route("DELETE", "/health", "").is_none());
+    fn parse_route_unknown_is_not_found() {
+        for (method, path) in [("GET", "/unknown"), ("DELETE", "/health")] {
+            assert_eq!(parse_route(method, path, "").unwrap_err().status, 404);
+        }
     }
 
     #[test]
-    fn parse_action_body_extracts_name_and_payload() {
-        let body = r#"{"name": "move", "payload": {"dx": 1, "dy": 0}}"#;
-        let (name, payload) = parse_action_body(body);
-        assert_eq!(name, "move");
-        assert_eq!(payload, r#"{"dx": 1, "dy": 0}"#);
+    fn parse_route_action_takes_name_and_args() {
+        let body = r#"{"args": {"name": "inner", "text": "a } \" b"}, "name": "move"}"#;
+        match parse_route("POST", "/action", body).unwrap() {
+            InspectorRequest::ExecuteAction { name, args } => {
+                assert_eq!(name, "move");
+                assert_eq!(args, r#"{"name":"inner","text":"a } \" b"}"#);
+            }
+            _ => panic!("Expected ExecuteAction"),
+        }
     }
 
     #[test]
-    fn parse_rewind_body_extracts_steps() {
-        assert_eq!(parse_rewind_body(r#"{"steps": 5}"#), 5);
-        assert_eq!(parse_rewind_body(r#"{"steps": "3"}"#), 3);
-        assert_eq!(parse_rewind_body("{}"), 1); // default
+    fn parse_route_hot_reload() {
+        let req = parse_route("POST", "/hot_reload", "").unwrap();
+        assert!(matches!(req, InspectorRequest::HotReload));
     }
 }

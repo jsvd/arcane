@@ -95,7 +95,7 @@ The geometry pipeline (`core/renderer/geometry.rs`, `shaders/geom.wgsl`) draws a
 Particle simulation runs in Rust (`core/src/scripting/particle_ops.rs`) for performance. TS creates emitters via `op_create_emitter(configJSON)`, then each frame calls `op_update_emitter(id, dt, cx, cy)` which runs integration, spawning, and killing in Rust using xorshift32 RNG and semi-implicit Euler. TS reads back packed sprite data via `op_get_emitter_sprite_data(id)` and renders via `drawSprite()`. This eliminates the O(N) per-particle op-crossing overhead of the previous pure-TS simulation.
 
 ### Physics (`core/physics/`)
-- Homebrew 2D rigid body physics (NOT feature-gated — runs headless too)
+- Homebrew 2D rigid body physics (not feature-gated. Runs in `arcane dev`, `describe` and `inspect`. `arcane test` and Node do not have it, see the [host audit](audits/host-boundaries.md))
 - Shapes: AABB, circle, convex polygon
 - SAT collision detection, sequential impulse solver
 - Distance and revolute joint constraints
@@ -147,7 +147,7 @@ Prefer `update("player.hp", ...)` for frequent edits. A scalar needs no draft. A
 
 Drafts support acyclic plain records and arrays. Copying a class instance, Map, Set, accessor or cycle fails the transaction. Treat inputs, committed values and snapshots as read-only outside a callback. Never keep a draft to edit later. Direct calls to a custom `apply` bypass the transaction boundary. Arcane RNG handles in a draft have their own cursors. Other functions retain their identity. Writing through a captured reference or performing I/O changes something outside the draft. Defer those effects until commit.
 
-Writable copies let a transform edit its input and return it. Freezing the original would change caller-owned objects and reject those edits. Restricting transactions to built-in primitives would break games such as the [card battler](../demos/card-battler/card-battler.ts) that define their own mutations.
+Writable copies let a transform edit its input and return it. Freezing the original would change caller-owned objects and reject those edits. Restricting transactions to built-in primitives would break games that define their own mutations.
 
 #### Logical snapshots
 
@@ -225,17 +225,18 @@ For performance-critical paths, bulk submission is available:
 States are merged only when their [logical snapshots](#logical-snapshots) are identical, including RNG cursors. The update function must depend only on the state and input it receives. A frame counter or input log in the state makes otherwise equal states distinct and uses up `maxStates` faster.
 
 ### Agent Protocol (`runtime/agent/`)
+- Games that run on [`step`](simulation.md) pass `game`, `world` and `commit`. An agent action is then the same step as a key press
 - `registerAgent()` installs `globalThis.__arcaneAgent` with `getState`, `inspect`, `describe`, `listActions`, `executeAction`, `simulateAction`, `rewind`, `captureSnapshot`
 - Rust evaluates TS expressions via `eval_to_string` to interact with the agent
 - HTTP inspector (`--inspector <port>` on `arcane dev`) polls requests in the frame callback
 - **MCP server** — `arcane dev` starts JSON-RPC on an automatic port. Use `--mcp-port <port>` or `--no-mcp`. See the [tool reference](agent-tooling.md#available-tools) and query `tools/list` for the running version.
 
-| | `store` | `getState` / `setState` |
-|---|---|---|
-| Executed action | One `dispatch`: state, history entry, component index, then observers | One `setState` call with a new state |
-| Preview, unknown action, invalid arguments, handler error | Nothing changes and nothing is recorded | `setState` is not called |
-| Rewind | `replaceState`: no history entry and no notification | One `setState` call, indistinguishable from an action |
-| Diff, history and notifications | Provided by the store | The game's responsibility |
+| | `game` | `store` | `getState` / `setState` |
+|---|---|---|---|
+| Executed action | One `step`, then one `commit` call with its result | One `dispatch`: state, history entry, component index, then observers | One `setState` call with a new state |
+| Preview, unknown action, invalid arguments, refusal, rule or handler error | `commit` is not called | Nothing changes and nothing is recorded | `setState` is not called |
+| Rewind | One `commit` call with the first world and no events | `replaceState`: no history entry and no notification | One `setState` call, indistinguishable from an action |
+| What changed | The step's events, also in the result | Diff, history and notifications | The game's responsibility |
 
 Handlers receive a detached copy. A handler that reaches live state through a closure is outside this isolation, as is any external effect. `result.state` is the live state, so treat it as read-only.
 

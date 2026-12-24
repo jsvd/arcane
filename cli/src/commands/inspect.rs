@@ -29,7 +29,8 @@ pub fn run(entry: String, path: String) -> Result<()> {
     })?;
 
     let eval_source = format!(
-        "JSON.stringify(globalThis.__arcaneAgent?.inspect('{path}'), null, 2) ?? 'null'"
+        "JSON.stringify(globalThis.__arcaneAgent?.inspect({}), null, 2) ?? 'null'",
+        serde_json::Value::from(path)
     );
 
     let result = runtime.eval_to_string(&eval_source)?;

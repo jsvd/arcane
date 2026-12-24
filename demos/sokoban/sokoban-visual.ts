@@ -8,7 +8,7 @@
  */
 
 import { createSokobanGame } from "./sokoban.ts";
-import type { Direction, SokobanState } from "./sokoban.ts";
+import type { Direction } from "./sokoban.ts";
 import type { Vec2 } from "../../runtime/state/index.ts";
 import {
   isKeyPressed,
@@ -67,8 +67,6 @@ const app = createGame({ name: "sokoban" });
 // --- Frame loop ---
 
 app.onFrame((ctx) => {
-  const state = game.store.getState() as SokobanState;
-
   // Handle input
   for (const [key, dir] of Object.entries(KEY_MAP)) {
     if (isKeyPressed(key)) {
@@ -88,7 +86,7 @@ app.onFrame((ctx) => {
   }
 
   // Get fresh state after potential move
-  const current = game.store.getState() as SokobanState;
+  const current = game.getState();
 
   // Get viewport size for HUD layout
   const { vpW, vpH } = ctx;

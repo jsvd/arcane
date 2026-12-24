@@ -1,17 +1,15 @@
 /**
  * Card Battler — Phase 1 Demo
  *
- * Validates: zone-based state (not entity-position), PRNG shuffle,
- * turn phases, and that the state model is generic (not RPG-shaped).
- * Runs headless — no renderer needed.
+ * Validates: zone-based state (not entity-position), shuffles, turn phases,
+ * and rules that react to each other. Runs headless — no renderer needed.
  *
  * Two players draw from shuffled decks, play cards to deal damage.
  * First to 0 HP loses.
  */
 
-import type { Mutation, GameStore } from "../../runtime/state/index.ts";
-import { createRng, set, update, createStore } from "../../runtime/state/index.ts";
-import type { Rng } from "../../runtime/state/index.ts";
+import { defineGame } from "../../runtime/sim/index.ts";
+import type { RuleContext } from "../../runtime/sim/index.ts";
 
 // --- Types ---
 
@@ -43,7 +41,6 @@ export type BattlerState = {
   activePlayer: 0 | 1;
   phase: Phase;
   turn: number;
-  rng: Rng;
   winner: 0 | 1 | null;
   log: string[];
 };
@@ -77,268 +74,154 @@ export function buildStarterDeck(): Card[] {
   return deck;
 }
 
-// --- Game creation ---
+// --- Rules ---
 
-export function createBattlerState(seedValue: number): BattlerState {
-  const rng = createRng(seedValue);
+const events = {
+  damage: { player: "int", amount: "int" },
+  healed: { player: "int", amount: "int" },
+  defeated: { player: "int" },
+} as const;
+type Context = RuleContext<typeof events>;
 
-  const deck1 = buildStarterDeck();
-  const deck2 = buildStarterDeck().map((c) => ({ ...c, id: c.id + 100 }));
+const other = (player: 0 | 1): 0 | 1 => (player === 0 ? 1 : 0);
 
-  const shuffled1 = rng.shuffle(deck1);
-  const shuffled2 = rng.shuffle(deck2);
+function newPlayer(name: string, deck: Zone): Player {
+  return { name, hp: 30, maxHp: 30, energy: 3, maxEnergy: 3, deck, hand: [], discard: [] };
+}
 
-  return {
+function withPlayer(state: BattlerState, index: number, change: Partial<Player>): BattlerState {
+  const players: BattlerState["players"] = [...state.players];
+  players[index] = { ...players[index], ...change };
+  return { ...state, players };
+}
+
+const say = (state: BattlerState, line: string): BattlerState => ({ ...state, log: [...state.log, line] });
+
+function drawCards({ deck, hand, discard }: Player, count: number, rng: Context["rng"]): Partial<Player> {
+  for (let i = 0; i < count; i++) {
+    if (deck.length === 0) {
+      if (discard.length === 0) break; // no cards anywhere
+      deck = rng.shuffle(discard);
+      discard = [];
+    }
+    hand = [...hand, deck[0]];
+    deck = deck.slice(1);
+  }
+  return { deck, hand, discard };
+}
+
+function hurt(state: BattlerState, player: number, amount: number, ctx: Context): BattlerState {
+  ctx.emit("damage", { player, amount });
+  return withPlayer(state, player, { hp: Math.max(0, state.players[player].hp - amount) });
+}
+
+function heal(state: BattlerState, player: number, amount: number, ctx: Context): BattlerState {
+  const { hp, maxHp } = state.players[player];
+  ctx.emit("healed", { player, amount });
+  return withPlayer(state, player, { hp: Math.min(maxHp, hp + amount) });
+}
+
+export const battler = defineGame({
+  id: "card-battler",
+  revision: 1,
+  turnBased: true,
+  events,
+
+  setup: (rng): BattlerState => ({
     players: [
-      {
-        name: "Player 1",
-        hp: 30,
-        maxHp: 30,
-        energy: 3,
-        maxEnergy: 3,
-        deck: [...shuffled1],
-        hand: [],
-        discard: [],
-      },
-      {
-        name: "Player 2",
-        hp: 30,
-        maxHp: 30,
-        energy: 3,
-        maxEnergy: 3,
-        deck: [...shuffled2],
-        hand: [],
-        discard: [],
-      },
+      newPlayer("Player 1", rng.shuffle(buildStarterDeck())),
+      newPlayer("Player 2", rng.shuffle(buildStarterDeck().map((c) => ({ ...c, id: c.id + 100 })))),
     ],
     activePlayer: 0,
     phase: "draw",
     turn: 1,
-    rng,
     winner: null,
     log: [],
-  };
-}
+  }),
 
-// --- Mutations ---
+  actions: {
+    startTurn: {
+      description: "Draw three cards and refill energy",
+      available: ({ phase }) => phase === "draw" || "The turn has already started",
+      run(state, _args, { rng }): BattlerState {
+        const player = state.players[state.activePlayer];
+        const change = { ...drawCards(player, 3, rng), energy: player.maxEnergy };
+        const next = withPlayer(state, state.activePlayer, change);
+        return say({ ...next, phase: "play" }, `--- Turn ${state.turn}: ${player.name} ---`);
+      },
+    },
 
-function drawCards(playerIndex: 0 | 1, count: number): Mutation<BattlerState> {
-  return {
-    type: "update",
-    path: `players.${playerIndex}`,
-    description: `Player ${playerIndex + 1} draws ${count} cards`,
-    apply: (state: BattlerState): BattlerState => {
-      const player = state.players[playerIndex];
-      let deck = [...player.deck];
-      let discard = [...player.discard];
-      const hand = [...player.hand];
+    playCard: {
+      description: "Play a card by its position in the hand, starting at 0",
+      args: { card: "int" },
+      available({ phase, players, activePlayer }, args) {
+        if (phase !== "play") return "Cards can only be played after startTurn";
+        const { hand, energy } = players[activePlayer];
+        const card = hand[args.card];
+        if (!card) return `There is no card ${args.card} in a hand of ${hand.length}`;
+        return card.cost <= energy || `${card.name} costs ${card.cost} energy, and ${energy} is left`;
+      },
+      run(state, args, ctx) {
+        const { activePlayer } = state;
+        const player = state.players[activePlayer];
+        const opponent = other(activePlayer);
+        const card = player.hand[args.card];
 
-      for (let i = 0; i < count; i++) {
-        if (deck.length === 0) {
-          if (discard.length === 0) break; // no cards anywhere
-          // Reshuffle discard into deck
-          deck = [...state.rng.shuffle(discard)];
-          discard = [];
+        let next = withPlayer(state, activePlayer, {
+          hand: player.hand.filter((held) => held !== card),
+          discard: [...player.discard, card],
+          energy: player.energy - card.cost,
+        });
+        const effects: string[] = [];
+        if (card.damage > 0) {
+          next = hurt(next, opponent, card.damage, ctx);
+          effects.push(`${card.damage} damage to ${state.players[opponent].name}`);
         }
-        hand.push(deck.shift()!);
-      }
-
-      const newPlayers = [...state.players] as [Player, Player];
-      newPlayers[playerIndex] = { ...player, deck, hand, discard };
-      return { ...state, players: newPlayers };
-    },
-  };
-}
-
-function resetEnergy(playerIndex: 0 | 1): Mutation<BattlerState> {
-  return {
-    type: "set",
-    path: `players.${playerIndex}.energy`,
-    description: `Reset Player ${playerIndex + 1} energy`,
-    apply: (state: BattlerState): BattlerState => {
-      const newPlayers = [...state.players] as [Player, Player];
-      newPlayers[playerIndex] = {
-        ...state.players[playerIndex],
-        energy: state.players[playerIndex].maxEnergy,
-      };
-      return { ...state, players: newPlayers };
-    },
-  };
-}
-
-// --- Game actions ---
-
-export type BattlerGame = {
-  store: GameStore<BattlerState>;
-  /** Start the draw phase: draw cards, reset energy, transition to play */
-  startTurn: () => void;
-  /** Play a card from hand by index. Returns true if successful. */
-  playCard: (handIndex: number) => boolean;
-  /** End the current player's turn */
-  endTurn: () => void;
-  /** Get a summary of the current state */
-  summary: () => string;
-};
-
-export function createBattlerGame(seedValue: number): BattlerGame {
-  const state = createBattlerState(seedValue);
-  const store = createStore(state);
-
-  return {
-    store,
-
-    startTurn(): void {
-      const s = store.getState() as BattlerState;
-      if (s.phase !== "draw") return;
-
-      store.dispatch([
-        drawCards(s.activePlayer, 3),
-        resetEnergy(s.activePlayer),
-        set<BattlerState>("phase", "play"),
-        update<BattlerState>("log", (log: unknown) => [
-          ...(log as string[]),
-          `--- Turn ${s.turn}: ${s.players[s.activePlayer].name} ---`,
-        ]),
-      ]);
+        if (card.heal > 0) {
+          next = heal(next, activePlayer, card.heal, ctx);
+          effects.push(`heal ${card.heal} to ${player.name}`);
+        }
+        return say(next, `${player.name} plays ${card.name} (${effects.join(", ")})`);
+      },
     },
 
-    playCard(handIndex: number): boolean {
-      const s = store.getState() as BattlerState;
-      if (s.phase !== "play") return false;
-
-      const active = s.players[s.activePlayer];
-      const card = active.hand[handIndex];
-      if (!card) return false;
-      if (card.cost > active.energy) return false;
-
-      const opponent = s.activePlayer === 0 ? 1 : 0;
-
-      const mutations: Mutation<BattlerState>[] = [];
-
-      // Remove card from hand, add to discard, spend energy
-      mutations.push({
-        type: "update",
-        path: `players.${s.activePlayer}`,
-        description: `Play ${card.name}`,
-        apply: (state: BattlerState): BattlerState => {
-          const player = state.players[s.activePlayer];
-          const newHand = player.hand.filter((_, i) => i !== handIndex);
-          const newDiscard = [...player.discard, card];
-          const newPlayers = [...state.players] as [Player, Player];
-          newPlayers[s.activePlayer] = {
-            ...player,
-            hand: newHand,
-            discard: newDiscard,
-            energy: player.energy - card.cost,
-          };
-          return { ...state, players: newPlayers };
-        },
-      });
-
-      // Apply damage to opponent
-      if (card.damage > 0) {
-        mutations.push(
-          update<BattlerState>(`players.${opponent}.hp`, (hp: unknown) =>
-            Math.max(0, (hp as number) - card.damage),
-          ),
-        );
-      }
-
-      // Apply healing to self
-      if (card.heal > 0) {
-        mutations.push(
-          update<BattlerState>(`players.${s.activePlayer}.hp`, (hp: unknown) =>
-            Math.min(active.maxHp, (hp as number) + card.heal),
-          ),
-        );
-      }
-
-      // Log the play
-      const effects: string[] = [];
-      if (card.damage > 0)
-        effects.push(`${card.damage} damage to ${s.players[opponent].name}`);
-      if (card.heal > 0)
-        effects.push(`heal ${card.heal} to ${active.name}`);
-      mutations.push(
-        update<BattlerState>("log", (log: unknown) => [
-          ...(log as string[]),
-          `${active.name} plays ${card.name} (${effects.join(", ")})`,
-        ]),
-      );
-
-      const result = store.dispatch(mutations);
-      if (!result.valid) return false;
-
-      // Check for defeat
-      const newState = store.getState() as BattlerState;
-      if (newState.players[opponent].hp <= 0) {
-        store.dispatch([
-          set<BattlerState>("phase", "game_over"),
-          set<BattlerState>("winner", s.activePlayer),
-          update<BattlerState>("log", (log: unknown) => [
-            ...(log as string[]),
-            `${s.players[opponent].name} is defeated! ${active.name} wins!`,
-          ]),
-        ]);
-      }
-
-      return true;
+    endTurn: {
+      description: "Discard the hand and pass the turn",
+      available: ({ phase }) => phase === "play" || "The turn has not started",
+      run(state): BattlerState {
+        const { hand, discard } = state.players[state.activePlayer];
+        const next = withPlayer(state, state.activePlayer, { hand: [], discard: [...discard, ...hand] });
+        return { ...next, activePlayer: other(state.activePlayer), phase: "draw", turn: state.turn + 1 };
+      },
     },
+  },
 
-    endTurn(): void {
-      const s = store.getState() as BattlerState;
-      if (s.phase !== "play") return;
-
-      const nextPlayer = s.activePlayer === 0 ? 1 : 0;
-
-      // Discard remaining hand
-      const mutations: Mutation<BattlerState>[] = [
-        {
-          type: "update",
-          path: `players.${s.activePlayer}`,
-          description: `Discard remaining hand`,
-          apply: (state: BattlerState): BattlerState => {
-            const player = state.players[s.activePlayer];
-            const newPlayers = [...state.players] as [Player, Player];
-            newPlayers[s.activePlayer] = {
-              ...player,
-              hand: [],
-              discard: [...player.discard, ...player.hand],
-            };
-            return { ...state, players: newPlayers };
-          },
-        },
-        set<BattlerState>("activePlayer", nextPlayer as 0 | 1),
-        set<BattlerState>("phase", "draw"),
-        update<BattlerState>("turn", (t: unknown) => (t as number) + 1),
-      ];
-
-      store.dispatch(mutations);
+  reactions: [
+    {
+      id: "defeat",
+      on: "damage",
+      run(state, { player }, ctx): BattlerState {
+        if (state.players[player].hp > 0 || state.phase === "game_over") return state;
+        const winner = player === 0 ? 1 : 0;
+        const { [player]: loser, [winner]: victor } = state.players;
+        ctx.emit("defeated", { player });
+        return say({ ...state, phase: "game_over", winner }, `${loser.name} is defeated! ${victor.name} wins!`);
+      },
     },
+  ],
+});
 
-    summary(): string {
-      const s = store.getState() as BattlerState;
-      const p1 = s.players[0];
-      const p2 = s.players[1];
-      const active = s.players[s.activePlayer];
-
-      const lines = [
-        `Turn ${s.turn} | Phase: ${s.phase} | Active: ${active.name}`,
-        `${p1.name}: ${p1.hp}/${p1.maxHp} HP, ${p1.energy} energy, ${p1.hand.length} hand, ${p1.deck.length} deck, ${p1.discard.length} discard`,
-        `${p2.name}: ${p2.hp}/${p2.maxHp} HP, ${p2.energy} energy, ${p2.hand.length} hand, ${p2.deck.length} deck, ${p2.discard.length} discard`,
-      ];
-
-      if (s.phase === "play") {
-        lines.push(
-          `Hand: ${active.hand.map((c, i) => `[${i}] ${c.name} (${c.cost}e)`).join(", ")}`,
-        );
-      }
-
-      if (s.winner !== null) {
-        lines.push(`Winner: ${s.players[s.winner].name}`);
-      }
-
-      return lines.join("\n");
-    },
-  };
+/** Get a summary of the current state */
+export function summary(s: BattlerState): string {
+  const active = s.players[s.activePlayer];
+  const lines = [
+    `Turn ${s.turn} | Phase: ${s.phase} | Active: ${active.name}`,
+    ...s.players.map((p) =>
+      `${p.name}: ${p.hp}/${p.maxHp} HP, ${p.energy} energy, ${p.hand.length} hand, ${p.deck.length} deck, ${p.discard.length} discard`),
+  ];
+  if (s.phase === "play") {
+    lines.push(`Hand: ${active.hand.map((c, i) => `[${i}] ${c.name} (${c.cost}e)`).join(", ")}`);
+  }
+  if (s.winner !== null) lines.push(`Winner: ${s.players[s.winner].name}`);
+  return lines.join("\n");
 }

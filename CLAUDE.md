@@ -23,6 +23,7 @@ arcane/
 │   ├── api-design.md              — LLM-friendly API rules, error design, naming
 │   ├── glossary.md                — Canonical definitions for all terms
 │   ├── architecture.md            — Two-layer design (Rust + TypeScript)
+│   ├── simulation.md              — defineGame() and step(): guarantees, order, limits
 │   ├── world-authoring.md         — Code-defined scenes, worlds, tilemaps
 │   ├── agent-tooling.md           — Claude Code agents, skills, MCP tools
 │   ├── audits/                    — Measured reviews behind architecture decisions
@@ -45,6 +46,7 @@ arcane/
 │   │   │   ├── test_runner.rs     — V8 test runner with #[op2] result reporting
 │   │   │   ├── render_ops.rs      — #[op2] ops: sprites, camera, tilemap, lighting, input, audio, font, viewport
 │   │   │   ├── replay_ops.rs     — #[op2] ops: physics snapshot, recording, replay
+│   │   │   ├── save_files.rs    — Save files behind the op_*_file ops: key check, atomic write
 │   │   │   ├── geometry_ops.rs   — #[op2] ops: op_geo_triangle, op_geo_line → GeoState
 │   │   │   ├── particle_ops.rs   — #[op2] ops: Rust-native particle simulation
 │   │   │   ├── target_ops.rs     — #[op2] ops: render-to-texture (stub, future)
@@ -118,6 +120,12 @@ arcane/
 │   │   ├── constraints.ts         — reachability, exactCount, minCount, maxCount, border
 │   │   ├── validate.ts            — validateLevel, generateAndTest
 │   │   └── index.ts               — Barrel export
+│   ├── sim/                       — The rule core: see docs/simulation.md
+│   │   ├── types.ts               — SimGame, World, StepResult, ActionOf, EventOf, RuleContext
+│   │   ├── game.ts                — defineGame() checks and orders rules, createWorld()
+│   │   ├── step.ts                — step(): actions, systems, reactions, events
+│   │   ├── values.ts              — Argument checks, state freezing
+│   │   └── index.ts               — Barrel export
 │   ├── state/
 │   │   ├── types.ts               — EntityId, Vec2, DeepReadonly
 │   │   ├── error.ts               — ArcaneError, createError()
@@ -185,6 +193,7 @@ arcane/
 │   ├── agent/
 │   │   ├── types.ts               — AgentConfig, ActionInfo, DescribeOptions, etc.
 │   │   ├── protocol.ts            — registerAgent(), AgentProtocol on globalThis
+│   │   ├── sim.ts                 — Agent adapter for games that run on step()
 │   │   ├── describe.ts            — Default text description renderer (minimal/normal/detailed)
 │   │   ├── mcp.ts                 — MCP tool definitions, request builders
 │   │   ├── index.ts               — Barrel export
@@ -227,7 +236,8 @@ arcane/
 │   ├── visual-polish/             — Phase 21 demo: transitions, nine-slice, trails, floating text
 │   └── wfc-dungeon/               — Phase 18 demo: WFC procedural dungeon generation
 ├── templates/
-│   └── default/                   — Scaffolded project template (AGENTS.md, docs/, types/)
+│   ├── default/                   — Scaffolded project template (AGENTS.md, docs/, types/)
+│   └── structured/                — src/ of `arcane new --structured`: actions, rules, content, tests
 ├── scripts/
 │   ├── generate-declarations.sh   — Generates per-module .d.ts files from runtime source JSDoc
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)

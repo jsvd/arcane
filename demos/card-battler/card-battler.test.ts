@@ -2,12 +2,29 @@
 import "./card-battler.ts";
 
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
-import {
-  buildStarterDeck,
-  createBattlerState,
-  createBattlerGame,
-} from "./card-battler.ts";
+import { createWorld, step } from "../../runtime/sim/index.ts";
+import type { ActionOf } from "../../runtime/sim/index.ts";
+import { battler, buildStarterDeck, summary } from "./card-battler.ts";
 import type { BattlerState } from "./card-battler.ts";
+
+const createBattlerState = (seed: number): BattlerState => createWorld(battler, { seed }).state;
+
+/** Hold one world and play it, reporting whether each action was accepted. */
+function createBattlerGame(seed: number) {
+  let world = createWorld(battler, { seed });
+  const act = (action: ActionOf<typeof battler>): boolean => {
+    const result = step(battler, world, [action]);
+    world = result.world;
+    return result.rejected.length === 0;
+  };
+  return {
+    getState: () => world.state,
+    setState: (state: BattlerState) => { world = { ...world, state }; },
+    startTurn: () => act({ type: "startTurn" }),
+    playCard: (card: number) => act({ type: "playCard", card }),
+    endTurn: () => act({ type: "endTurn" }),
+  };
+}
 
 describe("buildStarterDeck", () => {
   it("builds a 10-card starter deck", () => {
@@ -93,7 +110,7 @@ describe("game flow", () => {
     const game = createBattlerGame(42);
     game.startTurn();
 
-    const state = game.store.getState() as BattlerState;
+    const state = game.getState();
     assert.equal(state.players[0].hand.length, 3);
     assert.equal(state.players[0].deck.length, 7);
     assert.equal(state.phase, "play");
@@ -103,7 +120,7 @@ describe("game flow", () => {
     const game = createBattlerGame(42);
     game.startTurn();
 
-    const state = game.store.getState() as BattlerState;
+    const state = game.getState();
     assert.equal(state.players[0].energy, 3);
   });
 
@@ -111,13 +128,13 @@ describe("game flow", () => {
     const game = createBattlerGame(42);
     game.startTurn();
 
-    const handBefore = (game.store.getState() as BattlerState).players[0].hand;
+    const handBefore = game.getState().players[0].hand;
     const card = handBefore[0];
 
     const played = game.playCard(0);
     assert.equal(played, true);
 
-    const state = game.store.getState() as BattlerState;
+    const state = game.getState();
     assert.equal(state.players[0].hand.length, 2);
     assert.equal(state.players[0].discard.length, 1);
     assert.equal(state.players[0].discard[0].id, card.id);
@@ -127,10 +144,10 @@ describe("game flow", () => {
     const game = createBattlerGame(42);
     game.startTurn();
 
-    const card = (game.store.getState() as BattlerState).players[0].hand[0];
+    const card = game.getState().players[0].hand[0];
     game.playCard(0);
 
-    const state = game.store.getState() as BattlerState;
+    const state = game.getState();
     assert.equal(state.players[0].energy, 3 - card.cost);
   });
 
@@ -139,7 +156,7 @@ describe("game flow", () => {
     game.startTurn();
 
     // Spend energy by playing cards until we can't afford an expensive one
-    const state = game.store.getState() as BattlerState;
+    const state = game.getState();
     const expensiveIndex = state.players[0].hand.findIndex((c) => c.cost > state.players[0].energy);
     if (expensiveIndex >= 0) {
       const played = game.playCard(expensiveIndex);
@@ -158,13 +175,13 @@ describe("game flow", () => {
     const game = createBattlerGame(42);
     game.startTurn();
 
-    const hand = (game.store.getState() as BattlerState).players[0].hand;
+    const hand = game.getState().players[0].hand;
     const attackCard = hand.findIndex((c) => c.damage > 0);
     if (attackCard >= 0) {
       const card = hand[attackCard];
       game.playCard(attackCard);
 
-      const state = game.store.getState() as BattlerState;
+      const state = game.getState();
       assert.equal(state.players[1].hp, 30 - card.damage);
     }
   });
@@ -174,22 +191,22 @@ describe("game flow", () => {
     game.startTurn();
 
     // Damage player 1 first so healing is visible
-    const state = game.store.getState() as BattlerState;
-    game.store.replaceState({
+    const state = game.getState();
+    game.setState({
       ...state,
       players: [
         { ...state.players[0], hp: 20 },
         state.players[1],
-      ] as [typeof state.players[0], typeof state.players[1]],
-    } as BattlerState);
+      ],
+    });
 
-    const hand = (game.store.getState() as BattlerState).players[0].hand;
+    const hand = game.getState().players[0].hand;
     const healCard = hand.findIndex((c) => c.heal > 0);
     if (healCard >= 0) {
       const card = hand[healCard];
-      const hpBefore = (game.store.getState() as BattlerState).players[0].hp;
+      const hpBefore = game.getState().players[0].hp;
       game.playCard(healCard);
-      const hpAfter = (game.store.getState() as BattlerState).players[0].hp;
+      const hpAfter = game.getState().players[0].hp;
       assert.equal(hpAfter, Math.min(30, hpBefore + card.heal));
     }
   });
@@ -199,7 +216,7 @@ describe("game flow", () => {
     game.startTurn();
     game.endTurn();
 
-    const state = game.store.getState() as BattlerState;
+    const state = game.getState();
     assert.equal(state.activePlayer, 1);
     assert.equal(state.phase, "draw");
     assert.equal(state.turn, 2);
@@ -209,12 +226,12 @@ describe("game flow", () => {
     const game = createBattlerGame(42);
     game.startTurn();
 
-    const handSize = (game.store.getState() as BattlerState).players[0].hand.length;
+    const handSize = game.getState().players[0].hand.length;
     assert.ok(handSize > 0);
 
     game.endTurn();
 
-    const state = game.store.getState() as BattlerState;
+    const state = game.getState();
     assert.equal(state.players[0].hand.length, 0);
     assert.ok(state.players[0].discard.length >= handSize);
   });
@@ -224,9 +241,56 @@ describe("game flow", () => {
     game.startTurn();
     game.playCard(0);
 
-    const state = game.store.getState() as BattlerState;
+    const state = game.getState();
     assert.ok(state.log.length >= 2); // turn header + card play
     assert.ok(state.log[0].includes("Turn 1"));
+  });
+});
+
+describe("rules", () => {
+  const reason = (state: Partial<BattlerState>, action: ActionOf<typeof battler>) => {
+    const world = createWorld(battler, { seed: 42 });
+    return step(battler, { ...world, state: { ...world.state, ...state } }, [action]).rejected[0]?.reason;
+  };
+  const strike = { id: 1, name: "Strike", cost: 1, damage: 6, heal: 0 };
+  const drain = { id: 2, name: "Drain", cost: 1, damage: 5, heal: 5 };
+
+  /** Player 1 to play `hand` against an opponent with 5 HP. */
+  function showdown(hand: BattlerState["players"][0]["hand"], energy = 3) {
+    const world = createWorld(battler, { seed: 42 });
+    const [one, two] = world.state.players;
+    const state: BattlerState = {
+      ...world.state, phase: "play", players: [{ ...one, hand, hp: 10, energy }, { ...two, hp: 5 }],
+    };
+    return { ...world, state };
+  }
+
+  it("says why an action is illegal", () => {
+    assert.equal(reason({}, { type: "playCard", card: 0 }), "Cards can only be played after startTurn");
+    assert.equal(reason({}, { type: "endTurn" }), "The turn has not started");
+    assert.equal(reason({ phase: "play" }, { type: "startTurn" }), "The turn has already started");
+    assert.equal(reason({ phase: "play" }, { type: "playCard", card: 7 }), "There is no card 7 in a hand of 0");
+    assert.equal(reason(showdown([strike], 0).state, { type: "playCard", card: 0 }), "Strike costs 1 energy, and 0 is left");
+  });
+
+  it("defeats a player through a reaction, after the whole card has resolved", () => {
+    const { world, events } = step(battler, showdown([drain]), [{ type: "playCard", card: 0 }]);
+    assert.deepEqual(events, [
+      { type: "damage", player: 1, amount: 5, cause: { action: "playCard", index: 0 } },
+      { type: "healed", player: 0, amount: 5, cause: { action: "playCard", index: 0 } },
+      { type: "defeated", player: 1, cause: { reaction: "defeat", event: 0 } },
+    ]);
+    assert.deepEqual([world.state.phase, world.state.winner, world.state.players[0].hp], ["game_over", 0, 15]);
+    assert.deepEqual(world.state.log, [
+      "Player 1 plays Drain (5 damage to Player 2, heal 5 to Player 1)", "Player 2 is defeated! Player 1 wins!",
+    ]);
+  });
+
+  it("summarizes the hand and the winner", () => {
+    const start = showdown([strike]);
+    assert.ok(summary(start.state).includes("Hand: [0] Strike (1e)"));
+    const { world } = step(battler, start, [{ type: "playCard", card: 0 }]);
+    assert.ok(summary(world.state).endsWith("Winner: Player 1"));
   });
 });
 
@@ -237,7 +301,7 @@ describe("full game simulation", () => {
     const maxTurns = 50;
 
     while (turns < maxTurns) {
-      const state = game.store.getState() as BattlerState;
+      const state = game.getState();
       if (state.phase === "game_over") break;
 
       if (state.phase === "draw") {
@@ -246,7 +310,7 @@ describe("full game simulation", () => {
         // Play all affordable cards
         let played = true;
         while (played) {
-          const s = game.store.getState() as BattlerState;
+          const s = game.getState();
           if (s.phase !== "play") break;
 
           const hand = s.players[s.activePlayer].hand;
@@ -258,7 +322,7 @@ describe("full game simulation", () => {
           }
         }
 
-        if ((game.store.getState() as BattlerState).phase === "play") {
+        if (game.getState().phase === "play") {
           game.endTurn();
         }
       }
@@ -266,7 +330,7 @@ describe("full game simulation", () => {
       turns++;
     }
 
-    const final = game.store.getState() as BattlerState;
+    const final = game.getState();
     assert.equal(final.phase, "game_over");
     assert.notEqual(final.winner, null);
     assert.ok(final.log.length > 0);
@@ -282,7 +346,7 @@ describe("full game simulation", () => {
       let turns = 0;
 
       while (turns < 50) {
-        const state = game.store.getState() as BattlerState;
+        const state = game.getState();
         if (state.phase === "game_over") break;
 
         if (state.phase === "draw") {
@@ -290,7 +354,7 @@ describe("full game simulation", () => {
         } else if (state.phase === "play") {
           let played = true;
           while (played) {
-            const s = game.store.getState() as BattlerState;
+            const s = game.getState();
             if (s.phase !== "play") break;
             const hand = s.players[s.activePlayer].hand;
             const affordable = hand.findIndex((c) => c.cost <= s.players[s.activePlayer].energy);
@@ -300,14 +364,14 @@ describe("full game simulation", () => {
               played = false;
             }
           }
-          if ((game.store.getState() as BattlerState).phase === "play") {
+          if (game.getState().phase === "play") {
             game.endTurn();
           }
         }
         turns++;
       }
 
-      return (game.store.getState() as BattlerState).log;
+      return game.getState().log;
     }
 
     const log1 = simulate(42);
@@ -325,13 +389,13 @@ describe("zone integrity", () => {
       return p.deck.length + p.hand.length + p.discard.length;
     }
 
-    const initial = game.store.getState() as BattlerState;
+    const initial = game.getState();
     const initialTotal0 = totalCards(initial, 0);
     const initialTotal1 = totalCards(initial, 1);
 
     // Play several turns
     for (let i = 0; i < 6; i++) {
-      const s = game.store.getState() as BattlerState;
+      const s = game.getState();
       if (s.phase === "game_over") break;
       if (s.phase === "draw") game.startTurn();
       else {
@@ -340,7 +404,7 @@ describe("zone integrity", () => {
       }
     }
 
-    const after = game.store.getState() as BattlerState;
+    const after = game.getState();
     assert.equal(totalCards(after, 0), initialTotal0);
     assert.equal(totalCards(after, 1), initialTotal1);
   });
@@ -349,14 +413,14 @@ describe("zone integrity", () => {
     const game = createBattlerGame(42);
     game.startTurn();
 
-    const s1 = game.store.getState() as BattlerState;
+    const s1 = game.getState();
     assert.equal(s1.players[0].hand.length, 3);
     assert.equal(s1.players[0].deck.length, 7);
     assert.equal(s1.players[0].discard.length, 0);
 
     game.playCard(0);
 
-    const s2 = game.store.getState() as BattlerState;
+    const s2 = game.getState();
     assert.equal(s2.players[0].hand.length, 2);
     assert.equal(s2.players[0].discard.length, 1);
   });

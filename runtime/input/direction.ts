@@ -137,6 +137,12 @@ export function directionName(dir: SpriteDirection): string {
   return names[dir] ?? 'Unknown';
 }
 
+// The values follow grid order, not compass order, so turning needs its own list.
+const CLOCKWISE: readonly SpriteDirection[] = [
+  SpriteDirection.N, SpriteDirection.NE, SpriteDirection.E, SpriteDirection.SE,
+  SpriteDirection.S, SpriteDirection.SW, SpriteDirection.W, SpriteDirection.NW,
+];
+
 /**
  * Get the opposite direction.
  * @param dir - SpriteDirection to reverse
@@ -146,18 +152,18 @@ export function directionName(dir: SpriteDirection): string {
  * const opposite = oppositeDirection(SpriteDirection.N); // SpriteDirection.S
  */
 export function oppositeDirection(dir: SpriteDirection): SpriteDirection {
-  return (dir + 4) % 8 as SpriteDirection;
+  return rotateDirection(dir, 4);
 }
 
 /**
- * Rotate a direction clockwise by 45 degrees.
+ * Rotate a direction clockwise in 45-degree steps.
  * @param dir - SpriteDirection to rotate
- * @param steps - Number of 45-degree steps (default: 1)
+ * @param steps - Whole number of steps, negative for counter-clockwise (default: 1)
  * @returns The rotated direction
  *
  * @example
  * const rotated = rotateDirection(SpriteDirection.N, 2); // SpriteDirection.E
  */
 export function rotateDirection(dir: SpriteDirection, steps: number = 1): SpriteDirection {
-  return (dir + steps) % 8 as SpriteDirection;
+  return CLOCKWISE[(((CLOCKWISE.indexOf(dir) + steps) % 8) + 8) % 8];
 }
