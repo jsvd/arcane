@@ -81,13 +81,14 @@ function selectHeuristic(name: string): (dx: number, dy: number) => number {
  * with a binary min-heap for the open set.
  *
  * Returns immediately if start equals goal, or if either endpoint is
- * out of bounds / unwalkable. Stops early if `maxIterations` is exceeded.
+ * out of bounds / unwalkable. By default `found: false` means there is no path.
+ * If `maxIterations` is set, check `truncated` first.
  *
  * @param grid - The pathfinding grid with dimensions, walkability, and optional cost function.
  * @param start - Starting tile position (integer coordinates).
  * @param goal - Goal tile position (integer coordinates).
  * @param options - Optional search parameters: diagonal movement, max iterations, heuristic.
- * @returns A {@link PathResult} with `found`, `path`, `cost`, and `explored` count.
+ * @returns A {@link PathResult} with `found`, `truncated`, `path`, `cost`, and `explored` count.
  *
  * @example
  * ```ts
@@ -110,8 +111,8 @@ export function findPath(
   options?: PathOptions,
 ): PathResult {
   const diagonal = options?.diagonal ?? false;
-  const maxIterations = options?.maxIterations ?? 10000;
-  const heuristic = selectHeuristic(options?.heuristic ?? "manhattan");
+  const maxIterations = options?.maxIterations ?? Infinity;
+  const heuristic = selectHeuristic(options?.heuristic ?? (diagonal ? "chebyshev" : "manhattan"));
 
   const { width, height, isWalkable } = grid;
   const getCost = grid.cost;
@@ -123,7 +124,7 @@ export function findPath(
 
   // Trivial case
   if (sx === gx && sy === gy) {
-    return { found: true, path: [{ x: sx, y: sy }], cost: 0, explored: 0 };
+    return { found: true, truncated: false, path: [{ x: sx, y: sy }], cost: 0, explored: 0 };
   }
 
   // Out of bounds or unwalkable endpoints
@@ -132,7 +133,7 @@ export function findPath(
     gx < 0 || gx >= width || gy < 0 || gy >= height ||
     !isWalkable(sx, sy) || !isWalkable(gx, gy)
   ) {
-    return { found: false, path: [], cost: 0, explored: 0 };
+    return { found: false, truncated: false, path: [], cost: 0, explored: 0 };
   }
 
   const size = width * height;
@@ -157,14 +158,13 @@ export function findPath(
   let iterations = 0;
 
   while (heap.length > 0) {
-    if (iterations >= maxIterations) {
-      return { found: false, path: [], cost: 0, explored: iterations };
-    }
-
     const current = heapPop(heap)!;
     const ci = current.index;
 
     if (closed[ci]) continue;
+    if (iterations >= maxIterations) {
+      return { found: false, truncated: true, path: [], cost: 0, explored: iterations };
+    }
     closed[ci] = 1;
     iterations++;
 
@@ -177,7 +177,7 @@ export function findPath(
         idx = parentIdx[idx];
       }
       path.reverse();
-      return { found: true, path, cost: gCost[goalIdx], explored: iterations };
+      return { found: true, truncated: false, path, cost: gCost[goalIdx], explored: iterations };
     }
 
     const cx = ci % width;
@@ -216,5 +216,5 @@ export function findPath(
     }
   }
 
-  return { found: false, path: [], cost: 0, explored: iterations };
+  return { found: false, truncated: false, path: [], cost: 0, explored: iterations };
 }

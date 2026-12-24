@@ -104,7 +104,7 @@ const faults = [
     name: "short-path-search",
     breaks: "findPath gives up after 100 tiles and says there is no path",
     file: "runtime/pathfinding/astar.ts",
-    from: "options?.maxIterations ?? 10000",
+    from: "options?.maxIterations ?? Infinity",
     to: "options?.maxIterations ?? 100",
     caughtBy: [[PLAY, "finds the stairs of a generated dungeon at the flood-fill distance", /findPath missed a route of \d+ steps/]],
   },
