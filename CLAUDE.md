@@ -153,6 +153,7 @@ arcane/
 │   │   ├── recording.ts           — createRecorder(), replay(), encodeRecording(), decodeRecording()
 │   │   ├── seek.ts                — seek(), fork(): any tick of a recording, branches with a lineage
 │   │   ├── compare.ts             — World hashes, first difference between two worlds
+│   │   ├── trace.ts               — createTracer(), explainChange(), staleRules(): which rule changed a field
 │   │   ├── trig.ts                — sin() and cos() that are the same in every host
 │   │   ├── rule-scope.ts          — Refuses device, physics and effect calls inside rules
 │   │   └── index.ts               — Barrel export

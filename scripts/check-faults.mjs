@@ -44,6 +44,7 @@ const PATHS = "runtime/pathfinding/guarantees.test.ts";
 const TRACE = "runtime/spatial/trace.test.ts";
 const POINTS = "runtime/spatial/trace-reference.test.ts";
 const SIGHT = "demos/two-storey-ruin/sight.test.ts";
+const CHANGES = "runtime/sim/trace.test.ts";
 const LEVEL = "runtime/spatial/level.test.ts";
 const RUIN_LEVEL = "demos/two-storey-ruin/level.test.ts";
 const TRANSFER = "demos/verified-transfer/verified-transfer.test.ts";
@@ -614,6 +615,8 @@ const faults = [
     from: "next = seeds.int(0, 2 ** 31 - 1)",
     to: "next = next + 1",
     caughtBy: [[REGENERATE, "does not hand out the level of a neighbouring seed", /101 !== 200/]],
+  },
+  {
     name: "forgotten-camera",
     breaks: "Without a window, the camera reads as the origin whatever was set, as before #81",
     file: "runtime/rendering/camera.ts",
@@ -911,6 +914,92 @@ const faults = [
     from: "!volume.passes?.includes(kind)",
     to: "true",
     caughtBy: [[SIGHT, "sees through glass that stops an arrow", /./], [POINTS, /random worlds/, /sight|projectile/]],
+  },
+  {
+    name: "guessed-writer",
+    breaks: "An edited world is blamed on the next rule that runs",
+    file: "runtime/sim/step.ts",
+    from: "    watch?.(state, null);\n",
+    to: "",
+    caughtBy: [
+      [CHANGES, "a world that was edited between two steps", /reaction:wound|system:heal|action:strike/],
+      [CHANGES, "an object edited in place, also while an action is looked at", /./],
+    ],
+  },
+  {
+    name: "unnoticed-edit",
+    breaks: "A trace holds the live objects, so an edit inside one is not seen",
+    file: "runtime/sim/trace.ts",
+    from: "if (!_isObject(value) || settled.has(value)) return value;",
+    to: "if (value !== settled) return value;",
+    caughtBy: [[CHANGES, "an object edited in place, also while an action is looked at", /./]],
+  },
+  {
+    name: "refused-action-blamed",
+    breaks: "A change is put down to the action at the same place in the list, which was refused",
+    file: "runtime/sim/trace.ts",
+    from: "refused.filter((other) => other < index).length",
+    to: "0",
+    caughtBy: [[CHANGES, "leaves out refused actions and says which of several did it", /./]],
+  },
+  {
+    name: "dropped-means-unchanged",
+    breaks: "A tick that the trace no longer has is explained as one without changes",
+    file: "runtime/sim/trace.ts",
+    from: "tick >= first && tick <= latest.tick",
+    to: "tick <= latest.tick",
+    caughtBy: [[CHANGES, "a tick that was dropped, not played or before the start", /complete/]],
+  },
+  {
+    name: "endless-trace",
+    breaks: "A trace keeps every write whatever its bound",
+    file: "runtime/sim/trace.ts",
+    from: 'while (limit !== "all" && held > limit)',
+    to: "while (false)",
+    caughtBy: [
+      [CHANGES, "never holds more than asked for, not even within one tick", /held/],
+      [CHANGES, "a tick that was dropped, not played or before the start", /./],
+    ],
+  },
+  {
+    name: "mixed-traces",
+    breaks: "After a rewind, a trace still has the ticks of the future that was left",
+    file: "runtime/sim/trace.ts",
+    from: "if (!latest || (world !== latest && (known.has(world) || world.tick !== latest.tick)))",
+    to: "if (!latest)",
+    caughtBy: [[CHANGES, "what came before a rewind or another run", /./]],
+  },
+  {
+    name: "traced-game-differs",
+    breaks: "A traced step does something else than a plain one",
+    file: "runtime/sim/trace.ts",
+    from: "_watchedStep(played, world, actions, watch)",
+    to: "_watchedStep(played, world, [...actions].reverse(), watch)",
+    caughtBy: [[CHANGES, "in random games, with dice, shuffles and refused actions", /./]],
+  },
+  {
+    name: "explained-by-other-rules",
+    breaks: "A tick that these rules play differently is explained anyway",
+    file: "runtime/sim/trace.ts",
+    from: "if (difference) {",
+    to: "if (false) {",
+    caughtBy: [[CHANGES, "refuses another revision and rules that play it differently", /none/]],
+  },
+  {
+    name: "unverified-explanation",
+    breaks: "An explanation is called complete although the recording has nothing to compare with",
+    file: "runtime/sim/trace.ts",
+    from: "if (hashes || checkpoints.some((checkpoint) => checkpoint.tick === tick))",
+    to: "if (true)",
+    caughtBy: [[CHANGES, "does not claim more than the recording can show", /complete/]],
+  },
+  {
+    name: "stale-rule-trusted",
+    breaks: "A rule with another text on the same line passes as the one that ran",
+    file: "runtime/sim/trace.ts",
+    from: 'found.code !== code ? [{ by, reason: "changed", was, now }] : ',
+    to: "",
+    caughtBy: [[CHANGES, "are named, whether they moved, changed or are gone", /moved/]],
   },
   {
     name: "foliage-takes-space",

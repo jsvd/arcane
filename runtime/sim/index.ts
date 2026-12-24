@@ -36,3 +36,5 @@ export { cos, sin } from "./trig.ts";
 export { describeGame } from "./manifest.ts";
 export type { ManifestOptions, GameManifest } from "./manifest.ts";
 export { parseManifest } from "./manifest-schema.ts";
+export { createTracer, explainChange, staleRules } from "./trace.ts";
+export type { Explanation, Tracer, TracerOptions } from "./trace.ts";
