@@ -8,6 +8,8 @@ All notable changes to Arcane are documented here.
 - **`step`** — `defineGame()`, `createWorld()` and `step()` in `@arcane/runtime/sim`. A game is data plus typed actions, ordered systems and reactions to events. One function applies them for keys, agents, previews and tests. An illegal action is refused with a reason, a throwing rule changes nothing, and rules that edit their input are caught. See [Simulation](docs/simulation.md)
 - **Structured template** — `arcane new <name> --structured` (also `arcane init`) starts from a small game with inventory, equipment, combat, an agent and tests. The default template is unchanged
 - **Agents on `step`** — `registerAgent({ game, world, commit })` gives an agent the game's own actions. Results include events
+### Security
+- **Debug servers were open to the network** — the MCP server, which is on by default, and the HTTP inspector accepted requests from other machines and from any web page. They could run game actions, run tests and reload. Both now listen on 127.0.0.1 only and refuse requests with a foreign `Host` or `Origin`. The catalog browser had the same hole for web pages. There is no option to expose them
 
 ### Fixed
 - **Previews over MCP** — `simulate_action` always answered `Unknown action`

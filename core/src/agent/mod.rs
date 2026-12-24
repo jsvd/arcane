@@ -1,5 +1,6 @@
 pub mod dispatch;
 pub mod inspector;
+pub mod local_http;
 pub mod mcp;
 
 use std::sync::mpsc;

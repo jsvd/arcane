@@ -4,32 +4,25 @@ use std::time::Duration;
 
 use deno_core::serde_json::{self, Value};
 
-use super::{InspectorRequest, InspectorResponse, RequestSender};
+use super::{local_http, InspectorRequest, InspectorResponse, RequestSender};
 
 /// Start the HTTP inspector server on a background thread.
 /// Returns a join handle and the actual port the server bound to (useful when port=0).
 pub fn start_inspector(port: u16, request_tx: RequestSender) -> (JoinHandle<()>, mpsc::Receiver<u16>) {
     let (port_tx, port_rx) = mpsc::channel();
     let handle = thread::spawn(move || {
-        let addr = format!("0.0.0.0:{port}");
-        let server = match tiny_http::Server::http(&addr) {
-            Ok(s) => s,
+        let (server, actual_port) = match local_http::bind(port) {
+            Ok(bound) => bound,
             Err(e) => {
-                eprintln!("[inspector] Failed to start on {addr}: {e}");
+                eprintln!("[inspector] Failed to start on port {port}: {e}");
                 return;
             }
-        };
-
-        // Report the actual bound port (may differ from requested when port=0)
-        let actual_port = match server.server_addr() {
-            tiny_http::ListenAddr::IP(addr) => addr.port(),
-            _ => port,
         };
         let _ = port_tx.send(actual_port);
 
         eprintln!("[inspector] Listening on http://localhost:{actual_port}");
 
-        for mut request in server.incoming_requests() {
+        for mut request in local_http::requests(&server) {
             let url = request.url().to_string();
             let method = request.method().as_str().to_uppercase();
 
@@ -181,22 +174,10 @@ fn build_http_response(resp: InspectorResponse) -> tiny_http::Response<std::io::
     let status = tiny_http::StatusCode(resp.status);
     let content_type =
         tiny_http::Header::from_bytes(&b"Content-Type"[..], resp.content_type.as_bytes()).unwrap();
-    let cors =
-        tiny_http::Header::from_bytes(&b"Access-Control-Allow-Origin"[..], &b"*"[..]).unwrap();
-    let cors_headers = tiny_http::Header::from_bytes(
-        &b"Access-Control-Allow-Headers"[..],
-        &b"Content-Type"[..],
-    )
-    .unwrap();
-    let cors_methods = tiny_http::Header::from_bytes(
-        &b"Access-Control-Allow-Methods"[..],
-        &b"GET, POST, OPTIONS"[..],
-    )
-    .unwrap();
 
     tiny_http::Response::new(
         status,
-        vec![content_type, cors, cors_headers, cors_methods],
+        vec![content_type],
         std::io::Cursor::new(data),
         Some(data_len),
         None,

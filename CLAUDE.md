@@ -86,7 +86,8 @@ arcane/
 │   │   │   └── input.rs           — Keyboard/mouse state tracking
 │   │   └── agent/                 — [feature = "renderer"]
 │   │       ├── mod.rs             — InspectorRequest/Response types, channel types
-│   │       └── inspector.rs       — tiny_http HTTP server on background thread
+│   │       ├── inspector.rs       — tiny_http HTTP server on background thread
+│   │       └── local_http.rs      — Loopback-only listener shared by inspector, MCP and catalog
 │   │   └── audio/                 — [feature = "renderer"]
 │   │       └── mod.rs             — AudioCommand, audio_channel(), start_audio_thread() (rodio)
 │   └── tests/                     — Rust integration tests

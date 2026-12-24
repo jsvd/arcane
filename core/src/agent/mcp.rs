@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use deno_core::serde_json::{self, Value, json};
 
-use super::{InspectorRequest, InspectorResponse, RequestSender};
+use super::{local_http, InspectorRequest, InspectorResponse, RequestSender};
 
 /// MCP tool definition sent to clients in the tools/list response.
 #[derive(Debug)]
@@ -93,32 +93,19 @@ pub fn start_mcp_server(
 ) -> (JoinHandle<()>, mpsc::Receiver<u16>) {
     let (port_tx, port_rx) = mpsc::channel();
     let handle = thread::spawn(move || {
-        let addr = format!("0.0.0.0:{port}");
-        let server = match tiny_http::Server::http(&addr) {
-            Ok(s) => s,
+        let (server, actual_port) = match local_http::bind(port) {
+            Ok(bound) => bound,
             Err(e) => {
-                eprintln!("[mcp] Failed to start on {addr}: {e}");
+                eprintln!("[mcp] Failed to start on port {port}: {e}");
                 return;
             }
-        };
-
-        // Report the actual bound port (may differ from requested when port=0)
-        let actual_port = match server.server_addr() {
-            tiny_http::ListenAddr::IP(addr) => addr.port(),
-            _ => port,
         };
         let _ = port_tx.send(actual_port);
 
         eprintln!("[mcp] MCP server listening on http://localhost:{actual_port}");
 
-        for mut request in server.incoming_requests() {
+        for mut request in local_http::requests(&server) {
             let method = request.method().as_str().to_uppercase();
-
-            // Handle CORS preflight
-            if method == "OPTIONS" {
-                let _ = request.respond(build_cors_response());
-                continue;
-            }
 
             if method != "POST" {
                 let resp = build_json_response(
@@ -365,31 +352,14 @@ fn build_json_response(
     let status = tiny_http::StatusCode(status);
     let content_type =
         tiny_http::Header::from_bytes(&b"Content-Type"[..], &b"application/json"[..]).unwrap();
-    let cors =
-        tiny_http::Header::from_bytes(&b"Access-Control-Allow-Origin"[..], &b"*"[..]).unwrap();
-    let cors_headers = tiny_http::Header::from_bytes(
-        &b"Access-Control-Allow-Headers"[..],
-        &b"Content-Type"[..],
-    )
-    .unwrap();
-    let cors_methods = tiny_http::Header::from_bytes(
-        &b"Access-Control-Allow-Methods"[..],
-        &b"GET, POST, OPTIONS"[..],
-    )
-    .unwrap();
 
     tiny_http::Response::new(
         status,
-        vec![content_type, cors, cors_headers, cors_methods],
+        vec![content_type],
         std::io::Cursor::new(data),
         Some(data_len),
         None,
     )
-}
-
-/// Build a CORS preflight response.
-fn build_cors_response() -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
-    build_json_response(204, "")
 }
 
 #[cfg(test)]

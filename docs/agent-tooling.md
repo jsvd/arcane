@@ -132,6 +132,8 @@ arcane mcp my-game.ts              # Auto-discovers or launches dev server
 
 The server responds to standard MCP protocol messages: `initialize`, `tools/list`, `tools/call`, and `ping`.
 
+The MCP server, the HTTP inspector and `arcane catalog` listen on 127.0.0.1 only. They answer 403 when the `Host` or `Origin` header names another machine, so web pages cannot use them. Clients may leave out both headers. To reach a game on another machine, use an SSH tunnel.
+
 ### Available Tools
 
 Check `tools/list` against the [server definitions](../core/src/agent/mcp.rs) for the running version. Preview and rewind use the [logical snapshot codec](architecture.md#logical-snapshots) to preserve Arcane RNG cursors. Inspector responses are JSON for display. To save resumable state in TypeScript, use `encodeSnapshot(agent.captureSnapshot().state)`.
