@@ -10,7 +10,7 @@ import { PageInput } from "./input.ts";
 import { glyphs } from "./native.ts";
 import { createRenderer } from "./renderer.ts";
 import { createWebStorage } from "./storage.ts";
-import { UNSUPPORTED } from "./unsupported.ts";
+import { GAMEPADS } from "./unsupported.ts";
 import type { Unsupported } from "./unsupported.ts";
 
 export type Game = {
@@ -62,7 +62,7 @@ export async function start({ load, files, texts, debug }: Game): Promise<void> 
     unsupported.push(what);
     console.warn(`[arcane] Not supported in a browser: ${what.feature}. ${what.effect}`);
   };
-  window.addEventListener("gamepadconnected", () => report({ feature: "gamepads", effect: UNSUPPORTED.gamepads }), { once: true });
+  window.addEventListener("gamepadconnected", () => report(GAMEPADS), { once: true });
   window.addEventListener("error", ({ message: text }: any) => stop(`The game stopped. ${text}`));
   window.addEventListener("unhandledrejection", ({ reason }: any) => stop(`The game stopped. ${reason}`));
 

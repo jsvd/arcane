@@ -3,8 +3,8 @@ export type Gpu = any;
 
 // Values of GPUBufferUsage, GPUShaderStage and GPUTextureUsage
 export const COPY_DST = 8, INDEX_BUFFER = 16, VERTEX_BUFFER = 32, UNIFORM = 64;
-export const VERTEX = 1, FRAGMENT = 2;
-export const TEXTURE_COPY_DST = 2, TEXTURE_BINDING = 4, RENDER_ATTACHMENT = 16;
+export const VERTEX = 1, FRAGMENT = 2, COMPUTE = 4;
+export const TEXTURE_COPY_DST = 2, TEXTURE_BINDING = 4, STORAGE_BINDING = 8, RENDER_ATTACHMENT = 16;
 
 export type Uniform = { buffer: Gpu; group: Gpu };
 export type Tools = ReturnType<typeof createTools>;

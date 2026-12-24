@@ -12,6 +12,7 @@ import type { Gpu, Uniform } from "./gpu.ts";
 import { shaders } from "./native.ts";
 import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, planPass, STENCIL_START, viewMatrix } from "./plan.ts";
 import type { Batch, Floats, Phase, Stencil, Step } from "./plan.ts";
+import { createRadiance } from "./radiance.ts";
 import { SDF_FLOATS, sdfShader } from "./sdf.ts";
 
 /** How a shader reads an image. */
@@ -23,7 +24,11 @@ type Surface = {
   /** For masks and depth. Made when they are first drawn, and again when the size changes. */
   depths?: Gpu;
 };
-type Buffers = { instances: Gpu; corners: Gpu; sdf: Gpu; vertices: Gpu };
+type Buffers = {
+  instances: Gpu; corners: Gpu; sdf: Gpu; vertices: Gpu;
+  /** Lights for materials that GI is about to shine on, or null. */
+  giLighting: Gpu;
+};
 
 const MAX_LIGHTS = 8;
 /** Of a custom shader: 2 built in and 14 of the game, four numbers each. */
@@ -155,7 +160,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     const lighting = uniform(4 + MAX_LIGHTS * 8, lightingLayout);
     return {
       camera: uniform(16, cameraLayout), lighting,
-      /** The same lights for sprites with a material, and the light of GI, which there is none of. */
+      /** The same lights for sprites with a material, without GI. */
       materialLighting: bind(materialLightingLayout, { buffer: lighting.buffer }, black, smoothSampler),
     };
   };
@@ -294,13 +299,13 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     return surface.depths.createView();
   };
 
-  /** Clear a surface and draw into it. Steps without masks and depth share a render pass. */
-  const drawSteps = (encoder: Gpu, surface: Surface, clearValue: Gpu, steps: Step[], buffers: Buffers) => {
+  /** Draw into a surface, which is cleared before if there is a color. Steps without masks and depth share a render pass. */
+  const drawSteps = (encoder: Gpu, surface: Surface, clearValue: Gpu | undefined, steps: Step[], buffers: Buffers) => {
     let pass: Gpu;
     let hasAttachment = false;
     for (const step of steps.length ? steps : [NOTHING]) {
       if (!pass || hasAttachment || step.attached) {
-        const loadOp = pass ? "load" : "clear";
+        const loadOp = pass || !clearValue ? "load" : "clear";
         pass?.end();
         hasAttachment = step.attached;
         pass = encoder.beginRenderPass({
@@ -316,7 +321,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     pass.end();
   };
 
-  const drawStep = (pass: Gpu, { attached, batches }: Step, { instances, corners, sdf, vertices }: Buffers) => {
+  const drawStep = (pass: Gpu, { attached, batches }: Step, { instances, corners, sdf, vertices, giLighting }: Buffers) => {
     for (const batch of batches) {
       const { camera, lighting, materialLighting } = spaces[batch.space];
       if (attached) pass.setStencilReference(batch.reference);
@@ -341,7 +346,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       const material = materials.get(batch.material);
       pass.setPipeline(pipelineOf(batch, material !== undefined));
       pass.setBindGroup(1, batch.repeat ? texture.repeated : texture.clamped);
-      pass.setBindGroup(2, material ? materialLighting : lighting.group);
+      pass.setBindGroup(2, !material ? lighting.group : batch.space === "world" && giLighting || materialLighting);
       if (batch.shader) pass.setBindGroup(3, custom.get(batch.shader)!.uniform.group);
       else if (material) pass.setBindGroup(3, bindMaterial(material));
       pass.setVertexBuffer(1, instances);
@@ -360,6 +365,8 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
 
   const window: Surface = { view: null, width: 0, height: 0 };
   const effects = createEffects(tools, format);
+  /** Made when a game first turns GI on. */
+  let radiance: ReturnType<typeof createRadiance> | undefined;
 
   return {
     addPixels(id, { width, height, rgba }, sampling) {
@@ -404,15 +411,16 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     render({ camera, background, lighting, passes, shaderParams, effectParams }, input) {
       numbers.clear();
       // The passes of a render target follow each other, and those of the window come last
-      const surfaces: { target: number | null; steps: Step[] }[] = [];
+      const surfaces: { target: number | null; world: Step[]; screen: Step[] }[] = [];
+      const add = (target: number | null) => surfaces.push({ target, world: [], screen: [] });
       for (const pass of passes) {
-        if (surfaces.at(-1)?.target !== pass.target) surfaces.push({ target: pass.target, steps: [] });
-        surfaces.at(-1)!.steps.push(...planPass(pass, numbers));
+        if (surfaces.at(-1)?.target !== pass.target) add(pass.target);
+        surfaces.at(-1)![pass.space].push(...planPass(pass, numbers));
       }
-      if (surfaces.at(-1)?.target !== null) surfaces.push({ target: null, steps: [] });
+      if (surfaces.at(-1)?.target !== null) add(null);
       const buffers = {
         instances: uploadInstances(numbers.instances), corners: uploadCorners(numbers.corners),
-        sdf: uploadSdf(numbers.sdf), vertices: uploadVertices(numbers.vertices),
+        sdf: uploadSdf(numbers.sdf), vertices: uploadVertices(numbers.vertices), giLighting: null,
       };
       setLights(spaces.world.lighting.buffer, lighting);
       setParams(shaderParams, input);
@@ -422,7 +430,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       const shown = context.getCurrentTexture().createView({ format });
       Object.assign(window, { view: effects.any ? effects.input(width, height) : shown, width, height });
       const corner = { x: 0, y: 0, zoom: 1 };
-      for (const { target, steps } of surfaces) {
+      for (const { target, world, screen } of surfaces) {
         const surface = target === null ? window : targets.get(target);
         if (!surface) continue;
         // A target shows its whole area from the corner, whatever the camera does, and starts out transparent
@@ -431,7 +439,16 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
         device.queue.writeBuffer(spaces.world.camera.buffer, 0, viewMatrix(view, size));
         device.queue.writeBuffer(spaces.screen.camera.buffer, 0, viewMatrix(corner, size));
         const encoder = device.createCommandEncoder();
-        drawSteps(encoder, surface, clear, steps, buffers);
+        if (target === null && lighting.gi.enabled) {
+          radiance ??= createRadiance(tools, format);
+          const light = radiance.compute(encoder, lighting, camera, input.viewport);
+          const giLighting = bind(materialLightingLayout, { buffer: spaces.world.lighting.buffer }, light, smoothSampler);
+          drawSteps(encoder, surface, clear, world, { ...buffers, giLighting });
+          radiance.compose(encoder, surface.view); // It never reaches the screen space
+          if (screen.length) drawSteps(encoder, surface, undefined, screen, buffers);
+        } else {
+          drawSteps(encoder, surface, clear, [...world, ...screen], buffers);
+        }
         if (target === null && effects.any) effects.apply(encoder, shown);
         // The next surface has another camera in the same buffer
         device.queue.submit([encoder.finish()]);

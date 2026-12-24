@@ -75,7 +75,10 @@ export function generate() {
 /** The built-in font as hexadecimal digits, 8 bytes for each glyph. */
 export const glyphs = ${source(glyphs())};
 
-export const shaders = ${source(Object.fromEntries(["sprite", "material", "geom", "msdf"].map((name) => [name, wgsl(name)])))};
+export const shaders = ${source({
+    ...Object.fromEntries(["sprite", "material", "geom", "msdf", "radiance"].map((name) => [name, wgsl(name)])),
+    compose: constant("radiance.rs", "COMPOSE_WGSL"),
+  })};
 
 /** Post-processing effects with the parameters that they start with. */
 export const effects = ${source(effects())};
