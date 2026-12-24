@@ -180,7 +180,8 @@ export function inbetween(a: Image, b: Image, t: number, { pixels, gate = true, 
     const visible = (alphaA + alphaB) / 2;
     if (gate) mask = mask * visible + (1 - t) * (1 - visible);
     const alpha = alphaA * mask + alphaB * (1 - mask);
-    if (pixels === "hard" ? alpha < 0.5 : alpha === 0) continue;
+    // Below half a step of 8 bits a pixel is clear, and a clear pixel has no color.
+    if (alpha < (pixels === "hard" ? 0.5 : 0.5 / 255)) continue;
     const color = [0, 1, 2].map((c) => (sample(as[0], ax, ay, c) * mask + sample(bs[0], bx, by, c) * (1 - mask)) / alpha * 255);
     result.data.set(pixels === "hard" ? nearest(colors, color) : [...color, alpha * 255].map(Math.round), i * 4);
   }
