@@ -24,7 +24,7 @@ Arcane uses a **top-left origin (0, 0)** coordinate system that maps cleanly to 
 const { x: wx, y: wy } = isoToWorld(gx, gy, { tileW: 64, tileH: 32 });
 
 // World → Grid
-const { gx, gy } = isoWorldToGrid(wx, wy, { tileW: 64, tileH: 32 });
+const { x: col, y: row } = worldToGrid(wx, wy, { tileW: 64, tileH: 32 });
 ```
 
 **Important**: Always keep physics/movement in world coordinates. Use grid coordinates for logic only.
@@ -126,7 +126,7 @@ const direction = mapScreenDirectionToSprite(moveX, moveY, {
 
 Isometric games use **Y-coordinate-based depth sorting** to ensure correct rendering order.
 
-### Rule: Higher Y = Further Back
+### Rule: Higher `gy` = Closer to the Viewer
 
 ```typescript
 import { isoDepthLayer } from "@arcane/runtime/rendering";
@@ -154,6 +154,10 @@ drawSprite({
 // HUD stays on top of world geometry
 hud.text("Score: 100", 10, 10, { screenSpace: true });
 ```
+
+## Bridges, Balconies and Stairs
+
+`IsoTile.elevation` moves a tile up on the screen and nothing else. For levels where actors can stand above and below each other, use [`runtime/spatial`](spatial.md). It has volumes with heights in units, asks which floor is below a point and how much room there is, and says [how to convert](spatial.md#from-pixel-elevation) elevations.
 
 ## Tile Size Recommendations
 
@@ -275,6 +279,7 @@ const playerLayer = isoDepthLayer(playerGy);
 
 ## Further Reading
 
+- [Height and Stacked Surfaces](./spatial.md) — Levels with several floors
 - [Architecture](./architecture.md) — Engine design
 - [Rendering Philosophy](./rendering-philosophy.md) — Layer and viewport concepts
 - [API Design](./api-design.md) — Naming conventions and function design

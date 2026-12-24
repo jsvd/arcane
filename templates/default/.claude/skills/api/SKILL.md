@@ -8,7 +8,7 @@ Look up Arcane engine API declarations from the per-module type files in `types/
 
 ## Available Modules
 
-rendering, game, input, ui, state, sim, physics, tweening, particles, pathfinding, systems, scenes, persistence, procgen, agent, testing
+rendering, game, input, ui, state, sim, physics, tweening, particles, spatial, pathfinding, systems, scenes, persistence, procgen, agent, testing
 
 ## Steps
 
@@ -33,6 +33,7 @@ types/sim.d.ts          — defineGame, createWorld, step
 types/physics.d.ts      — rigid bodies, constraints, queries, AABB
 types/tweening.d.ts     — tweens, easing, chains (sequence/parallel/stagger)
 types/particles.d.ts    — particle emitters
+types/spatial.d.ts      — height, stacked floors, clearance, isometric picking
 types/pathfinding.d.ts  — A* grid pathfinding, hex pathfinding
 types/scenes.d.ts       — scene management, transitions
 types/persistence.d.ts  — save/load, autosave, migrations

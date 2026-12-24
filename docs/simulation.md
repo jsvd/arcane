@@ -76,14 +76,14 @@ Worlds are equal when a rule that reads them would see the same values. `0` and 
 
 ## The same result in every host
 
-Rules run in Node during tests and in embedded V8 in `arcane test` and `arcane dev`. One command plays 13 seeded runs in both and compares the state after every tick:
+Rules run in Node during tests and in embedded V8 in `arcane test` and `arcane dev`. One command plays 14 seeded runs in both and compares the state after every tick:
 
 ```sh
 cargo build -p arcane-engine
 node scripts/check-parity.mjs     # ARCANE_BIN names another binary
 ```
 
-The [runs](../scripts/parity/traces.ts) cover the encounter, card battler, sokoban, the generated roguelike, breakout and a stress test for numbers. A control with one number changed in its last bit must be reported with its tick, field and actions. CI runs it in the V8 job.
+The [runs](../scripts/parity/traces.ts) cover the encounter, card battler, sokoban, the generated roguelike, breakout, a walker in the [two-storey ruin](spatial.md#the-two-storey-ruin) and a stress test for numbers. A control with one number changed in its last bit must be reported with its tick, field and actions. CI runs it in the V8 job.
 
 ### Numbers
 

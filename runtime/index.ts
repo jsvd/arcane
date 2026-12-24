@@ -28,6 +28,9 @@ export * from "./ui/index.ts";
 // Physics
 export * from "./physics/index.ts";
 
+// Height and stacked surfaces
+export * from "./spatial/index.ts";
+
 // Pathfinding
 export * from "./pathfinding/index.ts";
 

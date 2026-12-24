@@ -24,6 +24,7 @@ arcane/
 │   ├── glossary.md                — Canonical definitions for all terms
 │   ├── architecture.md            — Two-layer design (Rust + TypeScript)
 │   ├── simulation.md              — defineGame() and step(): guarantees, order, limits
+│   ├── spatial.md                 — Height, stacked surfaces, intervals, ties, projection
 │   ├── world-authoring.md         — Code-defined scenes, worlds, tilemaps
 │   ├── agent-tooling.md           — Claude Code agents, skills, MCP tools
 │   ├── audits/                    — Measured reviews behind architecture decisions
@@ -182,6 +183,12 @@ arcane/
 │   │   ├── layout.ts              — verticalStack(), horizontalRow(), anchorTo()
 │   │   ├── focus.ts               — createFocusManager(), updateFocus(), tab navigation
 │   │   └── index.ts               — Barrel export
+│   ├── spatial/                   — Stacked surfaces: see docs/spatial.md
+│   │   ├── types.ts               — TILE_UNITS, Area, Volume, Connection, Space, IsoView
+│   │   ├── query.ts               — surfaceBelow(), occupants(), clearance(), supports()
+│   │   ├── iso-view.ts            — spaceToPixels(), pixelsToSpace(), pickSurfaces()
+│   │   ├── space.ts               — tileArea(), spaceProblems()
+│   │   └── index.ts               — Barrel export
 │   ├── pathfinding/
 │   │   ├── types.ts               — PathGrid, PathOptions, PathResult
 │   │   ├── astar.ts               — findPath() A* with binary min-heap
@@ -238,6 +245,7 @@ arcane/
 │   ├── sprite-demo/               — Phase 5.5 demo: asset loading validation with sprite sheet + sound
 │   ├── tilemap-showcase/          — Phase 14 demo: layers, auto-tiling, animated tiles
 │   ├── tower-defense/             — Phase 5 demo: tower placement, enemy waves, pathfinding
+│   ├── two-storey-ruin/           — Shared test level for height, navigation, sight and stacked rendering (no window)
 │   ├── ui-showcase/               — Phase 16 demo: interactive UI widgets
 │   ├── visual-polish/             — Phase 21 demo: transitions, nine-slice, trails, floating text
 │   └── wfc-dungeon/               — Phase 18 demo: WFC procedural dungeon generation

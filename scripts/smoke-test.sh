@@ -74,7 +74,13 @@ echo "[6/6] Scaffolding, testing and describing a structured project..."
 STRUCTURED="$TMPDIR/smoke-structured"
 "$ARCANE" new "$STRUCTURED" --structured > /dev/null
 grep -q defineGame "$STRUCTURED/src/game.ts" || { echo "  FAIL: src/game.ts is not the structured one"; exit 1; }
+# Every module of the runtime must resolve from a project
+for index in "$ROOT"/runtime/*/index.ts; do
+  module=$(basename "$(dirname "$index")")
+  echo "import * as $module from \"@arcane/runtime/$module\"; if (Object.keys($module).length === 0) throw new Error(\"$module is empty\");"
+done > "$STRUCTURED/src/modules.test.ts"
 (cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" test 2>&1)
+rm "$STRUCTURED/src/modules.test.ts"
 type_check "$STRUCTURED"
 # Not grep -q: it closes the pipe early, and describe then fails on the closed output
 (cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" describe src/visual.ts 2>&1) | grep inventory > /dev/null \
