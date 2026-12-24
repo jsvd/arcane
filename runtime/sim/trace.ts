@@ -260,7 +260,8 @@ function trace<G extends AnyGame>(game: G, { fields = ["state"], keep: limit = 1
     if (changes.length === 0 && to === undefined) return nothing(`There is no ${field} at tick ${asked}`);
 
     const outside = changes.filter(({ cause }) => cause === null).length;
-    const unknown = outside === 0 ? [] : [`${field} changed outside the rules. The world was edited, or an object in it. What did it is not known`];
+    const unknown = outside === 0 ? [] : [`${field} changed outside the rules of a traced step. ` +
+      "The world was edited, or came from a step that was not traced. What did it is not known"];
     const writes = changes.map(({ cause, before, after, run, state }): FieldWrite => {
       const write = { by: cause && refOf(cause), before: pick(before), after: pick(after), causes: cause ? causesOf(cause, at!) : [] };
       if (!observer || !cause) return write;

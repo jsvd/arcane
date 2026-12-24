@@ -333,6 +333,11 @@ describe("an explanation from a recording", () => {
     const weaker = { ...duel, systems: [{ id: "heal", run: (s: State) => ({ ...s, hero: { ...s.hero, hp: s.hero.hp + 1 } }) }] } as unknown as Duel;
     assert.match(messageOf(() => explainChange(weaker, recording, HP, 2)), /no longer play the recording the same/);
     assert.match(messageOf(() => explainChange(weaker, recording, HP, 1)), /no longer play the recording the same/);
+    // With the world of every tick in the recording, only playing the tick itself shows the difference.
+    const recorder = createRecorder(duel, { seed: 1 }, { checkpointEvery: 1, hashes: false });
+    recorder.record(step(duel, recorder.world, [strike(7)]));
+    assert.match(messageOf(() => explainChange(weaker, recorder.recording(), HP, 1)), /Cannot explain tick 1.*state.hero.hp differs/);
+    assert.equal(explainChange(duel, recorder.recording(), HP, 1).attribution, "complete");
   });
 
   it("does not claim more than the recording can show", () => {
