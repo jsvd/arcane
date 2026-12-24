@@ -42,7 +42,7 @@ The folder `build-<hash>` is named after its contents, so a browser never mixes 
 | Keyboard | DOM events | The name of a key without Shift is known for US symbols and digits only |
 | Mouse | DOM events | |
 | Touch | All fingers. A tap is also a click, so a game for the mouse can be tapped. [Buttons](#phones) for the rest | A window gives no clicks for touches, and shows no buttons |
-| Gamepads | The first one, if the browser knows its layout | Sticks are not cleaned near the middle. [Up and the triggers](#gamepads) differ from the window, which does not do what the guide says |
+| Gamepads | The first one, if the browser knows its layout | Sticks are not cleaned near the middle. Otherwise [the same](#gamepads) |
 | Sound | Web Audio | It starts with the first click, touch or key, as browsers demand. Short sounds before that are lost, often with that of the first key itself. Loops wait. Panning works, which the native player ignores. How loud distant sounds are was not compared |
 | Saves | `localStorage`, apart for each path on a site | A browser can delete them, and holds about 5 MB for a site |
 | Images | Decoded by the browser | They appear when they have arrived. Nothing waits for them |
@@ -69,7 +69,7 @@ A game that is played with taps, or not on phones, needs none of this.
 
 ### Gamepads
 
-Names, the triggers' points of 0.75 and 0.65, and the first gamepad of several are those of the native window. The values follow the [input guide](../templates/default/docs/input.md): a stick is **negative upwards**, and triggers have an axis. According to the source of its library, the native window gives sticks that are positive upwards, and no axes for triggers. That was not tried with a gamepad. A browser is asked once for each frame, so a press that begins and ends between two frames is not seen.
+Names, the triggers' points of 0.75 and 0.65, and the first gamepad of several are those of the native window. The values follow the [input guide](../templates/default/docs/input.md): a stick is **negative upwards**, and triggers have an axis. The native window gives the same, according to the source of its library. Neither was tried with a real gamepad. A browser is asked once for each frame, so a press that begins and ends between two frames is not seen.
 
 ## What does not work
 
