@@ -1,0 +1,87 @@
+// Where rules are written. JavaScript does not tell where a function is, but error stacks do, with the
+// lines of the TypeScript file in Node and in embedded V8. Columns differ between the two, so they are left out.
+import { _ruleScope } from "./rule-scope.ts";
+
+type Frame = Readonly<{ url: string; line: number }>;
+
+/** Finds places in one game. Null means unknown. */
+type Finder = Readonly<{
+  /** Where the game is defined. */
+  source: string | null;
+  /** Where a rule starts. */
+  of(rule: unknown): string | null;
+  /** The innermost line of the game that is running now. */
+  reading(): string | null;
+}>;
+
+// The key under which `defineGame` keeps where it was called. A symbol, so that a copy of the game keeps it.
+export const _DEFINED_AT = Symbol("arcane.definedAt");
+
+/** The frames of a stack that are in a file, innermost first. */
+function framesOf(stack = ""): Frame[] {
+  const frames = stack.matchAll(/(?:^|[\s(])((?:file:\/\/)?\/[^\s()]+?)(?:\?[^\s()]*?)?:(\d+):\d+\)?$/gm);
+  return [...frames].map(([, url, line]) => ({ url, line: Number(line) }));
+}
+
+const OWN = framesOf(new Error().stack)[0]?.url;
+const TRACKER = OWN?.replace(/source\.ts$/, "observe.ts");
+const ENGINE = OWN?.replace(/sim\/[^/]*$/, "");
+
+// The place that called the function which calls this one.
+export function _callerFrame(): Frame | undefined {
+  return framesOf(new Error().stack)[2];
+}
+
+// Turns frames into places such as "rules.ts:40", relative to the folder of the file that defines the game.
+export function _placesOf(game: object): Finder {
+  const defined = (game as { [_DEFINED_AT]?: Frame })[_DEFINED_AT];
+  const show = (frame: Frame | undefined): string | null =>
+    frame && defined ? `${relative(frame.url, defined.url)}:${frame.line}` : null;
+  // An engine helper is not part of the game, unless the game is part of the engine, as in its tests.
+  const skipped = ({ url }: Frame): boolean => url === OWN || url === TRACKER ||
+    (ENGINE !== undefined && url.startsWith(ENGINE) && !defined?.url.startsWith(ENGINE));
+  return {
+    source: show(defined),
+    of: (rule) => show(locate(rule)),
+    reading: () => show(framesOf(new Error().stack).find((frame) => !skipped(frame))),
+  };
+}
+
+function relative(url: string, base: string): string {
+  const [to, from] = [url, base].map((path) =>
+    (path.startsWith("file://") ? decodeURIComponent(path.slice("file://".length)) : path).split("/"));
+  let shared = 0;
+  while (shared < from.length - 1 && to[shared] === from[shared]) shared++;
+  return [...from.slice(shared, -1).map(() => ".."), ...to.slice(shared)].join("/");
+}
+
+// Find a rule by calling it with an input that throws on first use. No state exists, so nothing can change
+// and no tick passes. The place is the first line of the rule that uses an input. A rule that uses none has no place.
+function locate(rule: unknown): Frame | undefined {
+  if (typeof rule !== "function") return undefined;
+  let stack: string | undefined;
+  function trip(): never {
+    stack ??= new Error().stack;
+    throw new Error("This input only finds where a rule is");
+  }
+  const input = new Proxy({}, {
+    get: trip, has: trip, set: trip, ownKeys: trip, getOwnPropertyDescriptor: trip, getPrototypeOf: trip, deleteProperty: trip,
+  });
+  const errors = Error as { stackTraceLimit?: number };
+  const { stackTraceLimit } = errors;
+  const nested = _ruleScope.active;
+  errors.stackTraceLimit = Infinity;
+  _ruleScope.active = true;
+  try {
+    rule(input, input, input);
+  } catch (error) {
+    stack ??= error instanceof Error ? error.stack : undefined;
+  } finally {
+    _ruleScope.active = nested;
+    errors.stackTraceLimit = stackTraceLimit;
+  }
+  // From the inside out: this file, then the rule and what it called, then this file again.
+  const frames = framesOf(stack);
+  const rest = frames.slice(frames.findIndex(({ url }) => url !== OWN));
+  return rest[rest.findIndex(({ url }) => url === OWN) - 1];
+}

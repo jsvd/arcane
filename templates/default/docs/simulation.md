@@ -268,9 +268,31 @@ playCard: {
 },
 ```
 
+## Describe a game
+
+`describeGame` lists the actions, the rules in the order they run, the events, and who reads and writes each field. Give it recordings to play and the functions that the screen uses.
+
+```typescript
+import { describeGame } from "@arcane/runtime/sim";
+
+const manifest = describeGame(skirmish, {
+  runs: { win: { recording: recorder.recording(), test: "game.test.ts" } },
+  views: { hud: hudText },                       // or a list: ["state.hero.hp"]
+});
+
+manifest.paths.find(({ path }) => path === "state.goblin.hp")?.writers;
+// [{ by: "action:attack", basis: "observed", runs: ["win"] }]
+manifest.problems;   // for example two reactions that write one field without an `after`
+manifest.unknown;    // rules that never ran, and rules that could not be followed
+```
+
+- **Observed is not complete.** It covers the given runs. A writer that is missing may only need another run.
+- `whole: true` on a reader means that it copied the object, so any field in it may matter.
+- A new rule appears once it is registered in `defineGame`. There is no second list to keep.
+
 ## Find who changes a field
 
-In the structured example, all rules are in `rules.ts` and all registrations are in `game.ts`.
+[`describeGame`](#describe-a-game) answers this for the runs you give it. To find every place, also those that no run reached, search. In the structured example, all rules are in `rules.ts` and all registrations are in `game.ts`.
 
 1. Search `rules.ts` for the field name. Only that file writes state. For `hp` this finds `hurt`, which all damage goes through, and the two functions that create an enemy.
 2. Search `game.ts` for the function. The entry around it says when it runs: an action, a system or a reaction.

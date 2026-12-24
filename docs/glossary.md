@@ -153,6 +153,9 @@ One call of `step`, and the unit of time in a game's rules. A real-time game run
 **Recording**
 How a game started and the actions of each tick, as plain data. `replay()` plays it through `step` and reports the first tick that differs. See [recordings](simulation.md#recordings).
 
+**Manifest**
+What a game consists of and which rules were seen to read and write each field, as plain data for tools. Made by `describeGame()`. Observed entries cover the listed runs only. See [manifest](simulation.md#manifest).
+
 **Checkpoint**
 A whole world kept in a recording, or a named world in a session.
 
