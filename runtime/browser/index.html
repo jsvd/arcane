@@ -2,19 +2,47 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{title}}</title>
 <link rel="icon" href="data:,">
 <style>
-html, body { height: 100%; margin: 0; background: #19192a; overflow: hidden; }
-canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+html { height: 100%; background: #19192a; }
+/* dvh follows the address bar of a phone. The insets are the notch and the rounded corners. */
+body {
+  box-sizing: border-box; height: 100%; height: 100dvh; margin: 0; overflow: hidden; overscroll-behavior: none;
+  padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
+  display: grid; grid-template: "picture picture" minmax(0, 1fr) "cross buttons" auto / auto minmax(0, 1fr);
+  font: 600 15px/1.15 system-ui, sans-serif; color: #f4efe2;
+}
+main { grid-area: picture; position: relative; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+[hidden], body:not(.touch) nav { display: none !important; }
+nav { display: contents; }
+/* A finger needs 44 pixels */
+nav button {
+  min-width: 48px; min-height: 48px; padding: 4px; border: 0; border-radius: 8px; font: inherit; color: inherit; background: #34344f;
+  overflow-wrap: anywhere; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+nav button.down { background: #6b6ba8; }
+#cross { grid-area: cross; align-self: end; margin: 8px; touch-action: none; display: grid; grid: repeat(3, 48px) / repeat(3, 48px); }
+#cross:not([data-axes="xy"]) { grid: none; gap: 8px; }
+#cross[data-axes="x"] { grid-auto-flow: column; }
+#cross:not([data-axes="xy"]) button { grid-area: auto; width: 64px; height: 64px; }
+#cross button::before { content: ""; display: block; margin: auto; width: 0; border: 9px solid transparent; border-top-width: 0; border-bottom: 14px solid; }
+.up { grid-area: 1 / 2; } .left { grid-area: 2 / 1; } .right { grid-area: 2 / 3; } .down { grid-area: 3 / 2; }
+.left::before { transform: rotate(-90deg); } .right::before { transform: rotate(90deg); } .down::before { transform: rotate(180deg); }
+#buttons { grid-area: buttons; align-self: end; margin: 8px; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
+@media (orientation: landscape) {
+  body { grid-template: "cross picture buttons" minmax(0, 1fr) / auto minmax(0, 1fr) auto; }
+  #buttons { grid-template-columns: repeat(var(--columns, 1), 76px); }
+}
 .message { position: fixed; inset: 0; display: grid; place-content: center; margin: 0; padding: 2em; text-align: center; font: 18px/1.5 system-ui, sans-serif; color: #fff; background: #19192a; }
-.message[hidden] { display: none; }
 </style>
 {{preload}}
 </head>
 <body>
-<canvas></canvas>
+<main><canvas></canvas></main>
+<nav aria-label="Controls"><div id="cross" hidden></div><div id="buttons" hidden></div></nav>
 <p id="message" class="message" role="alert" hidden></p>
 <noscript><p class="message">This game needs JavaScript.</p></noscript>
 <script type="module" src="{{main}}"></script>

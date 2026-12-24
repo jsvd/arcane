@@ -67,5 +67,9 @@ export {
   rotateDirection,
 } from "./direction.ts";
 
+// Buttons on a touch screen
+export { setTouchControls } from "./touch.ts";
+export type { TouchControlsDef } from "./touch.ts";
+
 // Presets
 export { WASD_ARROWS } from "./presets.ts";

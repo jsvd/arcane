@@ -2,7 +2,7 @@
  * The frame that the game is building. Drawing functions add to it, and {@link submitFrame} hands it
  * to the host. Draws made before the first frame or between frames belong to the next one.
  */
-import type { AudioCommand, Draws, FrameInput, Lighting, Mask, Pass, Rgb, SdfShape, TextRun } from "./types.ts";
+import type { AudioCommand, Draws, FrameInput, Lighting, Mask, Pass, Rgb, SdfShape, TextRun, TouchControls } from "./types.ts";
 import { host } from "./index.ts";
 import { SHAPE_STRIDE, SPRITE_STRIDE } from "./layout.ts";
 
@@ -295,6 +295,8 @@ export const draft: {
   shaderParams: number[];
   effectParams: number[];
   audio: AudioCommand[];
+  touchControls: TouchControls;
+  minViewport: { width: number; height: number };
 } = {
   background: { r: 0.1, g: 0.1, b: 0.15 },
   lighting: {
@@ -305,6 +307,9 @@ export const draft: {
   shaderParams: [],
   effectParams: [],
   audio: [],
+  touchControls: { buttons: [], directions: {}, diagonals: false },
+  // The size of a new native window
+  minViewport: { width: 800, height: 600 },
 };
 
 /**

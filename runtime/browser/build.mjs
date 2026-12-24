@@ -77,7 +77,7 @@ function buildModule({ path, imports }, places) {
 export function buildBrowser({ entry, title = "Arcane", include = [], allow = [], debug = false }) {
   entry = resolve(entry);
   if (!existsSync(entry)) throw new Error(`${entry} does not exist`);
-  const { modules, assets, unsupported } = probe(entry, debug);
+  const { layout, modules, assets, unsupported } = probe(entry, debug);
   const refused = unsupported.filter(({ feature }) => !allow.includes(feature));
   if (refused.length) {
     throw new Error(["A browser cannot show everything that this game uses:",
@@ -112,7 +112,8 @@ export function buildBrowser({ entry, title = "Arcane", include = [], allow = []
   files.set("main.js", `import { start } from "./${places.get(join(runtime, "browser/start.ts"))}";
 start({
   load: () => import("./${places.get(entry)}"), files: new URL("${place(base)}/", import.meta.url).href,
-  texts: ${JSON.stringify([...paths].filter((path) => TEXT.test(path)).sort())},${debug ? "\n  debug: (page) => { window.__arcanePage = page; }," : ""}
+  texts: ${JSON.stringify([...paths].filter((path) => TEXT.test(path)).sort())},
+  layout: ${JSON.stringify(layout)},${debug ? "\n  debug: (page) => { window.__arcanePage = page; }," : ""}
 });
 `);
 

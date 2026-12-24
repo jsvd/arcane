@@ -65,6 +65,19 @@ export type FrameOutput = {
   /** Effect parameters written since the previous frame, in the same form. */
   effectParams: readonly number[];
   audio: readonly AudioCommand[];
+  /** For a page on a touch screen. Other hosts have no use for it. */
+  touchControls: TouchControls;
+  /** The least of its world that the game wants to show, in logical pixels. A page with less room shows it smaller. */
+  minViewport: { width: number; height: number };
+};
+
+/** Buttons that press keys, by the names in `KeyName`. */
+export type TouchControls = {
+  buttons: readonly { label: string; key: string }[];
+  /** A cross with these keys. */
+  directions: { readonly left?: string; readonly right?: string; readonly up?: string; readonly down?: string };
+  /** Whether the cross holds two keys between two directions. */
+  diagonals: boolean;
 };
 
 export type Rgb = { r: number; g: number; b: number };
