@@ -1,5 +1,7 @@
 # Common Game Patterns
 
+What to read for a [kind of game](#recommended-reading-by-genre) is at the end.
+
 ## Angular Movement (Ships, Vehicles)
 
 Use `cos`/`sin` with a rotation angle:
@@ -202,3 +204,16 @@ const tilemapPlatforms = platformsFromTilemap(myMap, "collision");
 const customPlatforms = platformsFromTilemap(myMap, "ground", (id) => id >= 1 && id <= 10);
 ```
 
+## Recommended Reading by Genre
+
+[drawing.md](drawing.md) and [coordinates.md](coordinates.md) first, then:
+
+**Platformer:** [Platformer Controller](#platformer-controller) (coyote time, one-way platforms) -> [coordinates.md](coordinates.md) (camera follow + bounds) -> [entities.md](entities.md) (sprite groups for characters) -> [juice.md](juice.md) (impact, shake on land/hit) -> [particles.md](particles.md) (dust, death, fire effects) -> [tweening.md](tweening.md) (animated pickups, screen flash) -> [input.md](input.md) (gamepad support)
+
+**RPG / Roguelike / Cards:** [simulation.md](simulation.md) (actions, rules, status effects) -> [tilemaps.md](tilemaps.md) (grid maps) -> [scenes.md](scenes.md) (menu flow) -> [saves.md](saves.md) (save/load, migrations) -> [procgen.md](procgen.md) (WFC dungeons) -> [juice.md](juice.md) (floating damage text, impact) -> [tweening.md](tweening.md) (menu animations)
+
+**Action / Shooter:** [physics.md](physics.md) (rigid bodies, raycast) -> [particles.md](particles.md) (explosions, muzzle flash) -> [juice.md](juice.md) (hitstop, shake, impact) -> [input.md](input.md) (gamepad + touch) -> [audio.md](audio.md) (spatial audio)
+
+**Top-Down / Simulation:** [coordinates.md](coordinates.md) (camera follow + bounds) -> [entities.md](entities.md) (sprite groups, entity handles) -> [particles.md](particles.md) (weather, ambient effects) -> [tweening.md](tweening.md) (UI animations, popups) -> [tilemaps.md](tilemaps.md) (world maps, auto-tiling) -> [input.md](input.md) (movement, interactions)
+
+**Puzzle:** [rendering.md](rendering.md) (sprites, text) -> [tweening.md](tweening.md) (piece movement, pop effects) -> [scenes.md](scenes.md) (level select) -> [saves.md](saves.md) (progress) -> [ui.md](ui.md) (menus, buttons)

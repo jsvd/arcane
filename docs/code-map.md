@@ -133,6 +133,7 @@ arcane/
 │   ├── Cargo.toml
 │   ├── build.rs                  — Embeds runtime, templates and catalog in the binary
 │   ├── tests/ask.rs              — Tests of understand, explain and impact
+│   ├── tests/type_check.rs       — Which projects `arcane test` hands to tsc, and how often
 │   └── src/
 │       ├── main.rs                — clap CLI entrypoint
 │       └── commands/
@@ -398,7 +399,7 @@ arcane/
 │   ├── parallax-scroller/         — Phase 13 demo: parallax scrolling + camera features
 │   ├── physics-playground/        — Phase 11 demo: rigid body physics sandbox
 │   ├── platformer/                — Phase 4 demo: gravity, platforms, coins, text HUD, UI bars
-│   ├── roguelike/                 — Phase 2b demo: procedural dungeon, FOV, fog of war. modules/ has armor and poison as rule modules
+│   ├── roguelike/                 — Phase 2b demo: procedural dungeon, FOV, fog of war. modules/ has armor and poison as rule modules, experiments/run/ the enemy experiment
 │   ├── shader-showcase/            — Phase 28 demo: effect presets, named uniforms, time-based animation
 │   ├── sdf-primitives/             — Every basic SDF shape
 │   ├── sdf-effects/                — SDF fills, glow and combinations
@@ -425,9 +426,10 @@ arcane/
 │   ├── compare-policies.mjs       — Scripted players on two versions of the roguelike, on several workers
 │   ├── replay-failure.mjs         — Play saved failures again, or change what they expect
 │   ├── inbetween/                 — Rejected prototype for middle frames of sprites, and its test character: see docs/audits
-│   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits. Its scene also checks lightSpace()
+│   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits. Its scene also checks lightSpace(), and benchmark/ times all lights on a graphics chip
 │   ├── layers/                    — Rejected prototype that splits a picture into layers, meshes from alpha, and its test character: see docs/audits
 │   ├── physics/                   — Prototype of RFC 2: rigid bodies in the state, a game that uses them, and the comparison with Rust
+│   ├── trials/                    — Trials with fresh agents: guide/ asks what the guide and the questions about rules are worth. maintenance/ is the plan and harness for ten changes in three arms
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
 │   ├── prove-transfer.mjs         — Optional: proves the rule in demos/verified-transfer with a pinned Z3
 │   ├── run-gpu-tests.sh           — Ignored renderer tests; needs a GPU or software Vulkan
@@ -469,6 +471,8 @@ arcane/
 │   ├── bench-recording.mjs        — Cost of recordings, seek and fork
 │   ├── bench-trace.mjs            — Cost of tracing
 │   ├── measure-enemy-control.mjs  — Baseline of the enemy experiment
+│   ├── tune-enemy.mjs             — Runs the enemy experiment in stages, checks it again, builds its page
+│   ├── check-enemy-page.mjs       — That page and its playtest in Chromium, at the size of a phone
 │   ├── sweep-spawns.mjs           — Enemy spawns of the roguelike for 10,000 seeds
 │   └── z3-requirements.txt        — The Z3 version of prove-transfer.mjs, with hashes
 ├── tools/                        — asset-gen-mcp/: an MCP server that generates sprites

@@ -377,7 +377,7 @@ function readsOf(observer: Observer, by: string, run: string, state: unknown): F
  *
  * @example
  * const { writes } = explainChange(skirmish, decodeRecording(json), "state.goblin.hp", 12);
- * writes[0].reads; // [{ path: "state.goblin.armor", value: 2, at: "rules.ts:14" }, …]
+ * writes[0].reads; // [{ path: "state.goblin.armor", value: 2, at: "src/rules.ts:14" }, …]
  */
 export function explainChange<G extends AnyGame>(game: G, recording: Recording<G>, field: string, tick: number): Explanation {
   _checkRules(game, recording);

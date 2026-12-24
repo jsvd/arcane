@@ -1,0 +1,147 @@
+import { describe, it, assert } from "../../../runtime/testing/harness.ts";
+import { recordFrame } from "../../../runtime/testing/index.ts";
+import { costOf, MAX_ROUNDS, measure, median, MIN_ROUNDS, quantile, slowdown } from "./measure.ts";
+import type { Job, Meter, Run } from "./measure.ts";
+import { formatMs, nameOf, reportText, ROWS, sentence, warnings } from "./report.ts";
+import { LIGHTS, loadScene, NO_LIGHT, TYPICAL } from "./scene.ts";
+import type { Light } from "./scene.ts";
+
+const VIEW = { width: 800, height: 600 };
+const rays = (boxes: number, lamps = 4): Light => ({ kind: "rays", lamps, boxes });
+const jobsOf = (...lights: Light[]): Job[] => lights.map((light) => ({ size: 0, light }));
+
+/** A chip whose time is known: 0.4 ms for a picture, and 0.01 ms for each lamp and box. */
+function pretend({ overhead = 0, slower = 0, scale = 1 } = {}) {
+  let clock = 0;
+  let calls = 0;
+  const log: string[] = [];
+  const meter: Meter = {
+    overhead: overhead > 0, maxCopies: 64, target: 15, longest: 500,
+    async time({ light }, copies) {
+      const ms = copies * scale * (0.4 + 0.01 * light.lamps * light.boxes) * (1 + slower * calls++);
+      clock += (ms + overhead) / 1000;
+      log.push(nameOf(light));
+      return ms + overhead;
+    },
+  };
+  let seed = 7;
+  const options = {
+    seconds: 5, now: () => clock, random: () => (seed = seed * 16807 % 2147483647) / 2147483647, progress() {}, stopped: () => false,
+  };
+  return { meter, options, log };
+}
+
+describe("the light benchmark", () => {
+  it("draws every pixel once, with all lamps and boxes", () => {
+    const draw = loadScene();
+    for (const light of LIGHTS) {
+      const { sprites, lighting } = recordFrame(() => draw(light, VIEW));
+      assert.equal(sprites.length, 1);
+      const { x, y, w, h } = sprites[0];
+      assert.deepEqual([x, y, w, h], [0, 0, 800, 600]);
+      const inSpace = light.boxes > 0;
+      assert.equal(lighting.space?.lights.length ?? 0, inSpace ? light.lamps : 0);
+      assert.equal(lighting.space?.boxes.length ?? 0, light.boxes * 6);
+      assert.equal(lighting.pointLights.length, inSpace ? 0 : light.lamps);
+      assert.equal(lighting.gi.enabled, light.kind === "gi");
+    }
+    assert.equal(recordFrame(() => draw(NO_LIGHT, VIEW, 3)).sprites.length, 3);
+  });
+
+  it("has every kind of light in the table once", () => {
+    const shown = [NO_LIGHT, ...ROWS.flatMap(({ lights }) => lights)].map(nameOf);
+    assert.deepEqual([...shown].sort(), LIGHTS.map(nameOf).sort());
+    assert.equal(new Set(shown).size, 32);
+  });
+
+  for (const overhead of [0, 9]) {
+    it(`finds the known times${overhead ? " behind a delay that is the same for any work" : ""}`, async () => {
+      const { meter, options } = pretend({ overhead });
+      const run = await measure(jobsOf(NO_LIGHT, rays(16), rays(64)), meter, options);
+      const costs = [0, 1, 2].map((job) => costOf(run, job).ms);
+      [0.4, 0.64, 2.56].forEach((expected, i) => assert.ok(Math.abs(costs[i] - expected) < 1e-9, `${costs[i]} is not ${expected}`));
+      assert.ok(Math.abs(run.growth - 1) < 1e-9);
+      assert.ok(Math.abs(slowdown(run) - 1) < 1e-9);
+      assert.ok(run.seconds < 5.2);
+      assert.deepEqual(warnings(run, { stopped: false, interruptions: 0 }), []);
+    });
+  }
+
+  it("mixes the order, and plays every picture in every round", async () => {
+    const { meter, options, log } = pretend();
+    const jobs = jobsOf(...LIGHTS);
+    const { rounds } = await measure(jobs, meter, options);
+    assert.ok(rounds.length >= MIN_ROUNDS && rounds.length <= MAX_ROUNDS);
+    const orders = rounds.map((_, r) => log.slice(log.length - (r + 1) * 32, log.length - r * 32));
+    for (const order of orders) assert.equal(new Set(order).size, 32);
+    assert.equal(new Set(orders.map((order) => order.join())).size, rounds.length);
+  });
+
+  it("leaves out what would keep the chip busy for too long, and still finishes its rounds", async () => {
+    const { meter, options, log } = pretend({ scale: 100 }); // 40 ms for a picture, and 1 ms for each lamp and box
+    const run = await measure(jobsOf(...LIGHTS), meter, options);
+    assert.equal(run.rounds.length, MIN_ROUNDS);
+    const timed = (light: Light) => !Number.isNaN(costOf(run, LIGHTS.findIndex((other) => nameOf(other) === nameOf(light))).ms);
+    assert.ok(timed(rays(64, 4)) && timed(rays(256, 1)));
+    assert.ok(!timed(rays(64, 8)) && !timed(rays(256, 4)));
+    assert.ok(!log.includes(nameOf(rays(256, 8))));
+  });
+
+  it("does not repeat a picture that was too slow, and tries nothing larger of its kind", async () => {
+    const { meter, options, log } = pretend({ scale: 1200 }); // 480 ms for a picture, and 528 with one lamp and four boxes
+    const run = await measure(jobsOf(NO_LIGHT, rays(4, 1), rays(4, 4), rays(16, 1)), meter, options);
+    assert.ok(Math.abs(costOf(run, 0).ms - 480) < 1e-6);
+    assert.ok([1, 2, 3].every((job) => Number.isNaN(costOf(run, job).ms)));
+    assert.equal(log.filter((name) => name === nameOf(rays(4, 1))).length, 2);
+    assert.ok(!log.includes(nameOf(rays(4, 4))) && !log.includes(nameOf(rays(16, 1))));
+  });
+
+  it("notices a chip that gets slower, and compares only within a round", async () => {
+    const { meter, options } = pretend({ slower: 0.002 });
+    const run = await measure(jobsOf(NO_LIGHT, rays(16)), meter, options);
+    assert.ok(slowdown(run) > 1.03, String(slowdown(run)));
+    const hot: Run = { jobs: jobsOf(NO_LIGHT, TYPICAL), rounds: [[1, 3], [1.5, 4], [2, 6]], growth: 1, seconds: 1 };
+    assert.equal(costOf(hot, 1).ms, 2.5); // 2, 2.5 and 4
+    assert.equal(slowdown(hot), 2);
+    const lucky: Run = { ...hot, rounds: [[1, NaN], [1.5, 4], [2, NaN]] };
+    assert.ok(Number.isNaN(costOf(lucky, 1).ms));
+    assert.match(warnings(hot, { stopped: false, interruptions: 0 })[0], /100% slower/);
+  });
+
+  it("does not trust time that does not grow with the work", async () => {
+    const { options } = pretend();
+    let clock = 0;
+    const display: Meter = { overhead: false, maxCopies: 8, target: 15, longest: 500, time: async () => { clock += 0.0167; return 16.7; } };
+    const run = await measure(jobsOf(NO_LIGHT, TYPICAL), display, { ...options, now: () => clock });
+    assert.ok(run.growth < 0.4);
+    assert.match(warnings(run, { stopped: false, interruptions: 0 }).join(), /Do not trust/);
+  });
+
+  it("stops when it is asked to, and keeps the rounds that it has", async () => {
+    const { meter, options } = pretend();
+    let left = 60;
+    const run = await measure(jobsOf(NO_LIGHT, TYPICAL), meter, { ...options, stopped: () => left-- < 0 });
+    assert.ok(run.rounds.length < MAX_ROUNDS);
+    assert.match(warnings(run, { stopped: true, interruptions: 0 })[0], /stopped early/);
+  });
+
+  it("says it in words and as text", () => {
+    const run: Run = { jobs: jobsOf(NO_LIGHT, TYPICAL, rays(256, 8)), rounds: [[0.5, 2.6, NaN], [0.5, 2.8, NaN], [0.5, 2.4, NaN]], growth: 0.99, seconds: 55 };
+    assert.equal(sentence(run, 0), "Rays with 16 boxes and 4 lamps cost 2.1 ms of the 16.7 ms that a frame has.");
+    const sizes = [{ name: "This screen", width: 1080, height: 2092, viewport: { width: 800, height: 1550 } }];
+    const text = reportText(run, { device: "Phone", gpu: "chip", browser: "Browser 1", method: "Timed.", stopped: false, interruptions: 0, sizes });
+    assert.match(text, /This screen: 1080x2092 pixels, the game sees 800x1550\nnone 0\.50±0\.00\n/);
+    assert.match(text, /\nrays 16 boxes: -  2\.1±0\.10  -\n/);
+    assert.match(text, /\nrays 256 boxes: -  -  -$/);
+    assert.match(text, /3 rounds in 55 s\. Three times the pictures took 2\.97 times as long/);
+    assert.equal(sentence({ ...run, rounds: [[0.5, 30, NaN]] }, 0), "Rays with 16 boxes and 4 lamps cost 29.5 ms. That is more than the 16.7 ms that a frame has.");
+    assert.match(sentence({ ...run, rounds: [[0.5, NaN, NaN]] }, 0), /were not timed/);
+    assert.deepEqual([0.004, -0.001, 0.996, 9.96, 123.4, NaN].map(formatMs), ["0.00", "0.00", "1.0", "10.0", "123", "–"]);
+  });
+
+  it("takes the middle of a list", () => {
+    assert.equal(median([3, 1, NaN, 2]), 2);
+    assert.equal(quantile([0, 10], 0.25), 2.5);
+    assert.ok(Number.isNaN(median([])));
+  });
+});

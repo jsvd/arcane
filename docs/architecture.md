@@ -115,7 +115,7 @@ lit      = texture * tint * clamp(ambient + sum(lamp color * light), 0, 1)
 | Rays, 64 boxes | 1.3 s |
 | Rays, 256 boxes | 4.7 s |
 
-One run on Mesa's software Vulkan with 2 busy cores. **It says nothing about real hardware**, and nobody has timed it there. It does show that the time grows with the number of boxes, and that `"floors"` saves only the boxes that it leaves out: the gatehouse has 7 instead of 14.
+One run on Mesa's software Vulkan with 2 busy cores. **It says nothing about real hardware**, and nobody has timed it there. A [page to do so](audits/lighting-elevation.md#timing-a-real-graphics-chip) is ready. It does show that the time grows with the number of boxes, and that `"floors"` saves only the boxes that it leaves out: the gatehouse has 7 instead of 14.
 
 #### Masks and Depth
 

@@ -84,7 +84,7 @@ Who can end the encounter? The [manifest](simulation.md#observed-means-seen-not-
 ```
 $ arcane explain game.phase --writers --entry demos/roguelike/encounter-visual.ts
 Seen to write state.game.phase:
-  action:move  encounter.ts:110  runs escape  tests encounter.test.ts
+  action:move  demos/roguelike/encounter.ts:110  runs escape  tests demos/roguelike/encounter.test.ts
   …
 Unknown:
   game:roguelike-encounter: The rules were only seen in the listed runs. They may read, write and emit more
@@ -131,7 +131,7 @@ The [engineering philosophy](engineering-philosophy.md#can-the-next-person-chang
 
 The measurement is [#38](https://github.com/jsvd/arcane/issues/38): ten changes to one game, each in a fresh session, with acceptance tests that the session does not see. Its result is the tenth change compared with the first, and with the same game made without Arcane: time, tokens, changed lines, regressions, old saves that still load, and time to reproduce a defect. Setup is counted apart, and unfinished tasks count.
 
-**It has not been run.** Until then, "easy to change" is the engine's goal and not a result. The only numbers are those of [two small edits](../demos/roguelike/README.md#two-isolated-edits).
+**It has not been run.** The [plan, tests and harness](../scripts/trials/maintenance/README.md) are ready. Until then, "easy to change" is the engine's goal and not a result. The only numbers are those of [two small edits](../demos/roguelike/README.md#two-isolated-edits).
 
 ## Reporting
 

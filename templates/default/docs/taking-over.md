@@ -10,7 +10,7 @@ For a game that already works, made by someone else or by you last month. Change
 | Is there unfinished work? | `git status` and `git diff`. Edits that you did not make belong to someone. Ask, or commit them on their own. Never discard them |
 | Does it work now? | `arcane test` checks types and tests. Write down what already fails |
 | What are the numbers? | `src/config.ts`, or `src/content.ts` in a structured game |
-| Which rule owns a field? | `arcane explain hero.hp --writers`. Without `defineGame`, search `src/` for the field name |
+| Which rule owns a field? | Search `src/` for its name. With `defineGame` also `arcane explain weapon --writers`. [Which one when](../AGENTS.md#taking-over-a-game) |
 | What must stay true? | `arcane understand` lists the invariants. The tests have the rest |
 | Do players have saves? | `grep -rn -e createSaveStore -e version: -e revision: src`. Without `createSaveStore` there are none, see [below](#4-saves-recordings-and-the-running-game) |
 
@@ -28,7 +28,7 @@ arcane call src/visual.ts execute_action '{"name":"equip","args":{"item":"dagger
 arcane call src/visual.ts play_frames '{"steps":[{"keys":["ArrowRight"],"frames":30}]}' get_state | grep -v '^{"frame"' > .arcane/before.txt
 ```
 
-An empty file means that the command failed. So does exit code 1, but not always by mistake: an action that the rules refuse gives `"status":"rejected"` with the reason, stops the calls after it and makes `arcane call` exit with 1. If a refusal belongs to your baseline, make it the last call, and use a second command for `get_state`. In a script with `set -e`, add `|| true`.
+Each action prints its events and what it changed, so one `get_state` at the end is enough. An empty file means that the command failed. So does exit code 1, but not always by mistake: an action that the rules refuse gives `"status":"rejected"` with the reason, stops the calls after it and makes `arcane call` exit with 1. If a refusal belongs to your baseline, make it the last call, and use a second command for `get_state`. In a script with `set -e`, add `|| true`.
 
 Then write down, before the edit: the revision (`git rev-parse --short HEAD`), the command, and **what you expect to change and what not**. "The ogre has 12 HP instead of 15. The goblin fight stays as it is."
 
@@ -63,7 +63,7 @@ Go through every difference. A new `world` value only says that something in the
 
 **Leave a test behind** with the start, the inputs and the expected values. Take the edit out once to see it fail. The next person then has your baseline too.
 
-For the balance of a whole game, [compare two versions](testing.md#compare-two-versions) on many seeds. To see how a rule plays out from one tick, use [`compareBranches`](simulation.md#go-back-and-try-something-else).
+For the balance of a whole game, [compare two versions](testing.md#compare-two-versions) on many seeds. To see how a rule plays out from one tick, use [`compareBranches`](recordings.md#go-back-and-try-something-else).
 
 ## 4. Saves, recordings and the running game
 
@@ -122,7 +122,7 @@ The skills in `.claude/` are shortcuts. These do the same:
 | --- | --- |
 | `/check` | `arcane test`, or `arcane check` for types only |
 | `/start` | `arcane dev` |
-| `/api createSaveStore` | `grep -n -B12 "createSaveStore" types/persistence.d.ts` |
+| `/api createSaveStore` | `grep -B12 "function createSaveStore" types/persistence.d.ts` |
 | `@arcane-api` | The guides in `docs/` |
 | Look at a game without a window | `arcane describe src/visual.ts`, `arcane call src/visual.ts observe` |
 

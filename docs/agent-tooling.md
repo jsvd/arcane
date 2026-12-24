@@ -134,7 +134,7 @@ The text of the last answer is this JSON:
 | `simulated` | Did not change. `events` and `changes` say what would happen |
 | `rejected` | Did not change. `code` and `error` say why |
 
-A result never has the whole state. Name the parts you need in `paths`. They come back in `view`, and `changes` then lists only what is below them. Without `paths` this step also lists each tile that came into sight, up to 100 changes. A list whose entries have a text `id` can be searched by it: `game.entities.enemy_0.hp`.
+A result never has the whole state. Name the parts you need in `paths`. They come back in `view`, and `changes` then lists only what is below them. Without `paths` this step also has `{ "path": "game.fov.visible", "count": 12 }` and more like it: if over three plain values of one list changed, such as tiles in sight, they count as one change. Name that list in `paths` to get each one. At most 100 changes are listed, and `moreChanges` counts the rest. A list whose entries have a text `id` can be searched by it: `game.entities.enemy_0.hp`.
 
 ### Ticks and stale actions
 
@@ -190,6 +190,8 @@ arcane call demos/roguelike/encounter-visual.ts \
   observe '{"paths":["game.player.pos","game.entities.enemy_0"]}'
 ```
 
+**One `get_state` at the end is enough.** Each `execute_action` already prints its events and what it changed. A whole state after every action costs several times as much to read.
+
 It stops with exit code 1 at the first tool that fails. No frame runs unless `play_frames` asks for it. There is no picture: `capture_frame`, and `play_frames` with `capture`, answer with the code `unsupported` before anything runs.
 
 ### Questions about the rules
@@ -208,17 +210,17 @@ From this repository, with the [encounter](../demos/roguelike/README.md):
 ```
 $ arcane explain game.player.hp --run damage --path game.player --entry demos/roguelike/encounter-visual.ts
 state.game.player.hp at tick 6 of run damage: 20 -> 16, attribution complete
-  20 -> 16  system:enemies  encounter.ts:123
-    read state.game.player.hp = 20  encounter.ts:51
-    read state.game.player.pos.x = 5  roguelike.ts:245
-    read state.game.player.pos.y = 3  roguelike.ts:246
+  20 -> 16  system:enemies  demos/roguelike/encounter.ts:123
+    read state.game.player.hp = 20  demos/roguelike/encounter.ts:51
+    read state.game.player.pos.x = 5  demos/roguelike/roguelike.ts:245
+    read state.game.player.pos.y = 3  demos/roguelike/roguelike.ts:246
     took whole, so it may use anything in: state.game.player
 Frames: unknown
 Unknown:
   Run "damage" is a recording, and frames are only known for the live game
 ```
 
-If the rule asked [modifiers](simulation.md#modifiers), each has a line, such as `modifier:absorb made damage {"target":"hero"} 4 -> 2  armor.ts:13`.
+If the rule asked [modifiers](simulation.md#modifiers), each has a line, such as `modifier:absorb made damage {"target":"hero"} 4 -> 2  src/armor.ts:13`.
 
 Text is the default of the commands. `--json` gives what the MCP tools give: plain data with a `format` and a `version`. The tools give the text with `"text": true`.
 
@@ -236,7 +238,7 @@ registerAgent({
   game, world: () => recorder.world, commit,
   recording: () => recorder.recording(),      // the live game so far
   evidence: () => ({                          // the same as the options of describeGame()
-    runs: { win: { recording: winningRun(), test: "game.test.ts" } },
+    runs: { win: { recording: winningRun(), test: "src/game.test.ts" } },
     views: { status: statusText },
   }),
 });
@@ -257,11 +259,22 @@ registerAgent({
 
 **Frames.** `frames: { first, last }` are the frames that ended with this tick's world, counted as in `observe`. `hidden` marks those that `play_frames` ran without a picture. It does not show that the game drew the field. Frames are found by comparing worlds, so another past with the same tick is not mixed in. They are known for the last 600 worlds since `registerAgent()`. A tick that passed inside a frame has none.
 
-**Cost.** `explain` plays the recording again up to the tick, and all of it when no tick is given. The game waits meanwhile. In a long session, record with `checkpointEvery` and name the tick. The manifest is made once, at the first question that needs it.
+**What an answer costs to read.** Bytes, for the HP of the hero, on 24 December 2026. The search is `grep -rnw hp` without tests. Divide by about 3.5 for tokens:
+
+| Game | Source without tests | Search | `explain --writers` | `impact` | `understand` |
+|---|---:|---:|---:|---:|---:|
+| `arcane new --structured` | 13,827 | 1,803 in 23 lines | 390 | 1,693 | 2,191 |
+| The [trial](../scripts/trials/guide/README.md)'s encounter with two modules | 35,351 | 2,563 in 30 lines | 1,588 | 3,289 | 4,434 |
+| [Gatehouse](../demos/two-storey-encounter/README.md) | 49,369 | 5,603 in 42 lines | 1,613 | 3,451 | 5,199 |
+| The whole [roguelike demo](../demos/roguelike/README.md) | 128,697 | 6,972 in 66 lines | 1,643 | 2,450 | 4,434 |
+
+All of them cost far less than reading the game. `explain --writers` is cheaper than the search in each game. Both commands together are cheaper once the search prints about 40 lines, which was so from about 50 KB of source. Their answers stay the same size, because lists are cut. But the search finds places that no run reached, and the commands do not. So on a small game, the search alone is the better start. Four games and one field are few, and what counts is how often a field is named, not how large the game is.
+
+**Cost of asking.** `explain` plays the recording again up to the tick, and all of it when no tick is given. The game waits meanwhile. In a long session, record with `checkpointEvery` and name the tick. The manifest is made once, at the first question that needs it.
 
 An answer refers to the rules as they are loaded now. If a recorded run plays differently with them, that is an error and not a guess. Record the run again.
 
-[explain-benchmark.md](audits/explain-benchmark.md) is the plan for measuring whether this helps an agent. It has not been run.
+[explain-benchmark.md](audits/explain-benchmark.md) is a plan for measuring whether this helps an agent. It has not been run. A [smaller trial](../scripts/trials/guide/README.md) has: on a small game every run was right with and without the commands, and agents hardly used them.
 
 ### Comparing rules in a running game
 

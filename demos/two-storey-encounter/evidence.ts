@@ -16,7 +16,7 @@ export function record(actions: readonly Action[]): Recording<typeof encounter> 
 
 export const evidence = (): ManifestOptions<typeof encounter> => ({
   runs: Object.fromEntries((Object.keys(routes) as Route[]).map((name) =>
-    [name, { recording: record(routes[name]), test: "encounter.test.ts" }])),
+    [name, { recording: record(routes[name]), test: "demos/two-storey-encounter/encounter.test.ts" }])),
   // What encounter-view.ts and the HUD draw. Written by hand, because drawing only runs in a frame.
   views: { screen: ["state.space.solids", "state.hero.at", "state.hero.hp", "state.hero.equipment", "state.guard.at", "state.guard.hp", "state.guard.dazed", "state.guard.seen", "state.bat.at", "state.bat.hp", "state.bat.rest", "state.key", "state.phase"] },
 });

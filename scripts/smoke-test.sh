@@ -86,7 +86,7 @@ type_check "$STRUCTURED"
 # Not grep -q: it closes the pipe early, and describe then fails on the closed output
 (cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" describe src/visual.ts 2>&1) | grep inventory > /dev/null \
   || { echo "  FAIL: describe does not show the inventory"; exit 1; }
-(cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" explain hero.hp --writers) | grep "system:enemyTurn .* tests game.test.ts" > /dev/null \
+(cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" explain hero.hp --writers) | grep "system:enemyTurn .* tests src/game.test.ts" > /dev/null \
   || { echo "  FAIL: explain does not name the rule that hurts the hero"; exit 1; }
 echo "  OK"
 

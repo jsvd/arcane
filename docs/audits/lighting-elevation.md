@@ -204,7 +204,83 @@ The regions, the reference and the unit are those of the study. **The light diff
 
 At most 0.02% of the visible pixels differ from that copy by more than 2 of 255. The worst ones are at the edges of shadows, where a pixel falls on one side or the other.
 
-So what this page says about shadow rays still holds: walls stop light, the bounce under an opening is missing, and **no graphics card was timed**.
+So what this page says about shadow rays still holds: walls stop light, the bounce under an opening is missing, and [**no graphics card was timed**](#timing-a-real-graphics-chip).
+
+## Timing a real graphics chip
+
+**No device has been timed yet.** This is the open point of [#29](https://github.com/jsvd/arcane/issues/29). The [benchmark](../../scripts/lighting/benchmark/index.ts) is a page with one button. It takes about a minute, shows a table and copies a text. It sends nothing.
+
+```sh
+node runtime/browser/build.mjs scripts/lighting/benchmark/index.ts --out dist/light --title "Light benchmark"
+python3 -m http.server 8000 --directory dist/light     # then open http://localhost:8000 on this computer
+adb reverse tcp:8000 tcp:8000                          # and the same address on an Android phone at the cable
+arcane dev scripts/lighting/benchmark/index.ts         # in a native window, about two minutes, less exact
+```
+
+Without a cable a phone needs an `https` address, as for [every build](../browser.md). Any web server will do, under any path. Let the phone cool down first, take it off the charger and keep the page in front.
+
+**Put the copied text** into `docs/audits/lighting-elevation/devices/<device>.txt`, a row into the table below, and both into a comment on #29.
+
+| Device, chip, browser | Pixels | Method | No light | Rays, 16 boxes, 4 lamps | Floors, the same | Rays, 256 boxes, 4 lamps | Point lights, 4 lamps | Normal maps, the same | Global illumination | Verdict |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| *none yet* | | | | | | | | | | |
+
+### Before any result
+
+A proposal, written before any real device was timed. All times are what light adds to a frame on the device's own screen. A frame has 16.7 ms.
+
+| Question | Rule |
+| --- | --- |
+| Does a run count? | At least 3 rounds and no warning, except that the page was hidden. After "became slower" let the device cool down and run it again. If it gets slower again, multiply by that |
+| Recommend `"rays"`? | Where 16 boxes and 4 lamps cost **at most 4 ms**, about a quarter of a frame. The [gatehouse](../../demos/two-storey-encounter/README.md) has 14 boxes and 2 lamps |
+| Recommend `"floors"` instead? | Where rays cost more, and floors with 16 boxes and 4 lamps cost at most 4 ms. If floors save less than 30% with the same boxes, say in the guide that only the smaller number of boxes helps |
+| Neither? | Recommend to start with `lightSpace()` off there, and to offer it as a setting |
+| How many boxes and lamps? | Name the largest *lamps × boxes* of the table that costs at most 4 ms, on the slowest device that counts |
+| Search boxes with a tree? | Open an issue if 256 boxes and 4 lamps cost more than 8 ms on a computer. Below that the present limit of 256 is fine there |
+| Global illumination on phones? | The same 4 ms |
+| Which devices? | One phone and one computer close this point for those two. Speak of "phones" only after three with chips of different makers |
+
+The default does not change in any case: light in space stays off until a game calls it. 4 ms is a choice and not a finding. It leaves three quarters of the frame to the rest of the game, the browser and a chip that slows down.
+
+### How it measures
+
+A display shows 60 or 120 frames in a second, so a frame rate says nothing about work that takes less. The page never shows what it times.
+
+- **The renderer is that of the browser build, unchanged.** It gets a device of its own and a texture instead of the canvas. The benchmark replaces a few calls on that device, so games pay nothing.
+- **Many pictures at once.** Each measurement prepares 1 to 64 copies of a picture, waits until the chip has nothing to do, starts the clock, sends all in one piece and waits for the end. Script and uploads are over by then and do not count.
+- **Method 1, timestamps** of the chip at the beginning of the first pass and the end of the last. Browsers can round them to 0.1 ms, so a measurement lasts about 15 ms.
+- **Method 2, the slope.** Where there are no timestamps, or where they are less than half or more than one and a half times the time that passes, it times *n* and *3n* copies with `onSubmittedWorkDone()`. Only the difference counts, so a constant delay does not. The page says which method it used and why.
+- **Order.** Three seconds of warm-up, then up to 20 rounds with all 32 kinds of light in two sizes, each round in another order. A cost is the difference to the picture without light in the same round. The table shows the median and half of the distance between the quartiles.
+- **It checks itself.** Three times the copies must take three times as long. It compares the last third of the rounds with the first to notice heat, times again what was interrupted by a hidden page, and leaves out what would keep the chip busy for more than 500 ms at once.
+
+**The picture** is stone ground that covers every pixel once. All lamps reach all pixels, and the boxes are small plates that shade few of them, so nearly every pixel tests every box. This is the worst case for a level with so many boxes in reach. The sprites of the gatehouse with a place cover 1.2 times its window of 800 x 600 at the start, so the numbers are close to such a game. One that draws every pixel three times pays about three times as much.
+
+**Is it right?** `node scripts/lighting/check-benchmark.mjs` tries it in Chromium 159 with software rendering, on work whose proportions are known. Medians of 15 rounds on two shared cores. The check fails if one is off by more than a quarter. A lit pixel costs something without any lamp too, so four times the lamps cost less than four times as much.
+
+| | Expected | Timestamps | Slope |
+| --- | ---: | ---: | ---: |
+| 64 boxes against 32, and 128 against 64, without the time for no box | 2 | 1.85 and 2.00 | 1.93 and 2.09 |
+| 8 lamps against 2, without the time for no light | below 4 | 3.64 | 3.92 |
+| Four times the pixels | 4 | 3.93 | 4.08 |
+| One of 3 copies against a single one | 1 | 0.99 | 0.98 |
+| One picture without light, in ms | | 5.83 | 3.66 |
+| The same with a script that wastes 100 ms for it | the same | 5.45 | 3.50 |
+| Slope against timestamps, in turns | 1 | | 1.03 |
+
+- If the clock starts before the pictures are prepared, a fault put in on purpose, a picture with the wasteful script takes 106 ms instead of 5, and the check fails.
+- A hidden page waits. Timestamps that stand still, or none at all, lead to the slope.
+- In a native window with software Vulkan, twice the boxes took 1.78 to 1.92 times as long in three runs, and a wasteful script changed the time by 3 to 8%. It is always a little too little, and we do not know why. The browser is the better place.
+- The [tests](../../scripts/lighting/benchmark/benchmark.test.ts) give the plan a chip whose times are known, one that gets slower, one that is far too slow and one whose time does not grow.
+
+**None of these times say anything about a real chip**, and neither timestamps rounded to 0.1 ms nor heat was seen here.
+
+**What it cannot tell**
+
+- What a chip does in a calm game. Busy chips run at a high clock, and one that rests between frames takes longer for the same work.
+- The effect of heat after ten minutes. A minute shows only its beginning.
+- The cost of script. Global illumination also fills a picture of the scene in script and uploads it in each frame, which can take longer than the chip.
+- Global illumination in a native window. The engine works it out once for a window, however much is drawn, so more copies do not make it longer.
+- How exact timestamps are on a phone. Chips that draw in tiles can overlap passes, which is why only the first and the last count.
 
 ## Departures from the paper
 
@@ -242,6 +318,7 @@ We worked from a summary of [Split Radiance Cascades](https://arxiv.org/abs/2607
 node --test scripts/lighting/lighting.test.ts                              # 11 tests, a few seconds
 ARCANE_BIN=target/debug/arcane node scripts/lighting/check-engine.mjs      # the copy against a window
 ARCANE_BIN=target/debug/arcane node scripts/lighting/check-rays.mjs [folder]   # lightSpace() against the same references
+node scripts/lighting/check-benchmark.mjs [folder]                         # does the benchmark time the right thing? 2 to 5 minutes
 node scripts/lighting/places.mjs                                           # ways to tell where a pixel is, for ADR-031
 node scripts/lighting/fit.mjs > scripts/lighting/fitted.json               # settings of the simple methods
 node scripts/lighting/evaluate.mjs [folder]                                # everything above, 10 to 15 minutes

@@ -132,7 +132,7 @@ One simulated hour at 60 ticks per second, with an action in every tick, and a g
 
 ## Seek and fork
 
-[`seek(game, recording, tick)`](../runtime/sim/seek.ts) returns the world at a tick, played from the nearest checkpoint before it. `fork(game, recording, tick, name)` returns the start of a branch there, for `createRecorder` or `createTASSession`. The [guide](../templates/default/docs/simulation.md#go-back-and-try-something-else) has the pattern for a live game.
+[`seek(game, recording, tick)`](../runtime/sim/seek.ts) returns the world at a tick, played from the nearest checkpoint before it. `fork(game, recording, tick, name)` returns the start of a branch there, for `createRecorder` or `createTASSession`. The [guide](../templates/default/docs/recordings.md#go-back-and-try-something-else) has the pattern for a live game.
 
 There is no branch manager. A recording is plain data and a world never changes, so the parent cannot be affected. Switching is using another recorder, and deleting a branch is dropping it. A branch has its own copy of the start, so it outlives its parent.
 
@@ -547,8 +547,8 @@ An entry, without two of its readers:
 {
   "path": "state.game.entities[*].hp",
   "readers": [
-    { "by": "action:move", "basis": "observed", "at": "roguelike.ts:195", "runs": ["damage", "escape"] },
-    { "by": "view:status", "basis": "observed", "at": "encounter.ts:228", "runs": ["damage", "escape"] }
+    { "by": "action:move", "basis": "observed", "at": "demos/roguelike/roguelike.ts:195", "runs": ["damage", "escape"] },
+    { "by": "view:status", "basis": "observed", "at": "demos/roguelike/encounter.ts:228", "runs": ["damage", "escape"] }
   ],
   "writers": [{ "by": "action:move", "basis": "observed", "runs": ["damage"] }]
 }
@@ -577,7 +577,7 @@ Drawing code is not part of the game. Give a function that it calls, such as one
 
 JavaScript does not say where a function is. So each rule is called once with an input that throws on first use, and the stack gives the line. No state exists at that moment. The line is the first one that uses an input, often the first line of the body and not the name of the rule. A rule that uses no input has `source: null`. A rule must not have effects outside the state anyway. One that has them before it looks at its input would cause them here too.
 
-Files are relative to the one that calls `defineGame`. Embedded V8 maps lines back to the TypeScript file. The errors of `defineGame` name lines in the same way.
+Files are named from the project folder, the one that holds `runtime/`. If the game lies elsewhere, they are named from the folder of the file that calls `defineGame`. Embedded V8 maps lines back to the TypeScript file. The errors of `defineGame` name lines in the same way.
 
 ### Problems
 

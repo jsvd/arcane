@@ -1,0 +1,34 @@
+import { assert, describe, it } from "@arcane/runtime/testing";
+import { createEncounter, routes, stepEncounter, type Action, type Encounter } from "../encounter.ts";
+import { checkRandomPlay } from "../random-play.ts";
+
+const fight: readonly Action[] = [...routes.damage, "equip", "drink", "right"];
+
+const play = (actions: readonly Action[]) => actions.reduce(stepEncounter, createEncounter());
+const summary = ({ game, armor, poison }: Encounter) =>
+  [game.turn, game.player.hp, game.entities[0].hp, armor!.points, poison!.turns, poison!.antidotes];
+
+describe("Encounter with armor and poison", () => {
+  it("plays a fight as worked out by hand", () => {
+    // turn, hero, skeleton, armor, poisoned turns, antidotes
+    assert.deepEqual([6, 7, 8, 9].map((turns) => summary(play(fight.slice(0, turns)))), [
+      [6, 17, 2, 3, 2, 1],
+      [7, 12, 2, 2, 2, 1],
+      [8, 9, 2, 1, 2, 0],
+      [9, 8, -4, 1, 1, 0],
+    ]);
+  });
+
+  it("ends without a scratch on the way to the stairs", () => {
+    assert.deepEqual(summary(play(routes.escape)), [6, 20, 10, 4, 0, 1]);
+  });
+
+  it("does not change the encounter without modules", () => {
+    const { game } = routes.damage.reduce(stepEncounter, createEncounter({ armor: false, poison: false }));
+    assert.deepEqual([game.player.hp, game.entities[0].hp], [16, 2]);
+  });
+
+  it("keeps its promises in random play", () => {
+    checkRandomPlay(createEncounter());
+  });
+});

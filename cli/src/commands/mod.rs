@@ -22,7 +22,7 @@ pub fn load_headless(entry: &str) -> Result<ArcaneRuntime> {
     let entry_path =
         std::fs::canonicalize(entry).with_context(|| format!("Cannot find entry file: {entry}"))?;
     if !type_check::should_skip_type_check() {
-        type_check::check_types(&entry_path)?;
+        type_check::check_types(&[&entry_path])?;
     }
     let working_dir = std::env::current_dir().unwrap_or_else(|_| Path::new(".").to_path_buf());
     let base_dir = entry_path.parent().unwrap_or(Path::new(".")).to_path_buf();

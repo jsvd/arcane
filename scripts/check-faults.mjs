@@ -1997,8 +1997,8 @@ const faults = [
     name: "browser-shaders-old",
     breaks: "A shader of the native renderer changes, and browser builds keep the old one",
     file: "core/src/renderer/shaders/geom.wgsl",
-    from: "    out.color = vertex.color;",
-    to: "    out.color = vertex.color * 0.5;",
+    from: "    out.color = vec4<f32>(to_linear(vertex.color.rgb), vertex.color.a);",
+    to: "    out.color = vertex.color;",
     caughtBy: [[BROWSER_BUILD, "is up to date", /generate-native\.mjs/]],
   },
   {
@@ -2192,6 +2192,33 @@ const faults = [
     from: "if (actor && actor in MOVERS) return actor as Actor;",
     to: "",
     caughtBy: [[GATEHOUSE_WINDOW, /same "trick"/, /./]],
+  },
+  {
+    name: "cells-bury-the-hit",
+    breaks: "Tiles in sight are listed one by one until the list is full, and the lost HP behind them is cut",
+    file: "runtime/agent/adapter.ts",
+    from: "cells.length > MAX_CELLS ?",
+    to: "cells.length > MAX_CHANGES * MAX_CHANGES ?",
+    caughtBy: [[REQUESTS, "counts the cells of a list, so that tiles in sight do not hide what else changed", /seen\.0\.0/]],
+  },
+  {
+    name: "cells-withheld",
+    breaks: "Who asks for a list by name still gets only a count",
+    file: "runtime/agent/adapter.ts",
+    from: "const key = asked || _isObject(before)",
+    to: "const key = _isObject(before)",
+    caughtBy: [[REQUESTS, "counts the cells of a list, so that tiles in sight do not hide what else changed", /120|seen/]],
+  },
+  {
+    name: "places-from-the-game-file",
+    breaks: "A module's rule is found at ../encounter.ts, which no command takes from the project folder",
+    file: "runtime/sim/source.ts",
+    from: "PROJECT !== undefined && defined?.url.startsWith(PROJECT) ? PROJECT : defined?.url;",
+    to: "defined?.url;",
+    caughtBy: [
+      [MANIFEST, "names a file from the project folder, or from the game if that lies elsewhere", /game\.ts:7/],
+      [QUESTIONS, "explains a change with each modifier", /ask/],
+    ],
   },
 ];
 

@@ -21,6 +21,6 @@ pub fn run(path: Option<String>) -> anyhow::Result<()> {
             .unwrap_or_else(|| root.join("src/visual.ts"))
     };
 
-    type_check::check_types(&entry)?;
+    type_check::check_types(&[&entry])?;
     Ok(())
 }
