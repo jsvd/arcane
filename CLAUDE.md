@@ -134,6 +134,8 @@ arcane/
 │   │   ├── explore.ts             — checkReachableStates(): invariants, goals and dead ends over every state
 │   │   ├── corpus.ts              — playCorpus(), recordGame(), mergeCorpora(): policies on many seeds
 │   │   ├── corpus-summary.ts      — summarizeCorpus(), compareCorpora() and their text
+│   │   ├── branches.ts            — compareBranches(): two sets of rules from one tick, manifests, resumeBranch()
+│   │   ├── branches-text.ts       — A comparison as short text
 │   │   ├── estimate.ts            — Rates and means with 95% intervals
 │   │   ├── random-play.ts         — checkRandomPlay(), checkExample(): invariants in random games, shrinking
 │   │   ├── report.ts              — Verification reports and verdicts, assertPassed()
@@ -250,6 +252,7 @@ arcane/
 │   │   ├── adapter.ts, request.ts, view.ts — Adapter interface, request checks and results, selected state
 │   │   ├── ask.ts                 — Answers understand, explain and impact: evidence, recording, frames
 │   │   ├── queries.ts, query-text.ts — The same questions on a manifest, and the answers as text
+│   │   ├── branches.ts            — createBranchSession(): compare rules with the live game, play on in a branch, go back
 │   │   ├── describe.ts            — Default text description renderer (minimal/normal/detailed)
 │   │   ├── mcp.ts                 — MCP tool definitions, request builders
 │   │   ├── index.ts               — Barrel export
@@ -308,6 +311,8 @@ arcane/
 │   ├── prove-transfer.mjs         — Optional: proves the rule in demos/verified-transfer with a pinned Z3
 │   ├── run-gpu-tests.sh           — Ignored renderer tests; needs a GPU or software Vulkan
 │   ├── check-agent-window.mjs     — Plays frames in a real window and compares pictures with ticks
+│   ├── check-branches.mjs         — Compares rules in a window, takes pictures of both, plays on in one and goes back
+│   ├── compare-branches.mjs       — Roguelike encounter with two sets of rules from one turn, and its manifests
 │   ├── check-reload.mjs           — Edits a running game in a window: 100 times, and in every bad way
 │   ├── smoke-demos.sh             — Starts every visual demo under Xvfb and checks that it renders
 │   ├── run-coverage.sh            — Node TS tests with V8 coverage

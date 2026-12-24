@@ -24,6 +24,10 @@ export type {
 } from "./types.ts";
 export type { SaveRules } from "./reload.ts";
 
+// Comparing rules from a shared tick
+export { createBranchSession } from "./branches.ts";
+export type { BranchChoice, BranchRequest, BranchSession, BranchSessionConfig, LiveBranch, RuleSets } from "./branches.ts";
+
 // Protocol
 export { registerAgent } from "./protocol.ts";
 

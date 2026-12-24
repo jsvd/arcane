@@ -31,6 +31,13 @@ export type { Change, Pair, PolicyComparison, PolicySummary } from "./corpus-sum
 export { estimateMean, estimateShare } from "./estimate.ts";
 export type { Estimate } from "./estimate.ts";
 
+// Two sets of rules from one shared tick
+export { branchManifests, compareBranches, replayBranches, resumeBranch } from "./branches.ts";
+export type {
+  BranchComparison, BranchDifference, BranchManifest, BranchPlan, BranchRules, FixedInputs, PlayedBranch, RefusedInput, RuleOptions,
+} from "./branches.ts";
+export { branchesText } from "./branches-text.ts";
+
 // Sessions for stepping, branching and goal search
 export { createTASSession } from "./tas.ts";
 export type {

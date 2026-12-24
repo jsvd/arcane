@@ -7,6 +7,7 @@ import type { ActionOf, Field, Fields, StateOf, World } from "../sim/types.ts";
 import type { Adapter, Attempt } from "./adapter.ts";
 import { _createReload } from "./reload.ts";
 import { _createAsker } from "./ask.ts";
+import { _answerBranches } from "./branches.ts";
 import type { ActionChoice, ActionInfo, AnySimGame, SimAgentConfig } from "./types.ts";
 
 /** Choices listed per action. A list that is much longer costs an agent more than it helps. */
@@ -65,6 +66,7 @@ export function _createSimAdapter<G extends AnySimGame>(config: SimAgentConfig<G
     world: () => _hashWorld(config.world()),
 
     ask: _createAsker(config),
+    ...(config.branches ? { branch: (method, params) => _answerBranches(config.branches!, config.world, method, params) } : {}),
 
     listActions: () =>
       Object.entries<{ description: string; args?: Fields }>(game.actions).map(([name, { description, args }]) => ({
