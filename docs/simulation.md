@@ -539,6 +539,66 @@ An empty list proves nothing about rules that were not seen. Duplicate IDs, unkn
 
 **Cost.** Nothing in a normal game is watched. Describing 1,500 ticks of breakout takes about a second with Node 24 on a shared two-core machine.
 
+## Why a field changed
+
+[`createTracer(game, { fields, keep })`](../runtime/sim/trace.ts) steps a game and remembers which rule changed what. `explainChange(game, recording, field, tick)` answers the same question for a [recording](#recordings), so a live game does not have to be traced in advance. Tracing is off unless one of them is used.
+
+A foe strikes for 7. The hero has 2 armor, a bandage gives back 1, and healing at the end of the tick gives 3. This is the example of [trace.test.ts](../runtime/sim/trace.test.ts):
+
+```
+state.hero.hp at tick 1: 10 → 9, complete
+10 → 5   reaction:wound     action:strike { amount: 7 } → attack { amount: 7 } → reaction:wound
+5 → 6    reaction:bandage   action:strike { amount: 7 } → attack { amount: 7 } → reaction:wound → wounded { lost: 5 } → reaction:bandage
+6 → 9    system:heal        system:heal
+```
+
+The result is plain data, an `Explanation`. Rules are named and located as in the [manifest](#manifest). Each entry of `causes` has the arguments of the action or the values of the event.
+
+**Armor is not a rule,** because [a modifier belongs in the function that applies the change](#what-a-reaction-cannot-do). So the event says 7 and the write says 5. `reads` says what the writer looked at, here `state.hero.armor` with the value 2 and the line that read it. Only `explainChange` finds this out, by running each rule a second time as the manifest does. A read is not proof that the field made a difference.
+
+### What it does not know, it says
+
+| Situation | `attribution` | `writes` |
+| --- | --- | --- |
+| Every change was seen during a rule | `complete` | One entry per change. None if the field did not change |
+| The world was edited between steps, or came from a step that was not traced | `unknown`, or `incomplete` if rules changed the field too | An entry with `by: null` for the edit |
+| An unfrozen object inside a frozen one was edited in place, also by `available` | The same | The same |
+| The tick was dropped, not played, or came before a rewind | `unknown` | Empty |
+| The field is not traced, or does not exist at that tick | `unknown` | Empty |
+| The recording has no hash and no world for the tick | `incomplete` | What these rules do now |
+
+`unknown` has the reason in words. A refused action never appears, and a step that throws leaves nothing. These are errors instead: a recording from another game or revision, or one that these rules play differently.
+
+**Writes are changes.** A rule that writes the value that was there is not listed. An entry of a list is a position, so removing the first unit changes `state.units[0]`.
+
+**After a rewind the trace starts over.** So does loading another save. A tracer follows one line of play. For anything older, use the recording, which keeps branches apart.
+
+### After a reload
+
+An explanation that was kept, for example as JSON, can point at lines that no longer fit. `staleRules(game, explanation)` lists the rules in it that `moved`, `changed` or are `gone`, with the line then and now. It compares the text of each rule, so it does not see a changed helper function or constant. Those show when the recording is played, if the result differs. Node and embedded V8 keep the text differently, so compare within one host.
+
+### What it costs
+
+| Game | Tracing | Step | Heap after an hour |
+| --- | --- | ---: | ---: |
+| Encounter, the route with the hit | Off | 28 µs | |
+| | One field | 48 µs | |
+| | Whole state | 92 µs | |
+| Breakout, 216,000 ticks | Off | 26 µs | 0.5 MiB |
+| | One field | 32 µs | 2.0 MiB |
+| | Whole state | 83 µs | 19.6 MiB |
+
+- **Off costs nothing that could be measured.** Before tracing existed, the same steps took 26 and 28 µs. The difference is noise in both directions.
+- `keep` bounds writes and events together, 10,000 by default. Whole ticks are dropped, the oldest first. If one tick has more than that, it is dropped too. Ticks that did not change a traced field take no space.
+- The bound counts entries, not bytes. Each one holds the old and new value of the traced fields. For the whole state that is every part a rule replaced, so name the fields in a long session.
+- The encounter includes the first look at the state for every six steps.
+
+`node scripts/bench-trace.mjs`, medians of seven runs with Node 24 on a shared two-core machine with a load of 10.9. Single runs were up to 1.7 times slower.
+
+### Not joined yet
+
+An explanation ends at the world. It does not say which frame showed a value, or which sound came from an event. The keys for that are there: `tick` is `world.tick`, and `event.index` is the position in the step's `events`. What is missing is a frame that names the tick it drew. That is part of [#23](https://github.com/jsvd/arcane/issues/23).
+
 ## What a reaction cannot do
 
 Card battler was ported to test this, and [effects.test.ts](../demos/card-battler/effects.test.ts) adds thorns, last stand and armor.
