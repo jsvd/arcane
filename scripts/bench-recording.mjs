@@ -1,10 +1,14 @@
-// Node 24. What recording a long run costs, with and without a bound. The numbers in docs/simulation.md.
-// node scripts/bench-recording.mjs keep
+// Node 24. The numbers about recordings in docs/simulation.md.
+// node scripts/bench-recording.mjs keep   What a long run costs, with and without a bound
+// node scripts/bench-recording.mjs seek   How fast seek is, and what checkpoints cost
 import { execFileSync } from "node:child_process";
 import { cpus, loadavg } from "node:os";
 
 import { breakout } from "../demos/breakout/breakout.ts";
-import { createRecorder, createWorld, defineGame, step } from "../runtime/sim/index.ts";
+import { encounter } from "../demos/roguelike/encounter.ts";
+import { generatedRoguelike } from "../demos/roguelike/generated.ts";
+import { createRecorder, createWorld, defineGame, encodeRecording, seek, step } from "../runtime/sim/index.ts";
+import { createRng } from "../runtime/state/rng.ts";
 
 const quantile = (values, q) => values.toSorted((a, b) => a - b)[Math.floor(values.length * q)];
 const HOUR = 60 * 60 * 60;
@@ -70,10 +74,47 @@ function measure(workload, recorderName) {
     p99: quantile(all.slice(tenth), 0.99), drop: drops.length ? quantile(drops, 0.5) : null };
 }
 
+const DIRECTIONS = ["up", "down", "left", "right"];
+const seeks = {
+  "encounter": {
+    game: encounter, start: { seed: 1 }, ticks: 100, actions: (rng) => [{ type: "move", direction: rng.pick(["up", "down", "left"]) }],
+  },
+  "generated roguelike": {
+    game: generatedRoguelike, start: { seed: 1, options: { dungeon: 1 } }, ticks: 1_000, actions: (rng) => [{ type: "move", direction: rng.pick([...DIRECTIONS, "wait"]) }],
+  },
+  "breakout": { ...workloads.breakout, ticks: 36_000, actions: (_rng, tick) => workloads.breakout.actions(tick) },
+};
+const INTERVALS = [0, 600, 60, 10, 1];
+
+function measureSeek(name, interval) {
+  const { game, start, ticks, actions } = seeks[name];
+  const rng = createRng(1);
+  createWorld(game, start);
+  globalThis.gc();
+  const before = process.memoryUsage().heapUsed;
+  const recorder = createRecorder(game, start, interval ? { checkpointEvery: interval } : {});
+  // An action that is refused takes no time in a turn-based game, so the run ends when the game does.
+  for (let i = 0; i < ticks * 3 && recorder.world.tick < ticks; i++) {
+    recorder.record(step(game, recorder.world, actions(rng, i)));
+  }
+  globalThis.gc();
+  globalThis.gc();
+  const heap = process.memoryUsage().heapUsed - before;
+  const recording = recorder.recording();
+  const last = recorder.world.tick;
+  const times = Array.from({ length: interval ? 210 : 40 }, () => {
+    const tick = rng.int(0, last);
+    const from = performance.now();
+    seek(game, recording, tick);
+    return performance.now() - from;
+  }).slice(10);
+  return { last, heap, text: encodeRecording(recording).length, median: quantile(times, 0.5), p95: quantile(times, 0.95) };
+}
+
 const [, script, mode, ...names] = process.argv;
 if (mode === "case") {
-  const [, name, option] = names;
-  console.log(JSON.stringify(measure(name, option)));
+  const [kind, name, option] = names;
+  console.log(JSON.stringify(kind === "seek" ? measureSeek(name, Number(option)) : measure(name, option)));
   process.exit();
 }
 
@@ -87,6 +128,15 @@ function medians(...args) {
 const mib = (bytes) => `${(bytes / 2 ** 20).toFixed(1)} MiB`;
 console.log(`${cpus().length} × ${cpus()[0].model}, Node ${process.version}, load ${loadavg()[0].toFixed(1)}. Medians of ${RUNS} runs\n`);
 
+if (mode === "seek") {
+  console.log("| Game | Checkpoint every | Heap | Encoded | Seek, median | p95 |\n| --- | ---: | ---: | ---: | ---: | ---: |");
+  for (const name of Object.keys(seeks)) for (const interval of INTERVALS) {
+    const { last, heap, text, median, p95 } = medians("seek", name, String(interval));
+    if (interval > last) continue;
+    console.log(`| ${name}, ${last.toLocaleString("en")} ticks | ${interval || "—"} | ${mib(heap)} | ${mib(text)} | ${median.toFixed(2)} ms | ${p95.toFixed(2)} ms |`);
+  }
+  process.exit();
+}
 console.log("| Game | Recorder | Ticks held | Heap | Per tick held | Step early / late | p99 | A step that drops |\n| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |");
 for (const [workload, { ticks }] of Object.entries(workloads)) {
   for (const recorder of Object.keys(recorders)) {

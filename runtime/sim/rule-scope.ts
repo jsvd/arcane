@@ -12,6 +12,14 @@ export function _refuseDeviceInRule(call: string): void {
     "Read it outside the rules and pass the value in, as an action or a start option");
 }
 
+export function _refuseEffectInRule(call: string): void {
+  refuse(call, "It would happen again in every replay, seek and preview. " +
+    "Emit an event, and do this when a step returns it");
+}
+
+// Native physics is outside the world, so a game that has some cannot go back to another tick.
+export const _physicsWorld: { exists: boolean } = { exists: false };
+
 export function _refusePhysicsInRule(call: string): void {
   refuse(call, "Native physics keeps its bodies outside the world, so saves and recordings miss them. " +
     "Keep positions in the state and use aabbOverlap or circleAABBResolve, " +

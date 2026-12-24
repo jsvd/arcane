@@ -10,8 +10,17 @@ const FORMAT = "arcane.recording";
 const VERSION = 1;
 const NO_ACTIONS: readonly never[] = Object.freeze([]);
 
-/** How a run starts: a new world, or an existing one such as a loaded save or a fork. */
-export type StartOf<G> = NewWorld<G> | Readonly<{ world: World<StateOf<G>> }>;
+/** The forks that led to a branch, the oldest first. The parent of the first one is the original run. */
+export type Lineage = readonly Readonly<{
+  name: string;
+  /** The tick where it left its parent. */
+  tick: number;
+  /** The hash of the world there. A parent recorded with hashes has the same one for that tick. */
+  world: string;
+}>[];
+
+/** How a run starts: a new world, or an existing one such as a loaded save or a `fork`. */
+export type StartOf<G> = NewWorld<G> | Readonly<{ world: World<StateOf<G>>; lineage?: Lineage }>;
 
 /**
  * A run of a game as plain data: how it started and which actions ran in each tick.
@@ -221,7 +230,9 @@ export function createRecorder<G extends AnyGame>(
         game: game.id,
         revision: game.revision,
         ...(game.tickRate === undefined ? {} : { tickRate: game.tickRate }),
-        start: partial ? { world: path[0].world! } : begin,
+        start: partial
+          ? { world: path[0].world!, ...("lineage" in begin ? { lineage: begin.lineage } : {}) }
+          : begin,
         ...(partial ? { missing: { from: startTick + 1, to: first } } : {}),
         ticks: path.slice(1).map(({ actions }) => actions),
         ...(keepHashes ? { hashes: path.map(({ hash }) => hash!) } : {}),
@@ -260,7 +271,11 @@ function checkRecording(value: unknown): asserts value is Recording {
   check(hashes === undefined || (Array.isArray(hashes) && hashes.length === ticks.length + 1),
     `"hashes" must have ${ticks.length + 1} entries, for the start and each tick`);
   check(Array.isArray(checkpoints), '"checkpoints" must be a list');
+  const { lineage } = start;
   const from = isRecord(start.world) ? start.world.tick as number : 0;
+  check(lineage === undefined || (Array.isArray(lineage) && lineage.every((entry) => isRecord(entry) &&
+    typeof entry.name === "string" && typeof entry.world === "string" && Number.isInteger(entry.tick) && entry.tick as number <= from)),
+    `start.lineage must list the name, tick and world of each fork, up to tick ${from}`);
   if (missing !== undefined) {
     check(isRecord(missing) && Number.isInteger(missing.from) && Number.isInteger(missing.to) &&
       (missing.from as number) <= (missing.to as number), '"missing" must be a range of ticks, with from and to');
@@ -273,7 +288,8 @@ function checkRecording(value: unknown): asserts value is Recording {
   });
 }
 
-function checkRules(game: AnyGame, recording: Recording): void {
+// Refuse a recording that was made with other rules than these.
+export function _checkRules(game: AnyGame, recording: Recording): void {
   const made = `This recording is from "${recording.game}" revision ${recording.revision}`;
   if (recording.game !== game.id) throw new Error(`${made}, not from "${game.id}"`);
   if (recording.revision !== game.revision) {
@@ -287,7 +303,7 @@ function checkRules(game: AnyGame, recording: Recording): void {
 }
 
 // The ticks of a recording in words, for a message about one that is not there.
-function coverage({ start, ticks, missing }: Recording): string {
+export function _coverage({ start, ticks, missing }: Recording): string {
   const first = "world" in start ? start.world.tick : 0;
   return `This recording covers ticks ${first} to ${first + ticks.length}` +
     (missing ? `. Ticks ${missing.from} to ${missing.to} were dropped. Record with keep: "all" to have every tick` : "");
@@ -340,13 +356,13 @@ export function replay<G extends AnyGame>(
   game: G, recording: Recording<G>, options: Readonly<{ to?: number }> = {},
 ): ReplayResult<G> {
   checkRecording(recording);
-  checkRules(game, recording);
+  _checkRules(game, recording);
   let world = _startWorld(game, recording.start);
   const first = world.tick;
   const last = first + recording.ticks.length;
   const { to = last } = options;
   if (!(Number.isInteger(to) && to >= first && to <= last)) {
-    throw new Error(`Cannot stop at tick ${to}. ${coverage(recording)}`);
+    throw new Error(`Cannot stop at tick ${to}. ${_coverage(recording)}`);
   }
   const checkpoints = new Map((recording.checkpoints ?? []).map((checkpoint) => [checkpoint.tick, checkpoint]));
   let checked = 0;

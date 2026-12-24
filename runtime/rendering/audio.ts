@@ -1,4 +1,5 @@
 import { tween } from "../tweening/tween.ts";
+import { _refuseEffectInRule } from "../sim/rule-scope.ts";
 
 /**
  * Opaque handle to a loaded sound. Returned by {@link loadSound}.
@@ -129,6 +130,7 @@ export function loadSound(path: string): SoundId {
  * @returns Unique instance ID for controlling this sound instance.
  */
 export function playSound(id: SoundId, options?: PlayOptions): InstanceId {
+  _refuseEffectInRule("playSound");
   const instanceId = nextInstanceId++;
   const bus = options?.bus ?? "sfx";
   const loop_ = options?.loop ?? false;
@@ -257,6 +259,7 @@ export function setVolume(volume: number): void {
  * @returns Unique instance ID for controlling this sound instance.
  */
 export function playSoundAt(id: SoundId, options: SpatialOptions): InstanceId {
+  _refuseEffectInRule("playSoundAt");
   const instanceId = nextInstanceId++;
   const bus = options?.bus ?? "sfx";
   const loop_ = options?.loop ?? false;

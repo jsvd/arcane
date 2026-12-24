@@ -17,6 +17,7 @@ import { createSolidTexture } from "../rendering/texture.ts";
 import { drawSprite as _drawSprite } from "../rendering/sprites.ts";
 import { lerpColorInto } from "../ui/colors.ts";
 import { drawCircle } from "../ui/shapes.ts";
+import { _refuseEffectInRule } from "../sim/rule-scope.ts";
 
 /** Lazily-created default 1x1 white texture for particles. */
 let _defaultParticleTexture: number | undefined;
@@ -93,6 +94,7 @@ export function getTotalParticleCount(): number {
  * ```
  */
 export function spawnEmitter(config: EmitterConfig): Emitter {
+  _refuseEffectInRule("spawnEmitter");
   const emitter: Emitter = {
     id: `emitter_${emitterIdCounter++}`,
     config,
@@ -848,6 +850,7 @@ const _managedBursts: Set<ManagedBurst> = new Set();
  * });
  */
 export function spawnBurst(x: number, y: number, opts?: BurstOptions): void {
+  _refuseEffectInRule("spawnBurst");
   _managedBursts.add({
     x,
     y,

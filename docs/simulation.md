@@ -24,7 +24,7 @@
 
 **Freezing is always on.** There is no switch, so a rule that works in tests works in the game. A frozen object is not visited again, so the cost follows what a rule changed. One step that moves 1,000 entities takes about 0.16 ms, against 0.02 ms for the bare rule. For 10,000 it takes about 1.6 ms, against 0.2 ms. Medians of 200 steps with Node 24 on a shared two-core machine.
 
-**Rules cannot reach outside.** Native physics, frame time, keys, the camera, the window size and texture loading throw when `setup`, `available` or a rule calls them, in every host. The message says what to do instead. See [what a recording cannot cover](#what-a-recording-cannot-cover).
+**Rules cannot reach outside.** Sounds, particles, tweens, screen effects, saves, native physics, frame time, keys, the camera, the window size and texture loading throw when `setup`, `available` or a rule calls them, in every host. The message says what to do instead. See [what a recording cannot cover](#what-a-recording-cannot-cover).
 
 **Not enforced.** TypeScript rejects an action name used twice in one `actions` object. If two objects are spread together, the later one wins without a word, so keep registrations in one place. A rule can still call `Date.now()` or `Math.random()`, or read a module variable. Replaying a recording right after it was made finds these. A frozen object that holds an unfrozen one is taken as checked. The [snapshot codec](architecture.md#logical-snapshots) refuses what slips through when the world is saved.
 
@@ -123,6 +123,66 @@ One simulated hour at 60 ticks per second, with an action in every tick, and a g
 
 [`createTASSession`](../runtime/testing/tas.ts) plays a game tick by tick with named checkpoints, branches and a search for the shortest way to a goal. What it plays is a recording too.
 
+## Seek and fork
+
+[`seek(game, recording, tick)`](../runtime/sim/seek.ts) returns the world at a tick, played from the nearest checkpoint before it. `fork(game, recording, tick, name)` returns the start of a branch there, for `createRecorder` or `createTASSession`. The [guide](../templates/default/docs/simulation.md#go-back-and-try-something-else) has the pattern for a live game.
+
+There is no branch manager. A recording is plain data and a world never changes, so the parent cannot be affected. Switching is using another recorder, and deleting a branch is dropping it. A branch has its own copy of the start, so it outlives its parent.
+
+```
+main    0 ── 1 ── 2 ── 3 ── 4 ── 5 ── 6      a checkpoint every 2 ticks
+                  │         └ fork "b": tick 3 is played from 2
+                  └ fork "a"                 start.lineage: [{ name: "a", tick: 2, world: hash }]
+```
+
+`lineage` lists the forks, the oldest first, with the hash of the world at each. A parent recorded with hashes has the same hash for that tick. A recorder keeps the lineage when it drops ticks.
+
+[fork.test.ts](../demos/roguelike/fork.test.ts) pauses the encounter before the skeleton notices the hero, plays two futures and returns to the first. In the [viewer](../demos/roguelike/README.md#run-from-the-repository-root), F forks and B switches.
+
+### What goes back
+
+| Subsystem | Captured | On seek and fork |
+| --- | --- | --- |
+| State, random cursor, tick | Yes | Exactly restored |
+| Events | None wait between steps | `seek` returns none. To see those of a tick, `step` the world before it with `recording.ticks` |
+| Sounds, particles, camera shake, flashes, transitions, floating text, tweens, saves | No | They cannot happen. A rule that starts one throws. What already plays goes on |
+| Camera, lights, textures | No | Unchanged. Draw them from the world |
+| Ticker | No | Its queued presses and its fraction stay with the game that owns it. Give a branch its own |
+| Module variables and closures outside the state | No | Not seen. The hash shows it if a rule used one |
+| Native physics | No | Refused while a physics world exists. `replay` still works, for looking only |
+
+Everything is checked before a world is returned, and nothing is changed by an error:
+
+| Refused | Message starts with |
+| --- | --- |
+| Another game, revision or tick rate | `This recording is from "mine" revision 2, but the game is at revision 3` |
+| The same revision, but another result at that tick | `Cannot go to tick 6: these rules no longer play the recording the same. Tick 5: …` |
+| Outside the recording, or dropped | `Cannot go to tick 3. This recording covers ticks 4 to 7. Ticks 1 to 4 were dropped` |
+| Native physics | `Cannot go to tick 0: native physics is running` |
+
+A recording without hashes cannot show a changed result.
+
+### Choosing an interval
+
+| Game | Checkpoint every | Heap | As text | Seek, median | p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Encounter, 100 ticks | — | 0.3 MiB | < 0.1 MiB | 1.9 ms | 13 ms |
+| | 10 | 0.3 MiB | < 0.1 MiB | 0.2 ms | 7 ms |
+| | 1 | 0.6 MiB | 0.2 MiB | 0.01 ms | 0.02 ms |
+| Generated roguelike, 286 ticks | — | 0.5 MiB | < 0.1 MiB | 182 ms | 320 ms |
+| | 60 | 0.6 MiB | 0.2 MiB | 36 ms | 75 ms |
+| | 10 | 1.6 MiB | 0.8 MiB | 6.5 ms | 19 ms |
+| | 1 | 12.0 MiB | 7.1 MiB | 0.01 ms | 0.03 ms |
+| Breakout, 36,000 ticks | — | 7.7 MiB | 2.7 MiB | 471 ms | 780 ms |
+| | 600 | 7.9 MiB | 3.0 MiB | 6.9 ms | 24 ms |
+| | 60 | 8.6 MiB | 3.6 MiB | 0.3 ms | 8 ms |
+| | 10 | 11.3 MiB | 6.6 MiB | 0.1 ms | 2 ms |
+| | 1 | 38.9 MiB | 39.8 MiB | 0.5 ms | 8 ms |
+
+`node scripts/bench-recording.mjs seek`, random ticks, medians of three runs, on the same busy machine with a load of 9.7. A seek steps at most `checkpointEvery - 1` times, so multiply the time of a step. The default is no checkpoint. Use 60 for a real-time game and about 10 for a turn-based one with a large state.
+
+A checkpoint shares everything that did not change with its neighbours. So the price is what a game changes per interval: little for breakout, and two grids of visible tiles for the roguelike. Checkpoints leave together with their ticks.
+
 ## The same result in every host
 
 Rules run in Node during tests and in embedded V8 in `arcane test` and `arcane dev`. One command plays 14 seeded runs in both and compares the state after every tick:
@@ -155,7 +215,7 @@ The difference comes from how V8 is built. The embedded build uses another libra
 | State | Why | What happens |
 | --- | --- | --- |
 | Native physics: bodies, joints, contacts | It lives in Rust, outside the world, and does not exist in Node or `arcane test` | A rule that calls it throws. Use `aabbOverlap` and `circleAABBResolve` on the state, as breakout does. Or run physics outside the game and pass its results in as an action |
-| Camera, textures, lights, particles, sound | They belong to the screen and may differ between machines | Reading the camera, the window size or texture loading in a rule throws. Drawing should follow the world and the events |
+| Camera, textures, lights, particles, sound | They belong to the screen and may differ between machines | Reading the camera, the window size or texture loading in a rule throws, and so does starting a sound, an effect or a save. Drawing should follow the world and the events |
 | Frame time, keys, mouse, gamepad, touch | Different on every run | Reading them in a rule throws. Turn them into actions before the step |
 
 ## Invariants

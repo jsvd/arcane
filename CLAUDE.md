@@ -136,9 +136,10 @@ arcane/
 │   │   ├── source.ts              — Lines of rules, from error stacks
 │   │   ├── ticker.ts              — createTicker(): frame time into fixed ticks
 │   │   ├── recording.ts           — createRecorder(), replay(), encodeRecording(), decodeRecording()
+│   │   ├── seek.ts                — seek(), fork(): any tick of a recording, branches with a lineage
 │   │   ├── compare.ts             — World hashes, first difference between two worlds
 │   │   ├── trig.ts                — sin() and cos() that are the same in every host
-│   │   ├── rule-scope.ts          — Refuses device and physics calls inside rules
+│   │   ├── rule-scope.ts          — Refuses device, physics and effect calls inside rules
 │   │   └── index.ts               — Barrel export
 │   ├── state/
 │   │   ├── types.ts               — EntityId, Vec2, DeepReadonly
