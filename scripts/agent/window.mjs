@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const binary = resolve(process.env.ARCANE_BIN ?? join(root, "target/debug/arcane"));
+export const binary = resolve(process.env.ARCANE_BIN ?? join(root, "target/debug/arcane"));
 
 /** The pixels of a PNG with 8-bit RGBA, as the engine writes it. */
 export function decodePng(base64) {
