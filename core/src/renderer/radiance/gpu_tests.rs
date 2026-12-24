@@ -447,6 +447,29 @@ fn far_light_adds_up_and_stops_at_a_near_wall() {
     );
 }
 
+/// Cascades must meet end to end when the interval is not a whole number of pixels.
+///
+/// As above, an open ray sums to 0.01 times its length, here interval * (1 + 4 + 16), and may
+/// end up to half a pixel off because it takes whole steps.
+#[test]
+#[ignore] // requires GPU
+fn fractional_intervals_leave_no_gap() {
+    let gpu = TestGpu::new().expect("Failed to create GPU context");
+    let mut pipeline = gpu.create_radiance_pipeline();
+    let mut failures = vec![];
+    for interval in [0.4, 0.75, 1.5, 2.9, 3.3, 4.0] {
+        let mut state = state(3, 64.0, interval);
+        state.emissives.push(emitter(0.0, 0.0, 512.0, 0.01));
+        let passes = run_frame(&gpu, &mut pipeline, &state, 512, 512);
+        let got = passes[passes.len() - 2].texels[0][0] * 100.0;
+        let want = interval * 21.0;
+        if (got - want).abs() > 0.5 + 0.003 * want {
+            failures.push(format!("interval {interval}: rays cover {got} px, want {want}"));
+        }
+    }
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
 #[test]
 #[ignore] // requires GPU
 fn merged_cascades_match_the_cpu_reference() {
