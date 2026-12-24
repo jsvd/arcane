@@ -116,6 +116,7 @@ arcane dev [entry.ts]    # Run with hot-reload + MCP server
 arcane test              # Run all *.test.ts files
 arcane check             # Type-check project
 arcane call <entry.ts> list_actions observe   # Use the MCP tools without a window
+arcane explain player.hp --writers     # Which rules write a field. Also: arcane understand, arcane impact
 ```
 
 ## 31 Demo Projects

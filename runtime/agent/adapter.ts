@@ -6,6 +6,7 @@ import { cloneSnapshot } from "../state/snapshot-codec.ts";
 import { _errorMessage } from "../sim/values.ts";
 import { defaultDescribe } from "./describe.ts";
 import { _answer, _probeProblem } from "./request.ts";
+import type { Question, Reply } from "./ask.ts";
 import type {
   ActionInfo, ActionResult, AgentProtocol, StateChange, DescribeFn, Expected, Observation, ObserveOptions,
   PlayedFrame, PlayResult, PlayStep, Probes, RejectionCode,
@@ -36,6 +37,8 @@ export type Adapter<S> = Readonly<{
   /** Run an action without touching the live game. A throw rejects it. */
   attempt(name: string, args: Record<string, unknown>): Attempt<S>;
   rewind(): S;
+  /** Answer `understand`, `explain` or `impact`. Only for games on `step`. */
+  ask?(method: string, question: Question): Reply;
 }>;
 
 /** Seconds of game time per played frame, for the same run on every machine. */

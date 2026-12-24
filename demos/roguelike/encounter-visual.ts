@@ -5,6 +5,7 @@ import { drawRect, rgb } from "../../runtime/ui/index.ts";
 import { STAIRS_DOWN, WALL } from "./dungeon.ts";
 import { createRecorder, fork, step } from "../../runtime/sim/index.ts";
 import type { StepResult } from "../../runtime/sim/index.ts";
+import { encounterEvidence } from "./encounter-manifest.ts";
 import { encounter, eventText, focusLeft, reloadStep, routes, statusText } from "./encounter.ts";
 
 const ink = rgb(232, 240, 244);
@@ -39,7 +40,10 @@ function commit(result: StepResult<typeof encounter>): void {
 
 /** An agent's rewind goes to the world it was registered with, so every switch needs a new one. */
 function registerLive(): void {
-  registerAgent({ game: encounter, world: () => runs[live].recorder.world, commit });
+  registerAgent({
+    game: encounter, world: () => runs[live].recorder.world, commit,
+    recording: () => runs[live].recorder.recording(), evidence: encounterEvidence,
+  });
 }
 registerLive();
 

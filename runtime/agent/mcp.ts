@@ -189,6 +189,49 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
     },
   },
   {
+    name: "understand",
+    description: "Get an overview of the game's rules: actions, systems, events, invariants and who uses each field, with source lines and what is unknown",
+    inputSchema: {
+      type: "object",
+      properties: {
+        paths: { type: "array", items: { type: "string" }, description: "Only rules seen to use these fields, e.g. ['player.hp']" },
+        limit: { type: "integer", minimum: 1, description: "Entries per list. Default 20. `more` counts the rest" },
+        text: { type: "boolean", description: "Answer with short text instead of JSON" },
+      },
+    },
+  },
+  {
+    name: "explain",
+    description: "Say which rules changed a field in a tick, in order, with causes, what they read, source lines and the frames of that tick. Or list the field's known writers",
+    inputSchema: {
+      type: "object",
+      properties: {
+        field: { type: "string", description: "Path of one field, e.g. 'player.hp' or 'enemies.goblin.hp'" },
+        tick: { type: "integer", description: "Default: the latest tick that changed it" },
+        run: { type: "string", description: "Name of a recorded run instead of the live game" },
+        writers: { type: "boolean", description: "List the rules that were seen to write it in the recorded runs" },
+        paths: { type: "array", items: { type: "string" }, description: "Only list reads of these fields" },
+        limit: { type: "integer", minimum: 1, description: "Entries per list. Default 20. `more` counts the rest" },
+        text: { type: "boolean", description: "Answer with short text instead of JSON" },
+      },
+      required: ["field"],
+    },
+  },
+  {
+    name: "impact",
+    description: "Say what a change of a field, rule or event can reach: rules, events, fields and invariants, nearest first, and which tests to run first. The choice of tests is approximate",
+    inputSchema: {
+      type: "object",
+      properties: {
+        target: { type: "string", description: "A field, or a rule or event such as 'system:enemies' or 'event:damage'" },
+        paths: { type: "array", items: { type: "string" }, description: "Only follow changes of these fields" },
+        limit: { type: "integer", minimum: 1, description: "Entries per list. Default 20. `more` counts the rest" },
+        text: { type: "boolean", description: "Answer with short text instead of JSON" },
+      },
+      required: ["target"],
+    },
+  },
+  {
     name: "get_frame_stats",
     description: "Get statistics of the last frame: FPS, milliseconds between frames, milliseconds in the game script, draw calls",
     inputSchema: { type: "object", properties: {} },

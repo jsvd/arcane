@@ -8,7 +8,7 @@ type Entries = ReadonlyMap<string, unknown>;
  * The ID of each entry, or null if they cannot stand for the entries in a path. An ID that is a number
  * could be taken for an index, and one with a dot for two keys.
  */
-function idsOf(list: readonly unknown[]): readonly string[] | null {
+export function _idsOf(list: readonly unknown[]): readonly string[] | null {
   const ids = list.map((entry) => _isObject(entry) ? entry.id : undefined);
   const usable = ids.every((id): id is string => typeof id === "string" && !/^\d*$|[.*]/.test(id));
   return usable && new Set(ids).size === ids.length ? ids : null;
@@ -24,7 +24,7 @@ function follow(value: unknown, [key, ...rest]: readonly string[]): unknown {
   if (!_isObject(value)) return undefined;
   if (Array.isArray(value)) {
     if (key === "*") return value.map((entry) => follow(entry, rest)).filter((found) => found !== undefined);
-    const index = idsOf(value)?.indexOf(key) ?? -1;
+    const index = _idsOf(value)?.indexOf(key) ?? -1;
     if (index >= 0) return follow(value[index], rest);
   }
   return Object.hasOwn(value, key) ? follow(value[key], rest) : undefined;
@@ -32,7 +32,7 @@ function follow(value: unknown, [key, ...rest]: readonly string[]): unknown {
 
 /** The fields of an object, or the entries of a list by ID or else by index. */
 function entriesOf(value: Readonly<Record<string, unknown>>, byId: boolean): Entries {
-  if (byId) return new Map(idsOf(value as unknown as readonly unknown[])!.map((id, i) => [id, value[i]]));
+  if (byId) return new Map(_idsOf(value as unknown as readonly unknown[])!.map((id, i) => [id, value[i]]));
   return new Map(Object.entries(value).filter(([, field]) => typeof field !== "function"));
 }
 
@@ -44,7 +44,7 @@ function collect(before: unknown, after: unknown, path: string, changes: StateCh
     return;
   }
   // By index, removing the first of ten enemies would look like ten changed enemies.
-  const byId = Array.isArray(before) && Array.isArray(after) && idsOf(before) !== null && idsOf(after) !== null;
+  const byId = Array.isArray(before) && Array.isArray(after) && _idsOf(before) !== null && _idsOf(after) !== null;
   const [old, next] = [entriesOf(before, byId), entriesOf(after, byId)];
   for (const key of new Set([...old.keys(), ...next.keys()])) {
     collect(old.get(key), next.get(key), path === "" ? key : `${path}.${key}`, changes);

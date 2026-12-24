@@ -79,6 +79,21 @@ static MCP_TOOLS: &[McpTool] = &[
         input_schema: r#"{"type":"object","properties":{"steps":{"type":"array","description":"Played in order, at most 1200 frames in all","items":{"type":"object","properties":{"frames":{"type":"integer","minimum":1},"keys":{"type":"array","items":{"type":"string"},"description":"Keys held during these frames"},"mouse":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"buttons":{"type":"array","items":{"type":"integer"},"description":"0 left, 1 right, 2 middle"}},"required":["x","y"]}},"required":["frames"]}},"capture":{"type":"boolean","description":"Also return a PNG of the last frame. Needs a window"},"scale":{"type":"number","description":"Scale of the PNG (0.1-1.0)"},"tick":{"type":"integer","description":"Reject the request as stale if the game is not at this tick"},"world":{"type":"string","description":"The same for the world that observe returned"},"paths":{"type":"array","items":{"type":"string"},"description":"Parts of the state to return, e.g. ['hero.hp', 'enemies.goblin']. Also limits the listed changes"},"probes":{"type":"array","items":{"type":"string"},"description":"Names of the probes to read. Default: all"}},"required":["steps"]}"#,
     },
     McpTool {
+        name: "understand",
+        description: "Get an overview of the game's rules: actions, systems, events, invariants and who uses each field, with source lines and what is unknown",
+        input_schema: r#"{"type":"object","properties":{"paths":{"type":"array","items":{"type":"string"},"description":"Only rules seen to use these fields, e.g. ['player.hp']"},"limit":{"type":"integer","minimum":1,"description":"Entries per list. Default 20. `more` counts the rest"},"text":{"type":"boolean","description":"Answer with short text instead of JSON"}}}"#,
+    },
+    McpTool {
+        name: "explain",
+        description: "Say which rules changed a field in a tick, in order, with causes, what they read, source lines and the frames of that tick. Or list the field's known writers",
+        input_schema: r#"{"type":"object","properties":{"field":{"type":"string","description":"Path of one field, e.g. 'player.hp' or 'enemies.goblin.hp'"},"tick":{"type":"integer","description":"Default: the latest tick that changed it"},"run":{"type":"string","description":"Name of a recorded run instead of the live game"},"writers":{"type":"boolean","description":"List the rules that were seen to write it in the recorded runs"},"paths":{"type":"array","items":{"type":"string"},"description":"Only list reads of these fields"},"limit":{"type":"integer","minimum":1,"description":"Entries per list. Default 20. `more` counts the rest"},"text":{"type":"boolean","description":"Answer with short text instead of JSON"}},"required":["field"]}"#,
+    },
+    McpTool {
+        name: "impact",
+        description: "Say what a change of a field, rule or event can reach: rules, events, fields and invariants, nearest first, and which tests to run first. The choice of tests is approximate",
+        input_schema: r#"{"type":"object","properties":{"target":{"type":"string","description":"A field, or a rule or event such as 'system:enemies' or 'event:damage'"},"paths":{"type":"array","items":{"type":"string"},"description":"Only follow changes of these fields"},"limit":{"type":"integer","minimum":1,"description":"Entries per list. Default 20. `more` counts the rest"},"text":{"type":"boolean","description":"Answer with short text instead of JSON"}},"required":["target"]}"#,
+    },
+    McpTool {
         name: "get_frame_stats",
         description: "Get statistics of the last frame: FPS, milliseconds between frames, milliseconds in the game script, draw calls",
         input_schema: r#"{"type":"object","properties":{}}"#,
@@ -215,6 +230,9 @@ pub fn tool_request(name: &str, arguments: &Value) -> Result<InspectorRequest, I
         "execute_action" => agent("execute_action"),
         "simulate_action" => agent("simulate_action"),
         "observe" => agent("observe"),
+        "understand" => agent("understand"),
+        "explain" => agent("explain"),
+        "impact" => agent("impact"),
         "play_frames" => super::parse_play(arguments.clone())?,
         "inspect_scene" => match string("path") {
             Some(path) => InspectorRequest::GetState { path: Some(path) },
@@ -452,7 +470,7 @@ mod tests {
 
     #[test]
     fn tool_count() {
-        assert_eq!(MCP_TOOLS.len(), 14);
+        assert_eq!(MCP_TOOLS.len(), 17);
     }
 
     #[test]

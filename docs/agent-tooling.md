@@ -89,6 +89,9 @@ All engine operations are available as CLI commands:
 | `arcane mcp [entry.ts]` | Stdio MCP bridge (JSON-RPC over stdin/stdout). Auto-launches `arcane dev` if needed |
 | `arcane describe <entry.ts>` | Print text description of game state |
 | `arcane inspect <entry.ts> <path>` | Query specific state path |
+| `arcane understand` | [Outline the rules](#questions-about-the-rules): actions, systems, events, invariants and who uses each field |
+| `arcane explain <field>` | Which rules changed a field in a tick, and why. `--writers` lists all that were seen to write it |
+| `arcane impact <target>` | What a change of a field, rule or event can reach, and which tests to run first |
 | `arcane call <entry.ts> <tool> [json] ...` | Send [MCP tools](#the-same-without-a-window) to a game without a window, in one process |
 | `arcane catalog [pack-id]` | Browse and select CC0 sprites/sounds in a visual browser UI. Persistent cross-pack cart. `--sounds` for sound packs, `--browser <app>` to choose browser |
 
@@ -148,6 +151,9 @@ Check `tools/list` against the [server definitions](../core/src/agent/mcp.rs) fo
 | `execute_action` | Run an action, by the rules that a player's input follows | `{ name, args?, tick?, world?, paths? }` |
 | `observe` | The last frame: tick, input, last held keys, probes, and the parts of the state you name | `{ paths?, probes? }` |
 | `play_frames` | Run frames now with the given keys and mouse, and return each one | `{ steps, capture?, scale?, tick?, world?, paths?, probes? }` |
+| `understand` | [Outline the rules](#questions-about-the-rules) | `{ paths?, limit?, text? }` |
+| `explain` | Why a field changed in a tick, with the frames that ended with it. Or its known writers | `{ field, tick?, run?, writers?, paths?, limit?, text? }` |
+| `impact` | What a change can reach, and which tests to run first | `{ target, paths?, limit?, text? }` |
 | `inspect_scene` | Query a specific dot-path in the state tree | `{ path: string }` |
 | `capture_snapshot` | Capture a snapshot of registered game state | *none* |
 | `rewind` | Restore the snapshot taken at agent registration | *none* |
@@ -261,6 +267,75 @@ arcane call demos/roguelike/encounter-visual.ts \
 
 It stops with exit code 1 at the first tool that fails. No frame runs unless `play_frames` asks for it. There is no picture: `capture_frame`, and `play_frames` with `capture`, answer with the code `unsupported` before anything runs.
 
+### Questions about the rules
+
+Three questions about a game that runs on [`step`](simulation.md). The commands and the MCP tools of the same name give the same answers. Nothing in the game changes, whatever you ask.
+
+```bash
+arcane understand                          # the game in src/visual.ts. Use --entry for another file
+arcane explain hero.hp --writers           # who was seen to write the field
+arcane explain hero.hp --run win --tick 6  # why it changed in one tick of a recorded run
+arcane impact hero.hp                      # what a change can reach, and which tests to run first
+```
+
+From this repository, with the [encounter](../demos/roguelike/README.md):
+
+```
+$ arcane explain game.player.hp --run damage --path game.player --entry demos/roguelike/encounter-visual.ts
+state.game.player.hp at tick 6 of run damage: 20 -> 16, attribution complete
+  20 -> 16  system:enemies  encounter.ts:111
+    read state.game.player.hp = 20  encounter.ts:40
+    read state.game.player.pos.x = 5  roguelike.ts:238
+    read state.game.player.pos.y = 3  roguelike.ts:239
+    took whole, so it may use anything in: state.game.player
+Frames: unknown
+Unknown:
+  Run "damage" is a recording, and frames are only known for the live game
+```
+
+Text is the default of the commands. `--json` gives what the MCP tools give: plain data with a `format` and a `version`. The tools give the text with `"text": true`.
+
+| `format`, all version 1 | From | Holds |
+|---|---|---|
+| `arcane.overview` | `understand` | The [manifest](simulation.md#manifest) in short |
+| `arcane.explanation` | `explain` | An [explanation](simulation.md#why-a-field-changed), and `frames` |
+| `arcane.writers` | `explain` with `writers` | Rules, their lines, runs and tests, and what each one read |
+| `arcane.impact` | `impact` | `producers`, `consumers`, `invariants`, `events`, `fields`, `possible`, `cycles` and `tests` |
+
+**Give the game something to answer from.** Without `recording`, nothing is known about the live game. Without `evidence`, who reads and writes a field is unknown. Both are functions, called when somebody asks.
+
+```typescript
+registerAgent({
+  game, world: () => recorder.world, commit,
+  recording: () => recorder.recording(),      // the live game so far
+  evidence: () => ({                          // the same as the options of describeGame()
+    runs: { win: { recording: winningRun(), test: "game.test.ts" } },
+    views: { status: statusText },
+  }),
+});
+```
+
+**Names.** A field is written as for `inspect`, `enemies.goblin.hp`, or as in a manifest, `state.enemies[0].hp`. One that starts with `state` is always read the second way. A target of `impact` is a field, or a rule or event such as `system:enemies` or `event:damage`. The part before the colon can be left out if only one thing has the name. Otherwise the answer is the code `ambiguous`, with the choices.
+
+**Impact.** The search goes from a field to what reads it, from a rule to what it writes and emits, from an event to its reactions, and from a guard to its action. `distance` counts the rules on the shortest way, so what matters most comes first. Each thing is listed once, and loops end. It follows rules, not values: a rule that reads one field and writes another connects the two, even if they have nothing to do with each other.
+
+**What an answer leaves out, it says.**
+
+- `unknown` says what cannot be told, such as rules that never ran. An empty list of writers or readers comes with a warning, because a run that was not recorded may show more.
+- `possible` lists rules that took the object around a field as a whole, as `{ ...state }` does. Whether they use the field is unknown, and nothing behind them is followed. In reads this is `whole`.
+- `more` counts what a `limit` cut from each list. The default is 20.
+- With `paths`, only those fields are listed or followed, and `unknown` says so.
+- `tests.selection` is always `"approximate"`. Only tests that `evidence` names are known, and nobody checks that a named test plays its run. **A test that is not listed is not safe to skip.** Run the listed ones first, and all of them before you finish.
+- Code outside the rules is only known as far as `views` goes. The screen can use an event, and no answer shows it.
+
+**Frames.** `frames: { first, last }` are the frames that ended with this tick's world, counted as in `observe`. `hidden` marks those that `play_frames` ran without a picture. It does not show that the game drew the field. Frames are found by comparing worlds, so another past with the same tick is not mixed in. They are known for the last 600 worlds since `registerAgent()`. A tick that passed inside a frame has none.
+
+**Cost.** `explain` plays the recording again up to the tick, and all of it when no tick is given. The game waits meanwhile. In a long session, record with `checkpointEvery` and name the tick. The manifest is made once, at the first question that needs it.
+
+An answer refers to the rules as they are loaded now. If a recorded run plays differently with them, that is an error and not a guess. Record the run again.
+
+[explain-benchmark.md](audits/explain-benchmark.md) is the plan for measuring whether this helps an agent. It has not been run.
+
 ### Failures
 
 A tool that fails still answers with a result. `isError` is true and the text is JSON with an `error` string:
@@ -273,7 +348,7 @@ curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params
 {"jsonrpc":"2.0","result":{"content":[{"type":"text","text":"{\"code\":\"bad-request\",\"error\":\"\\\"args\\\" must be an object\"}"}],"isError":true},"id":7}
 ```
 
-Other codes are `unsupported`, for something this host or game cannot do, and those of a rejected action. `run_tests` returns its output as plain text. An unknown tool or method, or a message that is not JSON, gets a JSON-RPC `error` instead of a result.
+Other codes are `unsupported`, for something this host or game cannot do, `not-found` and `ambiguous` for a target of `impact`, and those of a rejected action. `run_tests` returns its output as plain text. An unknown tool or method, or a message that is not JSON, gets a JSON-RPC `error` instead of a result.
 
 ### HTTP inspector
 
@@ -379,6 +454,7 @@ At each review:
 | Radiance Cascades GI + advanced lighting | 2D global illumination, emissive surfaces |
 | Recorded frames + visual testing assertions | Structured rendering validation for headless tests |
 | `arcane-api` conversational agent | "How do I...?" synthesis beyond mechanical `/api` grep |
+| `understand`, `explain`, `impact` | Finding a writer and what a change reaches took a search of the source |
 | `arcane catalog` persistent cart + file selector | Multi-pack selection workflow, sheet file chooser, grid alignment fix |
 
 ### Creating New Agents

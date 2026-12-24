@@ -503,7 +503,7 @@ An entry, without two of its readers:
 }
 ```
 
-To find what changes a field, take its `writers`. To find what may influence the change, look for the paths that this writer reads. Here `action:move` also reads `state.equipment` in `attackOf`, and `action:equip` writes that. The writer's `runs` lead to the `test` of each run. Two fields used by one rule are not proof that one affects the other.
+Agents and the command line can [ask questions](agent-tooling.md#questions-about-the-rules) instead of reading this. To find what changes a field, take its `writers`. To find what may influence the change, look for the paths that this writer reads. Here `action:move` also reads `state.equipment` in `attackOf`, and `action:equip` writes that. The writer's `runs` lead to the `test` of each run. Two fields used by one rule are not proof that one affects the other.
 
 ### Observed means seen, not complete
 
@@ -596,9 +596,9 @@ An explanation that was kept, for example as JSON, can point at lines that no lo
 
 `node scripts/bench-trace.mjs`, medians of seven runs with Node 24 on a shared two-core machine with a load of 10.9. Single runs were up to 1.7 times slower.
 
-### Not joined yet
+### From the tick to the screen
 
-An explanation ends at the world. It does not say which frame showed a value, or which sound came from an event. The keys for that are there: `tick` is `world.tick`, and `event.index` is the position in the step's `events`. What is missing is a frame that names the tick it drew. That is part of [#23](https://github.com/jsvd/arcane/issues/23).
+An explanation of these functions ends at the world. The agent's [`explain`](agent-tooling.md#questions-about-the-rules) adds the frames that ended with the tick. Which sound or picture came from an event is still not joined. The key for it is there: `event.index` is the position in the step's `events`.
 
 ## What a reaction cannot do
 

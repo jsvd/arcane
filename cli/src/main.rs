@@ -1,6 +1,7 @@
 mod commands;
 
 use clap::{Parser, Subcommand};
+use serde_json::json;
 
 #[derive(Parser)]
 #[command(name = "arcane", version, about = "Arcane 2D game engine CLI")]
@@ -63,6 +64,40 @@ enum Commands {
         #[arg(required = true)]
         requests: Vec<String>,
     },
+    /// Outline a game: actions, systems, events, invariants and who uses each field, with source lines
+    ///
+    /// Only what the game registers and what its recorded runs show. The rest is listed as unknown.
+    Understand {
+        #[command(flatten)]
+        options: commands::ask::AskOptions,
+    },
+    /// Say which rules changed a field in a tick, and why
+    ///
+    /// Example: arcane explain player.hp --writers
+    Explain {
+        /// Path of one field (e.g. "player.hp" or "enemies.goblin.hp")
+        field: String,
+        /// List the rules that were seen to write the field, instead of one change
+        #[arg(long)]
+        writers: bool,
+        /// Name of a recorded run of the game. Without a window there is no live game to explain
+        #[arg(long)]
+        run: Option<String>,
+        /// Default: the latest tick that changed the field
+        #[arg(long)]
+        tick: Option<u64>,
+        #[command(flatten)]
+        options: commands::ask::AskOptions,
+    },
+    /// Say what a change of a field, rule or event can reach, and which tests to run first
+    ///
+    /// Example: arcane impact event:damage
+    Impact {
+        /// A field, or a rule or event (e.g. "player.armor", "system:enemies", "event:damage")
+        target: String,
+        #[command(flatten)]
+        options: commands::ask::AskOptions,
+    },
     /// Create a new Arcane project from template
     New {
         /// Project name
@@ -117,6 +152,12 @@ fn main() -> anyhow::Result<()> {
         Commands::Describe { entry, verbosity } => commands::describe::run(entry, verbosity),
         Commands::Inspect { entry, path } => commands::inspect::run(entry, path),
         Commands::Call { entry, requests } => commands::call::run(entry, requests),
+        Commands::Understand { options } => commands::ask::run("understand", json!({}), options),
+        Commands::Explain { field, writers, run, tick, options } => {
+            let writers = writers.then_some(true);
+            commands::ask::run("explain", json!({ "field": field, "writers": writers, "run": run, "tick": tick }), options)
+        },
+        Commands::Impact { target, options } => commands::ask::run("impact", json!({ "target": target }), options),
         Commands::New { name, structured } => commands::new::run(&name, structured),
         Commands::Init { structured } => commands::init::run(structured),
         Commands::Check { path } => commands::check::run(path),
