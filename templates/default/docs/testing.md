@@ -47,27 +47,40 @@ it("level 1 can be solved in 20 moves", () => {
 
 `session.recording()` returns a [recording](simulation.md#record-and-replay) of what was played.
 
-## Property-Based Testing
+## Random Play
 
-Verify game logic invariants across randomly generated input sequences. The engine generates random `InputFrame`s (key presses, mouse clicks), feeds them through your update function, and checks invariants hold at every frame. Failing cases are automatically shrunk.
+Let the engine play your game and look for broken promises. The game must be made with `defineGame`. Its invariants are declared there, next to the rules. See [simulation.md](simulation.md#say-what-must-always-hold).
 
 ```typescript
-import { describe, it } from "@arcane/runtime/testing";
-import { assertProperty, randomKeys } from "@arcane/runtime/testing";
+import { assertPassed, checkRandomPlay, describe, it } from "@arcane/runtime/testing";
+import { game } from "./game.ts";
 
-describe("combat math", () => {
-  it("HP never goes negative", () => {
-    assertProperty({
-      name: "hp-non-negative",
-      seed: 42,
-      numRuns: 50,
-      framesPerRun: 100,
-      initialState: { hp: 100, maxHp: 100 },
-      generator: randomKeys(["Space", "a", "d"]),
-      update: (state, input) => gameUpdate(state, input),
-      invariant: (state) => state.hp >= 0,
-    });
+describe("invariants", () => {
+  it("hold in 100 random games of up to 50 steps", () => {
+    assertPassed(checkRandomPlay(game, { seed: 1, runs: 100, steps: 50 }));
   });
+});
+```
+
+A failing game is shortened and printed as a list of actions.
+
+A game that updates from keys can be checked too. Make each key an action:
+
+```typescript
+const played = defineGame({
+  id: "my-game",
+  revision: 1,
+  setup: () => initialState,
+  actions: {
+    press: {
+      description: "Press a key for one frame",
+      args: { key: ["Space", "ArrowLeft", "ArrowRight"] },
+      run: (state, { key }) => gameUpdate(state, key),
+    },
+  },
+  invariants: [
+    { id: "hp-in-range", revision: 1, description: "HP is never negative", state: ({ hp }) => hp >= 0 || `HP is ${hp}` },
+  ],
 });
 ```
 

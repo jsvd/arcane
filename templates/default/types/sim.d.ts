@@ -35,6 +35,11 @@ declare module "@arcane/runtime/sim" {
       description: string;
       /** Arguments. They are checked before `available` runs. */
       args?: F & Fields;
+      /**
+       * Arguments worth trying in a state, legal or not. Random play needs them for `"int"`, `"number"`
+       * and `"string"` fields. For lists and booleans it tries every value.
+       */
+      choices?(state: S): readonly ValuesOf<F>[];
       /** Return true, or the reason why the action cannot be used now. */
       available?(state: S, args: ValuesOf<F>): true | string;
       /**
@@ -60,6 +65,44 @@ declare module "@arcane/runtime/sim" {
           run(state: S, event: GameEvent<E, K>, ctx: RuleContext<E>): S;
       };
   }[keyof E];
+  /** One step, as an invariant sees it. */
+  export type Transition<S, A, E> = Readonly<{
+      before: S;
+      /** Every action given to the step, refused ones included. */
+      actions: readonly ActionValue<A>[];
+      after: S;
+      events: readonly GameEvent<E>[];
+      /** Actions that ran, in order. */
+      applied: readonly ActionValue<A>[];
+      /** Actions that did not run. `index` is a position in `actions`. */
+      rejected: readonly Readonly<{
+          index: number;
+          action: ActionValue<A>;
+          reason: string;
+      }>[];
+  }>;
+  /**
+   * Something that must always hold. `state` looks at one state, `step` at what a step did.
+   * Return true, or the reason why it does not hold. `step()` runs these only in a `checked` game.
+   */
+  export type Invariant<S, A, E> = Readonly<{
+      /** Stable name. Reports and saved failures refer to it. */
+      id: string;
+      /** Raise it when the meaning changes, so that older results are not taken for this one. */
+      revision: number;
+      /** The promise, in one sentence. */
+      description: string;
+  }> & (Readonly<{
+      state(state: S): true | string;
+      /** Where the promise applies. Default: everywhere. A check that never applies is not a pass. */
+      when?(state: S): boolean;
+      step?: undefined;
+  }> | Readonly<{
+      step(step: Transition<S, A, E>): true | string;
+      /** Where the promise applies. Default: everywhere. A check that never applies is not a pass. */
+      when?(step: Transition<S, A, E>): boolean;
+      state?: undefined;
+  }>);
   /**
    * A game: its first state and every rule that can change it. Create one with `defineGame`.
    *
@@ -85,12 +128,16 @@ declare module "@arcane/runtime/sim" {
       };
       systems?: readonly SystemRule<NoInfer<S>, E>[];
       reactions?: readonly ReactionRule<NoInfer<S>, E>[];
+      /** What must always hold. Tests check them, and so does every step of a `checked` game. */
+      invariants?: readonly Invariant<NoInfer<S>, NoInfer<A>, NoInfer<E>>[];
       /** Time passes only when an action applies. A step without one returns the same world. */
       turnBased?: boolean;
       /** Ticks per second of a real-time game. Rules may rely on it. They never see the real clock. */
       tickRate?: number;
       /** Events allowed in one step. More than this makes the step throw. Default: 1000. */
       maxEvents?: number;
+      /** Set by `checked`. Throws when a step broke an invariant. */
+      check?(game: AnyGame, before: World<any>, actions: readonly any[], result: StepResult): void;
   }>;
   /** Everything needed to continue a game, as plain data. */
   export type World<S> = Readonly<{
@@ -116,6 +163,11 @@ declare module "@arcane/runtime/sim" {
           cause: Cause;
       }> & ValuesOf<E[T]>;
   }[K];
+  type ActionValue<A> = {
+      [K in keyof A]: Readonly<{
+          type: K;
+      }> & ValuesOf<A[K]>;
+  }[keyof A];
   /** Any game. For functions that work with all of them. */
   export type AnyGame = SimGame<any, any, any>;
   /** The state of a game: `StateOf<typeof game>`. */
@@ -131,11 +183,7 @@ declare module "@arcane/runtime/sim" {
       options: OptionsOf<G>;
   })>;
   /** Every action of a game, as `{ type, ...args }`: `ActionOf<typeof game>`. */
-  export type ActionOf<G> = G extends SimGame<any, infer A, any> ? {
-      [K in keyof A]: Readonly<{
-          type: K;
-      }> & ValuesOf<A[K]>;
-  }[keyof A] : never;
+  export type ActionOf<G> = G extends SimGame<any, infer A, any> ? ActionValue<A> : never;
   /** Every event of a game, as `{ type, cause, ...values }`: `EventOf<typeof game>`. */
   export type EventOf<G> = G extends SimGame<any, any, infer E> ? GameEvent<E> : never;
   /** An action that did not run. */
@@ -154,6 +202,15 @@ declare module "@arcane/runtime/sim" {
       applied: readonly ActionOf<G>[];
       /** Actions that did not run. */
       rejected: readonly Rejection<G>[];
+  }>;
+  export {};
+
+  type Values = Readonly<Record<string, unknown>>;
+  type Candidate = Readonly<{
+      action: Values & Readonly<{
+          type: string;
+      }>;
+      legal: boolean;
   }>;
   export {};
 
@@ -207,6 +264,34 @@ declare module "@arcane/runtime/sim" {
    * let world = createWorld(sokoban, { seed: 1, options: { level: "#@$.#" } });
    */
   export declare function createWorld<G extends AnyGame>(game: G, start: NewWorld<G>): World<StateOf<G>>;
+
+  /** A world, and the step that led to it. The start of a game has no step. */
+  type Moment = Readonly<{
+      world: World<any>;
+      step?: Readonly<{
+          before: World<any>;
+          actions: readonly any[];
+          result: StepResult;
+      }>;
+  }>;
+  type Check = Readonly<{
+      id: string;
+      revision: number;
+      description: string;
+      /** True, the reason why it does not hold, or null where it does not apply. */
+      run(game: AnyGame, moment: Moment): true | string | null;
+  }>;
+  /**
+   * The same game, with its invariants checked after every `step`. A step that breaks one throws, so
+   * the broken world is never committed. Give it to `step` and `registerAgent` while developing, and
+   * the plain game to players, whose steps then cost nothing extra.
+   *
+   * @example
+   * const game = checked(skirmish);
+   * step(game, world, [{ type: "hit" }]); // Throws: … broke an invariant: "hp-in-range" (revision 1): the goblin has -2 HP
+   */
+  export declare function checked<G extends AnyGame>(game: G): G;
+  export {};
 
   type Described = Omit<GameManifest, "problems" | "unknown">;
   /** A path that a view is declared to read. */
@@ -560,7 +645,8 @@ declare module "@arcane/runtime/sim" {
    * next action or system. A rejected action changes nothing and the others still run.
    *
    * @throws Error if a rule throws or emits without end. The message names the rule, and `cause` is
-   *   the original error. Nothing is committed, because the caller still holds the old world.
+   *   the original error. A `checked` game also throws when an invariant does not hold. Nothing is
+   *   committed, because the caller still holds the old world.
    *
    * @example
    * let world = createWorld(skirmish, { seed: 7 });

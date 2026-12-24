@@ -110,7 +110,9 @@ arcane/
 │   ├── testing/
 │   │   ├── harness.ts             — Universal test harness (Node + V8)
 │   │   ├── tas.ts                 — createTASSession(): tick by tick play, branches, goal search
-│   │   ├── property.ts            — checkProperty, assertProperty, shrinking, generators
+│   │   ├── random-play.ts         — checkRandomPlay(), checkExample(): invariants in random games, shrinking
+│   │   ├── report.ts              — Verification reports and verdicts, assertPassed()
+│   │   ├── version.ts             — ENGINE_VERSION, for reports
 │   │   └── index.ts               — Testing barrel export
 │   ├── procgen/
 │   │   ├── types.ts               — TileId, WFCOptions, Constraint, WFCResult
@@ -122,6 +124,8 @@ arcane/
 │   │   ├── types.ts               — SimGame, World, StepResult, ActionOf, EventOf, RuleContext
 │   │   ├── game.ts                — defineGame() checks and orders rules, createWorld()
 │   │   ├── step.ts                — step(): actions, systems, reactions, events
+│   │   ├── invariants.ts          — checked(), the engine's own invariants
+│   │   ├── candidates.ts          — Actions worth trying in a state
 │   │   ├── values.ts              — Argument checks, state freezing
 │   │   ├── manifest.ts            — describeGame(): rules, events, readers and writers as plain data
 │   │   ├── manifest-schema.ts     — parseManifest()
@@ -210,7 +214,7 @@ arcane/
 │       ├── transform.ts           — Scene node hierarchy: createNode(), setNodeTransform(), getWorldTransform(), applyToSprite()
 │       └── index.ts               — Barrel export
 ├── demos/
-│   ├── agent-testing/             — Phase 17 demo: MCP tools, recordings, property testing
+│   ├── agent-testing/             — Phase 17 demo: MCP tools, recordings, invariants in random play
 │   ├── asteroids/                 — Phase 8 demo: rotation, flip, opacity, blend modes, CRT post-processing
 │   ├── audio-showcase/            — Phase 20 demo: spatial audio, crossfade, mixer panel
 │   ├── breakout/                  — Phase 2b demo: real-time arcade on fixed ticks (paddle, ball, bricks)

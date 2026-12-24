@@ -19,6 +19,10 @@ const MANIFEST = "runtime/sim/manifest.test.ts";
 const TICKER = "runtime/sim/ticker.test.ts";
 const SIM_AGENT = "runtime/agent/sim.test.ts";
 const EFFECTS = "demos/card-battler/effects.test.ts";
+const BATTLER = "demos/card-battler/card-battler.test.ts";
+const INVARIANTS = "runtime/sim/invariants.test.ts";
+const RANDOM_PLAY = "runtime/testing/random-play.test.ts";
+const REPORT = "runtime/testing/report.test.ts";
 
 const faults = [
   {
@@ -176,6 +180,7 @@ const faults = [
     caughtBy: [
       [SIM, "passes time on every step, but only for an applied action when the game is turn based", /true/],
       ["demos/roguelike/encounter.test.ts", "spends no turn on a wall or after the end, and says why", /./],
+      ["demos/roguelike/encounter.test.ts", "hold in random play", /FAILED: engine.rejection-is-atomic/],
     ],
   },
   {
@@ -193,6 +198,78 @@ const faults = [
     from: "for (; handled < events.length; handled++)",
     to: "for (; !(\"action\" in by) && handled < events.length; handled++)",
     caughtBy: [[SIM, "finish before the next action and before the systems", /saw/]],
+  },
+  {
+    name: "refusal-spends-dice",
+    breaks: "A refused action moves the random cursor",
+    file: "runtime/sim/step.ts",
+    from: "rejected.push({ index, action, reason });",
+    to: "rng.float(); rejected.push({ index, action, reason });",
+    caughtBy: [
+      [SIM, "rejects an illegal action without a draw and runs the others", /./],
+      // Only a real-time game keeps the world of a step in which every action was refused.
+      [RANDOM_PLAY, "shortens to the ticks and the one action that matter", /failed/],
+    ],
+  },
+  {
+    name: "unchecked-live-step",
+    breaks: "Steps of a checked game skip its invariants",
+    file: "runtime/sim/step.ts",
+    from: "game.check?.(game, world, actions, result);",
+    to: "",
+    caughtBy: [
+      [INVARIANTS, "throws on the step that breaks an invariant and names it with its revision", /none/],
+      [RANDOM_PLAY, "reports the same thing as a live step on the same actions", /./],
+    ],
+  },
+  {
+    name: "vacuous-pass",
+    breaks: "A property that never applied counts as passed",
+    file: "runtime/testing/report.ts",
+    from: "if (!(applicable > 0)) {",
+    to: "if (false) {",
+    caughtBy: [
+      [RANDOM_PLAY, "does not let a vacuous invariant pass", /passed-within-bounds/],
+      [REPORT, "never treat zero applicable cases as good news, not even in a proof", /passed-within-bounds/],
+    ],
+  },
+  {
+    name: "unfinished-pass",
+    breaks: "A check that timed out or met something unsupported counts as passed",
+    file: "runtime/testing/report.ts",
+    from: "if (stopped) return",
+    to: "if (false) return",
+    caughtBy: [
+      [RANDOM_PLAY, "does not pass a game with an argument it cannot generate", /passed-within-bounds/],
+      [REPORT, "never treat a timeout, an unsupported construct, an error or a solver's unknown as good news", /passed-within-bounds/],
+    ],
+  },
+  {
+    name: "tested-is-proved",
+    breaks: "A test that passed is reported as a proof",
+    file: "runtime/testing/report.ts",
+    from: 'method === "proof" ? "proved" : "passed-within-bounds"',
+    to: '"proved"',
+    caughtBy: [
+      [REPORT, "say proved only for a finished proof", /proved/],
+      [RANDOM_PLAY, "records what was checked, with what, and how far", /proved/],
+    ],
+  },
+  {
+    name: "shrunk-to-another-error",
+    breaks: "A shortened game may fail with a different error than the one found",
+    file: "runtime/testing/random-play.ts",
+    from: "(check.id === _STEPS_COMPLETE && failure.reason !== reason)",
+    to: "false",
+    caughtBy: [[RANDOM_PLAY, "reports a rule that throws, keeps the two errors apart, and passes nothing else", /the key broke/]],
+  },
+  {
+    name: "duplicated-card",
+    breaks: "A played card also stays in the hand",
+    file: "demos/card-battler/card-battler.ts",
+    from: "player.hand.filter((held) => held !== card)",
+    to: "player.hand",
+    caughtBy: [[BATTLER, "hold in random play, with every action used", /FAILED: cards-stay-put .*Player [12] has cards/]],
   },
   {
     name: "repeated-press",

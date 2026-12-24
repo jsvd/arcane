@@ -5,7 +5,7 @@ import { _startWorld, replay } from "./recording.ts";
 import type { Recording } from "./recording.ts";
 import { _placesOf } from "./source.ts";
 import { step } from "./step.ts";
-import type { AnyGame, Field, Fields, StateOf } from "./types.ts";
+import type { AnyGame, Field, Fields, StateOf, Invariant } from "./types.ts";
 
 /**
  * Where a rule is written, as "file:line", relative to the folder of the file that calls `defineGame`.
@@ -104,12 +104,6 @@ export type ManifestOptions<G extends AnyGame> = Readonly<{
   views?: Readonly<Record<string, ((state: StateOf<G>) => unknown) | readonly string[]>>;
 }>;
 
-/** What the manifest uses of an invariant (#16). */
-type Invariant = Readonly<{
-  id: string; revision: number; description: string;
-  when?(subject: unknown): boolean; state?(state: unknown): unknown; step?(step: unknown): unknown;
-}>;
-
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const sorted = <T>(items: Iterable<T>, key: (item: T) => string): T[] => [...items].sort((a, b) => compare(key(a), key(b)));
 const entriesOf = <T>(record: Readonly<Record<string, T>> = {}): [string, T][] => sorted(Object.entries(record), ([key]) => key);
@@ -136,7 +130,7 @@ export function describeGame<G extends AnyGame>(game: G, options: ManifestOption
   const observer = _createObserver(places.reading);
   const watched = observer.watched(game);
   const views = entriesOf(options.views);
-  const invariants = sorted((game as { invariants?: readonly Invariant[] }).invariants ?? [], ({ id }) => id);
+  const invariants = sorted((game.invariants ?? []) as readonly Invariant<any, any, any>[], ({ id }) => id);
   const declared = views.flatMap(([id, view]) => typeof view === "function" ? [] : view.map((path) => ({ by: `view:${id}`, path })));
   const unresolved = new Set(declared);
   const impure = new Set<string>();

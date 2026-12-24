@@ -55,6 +55,7 @@ result.rejected;           // actions that did not run, each with its reason
 | `actions` | What a player or agent can ask for. `available` returns `true` or a reason |
 | `systems` | What happens every turn or tick after the actions, such as enemies and poison |
 | `reactions` | What happens because of an event, such as loot after a defeat |
+| `invariants` | What must always hold. See [below](#say-what-must-always-hold) |
 | `events` | What rules tell each other and the screen. Each one names its cause |
 
 Arguments and event fields are `"int"`, `"number"`, `"string"`, `"boolean"` or a list of strings.
@@ -106,6 +107,7 @@ registerAgent({ game: skirmish, world: () => world, commit });
 | Undo | Keep the old `world` and assign it back |
 | Preview | Call `step` and ignore the world it returns |
 | Save | `saves.save(world)`. See [saves](saves.md) |
+| Find broken rules | `assertPassed(checkRandomPlay(game, { seed: 1 }))` in a test |
 | Start a chosen level | [Start options](#start-options) |
 | Start from any state, for a test | `{ ...createWorld(game, { seed }), state }` |
 
@@ -213,6 +215,59 @@ it("replays the bug report", () => {
 - After an undo, call `recorder.rewind(world)`. After loading a save, start a new one: `createRecorder(game, { world })`.
 - To check that your rules do not read anything outside the state, replay a recording right after making it.
 
+## Say what must always hold
+
+An invariant is a promise about the game. Declare it once, beside the rules. Tests then try to break it with random actions, and `checked` looks at it after every live step.
+
+```typescript
+invariants: [
+  {
+    id: "hp-in-range",
+    revision: 1,
+    description: "HP is never negative",
+    state: ({ hero, goblin }) => (hero.hp >= 0 && goblin.hp >= 0) || `hero ${hero.hp}, goblin ${goblin.hp}`,
+  },
+  {
+    id: "hits-hurt",
+    revision: 1,
+    description: "An attack lowers the goblin's HP",
+    when: ({ events }) => events.some((event) => event.type === "damage"),
+    step: ({ before, after }) => after.goblin.hp < before.goblin.hp || `the goblin still has ${after.goblin.hp} HP`,
+  },
+],
+```
+
+| Field | Use |
+| --- | --- |
+| `state(state)` or `step({ before, actions, after, events, applied, rejected })` | Return `true`, or the reason why it does not hold |
+| `when` | Where it applies. Leave it out if that is everywhere |
+| `id`, `revision` | Its name in reports. Raise `revision` when you change what it means |
+
+**In tests:** play 100 random games. The engine also checks that refused actions change nothing and that no rule throws.
+
+```typescript
+import { assertPassed, checkRandomPlay } from "@arcane/runtime/testing";
+
+it("keeps its promises in random games", () => {
+  assertPassed(checkRandomPlay(skirmish, { seed: 1 }));
+});
+```
+
+A failure prints the reason and a short list of actions that leads to it. The report has them as a [recording](#record-and-replay) too, in `results[i].counterexample`. It fails too when an invariant never applied, when an action could not be played, or when time ran out. A pass means that these games were fine. It is not a proof.
+
+**While developing:** use `const game = checked(skirmish)` for `step` and `registerAgent`. A step that breaks an invariant throws, and you still hold the old world. Give players the plain game, whose steps cost nothing extra.
+
+**Numbers as arguments:** random play tries every value of a list or a boolean. For `"int"`, `"number"` and `"string"`, say what is worth trying:
+
+```typescript
+playCard: {
+  description: "Play a card by its position in the hand",
+  args: { card: "int" },
+  choices: (state) => state.hand.map((_, card) => ({ card })),
+  // …
+},
+```
+
 ## Describe a game
 
 `describeGame` lists the actions, the rules in the order they run, the events, and who reads and writes each field. Give it recordings to play and the functions that the screen uses.
@@ -311,6 +366,7 @@ it("poisons with a dagger until the poison runs out", () => {
 | `Action "hit" failed: it returned nothing` | Add `return` |
 | `state.hero.hp is NaN` | The named rule made a bad number |
 | `more than 1000 events in one step` | Two reactions answer each other. Check `event.cause`, or use up a charge |
+| `broke an invariant` | The named promise does not hold after this step. Fix the rule, or the promise if it was wrong |
 | `Reaction "b" is after "a", which does not exist` | Fix the ID in `after` |
 | `getDeltaTime() cannot be used in a rule` | Read it outside, and pass the value in as an action or a start option |
 | `Tick 12: … was refused` in a replay | The rules changed since the recording. Raise `revision` and record again |

@@ -2,12 +2,13 @@
  * {{PROJECT_NAME}} - The game
  *
  * Everything that can happen, in one place: the actions a player or agent can take, the systems
- * that run after them, and the reactions to events. The rules themselves are in rules.ts.
+ * that run after them, the reactions to events, and what must always hold. The rules themselves are
+ * in rules.ts.
  */
 
 import { defineGame } from "@arcane/runtime/sim";
 import { ENEMIES, ITEM_IDS } from "./content.ts";
-import { attackOf, enterNextRoom, equip, events, hurt, newGame, outcomeOf, take } from "./rules.ts";
+import { attackOf, enterNextRoom, equip, events, hurt, newGame, outcomeOf, ownersOf, take } from "./rules.ts";
 import type { State } from "./rules.ts";
 
 const playing = (state: State) => outcomeOf(state) === "playing" || "The game is over";
@@ -63,6 +64,43 @@ export const game = defineGame({
       // The loot belongs to the enemy that this reaction replaces.
       after: ["loot"],
       run: (state, { target }, ctx) => (target === "enemy" ? enterNextRoom(state, ctx) : state),
+    },
+  ],
+
+  // Checked by random play in game.test.ts, and after every step of `arcane dev`.
+  invariants: [
+    {
+      id: "one-owner",
+      revision: 1,
+      description: "An item never has two owners",
+      state(state) {
+        const shared = ITEM_IDS.find((item) => ownersOf(state, item).length > 1);
+        return !shared || `the ${shared} belongs to ${ownersOf(state, shared).join(" and ")}`;
+      },
+    },
+    {
+      id: "items-are-kept",
+      revision: 1,
+      description: "An item that someone owns is never lost",
+      step({ before, after }) {
+        const lost = ITEM_IDS.find((item) => ownersOf(before, item).length > 0 && ownersOf(after, item).length === 0);
+        return !lost || `the ${lost} is gone`;
+      },
+    },
+    {
+      id: "weapon-is-owned",
+      revision: 1,
+      description: "The weapon in hand is in the inventory",
+      when: ({ weapon }) => weapon !== null,
+      state: ({ weapon, inventory }) => inventory.includes(weapon!) || `the ${weapon} is not in the inventory`,
+    },
+    {
+      id: "hp-in-range",
+      revision: 1,
+      description: "HP stays between zero and its maximum",
+      state: ({ hero, enemy }) =>
+        (hero.hp >= 0 && hero.hp <= hero.maxHp && enemy.hp >= 0 && enemy.hp <= ENEMIES[enemy.id].hp)
+          || `hero ${hero.hp}, enemy ${enemy.hp}`,
     },
   ],
 });

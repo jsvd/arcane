@@ -175,25 +175,13 @@ assert.equal(divergence?.message, undefined);
 
 See [simulation](simulation.md#recordings).
 
-### Property-Based Testing — Test Invariants Across Random Inputs
+### Random Play — Test Invariants Across Random Actions
 
-Verify that game invariants hold across many random input sequences:
+A game made with [`defineGame`](simulation.md#invariants) declares what must always hold. Random play then tries to break it:
 
 ```typescript
-import { checkProperty, assertProperty, randomKeys } from "@arcane/runtime/testing";
+import { assertPassed, checkRandomPlay } from "@arcane/runtime/testing";
 
-// Test: player HP never goes below 0, no matter what buttons are pressed
-assertProperty({
-  generator: randomKeys(100),  // 100 random key sequences
-  runs: 50,                    // Test 50 different sequences
-  property: (inputs) => {
-    let state = initialState;
-    for (const frame of inputs) {
-      state = gameStep(state, frame);
-      if (state.player.hp < 0) return false;  // Invariant violated
-    }
-    return true;
-  },
-});
-// On failure: automatically shrinks to minimal failing input sequence
+// 100 games of up to 50 steps. A failing game is shortened and printed.
+assertPassed(checkRandomPlay(game, { seed: 1, runs: 100, steps: 50 }));
 ```

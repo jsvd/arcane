@@ -1,24 +1,21 @@
 // Testing harness
 export { describe, it, assert } from "./harness.ts";
 
-// Property-based testing
-export {
-  checkProperty,
-  assertProperty,
-  randomKeys,
-  randomClicks,
-  randomActions,
-  combineGenerators,
-} from "./property.ts";
+// Invariants of games made with defineGame, and what a check of them says
+export { checkRandomPlay, checkExample } from "./random-play.ts";
+export type { RandomPlayOptions } from "./random-play.ts";
+export { createReport, reportText, assertPassed } from "./report.ts";
 export type {
-  InputFrame,
-  InputGenerator,
-  Invariant,
-  PropertyUpdateFn,
-  PropertyConfig,
-  RunResult,
-  PropertyResult,
-} from "./property.ts";
+  BrokenRun,
+  Counterexample,
+  Finding,
+  Stopped,
+  VerificationMethod,
+  VerificationReport,
+  VerificationResult,
+  Verdict,
+} from "./report.ts";
+export { ENGINE_VERSION } from "./version.ts";
 
 // Sessions for stepping, branching and goal search
 export { createTASSession } from "./tas.ts";

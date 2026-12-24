@@ -5,11 +5,11 @@
  */
 
 import { registerAgent } from "@arcane/runtime/agent";
-import { createWorld, defineGame, step } from "@arcane/runtime/sim";
+import { checked, createWorld, defineGame, step } from "@arcane/runtime/sim";
 import type { ActionOf, EventOf } from "@arcane/runtime/sim";
-import { describe, it, assert } from "@arcane/runtime/testing";
+import { assert, assertPassed, checkRandomPlay, describe, it } from "@arcane/runtime/testing";
 import { game } from "./game.ts";
-import { attackOf, outcomeOf } from "./rules.ts";
+import { attackOf, outcomeOf, take } from "./rules.ts";
 import type { State } from "./rules.ts";
 
 type Action = ActionOf<typeof game>;
@@ -98,6 +98,21 @@ describe("{{PROJECT_NAME}}", () => {
     const reversed = defineGame({ ...game, reactions: [...game.reactions!].reverse(), systems: [...game.systems!].reverse() });
     const world = start({ enemy: weakGoblin });
     assert.deepEqual(step(reversed, world, [attack]), step(game, world, [attack]));
+  });
+
+  it("keeps its invariants in 100 random games", () => {
+    assertPassed(checkRandomPlay(game, { seed: 1 }));
+  });
+
+  it("notices a second owner in a live step and in random play", () => {
+    const twice = defineGame({
+      ...game,
+      reactions: [...game.reactions!, { id: "greed", on: "defeated", run: (state, _event, ctx) => take(state, "sword", ctx) }],
+    });
+    const reason = "the sword belongs to hero and hero";
+    assert.throws(() => step(checked(twice), start({ enemy: weakGoblin }), [attack]), new RegExp(`"one-owner" .*${reason}`));
+    const { results } = checkRandomPlay(twice, { seed: 1 });
+    assert.equal(results.find(({ property }) => property.id === "one-owner")!.reason, reason);
   });
 
   it("can be won", () => {

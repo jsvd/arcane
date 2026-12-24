@@ -125,6 +125,12 @@ export function defineGame<S, const A, const E extends { readonly [type: string]
         `Known: ${list(Object.keys(events))}${see(rule)}`);
     }
   }
+  const invariants = new Set<string>();
+  for (const { id } of game.invariants ?? []) {
+    if (invariants.has(id)) problems.push(`Invariant ID "${id}" is used twice. Rename one`);
+    if (id.startsWith("engine.")) problems.push(`Invariant "${id}" uses the engine's prefix. Rename it`);
+    invariants.add(id);
+  }
   if (game.tickRate !== undefined) {
     if (!(game.tickRate > 0 && game.tickRate < Infinity)) {
       problems.push(`tickRate is ${_show(game.tickRate)}. Use a number of ticks per second, such as 60`);

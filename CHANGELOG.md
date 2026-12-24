@@ -16,12 +16,16 @@ All notable changes to Arcane are documented here.
 - **Lines in `defineGame` errors** — duplicate IDs, unknown names and order cycles now say where the rules are
 - **Structured template** — `arcane new <name> --structured` (also `arcane init`) starts from a small game with inventory, equipment, combat, an agent and tests. The default template is unchanged
 - **Agents on `step`** — `registerAgent({ game, world, commit })` gives an agent the game's own actions. Results include events
+- **Invariants** — `invariants` in `defineGame()` declare what must always hold, with an ID and a revision. `checked(game)` checks them after every live step and `checkRandomPlay(game, { seed })` in random games, where a failing game is shortened and kept as a recording. `checkExample()` checks one written-out game. The engine adds that refused actions change nothing and that every step finishes. See [Simulation](docs/simulation.md#invariants)
+- **Verification reports** — results as versioned JSON and short text. A check that never applied, timed out or met something unsupported is never reported as passed, and only a proof is reported as proved
+- **`choices`** — an action with a number or text argument lists the values worth trying in a state, for random play
 - **`getTypedText()`** — the text typed this frame, with Shift, the keyboard layout and key repeat applied. Use it for text entry instead of polling every letter. `InputOverride` has a matching `typedText`
 
 ### Security
 - **Debug servers were open to the network** — the MCP server, which is on by default, and the HTTP inspector accepted requests from other machines and from any web page. They could run game actions, run tests and reload. Both now listen on 127.0.0.1 only and refuse requests with a foreign `Host` or `Origin`. The catalog browser had the same hole for web pages. There is no option to expose them
 
 ### Fixed
+- **`@arcane/runtime/testing` in projects** — it only gave `describe`, `it` and `assert`. Importing anything else, such as `createTASSession` or `assertSpriteDrawn`, failed to load
 - **Rules that throw odd values** — a thrown value that cannot be turned into text hid the name of the rule, and could escape `executeAction` after a commit
 - **Cycles in state** — `step` reported a stack overflow. It now says the state has a cycle
 - **Keys with Shift held** — `isKeyDown("a")` was false while Shift was held, and pressing A, then Shift, then releasing A left `"a"` down for good. Letters now keep their name, and a key that types another symbol with Shift answers to both, such as `"="` and `"+"`. `" "` now works as a name for Space
@@ -68,6 +72,7 @@ All notable changes to Arcane are documented here.
 - **Physics snapshot ops** — internal Rust operations that no game could call. Their format lost joints, sleep and rotation
 
 ### Changed
+- **Breaking: property tests** — `checkProperty()`, `assertProperty()`, `randomKeys()`, `randomClicks()`, `randomActions()` and `combineGenerators()` are gone. Declare invariants in `defineGame()` and use `checkRandomPlay()`. A game that updates from keys can make each key an action, as in [agent-testing](demos/agent-testing/agent-testing.test.ts)
 - **Card battler, sokoban and the roguelike encounter run on `step`** — `createBattlerGame()`, `buildMove()` and `stepEncounter()` are gone. Outcomes are the same
 - **Breaking: recordings hold actions** — `createRecorder()`, `replay()`, `encodeRecording()` and `decodeRecording()` in `@arcane/runtime/sim` replace the input-frame versions: `startRecording()`, `stopRecording()`, `createRecording()`, `diffReplays()`, `replayWithSnapshots()`, `compareReplaySnapshots()`, `serializeRecording()`, `deserializeRecording()`, `inputSequence()` and `emptyFrame()`. Old recordings cannot be read. An assertion past the end of a replay used to pass without a word, and `defaultDt` was never applied. Both are gone
 - **Breaking: `createTASSession(game, start)`** — works on a game from `defineGame` and its typed actions. `play()` replaces `stepN()` and `fastForward()`, `world` replaces `frame`, and `recording()` replaces `getRecording()` and `getInputHistory()`
