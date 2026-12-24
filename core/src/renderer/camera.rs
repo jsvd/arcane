@@ -30,6 +30,14 @@ impl Default for Camera2D {
 }
 
 impl Camera2D {
+    /// The view inside a render target: (0, 0) is its top-left corner.
+    pub fn for_target(width: u32, height: u32) -> Self {
+        Self {
+            viewport_size: [width as f32, height as f32],
+            ..Self::default()
+        }
+    }
+
     /// Clamp camera position so the visible area stays within bounds.
     /// If the visible area is larger than the bounds, the camera centers on the bounds.
     pub fn clamp_to_bounds(&mut self) {
@@ -96,6 +104,14 @@ mod tests {
         assert_eq!(cam.y, 0.0);
         assert_eq!(cam.zoom, 1.0);
         assert_eq!(cam.viewport_size, [800.0, 600.0]);
+    }
+
+    #[test]
+    fn a_render_target_shows_its_whole_area_from_the_corner() {
+        let mat = Camera2D::for_target(64, 40).view_proj();
+        let clip = |x: f32, y: f32| (mat[0] * x + mat[12], mat[5] * y + mat[13]);
+        assert_eq!(clip(0.0, 0.0), (-1.0, 1.0)); // top left
+        assert_eq!(clip(64.0, 40.0), (1.0, -1.0)); // bottom right
     }
 
     #[test]

@@ -52,8 +52,8 @@ claim("A2", "no demo or template observes a store, reads its history or enables 
 claim("A3", "no demo or template uses the rule system",
   () => matching(gameCode, /\bapplyRule\b|\bsystem\(|\bextend\(/), []);
 
-claim("A4", "no runtime registers the physics snapshot ops",
-  () => read("core/src/scripting/runtime.rs").includes("replay_ext"), false);
+claim("A4", "no op captures or restores the physics world",
+  () => matching(sources("core/src/scripting/*.rs"), /op_\w*physics_state/), []);
 
 // --- Owners outside the game state (O) ---
 

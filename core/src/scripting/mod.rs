@@ -2,7 +2,6 @@ mod module_loader;
 mod runtime;
 mod test_runner;
 pub mod physics_ops;
-pub mod replay_ops;
 #[cfg(feature = "renderer")]
 mod save_files;
 
@@ -11,9 +10,6 @@ pub mod render_ops;
 
 #[cfg(feature = "renderer")]
 pub mod geometry_ops;
-
-#[cfg(feature = "renderer")]
-pub mod particle_ops;
 
 #[cfg(feature = "renderer")]
 pub mod target_ops;

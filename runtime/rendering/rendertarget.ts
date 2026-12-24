@@ -45,7 +45,7 @@ export function createRenderTarget(width: number, height: number): RenderTargetI
 }
 
 /**
- * Route subsequent `drawSprite()` calls into this render target.
+ * Route subsequent `drawSprite()` and `drawTilemap()` calls into this render target.
  *
  * Coordinate system inside the target: `(0, 0)` = top-left corner.
  * Unlike the main surface, the camera transform is not applied inside a render target.

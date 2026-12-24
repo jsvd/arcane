@@ -385,10 +385,10 @@ game.onFrame((ctx) => {
   }
 
   // Adjust GI intensity (exponential curve: displayed 0-5 maps to actual 0-25)
-  if (isKeyDown("Equal") || isKeyDown("+")) {
+  if (isKeyDown("=") || isKeyDown("+")) {
     giIntensity = Math.min(giIntensity + dt * 2, 5.0);
   }
-  if (isKeyDown("Minus") || isKeyDown("-")) {
+  if (isKeyDown("-")) {
     giIntensity = Math.max(giIntensity - dt * 2, 0.0);
   }
   setGIIntensity(giIntensity * giIntensity);

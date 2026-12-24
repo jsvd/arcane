@@ -10,7 +10,7 @@ use super::save_files;
 use crate::renderer::SpriteCommand;
 use crate::renderer::TilemapStore;
 use crate::renderer::PointLight;
-use crate::renderer::camera::CameraBounds;
+use crate::renderer::camera::{Camera2D, CameraBounds};
 use crate::renderer::msdf::MsdfFontStore;
 
 /// Audio command queued from TS ops, drained by the frame callback.
@@ -72,6 +72,7 @@ pub struct RenderBridgeState {
     /// Input state snapshot (updated each frame by the event loop).
     pub keys_down: std::collections::HashSet<String>,
     pub keys_pressed: std::collections::HashSet<String>,
+    pub typed_text: String,
     pub mouse_x: f32,
     pub mouse_y: f32,
     pub mouse_buttons_down: std::collections::HashSet<u8>,
@@ -171,8 +172,10 @@ pub struct RenderBridgeState {
     pub msdf_texture_load_queue: Vec<(String, u32)>,
     /// Raw RGBA texture upload queue: (texture_id, width, height, pixels).
     pub raw_texture_upload_queue: Vec<(u32, u32, u32, Vec<u8>)>,
-    /// Frame timing: milliseconds elapsed during the last frame's script execution.
-    pub frame_time_ms: f64,
+    /// Milliseconds from the start of the previous frame to the start of the last one.
+    pub frame_interval_ms: f64,
+    /// Milliseconds the last frame spent in the game's script.
+    pub script_time_ms: f64,
     /// Frame timing: number of draw calls (sprite commands) queued last frame.
     pub draw_call_count: usize,
 }
@@ -190,6 +193,7 @@ impl RenderBridgeState {
             elapsed_time: 0.0,
             keys_down: std::collections::HashSet::new(),
             keys_pressed: std::collections::HashSet::new(),
+            typed_text: String::new(),
             mouse_x: 0.0,
             mouse_y: 0.0,
             mouse_buttons_down: std::collections::HashSet::new(),
@@ -242,7 +246,8 @@ impl RenderBridgeState {
             msdf_shader_pool: Vec::new(),
             msdf_texture_load_queue: Vec::new(),
             raw_texture_upload_queue: Vec::new(),
-            frame_time_ms: 0.0,
+            frame_interval_ms: 0.0,
+            script_time_ms: 0.0,
             draw_call_count: 0,
         }
     }
@@ -419,6 +424,14 @@ pub fn op_is_key_pressed(state: &mut OpState, #[string] key: &str) -> bool {
     bridge.borrow().keys_pressed.contains(key)
 }
 
+/// Get the text typed this frame.
+#[deno_core::op2]
+#[string]
+pub fn op_get_typed_text(state: &mut OpState) -> String {
+    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
+    bridge.borrow().typed_text.clone()
+}
+
 /// Get mouse position as [x, y].
 #[deno_core::op2]
 #[serde]
@@ -548,22 +561,40 @@ pub fn op_get_tile(state: &mut OpState, tilemap_id: u32, gx: u32, gy: u32) -> u3
         .unwrap_or(0)
 }
 
-/// Draw a tilemap's visible tiles as sprite commands (camera-culled).
+/// Draw a tilemap's visible tiles as sprite commands, into the active render target if any.
 /// Accepts f64 (JavaScript's native number type), converts to f32 for GPU.
 #[deno_core::op2(fast)]
 pub fn op_draw_tilemap(state: &mut OpState, tilemap_id: u32, world_x: f64, world_y: f64, layer: i32) {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    let mut b = bridge.borrow_mut();
-    let cam_x = b.camera_x;
-    let cam_y = b.camera_y;
-    let cam_zoom = b.camera_zoom;
-    // Default viewport for culling; actual viewport is synced by renderer
-    let vp_w = 800.0;
-    let vp_h = 600.0;
+    let mut bridge = state.borrow::<Rc<RefCell<RenderBridgeState>>>().borrow_mut();
+    let mut targets = state.borrow::<Rc<RefCell<super::target_ops::TargetState>>>().borrow_mut();
 
-    if let Some(tm) = b.tilemaps.get(tilemap_id) {
-        let cmds = tm.bake_visible(world_x as f32, world_y as f32, layer, cam_x, cam_y, cam_zoom, vp_w, vp_h);
-        b.sprite_commands.extend(cmds);
+    let camera = match targets.active_target {
+        Some(id) => match targets.sizes.get(&id) {
+            Some(&(width, height)) => Camera2D::for_target(width, height),
+            None => return, // destroyed
+        },
+        None => {
+            // The renderer clamps the camera like this before it draws the frame.
+            let mut camera = Camera2D {
+                x: bridge.camera_x,
+                y: bridge.camera_y,
+                zoom: bridge.camera_zoom,
+                viewport_size: [bridge.viewport_width, bridge.viewport_height],
+                bounds: bridge.camera_bounds,
+            };
+            camera.clamp_to_bounds();
+            camera
+        }
+    };
+
+    let Some(tilemap) = bridge.tilemaps.get(tilemap_id) else { return };
+    let [width, height] = camera.viewport_size;
+    let tiles = tilemap.bake_visible(
+        world_x as f32, world_y as f32, layer, camera.x, camera.y, camera.zoom, width, height,
+    );
+    match targets.active_target {
+        Some(id) => targets.target_sprite_queues.entry(id).or_default().extend(tiles),
+        None => bridge.sprite_commands.extend(tiles),
     }
 }
 
@@ -1423,6 +1454,7 @@ deno_core::extension!(
         op_upload_rgba_texture,
         op_is_key_down,
         op_is_key_pressed,
+        op_get_typed_text,
         op_get_mouse_position,
         op_is_mouse_button_down,
         op_is_mouse_button_pressed,

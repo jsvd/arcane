@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::thread;
+use std::time::Duration;
 
 use arcane_core::agent::{dispatch, inspector, inspector_channel, mcp, RequestReceiver};
 use arcane_core::scripting::ArcaneRuntime;
@@ -34,20 +35,32 @@ fn serve_game(rx: RequestReceiver, entry: Option<&'static str>) {
 
 const GAME: Option<&str> = Some("tests/fixtures/agent_game.ts");
 
-/// HTTP/1.0 keeps the response unchunked.
 fn send(port: u16, method: &str, path: &str, body: &str) -> (u16, String) {
+    let (status, _, body) = send_with(port, method, path, "", body);
+    (status, body)
+}
+
+/// Send extra header lines too, each ending in CRLF. Returns (status, headers, body).
+/// HTTP/1.0 keeps the response unchunked.
+fn send_with(
+    port: u16,
+    method: &str,
+    path: &str,
+    headers: &str,
+    body: &str,
+) -> (u16, String, String) {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     write!(
         stream,
-        "{method} {path} HTTP/1.0\r\nContent-Length: {}\r\n\r\n{body}",
+        "{method} {path} HTTP/1.0\r\n{headers}Content-Length: {}\r\n\r\n{body}",
         body.len()
     )
     .unwrap();
     let mut response = String::new();
     stream.read_to_string(&mut response).unwrap();
     let status = response.split(' ').nth(1).unwrap().parse().unwrap();
-    let body = response.split_once("\r\n\r\n").unwrap().1.to_string();
-    (status, body)
+    let (headers, body) = response.split_once("\r\n\r\n").unwrap();
+    (status, headers.to_lowercase(), body.to_string())
 }
 
 fn parse(body: &str) -> Value {
@@ -259,4 +272,68 @@ fn http_snapshot_and_rewind() {
     let (status, state) = http.post("/rewind", "");
     assert_eq!(status, 200);
     assert_eq!(state["count"], 0);
+}
+
+/// A mutating request to each server: (port, path, body).
+fn both_servers() -> [(u16, &'static str, &'static str); 2] {
+    [
+        (Http::start(GAME).0, "/action", r#"{"name":"say"}"#),
+        (
+            Mcp::start(GAME).0,
+            "/",
+            r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"execute_action","arguments":{"name":"say"}}}"#,
+        ),
+    ]
+}
+
+#[test]
+fn servers_listen_on_loopback_only() {
+    for (port, _, _) in both_servers() {
+        // Linux routes all of 127/8 to this machine, so a wildcard bind answers here too.
+        let other = ([127, 0, 0, 2], port).into();
+        assert!(TcpStream::connect_timeout(&other, Duration::from_secs(1)).is_err());
+    }
+}
+
+#[test]
+fn servers_refuse_foreign_origins_and_hosts() {
+    for (port, path, body) in both_servers() {
+        for header in [
+            "Origin: https://example.com",
+            "Origin: null",
+            "Origin: http://localhost.example.com",
+            "Origin: http://127.0.0.1.example.com:80",
+            "Origin: http://192.168.1.20:8080",
+            "Host: example.com",
+            "Host: rebound.example.com:4321",
+            "Host: 192.168.1.20:4321",
+        ] {
+            let (status, headers, _) =
+                send_with(port, "POST", path, &format!("{header}\r\n"), body);
+            assert_eq!(status, 403, "{header}");
+            assert!(!headers.contains("access-control-"), "{headers}");
+        }
+        let (status, headers, _) =
+            send_with(port, "OPTIONS", path, "Origin: https://example.com\r\n", "");
+        assert_eq!(status, 403);
+        assert!(!headers.contains("access-control-"), "{headers}");
+    }
+}
+
+#[test]
+fn servers_answer_loopback_clients() {
+    for (port, path, body) in both_servers() {
+        for header in [
+            "Host: localhost:4321",
+            "Host: LOCALHOST",
+            "Host: 127.0.0.1:4321",
+            "Host: [::1]:4321",
+            "Host: localhost\r\nOrigin: http://localhost:5173",
+        ] {
+            let (status, headers, response) =
+                send_with(port, "POST", path, &format!("{header}\r\n"), body);
+            assert_eq!(status, 200, "{header}: {response}");
+            assert!(!headers.contains("access-control-"), "{headers}");
+        }
+    }
 }

@@ -3,6 +3,7 @@ import {
   screenToWorld,
   isKeyDown,
   isKeyPressed,
+  getTypedText,
   getMousePosition,
   isMouseButtonDown,
   isMouseButtonPressed,
@@ -35,6 +36,10 @@ describe("input", () => {
       assert.ok(normalizeKeyName("space") === "Space", `expected "Space"`);
       assert.ok(normalizeKeyName("SPACE") === "Space", `expected "Space"`);
       assert.ok(normalizeKeyName("escape") === "Escape", `expected "Escape"`);
+    });
+
+    it("normalizes the space character, which KeyName lists", () => {
+      assert.equal(normalizeKeyName(" "), "Space");
     });
 
     it("normalizes arrow keys", () => {
@@ -70,6 +75,15 @@ describe("input", () => {
       assert.ok(isKeyDown("KeyD") === true, "KeyD (normalized) should be down");
       assert.ok(isKeyDown("Space") === true, "Space should be down");
       assert.ok(isKeyDown("a") === false, "a should not be down");
+      clearInputOverride();
+    });
+
+    it("getTypedText returns override text unchanged", () => {
+      assert.equal(getTypedText(), "");
+      setInputOverride({ keysPressed: ["a"], typedText: "A!" });
+      assert.equal(getTypedText(), "A!");
+      setInputOverride({ keysPressed: ["a"] });
+      assert.equal(getTypedText(), "");
       clearInputOverride();
     });
 

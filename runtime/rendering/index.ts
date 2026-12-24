@@ -34,6 +34,7 @@ export type { InputOverride } from "./input.ts";
 export {
   isKeyDown,
   isKeyPressed,
+  getTypedText,
   getMousePosition,
   isMouseButtonDown,
   isMouseButtonPressed,

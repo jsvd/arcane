@@ -3,14 +3,13 @@ import { createBody, createPhysicsWorld, getBodyState, raycast, stepPhysics } fr
 import { createFileStorage } from "../../runtime/persistence/index.ts";
 import {
   createSolidTexture, createTilemap, getCamera, getTile, measureText, screenToWorld, setCamera, setTile,
-  clearInputOverride, isKeyDown, setInputOverride, getDefaultMSDFFont, onFrame, getDeltaTime,
+  getDefaultMSDFFont, onFrame, getDeltaTime,
 } from "../../runtime/rendering/index.ts";
 
-let dt = 0, frames = 0, shiftedKey = false;
+let dt = 0, frames = 0;
 onFrame(() => {
   frames++;
   dt = getDeltaTime();
-  shiftedKey ||= isKeyDown("a");
 });
 
 function probe() {
@@ -39,17 +38,12 @@ function probe() {
   const saves = { dotted: save("probe.1"), dashed: save("probe-1"), missing: storage.read("probe-none") };
   storage.remove("probe-1");
 
-  setInputOverride({ keysDown: ["A"] });
-  const overriddenKey = isKeyDown("a");
-  clearInputOverride();
-
   return {
     frames, dt: Number(dt.toFixed(4)), camera, corner: screenToWorld(0, 0),
     bodies, fell: getBodyState(bodies[1]).y > 11, x: getBodyState(bodies[1]).x,
     hit: raycast(-10, getBodyState(bodies[0]).y, 1, 0)?.bodyId ?? null,
     textures, tile: getTile(map, 1, 1), saves,
     text: measureText("Hello"), fontId: getDefaultMSDFFont().fontId,
-    capitalA: { fromKeyboard: shiftedKey, fromOverride: overriddenKey },
     globals: ["performance", "setTimeout", "structuredClone", "TextEncoder", "URL", "fetch"]
       .filter((name) => (globalThis as any)[name] !== undefined),
   };
