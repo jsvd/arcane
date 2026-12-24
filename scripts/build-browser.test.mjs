@@ -1,12 +1,16 @@
 // The static files of a browser build. check-browser.mjs plays them in a real browser.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { bitmapFont, distanceFont } from "../runtime/browser/font.ts";
-import { buildBrowser, builtInGlyphs, writeBuild } from "./build-browser.mjs";
+import { glyphs as builtInGlyphs } from "../runtime/browser/native.ts";
+import { buildBrowser, writeBuild } from "../runtime/browser/build.mjs";
+import { newProject } from "./browser/project.mjs";
+import { generate } from "./generate-native.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const temporary = mkdtempSync(join(tmpdir(), "arcane-build-"));
@@ -77,20 +81,34 @@ describe("a browser build", () => {
   it("refuses a game that loads what is not there, or lies outside", () => {
     assert.throws(() => buildBrowser({ entry: game(drawing("", 'R.loadTexture("hero.png");')) }), /loads hero\.png, and .* does not exist/);
     const outside = game(drawing("", 'R.loadTexture("../hero.png");'), { "../hero.png": "png" });
-    assert.throws(() => buildBrowser({ entry: outside }), /\.\.\/hero\.png is outside the folder of the entry/);
+    assert.throws(() => buildBrowser({ entry: outside }), /\.\.\/hero\.png is outside .*, so it is not published/);
+    const absolute = game(drawing("", 'R.loadTexture("/hero.png");'));
+    assert.throws(() => buildBrowser({ entry: absolute }), /\/hero\.png is an absolute path/);
+  });
+
+  it("finds files of the project beside the folder of the entry", () => {
+    const main = game("", {
+      "package.json": "{}", "assets/hero.png": "png", "assets/level.txt": "#", "src/visual.ts": drawing("", 'R.loadTexture("../assets/hero.png");'),
+    });
+    const { files } = buildBrowser({ entry: join(dirname(main), "src/visual.ts"), include: ["../assets/level.txt"] });
+    assert.deepEqual(names(files).filter((path) => path.startsWith("files/")), ["files/assets/hero.png", "files/assets/level.txt"]);
+    const start = [...files].find(([path]) => path.endsWith("/main.js"));
+    const folder = /new URL\("([^"]+)"/.exec(start[1])[1];
+    assert.equal(posix.join(folder, "../assets/hero.png"), "files/assets/hero.png");
+    assert.match(start[1].toString(), /texts: \["\.\.\/assets\/level\.txt"\]/);
   });
 
   it("stops at what a browser cannot show, until that is allowed", () => {
-    const entry = game(drawing("R.withMask(() => {}, () => R.drawText('x', 0, 0));", "R.enableGlobalIllumination();"));
+    const entry = game(drawing("", "R.addPostProcessEffect('glitter');\nR.addPostProcessEffect('dust');"));
     assert.throws(() => buildBrowser({ entry }), (error) => {
       assert.match(error.message, /^A browser cannot show everything/);
-      assert.match(error.message, /masks: withMask\(\) does not limit anything/);
-      assert.match(error.message, /--allow "masks" --allow "gi"/);
+      assert.match(error.message, /the effect "glitter": The browser host does not know it/);
+      assert.match(error.message, /--allow "the effect \\"glitter\\"" --allow "the effect \\"dust\\""/);
       return true;
     });
-    assert.throws(() => buildBrowser({ entry, allow: ["masks"] }), /gi: Global illumination/);
-    const { unsupported } = buildBrowser({ entry, allow: ["masks", "gi"] });
-    assert.deepEqual(unsupported.map(({ feature }) => feature), ["masks", "gi"]);
+    assert.throws(() => buildBrowser({ entry, allow: ['the effect "glitter"'] }), /the effect "dust"/);
+    const { unsupported } = buildBrowser({ entry, allow: ['the effect "glitter"', 'the effect "dust"'] });
+    assert.deepEqual(unsupported.map(({ feature }) => feature), ['the effect "glitter"', 'the effect "dust"']);
   });
 
   it("refuses physics, and an entry that shows nothing", () => {
@@ -110,10 +128,32 @@ describe("a browser build", () => {
   });
 });
 
+describe("a project of a user", () => {
+  for (const template of ["default", "structured"]) {
+    it(`builds from the ${template} template with nothing but its own files`, () => {
+      const project = newProject(join(temporary, template), template);
+      const run = spawnSync(process.execPath, ["runtime/browser/build.mjs", "src/visual.ts", "--out", "dist"], { cwd: project, encoding: "utf8" });
+      assert.equal(run.status, 0, run.stderr);
+      const [folder] = readdirSync(join(project, "dist")).filter((name) => name !== "index.html");
+      assert.ok(existsSync(join(project, "dist", folder, "game/visual.js")));
+      assert.ok(existsSync(join(project, "dist", folder, "engine/browser/native.js")));
+      const written = readdirSync(join(project, "dist"), { recursive: true }).filter((name) => name.endsWith(".js"));
+      for (const name of written) assert.ok(!readFileSync(join(project, "dist", name), "utf8").includes(root), `${name} knows this checkout`);
+    });
+  }
+});
+
+describe("the copy of the native renderer", () => {
+  it("is up to date", () => {
+    const path = join(root, "runtime/browser/native.ts");
+    assert.ok(readFileSync(path, "utf8") === generate(), "Run node scripts/generate-native.mjs and commit runtime/browser/native.ts");
+  });
+});
+
 describe("the built-in font", () => {
   /** FNV-1a. The expected values were made by generate_builtin_font() and generate_builtin_msdf_font() in Rust. */
   const hash = (bytes) => bytes.reduce((sum, byte) => Math.imul(sum ^ byte, 0x01000193) >>> 0, 0x811c9dc5).toString(16);
-  const glyphs = Uint8Array.from(builtInGlyphs().match(/../g), (byte) => parseInt(byte, 16));
+  const glyphs = Uint8Array.from(builtInGlyphs.match(/../g), (byte) => parseInt(byte, 16));
 
   it("has the same pixels as in the native window", () => {
     const [bitmap, distances] = [bitmapFont(glyphs), distanceFont(glyphs)];

@@ -1,10 +1,13 @@
 # Playing in a Browser
 
-`node scripts/build-browser.mjs` turns a game into static files. The game's TypeScript stays the same. It runs from a checkout of the engine, with Node 24.
+`node runtime/browser/build.mjs` turns a game into static files. The game's TypeScript stays the same. It needs Node 24 and the `runtime/` folder that it lies in, so it works in every project and in a checkout of the engine.
 
 ```sh
-node scripts/build-browser.mjs demos/two-storey-ruin/hunt-visual.ts --out dist/hunt --title "The Hunt"
+npm run web                              # in a project made with arcane new: builds src/visual.ts into dist/web
+node runtime/browser/build.mjs demos/two-storey-ruin/hunt-visual.ts --out dist/hunt --title "The Hunt"
 ```
+
+A project from before this has no `web` script and needs a newer `runtime/` folder: take both from a new project.
 
 Put the folder on any web server, under any path. Players need a browser with WebGPU and an `https` address (`localhost` works too). Otherwise the page says so.
 
@@ -19,9 +22,8 @@ Put the folder on any web server, under any path. Players need a browser with We
 ## What it does
 
 1. It plays the first 120 frames on the [headless host](architecture.md#hosts-runtimehost), without keys. This finds the modules, the images, sounds and texts that the game loads, and the features that it uses.
-2. It stops if a browser cannot show one of them.
+2. It stops if a browser cannot show one of them, or if a file is outside the project. The project is the nearest folder with a `package.json`, so `../assets/hero.png` is fine.
 3. It removes the types from each module, with Node's own `stripTypeScriptTypes`, and points the imports to the files of the build. There is no bundler and no minifier.
-4. It adds the shaders and the font of the native renderer.
 
 The folder `build-<hash>` is named after its contents, so a browser never mixes two builds.
 
@@ -32,8 +34,11 @@ The folder `build-<hash>` is named after its contents, so a browser never mixes 
 | | In a browser | Differences to the native window |
 | --- | --- | --- |
 | Sprites, atlases, tilemaps, text, shapes | WebGPU, with the same WGSL | Pixels at slanted and curved edges |
-| Custom shaders, blend modes, `depth` | The same | Sprites are sorted by depth, so many textures make more draw calls |
-| Ambient and point lights | The same | |
+| Custom shaders, blend modes, `depth` | The same | |
+| Masks, materials, meshes, render targets | The same | |
+| Post-processing effects | The same | |
+| SDF shapes | The same | |
+| Lights and global illumination | The same | Directional lights do nothing and a spot light shines to all sides, as in the native window |
 | Keyboard | DOM events | The name of a key without Shift is known for US symbols and digits only |
 | Mouse | DOM events | |
 | Touch | All fingers. A tap is also a click, so a game for the mouse can be tapped | A window gives no clicks for touches |
@@ -48,21 +53,14 @@ A page knows when the game runs: the first frame leaves the [performance mark](h
 | Feature | What the player gets | The build says |
 | --- | --- | --- |
 | Rigid body physics | Nothing: the game does not start | An error. `--allow` does not help |
-| `withMask()` | The masked draws, whole | `masks` |
-| `createMaterial()` | The sprites without relief and glow | `materials` |
-| `drawMesh()` | Nothing, so characters with bones do not show | `meshes` |
-| Post-processing effects | The picture without them | `effects` |
-| Render targets | Nothing where they would be shown | `render targets` |
-| SDF shapes | Nothing | `sdf` |
-| Global illumination, directional and spot lights | Ambient and point lights only | `gi` |
 | Gamepads | No input | Nothing. The console says so when one is connected |
 | Text input on a phone | No keyboard opens | Nothing |
 | Reverb | None, as in the native player | Nothing |
 | Hot reload, inspector, MCP server | Not there | Nothing |
 
-A kind of draw, asset or sound command that this host has never heard of is named and left out. So a new feature of the engine cannot disappear without a word.
+A kind of draw, light, effect, asset or sound command that this host has never heard of is named and left out, and the build stops at it. `--allow` with that name builds anyway. So a new feature of the engine cannot disappear without a word.
 
-Of the 32 visual demos, 24 build as they are. `asteroids`, `lighting-showcase` and the four SDF demos need `--allow`, `encounter-visual` needs `--debug` because it compares rules with agent tools, and `physics-playground` cannot be built.
+Of the 34 demos that open a window, 32 build as they are. `demos/roguelike/encounter-visual.ts` needs `--debug`, because it compares rules with agent tools, and `physics-playground` cannot be built. `node scripts/check-browser.mjs --demos` compares this with the build of each.
 
 ## Rules that give the same everywhere
 
@@ -70,20 +68,40 @@ A recording from Node or `arcane test` plays the same in a browser, tick by tick
 
 ## What was checked
 
-`node scripts/check-browser.mjs` builds games, serves them under a path and plays them. It wins the hunt by taps in the public build and compares the save with that of Node. It checks keys, fingers, the window size, an image, sound after the first key, a save over a reload and the messages. It replays 21 whole games of 4,598 ticks from Node. `--native` compares a scene with every supported draw with the native window: 577 of 480,000 pixels differ by more than 8 of 255, all at edges of glyphs and shapes.
+`node scripts/check-browser.mjs` builds games, serves them under a path and plays them. It wins the hunt by taps in the public build and compares the save with that of Node. It builds a new project with nothing but its own files. It checks keys, fingers, the window size, an image, sound after the first key, a save over a reload and the messages. It replays 29 whole games of 5,079 ticks from Node.
+
+`--demos` builds every visual demo, plays up to 20 frames of it and looks for errors, not at the picture.
+
+`--native` draws [one scene for each feature](../scripts/browser/scenes) in the browser and in the native window. At most 0.2% of the 480,000 pixels may differ by more than 8 of 255 in a channel. `ARCANE_PICTURES=<folder>` keeps the pictures.
+
+| Scene | Pixels that differ | With a fault put in on purpose |
+| --- | ---: | ---: |
+| `basics`: sprites, depth, blend modes, text, shapes, a custom shader | 577 | |
+| `masks` | 359 | 145,594, if masks limit nothing |
+| `materials` | 9 | 49,273, without the normal map |
+| `meshes` | 97 | 73,481, if they stay at rest |
+| `targets` | 473 | 122,944, with the camera of the window |
+| `effects`, all four in a row | 0 | 221,177, without the parameters of the game |
+| `sdf`, with each fill | 96 | 6,609, without rotation |
+| `gi` | 27 | 410,783, without its light |
+
+What differs lies at edges of glyphs, circles and turned sprites. Two drivers draw these scenes, SwiftShader and lavapipe, both on the CPU.
 
 **Tested only in** Chromium 159.0.8154.112 on Linux, without a screen and with software rendering (SwiftShader). **Not tested:** Firefox, Safari, Edge, phones, other systems, real GPUs, real touch screens and whether the sound can be heard. The software renderer needs `--enable-unsafe-webgpu` and three more flags. Without them this Chromium finds no graphics device, which is how the message for players was checked.
 
 | Public build | Files | Size | Sent with gzip |
 | --- | ---: | ---: | ---: |
-| Hunt | 126 | 875 KB | 253 KB |
-| Breakout | 109 | 794 KB | 225 KB |
-| Sprite demo, with an image and a sound | 88 | 680 KB | 211 KB |
+| Hunt | 132 | 972 KB | 279 KB |
+| Breakout | 115 | 890 KB | 251 KB |
+| Sprite demo, with an image and a sound | 93 | 757 KB | 233 KB |
+| New project | 106 | 778 KB | 217 KB |
 
-More than a small game needs, because comments and all modules behind the barrel files are in it.
+More than a small game needs, because comments, all shaders and all modules behind the barrel files are in it.
 
 `node scripts/check-browser.mjs --timings` gave these on 2 shared virtual cores with other work running (load 7 to 8). The first frame came 1.3 to 3.2 seconds after opening the page, with an empty cache and from the same computer. Frames were 67 to 125 ms apart (median), of which 1 to 4 ms were script. The rest is drawing 800 by 600 pixels on the CPU. **These times say nothing about real hardware.**
 
 ## How it is built
 
-`runtime/browser/` implements the [`Host`](architecture.md#hosts-runtimehost) interface. `start.ts` waits for the GPU, makes the host, and only then loads the game. [ADR-030](technical-decisions.md#adr-030-a-typescript-host-on-webgpu-for-browsers) has the alternatives.
+`runtime/browser/` implements the [`Host`](architecture.md#hosts-runtimehost) interface. `start.ts` waits for the GPU, makes the host, and only then loads the game. `plan.ts` decides the order of the draws and the masks, as the native renderer does, and `renderer.ts` sends them to the GPU. [ADR-030](technical-decisions.md#adr-030-a-typescript-host-on-webgpu-for-browsers) and [ADR-032](technical-decisions.md#adr-032-the-browser-follows-the-native-renderer) have the alternatives.
+
+**After a change to the native renderer:** `native.ts` is a copy of its shaders and its font. Write it again with `node scripts/generate-native.mjs`. A test fails while it is old. A change of what a shader reads needs the same change in `runtime/browser/`, and `--native` shows whether both still agree.
