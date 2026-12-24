@@ -171,8 +171,8 @@ export function _hasField(value: unknown, [key, ...rest]: Path): boolean {
   return _isObject(value) && Object.hasOwn(value, key) && _hasField(value[key], rest);
 }
 
-/** Whether the state or the manifest has a field. */
-const isField = (manifest: GameManifest, field: string, state: unknown): boolean => {
+// Whether the state or the manifest has a field.
+export const _isField = (manifest: GameManifest, field: string, state: unknown): boolean => {
   const path = _parsePath(field);
   return _hasField(state, path) || manifest.paths.some((entry) => {
     const other = _parsePath(entry.path);
@@ -187,7 +187,7 @@ export function _targetsOf(manifest: GameManifest, text: string, state: unknown)
   const named = refs.filter((ref) => ref.slice(ref.indexOf(":") + 1) === text).map((ref) => ({ ref }));
   if (/^[a-z]+:/.test(text)) return named;
   const field = _toField(text, state);
-  return isField(manifest, field, state) ? [...named, { field }] : named;
+  return _isField(manifest, field, state) ? [...named, { field }] : named;
 }
 
 /** Fields of a filter, checked and split. No filter lets everything through. */
