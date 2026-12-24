@@ -98,7 +98,7 @@ Save changes to `src/visual.ts` to reload the game. Reloading can reset gameplay
 
 **Input**: Keyboard, mouse, gamepad, multi-touch, action mapping with buffering
 
-**Grids**: Cartesian, isometric, hexagonal coordinate systems with pathfinding. [Stacked floors](docs/spatial.md) for bridges and stairs
+**Grids**: Cartesian, isometric, hexagonal coordinate systems with pathfinding. [Stacked floors](docs/spatial.md) for bridges and stairs, with paths for walkers and fliers
 
 **Procgen**: Wave Function Collapse with constraints (reachability, count, border)
 

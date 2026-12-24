@@ -46,18 +46,19 @@ export type PathOptions = {
   heuristic?: "manhattan" | "euclidean" | "chebyshev";
 };
 
-/**
- * Result returned by {@link findPath}.
- */
-export type PathResult = {
-  /** Whether a path from start to goal was found. */
+/** What a path search found. */
+export type SearchResult<Place> = {
+  /** Whether there is a path. */
   found: boolean;
   /** True when `maxIterations` stopped the search. A path may still exist. */
   truncated: boolean;
-  /** Ordered array of tile positions from start to goal (inclusive). Empty if not found. */
-  path: Vec2[];
-  /** Total movement cost of the path. 0 if not found. */
+  /** Every place from start to goal, both included. Empty if not found. */
+  path: Place[];
+  /** Total cost of the path. 0 if not found. */
   cost: number;
-  /** Number of tiles explored during the search. Useful for profiling. */
+  /** Places looked at. Useful for profiling. */
   explored: number;
 };
+
+/** Result returned by {@link findPath}. The path has tile positions. */
+export type PathResult = SearchResult<Vec2>;

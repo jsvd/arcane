@@ -92,6 +92,9 @@ The top of a volume. It has the ID of the volume. Several surfaces can lie over 
 **Clearance**
 The free height above an area, up to the lowest volume over it. An actor exactly that high fits.
 
+**Spot**
+A place for an actor in a level with height: a tile and the surface that its feet are level with. Spots above each other on one tile are different. See [Movement](spatial.md#movement).
+
 ---
 
 ## Agent Protocol

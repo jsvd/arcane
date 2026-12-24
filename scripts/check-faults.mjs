@@ -33,6 +33,10 @@ const SAVED = "demos/roguelike/failures.test.ts";
 const SPATIAL = "runtime/spatial/spatial.test.ts";
 const CUBES = "runtime/spatial/reference.test.ts";
 const RUIN = "demos/two-storey-ruin/ruin.test.ts";
+const NAVIGATION = "demos/two-storey-ruin/navigation.test.ts";
+const MOVEMENT = "runtime/spatial/movement.test.ts";
+const PUSHED_CUBES = "runtime/spatial/movement-reference.test.ts";
+const PATHS = "runtime/pathfinding/guarantees.test.ts";
 const TRACE = "runtime/spatial/trace.test.ts";
 const POINTS = "runtime/spatial/trace-reference.test.ts";
 const SIGHT = "demos/two-storey-ruin/sight.test.ts";
@@ -210,6 +214,29 @@ const faults = [
     from: "options?.maxIterations ?? Infinity",
     to: "options?.maxIterations ?? 100",
     caughtBy: [[PLAY, "finds the stairs of a generated dungeon at the flood-fill distance", /findPath missed a route of \d+ steps/]],
+  },
+  {
+    name: "greedy-search",
+    breaks: "The search follows the shortest guess and returns the first path it finds",
+    file: "runtime/pathfinding/search.ts",
+    from: "f: total + estimate(next)",
+    to: "f: estimate(next)",
+    caughtBy: [
+      [PATHS, "returns a cheapest path, diagonal false, weighted true", /cheapest/],
+      [PUSHED_CUBES, /random levels/, /cost/],
+    ],
+  },
+  {
+    name: "stopped-search-says-no",
+    breaks: "A search that gave up says that there is no path",
+    file: "runtime/pathfinding/search.ts",
+    from: "truncated: true",
+    to: "truncated: false",
+    caughtBy: [
+      [PATHS, "separates a blocked route from a stopped search", /false !== true/],
+      [PATHS, "does the same on a hex grid", /false !== true/],
+      [NAVIGATION, "gives the same path for any order of the data, and says when it stopped early", /truncated/],
+    ],
   },
   {
     name: "stacked-spawns",
@@ -667,6 +694,60 @@ const faults = [
     from: "isoToWorld(x / TILE_UNITS - 0.5, y / TILE_UNITS - 0.5, view)",
     to: "isoToWorld(x / TILE_UNITS, y / TILE_UNITS, view)",
     caughtBy: [[SPATIAL, "draws the middle of each tile where drawIsoTilemap does", /./]],
+  },
+  {
+    name: "bottomless-drop",
+    breaks: "A walker falls any distance, whatever it dares",
+    file: "runtime/spatial/movement.ts",
+    from: "(rise < 0 && -rise <= drop)",
+    to: "rise < 0",
+    caughtBy: [[NAVIGATION, "lets a walker drop as deep as it dares, and never up", /12 !== 16/], [PUSHED_CUBES, /random levels/, /steps from/]],
+  },
+  {
+    name: "through-the-ceiling",
+    breaks: "Going up looks only at the room at the top, so a floor in between does not stop it",
+    file: "runtime/spatial/movement.ts",
+    from: "low.z < high.z ?",
+    to: "false ?",
+    caughtBy: [
+      [NAVIGATION, "never goes through a floor between two cells at the same XY", /upper/],
+      [PUSHED_CUBES, /random levels/, /steps from/],
+    ],
+  },
+  {
+    name: "jump-to-the-next-tile",
+    breaks: "A step looks only at its end, so a slim actor passes a wall between two tiles",
+    file: "runtime/spatial/movement.ts",
+    from: "x0: Math.min(from.x0, to.x0)",
+    to: "x0: to.x0",
+    caughtBy: [[NAVIGATION, "stops a slim actor at a wall between two tiles", /low-wall/], [PUSHED_CUBES, /random levels/, /steps from/]],
+  },
+  {
+    name: "one-way-both-ways",
+    breaks: "A one-way connection can be used backwards",
+    file: "runtime/spatial/movement.ts",
+    from: "(!oneWay && on(from, b)",
+    to: "(on(from, b)",
+    caughtBy: [[NAVIGATION, "uses a one-way connection only along its path", /16 !== null/], [PUSHED_CUBES, /random levels/, /steps from/]],
+  },
+  {
+    name: "heads-are-floors",
+    breaks: "Actors walk on the heads of other actors",
+    file: "runtime/spatial/movement.ts",
+    from: "heights(here.filter(",
+    to: "heights([...here, ...row.obstacles].filter(",
+    caughtBy: [[NAVIGATION, "notices blocked stairs, and says which step of an old path is affected", /2 !== 4/]],
+  },
+  {
+    name: "same-place-twice",
+    breaks: "The order of the data names a place where two floors have the same height",
+    file: "runtime/spatial/movement.ts",
+    from: ".sort((a, b) => a.top - b.top || _byId(a, b))",
+    to: ".sort((a, b) => a.top - b.top)",
+    caughtBy: [
+      [MOVEMENT, "treats two names for one place as one place, and answers with the smaller ID", /carpet/],
+      [PUSHED_CUBES, /random levels/, /another order/],
+    ],
   },
   {
     name: "line-hits-upper-faces",

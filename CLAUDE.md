@@ -24,7 +24,7 @@ arcane/
 │   ├── glossary.md                — Canonical definitions for all terms
 │   ├── architecture.md            — Two-layer design (Rust + TypeScript)
 │   ├── simulation.md              — defineGame() and step(): guarantees, order, limits
-│   ├── spatial.md                 — Height, stacked surfaces, intervals, ties, projection
+│   ├── spatial.md                 — Height, stacked surfaces, intervals, ties, movement, projection
 │   ├── world-authoring.md         — Code-defined scenes, worlds, tilemaps
 │   ├── agent-tooling.md           — Claude Code agents, skills, MCP tools
 │   ├── audits/                    — Measured reviews behind architecture decisions
@@ -199,14 +199,17 @@ arcane/
 │   ├── spatial/                   — Stacked surfaces: see docs/spatial.md
 │   │   ├── types.ts               — TILE_UNITS, Area, Volume, Connection, Space, Point3, IsoView
 │   │   ├── query.ts               — surfaceBelow(), occupants(), clearance(), supports()
+│   │   ├── movement.ts            — Spot, Mover, stepProblem(), legalSteps(), findSpacePath()
 │   │   ├── trace.ts               — traceSegment(): exact hits of a line, in order
 │   │   ├── line.ts                — checkLine(): what stops sight or a projectile, lineOverlay()
 │   │   ├── iso-view.ts            — spaceToPixels(), pixelsToSpace(), pickSurfaces()
 │   │   ├── space.ts               — tileArea(), spaceProblems()
 │   │   └── index.ts               — Barrel export
 │   ├── pathfinding/
-│   │   ├── types.ts               — PathGrid, PathOptions, PathResult
-│   │   ├── astar.ts               — findPath() A* with binary min-heap
+│   │   ├── types.ts               — PathGrid, PathOptions, PathResult, SearchResult
+│   │   ├── astar.ts               — findPath() on square grids
+│   │   ├── hex.ts                 — findHexPath(), hexReachable()
+│   │   ├── search.ts              — The A* search that all paths share
 │   │   └── index.ts               — Barrel export
 │   ├── scenes/
 │   │   ├── types.ts               — SceneContext, SceneDef, SceneInstance, TransitionConfig
@@ -262,7 +265,7 @@ arcane/
 │   ├── sprite-demo/               — Phase 5.5 demo: asset loading validation with sprite sheet + sound
 │   ├── tilemap-showcase/          — Phase 14 demo: layers, auto-tiling, animated tiles
 │   ├── tower-defense/             — Phase 5 demo: tower placement, enemy waves, pathfinding
-│   ├── two-storey-ruin/           — Shared test level for height, navigation, sight and stacked rendering (no window)
+│   ├── two-storey-ruin/           — Shared test level for height, navigation, sight and stacked rendering, and a small game on it (no window)
 │   ├── ui-showcase/               — Phase 16 demo: interactive UI widgets
 │   ├── visual-polish/             — Phase 21 demo: transitions, nine-slice, trails, floating text
 │   └── wfc-dungeon/               — Phase 18 demo: WFC procedural dungeon generation
