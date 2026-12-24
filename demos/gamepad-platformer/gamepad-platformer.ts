@@ -133,11 +133,10 @@ game.onFrame((ctx) => {
   if (!font) font = getDefaultFont();
 
   // Update input buffer
-  let time = performance.now() / 1000;
-  updateInputBuffer(buffer, inputMap, time);
+  updateInputBuffer(buffer, inputMap, ctx.elapsed);
 
   // Check dash combo
-  if (checkCombo(buffer, dashCombo, time)) {
+  if (checkCombo(buffer, dashCombo, ctx.elapsed)) {
     consumeCombo(buffer, dashCombo);
     comboTriggered = true;
     comboTimer = 1.0;
@@ -196,26 +195,31 @@ game.onFrame((ctx) => {
   // --- Render ---
 
   // Background
-  drawSprite(bgTex, 0, 0, vpw, vph, -10);
+  drawSprite({ textureId: bgTex, x: 0, y: 0, w: vpw, h: vph, layer: -10 });
 
   // Platforms
   for (const plat of platforms) {
-    drawSprite(platformTex, plat.x, plat.y, plat.w, PLATFORM_H, 0);
+    drawSprite({ textureId: platformTex, x: plat.x, y: plat.y, w: plat.w, h: PLATFORM_H, layer: 0 });
   }
 
   // Coins
   for (const coin of coins) {
     if (!coin.collected) {
-      drawSprite(coinTex, coin.x - 8, coin.y - 8, 16, 16, 1);
+      drawSprite({ textureId: coinTex, x: coin.x - 8, y: coin.y - 8, w: 16, h: 16, layer: 1 });
     }
   }
 
   // Player
   const flashColor = comboTimer > 0 ? 0.5 + Math.sin(comboTimer * 20) * 0.5 : 0;
-  drawSprite(playerTex, pState.x, pState.y, PLAYER_W, PLAYER_H, 2, {
-    tintR: 1,
-    tintG: comboTimer > 0 ? flashColor : 1,
-    tintB: comboTimer > 0 ? flashColor : 1,
+  const playerTint = comboTimer > 0 ? flashColor : 1;
+  drawSprite({
+    textureId: playerTex,
+    x: pState.x,
+    y: pState.y,
+    w: PLAYER_W,
+    h: PLAYER_H,
+    layer: 2,
+    tint: { r: 1, g: playerTint, b: playerTint, a: 1 },
     flipX: !pState.facingRight,
   });
 
@@ -245,7 +249,10 @@ game.onFrame((ctx) => {
 
   // Rebind screen overlay
   if (showRebind) {
-    drawSprite(createSolidTexture("overlay", rgb(0, 0, 0, 180)), 0, 0, vpw, vph, 100);
+    drawSprite({
+      textureId: createSolidTexture("overlay", rgb(0, 0, 0, 180)),
+      x: 0, y: 0, w: vpw, h: vph, layer: 100,
+    });
     hud.text("REBIND CONTROLS", vpw / 2 - 60, 100, { layer: 110 });
     hud.text("(rebinding UI placeholder)", vpw / 2 - 80, 140, { scale: 1, layer: 110 });
     hud.text("Press R to close", vpw / 2 - 50, 180, { scale: 1, layer: 110 });

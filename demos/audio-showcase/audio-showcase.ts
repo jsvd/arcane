@@ -142,12 +142,12 @@ function drawScene1(vpH: number) {
     const dx = source.x - listenerPos.x;
     const dy = source.y - listenerPos.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
-    drawText(`${Math.floor(dist)}`, source.x, source.y - 25, { size: 12, screenSpace: false });
+    drawText(`${Math.floor(dist)}`, source.x, source.y - 25, { scale: 1.5, screenSpace: false });
   }
 
   // Draw listener
   drawSprite({ textureId: whiteTexture, x: listenerPos.x, y: listenerPos.y, w: 40, h: 40 });
-  drawText("LISTENER", listenerPos.x - 30, listenerPos.y - 30, { size: 10, screenSpace: false });
+  drawText("LISTENER", listenerPos.x - 30, listenerPos.y - 30, { scale: 1.25, screenSpace: false });
 
   // HUD
   hud.text("Scene 1: Spatial Audio", 10, 10, { scale: 2 });

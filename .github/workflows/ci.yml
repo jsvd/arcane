@@ -19,6 +19,8 @@ jobs:
         with:
           node-version: "24"
       - run: ./scripts/run-tests.sh
+      - name: Type-check runtime and demos
+        run: npx -y -p typescript@5.9.3 tsc -p tsconfig.json
 
   fault-check:
     name: Tests catch injected faults
@@ -55,9 +57,23 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           prefix-key: v2-rust
-      - name: Install system dependencies (ALSA + udev + Mesa Vulkan)
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev mesa-vulkan-drivers libvulkan1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install system dependencies (ALSA + udev + Mesa Vulkan + Xvfb)
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev mesa-vulkan-drivers libvulkan1 xvfb xauth libxkbcommon-x11-0
       - run: ./scripts/run-gpu-tests.sh
+      - name: Start every demo and check that it renders
+        run: ./scripts/smoke-demos.sh
+        env:
+          SMOKE_OUT: smoke-out
+      - name: Upload demo logs and frames
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-smoke
+          path: smoke-out
+          if-no-files-found: ignore
 
   ts-tests-v8:
     name: TypeScript tests (V8)

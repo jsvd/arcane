@@ -32,6 +32,7 @@ import { rgb, drawPolygon, drawTriangle, drawCircle } from "../../runtime/ui/ind
 import { createGame } from "../../runtime/game/index.ts";
 import { registerAgent } from "../../runtime/agent/index.ts";
 import { createRng } from "../../runtime/state/index.ts";
+import { asteroidSpawnPosition } from "./spawn.ts";
 
 // --- Constants ---
 const SHIP_SIZE = 20;
@@ -164,7 +165,7 @@ function disablePostProcess(): void {
 // Enable post-processing by default
 enablePostProcess();
 
-function createInitialState(w: number, h: number): GameState {
+function createStars(w: number, h: number): Star[] {
   const stars: Star[] = [];
   for (let i = 0; i < 80; i++) {
     stars.push({
@@ -174,7 +175,10 @@ function createInitialState(w: number, h: number): GameState {
       twinklePhase: rng.float() * Math.PI * 2,
     });
   }
+  return stars;
+}
 
+function createInitialState(w: number, h: number, stars = createStars(w, h)): GameState {
   return {
     ship: {
       x: w / 2,
@@ -216,12 +220,7 @@ function spawnLevel(s: GameState): void {
   s.level++;
   const count = 3 + s.level;
   for (let i = 0; i < count; i++) {
-    // Spawn away from ship
-    let x: number, y: number;
-    do {
-      x = rng.float() * s.fieldW;
-      y = rng.float() * s.fieldH;
-    } while (dist(x, y, s.ship.x, s.ship.y) < 150);
+    const { x, y } = asteroidSpawnPosition(rng, s.fieldW, s.fieldH, s.ship.x, s.ship.y);
 
     const angle = rng.float() * Math.PI * 2;
     const speed = ASTEROID_SPEEDS[0] + rng.float() * 20;
@@ -626,48 +625,31 @@ game.onFrame((ctx) => {
 });
 
 // --- Agent protocol ---
-registerAgent({
+registerAgent<GameState>({
   name: "asteroids",
-  version: "1.0",
-  getState: () => ({
-    score: state.score,
-    lives: state.lives,
-    level: state.level,
-    gameOver: state.gameOver,
-    shipAlive: state.ship.alive,
-    shipX: Math.round(state.ship.x),
-    shipY: Math.round(state.ship.y),
-    asteroidCount: state.asteroids.length,
-    bulletCount: state.bullets.length,
-    postProcessEnabled: state.postProcessEnabled,
-  }),
-  actions: [
-    {
-      name: "restart",
+  getState: () => state,
+  setState: (s) => {
+    state = s;
+    if (s.postProcessEnabled) {
+      enablePostProcess();
+    } else {
+      disablePostProcess();
+    }
+  },
+  actions: {
+    restart: {
       description: "Restart the game",
-      handler: () => {
-        const newState = createInitialState(state.fieldW, state.fieldH);
-        Object.assign(state, newState);
-        return { success: true };
-      },
+      // Keeping the stars leaves the RNG alone, so simulating this has no side effect.
+      handler: (s) => createInitialState(s.fieldW, s.fieldH, s.stars),
     },
-    {
-      name: "togglePostProcess",
+    togglePostProcess: {
       description: "Toggle CRT post-processing effect",
-      handler: () => {
-        state.postProcessEnabled = !state.postProcessEnabled;
-        if (state.postProcessEnabled) {
-          enablePostProcess();
-        } else {
-          disablePostProcess();
-        }
-        return { enabled: state.postProcessEnabled };
-      },
+      handler: (s) => ({ ...s, postProcessEnabled: !s.postProcessEnabled }),
     },
-  ],
-  describe: () =>
-    `Asteroids — Score: ${state.score} | Lives: ${state.lives} | Level: ${state.level}` +
-    (state.gameOver ? " | GAME OVER" : "") +
-    ` | Asteroids: ${state.asteroids.length}` +
-    ` | CRT: ${state.postProcessEnabled ? "ON" : "OFF"}`,
-} as any);
+  },
+  describe: (s) =>
+    `Asteroids — Score: ${s.score} | Lives: ${s.lives} | Level: ${s.level}` +
+    (s.gameOver ? " | GAME OVER" : "") +
+    ` | Asteroids: ${s.asteroids.length}` +
+    ` | CRT: ${s.postProcessEnabled ? "ON" : "OFF"}`,
+});
