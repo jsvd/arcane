@@ -153,6 +153,12 @@ A promise that must hold in every state or for every step of a game, with a stab
 **Random Play**
 Playing a game with random legal actions from a seed to find a broken invariant. `checkRandomPlay()` shortens a failing game. See `runtime/testing/random-play.ts`.
 
+**Dead End**
+A state from which the goal can no longer be reached, although the game goes on. Also called a softlock. `checkReachableStates()` finds a shortest way into one. See [every reachable state](simulation.md#every-reachable-state).
+
+**Frontier**
+The states that a search found but did not fully try. A search with an empty frontier has seen everything.
+
 **Verdict**
 What a check says about an invariant: `proved`, `passed-within-bounds`, `failed`, `not-applicable` or `unknown`. See [what a verdict means](simulation.md#what-a-verdict-means).
 

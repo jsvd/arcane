@@ -181,8 +181,8 @@ export type CollisionCallback = (contact: Contact) => void;
 
 /** Collision event registry. Create with createCollisionRegistry(). */
 export type CollisionRegistry = {
-  /** @internal */ _bodyCallbacks: Map<BodyId, CollisionCallback[]>;
-  /** @internal */ _pairCallbacks: Map<string, CollisionCallback[]>;
+  /** For the engine only. */ _bodyCallbacks: Map<BodyId, CollisionCallback[]>;
+  /** For the engine only. */ _pairCallbacks: Map<string, CollisionCallback[]>;
 };
 
 // --- Entity ---

@@ -23,6 +23,9 @@ const BATTLER = "demos/card-battler/card-battler.test.ts";
 const INVARIANTS = "runtime/sim/invariants.test.ts";
 const RANDOM_PLAY = "runtime/testing/random-play.test.ts";
 const REPORT = "runtime/testing/report.test.ts";
+const EXPLORE = "runtime/testing/explore.test.ts";
+const PUZZLE_SAVED = "demos/key-puzzle/failures.test.ts";
+const PUZZLE = "demos/key-puzzle/key-puzzle.test.ts";
 const FAILURE = "runtime/testing/failure.test.ts";
 const SAVED = "demos/roguelike/failures.test.ts";
 const SPATIAL = "runtime/spatial/spatial.test.ts";
@@ -96,8 +99,8 @@ const faults = [
     name: "truncated-search",
     breaks: "A search stopped by its state limit reports a negative, as before #58",
     file: "runtime/testing/tas.ts",
-    from: 'return { status: "incomplete", completeTicks: depth, ...summary() };',
-    to: 'return { status: "not-within-ticks", ...summary() };',
+    from: 'return { status: "incomplete", completeTicks: completeSteps, ...summary };',
+    to: 'return { status: "not-within-ticks", ...summary };',
     caughtBy: [
       [CONTRACTS, "never reports a win as out of reach when a limit cut the search short", /limit 1: reported a reachable win/],
       ["runtime/testing/search.test.ts", "reports the state limit instead of a negative when every state is distinct", /not-within-ticks/],
@@ -106,11 +109,77 @@ const faults = [
   {
     name: "search-ignores-rng",
     breaks: "The search merges states that differ only in their RNG cursor",
-    file: "runtime/testing/tas.ts",
+    file: "runtime/testing/search.ts",
     from: "encodeSnapshot({ state, rng })",
     to: "encodeSnapshot({ state })",
-    caughtBy: [[CONTRACTS, "finds a shortest unhurt win that an agent can then play in the live game",
-      /search missed a win that enumeration found/]],
+    caughtBy: [
+      [CONTRACTS, "finds a shortest unhurt win that an agent can then play in the live game", /search missed a win that enumeration found/],
+      [EXPLORE, "keeps states apart that differ only in the random cursor of the world", /a merged cursor hides the way/],
+    ],
+  },
+  {
+    name: "search-ignores-inventory",
+    breaks: "The search merges states that differ only in the number of keys",
+    file: "runtime/testing/search.ts",
+    from: "encodeSnapshot({ state, rng })",
+    to: "encodeSnapshot({ state: { ...state, keys: 0 }, rng })",
+    caughtBy: [[EXPLORE, "keeps equal positions with different inventory apart", /a merged inventory hides the way/]],
+  },
+  {
+    name: "search-counts-ticks",
+    breaks: "The world's tick makes every state new, so no game is finite",
+    file: "runtime/testing/search.ts",
+    from: "({ state, rng }: World<any>): string => encodeSnapshot({ state, rng })",
+    to: "(world: World<any>): string => encodeSnapshot(world)",
+    caughtBy: [
+      [EXPLORE, "does not count the world's tick, but does count a turn in the state", /50/],
+      [PUZZLE, "can be won from every state with a spare key in the chest", /10000 !== 59/],
+    ],
+  },
+  {
+    name: "cut-exploration-passes",
+    breaks: "Invariants pass although the state limit stopped the exploration",
+    file: "runtime/testing/explore.ts",
+    from: "tally.findings(cut)",
+    to: "tally.findings()",
+    caughtBy: [
+      [EXPLORE, "claims nothing false, and no more than it looked at, when a limit cuts it short", /maxStates/],
+      [PUZZLE, "does not call the fixed puzzle safe, or the broken one lost, after a search that was cut short", /passed-within-bounds/],
+    ],
+  },
+  {
+    name: "frontier-is-dead-end",
+    breaks: "A state that was not fully tried counts as one without a way to the goal",
+    file: "runtime/testing/explore.ts",
+    from: "[...goals, ...unknown, ...throwing]",
+    to: "goals",
+    caughtBy: [
+      [EXPLORE, "claims nothing false, and no more than it looked at, when a limit cuts it short", /has a way to the goal/],
+      [EXPLORE, "reports a rule that throws, and does not guess what lies behind it", /./],
+      [PUZZLE, "does not call the fixed puzzle safe, or the broken one lost, after a search that was cut short", /failed/],
+    ],
+  },
+  {
+    name: "lost-code",
+    breaks: "A counterexample forgets which kind of failure it is",
+    file: "runtime/testing/random-play.ts",
+    from: "...(code === undefined ? {} : { code }),",
+    to: "",
+    caughtBy: [
+      [FAILURE, "keep their code and are saved as the shortest game", /bulges/],
+      [PUZZLE_SAVED, "is what a search finds now, five steps from the start", /dead-end/],
+    ],
+  },
+  {
+    name: "one-way-is-enough",
+    breaks: "A way to the goal from the start counts as a way from every state",
+    file: "runtime/testing/explore.ts",
+    from: "if (lost === 0) return",
+    to: "if (goals.length > 0) return",
+    caughtBy: [
+      [EXPLORE, "agrees on 400 small random games", /./],
+      [PUZZLE, "can be won, but not from every state: the chest takes the only key", /engine.goal-stays-reachable/],
+    ],
   },
   {
     name: "unstamped-save",
@@ -478,7 +547,7 @@ const faults = [
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
-for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/two-storey-ruin"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
+for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/key-puzzle", "demos/two-storey-ruin"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 
 /** Run test files in the copy. Returns the number of passing tests and each failure with its reason. */
 async function runTests(files) {

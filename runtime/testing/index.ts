@@ -4,6 +4,8 @@ export { describe, it, assert } from "./harness.ts";
 // Invariants of games made with defineGame, and what a check of them says
 export { checkRandomPlay, checkExample } from "./random-play.ts";
 export type { RandomPlayOptions } from "./random-play.ts";
+export { checkReachableStates } from "./explore.ts";
+export type { ReachableStatesOptions } from "./explore.ts";
 export { createReport, reportText, assertPassed } from "./report.ts";
 export type {
   BrokenRun,
