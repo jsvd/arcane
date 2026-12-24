@@ -43,6 +43,20 @@ describe("tile data", () => {
   });
 });
 
+describe("drawLayeredTilemap", () => {
+  it("draws each visible layer with its opacity, in the order of zOrder", () => {
+    const map = T.createLayeredTilemap(
+      { textureId: 3, width: 2, height: 1, tileSize: 16, atlasColumns: 4, atlasRows: 2 },
+      [["fog", { zOrder: 2, opacity: 0.4 }], ["ground", { zOrder: 0 }], ["hidden", { zOrder: 1, visible: false }]],
+    );
+    for (const name of ["fog", "ground", "hidden"]) T.setLayerTile(map, name, 1, 0, 1);
+    const drawn = () => draw(() => T.drawLayeredTilemap(map)).map(({ layer, opacity }) => [layer, Number(opacity.toFixed(4))]);
+    assert.deepEqual(drawn(), [[0, 1], [2, 0.4]]);
+    T.setLayerOpacity(map, "ground", 0.25);
+    assert.deepEqual(drawn(), [[0, 0.25], [2, 0.4]]);
+  });
+});
+
 describe("drawTilemap", () => {
   it("cuts each tile out of the atlas and skips empty ones", () => {
     const map = createMap(2, 2);

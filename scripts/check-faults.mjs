@@ -551,6 +551,14 @@ const faults = [
     caughtBy: [["runtime/physics/simulation.test.ts", "needs a world in a host that has physics", /stepPhysics/]],
   },
   {
+    name: "layer-opacity-ignored",
+    breaks: "Every layer of a tilemap is opaque",
+    file: "runtime/rendering/tilemap.ts",
+    from: "baseLayer + layer.zOrder, layer.opacity)",
+    to: "baseLayer + layer.zOrder)",
+    caughtBy: [["runtime/rendering/tilemap-draw.test.ts", "draws each visible layer with its opacity, in the order of zOrder", /-     0\.4/]],
+  },
+  {
     name: "target-in-window",
     breaks: "Draws for a render target go to the window, as sprites did before #81",
     file: "runtime/host/frame.ts",
