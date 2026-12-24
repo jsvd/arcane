@@ -116,7 +116,10 @@ cargo run -- test
 # Rust integration tests
 cargo test --workspace
 
-# All three should pass before submitting a PR.
+# Strict type check of runtime/ and demos/
+npx -y -p typescript@5.9.3 tsc -p tsconfig.json
+
+# All four should pass before submitting a PR.
 
 # Renderer tests (needs a GPU or a software Vulkan driver)
 ./scripts/run-gpu-tests.sh

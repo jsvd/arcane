@@ -426,7 +426,7 @@ function drawHUD(): void {
   drawText(statusText, hudX + 12 * scale, hudY + 12 * scale, {
     scale,
     layer: 9600,
-    color: { r: 1, g: 1, b: 1, a: 1 },
+    tint: { r: 1, g: 1, b: 1, a: 1 },
   });
 
   // Terrain info
@@ -438,7 +438,7 @@ function drawHUD(): void {
   drawText(terrainText, hudX + 12 * scale, hudY + 28 * scale, {
     scale: scale * 0.8,
     layer: 9600,
-    color: { r: 0.7, g: 0.7, b: 0.7, a: 1 },
+    tint: { r: 0.7, g: 0.7, b: 0.7, a: 1 },
   });
 }
 

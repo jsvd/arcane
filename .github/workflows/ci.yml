@@ -19,6 +19,8 @@ jobs:
         with:
           node-version: "24"
       - run: ./scripts/run-tests.sh
+      - name: Type-check runtime and demos
+        run: npx -y -p typescript@5.9.3 tsc -p tsconfig.json
 
   rust-tests:
     name: Rust tests

@@ -625,7 +625,7 @@ function render(): void {
     {
       scale,
       layer: 9600,
-      color: allCollected
+      tint: allCollected
         ? { r: 1, g: 0.9, b: 0.2, a: 1 }
         : { r: 1, g: 1, b: 1, a: 1 },
     },
@@ -634,7 +634,7 @@ function render(): void {
   drawText("Click=Move  Z/X=Zoom  R=Reset", hudX + 12 * scale, hudY + 28 * scale, {
     scale: scale * 0.8,
     layer: 9600,
-    color: { r: 0.6, g: 0.6, b: 0.6, a: 1 },
+    tint: { r: 0.6, g: 0.6, b: 0.6, a: 1 },
   });
 }
 
