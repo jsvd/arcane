@@ -46,13 +46,23 @@ function runeAt(x: number, y: number): boolean {
   return RUNES[row % RUNES.length][inY >> 1]?.[inX >> 1] === "#";
 }
 
-function image(texel: (x: number, y: number) => [number, number, number]): Uint8Array {
+/** Pixels with an alpha of 255, or 0 where `hole` says so. */
+function image(texel: (x: number, y: number) => [number, number, number], hole = (_x: number, _y: number) => false): Uint8Array {
   const pixels = new Uint8Array(WALL_SIZE * WALL_SIZE * 4);
   for (let y = 0; y < WALL_SIZE; y++) {
-    for (let x = 0; x < WALL_SIZE; x++) pixels.set([...texel(x, y), 255], (y * WALL_SIZE + x) * 4);
+    for (let x = 0; x < WALL_SIZE; x++) pixels.set([...texel(x, y), hole(x, y) ? 0 : 255], (y * WALL_SIZE + x) * 4);
   }
   return pixels;
 }
+
+/** Two windows with round tops, 28 wide. The left one is at `WINDOW`. */
+export const WINDOW = { x: 18, y: 24, w: 28, h: 72 };
+const windowAt = (x: number, y: number): boolean => {
+  const inX = (x % 64) - WINDOW.x + 0.5;
+  const inY = y - WINDOW.y + 0.5;
+  const r = WINDOW.w / 2;
+  return inX > 0 && inX < WINDOW.w && inY < WINDOW.h && (inY > r || Math.hypot(inX - r, inY - r) < r);
+};
 
 /** A direction as a texel of a normal map. 128 is zero, and green is up. */
 export function encodeNormal(right: number, up: number, out: number): [number, number, number] {
@@ -64,15 +74,17 @@ export function encodeNormal(right: number, up: number, out: number): [number, n
 export const wallNormals = (): Uint8Array => image((x, y) =>
   encodeNormal(heightAt(x - 1, y) - heightAt(x + 1, y), heightAt(x, y + 1) - heightAt(x, y - 1), 2));
 
-export function createWall(): { textureId: TextureId; materialId: MaterialId } {
+/** `windowsId` is the same wall with holes. */
+export function createWall(): { textureId: TextureId; windowsId: TextureId; materialId: MaterialId } {
   const side = { width: WALL_SIZE, height: WALL_SIZE };
-  const colors = image((x, y) => {
+  const stone = (x: number, y: number): [number, number, number] => {
     const { column, row, edge } = brickAt(x, y);
     const shade = (edge === 0 ? 95 : 165 + noise(column, row, 2) * 40) - noise(x, y, 3) * 18;
     return [shade, shade * 0.96, shade * 0.9];
-  });
+  };
   return {
-    textureId: uploadRgbaTexture("stone-wall", WALL_SIZE, WALL_SIZE, colors),
+    textureId: uploadRgbaTexture("stone-wall", WALL_SIZE, WALL_SIZE, image(stone)),
+    windowsId: uploadRgbaTexture("stone-wall-windows", WALL_SIZE, WALL_SIZE, image(stone, windowAt)),
     materialId: createMaterial({
       normal: { name: "stone-wall-normal", ...side, pixels: wallNormals() },
       emissive: { name: "stone-wall-runes", ...side, pixels: image((x, y) => runeAt(x, y) ? [60, 200, 255] : [0, 0, 0]) },

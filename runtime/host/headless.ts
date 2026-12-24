@@ -1,4 +1,4 @@
-import type { Asset, FrameInput, FrameOutput, Host, MaterialAsset } from "./types.ts";
+import type { Asset, Draws, FrameInput, FrameOutput, Host, MaterialAsset } from "./types.ts";
 import type { Physics } from "./physics.ts";
 import type { StorageBackend } from "../persistence/types.ts";
 import { createMemoryStorage } from "../persistence/storage.ts";
@@ -60,7 +60,12 @@ export function createHeadlessHost(native: {
 
     readFrame() { return this.input; },
     submitFrame(frame) {
-      const passes = frame.passes.map((pass) => ({ ...pass, sprites: pass.sprites.slice(), shapes: pass.shapes.slice() }));
+      const passes = frame.passes.map((pass) => ({
+        ...copy(pass),
+        masks: pass.masks.map((mask) => ({
+          ...mask, area: { world: copy(mask.area.world), screen: copy(mask.area.screen) }, draws: copy(mask.draws),
+        })),
+      }));
       lastFrame = { ...frame, passes };
     },
     load(asset) {
@@ -89,6 +94,11 @@ export function createHeadlessHost(native: {
     storage: withFileKeys(createMemoryStorage()),
     physics: native.physics,
   };
+}
+
+/** Draws with buffers of their own. */
+function copy<T extends Draws>(draws: T): T {
+  return { ...draws, sprites: draws.sprites.slice(), shapes: draws.shapes.slice() };
 }
 
 /** Paths are relative to the folder that Node was started in. */

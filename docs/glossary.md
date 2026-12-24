@@ -139,6 +139,9 @@ Lighting computed by casting rays from every part of the scene to its emissive s
 **Emissive**
 A rectangle that emits light into the GI system. Added every frame with `addEmissive()`, separately from any sprite.
 
+**Mask**
+An area that limits what is drawn, made with `withMask()`. It lasts for one frame and can be inverted or nested. See [Architecture](architecture.md#masks-and-depth).
+
 **Material**
 A normal map, an emissive map or both, made with `createMaterial()` and shared by any number of sprites with `materialId`. Its emission shows on the sprite and does not light the scene, unlike an emissive. See [Architecture](architecture.md#materials).
 

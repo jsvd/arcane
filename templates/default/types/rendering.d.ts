@@ -59,6 +59,18 @@ declare module "@arcane/runtime/rendering" {
       /** Draw order layer. Lower values are drawn first (behind). Default: 0. Use 100+ for HUD elements. */
       layer?: number;
       /**
+       * Order within the layer: greater is nearer. Any finite numbers work, such as the y of the feet. Sprites
+       * with a depth cover those without one, and it does not matter which is drawn first. Shapes are always on top.
+       *
+       * Pixels with an alpha below 0.5 are left out and the others are opaque, so holes in a texture show what is
+       * behind them. A sprite with an opacity or tint alpha below 1, another blend mode or a `shaderId` is
+       * blended instead, over everything that is further away. So is one that is `translucent`.
+       * Default: none, which keeps the order of drawing. Not used for the `shadow`.
+       */
+      depth?: number;
+      /** With a `depth`: the texture has pixels to look through, such as glass or smoke. Default: false. */
+      translucent?: boolean;
+      /**
        * UV sub-rectangle for atlas/sprite-sheet textures.
        * All values are normalized 0.0-1.0 (fraction of full texture).
        * Default: full texture `{ x: 0, y: 0, w: 1, h: 1 }`.
@@ -518,7 +530,7 @@ declare module "@arcane/runtime/rendering" {
    * @param y - World Y position (top-left corner).
    * @param w - Width in world units.
    * @param h - Height in world units.
-   * @param options - Optional layer, tint and material.
+   * @param options - Optional layer, tint, material and depth.
    */
   export declare function drawAnimatedSprite(anim: AnimationState, x: number, y: number, w: number, h: number, options?: {
       layer?: number;
@@ -530,6 +542,8 @@ declare module "@arcane/runtime/rendering" {
       };
       /** Its images have the layout of the sprite sheet. */
       materialId?: MaterialId;
+      /** Order within the layer, as in drawSprite(). Greater is nearer. */
+      depth?: number;
   }): void;
   /**
    * Reset an animation to frame 0 (restart from beginning).
@@ -655,6 +669,10 @@ declare module "@arcane/runtime/rendering" {
       screenSpace?: boolean;
       /** Material from createMaterial(). Its images have the layout of the sheet. */
       materialId?: MaterialId;
+      /** Order within the layer, as in drawSprite(). Greater is nearer. */
+      depth?: number;
+      /** With a `depth`: the sheet has pixels to look through. */
+      translucent?: boolean;
       /** For animated sprites: frame index (0-based). */
       frame?: number;
   };
@@ -2867,6 +2885,36 @@ declare module "@arcane/runtime/rendering" {
    * @returns Delta time in seconds (fractional).
    */
   export declare function getDeltaTime(): number;
+
+  /**
+   * Limit what `draw` draws to an area.
+   *
+   * `area` draws the area. It is not shown. A pixel belongs to it if something there has an alpha of
+   * at least 0.5, whatever the color. Use sprites, tiles, shapes or text with `font: getDefaultFont()`.
+   * A `shaderId`, text in the default MSDF font and SDF shapes throw.
+   *
+   * Everything in `draw` is limited: sprites, shapes, text, tilemaps and SDF shapes, in the world and on
+   * the screen. Its layers count together with those of the rest of the frame. On the same layer, masked
+   * draws come after others of the same kind. Masks inside `draw` are limited to this one.
+   *
+   * A mask lasts for one frame. It belongs to the window or to the render target that is drawn into when
+   * `withMask()` is called. Draws into another render target are not limited.
+   *
+   * @param area - Draws the area.
+   * @param draw - Draws what is limited to it.
+   * @param options.invert - Draw outside of the area instead. Default: false.
+   *
+   * @example
+   * // A window into another place
+   * withMask(() => drawCircle(200, 150, 60), () => drawTilemap(otherWorld));
+   *
+   * @example
+   * // Cut a hole into the roof above the player
+   * withMask(() => drawCircle(player.x, player.y, 48), () => drawSprite(roof), { invert: true });
+   */
+  export declare function withMask(area: () => void, draw: () => void, options?: {
+      invert?: boolean;
+  }): void;
 
   /**
    * An image for a material channel: the path of a PNG, or pixels. Pixels are cached by name, as

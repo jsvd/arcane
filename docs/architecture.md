@@ -72,6 +72,60 @@ Screen space is unlit, and emission is added there too. A custom `shaderId` deci
 
 The times are medians of 120 frames of 640×480 in a debug build on Mesa's software Vulkan with 2 cores. They do not describe real hardware. The counts hold everywhere, and `a_thousand_sprites_stay_in_one_batch_per_material` in `core/tests/renderer_gpu_tests.rs` checks them. A map takes 4 bytes per pixel. Pipelines and shaders of materials are made with the first `createMaterial()`.
 
+#### Masks and Depth
+
+Both are opt-in. A pass without them has no depth-stencil attachment and draws as before, in layer order. The code is in `core/src/renderer/depth_stencil.rs` and `scene.rs`. The [guide for game authors](../templates/default/docs/rendering.md#depth-within-a-layer) shows how to use them.
+
+| | `depth` on a sprite | `withMask(area, draw)` |
+| --- | --- | --- |
+| Does | Orders sprites within a layer | Limits draws to an area, or to the outside of it |
+| Works for | Sprites, atlas frames, animated sprites | Sprites, tiles, text, shapes, SDF, custom shaders, materials |
+| Uses | The depth buffer | The stencil buffer |
+
+**Order within a layer:**
+
+1. Sprites without a depth.
+2. Cutouts: sprites with a depth. A pixel is opaque, or left out if its alpha is below 0.5. They write depth, so their order does not matter and they batch by texture.
+3. Translucent sprites with a depth, from far to near. They are tested against the depth of the cutouts and write none.
+4. Shapes, then SDF. They have no depth and are on top.
+
+A sprite is translucent if it says so, or if its opacity or tint alpha is below 1, its blend mode is not `alpha`, or it has a custom shader. With equal depth, translucent sprites are on top. Two cutouts of equal depth are ordered by shader, texture and material, and then by drawing.
+
+**Any finite depth works, without a range to set up.** The renderer replaces the depths of a pass by their ranks, layer first. So two depths that differ as 32-bit numbers always stay apart, and a higher layer covers all depths of a lower one. A pass can hold 8 million distinct depths. A sprite has one depth for all its pixels. Something long that crosses others has to be cut into pieces.
+
+**Masks** are drawn into the stencil when a draw needs them. Nested masks add up, and a mask limits only draws on the surface where it was opened. The world and the screen see the same area: its world part moves with the camera. Masks do not change the order of layers. On one layer, masked draws come after others of the same kind.
+
+| | What happens |
+| --- | --- |
+| Create | When a surface first needs it: the window, or a render target. It takes 4 bytes per pixel in most drivers. The window and the texture that effects read share one |
+| Clear | Depth at the start of every pass. The stencil every time another mask is needed. So nothing stays for the next pass, target or frame |
+| Load | Depth is kept between the render passes of one pass. The stencil never is |
+| Resize | The attachment is made again when its surface has another size |
+| Free | With its render target, or on hot reload |
+
+**Without a stencil buffer**: WebGPU requires the format `depth24plus-stencil8`. The engine still asks the driver. If it is missing, sprites are sorted by depth instead, which gives the same picture with more batches. Masked draws are then shown whole, and the log says so once. A game stays playable that way, while leaving them out could hide all of it.
+
+**Not supported:**
+
+- A depth for shapes, SDF, text and tilemaps. Put them on a layer above or below.
+- Soft edges. Cutouts and masks have hard ones, so a texture with smooth edges needs `translucent: true`.
+- An area made with a `shaderId`, MSDF text or SDF shapes. `withMask()` throws.
+- Masks for lights and GI. They reach masked draws like any others.
+- More than 254 masks inside each other.
+
+**Cost** for 1,000 sprites of 16×16 with 8 textures at 640×480:
+
+| | Render passes | Draw calls | Extra memory | CPU to record | Until the GPU is done |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Layers only, before this feature | 1 | 8 | – | 0.42 ms | 3.5 ms |
+| Layers only | 1 | 8 | – | 0.42 ms | 3.5 ms |
+| Every sprite has a depth | 1 | 8 | 1.2 MB | 0.55 ms | 4.4 ms |
+| The same, sorted without a depth buffer | 1 | 464 | – | 7.6 ms | 13 ms |
+| One mask | 1 | 9 | 1.2 MB | 0.49 ms | 2.8 ms |
+| Eight masks | 8 | 16 | 1.2 MB | 1.4 ms | 7.8 ms |
+
+The times are medians of 300 frames with an optimized engine on Mesa's software Vulkan with 2 busy cores. They do not describe real hardware. The counts hold everywhere. A draw call makes one buffer. Without masks and depth, the numbers of buffers, textures, bind groups and pipelines are the same as before. Pipelines for masks and depth are made when they are first needed, which can make that frame longer.
+
 #### Global Illumination — Radiance Cascades
 
 Arcane implements 2D global illumination using Radiance Cascades, a multi-scale ray-marching approach run as a GPU compute pipeline (`core/renderer/radiance.rs`, `shaders/radiance.wgsl`).
@@ -119,7 +173,7 @@ MSDF (Multi-channel Signed Distance Field) text uses a custom fragment shader fo
 
 #### Rendering Pipeline — Pass Order
 
-A frame is an ordered list of passes. A pass has a target (a render target or the window), a space (`world` or `screen`) and its own sprites, shapes and SDF shapes. A later pass covers an earlier one, whatever the layers are. Within a pass, the layer decides. At the same layer, sprites come first, then shapes, then SDF.
+A frame is an ordered list of passes. A pass has a target (a render target or the window), a space (`world` or `screen`) and its own sprites, shapes and SDF shapes. A later pass covers an earlier one, whatever the layers are. Within a pass, the layer decides. At the same layer, sprites come first, then shapes, then SDF. Sprites with a [depth](#masks-and-depth) come after those without one.
 
 ```
 1. Render targets            — passes of each target, in the order the game began them
@@ -130,7 +184,7 @@ A frame is an ordered list of passes. A pass has a target (a render target or th
 6. Post-process              — bloom, blur, vignette, CRT, custom effects
 ```
 
-`runtime/host/frame.ts` builds the list and `core/renderer/scene.rs` draws it. Today a game fills at most one world and one screen pass per target. The renderer takes any number, so clip regions can become passes of their own.
+`runtime/host/frame.ts` builds the list and `core/renderer/scene.rs` draws it. Today a game fills at most one world and one screen pass per target. The renderer takes any number.
 
 The geometry pipeline (`core/renderer/geometry.rs`, `shaders/geom.wgsl`) draws all shape primitives (circles, lines, triangles, arcs, sectors, ellipses, rings, capsules, polygons) as colored triangles via a dedicated `TriangleList` render pipeline. It shares the sprite pipeline's camera bind group. Lines are expanded into quads (2 triangles) on the CPU side.
 
@@ -315,6 +369,7 @@ arcane/
 │   │   ├── frame.rs         # Frame and Pass: what one frame shows
 │   │   ├── requests.rs      # Textures, shaders, effects and targets to create or free
 │   │   ├── scene.rs         # Draws passes in order: targets, world, GI, screen space
+│   │   ├── depth_stencil.rs # Masks and depth
 │   │   ├── sprite.rs        # Instanced quad rendering + lighting
 │   │   ├── geometry.rs      # GPU geometry batch: colored triangles/lines for shapes
 │   │   ├── lighting.rs      # Point lights, ambient, GPU uniform
@@ -340,6 +395,7 @@ arcane/
 │   ├── state/               # PRNG, snapshot codec, diffs, queries
 │   ├── rendering/           # Drawing, camera, input, audio
 │   │   ├── sprites.ts       # drawSprite(), clearSprites()
+│   │   ├── mask.ts          # withMask()
 │   │   ├── camera.ts        # Camera control, follow, bounds, deadzone
 │   │   ├── tilemap.ts       # Tilemaps, layers, auto-tiling
 │   │   ├── lighting.ts      # Lights, GI, emissives, occluders, day/night

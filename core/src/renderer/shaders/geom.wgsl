@@ -33,3 +33,12 @@ fn vs_main(vertex: VertexInput) -> VertexOutput {
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     return in.color;
 }
+
+// The area of a mask. Nothing is shown, so only whether the pixel counts matters.
+@fragment
+fn fs_area(in: VertexOutput) -> @location(0) vec4<f32> {
+    if in.color.a < 0.5 {
+        discard;
+    }
+    return in.color;
+}

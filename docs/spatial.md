@@ -257,7 +257,7 @@ top = elevation * TILE_UNITS / view.tileZ;
 
 With `tileZ: 64` a unit is one pixel, so every whole elevation converts. With `tileZ: 32`, 24 pixels are 48 units. The sprite position stays the same: `spaceToPixels` of the middle of the tile at `top` is where `drawIsoTilemap` puts the middle of the tile's sprite. Decide on `bottom` too. It is what someone below hits their head on.
 
-Drawing order is not part of this module. `isoDepthLayer` still sorts by row and knows no height. Stacked rendering is [#32](https://github.com/jsvd/arcane/issues/32).
+Drawing order is not part of this module. `isoDepthLayer` still sorts by row and knows no height. A sprite can have a [`depth`](architecture.md#masks-and-depth), which may be any finite number, so units of the space work as they are. It is one number for the whole sprite, so a floor has to be drawn tile by tile. Stacked rendering is [#32](https://github.com/jsvd/arcane/issues/32).
 
 ## The two-storey ruin
 

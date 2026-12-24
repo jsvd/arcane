@@ -509,6 +509,17 @@ declare module "@arcane/runtime/testing" {
       screenSpace: boolean;
       /** The render target it went into, or null for the window. */
       target: number | null;
+      /** The mask that limits it. Undefined without one. */
+      mask?: DrawnMask;
+  };
+  /** One call of `withMask()`. Everything that it limits refers to the same object. */
+  export type DrawnMask = {
+      inverted: boolean;
+      /** What makes the area. */
+      sprites: DrawnSprite[];
+      shapes: DrawnShape[];
+      /** The mask that this one is nested in. */
+      within?: DrawnMask;
   };
   /** One textured quad: a sprite, a glyph, a tile or a part of a UI widget. */
   export type DrawnSprite = DrawnIn & {
@@ -525,6 +536,9 @@ declare module "@arcane/runtime/testing" {
       w: number;
       h: number;
       layer: number;
+      /** Undefined without one. */
+      depth?: number;
+      translucent: boolean;
       uv: {
           x: number;
           y: number;
@@ -579,7 +593,7 @@ declare module "@arcane/runtime/testing" {
   };
   /**
    * One frame as the host received it. Lists are in submission order: render targets, then the world,
-   * then screen space. Within each of them, layers decide what covers what.
+   * then screen space. In each of them, masked draws come last. Within each of them, layers decide what covers what.
    */
   export type RecordedFrame = {
       sprites: DrawnSprite[];

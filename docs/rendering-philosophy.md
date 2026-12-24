@@ -83,6 +83,8 @@ Everything between `beginRenderTarget()` and `endRenderTarget()` goes into that 
 
 Layers are integers. Lower values render first (appear behind). Higher values render on top. This holds within world space and within screen space. Screen space as a whole draws [on top of the world](#screen-space-vs-world-space).
 
+Within a layer, a sprite with a `depth` is ordered by it: greater is nearer. Use layers for what is always on top, and depth for things that walk around each other. `withMask()` limits draws to an area and leaves the layers as they are. See [Masks and depth](architecture.md#masks-and-depth).
+
 ### Conventional Ranges
 
 | Range | Purpose | Examples |

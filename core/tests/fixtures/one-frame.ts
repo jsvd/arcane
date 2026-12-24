@@ -3,7 +3,7 @@ import {
   addDirectionalLight, addEmissive, addOccluder, addPointLight, addPostProcessEffect, addSpotLight, beginRenderTarget, createMaterial,
   createRenderTarget, createShaderFromSource, createSolidTexture, drawSprite, enableGlobalIllumination,
   endRenderTarget, flushSdfEntities, isKeyDown, loadTexture, onFrame, playSound, loadSound, sdfCircle, sdfEntity,
-  setAmbientLight, setBackgroundColor, setCamera, setEffectParam, setGIQuality, setShaderParam,
+  setAmbientLight, setBackgroundColor, setCamera, setEffectParam, setGIQuality, setShaderParam, withMask,
 } from "../../../runtime/rendering/index.ts";
 import { drawLine } from "../../../runtime/ui/index.ts";
 import { frameInput } from "../../../runtime/host/frame.ts";
@@ -41,7 +41,13 @@ onFrame(() => {
   drawSprite({ textureId: image, x: 5, y: 6, w: 7, h: 8, shaderId: shader, blendMode: "additive" });
   drawSprite({ textureId: image, x: 0, y: 0, w: 1, h: 1, flipX: true, materialId: material });
   drawLine(1, 2, 3, 4, { thickness: 5, layer: 6, color: { r: 0, g: 1, b: 0, a: 1 } });
-  flushSdfEntities();
+  withMask(() => drawSprite({ textureId: red, x: 0, y: 0, w: 9, h: 9 }), () => {
+    withMask(() => drawLine(0, 0, 9, 9, { screenSpace: true }), () => {
+      drawSprite({ textureId: image, x: 0, y: 0, w: 2, h: 2, depth: 1.5, translucent: true });
+      drawLine(5, 6, 7, 8, { layer: 7 });
+      flushSdfEntities();
+    }, { invert: true });
+  });
   beginRenderTarget(target);
   drawSprite({ textureId: red, x: 0, y: 0, w: 32, h: 16 });
   endRenderTarget();

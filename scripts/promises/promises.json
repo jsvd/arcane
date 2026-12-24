@@ -661,6 +661,12 @@
         "runtime/sim/ticker.test.ts > limits the ticks of one frame and drops the time it did not run"
       ]
     },
+    "endless-mask": {
+      "breaks": "A mask goes on after withMask()",
+      "caughtBy": [
+        "runtime/rendering/mask.test.ts > does not outlast an error, or the frame"
+      ]
+    },
     "endless-recorder": {
       "breaks": "A recorder keeps every tick whatever its bound, as before #61",
       "caughtBy": [
@@ -900,6 +906,12 @@
         "runtime/testing/contracts.test.ts > holds for a session played tick by tick and for the replay of its recording"
       ]
     },
+    "lost-depth": {
+      "breaks": "Sprites reach the host with a depth of 0",
+      "caughtBy": [
+        "runtime/rendering/mask.test.ts > is in the frame next to the blend mode, the flips and the material"
+      ]
+    },
     "lost-lineage": {
       "breaks": "A branch of a branch forgets the first fork",
       "caughtBy": [
@@ -954,6 +966,12 @@
       "breaks": "Normal maps are converted from sRGB, which bends every normal",
       "caughtBy": [
         "runtime/rendering/material.test.ts > loads normals as values and emission as colors"
+      ]
+    },
+    "old-mask-area": {
+      "breaks": "The area of a mask keeps what an earlier frame drew into it",
+      "caughtBy": [
+        "runtime/rendering/mask.test.ts > does not outlast an error, or the frame"
       ]
     },
     "old-run-described": {
@@ -1432,6 +1450,12 @@
       "breaks": "Corpora with other seeds or levels are compared as pairs",
       "caughtBy": [
         "runtime/testing/corpus.test.ts > refuses corpora that are not pairs"
+      ]
+    },
+    "unmasked-screen": {
+      "breaks": "Masked draws in screen space are lost when nothing else is on the screen",
+      "caughtBy": [
+        "runtime/rendering/mask.test.ts > limits sprites, shapes and text in both spaces, and nothing outside of it"
       ]
     },
     "unnoticed-edit": {

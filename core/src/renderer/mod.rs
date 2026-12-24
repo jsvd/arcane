@@ -1,3 +1,4 @@
+mod depth_stencil;
 mod frame;
 mod gpu;
 mod material;
@@ -18,12 +19,13 @@ pub mod sdf;
 // Test harness is always public for integration tests
 pub mod test_harness;
 
-pub use frame::{Frame, GeoCommand, Pass};
+pub use depth_stencil::Attachment;
+pub use frame::{Area, Frame, GeoCommand, Mask, Pass};
 pub use gpu::GpuContext;
 pub use material::Material;
 pub use requests::{Request, TextureSource};
-pub use scene::Scene;
-pub use sprite::{sort_sprites, SpriteCommand, SpritePipeline, SpriteStats};
+pub use scene::{Scene, Surface};
+pub use sprite::{sort_sprites, Phase, SpriteCommand, SpritePipeline, SpriteStats};
 pub use texture::{Sampling, TextureId, TextureStore};
 pub use camera::Camera2D;
 pub use lighting::{LightingState, LightingUniform, PointLight, LightData, MAX_LIGHTS};
@@ -48,6 +50,8 @@ pub struct Renderer {
     pub radiance: RadiancePipeline,
     /// Off-screen render targets (owns the GPU textures; bind groups in TextureStore).
     pub render_targets: RenderTargetStore,
+    /// For masks and depth in the window, or in the texture that effects read. Both have one size.
+    attachment: Attachment,
     /// SDF pipeline store for rendering signed distance field shapes.
     pub sdf_pipeline: SdfPipelineStore,
     /// Display scale factor (e.g. 2.0 on Retina). Used to convert physical → logical pixels.
@@ -95,6 +99,7 @@ impl Renderer {
             textures,
             camera,
             render_targets: RenderTargetStore::new(),
+            attachment: Attachment::default(),
             sdf_pipeline,
             scale_factor,
             elapsed_time: 0.0,
@@ -138,10 +143,11 @@ impl Renderer {
             sprites: &self.sprites,
             geometry: &mut self.geometry,
             sdf: &mut self.sdf_pipeline,
+            depth_stencil: self.gpu.depth_stencil,
         };
         let window_start = frame.passes.partition_point(|pass| pass.target.is_some());
         let (target_passes, window_passes) = frame.passes.split_at_mut(window_start);
-        scene.render_targets(&self.render_targets, target_passes, &lighting_uniform);
+        scene.render_targets(&mut self.render_targets, target_passes, &lighting_uniform);
 
         let mut encoder = self.gpu.device.create_command_encoder(
             &wgpu::CommandEncoderDescriptor { label: Some("frame_encoder") },
@@ -159,11 +165,15 @@ impl Renderer {
         );
 
         let has_effects = self.postprocess.has_effects();
-        let target = if has_effects { self.postprocess.sprite_target(&self.gpu) } else { &view };
+        let size = [self.gpu.config.width, self.gpu.config.height];
+        let target = if has_effects { self.postprocess.sprite_target(&self.gpu.device, size) } else { &view };
         let [r, g, b, a] = frame.clear_color.map(f64::from);
-        scene.render(window_passes, &mut encoder, target, wgpu::Color { r, g, b, a }, gi_active.then_some(&self.radiance));
+        scene.render(
+            window_passes, &mut encoder, Surface { color: target, size, attachment: &mut self.attachment },
+            wgpu::Color { r, g, b, a }, gi_active.then_some(&self.radiance),
+        );
         if has_effects {
-            self.postprocess.apply(&self.gpu, &mut encoder, &view);
+            self.postprocess.apply(&self.gpu.queue, size, &mut encoder, &view);
         }
 
         self.gpu.queue.submit(std::iter::once(encoder.finish()));

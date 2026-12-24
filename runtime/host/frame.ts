@@ -2,7 +2,7 @@
  * The frame that the game is building. Drawing functions add to it, and {@link submitFrame} hands it
  * to the host. Draws made before the first frame or between frames belong to the next one.
  */
-import type { AudioCommand, FrameInput, Lighting, Pass, Rgb, SdfShape, TextRun } from "./types.ts";
+import type { AudioCommand, Draws, FrameInput, Lighting, Mask, Pass, Rgb, SdfShape, TextRun } from "./types.ts";
 import { host } from "./index.ts";
 
 // --- Input ---
@@ -42,8 +42,12 @@ export const SHAPE_STRIDE = 12;
 /** Bits of a sprite's flags. */
 export const FLIP_X = 1;
 export const FLIP_Y = 2;
-/** The bits above the flips are the material, so that it takes no slot of its own. */
-export const MATERIAL_SHIFT = 2;
+/** The sprite has a depth. */
+export const HAS_DEPTH = 4;
+export const TRANSLUCENT = 8;
+/** Two bits of blend mode, and the material above them, so that they take no slots of their own. */
+export const BLEND_SHIFT = 4;
+export const MATERIAL_SHIFT = 6;
 
 /** Records of a fixed number of four-byte values, in one buffer that grows and is used again. */
 class Records {
@@ -98,11 +102,36 @@ class PassDraft {
     this.sdf = [];
   }
 
-  finish(target: number | null, space: Pass["space"]): Pass {
-    return {
-      target, space, sprites: this.sprites.used(), shapes: this.shapes.used(), sdf: this.sdf, texts: this.texts,
-    };
+  finish(): Draws {
+    return { sprites: this.sprites.used(), shapes: this.shapes.used(), sdf: this.sdf, texts: this.texts };
   }
+}
+
+/** Draws in both spaces. */
+class Drafts {
+  readonly world = new PassDraft();
+  readonly screen = new PassDraft();
+
+  clear(): void {
+    this.world.clear();
+    this.screen.clear();
+  }
+
+  clearSprites(): void {
+    this.world.clearSprites();
+    this.screen.clearSprites();
+  }
+
+  finish(): { world: Draws; screen: Draws } {
+    return { world: this.world.finish(), screen: this.screen.finish() };
+  }
+}
+
+class MaskDraft {
+  readonly area = new Drafts();
+  readonly draws = new Drafts();
+  within: number | null = null;
+  inverted = false;
 }
 
 /** Something that can be drawn into: the window or a render target. */
@@ -110,22 +139,51 @@ class Surface {
   readonly target: number | null;
   /** Drawn in an earlier frame that was not shown. Kept until something else is drawn into it. */
   kept = false;
-  readonly world = new PassDraft();
-  readonly screen = new PassDraft();
+  readonly draws = new Drafts();
+  /** The first `maskCount` belong to this frame. The others stay for their buffers. */
+  readonly masks: MaskDraft[] = [];
+  maskCount = 0;
+  /** The mask that draws are limited to now. */
+  mask: number | null = null;
 
   constructor(target: number | null) {
     this.target = target;
   }
 
+  /** Where a draw goes: into the open mask, or straight into the surface. */
+  get open(): Drafts {
+    return this.mask === null ? this.draws : this.masks[this.mask].draws;
+  }
+
+  usedMasks(): MaskDraft[] {
+    return this.masks.slice(0, this.maskCount);
+  }
+
   clear(): void {
-    this.world.clear();
-    this.screen.clear();
+    this.draws.clear();
+    for (const mask of this.usedMasks()) {
+      mask.area.clear();
+      mask.draws.clear();
+    }
+    this.maskCount = 0;
+    this.mask = null;
     this.kept = false;
+  }
+
+  pass(space: Pass["space"]): Pass {
+    const used = this.usedMasks();
+    const masks = used.every((mask) => mask.draws[space].empty) ? [] : used.map((mask): Mask => ({
+      within: mask.within, inverted: mask.inverted, area: mask.area.finish(), draws: mask.draws[space].finish(),
+    }));
+    return { target: this.target, space, ...this.draws[space].finish(), masks };
   }
 }
 
 const mainSurface = new Surface(null);
-let current = mainSurface;
+let surface = mainSurface;
+/** The drafts of `surface` that draws go into, or the area of a mask. */
+let current = mainSurface.open;
+let drawingArea = false;
 /** By ID. They stay between frames for their buffers. */
 const targets = new Map<number, Surface>();
 /** Render targets drawn into during this frame, in the order they were begun. */
@@ -138,31 +196,80 @@ export function drawPass(screenSpace: boolean): PassDraft {
 
 /** Send the following draws to a render target. It is cleared first, but only once per frame. */
 export function beginTarget(id: number): void {
-  let surface = targets.get(id);
-  if (!surface) targets.set(id, surface = new Surface(id));
-  if (surface.kept) {
-    surface.clear();
-    begun = begun.filter((other) => other !== surface);
+  let next = targets.get(id);
+  if (!next) targets.set(id, next = new Surface(id));
+  if (next.kept) {
+    next.clear();
+    begun = begun.filter((other) => other !== next);
   }
-  if (!begun.includes(surface)) begun.push(surface);
-  current = surface;
+  if (!begun.includes(next)) begun.push(next);
+  drawInto(next);
 }
 
 export function endTarget(): void {
-  current = mainSurface;
+  drawInto(mainSurface);
+}
+
+/** A mask belongs to the surface that it was opened on. Another surface has its own, or none. */
+function drawInto(next: Surface): void {
+  if (drawingArea) throw new Error("The render target cannot be changed in the area of withMask()");
+  surface = next;
+  current = next.open;
+}
+
+/** The stencil counts nested masks in 8 bits. */
+const MAX_NESTED_MASKS = 254;
+
+/** Limit what `draw` draws to what `area` covers. See `withMask()`. */
+export function drawMasked(area: () => void, draw: () => void, inverted: boolean): void {
+  if (drawingArea) throw new Error("withMask() cannot be called in the area of another mask");
+  const owner = surface;
+  const within = owner.mask;
+  let depth = 1;
+  for (let at = within; at !== null; at = owner.masks[at].within) depth++;
+  if (depth > MAX_NESTED_MASKS) throw new Error(`Masks can be nested ${MAX_NESTED_MASKS} deep, not more`);
+
+  const index = owner.maskCount++;
+  const mask = owner.masks[index] ??= new MaskDraft();
+  mask.within = within;
+  mask.inverted = inverted;
+  try {
+    drawingArea = true;
+    current = mask.area;
+    area();
+    drawingArea = false;
+    checkArea(mask.area);
+    owner.mask = index;
+    current = mask.draws;
+    draw();
+  } finally {
+    drawingArea = false;
+    owner.mask = within;
+    current = surface.open;
+  }
+}
+
+function checkArea({ world, screen }: Drafts): void {
+  for (const { sprites, sdf } of [world, screen]) {
+    if (sdf.length) throw new Error("The area of a mask cannot have SDF shapes. Use drawCircle() or another shape");
+    for (let i = 0; i < sprites.length; i += SPRITE_STRIDE) {
+      if (!sprites.ints[i + 20]) continue;
+      throw new Error("The area of a mask cannot use a shaderId, not even that of MSDF text. For text use font: getDefaultFont()");
+    }
+  }
 }
 
 /** Forget a render target and what was drawn into it. */
 export function dropTarget(id: number): void {
-  if (current.target === id) endTarget();
+  if (surface.target === id) endTarget();
   begun = begun.filter(({ target }) => target !== id);
   targets.delete(id);
 }
 
 /** Take back the window's sprites of this frame, tiles and text included. */
 export function clearWindowSprites(): void {
-  mainSurface.world.clearSprites();
-  mainSurface.screen.clearSprites();
+  mainSurface.draws.clearSprites();
+  for (const mask of mainSurface.usedMasks()) mask.draws.clearSprites();
 }
 
 // --- Everything else a frame carries ---
@@ -194,8 +301,8 @@ export const draft: {
  */
 export function skipFrame(): void {
   mainSurface.clear();
-  for (const surface of begun) surface.kept = true;
-  current = mainSurface;
+  for (const target of begun) target.kept = true;
+  endTarget();
   startLighting();
 }
 
@@ -211,17 +318,17 @@ function startLighting(): void {
 export function submitFrame(camera: { x: number; y: number; zoom: number }): void {
   // Render targets come first, because the window may show them. World comes before screen space.
   const surfaces = [...begun, mainSurface];
-  const passes = surfaces.flatMap((surface) => [
+  const passes = surfaces.flatMap((each) => (["world", "screen"] as const).filter((space) =>
     // A target that was begun is cleared even if nothing is drawn into it
-    ...(surface.world.empty && surface === mainSurface ? [] : [surface.world.finish(surface.target, "world")]),
-    ...(surface.screen.empty ? [] : [surface.screen.finish(surface.target, "screen")]),
-  ]);
+    (space === "world" && each !== mainSurface) || !each.draws[space].empty
+    || each.usedMasks().some((mask) => !mask.draws[space].empty)
+  ).map((space) => each.pass(space)));
   try {
     host.submitFrame({ camera, ...draft, passes });
   } finally {
-    for (const surface of surfaces) surface.clear();
+    for (const each of surfaces) each.clear();
     begun = [];
-    current = mainSurface;
+    endTarget();
     // New lists, so that a host can keep the ones it was given
     draft.shaderParams = [];
     draft.effectParams = [];

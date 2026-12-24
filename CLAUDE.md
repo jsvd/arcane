@@ -66,6 +66,7 @@ arcane/
 │   │   │   ├── frame.rs           — Frame, Pass: what one frame shows
 │   │   │   ├── requests.rs        — Request: textures, shaders, effects and targets to create or free
 │   │   │   ├── scene.rs           — Scene: draws passes in order: targets, world, GI, then screen space
+│   │   │   ├── depth_stencil.rs   — Masks and depth: the attachment, stencil states, ranks of depths
 │   │   │   ├── sprite.rs          — SpritePipeline: instanced quad rendering + lighting
 │   │   │   ├── material.rs        — Materials: pipelines and bindings of sprites with normal and emissive maps
 │   │   │   ├── texture.rs         — TextureStore: handle-based texture loading + raw upload
@@ -181,6 +182,7 @@ arcane/
 │   │   ├── types.ts               — TextureId, SpriteOptions, CameraState, TilemapId
 │   │   ├── atlas.ts               — SpriteAtlas: loadAtlasFromDef(), UV normalization, tag queries
 │   │   ├── sprites.ts             — drawSprite() (unified: color, parallax, tiling), clearSprites()
+│   │   ├── mask.ts                — withMask(): limit draws to an area
 │   │   ├── camera.ts              — setCamera(), getCamera(), followTarget(), followTargetSmooth(), setCameraBounds(), setCameraDeadzone(), zoomTo(), zoomToPoint()
 │   │   ├── autotile.ts            — 4-bit/8-bit bitmask auto-tiling
 │   │   ├── animation-fsm.ts       — Animation state machine (states, transitions, blending)

@@ -1,3 +1,4 @@
+use super::depth_stencil::Attachment;
 use super::postprocess::EffectType;
 use super::{Material, Renderer, Sampling, ShaderStore};
 
@@ -14,7 +15,7 @@ pub enum Request {
     RemoveEffect(u32),
     Target { id: u32, width: u32, height: u32 },
     RemoveTarget(u32),
-    /// The game was reloaded. Drop its shaders, materials and effects. Textures stay, for games that load them again.
+    /// The game was reloaded. Drop its shaders, materials, effects and the depth buffer of the window. Textures stay, for games that load them again.
     Reload,
 }
 
@@ -71,6 +72,7 @@ impl Renderer {
             Request::Reload => {
                 self.postprocess.clear();
                 self.sprites.clear_materials();
+                self.attachment = Attachment::default();
                 self.shaders = ShaderStore::new(&self.gpu);
             }
         }

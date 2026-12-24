@@ -65,8 +65,8 @@ export function createRenderTarget(width: number, height: number): RenderTargetI
  */
 export function beginRenderTarget(id: RenderTargetId): void {
   if (!sizes.has(id)) throw new Error(`There is no render target ${id}. createRenderTarget() returns the IDs to use.`);
-  active = id;
   beginTarget(id);
+  active = id;
 }
 
 /**
@@ -78,8 +78,8 @@ export function beginRenderTarget(id: RenderTargetId): void {
  * endRenderTarget();
  */
 export function endRenderTarget(): void {
-  active = null;
   endTarget();
+  active = null;
 }
 
 /**
