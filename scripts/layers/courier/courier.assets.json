@@ -1,0 +1,25 @@
+{
+  "format": "arcane.assets",
+  "version": 1,
+  "id": "courier",
+  "frame": { "w": 112, "h": 128 },
+  "padding": 1,
+  "pivot": { "x": 50, "y": 122 },
+  "alpha": "soft",
+  "sources": {
+    "layers": {
+      "license": "Apache-2.0",
+      "origin": "Split from flat/first.png, which was painted for Arcane, with the marks of a person",
+      "generator": "plain-layers",
+      "version": "1",
+      "inputs": ["flat/first.png", "marks.json"]
+    }
+  },
+  "sprites": {
+    "legs": { "source": "layers", "cells": [0] },
+    "torso": { "source": "layers", "cells": [1] },
+    "arm": { "source": "layers", "cells": [2] },
+    "cloak": { "source": "layers", "cells": [3] },
+    "head": { "source": "layers", "cells": [4] }
+  }
+}

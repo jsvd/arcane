@@ -43,8 +43,8 @@ const share = (value: number) => Math.max(0, Math.min(1, value));
 const difference = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const AROUND = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => [dx, dy] as const)).filter(([dx, dy]) => dx || dy);
 
-/** Split `flat` into one image of the same size for each layer, from back to front. */
-export function splitLayers(flat: Image, marks: Marks): Image[] {
+/** Split `flat` into one image of the same size for each layer, from back to front. Without `fill`, hidden parts stay empty. */
+export function splitLayers(flat: Image, marks: Marks, { fill = true } = {}): Image[] {
   const { width, height } = flat;
   const ink = parse(marks.ink);
   const count = width * height;
@@ -145,7 +145,7 @@ export function splitLayers(flat: Image, marks: Marks): Image[] {
     seen[back][at] = 1;
   }
   // 4. Fill what is hidden
-  layers.forEach((image, layer) => fillHidden(image, seen[layer], marks.layers[layer].hidden ?? [], ink));
+  if (fill) layers.forEach((image, layer) => fillHidden(image, seen[layer], marks.layers[layer].hidden ?? [], ink));
   return layers;
 }
 
