@@ -12,6 +12,9 @@ const FORMAT = "arcane.save";
 
 const text = (error: unknown) => error instanceof Error ? error.message : String(error);
 
+const storageFailure = (error: unknown) =>
+  error instanceof Error && error.name === "InvalidKeyError" ? "invalid-key" : "storage-failed";
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -125,7 +128,7 @@ export function createSaveStore<S>(config: SaveStoreConfig<S>): SaveStore<S> {
     try {
       json = storage.read(prefix + slot);
     } catch (error) {
-      return { ok: false, reason: "storage-failed", message: `Could not read slot "${slot}": ${text(error)}` };
+      return { ok: false, reason: storageFailure(error), message: `Could not read slot "${slot}": ${text(error)}` };
     }
     return json === null ? { ok: false, reason: "not-found", message: `Slot "${slot}" is empty` } : read(json);
   }
@@ -148,6 +151,9 @@ export function createSaveStore<S>(config: SaveStoreConfig<S>): SaveStore<S> {
     }
 
     const current = load(slot);
+    if (!current.ok && current.reason === "invalid-key") {
+      return { ok: false, reason: current.reason, message: current.message };
+    }
     if (!current.ok && current.reason !== "not-found") {
       return {
         ok: false, reason: "slot-unreadable",
@@ -158,7 +164,7 @@ export function createSaveStore<S>(config: SaveStoreConfig<S>): SaveStore<S> {
     try {
       storage.write(prefix + slot, json);
     } catch (error) {
-      return { ok: false, reason: "storage-failed", message: `Could not write slot "${slot}": ${text(error)}` };
+      return { ok: false, reason: storageFailure(error), message: `Could not write slot "${slot}": ${text(error)}` };
     }
     return { ok: true };
   }
@@ -171,7 +177,14 @@ export function createSaveStore<S>(config: SaveStoreConfig<S>): SaveStore<S> {
       .map((key) => key.slice(prefix.length))
       .map((slot) => ({ slot, result: load(slot) }))
       .sort((a, b) => (b.result.metadata?.timestamp ?? -Infinity) - (a.result.metadata?.timestamp ?? -Infinity) || 0),
-    has: (slot = "default") => storage.read(prefix + slot) !== null,
+    has: (slot = "default") => {
+      try {
+        return storage.read(prefix + slot) !== null;
+      } catch (error) {
+        if (storageFailure(error) === "invalid-key") throw error;
+        return storage.list().includes(prefix + slot); // there, but unreadable
+      }
+    },
     readRaw: (slot = "default") => storage.read(prefix + slot),
     remove: (slot = "default") => storage.remove(prefix + slot),
   };

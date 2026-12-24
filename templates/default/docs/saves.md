@@ -25,7 +25,7 @@ saves.remove("save1");
 - Always check `ok`. Only replace live state with `loaded.state`.
 - State may hold records, arrays, strings, booleans, finite numbers, null, undefined and `createRng()` handles. A handle continues from its cursor. Anything else, such as a `Map`, a function or `NaN`, makes `save` return `unsupported-state` with the path.
 - A slot that cannot be loaded is never overwritten. `save` returns `slot-unreadable`. Use another slot, or call `remove` after asking the player.
-- Slot names in file storage allow letters, digits, `_` and `-`. Files are in `.arcane/saves/` beside the entry file.
+- Slot names and prefixes in file storage allow letters, digits, `_` and `-`. Others give `invalid-key`. Tests use memory storage, which accepts any name. Files are in `.arcane/saves/` beside the entry file.
 - Two stores on one storage need different `prefix` values.
 
 ### Auto-save
