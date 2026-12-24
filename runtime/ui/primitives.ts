@@ -2,7 +2,6 @@ import type { Color, RectOptions, PanelOptions, BarOptions, LabelOptions } from 
 import { drawSprite } from "../rendering/sprites.ts";
 import { createSolidTexture } from "../rendering/texture.ts";
 import { drawText, measureText } from "../rendering/text.ts";
-import { getCamera } from "../rendering/camera.ts";
 import { _logDrawCall } from "../testing/visual.ts";
 import { _warnColor } from "./colors.ts";
 import { resolveScreenSpace } from "../rendering/context.ts";
@@ -30,26 +29,6 @@ const GRAY: Color = { r: 0.5, g: 0.5, b: 0.5, a: 1 };
 const GREEN: Color = { r: 0.2, g: 0.8, b: 0.2, a: 1 };
 const RED: Color = { r: 0.3, g: 0.1, b: 0.1, a: 0.8 };
 
-function toWorld(
-  sx: number,
-  sy: number,
-  sw: number,
-  sh: number,
-  screenSpace: boolean,
-): { x: number; y: number; w: number; h: number } {
-  if (!screenSpace) return { x: sx, y: sy, w: sw, h: sh };
-  const cam = getCamera();
-  // Round positions to prevent sub-pixel jitter from camera interpolation
-  const rawX = cam.x + sx / cam.zoom;
-  const rawY = cam.y + sy / cam.zoom;
-  return {
-    x: Math.round(rawX * cam.zoom) / cam.zoom,
-    y: Math.round(rawY * cam.zoom) / cam.zoom,
-    w: sw / cam.zoom,
-    h: sh / cam.zoom,
-  };
-}
-
 /**
  * Draw a filled rectangle.
  * No-op in headless mode.
@@ -74,24 +53,19 @@ export function drawRect(
   h: number,
   options?: RectOptions,
 ): void {
+  const ss = resolveScreenSpace(options?.screenSpace);
   _logDrawCall({
     type: "rect",
     x, y, w, h,
     layer: options?.layer ?? 90,
-    screenSpace: options?.screenSpace ?? false,
+    screenSpace: ss,
   });
   _warnColor(options?.color, "drawRect");
   if (!hasRenderOps) return;
   const color = options?.color ?? WHITE;
   const layer = options?.layer ?? 90;
-  const ss = resolveScreenSpace(options?.screenSpace);
   const tex = getColorTexture(color);
-  const pos = toWorld(x, y, w, h, ss);
-  const posX = pos.x;
-  const posY = pos.y;
-  const posW = pos.w;
-  const posH = pos.h;
-  drawSprite({ textureId: tex, x: posX, y: posY, w: posW, h: posH, layer });
+  drawSprite({ textureId: tex, x, y, w, h, layer, screenSpace: ss });
 }
 
 /**
@@ -120,11 +94,12 @@ export function drawPanel(
   h: number,
   options?: PanelOptions,
 ): void {
+  const ss = resolveScreenSpace(options?.screenSpace);
   _logDrawCall({
     type: "panel",
     x, y, w, h,
     layer: options?.layer ?? 90,
-    screenSpace: options?.screenSpace ?? false,
+    screenSpace: ss,
     borderWidth: options?.borderWidth ?? 2,
   });
   _warnColor(options?.fillColor, "drawPanel");
@@ -134,50 +109,24 @@ export function drawPanel(
   const borderColor = options?.borderColor ?? GRAY;
   const bw = options?.borderWidth ?? 2;
   const layer = options?.layer ?? 90;
-  const ss = resolveScreenSpace(options?.screenSpace);
 
   const fillTex = getColorTexture(fillColor);
   const borderTex = getColorTexture(borderColor);
 
   // Fill (inset by border width)
-  const fill = toWorld(x + bw, y + bw, w - 2 * bw, h - 2 * bw, ss);
-  const fillX = fill.x;
-  const fillY = fill.y;
-  const fillW = fill.w;
-  const fillH = fill.h;
-  drawSprite({ textureId: fillTex, x: fillX, y: fillY, w: fillW, h: fillH, layer });
+  drawSprite({ textureId: fillTex, x: x + bw, y: y + bw, w: w - 2 * bw, h: h - 2 * bw, layer, screenSpace: ss });
 
   // Top border
-  const top = toWorld(x, y, w, bw, ss);
-  const topX = top.x;
-  const topY = top.y;
-  const topW = top.w;
-  const topH = top.h;
-  drawSprite({ textureId: borderTex, x: topX, y: topY, w: topW, h: topH, layer: layer + 1 });
+  drawSprite({ textureId: borderTex, x, y, w, h: bw, layer: layer + 1, screenSpace: ss });
 
   // Bottom border
-  const bot = toWorld(x, y + h - bw, w, bw, ss);
-  const botX = bot.x;
-  const botY = bot.y;
-  const botW = bot.w;
-  const botH = bot.h;
-  drawSprite({ textureId: borderTex, x: botX, y: botY, w: botW, h: botH, layer: layer + 1 });
+  drawSprite({ textureId: borderTex, x, y: y + h - bw, w, h: bw, layer: layer + 1, screenSpace: ss });
 
   // Left border
-  const left = toWorld(x, y + bw, bw, h - 2 * bw, ss);
-  const leftX = left.x;
-  const leftY = left.y;
-  const leftW = left.w;
-  const leftH = left.h;
-  drawSprite({ textureId: borderTex, x: leftX, y: leftY, w: leftW, h: leftH, layer: layer + 1 });
+  drawSprite({ textureId: borderTex, x, y: y + bw, w: bw, h: h - 2 * bw, layer: layer + 1, screenSpace: ss });
 
   // Right border
-  const right = toWorld(x + w - bw, y + bw, bw, h - 2 * bw, ss);
-  const rightX = right.x;
-  const rightY = right.y;
-  const rightW = right.w;
-  const rightH = right.h;
-  drawSprite({ textureId: borderTex, x: rightX, y: rightY, w: rightW, h: rightH, layer: layer + 1 });
+  drawSprite({ textureId: borderTex, x: x + w - bw, y: y + bw, w: bw, h: h - 2 * bw, layer: layer + 1, screenSpace: ss });
 }
 
 /**
@@ -199,12 +148,13 @@ export function drawBar(
   fillRatio: number,
   options?: BarOptions,
 ): void {
+  const ss = resolveScreenSpace(options?.screenSpace);
   _logDrawCall({
     type: "bar",
     x, y, w, h,
     fillRatio: Math.max(0, Math.min(1, fillRatio)),
     layer: options?.layer ?? 90,
-    screenSpace: options?.screenSpace ?? false,
+    screenSpace: ss,
   });
   _warnColor(options?.fillColor, "drawBar");
   _warnColor(options?.bgColor, "drawBar");
@@ -215,57 +165,26 @@ export function drawBar(
   const borderColor = options?.borderColor;
   const bw = options?.borderWidth ?? 0;
   const layer = options?.layer ?? 90;
-  const ss = resolveScreenSpace(options?.screenSpace);
 
   // Background
-  const bg = toWorld(x, y, w, h, ss);
   const bgTex = getColorTexture(bgColor);
-  const bgX = bg.x;
-  const bgY = bg.y;
-  const bgW = bg.w;
-  const bgH = bg.h;
-  drawSprite({ textureId: bgTex, x: bgX, y: bgY, w: bgW, h: bgH, layer });
+  drawSprite({ textureId: bgTex, x, y, w, h, layer, screenSpace: ss });
 
   // Fill (inset by border if present)
   const inset = bw;
   const fillW = (w - 2 * inset) * ratio;
   if (fillW > 0) {
-    const fill = toWorld(x + inset, y + inset, fillW, h - 2 * inset, ss);
     const fillTex = getColorTexture(fillColor);
-    const fillX = fill.x;
-    const fillY = fill.y;
-    const fillW2 = fill.w;
-    const fillH = fill.h;
-    drawSprite({ textureId: fillTex, x: fillX, y: fillY, w: fillW2, h: fillH, layer: layer + 1 });
+    drawSprite({ textureId: fillTex, x: x + inset, y: y + inset, w: fillW, h: h - 2 * inset, layer: layer + 1, screenSpace: ss });
   }
 
   // Optional border
   if (borderColor && bw > 0) {
     const borderTex = getColorTexture(borderColor);
-    const top = toWorld(x, y, w, bw, ss);
-    const topX = top.x;
-    const topY = top.y;
-    const topW = top.w;
-    const topH = top.h;
-    drawSprite({ textureId: borderTex, x: topX, y: topY, w: topW, h: topH, layer: layer + 2 });
-    const bot = toWorld(x, y + h - bw, w, bw, ss);
-    const botX = bot.x;
-    const botY = bot.y;
-    const botW = bot.w;
-    const botH = bot.h;
-    drawSprite({ textureId: borderTex, x: botX, y: botY, w: botW, h: botH, layer: layer + 2 });
-    const left = toWorld(x, y + bw, bw, h - 2 * bw, ss);
-    const leftX = left.x;
-    const leftY = left.y;
-    const leftW = left.w;
-    const leftH = left.h;
-    drawSprite({ textureId: borderTex, x: leftX, y: leftY, w: leftW, h: leftH, layer: layer + 2 });
-    const right = toWorld(x + w - bw, y + bw, bw, h - 2 * bw, ss);
-    const rightX = right.x;
-    const rightY = right.y;
-    const rightW = right.w;
-    const rightH = right.h;
-    drawSprite({ textureId: borderTex, x: rightX, y: rightY, w: rightW, h: rightH, layer: layer + 2 });
+    drawSprite({ textureId: borderTex, x, y, w, h: bw, layer: layer + 2, screenSpace: ss });
+    drawSprite({ textureId: borderTex, x, y: y + h - bw, w, h: bw, layer: layer + 2, screenSpace: ss });
+    drawSprite({ textureId: borderTex, x, y: y + bw, w: bw, h: h - 2 * bw, layer: layer + 2, screenSpace: ss });
+    drawSprite({ textureId: borderTex, x: x + w - bw, y: y + bw, w: bw, h: h - 2 * bw, layer: layer + 2, screenSpace: ss });
   }
 }
 
@@ -285,19 +204,19 @@ export function drawLabel(
   y: number,
   options?: LabelOptions,
 ): void {
+  const ss = resolveScreenSpace(options?.screenSpace);
   _logDrawCall({
     type: "label",
     content: text,
     x, y,
     scale: options?.scale ?? 1,
     layer: options?.layer ?? 90,
-    screenSpace: options?.screenSpace ?? false,
+    screenSpace: ss,
   });
   if (!hasRenderOps) return;
   const padding = options?.padding ?? 4;
   const scale = options?.scale ?? 1;
   const layer = options?.layer ?? 90;
-  const ss = resolveScreenSpace(options?.screenSpace);
   const align = options?.align ?? "left";
 
   const measurement = measureText(text, { scale });

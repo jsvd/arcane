@@ -21,7 +21,7 @@ clearSprites();
 drawSprite({ textureId: TEX, x: 100, y: 200, w: 32, h: 32, layer: 1 });
 ```
 
-`drawSprite` positions the sprite's **top-left corner** in world space. It is always world-space -- there is no `screenSpace` option on sprites.
+`drawSprite` positions the sprite's **top-left corner** in world space. Pass `screenSpace: true` to use screen pixels instead -- see [ui.md](ui.md#screen-space-rendering).
 
 ### Sprite Atlases
 
@@ -226,7 +226,7 @@ All shaders get auto-injected built-ins: `shader_params.time`, `.delta`, `.resol
 
 ## Lighting
 
-Ambient darkness with point light sources. Lights must be re-added each frame.
+Ambient darkness with point light sources. Lights must be re-added each frame. Lighting and GI only affect the world: HUD elements (`hud.*` and anything with `screenSpace: true`) keep their own colors in the dark.
 
 ```typescript
 import { setAmbientLight, addPointLight, clearLights } from "@arcane/runtime/rendering";
@@ -278,4 +278,4 @@ setAmbientLight(0.1 + 0.4 * brightness, 0.1 + 0.35 * brightness, 0.15 + 0.25 * b
 addDirectionalLight({ angle: sunAngle, r: 1.0, g: 0.9, b: 0.7, intensity: brightness * 0.6 });
 ```
 
-Layer ordering: lower numbers draw behind higher ones. Use the `LAYERS` constants (`BACKGROUND=0`, `GROUND=10`, `ENTITIES=20`, `FOREGROUND=30`, `UI=40`) or custom numbers. If something is invisible, check it isn't behind a higher-layer element.
+Layer ordering: lower numbers draw behind higher ones. Screen-space elements always draw on top of the world, whatever their layer. Use the `LAYERS` constants (`BACKGROUND=0`, `GROUND=10`, `ENTITIES=20`, `FOREGROUND=30`, `UI=40`) or custom numbers. If something is invisible, check it isn't behind a higher-layer or screen-space element.

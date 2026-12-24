@@ -237,3 +237,23 @@ The removal landed on 24 December 2026. A `getState`/`setState` agent adapter st
 - One path for every caller removes the class of bug behind #57.
 - State and the random cursor are plain data, so saves, forks and rewinds cannot lose part of a game.
 - Crossing into Rust costs about 11 µs in an idle roguelike frame, so replacing the host would not make games faster.
+
+---
+
+## ADR-021: Screen Space Is a Separate Pass
+
+### Context
+TypeScript turned screen-space items into world items, so the scene lighting darkened HUD text and global illumination tinted it. Shapes were not lit, so mixed HUDs looked inconsistent.
+
+### Options
+1. **A flag in the sprite shader, and a mask for GI.** Keeps one layer order for both spaces. GI multiplies the finished frame, so a mask is wrong under translucent panels and at the edges of text. Every pipeline and custom shader would need to handle the flag.
+2. **A separate pass after GI.** Screen space gets its own camera and white lighting. It always covers the world.
+
+### Decision
+**A separate pass** (`core/src/renderer/scene.rs`). Layers order items within each space.
+
+### Rationale
+- Translucent HUDs blend correctly over the lit world.
+- No shader changes. Screen space binds a different camera and lighting uniform, so custom shaders are unlit there too.
+- The TypeScript helpers no longer read the camera for every glyph and rectangle.
+- The cost is that a screen-space item cannot go behind the world. No demo did this. `parallax: 0` covers fixed backgrounds.

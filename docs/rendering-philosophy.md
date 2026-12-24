@@ -10,7 +10,7 @@ Arcane has two GPU rendering pipelines that run each frame:
 
 2. **Geometry pipeline** — Colored triangles and thick lines with no textures. Every shape primitive (circle, polygon, arc, etc.) goes through this path. Commands are `GeoCommand` enums with vertex positions, color, and layer.
 
-Both pipelines share the same camera uniform (view-projection matrix). Since v0.13.3+, they are **interleaved by layer** during rendering — a geometry circle at layer 1 renders before a sprite at layer 5. Before this fix, all geometry always rendered on top of all sprites regardless of layer values.
+Both pipelines share the same camera uniform (view-projection matrix). Within each [space](#screen-space-vs-world-space) they are **interleaved by layer** — a geometry circle at layer 1 renders before a sprite at layer 5. Before this fix, all geometry always rendered on top of all sprites regardless of layer values.
 
 ### What Goes Through Each Pipeline
 
@@ -41,19 +41,41 @@ Both pipelines share the same camera uniform (view-projection matrix). Since v0.
 
 ### Screen Space vs World Space
 
-Some functions accept a `screenSpace` option. When `screenSpace: true`, coordinates are in screen pixels (0,0 = top-left) and the engine converts them to world coordinates internally using the camera's current position and zoom.
+Some functions accept a `screenSpace` option. When `screenSpace: true`, coordinates are in screen pixels (0,0 = top-left). The camera position and zoom do not move or scale them.
+
+The renderer draws the two spaces one after the other:
+
+1. The world, in layer order, with ambient and point lights.
+2. Global illumination over the world.
+3. Screen space, in layer order, without lighting or GI.
+4. Post-processing effects such as CRT over the whole frame.
+
+This gives two rules:
+
+- **Screen space is never lit.** A white `hud.text()` is white in a dark cave. A label that belongs to the scene, such as a name above a character, goes in world space and gets the scene's light.
+- **Screen space is always on top of the world.** Layers only order items within the same space. A screen-space rect at layer 0 covers a world sprite at layer 100. For a fixed background behind the world, use `setBackgroundColor()` or a world sprite with `parallax: 0`, which the lighting affects like any other world sprite.
+
+```ts
+setAmbientLight(0.05, 0.05, 0.08);
+drawSprite({ textureId: cave, x: 0, y: 0, w: 800, h: 600 });       // nearly black
+drawText("Grim", npc.x, npc.y - 12);                               // nearly black
+hud.text("HP: 20/20", 10, 10);                                     // white
+```
+
+Custom shaders follow the same rules. In screen space the `lighting` uniform is plain white, and `in.world_position` is in screen pixels.
 
 | Supports screenSpace | Doesn't support screenSpace |
 |-|-|
 | drawSprite, drawRect, drawPanel, drawBar, drawLabel | drawTilemap (always world) |
 | drawCircle, drawLine, drawTriangle, drawRectangle, all shapes | drawAnimatedSprite (always world) |
-| drawText, drawTextWrapped, drawTextAligned | |
+| drawText, drawTextWrapped, drawTextAligned, drawTypewriter | SDF shapes (always world) |
+| drawNineSlice, atlas.draw | |
 
 **The `hud.*` helpers** force `screenSpace: true` automatically, so `hud.text("Score", 10, 10)` renders at screen pixel (10, 10) regardless of camera position.
 
 ## Layer Ordering
 
-Layers are integers. Lower values render first (appear behind). Higher values render on top.
+Layers are integers. Lower values render first (appear behind). Higher values render on top. This holds within world space and within screen space. Screen space as a whole draws [on top of the world](#screen-space-vs-world-space).
 
 ### Conventional Ranges
 
@@ -264,13 +286,13 @@ TypeScript Game Code
   ├── drawSprite() → op_draw_sprite → SpriteCommand → SpritePipeline (GPU)
   ├── drawCircle() → op_geo_triangle × 64 → GeoCommand → GeometryBatch (GPU)
   ├── drawText()   → glyph sprites → SpriteCommand → SpritePipeline (GPU)
-  └── hud.*()      → screenSpace conversion → drawText/drawRect/etc.
+  └── hud.*()      → drawText/drawRect/etc. with screenSpace: true
 
 Frame Rendering:
-  1. Sort all SpriteCommands by layer
-  2. Sort all GeoCommands by layer
-  3. Merge-walk both sorted lists by layer (sprites first at same layer)
-  4. For each block: emit GPU render pass (Clear first, then Load)
+  1. Sort sprite, geometry and SDF commands by space, then by layer
+  2. World: merge the lists by layer (sprites first at same layer), one GPU render pass per block
+  3. Apply global illumination (if enabled)
+  4. Screen space: the same merge, with a fixed camera and no lighting
   5. Apply post-processing effects (if any)
   6. Present frame
 ```

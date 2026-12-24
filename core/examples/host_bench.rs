@@ -65,7 +65,7 @@ fn op_proto_read_frame(state: &mut OpState, #[buffer] out: &mut [u8]) -> u32 {
     end as u32
 }
 
-/// f32 per shape: kind, layer, r g b a, then `x1 y1 x2 y2 x3 y3` or `x1 y1 x2 y2 thickness 0`.
+/// f32 per shape: kind (1 for a line, plus 2 in screen space), layer, r g b a, then `x1 y1 x2 y2 x3 y3` or `x1 y1 x2 y2 thickness 0`.
 const SHAPE_FLOATS: usize = 12;
 
 /// All triangles and lines of a frame in draw order, in one crossing.
@@ -77,10 +77,12 @@ fn op_proto_submit_geometry(state: &mut OpState, #[buffer] data: &[u8]) {
     geo.commands.extend(floats.chunks_exact(SHAPE_FLOATS).map(|s| {
         let (layer, r, g, b, a) = (s[1] as i32, s[2], s[3], s[4], s[5]);
         let (x1, y1, x2, y2) = (s[6], s[7], s[8], s[9]);
-        if s[0] == 0.0 {
-            GeoCommand::Triangle { x1, y1, x2, y2, x3: s[10], y3: s[11], r, g, b, a, layer }
+        let kind = s[0] as u32;
+        let screen_space = kind & 2 != 0;
+        if kind & 1 == 0 {
+            GeoCommand::Triangle { x1, y1, x2, y2, x3: s[10], y3: s[11], r, g, b, a, layer, screen_space }
         } else {
-            GeoCommand::LineSeg { x1, y1, x2, y2, thickness: s[10], r, g, b, a, layer }
+            GeoCommand::LineSeg { x1, y1, x2, y2, thickness: s[10], r, g, b, a, layer, screen_space }
         }
     }));
 }

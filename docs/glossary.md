@@ -101,10 +101,10 @@ Reloading TypeScript code in sub-second when source files change. Creates a fres
 ## Rendering
 
 **Geometry Pipeline**
-GPU pipeline for colored shapes (triangles, lines, polygons) rendered after sprites via `LoadOp::Load`. Used by `drawCircle()`, `drawTriangle()`, `drawPolygon()`, etc. See `core/src/renderer/geometry.rs`.
+GPU pipeline for colored shapes (triangles, lines, polygons) interleaved with sprites by layer. Used by `drawCircle()`, `drawTriangle()`, `drawPolygon()`, etc. See `core/src/renderer/geometry.rs`.
 
 **Screen Space**
-Coordinates in screen pixels (for HUD elements) rather than world units. Controlled via `screenSpace: true` in sprite options. Screen-space sprites are not affected by camera position or zoom.
+Coordinates in screen pixels (for HUD elements) rather than world units. Controlled via `screenSpace: true` in sprite options. Screen-space items ignore the camera, lighting and GI, and draw on top of the whole world. See [Rendering Philosophy](rendering-philosophy.md#screen-space-vs-world-space).
 
 **MSDF Text**
 Multi-channel Signed Distance Field text rendering. Stores glyph outlines as distance fields in an atlas texture, enabling resolution-independent crisp text with GPU-accelerated outline, shadow, and glow effects via a specialized fragment shader.

@@ -306,14 +306,14 @@ game.onFrame((ctx) => {
   // Draw legend
   const legendX = vpW - 160;
   hud.text("Legend:", legendX, 10);
-  drawSprite({ textureId: texWall, x: legendX, y: 26, w: 12, h: 12, layer: 100 });
+  drawSprite({ textureId: texWall, x: legendX, y: 26, w: 12, h: 12, layer: 100, screenSpace: true });
   hud.text("Wall", legendX + 16, 26);
-  drawSprite({ textureId: texFloor, x: legendX, y: 42, w: 12, h: 12, layer: 100 });
+  drawSprite({ textureId: texFloor, x: legendX, y: 42, w: 12, h: 12, layer: 100, screenSpace: true });
   hud.text("Floor", legendX + 16, 42);
-  drawSprite({ textureId: texEntrance, x: legendX, y: 58, w: 12, h: 12, layer: 100 });
+  drawSprite({ textureId: texEntrance, x: legendX, y: 58, w: 12, h: 12, layer: 100, screenSpace: true });
   hud.text("Entrance", legendX + 16, 58);
-  drawSprite({ textureId: texExit, x: legendX, y: 74, w: 12, h: 12, layer: 100 });
+  drawSprite({ textureId: texExit, x: legendX, y: 74, w: 12, h: 12, layer: 100, screenSpace: true });
   hud.text("Exit", legendX + 16, 74);
-  drawSprite({ textureId: texDecoration, x: legendX, y: 90, w: 12, h: 12, layer: 100 });
+  drawSprite({ textureId: texDecoration, x: legendX, y: 90, w: 12, h: 12, layer: 100, screenSpace: true });
   hud.text("Decor", legendX + 16, 90);
 });
