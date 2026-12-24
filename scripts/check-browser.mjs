@@ -217,6 +217,13 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
       const { x, y, width, height } = await page.evaluate(`document.querySelector('nav button[data-key="${key}"]').getBoundingClientRect().toJSON()`);
       return { x: x + width / 2, y: y + height / 2 };
     };
+    // The notch and the line at the bottom of a phone
+    await page.call("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34 } });
+    await page.frames(2);
+    const inside = await page.evaluate(boxes);
+    assert.equal(inside[0].top, 47);
+    assert.ok(inside.slice(1).every(({ bottom }) => bottom <= 844 - 34), "under the line at the bottom");
+    await page.call("Emulation.setSafeAreaInsetsOverride", { insets: {} });
     // Upright, sideways and small: large enough for a finger, on the screen, and beside the picture
     for (const [width, height] of [[844, 390], [320, 568], [390, 844]]) {
       await page.resize(width, height);
@@ -243,22 +250,27 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     assert.deepEqual(await page.evaluate(frame), { keysDown: ["d", "Space"], touches: [], mouse: [] });
 
     // The thumb slides from a button onto the picture. It is released, and stays so when the thumb comes back
+    // Browsers hand moves over with the next frame
+    const slide = async (points) => {
+      await page.touches("touchMove", points);
+      await page.frames(2);
+    };
     const away = { ...jump, y: 200 };
-    await page.touches("touchMove", [right, away]);
+    await slide([right, away]);
     assert.deepEqual(await keys(), ["d"]);
-    await page.touches("touchMove", [right, jump]);
+    await slide([right, jump]);
     assert.deepEqual(await keys(), ["d"]);
     // On the cross it changes the direction, and comes back
     const left = { ...await middle("a"), id: 1 };
-    await page.touches("touchMove", [left, jump]);
+    await slide([left, jump]);
     assert.deepEqual(await keys(), ["a"]);
-    await page.touches("touchMove", [{ ...left, y: 300 }, jump]);
+    await slide([{ ...left, y: 300 }, jump]);
     assert.deepEqual(await keys(), []);
-    await page.touches("touchMove", [right, jump]);
+    await slide([right, jump]);
     assert.deepEqual(await keys(), ["d"]);
     // A page that is no longer in front would never hear of the release
     await page.evaluate("void window.dispatchEvent(new Event('blur'))");
-    await page.touches("touchMove", [left, jump]);
+    await slide([left, jump]);
     assert.deepEqual(await keys(), []);
     assert.equal(await page.evaluate("document.querySelectorAll('.held').length"), 0);
     await page.touches("touchEnd", []);

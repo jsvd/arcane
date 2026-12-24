@@ -496,3 +496,27 @@ For [#146](https://github.com/jsvd/arcane/issues/146).
 - A command `arcane web` would still need Node to remove types and to find modules. It can call this script later.
 - **The cost stays: two implementations of one renderer.** Each new kind of draw has to be added twice, and until then the build stops at it. If that happens often, WebAssembly is worth measuring.
 - Physics still needs a decision of its own.
+
+---
+
+## ADR-035: The Page Draws Touch Controls
+
+For [#146](https://github.com/jsvd/arcane/issues/146).
+
+### Context
+A game for the keyboard cannot be played on a phone. The first page for one was written by hand, around the game in a frame of its own.
+
+### Options
+1. **The engine draws buttons into the picture**, from TypeScript. They would work in every host, and take part of the picture, its scale and its layers. A finger on one would also be a touch and a click in the game.
+2. **The page draws them** as HTML beside the picture, from data in each frame.
+3. **Each game brings its own page.**
+
+### Decision
+**The page draws them.** A game names actions of its input map in `setTouchControls()`. They travel in the frame like the background color, and the page holds the key of an action while a finger is on its button.
+
+### Rationale
+- Only the page knows the notch, the address bar, the size of a finger in pixels and whether the screen is touched at all. It can give the picture the room that is left, so nothing is covered.
+- Keys are the one input that every game and every test already has. So there is no new kind of input that a game, a recording or an agent would have to know.
+- An action without a key is refused, instead of a button that does nothing.
+- The cost: a native window on a touch screen has no buttons. If that is needed, option 1 can draw the same data.
+- The picture keeps at least 800 by 600 pixels of the game, because that is what games were made for and tested in. It makes texts small on a phone, and a game can say that it needs less.
