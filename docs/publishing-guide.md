@@ -19,13 +19,11 @@ Add a `## [X.Y.Z] - YYYY-MM-DD` section at the top of `CHANGELOG.md`. Use `git l
 ### 2. Run full test suite
 
 ```bash
-./scripts/run-tests.sh      # Node TS tests
-cargo run -- test            # V8 TS tests
-cargo test --workspace       # Rust tests
-cargo check --no-default-features  # Headless check
+node scripts/verify.mjs               # tests, types, headless build, declarations, new projects
+node scripts/verify.mjs gpu windows   # pixels and windows. Needs a GPU or Mesa's software Vulkan
 ```
 
-All must pass.
+Nothing may fail, and `types` must not be skipped. See [Running Tests](../CONTRIBUTING.md#running-tests).
 
 ### 3. Update status docs
 

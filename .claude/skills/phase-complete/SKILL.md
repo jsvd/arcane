@@ -10,16 +10,11 @@ Complete the phase transition for Phase $ARGUMENTS.
 
 ## Step 1: Run all test suites
 
-Run all four verification steps and capture exact counts:
-
 ```bash
-./scripts/run-tests.sh 2>&1
-cargo run -- test 2>&1
-cargo test --workspace 2>&1
-cargo check --no-default-features 2>&1
+node scripts/verify.mjs
 ```
 
-Extract: Node TS pass count, V8 TS pass count, Rust pass count. All must pass.
+It exits with 1 if a check failed. Do not pipe it. Note the revision, the counts and what was skipped. Nothing may fail, and a skipped check is not a pass.
 
 ## Step 2: Discover what changed
 

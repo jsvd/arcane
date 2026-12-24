@@ -307,6 +307,7 @@ arcane/
 │   ├── prove-transfer.mjs         — Optional: proves the rule in demos/verified-transfer with a pinned Z3
 │   ├── run-gpu-tests.sh           — Ignored renderer tests; needs a GPU or software Vulkan
 │   ├── check-agent-window.mjs     — Plays frames in a real window and compares pictures with ticks
+│   ├── verify.mjs                 — Runs the checks of CI here and says what passed, failed or was skipped
 │   ├── check-camera-window.mjs    — Checks in a real window where the camera puts the world
 │   ├── check-reload.mjs           — Edits a running game in a window: 100 times, and in every bad way
 │   ├── smoke-demos.sh             — Starts every visual demo under Xvfb and checks that it renders

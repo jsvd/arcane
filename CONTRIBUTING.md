@@ -107,32 +107,30 @@ Arcane is agent-native, but human-usable. You don't need to work like an agent.
 ### Running Tests
 
 ```bash
-# TypeScript tests via Node
-./scripts/run-tests.sh
-
-# TypeScript tests via V8 (embedded in Rust)
-cargo run -- test
-
-# Rust integration tests
-cargo test --workspace
-
-# Strict type check of runtime/ and demos/
-npx -y -p typescript@5.9.3 tsc -p tsconfig.json
-
-# All four should pass before submitting a PR.
-
-# Renderer tests (needs a GPU or a software Vulkan driver)
-./scripts/run-gpu-tests.sh
-
-# Start every visual demo under Xvfb and check that it renders
-./scripts/smoke-demos.sh
-
-# Drive a window over HTTP and MCP and check that pictures, ticks and input belong together
-node scripts/check-agent-window.mjs
-
-# Check in a window where the camera puts the world on screen
-node scripts/check-camera-window.mjs
+node scripts/verify.mjs              # everything that needs no GPU
+node scripts/verify.mjs types node   # only some
+node scripts/verify.mjs --gpu        # also the last two rows below
 ```
+
+It runs every check, prints one line for each and exits with 1 if one failed. Do not pipe it: a pipe has the exit code of its last command, so `./scripts/run-tests.sh | tail` succeeds when tests fail. `ARCANE_BIN` names a binary to use instead of building one.
+
+| Name | Command | Checks |
+| --- | --- | --- |
+| `types` | `npx -y -p typescript@5.9.3 tsc -p tsconfig.json` | Strict types. Node and embedded V8 run TypeScript without checking it |
+| `node` | `./scripts/run-tests.sh` | TypeScript tests in Node. No physics |
+| `declarations` | `./scripts/generate-declarations.sh` | The API files that games get are up to date |
+| `promises`, `faults` | See below | The tests check what they claim |
+| `policies` | `node scripts/compare-policies.mjs --seeds 12 --workers 2 --check` | Scripted players give the same results in any split of the work |
+| `headless` | `cargo check -p arcane-core --no-default-features` | The core builds without the renderer. Without `-p` the CLI turns it back on |
+| `build` | `cargo check --workspace` | The normal build, with renderer and audio |
+| `rust` | `cargo test --workspace` | Rust tests that need no GPU |
+| `v8` | `cargo run -- test` | TypeScript tests in embedded V8, with physics |
+| `parity` | `node scripts/check-parity.mjs` | Games are the same in Node and V8 |
+| `projects` | `./scripts/smoke-test.sh` | New projects pass their types and tests |
+| `gpu` | `./scripts/run-gpu-tests.sh` | Pixels of the renderer. Needs a GPU or a software Vulkan driver |
+| `windows` | `./scripts/smoke-demos.sh`, `node scripts/check-agent-window.mjs`, `check-camera-window.mjs` and `check-reload.mjs` | Demos, pictures, input, camera and reloads in real windows. Also needs `xvfb-run` |
+
+Nothing may fail before you submit a pull request. Report what was skipped. A skipped check is not a pass. `arcane check`, `arcane test` and `arcane dev` skip the type check with a warning when `tsc` is not installed, and still exit with 0.
 
 `node scripts/check-parity.mjs` plays the same seeded games in Node and in embedded V8 and compares every tick. Run it after changing `runtime/sim`, the snapshot codec or a game it covers. It needs `cargo build`, or a binary in `ARCANE_BIN`.
 

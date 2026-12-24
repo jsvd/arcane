@@ -54,31 +54,14 @@ Only include sections that have content. Use the git log to identify all changes
 
 ### 3. Run all test suites
 
-Run all three test suites and capture the pass counts:
-
 ```bash
-./scripts/run-tests.sh 2>&1 | tail -3          # Node TS tests
-cargo run -- test 2>&1 | tail -3        # V8 TS tests
-cargo test --workspace 2>&1 | tail -3   # Rust tests
-cargo check --no-default-features 2>&1 | tail -3  # Headless check
+node scripts/verify.mjs
+node scripts/verify.mjs gpu windows   # with a GPU or Mesa's software Vulkan
 ```
 
-All must pass before proceeding. Record the test counts (e.g., "2028 Node + 2125 V8 + 292 Rust").
+Each exits with 1 if a check failed. Do not pipe them, because a pipe hides the exit code. They cover the tests in Node, embedded V8 and Rust, the type check, `cargo check -p arcane-core --no-default-features`, the declarations and new projects.
 
-Also verify that generated declaration files type-check correctly in a scaffolded project:
-
-```bash
-# Regenerate declarations (ensures cheatsheet is fresh)
-scripts/generate-declarations.sh
-
-# Create a temp project and type-check it
-TMPDIR=$(mktemp -d)
-cargo run -- new "$TMPDIR/release-check" 2>&1
-cd "$TMPDIR/release-check" && npx -p typescript tsc --noEmit 2>&1
-cd - && rm -rf "$TMPDIR"
-```
-
-If type-checking fails, fix the generated files before proceeding.
+Nothing may fail. `types` must not be skipped. If `gpu` or `windows` is skipped here, look for the same jobs in the CI run of this revision before you go on.
 
 ### 4. Update status docs with fresh test counts
 

@@ -21,18 +21,24 @@ Verify the project compiles and tests pass. **Use this proactively after making 
 arcane test
 ```
 
-This runs TypeScript type checking first, then discovers and executes all `*.test.ts` files.
+This type-checks each test file's project with `tsc` first, then runs all `*.test.ts` files. Do not pipe it into `tail` or `grep`: a pipe hides the exit code.
 
 ### 2. Interpret results
 
 **Success output:**
 ```
-[type-check] Running TypeScript type checker...
-[type-check] No errors found
 Discovered N test file(s)
+[type-check] Running TypeScript type checker...
+[type-check] ✅ No type errors found
 ...
-✅ N passed, 0 failed
+N tests, N passed, 0 failed
 ```
+
+**Types were not checked** if it says this, although the tests pass and the exit code is 0:
+```
+[type-check] Warning: tsc not found, skipping type check
+```
+The same is true if the `[type-check]` lines are missing, because `ARCANE_SKIP_TYPE_CHECK` is set. Tell the user that the type check was skipped. `npm install -g typescript` installs `tsc`.
 
 **Type error output:**
 ```
@@ -40,8 +46,6 @@ Discovered N test file(s)
 src/game.ts:10:10 - error TS2305: Module '"./config.ts"' has no exported member 'SPEED'.
 
 Found 1 error in src/game.ts:10
-
-❌ Type checking failed!
 ```
 
 ### 3. On failure
@@ -53,7 +57,8 @@ Found 1 error in src/game.ts:10
 
 ### 4. Report to user
 
-- On success: briefly confirm tests pass, continue with the task
+- On success: briefly confirm that types and tests pass, continue with the task
+- If the type check was skipped: say so. Do not call the code type-checked
 - On failure: explain what broke and fix it before proceeding
 
 ## Common Errors After Scaffolding
