@@ -787,7 +787,7 @@ declare module "@arcane/runtime/testing" {
    * Start a session at a new world or at an existing one.
    *
    * @param start - `{ seed, options }` for a new world, or `{ world }`.
-   * @param options - What the recording keeps for checking a replay.
+   * @param options - What the recording keeps. A session keeps every tick unless `keep` says otherwise.
    *
    * @example
    * const session = createTASSession(encounter, { seed: 1 });

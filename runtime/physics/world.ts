@@ -1,5 +1,6 @@
 import type { PhysicsWorldOptions } from "./types.ts";
 import { requirePhysics } from "../host/index.ts";
+import { _physicsWorld } from "../sim/rule-scope.ts";
 
 /**
  * Create a physics world with gravity.
@@ -10,6 +11,7 @@ import { requirePhysics } from "../host/index.ts";
  */
 export function createPhysicsWorld(options?: PhysicsWorldOptions): void {
   requirePhysics("createPhysicsWorld").createWorld(options?.gravityX ?? 0, options?.gravityY ?? 9.81);
+  _physicsWorld.exists = true;
 }
 
 /**
@@ -25,4 +27,5 @@ export function stepPhysics(dt: number): void {
  */
 export function destroyPhysicsWorld(): void {
   requirePhysics("destroyPhysicsWorld").destroyWorld();
+  _physicsWorld.exists = false;
 }

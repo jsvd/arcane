@@ -45,7 +45,7 @@ it("level 1 can be solved in 20 moves", () => {
 
 `"not-within-ticks"` means that no way of up to `maxTicks` exists with these moves. `"incomplete"` means that the search ran out of `maxStates` and knows nothing more, so do not read it as impossible.
 
-`session.recording()` returns a [recording](simulation.md#record-and-replay) of what was played.
+`session.recording()` returns a [recording](simulation.md#record-and-replay) of what was played. A session keeps all of it. To start one at a tick of a recording, use `createTASSession(maze, fork(maze, recording, 40, "try"))`.
 
 ## Every State of a Small Game
 

@@ -21,6 +21,7 @@
  */
 
 import { drawText } from "./text.ts";
+import { _refuseEffectInRule } from "../sim/rule-scope.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -136,6 +137,7 @@ export function spawnFloatingText(
   text: string,
   options?: FloatingTextOptions,
 ): void {
+  _refuseEffectInRule("spawnFloatingText");
   const inst = getInstance();
   inst.text = text;
   inst.startX = x;

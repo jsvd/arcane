@@ -15,6 +15,8 @@ const PLAY = "demos/roguelike/play-contract.test.ts";
 const MIGRATION = "runtime/persistence/migration.test.ts";
 const SIM = "runtime/sim/sim.test.ts";
 const RECORDING = "runtime/sim/recording.test.ts";
+const RETENTION = "runtime/sim/retention.test.ts";
+const SEEK = "runtime/sim/seek.test.ts";
 const MANIFEST = "runtime/sim/manifest.test.ts";
 const TICKER = "runtime/sim/ticker.test.ts";
 const SIM_AGENT = "runtime/agent/sim.test.ts";
@@ -544,6 +546,76 @@ const faults = [
     from: "storage: withFileKeys(createMemoryStorage())",
     to: "storage: createMemoryStorage()",
     caughtBy: [["runtime/persistence/storage.test.ts", "refuses the keys that a file on disk cannot have", /\+ 'no error'\n- 'InvalidKeyError'/]],
+  },
+  {
+    name: "endless-recorder",
+    breaks: "A recorder keeps every tick whatever its bound, as before #61",
+    file: "runtime/sim/recording.ts",
+    from: "latest = add(applied, latest);\n      drop();",
+    to: "latest = add(applied, latest);",
+    caughtBy: [[RETENTION, "never holds fewer ticks than asked for, and never many more", /keep 1: 3 at tick 3/]],
+  },
+  {
+    name: "short-recorder",
+    breaks: "A recorder drops ticks that it was asked to keep",
+    file: "runtime/sim/recording.ts",
+    from: "earliest(latest, world.tick - keep)",
+    to: "earliest(latest, world.tick)",
+    caughtBy: [[RETENTION, "never holds fewer ticks than asked for, and never many more", /keep \d+: \d+ at tick \d+/]],
+  },
+  {
+    name: "partial-as-complete",
+    breaks: "A recording does not say that its first ticks were dropped",
+    file: "runtime/sim/recording.ts",
+    from: "...(partial ? { missing: { from: startTick + 1, to: first } } : {}),",
+    to: "",
+    caughtBy: [
+      [RETENTION, "holds the last ticks in order, says which are missing, and still replays", /undefined/],
+      [SEEK, "says when a tick has expired, and how to keep it", /./],
+    ],
+  },
+  {
+    name: "shared-history",
+    breaks: "A caller can change the recorder through a step result or a recording",
+    file: "runtime/sim/recording.ts",
+    from: "Object.freeze([...actions])",
+    to: "actions",
+    caughtBy: [
+      [RETENTION, "cannot change what the recorder holds", /./],
+      [RETENTION, "cannot change it through a step result either", /./],
+    ],
+  },
+  {
+    name: "unchecked-seek",
+    breaks: "Seeking with changed rules gives a world that the run never had",
+    file: "runtime/sim/seek.ts",
+    from: "hashes[tick - first] !== _hashWorld(world)",
+    to: "false",
+    caughtBy: [[SEEK, "refuses other rules, also when nobody raised the revision", /./]],
+  },
+  {
+    name: "seek-past-physics",
+    breaks: "A game beside native physics goes back while its bodies stay",
+    file: "runtime/sim/seek.ts",
+    from: "if (_physicsWorld.exists) {",
+    to: "if (false) {",
+    caughtBy: [["runtime/sim/seek-physics.test.ts", "cannot seek or fork while a physics world exists, and nothing changes", /./]],
+  },
+  {
+    name: "lost-lineage",
+    breaks: "A branch of a branch forgets the first fork",
+    file: "runtime/sim/seek.ts",
+    from: "[...parents, entry]",
+    to: "[entry]",
+    caughtBy: [[SEEK, "writes down where each branch comes from", /./]],
+  },
+  {
+    name: "rules-make-noise",
+    breaks: "A rule can play sounds and write saves, so every seek repeats them",
+    file: "runtime/sim/rule-scope.ts",
+    from: 'refuse(call, "It would happen again',
+    to: 'void ("It would happen again',
+    caughtBy: [[SEEK, "are refused, because they would repeat on every seek", /./]],
   },
   {
     name: "shared-edge",
