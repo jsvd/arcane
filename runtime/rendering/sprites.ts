@@ -165,7 +165,7 @@ export function drawSprite(opts: SpriteOptions): void {
 /** @internal Draw one tile: an unrotated, untinted world-space sprite. */
 export function _drawTile(
   textureId: number, x: number, y: number, size: number, layer: number,
-  uvX: number, uvY: number, uvW: number, uvH: number,
+  uvX: number, uvY: number, uvW: number, uvH: number, opacity: number,
 ): void {
   const { sprites } = drawPass(false);
   const base = sprites.add();
@@ -188,7 +188,7 @@ export function _drawTile(
   floats[base + 15] = 0.5;
   floats[base + 16] = 0.5;
   ints[base + 17] = 0;
-  floats[base + 18] = 1;
+  floats[base + 18] = opacity;
   floats[base + 19] = 0;
   ints[base + 20] = 0;
 }

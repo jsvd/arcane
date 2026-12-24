@@ -506,7 +506,7 @@ fn test_body_sleeps_after_being_still() {
     ))];
     // Run update_sleep many times with small dt so sleep_timer accumulates > 0.5
     for _ in 0..100 {
-        update_sleep(&mut bodies, &[], 0.016);
+        update_sleep(&mut bodies, &[], (0.0, 400.0), 0.016);
     }
     assert!(bodies[0].as_ref().unwrap().sleeping);
 }
@@ -523,7 +523,7 @@ fn test_moving_body_does_not_sleep() {
     ))];
     bodies[0].as_mut().unwrap().vx = 10.0;
     for _ in 0..100 {
-        update_sleep(&mut bodies, &[], 0.016);
+        update_sleep(&mut bodies, &[], (0.0, 400.0), 0.016);
     }
     assert!(!bodies[0].as_ref().unwrap().sleeping);
 }
@@ -551,7 +551,7 @@ fn test_sleeping_body_wakes_on_contact_with_awake_body() {
         tangent: (0.0, 0.0),
     }];
 
-    update_sleep(&mut bodies, &contacts, 0.016);
+    update_sleep(&mut bodies, &contacts, (0.0, 400.0), 0.016);
     assert!(!bodies[0].as_ref().unwrap().sleeping);
 }
 
@@ -4033,6 +4033,239 @@ fn identical_worlds_stay_identical() {
     // solver changes this value too. Then check the other tests and update it.
     // `sin` and `cos` come from the system library, so other platforms may differ.
     if cfg!(all(target_os = "linux", target_env = "gnu", target_arch = "x86_64")) {
-        assert_eq!(first.last(), Some(&28895021918508399));
+        assert_eq!(first.last(), Some(&1432961367863966470));
+    }
+}
+
+// =========================================================================
+// Forces last as long as the step
+// =========================================================================
+
+fn add_ball(world: &mut PhysicsWorld, body_type: BodyType, x: f32, y: f32, mass: f32) -> BodyId {
+    world.add_body(body_type, Shape::Circle { radius: 1.0 }, x, y, mass, Material::default(), 0xFFFF, 0xFFFF)
+}
+
+fn add_box(world: &mut PhysicsWorld, body_type: BodyType, half_w: f32, x: f32, y: f32) -> BodyId {
+    let material = Material { restitution: 0.0, friction: 0.5 };
+    world.add_body(body_type, Shape::AABB { half_w, half_h: 10.0 }, x, y, 1.0, material, 0xFFFF, 0xFFFF)
+}
+
+fn run(world: &mut PhysicsWorld, seconds: f32) {
+    for _ in 0..(seconds * 60.0).round() as usize {
+        world.step(1.0 / 60.0);
+    }
+}
+
+#[test]
+fn a_force_gives_the_same_speed_at_any_frame_rate() {
+    for frames_per_second in [20, 30, 60, 144, 240] {
+        let mut world = PhysicsWorld::new(0.0, 0.0);
+        let id = add_ball(&mut world, BodyType::Dynamic, 0.0, 0.0, 2.0);
+        for _ in 0..frames_per_second {
+            world.apply_force(id, 120.0, -60.0);
+            world.step(1.0 / frames_per_second as f32);
+        }
+        // v = F t / m after one second. The last frame may still wait for its tick.
+        let body = world.get_body(id).unwrap();
+        assert!((body.vx - 60.0).abs() <= 1.01, "{} at {frames_per_second} fps", body.vx);
+        assert!((body.vy + 30.0).abs() <= 0.51, "{} at {frames_per_second} fps", body.vy);
+    }
+}
+
+#[test]
+fn a_force_equal_to_the_weight_holds_a_body_up() {
+    let mut world = PhysicsWorld::new(0.0, 400.0);
+    let id = add_ball(&mut world, BodyType::Dynamic, 0.0, 50.0, 3.0);
+    for _ in 0..120 {
+        world.apply_force(id, 0.0, -1200.0);
+        world.step(1.0 / 60.0);
+    }
+    let y = world.get_body(id).unwrap().y;
+    assert!((y - 50.0).abs() < 0.01, "moved to {y}");
+}
+
+#[test]
+fn a_force_ends_with_its_step() {
+    let mut world = PhysicsWorld::new(0.0, 0.0);
+    let id = add_ball(&mut world, BodyType::Dynamic, 0.0, 0.0, 1.0);
+    world.apply_force(id, 60.0, 0.0);
+    run(&mut world, 0.1);
+    let vx = world.get_body(id).unwrap().vx;
+    assert!((vx - 1.0).abs() < 1e-4, "{vx}"); // F dt / m of one step, not of six
+}
+
+#[test]
+fn a_force_does_not_pass_to_the_next_body_with_the_id() {
+    let mut world = PhysicsWorld::new(0.0, 0.0);
+    let old = add_ball(&mut world, BodyType::Dynamic, 0.0, 0.0, 1.0);
+    world.apply_force(old, 6000.0, 0.0);
+    world.remove_body(old);
+    let new = add_ball(&mut world, BodyType::Dynamic, 0.0, 0.0, 1.0);
+    assert_eq!(new, old);
+    run(&mut world, 1.0);
+    assert_eq!(world.get_body(new).unwrap().vx, 0.0);
+}
+
+// =========================================================================
+// Removed bodies leave nothing behind
+// =========================================================================
+
+#[test]
+fn removing_a_body_twice_frees_its_id_once() {
+    let mut world = PhysicsWorld::new(0.0, 0.0);
+    let id = add_ball(&mut world, BodyType::Dynamic, 0.0, 0.0, 1.0);
+    world.remove_body(id);
+    world.remove_body(id);
+    let new = [10.0, 20.0].map(|x| add_ball(&mut world, BodyType::Dynamic, x, 0.0, 1.0));
+    assert_ne!(new[0], new[1]);
+    assert_eq!(new.map(|id| world.get_body(id).unwrap().x), [10.0, 20.0]);
+}
+
+fn distance_joint(body_a: BodyId, body_b: BodyId, distance: f32) -> Constraint {
+    Constraint::Distance {
+        id: 0, body_a, body_b, distance, anchor_a: (0.0, 0.0), anchor_b: (0.0, 0.0),
+        soft: None, accumulated_impulse: 0.0,
+    }
+}
+
+fn revolute_joint(body_a: BodyId, body_b: BodyId, reach: f32) -> Constraint {
+    Constraint::Revolute {
+        id: 0, body_a, body_b, anchor_a: (0.0, 0.0), anchor_b: (-reach, 0.0),
+        soft: None, accumulated_impulse: (0.0, 0.0),
+    }
+}
+
+#[test]
+fn a_joint_goes_with_either_of_its_bodies() {
+    for joint in [distance_joint, revolute_joint] {
+        for remove_first in [true, false] {
+            let mut world = PhysicsWorld::new(0.0, 0.0);
+            let bodies = [0.0, 10.0].map(|x| add_ball(&mut world, BodyType::Dynamic, x, 0.0, 1.0));
+            world.add_constraint(joint(bodies[0], bodies[1], 10.0));
+            let (removed, kept) = if remove_first { (bodies[0], bodies[1]) } else { (bodies[1], bodies[0]) };
+            world.remove_body(removed);
+
+            // It gets the ID, but nothing ties it to the body that is left.
+            let new = add_ball(&mut world, BodyType::Dynamic, 500.0, 0.0, 1.0);
+            assert_eq!(new, removed);
+            let before = world.get_body(kept).unwrap().x;
+            run(&mut world, 1.0);
+            assert_eq!(world.get_body(new).unwrap().x, 500.0);
+            assert_eq!(world.get_body(kept).unwrap().x, before);
+        }
+    }
+}
+
+#[test]
+fn a_sleeping_weight_falls_when_its_joint_goes() {
+    for remove_anchor in [true, false] {
+        let mut world = PhysicsWorld::new(0.0, 400.0);
+        let anchor = add_ball(&mut world, BodyType::Static, 0.0, 0.0, 1.0);
+        let weight = add_ball(&mut world, BodyType::Dynamic, 0.0, 50.0, 1.0);
+        let joint = world.add_constraint(distance_joint(anchor, weight, 50.0));
+        run(&mut world, 3.0);
+        assert!(world.get_body(weight).unwrap().sleeping);
+        if remove_anchor {
+            world.remove_body(anchor);
+        } else {
+            world.remove_constraint(joint);
+        }
+        run(&mut world, 1.0);
+        let y = world.get_body(weight).unwrap().y;
+        assert!(y > 200.0, "hangs at {y}");
+    }
+}
+
+#[test]
+fn sleeping_bodies_fall_when_their_support_goes() {
+    let mut world = PhysicsWorld::new(0.0, 400.0);
+    let ground = add_box(&mut world, BodyType::Static, 200.0, 0.0, 100.0);
+    let stack = [80.0, 60.0, 40.0].map(|y| add_box(&mut world, BodyType::Dynamic, 10.0, 0.0, y));
+    let other_ground = add_box(&mut world, BodyType::Static, 50.0, 1000.0, 100.0);
+    let elsewhere = add_box(&mut world, BodyType::Dynamic, 10.0, 1000.0, 80.0);
+    run(&mut world, 5.0);
+    assert!(stack.iter().all(|&id| world.get_body(id).unwrap().sleeping));
+
+    world.remove_body(ground);
+    assert!(world.get_body(elsewhere).unwrap().sleeping && world.get_body(other_ground).is_some());
+    run(&mut world, 1.0);
+    for id in stack {
+        let y = world.get_body(id).unwrap().y;
+        assert!(y > 200.0, "body {id} hangs at {y}"); // Free fall is 200 further down
+    }
+}
+
+#[test]
+fn joints_need_two_bodies_that_exist() {
+    let mut rt = arcane_core::scripting::ArcaneRuntime::new();
+    rt.execute_script(
+        "<test>",
+        r#"
+        const ops = Deno.core.ops;
+        ops.op_create_physics_world(0.0, 0.0);
+        const [a, gone] = [0.0, 10.0].map((x) => ops.op_create_body(1, 0, 1.0, 0.0, x, 0.0, 1.0, 0.3, 0.5, 65535, 65535));
+        ops.op_remove_body(gone);
+        for (const other of [gone, 99]) {
+            for (const [name, ...rest] of [
+                ["op_create_distance_joint", 5.0], ["op_create_soft_distance_joint", 5.0, 2.0, 0.5],
+                ["op_create_revolute_joint", 0.0, 0.0], ["op_create_soft_revolute_joint", 0.0, 0.0, 2.0, 0.5],
+            ]) {
+                for (const pair of [[a, other], [other, a]]) {
+                    let message = "no error";
+                    try { ops[name](...pair, ...rest); } catch (error) { message = error.message; }
+                    if (!message.includes(`there is no body ${other}`)) throw new Error(`${name}: ${message}`);
+                }
+            }
+        }
+        ops.op_physics_step(1.0 / 60.0);
+        "#,
+    )
+    .unwrap();
+}
+
+// =========================================================================
+// Only bodies at rest sleep
+// =========================================================================
+
+#[test]
+fn a_falling_body_never_sleeps() {
+    for gravity in [1.0_f32, 5.0, 9.81, 10.0, 16.0, 40.0, 400.0] {
+        // Dropped, and thrown up so that it is slow around the top
+        for thrown in [0.0, -gravity * 0.5] {
+            let mut world = PhysicsWorld::new(0.0, gravity);
+            let id = add_ball(&mut world, BodyType::Dynamic, 0.0, 0.0, 1.0);
+            world.set_velocity(id, 0.0, thrown);
+            run(&mut world, 3.0);
+            let body = world.get_body(id).unwrap();
+            let expected = thrown + gravity * 3.0;
+            assert!((body.vy - expected).abs() < 0.02 * expected,
+                "gravity {gravity}, thrown {thrown}: speed {} instead of {expected}", body.vy);
+        }
+    }
+}
+
+#[test]
+fn a_slow_body_without_gravity_keeps_moving() {
+    let mut world = PhysicsWorld::new(0.0, 0.0);
+    let id = add_ball(&mut world, BodyType::Dynamic, 0.0, 0.0, 1.0);
+    world.set_velocity(id, 3.0, 0.0);
+    world.set_angular_velocity(id, 0.25);
+    run(&mut world, 4.0);
+    let body = world.get_body(id).unwrap();
+    assert!((body.x - 12.0).abs() < 0.01 && (body.angle - 1.0).abs() < 0.01, "{} {}", body.x, body.angle);
+}
+
+#[test]
+fn a_stack_sleeps_under_weak_and_strong_gravity() {
+    for gravity in [5.0, 9.81, 40.0, 400.0, 980.0] {
+        let mut world = PhysicsWorld::new(0.0, gravity);
+        add_box(&mut world, BodyType::Static, 200.0, 0.0, 100.0);
+        let ids = [80.0, 60.0, 40.0].map(|y| add_box(&mut world, BodyType::Dynamic, 10.0, 0.0, y));
+        run(&mut world, 5.0);
+        for (id, y) in ids.into_iter().zip([80.0, 60.0, 40.0]) {
+            let body = world.get_body(id).unwrap();
+            assert!(body.sleeping, "gravity {gravity}: {} is awake at speed {}", body.id, body.vy);
+            assert!((body.y - y).abs() < 1.0, "gravity {gravity}: {} instead of {y}", body.y);
+        }
     }
 }

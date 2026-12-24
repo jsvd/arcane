@@ -236,7 +236,7 @@ describe("audio", () => {
     const id2 = playSound(1); // Should be rejected
 
     assert.ok(id1 > 0, "First play should succeed");
-    assert.ok(id2 > 0, "Second play returns ID but is rejected internally");
+    assert.equal(id2, 0, "Second play should have no instance");
   });
 
   it("stopInstance removes from active tracking", () => {

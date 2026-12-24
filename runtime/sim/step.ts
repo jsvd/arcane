@@ -37,14 +37,24 @@ function explain(error: unknown): string {
 export function step<G extends AnyGame>(
   game: G, world: World<StateOf<G>>, actions: readonly ActionOf<G>[],
 ): StepResult<G> {
-  const result = _runStep(game, world, actions);
+  return _watchedStep(game, world, actions);
+}
+
+// Called with the state before each rule, without a cause, and after it, with the rule as the cause.
+type Watch = (state: unknown, cause: Cause | null) => void;
+
+// `step`, with someone looking on.
+export function _watchedStep<G extends AnyGame>(
+  game: G, world: World<StateOf<G>>, actions: readonly ActionOf<G>[], watch?: Watch,
+): StepResult<G> {
+  const result = _runStep(game, world, actions, watch);
   game.check?.(game, world, actions, result);
   return result;
 }
 
 // One step without the checks of a `checked` game.
 export function _runStep<G extends AnyGame>(
-  game: G, world: World<StateOf<G>>, actions: readonly ActionOf<G>[],
+  game: G, world: World<StateOf<G>>, actions: readonly ActionOf<G>[], watch?: Watch,
 ): StepResult<G> {
   const { maxEvents = 1000 } = game;
   const rng = createRng(world.rng);
@@ -69,9 +79,11 @@ export function _runStep<G extends AnyGame>(
   const ctx: RuleContext<any> = { rng, emit: emit as RuleContext<any>["emit"] };
 
   function apply(rule: () => StateOf<G>): void {
+    watch?.(state, null);
     const next = rule();
     if (next === undefined) throw new Error("it returned nothing. Return the next state");
     state = _seal(next);
+    watch?.(state, cause);
   }
 
   /** Run one action or system, then the reactions to its events and to theirs. */

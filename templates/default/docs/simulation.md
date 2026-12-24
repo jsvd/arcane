@@ -356,6 +356,33 @@ manifest.unknown;    // rules that never ran, and rules that could not be follow
 2. Search `game.ts` for the function. The entry around it says when it runs: an action, a system or a reaction.
 3. Change the function. Do not write the field from somewhere else.
 
+## Find out why a field changed
+
+`explainChange` plays one tick of a recording again and names every rule that changed a field, in order.
+
+```typescript
+import { createTracer, explainChange } from "@arcane/runtime/sim";
+
+const why = explainChange(skirmish, recorder.recording(), "state.goblin.hp", 12);
+why.from; why.to;                          // the values before and after tick 12
+why.writes[0].by;                          // "action:attack"
+why.writes[0].causes;                      // from the action or system that began it, over events, to the writer
+why.writes[0].reads;                       // what the writer looked at, such as armor, with values and lines
+why.attribution;                           // "complete", "incomplete" or "unknown"
+```
+
+To ask during a live game, step it with a tracer. The results are the same as with `step`.
+
+```typescript
+const tracer = createTracer(skirmish, { fields: ["state.goblin.hp"] });
+world = tracer.step(world, [{ type: "attack" }]).world;
+tracer.explain("state.goblin.hp");         // its latest change. Give a tick to ask about that one
+```
+
+- **`by: null` means that no rule did it.** The world was edited between two steps, or came from a step that was not traced. `why.unknown` has the reason.
+- Use plain `step` for previews. A tracer follows one game, and starts over when it gets an earlier world.
+- Name the fields. Without `fields` the whole state is traced, which takes more time and memory. `[*]` is any entry of a list, as in `state.units[*].hp`.
+
 ## Add a status effect
 
 This adds poison to the structured example. A dagger poisons, and poison takes 1 HP per turn for three turns.
