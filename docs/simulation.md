@@ -142,6 +142,8 @@ main    0 ── 1 ── 2 ── 3 ── 4 ── 5 ── 6      a checkpoin
 
 [fork.test.ts](../demos/roguelike/fork.test.ts) pauses the encounter before the skeleton notices the hero, plays two futures and returns to the first. In the [viewer](../demos/roguelike/README.md#run-from-the-repository-root), F forks and B switches.
 
+To compare rules from a shared tick, see [Two sets of rules from one tick](#two-sets-of-rules-from-one-tick).
+
 ### What goes back
 
 | Subsystem | Captured | On seek and fork |
@@ -416,6 +418,47 @@ node scripts/compare-policies.mjs --replay /tmp/corpus/<file>.json  # play a rec
 Nothing crashed or got stuck. Random play ran out of its 400 steps in 199 and 250 games. Of the collapsed dungeons, 172 of 400 were blocked. With up to four levels per seed, 155 were replaced and 17 stayed blocked.
 
 These 2,400 games with 356,310 steps took 190 s on two workers, with Node 24 on a shared two-core machine with a load near 8. Most of a step is spent on the dungeon's view, which is computed and frozen again each turn.
+
+## Two sets of rules from one tick
+
+A corpus says what a rule change does on average. [`compareBranches(parent, recording, plan)`](../runtime/testing/branches.ts) shows where one game first goes another way, and why. Both branches start in the same world, with the same random cursor.
+
+```typescript
+const { first, explanations, branches, changedActions, control } = compareBranches(encounter, recording, {
+  tick: 2,
+  branches: [{ name: "usual", game: encounter }, { name: "retreat", game: encounterWith({ retreatBelow: 3 }), options: { retreatBelow: 3 } }],
+  play: { inputs: recording.ticks.slice(2), refused: "stop" },   // or { policy: fighter }
+  field: "state.game.player.hp",
+});
+first;               // { tick: 6, fields: [{ path: "state.game.messages[1]", … }, { path: "state.game.player.hp", values: [16, 20] }, …], ended: null }
+explanations[0];     // as from explainChange(): 20 to 16, by "system:enemies"
+```
+
+**Fixed inputs or a policy.** The result says which one it was, in `play.kind`.
+
+| `play` | Both branches | A difference comes from |
+| --- | --- | --- |
+| `{ inputs, refused }` | Get the same actions, whatever happens | The rules |
+| `{ policy }` | Have a [player](#comparing-versions-of-a-game) that looks at its own branch | The rules, and then also the other choices. `changedActions` lists them |
+
+After a difference, an input can be illegal in one branch. The branch lists it in `refused`, with the tick, the reason and what happened then: `"stop"` ends it before that tick, `"skip"` leaves the action out, and a policy plays on from there. With `"stop"` the branches can have different lengths. If one ends before anything differs, `first.ended` names it.
+
+**Contracts.** `branches[i].contracts` is a [report](#invariants) of every invariant over the steps of that branch. It covers this one game.
+
+**Control.** The first branch is played twice. If `control` is not null, the same rules did not play the same, and nothing in the comparison can be put down to the rules. For a full control, compare rules with themselves: `first` is null and all hashes are equal.
+
+**Other rules need another `id` or `revision`.** A recording names the rules that made it. [encounter-rules.ts](../demos/roguelike/encounter-rules.ts) puts its options in the ID.
+
+**In another process.** `branchManifests(comparison)` gives two plain objects, each with the options of its rules, how it was played, its recording with a hash for every tick, and the place where the two part. `replayBranches(make, manifests)` makes the rules again from the options, plays both, and throws if a tick or that place differs. The code of the rules is not in the files.
+
+```sh
+node scripts/compare-branches.mjs --rules retreat --options '{"retreatBelow":4}' --out /tmp/branches   # writes both and prints the next line
+node scripts/compare-branches.mjs --replay /tmp/branches/usual.json /tmp/branches/retreat.json
+```
+
+`resumeBranch(game, recording, tick)` gives a recorder that goes on from there. To do that in a running game, see [Agent tooling](agent-tooling.md#comparing-rules-in-a-running-game).
+
+What it cannot tell: `first` is the first tick whose worlds differ, not the first rule that ran differently. Where a rule did *not* write, there is no writer to show, only "no rule changed it", so read the explanation of the other branch. Events that leave no trace in the state are not compared. Native physics is refused, as for `seek`.
 
 ## Saved failures
 

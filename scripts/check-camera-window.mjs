@@ -5,7 +5,7 @@
 // Needs xvfb-run and a Vulkan driver, like smoke-demos.sh.
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { openWindow, pixels, root } from "./agent/window.mjs";
+import { decodePng, openWindow, root } from "./agent/window.mjs";
 
 const window = await openWindow(join(root, "scripts/agent/camera.ts"));
 try {
@@ -20,10 +20,10 @@ try {
   for (const [name, corners] of Object.entries(views)) {
     assert.equal((await window.call("execute_action", { name })).isError, false);
     const { image } = await window.call("play_frames", { steps: [{ frames: 1 }], capture: true });
-    const { red } = pixels(image);
+    const { at } = decodePng(image);
     // The middle of each 10 by 10 cell, so that edges do not matter
     const lit = [];
-    for (let y = 5; y < height; y += 10) for (let x = 5; x < width; x += 10) if (red(x, y) > 127) lit.push(`${x},${y}`);
+    for (let y = 5; y < height; y += 10) for (let x = 5; x < width; x += 10) if (at(x, y)[0] > 127) lit.push(`${x},${y}`);
     const expected = corners.flatMap(([x, y]) => [[5, 5], [15, 5], [5, 15], [15, 15]].map(([dx, dy]) => `${x + dx},${y + dy}`));
     assert.deepEqual(lit.sort(), expected.sort(), `${name}: the squares are not where the guide says`);
     console.log(`ok    ${name}: squares at ${corners.map((corner) => corner.join(",")).join(" and ")} in ${width} by ${height}`);

@@ -599,6 +599,24 @@
         "runtime/spatial/movement-reference.test.ts > /random levels/"
       ]
     },
+    "branch-overwrites-save": {
+      "breaks": "A branch can write over the save files of the game that waits",
+      "caughtBy": [
+        "runtime/agent/branches.test.ts > keeps the save files of the game that waits"
+      ]
+    },
+    "branch-steps-stay-in-parent": {
+      "breaks": "Steps of a branch stay in the game that waited",
+      "caughtBy": [
+        "runtime/agent/branches.test.ts > takes back steps that a wrong commit put into the game that waits"
+      ]
+    },
+    "branches-from-elsewhere": {
+      "breaks": "The two branches do not start in the shared world",
+      "caughtBy": [
+        "demos/roguelike/branches.test.ts > finds no difference between the usual rules and themselves, or the run that they came from"
+      ]
+    },
     "budget-is-defeat": {
       "breaks": "A game that ran out of steps counts as lost",
       "caughtBy": [
@@ -616,6 +634,19 @@
       "breaks": "Two cases are enough for an interval",
       "caughtBy": [
         "runtime/testing/estimate.test.ts > gives no interval when the sample shows too little spread"
+      ]
+    },
+    "click-behind-the-wall": {
+      "breaks": "A click on the side of a wall selects the floor that the wall hides",
+      "caughtBy": [
+        "runtime/spatial/iso-stack.test.ts > gives what is seen on the sides of a wall, a floor and a hole",
+        "runtime/spatial/iso-stack-reference.test.ts > agree in 80 random worlds"
+      ]
+    },
+    "control-not-played": {
+      "breaks": "Rules that do not repeat themselves are compared as if they did",
+      "caughtBy": [
+        "runtime/testing/branches.test.ts > say that the control failed when the same rules do not play the same twice"
       ]
     },
     "copied-means-unused": {
@@ -650,10 +681,23 @@
         "runtime/agent/ask.test.ts > says how much a limit cut, and keeps what is unknown about the whole game"
       ]
     },
+    "cuts-the-floor-behind": {
+      "breaks": "The cutaway takes out what is behind an actor, and leaves the roof",
+      "caughtBy": [
+        "runtime/spatial/iso-stack.test.ts > opens the bridge over an actor and the wall in front of it, and nothing for one on the bridge",
+        "runtime/spatial/iso-stack-reference.test.ts > agree in 80 random worlds"
+      ]
+    },
     "dangling-room": {
       "breaks": "The room of an object is not checked",
       "caughtBy": [
         "runtime/spatial/level.test.ts > finds a block in a room that does not exist"
+      ]
+    },
+    "difference-reported-late": {
+      "breaks": "The first tick that differs is passed over",
+      "caughtBy": [
+        "demos/roguelike/branches.test.ts > shows that a skeleton with short sight does not follow at turn 3"
       ]
     },
     "dropped-means-unchanged": {
@@ -828,6 +872,13 @@
         "demos/two-storey-ruin/navigation.test.ts > notices blocked stairs, and says which step of an old path is affected"
       ]
     },
+    "height-out-of-order": {
+      "breaks": "The drawing order forgets that something ends below something else, so who walks under a bridge is drawn over it",
+      "caughtBy": [
+        "demos/two-storey-ruin/bridge.test.ts > look like the three reference frames",
+        "runtime/spatial/iso-stack-reference.test.ts > agree in 80 random worlds"
+      ]
+    },
     "hidden-frame-seen": {
       "breaks": "Frames that an agent played hidden look like shown ones",
       "caughtBy": [
@@ -845,6 +896,12 @@
       "breaks": "A render target that was drawn once, in a hidden frame, stays empty",
       "caughtBy": [
         "runtime/host/host.test.ts > after hidden ones has their render targets, parameters and sounds, but only its own draws"
+      ]
+    },
+    "holes-drawn-shut": {
+      "breaks": "A floor is drawn over its own holes",
+      "caughtBy": [
+        "runtime/spatial/iso-stack.test.ts > cuts along the tiles and around holes, and keeps the ID"
       ]
     },
     "holes-one-by-one": {
@@ -979,6 +1036,12 @@
         "runtime/sim/manifest.test.ts > gives the same text for the same registrations in another order"
       ]
     },
+    "manifest-place-unchecked": {
+      "breaks": "Manifests whose branches part elsewhere count as reproduced",
+      "caughtBy": [
+        "runtime/testing/branches.test.ts > are refused when the rules, the files or the place where they part changed"
+      ]
+    },
     "material-beside-shader": {
       "breaks": "A sprite with a custom shader is recorded with a material that is not drawn",
       "caughtBy": [
@@ -1074,6 +1137,12 @@
         "runtime/sim/seek.test.ts > says when a tick has expired, and how to keep it"
       ]
     },
+    "pick-by-position": {
+      "breaks": "The order of the data decides which of two equal floors is clicked",
+      "caughtBy": [
+        "runtime/spatial/iso-stack.test.ts > gives an edge between two tiles or two floors to one of them, for any order of the data"
+      ]
+    },
     "preview-commits": {
       "breaks": "Simulating an action on a step game also commits it",
       "caughtBy": [
@@ -1138,6 +1207,12 @@
         "runtime/sim/sim.test.ts > rejects an illegal action without a draw and runs the others"
       ]
     },
+    "refused-input-unreported": {
+      "breaks": "An input that one branch refused leaves no reason",
+      "caughtBy": [
+        "demos/roguelike/branches.test.ts > records an input that only one branch refuses, and how that branch went on"
+      ]
+    },
     "registration-order": {
       "breaks": "Undeclared order follows the lists instead of the IDs",
       "caughtBy": [
@@ -1149,6 +1224,12 @@
       "breaks": "New code goes on from a world that breaks one of its invariants",
       "caughtBy": [
         "runtime/agent/reload.test.ts > refuses a state that the checks or invariants of the new code reject"
+      ]
+    },
+    "reload-drops-parent": {
+      "breaks": "A reload during a branch loses the game that waits",
+      "caughtBy": [
+        "runtime/agent/branches.test.ts > refuses a reload, which would lose the game that waits"
       ]
     },
     "reload-hides-new-field": {

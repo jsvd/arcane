@@ -7,6 +7,7 @@ import { _errorMessage } from "../sim/values.ts";
 import { defaultDescribe } from "./describe.ts";
 import { _answer, _probeProblem } from "./request.ts";
 import type { Question, Reply } from "./ask.ts";
+import type { BranchParams } from "./branches.ts";
 import type {
   ActionInfo, ActionResult, AgentProtocol, StateChange, DescribeFn, Expected, Observation, ObserveOptions,
   PlayedFrame, PlayResult, PlayStep, Probes, RejectionCode,
@@ -41,7 +42,12 @@ export type Adapter<S> = Readonly<{
   reload?: ReloadHandler;
   /** Answer `understand`, `explain` or `impact`. Only for games on `step`. */
   ask?(method: string, question: Question): Reply;
+  /** Answer `compare_branches`, `resume_branch` or `discard_branches`. Only for games with `branches`. */
+  branch?(method: string, params: BranchParams): Reply;
 }>;
+
+/** The running game must not be replaced now. Any other error of `keep` means that a new game starts. */
+export class BusyError extends Error {}
 
 /** Both throw with the reason if they cannot. */
 export type ReloadHandler = Readonly<{
@@ -207,6 +213,7 @@ export function _createProtocol<S>(
       try {
         return JSON.stringify({ kept: adapter.reload.keep() });
       } catch (error) {
+        if (error instanceof BusyError) return JSON.stringify({ refused: error.message });
         return JSON.stringify({ error: _errorMessage(error) });
       }
     },

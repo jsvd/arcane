@@ -1,4 +1,5 @@
 import type { FrameInput } from "../host/types.ts";
+import type { BranchSession } from "./branches.ts";
 import type { SaveRules } from "./reload.ts";
 import type { ManifestOptions } from "../sim/manifest.ts";
 import type { Recording } from "../sim/recording.ts";
@@ -273,6 +274,8 @@ export type SimAgentConfig<G extends AnySimGame> = {
    * `explain` answer from them. Called once, at the first question. Without it, who reads and writes what is unknown.
    */
   evidence?: () => ManifestOptions<G>;
+  /** Other rules to compare the live game with. Create it once with `createBranchSession`, and give the same one each time. */
+  branches?: BranchSession<G>;
   /** Optional custom describe function. */
   describe?: DescribeFn<StateOf<G>>;
   /** Measurements that are not in the state, such as `camera: getCamera`. They must not change anything. */
@@ -317,12 +320,16 @@ export type AgentProtocol<S> = Readonly<{
   play: (steps: readonly PlayStep[], options?: ObserveOptions, expected?: Expected) => PlayResult;
   /**
    * Answer a request of a tool such as MCP: `list_actions`, `execute_action`, `simulate_action`, `observe`,
-   * `play_frames`, `understand`, `explain` or `impact`, with its parameters as JSON. Returns an HTTP status of three digits, then JSON.
+   * `play_frames`, `understand`, `explain`, `impact`, `compare_branches`, `resume_branch` or `discard_branches`, with its
+   * parameters as JSON. Returns an HTTP status of three digits, then JSON.
    */
   request: (method: string, paramsJson: string) => string;
   /** Restore the state captured at registerAgent() time. */
   rewind: () => S;
-  /** For `arcane dev`: the live world as JSON for the next code, `{ kept }` or `{ error }`. */
+  /**
+   * For `arcane dev`: the live world as JSON for the next code, `{ kept }`. Or `{ error }` if there is none to go on
+   * from, and `{ refused }` if new code must not run now.
+   */
   keepWorld: () => string;
   /** For `arcane dev`: go on from what `keepWorld` kept. Returns `{}` or `{ error }` as JSON. */
   restoreWorld: (kept: string) => string;

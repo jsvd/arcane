@@ -130,7 +130,7 @@ It runs every check, prints one line for each and exits with 1 if one failed. Do
 | `parity` | `node scripts/check-parity.mjs` | Games are the same in Node and V8 |
 | `projects` | `./scripts/smoke-test.sh` | New projects pass their types and tests |
 | `gpu` | `./scripts/run-gpu-tests.sh` | Pixels of the renderer. Needs a GPU or a software Vulkan driver |
-| `windows` | `./scripts/smoke-demos.sh`, `node scripts/check-agent-window.mjs`, `check-camera-window.mjs` and `check-reload.mjs` | Demos, pictures, input, camera and reloads in real windows. Also needs `xvfb-run` |
+| `windows` | `./scripts/smoke-demos.sh`, `node scripts/check-agent-window.mjs`, `check-camera-window.mjs`, `check-stacked-floors.mjs`, `check-reload.mjs` and `check-branches.mjs` | Demos, pictures, input, camera, stacked floors, reloads and compared rules in real windows. Also needs `xvfb-run` |
 
 Nothing may fail before you submit a pull request. Report what was skipped. A skipped check is not a pass. `arcane check`, `arcane test` and `arcane dev` skip the type check with a warning when `tsc` is not installed, and still exit with 0.
 

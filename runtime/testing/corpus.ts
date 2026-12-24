@@ -109,9 +109,9 @@ export const randomLegal: Policy<any> = {
   },
 };
 
-/** Play one game to its end. `advance` is told about each step. */
-function playGame<G extends AnyGame>(
-  game: G, plan: CorpusPlan<G>, policy: Policy<G>, first: World<StateOf<G>>, advance: (result: StepResult<G>) => void,
+/** @internal Play one game to its end. `advance` is told about each step. */
+export function _playGame<G extends AnyGame>(
+  game: G, plan: Pick<CorpusPlan<G>, "ended" | "maxSteps">, policy: Policy<G>, first: World<StateOf<G>>, advance: (result: StepResult<G>) => void,
 ): Ending<G> {
   const stuck = (reason: string): Ending<G> => ({ outcome: "stuck", reason });
   let world = first;
@@ -205,7 +205,7 @@ export function playCorpus<G extends AnyGame>(game: G, plan: CorpusPlan<G>): Cor
     return policies.map((policy) => {
       const states = [first.state];
       let last = first;
-      const { outcome, reason } = playGame(game, plan, policy, first, ({ world }) => {
+      const { outcome, reason } = _playGame(game, plan, policy, first, ({ world }) => {
         last = world;
         states.push(world.state);
       });
@@ -240,7 +240,7 @@ export function recordGame<G extends AnyGame>(game: G, plan: CorpusPlan<G>, poli
   const recorder = createRecorder(game, startOf(plan, seed), { keep: "all" });
   const blocked = plan.unreachable?.(recorder.world.state) ?? null;
   const ending: Ending<G> = blocked !== null ? { outcome: "unreachable", reason: blocked }
-    : playGame(game, plan, player, recorder.world, recorder.record);
+    : _playGame(game, plan, player, recorder.world, recorder.record);
   return { ...ending, recording: recorder.recording() };
 }
 

@@ -62,7 +62,8 @@ export const checks = [
     name: "windows", what: "Demos, pictures, camera and reloads in real windows", gpu: true,
     run: `command -v xvfb-run > /dev/null || { echo "xvfb-run is not installed"; exit 77; }
       ${build}./scripts/smoke-demos.sh && node scripts/check-agent-window.mjs &&
-      node scripts/check-camera-window.mjs && node scripts/check-reload.mjs`,
+      node scripts/check-camera-window.mjs && node scripts/check-stacked-floors.mjs &&
+      node scripts/check-reload.mjs && node scripts/check-branches.mjs`,
   },
 ];
 

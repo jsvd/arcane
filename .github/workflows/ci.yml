@@ -89,8 +89,12 @@ jobs:
         run: node scripts/check-agent-window.mjs
       - name: The camera puts the world where the guides say
         run: node scripts/check-camera-window.mjs
+      - name: Stacked floors look like their reference frames, and clicks find the right one
+        run: node scripts/check-stacked-floors.mjs
       - name: 100 edits of a running game, and every kind of bad edit
         run: node scripts/check-reload.mjs
+      - name: Compare rules, play on in a branch and go back
+        run: node scripts/check-branches.mjs
       - name: Upload demo logs and frames
         if: failure()
         uses: actions/upload-artifact@v4

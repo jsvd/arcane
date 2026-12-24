@@ -6,7 +6,8 @@ import type { StepResult } from "../../runtime/sim/index.ts";
 import { compileLevel, findSpacePath, levelProblems, spaceToPixels, tileArea } from "../../runtime/spatial/index.ts";
 import type { LevelSource, Space } from "../../runtime/spatial/index.ts";
 import { hunt } from "./hunt.ts";
-import { drawHunt } from "./ruin-view.ts";
+import { drawHunt, openRuin } from "./ruin-view.ts";
+import type { Floor } from "./ruin-view.ts";
 import { ruinLevel, ruinSource, RUIN_VIEW } from "./ruin.ts";
 
 const withFoliage = (density: number) => compileLevel({
@@ -54,10 +55,10 @@ describe("the ruin as data", () => {
     assert.equal(agent.inspect("space"), ruinLevel.space);
     assert.equal(agent.inspect("space.connections.0.id"), "stairs");
 
-    // The top of upper tile (0, 3), as the picture has it: two triangles that begin at its north corner.
+    // Upper tile (0, 3), as the picture has it: a tile wide, and as high as a tile and the 8 pixels of its side.
     const corner = spaceToPixels(0, 192, 192, RUIN_VIEW);
-    const tops = () => recordFrame(() => drawHunt(world.state, [])).shapes
-      .filter(({ points: [[x, y], , [, last]] }) => x === corner.x && y === corner.y && last === y + 32);
+    const tops = () => recordFrame(() => drawHunt(world.state, [])).sprites
+      .filter(({ x, y, w, h }) => x === corner.x - 32 && y === corner.y && w === 64 && h === 40);
     assert.equal(tops().length, 1);
     // A rule breaks it. The agent and the picture see the same hole.
     world = { ...world, state: { ...world.state, hero: { surface: "upper", gx: 0, gy: 2 } } };
@@ -150,14 +151,11 @@ describe("foliage in the ruin", () => {
     const { state } = createWorld(hunt, { seed: 1 });
     const upstairs = { ...state, hero: ruinLevel.places.relic };
     const { decoration } = withFoliage(1000);
-    const circles = (drawn: typeof state) => {
-      const count = (layers: typeof decoration) => recordFrame(() => drawHunt(drawn, layers)).shapes.length;
-      const one = recordFrame(() => drawHunt(drawn, [{ id: "one", wanted: 1, pieces: [decoration[0].pieces[0]] }])).shapes.length - count([]);
-      return (count(decoration) - count([])) / one;
-    };
-    assert.equal(circles(state), 17);
-    assert.equal(circles(upstairs), 35);
+    const ferns = (drawn: typeof state, floor: Floor) => recordFrame(() => drawHunt(drawn, decoration, { open: openRuin(drawn, floor) }))
+      .sprites.filter(({ w, h }) => w === 7 && h === 7).length;
+    assert.equal(ferns(upstairs, "ground"), 17);
+    assert.equal(ferns(upstairs, "upper"), 35);
     const solids = state.space.solids.map((solid) => solid.id === "upper" ? { ...solid, holes: [...solid.holes!, tileArea(2, 2)] } : solid);
-    assert.equal(circles({ ...upstairs, space: { ...state.space, solids } }), 34);
+    assert.equal(ferns({ ...upstairs, space: { ...state.space, solids } }, "upper"), 34);
   });
 });

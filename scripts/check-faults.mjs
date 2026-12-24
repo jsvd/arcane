@@ -60,7 +60,13 @@ const MASK = "runtime/rendering/mask.test.ts";
 const KNIGHT = "demos/knight/knight.test.ts";
 const PROMISES = "scripts/promises/inventory.test.ts";
 const RELOAD = "runtime/agent/reload.test.ts";
+const STACK = "runtime/spatial/iso-stack.test.ts";
+const LINES_OF_SIGHT = "runtime/spatial/iso-stack-reference.test.ts";
+const BRIDGE = "demos/two-storey-ruin/bridge.test.ts";
 const PULL_REQUEST = "scripts/promises/pull-request.test.ts";
+const BRANCHES = "runtime/testing/branches.test.ts";
+const ENCOUNTER_BRANCHES = "demos/roguelike/branches.test.ts";
+const BRANCH_SESSION = "runtime/agent/branches.test.ts";
 
 const faults = [
   {
@@ -951,8 +957,8 @@ const faults = [
     name: "holes-one-by-one",
     breaks: "Two holes that open an area together leave it blocked",
     file: "runtime/spatial/query.ts",
-    from: "part.y0 < part.y1 && remains(part, holes, i + 1)",
-    to: "part.y0 < part.y1",
+    from: "_cutOut(area, holes[i]).some((part) => remains(part, holes, i + 1))",
+    to: "_cutOut(area, holes[i]).length > 0",
     caughtBy: [[SPATIAL, "count together, also where they overlap", /grate/], [CUBES, /random worlds/, /occupants|clearance/]],
   },
   {
@@ -970,6 +976,55 @@ const faults = [
     from: "b.surface.top - a.surface.top",
     to: "a.surface.top - b.surface.top",
     caughtBy: [[RUIN, "picks the ground through the hole and the upper floor elsewhere", /upper/]],
+  },
+  {
+    name: "height-out-of-order",
+    breaks: "The drawing order forgets that something ends below something else, so who walks under a bridge is drawn over it",
+    file: "runtime/spatial/iso-stack.ts",
+    from: "(a.top - b.bottom) * tileZ);",
+    to: "Infinity);",
+    caughtBy: [
+      [BRIDGE, "look like the three reference frames", /at 0/],
+      [LINES_OF_SIGHT, "agree in 80 random worlds", /is drawn before/],
+    ],
+  },
+  {
+    name: "holes-drawn-shut",
+    breaks: "A floor is drawn over its own holes",
+    file: "runtime/spatial/iso-stack.ts",
+    from: "flatMap((part) => _cutOut(part, hole))",
+    to: "flatMap((part) => hole ? [part] : [])",
+    caughtBy: [[STACK, "cuts along the tiles and around holes, and keeps the ID", /8 !== 7/]],
+  },
+  {
+    name: "cuts-the-floor-behind",
+    breaks: "The cutaway takes out what is behind an actor, and leaves the roof",
+    file: "runtime/spatial/iso-stack.ts",
+    from: "facing(part, box, view) > 0",
+    to: "facing(part, box, view) < 0",
+    caughtBy: [
+      [STACK, "opens the bridge over an actor and the wall in front of it, and nothing for one on the bridge", /yard/],
+      [LINES_OF_SIGHT, "agree in 80 random worlds", /still hides the hero/],
+    ],
+  },
+  {
+    name: "click-behind-the-wall",
+    breaks: "A click on the side of a wall selects the floor that the wall hides",
+    file: "runtime/spatial/iso-stack.ts",
+    from: "if (z < bottom ||",
+    to: "if (z < top ||",
+    caughtBy: [
+      [STACK, "gives what is seen on the sides of a wall, a floor and a hole", /wall 4 3/],
+      [LINES_OF_SIGHT, "agree in 80 random worlds", /pickSpots/],
+    ],
+  },
+  {
+    name: "pick-by-position",
+    breaks: "The order of the data decides which of two equal floors is clicked",
+    file: "runtime/spatial/iso-stack.ts",
+    from: "b.z - a.z || _byId(a.volume, b.volume)",
+    to: "b.z - a.z",
+    caughtBy: [[STACK, "gives an edge between two tiles or two floors to one of them, for any order of the data", /a 0 0/]],
   },
   {
     name: "tile-corner-drawn",
@@ -1504,6 +1559,70 @@ const faults = [
     from: "if (_hashWorld(config.world()) !== _hashWorld(world)) {",
     to: "if (false) {",
     caughtBy: [[RELOAD, "notices when the world did not become the live one", /.*/]],
+  },
+  {
+    name: "branches-from-elsewhere",
+    breaks: "The two branches do not start in the shared world",
+    file: "runtime/testing/branches.ts",
+    from: "fork(parent, from, plan.tick, name)",
+    to: "fork(parent, from, plan.tick - 1, name)",
+    caughtBy: [[ENCOUNTER_BRANCHES, "finds no difference between the usual rules and themselves, or the run that they came from", /.*/]],
+  },
+  {
+    name: "difference-reported-late",
+    breaks: "The first tick that differs is passed over",
+    file: "runtime/testing/branches.ts",
+    from: "if (_hashWorld(a[i]) === _hashWorld(b[i])) continue;",
+    to: "if (i < 2 || _hashWorld(a[i]) === _hashWorld(b[i])) continue;",
+    caughtBy: [[ENCOUNTER_BRANCHES, "shows that a skeleton with short sight does not follow at turn 3", /4/]],
+  },
+  {
+    name: "refused-input-unreported",
+    breaks: "An input that one branch refused leaves no reason",
+    file: "runtime/testing/branches.ts",
+    from: "refused.push(...result.rejected",
+    to: "[].push(...result.rejected",
+    caughtBy: [[ENCOUNTER_BRANCHES, "records an input that only one branch refuses, and how that branch went on", /.*/]],
+  },
+  {
+    name: "control-not-played",
+    breaks: "Rules that do not repeat themselves are compared as if they did",
+    file: "runtime/testing/branches.ts",
+    from: "[a.worlds, again.worlds]",
+    to: "[a.worlds, a.worlds]",
+    caughtBy: [[BRANCHES, "say that the control failed when the same rules do not play the same twice", /.*/]],
+  },
+  {
+    name: "manifest-place-unchecked",
+    breaks: "Manifests whose branches part elsewhere count as reproduced",
+    file: "runtime/testing/branches.ts",
+    from: "if (JSON.stringify(saved) !== JSON.stringify(place(first))) {",
+    to: "if (false) {",
+    caughtBy: [[BRANCHES, "are refused when the rules, the files or the place where they part changed", /Missing expected exception/]],
+  },
+  {
+    name: "branch-steps-stay-in-parent",
+    breaks: "Steps of a branch stay in the game that waited",
+    file: "runtime/agent/branches.ts",
+    from: "    recorder.rewind(world);\n",
+    to: "",
+    caughtBy: [[BRANCH_SESSION, "takes back steps that a wrong commit put into the game that waits", /.*/]],
+  },
+  {
+    name: "branch-overwrites-save",
+    breaks: "A branch can write over the save files of the game that waits",
+    file: "runtime/persistence/file-storage.ts",
+    from: "if (_branchScope.live === null) return;",
+    to: "if (true) return;",
+    caughtBy: [[BRANCH_SESSION, "keeps the save files of the game that waits", /.*/]],
+  },
+  {
+    name: "reload-drops-parent",
+    breaks: "A reload during a branch loses the game that waits",
+    file: "runtime/agent/reload.ts",
+    from: "if (branch) throw new BusyError",
+    to: "if (false) throw new BusyError",
+    caughtBy: [[BRANCH_SESSION, "refuses a reload, which would lose the game that waits", /.*/]],
   },
 ];
 
