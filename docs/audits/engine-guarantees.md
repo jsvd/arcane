@@ -20,6 +20,7 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | No two units spawn on one tile | Direct occupancy check | Seeds 1–500 in tests, 1–10,000 in the sweep | `stacked-spawns` |
 | Living units never share a tile or enter a wall | P: direct occupancy check each turn | One route per dungeon, seeds 1–20 | `stacked-moves` |
 | `findPath` returns the shortest route to the stairs | P: flood fill over the tiles | Seeds 1–20, 50 × 40, unit cost | `short-path-search` |
+| `findPath` returns a cheapest route, or says that a limit stopped it | [guarantees.test.ts](../../runtime/pathfinding/guarantees.test.ts): repeated relaxation over every tile | 800 random 9 × 9 maps, with and without diagonals and tile costs of 1 to 4. One maze of 150 × 151 | None |
 
 `restore-through-json` is the cross-subsystem case. With it injected, every test in `runtime/state/` still passes. The RNG handle is lost only when a store holding one is restored and played on. The script checks both halves.
 
@@ -58,7 +59,6 @@ IDs refer to probes in [audit-state.mjs](../../scripts/audit-state.mjs).
 
 | Case | Effect | Owner |
 | --- | --- | --- |
-| `findPath` stops at 10,000 tiles and returns the same `found: false` as a blocked route | A 150 × 151 serpentine with an 11,474-step route is reported as having none. Raising `maxIterations` finds it | No issue yet. Same defect as [#58](https://github.com/jsvd/arcane/issues/58) |
 | `saveGame` drops an RNG handle without an error [T4] | The loaded game cannot roll. The contract saves an encoded snapshot instead | [#15](https://github.com/jsvd/arcane/issues/15) |
 | Observers miss fields inside an added or removed parent [E3, E4] | A health bar misses a spawn | [#46](https://github.com/jsvd/arcane/issues/46) |
 | A dispatch inside an observer shows later observers the newest change first [E1] | Events arrive out of order | [#46](https://github.com/jsvd/arcane/issues/46) |

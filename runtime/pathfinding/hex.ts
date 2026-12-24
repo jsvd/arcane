@@ -25,14 +25,14 @@ export type HexPathGrid = {
    * If omitted, all moves cost 1.
    * @param q - Cube q coordinate.
    * @param r - Cube r coordinate.
-   * @returns Movement cost. Must be > 0.
+   * @returns Movement cost. Must be >= 1. Lower costs can make the returned path longer than the shortest one.
    */
   cost?: (q: number, r: number) => number;
 };
 
 /** Options for hex pathfinding. */
 export type HexPathOptions = {
-  /** Maximum iterations before giving up. Default: 10000. */
+  /** Cells to explore before giving up. Default: 10000, because a hex grid has no declared size. */
   maxIterations?: number;
 };
 
@@ -40,6 +40,8 @@ export type HexPathOptions = {
 export type HexPathResult = {
   /** Whether a path was found. */
   found: boolean;
+  /** True when `maxIterations` stopped the search. A path may still exist. */
+  truncated: boolean;
   /** Ordered array of hex coordinates from start to goal (inclusive). */
   path: HexCoord[];
   /** Total movement cost of the path. */
@@ -110,7 +112,7 @@ function hexKey(q: number, r: number): string {
  * @param start - Starting hex coordinate.
  * @param goal - Goal hex coordinate.
  * @param options - Optional max iterations.
- * @returns HexPathResult with found, path, cost, and explored count.
+ * @returns HexPathResult with found, truncated, path, cost, and explored count.
  *
  * @example
  * ```ts
@@ -132,12 +134,12 @@ export function findHexPath(
 
   // Trivial case
   if (hexEqual(start, goal)) {
-    return { found: true, path: [start], cost: 0, explored: 0 };
+    return { found: true, truncated: false, path: [start], cost: 0, explored: 0 };
   }
 
   // Check endpoints
   if (!grid.isWalkable(start.q, start.r) || !grid.isWalkable(goal.q, goal.r)) {
-    return { found: false, path: [], cost: 0, explored: 0 };
+    return { found: false, truncated: false, path: [], cost: 0, explored: 0 };
   }
 
   const gCost = new Map<string, number>();
@@ -156,14 +158,13 @@ export function findHexPath(
   let iterations = 0;
 
   while (heap.length > 0) {
-    if (iterations >= maxIterations) {
-      return { found: false, path: [], cost: 0, explored: iterations };
-    }
-
     const current = heapPop(heap)!;
     const key = current.key;
 
     if (closed.has(key)) continue;
+    if (iterations >= maxIterations) {
+      return { found: false, truncated: true, path: [], cost: 0, explored: iterations };
+    }
     closed.add(key);
     iterations++;
 
@@ -177,7 +178,7 @@ export function findHexPath(
         k = parent.get(k) ?? null;
       }
       path.reverse();
-      return { found: true, path, cost: gCost.get(goalKey)!, explored: iterations };
+      return { found: true, truncated: false, path, cost: gCost.get(goalKey)!, explored: iterations };
     }
 
     // Parse current position
@@ -205,7 +206,7 @@ export function findHexPath(
     }
   }
 
-  return { found: false, path: [], cost: 0, explored: iterations };
+  return { found: false, truncated: false, path: [], cost: 0, explored: iterations };
 }
 
 // ---------------------------------------------------------------------------
