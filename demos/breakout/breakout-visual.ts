@@ -1,16 +1,17 @@
 /**
  * Breakout visual demo.
  *
- * Uses the TS-side collision logic for simplicity and reliability.
+ * The rules run at 60 ticks per second whatever the frame rate, and the ball and paddle are drawn
+ * between the last two ticks.
  */
-import {
-  createBreakoutGame, movePaddle, launchBall, stepPhysics,
-  PADDLE_W, PADDLE_H, PADDLE_SPEED, BALL_RADIUS,
-} from "./breakout.ts";
+import { breakout, PADDLE_W, PADDLE_H, BALL_RADIUS } from "./breakout.ts";
 import type { BreakoutState } from "./breakout.ts";
+import { registerAgent } from "../../runtime/agent/index.ts";
 import {
-  isKeyDown, isKeyPressed, drawSprite,
+  isKeyDown, isKeyPressed, drawSprite, getViewportSize,
 } from "../../runtime/rendering/index.ts";
+import { createTicker, createWorld, step } from "../../runtime/sim/index.ts";
+import type { ActionOf, StepResult, World } from "../../runtime/sim/index.ts";
 import { Colors, HUDLayout, rgb, drawCircle } from "../../runtime/ui/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
 
@@ -27,67 +28,57 @@ const BRICK_COLORS = [
   rgb(80, 120, 255),
 ];
 
-// Defer viewport-dependent initialization until first frame
-let state: BreakoutState = null!;
-let initialized = false;
+const app = createGame({ name: "breakout" });
+const ticker = createTicker(breakout);
+let world: World<BreakoutState>;
+/** The world one tick earlier, for drawing between the two. */
+let previous: World<BreakoutState>;
 
-// Game setup
-const game = createGame({ name: "breakout", maxDeltaTime: 1 / 30 });
+/** The only place where the live world changes, for keys and agents. */
+function commit(result: StepResult<typeof breakout>): void {
+  previous = world;
+  world = result.world;
+}
 
-game.state<BreakoutState>({
-  get: () => state,
-  set: (s) => { state = s; },
-  describe: (s, opts) => {
-    if (opts.verbosity === "minimal") {
-      return `Score: ${s.score}, Lives: ${s.lives}, Phase: ${s.phase}`;
-    }
-    const bricksLeft = s.bricks.filter((b) => b.hp > 0).length;
-    return `Score: ${s.score} | Lives: ${s.lives} | Bricks: ${bricksLeft} | Phase: ${s.phase} | Ball: (${s.ballX.toFixed(1)},${s.ballY.toFixed(1)}) | Paddle: ${s.paddleX.toFixed(1)}`;
-  },
-  actions: {
-    moveLeft: {
-      handler: (s) => movePaddle(s, -PADDLE_SPEED * (1 / 60)),
-      description: "Move paddle left one step",
+function start(width: number, height: number): void {
+  world = previous = createWorld(breakout, { seed: Date.now(), options: { width, height } });
+  registerAgent({
+    game: breakout,
+    world: () => world,
+    commit,
+    describe: (s, { verbosity }) => {
+      if (verbosity === "minimal") return `Score: ${s.score}, Lives: ${s.lives}, Phase: ${s.phase}`;
+      const bricksLeft = s.bricks.filter((b) => b.hp > 0).length;
+      return `Score: ${s.score} | Lives: ${s.lives} | Bricks: ${bricksLeft} | Phase: ${s.phase} | Ball: (${s.ballX.toFixed(1)},${s.ballY.toFixed(1)}) | Paddle: ${s.paddleX.toFixed(1)}`;
     },
-    moveRight: {
-      handler: (s) => movePaddle(s, PADDLE_SPEED * (1 / 60)),
-      description: "Move paddle right one step",
-    },
-    launch: {
-      handler: (s) => launchBall(s),
-      description: "Launch the ball (only works in ready phase)",
-    },
-  },
-});
+  });
+}
 
-game.onFrame((ctx) => {
-  const { width, height } = ctx.viewport;
+type Action = ActionOf<typeof breakout>;
+/** Keys that act for as long as they are held. */
+function heldActions(): Action[] {
+  const actions: Action[] = [];
+  if (isKeyDown("ArrowLeft") || isKeyDown("a")) actions.push({ type: "move", direction: "left" });
+  if (isKeyDown("ArrowRight") || isKeyDown("d")) actions.push({ type: "move", direction: "right" });
+  return actions;
+}
 
-  // Initialize on first frame when viewport is valid
-  if (!initialized) {
-    state = createBreakoutGame(width, height);
-    initialized = true;
-  }
+// The window size is not known until the first frame.
+const initial = getViewportSize();
+start(initial.width, initial.height);
+let sized = false;
 
-  // Input
-  if (isKeyDown("ArrowLeft") || isKeyDown("a")) {
-    state = movePaddle(state, -PADDLE_SPEED * ctx.dt);
-  }
-  if (isKeyDown("ArrowRight") || isKeyDown("d")) {
-    state = movePaddle(state, PADDLE_SPEED * ctx.dt);
-  }
-  if (isKeyPressed("Space")) {
-    if (state.phase === "ready") {
-      state = launchBall(state);
-    } else if (state.phase === "won" || state.phase === "lost") {
-      state = createBreakoutGame(width, height);
-    }
-  }
+app.onFrame(({ dt, viewport: { width, height } }) => {
+  if (!sized) start(width, height);
+  sized = true;
 
-  // Step TS-side physics (handles all collisions)
-  if (state.phase === "playing") {
-    state = stepPhysics(state, ctx.dt);
-  }
+  if (isKeyPressed("p")) ticker.paused ? ticker.resume() : ticker.pause();
+  if (isKeyPressed("Space")) ticker.queue({ type: world.state.phase === "ready" ? "launch" : "restart" });
+  ticker.advance(dt, (once) => commit(step(breakout, world, [...heldActions(), ...once])));
+
+  const { state } = world;
+  const between = (field: "paddleX" | "ballX" | "ballY") =>
+    previous.state[field] + (state[field] - previous.state[field]) * ticker.fraction;
 
   // Render
 
@@ -108,12 +99,12 @@ game.onFrame((ctx) => {
   // Paddle
   drawSprite({
     color: COL_PADDLE,
-    x: state.paddleX, y: state.paddleY, w: PADDLE_W, h: PADDLE_H,
+    x: between("paddleX"), y: state.paddleY, w: PADDLE_W, h: PADDLE_H,
     layer: 2,
   });
 
   // Ball (circle)
-  drawCircle(state.ballX, state.ballY, BALL_RADIUS, { color: COL_BALL, layer: 3 });
+  drawCircle(between("ballX"), between("ballY"), BALL_RADIUS, { color: COL_BALL, layer: 3 });
 
   // --- HUD (screen space) ---
 
@@ -133,9 +124,9 @@ game.onFrame((ctx) => {
     tint: Colors.INFO,
   });
 
-  // Phase instructions (bottom center)
-  if (state.phase === "ready") {
-    hud.text("Press SPACE to launch", width / 2, height - 60, {
+  // Instructions (bottom center)
+  if (ticker.paused || state.phase === "ready") {
+    hud.text(ticker.paused ? "Paused. Press P to go on" : "Press SPACE to launch", width / 2, height - 60, {
       scale: HUDLayout.SMALL_TEXT_SCALE,
       tint: Colors.WARNING,
       align: "center",

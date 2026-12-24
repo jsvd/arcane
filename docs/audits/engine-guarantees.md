@@ -12,12 +12,12 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 
 | Guarantee | Independent evidence | Tested domain | Fault caught |
 | --- | --- | --- | --- |
-| Player, agent, replay, frame stepping and a resumed save give the same turns | C: a six-turn fight worked out by hand, with dice computed outside the engine | One fight, seed 7 | `lost-cursor` |
+| Player, agent, replay, a session and a resumed save give the same turns | C: a six-turn fight worked out by hand, with dice computed outside the engine | One fight, seed 7 | `lost-cursor` |
 | An agent action reports the same events as a player step | C: a hand-written event list with causes. [sim.test.ts](../../runtime/agent/sim.test.ts) | One fight | `agent-bypasses-commit`, `single-reaction` |
 | A preview leaves state and dice alone | C: both actions previewed before each turn. [snapshot.test.ts](../../runtime/agent/snapshot.test.ts) for the `getState` adapter | One fight | `preview-commits`, `preview-spends-dice` |
 | Rewind restores state and dice | C: the same fight three times | One fight | None |
 | A search finds a shortest win, and the plan works in the live game | C: every sequence of up to 8 inputs, played on plain numbers | 511 sequences, two inputs | `search-ignores-rng` |
-| A truncated search never reports a negative | C: 16 state limits. [search.test.ts](../../runtime/testing/search.test.ts): 300 random games | Up to 7 states and 5 frames per random game | `truncated-search` |
+| A truncated search never reports a negative | C: 16 state limits. [search.test.ts](../../runtime/testing/search.test.ts): 300 random games | Up to 7 states and 5 ticks per random game | `truncated-search` |
 | A save from version 1 or 2 loads as the equivalent version 3 state and plays the same turns | [migration.test.ts](../../runtime/persistence/migration.test.ts): two turns worked out by hand, from frozen save files | One game, two migrations | `unstamped-save` |
 | Data that cannot be loaded is diagnosed and never overwritten by a save | Same file: the stored text compared before and after | 11 kinds of bad save, and one save cut at every length | `overwritten-original` |
 | A refused or failed step changes nothing | [sim.test.ts](../../runtime/sim/sim.test.ts) | Plain data. Writes outside the state are not covered | `refused-action-runs`, `editable-state` |
@@ -25,6 +25,10 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Living units never share a tile or enter a wall | P: direct occupancy check each turn | One route per dungeon, seeds 1–20 | `stacked-moves` |
 | `findPath` returns the shortest route to the stairs | P: flood fill over the tiles | Seeds 1–20, 50 × 40, unit cost | `short-path-search` |
 | `findPath` returns a cheapest route, or says that a limit stopped it | [guarantees.test.ts](../../runtime/pathfinding/guarantees.test.ts): repeated relaxation over every tile | 800 random 9 × 9 maps, with and without diagonals and tile costs of 1 to 4. One maze of 150 × 151 | None |
+| The same actions per tick give the same world at any frame rate, with stalls and pauses | [ticker.test.ts](../../runtime/sim/ticker.test.ts): a plain loop of steps. [breakout.test.ts](../../demos/breakout/breakout.test.ts) | Five cadences, 200 ticks. Four for breakout, 600 ticks | `repeated-press`, `endless-catch-up` |
+| A replay reports the first tick, field, values and actions that differ | [recording.test.ts](../../runtime/sim/recording.test.ts): changed rules with the difference worked out by hand | One game, six ticks | `unhashed-cursor`, `refusal-overlooked`, `mixed-branches` |
+| A recording is refused with the wrong rules, and rules cannot read devices or native physics | Same file | Wrong ID, revision and rate. Nine functions | `wrong-rules-replayed`, `rules-read-devices` |
+| Node and embedded V8 give the same state after every tick | [check-parity.mjs](../../scripts/check-parity.mjs): the world of every tick, recorded in Node | 13 runs of six games, 2,539 ticks, Linux x64 | None. A control with its last bit changed runs each time |
 
 ## Commands and cost
 
@@ -34,6 +38,7 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Faults | `node scripts/check-faults.mjs [name...]` | 13–16 s | Yes, own job |
 | Suite, Node | `./scripts/run-tests.sh` | 38 s | Yes |
 | Suite, V8 | `cargo run -- test` | 134 s, build excluded | Yes |
+| Host parity | `node scripts/check-parity.mjs` | 6 s, build excluded | Yes, in the V8 job |
 | Long sweep | `node scripts/sweep-spawns.mjs` | 1.4 s | No |
 | GPU | `./scripts/run-gpu-tests.sh` | 3 s, build excluded | Yes, on software Vulkan |
 
@@ -66,7 +71,7 @@ IDs refer to probes in [audit-state.mjs](../../scripts/audit-state.mjs).
 
 ## Not proven
 
-- **Any unbounded claim.** Search results hold for the listed inputs, the frame limit and an update that reads only its arguments.
+- **Any unbounded claim.** Search results hold for the listed inputs, the tick limit and rules that read only their arguments.
 - **Randomness quality.** The first 24 die rolls for seed 7 match an outside calculation. Nothing tests distribution.
-- **Equal results across hosts.** Node and V8 each match the same expected values here. No test compares a full game between them ([#14](https://github.com/jsvd/arcane/issues/14)).
-- **Test completeness.** Nineteen faults are caught. They were chosen by hand from past defects and likely mistakes, so they say nothing about faults nobody tried.
+- **Equal results in every host.** The 13 runs were compared on Linux x64 only. [Numbers](../simulation.md#numbers) lists what may differ elsewhere.
+- **Test completeness.** 26 faults are caught. They were chosen by hand from past defects and likely mistakes, so they say nothing about faults nobody tried.

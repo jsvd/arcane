@@ -76,7 +76,7 @@ export function _createSimAgent<G extends AnySimGame>(config: SimAgentConfig<G>)
     },
 
     rewind(): State {
-      commit({ world: initial, events: [], rejected: [] });
+      commit({ world: initial, events: [], applied: [], rejected: [] });
       return getState();
     },
 

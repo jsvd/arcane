@@ -6,6 +6,12 @@ All notable changes to Arcane are documented here.
 
 ### Added
 - **`step`** — `defineGame()`, `createWorld()` and `step()` in `@arcane/runtime/sim`. A game is data plus typed actions, ordered systems and reactions to events. One function applies them for keys, agents, previews and tests. An illegal action is refused with a reason, a throwing rule changes nothing, and rules that edit their input are caught. See [Simulation](docs/simulation.md)
+- **Fixed ticks** — a game with a `tickRate` and `createTicker()` runs the same at any frame rate. The ticker limits catch-up after a stall, pauses, gives a key press to exactly one tick, and says how far to draw between two ticks. See [Simulation](docs/simulation.md#fixed-ticks)
+- **Recordings** — a run as plain data: game, revision, seed, start options and the actions of each tick. `replay()` refuses other rules and reports the first tick that differs, with its actions, the field and both values. See [Recordings](docs/simulation.md#recordings)
+- **Start options** — `setup(rng, options)` and `createWorld(game, { seed, options })`, for example for a level
+- **`sin()` and `cos()`** in `@arcane/runtime/sim` — the same in every host. `Math.sin` and `Math.cos` differ in the last digit between Node and embedded V8
+- **Rules cannot read outside the world** — native physics, frame time, input, the camera, the window size and texture loading throw inside a rule and say what to do instead
+- **Host parity check** — `node scripts/check-parity.mjs` plays whole games in Node and in embedded V8 and compares every tick
 - **Structured template** — `arcane new <name> --structured` (also `arcane init`) starts from a small game with inventory, equipment, combat, an agent and tests. The default template is unchanged
 - **Agents on `step`** — `registerAgent({ game, world, commit })` gives an agent the game's own actions. Results include events
 - **`getTypedText()`** — the text typed this frame, with Shift, the keyboard layout and key repeat applied. Use it for text entry instead of polling every letter. `InputOverride` has a matching `typedText`
@@ -49,20 +55,22 @@ All notable changes to Arcane are documented here.
 | `store.observe(path, f)` for a rule | A reaction to an event |
 | `store.observe(path, f)` for sound or UI | Read `result.events` |
 | `store.getState()`, `store.replaceState(old)` | Keep the `world`. Assign an old one back to undo |
-| `store.getHistory()` | Keep the actions of each step. For what changed, `computeDiff(before, after)` |
+| `store.getHistory()` | A recording from `createRecorder()`. For what changed, `computeDiff(before, after)` |
 | `store.query()`, `store.get()`, `store.has()` | `query(state, …)`, `get(state, …)`, `has(state, …)` |
 | `enableComponentIndex()`, `getEntitiesWithComponent()` | Filter the entities |
 | `createObserverRegistry()` | Events and reactions |
 | `registerAgent({ store, … })` | `registerAgent({ game, world, commit })`, or `getState`/`setState` for a demo without rules |
 | `system()`, `rule()`, `applyRule()`, `getApplicableRules()`, `extend()` from `@arcane/runtime/systems` | Actions, `available`, systems and reactions of `defineGame` |
 | `captureWorldSnapshot()`, `restoreWorldSnapshot()`, `applyFSMRestore()`, `serializeSnapshot()`, `deserializeSnapshot()`, `diffSnapshots()`, `emptySnapshot()` | `encodeSnapshot()` and `decodeSnapshot()` on a `World`. Animation, tween and particle state is not captured |
-| `replayWithSnapshots()`, `compareReplaySnapshots()` | `replay()` and `diffReplays()` |
 - **Rust particle simulation** — only `spawnBurst()` used it. The burst now runs in TypeScript, the same way in a window and in tests
 - **Physics snapshot ops** — internal Rust operations that no game could call. Their format lost joints, sleep and rotation
 
 ### Changed
 - **Card battler, sokoban and the roguelike encounter run on `step`** — `createBattlerGame()`, `buildMove()` and `stepEncounter()` are gone. Outcomes are the same
-- **Breaking: `findInput()` result** — returns an object with a `status` instead of an array or `null`. Replace `if (result)` with `if (result.status === "found")` and read `result.inputs`. The old `null` is now either `"not-within-frames"` or `"incomplete"`. A search stops after 10,000 distinct states in total, where it used to drop states beyond 10,000 at each depth. Raise `maxStates` if a search reports `"incomplete"`
+- **Breaking: recordings hold actions** — `createRecorder()`, `replay()`, `encodeRecording()` and `decodeRecording()` in `@arcane/runtime/sim` replace the input-frame versions: `startRecording()`, `stopRecording()`, `createRecording()`, `diffReplays()`, `replayWithSnapshots()`, `compareReplaySnapshots()`, `serializeRecording()`, `deserializeRecording()`, `inputSequence()` and `emptyFrame()`. Old recordings cannot be read. An assertion past the end of a replay used to pass without a word, and `defaultDt` was never applied. Both are gone
+- **Breaking: `createTASSession(game, start)`** — works on a game from `defineGame` and its typed actions. `play()` replaces `stepN()` and `fastForward()`, `world` replaces `frame`, and `recording()` replaces `getRecording()` and `getInputHistory()`
+- **Breaking: goal search** — `findActions({ goal, moves, maxTicks })` replaces `findInput()`. It returns an object with a `status`: `"found"` with `ticks`, `"not-within-ticks"` or `"incomplete"`. The old `null` could mean either of the last two. A search stops after 10,000 distinct states in total, where it used to drop states beyond 10,000 at each depth. Raise `maxStates` if a search reports `"incomplete"`
+- **Breakout runs on fixed ticks** — the game is the same at every frame rate, and P pauses it. `launchBall()` takes the launch angle instead of drawing it
 - **Breaking: `findPath()` limits** — explores the whole grid by default instead of stopping after 10,000 tiles. `findPath()` and `findHexPath()` results have a new `truncated` field. When it is true, `found: false` does not mean the route is blocked
 - **Breaking: saves use an explicit store** — `createSaveStore({ version, storage, prefix, migrations, validate, missingContent })` replaces `configureSaveSystem()`, `registerMigration()`, `serialize()`, `deserialize()`, `applyMigrations()`, `saveGame()`, `loadGame()`, `hasSave()`, `listSaves()` and `deleteSave()`. The store has `save()`, `load()`, `has()`, `list()`, `readRaw()` and `remove()`. See [Save migrations](docs/save-migrations.md)
 - **Breaking: save format** — saves are written with the snapshot codec. Saves from 0.26 and earlier are not read: loading one gives the reason `"unknown-format"` and leaves the file alone

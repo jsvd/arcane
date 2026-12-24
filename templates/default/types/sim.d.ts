@@ -66,15 +66,19 @@ declare module "@arcane/runtime/sim" {
    * @typeParam S - The state, taken from `setup`.
    * @typeParam A - Argument fields by action name.
    * @typeParam E - Fields by event type.
+   * @typeParam O - What `setup` needs to know besides the seed, such as a level.
    */
-  export type SimGame<S, A, E> = Readonly<{
+  export type SimGame<S, A, E, O = any> = Readonly<{
       id: string;
       /** Raise it when a rule change makes old recordings play differently. */
       revision: number;
       /** Events the rules can emit, with their fields. */
       events?: E;
-      /** Return the first state. Write it above the rules, because their state type comes from here. */
-      setup(rng: RuleContext<E>["rng"]): S;
+      /**
+       * Return the first state. Write it above the rules, because their state type comes from here.
+       * Options are plain data, so a recording can start the same game again.
+       */
+      setup(rng: RuleContext<E>["rng"], options: O): S;
       /** Actions by name. */
       actions: {
           readonly [K in keyof A]: ActionRule<NoInfer<S>, A[K], E>;
@@ -83,6 +87,8 @@ declare module "@arcane/runtime/sim" {
       reactions?: readonly ReactionRule<NoInfer<S>, E>[];
       /** Time passes only when an action applies. A step without one returns the same world. */
       turnBased?: boolean;
+      /** Ticks per second of a real-time game. Rules may rely on it. They never see the real clock. */
+      tickRate?: number;
       /** Events allowed in one step. More than this makes the step throw. Default: 1000. */
       maxEvents?: number;
   }>;
@@ -110,9 +116,20 @@ declare module "@arcane/runtime/sim" {
           cause: Cause;
       }> & ValuesOf<E[T]>;
   }[K];
-  type AnyGame = SimGame<any, any, any>;
+  /** Any game. For functions that work with all of them. */
+  export type AnyGame = SimGame<any, any, any>;
   /** The state of a game: `StateOf<typeof game>`. */
   export type StateOf<G> = G extends SimGame<infer S, any, any> ? S : never;
+  /** The start options of a game: `OptionsOf<typeof game>`. */
+  export type OptionsOf<G> = G extends SimGame<any, any, any, infer O> ? O : never;
+  /** How a new world starts. `options` is required when `setup` needs it. */
+  export type NewWorld<G> = Readonly<{
+      seed: number;
+  } & (undefined extends OptionsOf<G> ? {
+      options?: OptionsOf<G>;
+  } : {
+      options: OptionsOf<G>;
+  })>;
   /** Every action of a game, as `{ type, ...args }`: `ActionOf<typeof game>`. */
   export type ActionOf<G> = G extends SimGame<any, infer A, any> ? {
       [K in keyof A]: Readonly<{
@@ -133,10 +150,22 @@ declare module "@arcane/runtime/sim" {
       world: World<StateOf<G>>;
       /** What happened, in order. */
       events: readonly EventOf<G>[];
+      /** Actions that ran, in order. A recording keeps these. */
+      applied: readonly ActionOf<G>[];
       /** Actions that did not run. */
       rejected: readonly Rejection<G>[];
   }>;
   export {};
+
+  /** Where two values first differ. A missing field reads as `undefined`. */
+  export type Difference = Readonly<{
+      /** For example `state.units[0].hp`. */
+      path: string;
+      expected: unknown;
+      actual: unknown;
+  }>;
+  /** Return the first difference between two worlds, or null. The state comes before the random cursor. */
+  /** A short name for everything in a world. Equal worlds have equal hashes in every host. */
 
   /**
    * Check a game and put its rules in order. Types are inferred, so no generics are needed.
@@ -167,14 +196,132 @@ declare module "@arcane/runtime/sim" {
    */
   export declare function defineGame<S, const A, const E extends {
       readonly [type: string]: Fields;
-  } = {}>(game: SimGame<S, A, E>): SimGame<S, A, E>;
+  } = {}, O = undefined>(game: SimGame<S, A, E, O>): SimGame<S, A, E, O>;
   /**
-   * Create the first world of a game. It is plain data, so to start from another state write
-   * `{ ...createWorld(game, { seed }), state }`.
+   * Create the first world of a game. It is plain data. The same seed and options give the same world.
+   * To start from a state that `setup` cannot make, write `{ ...createWorld(game, { seed }), state }`.
+   *
+   * @example
+   * let world = createWorld(sokoban, { seed: 1, options: { level: "#@$.#" } });
    */
-  export declare function createWorld<G extends SimGame<any, any, any>>(game: G, options: {
-      seed: number;
-  }): World<StateOf<G>>;
+  export declare function createWorld<G extends AnyGame>(game: G, start: NewWorld<G>): World<StateOf<G>>;
+
+  /** How a run starts: a new world, or an existing one such as a loaded save or a fork. */
+  export type StartOf<G> = NewWorld<G> | Readonly<{
+      world: World<StateOf<G>>;
+  }>;
+  /**
+   * A run of a game as plain data: how it started and which actions ran in each tick.
+   * It plays the same only with the rules that made it, so it names them.
+   */
+  export type Recording<G extends AnyGame = AnyGame> = Readonly<{
+      format: "arcane.recording";
+      version: 1;
+      /** The game's ID. */
+      game: string;
+      /** The game's revision. */
+      revision: number;
+      /** Ticks per second, for a real-time game. */
+      tickRate?: number;
+      start: StartOf<G>;
+      /** The actions of each tick, in order. Refused actions are left out, because they change nothing. */
+      ticks: readonly (readonly ActionOf<G>[])[];
+      /** A hash of the first world, then of the world after each tick. It tells which tick differs, but not where. */
+      hashes?: readonly string[];
+      /** Whole worlds along the way. A replay can name the field that differs at these ticks. */
+      checkpoints?: readonly World<StateOf<G>>[];
+  }>;
+  /** What a recorder keeps besides the actions, so that a replay can be checked. */
+  export type RecorderOptions = Readonly<{
+      /** Keep a hash of each tick. Default: true. */
+      hashes?: boolean;
+      /** Keep the world at every tick divisible by this. Use 1 to find the exact field that differs. Default: none. */
+      checkpointEvery?: number;
+  }>;
+  /** Collects the steps of a run. */
+  export type Recorder<G extends AnyGame> = Readonly<{
+      /** The latest world. */
+      world: World<StateOf<G>>;
+      /**
+       * Add one step. Call it from the game's `commit`, so that keys and agents are both recorded.
+       * A world that was recorded before, as from an agent's rewind, is gone back to.
+       *
+       * @throws Error if the step does not follow the latest world.
+       */
+      record(result: StepResult<G>): void;
+      /**
+       * Go back to a world that was recorded, for example after an undo. The recording then has only the
+       * ticks that led to it. It must be the same object, not a copy.
+       */
+      rewind(world: World<StateOf<G>>): void;
+      /** The ticks from the start to the latest world. */
+      recording(): Recording<G>;
+  }>;
+  /** The first tick of a replay that did not match its recording. */
+  export type Divergence<G extends AnyGame = AnyGame> = Readonly<{
+      /** `world.tick` after the step that differs. The start is the tick before the first step. */
+      tick: number;
+      /** The last tick known to match, or null. Between the two, the recording has nothing to compare. */
+      lastMatch: number | null;
+      /** The recorded actions of that tick. */
+      actions: readonly ActionOf<G>[];
+      /** The first field that differs, or null when the recording has no world to compare with. */
+      difference: Difference | null;
+      /** All of the above in one sentence. */
+      message: string;
+  }>;
+  /** What a replay did. */
+  export type ReplayResult<G extends AnyGame = AnyGame> = Readonly<{
+      /** The last world played. */
+      world: World<StateOf<G>>;
+      /** Worlds compared with the recording, the first one included. 0 means that the replay proves nothing. */
+      checked: number;
+      /** Where the run left the recording, or null. The replay stops there. */
+      divergence: Divergence<G> | null;
+  }>;
+  /**
+   * Record a run. Give it every step result, from the same `commit` that updates the live world.
+   *
+   * @example
+   * const recorder = createRecorder(sokoban, { seed: 1, options: { level } });
+   * let world = recorder.world;
+   * function commit(result: StepResult<typeof sokoban>) {
+   *   world = result.world;
+   *   recorder.record(result);
+   * }
+   * // Later, for example in a bug report:
+   * const json = encodeRecording(recorder.recording());
+   */
+  export declare function createRecorder<G extends AnyGame>(game: G, start: StartOf<G>, options?: RecorderOptions): Recorder<G>;
+  /** Write a recording as text. Worlds in it share what did not change between them, so checkpoints stay small. */
+  export declare function encodeRecording<G extends AnyGame>(recording: Recording<G>): string;
+  /**
+   * Read a recording. Its actions and worlds are checked when `replay` runs them.
+   *
+   * @throws Error if the text is damaged or has another format or version.
+   */
+  export declare function decodeRecording<G extends AnyGame>(json: string): Recording<G>;
+  /**
+   * Play a recording through `step` and compare each tick with what was recorded.
+   *
+   * The replay stops at the first tick that differs. It then reports the actions of that tick, and
+   * the field and both values if the recording has a checkpoint there. An action that the rules now
+   * refuse also counts, because a recording only has actions that ran.
+   *
+   * @param options.to - Stop at this tick, for example to look at the world there.
+   * @throws Error if the recording is from another game, revision or tick rate, if `to` is outside it,
+   *   or if a rule throws.
+   *
+   * @example
+   * const { world, divergence } = replay(sokoban, decodeRecording(json));
+   * assert.equal(divergence?.message, undefined);
+   */
+  export declare function replay<G extends AnyGame>(game: G, recording: Recording<G>, options?: Readonly<{
+      to?: number;
+  }>): ReplayResult<G>;
+
+      active: boolean;
+  };
 
   /**
    * Apply actions to a world and return the next one. The given world does not change.
@@ -191,7 +338,61 @@ declare module "@arcane/runtime/sim" {
    * world = result.world;
    * result.events; // [{ type: "damage", target: "goblin", amount: 2, cause: { action: "hit", index: 0 } }]
    */
-  export declare function step<G extends SimGame<any, any, any>>(game: G, world: World<StateOf<G>>, actions: readonly ActionOf<G>[]): StepResult<G>;
+  export declare function step<G extends AnyGame>(game: G, world: World<StateOf<G>>, actions: readonly ActionOf<G>[]): StepResult<G>;
+
+  /** Turns measured frame time into whole ticks. */
+  export type Ticker<G extends AnyGame> = Readonly<{
+      /**
+       * Add the time of one frame, in seconds, and call `tick` once for each whole tick that is due.
+       * `once` holds the actions queued since the last tick. Put them into the step with the held keys.
+       * Returns the number of ticks that ran, which is often 0 on a fast screen.
+       */
+      advance(dt: number, tick: (once: ActionOf<G>[]) => void): number;
+      /** Do something once, on the next tick. Use it for key presses, which last one frame. Ignored while paused. */
+      queue(action: ActionOf<G>): void;
+      /** Stop time, also in the middle of a frame that has more ticks to run. */
+      pause(): void;
+      /** Continue. Time spent paused is not made up. */
+      resume(): void;
+      paused: boolean;
+      /**
+       * How far the current time is past the last tick, from 0 up to 1. To move smoothly on a fast screen,
+       * draw at `previous + (current - previous) * fraction`.
+       */
+      fraction: number;
+  }>;
+  /**
+   * Run a real-time game at its `tickRate`, whatever the frame rate. The rules never see frame time,
+   * so the same actions in the same ticks give the same worlds on every machine.
+   *
+   * If frames take too long, at most `maxCatchUp` ticks run per frame and the rest of the time is
+   * dropped. The game then slows down instead of falling further behind.
+   *
+   * @param options.maxCatchUp - Most ticks in one frame. Default: 5.
+   *
+   * @example
+   * const ticker = createTicker(breakout);
+   * app.onFrame(({ dt }) => {
+   *   if (isKeyPressed("Space")) ticker.queue({ type: "launch" });
+   *   ticker.advance(dt, (once) => {
+   *     const held = isKeyDown("ArrowLeft") ? [{ type: "move", direction: "left" } as const] : [];
+   *     commit(step(breakout, world, [...held, ...once]));
+   *   });
+   *   draw(previous, world, ticker.fraction);
+   * });
+   */
+  export declare function createTicker<G extends AnyGame>(game: G, options?: Readonly<{
+      maxCatchUp?: number;
+  }>): Ticker<G>;
+
+  /**
+   * Sine of an angle in radians, the same in every host. Use it in rules instead of `Math.sin`, whose
+   * last digit sometimes differs between Node and `arcane dev`. The error is at most two units in the
+   * last place up to a million radians, and grows beyond.
+   */
+  export declare function sin(x: number): number;
+  /** Cosine of an angle in radians, the same in every host. Use it in rules instead of `Math.cos`. See {@link sin}. */
+  export declare function cos(x: number): number;
 
 
 }

@@ -10,7 +10,6 @@
  * docs/save-migrations.md explains the steps.
  */
 import { describe, it, assert } from "../testing/harness.ts";
-import { createRecording, emptyFrame, replay } from "../testing/replay.ts";
 import { createRng } from "../state/index.ts";
 import type { Rng } from "../state/index.ts";
 import { createSaveStore } from "./save.ts";
@@ -137,10 +136,8 @@ function load(saves: ReturnType<typeof storeWith>): Game {
   return result.state;
 }
 
-const update = (s: Game) => strike(s);
-const turns = (count: number) => createRecording<Game>(Array.from({ length: count }, () => emptyFrame()));
-/** Paths where two states differ, RNG cursors included. */
-const difference = (a: Game, b: Game) => replay(turns(0), update, a, { expectedFinalState: b }).error;
+/** The state with its random cursor as plain data, so that a comparison sees it. */
+const plain = (s: Game) => ({ ...s, rng: s.rng.snapshot() });
 
 /**
  * The next two turns, worked out by hand. The hero hits for 2 + 4 + 1d6. The dice after the first three are
@@ -161,9 +158,8 @@ describe("saves from versions 1 and 2", () => {
   for (const [name, text] of [["v1", V1], ["v2", V2]]) {
     it(`loads ${name} as the equivalent version 3 state and plays the same turns`, () => {
       const saves = storeWith(text);
-      assert.equal(difference(load(saves), fresh()), undefined);
-      const final = replay(turns(2), update, fresh()).finalState;
-      assert.equal(replay(turns(2), update, load(saves), { expectedFinalState: final }).error, undefined);
+      assert.deepEqual(plain(load(saves)), plain(fresh()));
+      assert.deepEqual(plain(strike(strike(load(saves)))), plain(strike(strike(fresh()))));
       assertNextTurns(load(saves), name);
       assertNextTurns(fresh(), "fresh");
       assert.equal(saves.readRaw("slot1"), text, "loading changed the file");
@@ -183,7 +179,7 @@ describe("saves from versions 1 and 2", () => {
       assert.equal(state.hero.attack, 2, `load ${i}: the bonus was removed again`);
       assert.deepEqual(saves.save(state, { slot: "slot1" }), { ok: true });
     }
-    assert.equal(difference(load(saves), fresh()), undefined);
+    assert.deepEqual(plain(load(saves)), plain(fresh()));
   });
 });
 
@@ -239,13 +235,9 @@ describe("a save that cannot be loaded", () => {
   });
 });
 
-describe("recordings and save versions", () => {
-  it("does not carry a recording over a rule change, even from a migrated save", () => {
+describe("recorded turns and save versions", () => {
+  it("end differently on a migrated save, because the rules changed too", () => {
     // Under the version 1 rules this turn hits for 5 + 2 and leaves the wolf at 9. The sword has since gained 1.
-    const result = replay(turns(1), update, load(storeWith(V1)), {
-      assertFrame: { frame: 0, check: (s) => { assert.equal(s.wolves[1].hp, 9); } },
-    });
-    assert.equal(result.failedFrame, 0);
-    assert.equal(result.finalState.wolves[1].hp, 8);
+    assert.equal(strike(load(storeWith(V1))).wolves[1].hp, 8);
   });
 });

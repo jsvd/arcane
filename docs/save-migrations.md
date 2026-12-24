@@ -91,20 +91,20 @@ const addEquipmentSlots: Migration = {
 
 ## Recordings and save versions
 
-A save holds a state. A [recording](../runtime/testing/replay.ts) holds inputs, and only the rules can turn those into a state. Three versions are involved:
+A save holds a state. A [recording](simulation.md#recordings) holds actions, and only the rules can turn those into a state. Three versions are involved:
 
 | Version | Owner | Changes when |
 | --- | --- | --- |
 | Snapshot format | Engine | The encoding of plain values changes |
 | Save version | Game | The shape or meaning of the state changes |
-| Rules and content revision | Game | Any input could lead to a different state |
+| Rules and content revision, `revision` in `defineGame` | Game | Any action could lead to a different state |
 
 - **A new save version is always a new rules revision.** The reverse is not true. Giving the sword 4 attack instead of 3 needs no migration by itself, but it changes the result of every recorded fight.
 - **Recordings are never migrated.** Play one only with the rules and content that made it. A migrated start state is not enough: the test shows a version 1 turn ending differently on the version 3 rules.
 - **To keep the result of an old recording**, replay it with the old game, save the final state, and migrate that save.
-- **A new recording may start from a migrated save.** Record after `load`, and keep that start state with the recording.
+- **A new recording may start from a migrated save.** Give the loaded world to the recorder: `createRecorder(game, { world })`. The recording then contains it.
 
-Arcane does not enforce this yet. Recordings carry no rules revision, so store the save version and a revision of your own next to each one and refuse a mismatch. [#14](https://github.com/jsvd/arcane/issues/14) owns adding it to the format.
+A recording carries the revision, and `replay` refuses a game with another one. The save version is not in it, so raise `revision` with it.
 
 ## Limits
 

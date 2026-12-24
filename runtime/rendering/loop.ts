@@ -1,4 +1,5 @@
 import { _flushSpriteBatch } from "./sprites.ts";
+import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
 
 const hasRenderOps =
   typeof (globalThis as any).Deno !== "undefined" &&
@@ -40,6 +41,7 @@ export function onFrame(callback: () => void): void {
  * @returns Delta time in seconds (fractional).
  */
 export function getDeltaTime(): number {
+  _refuseDeviceInRule("getDeltaTime");
   if (!hasRenderOps) return 0;
   return (globalThis as any).Deno.core.ops.op_get_delta_time();
 }

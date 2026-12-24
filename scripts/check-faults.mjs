@@ -14,6 +14,8 @@ const CONTRACTS = "runtime/testing/contracts.test.ts";
 const PLAY = "demos/roguelike/play-contract.test.ts";
 const MIGRATION = "runtime/persistence/migration.test.ts";
 const SIM = "runtime/sim/sim.test.ts";
+const RECORDING = "runtime/sim/recording.test.ts";
+const TICKER = "runtime/sim/ticker.test.ts";
 const SIM_AGENT = "runtime/agent/sim.test.ts";
 const EFFECTS = "demos/card-battler/effects.test.ts";
 
@@ -53,7 +55,7 @@ const faults = [
     to: "const rng = createRng(world.rng.seed);",
     caughtBy: [
       [CONTRACTS, "holds when every turn is saved, loaded and resumed", /^turn \d: wrong/],
-      [CONTRACTS, "holds for a replay and for a frame-stepped session", /^frame \d: wrong/],
+      [CONTRACTS, "holds for a session played tick by tick and for the replay of its recording", /^tick \d: wrong/],
     ],
   },
   {
@@ -76,30 +78,27 @@ const faults = [
     name: "refused-action-runs",
     breaks: "A refused action still runs",
     file: "runtime/sim/step.ts",
-    from: "else resolve(running,",
-    to: "if (Object.hasOwn(game.actions, type)) resolve(running,",
+    from: "rejected.push({ index, action, reason });\n        return;\n",
+    to: "rejected.push({ index, action, reason });\n        if (!Object.hasOwn(game.actions, type)) return;\n",
     caughtBy: [[SIM, "rejects an illegal action without a draw and runs the others", /./]],
   },
   {
     name: "truncated-search",
     breaks: "A search stopped by its state limit reports a negative, as before #58",
     file: "runtime/testing/tas.ts",
-    from: 'return { status: "incomplete", cause: "state-limit", completeFrames: depth, ...summary() };',
-    to: 'return { status: "not-within-frames", ...summary() };',
+    from: 'return { status: "incomplete", completeTicks: depth, ...summary() };',
+    to: 'return { status: "not-within-ticks", ...summary() };',
     caughtBy: [
       [CONTRACTS, "never reports a win as out of reach when a limit cut the search short", /limit 1: reported a reachable win/],
-      ["runtime/testing/search.test.ts", "reports the state limit instead of a negative when every state is distinct", /not-within-frames/],
+      ["runtime/testing/search.test.ts", "reports the state limit instead of a negative when every state is distinct", /not-within-ticks/],
     ],
   },
   {
     name: "search-ignores-rng",
     breaks: "The search merges states that differ only in their RNG cursor",
     file: "runtime/testing/tas.ts",
-    from: "const node: Node = { state: encodeSnapshot(state), via: { parent, input } };\n            if (visited.has(node.state)) continue;",
-    to: `const node: Node = { state: encodeSnapshot(state), via: { parent, input } };
-            const key = JSON.stringify((state as any).state);
-            if (visited.has(key)) continue;
-            visited.add(key);`,
+    from: "encodeSnapshot({ state, rng })",
+    to: "encodeSnapshot({ state })",
     caughtBy: [[CONTRACTS, "finds a shortest unhurt win that an agent can then play in the live game",
       /search missed a win that enumeration found/]],
   },
@@ -193,6 +192,68 @@ const faults = [
     from: "for (; handled < events.length; handled++)",
     to: "for (; !(\"action\" in by) && handled < events.length; handled++)",
     caughtBy: [[SIM, "finish before the next action and before the systems", /saw/]],
+  },
+  {
+    name: "repeated-press",
+    breaks: "A key press is given to every tick of a slow frame",
+    file: "runtime/sim/ticker.ts",
+    from: "        queued = [];\n",
+    to: "",
+    caughtBy: [[TICKER, "gives a queued action to exactly one tick", /jump/]],
+  },
+  {
+    name: "endless-catch-up",
+    breaks: "Time that was not run after a stall is kept as a debt",
+    file: "runtime/sim/ticker.ts",
+    from: "      due %= 1;\n",
+    to: "",
+    caughtBy: [[TICKER, "limits the ticks of one frame and drops the time it did not run", /3/]],
+  },
+  {
+    name: "unhashed-cursor",
+    breaks: "The hash of a world leaves out the random cursor",
+    file: "runtime/sim/compare.ts",
+    from: "hash({ state, rng, tick })",
+    to: "hash({ state, tick })",
+    caughtBy: [[RECORDING, "finds the first field that differs and gives different hashes", /./]],
+  },
+  {
+    name: "wrong-rules-replayed",
+    breaks: "A recording is played with whatever revision the game has",
+    file: "runtime/sim/recording.ts",
+    from: "if (recording.revision !== game.revision)",
+    to: "if (false)",
+    caughtBy: [[RECORDING, "another game, revision or rate, and says which", /did not fail/]],
+  },
+  {
+    name: "refusal-overlooked",
+    breaks: "A replay goes on when a recorded action is refused",
+    file: "runtime/sim/recording.ts",
+    from: "if (result.rejected.length > 0)",
+    to: "if (false)",
+    caughtBy: [[RECORDING, "an action that the rules now refuse, even without hashes", /./]],
+  },
+  {
+    name: "mixed-branches",
+    breaks: "Going back to a world keeps the ticks of the branch that was left",
+    file: "runtime/sim/recording.ts",
+    from: "    latest = tick;\n",
+    to: "",
+    caughtBy: [
+      [RECORDING, "keeps branches apart when it goes back, also to one that was left", /find/],
+      [RECORDING, "records what a game commits, from keys and from an agent, and starts over on a rewind", /find/],
+    ],
+  },
+  {
+    name: "rules-read-devices",
+    breaks: "Rules can read the clock, input and native physics",
+    file: "runtime/sim/rule-scope.ts",
+    from: "if (_ruleScope.active)",
+    to: "if (false)",
+    caughtBy: [
+      [RECORDING, "native physics is refused, with what to do instead", /did not fail/],
+      [RECORDING, "so are the clock, input, camera, window size and GPU resources", /did not fail/],
+    ],
   },
 ];
 

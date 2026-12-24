@@ -157,27 +157,23 @@ describe("dungeon generation", () => {
 });
 ```
 
-### Replay Testing — Record and Replay Game Sessions
+### Recordings — Save a Run and Play It Again
 
-Record a sequence of inputs and replay them to verify determinism:
+A game built with `defineGame` can record what was played. A replay reports the first tick that differs:
 
 ```typescript
-import { startRecording, stopRecording, replay, diffReplays } from "@arcane/runtime/testing";
+import { createTASSession } from "@arcane/runtime/testing";
+import { decodeRecording, encodeRecording, replay } from "@arcane/runtime/sim";
 
-// Record a gameplay session
-const recording = startRecording();
-recording.addFrame({ keys: ["ArrowRight"] });
-recording.addFrame({ keys: ["ArrowRight", "Space"] });
-const session = stopRecording(recording);
+const session = createTASSession(skirmish, { seed: 7 });
+session.play([[{ type: "hit" }], [{ type: "hit" }]]);
+const json = encodeRecording(session.recording());
 
-// Replay and verify deterministic outcome
-const result1 = replay(session, myGameStepFn, initialState);
-const result2 = replay(session, myGameStepFn, initialState);
-
-// Compare — should be identical (deterministic)
-const diff = diffReplays(result1, result2);
-assert.equal(diff.divergenceFrame, -1); // -1 = no divergence
+const { divergence } = replay(skirmish, decodeRecording<typeof skirmish>(json));
+assert.equal(divergence?.message, undefined);
 ```
+
+See [simulation](simulation.md#recordings).
 
 ### Property-Based Testing — Test Invariants Across Random Inputs
 

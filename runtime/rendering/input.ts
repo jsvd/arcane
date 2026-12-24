@@ -1,5 +1,6 @@
 import type { MousePosition, KeyName } from "./types.ts";
 import { getCamera } from "./camera.ts";
+import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
 
 const hasRenderOps =
   typeof (globalThis as any).Deno !== "undefined" &&
@@ -148,6 +149,7 @@ export function normalizeKeyName(key: string): KeyName {
  * }
  */
 export function isKeyDown(key: string): boolean {
+  _refuseDeviceInRule("isKeyDown");
   if (_inputOverride) {
     const norm = normalizeKeyName(key);
     return _inputOverride.keysDown?.some((k) => normalizeKeyName(k) === norm) ?? false;
@@ -173,6 +175,7 @@ export function isKeyDown(key: string): boolean {
  * }
  */
 export function isKeyPressed(key: string): boolean {
+  _refuseDeviceInRule("isKeyPressed");
   if (_inputOverride) {
     const norm = normalizeKeyName(key);
     return _inputOverride.keysPressed?.some((k) => normalizeKeyName(k) === norm) ?? false;
@@ -208,6 +211,7 @@ export function getTypedText(): string {
  * @returns Mouse position in screen pixels.
  */
 export function getMousePosition(): MousePosition {
+  _refuseDeviceInRule("getMousePosition");
   if (_inputOverride) {
     return { x: _inputOverride.mouseX ?? 0, y: _inputOverride.mouseY ?? 0 };
   }
@@ -234,6 +238,7 @@ export function getMousePosition(): MousePosition {
  * }
  */
 export function isMouseButtonDown(button: number): boolean {
+  _refuseDeviceInRule("isMouseButtonDown");
   if (_inputOverride) {
     return _inputOverride.mouseButtonsDown?.some(
       (name) => MOUSE_BUTTON_MAP[name] === button,
@@ -262,6 +267,7 @@ export function isMouseButtonDown(button: number): boolean {
  * }
  */
 export function isMouseButtonPressed(button: number): boolean {
+  _refuseDeviceInRule("isMouseButtonPressed");
   if (_inputOverride) {
     return _inputOverride.mouseButtonsPressed?.some(
       (name) => MOUSE_BUTTON_MAP[name] === button,
@@ -280,6 +286,7 @@ export function isMouseButtonPressed(button: number): boolean {
  * @returns Viewport dimensions in logical pixels.
  */
 export function getViewportSize(): { width: number; height: number } {
+  _refuseDeviceInRule("getViewportSize");
   if (!hasViewportOp) return { width: 800, height: 600 };
   const [w, h] = (globalThis as any).Deno.core.ops.op_get_viewport_size();
   return { width: w, height: h };
@@ -290,6 +297,7 @@ export function getViewportSize(): { width: number; height: number } {
  * Returns 1.0 in headless mode.
  */
 export function getScaleFactor(): number {
+  _refuseDeviceInRule("getScaleFactor");
   if (!hasViewportOp) return 1.0;
   return (globalThis as any).Deno.core.ops.op_get_scale_factor();
 }
@@ -346,6 +354,7 @@ const hasGamepadOp =
  * Returns 0 in headless mode.
  */
 export function getGamepadCount(): number {
+  _refuseDeviceInRule("getGamepadCount");
   if (!hasGamepadOp) return 0;
   return (globalThis as any).Deno.core.ops.op_get_gamepad_count();
 }
@@ -355,6 +364,7 @@ export function getGamepadCount(): number {
  * Returns empty string if no gamepad connected or in headless mode.
  */
 export function getGamepadName(): string {
+  _refuseDeviceInRule("getGamepadName");
   if (!hasGamepadOp) return "";
   return (globalThis as any).Deno.core.ops.op_get_gamepad_name();
 }
@@ -383,6 +393,7 @@ export function isGamepadConnected(): boolean {
  * @returns true if the button is held down.
  */
 export function isGamepadButtonDown(button: string): boolean {
+  _refuseDeviceInRule("isGamepadButtonDown");
   if (!hasGamepadOp) return false;
   return (globalThis as any).Deno.core.ops.op_is_gamepad_button_down(button);
 }
@@ -395,6 +406,7 @@ export function isGamepadButtonDown(button: string): boolean {
  * @returns true if the button was just pressed this frame.
  */
 export function isGamepadButtonPressed(button: string): boolean {
+  _refuseDeviceInRule("isGamepadButtonPressed");
   if (!hasGamepadOp) return false;
   return (globalThis as any).Deno.core.ops.op_is_gamepad_button_pressed(button);
 }
@@ -415,6 +427,7 @@ export function isGamepadButtonPressed(button: string): boolean {
  * @returns Axis value (-1.0 to 1.0 for sticks, 0.0 to 1.0 for triggers).
  */
 export function getGamepadAxis(axis: string): number {
+  _refuseDeviceInRule("getGamepadAxis");
   if (!hasGamepadOp) return 0;
   return (globalThis as any).Deno.core.ops.op_get_gamepad_axis(axis);
 }
@@ -430,6 +443,7 @@ const hasTouchOp =
  * Returns 0 in headless mode.
  */
 export function getTouchCount(): number {
+  _refuseDeviceInRule("getTouchCount");
   if (!hasTouchOp) return 0;
   return (globalThis as any).Deno.core.ops.op_get_touch_count();
 }
@@ -439,6 +453,7 @@ export function getTouchCount(): number {
  * Returns false in headless mode.
  */
 export function isTouchActive(): boolean {
+  _refuseDeviceInRule("isTouchActive");
   if (!hasTouchOp) return false;
   return (globalThis as any).Deno.core.ops.op_is_touch_active();
 }
@@ -451,6 +466,7 @@ export function isTouchActive(): boolean {
  * @returns Touch position in screen pixels.
  */
 export function getTouchPosition(index: number = 0): MousePosition {
+  _refuseDeviceInRule("getTouchPosition");
   if (!hasTouchOp) return { x: 0, y: 0 };
   const result = (globalThis as any).Deno.core.ops.op_get_touch_position(index);
   if (result.length === 0) return { x: 0, y: 0 };

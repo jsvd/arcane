@@ -5,11 +5,9 @@
 import { describe, it, assert } from "./harness.ts";
 import { registerAgent } from "../agent/protocol.ts";
 import { createSaveStore } from "../persistence/save.ts";
-import { createWorld, defineGame, step } from "../sim/index.ts";
+import { createWorld, defineGame, replay, step } from "../sim/index.ts";
 import type { EventOf, StepResult, World } from "../sim/index.ts";
 import { createRng } from "../state/rng.ts";
-import { createRecording, emptyFrame, replay } from "./replay.ts";
-import type { InputFrame } from "./replay.ts";
 import { createTASSession } from "./tas.ts";
 
 // --- Fixture: a corridor with the hero at 0, a rat at 2 and stairs at 3 ---
@@ -73,7 +71,6 @@ const corridor = defineGame({
 });
 
 const start = () => createWorld(corridor, { seed: 7 });
-const act = (world: World<Corridor>, action: Action) => step(corridor, world, [{ type: action }]).world;
 
 /**
  * First 1d6 rolls for seed 7, computed outside the engine by a Python transcription of
@@ -127,9 +124,6 @@ function play(agent: ReturnType<typeof session>["agent"], action: Action): void 
   assert.ok(result.ok, result.error);
 }
 
-const press = (action: Action) => emptyFrame({ keysPressed: [action] });
-const update = (world: World<Corridor>, frame: InputFrame) => act(world, frame.keysPressed[0] as Action);
-
 describe("one hand-calculated trace", () => {
   it("holds for player steps", () => {
     const player = session();
@@ -156,14 +150,14 @@ describe("one hand-calculated trace", () => {
     assert.deepEqual(live.events, HISTORY, "a different fight");
   });
 
-  it("holds for a replay and for a frame-stepped session", () => {
-    const tas = createTASSession(start(), update);
-    TRACE.forEach((row, i) => assertRow(tas.step(press("step")), row, `frame ${i}`));
-    const result = replay(createRecording<World<Corridor>>(TRACE.map(() => press("step"))), update, start(), {
-      assertFrame: TRACE.map((row, frame) => ({ frame, check: (w: World<Corridor>) => assertRow(w, row, `replay ${frame}`) })),
+  it("holds for a session played tick by tick and for the replay of its recording", () => {
+    const tas = createTASSession(corridor, { seed: 7 });
+    TRACE.forEach((row, i) => assertRow(tas.step([{ type: "step" }]).world, row, `tick ${i + 1}`));
+    TRACE.forEach((row, i) => {
+      const { world, divergence } = replay(corridor, tas.recording(), { to: i + 1 });
+      assert.equal(divergence, null);
+      assertRow(world, row, `replay to ${i + 1}`);
     });
-    assert.equal(result.error, undefined);
-    assert.equal(result.framesPlayed, 6);
   });
 
   it("holds when every turn is saved, loaded and resumed", () => {
@@ -229,8 +223,8 @@ describe("search against exhaustive enumeration", () => {
   const sequences = (length: number) => Array.from({ length: 2 ** length }, (_, code) =>
     Array.from({ length }, (_, i): Action => (code >> i) & 1 ? "feint" : "step"));
 
-  const unhurt = ({ state }: World<Corridor>) => state.phase === "won" && state.units.hero.hp === 6;
-  const inputs = [press("step"), press("feint")];
+  const unhurt = (s: Corridor) => s.phase === "won" && s.units.hero.hp === 6;
+  const moves = [[{ type: "step" }], [{ type: "feint" }]] as const;
 
   it("finds a shortest unhurt win that an agent can then play in the live game", () => {
     // The direct route is hit once, as in TRACE. Three feints line up two misses and a kill in two hits.
@@ -240,31 +234,31 @@ describe("search against exhaustive enumeration", () => {
     assert.equal(shortest, 8);
 
     const live = session();
-    const tas = createTASSession(live.world(), update);
+    const tas = createTASSession(corridor, { world: live.world() });
 
-    assert.equal(tas.findInput({ goal: unhurt, inputs, maxFrames: shortest - 1 }).status, "not-within-frames",
+    assert.equal(tas.findActions({ goal: unhurt, moves, maxTicks: shortest - 1 }).status, "not-within-ticks",
       "search claims a win that enumeration rules out");
-    const result = tas.findInput({ goal: unhurt, inputs, maxFrames: 10 });
+    const result = tas.findActions({ goal: unhurt, moves, maxTicks: 10 });
     assert.equal(result.status, "found", "search missed a win that enumeration found");
     if (result.status !== "found") return;
-    const plan = result.inputs.map((frame) => frame.keysPressed[0] as Action);
+    const plan = result.ticks.map(([{ type }]) => type);
     assert.equal(plan.length, shortest, "search found a longer win than enumeration");
     assert.equal(outcome(plan), 6, "the plan does not win unhurt under the hand model");
 
     assertRow(live.world(), [0, 6, 7, "playing", 0], "after searching");
     for (const action of plan) play(live.agent, action);
-    assert.ok(unhurt(live.world()), "the plan failed in the live game");
+    assert.ok(unhurt(live.world().state), "the plan failed in the live game");
     const events = live.events.flat();
     assert.equal(events.filter(({ type }) => type === "won").length, 1);
     assert.deepEqual(events.filter((event) => event.type === "damage" && event.target === "hero"), []);
   });
 
   it("never reports a win as out of reach when a limit cut the search short", () => {
-    const tas = createTASSession(start(), update);
+    const tas = createTASSession(corridor, { seed: 7 });
     const seen = new Set<string>();
     for (let maxStates = 1; maxStates <= 251; maxStates += 10) {
-      const { status } = tas.findInput({ goal: unhurt, inputs, maxFrames: 8, maxStates });
-      assert.ok(status !== "not-within-frames", `limit ${maxStates}: reported a reachable win as out of reach`);
+      const { status } = tas.findActions({ goal: unhurt, moves, maxTicks: 8, maxStates });
+      assert.ok(status !== "not-within-ticks", `limit ${maxStates}: reported a reachable win as out of reach`);
       seen.add(status);
     }
     assert.deepEqual([...seen], ["incomplete", "found"]);

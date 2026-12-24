@@ -59,15 +59,15 @@ function sealProblem(value: unknown): string | null {
 
 // Freeze a state, and refuse what a save could not keep. A frozen object counts as checked,
 // so the cost follows what a rule changed, not the size of the state.
-export function _seal<T>(state: T): T {
+export function _seal<T>(value: T, name = "state"): T {
   let problem: string | null;
   try {
-    problem = sealProblem(state);
+    problem = sealProblem(value);
   } catch (error) {
     // Finding a cycle on the way down would slow every step. It overflows the stack instead.
     if (!(error instanceof RangeError)) throw error;
     problem = " has a cycle, or is nested too deeply";
   }
-  if (problem) throw new Error(`state${problem}`);
-  return state;
+  if (problem) throw new Error(`${name}${problem}`);
+  return value;
 }

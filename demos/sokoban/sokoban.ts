@@ -135,8 +135,7 @@ export const sokoban = defineGame({
   id: "sokoban",
   revision: 1,
   turnBased: true,
-  // createSokobanGame puts the chosen level in its place.
-  setup: () => parseLevel("@"),
+  setup: (_rng, { level }: { level: string }) => parseLevel(level),
   actions: {
     move: {
       description: "Walk one tile, pushing the box there",
@@ -169,7 +168,7 @@ export type SokobanGame = {
  * Create a Sokoban game from a level string.
  */
 export function createSokobanGame(levelText: string): SokobanGame {
-  let world: World<SokobanState> = { ...createWorld(sokoban, { seed: 0 }), state: parseLevel(levelText) };
+  let world: World<SokobanState> = createWorld(sokoban, { seed: 0, options: { level: levelText } });
   let past: World<SokobanState>[] = [];
 
   return {

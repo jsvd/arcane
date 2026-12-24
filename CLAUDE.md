@@ -109,7 +109,7 @@ arcane/
 ├── runtime/
 │   ├── testing/
 │   │   ├── harness.ts             — Universal test harness (Node + V8)
-│   │   ├── replay.ts              — startRecording, stopRecording, replay, diffReplays
+│   │   ├── tas.ts                 — createTASSession(): tick by tick play, branches, goal search
 │   │   ├── snapshot.ts            — World snapshot capture/compare for determinism testing
 │   │   ├── property.ts            — checkProperty, assertProperty, shrinking, generators
 │   │   └── index.ts               — Testing barrel export
@@ -124,6 +124,11 @@ arcane/
 │   │   ├── game.ts                — defineGame() checks and orders rules, createWorld()
 │   │   ├── step.ts                — step(): actions, systems, reactions, events
 │   │   ├── values.ts              — Argument checks, state freezing
+│   │   ├── ticker.ts              — createTicker(): frame time into fixed ticks
+│   │   ├── recording.ts           — createRecorder(), replay(), encodeRecording(), decodeRecording()
+│   │   ├── compare.ts             — World hashes, first difference between two worlds
+│   │   ├── trig.ts                — sin() and cos() that are the same in every host
+│   │   ├── rule-scope.ts          — Refuses device and physics calls inside rules
 │   │   └── index.ts               — Barrel export
 │   ├── state/
 │   │   ├── types.ts               — EntityId, Vec2, DeepReadonly
@@ -207,10 +212,10 @@ arcane/
 │       ├── transform.ts           — Scene node hierarchy: createNode(), setNodeTransform(), getWorldTransform(), applyToSprite()
 │       └── index.ts               — Barrel export
 ├── demos/
-│   ├── agent-testing/             — Phase 17 demo: MCP tools, snapshot replay, property testing
+│   ├── agent-testing/             — Phase 17 demo: MCP tools, recordings, property testing
 │   ├── asteroids/                 — Phase 8 demo: rotation, flip, opacity, blend modes, CRT post-processing
 │   ├── audio-showcase/            — Phase 20 demo: spatial audio, crossfade, mixer panel
-│   ├── breakout/                  — Phase 2b demo: real-time arcade (paddle, ball, bricks)
+│   ├── breakout/                  — Phase 2b demo: real-time arcade on fixed ticks (paddle, ball, bricks)
 │   ├── card-battler/              — Phase 1 demo: card game
 │   ├── character-controller/      — Phase 15 demo: animation state machine + blending
 │   ├── gamepad-platformer/        — Phase 24 demo: gamepad/touch input, action mapping
@@ -293,7 +298,7 @@ Read `docs/engineering-philosophy.md` first. It governs everything else.
 - Keep transition functions pure. The store, RNG wrapper and host resources can be mutable. See [the audit](https://github.com/jsvd/arcane/issues/56).
 - TS files use `.ts` extension imports (no bundler).
 - Test files import from `runtime/testing/harness.ts` (not `node:test`/`node:assert` directly).
-- Tests must pass in both Node (`./scripts/run-tests.sh`) and V8 (`cargo run -- test`).
+- Tests must pass in both Node (`./scripts/run-tests.sh`) and V8 (`cargo run -- test`). Whole games are compared between them by `node scripts/check-parity.mjs`.
 - Pin exact versions of deno_core and deno_ast to avoid API churn.
 - Renderer is behind `renderer` Cargo feature (default on). Headless: `--no-default-features`.
 - Rendering API functions are no-ops in headless mode (safe to import anywhere).
