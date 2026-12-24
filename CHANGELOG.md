@@ -148,6 +148,7 @@ All notable changes to Arcane are documented here.
 - **No coin of the gamepad platformer could be reached** — a jump was 74 high and the first platform hangs 100 up. The jump is as strong as in the platformer demo now, and the last platform hangs 100 nearer
 
 ### Removed
+- **Breaking: `easingLinear`** — use `linear`. `@arcane/runtime/tweening` had two equal functions of that name, and its declarations named one twice
 - **Breaking: `getState`, `setState` and `actions` of `registerAgent()`, and `game.state()` and `name` of `createGame()`** — agents act through `step`, or press keys. A game without rules registers what it measures: `registerAgent({ name: "my-game", probes: { player: () => player } })`. `AgentConfig`, `ActionHandler` and `GameStateConfig` are gone. See [how to move a game](#moving-a-game-to-step)
 
   <a id="moving-a-game-to-step"></a>
