@@ -8,7 +8,7 @@ For [#44](https://github.com/jsvd/arcane/issues/44). It feeds the decision in [#
 2. **Arcane has four hosts, not two, and none is written down.** Each engine module guesses its host by looking for one op. Physics works in `arcane describe` and does nothing in `arcane test` [N3, F2].
 3. **A second host is cheap.** 13 unmodified demo programs submit identical frames on a 49-line host with no Rust in it.
 4. **Batching more calls is not worth doing for speed.** Sprites are already batched. Batching the rest helped one of three scenes. At 10,000 sprites, a needless object per sprite in the TypeScript packing cost six times what crossing does. That is fixed here.
-5. **Native physics cannot be replayed.** The same pile of boxes, run twice in one process, differs from the first tick [F9].
+5. **Native physics could not be replayed.** The same pile of boxes, run twice in one process, differed from the first tick. Fixed since: pairs now have a fixed order [F9].
 
 ## Evidence
 
@@ -32,7 +32,7 @@ Generated from the Rust registrations. The last column is a judgement.
 
 | Operations | Ops | `arcane test` | `describe`, `inspect` | `arcane dev` | In a browser |
 | --- | ---: | --- | --- | --- | --- |
-| Input | 13 | No | No | Yes | DOM events, Gamepad API |
+| Input | 14 | No | No | Yes | DOM events, Gamepad API |
 | Frame clock and viewport | 3 | No | No | Yes | requestAnimationFrame, ResizeObserver |
 | Camera, background | 6 | No | No | Yes | Plain TypeScript state |
 | Sprites | 2 | No | No | Yes | WebGPU. The packed buffer can be used as it is |
@@ -45,19 +45,17 @@ Generated from the Rust registrations. The last column is a judgement.
 | Audio | 10 | No | No | Yes | Web Audio, after a user gesture |
 | Persistence | 4 | No | No | Yes | localStorage. IndexedDB would break the synchronous API |
 | Physics | 23 | **No** | Yes | Yes | The Rust module compiled to WebAssembly |
-| Physics snapshot | 3 | No | No | No | Same as physics |
-| Particles (Rust) | 6 | No | No | Yes | Not needed. Games can only reach the TypeScript emitters [N6] |
 | Agent, tests, UUID | 4 | 2 | 2 | 2 | Built in or trivial |
 
-Node has none of them. `arcane dev` registers 111 of 116 ops [N2].
+Node has none of them. `arcane dev` registers 106 of 108 ops [N2].
 
 **Debug hooks are not ops.** The HTTP inspector, MCP server, rewind and error snapshots evaluate strings against `globalThis.__arcaneAgent` after the frame. That object is plain TypeScript, so a browser can call it directly. Frame capture needs the GPU. Hot reload needs the file watcher.
 
-**What needs native code.** 72 of the 111 ops only read or write a struct when called: input, clock, camera, sprites, shapes, tilemaps, lighting, shaders, textures and audio. The device work happens later, in `dev.rs`, the renderer and the audio thread. Only file access, physics, particles and font generation do real work inside the call. Physics imports nothing but `std` [N7], so it can move to WebAssembly.
+**What needs native code.** 73 of the 106 ops only read or write a struct when called: input, clock, camera, sprites, shapes, tilemaps, lighting, shaders, textures and audio. The device work happens later, in `dev.rs`, the renderer and the audio thread. Only file access, physics and font generation do real work inside the call. Physics imports nothing but `std` [N7], so it can move to WebAssembly.
 
 ### Fallbacks that change results
 
-Engine modules test for a host 30 times in 20 files, by the presence of 24 different ops [N4]. A host that provides ops for solid textures but not `op_load_texture` gets texture 0 for everything. The memory host below hit exactly this.
+Engine modules test for a host 29 times in 19 files, by the presence of 23 different ops [N4]. A host that provides ops for solid textures but not `op_load_texture` gets texture 0 for everything. The memory host below hit exactly this.
 
 | Call | Without a window | In `arcane dev` | |
 | --- | --- | --- | --- |
@@ -67,10 +65,7 @@ Engine modules test for a host 30 times in 20 files, by the presence of 24 diffe
 | `createSolidTexture` | 0 for every color | A new ID each | F4 |
 | Saving under `slot.1` | Accepted | Throws | F5 |
 | `getDeltaTime`, `onFrame` | 0, and the callback never runs | Measured time, every frame | F6 |
-| `isKeyDown("a")` with Shift held | True through the input override | False. The host reports `A` | F7 |
 | `performance`, `setTimeout`, `structuredClone`, `TextEncoder`, `URL`, `fetch` | Present in Node, missing in `arcane test` | Missing | F8 |
-
-F7 was confirmed in a real window with synthetic key events. Pressing A, then Shift, then releasing A leaves `a` down for good. The DOM's `event.key` behaves the same way, so a browser host would inherit the defect.
 
 These are not no-ops. A test can pass because physics did nothing.
 
@@ -184,7 +179,7 @@ The two sides ran on different V8 versions, so this is also a first parity resul
 
 | Option | For | Against | |
 | --- | --- | --- | --- |
-| Keep as it is | No work | Each feature adds an op, a presence check and a fallback that may lie. A browser would have to imitate 111 ops | No |
+| Keep as it is | No work | Each feature adds an op, a presence check and a fallback that may lie. A browser would have to imitate 106 ops | No |
 | **Split behind a host interface** | One definition, honest headless behavior, renderer choice stays open | A breaking internal change across 20 modules | **Yes, high confidence** |
 | Replace embedded V8 with Node or a browser shell | One JavaScript host fewer | Rewrites the window, input and renderer glue to save 11 µs a frame | No |
 | Move the renderer to TypeScript and WebGPU everywhere | One renderer | 9,600 lines to replace before there is a browser build to compare with | Not now. #36 can test it on one scene |
@@ -203,7 +198,7 @@ interface Host {
 
 1. **One host object, chosen at startup.** Remove every `Deno.core.ops` check from engine modules. No compatibility layer.
 2. **Headless is a host.** Node, `arcane test` and `describe` use the memory host. It keeps the camera, tiles and IDs, and records frames, so today's draw-call capture can go. Calling physics where there is none throws.
-3. **State that needs no device moves to TypeScript:** camera, bounds, tilemaps, light lists and font metrics. Remove the Rust particle ops and the physics snapshot ops, which games cannot reach.
+3. **State that needs no device moves to TypeScript:** camera, bounds, tilemaps, light lists and font metrics. The Rust particle ops and the physics snapshot ops are gone. This audit called both unreachable, but `spawnBurst()` did use the particle ops in a window. It now runs in TypeScript.
 4. **Rust keeps** the window, GPU, audio, files, physics, reload and inspector.
 5. **Input and time are data.** The frame's input goes to the game as a value. Rules get it through `step(state, action)` from the state audit, never from a global.
 
@@ -215,16 +210,17 @@ interface Host {
 
 | Issue | Implication |
 | --- | --- |
-| [#14](https://github.com/jsvd/arcane/issues/14) ticks and replay | Record `FrameInput`, or the actions made from it. Exclude native physics until its pair order is fixed, then check `sin` and `cos` across platforms. Rules must not call `performance`, `Date` or `Math.random` |
+| [#14](https://github.com/jsvd/arcane/issues/14) ticks and replay | Record `FrameInput`, or the actions made from it. Native physics repeats on one platform since its pair order was fixed. Check `sin` and `cos` before promising it across platforms. Rules must not call `performance`, `Date` or `Math.random` |
 | [#25](https://github.com/jsvd/arcane/issues/25) materials | Make a material a resource with an ID, loaded like a texture. Do not add fields to the 22-value sprite record. Each batch creates its own GPU buffer, so measure batches, not calls |
 | [#26](https://github.com/jsvd/arcane/issues/26) depth and stencil | Make `FrameOutput` an ordered list of passes first. Today tilemaps reach the queue at once and sprites at the end of the frame, so draw order between them is lost and a mask has nowhere to start or stop |
 | [#36](https://github.com/jsvd/arcane/issues/36) browser | Implement `Host`, starting with the roguelike, which calls 15 ops today. Compare its frames with the memory host before drawing anything. The WGSL, sprite buffer and synchronous saves carry over |
 
 ## Found nearby
 
+- **Shift changed key names.** `isKeyDown("a")` was false with Shift held, and pressing A, then Shift, then releasing A left `a` down for good. Fixed: the window tracks physical keys, and letters keep their lowercase name. The DOM's `event.key` has the same trap, so a browser host needs the same rule.
 - **Hot reload never stopped on Linux.** The watcher also reported files being opened, and a reload opens every module. One reload led to 65 in 12 seconds. Fixed in [#79](https://github.com/jsvd/arcane/pull/79).
-- **Physics order is random.** `SpatialHash::get_pairs` walks a `HashMap`. Sorting its result made two runs agree for 300 ticks in a trial, which is not in this branch.
-- `op_draw_tilemap` culls to 800 by 600 whatever the window size, and ignores an active render target.
-- `/frame_stats` computes `fps` from script time alone.
+- **Physics order was random.** `SpatialHash::get_pairs` walks a `HashMap`. It now sorts the pairs, and two runs agree for 1,000 ticks with joints and bodies that come and go. Fixed.
+- `op_draw_tilemap` culled to 800 by 600 around the camera corner, which left three quarters of the window empty, and ignored an active render target. Fixed.
+- `/frame_stats` computed `fps` from script time alone. Fixed.
 - `op_load_file` and `op_delete_file` accepted keys with `../`. Fixed in [#79](https://github.com/jsvd/arcane/pull/79).
-- `env.d.ts` says V8 has `setTimeout`. It does not.
+- `env.d.ts` said V8 has `setTimeout` and `crypto.getRandomValues`. It does not. Fixed.

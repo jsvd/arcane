@@ -3,7 +3,7 @@ import { onFrame } from "../../runtime/rendering/index.ts";
 
 const { ops } = (globalThis as any).Deno.core;
 const CALLS = 10_000;
-const sprite = new Uint8Array(22 * 4);
+const sprite = new Uint8Array(21 * 4);
 const plain = (x: number, y: number, zoom: number) => x + y + zoom;
 let sink: unknown;
 

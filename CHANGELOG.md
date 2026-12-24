@@ -14,6 +14,22 @@ All notable changes to Arcane are documented here.
 
 ### Fixed
 - **`@arcane/runtime/testing` in projects** — it only gave `describe`, `it` and `assert`. Importing anything else, such as `replay` or `assertSpriteDrawn`, failed to load
+- **`getTypedText()`** — the text typed this frame, with Shift, the keyboard layout and key repeat applied. Use it for text entry instead of polling every letter. `InputOverride` has a matching `typedText`
+
+### Security
+- **Debug servers were open to the network** — the MCP server, which is on by default, and the HTTP inspector accepted requests from other machines and from any web page. They could run game actions, run tests and reload. Both now listen on 127.0.0.1 only and refuse requests with a foreign `Host` or `Origin`. The catalog browser had the same hole for web pages. There is no option to expose them
+
+### Fixed
+- **Keys with Shift held** — `isKeyDown("a")` was false while Shift was held, and pressing A, then Shift, then releasing A left `"a"` down for good. Letters now keep their name, and a key that types another symbol with Shift answers to both, such as `"="` and `"+"`. `" "` now works as a name for Space
+- **Keys after switching windows** — keys and mouse buttons no longer stay down when the window loses focus
+- **Text input in the UI showcase** — typed every letter twice, once in each case
+- **`spawnBurst()`** — emits exactly `count` particles. It used to lose some, or all when `duration` was shorter than a frame. Without a `textureId` it draws white particles. In tests it now has gravity and records its sprites
+- **Type check without a tsconfig** — `arcane dev`, `test` and `check` passed settings that TypeScript 7 rejects and TypeScript 5 failed on engine code. Files without a `tsconfig.json` are now checked with the engine's own settings, strict mode included, and relative paths work
+- **Type declarations for missing globals** — `runtime/env.d.ts` declared `setTimeout`, `clearTimeout` and `crypto.getRandomValues`, which do not exist in `arcane dev` and `arcane test`. Code that used them passed the type check and failed when it ran
+- **Frame rate in `get_frame_stats`** — `fps` came from script time alone, so it could claim thousands. It now comes from the time between frames. The result is `{ fps, frame_ms, script_ms, draw_calls }`. `script_ms` is the old `frame_time_ms`
+- **Tilemaps cut off** — `drawTilemap()` drew only the tiles within 400 by 300 pixels of the camera corner, a quarter of the default window. It now fills the window at any size, zoom and camera bounds
+- **Tilemaps in render targets** — `drawTilemap()` between `beginRenderTarget()` and `endRenderTarget()` drew to the window. It now draws into the target, and `(0, 0)` is the target's top-left corner as documented instead of its center
+- **Repeatable physics** — the same world stepped the same way now gives the same result, bit for bit, on one platform. Contacts used to be solved in a random order, so two identical worlds differed from the first step. Existing scenes settle slightly differently
 - **Previews over MCP** — `simulate_action` always answered `Unknown action`
 - **Agent errors** — a thrown error is reported with its message instead of `Agent eval failed` alone. Error bodies and error snapshots are valid JSON
 - **Agent arguments** — quotes, braces and newlines in names, arguments, paths and request ids are no longer cut off or cause syntax errors
@@ -27,6 +43,10 @@ All notable changes to Arcane are documented here.
 - **Global illumination** — light now travels as far as `cascadeCount` allows and stops at occluders on the way. Every compute pass used to run with the settings of cascade 0, and merging lost the distant light. Scenes with GI look brighter and cost more GPU time, mostly in the last cascade
 - **GI quality changes** — `setGIQuality()` takes full effect while the game runs. The cascade textures used to keep their first size
 
+### Removed
+- **Rust particle simulation** — only `spawnBurst()` used it. The burst now runs in TypeScript, the same way in a window and in tests
+- **Physics snapshot ops** — internal Rust operations that no game could call. Their format lost joints, sleep and rotation
+
 ### Changed
 - **Breaking: property tests** — `checkProperty()`, `assertProperty()`, `randomKeys()`, `randomClicks()`, `randomActions()` and `combineGenerators()` are gone. Declare invariants in `defineGame()` and use `checkRandomPlay()`. A game that updates from keys can make each key an action, as in [agent-testing](demos/agent-testing/agent-testing.test.ts)
 - **Card battler, sokoban and the roguelike encounter run on `step`** — `createBattlerGame()`, `buildMove()` and `stepEncounter()` are gone. Outcomes are the same
@@ -36,8 +56,12 @@ All notable changes to Arcane are documented here.
 - **Breaking: save format** — saves are written with the snapshot codec. Saves from 0.26 and earlier are not read: loading one gives the reason `"unknown-format"` and leaves the file alone
 - **Breaking: save and load results** — `save()` returns a result to check. Failures have a `reason` and a `message` instead of `error`. `metadata.version` is the version stored in the file, also after a migration. Missing migrations and saves from a newer game version now fail instead of loading unchanged
 - **Breaking: auto-save** — `createAutoSave({ store, getState, interval, options })` returns a timer with `update(dt)`. It replaces `enableAutoSave()`, `disableAutoSave()`, `updateAutoSave()`, `triggerAutoSave()` and `isAutoSaveEnabled()`
+- **Breaking: screen space draws on top of the world** — anything with `screenSpace: true`, including `hud.*`, now covers all world content. Layers order items within world space and within screen space, not between them. For a fixed background behind the world, use `setBackgroundColor()` or a world sprite with `parallax: 0`
 
 ### Fixed
+- **Dark HUDs** — scene lighting and global illumination no longer affect screen-space text, bars, panels, sprites and shapes. HUD text was nearly black in dark scenes. Post-processing still applies to the whole frame
+- **Screen-space drawing cost** — screen-space sprites and text are several times cheaper to submit, because they no longer read the camera for each sprite
+- **Screen-space details** — sprite shadows, `drawNineSlice()` and `drawTypewriter()` follow `screenSpace` and `withScreenSpace()`. Captured draw calls report the space that was used, and sprite calls now include `screenSpace`
 - **Damaged saves** — file storage wrote over the save in place, so a crash or a full disk could destroy it. It now writes a temporary file and renames it over the save
 - **Paths in save keys** — loading and deleting took keys such as `../x` and reached files outside the save folder. Every file operation now refuses such keys, and a save store reports the new reason `"invalid-key"`
 - **Unreadable save files** — a save that could not be read, or was not UTF-8, looked empty to the host. It is now reported as `"storage-failed"`

@@ -24,7 +24,7 @@ export type FrameOutput = {
   ambient?: { r: number; g: number; b: number };
   background?: { r: number; g: number; b: number };
   lights: PointLight[];
-  /** 22 four-byte values per sprite, as `runtime/rendering/sprites.ts` packs them. */
+  /** 21 four-byte values per sprite, as `runtime/rendering/sprites.ts` packs them. */
   sprites: Uint8Array;
   /** 12 floats per shape, in draw order. See `op_geo_triangle` and `op_geo_line` below. */
   geometry: Uint8Array;
@@ -119,20 +119,20 @@ export function installHost(host: Host): void {
     // Written one by one, because collecting eleven arguments into an array costs more than the op.
     op_geo_triangle: (
       x1: number, y1: number, x2: number, y2: number, x3: number, y3: number,
-      r: number, g: number, b: number, a: number, layer: number,
+      r: number, g: number, b: number, a: number, layer: number, screen: boolean,
     ) => {
       const i = reserveShape();
-      shapes[i] = 0; shapes[i + 1] = layer;
+      shapes[i] = screen ? 2 : 0; shapes[i + 1] = layer;
       shapes[i + 2] = r; shapes[i + 3] = g; shapes[i + 4] = b; shapes[i + 5] = a;
       shapes[i + 6] = x1; shapes[i + 7] = y1; shapes[i + 8] = x2; shapes[i + 9] = y2;
       shapes[i + 10] = x3; shapes[i + 11] = y3;
     },
     op_geo_line: (
       x1: number, y1: number, x2: number, y2: number, thickness: number,
-      r: number, g: number, b: number, a: number, layer: number,
+      r: number, g: number, b: number, a: number, layer: number, screen: boolean,
     ) => {
       const i = reserveShape();
-      shapes[i] = 1; shapes[i + 1] = layer;
+      shapes[i] = screen ? 3 : 1; shapes[i + 1] = layer;
       shapes[i + 2] = r; shapes[i + 3] = g; shapes[i + 4] = b; shapes[i + 5] = a;
       shapes[i + 6] = x1; shapes[i + 7] = y1; shapes[i + 8] = x2; shapes[i + 9] = y2;
       shapes[i + 10] = thickness; shapes[i + 11] = 0;

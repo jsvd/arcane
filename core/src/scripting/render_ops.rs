@@ -10,7 +10,7 @@ use super::save_files;
 use crate::renderer::SpriteCommand;
 use crate::renderer::TilemapStore;
 use crate::renderer::PointLight;
-use crate::renderer::camera::CameraBounds;
+use crate::renderer::camera::{Camera2D, CameraBounds};
 use crate::renderer::msdf::MsdfFontStore;
 
 /// Audio command queued from TS ops, drained by the frame callback.
@@ -72,6 +72,7 @@ pub struct RenderBridgeState {
     /// Input state snapshot (updated each frame by the event loop).
     pub keys_down: std::collections::HashSet<String>,
     pub keys_pressed: std::collections::HashSet<String>,
+    pub typed_text: String,
     pub mouse_x: f32,
     pub mouse_y: f32,
     pub mouse_buttons_down: std::collections::HashSet<u8>,
@@ -171,8 +172,10 @@ pub struct RenderBridgeState {
     pub msdf_texture_load_queue: Vec<(String, u32)>,
     /// Raw RGBA texture upload queue: (texture_id, width, height, pixels).
     pub raw_texture_upload_queue: Vec<(u32, u32, u32, Vec<u8>)>,
-    /// Frame timing: milliseconds elapsed during the last frame's script execution.
-    pub frame_time_ms: f64,
+    /// Milliseconds from the start of the previous frame to the start of the last one.
+    pub frame_interval_ms: f64,
+    /// Milliseconds the last frame spent in the game's script.
+    pub script_time_ms: f64,
     /// Frame timing: number of draw calls (sprite commands) queued last frame.
     pub draw_call_count: usize,
 }
@@ -190,6 +193,7 @@ impl RenderBridgeState {
             elapsed_time: 0.0,
             keys_down: std::collections::HashSet::new(),
             keys_pressed: std::collections::HashSet::new(),
+            typed_text: String::new(),
             mouse_x: 0.0,
             mouse_y: 0.0,
             mouse_buttons_down: std::collections::HashSet::new(),
@@ -242,7 +246,8 @@ impl RenderBridgeState {
             msdf_shader_pool: Vec::new(),
             msdf_texture_load_queue: Vec::new(),
             raw_texture_upload_queue: Vec::new(),
-            frame_time_ms: 0.0,
+            frame_interval_ms: 0.0,
+            script_time_ms: 0.0,
             draw_call_count: 0,
         }
     }
@@ -258,25 +263,17 @@ pub fn op_clear_sprites(state: &mut OpState) {
 /// Number of f32 values per sprite in the batch buffer.
 /// Layout: [texture_id, x, y, w, h, layer, uv_x, uv_y, uv_w, uv_h,
 ///          tint_r, tint_g, tint_b, tint_a, rotation, origin_x, origin_y,
-///          flip_x, flip_y, opacity, blend_mode, shader_id]
-pub const SPRITE_STRIDE: usize = 22;
+///          flags, opacity, blend_mode, shader_id]
+pub const SPRITE_STRIDE: usize = 21;
 
-/// Submit a batch of sprites from a packed Float32Array.
-/// Each sprite is SPRITE_STRIDE (22) f32 values. See layout above.
-/// Called from TS sprites.ts flush path for bulk submission.
-#[deno_core::op2(fast)]
-pub fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8]) {
-    let floats: &[f32] = bytemuck::cast_slice(data);
-    let sprite_count = floats.len() / SPRITE_STRIDE;
+/// Bits of the `flags` slot. Matches sprites.ts.
+const FLAG_FLIP_X: u32 = 1;
+const FLAG_FLIP_Y: u32 = 2;
+const FLAG_SCREEN_SPACE: u32 = 4;
 
-    // Check if a render target is active — batch goes to target or main surface
-    let active_target = {
-        use super::target_ops::TargetState;
-        let ts = state.borrow::<Rc<RefCell<TargetState>>>();
-        ts.borrow().active_target
-    };
-
-    let parse_cmd = |s: &[f32]| SpriteCommand {
+fn parse_sprite(s: &[f32]) -> SpriteCommand {
+    let flags = s[17].to_bits();
+    SpriteCommand {
         texture_id: s[0].to_bits(),
         x: s[1],
         y: s[2],
@@ -294,11 +291,28 @@ pub fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8]) {
         rotation: s[14],
         origin_x: s[15],
         origin_y: s[16],
-        flip_x: s[17] != 0.0,
-        flip_y: s[18] != 0.0,
-        opacity: s[19],
-        blend_mode: (s[20] as u8).min(3),
-        shader_id: s[21].to_bits(),
+        flip_x: flags & FLAG_FLIP_X != 0,
+        flip_y: flags & FLAG_FLIP_Y != 0,
+        opacity: s[18],
+        blend_mode: (s[19] as u8).min(3),
+        shader_id: s[20].to_bits(),
+        screen_space: flags & FLAG_SCREEN_SPACE != 0,
+    }
+}
+
+/// Submit a batch of sprites from a packed Float32Array.
+/// Each sprite is SPRITE_STRIDE (21) f32 values. See layout above.
+/// Called from TS sprites.ts flush path for bulk submission.
+#[deno_core::op2(fast)]
+pub fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8]) {
+    let floats: &[f32] = bytemuck::cast_slice(data);
+    let sprite_count = floats.len() / SPRITE_STRIDE;
+
+    // Check if a render target is active — batch goes to target or main surface
+    let active_target = {
+        use super::target_ops::TargetState;
+        let ts = state.borrow::<Rc<RefCell<TargetState>>>();
+        ts.borrow().active_target
     };
 
     if let Some(target_id) = active_target {
@@ -309,7 +323,7 @@ pub fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8]) {
         queue.reserve(sprite_count);
         for i in 0..sprite_count {
             let base = i * SPRITE_STRIDE;
-            queue.push(parse_cmd(&floats[base..base + SPRITE_STRIDE]));
+            queue.push(parse_sprite(&floats[base..base + SPRITE_STRIDE]));
         }
     } else {
         let bridge = state.borrow::<Rc<RefCell<RenderBridgeState>>>();
@@ -317,7 +331,7 @@ pub fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8]) {
         b.sprite_commands.reserve(sprite_count);
         for i in 0..sprite_count {
             let base = i * SPRITE_STRIDE;
-            b.sprite_commands.push(parse_cmd(&floats[base..base + SPRITE_STRIDE]));
+            b.sprite_commands.push(parse_sprite(&floats[base..base + SPRITE_STRIDE]));
         }
     }
 }
@@ -408,6 +422,14 @@ pub fn op_is_key_down(state: &mut OpState, #[string] key: &str) -> bool {
 pub fn op_is_key_pressed(state: &mut OpState, #[string] key: &str) -> bool {
     let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
     bridge.borrow().keys_pressed.contains(key)
+}
+
+/// Get the text typed this frame.
+#[deno_core::op2]
+#[string]
+pub fn op_get_typed_text(state: &mut OpState) -> String {
+    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
+    bridge.borrow().typed_text.clone()
 }
 
 /// Get mouse position as [x, y].
@@ -539,22 +561,40 @@ pub fn op_get_tile(state: &mut OpState, tilemap_id: u32, gx: u32, gy: u32) -> u3
         .unwrap_or(0)
 }
 
-/// Draw a tilemap's visible tiles as sprite commands (camera-culled).
+/// Draw a tilemap's visible tiles as sprite commands, into the active render target if any.
 /// Accepts f64 (JavaScript's native number type), converts to f32 for GPU.
 #[deno_core::op2(fast)]
 pub fn op_draw_tilemap(state: &mut OpState, tilemap_id: u32, world_x: f64, world_y: f64, layer: i32) {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    let mut b = bridge.borrow_mut();
-    let cam_x = b.camera_x;
-    let cam_y = b.camera_y;
-    let cam_zoom = b.camera_zoom;
-    // Default viewport for culling; actual viewport is synced by renderer
-    let vp_w = 800.0;
-    let vp_h = 600.0;
+    let mut bridge = state.borrow::<Rc<RefCell<RenderBridgeState>>>().borrow_mut();
+    let mut targets = state.borrow::<Rc<RefCell<super::target_ops::TargetState>>>().borrow_mut();
 
-    if let Some(tm) = b.tilemaps.get(tilemap_id) {
-        let cmds = tm.bake_visible(world_x as f32, world_y as f32, layer, cam_x, cam_y, cam_zoom, vp_w, vp_h);
-        b.sprite_commands.extend(cmds);
+    let camera = match targets.active_target {
+        Some(id) => match targets.sizes.get(&id) {
+            Some(&(width, height)) => Camera2D::for_target(width, height),
+            None => return, // destroyed
+        },
+        None => {
+            // The renderer clamps the camera like this before it draws the frame.
+            let mut camera = Camera2D {
+                x: bridge.camera_x,
+                y: bridge.camera_y,
+                zoom: bridge.camera_zoom,
+                viewport_size: [bridge.viewport_width, bridge.viewport_height],
+                bounds: bridge.camera_bounds,
+            };
+            camera.clamp_to_bounds();
+            camera
+        }
+    };
+
+    let Some(tilemap) = bridge.tilemaps.get(tilemap_id) else { return };
+    let [width, height] = camera.viewport_size;
+    let tiles = tilemap.bake_visible(
+        world_x as f32, world_y as f32, layer, camera.x, camera.y, camera.zoom, width, height,
+    );
+    match targets.active_target {
+        Some(id) => targets.target_sprite_queues.entry(id).or_default().extend(tiles),
+        None => bridge.sprite_commands.extend(tiles),
     }
 }
 
@@ -1414,6 +1454,7 @@ deno_core::extension!(
         op_upload_rgba_texture,
         op_is_key_down,
         op_is_key_pressed,
+        op_get_typed_text,
         op_get_mouse_position,
         op_is_mouse_button_down,
         op_is_mouse_button_pressed,
@@ -1477,3 +1518,34 @@ deno_core::extension!(
         op_is_touch_active,
     ],
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_sprite_reads_every_slot() {
+        let mut slots: Vec<f32> = (0..SPRITE_STRIDE).map(|i| i as f32).collect();
+        slots[0] = f32::from_bits(7);
+        slots[5] = f32::from_bits(-3i32 as u32);
+        slots[19] = 2.0;
+        slots[20] = f32::from_bits(9);
+        // Bits as sprites.ts writes them: 1 flips x, 2 flips y, 4 is screen space.
+        for (bits, flags) in [
+            (0, [false, false, false]),
+            (1, [true, false, false]),
+            (2, [false, true, false]),
+            (4, [false, false, true]),
+            (7, [true, true, true]),
+        ] {
+            slots[17] = f32::from_bits(bits);
+            let c = parse_sprite(&slots);
+            assert_eq!([c.flip_x, c.flip_y, c.screen_space], flags, "flags {bits}");
+            assert_eq!((c.texture_id, c.layer, c.blend_mode, c.shader_id), (7, -3, 2, 9));
+            assert_eq!([c.x, c.y, c.w, c.h], [1.0, 2.0, 3.0, 4.0]);
+            assert_eq!([c.uv_x, c.uv_y, c.uv_w, c.uv_h], [6.0, 7.0, 8.0, 9.0]);
+            assert_eq!([c.tint_r, c.tint_g, c.tint_b, c.tint_a], [10.0, 11.0, 12.0, 13.0]);
+            assert_eq!([c.rotation, c.origin_x, c.origin_y, c.opacity], [14.0, 15.0, 16.0, 18.0]);
+        }
+    }
+}

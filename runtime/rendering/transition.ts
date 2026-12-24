@@ -29,7 +29,6 @@
 import { drawSprite } from "./sprites.ts";
 import { createSolidTexture } from "./texture.ts";
 import { getViewportSize } from "./input.ts";
-import { getCamera } from "./camera.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -216,35 +215,20 @@ export function _resetScreenTransition(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Screen-space helpers
-// ---------------------------------------------------------------------------
-
-/** Convert screen-space rect to world-space for drawSprite. */
-function screenToWorld(sx: number, sy: number, sw: number, sh: number) {
-  const cam = getCamera();
-  return {
-    x: cam.x + sx / cam.zoom,
-    y: cam.y + sy / cam.zoom,
-    w: sw / cam.zoom,
-    h: sh / cam.zoom,
-  };
-}
-
-// ---------------------------------------------------------------------------
 // Transition renderers
 // ---------------------------------------------------------------------------
 
 function drawFade(progress: number): void {
   const tex = getColorTex(color.r, color.g, color.b);
   const { width: vpW, height: vpH } = getViewportSize();
-  const world = screenToWorld(0, 0, vpW, vpH);
   drawSprite({
     textureId: tex,
-    x: world.x,
-    y: world.y,
-    w: world.w,
-    h: world.h,
+    x: 0,
+    y: 0,
+    w: vpW,
+    h: vpH,
     layer,
+    screenSpace: true,
     opacity: progress,
   });
 }
@@ -253,14 +237,14 @@ function drawWipe(progress: number): void {
   const tex = getColorTex(color.r, color.g, color.b);
   const { width: vpW, height: vpH } = getViewportSize();
   const wipeW = vpW * progress;
-  const world = screenToWorld(0, 0, wipeW, vpH);
   drawSprite({
     textureId: tex,
-    x: world.x,
-    y: world.y,
-    w: world.w,
-    h: world.h,
+    x: 0,
+    y: 0,
+    w: wipeW,
+    h: vpH,
     layer,
+    screenSpace: true,
   });
 }
 
@@ -277,30 +261,26 @@ function drawCircleIris(progress: number): void {
   // Top
   const topH = Math.max(0, vpH / 2 - radius);
   if (topH > 0) {
-    const w = screenToWorld(0, 0, vpW, topH);
-    drawSprite({ textureId: tex, x: w.x, y: w.y, w: w.w, h: w.h, layer });
+    drawSprite({ textureId: tex, x: 0, y: 0, w: vpW, h: topH, layer, screenSpace: true });
   }
   // Bottom
   const botY = vpH / 2 + radius;
   const botH = Math.max(0, vpH - botY);
   if (botH > 0) {
-    const w = screenToWorld(0, botY, vpW, botH);
-    drawSprite({ textureId: tex, x: w.x, y: w.y, w: w.w, h: w.h, layer });
+    drawSprite({ textureId: tex, x: 0, y: botY, w: vpW, h: botH, layer, screenSpace: true });
   }
   // Left
   const leftW = Math.max(0, vpW / 2 - radius);
   const midTop = topH;
   const midH = vpH - topH - botH;
   if (leftW > 0 && midH > 0) {
-    const w = screenToWorld(0, midTop, leftW, midH);
-    drawSprite({ textureId: tex, x: w.x, y: w.y, w: w.w, h: w.h, layer });
+    drawSprite({ textureId: tex, x: 0, y: midTop, w: leftW, h: midH, layer, screenSpace: true });
   }
   // Right
   const rightX = vpW / 2 + radius;
   const rightW = Math.max(0, vpW - rightX);
   if (rightW > 0 && midH > 0) {
-    const w = screenToWorld(rightX, midTop, rightW, midH);
-    drawSprite({ textureId: tex, x: w.x, y: w.y, w: w.w, h: w.h, layer });
+    drawSprite({ textureId: tex, x: rightX, y: midTop, w: rightW, h: midH, layer, screenSpace: true });
   }
 }
 
@@ -320,30 +300,26 @@ function drawDiamond(progress: number): void {
   // Top region
   const topH = Math.max(0, cy - halfH);
   if (topH > 0) {
-    const w = screenToWorld(0, 0, vpW, topH);
-    drawSprite({ textureId: tex, x: w.x, y: w.y, w: w.w, h: w.h, layer });
+    drawSprite({ textureId: tex, x: 0, y: 0, w: vpW, h: topH, layer, screenSpace: true });
   }
   // Bottom region
   const botY = cy + halfH;
   const botH = Math.max(0, vpH - botY);
   if (botH > 0) {
-    const w = screenToWorld(0, botY, vpW, botH);
-    drawSprite({ textureId: tex, x: w.x, y: w.y, w: w.w, h: w.h, layer });
+    drawSprite({ textureId: tex, x: 0, y: botY, w: vpW, h: botH, layer, screenSpace: true });
   }
   // Left region (middle strip)
   const leftW = Math.max(0, cx - halfW);
   const midTop = topH;
   const midH = vpH - topH - botH;
   if (leftW > 0 && midH > 0) {
-    const w = screenToWorld(0, midTop, leftW, midH);
-    drawSprite({ textureId: tex, x: w.x, y: w.y, w: w.w, h: w.h, layer });
+    drawSprite({ textureId: tex, x: 0, y: midTop, w: leftW, h: midH, layer, screenSpace: true });
   }
   // Right region (middle strip)
   const rightX = cx + halfW;
   const rightW = Math.max(0, vpW - rightX);
   if (rightW > 0 && midH > 0) {
-    const w = screenToWorld(rightX, midTop, rightW, midH);
-    drawSprite({ textureId: tex, x: w.x, y: w.y, w: w.w, h: w.h, layer });
+    drawSprite({ textureId: tex, x: rightX, y: midTop, w: rightW, h: midH, layer, screenSpace: true });
   }
 }
 
@@ -362,14 +338,14 @@ function drawPixelate(progress: number): void {
 
   // For large block sizes, just draw a single rect
   if (blockSize >= Math.min(vpW, vpH) / 2) {
-    const world = screenToWorld(0, 0, vpW, vpH);
     drawSprite({
       textureId: tex,
-      x: world.x,
-      y: world.y,
-      w: world.w,
-      h: world.h,
+      x: 0,
+      y: 0,
+      w: vpW,
+      h: vpH,
       layer,
+      screenSpace: true,
       opacity: progress,
     });
     return;
@@ -385,14 +361,14 @@ function drawPixelate(progress: number): void {
       const sy = gy * blockSize;
       const sw = Math.min(blockSize, vpW - sx);
       const sh = Math.min(blockSize, vpH - sy);
-      const world = screenToWorld(sx, sy, sw, sh);
       drawSprite({
         textureId: tex,
-        x: world.x,
-        y: world.y,
-        w: world.w,
-        h: world.h,
+        x: sx,
+        y: sy,
+        w: sw,
+        h: sh,
         layer,
+        screenSpace: true,
         opacity: alpha,
       });
     }

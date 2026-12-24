@@ -74,13 +74,13 @@ The script lists all 92 module bindings and the 40 of 63 host bridge fields that
 
 **Clocks.** `getDeltaTime` is measured wall time, capped by the host at 0.25 s and by `maxDeltaTime` if set. Tweens, particles, transitions, animated tiles and autosave each accumulate their own copy. Physics steps at 1/60 s from a private accumulator. `Date.now` stamps history, saves, snapshots and sounds. No logical tick exists. [#14](https://github.com/jsvd/arcane/issues/14) should add one and pass it to rules.
 
-**Random streams.** Game code uses seeded `Rng` handles. `Math.random` drives TypeScript particles, shake and pitch variation, plus rules in Breakout. Rust particles use a separate xorshift stream seeded by emitter ID. `generateId` returns a random UUID.
+**Random streams.** Game code uses seeded `Rng` handles. `Math.random` drives TypeScript particles, shake and pitch variation, plus rules in Breakout. `generateId` returns a random UUID.
 
 **Identifiers.** Entity IDs are strings the game chooses, but store paths address array positions. Tween, node, animation, emitter and sound IDs come from module counters that restart at each reload. Texture and sound asset counters live in Rust and do not.
 
 **Order within a frame.** Reload check, input sync, tweens, particles, transition, game callback, camera, sprite flush, asset uploads, audio, geometry, then inspector and MCP requests.
 
-**Physics cannot be snapshotted.** The ops exist, but no runtime registers them [A4]. By reading, their format omits joints, sleep and the accumulator, and restore ignores angle, angular velocity and body IDs and turns polygons into boxes. Refuse to fork a game whose rules use physics until this is rebuilt.
+**Physics cannot be snapshotted.** There are no ops for it [A4]. Earlier ones were never registered, lost joints, sleep and rotation, and are gone. Refuse to fork a game whose rules use physics until this is built.
 
 ## Store against plain state
 

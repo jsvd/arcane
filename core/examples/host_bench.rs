@@ -19,7 +19,7 @@ use arcane_core::scripting::geometry_ops::{GeoCommand, GeoState};
 use arcane_core::scripting::render_ops::RenderBridgeState;
 use arcane_core::scripting::sdf_ops::SdfState;
 use arcane_core::scripting::{
-    geometry_ops, particle_ops, physics_ops, render_ops, sdf_ops, target_ops, ArcaneRuntime,
+    geometry_ops, physics_ops, render_ops, sdf_ops, target_ops, ArcaneRuntime,
     ImportMap, TsModuleLoader,
 };
 use deno_core::{JsRuntime, ModuleSpecifier, OpState, RuntimeOptions};
@@ -65,7 +65,7 @@ fn op_proto_read_frame(state: &mut OpState, #[buffer] out: &mut [u8]) -> u32 {
     end as u32
 }
 
-/// f32 per shape: kind, layer, r g b a, then `x1 y1 x2 y2 x3 y3` or `x1 y1 x2 y2 thickness 0`.
+/// f32 per shape: kind (1 for a line, plus 2 in screen space), layer, r g b a, then `x1 y1 x2 y2 x3 y3` or `x1 y1 x2 y2 thickness 0`.
 const SHAPE_FLOATS: usize = 12;
 
 /// All triangles and lines of a frame in draw order, in one crossing.
@@ -77,10 +77,12 @@ fn op_proto_submit_geometry(state: &mut OpState, #[buffer] data: &[u8]) {
     geo.commands.extend(floats.chunks_exact(SHAPE_FLOATS).map(|s| {
         let (layer, r, g, b, a) = (s[1] as i32, s[2], s[3], s[4], s[5]);
         let (x1, y1, x2, y2) = (s[6], s[7], s[8], s[9]);
-        if s[0] == 0.0 {
-            GeoCommand::Triangle { x1, y1, x2, y2, x3: s[10], y3: s[11], r, g, b, a, layer }
+        let kind = s[0] as u32;
+        let screen_space = kind & 2 != 0;
+        if kind & 1 == 0 {
+            GeoCommand::Triangle { x1, y1, x2, y2, x3: s[10], y3: s[11], r, g, b, a, layer, screen_space }
         } else {
-            GeoCommand::LineSeg { x1, y1, x2, y2, thickness: s[10], r, g, b, a, layer }
+            GeoCommand::LineSeg { x1, y1, x2, y2, thickness: s[10], r, g, b, a, layer, screen_space }
         }
     }));
 }
@@ -110,7 +112,6 @@ fn create_runtime(entry: &Path, bridge: &Bridge) -> JsRuntime {
             render_ops::render_ext::init(),
             physics_ops::physics_ext::init(),
             geometry_ops::geometry_ext::init(),
-            particle_ops::particle_ext::init(),
             target_ops::target_ext::init(),
             sdf_ops::sdf_ext::init(),
             proto_ext::init(),
@@ -123,7 +124,6 @@ fn create_runtime(entry: &Path, bridge: &Bridge) -> JsRuntime {
         state.put(bridge.clone());
         state.put(Rc::new(RefCell::new(physics_ops::PhysicsState(None))));
         state.put(Rc::new(RefCell::new(GeoState::new())));
-        state.put(Rc::new(RefCell::new(particle_ops::ParticleState::new())));
         state.put(Rc::new(RefCell::new(target_ops::TargetState::new())));
         state.put(Rc::new(RefCell::new(SdfState::new())));
     }

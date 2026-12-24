@@ -45,10 +45,8 @@ arcane/
 │   │   │   ├── runtime.rs         — ArcaneRuntime: V8 + module loader + crypto polyfill
 │   │   │   ├── test_runner.rs     — V8 test runner with #[op2] result reporting
 │   │   │   ├── render_ops.rs      — #[op2] ops: sprites, camera, tilemap, lighting, input, audio, font, viewport
-│   │   │   ├── replay_ops.rs     — #[op2] ops: physics snapshot, recording, replay
 │   │   │   ├── save_files.rs    — Save files behind the op_*_file ops: key check, atomic write
 │   │   │   ├── geometry_ops.rs   — #[op2] ops: op_geo_triangle, op_geo_line → GeoState
-│   │   │   ├── particle_ops.rs   — #[op2] ops: Rust-native particle simulation
 │   │   │   ├── target_ops.rs     — #[op2] ops: render-to-texture (stub, future)
 │   │   │   └── physics_ops.rs    — #[op2] ops: physics world, bodies, constraints, queries (NOT feature-gated)
 │   │   ├── physics/               — Homebrew rigid body physics (NOT feature-gated)
@@ -64,6 +62,7 @@ arcane/
 │   │   ├── renderer/              — [feature = "renderer"]
 │   │   │   ├── mod.rs             — Renderer: owns GPU, sprite pipeline, textures, lighting
 │   │   │   ├── gpu.rs             — GpuContext: wgpu device/surface/pipeline setup
+│   │   │   ├── scene.rs           — Scene: draws world, GI, then screen space, each in layer order
 │   │   │   ├── sprite.rs          — SpritePipeline: instanced quad rendering + lighting
 │   │   │   ├── texture.rs         — TextureStore: handle-based texture loading + raw upload
 │   │   │   ├── camera.rs          — Camera2D: position, zoom, view/proj matrix
@@ -86,7 +85,8 @@ arcane/
 │   │   │   └── input.rs           — Keyboard/mouse state tracking
 │   │   └── agent/                 — [feature = "renderer"]
 │   │       ├── mod.rs             — InspectorRequest/Response types, channel types
-│   │       └── inspector.rs       — tiny_http HTTP server on background thread
+│   │       ├── inspector.rs       — tiny_http HTTP server on background thread
+│   │       └── local_http.rs      — Loopback-only listener shared by inspector, MCP and catalog
 │   │   └── audio/                 — [feature = "renderer"]
 │   │       └── mod.rs             — AudioCommand, audio_channel(), start_audio_thread() (rodio)
 │   └── tests/                     — Rust integration tests

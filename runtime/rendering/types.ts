@@ -77,8 +77,9 @@ export type SpriteOptions = {
    */
   blendMode?: "alpha" | "additive" | "multiply" | "screen";
   /**
-   * If true, x/y are screen pixels (HUD) and the engine converts to world
-   * coordinates using the camera. If false, x/y are world units. Default: false.
+   * If true, x/y/w/h are screen pixels (HUD). The sprite ignores the camera, lighting
+   * and GI, and draws on top of the whole world. If false, they are world units.
+   * Default: false.
    */
   screenSpace?: boolean;
   /** Custom shader handle from createShaderFromSource(). Default: 0 (built-in shader). */
@@ -112,8 +113,8 @@ export type CameraState = {
 /**
  * Valid key name for {@link isKeyDown} and {@link isKeyPressed}.
  *
- * Arcane uses winit's logical key representation, NOT DOM KeyboardEvent.code.
- * - Letters are **lowercase single characters**: `"a"`, `"b"`, ..., `"z"`
+ * Arcane names keys by what they type in the current layout, NOT by DOM KeyboardEvent.code.
+ * - Letters are **lowercase single characters**, also with Shift held: `"a"`, `"b"`, ..., `"z"`
  * - Digits are **single characters**: `"0"`, `"1"`, ..., `"9"`
  * - Named keys: `"Space"`, `"Enter"`, `"Escape"`, `"ArrowUp"`, etc.
  *

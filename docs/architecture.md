@@ -90,10 +90,6 @@ The full per-frame GPU rendering pipeline executes in this order:
 
 The geometry pipeline (`core/renderer/geometry.rs`, `shaders/geom.wgsl`) draws all shape primitives (circles, lines, triangles, arcs, sectors, ellipses, rings, capsules, polygons) as colored triangles via a dedicated `TriangleList` render pipeline. It shares the sprite pipeline's camera bind group and renders after the sprite batch using `LoadOp::Load` (overlay on top of sprites, no clear). Lines are expanded into quads (2 triangles) on the CPU side.
 
-#### Particle Simulation (Rust-Native)
-
-Particle simulation runs in Rust (`core/src/scripting/particle_ops.rs`) for performance. TS creates emitters via `op_create_emitter(configJSON)`, then each frame calls `op_update_emitter(id, dt, cx, cy)` which runs integration, spawning, and killing in Rust using xorshift32 RNG and semi-implicit Euler. TS reads back packed sprite data via `op_get_emitter_sprite_data(id)` and renders via `drawSprite()`. This eliminates the O(N) per-particle op-crossing overhead of the previous pure-TS simulation.
-
 ### Physics (`core/physics/`)
 - Homebrew 2D rigid body physics (not feature-gated. Runs in `arcane dev`, `describe` and `inspect`. `arcane test` and Node do not have it, see the [host audit](audits/host-boundaries.md))
 - Shapes: AABB, circle, convex polygon
@@ -111,7 +107,7 @@ Particle simulation runs in Rust (`core/src/scripting/particle_ops.rs`) for perf
 - V8 embedding via deno_core
 - Script hot-reload (creates fresh V8 isolate on file change)
 - FFI bridge between TS game logic and Rust systems
-- Op files: `render_ops.rs` (sprites, camera, tilemap, lighting, audio), `physics_ops.rs` (bodies, constraints, queries), `geometry_ops.rs` (triangles, line segments via GeoState), `particle_ops.rs` (emitter lifecycle, simulation via ParticleState), `replay_ops.rs` (physics snapshots), `target_ops.rs` (render-to-texture)
+- Op files: `render_ops.rs` (sprites, camera, tilemap, lighting, audio), `physics_ops.rs` (bodies, constraints, queries), `geometry_ops.rs` (triangles, line segments via GeoState), `target_ops.rs` (render-to-texture)
 
 ### Platform (`core/platform/`)
 - Windowing (winit)
@@ -169,7 +165,7 @@ const roll = left.rng.int(1, 20); // right still has its original cursor
 - Capture rejects cycles, non-finite numbers, accessors and unsupported values with a path such as `$.enemies[1].hp`. Decode validates the envelope, tags, references and RNG words. The generic type argument describes the expected game schema. Validate game-specific fields before replacing live state.
 - For recordings, use `serializeRecording` and `deserializeRecording`. The latter also reads valid unversioned JSON recordings. A method or cursor already discarded by an older JSON writer cannot be recovered. Decode into a temporary value and retain the original bytes until validation succeeds.
 - For save files, use [`createSaveStore`](../runtime/persistence/save.ts). It wraps the same encoding in a file with a save version, runs migrations and never overwrites data it cannot load. See [Save migrations](save-migrations.md), including [how recordings relate to save versions](save-migrations.md#recordings-and-save-versions).
-- [WorldSnapshot](../runtime/testing/snapshot.ts) is a separate subsystem format. Pass `rng.snapshot()` to its `prng` field. To include logical state in its JSON-only `userData`, pass the string returned by `encodeSnapshot` and decode it on restore. Native physics snapshots, inspector JSON and file-watcher reloads have separate lifecycles.
+- [WorldSnapshot](../runtime/testing/snapshot.ts) is a separate subsystem format. Pass `rng.snapshot()` to its `prng` field. To include logical state in its JSON-only `userData`, pass the string returned by `encodeSnapshot` and decode it on restore. Native physics cannot be captured. Inspector JSON and file-watcher reloads have separate lifecycles.
 
 ### Systems (`runtime/systems/`)
 - Declarative system/rule definitions
@@ -192,7 +188,6 @@ drawCircle(x, y, r, color) →      Geometry pipeline: colored triangles
 setCamera(x, y, zoom)      →      Update view matrix
 addPointLight(x, y, ...)   →      Update light uniform
 drawText(str, x, y, opts)  →      Emit text command
-updateParticles(id, dt)     →      Rust-native particle simulation + packed readback
 ```
 
 For performance-critical paths, bulk submission is available:
@@ -249,6 +244,7 @@ arcane/
 ├── core/                    # Rust engine core
 │   ├── renderer/            # wgpu-based 2D renderer
 │   │   ├── mod.rs           # Renderer: GPU, sprites, textures, camera, lighting
+│   │   ├── scene.rs         # Frame order: world, GI, screen space
 │   │   ├── sprite.rs        # Instanced quad rendering + lighting
 │   │   ├── geometry.rs      # GPU geometry batch: colored triangles/lines for shapes
 │   │   ├── tilemap.rs       # Tile data, atlas UV, camera culling
@@ -266,7 +262,7 @@ arcane/
 │   ├── audio/               # rodio-based sound loading + playback
 │   ├── physics/             # Homebrew 2D rigid body physics
 │   ├── agent/               # HTTP inspector + MCP server
-│   ├── scripting/           # V8 embedding, hot-reload, render/physics/geometry/particle/replay/target ops
+│   ├── scripting/           # V8 embedding, hot-reload, render/physics/geometry/target ops
 │   └── platform/            # Windowing (winit), input (keyboard, mouse, gamepad, touch)
 │
 ├── runtime/                 # TypeScript game runtime

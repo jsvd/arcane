@@ -18,7 +18,6 @@ import {
   isKeyPressed,
   isMouseButtonPressed,
   createSolidTexture,
-  drawText,
   setCameraBounds,
   trackTarget,
   getMouseWorldPosition,
@@ -32,7 +31,7 @@ import type { IsoConfig } from "../../runtime/rendering/index.ts";
 import { findPath } from "../../runtime/pathfinding/index.ts";
 import type { PathGrid } from "../../runtime/pathfinding/index.ts";
 import { updateTweens } from "../../runtime/tweening/index.ts";
-import { createGame, createSpriteGroup, drawSpriteGroup, getSpritePart } from "../../runtime/game/index.ts";
+import { createGame, hud, createSpriteGroup, drawSpriteGroup, getSpritePart } from "../../runtime/game/index.ts";
 import { drawLine, rgb } from "../../runtime/ui/index.ts";
 import { updateCameraTest } from "./camera-test.ts";
 
@@ -600,40 +599,29 @@ function render(): void {
   }
 
   // 6. HUD
-  const cam = getCamera();
-  const scale = 1 / cam.zoom;
-  const hudX = cam.x;
-  const hudY = cam.y;
-
-  // HUD background with border
-  const bgX = hudX + 6 * scale;
-  const bgY = hudY + 6 * scale;
-  const bgW = 270 * scale;
-  const bgH = 52 * scale;
-  drawSprite({ textureId: TEX_BLACK, x: bgX - 1 * scale, y: bgY - 1 * scale, w: bgW + 2 * scale, h: bgH + 2 * scale, layer: 9499, opacity: 0.6 });
-  drawSprite({ textureId: TEX_HUD_BG, x: bgX, y: bgY, w: bgW, h: bgH, layer: 9500, opacity: 0.85 });
+  // Background with border
+  drawSprite({ textureId: TEX_BLACK, x: 5, y: 5, w: 272, h: 54, layer: 90, opacity: 0.6, screenSpace: true });
+  drawSprite({ textureId: TEX_HUD_BG, x: 6, y: 6, w: 270, h: 52, layer: 91, opacity: 0.85, screenSpace: true });
   // Subtle top highlight
-  drawSprite({ textureId: TEX_WHITE, x: bgX, y: bgY, w: bgW, h: 1 * scale, layer: 9501, opacity: 0.1 });
+  drawSprite({ textureId: TEX_WHITE, x: 6, y: 6, w: 270, h: 1, layer: 92, opacity: 0.1, screenSpace: true });
 
   const totalCoins = coins.length;
   const allCollected = score === totalCoins;
 
-  drawText(
+  hud.text(
     allCollected ? `All ${totalCoins} coins collected!` : `Coins: ${score} / ${totalCoins}`,
-    hudX + 12 * scale,
-    hudY + 12 * scale,
+    12,
+    12,
     {
-      scale,
-      layer: 9600,
+      scale: 1,
       tint: allCollected
         ? { r: 1, g: 0.9, b: 0.2, a: 1 }
         : { r: 1, g: 1, b: 1, a: 1 },
     },
   );
 
-  drawText("Click=Move  Z/X=Zoom  R=Reset", hudX + 12 * scale, hudY + 28 * scale, {
-    scale: scale * 0.8,
-    layer: 9600,
+  hud.text("Click=Move  Z/X=Zoom  R=Reset", 12, 28, {
+    scale: 0.8,
     tint: { r: 0.6, g: 0.6, b: 0.6, a: 1 },
   });
 }

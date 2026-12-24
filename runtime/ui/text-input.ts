@@ -4,6 +4,8 @@
  * @example
  * const name = createTextInput(100, 200, 200, "Player Name");
  * // In frame loop:
+ * const keys = [...getTypedText()].map((key) => ({ key, pressed: true }));
+ * for (const key of ["Backspace", "ArrowLeft"]) keys.push({ key, pressed: isKeyPressed(key) });
  * updateTextInput(name, mouseX, mouseY, mouseDown, keys);
  * drawTextInput(name, totalTime);
  * const text = name.text;
@@ -46,7 +48,7 @@ export type TextInputStyle = {
 
 /** Key event data passed to updateTextInput. */
 export type TextInputKeyEvent = {
-  /** The key name (e.g. "a", "Backspace", "ArrowLeft"). */
+  /** A typed character (e.g. "a", "A", "!") or a key name (e.g. "Backspace", "ArrowLeft"). */
   key: string;
   /** Whether this key was just pressed this frame. */
   pressed: boolean;

@@ -60,6 +60,7 @@ export type SpriteDrawCall = {
   opacity: number;
   blendMode: string;
   shaderId: number;
+  screenSpace: boolean;
 };
 
 /** A drawText() call (the full text, not individual glyph sprites). */

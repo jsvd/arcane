@@ -26,7 +26,6 @@ import {
   isKeyDown,
   isKeyPressed,
   createSolidTexture,
-  drawText,
   setAmbientLight,
   addPointLight,
   clearLights,
@@ -345,8 +344,8 @@ function drawComparisonScene(dt: number, VPW: number, VPH: number) {
   }
 
   // Labels
-  drawText("Point Lights Only", 30, 20, { scale: 2 });
-  drawText("+ Radiance Cascades GI", halfW + 30, 20, { scale: 2 });
+  hud.text("Point Lights Only", 30, 70, { scale: 2 });
+  hud.text("+ Radiance Cascades GI", halfW + 30, 70, { scale: 2 });
 }
 
 // --- Game bootstrap ---
@@ -386,10 +385,10 @@ game.onFrame((ctx) => {
   }
 
   // Adjust GI intensity (exponential curve: displayed 0-5 maps to actual 0-25)
-  if (isKeyDown("Equal") || isKeyDown("+")) {
+  if (isKeyDown("=") || isKeyDown("+")) {
     giIntensity = Math.min(giIntensity + dt * 2, 5.0);
   }
-  if (isKeyDown("Minus") || isKeyDown("-")) {
+  if (isKeyDown("-")) {
     giIntensity = Math.max(giIntensity - dt * 2, 0.0);
   }
   setGIIntensity(giIntensity * giIntensity);

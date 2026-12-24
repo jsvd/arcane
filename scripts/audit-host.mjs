@@ -55,7 +55,7 @@ const callers = (name) => runtimeFiles.filter((path) => new RegExp(`\\b${name}\\
 
 // First match wins. The last column is a judgement, not something the source can tell.
 const groups = [
-  ["Input", /key|mouse|gamepad|touch/, "DOM events, Gamepad API"],
+  ["Input", /key|typed|mouse|gamepad|touch/, "DOM events, Gamepad API"],
   ["Frame clock and viewport", /delta_time|viewport|scale_factor/, "requestAnimationFrame, ResizeObserver"],
   ["Camera, background", /camera|background/, "Plain TypeScript state"],
   ["Sprites", /sprite_batch|clear_sprites/, "WebGPU. The packed buffer can be used as it is"],
@@ -67,9 +67,7 @@ const groups = [
   ["Text", /msdf/, "Plain TypeScript metrics, WGSL shader"],
   ["Audio", /sound|volume|pitch|instance|spatial/, "Web Audio, after a user gesture"],
   ["Persistence", /file/, "localStorage. IndexedDB would break the synchronous API"],
-  ["Physics snapshot", /physics_state|physics_body_count/, "Same as physics"],
   ["Physics", null, "Compile the Rust module to WebAssembly"],
-  ["Particles (Rust)", /emitter/, "None needed. The TypeScript emitters are the ones games use"],
   ["Agent, tests, UUID", /agent|report_test|uuid/, "Built in or trivial"],
 ];
 const groupOf = (op) => groups.find(([, pattern]) => (pattern ? pattern.test(op.name) : op.file === "physics_ops.rs"))?.[0];
@@ -98,7 +96,7 @@ console.log();
 
 claim("N1", "every op belongs to one group", members.get(undefined)?.map(({ name }) => name) ?? [], []);
 claim("N2", "ops per host", { all: ops.size, test: hosts.test.size, describe: hosts.describe.size, dev: hosts.dev.size },
-  { all: 116, test: 2, describe: 25, dev: 111 });
+  { all: 108, test: 2, describe: 25, dev: 106 });
 claim("N3", "arcane test has no physics, and arcane describe does",
   [hosts.test.has("op_physics_step"), hosts.describe.has("op_physics_step")], [false, true]);
 
@@ -106,13 +104,11 @@ const sniffed = runtimeFiles.flatMap((path) =>
   [...read(path).matchAll(/ops\?\.(op_\w+)\s*===\s*"function"/g)].map(([, name]) => [path, name]));
 claim("N4", "engine modules detect the host by looking for one op each",
   { checks: sniffed.length, modules: new Set(sniffed.map(([path]) => path)).size, ops: new Set(sniffed.map(([, name]) => name)).size },
-  { checks: 30, modules: 20, ops: 24 });
+  { checks: 29, modules: 19, ops: 23 });
 
 claim("N5", "ops in arcane dev that no runtime module calls. The host itself uses the first two",
   [...hosts.dev].filter((name) => callers(name).length === 0),
   ["op_crypto_random_uuid", "op_agent_store_eval_result", "op_set_instance_pitch", "op_sdf_clear"]);
-claim("N6", "the TypeScript wrappers of the Rust particle ops are not exported",
-  read("runtime/particles/emitter.ts").match(/^export .*RustEmitter/gm), null);
 claim("N7", "the physics module depends only on std and itself",
   [...new Set(globSync("core/src/physics/*.rs").flatMap((path) => [...read(path).matchAll(/^use (\w+)/gm)].map(([, crate]) => crate)))].sort(),
   ["std", "super"]);
@@ -145,7 +141,7 @@ it("probe", () => { throw new Error((globalThis as any).__arcaneAgent.describe()
   }
 }
 if (bench) {
-  probe.dev = JSON.parse(run(bench, ["headless", entry, "--frames", "3", "--warmup", "0", "--keys", "A", "--every", "1"])).report;
+  probe.dev = JSON.parse(run(bench, ["headless", entry, "--frames", "3", "--warmup", "0"])).report;
   if (existsSync("scripts/host/.arcane")) rmSync("scripts/host/.arcane", { recursive: true });
 }
 
@@ -168,14 +164,12 @@ claim("F5", "a save key with a dot is accepted in memory and rejected on disk",
     { dotted: "saved", dashed: "saved", missing: null }, { dotted: "rejected", dashed: "saved", missing: null })));
 claim("F6", "no frame runs and the clock stands still without a window",
   observed(({ frames, dt }) => [frames, dt]), expected(headless([0, 0], [3, 0.0167])));
-claim("F7", "a host key named A matches isKeyDown(\"a\") through the override but not from the keyboard",
-  observed(({ capitalA }) => capitalA), expected(headless({ fromKeyboard: false, fromOverride: true }, { fromKeyboard: false, fromOverride: true })));
 claim("F8", "embedded V8 lacks globals that Node and browsers have", observed(({ globals }) => globals.length),
   expected({ node: 6, test: 0, describe: 0, dev: 0 }));
 
 if (bench) {
   const tick = Number(run(bench, ["eval", "scripts/host/physics-repeat.ts", "--expr", "__firstDifference()"]));
-  claim("F9", "the same pile of 60 bodies simulated twice in one isolate differs within ten ticks", tick >= 0 && tick < 10, true);
+  claim("F9", "the same pile of 60 bodies simulated twice in one isolate agrees for 300 ticks", tick, -1);
 }
 
 if (!arcane) console.log("skipped  probes in arcane test and arcane describe: set ARCANE");

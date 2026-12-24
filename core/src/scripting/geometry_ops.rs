@@ -21,6 +21,7 @@ pub enum GeoCommand {
         x3: f32, y3: f32,
         r: f32, g: f32, b: f32, a: f32,
         layer: i32,
+        screen_space: bool,
     },
     LineSeg {
         x1: f32, y1: f32,
@@ -28,6 +29,7 @@ pub enum GeoCommand {
         thickness: f32,
         r: f32, g: f32, b: f32, a: f32,
         layer: i32,
+        screen_space: bool,
     },
 }
 
@@ -36,6 +38,14 @@ impl GeoCommand {
         match self {
             GeoCommand::Triangle { layer, .. } => *layer,
             GeoCommand::LineSeg { layer, .. } => *layer,
+        }
+    }
+
+    /// Whether the points are viewport pixels rather than world units.
+    pub fn screen_space(&self) -> bool {
+        match self {
+            GeoCommand::Triangle { screen_space, .. } => *screen_space,
+            GeoCommand::LineSeg { screen_space, .. } => *screen_space,
         }
     }
 }
@@ -61,6 +71,7 @@ fn op_geo_triangle(
     x3: f64, y3: f64,
     r: f64, g: f64, b: f64, a: f64,
     layer: f64,
+    screen_space: bool,
 ) {
     let geo = state.borrow::<Rc<RefCell<GeoState>>>();
     geo.borrow_mut().commands.push(GeoCommand::Triangle {
@@ -69,6 +80,7 @@ fn op_geo_triangle(
         x3: x3 as f32, y3: y3 as f32,
         r: r as f32, g: g as f32, b: b as f32, a: a as f32,
         layer: layer as i32,
+        screen_space,
     });
 }
 
@@ -83,6 +95,7 @@ fn op_geo_line(
     thickness: f64,
     r: f64, g: f64, b: f64, a: f64,
     layer: f64,
+    screen_space: bool,
 ) {
     let geo = state.borrow::<Rc<RefCell<GeoState>>>();
     geo.borrow_mut().commands.push(GeoCommand::LineSeg {
@@ -91,6 +104,7 @@ fn op_geo_line(
         thickness: thickness as f32,
         r: r as f32, g: g as f32, b: b as f32, a: a as f32,
         layer: layer as i32,
+        screen_space,
     });
 }
 
@@ -113,7 +127,7 @@ mod tests {
             x2: 10.0, y2: 0.0,
             x3: 5.0, y3: 10.0,
             r: 1.0, g: 0.0, b: 0.0, a: 1.0,
-            layer: 5,
+            layer: 5, screen_space: false,
         };
         assert_eq!(cmd.layer(), 5);
     }
@@ -125,7 +139,7 @@ mod tests {
             x2: 100.0, y2: 100.0,
             thickness: 2.0,
             r: 0.0, g: 1.0, b: 0.0, a: 0.5,
-            layer: 10,
+            layer: 10, screen_space: false,
         };
         assert_eq!(cmd.layer(), 10);
     }
@@ -142,12 +156,12 @@ mod tests {
 
         state.commands.push(GeoCommand::Triangle {
             x1: 0.0, y1: 0.0, x2: 10.0, y2: 0.0, x3: 5.0, y3: 10.0,
-            r: 1.0, g: 1.0, b: 1.0, a: 1.0, layer: 0,
+            r: 1.0, g: 1.0, b: 1.0, a: 1.0, layer: 0, screen_space: false,
         });
 
         state.commands.push(GeoCommand::LineSeg {
             x1: 0.0, y1: 0.0, x2: 50.0, y2: 50.0,
-            thickness: 3.0, r: 0.5, g: 0.5, b: 0.5, a: 1.0, layer: 1,
+            thickness: 3.0, r: 0.5, g: 0.5, b: 0.5, a: 1.0, layer: 1, screen_space: false,
         });
 
         assert_eq!(state.commands.len(), 2);
@@ -161,7 +175,7 @@ mod tests {
 
         state.commands.push(GeoCommand::Triangle {
             x1: 0.0, y1: 0.0, x2: 10.0, y2: 0.0, x3: 5.0, y3: 10.0,
-            r: 1.0, g: 0.0, b: 0.0, a: 1.0, layer: 0,
+            r: 1.0, g: 0.0, b: 0.0, a: 1.0, layer: 0, screen_space: false,
         });
 
         let drained: Vec<_> = state.commands.drain(..).collect();

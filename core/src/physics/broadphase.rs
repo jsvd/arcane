@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::types::BodyId;
 
@@ -69,24 +69,18 @@ impl SpatialHash {
         );
     }
 
-    /// Collect unique pairs of bodies that share at least one cell.
+    /// Collect unique pairs of bodies that share at least one cell, ordered by ID.
+    /// The solver's result depends on the order of its input, and the cell map
+    /// iterates in a different order for every world.
     pub fn get_pairs(&self) -> Vec<(BodyId, BodyId)> {
-        let mut seen = HashSet::new();
         let mut pairs = Vec::new();
-
         for cell_bodies in self.cells.values() {
-            let n = cell_bodies.len();
-            for i in 0..n {
-                for j in (i + 1)..n {
-                    let a = cell_bodies[i];
-                    let b = cell_bodies[j];
-                    let pair = if a < b { (a, b) } else { (b, a) };
-                    if seen.insert(pair) {
-                        pairs.push(pair);
-                    }
-                }
+            for (i, &a) in cell_bodies.iter().enumerate() {
+                pairs.extend(cell_bodies[i + 1..].iter().map(|&b| (a.min(b), a.max(b))));
             }
         }
+        pairs.sort_unstable();
+        pairs.dedup();
         pairs
     }
 }

@@ -158,6 +158,12 @@ function getParticle(emitter: Emitter): Particle {
   return particle;
 }
 
+/** A white texture for particles without one of their own. */
+function defaultParticleTexture(): number {
+  _defaultParticleTexture ??= createSolidTexture("__particle_default", { r: 1, g: 1, b: 1, a: 1 });
+  return _defaultParticleTexture;
+}
+
 /**
  * Random number in range [min, max]
  */
@@ -268,10 +274,7 @@ function spawnParticle(emitter: Emitter): void {
   if (config.textureId !== undefined) {
     particle.textureId = config.textureId;
   } else {
-    if (_defaultParticleTexture === undefined) {
-      _defaultParticleTexture = createSolidTexture("__particle_default", { r: 1, g: 1, b: 1, a: 1 });
-    }
-    particle.textureId = _defaultParticleTexture;
+    particle.textureId = defaultParticleTexture();
   }
 
   // Add to active particles
@@ -459,13 +462,6 @@ export function clearEmitters(): void {
   emitters.length = 0;
   _totalAliveCount = 0;
   _warnedAt80Pct = false;
-
-  // Clean up managed bursts
-  for (const burst of _managedBursts.values()) {
-    if (burst.rustId > 0) {
-      destroyRustEmitter(burst.rustId);
-    }
-  }
   _managedBursts.clear();
 }
 
@@ -479,246 +475,8 @@ export function getEmitterCount(): number {
   return emitters.length;
 }
 
-// --- Rust-native particle emitters ---
-// These use the Rust particle simulation backend for better performance.
-// The TS-native emitters above are still available for headless mode and tests.
-
-const hasParticleOps =
-  typeof (globalThis as any).Deno !== "undefined" &&
-  typeof (globalThis as any).Deno?.core?.ops?.op_create_emitter === "function";
-
-/** Active Rust emitter IDs for bulk update. */
-const _rustEmitterIds: number[] = [];
-
-/** Cached positions for Rust emitters: id -> { x, y }. */
-const _rustEmitterPositions: Map<number, { x: number; y: number }> = new Map();
-
 /**
- * Rust emitter configuration for op_create_emitter.
- * Matches the JSON fields expected by the Rust parser.
- */
-interface RustEmitterConfig {
-  /** Spawn rate in particles per second. Default: 10. */
-  spawnRate?: number;
-  /** Minimum particle lifetime in seconds. Default: 0.5. */
-  lifetimeMin?: number;
-  /** Maximum particle lifetime in seconds. Default: 1.5. */
-  lifetimeMax?: number;
-  /** Minimum initial speed in pixels/second. Default: 20. */
-  speedMin?: number;
-  /** Maximum initial speed in pixels/second. Default: 80. */
-  speedMax?: number;
-  /** Emission direction in radians. Default: -PI/2 (upward). */
-  direction?: number;
-  /** Spread angle in radians. Default: PI. */
-  spread?: number;
-  /** Minimum scale. Default: 1. */
-  scaleMin?: number;
-  /** Maximum scale. Default: 1. */
-  scaleMax?: number;
-  /** Starting alpha. Default: 1. */
-  alphaStart?: number;
-  /** Ending alpha (at death). Default: 0. */
-  alphaEnd?: number;
-  /** Gravity X acceleration. Default: 0. */
-  gravityX?: number;
-  /** Gravity Y acceleration. Default: 0. */
-  gravityY?: number;
-  /** Texture ID for particle rendering. Default: 0. */
-  textureId?: number;
-  /** Initial world X position. Default: 0. */
-  x?: number;
-  /** Initial world Y position. Default: 0. */
-  y?: number;
-}
-
-/**
- * Create a Rust-native particle emitter for high-performance simulation.
- * The simulation runs entirely in Rust; TS reads back sprite data for rendering.
- *
- * Returns a numeric emitter ID. Use updateRustEmitter() and drawRustEmitter()
- * each frame.
- *
- * @param config - Emitter configuration.
- * @returns Numeric emitter ID, or 0 if Rust ops are not available.
- */
-function createRustEmitter(config: RustEmitterConfig): number {
-  if (!hasParticleOps) return 0;
-
-  const json = JSON.stringify({
-    spawnRate: config.spawnRate ?? 10,
-    lifetimeMin: config.lifetimeMin ?? 0.5,
-    lifetimeMax: config.lifetimeMax ?? 1.5,
-    speedMin: config.speedMin ?? 20,
-    speedMax: config.speedMax ?? 80,
-    direction: config.direction ?? -Math.PI / 2,
-    spread: config.spread ?? Math.PI,
-    scaleMin: config.scaleMin ?? 1,
-    scaleMax: config.scaleMax ?? 1,
-    alphaStart: config.alphaStart ?? 1,
-    alphaEnd: config.alphaEnd ?? 0,
-    gravityX: config.gravityX ?? 0,
-    gravityY: config.gravityY ?? 0,
-    textureId: config.textureId ?? 0,
-  });
-
-  const id: number = (globalThis as any).Deno.core.ops.op_create_emitter(json);
-  _rustEmitterIds.push(id);
-  _rustEmitterPositions.set(id, { x: config.x ?? 0, y: config.y ?? 0 });
-  return id;
-}
-
-/**
- * Update a Rust-native emitter's simulation (spawn, integrate, cull).
- *
- * @param id - Emitter ID from createRustEmitter().
- * @param dt - Delta time in seconds.
- * @param x - Current emitter world X position (for spawning).
- * @param y - Current emitter world Y position (for spawning).
- */
-function updateRustEmitter(id: number, dt: number, x?: number, y?: number): void {
-  if (!hasParticleOps || id === 0) return;
-
-  const pos = _rustEmitterPositions.get(id);
-  const cx = x ?? pos?.x ?? 0;
-  const cy = y ?? pos?.y ?? 0;
-  if (pos) {
-    pos.x = cx;
-    pos.y = cy;
-  }
-
-  (globalThis as any).Deno.core.ops.op_update_emitter(id, dt, cx, cy);
-}
-
-/**
- * Get the number of live particles in a Rust-native emitter.
- *
- * @param id - Emitter ID from createRustEmitter().
- * @returns Number of alive particles, or 0 if unavailable.
- */
-function getRustEmitterParticleCount(id: number): number {
-  if (!hasParticleOps || id === 0) return 0;
-  return (globalThis as any).Deno.core.ops.op_get_emitter_particle_count(id) as number;
-}
-
-/**
- * Read packed sprite data from a Rust-native emitter.
- * Returns a Float32Array with 6 floats per particle:
- * [x, y, angle, scale, alpha, texture_id_bits]
- *
- * @param id - Emitter ID from createRustEmitter().
- * @returns Float32Array of particle sprite data, or null if unavailable.
- */
-function getRustEmitterSpriteData(id: number): Float32Array | null {
-  if (!hasParticleOps || id === 0) return null;
-
-  const bytes: Uint8Array = (globalThis as any).Deno.core.ops.op_get_emitter_sprite_data(id);
-  if (!bytes || bytes.length === 0) return null;
-
-  return new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
-}
-
-/**
- * Draw all particles from a Rust-native emitter using drawSprite().
- * Reads the packed sprite data from Rust and issues one drawSprite() per particle.
- *
- * @param id - Emitter ID from createRustEmitter().
- * @param opts - Optional overrides for particle size and layer.
- */
-function drawRustEmitter(
-  id: number,
-  opts?: { w?: number; h?: number; layer?: number },
-): void {
-  const data = getRustEmitterSpriteData(id);
-  if (!data) return;
-
-  const pSize = opts?.w ?? 8;
-  const pSizeH = opts?.h ?? pSize;
-  const pLayer = opts?.layer ?? 0;
-  const PARTICLE_STRIDE = 6;
-  const count = data.length / PARTICLE_STRIDE;
-
-  for (let i = 0; i < count; i++) {
-    const base = i * PARTICLE_STRIDE;
-    const x = data[base];
-    const y = data[base + 1];
-    const angle = data[base + 2];
-    const scale = data[base + 3];
-    const alpha = data[base + 4];
-    // texture_id stored as f32 bit pattern
-    const view = new DataView(data.buffer, data.byteOffset);
-    const texId = view.getUint32((base + 5) * 4, true);
-
-    _drawSprite({
-      textureId: texId,
-      x: x - (pSize * scale) / 2,
-      y: y - (pSizeH * scale) / 2,
-      w: pSize * scale,
-      h: pSizeH * scale,
-      layer: pLayer,
-      rotation: angle,
-      opacity: alpha,
-    });
-  }
-}
-
-/**
- * Destroy a Rust-native emitter and free its resources.
- *
- * @param id - Emitter ID from createRustEmitter().
- */
-function destroyRustEmitter(id: number): void {
-  if (!hasParticleOps || id === 0) return;
-  (globalThis as any).Deno.core.ops.op_destroy_emitter(id);
-
-  const idx = _rustEmitterIds.indexOf(id);
-  if (idx !== -1) _rustEmitterIds.splice(idx, 1);
-  _rustEmitterPositions.delete(id);
-}
-
-/**
- * Set the spawn rate of a Rust-native emitter.
- * Set to 0 to stop spawning new particles (useful for burst effects).
- * Existing particles will continue to update and fade out.
- *
- * @param id - Emitter ID from createRustEmitter().
- * @param spawnRate - New spawn rate in particles per second. Use 0 to stop spawning.
- */
-function setRustEmitterSpawnRate(id: number, spawnRate: number): void {
-  if (!hasParticleOps || id === 0) return;
-  (globalThis as any).Deno.core.ops.op_set_emitter_spawn_rate(id, spawnRate);
-}
-
-/**
- * Update all registered Rust-native emitters.
- * Convenience function that calls updateRustEmitter for each active emitter.
- *
- * @param dt - Delta time in seconds.
- */
-function updateAllRustEmitters(dt: number): void {
-  for (const id of _rustEmitterIds) {
-    const pos = _rustEmitterPositions.get(id);
-    updateRustEmitter(id, dt, pos?.x ?? 0, pos?.y ?? 0);
-  }
-}
-
-/**
- * Set the world position of a Rust-native emitter (for spawning).
- *
- * @param id - Emitter ID from createRustEmitter().
- * @param x - World X position.
- * @param y - World Y position.
- */
-function setRustEmitterPosition(id: number, x: number, y: number): void {
-  const pos = _rustEmitterPositions.get(id);
-  if (pos) {
-    pos.x = x;
-    pos.y = y;
-  }
-}
-
-/**
- * Draw all alive TS particles.
+ * Draw all alive particles.
  *
  * By default, particles render as filled circles via the geometry pipeline.
  * When a `textureId` is provided (either per-emitter via `EmitterConfig.textureId`
@@ -1043,34 +801,35 @@ export function stopContinuous(id: string): void {
 
 // --- Self-destructing burst API (spawnBurst) ---
 
-/** Internal state for a managed burst emitter. */
+/** A burst that is still emitting or has particles alive. */
 interface ManagedBurst {
-  /** Rust emitter ID (0 in headless / TS fallback). */
-  rustId: number;
-  /** TS emitter (used in headless mode). */
-  tsEmitter: Emitter | null;
-  /** Remaining time until spawn rate is zeroed. */
-  timer: number;
-  /** Whether spawn rate has been set to 0. */
-  stopped: boolean;
-  /** Draw options. */
-  size: number;
-  layer: number;
+  x: number;
+  y: number;
+  options: Required<BurstOptions>;
+  /** Seconds since the burst started. */
+  elapsed: number;
+  /** Particles emitted so far, dead ones included. */
+  emitted: number;
+  particles: BurstParticle[];
 }
 
-/** Counter for managed burst IDs. */
-let _burstIdCounter = 0;
+interface BurstParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  scale: number;
+  age: number;
+  lifetime: number;
+}
 
-/** Active managed bursts keyed by internal ID. */
-const _managedBursts: Map<number, ManagedBurst> = new Map();
+const _managedBursts: Set<ManagedBurst> = new Set();
 
 /**
  * Spawn a self-destructing particle burst at a position.
  *
  * Creates an emitter that emits `count` particles over `duration` seconds,
  * then automatically stops spawning and cleans up once all particles die.
- * Uses the Rust particle backend when available; falls back to TS emitters
- * in headless mode.
  *
  * Managed bursts are updated and drawn inside {@link updateParticles} —
  * no per-frame bookkeeping needed.
@@ -1089,116 +848,31 @@ const _managedBursts: Map<number, ManagedBurst> = new Map();
  * });
  */
 export function spawnBurst(x: number, y: number, opts?: BurstOptions): void {
-  const count = opts?.count ?? 20;
-  const duration = opts?.duration ?? 0.1;
-  const lifetimeMin = opts?.lifetime?.[0] ?? 0.5;
-  const lifetimeMax = opts?.lifetime?.[1] ?? 1.5;
-  const speedMin = opts?.speedMin ?? 50;
-  const speedMax = opts?.speedMax ?? 200;
-  const direction = opts?.direction ?? 0;
-  const spread = opts?.spread ?? Math.PI * 2;
-  const scaleMin = opts?.scaleMin ?? 0.5;
-  const scaleMax = opts?.scaleMax ?? 1.5;
-  const alphaStart = opts?.alphaStart ?? 1;
-  const alphaEnd = opts?.alphaEnd ?? 0;
-  const gravityX = opts?.gravityX ?? 0;
-  const gravityY = opts?.gravityY ?? 300;
-  const textureId = opts?.textureId ?? 0;
-  const size = opts?.size ?? 8;
-  const layer = opts?.layer ?? 5;
-
-  const spawnRate = count / Math.max(duration, 0.001);
-  const burstId = _burstIdCounter++;
-
-  if (hasParticleOps) {
-    // Rust backend
-    const id = createRustEmitter({
-      spawnRate,
-      lifetimeMin,
-      lifetimeMax,
-      speedMin,
-      speedMax,
-      direction,
-      spread,
-      scaleMin,
-      scaleMax,
-      alphaStart,
-      alphaEnd,
-      gravityX,
-      gravityY,
-      textureId,
-      x,
-      y,
-    });
-
-    _managedBursts.set(burstId, {
-      rustId: id,
-      tsEmitter: null,
-      timer: duration,
-      stopped: false,
-      size,
-      layer,
-    });
-  } else {
-    // TS fallback (headless)
-    // Convert radial params to velocity ranges for TS emitter
-    const halfSpread = spread / 2;
-    const minAngle = direction - halfSpread;
-    const maxAngle = direction + halfSpread;
-    // Approximate velocity range from speed/direction/spread
-    const vxMin = Math.min(
-      Math.cos(minAngle) * speedMin,
-      Math.cos(maxAngle) * speedMin,
-      Math.cos(minAngle) * speedMax,
-      Math.cos(maxAngle) * speedMax,
-      -speedMax,
-    );
-    const vxMax = Math.max(
-      Math.cos(minAngle) * speedMin,
-      Math.cos(maxAngle) * speedMin,
-      Math.cos(minAngle) * speedMax,
-      Math.cos(maxAngle) * speedMax,
-      speedMax,
-    );
-    const vyMin = Math.min(
-      Math.sin(minAngle) * speedMin,
-      Math.sin(maxAngle) * speedMin,
-      Math.sin(minAngle) * speedMax,
-      Math.sin(maxAngle) * speedMax,
-      -speedMax,
-    );
-    const vyMax = Math.max(
-      Math.sin(minAngle) * speedMin,
-      Math.sin(maxAngle) * speedMin,
-      Math.sin(minAngle) * speedMax,
-      Math.sin(maxAngle) * speedMax,
-      speedMax,
-    );
-
-    const emitter = spawnEmitter({
-      shape: "point",
-      x,
-      y,
-      mode: "continuous",
-      rate: spawnRate,
-      lifetime: [lifetimeMin, lifetimeMax],
-      velocityX: [vxMin, vxMax],
-      velocityY: [vyMin, vyMax],
-      startColor: { r: 1, g: 1, b: 1, a: alphaStart },
-      endColor: { r: 1, g: 1, b: 1, a: alphaEnd },
-      scale: [scaleMin, scaleMax],
-      textureId: textureId || undefined,
-    });
-
-    _managedBursts.set(burstId, {
-      rustId: 0,
-      tsEmitter: emitter,
-      timer: duration,
-      stopped: false,
-      size,
-      layer,
-    });
-  }
+  _managedBursts.add({
+    x,
+    y,
+    options: {
+      count: opts?.count ?? 20,
+      duration: opts?.duration ?? 0.1,
+      lifetime: opts?.lifetime ?? [0.5, 1.5],
+      speedMin: opts?.speedMin ?? 50,
+      speedMax: opts?.speedMax ?? 200,
+      direction: opts?.direction ?? 0,
+      spread: opts?.spread ?? Math.PI * 2,
+      scaleMin: opts?.scaleMin ?? 0.5,
+      scaleMax: opts?.scaleMax ?? 1.5,
+      alphaStart: opts?.alphaStart ?? 1,
+      alphaEnd: opts?.alphaEnd ?? 0,
+      gravityX: opts?.gravityX ?? 0,
+      gravityY: opts?.gravityY ?? 300,
+      textureId: opts?.textureId ?? defaultParticleTexture(),
+      size: opts?.size ?? 8,
+      layer: opts?.layer ?? 5,
+    },
+    elapsed: 0,
+    emitted: 0,
+    particles: [],
+  });
 }
 
 /**
@@ -1219,47 +893,52 @@ export function getManagedBurstCount(): number {
  * @internal
  */
 function _updateManagedBursts(dt: number): void {
-  const toRemove: number[] = [];
+  for (const burst of _managedBursts) {
+    const { options, particles } = burst;
 
-  for (const [id, burst] of _managedBursts) {
-    // Count down emission timer
-    if (!burst.stopped) {
-      burst.timer -= dt;
-      if (burst.timer <= 0) {
-        burst.stopped = true;
-        if (burst.rustId > 0) {
-          setRustEmitterSpawnRate(burst.rustId, 0);
-        } else if (burst.tsEmitter) {
-          burst.tsEmitter.active = false;
-        }
-      }
+    burst.elapsed += dt;
+    const progress = burst.elapsed < options.duration ? burst.elapsed / options.duration : 1;
+    for (; burst.emitted < Math.floor(options.count * progress); burst.emitted++) {
+      particles.push(createBurstParticle(burst));
     }
 
-    if (burst.rustId > 0) {
-      // Rust path: update + draw
-      updateRustEmitter(burst.rustId, dt);
-      drawRustEmitter(burst.rustId, { w: burst.size, h: burst.size, layer: burst.layer });
+    let alive = 0;
+    for (const p of particles) {
+      p.age += dt;
+      if (p.age >= p.lifetime) continue;
+      p.vx += options.gravityX * dt;
+      p.vy += options.gravityY * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      particles[alive++] = p;
 
-      // Cleanup when stopped and all particles dead
-      if (burst.stopped && getRustEmitterParticleCount(burst.rustId) === 0) {
-        destroyRustEmitter(burst.rustId);
-        toRemove.push(id);
-      }
-    } else if (burst.tsEmitter) {
-      // TS path: the emitter is already in the global list so updateParticles
-      // handles its particles. We just need to check cleanup.
-      if (burst.stopped) {
-        const alive = burst.tsEmitter.particles.filter((p) => p.alive).length;
-        if (alive === 0) {
-          removeEmitter(burst.tsEmitter);
-          toRemove.push(id);
-        }
-      }
+      const size = options.size * p.scale;
+      _drawSprite({
+        textureId: options.textureId,
+        x: p.x - size / 2,
+        y: p.y - size / 2,
+        w: size,
+        h: size,
+        layer: options.layer,
+        opacity: options.alphaStart + (options.alphaEnd - options.alphaStart) * (p.age / p.lifetime),
+      });
     }
-  }
+    particles.length = alive;
 
-  for (const id of toRemove) {
-    _managedBursts.delete(id);
+    if (progress === 1 && alive === 0) _managedBursts.delete(burst);
   }
 }
 
+function createBurstParticle({ x, y, options }: ManagedBurst): BurstParticle {
+  const angle = options.direction + randomRange(-0.5, 0.5) * options.spread;
+  const speed = randomRange(options.speedMin, options.speedMax);
+  return {
+    x,
+    y,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    scale: randomRange(options.scaleMin, options.scaleMax),
+    age: 0,
+    lifetime: randomRange(options.lifetime[0], options.lifetime[1]),
+  };
+}
