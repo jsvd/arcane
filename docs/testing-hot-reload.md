@@ -10,7 +10,8 @@ Save a file while `arcane dev` runs, and the game goes on at the same tick with 
 4. The old game hands over its world: tick, random cursor and state, as text.
 5. The new code is loaded **in a second V8 isolate**, with its own list of textures, sounds and draws. The old game waits, untouched.
 6. The new code plays one hidden frame, because some games set themselves up in the first one. Then it takes the world, migrates a copy and checks it, and plays a frame that is shown. Both frames take no time and read no keys.
-7. If all of that worked, the new isolate takes the place of the old one. If not, it is dropped.
+7. If a file changed meanwhile, as when an editor or a slow disk had written only half of it, the steps from 3 on start again, three times at most. What was tried is dropped and nothing is reported.
+8. If all of that worked, the new isolate takes the place of the old one. If not, it is dropped.
 
 So a failed edit cannot damage the running game. It keeps its tick, its variables, its camera and its sounds, because it never stopped existing. The code is in [reload.rs](../cli/src/commands/reload.rs) and [reload.ts](../runtime/agent/reload.ts).
 
@@ -75,6 +76,7 @@ The code that runs has a number. It starts at 1, and every attempt to load other
 
 - **The watcher and agents share one path.** Whoever comes second for the same edit gets `unchanged`, or the same refusal again. Nothing is loaded twice. After a type error the types are checked again, because `tsc` also reads files that the game does not load.
 - **Stale requests.** Send the `revision` you worked with, and the reload runs only if the game still runs that one. Otherwise the code is `stale` and nothing is done.
+- **Files that never settle** are refused with `The files changed while they were read`. A later request tries them again.
 - `get_frame_stats` says which revision runs.
 
 ## A game that hangs
@@ -110,7 +112,7 @@ V8 keeps a stack of entered isolates per thread, and an isolate may only be drop
 | Test | What it covers |
 | --- | --- |
 | [reload.test.ts](../runtime/agent/reload.test.ts) | The kept world against an uninterrupted run, migrations, every refusal |
-| `cargo test -p arcane-engine reload` | Two isolates, held saves, hangs, revisions, textures and sounds bound once in 20 edits. No window |
+| `cargo test -p arcane-engine reload` | Two isolates, held saves, hangs, half-written files, revisions, textures and sounds bound once in 20 edits. No window |
 | [check-reload.mjs](../scripts/check-reload.mjs) | A real window: 100 edits, bad edits, a hang, and the roguelike encounter before its hit |
 
 ```sh

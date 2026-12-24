@@ -12,6 +12,8 @@ export type AudioPlayer = {
   run(commands: readonly AudioCommand[]): void;
   /** Call in a handler of a click, a touch or a key. Browsers play nothing before one. */
   unlock(): void;
+  /** Instances that ended since this was last asked, or that were never played. */
+  takeEnded(): readonly number[];
   readonly state: string;
   /** Sounds that were started and have not ended. */
   readonly playing: number;
@@ -20,6 +22,7 @@ export type AudioPlayer = {
 export function createAudioPlayer(context: any, fail: (message: string) => void): AudioPlayer {
   const buffers = new Map<number, any>();
   const sounds = new Map<number, Sound>();
+  let ended: number[] = [];
   const buses: Record<AudioBusName, number> = { sfx: 1, music: 1, ambient: 1, voice: 1 };
   const master = context.createGain();
   master.connect(context.destination);
@@ -37,7 +40,10 @@ export function createAudioPlayer(context: any, fail: (message: string) => void)
 
   const start = (c: AudioCommand & { type: "play" | "playAt" }) => {
     // Before the first click a loop waits for it. A short sound would come too late
-    if (context.state !== "running" && !c.loop) return;
+    if (context.state !== "running" && !c.loop) {
+      ended.push(c.instance);
+      return;
+    }
     const source = context.createBufferSource();
     source.loop = c.loop;
     source.playbackRate.value = c.pitch;
@@ -62,7 +68,11 @@ export function createAudioPlayer(context: any, fail: (message: string) => void)
     gain.connect(out).connect(master);
     setVolume(sound);
     sounds.set(c.instance, sound);
-    source.onended = () => { if (sounds.get(c.instance) === sound) sounds.delete(c.instance); };
+    source.onended = () => {
+      if (sounds.get(c.instance) !== sound) return; // The game stopped it
+      sounds.delete(c.instance);
+      ended.push(c.instance);
+    };
     source.buffer = buffers.get(c.sound);
     source.start();
   };
@@ -88,6 +98,7 @@ export function createAudioPlayer(context: any, fail: (message: string) => void)
           case "playAt":
             if (buffers.has(c.sound)) start(c);
             else if (c.loop) waiting.set(c.instance, c);
+            else ended.push(c.instance);
             break;
           case "move":
             listener = { x: c.listenerX, y: c.listenerY };
@@ -121,6 +132,11 @@ export function createAudioPlayer(context: any, fail: (message: string) => void)
       }
     },
     unlock() { if (context.state !== "running") context.resume(); },
+    takeEnded() {
+      const taken = ended;
+      ended = [];
+      return taken;
+    },
     get state() { return context.state; },
     get playing() { return sounds.size; },
   };

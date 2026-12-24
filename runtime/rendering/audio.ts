@@ -1,5 +1,5 @@
 import { tween } from "../tweening/tween.ts";
-import { draft } from "../host/frame.ts";
+import { draft, takeSoundsEnded } from "../host/frame.ts";
 import { host } from "../host/index.ts";
 import { _refuseEffectInRule } from "../sim/rule-scope.ts";
 
@@ -75,8 +75,15 @@ let listenerX = 0;
 let listenerY = 0;
 const spatialInstances = new Map<InstanceId, { x: number; y: number; loop: boolean }>();
 
+function forgetEnded(): void {
+  for (const id of takeSoundsEnded()) {
+    activeInstances.delete(id);
+    spatialInstances.delete(id);
+  }
+}
+
 /**
- * Remember a sound. The host does not say when one ends, so without a limit every shot of a long game
+ * Remember a sound. A host need not say when one ends, so without a limit every shot of a long game
  * would stay here, and its position would be sent on each frame. Loops go on, so they are never forgotten.
  */
 const MAX_REMEMBERED = 256;
@@ -118,6 +125,7 @@ export function loadSound(path: string): SoundId {
  */
 export function playSound(id: SoundId, options?: PlayOptions): InstanceId {
   _refuseEffectInRule("playSound");
+  forgetEnded();
   const instanceId = nextInstanceId++;
   const bus = options?.bus ?? "sfx";
   const loop_ = options?.loop ?? false;
@@ -348,6 +356,7 @@ export function setListenerPosition(x: number, y: number): void {
  * Should be called once per frame (typically in onFrame callback) if using spatial audio.
  */
 export function updateSpatialAudio(): void {
+  forgetEnded();
   if (spatialInstances.size === 0) return;
 
   const instances = [...spatialInstances].map(([instance, { x, y }]) => ({ instance, x, y }));
@@ -358,6 +367,7 @@ export function updateSpatialAudio(): void {
  * Configure pooling limits for a sound.
  * When maxInstances is reached, either the oldest instance is stopped (policy: "oldest")
  * or new play requests are rejected (policy: "reject").
+ * A sound that has ended makes room. In a test, sounds end when `playFrame({ soundsEnded: [id] })` says so.
  *
  * @param id - Sound handle from loadSound().
  * @param config - Pool configuration.

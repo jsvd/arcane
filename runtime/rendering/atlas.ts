@@ -260,10 +260,10 @@ export function loadAtlasFromDef(
   def: PackDefinition,
   options: LoadAtlasOptions = {}
 ): SpriteAtlas {
-  const basePath = options.basePath ?? "";
-  const sheetPath = basePath + def.primarySheet;
-  const textureId = loadTexture(sheetPath);
+  return createAtlas(def, loadTexture((options.basePath ?? "") + def.primarySheet));
+}
 
+function createAtlas(def: Omit<PackDefinition, "primarySheet">, textureId: TextureId): SpriteAtlas {
   const sheetWidth = def.sheetWidth;
   const sheetHeight = def.sheetHeight;
 
@@ -427,17 +427,7 @@ export function createAtlasBuilder(
     },
 
     build(id: string = "custom"): SpriteAtlas {
-      return loadAtlasFromDef(
-        {
-          id,
-          primarySheet: "", // Not used, texture already loaded
-          sheetWidth,
-          sheetHeight,
-          sprites,
-          tags,
-        },
-        {}
-      );
+      return createAtlas({ id, sheetWidth, sheetHeight, sprites, tags }, textureId);
     },
   };
 }

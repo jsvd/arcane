@@ -135,7 +135,22 @@ enum Commands {
     },
 }
 
+/// `arcane call … | head` closes the pipe while there is more to print. That ends the command, like other
+/// tools, and is no reason to panic.
+fn exit_on_closed_pipe() {
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let message = info.payload().downcast_ref::<String>().map_or("", String::as_str);
+        let closed = if cfg!(windows) { "(os error 232)" } else { "(os error 32)" };
+        if message.starts_with("failed printing to std") && message.contains(closed) {
+            std::process::exit(141); // What a shell reports for SIGPIPE
+        }
+        report(info);
+    }));
+}
+
 fn main() -> anyhow::Result<()> {
+    exit_on_closed_pipe();
     let cli = Cli::parse();
 
     match cli.command {

@@ -12,7 +12,7 @@ For a game that already works, made by someone else or by you last month. Change
 | What are the numbers? | `src/config.ts`, or `src/content.ts` in a structured game |
 | Which rule owns a field? | `arcane explain hero.hp --writers`. Without `defineGame`, search `src/` for the field name |
 | What must stay true? | `arcane understand` lists the invariants. The tests have the rest |
-| Do players have saves? | `grep -rn -e createSaveStore -e version: -e revision: src` |
+| Do players have saves? | `grep -rn -e createSaveStore -e version: -e revision: src`. Without `createSaveStore` there are none, see [below](#4-saves-recordings-and-the-running-game) |
 
 No git? Run `git init`, then commit everything before you edit.
 
@@ -28,7 +28,9 @@ arcane call src/visual.ts execute_action '{"name":"equip","args":{"item":"dagger
 arcane call src/visual.ts play_frames '{"steps":[{"keys":["ArrowRight"],"frames":30}]}' get_state | grep -v '^{"frame"' > .arcane/before.txt
 ```
 
-An empty file means that the command failed. Then write down, before the edit: the revision (`git rev-parse --short HEAD`), the command, and **what you expect to change and what not**. "The ogre has 12 HP instead of 15. The goblin fight stays as it is."
+An empty file means that the command failed. So does exit code 1, but not always by mistake: an action that the rules refuse gives `"status":"rejected"` with the reason, stops the calls after it and makes `arcane call` exit with 1. If a refusal belongs to your baseline, make it the last call, and use a second command for `get_state`. In a script with `set -e`, add `|| true`.
+
+Then write down, before the edit: the revision (`git rev-parse --short HEAD`), the command, and **what you expect to change and what not**. "The ogre has 12 HP instead of 15. The goblin fight stays as it is."
 
 If players have saves, also keep one, made by the old code at a point that uses what you will change. Copy its text into a [test](saves.md#test-it), because git ignores the folder `src/.arcane/saves/` where the window saves. Without a window, let a test print it, then delete that test:
 
@@ -64,6 +66,8 @@ Go through every difference. A new `world` value only says that something in the
 For the balance of a whole game, [compare two versions](testing.md#compare-two-versions) on many seeds. To see how a rule plays out from one tick, use [`compareBranches`](simulation.md#go-back-and-try-something-else).
 
 ## 4. Saves, recordings and the running game
+
+**The game has no save store?** Then no player has a save, and the column for old saves does not apply. Do not add a store or a `version` for your change. Still raise `revision` as the table says, and write "Saves: none" in the handoff. A hot reload still needs a migration when the state changes its shape, or start a new game with `{"state":"reset"}`.
 
 | You changed | Old saves | Old recordings |
 | --- | --- | --- |

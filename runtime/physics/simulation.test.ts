@@ -66,6 +66,15 @@ function checkThatCallsNeedAWorld(): void {
   }
 }
 
+it("createBody refuses a polygon without an area", () => {
+  if (host.physics) P.createPhysicsWorld();
+  for (const vertices of [[], [[0, 0], [10, 0]]] as [number, number][][]) {
+    const make = () => P.createBody({ ...ball, shape: { type: "polygon", vertices } });
+    assert.throws(make, new RegExp(`needs at least 3 vertices for a polygon, not ${vertices.length}`));
+  }
+  if (host.physics) P.destroyPhysicsWorld();
+});
+
 if (!host.physics) {
   describe("physics in Node", () => {
     for (const [name, call] of Object.entries(calls)) {

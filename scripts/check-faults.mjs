@@ -841,6 +841,14 @@ const faults = [
     ],
   },
   {
+    name: "full-pools",
+    breaks: "Sounds that ended still count in their pool, so it stays full for good",
+    file: "runtime/host/frame.ts",
+    from: "if (input.soundsEnded) soundsEnded.push(...input.soundsEnded);",
+    to: "",
+    caughtBy: [["runtime/rendering/audio.test.ts", "make room in a pool for each sound that ended", /falsy value/]],
+  },
+  {
     name: "silent-physics",
     breaks: "In Node, physics calls do nothing and return zeros, as before #81",
     file: "runtime/host/index.ts",

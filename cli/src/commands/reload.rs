@@ -27,6 +27,9 @@ pub struct Limits {
 
 const LIMITS: Limits = Limits { frame: Duration::from_secs(2), load: Duration::from_secs(10) };
 
+/// How often code is tried whose files change meanwhile. A file that is being saved can be read half-written.
+const TRIES: u32 = 3;
+
 const FRAME: &str = "globalThis.__frameCallback?.()";
 const HOW_TO_RESET: &str =
     "To start a new game instead, call hot_reload with {\"state\":\"reset\"} or restart arcane dev";
@@ -114,7 +117,7 @@ impl Session {
 
         let start = Instant::now();
         self.tried += 1;
-        match self.try_code(params.reset) {
+        match self.try_settled_code(params.reset) {
             Ok(Accepted { runtime, bridge, reset }) => {
                 self.runtime.replace_with(runtime);
                 for error in bridge.borrow_mut().accept() {
@@ -149,6 +152,23 @@ impl Session {
                 self.refused.insert(refused).answer(revision)
             }
         }
+    }
+
+    /// Try the code on disk, and again if it is not what is there afterwards.
+    fn try_settled_code(&mut self, reset: bool) -> Result<Accepted, (String, Option<Sources>)> {
+        for _ in 0..TRIES {
+            let before = self.runtime.sources().read_again();
+            let result = self.try_code(reset);
+            // The type check reports no sources, and new code can load files that the old one did not.
+            let read = match &result {
+                Ok(accepted) => Some(accepted.runtime.sources()),
+                Err((_, sources)) => sources.clone(),
+            };
+            if before.unchanged() && read.is_none_or(|sources| sources.unchanged()) {
+                return result;
+            }
+        }
+        Err((format!("The files changed while they were read, {TRIES} times in a row. Save again or call hot_reload"), None))
     }
 
     /// Try the code on disk without touching the running game.
@@ -476,6 +496,48 @@ registerAgent({{ game, world: () => world, commit }});
         assert_eq!(game.reload().0, 422);
         game.write(&code(2, ""));
         assert_eq!(game.reload().1["status"], "unchanged");
+    }
+
+    #[test]
+    fn a_half_written_file_is_read_again() {
+        let mut game = Game::start(&code(1, ""));
+        game.hit();
+        // The first half was saved, and its trial lasts until the rest is on disk too.
+        game.write(&code(1, "while (!createFileStorage().read('written')) {} throw new Error('half');"));
+        let folder = game.folder.path().to_path_buf();
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(500));
+            fs::write(folder.join("game.ts"), code(10, "")).unwrap();
+            fs::create_dir_all(folder.join(".arcane/saves")).unwrap();
+            fs::write(folder.join(".arcane/saves/written.json"), "yes").unwrap();
+        });
+        let (status, body) = game.reload();
+        writer.join().unwrap();
+        assert_eq!((status, &body["status"], &body["revision"]), (200, &json!("reloaded"), &json!(2)), "{body}");
+        game.hit();
+        assert_eq!(game.hp(), "89");
+    }
+
+    #[test]
+    fn files_that_never_settle_are_given_up() {
+        let mut game = Game::start(&code(1, ""));
+        let path = game.folder.path().join("game.ts");
+        let (stop, stopped) = std::sync::mpsc::channel::<()>();
+        let writer = std::thread::spawn(move || {
+            for i in 0.. {
+                fs::write(&path, code(2, &format!("// {i}"))).unwrap();
+                if stopped.recv_timeout(Duration::from_millis(2)).is_ok() {
+                    break;
+                }
+            }
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        let (status, body) = game.reload();
+        stop.send(()).unwrap();
+        writer.join().unwrap();
+        assert_eq!((status, &body["revision"]), (422, &json!(1)), "{body}");
+        assert!(body["error"].as_str().unwrap().contains("changed while they were read"), "{body}");
+        assert_eq!(game.reload().1["status"], "reloaded");
     }
 
     #[test]

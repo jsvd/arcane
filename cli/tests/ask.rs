@@ -4,7 +4,7 @@
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::thread;
 
 use arcane_core::agent::{dispatch, inspector_channel, mcp};
@@ -140,4 +140,21 @@ fn both_say_that_a_game_without_step_cannot_answer() {
         assert_eq!(refused["code"], "unsupported");
         assert!(arcane(PLAIN, words).unwrap_err().contains(refused["error"].as_str().unwrap()));
     }
+}
+
+#[test]
+fn a_reader_that_goes_away_ends_the_command_quietly() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_arcane"))
+        .args(["call", PLAIN, "get_state", "get_state"])
+        .current_dir(root())
+        .env("ARCANE_SKIP_TYPE_CHECK", "1")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take()); // As `| head` does once it has its lines
+    let output = child.wait_with_output().unwrap();
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert!(!errors.contains("panicked"), "{errors}");
+    assert_eq!(output.status.code(), Some(141), "{errors}");
 }

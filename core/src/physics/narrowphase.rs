@@ -458,8 +458,8 @@ pub fn test_collision_manifold(a: &RigidBody, b: &RigidBody) -> Option<ContactMa
         (Shape::Circle { .. }, Shape::Circle { .. }) => circle_vs_circle_manifold(a, b),
         (Shape::Circle { .. }, Shape::AABB { .. }) => circle_vs_aabb_manifold(a, b, false),
         (Shape::AABB { .. }, Shape::Circle { .. }) => circle_vs_aabb_manifold(b, a, true),
-        (Shape::AABB { .. }, Shape::AABB { .. }) => aabb_vs_aabb_manifold(a, b),
-        (Shape::Polygon { .. }, Shape::Polygon { .. }) => polygon_vs_polygon_manifold(a, b),
+        (Shape::AABB { .. }, Shape::AABB { .. }) => aabb_vs_aabb_manifold(a, b, 0.0),
+        (Shape::Polygon { .. }, Shape::Polygon { .. }) => polygon_vs_polygon_manifold(a, b, 0.0),
         (Shape::Circle { .. }, Shape::Polygon { .. }) => circle_vs_polygon_manifold(a, b, false),
         (Shape::Polygon { .. }, Shape::Circle { .. }) => circle_vs_polygon_manifold(b, a, true),
         (Shape::AABB { .. }, Shape::Polygon { .. }) => aabb_vs_polygon_manifold(a, b, false),
@@ -588,7 +588,8 @@ fn circle_vs_aabb_manifold(circle: &RigidBody, aabb: &RigidBody, swapped: bool) 
     })
 }
 
-fn aabb_vs_aabb_manifold(a: &RigidBody, b: &RigidBody) -> Option<ContactManifold> {
+/// Two contact points on the side where they overlap least, also of boxes that are less than `margin` apart.
+fn aabb_vs_aabb_manifold(a: &RigidBody, b: &RigidBody, margin: f32) -> Option<ContactManifold> {
     let (ahw, ahh) = match a.shape {
         Shape::AABB { half_w, half_h } => (half_w, half_h),
         _ => return None,
@@ -603,7 +604,7 @@ fn aabb_vs_aabb_manifold(a: &RigidBody, b: &RigidBody) -> Option<ContactManifold
     let overlap_x = (ahw + bhw) - dx.abs();
     let overlap_y = (ahh + bhh) - dy.abs();
 
-    if overlap_x <= 0.0 || overlap_y <= 0.0 {
+    if overlap_x <= -margin || overlap_y <= -margin {
         return None;
     }
 
@@ -785,8 +786,8 @@ fn clip_segment_to_line(
 }
 
 /// Sutherland-Hodgman polygon clipping for polygon-polygon collision.
-/// Generates a proper 2-point contact manifold.
-fn polygon_vs_polygon_manifold(a: &RigidBody, b: &RigidBody) -> Option<ContactManifold> {
+/// Generates a proper 2-point contact manifold, also of polygons that are up to `margin` apart.
+fn polygon_vs_polygon_manifold(a: &RigidBody, b: &RigidBody, margin: f32) -> Option<ContactManifold> {
     let verts_a = get_world_vertices(a);
     let verts_b = get_world_vertices(b);
 
@@ -798,8 +799,8 @@ fn polygon_vs_polygon_manifold(a: &RigidBody, b: &RigidBody) -> Option<ContactMa
     let (sep_a, edge_a) = find_max_separation(&verts_a, &verts_b);
     let (sep_b, edge_b) = find_max_separation(&verts_b, &verts_a);
 
-    // If either is positive, no collision
-    if sep_a > 0.0 || sep_b > 0.0 {
+    // The larger one is how far they are apart. Negative if they overlap
+    if sep_a > margin || sep_b > margin {
         return None;
     }
 
@@ -856,7 +857,7 @@ fn polygon_vs_polygon_manifold(a: &RigidBody, b: &RigidBody) -> Option<ContactMa
         clipped = clip_segment_to_line(clipped[0], clipped[1], ref_v1, (-ref_tx, -ref_ty));
     }
 
-    // Keep only points behind (or very close to) reference face
+    // Keep only points behind the reference face, or up to `margin` in front of it
     // Tolerance prevents losing contacts due to floating-point precision
     const CLIP_TOLERANCE: f32 = 0.02;
     let mut points = Vec::with_capacity(2);
@@ -864,7 +865,7 @@ fn polygon_vs_polygon_manifold(a: &RigidBody, b: &RigidBody) -> Option<ContactMa
         // Distance behind reference face (negative = behind)
         let sep = (cp.0 - ref_v0.0) * ref_nx + (cp.1 - ref_v0.1) * ref_ny;
 
-        if sep <= CLIP_TOLERANCE {
+        if sep <= margin + CLIP_TOLERANCE {
             // Penetration = -sep
             let penetration = -sep;
 
@@ -1001,7 +1002,7 @@ fn aabb_vs_polygon_manifold(aabb: &RigidBody, poly: &RigidBody, swapped: bool) -
         ..aabb.clone()
     };
 
-    let mut manifold = polygon_vs_polygon_manifold(&aabb_as_poly, poly)?;
+    let mut manifold = polygon_vs_polygon_manifold(&aabb_as_poly, poly, 0.0)?;
 
     if swapped {
         // Swap body IDs and flip normal
@@ -1052,7 +1053,7 @@ pub fn test_collision_manifold_speculative(
             circle_vs_aabb_speculative(b, a, margin, true)
         }
         (Shape::AABB { .. }, Shape::AABB { .. }) => {
-            aabb_vs_aabb_speculative(a, b, margin)
+            aabb_vs_aabb_manifold(a, b, margin)
         }
         (Shape::Polygon { .. }, Shape::Polygon { .. }) => {
             polygon_vs_polygon_speculative(a, b, margin)
@@ -1107,7 +1108,7 @@ fn circle_vs_circle_speculative(a: &RigidBody, b: &RigidBody, margin: f32) -> Op
     let separation = dist - sum_r;
 
     // Only create speculative contact if separated but within margin
-    if separation <= 0.0 || separation > margin {
+    if separation < 0.0 || separation > margin {
         return None;
     }
 
@@ -1169,7 +1170,7 @@ fn circle_vs_aabb_speculative(
     let separation = dist - radius;
 
     // Only speculative if separated but within margin
-    if separation <= 0.0 || separation > margin {
+    if separation < 0.0 || separation > margin {
         return None;
     }
 
@@ -1202,61 +1203,14 @@ fn circle_vs_aabb_speculative(
     })
 }
 
-/// Speculative AABB vs AABB.
-fn aabb_vs_aabb_speculative(a: &RigidBody, b: &RigidBody, margin: f32) -> Option<ContactManifold> {
-    let (ahw, ahh) = match a.shape {
-        Shape::AABB { half_w, half_h } => (half_w, half_h),
-        _ => return None,
-    };
-    let (bhw, bhh) = match b.shape {
-        Shape::AABB { half_w, half_h } => (half_w, half_h),
-        _ => return None,
-    };
-
-    let dx = b.x - a.x;
-    let dy = b.y - a.y;
-
-    // Compute separation on each axis
-    let sep_x = dx.abs() - (ahw + bhw);
-    let sep_y = dy.abs() - (ahh + bhh);
-
-    // Both must be separated, and the smaller separation must be within margin
-    let separation = sep_x.max(sep_y);
-
-    if separation <= 0.0 || separation > margin {
-        return None;
-    }
-
-    // Choose axis of minimum separation for the contact normal
-    let (nx, ny, sep) = if sep_x > sep_y {
-        // X-axis separation
-        let nx = if dx >= 0.0 { 1.0 } else { -1.0 };
-        (nx, 0.0, sep_x)
-    } else {
-        // Y-axis separation
-        let ny = if dy >= 0.0 { 1.0 } else { -1.0 };
-        (0.0, ny, sep_y)
-    };
-
-    // Contact point: surface of A closest to B
-    let cpx = a.x + nx * ahw;
-    let cpy = a.y + ny * ahh;
-
-    let local_a = world_to_local(a, cpx, cpy);
-    let local_b = world_to_local(b, cpx, cpy);
-
-    Some(ContactManifold {
-        body_a: a.id,
-        body_b: b.id,
-        normal: (nx, ny),
-        points: vec![ManifoldPoint::new(local_a, local_b, -sep, ContactID::new(0, 0, 0))],
-        tangent: (-ny, nx),
-        velocity_bias: 0.0,
-    })
-}
-
 /// Speculative polygon vs polygon using SAT separation.
 fn polygon_vs_polygon_speculative(a: &RigidBody, b: &RigidBody, margin: f32) -> Option<ContactManifold> {
+    // Faces that come towards each other need two points. With one, a fast box spins and turns through the wall.
+    if let Some(manifold) = polygon_vs_polygon_manifold(a, b, margin) {
+        return Some(manifold);
+    }
+
+    // No part of the face lies in front of the other one, so take the closest corner.
     let verts_a = get_world_vertices(a);
     let verts_b = get_world_vertices(b);
 
@@ -1272,7 +1226,7 @@ fn polygon_vs_polygon_speculative(a: &RigidBody, b: &RigidBody, margin: f32) -> 
     let separation = sep_a.max(sep_b);
 
     // Only speculative if separated but within margin
-    if separation <= 0.0 || separation > margin {
+    if separation < 0.0 || separation > margin {
         return None;
     }
 
@@ -1380,7 +1334,7 @@ fn circle_vs_polygon_speculative(
     let separation = dist - radius;
 
     // Only speculative if separated but within margin
-    if separation <= 0.0 || separation > margin {
+    if separation < 0.0 || separation > margin {
         return None;
     }
 

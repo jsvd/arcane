@@ -896,6 +896,12 @@
         "runtime/agent/sim.test.ts > resolves key presses, agent calls and headless steps the same, illegal actions included"
       ]
     },
+    "full-pools": {
+      "breaks": "Sounds that ended still count in their pool, so it stays full for good",
+      "caughtBy": [
+        "runtime/rendering/audio.test.ts > make room in a pool for each sound that ended"
+      ]
+    },
     "glass-stops-sight": {
       "breaks": "Everything that stops a projectile stops sight too",
       "caughtBy": [

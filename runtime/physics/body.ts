@@ -31,10 +31,13 @@ export function _boxPolygonVertices(halfW: number, halfH: number): [number, numb
 }
 
 /**
- * Create a rigid body in the physics world.
+ * Create a rigid body in the physics world. Throws for a polygon with fewer than three points.
  */
 export function createBody(def: BodyDef): BodyId {
   const { type, shape, x, y, mass = 1, material, layer = 0x0001, mask = 0xFFFF } = def;
+  if (shape.type === "polygon" && shape.vertices.length < 3) {
+    throw new Error(`createBody() needs at least 3 vertices for a polygon, not ${shape.vertices.length}`);
+  }
   const { restitution = 0.3, friction = 0.5 } = material ?? {};
   return _requireWorld("createBody").createBody({ type, shape, x, y, mass, restitution, friction, layer, mask });
 }

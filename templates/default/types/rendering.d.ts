@@ -953,6 +953,7 @@ declare module "@arcane/runtime/rendering" {
    * Configure pooling limits for a sound.
    * When maxInstances is reached, either the oldest instance is stopped (policy: "oldest")
    * or new play requests are rejected (policy: "reject").
+   * A sound that has ended makes room. In a test, sounds end when `playFrame({ soundsEnded: [id] })` says so.
    *
    * @param id - Sound handle from loadSound().
    * @param config - Pool configuration.

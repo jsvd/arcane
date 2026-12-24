@@ -69,6 +69,8 @@ setPoolConfig(sfx, { maxInstances: 3, policy: "oldest" });
 // With policy "reject", playSound() returns 0 for a sound that does not play
 ```
 
+A sound makes room when it ends or is stopped, at the latest a few frames later. A test has no speakers, so there a sound ends only when you say so: `playFrame({ soundsEnded: [id] })`.
+
 ## Music Crossfade Between Zones
 
 ```typescript
