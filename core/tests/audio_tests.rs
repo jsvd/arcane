@@ -1,4 +1,7 @@
-use arcane_core::audio::{AudioBus, AudioCommand};
+use std::sync::mpsc;
+use std::time::Duration;
+
+use arcane_core::audio::{audio_channel, start_audio_thread, AudioBus, AudioCommand};
 
 #[test]
 fn test_audio_bus_from_u32() {
@@ -256,4 +259,25 @@ fn test_bus_volume_array_indexing() {
     assert_eq!(bus_volumes[AudioBus::Music as usize], 0.8);
     assert_eq!(bus_volumes[AudioBus::Ambient as usize], 0.6);
     assert_eq!(bus_volumes[AudioBus::Voice as usize], 0.4);
+}
+
+/// Works with speakers and without. Such a sound must not keep a place in a pool.
+#[test]
+fn a_sound_that_cannot_play_is_reported_as_ended() {
+    let (commands, receiver) = audio_channel();
+    let (ended_tx, ended) = mpsc::channel();
+    let thread = start_audio_thread(receiver, ended_tx);
+    let no_such_sound = 99;
+    commands.send(AudioCommand::PlaySoundEx {
+        sound_id: no_such_sound, instance_id: 1, volume: 1.0, looping: false, bus: AudioBus::Sfx, pan: 0.0, pitch: 1.0,
+        low_pass_freq: 0, reverb_mix: 0.0, reverb_delay_ms: 0,
+    }).unwrap();
+    commands.send(AudioCommand::PlaySoundSpatial {
+        sound_id: no_such_sound, instance_id: 2, volume: 1.0, looping: false, bus: AudioBus::Sfx, pitch: 1.0,
+        source_x: 0.0, source_y: 0.0, listener_x: 0.0, listener_y: 0.0,
+    }).unwrap();
+    let next = || ended.recv_timeout(Duration::from_secs(10));
+    assert_eq!((next(), next()), (Ok(1), Ok(2)));
+    commands.send(AudioCommand::Shutdown).unwrap();
+    thread.join().unwrap();
 }

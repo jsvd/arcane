@@ -28,14 +28,16 @@ arcane test
 │   ├── input.d.ts        # Action mapping, gamepad, touch
 │   └── ...               # One .d.ts per module
 ├── assets/               # Game assets (sprites, sounds) — use /sprite and /sound
-├── src/
+├── src/                  # The game. Each file begins with what it is for
 │   ├── game.ts           # Pure game logic (state in, state out)
 │   ├── game.test.ts      # Tests for game logic
-│   └── visual.ts         # Rendering and input handling
+│   └── visual.ts         # Rendering and input handling, the entry of `arcane dev`
 ├── package.json
 ├── tsconfig.json
 └── README.md
 ```
+
+A project made with `arcane new --structured` splits the game further. `src/` then also has `content.ts` (items, enemies and other numbers), `rules.ts` (the state and every rule that changes it), `render.ts` (drawing and texts) and `evidence.ts` (played runs for `arcane explain`), and `game.ts` lists actions, events and invariants.
 
 ## Development
 

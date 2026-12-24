@@ -202,7 +202,7 @@ declare module "@arcane/runtime/physics" {
    * });
    */
   /**
-   * Create a rigid body in the physics world.
+   * Create a rigid body in the physics world. Throws for a polygon with fewer than three points.
    */
   export declare function createBody(def: BodyDef): BodyId;
   /**

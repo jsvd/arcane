@@ -1,6 +1,9 @@
 import { describe, it, assert } from "../testing/harness.ts";
 import { loadAtlasFromDef, createAtlasBuilder, placeSprite } from "./atlas.ts";
 import type { PackDefinition } from "./atlas.ts";
+import { createSolidTexture } from "./texture.ts";
+import { recordFrame } from "../testing/frames.ts";
+import { rgb } from "../ui/types.ts";
 
 describe("atlas", () => {
   // Mock pack definition for testing
@@ -279,6 +282,17 @@ describe("atlas", () => {
       assert.equal(atlas.id, "custom-atlas");
       assert.equal(atlas.has("test"), true);
       assert.equal(atlas.getByTag("items").length, 1);
+    });
+
+    it("draws from the given texture", () => {
+      const sheet = createSolidTexture("sheet of the builder", rgb(1, 2, 3));
+      const builder = createAtlasBuilder(sheet, 64, 32);
+      builder.addSprite("coin", { x: 16, y: 8, w: 16, h: 8 });
+      const atlas = builder.build();
+      assert.equal(atlas.textureId, sheet);
+      const [coin] = recordFrame(() => atlas.draw("coin", { x: 50, y: 60 })).sprites;
+      assert.equal(coin.textureId, sheet);
+      assert.deepEqual(coin.uv, { x: 0.25, y: 0.25, w: 0.25, h: 0.25 });
     });
 
     it("supports animated sprites", () => {

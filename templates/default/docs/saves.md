@@ -79,6 +79,30 @@ const saves = createSaveStore<GameState>({
 
 A migration runs once per save. The next `save` writes the current version, and `load` never writes.
 
+### A save of the whole world
+
+A game on `step` often saves its [world](simulation.md): `saves.save(world)`. The world holds the tick, the random cursor and the state, and `up` gets all of it. Change the state inside and keep the rest:
+
+```typescript
+import type { World } from "@arcane/runtime/sim";
+
+type HeroV1 = { hp: number };
+const addMaxHp = (state: { hero: HeroV1 }) => ({ ...state, hero: { ...state.hero, maxHp: 30 } });
+
+const migrations: Migration[] = [{
+  version: 2,
+  description: "add hero.maxHp",
+  up(data) {
+    const world = data as World<{ hero: HeroV1 }>;
+    return { ...world, state: addMaxHp(world.state) };
+  },
+}];
+
+const saves = createSaveStore<World<State>>({ version: 2, storage: createFileStorage(), migrations });
+```
+
+`validate` and `missingContent` get the world too. Only the `saves` of `registerAgent`, for [hot reloads](taking-over.md#4-saves-recordings-and-the-running-game), work on the state alone, so keep the step for the state as a function of its own.
+
 ### Test it
 
 ```typescript
@@ -88,7 +112,7 @@ it("loads a version 1 save", () => {
   const storage = createMemoryStorage();
   storage.write("arcane_save_default", V1_SAVE_TEXT);
   const result = createSaveStore<GameState>({ version: 2, storage, migrations }).load();
-  assert.ok(result.ok);
+  if (!result.ok) throw new Error(result.message);   // TypeScript then knows that there is a state
   // Compare result.state with the state a new game would have, then play a turn with a known result.
 });
 ```

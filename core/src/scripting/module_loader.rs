@@ -131,6 +131,11 @@ impl Sources {
         self.0.insert(path.into(), text.map(hash));
     }
 
+    /// The same files with the text that they have now.
+    pub fn read_again(&self) -> Self {
+        Self(self.0.keys().map(|path| (path.clone(), std::fs::read_to_string(path).ok().as_deref().map(hash))).collect())
+    }
+
     /// Whether loading the same files again would read the same text.
     pub fn unchanged(&self) -> bool {
         self.0.iter().all(|(path, old)| std::fs::read_to_string(path).ok().as_deref().map(hash) == *old)

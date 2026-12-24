@@ -100,6 +100,9 @@ All notable changes to Arcane are documented here.
 - **Frame rate in `get_frame_stats`** — `fps` came from script time alone, so it could claim thousands. It now comes from the time between frames. The result is `{ fps, frame_ms, script_ms, draw_calls }`. `script_ms` is the old `frame_time_ms`
 - **Tilemaps cut off** — `drawTilemap()` drew only the tiles within 400 by 300 pixels of the camera corner, a quarter of the default window. It now fills the window at any size, zoom and camera bounds
 - **Tilemaps in render targets** — `drawTilemap()` between `beginRenderTarget()` and `endRenderTarget()` drew to the window. It now draws into the target, and `(0, 0)` is the target's top-left corner as documented instead of its center
+- **Fast bodies and thin walls** — from about 1,500 units per second, bodies could pass through a wall 2 units wide. They moved before anything looked for contacts, and a body that exactly touched a wall had no contact. Now contacts limit the speed first, and a box that comes flat at a wall no longer spins through it. Existing scenes settle slightly differently. [What is tested](templates/default/docs/physics.md#solver-architecture)
+- **Bounces** — a body with a restitution of 1 left a wall with 3 to 100% of its speed, depending on where the last sub-step before the wall ended, and a box with at most half. It now leaves with the speed that the restitution says. Games that set a high restitution to make up for this will bounce more
+- **Contacts that were not reported** — `getContacts()` left out a body that hit something and bounced off between two frames. It now covers every sub-step of `stepPhysics()`
 - **Repeatable physics** — the same world stepped the same way now gives the same result, bit for bit, on one platform. Contacts used to be solved in a random order, so two identical worlds differed from the first step. Existing scenes settle slightly differently
 - **Weak forces** — `applyForce()` acted for a quarter of each physics step, so a push was four times too weak. It now lasts the whole `stepPhysics(dt)` call and gives the same speed at any frame rate. If you raised forces to compensate, divide them by four
 - **Bodies destroyed twice** — a second `destroyBody()` with the same ID freed the ID again, and the next two bodies shared it. It now does nothing
@@ -110,6 +113,12 @@ All notable changes to Arcane are documented here.
 - **Opacity of tilemap layers** — `drawLayeredTilemap()` drew every layer opaque. It now uses the `opacity` of the layer and `setLayerOpacity()`. `drawTilemap()` also takes an opacity
 - **Rejected sounds** — `playSound()` returns 0 when a full pool with `policy: "reject"` refuses the sound. It used to return an ID, as if the sound played
 - **Isometric tilemaps cut off** — `drawIsoTilemap()` with a camera drew only the upper left quarter of the window and a margin. It took the camera for the middle of the view, but it is the top-left corner
+- **Atlases from a loaded texture** — `createAtlasBuilder()` ignored its `textureId` and drew from an image that does not exist
+- **Polygons without an area** — `createBody()` with fewer than three vertices returned an ID that no body has. It now throws
+- **Reloads of half-written files** — under load, a hot reload could read a file that was only partly saved and refuse it, for example because it `never calls onFrame()`. Code whose files change while it is tried is now tried again, up to three times
+- **Full sound pools** — a pool counted sounds that had long ended, so `policy: "reject"` silenced a sound for good after `maxInstances` plays. Each ended sound now makes room. In tests, say which ended with `playFrame({ soundsEnded: [id] })`
+- **Commands in a pipe** — `arcane call … | head` and every other command that prints crashed when the reader closed the pipe. They now end quietly
+- **Frames that throw** — `arcane dev` said only `Script execution failed`. It now gives the error and its place. A frame that throws every time printed it and wrote a file to `.arcane/snapshots/` on every frame. Both now happen once per error, and one revision of the code saves at most 10 files
 - **Previews over MCP** — `simulate_action` always answered `Unknown action`
 - **Agent errors** — a thrown error is reported with its message instead of `Agent eval failed` alone. Error bodies and error snapshots are valid JSON
 - **Agent arguments** — quotes, braces and newlines in names, arguments, paths and request ids are no longer cut off or cause syntax errors

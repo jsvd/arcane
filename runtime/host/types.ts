@@ -48,6 +48,8 @@ export type FrameInput = {
   };
   /** Active touches in viewport pixels, oldest first. */
   touches: readonly { x: number; y: number }[];
+  /** Instances of sounds that ended on their own since the previous frame. Hosts that cannot tell leave it out. */
+  soundsEnded?: readonly number[];
 };
 
 /** Everything a frame shows and plays. */

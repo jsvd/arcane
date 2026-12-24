@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::io::Cursor;
-use std::sync::{mpsc, Arc};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::Arc;
+use std::time::Duration;
 
 use rodio::Source;
 
@@ -92,8 +94,12 @@ struct InstanceMetadata {
 /// With SPATIAL_SCALE = 0.01, 100 game pixels = 1.0 audio unit.
 const SPATIAL_SCALE: f32 = 0.01;
 
-/// Spawn the audio thread. It owns the rodio OutputStream and processes commands.
-pub fn start_audio_thread(rx: AudioReceiver) -> std::thread::JoinHandle<()> {
+/// How often the thread looks for sounds that ended while no command comes.
+const ENDED_INTERVAL: Duration = Duration::from_millis(50);
+
+/// Spawn the audio thread. It owns the rodio OutputStream and processes commands. `ended` gets the
+/// instance ID of every sound that ended on its own, or that could not be played at all.
+pub fn start_audio_thread(rx: AudioReceiver, ended: mpsc::Sender<u64>) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         // Initialize rodio output stream
         let stream_handle = match rodio::OutputStream::try_default() {
@@ -106,8 +112,13 @@ pub fn start_audio_thread(rx: AudioReceiver) -> std::thread::JoinHandle<()> {
                 eprintln!("[audio] Failed to initialize audio output: {e}");
                 // Drain commands without playing
                 while let Ok(cmd) = rx.recv() {
-                    if matches!(cmd, AudioCommand::Shutdown) {
-                        break;
+                    match cmd {
+                        AudioCommand::PlaySoundEx { instance_id, looping: false, .. }
+                        | AudioCommand::PlaySoundSpatial { instance_id, looping: false, .. } => {
+                            let _ = ended.send(instance_id);
+                        }
+                        AudioCommand::Shutdown => break,
+                        _ => {}
                     }
                 }
                 return;
@@ -126,13 +137,16 @@ pub fn start_audio_thread(rx: AudioReceiver) -> std::thread::JoinHandle<()> {
         let mut master_volume: f32 = 1.0;
         let mut bus_volumes: [f32; 4] = [1.0, 1.0, 1.0, 1.0]; // Sfx, Music, Ambient, Voice
 
-        // Cleanup counter for periodic sink cleanup
-        let mut cleanup_counter = 0;
-
         loop {
-            let cmd = match rx.recv() {
+            let silent = sinks.is_empty() && spatial_sinks.is_empty();
+            let next = if silent { rx.recv().map_err(RecvTimeoutError::from) } else { rx.recv_timeout(ENDED_INTERVAL) };
+            let cmd = match next {
                 Ok(cmd) => cmd,
-                Err(_) => break, // Channel closed
+                Err(RecvTimeoutError::Timeout) => {
+                    report_ended(&mut sinks, &mut spatial_sinks, &mut instance_metadata, &ended);
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
             };
 
             match cmd {
@@ -232,6 +246,9 @@ pub fn start_audio_thread(rx: AudioReceiver) -> std::thread::JoinHandle<()> {
                             }
                         }
                     }
+                    if !sinks.contains_key(&instance_id) {
+                        let _ = ended.send(instance_id);
+                    }
                 }
 
                 AudioCommand::PlaySoundSpatial {
@@ -291,6 +308,9 @@ pub fn start_audio_thread(rx: AudioReceiver) -> std::thread::JoinHandle<()> {
                                 eprintln!("[audio] Failed to create spatial sink for sound {sound_id}: {e}");
                             }
                         }
+                    }
+                    if !spatial_sinks.contains_key(&instance_id) {
+                        let _ = ended.send(instance_id);
                     }
                 }
 
@@ -355,27 +375,27 @@ pub fn start_audio_thread(rx: AudioReceiver) -> std::thread::JoinHandle<()> {
                 AudioCommand::Shutdown => break,
             }
 
-            // Periodic cleanup of finished sinks (every 100 commands)
-            cleanup_counter += 1;
-            if cleanup_counter >= 100 {
-                cleanup_counter = 0;
-                sinks.retain(|id, sink| {
-                    let keep = !sink.empty();
-                    if !keep {
-                        instance_metadata.remove(id);
-                    }
-                    keep
-                });
-                spatial_sinks.retain(|id, sink| {
-                    let keep = !sink.empty();
-                    if !keep {
-                        instance_metadata.remove(id);
-                    }
-                    keep
-                });
-            }
+            report_ended(&mut sinks, &mut spatial_sinks, &mut instance_metadata, &ended);
         }
     })
+}
+
+/// Forget the sounds that ended, and say which they were.
+fn report_ended(
+    sinks: &mut HashMap<u64, rodio::Sink>,
+    spatial_sinks: &mut HashMap<u64, rodio::SpatialSink>,
+    metadata: &mut HashMap<u64, InstanceMetadata>,
+    ended: &mpsc::Sender<u64>,
+) {
+    let mut report = |id: &u64, empty: bool| {
+        if empty {
+            metadata.remove(id);
+            let _ = ended.send(*id);
+        }
+        !empty
+    };
+    sinks.retain(|id, sink| report(id, sink.empty()));
+    spatial_sinks.retain(|id, sink| report(id, sink.empty()));
 }
 
 /// Convert pan value (-1.0 to +1.0) to left/right channel volumes.
@@ -408,5 +428,27 @@ fn update_all_volumes(
             let final_volume = meta.base_volume * bus_volumes[meta.bus as usize] * master_volume;
             sink.set_volume(final_volume);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_sound_that_ended_is_reported_and_forgotten() {
+        let (playing, _playing_output) = rodio::Sink::new_idle();
+        playing.append(rodio::source::Zero::<f32>::new(1, 44_100));
+        let (done, _done_output) = rodio::Sink::new_idle();
+        let mut sinks = HashMap::from([(1, playing), (2, done)]);
+        let mut metadata: HashMap<u64, InstanceMetadata> = [1, 2]
+            .map(|id| (id, InstanceMetadata { bus: AudioBus::Sfx, base_volume: 1.0, is_spatial: false }))
+            .into();
+        let (ended_tx, ended) = mpsc::channel();
+        for _ in 0..2 {
+            report_ended(&mut sinks, &mut HashMap::new(), &mut metadata, &ended_tx);
+        }
+        assert_eq!(ended.try_iter().collect::<Vec<_>>(), [2]);
+        assert_eq!((sinks.keys().collect::<Vec<_>>(), metadata.keys().collect::<Vec<_>>()), (vec![&1], vec![&1]));
     }
 }

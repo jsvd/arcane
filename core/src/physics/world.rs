@@ -2,11 +2,11 @@ use std::collections::{HashMap, HashSet};
 
 use super::broadphase::SpatialHash;
 use super::constraints::{solve_constraints, solve_constraints_position};
-use super::integrate::integrate;
+use super::integrate::{integrate_position, integrate_velocity};
 use super::broadphase::SPECULATIVE_MARGIN;
 use super::narrowphase::test_collision_manifold_speculative;
 use super::resolve::{
-    initialize_manifolds, resolve_manifolds_position,
+    apply_restitution, initialize_manifolds, resolve_manifolds_position,
     resolve_manifolds_velocity_iteration, warm_start_manifolds,
 };
 use super::sleep::update_sleep;
@@ -115,11 +115,12 @@ impl PhysicsWorld {
     fn step_manifolds(&mut self, fixed_dt: f32) {
         let sub_dt = fixed_dt / 4.0;
 
-        for sub_step in 0..4 {
-            // 1. Integrate
+        for _ in 0..4 {
+            // 1. New velocities. Bodies move only in step 5, once contacts have limited these velocities.
+            // A body that moved first could be behind a thin wall before anything looked for contacts.
             for body in self.bodies.iter_mut().flatten() {
                 let (fx, fy) = (body.fx, body.fy);
-                integrate(body, self.gravity.0, self.gravity.1, sub_dt);
+                integrate_velocity(body, self.gravity.0, self.gravity.1, sub_dt);
                 (body.fx, body.fy) = (fx, fy); // For the next sub-step
             }
 
@@ -185,13 +186,11 @@ impl PhysicsWorld {
                 }
             }
 
-            // Accumulate contacts to frame_contacts (first sub-step only to avoid duplicates)
-            if sub_step == 0 {
-                for contact in &self.contacts {
-                    let key = (contact.body_a.min(contact.body_b), contact.body_a.max(contact.body_b));
-                    if self.frame_contact_pairs.insert(key) {
-                        self.frame_contacts.push(contact.clone());
-                    }
+            // A fast body can hit and leave between two frames, so contacts of every sub-step count
+            for contact in &self.contacts {
+                let key = (contact.body_a.min(contact.body_b), contact.body_a.max(contact.body_b));
+                if self.frame_contact_pairs.insert(key) {
+                    self.frame_contacts.push(contact.clone());
                 }
             }
 
@@ -270,7 +269,13 @@ impl PhysicsWorld {
                 }
             }
 
-            // 5. Position correction - re-run narrowphase for accurate penetration
+            // 5. Move
+            for body in self.bodies.iter_mut().flatten() {
+                integrate_position(body, sub_dt);
+            }
+            apply_restitution(&mut self.bodies, &self.manifolds);
+
+            // 6. Position correction - re-run narrowphase for accurate penetration
             // Note: We tried analytical updating but it doesn't converge well for
             // position correction. Keeping narrowphase here maintains correctness.
             for i in 0..3 {
@@ -300,7 +305,7 @@ impl PhysicsWorld {
                 solve_constraints_position(&mut self.bodies, &self.constraints);
             }
 
-            // 6. Post-correction velocity clamping
+            // 7. Post-correction velocity clamping
             for manifold in &self.manifolds {
                 let a_idx = manifold.body_a as usize;
                 let b_idx = manifold.body_b as usize;

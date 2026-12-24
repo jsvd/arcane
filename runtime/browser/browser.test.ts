@@ -8,6 +8,7 @@ import type { Asset, AudioCommand, FrameOutput, Pass } from "../host/types.ts";
 import { createMemoryStorage } from "../persistence/storage.ts";
 import * as R from "../rendering/index.ts";
 import { drawCircle, drawLine, drawTriangle } from "../ui/shapes.ts";
+import { createAudioPlayer } from "./audio.ts";
 import { createPageHost } from "./host.ts";
 import type { PageParts } from "./host.ts";
 import { keyNames, PageInput } from "./input.ts";
@@ -239,6 +240,36 @@ describe("saves of a page", () => {
   });
 });
 
+describe("sounds in a page", () => {
+  it("report each one that ended or was not played, but none that was stopped", async () => {
+    const sources: { onended?: () => void }[] = [];
+    const node = () => {
+      const made: any = { connect: (next: unknown) => next, start() {}, stop() {} };
+      for (const name of ["gain", "pan", "playbackRate", "positionX", "positionY"]) made[name] = { value: 0 };
+      return made;
+    };
+    const context = {
+      state: "suspended", destination: node(), createGain: node, createStereoPanner: node, createPanner: node,
+      createBufferSource() { const made = node(); sources.push(made); return made; },
+      decodeAudioData: async () => ({}),
+    };
+    const player = createAudioPlayer(context, (message) => { throw new Error(message); });
+    player.add(1, Promise.resolve(new ArrayBuffer(0)), "a.wav");
+    for (let i = 0; i < 10; i++) await null; // Until it is decoded
+    const play = (instance: number, sound = 1): AudioCommand => ({
+      type: "play", sound, instance, volume: 1, loop: false, bus: "sfx", pan: 0, pitch: 1, lowPassFreq: 0, reverb: 0, reverbDelay: 0,
+    });
+    player.run([play(1)]); // No click yet
+    assert.deepEqual(player.takeEnded(), [1]);
+    context.state = "running";
+    player.run([play(2, 99), play(3), play(4), play(5), { type: "stop", instance: 4 }]); // 99 has no file yet
+    for (const { onended } of sources.slice(0, 2)) onended!(); // Browsers also call it for 4, after stop()
+    assert.deepEqual(player.takeEnded(), [2, 3]);
+    assert.deepEqual(player.takeEnded(), []);
+    assert.equal(player.playing, 1);
+  });
+});
+
 describe("the host of a page", () => {
   function createPage(more: Partial<PageParts> = {}) {
     const calls: unknown[][] = [];
@@ -251,7 +282,7 @@ describe("the host of a page", () => {
         addShader: (id, name) => { calls.push(["shader", id, name]); },
         render: () => { calls.push(["render"]); },
       },
-      audio: { add: () => {}, run: (commands) => { calls.push(["audio", commands.length]); } },
+      audio: { add: () => {}, run: (commands) => { calls.push(["audio", commands.length]); }, takeEnded: () => [7] },
       storage: createMemoryStorage(), glyphs: new Uint8Array(768), texts: new Map([["level.txt", "#.#"]]),
       fetchFile: () => new Promise(() => {}), decodeImage: () => new Promise(() => {}),
       unsupported: ({ feature }) => { said.push(feature); }, fail: () => {}, ...more,
@@ -270,6 +301,10 @@ describe("the host of a page", () => {
     const other = createHeadlessHost({});
     assert.deepEqual(assets.map((asset) => host.load(asset)), assets.map((asset) => other.load(asset)));
     assert.deepEqual(calls, [["pixels", 1, 1, 1], ["pixels", 3, 128, 48], ["pixels", 4, 256, 96], ["shader", 1, "s"], ["shader", 2, "msdf"]]);
+  });
+
+  it("tells the game which sounds ended", () => {
+    assert.deepEqual(createPage().host.readFrame(), { ...IDLE_INPUT, soundsEnded: [7] });
   });
 
   it("says once what it cannot do, and goes on", () => {

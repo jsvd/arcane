@@ -32,6 +32,9 @@ pub struct FrameInput {
     pub mouse: Mouse,
     pub gamepad: Gamepad,
     pub touches: Vec<Point>,
+    /// Instances of sounds. Rarely any, so it is left out when empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sounds_ended: Vec<f64>,
 }
 
 /// Logical pixels, and how many device pixels one of them covers.
@@ -82,6 +85,7 @@ impl Default for FrameInput {
             mouse: Mouse::default(),
             gamepad: Gamepad::default(),
             touches: Vec::new(),
+            sounds_ended: Vec::new(),
         }
     }
 }

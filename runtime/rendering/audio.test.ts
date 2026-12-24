@@ -16,7 +16,8 @@ import {
   setPoolConfig,
   setInstanceVolume,
 } from "./audio.ts";
-import { recordFrame } from "../testing/frames.ts";
+import { playFrame, recordFrame } from "../testing/frames.ts";
+import { onFrame } from "./loop.ts";
 
 const commands = (run: () => void) => recordFrame(run).audio;
 
@@ -77,6 +78,39 @@ describe("audio commands", () => {
     const kinds = (sound: number) => commands(() => { playSound(sound); playSound(sound); }).map((c) => c.type);
     assert.deepEqual(kinds(oldest), ["play", "stop", "play"]);
     assert.deepEqual(kinds(reject), ["play"]);
+  });
+
+  it("make room in a pool for each sound that ended", () => {
+    const shot = loadSound("shot.wav");
+    setPoolConfig(shot, { maxInstances: 2, policy: "reject" });
+    let shots = 0;
+    let played: number[] = [];
+    onFrame(() => { played = Array.from({ length: shots }, () => playSound(shot)); });
+    const fire = (count: number, soundsEnded?: number[]) => {
+      shots = count;
+      playFrame({ soundsEnded });
+      return played;
+    };
+    const [first, second, third] = fire(3);
+    assert.ok(first > 0 && second > 0);
+    assert.equal(third, 0);
+    assert.deepEqual(fire(1), [0]);
+    fire(0, [first]); // Heard of in a frame that plays nothing
+    const [fourth, fifth] = fire(2);
+    assert.ok(fourth > 0);
+    assert.equal(fifth, 0);
+    assert.ok(fire(1, [fourth])[0] > 0);
+    assert.deepEqual(fire(1), [0]);
+  });
+
+  it("send no positions of sounds that ended", () => {
+    const step = loadSound("step.wav");
+    stopAll();
+    const ended = playSoundAt(step, { x: 1, y: 2 });
+    const going = playSoundAt(step, { x: 3, y: 4 });
+    onFrame(updateSpatialAudio);
+    const moves = playFrame({ soundsEnded: [ended] }).audio.filter((c) => c.type === "move");
+    assert.deepEqual(moves.map((c) => c.instances), [[{ instance: going, x: 3, y: 4 }]]);
   });
 });
 
