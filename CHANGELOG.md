@@ -139,6 +139,38 @@ All notable changes to Arcane are documented here.
 - **Edits in a structured project** — the template gave `registerAgent` no `restore`, so from the second turn on every hot reload was refused. The game now goes on at the same turn
 
 ### Removed
+- **Breaking: `getState`, `setState` and `actions` of `registerAgent()`, and `game.state()` and `name` of `createGame()`** — agents act through `step`, or press keys. A game without rules registers what it measures: `registerAgent({ name: "my-game", probes: { player: () => player } })`. `AgentConfig`, `ActionHandler` and `GameStateConfig` are gone. See [how to move a game](#moving-a-game-to-step)
+
+  <a id="moving-a-game-to-step"></a>
+  To keep actions, previews and rewind, move the rules to `step`. Each key becomes an action, what happened every frame becomes a system, and `dt` becomes a tick:
+
+  ```ts
+  // Before
+  game.state({ get: () => state, set: (s) => { state = s; }, actions: { jump: { description: "Jump", handler: jump } } });
+  game.onFrame(({ dt }) => {
+    if (isKeyPressed("Space")) state = jump(state);
+    state = physics(state, dt);
+    draw(state);
+  });
+
+  // After
+  const rules = defineGame({
+    id: "my-game", revision: 1, tickRate: 60, setup: newGame,
+    actions: { jump: { description: "Jump", available: (s) => s.onGround || "Already in the air", run: jump } },
+    systems: [{ id: "physics", run: (s) => physics(s, 1 / 60) }],
+  });
+  const ticker = createTicker(rules);
+  let world = createWorld(rules, { seed: 1 });
+  const commit = (result: StepResult<typeof rules>) => { world = result.world; };
+  registerAgent({ game: rules, world: () => world, commit });
+  game.onFrame(({ dt }) => {
+    if (isKeyPressed("Space")) ticker.queue({ type: "jump" });
+    ticker.advance(dt, (once) => commit(step(rules, world, once)));
+    draw(world.state);
+  });
+  ```
+
+  A rule returns a new state and never edits the old one. Sounds, particles and the camera stay outside and follow from events. [Games with `step`](templates/default/docs/simulation.md) has the rest
 - **Breaking: `stopSound()`** — it did nothing since sounds have instances. Use `stopInstance(id)` with the ID from `playSound()`, or `stopAll()`
 - **Draw call capture** — `enableDrawCallCapture()`, `disableDrawCallCapture()`, `getDrawCalls()`, `clearDrawCalls()`, `findDrawCalls()`, `getDrawCallSummary()`, `assertDrawCallCount()`, `assertLayerHasDrawCalls()` and `assertScreenSpaceDrawn()`. Use `recordFrame()` and look at its lists
 - **40 internal Rust operations** — camera, tilemap, font and per-shape calls that a frame now carries as data
@@ -155,13 +187,14 @@ All notable changes to Arcane are documented here.
 | `store.query()`, `store.get()`, `store.has()` | `query(state, …)`, `get(state, …)`, `has(state, …)` |
 | `enableComponentIndex()`, `getEntitiesWithComponent()` | Filter the entities |
 | `createObserverRegistry()` | Events and reactions |
-| `registerAgent({ store, … })` | `registerAgent({ game, world, commit })`, or `getState`/`setState` for a demo without rules |
+| `registerAgent({ store, … })` | `registerAgent({ game, world, commit })`, or `{ name, probes }` for a demo without rules |
 | `system()`, `rule()`, `applyRule()`, `getApplicableRules()`, `extend()` from `@arcane/runtime/systems` | Actions, `available`, systems and reactions of `defineGame` |
 | `captureWorldSnapshot()`, `restoreWorldSnapshot()`, `applyFSMRestore()`, `serializeSnapshot()`, `deserializeSnapshot()`, `diffSnapshots()`, `emptySnapshot()` | `encodeSnapshot()` and `decodeSnapshot()` on a `World`. Animation, tween and particle state is not captured |
 - **Rust particle simulation** — only `spawnBurst()` used it. The burst now runs in TypeScript, the same way in a window and in tests
 - **Physics snapshot ops** — internal Rust operations that no game could call. Their format lost joints, sleep and rotation
 
 ### Changed
+- **Nine demos moved to `step`** — asteroids, character controller, gamepad platformer, hex strategy, isometric dungeon, menu flow, platformer, roguelike and tower defense. Real-time ones run on fixed ticks. They play as before, except: the dash of the gamepad platformer now moves the player, a game of menu flow now ends when its time is over and shows the best score of all games, and shots in asteroids leave one tick earlier. Demos that only draw give agents probes
 - **Breaking: agent action results** — `execute_action` and `simulate_action` return `status`, `tick`, `events` and `changes` instead of the whole state. Name the parts you want in `paths`. A rejected action has a `code`. `list_actions` returns `{ tick, world, actions }`. `SimulateResult` is now `ActionResult`
 - **Requests of agents are answered before a frame** — so the frame shows what they did. They used to run between drawing and display, so a picture asked for right after an action showed the game before it
 - **Isometric dungeon** — W, A, S and D walk. The demo no longer takes the input away for its first four seconds to run a camera test. That test held a key which the demo did not read, so it measured nothing. It is now [camera-stop.test.ts](demos/isometric-dungeon/camera-stop.test.ts)

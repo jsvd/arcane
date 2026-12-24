@@ -120,8 +120,7 @@ claim("P3", "fixed: a rule that reads module state is reported at its first tick
 }, [2, "state.ids[1]", 1]);
 
 claim("P4", "inspector JSON shows an RNG in the state as an empty object", () => {
-  const protocol = registerAgent({ name: "probe", getState: () => ({ rng: createRng(1) }), setState() {} });
-  return JSON.stringify(protocol.getState());
+  return JSON.stringify(registerAgent({ name: "probe", probes: { rng: () => createRng(1) } }).getState());
 }, '{"rng":{}}');
 
 claim("P5", "an RNG handle advances the input state of a rule, and a plain PRNGState does not", () => {

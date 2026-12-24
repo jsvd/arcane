@@ -30,7 +30,7 @@ So a failed edit cannot damage the running game. It keeps its tick, its variable
 
 The world is kept for a game that registers with [`registerAgent({ game, world, commit })`](simulation.md#agents). Every other game starts over, and the log says why:
 
-- It does not run on `step`, so nothing can tell whether `getState` covers all of it.
+- It does not run on `step`, so nothing knows all of its state.
 - [Native physics](architecture.md) is running. Its bodies are not in the world.
 
 To start a new game on purpose, call `hot_reload` with `{"state":"reset"}`, or restart `arcane dev`. A world is never dropped silently: it is kept, or the reload is refused, or you asked for a reset.

@@ -109,9 +109,10 @@ destroyEntity(bullet);
 
 ## createGame() Bootstrap
 
-`createGame()` handles `clearSprites()`, `setCamera()`, agent registration, and provides `ctx.dt`/`ctx.viewport`/`ctx.elapsed`/`ctx.frame` in the callback.
+`createGame()` handles `clearSprites()` and `setCamera()`, and provides `ctx.dt`/`ctx.viewport`/`ctx.elapsed`/`ctx.frame` in the callback.
 
 ```typescript
+import { registerAgent } from "@arcane/runtime/agent";
 import { createGame, hud } from "@arcane/runtime/game";
 import { drawSprite } from "@arcane/runtime/rendering";
 import { rgb } from "@arcane/runtime/ui";
@@ -119,7 +120,8 @@ import { rgb } from "@arcane/runtime/ui";
 const game = createGame({ zoom: 2 });
 
 let state = newGame();
-game.state({ get: () => state, set: (s) => { state = s; } });
+// What `arcane describe` shows, and agents while the game runs
+registerAgent({ name: "my-game", probes: { state: () => state, score: () => state.score } });
 
 game.onFrame((ctx) => {
   state = update(state, ctx.dt);
@@ -131,4 +133,4 @@ game.onFrame((ctx) => {
 What `createGame()` does:
 - `autoClear: true` (default) -- clears sprites at frame start
 - `background: { r, g, b }` -- pass 0-255 values, converted internally
-- `game.state({ get, set })` -- wire up state for agent protocol
+- Tweens, particles and transitions are updated each frame

@@ -300,7 +300,7 @@ See [ADR-022](technical-decisions.md#adr-022-one-host-interface) for the reasons
 
 #### Logical snapshots
 
-Use [the state codec](../runtime/state/snapshot-codec.ts) for a game state that will resume execution. Recordings, saves, property checks, rewind and the `getState`/`setState` agent adapter use the same copy rules. A restored RNG continues from the saved cursor. Creating another RNG from the seed would repeat earlier draws.
+Use [the state codec](../runtime/state/snapshot-codec.ts) for a game state that will resume execution. Recordings, saves, property checks and agent snapshots use the same copy rules. A restored RNG continues from the saved cursor. Creating another RNG from the seed would repeat earlier draws.
 
 ```ts
 import { createRng, encodeSnapshot, decodeSnapshot } from "@arcane/runtime/state";
@@ -401,23 +401,18 @@ States are merged only when their [logical snapshots](#logical-snapshots) are id
 - HTTP inspector (`--inspector <port>` on `arcane dev`) answers requests before each frame
 - **MCP server** — `arcane dev` starts JSON-RPC on an automatic port. Use `--mcp-port <port>` or `--no-mcp`. See the [tool reference](agent-tooling.md#available-tools) and query `tools/list` for the running version.
 
-| | `game` | `getState` / `setState` |
+| | `game` on `step` | `name` and `probes` |
 |---|---|---|
-| Executed action | One `step`, then one `commit` call with its result | One `setState` call with a new state |
-| Preview, unknown action, invalid arguments, refusal, rule or handler error | `commit` is not called | `setState` is not called |
-| Rewind | One `commit` call with the first world and no events | One `setState` call, indistinguishable from an action |
-| What changed | The step's events, also in the result | The game's responsibility |
-| Legal actions | Listed by the check that every step makes | Unknown until simulated |
-| Tick | `world.tick`, and a hash of the world | Counts every frame and every write, because either may change the state |
+| Executed action | One `step`, then one `commit` call with its result | Refused. There are no actions |
+| Preview, unknown action, invalid arguments, refusal, rule error | `commit` is not called | Refused |
+| Rewind | One `commit` call with the first world and no events | Refused |
+| What changed | The step's events, also in the result, and the changed fields | The probes of each frame |
+| Tick | `world.tick`, and a hash of the world | Counts frames, because any of them may change something |
+| State, for `describe` and `inspect` | The state | What the probes measure |
 
-The second column is for demos that change variables from a frame callback. It cannot guarantee what `step` does:
+The second column is for demos that only draw, and for small games that keep their state in variables. An agent plays them with keys, as a player does. That is why there is no way to give them actions: nothing could check that those do the same as the keys.
 
-- A handler that writes outside the state it is given, such as a module variable, a camera or physics, has done so even in a preview. So has one that draws from an outside RNG.
-- A `setState` that writes only some fields, or none, still reports success. A rewind restores only those fields.
-- Nothing checks that player input does the same as an agent action, and there are no events.
-- A handler cannot refuse with a reason. One that returns the state unchanged reports success.
-
-`result.state` is the live state, so treat it as read-only. If `commit` throws after the world changed, the result has `ok: true` and an `error`. Do not retry it. If `setState` throws, the result has `ok: false`, but Arcane cannot tell whether the setter had already changed the state.
+`result.state` is the live state, so treat it as read-only. If `commit` throws after the world changed, the result has `ok: true` and an `error`. Do not retry it.
 
 ## Where the code is
 

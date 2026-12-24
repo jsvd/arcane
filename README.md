@@ -18,7 +18,7 @@ Changing the distance at which an enemy attacks should be easy to evaluate. Star
 ## What works today
 
 - Define scenes and rules in TypeScript. Run pure gameplay tests without a window or GPU.
-- Register game state and actions for inspection through the CLI and MCP. Games that run on [`step`](docs/simulation.md) give agents their own actions. Other demos supply their own accessors.
+- Register game state and actions for inspection through the CLI and MCP. Games that run on [`step`](docs/simulation.md) give agents their own actions. Other demos show what they measure, and agents press their keys.
 - Record inputs, check properties and sample frame data. Combine these measurements with visual checks for rendering changes.
 
 [Engine guarantees](docs/audits/engine-guarantees.md) lists what is tested and what is not. Not verified so far: physical GPUs, sound, and systems other than Linux x64. That games stay easy to change is the goal, and [the measurement](https://github.com/jsvd/arcane/issues/38) has not been run. Two versions of a game can be [compared on the same seeds](docs/simulation.md#comparing-versions-of-a-game). Doing so in a running game is [in progress](https://github.com/jsvd/arcane/issues/41).
