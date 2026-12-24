@@ -79,6 +79,13 @@ describe("Blind playtest", () => {
     walk(test, "wait", "wait", "wait", "wait", "wait");
     assert.equal(test.level.phase, "dead");
     assert.deepEqual(test.view.tally.A, { tries: 1, met: 1, away: 0, lostHp: 20, deaths: 1 });
+    // A try that starts beside the skeleton counts as a contact too
+    const late = open();
+    walk(late, "wait", "wait", "wait", "wait", "wait");
+    late.startHere();
+    late.other();
+    walk(late, "right");
+    assert.deepEqual([late.view.tally.A.met, late.view.tally.B.met], [1, 1]);
     test.startHere(); // too late
     test.retry();
     assert.equal(test.level.turn, 0);

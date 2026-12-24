@@ -6,20 +6,26 @@
 //   node scripts/tune-enemy.mjs held-out    the chosen one on the held-out seeds. This works once
 //   node scripts/tune-enemy.mjs status      what the log says
 //   node scripts/tune-enemy.mjs check       play everything again, with the engine's corpus runner too, and compare
+//   node scripts/tune-enemy.mjs page [--out dist/skeleton]      the page for the decision, and the blind playtest beside it
+//   node scripts/tune-enemy.mjs compare [--seed 3001] [--player random-legal] [--turn 0]     one game in both versions
 //
 // Each stage needs a commit of the one before, so that the history shows the order. The log is run/run.jsonl. A
 // stage that was cut off goes on with the same command, and what it had used stays used. Nothing here applies a proposal.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, globSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, existsSync, globSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import description from "../demos/roguelike/experiments/skeleton-disengage.json" with { type: "json" };
 import { loadExperiment, revisionOf } from "../demos/roguelike/experiments/experiment.ts";
+import { playAgain, reportedRuns } from "../demos/roguelike/experiments/run/findings.ts";
 import { createHarness, readLog } from "../demos/roguelike/experiments/run/harness.ts";
-import { corpusPlan, pursuitWith } from "../demos/roguelike/experiments/run/pursuit.ts";
-import { playCorpus } from "../runtime/testing/index.ts";
+import { factsOf, pageHtml } from "../demos/roguelike/experiments/run/page.ts";
+import { corpusPlan, ended, players, pursuitWith } from "../demos/roguelike/experiments/run/pursuit.ts";
+import { buildBrowser, writeBuild } from "../runtime/browser/build.mjs";
+import { branchesText, compareBranches, playCorpus } from "../runtime/testing/index.ts";
 
 /** The revision that was approved in ../demos/roguelike/experiments/experiment.test.ts. */
 const APPROVED = "fnv1a64-5239ca7d3d86d97f";
@@ -143,15 +149,49 @@ function check() {
   }
 }
 
+/** Build the page and the playtest as static files for any web server. */
+export function buildPage(out, { debug = false } = {}) {
+  const facts = factsOf(experiment, readLog(openLog(LOG).entries));
+  writeBuild(buildBrowser({ entry: join(root, RUN, "playtest-visual.ts"), title: "Two skeletons", debug }).files, join(out, "play"));
+  writeFileSync(join(out, "index.html"), pageHtml(facts, "play/index.html"));
+  return facts;
+}
+
+function page({ out }) {
+  mkdirSync(out, { recursive: true });
+  const { away, stairs, stumbling, tuning } = buildPage(out);
+  const turns = (all) => all.length ? `${(all.reduce((sum, value) => sum + value, 0) / all.length).toFixed(1)} turns (${Math.min(...all)} to ${Math.max(...all)}, ${all.length} seeds)` : "never";
+  console.log(`Getting away took: original ${turns(away.original.turns)}, chosen ${turns(away.chosen.turns)}`);
+  for (const { id, turns: all } of tuning) console.log(`  on the tuning seeds, ${id}: ${turns(all)}`);
+  console.log(`HP lost, heading for the stairs: ${JSON.stringify(stairs)}\nHP lost, random moves: ${JSON.stringify(stumbling)}`);
+  console.log(`Wrote ${out}/index.html and ${out}/play. Put the folder on any web server with https`);
+}
+
+/** Two disposable branches from one turn of a game of the original. The player goes on in each and reacts to it. */
+function compare({ seed, player, turn }) {
+  const [original, chosen] = reportedRuns(readLog(openLog(LOG).entries));
+  const policy = players.find(({ id }) => id === player);
+  if (!policy) throw new Error(`Unknown player "${player}". Use ${players.map(({ id }) => id).join(", ")}`);
+  const { recording } = playAgain(experiment, original.rules, { seed: Number(seed), policy: player });
+  const branch = (name, rules) => ({ name, game: pursuitWith(experiment, rules), options: rules });
+  console.log(branchesText(compareBranches(pursuitWith(experiment, original.rules), recording, {
+    tick: Number(turn), branches: [branch("original", original.rules), branch(chosen.id, chosen.rules)],
+    play: { policy }, ended, maxSteps: experiment.budget.maxTurns,
+  })));
+}
+
 const stages = {
   open, tune: () => stage("tune"), choose: () => stage("choose"), "held-out": () => stage("holdOut"),
-  status: () => status(readLog(openLog(LOG).entries)), check,
+  status: () => status(readLog(openLog(LOG).entries)), check, page, compare,
 };
 if (import.meta.main) {
-  const [name] = process.argv.slice(2);
   try {
+    const { values, positionals: [name] } = parseArgs({ allowPositionals: true, options: {
+      out: { type: "string", default: "dist/skeleton" }, seed: { type: "string", default: "3001" },
+      player: { type: "string", default: "random-legal" }, turn: { type: "string", default: "0" },
+    } });
     if (!Object.hasOwn(stages, name ?? "")) throw new Error(`Use one of ${Object.keys(stages).join(", ")}`);
-    stages[name]();
+    stages[name]({ ...values, out: resolve(values.out) });
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

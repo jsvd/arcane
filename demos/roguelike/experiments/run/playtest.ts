@@ -62,8 +62,11 @@ export function createPlaytest({ experiment, original, proposed, rooms, swapped 
     recorder.record(result);
     const { state } = result.world;
     const mine = tally[letter];
-    if (!now.moved) mine.tries++;
-    now.moved = true;
+    if (!now.moved) {
+      now.moved = true;
+      mine.tries++;
+      if (now.met) mine.met++; // before the point where this try starts
+    }
     mine.lostHp += before.player.hp - state.player.hp;
     if (state.phase === "dead") mine.deaths++;
     if (!now.met && inContact(state)) {
