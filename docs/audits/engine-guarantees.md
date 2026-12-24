@@ -53,7 +53,7 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Tier | Command | CPU time | In CI |
 | --- | --- | ---: | --- |
 | Fast | `node --test runtime/testing/contracts.test.ts demos/roguelike/play-contract.test.ts` | 1 s | Yes, in the Node and V8 jobs |
-| Faults | `node scripts/check-faults.mjs [name...]` | 13–16 s | Yes, own job |
+| Faults | `node scripts/check-faults.mjs [name...]` | 130 s for 99 faults | Yes, own job |
 | Promises | `node scripts/check-promises.mjs` | 2 s | Yes, own job. [What it compares](../reviewing-promises.md) |
 | Suite, Node | `./scripts/run-tests.sh` | 38 s | Yes |
 | Suite, V8 | `cargo run -- test` | 134 s, build excluded | Yes |
