@@ -33,6 +33,7 @@ arcane/
 │   ├── rfcs/0001-one-step.md      — RFC 1: why rules run in one step, the migration and how to undo it
 │   ├── simulation.md              — defineGame() and step(): guarantees, order, limits
 │   ├── spatial.md                 — Height, stacked surfaces, intervals, ties, movement, projection
+│   ├── browser.md                 — Building a game for browsers: what works, what does not, what was checked
 │   ├── world-authoring.md         — Code-defined scenes, levels as data, tilemaps
 │   ├── isometric-games.md         — How to build an isometric game
 │   ├── sdf-shapes.md              — Recipes for shapes made of distance functions
@@ -151,12 +152,24 @@ arcane/
 │   ├── env.d.ts                   — Globals that both Node and embedded V8 have
 │   ├── host/                      — The only code that talks to Rust: see docs/architecture.md
 │   │   ├── types.ts               — Host, FrameInput, FrameOutput, Pass, Asset
-│   │   ├── index.ts               — host: native or headless, chosen when the engine loads. requirePhysics()
+│   │   ├── index.ts               — host: native, headless or a page, chosen when the engine loads. requirePhysics()
 │   │   ├── frame.ts               — The frame being built: drawPass(), draft, frameInput(), submitFrame()
+│   │   ├── layout.ts              — How sprites and shapes are packed
 │   │   ├── native.ts              — createNativeHost(): the interface on Rust ops
 │   │   ├── native-physics.ts      — Physics on Rust ops
 │   │   ├── headless.ts            — createHeadlessHost(): keeps IDs, saves and the last frame
 │   │   └── physics.ts             — Physics interface
+│   ├── browser/                   — The host of a web page: see docs/browser.md
+│   │   ├── start.ts               — start(): waits for the GPU, makes the host, loads the game, runs its frames
+│   │   ├── host.ts                — createPageHost(): the interface on the parts below
+│   │   ├── renderer.ts            — Draws a frame with WebGPU and the native WGSL
+│   │   ├── plan.ts                — Order of draws and numbers for the GPU, as in the native renderer
+│   │   ├── font.ts                — Textures of the built-in font
+│   │   ├── input.ts               — PageInput: DOM events into FrameInput
+│   │   ├── audio.ts               — Sound commands with Web Audio
+│   │   ├── storage.ts             — Saves in localStorage
+│   │   ├── unsupported.ts         — What a browser cannot show, and what the player gets instead
+│   │   └── no-agent.ts            — Takes the place of agent/ in public builds
 │   ├── testing/
 │   │   ├── harness.ts             — Universal test harness (Node + V8)
 │   │   ├── frames.ts              — recordFrame(), playFrame(), assertSpriteDrawn(), assertTextDrawn()
@@ -413,6 +426,9 @@ arcane/
 │   ├── check-faults.mjs           — Breaks a copy of the engine and checks that the tests notice
 │   ├── check-guides.mjs           — Compares the guides with the engine: links, modules, commands, examples, this map
 │   ├── check-parity.mjs           — Plays the same games in Node and in embedded V8
+│   ├── build-browser.mjs          — Builds a game as static files for browsers
+│   ├── check-browser.mjs          — Plays such builds in Chromium and compares them with Node and the native window
+│   ├── browser/                   — Page template, probe, Chromium driver and test pages of these two
 │   ├── check-encounter.mjs        — Prints the frames and forks of the reference encounter
 │   ├── check-stacked-floors.mjs   — Compares stacked floors in a window with reference frames, and clicks on them
 │   ├── smoke-test.sh              — Creates, tests and describes new projects from both templates

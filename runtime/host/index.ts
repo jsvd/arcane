@@ -12,14 +12,16 @@ import { createNativePhysics } from "./native-physics.ts";
 
 /** What Rust registered. `arcane dev` has all of it, `arcane test` and `describe` the part without a window. */
 const ops = (globalThis as any).Deno?.core?.ops;
+/** A page makes its host before it loads the game, because it has to wait for the GPU. See runtime/browser. */
+const page: Host | undefined = (globalThis as any).__arcaneHost;
 const physics = ops?.op_create_physics_world ? createNativePhysics(ops) : undefined;
 
-/** The host for tests, `describe` and `inspect`, or null in a window. */
-export const headless: HeadlessHost | null = ops?.op_read_frame
+/** The host for tests, `describe` and `inspect`, or null in a window or a page. */
+export const headless: HeadlessHost | null = page || ops?.op_read_frame
   ? null
   : createHeadlessHost({ physics, readText: ops?.op_read_text });
 
-export const host: Host = headless ?? createNativeHost(ops, physics!);
+export const host: Host = page ?? headless ?? createNativeHost(ops, physics!);
 
 /**
  * The physics of this host, for the public function named `call`. Throws where there is none, so that
@@ -28,7 +30,7 @@ export const host: Host = headless ?? createNativeHost(ops, physics!);
 export function requirePhysics(call: string): Physics {
   _refusePhysicsInRule(call);
   if (!host.physics) {
-    throw new Error("There is no physics in Node. It is part of the Arcane engine: use `arcane test` or `arcane dev`.");
+    throw new Error("There is no physics in Node and in a browser. It is part of the native engine: use `arcane test` or `arcane dev`.");
   }
   return host.physics;
 }

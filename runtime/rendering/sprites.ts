@@ -3,9 +3,8 @@ import { getCamera } from "./camera.ts";
 import { createSolidTexture } from "./texture.ts";
 import { _warnColor } from "../ui/colors.ts";
 import { resolveScreenSpace } from "./context.ts";
-import {
-  BLEND_SHIFT, clearWindowSprites, drawPass, FLIP_X, FLIP_Y, HAS_DEPTH, MATERIAL_SHIFT, TRANSLUCENT,
-} from "../host/frame.ts";
+import { clearWindowSprites, drawPass } from "../host/frame.ts";
+import { BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, MATERIAL_SHIFT, TRANSLUCENT } from "../host/layout.ts";
 
 // --- Color texture cache (moved from game/color-sprite.ts) ---
 /** @internal Color texture cache. Keyed by "r_g_b_a" string. */

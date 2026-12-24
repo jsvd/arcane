@@ -41,6 +41,7 @@
     "scripts/inbetween/**/*.ts",
     "scripts/layers/**/*.ts",
     "scripts/parity/**/*.ts",
+    "scripts/browser/**/*.ts",
     "scripts/promises/**/*.ts"
   ],
   "exclude": [

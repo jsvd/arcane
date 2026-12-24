@@ -267,14 +267,14 @@ host.submitFrame() ←   FrameOutput   camera, lights, passes, shader parameters
 - **State lives in TypeScript.** Camera, bounds, tilemaps, lights and font metrics are ordinary variables that go out with the frame. Reading them back gives the same answer on both hosts.
 - **`load(asset)` answers at once** with an ID. The pixels or samples may arrive later.
 - **The headless host keeps IDs, saves and the last frame.** Tests read that frame with [`recordFrame()` and `playFrame()`](../runtime/testing/frames.ts). It draws and plays nothing.
-- **What a host cannot do is an error**, not a silent zero. Physics in Node is the one case.
+- **What a host cannot do is an error**, not a silent zero. Physics in Node and in a browser is the one case. A browser also cannot show some effects, which it names.
 
-| | `arcane dev` | `arcane test`, `describe`, `inspect` | Node |
-|---|---|---|---|
-| Frames | Drawn | Kept for reading | Kept for reading |
-| Input | Window and devices | Idle, or what the test gives | Idle, or what the test gives |
-| Physics | Yes | Yes | Throws |
-| Save files | On disk | In memory | In memory |
+| | `arcane dev` | `arcane test`, `describe`, `inspect` | Node | [Browser](browser.md) |
+|---|---|---|---|---|
+| Frames | Drawn | Kept for reading | Kept for reading | Drawn, [with gaps](browser.md#what-does-not-work) |
+| Input | Window and devices | Idle, or what the test gives | Idle, or what the test gives | Page events, no gamepads |
+| Physics | Yes | Yes | Throws | Throws |
+| Save files | On disk | In memory | In memory | `localStorage` |
 
 See [ADR-022](technical-decisions.md#adr-022-one-host-interface) for the reasons and the [host audit](audits/host-boundaries.md) for the measurements.
 

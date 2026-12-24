@@ -15,7 +15,7 @@ import type { HeadlessHost } from "../host/headless.ts";
 import { IDLE_INPUT } from "../host/headless.ts";
 import {
   BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, SHAPE_STRIDE, SPRITE_STRIDE, TRANSLUCENT,
-} from "../host/frame.ts";
+} from "../host/layout.ts";
 import type { AudioCommand, Draws, FrameInput, FrameOutput, Lighting, Pass, SdfShape } from "../host/types.ts";
 import { _finishFrame } from "../rendering/loop.ts";
 
