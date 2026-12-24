@@ -16,6 +16,7 @@ const STATE = "runtime/state/*.test.ts";
 const MIGRATION = "runtime/persistence/migration.test.ts";
 const SIM = "runtime/sim/sim.test.ts";
 const RECORDING = "runtime/sim/recording.test.ts";
+const MANIFEST = "runtime/sim/manifest.test.ts";
 const TICKER = "runtime/sim/ticker.test.ts";
 const SIM_AGENT = "runtime/agent/sim.test.ts";
 const EFFECTS = "demos/card-battler/effects.test.ts";
@@ -243,6 +244,46 @@ const faults = [
       [RECORDING, "keeps branches apart when it goes back, also to one that was left", /find/],
       [RECORDING, "records what a game commits, from keys and from an agent, and starts over on a rewind", /find/],
     ],
+  },
+  {
+    name: "manifest-follows-registration",
+    breaks: "The manifest lists things in the order they were registered",
+    file: "runtime/sim/manifest.ts",
+    from: "[...items].sort((a, b) => compare(key(a), key(b)))",
+    to: "[...items]",
+    caughtBy: [[MANIFEST, "gives the same text for the same registrations in another order", /arcane\.manifest/]],
+  },
+  {
+    name: "copy-taken-for-read",
+    breaks: "A spread counts as reading every field, so every rule seems to use everything",
+    file: "runtime/sim/observe.ts",
+    from: "if (!copied) each(",
+    to: "each(",
+    caughtBy: [[MANIFEST, "mark an object that was taken whole, because its use is unknown", /./]],
+  },
+  {
+    name: "untrusted-reads-kept",
+    breaks: "Reads are reported for a rule that behaved differently while it was watched",
+    file: "runtime/sim/observe.ts",
+    from: "if (problem !== null) {",
+    to: "if (false) {",
+    caughtBy: [[MANIFEST, "report a rule that cannot be followed as unknown, and still see what it writes", /./]],
+  },
+  {
+    name: "silent-order",
+    breaks: "Two reactions that write the same field without a declared order are not reported",
+    file: "runtime/sim/manifest-problems.ts",
+    from: "if (paths.length === 0) return [];",
+    to: "return [];",
+    caughtBy: [[MANIFEST, "report two reactions to one event that use the same field without a declared order", /./]],
+  },
+  {
+    name: "old-run-described",
+    breaks: "A recording from other rules is described as if it still played the same",
+    file: "runtime/sim/manifest.ts",
+    from: "if (divergence) throw",
+    to: "if (false) throw",
+    caughtBy: [[MANIFEST, "refuses a recording that these rules do not play the same", /none/]],
   },
   {
     name: "rules-read-devices",

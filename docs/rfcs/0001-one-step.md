@@ -121,6 +121,8 @@ Five details changed from the first draft and are included above: a broken rule 
 
 **[#14](https://github.com/jsvd/arcane/issues/14)** added fixed ticks, recordings and the parity check. It found that `Math.sin` and `Math.cos` differ between Node and embedded V8, so [rules have their own](../simulation.md#numbers). Agents and keys now share one recorder, because each step result lists the actions that ran.
 
+**[#47](https://github.com/jsvd/arcane/issues/47)** reads a [manifest](../simulation.md#manifest) from `defineGame`. It reports two reactions that share a field without a declared order. Which fields a rule uses is not declared anywhere, so it is observed by playing recordings and never complete.
+
 ## If this is wrong
 
 Stop after step 2 if porting card battler needs rules that edit state in place, needs reactions that change an event before it applies, or makes the rules clearly harder to read. Nothing has been removed by then. Reverting the two ports leaves v0.26 behavior.

@@ -12,6 +12,8 @@ All notable changes to Arcane are documented here.
 - **`sin()` and `cos()`** in `@arcane/runtime/sim` — the same in every host. `Math.sin` and `Math.cos` differ in the last digit between Node and embedded V8
 - **Rules cannot read outside the world** — native physics, frame time, input, the camera, the window size and texture loading throw inside a rule and say what to do instead
 - **Host parity check** — `node scripts/check-parity.mjs` plays whole games in Node and in embedded V8 and compares every tick
+- **Game manifest** — `describeGame(game, { runs, views })` lists actions with guards, rules in the order they run, events and invariants, with source lines. Playing recordings shows which rules and views read and write each field. It reports pairs of rules whose undeclared order can matter, event cycles and paths that do not exist, and says what it does not know. `parseManifest()` checks it. See [Manifest](docs/simulation.md#manifest)
+- **Lines in `defineGame` errors** — duplicate IDs, unknown names and order cycles now say where the rules are
 - **Structured template** — `arcane new <name> --structured` (also `arcane init`) starts from a small game with inventory, equipment, combat, an agent and tests. The default template is unchanged
 - **Agents on `step`** — `registerAgent({ game, world, commit })` gives an agent the game's own actions. Results include events
 - **`getTypedText()`** — the text typed this frame, with Shift, the keyboard layout and key repeat applied. Use it for text entry instead of polling every letter. `InputOverride` has a matching `typedText`

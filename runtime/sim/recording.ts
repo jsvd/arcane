@@ -86,7 +86,7 @@ export type ReplayResult<G extends AnyGame = AnyGame> = Readonly<{
   divergence: Divergence<G> | null;
 }>;
 
-function startWorld<G extends AnyGame>(game: G, start: StartOf<G>): World<StateOf<G>> {
+export function _startWorld<G extends AnyGame>(game: G, start: StartOf<G>): World<StateOf<G>> {
   if (!("world" in start)) return createWorld(game, start);
   _seal(start.world, "world");
   return start.world;
@@ -117,7 +117,7 @@ export function createRecorder<G extends AnyGame>(
   type Tick = { actions: readonly ActionOf<G>[]; hash?: string; checkpoint?: World<State>; previous?: Tick };
   const known = new WeakMap<World<State>, Tick>();
   const begin = { ...start };
-  let world = startWorld(game, begin);
+  let world = _startWorld(game, begin);
   let latest = add([]);
 
   function add(actions: readonly ActionOf<G>[], previous?: Tick): Tick {
@@ -272,7 +272,7 @@ export function replay<G extends AnyGame>(
 ): ReplayResult<G> {
   checkRecording(recording);
   checkRules(game, recording);
-  let world = startWorld(game, recording.start);
+  let world = _startWorld(game, recording.start);
   const first = world.tick;
   const last = first + recording.ticks.length;
   const { to = last } = options;

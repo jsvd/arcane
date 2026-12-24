@@ -10,13 +10,18 @@ export type Difference = Readonly<{
 
 type Values = Readonly<Record<string, unknown>>;
 
-const isObject = (value: unknown): value is Values => typeof value === "object" && value !== null;
+export const _isObject = (value: unknown): value is Values => typeof value === "object" && value !== null;
+
+// The path of a field. For example, "state.hero" and "hp" give "state.hero.hp".
+export function _fieldPath(path: string, key: string): string {
+  return path + (/^[A-Za-z_$][\w$]*$/.test(key) ? `.${key}` : `[${JSON.stringify(key)}]`);
+}
 
 // Two values are equal here when no rule can tell them apart by reading them. So 0 and -0 differ.
 // Key order, sharing and fields that are `undefined` do not count.
 function difference(expected: unknown, actual: unknown, path: string): Difference | null {
   if (Object.is(expected, actual)) return null;
-  if (!isObject(expected) || !isObject(actual) || Array.isArray(expected) !== Array.isArray(actual)) {
+  if (!_isObject(expected) || !_isObject(actual) || Array.isArray(expected) !== Array.isArray(actual)) {
     return { path, expected, actual };
   }
   if (Array.isArray(expected) && Array.isArray(actual)) {
@@ -27,8 +32,7 @@ function difference(expected: unknown, actual: unknown, path: string): Differenc
     return difference(expected.length, actual.length, `${path}.length`);
   }
   for (const key of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
-    const at = /^[A-Za-z_$][\w$]*$/.test(key) ? `.${key}` : `[${JSON.stringify(key)}]`;
-    const found = difference(expected[key], actual[key], path + at);
+    const found = difference(expected[key], actual[key], _fieldPath(path, key));
     if (found) return found;
   }
   return null;
@@ -39,6 +43,19 @@ export function _worldDifference(expected: World<unknown>, actual: World<unknown
   return difference(expected.state, actual.state, "state") ??
     difference(expected.rng, actual.rng, "rng") ??
     difference(expected.tick, actual.tick, "tick");
+}
+
+// Report the path of every field that differs. An object that is new or gone is one path. `pathOf` names a field.
+export function _changesBetween(
+  before: unknown, after: unknown, path: string,
+  pathOf: (path: string, owner: object, key: string) => string, report: (path: string) => void,
+): void {
+  if (Object.is(before, after)) return;
+  if (!_isObject(before) || !_isObject(after) || Array.isArray(before) !== Array.isArray(after)) return report(path);
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    _changesBetween(before[key], after[key], pathOf(path, before, key), pathOf, report);
+  }
+  if (before.length !== after.length && Array.isArray(before)) report(pathOf(path, before, "length"));
 }
 
 const TAGS = { array: 1, record: 2, object: 3, number: 4, string: 5, boolean: 6, null: 7, undefined: 8 };
@@ -75,7 +92,7 @@ function hash(object: Values | readonly unknown[]): number {
     if (typeof value === "number") mixNumber(value);
     else if (typeof value === "string") mixString(value);
     else if (typeof value === "boolean") mix(value ? 1 : 0);
-    else if (isObject(value)) {
+    else if (_isObject(value)) {
       mixNumber(hash(value));
       settled &&= known.has(value);
     }

@@ -108,13 +108,79 @@ The difference comes from how V8 is built. The embedded build uses another libra
 | Camera, textures, lights, particles, sound | They belong to the screen and may differ between machines | Reading the camera, the window size or texture loading in a rule throws. Drawing should follow the world and the events |
 | Frame time, keys, mouse, gamepad, touch | Different on every run | Reading them in a rule throws. Turn them into actions before the step |
 
+## Manifest
+
+[`describeGame(game, { runs, views })`](../runtime/sim/manifest.ts) says what a game consists of and who uses which field. The result is plain data with a `format` and a `version`. `parseManifest` reads it from JSON and refuses one that does not fit. The [encounter's manifest](../demos/roguelike/encounter.manifest.json) is an example, made by [encounter-manifest.ts](../demos/roguelike/encounter-manifest.ts).
+
+| Part | Comes from |
+| --- | --- |
+| `game`, `revision`, `actions` with arguments and guards, `systems` and `reactions` in the order they run, `events` with fields, `invariants` | The registration. Nothing is listed twice, so a new effect appears once it is registered |
+| `source`, `at` | [Error stacks](#source-lines) |
+| `calls`, and entries with the basis `observed` | Playing the recordings in `runs` |
+| Emitters with the basis `inferred` | The text of a rule that says `emit("damage"`. It may never happen |
+| Readers with the basis `declared` | Paths that someone wrote down for a view |
+| `problems` | [Checks](#problems) on all of this |
+| `unknown` | What it cannot tell. It is never empty |
+
+The same registrations in another order give the same text, and so do Node and embedded V8. Rules, guards, views and invariants are named by what they are and their ID, such as `system:enemies`. Paths start with `state`, as in a replay's `difference`. `[*]` is any entry of a list.
+
+An entry, without two of its readers:
+
+```json
+{
+  "path": "state.game.entities[*].hp",
+  "readers": [
+    { "by": "action:move", "basis": "observed", "at": "roguelike.ts:189", "runs": ["damage", "escape"] },
+    { "by": "view:status", "basis": "observed", "at": "encounter.ts:159", "runs": ["damage", "escape"] }
+  ],
+  "writers": [{ "by": "action:move", "basis": "observed", "runs": ["damage"] }]
+}
+```
+
+To find what changes a field, take its `writers`. To find what may influence the change, look for the paths that this writer reads. Here `action:move` also reads `state.equipment` in `attackOf`, and `action:equip` writes that. The writer's `runs` lead to the `test` of each run. Two fields used by one rule are not proof that one affects the other.
+
+### Observed means seen, not complete
+
+- **Only the listed runs count.** On the two routes of the encounter the hero never dies, so `system:enemies` is not listed as a writer of `state.game.phase`. It can write it.
+- **A rule that never ran is unknown.** Its `calls` are empty and it is in `unknown`.
+- **A read is followed by running the rule a second time** on stand-ins for the state's objects. If the second result differs, the reads are dropped and the rule is in `unknown`. The usual reason is a counter or another variable outside the state.
+- **`whole: true`** marks an object that was copied, listed or passed on, as by `{ ...state }`. Any field in it may matter. This is an open question, not a list of reads.
+- **Writes are changes.** Writing the same value again is not seen. There is no line for a write, only the rule's own `source`.
+- **`at` is the first line that read the field.** There may be more.
+- **A module variable is invisible**, unless it makes the second result differ.
+- **Keys of a record are fields.** With units stored by ID, `state.units.goblin_1.hp` is a path of its own.
+
+Without `runs`, nothing is played and `paths` has only declared entries. No world is made and no renderer is loaded.
+
+### Views
+
+Drawing code is not part of the game. Give a function that it calls, such as one that makes the text of the status panel, and its reads are observed like a rule's. The manifest cannot check that the screen really calls it. Where there is no such function, list the paths. They are marked `declared`, and one that no state has is a problem.
+
+### Source lines
+
+JavaScript does not say where a function is. So each rule is called once with an input that throws on first use, and the stack gives the line. No state exists at that moment. The line is the first one that uses an input, often the first line of the body and not the name of the rule. A rule that uses no input has `source: null`. A rule must not have effects outside the state anyway. One that has them before it looks at its input would cause them here too.
+
+Files are relative to the one that calls `defineGame`. Embedded V8 maps lines back to the TypeScript file. The errors of `defineGame` name lines in the same way.
+
+### Problems
+
+| Kind | Meaning |
+| --- | --- |
+| `undeclared-order` | Two systems, or two reactions to one event, use the same field, at least one writes it, and no `after` orders them. Objects taken whole are not counted |
+| `event-cycle` | Reactions can lead from an event back to it. That is fine if a charge runs out or a condition ends it |
+| `unresolved-path` | A view declares a path that no state in the runs has |
+
+An empty list proves nothing about rules that were not seen. Duplicate IDs, unknown names in `after` and `on`, and cycles in `after` never get this far: `defineGame` refuses them, with the lines of the rules.
+
+**Cost.** Nothing in a normal game is watched. Describing 1,500 ticks of breakout takes about a second with Node 24 on a shared two-core machine.
+
 ## What a reaction cannot do
 
 Card battler was ported to test this, and [effects.test.ts](../demos/card-battler/effects.test.ts) adds thorns, last stand and armor.
 
 - **It cannot change an event before it applies.** The hit has already landed. Armor written as a reaction gives back HP after the fact, gets the wrong total when HP stopped at zero, and the event still reports the full hit. A modifier belongs in the function that applies the change, such as `hurt`.
 - **It cannot place itself before a rule it does not own.** There is `after` but no `before`. "Last stand" works only once `defeat` declares that it comes later.
-- **An undeclared order is still an order.** IDs decide it, so renaming a reaction can change a result. Declare `after` when two reactions to one event touch the same field.
+- **An undeclared order is still an order.** IDs decide it, so renaming a reaction can change a result. Declare `after` when two reactions to one event touch the same field. The [manifest](#problems) reports pairs that do not.
 - **It cannot add a required field to the state of a game it extends.** The original rules return the original type. An optional field works.
 
 ## Agents

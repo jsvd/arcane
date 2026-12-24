@@ -124,6 +124,11 @@ arcane/
 │   │   ├── game.ts                — defineGame() checks and orders rules, createWorld()
 │   │   ├── step.ts                — step(): actions, systems, reactions, events
 │   │   ├── values.ts              — Argument checks, state freezing
+│   │   ├── manifest.ts            — describeGame(): rules, events, readers and writers as plain data
+│   │   ├── manifest-schema.ts     — parseManifest()
+│   │   ├── manifest-problems.ts   — Undeclared order, event cycles, unknown paths
+│   │   ├── observe.ts             — Which fields a rule reads and writes while it runs
+│   │   ├── source.ts              — Lines of rules, from error stacks
 │   │   ├── ticker.ts              — createTicker(): frame time into fixed ticks
 │   │   ├── recording.ts           — createRecorder(), replay(), encodeRecording(), decodeRecording()
 │   │   ├── compare.ts             — World hashes, first difference between two worlds
