@@ -136,8 +136,8 @@ fn mcp_simulates_with_name_and_args_without_committing() {
     assert_eq!(preview["view"]["log"], json!([AWKWARD]));
     assert_eq!(mcp.ok("get_state", json!({}))["count"], 0);
 
-    let bare = mcp.ok("simulate_action", json!({"name": "say", "paths": ["log"]}));
-    assert_eq!(bare["view"]["log"], json!(["nothing"]));
+    let bare = mcp.ok("simulate_action", json!({"name": "nod", "paths": ["log"]}));
+    assert_eq!(bare["view"]["log"], json!(["nods"]));
 }
 
 #[test]
@@ -152,18 +152,18 @@ fn mcp_executes_awkward_strings_unchanged() {
 fn mcp_reads_top_level_fields_not_nested_ones() {
     let mcp = Mcp::start(GAME);
     let response = mcp.rpc(
-        r#"{"jsonrpc":"2.0","method":"tools/call","params":{"arguments":{"args":{"name":"fail","id":99,"text":"hi"},"name":"say","paths":["log"]},"name":"execute_action"},"id":"abc"}"#,
+        r#"{"jsonrpc":"2.0","method":"tools/call","params":{"arguments":{"args":{"name":"fail","id":99,"text":"hi"},"name":"label","paths":["log"]},"name":"execute_action"},"id":"abc"}"#,
     );
     assert_eq!(response["id"], "abc");
     let text = response["result"]["content"][0]["text"].as_str().unwrap();
-    assert_eq!(parse(text)["view"]["log"], json!(["hi"]));
+    assert_eq!(parse(text)["view"]["log"], json!(["fail 99 hi"]));
 }
 
 #[test]
 fn mcp_marks_action_failures_as_errors() {
     let mcp = Mcp::start(GAME);
     for tool in ["execute_action", "simulate_action"] {
-        assert_eq!(mcp.err(tool, json!({"name": "nope \"x\""})), "Unknown action \"nope \\\"x\\\"\". Use say, fail, breakState");
+        assert_eq!(mcp.err(tool, json!({"name": "nope \"x\""})), "Unknown action \"nope \\\"x\\\"\". Use say, nod, label, fail, breakState");
         let error = mcp.err(tool, json!({"name": "fail"}));
         assert!(error.ends_with("failed: bad \"target\"\nsecond line"), "{error}");
     }
@@ -197,14 +197,15 @@ fn mcp_answers_unparsable_requests_with_parse_error() {
 #[test]
 fn thrown_errors_reach_the_client_with_their_cause() {
     let mcp = Mcp::start(GAME);
-    mcp.ok("execute_action", json!({"name": "breakState"}));
+    // The game changes, and then nobody can look at it. So the answer to this call is an error too
+    mcp.call("execute_action", json!({"name": "breakState"}));
     for tool in ["get_state", "capture_snapshot"] {
         let error = mcp.err(tool, json!({}));
-        assert!(error.contains("getState \"broke\"\non two lines"), "{tool}: {error}");
+        assert!(error.contains("The world \"broke\"\non two lines"), "{tool}: {error}");
     }
     let (is_error, text) = mcp.call("describe_state", json!({}));
     assert!(is_error);
-    assert!(text.contains("getState \\\"broke\\\""), "{text}");
+    assert!(text.contains("The world \\\"broke\\\""), "{text}");
 }
 
 #[test]
@@ -261,7 +262,7 @@ fn http_failures_have_error_statuses_and_json_bodies() {
 #[test]
 fn http_snapshot_and_rewind() {
     let http = Http::start(GAME);
-    http.post("/action", r#"{"name":"say"}"#);
+    http.post("/action", r#"{"name":"nod"}"#);
 
     let (status, snapshot) = http.get("/snapshot");
     assert_eq!(status, 200);
@@ -367,11 +368,11 @@ fn the_typescript_list_of_tools_is_the_one_that_the_server_has() {
 /// A mutating request to each server: (port, path, body).
 fn both_servers() -> [(u16, &'static str, &'static str); 2] {
     [
-        (Http::start(GAME).0, "/action", r#"{"name":"say"}"#),
+        (Http::start(GAME).0, "/action", r#"{"name":"nod"}"#),
         (
             Mcp::start(GAME).0,
             "/",
-            r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"execute_action","arguments":{"name":"say"}}}"#,
+            r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"execute_action","arguments":{"name":"nod"}}}"#,
         ),
     ]
 }

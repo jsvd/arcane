@@ -234,7 +234,7 @@ Two of 31 demos use the store. Its observers depend on registration order and ru
 ### Decision
 **Game rules run in one pure function, `step(game, world, actions)`.** Player input, agents, previews, tests and replays all call it. The store, mutation primitives and rule system are removed. Rust with embedded V8 stays, behind one host interface ([#81](https://github.com/jsvd/arcane/issues/81)). This is a breaking release with no compatibility layer.
 
-The removal landed on 24 December 2026. A `getState`/`setState` agent adapter stays for demos that do not run on `step`.
+The removal landed on 24 December 2026. The second agent adapter, `getState` and `setState`, followed with [ADR-033](#adr-033-one-way-for-agents-to-act).
 
 ### Rationale
 - One path for every caller removes the class of bug behind #57.
@@ -496,6 +496,31 @@ For [#146](https://github.com/jsvd/arcane/issues/146).
 - A command `arcane web` would still need Node to remove types and to find modules. It can call this script later.
 - **The cost stays: two implementations of one renderer.** Each new kind of draw has to be added twice, and until then the build stops at it. If that happens often, WebAssembly is worth measuring.
 - Physics still needs a decision of its own.
+
+---
+
+## ADR-033: One Way for Agents to Act
+
+For [#147](https://github.com/jsvd/arcane/issues/147). It ends what [RFC 1](rfcs/0001-one-step.md) left open.
+
+### Context
+Demos that change variables in a frame callback registered `getState`, `setState` and handlers for their actions. A handler was a second way to change the game, next to the keys, and nothing compared the two. Of the 21 demos that did this, eight ignored `setState`, and the character controller offered two actions that did nothing.
+
+### Options
+1. **Keep it** for small games. Every tool then has to say what it cannot promise for them.
+2. **Remove it and require `step`** for every game that an agent should see. The simple template would then need actions, a world and a ticker before anything moves.
+3. **Remove the actions and keep the looking**: a name and `probes`.
+
+### Decision
+**Option 3.** Games with rules moved to `step`. Everything else registers `{ name, probes }`. Agents play its keys with `play_frames`, which is the path that players use.
+
+`createGame()` no longer knows about agents. Its `name` and `state()` only registered one.
+
+### Rationale
+- One path for each kind of game. A game on `step` has actions, and any other has keys.
+- The simple template got shorter, and a beginner needs no new idea.
+- The cost: a small game cannot be rewound, and an agent needs keys instead of a call to reach a place in it. A game that wants either has a reason to use `step`.
+- Reconsider it if agents often need to set up a scene in games without rules.
 
 ---
 

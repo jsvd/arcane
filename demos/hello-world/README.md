@@ -43,7 +43,7 @@ Query your game state using the agent protocol:
 arcane describe src/visual.ts
 
 # Query specific state path
-arcane inspect src/visual.ts "rng.seed"
+arcane inspect src/visual.ts state
 
 # With HTTP inspector
 arcane dev --inspector 4321

@@ -20,6 +20,7 @@
  * - Click: Spawn current type at mouse position (modes 1-6)
  */
 
+import { registerAgent } from "../../runtime/agent/index.ts";
 import {
   isKeyPressed,
   isMouseButtonPressed,
@@ -352,50 +353,17 @@ function drawRotatedPolygon(
 // Initialize
 setupWorld();
 
-// State for agent protocol
-type PlaygroundState = {
-  spawnMode: number;
-  bodyCount: number;
-  gravityOn: boolean;
-  contacts: number;
-  showContacts: boolean;
-};
-
-function getPlaygroundState(): PlaygroundState {
-  return { spawnMode, bodyCount, gravityOn, contacts: getContacts().length, showContacts };
-}
-
-// Game setup
-const game = createGame({ name: "physics-playground" });
-
-game.state<PlaygroundState>({
-  get: getPlaygroundState,
-  set: () => {},
-  describe: (s, opts) => {
-    if (opts.verbosity === "minimal") {
-      return `Bodies: ${s.bodyCount}, Mode: ${s.spawnMode}`;
-    }
-    return `Physics Playground | Bodies: ${s.bodyCount} | Spawn mode: ${s.spawnMode} | Gravity: ${s.gravityOn ? "ON" : "OFF"} | Contacts: ${s.contacts}`;
-  },
-  actions: {
-    reset: {
-      handler: () => { setupWorld(); return getPlaygroundState(); },
-      description: "Reset the physics world",
-    },
-    spawnBox: {
-      handler: () => { spawnBox(VPW / 2, 100); return getPlaygroundState(); },
-      description: "Spawn a box at center-top",
-    },
-    spawnBall: {
-      handler: () => { spawnBall(VPW / 2, 100); return getPlaygroundState(); },
-      description: "Spawn a ball at center-top",
-    },
-    toggleContacts: {
-      handler: () => { showContacts = !showContacts; return getPlaygroundState(); },
-      description: "Toggle contact point visualization",
-    },
+// Bodies live in the native physics world, which rules cannot use yet. So agents only look, and press the same keys as a player.
+registerAgent({
+  name: "physics-playground",
+  probes: {
+    settings: () => ({ spawnMode, gravityOn, showContacts }),
+    bodyCount: () => bodyCount,
+    contacts: () => getContacts().length,
   },
 });
+
+const game = createGame();
 
 // Mode names
 const MODE_NAMES = ["", "Box", "Ball", "Cluster", "Seesaw", "Rope", "Platform", "Raycast", "Spring"];

@@ -28,7 +28,6 @@ export type {
   GameConfig,
   GameContext,
   FrameCallback,
-  GameStateConfig,
   Game,
 } from "./types.ts";
 

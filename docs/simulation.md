@@ -12,6 +12,9 @@
 | [Two-storey encounter](../demos/two-storey-encounter/README.md) | A whole small game that is changed again and again, with the saves and recordings of every old revision |
 | [Key puzzle](../demos/key-puzzle/key-puzzle.ts) | A dead end that only a [search of every state](#every-reachable-state) finds, and the level that fixes it |
 | [Breakout](../demos/breakout/breakout.ts) | A real-time game on [fixed ticks](#fixed-ticks) |
+| [Asteroids](../demos/asteroids/rules.ts) | Particles and screen effects stay out of the rules and follow from events |
+| [Isometric dungeon](../demos/isometric-dungeon/rules.ts) | Drawing between two ticks by asking a rule for a part of one |
+| [Menu flow](../demos/menu-flow/targets.ts) | A game between menus, with pause and saves |
 | [Verified transfer](../demos/verified-transfer/bank.ts) | A rule written as data, with a [proof](audits/verified-transfer.md) of its promises. An experiment, not a pattern to copy |
 
 ## Guarantees
@@ -769,4 +772,4 @@ Three shapes were tried on armor and poison. They gave the same HP on every turn
 
 An agent can say which `tick` an action was decided for. If the game has moved on, the action is refused as stale. See [Agent tooling](agent-tooling.md#ticks-and-stale-actions) for this, for observations and for played frames.
 
-Demos that do not run on `step` register `getState` and `setState` instead. The [architecture notes](architecture.md#agent-protocol-runtimeagent) list what that adapter cannot guarantee.
+A demo that only draws registers a name and `probes`. An agent can look at it and play its keys. The [architecture notes](architecture.md#agent-protocol-runtimeagent) compare the two.

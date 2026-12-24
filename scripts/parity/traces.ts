@@ -9,6 +9,14 @@ import { clips, newPuppet, parts, standOf } from "../../demos/marionette/marione
 import { hunt, MOVERS } from "../../demos/two-storey-ruin/hunt.ts";
 import { encounter as gatehouse } from "../../demos/two-storey-encounter/encounter.ts";
 import { ruin } from "../../demos/two-storey-ruin/ruin.ts";
+import { asteroids } from "../../demos/asteroids/rules.ts";
+import { hexStrategy } from "../../demos/hex-strategy/rules.ts";
+import { characterController } from "../../demos/character-controller/rules.ts";
+import { gamepadPlatformer } from "../../demos/gamepad-platformer/rules.ts";
+import { dungeon } from "../../demos/isometric-dungeon/rules.ts";
+import { targets } from "../../demos/menu-flow/targets.ts";
+import { platformer } from "../../demos/platformer/platformer.ts";
+import { towerDefense } from "../../demos/tower-defense/tower-defense.ts";
 import { cos, createRecorder, decodeRecording, defineGame, encodeRecording, fork, legalActions, replay, sin, step } from "../../runtime/sim/index.ts";
 import type { ActionOf, NewWorld, ReplayResult, SimGame, StateOf } from "../../runtime/sim/index.ts";
 import { deformMesh } from "../../runtime/rig/index.ts";
@@ -308,4 +316,31 @@ export const traces: Record<string, Trace> = {
     ...(rng.int(1, 3) === 1 ? [{ type: "turn", by: rng.float() * 3 } as const] : []),
     ...(rng.int(1, 5) === 1 ? [{ type: "kick" } as const] : []),
   ]),
+  "tower defense": trace(towerDefense, { seed: 1 }, 2_500, (rng) => [
+    { type: "startWave" } as const,
+    { type: "placeTower", x: rng.int(0, 14), y: rng.int(0, 9), tower: rng.pick(["arrow", "slow", "splash"] as const) } as const,
+    ...(rng.int(1, 200) === 1 ? [{ type: "restart" } as const] : []),
+  ]),
+  "platformer": trace(platformer, { seed: 1 }, 1_500, (rng, i) => [
+    ...(i % 90 < 80 ? [{ type: "move", direction: i % 700 < 400 ? "right" : "left" } as const] : []),
+    ...(rng.int(1, 20) === 1 ? [{ type: "jump" } as const] : []),
+  ]),
+  "asteroids": trace(asteroids, { seed: 42, options: { width: 800, height: 600 } }, 1_800, () => [
+    { type: "turn", direction: "left" } as const, { type: "thrust" } as const, { type: "shoot" } as const,
+  ]),
+  "hex strategy": trace(hexStrategy, { seed: 1 }, 60, (rng, _i, state) => [rng.pick(legalActions(hexStrategy, state))]),
+  "isometric dungeon": trace(dungeon, { seed: 1 }, 2_000, (rng) => [
+    { type: "walk", direction: rng.pick(["up", "down", "left", "right"] as const) } as const,
+    ...(rng.int(1, 100) === 1 ? [{ type: "goTo", x: rng.int(0, 15), y: rng.int(0, 15) } as const] : []),
+  ]),
+  "gamepad platformer": trace(gamepadPlatformer, { seed: 1 }, 1_000, (rng, i) => [
+    { type: "move", direction: i % 300 < 170 ? "right" : "left" } as const,
+    ...(rng.int(1, 20) === 1 ? [{ type: "jump" } as const] : []), ...(rng.int(1, 90) === 1 ? [{ type: "dash" } as const] : []),
+  ]),
+  "character controller": trace(characterController, { seed: 1 }, 1_000, (rng, i) => [
+    { type: "move", direction: i % 700 < 500 ? "right" : "left" } as const,
+    ...(rng.int(1, 20) === 1 ? [{ type: "jump" } as const] : []), ...(rng.int(1, 20) === 1 ? [{ type: "attack" } as const] : []),
+  ]),
+  "menu flow": trace(targets, { seed: 1, options: { width: 800, height: 600 } }, 1_900, (rng, _i, state) =>
+    state.targets.length > 0 && rng.int(1, 30) === 1 ? [{ type: "click", x: state.targets[0].x + rng.float() * 30, y: state.targets[0].y } as const] : []),
 };
