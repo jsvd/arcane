@@ -41,6 +41,7 @@ const builds = {
   "/tools/hunt/": build(HUNT, { debug: true }),
   "/tools/breakout/": build("demos/breakout/breakout-visual.ts", { debug: true }),
   "/tools/sprites/": build("demos/sprite-demo/sprite-demo.ts", { debug: true }),
+  "/tools/platformer/": build("demos/gamepad-platformer/gamepad-platformer.ts", { debug: true }),
   "/tools/unknown/": build("scripts/browser/unknown.ts", { debug: true, allow: ['the effect "glitter"'] }),
   "/tools/replay/": build("scripts/browser/replay.ts", { debug: true }),
 };
@@ -195,13 +196,103 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
 
     await page.resize(500, 700, 2);
     await page.frames(3);
-    assert.deepEqual(await page.evaluate("__arcanePage.host.readFrame().viewport"), { width: 500, height: 700, scale: 2 });
+    // It has room for 800 by 600 at any size, so the picture is five eighths as large
+    assert.deepEqual(await page.evaluate("__arcanePage.host.readFrame().viewport"), { width: 800, height: 1120, scale: 1.25 });
     assert.deepEqual(await page.evaluate("[document.querySelector('canvas').width, document.querySelector('canvas').height]"), [1000, 1400]);
     // The counter in the top right corner moves with the edge
     const { at } = picture(await page.screenshot());
     const lit = [];
-    for (let x = 700; x < 1000; x++) for (let y = 20; y < 50; y++) if (at(x, y)[2] > 200) lit.push(x);
-    assert.ok(Math.min(...lit) >= 758 && Math.min(...lit) < 775, `the counter starts at ${Math.min(...lit)}`);
+    for (let x = 700; x < 1000; x++) for (let y = 12; y < 32; y++) if (at(x, y)[2] > 200) lit.push(x);
+    assert.ok(Math.min(...lit) >= 848 && Math.min(...lit) < 862, `the counter starts at ${Math.min(...lit)}`);
+    await closeClean(page);
+  },
+
+  async "buttons on the screen hold their keys, also two at once, until the finger leaves them"() {
+    const page = await open("/tools/platformer/", { width: 390, height: 844, touch: true });
+    const frame = "(({ keysDown, touches, mouse }) => ({ keysDown, touches, mouse: mouse.pressed }))(__arcanePage.host.readFrame())";
+    const player = agent("inspect('player')");
+    const boxes = "[document.querySelector('canvas'), ...document.querySelectorAll('nav button')].map((e) => e.getBoundingClientRect().toJSON())";
+    const keys = async () => (await page.evaluate(frame)).keysDown;
+    const middle = async (key) => {
+      const { x, y, width, height } = await page.evaluate(`document.querySelector('nav button[data-key="${key}"]').getBoundingClientRect().toJSON()`);
+      return { x: x + width / 2, y: y + height / 2 };
+    };
+    // Upright, sideways and small: large enough for a finger, on the screen, and beside the picture
+    for (const [width, height] of [[844, 390], [320, 568], [390, 844]]) {
+      await page.resize(width, height);
+      await page.frames(2);
+      const [canvas, ...buttons] = await page.evaluate(boxes);
+      assert.equal(buttons.length, 4);
+      for (const box of buttons) {
+        assert.ok(box.width >= 44 && box.height >= 44, `${box.width} x ${box.height}`);
+        assert.ok(box.left >= 0 && box.top >= 0 && box.right <= width && box.bottom <= height, `outside of ${width} x ${height}`);
+        assert.ok(box.left >= canvas.right || box.right <= canvas.left || box.top >= canvas.bottom, "over the picture");
+      }
+    }
+
+    const right = { ...await middle("d"), id: 1 };
+    const jump = { ...await middle("Space"), id: 2 };
+    const start = await page.evaluate(player);
+    await page.touches("touchStart", [right]);
+    await page.frames(3);
+    await page.touches("touchStart", [right, jump]);
+    await page.frames(3);
+    const moved = await page.evaluate(player);
+    assert.ok(moved.x > start.x + 5 && moved.y < start.y - 5, `from ${start.x}, ${start.y} to ${moved.x}, ${moved.y}`);
+    // The game sees keys, and neither a finger nor a mouse. Only now, because this takes the presses of a frame away
+    assert.deepEqual(await page.evaluate(frame), { keysDown: ["d", "Space"], touches: [], mouse: [] });
+
+    // The thumb slides from a button onto the picture. It is released, and stays so when the thumb comes back
+    const away = { ...jump, y: 200 };
+    await page.touches("touchMove", [right, away]);
+    assert.deepEqual(await keys(), ["d"]);
+    await page.touches("touchMove", [right, jump]);
+    assert.deepEqual(await keys(), ["d"]);
+    // On the cross it changes the direction, and comes back
+    const left = { ...await middle("a"), id: 1 };
+    await page.touches("touchMove", [left, jump]);
+    assert.deepEqual(await keys(), ["a"]);
+    await page.touches("touchMove", [{ ...left, y: 300 }, jump]);
+    assert.deepEqual(await keys(), []);
+    await page.touches("touchMove", [right, jump]);
+    assert.deepEqual(await keys(), ["d"]);
+    // A page that is no longer in front would never hear of the release
+    await page.evaluate("void window.dispatchEvent(new Event('blur'))");
+    await page.touches("touchMove", [left, jump]);
+    assert.deepEqual(await keys(), []);
+    assert.equal(await page.evaluate("document.querySelectorAll('.held').length"), 0);
+    await page.touches("touchEnd", []);
+    await closeClean(page);
+
+    // No buttons where nobody touches the screen, or where the game has none
+    const desk = await open("/tools/platformer/");
+    const visible = "[...document.querySelectorAll('nav button')].filter((e) => e.checkVisibility()).length";
+    assert.equal(await desk.evaluate(visible), 0);
+    await closeClean(desk);
+    const plain = await open("/tools/breakout/", { width: 390, height: 844, touch: true });
+    assert.deepEqual(await plain.evaluate("[document.querySelectorAll('nav button').length, document.querySelector('canvas').clientHeight]"), [0, 844]);
+    await closeClean(plain);
+  },
+
+  async "a gamepad plays"() {
+    const page = await open("/tools/platformer/");
+    await page.evaluate(`void (window.pad = { id: "Test Pad (STANDARD GAMEPAD Vendor: 0000 Product: 0000)", connected: true, mapping: "standard",
+      axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) },
+      navigator.getGamepads = () => [null, window.pad])`);
+    const player = agent("inspect('player')");
+    const start = await page.evaluate(player);
+    await page.evaluate("void (window.pad.axes[0] = -1)");
+    await page.frames(5);
+    const walked = await page.evaluate(player);
+    assert.ok(walked.x < start.x - 5, `from ${start.x} to ${walked.x}`);
+    await page.evaluate("void (window.pad.axes[0] = 0, window.pad.buttons[0] = { pressed: true, value: 1 })");
+    await page.frames(3);
+    const jumped = await page.evaluate(player);
+    assert.ok(jumped.y < walked.y - 5, `from ${walked.y} to ${jumped.y}`);
+    // A frame that must not read gamepads plays on without them
+    await page.evaluate("void (navigator.getGamepads = () => { throw new Error('denied'); })");
+    await page.frames(2);
+    assert.equal(await page.evaluate("__arcanePage.host.readFrame().gamepad.count"), 0);
     await closeClean(page);
   },
 
@@ -224,9 +315,9 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
 
   async "what a browser cannot show is said"() {
     const page = await open("/tools/unknown/");
-    await page.evaluate("void window.dispatchEvent(new Event('gamepadconnected'))");
+    await page.evaluate("void window.dispatchEvent(Object.assign(new Event('gamepadconnected'), { gamepad: { mapping: '' } }))");
     const said = await page.evaluate("__arcanePage.unsupported.map(({ feature }) => feature)");
-    assert.deepEqual(said.sort(), ["gamepads", 'the effect "glitter"']);
+    assert.deepEqual(said.sort(), ["a gamepad without the standard mapping", 'the effect "glitter"']);
     for (const feature of said) assert.ok(page.log.some((line) => line.startsWith(`warning: [arcane] Not supported in a browser: ${feature}.`)), feature);
     await closeClean(page);
 

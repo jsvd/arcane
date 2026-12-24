@@ -48,7 +48,7 @@ export function createControls({ root, cross, buttons }: Elements, hold: Hold) {
   const held = new Map<number, readonly string[]>();
   const paint = () => {
     const keys = new Set([...held.values()].flat());
-    for (const button of root.querySelectorAll("button")) button.classList.toggle("down", keys.has(button.dataset.key));
+    for (const button of root.querySelectorAll("button")) button.classList.toggle("held", keys.has(button.dataset.key));
   };
   const set = (id: number, keys: readonly string[]) => {
     if (keys.length) held.set(id, keys);

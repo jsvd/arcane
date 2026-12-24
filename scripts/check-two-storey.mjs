@@ -2,7 +2,7 @@
 //
 //   node scripts/check-two-storey.mjs                    every route through the agent of the entry file, headless
 //   node scripts/check-two-storey.mjs --window           the same in a native window, with captures. Needs ARCANE_BIN and xvfb-run
-//   node scripts/check-two-storey.mjs --browser          the same in Chromium, with keys, clicks and captures
+//   node scripts/check-two-storey.mjs --browser          the same in Chromium, with keys, on a phone with its buttons alone, and with captures
 //   node scripts/check-two-storey.mjs --out <folder>     where captures and traces go. Default: target/two-storey
 //   node scripts/check-two-storey.mjs --keep             write history/revision-<n>.json once, before the rules change
 import assert from "node:assert/strict";
@@ -120,14 +120,24 @@ async function nativeWindow() {
   }
 }
 
-/** Real keys in Chromium. The debug build answers what the world is. */
+/** Real keys and fingers in Chromium. The debug build answers what the world is. */
 async function inBrowser() {
   const server = await serve({ "/gatehouse/": buildBrowser({ entry: join(root, ENTRY), debug: true }).files });
   const browser = await launch(SOFTWARE_GPU);
   try {
-    const page = await browser.open();
-    await page.go(`${server.url}/gatehouse/`);
-    await page.until("window.__arcanePage?.firstFrame > 0", "the first frame");
+    const open = async (options) => {
+      const page = await browser.open(options);
+      await page.go(`${server.url}/gatehouse/`);
+      await page.until("window.__arcanePage?.firstFrame > 0", "the first frame");
+      return page;
+    };
+    const closeClean = async (page) => {
+      assert.deepEqual(await page.evaluate("__arcanePage.problems"), []);
+      assert.deepEqual(page.log.filter((line) => /^(error|exception)/.test(line)), []);
+      assert.deepEqual(server.missing, []);
+      await page.close();
+    };
+    const page = await open();
     const press = async (key) => {
       await page.key(key === "Space" ? " " : key, /^\d$/.test(key) ? { code: `Digit${key}` } : key === "Space" ? { code: "Space" } : {});
       await page.frames(2);
@@ -138,9 +148,27 @@ async function inBrowser() {
       world: () => page.evaluate(snapshot),
       picture: () => page.screenshot(),
     });
-    assert.deepEqual(await page.evaluate("__arcanePage.problems"), []);
-    assert.deepEqual(page.log.filter((line) => /^(error|exception)/.test(line)), []);
-    assert.deepEqual(server.missing, []);
+    await closeClean(page);
+
+    const phone = await open({ width: 390, height: 844, touch: true });
+    const tap = async (key) => {
+      const { x, y } = await phone.evaluate(`(() => {
+        const { left, top, width, height } = document.querySelector('nav button[data-key="${key}"]').getBoundingClientRect();
+        return { x: left + width / 2, y: top + height / 2 }; })()`);
+      await phone.touches("touchStart", [{ x, y }]);
+      await phone.touches("touchEnd", []);
+      await phone.frames(2);
+    };
+    await compare("phone", {
+      restart: () => tap("r"), save: () => tap("s"), load: () => tap("l"),
+      act: (action, { hero }) => tap(keyFor(action, hero.at)),
+      world: () => phone.evaluate(snapshot),
+      picture: () => phone.screenshot(),
+    });
+    await phone.resize(844, 390);
+    await phone.frames(3);
+    writeFileSync(join(out, "phone-sideways.png"), await phone.screenshot());
+    await closeClean(phone);
     console.log(`      ${browser.version}`);
   } finally {
     await browser.close();

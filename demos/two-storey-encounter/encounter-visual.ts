@@ -4,8 +4,9 @@
  */
 import { registerAgent } from "../../runtime/agent/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
+import { createInputMap, isActionPressed, setTouchControls } from "../../runtime/input/index.ts";
 import { createFileStorage } from "../../runtime/persistence/index.ts";
-import { followTarget, getCamera, getMouseWorldPosition, isKeyPressed, isMouseButtonPressed } from "../../runtime/rendering/index.ts";
+import { followTarget, getCamera, getMouseWorldPosition, isMouseButtonPressed, setMinViewport } from "../../runtime/rendering/index.ts";
 import { checked, createRecorder, step } from "../../runtime/sim/index.ts";
 import type { EventOf, StepResult } from "../../runtime/sim/index.ts";
 import { findSpacePath, legalSteps, spaceToPixels, TILE_UNITS as T } from "../../runtime/spatial/index.ts";
@@ -19,10 +20,26 @@ import { openSaves, saveRules } from "./saves.ts";
 
 /** Every step also checks the invariants, because this game is a test. */
 const encounter = checked(rules);
-const KEYS = [["ArrowRight", 1, 0], ["ArrowDown", 0, 1], ["ArrowLeft", -1, 0], ["ArrowUp", 0, -1]] as const;
-const ACTION_KEYS: [string, Action][] = [
-  ["Space", { type: "wait" }], ["a", { type: "attack", target: "guard" }], ["b", { type: "attack", target: "bat" }], ["e", { type: "steal" }],
-  ["x", { type: "smash" }], ["g", { type: "leave" }], ["1", { type: "equip", item: "sword" }], ["2", { type: "equip", item: "shield" }],
+const input = createInputMap({
+  right: ["ArrowRight", "GamepadDPadRight"], down: ["ArrowDown", "GamepadDPadDown"], left: ["ArrowLeft", "GamepadDPadLeft"], up: ["ArrowUp", "GamepadDPadUp"],
+  guard: ["a", "GamepadX"], bat: ["b", "GamepadY"], steal: ["e", "GamepadA"], leave: ["g", "GamepadB"],
+  sword: ["1", "GamepadLB"], shield: ["2", "GamepadRB"], smash: ["x", "GamepadRT"], wait: ["Space", "GamepadLT"],
+  floor: ["Tab", "GamepadSelect"], save: ["s"], load: ["l"], restart: ["r", "GamepadStart"],
+});
+setTouchControls(input, {
+  directions: { left: "left", right: "right", up: "up", down: "down" },
+  buttons: {
+    guard: "Hit guard", bat: "Hit bat", steal: "Take key", leave: "Leave", sword: "Sword", shield: "Shield", smash: "Smash", wait: "Wait",
+    floor: "Floor", save: "Save", load: "Load", restart: "Restart",
+  },
+});
+// As much as the building and the texts need
+setMinViewport(640, 560);
+
+const WALKS = [["right", 1, 0], ["down", 0, 1], ["left", -1, 0], ["up", 0, -1]] as const;
+const ACTIONS: [string, Action][] = [
+  ["wait", { type: "wait" }], ["guard", { type: "attack", target: "guard" }], ["bat", { type: "attack", target: "bat" }], ["steal", { type: "steal" }],
+  ["smash", { type: "smash" }], ["leave", { type: "leave" }], ["sword", { type: "equip", item: "sword" }], ["shield", { type: "equip", item: "shield" }],
 ];
 const GRAY = rgb(170, 184, 200);
 const FLOORS = ["auto", "ground", "upper"] as const;
@@ -80,21 +97,21 @@ game.onFrame(({ vpW, vpH }) => {
   const middle = spaceToPixels(2.5 * T, 2.5 * T, 1.75 * T, VIEW);
   followTarget(middle.x, middle.y, 1.8);
 
-  if (isKeyPressed("r")) {
+  if (isActionPressed("restart", input)) {
     recorder = createRecorder(encounter, { seed: 1 });
     log = [START];
-  } else if (isKeyPressed("s")) {
+  } else if (isActionPressed("save", input)) {
     const saved = saves.save(recorder.world);
     log.push(saved.ok ? "Saved" : saved.message);
-  } else if (isKeyPressed("l")) {
+  } else if (isActionPressed("load", input)) {
     const loaded = saves.load();
     if (loaded.ok) recorder = createRecorder(encounter, { world: loaded.state });
     log.push(loaded.ok ? "Loaded" : loaded.message);
-  } else if (isKeyPressed("Tab")) floor = (floor + 1) % FLOORS.length;
+  } else if (isActionPressed("floor", input)) floor = (floor + 1) % FLOORS.length;
   else if (isMouseButtonPressed(0)) click();
-  for (const [key, action] of ACTION_KEYS) if (isKeyPressed(key)) act(action);
-  for (const [key, dx, dy] of KEYS) {
-    if (!isKeyPressed(key)) continue;
+  for (const [name, action] of ACTIONS) if (isActionPressed(name, input)) act(action);
+  for (const [name, dx, dy] of WALKS) {
+    if (!isActionPressed(name, input)) continue;
     const { space, hero: { at } } = recorder.world.state;
     const to = legalSteps(space, MOVERS.hero, at).find(({ gx, gy }) => gx === at.gx + dx && gy === at.gy + dy);
     if (to) act({ type: "walk", ...to });
@@ -111,8 +128,11 @@ game.onFrame(({ vpW, vpH }) => {
   hud.bar(16, 90, state.bat.hp / BAT_HP, { fillColor: rgb(150, 120, 214) });
   hud.text(`Bat ${state.bat.hp}/${BAT_HP}${state.bat.rest ? "  rests" : ""}`, 108, 90, { scale: 1.5 });
   // At the lower edge, whatever the shape of the window
-  drawRect(0, vpH - 112, vpW, 112, { color: { r: 0.03, g: 0.05, b: 0.08, a: 0.8 }, screenSpace: true, layer: 90 });
-  log.slice(-3).forEach((line, i) => hud.text(line, 16, vpH - 106 + i * 18, { scale: 1.5 }));
+  const hasHelp = vpW >= 760; // On a narrow screen the lines would be cut off, and the buttons say the same
+  const bottom = hasHelp ? vpH : vpH + 44;
+  drawRect(0, bottom - 112, vpW, 112, { color: { r: 0.03, g: 0.05, b: 0.08, a: 0.8 }, screenSpace: true, layer: 90 });
+  log.slice(-3).forEach((line, i) => hud.text(line, 16, bottom - 106 + i * 18, { scale: 1.5 }));
+  if (!hasHelp) return;
   hud.text("Arrows, click Walk   A, B, click Attack   E, click Take the key   G Leave", 16, vpH - 44, { scale: 1.25, tint: GRAY });
   hud.text(`X Smash   1 Sword   2 Shield   Space Wait   Tab Floor: ${FLOORS[floor]}   S Save   L Load   R Restart`, 16, vpH - 26, { scale: 1, tint: GRAY });
 });
