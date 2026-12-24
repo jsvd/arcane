@@ -2077,3 +2077,5 @@ fn a_thousand_sprites_stay_in_one_batch_per_material() {
 
 #[path = "renderer_gpu/masks.rs"]
 mod masks;
+#[path = "renderer_gpu/meshes.rs"]
+mod meshes;
