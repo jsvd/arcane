@@ -39,6 +39,7 @@
     "demos/**/*.ts",
     "templates/structured/**/*.ts",
     "scripts/inbetween/**/*.ts",
+    "scripts/layers/**/*.ts",
     "scripts/parity/**/*.ts",
     "scripts/promises/**/*.ts"
   ],
