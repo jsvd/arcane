@@ -37,6 +37,8 @@ Written on 24 December 2026, before any candidate was played. The brief still fi
 5. **Few contacts on the tuning seeds** do not keep a candidate out of the ranking. The brief lists that rule for the result, so it is applied to the held-out seeds.
 6. **Tokens** ([#38](https://github.com/jsvd/arcane/issues/38)) cannot be measured from inside a session. Time and changed lines can.
 
+7. **What the proposer knew.** The [table of the encounter](../../README.md#other-rules-for-the-skeleton) shows six turns with a radius of 4, from an example for another tool. The brief itself says that a radius of 4 should catch about half of the waiting heroes. Nothing else about a candidate was known when the proposals were written.
+
 **The games that the report shows** are picked by rule, so that nobody can pick nice ones. All come from the held-out seeds, or from the tuning seeds if there was no choice. For each version:
 
 - **A win:** the first seed that the stairs-first player wins.

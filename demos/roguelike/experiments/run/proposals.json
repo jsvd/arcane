@@ -1,0 +1,38 @@
+[
+  {
+    "id": "pause-4",
+    "rules": { "alertRadius": 6, "restEvery": 4 },
+    "reason": "The hero and the skeleton take equal steps, so nobody ever gets away. A missed step in every fourth turn is the smallest change that breaks this. It comes first, because a tie goes to the earlier attempt and the smaller change should win it.",
+    "expects": "Three missed steps are needed for a gap of four, so about 12 turns of running. The room is 10 by 5, and few runs are that long. Disengaged: 30 to 60% of the seeds. Waiting heroes hit: 100%. Damage kept: about 90%."
+  },
+  {
+    "id": "pause-3",
+    "rules": { "alertRadius": 6, "restEvery": 3 },
+    "reason": "The same idea with a rhythm that a person can still count. A run of about 9 turns is enough, which is one length of the room.",
+    "expects": "Disengaged: 60 to 95%. Waiting heroes hit: 100%, because a skeleton that rests still arrives. Damage kept: about 80%."
+  },
+  {
+    "id": "pause-2",
+    "rules": { "alertRadius": 6, "restEvery": 2 },
+    "reason": "Half speed. The upper end of what the pause alone can do.",
+    "expects": "Disengaged: 90 to 100%, the highest of all. Waiting heroes hit: 100%. Damage kept: 60 to 75%, because it often comes too late for a hero who heads for the stairs. That is close to the limit of 50%."
+  },
+  {
+    "id": "short-sight",
+    "rules": { "alertRadius": 4, "restEvery": 0 },
+    "reason": "The other parameter alone, at its lowest value. It looks like the obvious way to let a hero go, and I think that it is not: once the skeleton follows at the same speed, the hero never gets five steps away for the radius to matter.",
+    "expects": "Disengaged: 0%, as in the original. Waiting heroes hit: about 50%. Damage kept: about 80%. Later contact and more escapes, so it looks better on the scores that the brief does not trust. If it does disengage, my picture of the chase is wrong."
+  },
+  {
+    "id": "half-asleep",
+    "rules": { "alertRadius": 4, "restEvery": 2 },
+    "reason": "The mildest skeleton that the limits allow. It shows whether minimum threat rejects anything that is legal.",
+    "expects": "Disengaged: 90 to 100%, not better than pause-2. Waiting heroes hit: about 50%, close to the limit of 40%. Damage kept: 40 to 60%, so it may be rejected."
+  },
+  {
+    "id": "nearly-blind",
+    "rules": { "alertRadius": 3, "restEvery": 3 },
+    "reason": "Invalid on purpose: 3 is outside the permitted radii. It uses the last attempt to show that the limits hold in the run and not only in the tests.",
+    "expects": "Refused without a single game."
+  }
+]
