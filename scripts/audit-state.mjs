@@ -1,13 +1,14 @@
 // Node 24. Backs the numbered claims in docs/audits/state-ownership.md.
 // node scripts/audit-state.mjs
 // Each probe records what the code does today, including behavior the audit argues against.
+// A claim that starts with "fixed" checks the behavior that replaced a finding.
 // A failure means the audit is out of date.
 import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { registerAgent } from "../runtime/agent/index.ts";
-import { deserialize, serialize } from "../runtime/persistence/save.ts";
+import { createSaveStore } from "../runtime/persistence/save.ts";
 import { clearInputOverride, setInputOverride } from "../runtime/rendering/input.ts";
 import { createRng, createStore, push, removeWhere, set, transaction, update } from "../runtime/state/index.ts";
 import { createRecording, emptyFrame, replay } from "../runtime/testing/replay.ts";
@@ -42,7 +43,7 @@ const gameCode = [...demoFiles, ...sources("templates/default/src/*.ts")];
 claim("A1", "two of 31 demos create a store, the template does not, and no agent is given one", () => ({
   demos: demoNames(globSync("demos/**/*.ts", { cwd: root })).length,
   store: demoNames(matching(gameCode, /\bcreateStore\(/)),
-  storeBackedAgents: matching(gameCode, /registerAgent[^]*?\bstore\b\s*[,:]/),
+  storeBackedAgents: matching(gameCode, /registerAgent(?:<\w+>)?\([^]*?\bstore\b\s*[,:]/),
 }), { demos: 31, store: ["card-battler", "sokoban"], storeBackedAgents: [] });
 
 claim("A2", "no demo or template observes a store, reads its history or enables its index",
@@ -131,10 +132,14 @@ claim("T3", "movePlayer edits the visibility grid of the state it was given", ()
   return { sameGrid: before.fov === after.fov, inputUnchanged: JSON.stringify(before.fov.visible) === visible };
 }, { sameGrid: true, inputUnchanged: false });
 
-claim("T4", "a save drops the RNG that the snapshot codec keeps, without an error", () => {
-  const { ok, state } = deserialize(serialize({ rng: createRng(1), hp: NaN }));
-  return { ok, state };
-}, { ok: true, state: { rng: {}, hp: null } });
+claim("T4", "fixed: a save keeps the RNG cursor and refuses a value it cannot keep", () => {
+  const saves = createSaveStore({ version: 1 });
+  const rng = createRng(1);
+  rng.int(1, 6);
+  const refused = saves.save({ rng, hp: NaN });
+  saves.save({ rng });
+  return { refused: refused.message, sameDie: saves.load().state.rng.int(1, 6) === rng.int(1, 6) };
+}, { refused: "Invalid snapshot at $.hp: expected a finite number", sameDie: true });
 
 // --- Rejected mutation (R) ---
 

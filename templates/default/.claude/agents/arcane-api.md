@@ -125,7 +125,8 @@ For pattern questions, read the relevant guide from `docs/`:
 | UI widgets | `docs/ui.md` |
 | Input, gamepad, touch | `docs/input.md` |
 | Entity handles, sprite groups | `docs/entities.md` |
-| Scene management, save/load | `docs/scenes.md` |
+| Scene management | `docs/scenes.md` |
+| Save/load, auto-save, migrations | `docs/saves.md` |
 | Procedural generation, WFC | `docs/procgen.md` |
 | Audio, spatial sound, mixing | `docs/audio.md` |
 | Animation, FSM, blending | `docs/animation.md` |

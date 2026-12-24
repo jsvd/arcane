@@ -29,6 +29,7 @@ arcane/
 │   ├── development-workflow.md    — Parallel dev, model selection, worktrees
 │   ├── roadmap.md                 — Historical phase archive
 │   ├── technical-decisions.md     — ADR-style decision log
+│   ├── save-migrations.md         — Save versions, writing a migration, replays and saves
 │   ├── documentation-refresh.md   — Checklist for auditing and refreshing all docs
 │   ├── publishing-guide.md        — crates.io release process and checklist
 │   ├── testing-hot-reload.md      — Hot-reload implementation details and debugging
@@ -175,10 +176,10 @@ arcane/
 │   │   ├── scene.ts               — createScene(), pushScene(), popScene(), replaceScene(), startSceneManager()
 │   │   └── index.ts               — Barrel export
 │   ├── persistence/
-│   │   ├── types.ts               — SaveMetadata, SaveFile, Migration, StorageBackend
+│   │   ├── types.ts               — SaveStore, SaveResult, LoadResult, Migration, StorageBackend
 │   │   ├── storage.ts             — createMemoryStorage(), createFileStorage()
-│   │   ├── save.ts                — serialize(), deserialize(), saveGame(), loadGame(), migrations
-│   │   ├── autosave.ts            — enableAutoSave(), updateAutoSave(), triggerAutoSave()
+│   │   ├── save.ts                — createSaveStore(): slots, migrations, checks
+│   │   ├── autosave.ts            — createAutoSave()
 │   │   └── index.ts               — Barrel export
 │   ├── agent/
 │   │   ├── types.ts               — AgentConfig, ActionInfo, DescribeOptions, etc.

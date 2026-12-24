@@ -7,8 +7,15 @@ All notable changes to Arcane are documented here.
 ### Changed
 - **Breaking: `findInput()` result** — returns an object with a `status` instead of an array or `null`. Replace `if (result)` with `if (result.status === "found")` and read `result.inputs`. The old `null` is now either `"not-within-frames"` or `"incomplete"`. A search stops after 10,000 distinct states in total, where it used to drop states beyond 10,000 at each depth. Raise `maxStates` if a search reports `"incomplete"`
 - **Breaking: `findPath()` limits** — explores the whole grid by default instead of stopping after 10,000 tiles. `findPath()` and `findHexPath()` results have a new `truncated` field. When it is true, `found: false` does not mean the route is blocked
+- **Breaking: saves use an explicit store** — `createSaveStore({ version, storage, prefix, migrations, validate, missingContent })` replaces `configureSaveSystem()`, `registerMigration()`, `serialize()`, `deserialize()`, `applyMigrations()`, `saveGame()`, `loadGame()`, `hasSave()`, `listSaves()` and `deleteSave()`. The store has `save()`, `load()`, `has()`, `list()`, `readRaw()` and `remove()`. See [Save migrations](docs/save-migrations.md)
+- **Breaking: save format** — saves are written with the snapshot codec. Saves from 0.26 and earlier are not read: loading one gives the reason `"unknown-format"` and leaves the file alone
+- **Breaking: save and load results** — `save()` returns a result to check. Failures have a `reason` and a `message` instead of `error`. `metadata.version` is the version stored in the file, also after a migration. Missing migrations and saves from a newer game version now fail instead of loading unchanged
+- **Breaking: auto-save** — `createAutoSave({ store, getState, interval, options })` returns a timer with `update(dt)`. It replaces `enableAutoSave()`, `disableAutoSave()`, `updateAutoSave()`, `triggerAutoSave()` and `isAutoSaveEnabled()`
 
 ### Fixed
+- **Lost RNG in saves** — a save turned an RNG handle into `{}` and `NaN` into `null` and reported success. RNG handles now continue from their cursor, and a value that cannot be saved is refused with its path
+- **Overwritten saves** — saving no longer replaces a save that cannot be loaded
+- **File storage** — a missing file read as an existing empty save, and failed writes were ignored
 - **Diagonal paths** — `findPath()` with `diagonal: true` and no `heuristic` could return a path longer than the shortest one
 
 ## [0.26.1] - 2026-03-03

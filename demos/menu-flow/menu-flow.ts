@@ -15,21 +15,18 @@ import {
 } from "../../runtime/scenes/index.ts";
 import type { SceneContext, TransitionConfig } from "../../runtime/scenes/index.ts";
 import {
-  configureSaveSystem,
+  createAutoSave,
   createFileStorage,
-  saveGame,
-  loadGame,
-  hasSave,
-  enableAutoSave,
-  disableAutoSave,
-  updateAutoSave,
+  createSaveStore,
 } from "../../runtime/persistence/index.ts";
+import type { AutoSave } from "../../runtime/persistence/index.ts";
 import {
   getViewportSize,
   isKeyPressed,
   isMouseButtonPressed,
   getMousePosition,
   drawText,
+  drawTextWrapped,
 } from "../../runtime/rendering/index.ts";
 import {
   drawRect,
@@ -51,7 +48,24 @@ const FADE: TransitionConfig = { type: "fade", duration: 0.4 };
 let rng = createRng(12345);
 
 // --- Persistence setup ---
-configureSaveSystem({ storage: createFileStorage(), version: 1 });
+const storage = createFileStorage();
+const games = createSaveStore<GameplayState>({ storage, version: 1, prefix: "menu_flow_game_" });
+const scores = createSaveStore<{ highScore: number }>({ storage, version: 1, prefix: "menu_flow_score_" });
+let autoSave: AutoSave | null = null;
+// Why the last save or load failed, shown in the menu and during play
+let saveProblem = "";
+
+function updateAutoSave(dt: number): void {
+  const result = autoSave?.update(dt);
+  if (result) saveProblem = result.ok ? "" : `Not saved: ${result.message}`;
+}
+
+function drawSaveProblem(): void {
+  if (!saveProblem) return;
+  drawTextWrapped(saveProblem, 10, 45, {
+    maxWidth: getViewportSize().width - 20, scale: 1, tint: Colors.DANGER, layer: 60, screenSpace: true,
+  });
+}
 
 // Track current gameplay state for auto-save
 let currentGameState: GameplayState = createGameplayState();
@@ -120,7 +134,7 @@ const MenuScene = createScene<MenuState>({
         layer: 5,
       }),
     ];
-    if (hasSave("gameplay")) {
+    if (games.has()) {
       actions.push("continue");
       buttons.push(createButton(btnX, baseY + 40, 140, 30, "Continue", {
         normalColor: withAlpha(Colors.DARK_GRAY, 0.5),
@@ -180,6 +194,7 @@ const MenuScene = createScene<MenuState>({
     for (const btn of state.buttons) {
       drawButton(btn);
     }
+    drawSaveProblem();
     drawText("Arrow keys to select, ENTER to confirm", vp.width / 2 - 156, vp.height - 40, {
       scale: 1, tint: Colors.GRAY, layer: 10, screenSpace: true,
     });
@@ -191,11 +206,11 @@ function activateMenuItem(action: string, ctx: SceneContext): void {
     rng = createRng(Date.now() & 0x7fffffff);
     ctx.replace(createSceneInstance(GameplayScene), FADE);
   } else if (action === "continue") {
-    const result = loadGame<GameplayState>("gameplay");
-    if (result.ok && result.state) {
+    const result = games.load();
+    if (result.ok) {
       ctx.replace(createSceneInstance(GameplayScene, result.state), FADE);
     } else {
-      ctx.replace(createSceneInstance(GameplayScene), FADE);
+      saveProblem = `Cannot continue: ${result.message}`;
     }
   }
 }
@@ -236,10 +251,11 @@ const GameplayScene = createScene<GameplayState>({
     const loaded = ctx.getData<GameplayState>();
     const s = loaded ?? state;
     currentGameState = s;
-    enableAutoSave<GameplayState>({
+    autoSave = createAutoSave({
+      store: games,
       getState: () => currentGameState,
       interval: 10,
-      options: { slot: "gameplay", label: "Auto-save" },
+      options: { label: "Auto-save" },
     });
     return s;
   },
@@ -251,7 +267,7 @@ const GameplayScene = createScene<GameplayState>({
 
     const timeLeft = state.timeLeft - dt;
     if (timeLeft <= 0) {
-      disableAutoSave();
+      autoSave = null;
       ctx.replace(
         createSceneInstance(GameOverScene, { score: state.score, highScore: state.highScore }),
         FADE,
@@ -332,13 +348,14 @@ const GameplayScene = createScene<GameplayState>({
     drawText(`Time: ${Math.ceil(state.timeLeft)}s`, vp.width - 160, 10, {
       scale: 2, tint: timeColor, layer: 60, screenSpace: true,
     });
+    drawSaveProblem();
     drawText("Click targets! ESC=pause", vp.width / 2 - 96, 12, {
       scale: 1, tint: Colors.GRAY, layer: 60, screenSpace: true,
     });
   },
   onPause: (state) => state,
   onResume: (state) => state,
-  onExit: () => { disableAutoSave(); },
+  onExit: () => { autoSave = null; },
 });
 
 // ===================================================================
@@ -406,7 +423,7 @@ const PauseScene = createScene<PauseState>({
     if (state.quitBtn.clicked) {
       stopSceneManager();
       startSceneManager(createSceneInstance(MenuScene), {
-        onUpdate: (dt) => { updateAutoSave(dt); },
+        onUpdate: updateAutoSave,
       });
     }
 
@@ -474,7 +491,8 @@ const GameOverScene = createScene<GameOverState>({
     const data = ctx.getData<{ score: number; highScore: number }>();
     const score = data?.score ?? 0;
     const highScore = Math.max(data?.highScore ?? 0, score);
-    saveGame({ highScore }, { slot: "highscore", label: "High Score" });
+    const saved = scores.save({ highScore }, { label: "High Score" });
+    if (!saved.ok) saveProblem = `Not saved: ${saved.message}`;
     return { ...state, score, highScore, selected: 0 };
   },
   onUpdate: (state, _dt, ctx) => {
@@ -537,5 +555,5 @@ registerAgent({
 });
 
 startSceneManager(createSceneInstance(TitleScene), {
-  onUpdate: (dt) => { updateAutoSave(dt); },
+  onUpdate: updateAutoSave,
 });

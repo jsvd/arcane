@@ -1,697 +1,221 @@
 import { describe, it, assert } from "../testing/harness.ts";
-import {
-  configureSaveSystem,
-  registerMigration,
-  serialize,
-  deserialize,
-  saveGame,
-  loadGame,
-  deleteSave,
-  hasSave,
-  listSaves,
-  applyMigrations,
-  _resetSaveSystem,
-} from "./save.ts";
-import {
-  enableAutoSave,
-  disableAutoSave,
-  updateAutoSave,
-  triggerAutoSave,
-  isAutoSaveEnabled,
-  _resetAutoSave,
-} from "./autosave.ts";
-import { createMemoryStorage, createFileStorage } from "./storage.ts";
-import type { StorageBackend, Migration } from "./types.ts";
+import { createSaveStore } from "./save.ts";
+import { createMemoryStorage } from "./storage.ts";
+import type { LoadResult, SaveStoreConfig, StorageBackend } from "./types.ts";
+import { createRng } from "../state/index.ts";
+import type { Rng } from "../state/index.ts";
 
-// ---------------------------------------------------------------------------
-// 1. serialize/deserialize round-trip
-// ---------------------------------------------------------------------------
+/** Unwrap a successful load, or fail with the reason. */
+function loaded<S>(result: LoadResult<S>) {
+  if (!result.ok) throw new Error(`load failed: ${result.reason}: ${result.message}`);
+  return result;
+}
 
-describe("serialize/deserialize round-trip", () => {
-  it("basic state serializes to valid JSON", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const json = serialize({ hp: 100, name: "Hero" });
-    const parsed = JSON.parse(json);
-    assert.ok(parsed, "should parse as valid JSON");
+const roundTrip = <S>(state: S): S => {
+  const saves = createSaveStore<S>({ version: 1 });
+  assert.deepEqual(saves.save(state), { ok: true });
+  return loaded(saves.load()).state;
+};
+
+describe("save and load", () => {
+  it("restores nested records, arrays, special characters, null and an empty state", () => {
+    const states = [
+      { player: { stats: { hp: 100, mp: 50 }, pos: { x: 10, y: -0.5 } }, nested: [[1, 2], [3, 4]] },
+      { msg: 'Hello "world"\nnewline\ttab\\backslash' },
+      { items: Array.from({ length: 1000 }, (_, id) => ({ id, name: `item_${id}` })) },
+      {},
+      null,
+    ];
+    for (const state of states) assert.deepEqual(roundTrip<unknown>(state), state);
   });
 
-  it("deserialized state matches original", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const state = { hp: 100, name: "Hero", items: ["sword", "shield"] };
-    const json = serialize(state);
-    const result = deserialize<typeof state>(json);
-    assert.equal(result.ok, true);
-    assert.deepEqual(result.state, state);
+  it("returns a copy that later play cannot change", () => {
+    const saves = createSaveStore<{ hp: number }>({ version: 1 });
+    const live = { hp: 5 };
+    saves.save(live);
+    live.hp = 0;
+    loaded(saves.load()).state.hp = 1;
+    assert.equal(loaded(saves.load()).state.hp, 5);
   });
 
-  it("SaveFile has __arcane: save marker", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const json = serialize({ x: 1 });
-    const parsed = JSON.parse(json);
-    assert.equal(parsed.__arcane, "save");
+  it("continues an RNG handle from its cursor", () => {
+    const rng = createRng(7);
+    rng.int(1, 6);
+    // Rolls for seed 7 are 2, 4, 3, ... See DICE in contracts.test.ts, computed outside the engine.
+    assert.equal(roundTrip<{ rng: Rng }>({ rng }).rng.int(1, 6), 4);
   });
 
-  it("SaveFile has __version field", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const json = serialize({ x: 1 });
-    const parsed = JSON.parse(json);
-    assert.equal(parsed.__version, 1);
+  it("keeps slots apart and uses the default slot when none is named", () => {
+    const saves = createSaveStore<{ v: number }>({ version: 1 });
+    saves.save({ v: 1 });
+    saves.save({ v: 2 }, { slot: "other" });
+    assert.equal(loaded(saves.load("default")).state.v, 1);
+    assert.equal(loaded(saves.load("other")).state.v, 2);
   });
 
-  it("SaveFile has metadata with slot, timestamp, version", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const json = serialize({ x: 1 }, { slot: "slot1" });
-    const parsed = JSON.parse(json);
-    assert.equal(parsed.metadata.slot, "slot1");
-    assert.equal(typeof parsed.metadata.timestamp, "number");
-    assert.equal(parsed.metadata.version, 1);
+  it("replaces a readable save in the same slot", () => {
+    const saves = createSaveStore<{ v: number }>({ version: 1 });
+    saves.save({ v: 1 });
+    saves.save({ v: 2 });
+    assert.equal(loaded(saves.load()).state.v, 2);
   });
 
-  it("options (label, playtime) are preserved", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const json = serialize({ x: 1 }, { label: "Before boss", playtime: 3600 });
-    const result = deserialize(json);
-    assert.equal(result.ok, true);
-    assert.equal(result.metadata!.label, "Before boss");
-    assert.equal(result.metadata!.playtime, 3600);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 2. Invalid input rejection
-// ---------------------------------------------------------------------------
-
-describe("invalid input rejection", () => {
-  it("invalid JSON returns ok: false", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const result = deserialize("not json at all{{{");
-    assert.equal(result.ok, false);
-    assert.ok(result.error);
+  it("reports an empty slot, and tells has() and remove() apart from other slots", () => {
+    const saves = createSaveStore<{ v: number }>({ version: 1 });
+    assert.equal(saves.has(), false);
+    assert.equal(saves.readRaw(), null);
+    saves.save({ v: 1 });
+    assert.equal(saves.has(), true);
+    assert.equal(saves.has("other"), false);
+    saves.remove();
+    assert.equal(saves.has(), false);
+    assert.deepEqual(saves.load(), { ok: false, reason: "not-found", message: 'Slot "default" is empty' });
   });
 
-  it("missing __arcane marker returns ok: false", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const result = deserialize(JSON.stringify({ __version: 1, metadata: {}, state: {} }));
-    assert.equal(result.ok, false);
-    assert.ok(result.error);
-  });
-
-  it("wrong __arcane value returns ok: false", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const result = deserialize(JSON.stringify({ __arcane: "wrong", __version: 1, metadata: {}, state: {} }));
-    assert.equal(result.ok, false);
-    assert.ok(result.error);
-  });
-
-  it("empty string returns ok: false", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const result = deserialize("");
-    assert.equal(result.ok, false);
-  });
-
-  it("null state serializes and deserializes", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const json = serialize(null);
-    const result = deserialize(json);
-    assert.equal(result.ok, true);
-    assert.equal(result.state, null);
-  });
-
-  it("malformed SaveFile returns ok: false", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const result = deserialize(JSON.stringify({ __arcane: "save" }));
-    assert.equal(result.ok, false);
+  it("keeps stores with different prefixes or backends apart", () => {
+    const storage = createMemoryStorage();
+    const a = createSaveStore<number>({ version: 1, storage, prefix: "a_" });
+    const b = createSaveStore<number>({ version: 1, storage, prefix: "b_" });
+    a.save(1);
+    assert.deepEqual(storage.list(), ["a_default"]);
+    assert.equal(b.has(), false);
+    assert.deepEqual(b.list(), []);
+    assert.equal(createSaveStore<number>({ version: 1 }).has(), false);
   });
 });
 
-// ---------------------------------------------------------------------------
-// 3. saveGame + loadGame
-// ---------------------------------------------------------------------------
+describe("a save that cannot be written", () => {
+  type State = { hp: number; items?: unknown[] };
+  const strict: SaveStoreConfig<State> = {
+    version: 1,
+    validate: (s) => { if (s.hp < 0) throw new Error("hp is negative"); },
+    missingContent: (s) => (s.items ?? []).filter((id): id is string => id === "moon_blade"),
+  };
 
-describe("saveGame + loadGame", () => {
-  it("round-trip works", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const state = { level: 5, gold: 200 };
-    saveGame(state);
-    const result = loadGame<typeof state>();
-    assert.equal(result.ok, true);
-    assert.deepEqual(result.state, state);
-  });
-
-  it("loadGame non-existent slot returns ok: false", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const result = loadGame("nonexistent");
-    assert.equal(result.ok, false);
-    assert.equal(result.error, "Save not found");
-  });
-
-  it("multiple slots work independently", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    saveGame({ a: 1 }, { slot: "slot1" });
-    saveGame({ b: 2 }, { slot: "slot2" });
-    const r1 = loadGame<{ a: number }>("slot1");
-    const r2 = loadGame<{ b: number }>("slot2");
-    assert.equal(r1.ok, true);
-    assert.deepEqual(r1.state, { a: 1 });
-    assert.equal(r2.ok, true);
-    assert.deepEqual(r2.state, { b: 2 });
-  });
-
-  it("default slot is 'default'", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    saveGame({ x: 42 });
-    const result = loadGame("default");
-    assert.equal(result.ok, true);
-    assert.deepEqual(result.state, { x: 42 });
-  });
-
-  it("custom slot name works", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    saveGame({ x: 99 }, { slot: "my-slot" });
-    const result = loadGame("my-slot");
-    assert.equal(result.ok, true);
-    assert.deepEqual(result.state, { x: 99 });
-  });
-
-  it("overwriting a save works", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    saveGame({ v: 1 }, { slot: "s" });
-    saveGame({ v: 2 }, { slot: "s" });
-    const result = loadGame<{ v: number }>("s");
-    assert.equal(result.ok, true);
-    assert.equal(result.state!.v, 2);
-  });
-
-  it("deleteSave removes the save", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    saveGame({ x: 1 });
-    assert.equal(hasSave(), true);
-    deleteSave();
-    assert.equal(hasSave(), false);
-    const result = loadGame();
-    assert.equal(result.ok, false);
-  });
-
-  it("hasSave returns correct boolean", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    assert.equal(hasSave(), false);
-    saveGame({ x: 1 });
-    assert.equal(hasSave(), true);
-    assert.equal(hasSave("other"), false);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 4. listSaves
-// ---------------------------------------------------------------------------
-
-describe("listSaves", () => {
-  it("empty list when no saves", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const saves = listSaves();
-    assert.deepEqual(saves, []);
-  });
-
-  it("lists all saves", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    saveGame({ a: 1 }, { slot: "s1" });
-    saveGame({ b: 2 }, { slot: "s2" });
-    saveGame({ c: 3 }, { slot: "s3" });
-    const saves = listSaves();
-    assert.equal(saves.length, 3);
-  });
-
-  it("sorted by timestamp descending", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    // Save in order — timestamps should be monotonically increasing
-    saveGame({ a: 1 }, { slot: "first" });
-    saveGame({ b: 2 }, { slot: "second" });
-    saveGame({ c: 3 }, { slot: "third" });
-    const saves = listSaves();
-    // Most recent first
-    for (let i = 0; i < saves.length - 1; i++) {
-      assert.ok(saves[i].timestamp >= saves[i + 1].timestamp);
+  it("names the path of an unsupported value and keeps the previous save", () => {
+    const saves = createSaveStore<State>({ version: 1 });
+    saves.save({ hp: 9 });
+    const before = saves.readRaw();
+    for (const [value, reason] of [[NaN, /finite number/], [() => 1, /type function/], [new Map(), /prototype/]] as const) {
+      const result = saves.save({ hp: 1, items: [value] });
+      assert.equal(!result.ok && result.reason, "unsupported-state");
+      assert.match(result.ok ? "" : result.message, /\$\.items\[0\]/);
+      assert.match(result.ok ? "" : result.message, reason);
+      assert.equal(saves.readRaw(), before);
     }
   });
 
-  it("returns metadata for each save", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    saveGame({ x: 1 }, { slot: "labeled", label: "My Save", playtime: 120 });
-    const saves = listSaves();
-    assert.equal(saves.length, 1);
-    assert.equal(saves[0].slot, "labeled");
-    assert.equal(saves[0].label, "My Save");
-    assert.equal(saves[0].playtime, 120);
-    assert.equal(typeof saves[0].timestamp, "number");
-    assert.equal(saves[0].version, 1);
+  it("refuses a state that load would refuse", () => {
+    const saves = createSaveStore(strict);
+    assert.deepEqual(saves.save({ hp: -1 }), {
+      ok: false, reason: "invalid-state", message: "Invalid state: hp is negative",
+    });
+    assert.deepEqual(saves.save({ hp: 1, items: ["moon_blade"] }), {
+      ok: false, reason: "missing-content", message: "The game does not define this content: moon_blade",
+    });
+    assert.equal(saves.has(), false);
+  });
+
+  it("reports a content check that throws", () => {
+    const saves = createSaveStore<State>({ version: 1, missingContent: () => { throw new Error("no table"); } });
+    assert.deepEqual(saves.save({ hp: 1 }), { ok: false, reason: "invalid-state", message: "Invalid state: no table" });
+  });
+
+  it("reports storage errors on both paths", () => {
+    const broken: StorageBackend = {
+      ...createMemoryStorage(),
+      write: () => { throw new Error("disk full"); },
+    };
+    const result = createSaveStore<State>({ version: 1, storage: broken }).save({ hp: 1 });
+    assert.deepEqual(result, { ok: false, reason: "storage-failed", message: 'Could not write slot "default": disk full' });
+
+    const unreadable = { ...createMemoryStorage(), read: () => { throw new Error("no access"); } };
+    const load = createSaveStore<State>({ version: 1, storage: unreadable }).load("a");
+    assert.deepEqual(load, { ok: false, reason: "storage-failed", message: 'Could not read slot "a": no access' });
   });
 });
 
-// ---------------------------------------------------------------------------
-// 5. Schema migration
-// ---------------------------------------------------------------------------
-
-describe("schema migration", () => {
-  it("single migration transforms data", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    configureSaveSystem({ version: 2 });
-    registerMigration({ version: 2, description: "add score", up: (d: any) => ({ ...d, score: 0 }) });
-    const result = applyMigrations({ hp: 10 }, 1);
-    assert.deepEqual(result, { hp: 10, score: 0 });
+describe("list", () => {
+  it("is empty without saves", () => {
+    assert.deepEqual(createSaveStore({ version: 1 }).list(), []);
   });
 
-  it("multiple migrations applied in order", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    configureSaveSystem({ version: 3 });
-    registerMigration({ version: 2, description: "add score", up: (d: any) => ({ ...d, score: 0 }) });
-    registerMigration({ version: 3, description: "add level", up: (d: any) => ({ ...d, level: 1 }) });
-    const result = applyMigrations({ hp: 10 }, 1);
-    assert.deepEqual(result, { hp: 10, score: 0, level: 1 });
-  });
-
-  it("skips migrations below fromVersion", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    configureSaveSystem({ version: 3 });
-    registerMigration({ version: 2, description: "add score", up: (d: any) => ({ ...d, score: 0 }) });
-    registerMigration({ version: 3, description: "add level", up: (d: any) => ({ ...d, level: 1 }) });
-    const result = applyMigrations({ hp: 10, score: 50 }, 2);
-    assert.deepEqual(result, { hp: 10, score: 50, level: 1 });
-  });
-
-  it("no migrations needed (current version)", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    configureSaveSystem({ version: 1 });
-    const result = applyMigrations({ hp: 10 }, 1);
-    assert.deepEqual(result, { hp: 10 });
-  });
-
-  it("registerMigration sorts by version", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    configureSaveSystem({ version: 3 });
-    // Register out of order
-    registerMigration({ version: 3, description: "v3", up: (d: any) => ({ ...d, c: 3 }) });
-    registerMigration({ version: 2, description: "v2", up: (d: any) => ({ ...d, b: 2 }) });
-    const result = applyMigrations({ a: 1 }, 1);
-    // v2 should run before v3
-    assert.deepEqual(result, { a: 1, b: 2, c: 3 });
-  });
-
-  it("duplicate version throws", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    registerMigration({ version: 2, description: "first", up: (d) => d });
-    assert.throws(() => {
-      registerMigration({ version: 2, description: "duplicate", up: (d) => d });
-    }, /already registered/);
-  });
-
-  it("migration chain works end-to-end (save v1, migrate to v3, load)", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    // Save at v1
-    configureSaveSystem({ version: 1 });
-    saveGame({ hp: 100 }, { slot: "chain" });
-
-    // Upgrade to v3
-    configureSaveSystem({ version: 3 });
-    registerMigration({ version: 2, description: "add mp", up: (d: any) => ({ ...d, mp: 50 }) });
-    registerMigration({ version: 3, description: "add xp", up: (d: any) => ({ ...d, xp: 0 }) });
-
-    const result = loadGame<{ hp: number; mp: number; xp: number }>("chain");
-    assert.equal(result.ok, true);
-    assert.deepEqual(result.state, { hp: 100, mp: 50, xp: 0 });
-  });
-
-  it("applyMigrations with no registered migrations returns data unchanged", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const data = { foo: "bar" };
-    const result = applyMigrations(data, 0);
-    assert.deepEqual(result, data);
-  });
-
-  it("deserialization auto-migrates old saves", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    // Create a v1 save envelope manually
-    const v1Save = JSON.stringify({
-      __arcane: "save",
-      __version: 1,
-      metadata: { slot: "test", timestamp: 1000, version: 1 },
-      state: { hp: 50 },
-    });
-
-    configureSaveSystem({ version: 2 });
-    registerMigration({ version: 2, description: "add armor", up: (d: any) => ({ ...d, armor: 10 }) });
-
-    const result = deserialize<{ hp: number; armor: number }>(v1Save);
-    assert.equal(result.ok, true);
-    assert.deepEqual(result.state, { hp: 50, armor: 10 });
-  });
-
-  it("migration receives correct data at each step", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    configureSaveSystem({ version: 3 });
-    const steps: unknown[] = [];
-    registerMigration({
-      version: 2,
-      description: "v2",
-      up: (d) => {
-        steps.push(JSON.parse(JSON.stringify(d)));
-        return { ...(d as any), v2: true };
-      },
-    });
-    registerMigration({
-      version: 3,
-      description: "v3",
-      up: (d) => {
-        steps.push(JSON.parse(JSON.stringify(d)));
-        return { ...(d as any), v3: true };
-      },
-    });
-    applyMigrations({ base: true }, 1);
-    assert.deepEqual(steps[0], { base: true });
-    assert.deepEqual(steps[1], { base: true, v2: true });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 6. Auto-save
-// ---------------------------------------------------------------------------
-
-describe("auto-save", () => {
-  it("enableAutoSave sets enabled", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    assert.equal(isAutoSaveEnabled(), false);
-    enableAutoSave({ getState: () => ({}) });
-    assert.equal(isAutoSaveEnabled(), true);
-  });
-
-  it("disableAutoSave clears", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    enableAutoSave({ getState: () => ({}) });
-    disableAutoSave();
-    assert.equal(isAutoSaveEnabled(), false);
-  });
-
-  it("updateAutoSave returns false before interval", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    enableAutoSave({ getState: () => ({}), interval: 10 });
-    const saved = updateAutoSave(5);
-    assert.equal(saved, false);
-  });
-
-  it("updateAutoSave returns true at interval", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    enableAutoSave({ getState: () => ({ x: 1 }), interval: 10 });
-    updateAutoSave(5);
-    const saved = updateAutoSave(5);
-    assert.equal(saved, true);
-  });
-
-  it("timer resets after save", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    enableAutoSave({ getState: () => ({ x: 1 }), interval: 10 });
-    updateAutoSave(10); // triggers save, resets
-    const saved = updateAutoSave(5); // only 5 since reset
-    assert.equal(saved, false);
-  });
-
-  it("triggerAutoSave saves immediately", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const state = { triggered: true };
-    enableAutoSave({ getState: () => state });
-    triggerAutoSave();
-    const result = loadGame<typeof state>();
-    assert.equal(result.ok, true);
-    assert.deepEqual(result.state, state);
-  });
-
-  it("triggerAutoSave when disabled does nothing", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    triggerAutoSave();
-    const result = loadGame();
-    assert.equal(result.ok, false);
-  });
-
-  it("isAutoSaveEnabled reflects state", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    assert.equal(isAutoSaveEnabled(), false);
-    enableAutoSave({ getState: () => ({}) });
-    assert.equal(isAutoSaveEnabled(), true);
-    disableAutoSave();
-    assert.equal(isAutoSaveEnabled(), false);
-  });
-
-  it("custom interval works", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    enableAutoSave({ getState: () => ({ x: 1 }), interval: 5 });
-    assert.equal(updateAutoSave(4), false);
-    assert.equal(updateAutoSave(1), true);
-  });
-
-  it("auto-save uses configured options", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    enableAutoSave({
-      getState: () => ({ data: 42 }),
-      interval: 1,
-      options: { slot: "auto", label: "Autosave" },
-    });
-    updateAutoSave(1);
-    const result = loadGame("auto");
-    assert.equal(result.ok, true);
-    assert.deepEqual(result.state, { data: 42 });
-    assert.equal(result.metadata!.label, "Autosave");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 7. configureSaveSystem
-// ---------------------------------------------------------------------------
-
-describe("configureSaveSystem", () => {
-  it("sets storage backend", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const mem = createMemoryStorage();
-    configureSaveSystem({ storage: mem });
-    saveGame({ x: 1 });
-    // Verify it wrote to the custom storage
-    assert.ok(mem.read("arcane_save_default") !== null);
-  });
-
-  it("sets version", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    configureSaveSystem({ version: 5 });
-    const json = serialize({ x: 1 });
-    const parsed = JSON.parse(json);
-    assert.equal(parsed.__version, 5);
-    assert.equal(parsed.metadata.version, 5);
-  });
-
-  it("sets prefix", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const mem = createMemoryStorage();
-    configureSaveSystem({ storage: mem, prefix: "myGame_" });
-    saveGame({ x: 1 });
-    assert.ok(mem.read("myGame_default") !== null);
-    assert.equal(mem.read("arcane_save_default"), null);
-  });
-
-  it("partial config only updates provided fields", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    configureSaveSystem({ version: 3 });
-    configureSaveSystem({ prefix: "test_" });
-    // version should still be 3
-    const json = serialize({ x: 1 });
-    const parsed = JSON.parse(json);
-    assert.equal(parsed.__version, 3);
-  });
-
-  it("_resetSaveSystem restores defaults", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    configureSaveSystem({ version: 10, prefix: "custom_" });
-    _resetSaveSystem();
-    const json = serialize({ x: 1 });
-    const parsed = JSON.parse(json);
-    assert.equal(parsed.__version, 1);
-    // Saves should use default prefix again
-    saveGame({ x: 1 });
-    const result = loadGame();
-    assert.equal(result.ok, true);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 8. Edge cases
-// ---------------------------------------------------------------------------
-
-describe("edge cases", () => {
-  it("empty object state", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const json = serialize({});
-    const result = deserialize(json);
-    assert.equal(result.ok, true);
-    assert.deepEqual(result.state, {});
-  });
-
-  it("nested objects preserved", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const state = { player: { stats: { hp: 100, mp: 50 }, pos: { x: 10, y: 20 } } };
-    const json = serialize(state);
-    const result = deserialize<typeof state>(json);
-    assert.equal(result.ok, true);
-    assert.deepEqual(result.state, state);
-  });
-
-  it("arrays preserved", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const state = { items: [1, 2, 3], nested: [[1, 2], [3, 4]] };
-    const json = serialize(state);
-    const result = deserialize<typeof state>(json);
-    assert.equal(result.ok, true);
-    assert.deepEqual(result.state, state);
-  });
-
-  it("large state (1000 items)", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const items: { id: number; name: string }[] = [];
-    for (let i = 0; i < 1000; i++) {
-      items.push({ id: i, name: `item_${i}` });
+  it("puts the newest save first and includes slots that cannot be loaded", () => {
+    const storage = createMemoryStorage();
+    const saves = createSaveStore<{ x: number }>({ version: 1, storage });
+    storage.write("arcane_save_broken", "{");
+    const clock = Date.now;
+    try {
+      for (const [slot, time] of [["old", 1000], ["new", 3000], ["mid", 2000]] as const) {
+        Date.now = () => time;
+        saves.save({ x: time }, { slot, label: `At ${time}`, playtime: 120 });
+      }
+    } finally {
+      Date.now = clock;
     }
-    const state = { items };
-    saveGame(state);
-    const result = loadGame<typeof state>();
-    assert.equal(result.ok, true);
-    assert.equal(result.state!.items.length, 1000);
-    assert.equal(result.state!.items[999].id, 999);
-  });
-
-  it("state with special characters in strings", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const state = { msg: 'Hello "world"\nnewline\ttab\\backslash' };
-    const json = serialize(state);
-    const result = deserialize<typeof state>(json);
-    assert.equal(result.ok, true);
-    assert.equal(result.state!.msg, 'Hello "world"\nnewline\ttab\\backslash');
-  });
-
-  it("multiple configure calls accumulate", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    configureSaveSystem({ version: 7 });
-    const mem = createMemoryStorage();
-    configureSaveSystem({ storage: mem });
-    // Version should still be 7
-    const json = serialize({ x: 1 });
-    const parsed = JSON.parse(json);
-    assert.equal(parsed.__version, 7);
-    // Storage should be the custom one
-    saveGame({ x: 1 });
-    assert.ok(mem.read("arcane_save_default") !== null);
+    const entries = saves.list();
+    assert.deepEqual(entries.map(({ slot }) => slot), ["new", "mid", "old", "broken"]);
+    assert.deepEqual(entries[0].result, {
+      ok: true, state: { x: 3000 },
+      metadata: { slot: "new", timestamp: 3000, version: 1, label: "At 3000", playtime: 120 },
+    });
+    const broken = entries[3].result;
+    assert.equal(!broken.ok && broken.reason, "corrupt");
   });
 });
 
-// ---------------------------------------------------------------------------
-// 9. Storage
-// ---------------------------------------------------------------------------
+describe("migrations", () => {
+  const add = (version: number, key: string) =>
+    ({ version, description: `add ${key}`, up: (d: unknown) => ({ ...(d as object), [key]: version }) });
 
-describe("storage", () => {
-  it("memory storage write/read", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const mem = createMemoryStorage();
-    mem.write("key1", "value1");
-    assert.equal(mem.read("key1"), "value1");
+  /** Save at one version, then load with another configuration of the same storage. */
+  function reopen(state: unknown, from: number, config: SaveStoreConfig<unknown>) {
+    const storage = createMemoryStorage();
+    createSaveStore({ version: from, storage }).save(state);
+    return createSaveStore({ ...config, storage }).load();
+  }
+
+  it("runs every step above the save version in order, whatever order they are listed in", () => {
+    const migrations = [add(4, "d"), add(2, "b"), add(3, "c")];
+    const from1 = loaded(reopen({ a: 1 }, 1, { version: 4, migrations }));
+    assert.deepEqual(from1.state, { a: 1, b: 2, c: 3, d: 4 });
+    assert.equal(from1.metadata.version, 1);
+    assert.deepEqual(loaded(reopen({ a: 1 }, 3, { version: 4, migrations })).state, { a: 1, d: 4 });
+    assert.deepEqual(loaded(reopen({ a: 1 }, 4, { version: 4, migrations })).state, { a: 1 });
   });
 
-  it("memory storage remove", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const mem = createMemoryStorage();
-    mem.write("key1", "value1");
-    mem.remove("key1");
-    assert.equal(mem.read("key1"), null);
+  it("reports a version that no migration covers", () => {
+    const result = reopen({ a: 1 }, 1, { version: 3, migrations: [add(3, "c")] });
+    assert.equal(!result.ok && result.reason, "migration-failed");
+    assert.match(result.ok ? "" : result.message, /No migration from version 1 to 2/);
   });
 
-  it("memory storage list", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const mem = createMemoryStorage();
-    mem.write("a", "1");
-    mem.write("b", "2");
-    mem.write("c", "3");
-    const keys = mem.list();
-    assert.equal(keys.length, 3);
-    assert.ok(keys.includes("a"));
-    assert.ok(keys.includes("b"));
-    assert.ok(keys.includes("c"));
+  it("names the step that threw, returned nothing or returned an unsupported value", () => {
+    const failures: [(data: unknown) => unknown, RegExp][] = [
+      [() => { throw new Error("no hero"); }, /^Migration to version 2 \(broken\) failed: no hero$/],
+      [() => {}, /^Migration to version 2 \(broken\) failed: it returned nothing$/],
+      [() => ({ seen: new Set() }), /^Migration to version 2 \(broken\) failed: .*\$\.seen/],
+    ];
+    for (const [up, message] of failures) {
+      const result = reopen({ a: 1 }, 1, { version: 2, migrations: [{ version: 2, description: "broken", up }] });
+      assert.equal(!result.ok && result.reason, "migration-failed");
+      assert.match(result.ok ? "" : result.message, message);
+    }
   });
 
-  it("memory storage returns null for missing key", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    const mem = createMemoryStorage();
-    assert.equal(mem.read("nonexistent"), null);
+  it("detaches the state from tables that a migration refers to", () => {
+    const table = { sword: { attack: 3 } };
+    const up = () => ({ weapon: table.sword });
+    const result = loaded(reopen({}, 1, { version: 2, migrations: [{ version: 2, description: "weapon", up }] }));
+    (result.state as typeof table["sword"] & { weapon: { attack: number } }).weapon.attack = 99;
+    assert.equal(table.sword.attack, 3);
   });
 
-  it("createFileStorage falls back to memory in headless", () => {
-    _resetSaveSystem();
-    _resetAutoSave();
-    // In test environment (Node or V8 without ops), should fall back to memory
-    const fs = createFileStorage();
-    fs.write("test_key", "test_val");
-    assert.equal(fs.read("test_key"), "test_val");
-    fs.remove("test_key");
-    assert.equal(fs.read("test_key"), null);
+  it("rejects an inconsistent configuration when the store is created", () => {
+    const cases: [number, number[]][] = [[3, [2, 2]], [3, [2]], [4, [2, 4]], [2, [3]], [2, [1, 2]]];
+    for (const [version, steps] of cases) {
+      assert.throws(() => createSaveStore({ version, migrations: steps.map((v) => add(v, "x")) }), /consecutive versions/);
+    }
+    for (const version of [0, 1.5, NaN]) assert.throws(() => createSaveStore({ version }), /whole number from 1/);
   });
 });

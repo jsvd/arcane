@@ -1,4 +1,4 @@
-# Scenes & Persistence
+# Scenes
 
 ## Scene Manager
 
@@ -53,29 +53,4 @@ const data = ctx.getData<{ finalScore: number }>();
 
 ## Save/Load
 
-Persist game state with schema migration support.
-
-```typescript
-import {
-  configureSaveSystem, saveGame, loadGame, hasSave, deleteSave, listSaves,
-  enableAutoSave, disableAutoSave, updateAutoSave,
-} from "@arcane/runtime/persistence";
-import { createFileStorage } from "@arcane/runtime/persistence/storage";
-
-// Configure (call once at startup)
-configureSaveSystem({ storage: createFileStorage(), version: 1 });
-
-// Save
-saveGame(gameState, { slot: "save1", label: "Level 3" });
-
-// Load
-const result = loadGame<GameState>("save1");
-if (result.ok) gameState = result.state!;
-
-// Check / list / delete
-if (hasSave("save1")) { /* ... */ }
-const saves = listSaves();  // sorted by timestamp desc
-deleteSave("save1");
-```
-
-Auto-save and schema migrations are available -- see `types/persistence.d.ts`.
+See [saves.md](saves.md) for save slots, auto-save and migrations.

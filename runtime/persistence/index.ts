@@ -1,15 +1,19 @@
 /**
  * Persistence system
  *
- * Provides save/load with schema migrations and auto-save.
+ * Save slots with versioned state, schema migrations and auto-save.
  */
 
 export type {
   SaveMetadata,
-  SaveFile,
   Migration,
+  SaveStoreConfig,
   SaveOptions,
+  SaveFailure,
+  SaveResult,
+  LoadFailure,
   LoadResult,
+  SaveStore,
   StorageBackend,
 } from "./types.ts";
 
@@ -18,23 +22,7 @@ export {
   createFileStorage,
 } from "./storage.ts";
 
-export {
-  configureSaveSystem,
-  registerMigration,
-  serialize,
-  deserialize,
-  saveGame,
-  loadGame,
-  deleteSave,
-  hasSave,
-  listSaves,
-  applyMigrations,
-} from "./save.ts";
+export { createSaveStore } from "./save.ts";
 
-export {
-  enableAutoSave,
-  disableAutoSave,
-  updateAutoSave,
-  triggerAutoSave,
-  isAutoSaveEnabled,
-} from "./autosave.ts";
+export type { AutoSave } from "./autosave.ts";
+export { createAutoSave } from "./autosave.ts";
