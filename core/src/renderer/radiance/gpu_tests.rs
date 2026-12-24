@@ -222,3 +222,187 @@ fn passes_see_new_settings_after_a_change_and_a_resize() {
         assert_eq!((light.width, light.height), (width, height));
     }
 }
+
+// ── CPU reference ─────────────────────────────────
+
+/// Radiance along a ray and how much light still passes its end (1 or 0 per ray).
+type Ray = (f32, f32);
+
+/// Textbook radiance cascades on the CPU, for single-channel light.
+struct Reference {
+    /// `[cascade][probe y][probe x][ray]`, one interval only.
+    near: Vec<Vec<Vec<Vec<Ray>>>>,
+    /// The same rays with all higher cascades merged in.
+    merged: Vec<Vec<Vec<Vec<Ray>>>>,
+    light: Vec<Vec<f32>>,
+}
+
+/// Bilinear neighbours of a position given in probe units, clamped at the border.
+fn neighbours(position: f32, count: usize) -> [(usize, f32); 2] {
+    let p = (position - 0.5).clamp(0.0, (count - 1) as f32);
+    let i = p as usize;
+    [(i, 1.0 - p.fract()), ((i + 1).min(count - 1), p.fract())]
+}
+
+impl Reference {
+    fn new(state: &RadianceState, width: u32, height: u32) -> Self {
+        let inside = |x: i32, y: i32, r: [f32; 4]| {
+            let (x, y) = (x as f32, y as f32);
+            x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]
+        };
+        let emitted = |x, y| -> f32 {
+            let hit = state.emissives.iter().filter(|e| inside(x, y, [e.x, e.y, e.width, e.height]));
+            hit.map(|e| e.r * e.intensity).sum()
+        };
+        let blocked =
+            |x, y| state.occluders.iter().any(|o| inside(x, y, [o.x, o.y, o.width, o.height]));
+
+        let interval = state.interval.unwrap();
+        let top = state.cascade_count.unwrap() as usize - 1;
+        let spacing = |c: usize| state.probe_spacing.unwrap() * (1 << c) as f32;
+        let grid = |c: usize| {
+            let n = |size: u32| (size as f32 / spacing(c)).ceil() as usize;
+            (n(width), n(height), 4usize.pow(c as u32 + 1))
+        };
+
+        // Cascade c covers distances interval * (4^c - 1) / 3 to interval * (4^(c+1) - 1) / 3.
+        let march = |c: usize, px: usize, py: usize, ray: usize| -> Ray {
+            let steps = interval as usize * 4usize.pow(c as u32);
+            let start = interval * (4f32.powi(c as i32) - 1.0) / 3.0;
+            let angle = (ray as f32 + 0.5) / grid(c).2 as f32 * std::f32::consts::TAU;
+            let mut radiance = 0.0;
+            for step in 0..steps {
+                let t = start + step as f32 + 0.5;
+                let x = ((px as f32 + 0.5) * spacing(c) + angle.cos() * t).floor() as i32;
+                let y = ((py as f32 + 0.5) * spacing(c) + angle.sin() * t).floor() as i32;
+                if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
+                    break;
+                }
+                radiance += emitted(x, y);
+                if blocked(x, y) {
+                    return (radiance, 0.0);
+                }
+            }
+            (radiance, 1.0)
+        };
+        let table = |c: usize, f: &dyn Fn(usize, usize, usize) -> Ray| -> Vec<Vec<Vec<Ray>>> {
+            let (nx, ny, rays) = grid(c);
+            (0..ny)
+                .map(|y| (0..nx).map(|x| (0..rays).map(|r| f(x, y, r)).collect()).collect())
+                .collect()
+        };
+
+        let near: Vec<_> =
+            (0..=top).map(|c| table(c, &|x, y, r| march(c, x, y, r))).collect();
+        let mut merged = near.clone();
+        for c in (0..top).rev() {
+            let (nx, ny, _) = grid(c + 1);
+            merged[c] = table(c, &|x, y, r| {
+                let (radiance, open) = near[c][y][x][r];
+                let (mut far, mut far_open) = (0.0, 0.0);
+                for (uy, wy) in neighbours((y as f32 + 0.5) / 2.0, ny) {
+                    for (ux, wx) in neighbours((x as f32 + 0.5) / 2.0, nx) {
+                        for child in &merged[c + 1][uy][ux][r * 4..r * 4 + 4] {
+                            far += child.0 * wx * wy / 4.0;
+                            far_open += child.1 * wx * wy / 4.0;
+                        }
+                    }
+                }
+                (radiance + open * far, open * far_open)
+            });
+        }
+
+        let (nx, ny, _) = grid(0);
+        let texel = |x: u32, y: u32| -> f32 {
+            let mut sum = 0.0;
+            for (py, wy) in neighbours((y as f32 + 0.5) / spacing(0), ny) {
+                for (px, wx) in neighbours((x as f32 + 0.5) / spacing(0), nx) {
+                    sum += merged[0][py][px].iter().map(|r| r.0).sum::<f32>() / 4.0 * wx * wy;
+                }
+            }
+            (sum * state.gi_intensity).clamp(0.0, 1.0)
+        };
+        let light = (0..height).map(|y| (0..width).map(|x| texel(x, y)).collect()).collect();
+        Self { near, merged, light }
+    }
+}
+
+/// Half floats round at 0.05 % per stored value, and up to four merges add up.
+fn close(got: f32, want: f32) -> bool {
+    (got - want).abs() <= 1e-3 + 3e-3 * want.abs()
+}
+
+/// Describe how a pass differs from the reference, if it does.
+fn mismatch(pass: &Pass, want: impl Fn(usize, usize) -> Ray) -> Option<String> {
+    let mut bad = 0;
+    let mut worst = (0.0, String::new());
+    for (i, got) in pass.texels.iter().enumerate() {
+        let (x, y) = (i % pass.width as usize, i / pass.width as usize);
+        let want = want(x, y);
+        if close(got[0], want.0) && close(got[3], want.1) {
+            continue;
+        }
+        bad += 1;
+        let error = (got[0] - want.0).abs().max((got[3] - want.1).abs());
+        if error > worst.0 {
+            worst = (error, format!("({x},{y}) got {:?}, want {want:?}", (got[0], got[3])));
+        }
+    }
+    (bad > 0).then(|| {
+        format!("{}: {bad} of {} texels differ, worst {}", pass.label, pass.texels.len(), worst.1)
+    })
+}
+
+/// Run one frame and compare every texel of every pass with the CPU reference.
+fn check_frame(
+    gpu: &TestGpu,
+    pipeline: &mut RadiancePipeline,
+    state: &RadianceState,
+    width: u32,
+    height: u32,
+) -> Vec<String> {
+    let reference = Reference::new(state, width, height);
+    // A probe's rays fill a square block of texels. Texels outside all blocks stay zero.
+    let ray_at = |level: &Vec<Vec<Vec<Ray>>>, x: usize, y: usize| -> Ray {
+        let side = level[0][0].len().isqrt();
+        let probe = level.get(y / side).and_then(|row| row.get(x / side));
+        probe.map_or((0.0, 0.0), |rays| rays[y % side * side + x % side])
+    };
+    let level_of = |label: &str| label.rsplit('_').next().unwrap().parse::<usize>().unwrap();
+
+    let passes = run_frame(gpu, pipeline, state, width, height);
+    passes
+        .iter()
+        .filter_map(|pass| match pass.label.as_str() {
+            l if l.starts_with("radiance_ray_march") => {
+                mismatch(pass, |x, y| ray_at(&reference.near[level_of(l)], x, y))
+            }
+            l if l.starts_with("radiance_merge") => {
+                mismatch(pass, |x, y| ray_at(&reference.merged[level_of(l)], x, y))
+            }
+            _ => mismatch(pass, |x, y| (reference.light[y][x], 1.0)),
+        })
+        .collect()
+}
+
+fn emitter(x: f32, y: f32, size: f32, intensity: f32) -> EmissiveSurface {
+    EmissiveSurface { x, y, width: size, height: size, r: 1.0, g: 1.0, b: 1.0, intensity }
+}
+
+fn wall(x: f32, y: f32, width: f32, height: f32) -> Occluder {
+    Occluder { x, y, width, height }
+}
+
+/// Next to the left and top border there is no probe to blend with, and rays leave the scene.
+#[test]
+#[ignore] // requires GPU
+fn light_is_right_at_the_scene_border() {
+    let gpu = TestGpu::new().expect("Failed to create GPU context");
+    let mut pipeline = gpu.create_radiance_pipeline();
+    let mut state = state(1, 8.0, 8.0);
+    state.emissives.push(emitter(0.0, 0.0, 6.0, 0.1));
+    state.emissives.push(emitter(58.0, 58.0, 6.0, 0.1));
+    state.occluders.push(wall(0.0, 32.0, 1.0, 16.0));
+    let failures = check_frame(&gpu, &mut pipeline, &state, 64, 64);
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
