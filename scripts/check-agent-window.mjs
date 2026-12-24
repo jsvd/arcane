@@ -45,10 +45,10 @@ function shownTick(base64) {
 const window = spawn("xvfb-run", ["-a", "-s", "-screen 0 1280x800x24", binary, "dev", join(root, "scripts/agent/clock.ts"),
   "--inspector", "0", "--mcp-port", "0"], {
   cwd: mkdtempSync(join(tmpdir(), "arcane-agent-")), // It writes its port into the current folder
-  env: { ...process.env, ARCANE_SKIP_TYPE_CHECK: "1" }, detached: true, stdio: ["ignore", "pipe", "ignore"],
+  env: { ...process.env, ARCANE_SKIP_TYPE_CHECK: "1" }, detached: true, stdio: ["ignore", "pipe", "pipe"],
 });
-let log = ""; // xvfb-run sends both streams to its output
-window.stdout.on("data", (text) => { log += text; });
+let log = ""; // Some versions of xvfb-run join the two streams, others do not
+for (const stream of [window.stdout, window.stderr]) stream.on("data", (text) => { log += text; });
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 async function port(name) {
