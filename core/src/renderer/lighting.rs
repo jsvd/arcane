@@ -1,5 +1,7 @@
 use bytemuck::{Pod, Zeroable};
 
+use super::space_light::SpaceLighting;
+
 #[derive(Debug, Clone)]
 pub struct PointLight {
     pub x: f32,
@@ -15,6 +17,8 @@ pub struct PointLight {
 pub struct LightingState {
     pub ambient: [f32; 3],
     pub lights: Vec<PointLight>,
+    /// Lights with a height, for sprites that have a place. They replace the others there.
+    pub space: Option<SpaceLighting>,
 }
 
 impl Default for LightingState {
@@ -22,6 +26,7 @@ impl Default for LightingState {
         Self {
             ambient: [1.0, 1.0, 1.0], // Full white = no darkening
             lights: Vec::new(),
+            space: None,
         }
     }
 }
@@ -92,6 +97,7 @@ mod tests {
                 b: 0.5,
                 intensity: 1.5,
             }],
+            space: None,
         };
         let uniform = state.to_uniform();
         assert_eq!(uniform.light_count, 1);
@@ -115,6 +121,7 @@ mod tests {
                     intensity: 1.0,
                 })
                 .collect(),
+            space: None,
         };
         let uniform = state.to_uniform();
         assert_eq!(uniform.light_count, 8); // capped at MAX_LIGHTS
@@ -133,6 +140,7 @@ mod tests {
         let state = LightingState {
             ambient: [0.5, 0.5, 0.5],
             lights: vec![],
+            space: None,
         };
         let uniform = state.to_uniform();
         assert_eq!(uniform.light_count, 0);

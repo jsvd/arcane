@@ -356,7 +356,7 @@ mod tests {
             tint_r: 1.0, tint_g: 1.0, tint_b: 1.0, tint_a: 1.0,
             rotation: 0.0, origin_x: 0.5, origin_y: 0.5,
             flip_x: false, flip_y: false, opacity: 1.0,
-            blend_mode: 0, shader_id: 0, material_id: 0, depth: None, translucent: false, mask: 0, mesh: None,
+            blend_mode: 0, shader_id: 0, material_id: 0, depth: None, translucent: false, mask: 0, mesh: None, place: None,
         }
     }
 
