@@ -85,6 +85,8 @@ export type {
   Checkpoint,
   TASSessionOptions,
   GoalSearchOptions,
+  GoalSearchResult,
+  GoalSearchSummary,
   TASSession,
 } from "./tas.ts";
 

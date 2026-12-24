@@ -193,6 +193,15 @@ For performance-critical paths, bulk submission is available:
 - **Property-based testing**: `checkProperty()` / `assertProperty()` — generate random input sequences, test invariants across many runs, with automatic shrinking on failure
 - **Generators**: `randomKeys()`, `randomClicks()`, `randomActions()`, `combineGenerators()` — composable input generators for property tests
 - State snapshots for determinism verification
+- **Goal search**: `session.findInput()` runs a breadth-first search over listed inputs. Check `status` before drawing a conclusion:
+
+| `status` | Meaning |
+|---|---|
+| `found` | `inputs` is a shortest sequence that reaches the goal |
+| `not-within-frames` | Every listed input sequence up to the requested length was covered, and none reaches the goal. A longer one still might |
+| `incomplete` | A limit stopped the search. `cause` names it, and `completeFrames` is the longest length fully covered. This is not evidence that the goal is unreachable |
+
+States are merged only when their [logical snapshots](#logical-snapshots) are identical, including RNG cursors. The update function must depend only on the state and input it receives. A frame counter or input log in the state makes otherwise equal states distinct and uses up `maxStates` faster.
 
 ### Agent Protocol (`runtime/agent/`)
 - `registerAgent()` installs `globalThis.__arcaneAgent` with `getState`, `inspect`, `describe`, `listActions`, `executeAction`, `simulateAction`, `rewind`, `captureSnapshot`
