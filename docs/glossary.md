@@ -28,19 +28,22 @@ Running the TypeScript runtime inside the Rust engine, with full rendering and p
 ## Game Logic
 
 **State (State Tree)**
-The single, typed data structure containing all game data. One tree, one source of truth. Queryable, observable, transactional.
+The single, typed data structure containing all game data. One tree, one source of truth. Plain data, so it can be saved, compared and queried.
 
-**Transaction**
-An atomic batch of state mutations. Either all mutations succeed or none do. Produces a diff describing what changed.
+**World**
+What `step` takes and returns: `{ tick, rng, state }`. Old worlds stay valid, so undo and branching keep them.
+
+**Step**
+One logical tick: `step(game, world, actions)` applies the actions, then the systems, then the reactions to their events.
 
 **Diff**
-The delta between two states. Records exactly what changed and the before/after values. Produced by every transaction.
+The delta between two states. Records what changed and the before and after values. Made by `computeDiff`.
 
 **Query**
 A typed filter over the state tree. Returns matching entities or values. Works identically in headless and hosted mode.
 
-**Observer**
-A subscription to state changes. Fires after transactions commit. Used for reactive behavior (e.g., trigger death sequence when HP reaches 0).
+**Event**
+Something a rule reports while it runs, with declared fields. Reactions handle it inside the step. Sound and UI read it afterwards.
 
 **Entity**
 A game object identified by a unique `EntityId`. Characters, monsters, items, interactables, projectiles — anything that exists in the game world.
@@ -53,13 +56,16 @@ A template for creating entities with a predefined set of components. A "goblin"
 
 ---
 
-## Systems
+## Rules
+
+**Action**
+Something a player or agent can ask for, with typed arguments and an optional reason to refuse it.
 
 **System**
-A named collection of rules, state, and queries that governs a domain of game behavior (e.g., combat, inventory, fog of war).
+A rule that runs once per tick, after the actions.
 
-**Rule**
-A named, conditional behavior within a system. Has preconditions (`when`) and effects (`then`). Rules are independently testable.
+**Reaction**
+A rule that runs for each event of one type. `after` orders systems and reactions, and IDs decide the rest.
 
 ---
 

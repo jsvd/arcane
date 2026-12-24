@@ -234,6 +234,8 @@ Two of 31 demos use the store. Its observers depend on registration order and ru
 ### Decision
 **Game rules run in one pure function, `step(game, world, actions)`.** Player input, agents, previews, tests and replays all call it. The store, mutation primitives and rule system are removed. Rust with embedded V8 stays, behind one host interface ([#81](https://github.com/jsvd/arcane/issues/81)). This is a breaking release with no compatibility layer.
 
+The removal landed on 24 December 2026. A `getState`/`setState` agent adapter stays for demos that do not run on `step`.
+
 ### Rationale
 - One path for every caller removes the class of bug behind #57.
 - State and the random cursor are plain data, so saves, forks and rewinds cannot lose part of a game.

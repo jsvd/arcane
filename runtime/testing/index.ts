@@ -1,34 +1,6 @@
 // Testing harness
 export { describe, it, assert } from "./harness.ts";
 
-// World Snapshots
-export {
-  captureWorldSnapshot,
-  restoreWorldSnapshot,
-  applyFSMRestore,
-  serializeSnapshot,
-  deserializeSnapshot,
-  diffSnapshots,
-  emptySnapshot,
-} from "./snapshot.ts";
-export type {
-  AnimationSnapshot,
-  BlendSnapshot,
-  FSMSnapshot,
-  TweenSnapshot,
-  ParticleSnapshot,
-  EmitterSnapshot,
-  SceneStackSnapshot,
-  WorldSnapshot,
-  CaptureOptions,
-  TweenSnapshotInput,
-  EmitterSnapshotInput,
-  ParticleInputData,
-  SceneStackInput,
-  RestoreResult,
-  FSMSnapshotRestoreData,
-} from "./snapshot.ts";
-
 // Invariants of games made with defineGame, and what a check of them says
 export { checkRandomPlay, checkExample } from "./random-play.ts";
 export type { RandomPlayOptions } from "./random-play.ts";

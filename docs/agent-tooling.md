@@ -17,7 +17,7 @@ Check what the current session can capture and inspect. Use a small scene with a
 
 | Question | Evidence to collect |
 | --- | --- |
-| Did damage apply exactly once? | Compare committed state, history and observer counts on the same tick. |
+| Did damage apply exactly once? | Compare the state and the events of the step. |
 | Was the correct sprite submitted? | Assert on captured draw commands and their ordering. |
 | Did the wall actually hide the actor? | Compare rendered frames or selected GPU pixels with a known scene. Record backend and tolerances. |
 | Did each lighting pass use its intended level? | Capture per-pass parameters and intermediate textures. See [#59](https://github.com/jsvd/arcane/issues/59) and [#60](https://github.com/jsvd/arcane/issues/60). |
@@ -41,7 +41,7 @@ Teammates load `CLAUDE.md` automatically, so project-wide rules don't need to be
 
 ### Task List Conventions
 
-- Task subjects use imperative form: "Add observer batching tests", not "Observer batching tests"
+- Task subjects use imperative form: "Add event order tests", not "Event order tests"
 - Task descriptions include acceptance criteria and file scope
 - Each task lists the specific files the teammate should create or modify
 - Tasks are self-contained — a teammate should be able to complete one without waiting on others

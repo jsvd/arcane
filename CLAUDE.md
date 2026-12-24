@@ -110,7 +110,6 @@ arcane/
 │   ├── testing/
 │   │   ├── harness.ts             — Universal test harness (Node + V8)
 │   │   ├── tas.ts                 — createTASSession(): tick by tick play, branches, goal search
-│   │   ├── snapshot.ts            — World snapshot capture/compare for determinism testing
 │   │   ├── random-play.ts         — checkRandomPlay(), checkExample(): invariants in random games, shrinking
 │   │   ├── report.ts              — Verification reports and verdicts, assertPassed()
 │   │   ├── version.ts             — ENGINE_VERSION, for reports
@@ -138,10 +137,8 @@ arcane/
 │   │   ├── types.ts               — EntityId, Vec2, DeepReadonly
 │   │   ├── error.ts               — ArcaneError, createError()
 │   │   ├── prng.ts                — PRNGState, seed(), rollDice(), xoshiro128**
-│   │   ├── transaction.ts         — Mutation, Diff, transaction(), computeDiff()
+│   │   ├── diff.ts                — Diff, computeDiff()
 │   │   ├── query.ts               — query(), get(), has(), filter combinators
-│   │   ├── observe.ts             — ObserverRegistry, path pattern matching
-│   │   ├── store.ts               — GameStore, createStore()
 │   │   └── index.ts               — Public API barrel export
 │   ├── physics/
 │   │   ├── aabb.ts                — AABB type, aabbOverlap(), circleAABBOverlap/Resolve()
@@ -183,10 +180,6 @@ arcane/
 │   ├── pathfinding/
 │   │   ├── types.ts               — PathGrid, PathOptions, PathResult
 │   │   ├── astar.ts               — findPath() A* with binary min-heap
-│   │   └── index.ts               — Barrel export
-│   ├── systems/
-│   │   ├── types.ts               — Rule, SystemDef, RuleResult, ExtendOptions
-│   │   ├── system.ts              — system(), rule(), applyRule(), extend()
 │   │   └── index.ts               — Barrel export
 │   ├── scenes/
 │   │   ├── types.ts               — SceneContext, SceneDef, SceneInstance, TransitionConfig
@@ -289,7 +282,7 @@ Read `docs/engineering-philosophy.md` first. It governs everything else.
 ## Key Design Principles
 
 1. **Code-is-the-scene** — No visual editor. Scenes are TypeScript code.
-2. **State inspection** — Register the state the game exposes. Check transaction and observer behavior for each mutation path.
+2. **State inspection** — Register the state the game exposes. Rules change it only through `step`.
 3. **Testing-first** — Game logic runs headless. Test rendering separately.
 4. **Agent-native** — Built-in protocol for AI agent interaction.
 5. **Explicit over implicit** — No hidden state, no singletons, no magic strings.
@@ -299,7 +292,7 @@ Read `docs/engineering-philosophy.md` first. It governs everything else.
 
 - TypeScript code lives under `runtime/`. Rust code under `core/` and `cli/`.
 - TS runtime has zero external dependencies. Rust crates use deno_core, deno_ast, clap, tokio, anyhow, wgpu, winit, image, bytemuck, notify, tiny_http, rodio.
-- Keep transition functions pure. The store, RNG wrapper and host resources can be mutable. See [the audit](https://github.com/jsvd/arcane/issues/56).
+- Keep transition functions pure. The RNG wrapper and host resources can be mutable. See [the audit](https://github.com/jsvd/arcane/issues/56).
 - TS files use `.ts` extension imports (no bundler).
 - Test files import from `runtime/testing/harness.ts` (not `node:test`/`node:assert` directly).
 - Tests must pass in both Node (`./scripts/run-tests.sh`) and V8 (`cargo run -- test`). Whole games are compared between them by `node scripts/check-parity.mjs`.

@@ -124,7 +124,7 @@ The architecture naturally splits into independent workstreams. In general:
 
 ### What Must Be Sequential
 
-- **Core patterns first.** The state tree type system, the transaction model, the query API — these set patterns everything else follows. Validate these interfaces before parallelizing the work that depends on them.
+- **Core patterns first.** The state tree type system, the step function, the query API — these set patterns everything else follows. Validate these interfaces before parallelizing the work that depends on them.
 - **Integration after parallel work.** After two branches develop independently, merging and integration testing happens sequentially on the main worktree.
 - **Design decisions that affect multiple systems.** If a choice in the state system affects how other systems work, that decision must be made before both systems are built in parallel.
 
@@ -188,7 +188,7 @@ A good task for one session:
 - Add one import
 
 ### Too Large (Needs Decomposition)
-- "Implement the state management system" → break into: state tree types, transactions, queries, observers, PRNG — each is a session
+- "Implement the state management system" → break into: state tree types, step, queries, events, PRNG — each is a session
 - "Build the renderer" → break into: window creation, tilemap rendering, sprite rendering, lighting — each is a session
 - "Add combat" → break into: initiative, attack resolution, spell casting, conditions, death — each is a session
 

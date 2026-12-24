@@ -1,7 +1,6 @@
 import { describe, it, assert } from "../testing/harness.ts";
 import { registerAgent } from "./protocol.ts";
 import { defaultDescribe } from "./describe.ts";
-import { createStore } from "../state/store.ts";
 import type { AgentConfig, DescribeOptions } from "./types.ts";
 
 // --- Test state types ---
@@ -72,25 +71,6 @@ describe("registerAgent", () => {
   it("installs on globalThis.__arcaneAgent", () => {
     const agent = makeAgent();
     assert.equal((globalThis as any).__arcaneAgent, agent);
-  });
-
-  it("works with a GameStore", () => {
-    const store = createStore(makeState());
-    const agent = registerAgent<RPGState>({
-      name: "store-agent",
-      store,
-      actions: {
-        wait: {
-          handler: (s) => ({ ...s, turn: s.turn + 1 }),
-          description: "Wait one turn",
-        },
-      },
-    });
-    assert.equal(agent.getState().turn, 1);
-    agent.executeAction("wait");
-    assert.equal(agent.getState().turn, 2);
-    // store should reflect the change
-    assert.equal(store.getState().turn, 2);
   });
 });
 

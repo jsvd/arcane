@@ -44,7 +44,6 @@ declare module "@arcane/runtime/state" {
   /**
    * Deep recursive readonly utility type. Enforces immutability at the type level
    * by recursively wrapping all properties, arrays, Maps, and Sets as readonly.
-   * Applied to state returned by {@link GameStore.getState} to prevent accidental mutation.
    */
   export type DeepReadonly<T> = T extends Primitive ? T : T extends (infer U)[] ? ReadonlyArray<DeepReadonly<U>> : T extends Map<infer K, infer V> ? ReadonlyMap<DeepReadonly<K>, DeepReadonly<V>> : T extends Set<infer U> ? ReadonlySet<DeepReadonly<U>> : T extends object ? {
       readonly [K in keyof T]: DeepReadonly<T[K]>;
@@ -52,11 +51,43 @@ declare module "@arcane/runtime/state" {
   export {};
 
   /**
+   * A single change entry in a diff, representing one value that changed.
+   *
+   * - `path` - Dot-separated path to the changed value (e.g., "player.hp").
+   * - `from` - The previous value (undefined if the key was added).
+   * - `to` - The new value (undefined if the key was removed).
+   */
+  export type DiffEntry = Readonly<{
+      path: string;
+      from: unknown;
+      to: unknown;
+  }>;
+  /**
+   * All changes between two states, as a list of individual DiffEntry items.
+   * Empty entries array means no changes occurred.
+   *
+   * - `entries` - Ordered list of individual value changes.
+   */
+  export type Diff = Readonly<{
+      entries: readonly DiffEntry[];
+  }>;
+  /**
+   * Compute the diff between two state trees by recursively comparing all values.
+   * Pure function — does not modify either state tree.
+   * RNG handles are compared by their cursor.
+   *
+   * @param before - The state before changes.
+   * @param after - The state after changes.
+   * @returns A Diff containing all individual value changes.
+   */
+  export declare function computeDiff<S>(before: S, after: S): Diff;
+
+  /**
    * Structured error type for the Arcane engine.
    * Provides machine-readable codes, human-readable messages, and actionable context.
    * Follows the error design in docs/api-design.md.
    *
-   * - `code` - Machine-readable error code (e.g., "TRANSACTION_FAILED", "INVALID_PATH").
+   * - `code` - Machine-readable error code (e.g., "INVALID_PATH").
    * - `message` - Human-readable error description.
    * - `context.action` - What operation was being attempted.
    * - `context.reason` - Why the operation failed.
@@ -77,66 +108,12 @@ declare module "@arcane/runtime/state" {
    * Create an ArcaneError with structured context.
    * Pure function — returns a new frozen error object.
    *
-   * @param code - Machine-readable error code (e.g., "TRANSACTION_FAILED").
+   * @param code - Machine-readable error code (e.g., "INVALID_PATH").
    * @param message - Human-readable error description.
    * @param context - Structured context with action, reason, and optional suggestion.
    * @returns A new ArcaneError object.
    */
   export declare function createError(code: string, message: string, context: ArcaneError["context"]): ArcaneError;
-
-  /**
-   * Callback invoked when an observed path changes.
-   * Receives the new value, old value, and context about the change.
-   *
-   * @param newValue - The value after the change.
-   * @param oldValue - The value before the change.
-   * @param context - Metadata about the change (path, full diff).
-   */
-  export type ObserverCallback<T = unknown> = (newValue: T, oldValue: T, context: ObserverContext) => void;
-  /**
-   * Context provided to observer callbacks when a change is detected.
-   *
-   * - `path` - The specific path that changed (e.g., "player.hp").
-   * - `diff` - The full Diff from the transaction that triggered this notification.
-   */
-  export type ObserverContext = Readonly<{
-      path: string;
-      diff: Diff;
-  }>;
-  /**
-   * Function returned by observe() to unsubscribe from further notifications.
-   * Call it to stop receiving callbacks for that subscription.
-   */
-  export type Unsubscribe = () => void;
-  /**
-   * Pattern for matching state paths. Supports `*` wildcards at any segment position.
-   * Examples: "player.hp", "enemies.*.hp", "*.position".
-   * Each `*` matches exactly one path segment.
-   */
-  export type PathPattern = string;
-  /**
-   * Observer registry that manages subscriptions and dispatches change notifications.
-   * Created via {@link createObserverRegistry}. Used internally by GameStore.
-   *
-   * - `observe` - Subscribe to changes matching a path pattern. Returns an Unsubscribe function.
-   * - `notify` - Dispatch notifications to all matching observers for a given diff.
-   * - `clear` - Remove all observers (useful for cleanup/reset).
-   */
-  export type ObserverRegistry<S> = Readonly<{
-      /** Subscribe to changes at a path pattern. Returns an unsubscribe function. */
-      observe: <T = unknown>(pattern: PathPattern, callback: ObserverCallback<T>) => Unsubscribe;
-      /** Notify all matching observers after a transaction commits. */
-      notify: (oldState: S, newState: S, diff: Diff) => void;
-      /** Remove all observers. */
-      clear: () => void;
-  }>;
-  /**
-   * Create a new observer registry for tracking state change subscriptions.
-   * Used internally by {@link createStore} to power the store's observe() method.
-   *
-   * @returns A new ObserverRegistry with observe, notify, and clear methods.
-   */
-  export declare function createObserverRegistry<S>(): ObserverRegistry<S>;
 
   /**
    * Opaque PRNG state using the xoshiro128** algorithm.
@@ -433,238 +410,5 @@ declare module "@arcane/runtime/state" {
   export declare function decodeSnapshot<T>(json: string): T;
   /** Copy logical state with the same validation and RNG semantics as a saved snapshot. */
   export declare function cloneSnapshot<T>(value: T): T;
-
-  /**
-   * The game store: central coordination point for state management.
-   * Ties together state, transactions, queries, and observers.
-   * Created via {@link createStore}.
-   *
-   * - `getState()` - Returns the current state as a deep readonly snapshot.
-   * - `dispatch(mutations)` - Apply mutations atomically, update state, notify observers.
-   * - `observe(pattern, callback)` - Subscribe to state changes matching a path pattern.
-   * - `query(path, filter?)` - Query arrays or values in current state.
-   * - `get(path)` - Get a single value from current state.
-   * - `has(path, predicate?)` - Check existence in current state.
-   * - `replaceState(state)` - Replace the entire state (for deserialization / time travel).
-   * - `getHistory()` - Get the transaction history for recording/replay.
-   * - `enableComponentIndex(collectionPath)` - Enable fast component lookups for an entity collection.
-   * - `getEntitiesWithComponent(component)` - Get entity IDs that have a given component key.
-   */
-  export type GameStore<S> = Readonly<{
-      /** Returns the current state as a deep readonly snapshot. */
-      getState: () => DeepReadonly<S>;
-      /** Apply mutations atomically. Updates state and notifies observers on success. */
-      dispatch: (mutations: readonly Mutation<S>[]) => TransactionResult<S>;
-      /** Subscribe to state changes matching a path pattern. Returns an unsubscribe function. */
-      observe: <T = unknown>(pattern: PathPattern, callback: ObserverCallback<T>) => Unsubscribe;
-      /** Query arrays or values at a path, with optional filtering. */
-      query: <R = unknown>(path: string, filter?: Predicate<R> | Record<string, unknown>) => readonly R[];
-      /** Get a single value from current state by path. Returns undefined if not found. */
-      get: <R = unknown>(path: string) => R | undefined;
-      /** Check if a value exists at a path, optionally testing with a predicate. */
-      has: (path: string, predicate?: Predicate<unknown>) => boolean;
-      /** Replace the entire state (for deserialization / time travel). Does not trigger observers. */
-      replaceState: (state: S) => void;
-      /** Get the transaction history as an ordered list of TransactionRecords. */
-      getHistory: () => readonly TransactionRecord<S>[];
-      /**
-       * Enable component indexing for an entity collection stored at the given path.
-       * The collection must be a Record<EntityId, object> (entity map keyed by ID).
-       * After enabling, query() will use the index for faster lookups when filtering
-       * by component presence, and getEntitiesWithComponent() becomes available.
-       *
-       * @param collectionPath - Dot-separated path to the entity collection (e.g., "entities").
-       */
-      enableComponentIndex: (collectionPath: string) => void;
-      /**
-       * Get entity IDs that have a specific component (property key) in any indexed collection.
-       * Returns an empty set if no component index is enabled or no entities have the component.
-       *
-       * @param component - The component/property name to look up.
-       * @returns ReadonlySet of entity IDs that have this component.
-       */
-      getEntitiesWithComponent: (component: string) => ReadonlySet<EntityId>;
-  }>;
-  /**
-   * A recorded transaction for replay and debugging.
-   * Stored in the store's history, accessible via getHistory().
-   *
-   * - `timestamp` - When the transaction was applied (Date.now() milliseconds).
-   * - `mutations` - The mutations that were applied in this transaction.
-   * - `diff` - The computed diff of changes from this transaction.
-   */
-  export type TransactionRecord<S> = Readonly<{
-      timestamp: number;
-      mutations: readonly Mutation<S>[];
-      diff: Diff;
-  }>;
-  /**
-   * Create a new game store with initial state, transactions, and observers.
-   * The store is the central coordination point for game state management.
-   *
-   * @param initialState - The initial state object. Becomes the starting state for all queries.
-   * @returns A GameStore with getState, dispatch, observe, query, get, has, replaceState, and getHistory.
-   *
-   * @example
-   * const store = createStore({ player: { x: 0, y: 0, hp: 100 }, enemies: [] });
-   * store.dispatch([set("player.x", 10)]);
-   * console.log(store.getState().player.x); // 10
-   */
-  export declare function createStore<S>(initialState: S): GameStore<S>;
-
-  /**
-   * A mutation: a named, describable, applicable state change.
-   * Created by mutation primitives ({@link set}, {@link update}, {@link push}, etc.)
-   * and applied atomically via {@link transaction}.
-   *
-   * - `type` - Mutation kind: "set", "update", "push", or "remove".
-   * - `path` - Dot-separated path to the target value (e.g., "player.hp").
-   * - `description` - Human-readable description of what this mutation does.
-   * - `apply` - Function that returns state with the mutation applied. {@link transaction}
-   *   passes a mutable draft to custom implementations.
-   */
-  export type Mutation<S> = Readonly<{
-      type: string;
-      path: string;
-      description: string;
-      apply: (state: S) => S;
-  }>;
-  /**
-   * Create a mutation that sets a value at a dot-separated path.
-   * Pure function — returns a Mutation object, does not modify state directly.
-   * Apply via {@link transaction} or {@link GameStore.dispatch}.
-   *
-   * @param path - Dot-separated path (e.g., "player.hp", "enemies.0.alive").
-   * @param value - The value to set at the path.
-   * @returns A Mutation that can be applied in a transaction.
-   *
-   * @example
-   * const result = transaction(state, [
-   *   set("player.hp", 80),
-   *   set("player.position.x", 10),
-   * ]);
-   */
-  export declare function set<S>(path: string, value: unknown): Mutation<S>;
-  /**
-   * Create a mutation that updates a value at a path using a transform function.
-   * The function receives a draft of the current value and returns its replacement.
-   * Pure function — returns a Mutation object, does not modify state directly.
-   *
-   * @param path - Dot-separated path to the value (e.g., "player.hp").
-   * @param fn - Transform that can edit and return the draft, or return a replacement.
-   * @returns A Mutation that can be applied in a transaction.
-   */
-  export declare function update<S>(path: string, fn: (current: unknown) => unknown): Mutation<S>;
-  /**
-   * Create a mutation that pushes an item onto an array at a path.
-   * Throws during application if the value at the path is not an array.
-   *
-   * @param path - Dot-separated path to the array (e.g., "enemies", "player.inventory").
-   * @param item - The item to append to the array.
-   * @returns A Mutation that can be applied in a transaction.
-   */
-  export declare function push<S>(path: string, item: unknown): Mutation<S>;
-  /**
-   * Create a mutation that removes items from an array at a path where the predicate returns true.
-   * Throws during application if the value at the path is not an array.
-   * The predicate receives a detached item. Edits to the item are discarded.
-   *
-   * @param path - Dot-separated path to the array.
-   * @param predicate - Function that returns true for items to remove.
-   * @returns A Mutation that can be applied in a transaction.
-   */
-  export declare function removeWhere<S>(path: string, predicate: (item: unknown) => boolean): Mutation<S>;
-  /**
-   * Create a mutation that removes a key from an object.
-   * The last segment of the path is the key to remove; the preceding segments
-   * identify the parent object. Throws during application if the parent is not an object.
-   *
-   * @param path - Dot-separated path where the last segment is the key to remove
-   *               (e.g., "player.buffs.shield" removes "shield" from player.buffs).
-   * @returns A Mutation that can be applied in a transaction.
-   */
-  export declare function removeKey<S>(path: string): Mutation<S>;
-  /**
-   * A single change entry in a diff, representing one value that changed.
-   *
-   * - `path` - Dot-separated path to the changed value (e.g., "player.hp").
-   * - `from` - The previous value (undefined if the key was added).
-   * - `to` - The new value (undefined if the key was removed).
-   */
-  export type DiffEntry = Readonly<{
-      path: string;
-      from: unknown;
-      to: unknown;
-  }>;
-  /**
-   * All changes from a transaction, as a list of individual DiffEntry items.
-   * Empty entries array means no changes occurred.
-   *
-   * - `entries` - Ordered list of individual value changes.
-   */
-  export type Diff = Readonly<{
-      entries: readonly DiffEntry[];
-  }>;
-  /**
-   * An effect triggered by a state change, for observer/event routing.
-   * Reserved for future use — currently transactions return an empty effects array.
-   *
-   * - `type` - Effect type identifier (e.g., "damage", "levelUp").
-   * - `source` - Identifier of the mutation or system that produced this effect.
-   * - `data` - Arbitrary payload data for the effect.
-   */
-  export type Effect = Readonly<{
-      type: string;
-      source: string;
-      data: Readonly<Record<string, unknown>>;
-  }>;
-  /**
-   * Result of executing a transaction. Check `valid` before using the new state.
-   *
-   * - `state` - The resulting state. Equals the original state if the transaction failed.
-   * - `diff` - Changes that occurred. Empty if the transaction failed.
-   * - `effects` - Side effects produced (reserved for future use).
-   * - `valid` - Whether the transaction succeeded. If false, state is unchanged.
-   * - `error` - Structured error if `valid` is false. Undefined on success.
-   */
-  export type TransactionResult<S> = Readonly<{
-      state: S;
-      diff: Diff;
-      effects: readonly Effect[];
-      valid: boolean;
-      error?: ArcaneError;
-  }>;
-  /**
-   * Apply mutations atomically to state. All succeed or all roll back.
-   * If any mutation throws, the entire transaction fails and the original state is returned.
-   * Mutation callbacks receive drafts of plain objects and arrays. Drafts do not support
-   * cycles, accessors or objects with custom prototypes.
-   * Arcane RNG handles use independent cursors. Other functions in state are shared.
-   * Captured references, closure state and external effects are outside rollback.
-   *
-   * @param state - The current state to apply mutations to.
-   * @param mutations - Ordered list of mutations to apply. Created via {@link set}, {@link update}, etc.
-   * @returns A TransactionResult with the new state, diff, and validity flag.
-   *
-   * @example
-   * const result = transaction(state, [
-   *   set("player.hp", 80),
-   *   update("player.xp", (xp: any) => xp + 50),
-   * ]);
-   * if (result.valid) {
-   *   // Use result.state
-   * }
-   */
-  export declare function transaction<S>(state: S, mutations: readonly Mutation<S>[]): TransactionResult<S>;
-  /**
-   * Compute the diff between two state trees by recursively comparing all values.
-   * Pure function — does not modify either state tree.
-   * Used internally by {@link transaction}, but can also be called directly.
-   *
-   * @param before - The state before changes.
-   * @param after - The state after changes.
-   * @returns A Diff containing all individual value changes.
-   */
-  export declare function computeDiff<S>(before: S, after: S): Diff;
 
 }

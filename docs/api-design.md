@@ -54,6 +54,9 @@ combat.attack(target)
 
 // Good — state is explicit, passed in, returned out
 const next = attack(state, { source: player.id, target: goblin.id })
+
+// A game's rules run through one function, for players, agents and tests alike
+const { world: after, events, rejected } = step(skirmish, world, [{ type: "hit" }])
 ```
 
 Every function takes its dependencies as arguments. No singletons, no globals, no ambient state. An agent can trace the data flow by reading the function signature.
@@ -93,7 +96,7 @@ function castSpell(
     target: EntityId | Position,
     options?: { silent?: boolean },
   }
-): TransactionResult<GameState>
+): GameState
 ```
 
 An LLM reads the type and knows: what to pass, what comes back, and what can go wrong. JSDoc comments should explain *why*, not duplicate the types.
@@ -130,7 +133,7 @@ Write error messages as if explaining to a colleague:
 // Good
 "Cannot attack: target 'goblin_3' is out of range (distance: 7, weapon range: 5)"
 "Cannot cast fireball: 0 level-1 spell slots remaining (max: 3, used: 3)"
-"Transaction failed: cannot remove item 'sword_1' from inventory — item not found"
+"Cannot remove item 'sword_1' from inventory: it is not there"
 ```
 
 Every error message answers: what was attempted, why it failed, and (when possible) what to try instead.
