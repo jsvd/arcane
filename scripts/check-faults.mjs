@@ -611,6 +611,8 @@ const faults = [
     from: "next = seeds.int(0, 2 ** 31 - 1)",
     to: "next = next + 1",
     caughtBy: [[REGENERATE, "does not hand out the level of a neighbouring seed", /101 !== 200/]],
+  },
+  {
     name: "forgotten-camera",
     breaks: "Without a window, the camera reads as the origin whatever was set, as before #81",
     file: "runtime/rendering/camera.ts",
