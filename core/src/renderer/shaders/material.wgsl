@@ -24,7 +24,7 @@ var emissive_map: texture_2d<f32>;
 @group(3) @binding(2)
 var<uniform> material: Material;
 
-// Height of a point light above the sprites, as a part of its radius.
+// Height of a point or spot light above the sprites, as a part of its radius.
 const LIGHT_HEIGHT: f32 = 0.5;
 
 struct MaterialVertex {
@@ -117,18 +117,23 @@ fn with_mesh_axes(in: MaterialVertex) -> MaterialVertex {
     return out;
 }
 
+// Way from a place to a light, for each unit that the light is higher. A directional light comes in at 45 degrees.
+fn sideways(light: LightData, position: vec2<f32>) -> vec2<f32> {
+    if light.pos_radius.w == 1.0 {
+        return -light.cone.xy;
+    }
+    return (light.pos_radius.xy - position) / max(light.pos_radius.z * LIGHT_HEIGHT, 0.001);
+}
+
 fn shade_material(in: MaterialVertex) -> vec4<f32> {
     let normal = decode_normal(textureSample(normal_map, s_diffuse, in.tex_coords).rgb);
     let slope = normal.x * in.axes.xy + normal.y * in.axes.zw;
     var light_color = lighting.ambient;
     for (var i = 0u; i < lighting.light_count; i = i + 1u) {
         let light = lighting.lights[i];
-        let radius = light.pos_radius.z;
-        let to_light = light.pos_radius.xy - in.world_position;
-        let atten = smoothstep(radius, 0.0, length(to_light)) * light.color_intensity.a;
         // Lambert, divided by what a flat surface gets. So 1 for a flat normal, as without a material.
-        let facing = max(normal.z + dot(slope, to_light) / max(radius * LIGHT_HEIGHT, 0.001), 0.0);
-        light_color = light_color + light.color_intensity.rgb * atten * facing;
+        let facing = max(normal.z + dot(slope, sideways(light, in.world_position)), 0.0);
+        light_color = light_color + light.color_intensity.rgb * light_strength(light, in.world_position) * facing;
     }
     return material_color(in, light_color);
 }

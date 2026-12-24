@@ -95,6 +95,8 @@ All notable changes to Arcane are documented here.
 - **Sprites on rotated scene nodes** — `applyToSprite()` drew them beside their node, unless `originX` and `originY` were 0. If you moved sprites by hand to make up for it, stop doing so
 - **Smooth images were too bright** — `loadTexture(path, { filtering: "linear" })` took the sRGB colors of the image for linear light, so a gray of 188 came out as 223. They are now converted like those of other images, in the window and in the browser. If you darkened an image to make up for this, use the original
 - **Texture filtering** — loading one image with `"nearest"` and with `"linear"` gives two textures. The second call used to return the first
+- **Directional and spot lights** — `addDirectionalLight()` did nothing, and `addSpotLight()` was a small round glow, only with global illumination. Both now light sprites, text and custom shaders that call `light_at()`, and shade normal maps, in the window and in the browser. `setDayNightCycle()` is therefore brighter by day, and its sun goes from left to right. See [Lighting](templates/default/docs/rendering.md#lighting)
+- **More than 8 lights** — a frame takes 16, spot and directional lights included. `addPointLight()` dropped the ninth without a word. The console now says once that there are too many
 - **`clearLights()`** — also removes directional and spot lights
 - **Animated tiles** — also move in a plain `drawTilemap()`
 - **`@arcane/runtime/testing` in projects** — it only gave `describe`, `it` and `assert`. Importing anything else, such as `createTASSession` or `assertSpriteDrawn`, failed to load
@@ -204,6 +206,7 @@ All notable changes to Arcane are documented here.
 - **Physics snapshot ops** — internal Rust operations that no game could call. Their format lost joints, sleep and rotation
 
 ### Changed
+- **Breaking: spot lights and global illumination** — a spot light no longer glows in GI. It lights its cone directly, and occluders do not stop it. For the old round glow use `addPointLight()` or `addEmissive()`
 - **Nine demos moved to `step`** — asteroids, character controller, gamepad platformer, hex strategy, isometric dungeon, menu flow, platformer, roguelike and tower defense. Real-time ones run on fixed ticks. They play as before, except: the dash of the gamepad platformer now moves the player, a game of menu flow now ends when its time is over and shows the best score of all games, and shots in asteroids leave one tick earlier. Demos that only draw give agents probes
 - **Breaking: agent action results** — `execute_action` and `simulate_action` return `status`, `tick`, `events` and `changes` instead of the whole state. Name the parts you want in `paths`. A rejected action has a `code`. `list_actions` returns `{ tick, world, actions }`. `SimulateResult` is now `ActionResult`
 - **Requests of agents are answered before a frame** — so the frame shows what they did. They used to run between drawing and display, so a picture asked for right after an action showed the game before it

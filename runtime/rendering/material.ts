@@ -39,7 +39,7 @@ const MAX_SIDE = 8192;
  * Create a material: a normal map, an emissive map, or both. Any number of sprites and atlas frames
  * can share it. Equal options give the same handle.
  *
- * Point lights shade the normal map. Ambient light, GI, directional and spot lights reach the
+ * Point, spot and directional lights shade the normal map. Ambient light and GI reach the
  * surface as if it were flat. Emission does not light other sprites: use `addEmissive()` for that.
  * If an image cannot be loaded, that channel is absent and the log says why.
  *

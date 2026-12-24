@@ -38,13 +38,9 @@ export function fillScene(scene: Float32Array, width: number, height: number, li
   };
 
   for (const light of lighting.emissives) fill(light.x, light.y, light.width, light.height, (_x, _y, at) => add(at, light));
-  // Point lights and spot lights are small discs, at least one pixel in radius
-  const discs = [
-    ...lighting.pointLights.map((light) => ({ light, size: Math.max(light.radius * 0.1, 2) })),
-    ...lighting.spotLights.map((light) => ({ light, size: 3 })),
-  ];
-  for (const { light, size } of discs) {
-    const radius = Math.max(size, 1 / zoom);
+  // Point lights are small discs, at least one pixel in radius
+  for (const light of lighting.pointLights) {
+    const radius = Math.max(light.radius * 0.1, 2, 1 / zoom);
     fill(light.x - radius, light.y - radius, radius * 2, radius * 2, (x, y, at) => {
       if ((x - light.x) ** 2 + (y - light.y) ** 2 <= radius * radius) add(at, light);
     });

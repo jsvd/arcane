@@ -133,6 +133,9 @@ struct VertexOutput {
 @group(1) @binding(0) var t_diffuse: texture_2d<f32>;
 @group(1) @binding(1) var s_diffuse: sampler;
 
+// Ambient light and all lights of the frame at a place. Multiply a color by light_at(in.world_position)
+fn light_at(position: vec2<f32>) -> vec3<f32>
+
 // Shader params (group 3)
 @group(3) @binding(0) var<uniform> shader_params: ShaderParams;
 ```

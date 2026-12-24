@@ -19,14 +19,15 @@ var t_diffuse: texture_2d<f32>;
 var s_diffuse: sampler;
 
 struct LightData {
-    pos_radius: vec4<f32>,      // xy = position, z = radius, w = padding
+    pos_radius: vec4<f32>,      // xy = position, z = radius, w = 1 for a directional light, which has neither
     color_intensity: vec4<f32>, // rgb = color, a = intensity
+    cone: vec4<f32>,            // xy = direction, z and w = cosines of the angles where it ends and where it begins to fade
 };
 
 struct LightingUniform {
     ambient: vec3<f32>,
     light_count: u32,
-    lights: array<LightData, 8>,
+    lights: array<LightData, 16>,
 };
 
 @group(2) @binding(0)
@@ -89,6 +90,26 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
     return out;
 }
 
+/// How bright a light is at a place, whatever its color.
+fn light_strength(light: LightData, position: vec2<f32>) -> f32 {
+    if light.pos_radius.w == 1.0 {
+        return light.color_intensity.a;
+    }
+    let way = position - light.pos_radius.xy;
+    let dist = length(way);
+    let ahead = dot(way, light.cone.xy) / max(dist, 0.001);
+    return smoothstep(light.pos_radius.z, 0.0, dist) * smoothstep(light.cone.z, light.cone.w, ahead) * light.color_intensity.a;
+}
+
+/// Ambient light and all lights together at a place, from 0 to 1 per channel. Custom shaders can call it too.
+fn light_at(position: vec2<f32>) -> vec3<f32> {
+    var light_color = lighting.ambient;
+    for (var i = 0u; i < lighting.light_count; i = i + 1u) {
+        light_color = light_color + lighting.lights[i].color_intensity.rgb * light_strength(lighting.lights[i], position);
+    }
+    return clamp(light_color, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     return shade_sprite(in);
@@ -106,24 +127,5 @@ fn fs_cutout(in: VertexOutput) -> @location(0) vec4<f32> {
 
 fn shade_sprite(in: VertexOutput) -> vec4<f32> {
     let tex_color = textureSample(t_diffuse, s_diffuse, in.tex_coords);
-
-    // Accumulate lighting
-    var light_color = lighting.ambient;
-
-    for (var i = 0u; i < lighting.light_count; i = i + 1u) {
-        let light = lighting.lights[i];
-        let light_pos = light.pos_radius.xy;
-        let radius = light.pos_radius.z;
-        let color = light.color_intensity.rgb;
-        let intensity = light.color_intensity.a;
-
-        let dist = length(in.world_position - light_pos);
-        let atten = smoothstep(radius, 0.0, dist) * intensity;
-        light_color = light_color + color * atten;
-    }
-
-    // Clamp light contribution to [0, 1] per channel
-    light_color = clamp(light_color, vec3<f32>(0.0), vec3<f32>(1.0));
-
-    return vec4<f32>(tex_color.rgb * in.tint.rgb * light_color, tex_color.a * in.tint.a);
+    return vec4<f32>(tex_color.rgb * in.tint.rgb * light_at(in.world_position), tex_color.a * in.tint.a);
 }

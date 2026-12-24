@@ -141,7 +141,7 @@ fn op_add_point_light(
 
 #[deno_core::op2(fast)]
 fn op_add_directional_light(state: &mut OpState, angle: f64, r: f64, g: f64, b: f64, intensity: f64) {
-    state.borrow::<Bridge>().borrow_mut().frame.radiance.directional_lights.push(DirectionalLight {
+    state.borrow::<Bridge>().borrow_mut().frame.lighting.directional_lights.push(DirectionalLight {
         angle: angle as f32, r: r as f32, g: g as f32, b: b as f32, intensity: intensity as f32,
     });
 }
@@ -150,7 +150,7 @@ fn op_add_directional_light(state: &mut OpState, angle: f64, r: f64, g: f64, b: 
 fn op_add_spot_light(
     state: &mut OpState, x: f64, y: f64, angle: f64, spread: f64, range: f64, r: f64, g: f64, b: f64, intensity: f64,
 ) {
-    state.borrow::<Bridge>().borrow_mut().frame.radiance.spot_lights.push(SpotLight {
+    state.borrow::<Bridge>().borrow_mut().frame.lighting.spot_lights.push(SpotLight {
         x: x as f32, y: y as f32, angle: angle as f32, spread: spread as f32, range: range as f32,
         r: r as f32, g: g as f32, b: b as f32, intensity: intensity as f32,
     });

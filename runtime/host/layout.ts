@@ -10,6 +10,9 @@ export const PLACE_STRIDE = 8;
 export const MAX_SPACE_BOXES = 256;
 export const MAX_SPACE_LIGHTS = 8;
 
+/** The most lights without a height, of all kinds together. As in core/src/renderer/lighting.rs and shaders/sprite.wgsl. */
+export const MAX_LIGHTS = 16;
+
 /** Bits of a sprite's flags. */
 export const FLIP_X = 1;
 export const FLIP_Y = 2;

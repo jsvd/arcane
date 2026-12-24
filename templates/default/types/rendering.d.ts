@@ -2666,6 +2666,9 @@ declare module "@arcane/runtime/rendering" {
    * Point lights illuminate sprites within their radius, blending with the ambient light.
    * Call it every frame. Each frame starts without lights.
    *
+   * A frame takes 16 lights: directional lights first, then point lights, then spot lights, each in the order of the
+   * calls. The rest light no sprites, and the console says so once.
+   *
    * @param x - Light center X in world units.
    * @param y - Light center Y in world units.
    * @param radius - Light radius in world units. Falloff is smooth to the edge.
@@ -2684,7 +2687,7 @@ declare module "@arcane/runtime/rendering" {
    * Enable Radiance Cascades global illumination.
    * Emissive surfaces and point lights cast light through the scene, and occluders block it.
    * Light does not bounce off surfaces.
-   * Existing point lights and ambient light continue to work alongside GI.
+   * Ambient light and all other lights still light sprites directly. Of those, only point lights also spread through GI.
    */
   export declare function enableGlobalIllumination(): void;
   /**
@@ -2778,9 +2781,9 @@ declare module "@arcane/runtime/rendering" {
    * Clear all occluders for this frame.
    */
   export declare function clearOccluders(): void;
-  /** Options for a directional light (infinite parallel rays). */
+  /** Options for a directional light. */
   export interface DirectionalLightOptions {
-      /** Light direction angle in radians. 0 = right, PI/2 = down. */
+      /** Where it shines to, in radians. 0 = right, PI/2 = down. Only sprites with a normal map show it. */
       angle: number;
       /** Red channel, 0.0-1.0. Default: 1. */
       r?: number;
@@ -2792,9 +2795,10 @@ declare module "@arcane/runtime/rendering" {
       intensity?: number;
   }
   /**
-   * Add a directional light (sun/moon — infinite distance, parallel rays).
-   * Directional lights affect the entire scene uniformly from a given angle.
-   * Call it every frame. Each frame starts without lights.
+   * Add a directional light, such as the sun or the moon. It is equally bright everywhere.
+   * Flat sprites get brighter by it, as by ambient light. Normal maps of materials show relief: it comes in at 45 degrees,
+   * from the side opposite to `angle`. Occluders do not stop it.
+   * Call it every frame. Each frame starts without lights, and takes 16. See {@link addPointLight}.
    *
    * @param options - Directional light configuration.
    */
@@ -2807,7 +2811,10 @@ declare module "@arcane/runtime/rendering" {
       y: number;
       /** Direction angle in radians. 0 = right, PI/2 = down. */
       angle: number;
-      /** Cone half-angle spread in radians. Default: 0.5 (about 28 degrees). */
+      /**
+       * Angle between the middle of the cone and its edge in radians. The outer quarter fades. From PI on it shines to all
+       * sides. Default: 0.5 (about 28 degrees).
+       */
       spread?: number;
       /** Light range in world units. Default: 200. */
       range?: number;
@@ -2821,8 +2828,9 @@ declare module "@arcane/runtime/rendering" {
       intensity?: number;
   }
   /**
-   * Add a spot light (positioned cone of light, like a flashlight).
-   * Call it every frame. Each frame starts without lights.
+   * Add a spot light: a point light that shines into a cone, like a flashlight. Normal maps show relief under it.
+   * Occluders do not stop it, and it does not spread through GI.
+   * Call it every frame. Each frame starts without lights, and takes 16. See {@link addPointLight}.
    *
    * @param options - Spot light configuration.
    */
@@ -2863,8 +2871,8 @@ declare module "@arcane/runtime/rendering" {
   }
   /**
    * Set ambient and directional lighting based on time of day.
-   * This is a convenience helper that calls setAmbientLight() and
-   * optionally addDirectionalLight() to simulate a day/night cycle.
+   * This calls setAmbientLight() and, except around midnight, addDirectionalLight(). Together they are white at noon.
+   * The sun shines to the right at dawn, down at noon and to the left at dusk, which normal maps show.
    *
    * @param options - Day/night configuration.
    */
@@ -2959,7 +2967,7 @@ declare module "@arcane/runtime/rendering" {
    * Create a material: a normal map, an emissive map, or both. Any number of sprites and atlas frames
    * can share it. Equal options give the same handle.
    *
-   * Point lights shade the normal map. Ambient light, GI, directional and spot lights reach the
+   * Point, spot and directional lights shade the normal map. Ambient light and GI reach the
    * surface as if it were flat. Emission does not light other sprites: use `addEmissive()` for that.
    * If an image cannot be loaded, that channel is absent and the log says why.
    *
@@ -4064,6 +4072,7 @@ declare module "@arcane/runtime/rendering" {
    *
    * Standard declarations are prepended automatically:
    * - `camera` (group 0), `t_diffuse`/`s_diffuse` (group 1), `lighting` (group 2)
+   * - `light_at(in.world_position)`: ambient light and all lights of the frame at a place, from 0 to 1 per channel
    * - `VertexOutput` struct with `tex_coords`, `tint`, `world_position`
    * - Standard vertex shader (`vs_main`)
    *
@@ -4171,8 +4180,8 @@ declare module "@arcane/runtime/rendering" {
   }>;
   /**
    * Light this frame in three dimensions, for levels with several floors. Without this call nothing changes and nothing
-   * is paid. It lights the sprites that say where they are with `inSpace`, and no others. `setAmbientLight()` and
-   * `addPointLight()` do not reach those. Normal maps, emission and global illumination work as before.
+   * is paid. It lights the sprites that say where they are with `inSpace`, and no others. `setAmbientLight()`,
+   * `addPointLight()` and the like do not reach those. Normal maps, emission and global illumination work as before.
    *
    * This is only a picture. Whether a guard sees the hero is for `checkLine()` in a rule to say. Dark is not hidden.
    *

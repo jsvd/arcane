@@ -45,7 +45,7 @@ const builds = {
   "/tools/replay/": build("scripts/browser/replay.ts", { debug: true }),
 };
 /** Still pictures. Each is compared with the native window. */
-const SCENES = ["basics", "masks", "materials", "meshes", "targets", "effects", "sdf", "gi"];
+const SCENES = ["basics", "masks", "materials", "meshes", "targets", "effects", "sdf", "gi", "lights"];
 for (const name of SCENES) builds[`/scenes/${name}/`] = build(`scripts/browser/scenes/${name}.ts`, { debug: true });
 const server = await serve(builds);
 const browser = await launch([...SOFTWARE_GPU, "--autoplay-policy=document-user-activation-required"]);

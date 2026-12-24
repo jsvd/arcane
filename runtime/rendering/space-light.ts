@@ -51,8 +51,8 @@ let warned = false;
 
 /**
  * Light this frame in three dimensions, for levels with several floors. Without this call nothing changes and nothing
- * is paid. It lights the sprites that say where they are with `inSpace`, and no others. `setAmbientLight()` and
- * `addPointLight()` do not reach those. Normal maps, emission and global illumination work as before.
+ * is paid. It lights the sprites that say where they are with `inSpace`, and no others. `setAmbientLight()`,
+ * `addPointLight()` and the like do not reach those. Normal maps, emission and global illumination work as before.
  *
  * This is only a picture. Whether a guard sees the hero is for `checkLine()` in a rule to say. Dark is not hidden.
  *

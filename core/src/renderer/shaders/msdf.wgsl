@@ -104,20 +104,5 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         );
     }
 
-    // Apply lighting
-    var light_color = lighting.ambient;
-    for (var i = 0u; i < lighting.light_count; i = i + 1u) {
-        let light = lighting.lights[i];
-        let light_pos = light.pos_radius.xy;
-        let radius = light.pos_radius.z;
-        let lcolor = light.color_intensity.rgb;
-        let intensity = light.color_intensity.a;
-
-        let d = length(in.world_position - light_pos);
-        let atten = smoothstep(radius, 0.0, d) * intensity;
-        light_color = light_color + lcolor * atten;
-    }
-    light_color = clamp(light_color, vec3<f32>(0.0), vec3<f32>(1.0));
-
-    return vec4<f32>(color.rgb * light_color, color.a);
+    return vec4<f32>(color.rgb * light_at(in.world_position), color.a);
 }

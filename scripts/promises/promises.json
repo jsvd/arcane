@@ -1851,6 +1851,12 @@
         "runtime/rendering/space-light.test.ts > says once how many lights and boxes do not fit"
       ]
     },
+    "silent-light-limit": {
+      "breaks": "Lights that do not fit in a frame are left out without a word",
+      "caughtBy": [
+        "runtime/rendering/lighting.test.ts > says once that the seventeenth is left out, whatever kinds they are"
+      ]
+    },
     "silent-modifier-order": {
       "breaks": "Two modifiers of one value without a declared order are not reported",
       "caughtBy": [
@@ -1885,6 +1891,12 @@
       "breaks": "A browser takes the colors of a smooth image for linear light",
       "caughtBy": [
         "runtime/browser/browser.test.ts > takes smooth images as colors, and only raw ones as values"
+      ]
+    },
+    "sprite-turns-around-its-corner": {
+      "breaks": "A sprite of a turned scene node is placed as if it turned around its corner",
+      "caughtBy": [
+        "runtime/game/transform.test.ts > puts a sprite in its place, whatever point it turns around"
       ]
     },
     "stacked-moves": {

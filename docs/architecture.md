@@ -36,9 +36,11 @@ The Rust core owns everything performance-critical and platform-specific:
 Each frame carries its own list of lights. The sprite shader samples them in the fragment stage.
 
 - **Point lights**: position, radius, color, intensity
-- **Directional lights**: angle, color, intensity (infinite distance, parallel rays)
-- **Spot lights**: position, angle, spread cone, range, color, intensity
+- **Directional lights**: angle, color, intensity. The same everywhere, so flat sprites only get brighter
+- **Spot lights**: position, angle, spread, range, color, intensity. A point light in a cone, whose outer quarter fades
 - **Ambient light**: global RGB tint (default white = no darkening)
+- **How many**: 16 of these three kinds together, in the order directional, point, spot. A pixel pays for each light that the frame has, wherever it shines
+- **Custom shaders** get the sum from `light_at(in.world_position)`
 - **Lamps with a height**: only for sprites that say where they are, see [Light in space](#light-in-space)
 
 #### Materials
@@ -57,13 +59,13 @@ A material gives sprites a normal map, an emissive map, or both. `createMaterial
 - **Coverage**: only the color texture, tint and opacity decide it. Emission fades with them, but the tint does not color it.
 
 ```
-falloff  = smoothstep(radius, 0, distance) * intensity
-facing   = max(dot(normal, toLight) / dot(flat, toLight), 0)   lights hang radius / 2 above the sprites
+falloff  = smoothstep(radius, 0, distance) * cone * intensity   cone is 1 for a point light. A directional light has only its intensity
+facing   = max(dot(normal, toLight) / dot(flat, toLight), 0)   lamps hang radius / 2 above the sprites, a directional light comes in at 45 degrees
 lit      = texture * tint * clamp(ambient + sum(light color * falloff * facing), 0, 1)
 pixel    = lit * (1 + GI) + emissive * emissiveIntensity
 ```
 
-`facing` is 1 for a flat normal, so a flat map looks like no map, and a lamp keeps its brightness when a wall gets relief. Only point lights shade normals. Ambient light and GI have no direction. Directional and spot lights exist only in GI.
+`facing` is 1 for a flat normal, so a flat map looks like no map, and a lamp keeps its brightness when a wall gets relief. Ambient light and GI have no direction, so they do not shade normals.
 
 GI multiplies the finished world by `1 + GI`. The material shader reads the same light texture and divides emission by that factor first. So emission is counted once, and sprites on top still hide it. Emission lights nothing else. Add an `addEmissive()` rectangle for that.
 
@@ -198,7 +200,7 @@ The times are the medians of five runs in a debug build, on Mesa's software Vulk
 Arcane implements 2D global illumination using Radiance Cascades, a multi-scale ray-marching approach run as a GPU compute pipeline (`core/src/renderer/radiance.rs`, `shaders/radiance.wgsl`).
 
 ```
-Upload:            CPU draws emissive surfaces, point lights, spot lights and occluders to a
+Upload:            CPU draws emissive surfaces, point lights and occluders to a
                    scene texture through the camera, one texel per screen pixel
 Pass 1 (march):    Cast rays for one cascade, coarsest cascade first
 Pass 2 (merge):    Add the light arriving from the cascade above (skipped for the coarsest)
@@ -219,7 +221,7 @@ The tests in `core/src/renderer/radiance/gpu_tests.rs` read back every pass and 
 Limits:
 - Light travels in straight lines from emitters. It does not bounce.
 - An emitter adds light for every pixel a ray crosses, so larger emitters are brighter, and it does not block light.
-- A point light becomes a small emissive disc in GI and still lights sprites directly. A spot light becomes a small disc that shines in all directions. GI ignores its cone and range, and ignores directional lights.
+- A point light becomes a small emissive disc in GI and still lights sprites directly. Directional and spot lights only light sprites directly: GI does not spread them, and occluders do not stop them. Its rays add up light from every texel in the same way, whatever their direction.
 - The light texture has the resolution of the viewport and is clamped to 1.
 - `probeSpacing` and `interval` are in screen pixels. Zooming in keeps the cost and detail but shortens the reach in world units.
 - Neither GI nor point lights know heights, so light goes through floors. The [lighting study](audits/lighting-elevation.md) measured this. [Light in space](#light-in-space) came out of it.

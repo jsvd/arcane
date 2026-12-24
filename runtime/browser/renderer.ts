@@ -10,8 +10,8 @@ import {
 } from "./gpu.ts";
 import type { Gpu, Uniform } from "./gpu.ts";
 import { shaders } from "./native.ts";
-import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, planPass, STENCIL_START, viewMatrix } from "./plan.ts";
-import type { Batch, Floats, Phase, Stencil, Step } from "./plan.ts";
+import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, lightNumbers, LIGHTS_FLOATS, planPass, STENCIL_START, viewMatrix } from "./plan.ts";
+import type { Batch, Floats, Lights, Phase, Stencil, Step } from "./plan.ts";
 import { createRadiance } from "./radiance.ts";
 import { SDF_FLOATS, sdfShader } from "./sdf.ts";
 
@@ -30,7 +30,6 @@ type Buffers = {
   giLighting: Gpu;
 };
 
-const MAX_LIGHTS = 8;
 /** Of a custom shader: 2 built in and 14 of the game, four numbers each. */
 const PARAMS = 16;
 const BUILT_IN_PARAMS = 2;
@@ -157,7 +156,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   const smoothSampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
 
   const space = () => {
-    const lighting = uniform(4 + MAX_LIGHTS * 8, lightingLayout);
+    const lighting = uniform(LIGHTS_FLOATS, lightingLayout);
     return {
       camera: uniform(16, cameraLayout), lighting,
       /** The same lights for sprites with a material, without GI. */
@@ -265,15 +264,8 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
 
   // --- What a frame sets ---
 
-  const setLights = (target: Gpu, { ambient, pointLights }: Pick<Lighting, "ambient" | "pointLights">) => {
-    const lights = pointLights.slice(0, MAX_LIGHTS);
-    const data = new Float32Array(4 + MAX_LIGHTS * 8);
-    data.set([ambient.r, ambient.g, ambient.b]);
-    new Uint32Array(data.buffer)[3] = lights.length;
-    lights.forEach((l, i) => data.set([l.x, l.y, l.radius, 0, l.r, l.g, l.b, l.intensity], 4 + i * 8));
-    device.queue.writeBuffer(target, 0, data);
-  };
-  setLights(spaces.screen.lighting.buffer, { ambient: { r: 1, g: 1, b: 1 }, pointLights: [] });
+  const setLights = (target: Gpu, lighting: Lights) => device.queue.writeBuffer(target, 0, lightNumbers(lighting));
+  setLights(spaces.screen.lighting.buffer, { ambient: { r: 1, g: 1, b: 1 }, directionalLights: [], pointLights: [], spotLights: [] });
 
   let time = 0;
   const setParams = (list: readonly number[], { dt, viewport, mouse }: FrameInput) => {

@@ -38,7 +38,7 @@ The folder `build-<hash>` is named after its contents, so a browser never mixes 
 | Masks, materials, meshes, render targets | The same | |
 | Post-processing effects | The same | |
 | SDF shapes | The same | |
-| Lights and global illumination | The same | Directional lights do nothing and a spot light shines to all sides, as in the native window |
+| Lights and global illumination | The same | |
 | Keyboard | DOM events | The name of a key without Shift is known for US symbols and digits only |
 | Mouse | DOM events | |
 | Touch | All fingers. A tap is also a click, so a game for the mouse can be tapped | A window gives no clicks for touches |
