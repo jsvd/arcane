@@ -293,6 +293,29 @@ Both list all candidates, nearest first. The first is what the player sees. For 
 
 The edge between two tiles belongs to one of them, as in [every query](#edges-ties-and-tolerance). A side is found by going back in whole units, so its outline can be off by one unit, which is half a pixel with tiles 64 wide.
 
+### Light
+
+`addPointLight` knows no height, so a lamp upstairs also lights the room below. `lightSpace` gives lamps a height, and solids stop their light:
+
+```ts
+const { boxes, leftOut } = lightSpace({
+  solids: [...level.solids, body(hero)], view: VIEW, shadows: "rays", ambient: { r: 0.1, g: 0.1, b: 0.2 },
+  lights: [{ x: 96, y: 96, z: 280, radius: 640, r: 1, g: 0.7, b: 0.4, intensity: 3 }],
+});
+drawSprite({ ...floorSprite, inSpace: part });                         // a part of a solid
+drawSprite({ ...heroSprite, inSpace: { ...body(hero), upright: true } }); // a figure
+```
+
+- **It is off** until a frame calls it, and lasts for that frame. Only sprites with `inSpace` are lit by it. The others look as before.
+- **`inSpace` is the box that a sprite shows**, the same one that `drawOrder` gets. With that box each pixel is a point on the top or on one of the two sides. The image has to be where `spaceToPixels` puts the box. A figure is `upright`: a flat picture on the middle of its box, lit from all sides.
+- **`shadows: "rays"`** tests the line from each pixel to each lamp against every box. **`"floors"`** only tests whether that line crosses a floor, so there are fewer boxes. Light then goes through walls and actors. The result repeats which one is used, so that the game can show it.
+- **A frame takes 8 lamps and 256 boxes.** A solid with openings is several boxes, and one that no lamp reaches is none. What does not fit is left out, counted in `leftOut` and named once in the console.
+- **Give it the whole level**, not the solids of a cutaway. A roof that was taken out of the picture still keeps the light off, and the light does not jump when the view opens.
+- **Each pixel of the image is lit as one place**, so shadows have the pixels of the art at any zoom.
+- A lamp inside a solid lights nothing. An intensity of 1 is full light at a distance of one tile.
+
+**Light decides nothing.** It is a picture, rounded, and not there in a test without a window. Whether a guard sees the hero is for [`checkLine`](#lines-for-sight-and-projectiles) to say. `lightSpace` throws in a rule. The [gatehouse](../demos/two-storey-encounter/README.md) uses it, with T to change or switch it off. How it works and what it was compared with is in [Architecture](architecture.md#light-in-space).
+
 ### Cost of drawing
 
 | Level | Parts | `tileParts` | `drawOrder` | `cutaway` | `pickSpots` |

@@ -103,7 +103,8 @@ export function createHeadlessHost(native: {
 
 /** Draws with buffers of their own. */
 function copy<T extends Draws>(draws: T): T {
-  return { ...draws, sprites: draws.sprites.slice(), vertices: draws.vertices.slice(), shapes: draws.shapes.slice() };
+  const { sprites, vertices, places, shapes } = draws;
+  return { ...draws, sprites: sprites.slice(), vertices: vertices.slice(), places: places.slice(), shapes: shapes.slice() };
 }
 
 /** Paths are relative to the folder that Node was started in. */

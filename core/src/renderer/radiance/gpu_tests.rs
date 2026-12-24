@@ -618,11 +618,11 @@ fn render_lit_view(
         tint_r: 1.0, tint_g: 1.0, tint_b: 1.0, tint_a: 1.0,
         rotation: 0.0, origin_x: 0.5, origin_y: 0.5,
         flip_x: false, flip_y: false, opacity: 1.0, blend_mode: 0, shader_id: 0, material_id: 0,
-        depth: None, translucent: false, mask: 0, mesh: None,
+        depth: None, translucent: false, mask: 0, mesh: None, place: None,
     };
     // GI multiplies what is already drawn, so sprites need some ambient light first.
     let sprite_lighting = match state {
-        Some(_) => LightingState { ambient: [0.2; 3], lights: vec![] },
+        Some(_) => LightingState { ambient: [0.2; 3], lights: vec![], space: None },
         None => lighting.clone(),
     };
     sprites.prepare(&gpu.device, &gpu.queue, camera, &sprite_lighting.to_uniform());
@@ -648,7 +648,7 @@ fn gi_and_sprite_lighting_agree_on_light_positions() {
     let gpu = TestGpu::new().expect("Failed to create GPU context");
     for (camera, expected) in VIEWS {
         let camera = view(camera);
-        let mut point = LightingState { ambient: [0.0; 3], lights: vec![] };
+        let mut point = LightingState { ambient: [0.0; 3], lights: vec![], space: None };
         point.lights.push(super::super::PointLight {
             x: 48.0, y: 32.0, radius: 16.0 / camera.zoom, r: 1.0, g: 1.0, b: 1.0, intensity: 1.0,
         });

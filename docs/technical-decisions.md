@@ -477,6 +477,44 @@ A game should run in a browser from the same TypeScript. The engine reaches the 
 
 ---
 
+## ADR-031: A Box for Each Sprite Tells Light Where It Is
+
+For [#145](https://github.com/jsvd/arcane/issues/145), after the [lighting study](audits/lighting-elevation.md).
+
+### Context
+A shadow ray needs the point in space that a pixel shows, and the direction of the surface there. The study traced its pictures, so it knew both. The renderer draws sprites. A pixel of the picture is a whole line in space, and nothing in a sprite says which point of it is meant. The `depth` of a sprite only orders it.
+
+### Options
+Compared on the gatehouse with 14 to 16 boxes and two lamps, at the start and with a broken floor (`node scripts/lighting/places.mjs`). *Wrong lamp* is the part of the pixels where a lamp is on that should be off, or the other way round.
+
+| | Wrong lamp: building | Faded parts | Figures | Needs |
+|---|---:|---:|---:|---|
+| **One point for each sprite**, such as its feet | 17 to 21% | 73 to 77% | 4 to 9% | A point. A tile is lit or dark as a whole |
+| **Search**: the first box of the level behind the pixel | 3 to 4% | 47 to 56% | 10 to 56% | Nothing for each sprite, but one more ray, and the boxes that are drawn besides those that cast shadows |
+| **A plane for each sprite**: floor, east side or south side | 0 | 0 | 0 | One sprite for each face: 194 instead of 78 |
+| **A texture of places** beside each image | 0 | 0 | 0 | Another map for all art, 121 KB here, and one more read |
+| **The box that the sprite shows** | 0 | 0 | 0 | 32 bytes for each sprite that has one |
+
+The zeros for the last three hold by construction for a sprite that shows exactly its box. The box was compared with small steps along the line of sight.
+
+### Decision
+**A sprite can bring its box** (`inSpace`), and the shader finds the first point of it on the line of sight, with the face. A figure is not a box. It is `upright`: a flat picture on the middle of its box, facing the viewer, lit from all sides.
+
+### Rationale
+- Games with stacked floors have these boxes. `drawOrder` needs the same ones for the same sprites, so nothing new has to be made or kept right.
+- One sprite with three faces, as `drawBox` makes them, stays one sprite.
+- The search is tempting, because no sprite would change. It fails where the picture is not the level: actors, props and everything that a cutaway fades.
+- **Falloff** is that of a real lamp, with the square of the distance, and not the soft edge of `addPointLight()`. It is what the study measured. Full light at one tile gives intensity a meaning, and the radius only says where the light ends.
+- **`lightSpace()` has its own ambient light**, so a game does not make everything else dark, and a host that cannot do it shows the scene as before.
+- **One place for each pixel of the image**, and not for each pixel of the window. The silhouette of the art then agrees with the box, and shadows look like pixel art.
+- **Limits are fixed**, 8 lamps and 256 boxes in a uniform buffer. That works on every device that runs the engine. A storage buffer would take more, but a loop over thousands of boxes for each pixel needs a tree first.
+
+**What it cannot do:** art whose shape is not a box, such as a round tower or a tree, is lit as its box or as a flat figure. A texture of places would fix that and could be added to materials. **It was not timed on a physical graphics card**, so it stays off by default.
+
+**This would change it:** a timing that shows the loop to be too slow, or a game whose art does not fit into boxes.
+
+---
+
 ## ADR-032: The Browser Follows the Native Renderer
 
 For [#146](https://github.com/jsvd/arcane/issues/146).

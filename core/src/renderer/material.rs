@@ -21,11 +21,36 @@ pub struct Material {
 pub(super) struct Materials {
     pub shader: SpriteShader,
     lighting_layout: wgpu::BindGroupLayout,
-    material_layout: wgpu::BindGroupLayout,
+    pub material_layout: wgpu::BindGroupLayout,
     flat: wgpu::TextureView,
     black: wgpu::TextureView,
     gi_sampler: wgpu::Sampler,
+    /// 0 is a material without channels. Only sprites with a place in space use it.
     bind_groups: HashMap<u32, wgpu::BindGroup>,
+}
+
+const UNIFORM: wgpu::BindingType = wgpu::BindingType::Buffer {
+    ty: wgpu::BufferBindingType::Uniform,
+    has_dynamic_offset: false,
+    min_binding_size: None,
+};
+const TEXTURE: wgpu::BindingType = wgpu::BindingType::Texture {
+    multisampled: false,
+    view_dimension: wgpu::TextureViewDimension::D2,
+    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+};
+
+fn layout(device: &wgpu::Device, label: &str, bindings: &[wgpu::BindingType]) -> wgpu::BindGroupLayout {
+    let entries: Vec<_> = bindings.iter().zip(0..).map(|(&ty, binding)| wgpu::BindGroupLayoutEntry {
+        binding, visibility: wgpu::ShaderStages::FRAGMENT, ty, count: None,
+    }).collect();
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries: &entries })
+}
+
+/// Lights, the light of GI with its sampler, and with `space` the lights that have a height.
+pub(super) fn lighting_layout(device: &wgpu::Device, space: bool) -> wgpu::BindGroupLayout {
+    let bindings = [UNIFORM, TEXTURE, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), UNIFORM];
+    layout(device, "material_lighting_layout", &bindings[..if space { 4 } else { 3 }])
 }
 
 impl Materials {
@@ -42,29 +67,8 @@ impl Materials {
                 concat!(include_str!("shaders/sprite.wgsl"), include_str!("shaders/material.wgsl")).into(),
             ),
         });
-        let uniform = wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Uniform,
-            has_dynamic_offset: false,
-            min_binding_size: None,
-        };
-        let texture = wgpu::BindingType::Texture {
-            multisampled: false,
-            view_dimension: wgpu::TextureViewDimension::D2,
-            sample_type: wgpu::TextureSampleType::Float { filterable: true },
-        };
-        let sampler = wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering);
-        let layout = |label, bindings: [wgpu::BindingType; 3]| {
-            let mut binding = 0..;
-            let entries = bindings.map(|ty| wgpu::BindGroupLayoutEntry {
-                binding: binding.next().unwrap(),
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty,
-                count: None,
-            });
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries: &entries })
-        };
-        let lighting_layout = layout("material_lighting_layout", [uniform, texture, sampler]);
-        let material_layout = layout("material_layout", [texture, texture, uniform]);
+        let lighting_layout = lighting_layout(device, false);
+        let material_layout = layout(device, "material_layout", &[TEXTURE, TEXTURE, UNIFORM]);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("material_pipeline_layout"),
             bind_group_layouts: &[camera_layout, texture_layout, &lighting_layout, &material_layout],
@@ -109,22 +113,33 @@ impl Materials {
     }
 
     pub fn create(&mut self, device: &wgpu::Device, textures: &TextureStore, id: u32, material: Material) {
+        let channel = |id, absent| textures.get_view(id).unwrap_or(absent);
+        let (normal, emissive) = (channel(material.normal, &self.flat), channel(material.emissive, &self.black));
+        self.bind_groups.insert(id, self.bind(device, normal, emissive, material.emissive_intensity));
+    }
+
+    /// The material of sprites without one, for a shader that always reads it.
+    pub fn create_empty(&mut self, device: &wgpu::Device) {
+        self.bind_groups.insert(0, self.bind(device, &self.flat, &self.black, 0.0));
+    }
+
+    fn bind(
+        &self, device: &wgpu::Device, normal: &wgpu::TextureView, emissive: &wgpu::TextureView, emissive_intensity: f32,
+    ) -> wgpu::BindGroup {
         let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("material_uniform_buffer"),
-            contents: bytemuck::cast_slice(&[material.emissive_intensity, 0.0, 0.0, 0.0]),
+            contents: bytemuck::cast_slice(&[emissive_intensity, 0.0, 0.0, 0.0]),
             usage: wgpu::BufferUsages::UNIFORM,
         });
-        let channel = |id, absent| wgpu::BindingResource::TextureView(textures.get_view(id).unwrap_or(absent));
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("material_bind_group"),
             layout: &self.material_layout,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: channel(material.normal, &self.flat) },
-                wgpu::BindGroupEntry { binding: 1, resource: channel(material.emissive, &self.black) },
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(normal) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(emissive) },
                 wgpu::BindGroupEntry { binding: 2, resource: uniform.as_entire_binding() },
             ],
-        });
-        self.bind_groups.insert(id, bind_group);
+        })
     }
 
     pub fn get(&self, id: u32) -> Option<&wgpu::BindGroup> {
@@ -138,20 +153,23 @@ impl Materials {
         lights: &wgpu::Buffer,
         gi: Option<&wgpu::TextureView>,
     ) -> wgpu::BindGroup {
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("material_lighting_bind_group"),
-            layout: &self.lighting_layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: lights.as_entire_binding() },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(gi.unwrap_or(&self.black)),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&self.gi_sampler),
-                },
-            ],
-        })
+        self.bind_lighting(device, &self.lighting_layout, lights, gi, None)
+    }
+
+    pub fn bind_lighting(
+        &self,
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        lights: &wgpu::Buffer,
+        gi: Option<&wgpu::TextureView>,
+        space: Option<&wgpu::Buffer>,
+    ) -> wgpu::BindGroup {
+        let mut entries = vec![
+            wgpu::BindGroupEntry { binding: 0, resource: lights.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(gi.unwrap_or(&self.black)) },
+            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.gi_sampler) },
+        ];
+        entries.extend(space.map(|space| wgpu::BindGroupEntry { binding: 3, resource: space.as_entire_binding() }));
+        device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("material_lighting_bind_group"), layout, entries: &entries })
     }
 }

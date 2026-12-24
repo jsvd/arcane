@@ -8,6 +8,7 @@ declare module "@arcane/runtime/testing" {
   import type { ActionOf } from "@arcane/runtime/sim";
   import type { AnyGame } from "@arcane/runtime/sim";
   import type { AudioCommand } from "@arcane/runtime/host";
+  import type { Box } from "@arcane/runtime/spatial";
   import type { Explanation } from "@arcane/runtime/sim";
   import type { FrameInput } from "@arcane/runtime/host";
   import type { InputOverride } from "@arcane/runtime/rendering";
@@ -752,9 +753,13 @@ declare module "@arcane/runtime/testing" {
           emissive: number;
           emissiveIntensity: number;
       };
+      /** Where it is in space. Undefined without a place. */
+      inSpace?: Box & {
+          upright: boolean;
+      };
   };
   /** One mesh of `drawMesh()`, where it ended up: turned, scaled, mirrored and deformed. */
-  export type DrawnMesh = Omit<DrawnSprite, "w" | "h" | "uv" | "originX" | "originY" | "flipX" | "flipY"> & {
+  export type DrawnMesh = Omit<DrawnSprite, "w" | "h" | "uv" | "originX" | "originY" | "flipX" | "flipY" | "inSpace"> & {
       /** The same mesh has the same ID in every frame. */
       meshId: number;
       /** Below 0 if the mesh is mirrored. */

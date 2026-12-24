@@ -13,7 +13,7 @@ cargo run -- dev demos/two-storey-encounter/encounter-visual.ts    # a window
 node --test demos/two-storey-encounter/*.test.ts                   # rules, window, saves and history, without a window
 node scripts/check-two-storey.mjs                                  # every route through the agent, with a trace of each turn
 node scripts/check-two-storey.mjs --window --browser               # the same in a native window and in Chromium, with captures
-node runtime/browser/build.mjs demos/two-storey-encounter/encounter-visual.ts --out dist/gatehouse --title "The Gatehouse"
+node runtime/browser/build.mjs demos/two-storey-encounter/encounter-visual.ts --out dist/gatehouse --title "The Gatehouse" --allow lightSpace
 arcane explain key --run trick --entry demos/two-storey-encounter/encounter-visual.ts   # which rule moved the key, and why
 ```
 
@@ -29,6 +29,7 @@ arcane explain key --run trick --entry demos/two-storey-encounter/encounter-visu
 | 1, 2 | Sword, shield |
 | Space | Wait |
 | Tab, S, L, R | Choose a floor, save, load, restart |
+| T | Light: off, with shadow rays, or with one test for each floor. It changes only the picture |
 
 An agent has the same actions: `list_actions`, `execute_action` and the other [tools](../../docs/agent-tooling.md).
 
@@ -127,4 +128,5 @@ Found while making and changing this game. Each entry was worked around here.
 - Breaking the floor, changing equipment and choosing a floor need a keyboard, so the trick cannot be played by touch alone. Touch was not tried.
 - Native and browser pictures come from software renderers. A native capture and a browser one differ in up to 1.3% of the pixels, most of them the marks of the path to the mouse, which is in the middle of the native window.
 - Random play and the routes show nothing about games that were not played. The shortest ways were searched for once per revision and are not checked again.
+- The [light](../../docs/spatial.md#light) was never timed on a real graphics card, so the game starts without it. T switches it on. A browser does not draw it yet, so the building stays evenly bright there, although the HUD names the light that was asked for.
 - No sound.

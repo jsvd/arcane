@@ -846,6 +846,12 @@
         "scripts/build-browser.test.mjs > is up to date"
       ]
     },
+    "browser-silent-about-space-light": {
+      "breaks": "A browser leaves out the lights in space without naming them",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > says once what it cannot do, and goes on"
+      ]
+    },
     "browser-unsupported-built": {
       "breaks": "A game that a browser cannot show is packaged without a word",
       "caughtBy": [
@@ -1280,6 +1286,18 @@
         "runtime/persistence/storage.test.ts > refuses the keys that a file on disk cannot have"
       ]
     },
+    "light-in-a-rule": {
+      "breaks": "A rule can light the scene, as if light decided something",
+      "caughtBy": [
+        "runtime/rendering/space-light.test.ts > is refused in a rule, because light decides nothing"
+      ]
+    },
+    "light-stopped-by-openings": {
+      "breaks": "The openings of a floor cast shadows like the floor",
+      "caughtBy": [
+        "runtime/rendering/space-light.test.ts > cuts a floor with openings into boxes without any"
+      ]
+    },
     "limit-too-large": {
       "breaks": "Segments are accepted that are too long to compare exactly",
       "caughtBy": [
@@ -1526,6 +1544,12 @@
       "breaks": "The order of the data decides which of two equal floors is clicked",
       "caughtBy": [
         "runtime/spatial/iso-stack.test.ts > gives an edge between two tiles or two floors to one of them, for any order of the data"
+      ]
+    },
+    "place-of-another-sprite": {
+      "breaks": "The place of a sprite in space goes to the first sprite of the frame",
+      "caughtBy": [
+        "runtime/rendering/space-light.test.ts > goes with its sprite, also in a mask, and takes nothing from the others"
       ]
     },
     "poison-blamed-on-the-dead": {
@@ -1819,6 +1843,12 @@
       "breaks": "A shortened game may fail with a different error than the one found",
       "caughtBy": [
         "runtime/testing/random-play.test.ts > reports a rule that throws, keeps the two errors apart, and passes nothing else"
+      ]
+    },
+    "silent-box-limit": {
+      "breaks": "Boxes that do not fit in a frame are left out without a word",
+      "caughtBy": [
+        "runtime/rendering/space-light.test.ts > says once how many lights and boxes do not fit"
       ]
     },
     "silent-modifier-order": {

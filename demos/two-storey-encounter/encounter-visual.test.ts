@@ -74,6 +74,25 @@ describe("the gatehouse in a window", () => {
     assert.deepEqual(open, [[3, 1], [4, 1], [4, 2]]);
   });
 
+  it("plays the same with any light, which says what it is and changes only itself", () => {
+    key("r");
+    // The upper floor is 5 boxes around its holes. Then the ground, 3 steps, 2 walls and 3 bodies. Only the first step is flat
+    const frames = [["off", undefined], ["rays", 14], ["floors", 7]].map(([light, boxes]) => {
+      assert.deepEqual(lines(routes.trick, byKey), traceOf(routes.trick));
+      const frame = key("r");
+      assert.ok(frame.texts.some(({ content }) => content.includes(`T Light: ${light}`)), `the HUD does not say ${light}`);
+      assert.deepEqual([frame.lighting.space?.shadows ?? "off", frame.lighting.space && frame.lighting.space.boxes.length / 6], [light, boxes]);
+      key("t");
+      return frame;
+    });
+    for (const { sprites } of frames) {
+      // The HUD has another word and so other glyphs
+      const building = (all: typeof sprites) => all.filter(({ screenSpace }) => !screenSpace);
+      assert.deepEqual(building(sprites), building(frames[0].sprites));
+      assert.ok(building(sprites).every(({ inSpace }) => inSpace), "a sprite would stay bright in the dark");
+    }
+  });
+
   it("says how it ended", () => {
     lines(routes.fight, byKey);
     const won = playFrame({});
