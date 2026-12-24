@@ -10,6 +10,7 @@ import { hunt, MOVERS } from "../../demos/two-storey-ruin/hunt.ts";
 import { encounter as gatehouse } from "../../demos/two-storey-encounter/encounter.ts";
 import { ruin } from "../../demos/two-storey-ruin/ruin.ts";
 import { asteroids } from "../../demos/asteroids/rules.ts";
+import { hexStrategy } from "../../demos/hex-strategy/rules.ts";
 import { platformer } from "../../demos/platformer/platformer.ts";
 import { towerDefense } from "../../demos/tower-defense/tower-defense.ts";
 import { cos, createRecorder, decodeRecording, defineGame, encodeRecording, fork, legalActions, replay, sin, step } from "../../runtime/sim/index.ts";
@@ -321,6 +322,7 @@ export const traces: Record<string, Trace> = {
     ...(rng.int(1, 20) === 1 ? [{ type: "jump" } as const] : []),
   ]),
   "asteroids": trace(asteroids, { seed: 42, options: { width: 800, height: 600 } }, 1_800, () => [
-    { type: "turn", direction: "left" }, { type: "thrust" }, { type: "shoot" },
+    { type: "turn", direction: "left" } as const, { type: "thrust" } as const, { type: "shoot" } as const,
   ]),
+  "hex strategy": trace(hexStrategy, { seed: 1 }, 60, (rng, _i, state) => [rng.pick(legalActions(hexStrategy, state))]),
 };
