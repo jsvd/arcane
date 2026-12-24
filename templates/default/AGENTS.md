@@ -116,7 +116,7 @@ The actions, the systems that run after them, and the reactions to events are re
 
 **10. `setBackgroundColor` range** — Takes 0.0-1.0 floats, NOT 0-255 integers.
 
-**20. Mixing up color ranges** — `rgb(r, g, b)` takes **0-255 integers** and returns a `Color`. All other APIs (`setBackgroundColor`, `flashScreen`, particle colors, `createSolidTexture`) expect a `Color` with **0.0-1.0 float** components. Always use `rgb()` to convert.
+**20. Mixing up color ranges** — `rgb(r, g, b)` takes **0-255 integers** and returns a `Color`. All other APIs (`setBackgroundColor`, `flashScreen`, particle colors, `createSolidTexture`) expect a `Color` with **0.0-1.0 float** components. Always use `rgb()` to convert. A color looks the same in every call. Lights are amounts of light instead: see [Colors](docs/rendering.md#colors).
 
 **26. `hud.text` uses `tint:` not `color:`** — Write `hud.text("Score", 10, 10, { tint: GOLD })`. There is no `color` option; passing one silently does nothing.
 
