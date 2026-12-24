@@ -1,22 +1,28 @@
 use std::collections::HashMap;
-use std::path::Path;
 
-use anyhow::{Context, Result};
-
-use super::gpu::GpuContext;
+use wgpu::util::DeviceExt;
 
 /// Opaque handle to a loaded texture.
 pub type TextureId = u32;
 
 /// Entry for a single loaded texture.
 struct TextureEntry {
-    _texture: wgpu::Texture,
+    view: wgpu::TextureView,
     bind_group: wgpu::BindGroup,
     width: u32,
     height: u32,
 }
 
-/// Handle-based texture store. Loads PNGs, uploads to GPU, returns opaque handles.
+/// How a shader reads an image.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sampling {
+    /// Blend between pixels when the image is scaled.
+    pub smooth: bool,
+    /// Convert colors from sRGB to linear light. False for data such as distances and normals.
+    pub srgb: bool,
+}
+
+/// Handle-based texture store.
 pub struct TextureStore {
     textures: HashMap<TextureId, TextureEntry>,
     path_to_id: HashMap<String, TextureId>,
@@ -37,105 +43,6 @@ impl TextureStore {
         }
     }
 
-    /// Load a texture from a PNG file. Returns the texture handle.
-    /// If the same path was already loaded, returns the cached handle.
-    pub fn load(
-        &mut self,
-        gpu: &GpuContext,
-        bind_group_layout: &wgpu::BindGroupLayout,
-        path: &Path,
-    ) -> Result<TextureId> {
-        let path_str = path.to_string_lossy().to_string();
-
-        if let Some(&id) = self.path_to_id.get(&path_str) {
-            return Ok(id);
-        }
-
-        let img_data = std::fs::read(path)
-            .with_context(|| format!("Failed to read texture: {}", path.display()))?;
-
-        let img = image::load_from_memory(&img_data)
-            .with_context(|| format!("Failed to decode image: {}", path.display()))?
-            .to_rgba8();
-
-        let (width, height) = img.dimensions();
-
-        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(&path_str),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-
-        gpu.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            &img,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(4 * width),
-                rows_per_image: Some(height),
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
-
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-            address_mode_u: wgpu::AddressMode::ClampToEdge,
-            address_mode_v: wgpu::AddressMode::ClampToEdge,
-            mag_filter: wgpu::FilterMode::Nearest,
-            min_filter: wgpu::FilterMode::Nearest,
-            ..Default::default()
-        });
-
-        let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(&format!("texture_bind_group_{}", self.next_id)),
-            layout: bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-            ],
-        });
-
-        let id = self.next_id;
-        self.next_id += 1;
-
-        self.textures.insert(
-            id,
-            TextureEntry {
-                _texture: texture,
-                bind_group,
-                width,
-                height,
-            },
-        );
-        self.path_to_id.insert(path_str, id);
-
-        Ok(id)
-    }
-
     /// Create a solid-color 1x1 texture. Useful for placeholder sprites.
     pub fn create_solid_color(
         &mut self,
@@ -153,82 +60,71 @@ impl TextureStore {
             return id;
         }
 
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(name),
-            size: wgpu::Extent3d {
-                width: 1,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            &[r, g, b, a],
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(4),
-                rows_per_image: Some(1),
-            },
-            wgpu::Extent3d {
-                width: 1,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-        );
-
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Nearest,
-            min_filter: wgpu::FilterMode::Nearest,
-            ..Default::default()
-        });
-
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(&format!("solid_color_bind_group_{name}")),
-            layout: bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-            ],
-        });
-
         let id = self.next_id;
         self.next_id += 1;
-
-        self.textures.insert(
-            id,
-            TextureEntry {
-                _texture: texture,
-                bind_group,
-                width: 1,
-                height: 1,
-            },
-        );
+        self.upload_raw(device, queue, bind_group_layout, id, &[r, g, b, a], 1, 1);
         self.path_to_id.insert(path_key, id);
 
         id
     }
 
-    /// Upload raw RGBA pixel data as a texture with a pre-assigned ID.
-    /// Used for procedurally generated textures (e.g., built-in font).
+    /// Upload RGBA pixels under an ID. An image that the GPU cannot hold is refused.
+    pub fn upload(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        bind_group_layout: &wgpu::BindGroupLayout,
+        id: TextureId,
+        pixels: &[u8],
+        [width, height]: [u32; 2],
+        sampling: Sampling,
+    ) -> Result<(), String> {
+        let max = device.limits().max_texture_dimension_2d;
+        if !(1..=max).contains(&width) || !(1..=max).contains(&height) {
+            return Err(format!("Texture {id} is {width}x{height}. Each side has to be from 1 to {max} pixels"));
+        }
+        if pixels.len() as u64 != 4 * u64::from(width) * u64::from(height) {
+            return Err(format!("Texture {id} has {} bytes, not four per pixel for {width}x{height}", pixels.len()));
+        }
+        let texture = device.create_texture_with_data(
+            queue,
+            &wgpu::TextureDescriptor {
+                label: Some(&format!("texture_{id}")),
+                size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: if sampling.srgb {
+                    wgpu::TextureFormat::Rgba8UnormSrgb
+                } else {
+                    wgpu::TextureFormat::Rgba8Unorm
+                },
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            pixels,
+        );
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let filter = if sampling.smooth { wgpu::FilterMode::Linear } else { wgpu::FilterMode::Nearest };
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: filter,
+            min_filter: filter,
+            ..Default::default()
+        });
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some(&format!("texture_bind_group_{id}")),
+            layout: bind_group_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&sampler) },
+            ],
+        });
+        self.textures.insert(id, TextureEntry { view, bind_group, width, height });
+        Ok(())
+    }
+
+    /// Upload colors with crisp pixels. Panics on an image that [`upload`](Self::upload) refuses.
     pub fn upload_raw(
         &mut self,
         device: &wgpu::Device,
@@ -239,152 +135,13 @@ impl TextureStore {
         width: u32,
         height: u32,
     ) {
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(&format!("raw_texture_{id}")),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            pixels,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(4 * width),
-                rows_per_image: Some(height),
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
-
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Nearest,
-            min_filter: wgpu::FilterMode::Nearest,
-            ..Default::default()
-        });
-
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(&format!("raw_texture_bind_group_{id}")),
-            layout: bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-            ],
-        });
-
-        self.textures.insert(
-            id,
-            TextureEntry {
-                _texture: texture,
-                bind_group,
-                width,
-                height,
-            },
-        );
+        let sampling = Sampling { smooth: false, srgb: true };
+        self.upload(device, queue, bind_group_layout, id, pixels, [width, height], sampling).unwrap();
     }
 
-    /// Upload raw RGBA pixels as a linear (non-sRGB) texture with bilinear filtering.
-    /// Use this for distance field atlases (MSDF, SDF) where values must be sampled linearly.
-    pub fn upload_raw_linear(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        bind_group_layout: &wgpu::BindGroupLayout,
-        id: TextureId,
-        pixels: &[u8],
-        width: u32,
-        height: u32,
-    ) {
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(&format!("raw_linear_texture_{id}")),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            pixels,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(4 * width),
-                rows_per_image: Some(height),
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
-
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
-
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(&format!("raw_linear_texture_bind_group_{id}")),
-            layout: bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-            ],
-        });
-
-        self.textures.insert(
-            id,
-            TextureEntry {
-                _texture: texture,
-                bind_group,
-                width,
-                height,
-            },
-        );
+    /// The view of a texture that was loaded. Not for render targets.
+    pub fn get_view(&self, id: TextureId) -> Option<&wgpu::TextureView> {
+        self.textures.get(&id).map(|entry| &entry.view)
     }
 
     /// Get the bind group for a texture handle (regular textures and render targets).

@@ -69,7 +69,7 @@ export type Rgb = { r: number; g: number; b: number };
 
 /**
  * Things drawn together. Within a pass the layer decides the order, then submission order among
- * sprites that share a shader, blend mode and texture. A later pass covers an earlier one.
+ * sprites that share a shader, blend mode, texture and material. A later pass covers an earlier one.
  */
 export type Pass = {
   /** The render target to draw into, or null for the window. */
@@ -126,10 +126,12 @@ type Rect = { x: number; y: number; width: number; height: number };
 
 /** What {@link Host.load} can load. Paths are relative to the game's entry file. */
 export type Asset =
-  | { type: "image"; path: string; filtering: "nearest" | "linear" }
+  /** `raw` values are data, such as normals. Without it they are sRGB colors, unless filtering is linear. */
+  | { type: "image"; path: string; filtering: "nearest" | "linear"; raw?: boolean }
   /** Channels from 0 to 255. */
   | { type: "color"; name: string; r: number; g: number; b: number; a: number }
-  | { type: "pixels"; name: string; width: number; height: number; rgba: Uint8Array }
+  | { type: "pixels"; name: string; width: number; height: number; rgba: Uint8Array; raw?: boolean }
+  | MaterialAsset
   /** The built-in 8x8 bitmap font. */
   | { type: "bitmap-font" }
   /** A distance field atlas. Without a path, that of the built-in font. */
@@ -140,6 +142,9 @@ export type Asset =
   | { type: "msdf-shader" }
   | { type: "effect"; effect: string }
   | { type: "sound"; path: string };
+
+/** Channels are texture IDs, or 0 for none. The same material keeps its ID. */
+export type MaterialAsset = { type: "material"; normal: number; emissive: number; emissiveIntensity: number };
 
 export type AudioBusName = "sfx" | "music" | "ambient" | "voice";
 

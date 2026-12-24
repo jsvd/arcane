@@ -585,7 +585,7 @@ fn test_sprite_render_white_sprite() {
         false,
         &target.view,
         &mut encoder,
-        Some(wgpu::Color::BLACK),
+        Some(wgpu::Color::BLACK), None,
     );
 
     gpu.queue.submit(std::iter::once(encoder.finish()));
@@ -645,7 +645,7 @@ fn test_sprite_render_with_tint() {
         false,
         &target.view,
         &mut encoder,
-        Some(wgpu::Color::BLACK),
+        Some(wgpu::Color::BLACK), None,
     );
 
     gpu.queue.submit(std::iter::once(encoder.finish()));
@@ -907,7 +907,7 @@ fn make_sprite(tex_id: u32, x: f32, y: f32, w: f32, h: f32, layer: i32) -> arcan
         tint_r: 1.0, tint_g: 1.0, tint_b: 1.0, tint_a: 1.0,
         rotation: 0.0, origin_x: 0.5, origin_y: 0.5,
         flip_x: false, flip_y: false, opacity: 1.0,
-        blend_mode: 0, shader_id: 0,
+        blend_mode: 0, shader_id: 0, material_id: 0,
     }
 }
 
@@ -937,7 +937,7 @@ fn test_sprite_opacity_half() {
     );
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &[cmd], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK),
+        &[cmd], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK), None,
     );
     gpu.queue.submit(std::iter::once(encoder.finish()));
 
@@ -978,7 +978,7 @@ fn test_sprite_flip_x() {
     );
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &[cmd], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK),
+        &[cmd], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK), None,
     );
     gpu.queue.submit(std::iter::once(encoder.finish()));
 
@@ -1019,7 +1019,7 @@ fn test_sprite_flip_y() {
     );
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &[cmd], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK),
+        &[cmd], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK), None,
     );
     gpu.queue.submit(std::iter::once(encoder.finish()));
 
@@ -1068,11 +1068,11 @@ fn test_sprite_layer_ordering() {
     // Render layer 0 first, then layer 1
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &commands[0..1], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK),
+        &commands[0..1], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK), None,
     );
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &commands[1..2], false, &target.view, &mut encoder, None,
+        &commands[1..2], false, &target.view, &mut encoder, None, None,
     );
     gpu.queue.submit(std::iter::once(encoder.finish()));
 
@@ -1111,7 +1111,7 @@ fn test_sprite_rotation() {
     );
     sprites.render(
         &gpu.device, &gpu.queue, &textures, &shaders,
-        &[cmd], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK),
+        &[cmd], false, &target.view, &mut encoder, Some(wgpu::Color::BLACK), None,
     );
     gpu.queue.submit(std::iter::once(encoder.finish()));
 
@@ -1276,7 +1276,8 @@ fn test_texture_overwrite() {
 // ═══════════════════════════════════════════════════════════════════════════
 
 use arcane_core::renderer::{
-    EmissiveSurface, LightingState, Pass, PointLight, RadianceState, Scene, SpriteCommand,
+    EmissiveSurface, LightingState, Material, Pass, PointLight, RadianceState, Sampling, Scene,
+    ShaderStore, SpriteCommand, SpritePipeline, SpriteStats, TextureStore, sort_sprites,
 };
 
 const GRAY: [f32; 4] = [0.4, 0.4, 0.4, 1.0];
@@ -1604,7 +1605,7 @@ fn each_render_target_shows_its_own_area_and_takes_every_kind_of_draw() {
         let copy = make_sprite(id, 0.0, 0.0, size as f32, size as f32, 0);
         pipeline.render(
             &gpu.device, &gpu.queue, &textures, &shaders, &[copy], false, &target.view, &mut encoder,
-            Some(wgpu::Color::WHITE),
+            Some(wgpu::Color::WHITE), None,
         );
         gpu.queue.submit([encoder.finish()]);
         let shot = Shot { pixels: target.read_pixels(&gpu).unwrap(), target };
@@ -1613,5 +1614,446 @@ fn each_render_target_shows_its_own_area_and_takes_every_kind_of_draw() {
         shot.check(&format!("screen of target {id}"), at(2), at(6), BLUE_PX);
         shot.check(&format!("shape in target {id}"), at(7), at(5), [0, 255, 0, 255]);
         shot.check(&format!("nothing in target {id}"), at(5), at(7), [255; 4]);
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Materials: normal maps and emission, read back from the GPU
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// The target stores linear light without conversion, so an expected channel is 255 * light.
+// Expected values are worked out here from docs/architecture.md#materials, in f64, and not taken
+// from the shader. TOLERANCE covers the 8-bit normals (up to 1/127 of a turn) and rounding.
+
+const TOLERANCE: u8 = 3;
+const STONE: u32 = 50;
+const NORMALS: u32 = 51;
+const GLOW: u32 = 52;
+const COLOR: Sampling = Sampling { smooth: false, srgb: true };
+const VALUES: Sampling = Sampling { smooth: false, srgb: false };
+/// Straight at the viewer.
+const FLAT: [u8; 4] = [128, 128, 255, 255];
+/// Leaning by 3-4-5 triangles: 0.6 sideways and 0.8 towards the viewer.
+const LEANS_RIGHT: [u8; 4] = [204, 128, 230, 255];
+const LEANS_UP: [u8; 4] = [128, 204, 230, 255];
+
+/// A GPU with what sprites need, and 64×64 frames at zoom 1.
+struct Stage {
+    gpu: TestGpu,
+    sprites: SpritePipeline,
+    textures: TextureStore,
+    shaders: ShaderStore,
+}
+
+impl Stage {
+    /// `STONE` is opaque white, so what comes out is the light.
+    fn new() -> Self {
+        let gpu = TestGpu::new().expect("Failed to create GPU context");
+        let mut stage = Self {
+            sprites: gpu.create_sprite_pipeline(),
+            textures: gpu.create_texture_store(),
+            shaders: gpu.create_shader_store(),
+            gpu,
+        };
+        stage.texture(STONE, [1, 1], &[[255; 4]], COLOR).unwrap();
+        stage
+    }
+
+    fn texture(&mut self, id: u32, size: [u32; 2], texels: &[[u8; 4]], sampling: Sampling) -> Result<(), String> {
+        self.textures.upload(
+            &self.gpu.device, &self.gpu.queue, &self.sprites.texture_bind_group_layout, id, texels.as_flattened(),
+            size, sampling,
+        )
+    }
+
+    fn material(&mut self, id: u32, normal: u32, emissive: u32, emissive_intensity: f32) {
+        let material = Material { normal, emissive, emissive_intensity };
+        self.sprites.create_material(&self.gpu.device, &self.gpu.queue, &self.textures, id, material);
+    }
+
+    fn draw(&self, sprites: &[SpriteCommand], lighting: &LightingState, gi: Option<&RadianceState>) -> Shot {
+        self.draw_in(false, sprites, lighting, gi)
+    }
+
+    fn draw_in(
+        &self, screen_space: bool, sprites: &[SpriteCommand], lighting: &LightingState, gi: Option<&RadianceState>,
+    ) -> Shot {
+        let gpu = &self.gpu;
+        let camera = gpu.create_camera(64.0, 64.0);
+        self.sprites.prepare(&gpu.device, &gpu.queue, &camera, &lighting.to_uniform());
+        let mut radiance = gpu.create_radiance_pipeline();
+        let target = gpu.create_target(64, 64);
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        if let Some(state) = gi {
+            assert!(radiance.compute(&gpu.device, &gpu.queue, &mut encoder, state, lighting, &camera));
+        }
+        Scene {
+            device: &gpu.device,
+            queue: &gpu.queue,
+            textures: &self.textures,
+            shaders: &self.shaders,
+            sprites: &self.sprites,
+            geometry: &mut gpu.create_geometry_batch(),
+            sdf: &mut gpu.create_sdf_pipeline(),
+        }
+        .render(
+            &mut [pass(screen_space, sprites.to_vec(), vec![], vec![])],
+            &mut encoder, &target.view, wgpu::Color::BLACK, gi.map(|_| &radiance),
+        );
+        gpu.queue.submit([encoder.finish()]);
+        Shot { pixels: target.read_pixels(gpu).unwrap(), target }
+    }
+}
+
+fn with_material(id: u32, rect: [f32; 4]) -> SpriteCommand {
+    let [x, y, w, h] = rect;
+    SpriteCommand { material_id: id, ..make_sprite(STONE, x, y, w, h, 0) }
+}
+
+const WHOLE: [f32; 4] = [0.0, 0.0, 64.0, 64.0];
+
+/// A white light over black ambient.
+fn lamp(x: f32, y: f32, radius: f32, intensity: f32) -> LightingState {
+    LightingState {
+        ambient: [0.0; 3],
+        lights: vec![PointLight { x, y, radius, r: 1.0, g: 1.0, b: 1.0, intensity }],
+    }
+}
+
+/// Light on a surface at the middle of pixel `x, y` from `lamp`. `n` is its normal in the world:
+/// right, down, towards the viewer. The lamp is half its radius above the surface. The normal scales
+/// what a flat surface gets by (n · l) / (flat · l).
+fn lit(n: [f64; 3], [x, y]: [u32; 2], lamp: &LightingState) -> u8 {
+    let light = &lamp.lights[0];
+    let (dx, dy) = (f64::from(light.x) - f64::from(x) - 0.5, f64::from(light.y) - f64::from(y) - 0.5);
+    let (radius, height) = (f64::from(light.radius), f64::from(light.radius) / 2.0);
+    let near = (1.0 - (dx * dx + dy * dy).sqrt() / radius).clamp(0.0, 1.0);
+    let falloff = near * near * (3.0 - 2.0 * near) * f64::from(light.intensity);
+    let cosine = (n[0] * dx + n[1] * dy + n[2] * height).max(0.0) / height;
+    (255.0 * (falloff * cosine).min(1.0)).round() as u8
+}
+
+impl Shot {
+    #[track_caller]
+    fn check_light(&self, name: &str, n: [f64; 3], at: [u32; 2], lamp: &LightingState) {
+        let want = lit(n, at, lamp);
+        let got = self.target.get_pixel(&self.pixels, at[0], at[1]);
+        assert!(
+            got[..3].iter().all(|c| c.abs_diff(want) <= TOLERANCE),
+            "{name} at {at:?} is {got:?}, want light {want} within {TOLERANCE}"
+        );
+    }
+}
+
+/// Four stones in a 2×2 normal map. The light moves over them, and each one brightens when the
+/// light is on the side that it faces.
+#[test]
+#[ignore] // requires GPU
+fn a_stone_wall_follows_a_moving_light() {
+    let mut stage = Stage::new();
+    let leans_left = [52, 128, 230, 255];
+    stage.texture(NORMALS, [2, 2], &[LEANS_RIGHT, leans_left, LEANS_UP, FLAT], VALUES).unwrap();
+    stage.material(1, NORMALS, 0, 1.0);
+    let wall = [with_material(1, WHOLE)];
+    // World y goes down, so leaning up is negative.
+    let stones = [
+        ("leans right", [0.6, 0.0, 0.8], [16, 16]), ("leans left", [-0.6, 0.0, 0.8], [48, 16]),
+        ("leans up", [0.0, -0.6, 0.8], [16, 48]), ("flat", [0.0, 0.0, 1.0], [48, 48]),
+    ];
+    let mut seen = Vec::new();
+    for (x, y) in [(0.0, 0.0), (32.0, 8.0), (64.0, 32.0), (32.0, 64.0), (0.0, 40.0)] {
+        let lamp = lamp(x, y, 100.0, 0.6);
+        let shot = stage.draw(&wall, &lamp, None);
+        for (name, normal, at) in stones {
+            shot.check_light(&format!("{name}, light at ({x}, {y})"), normal, at, &lamp);
+        }
+        seen.push(stones.map(|(_, _, [x, y])| shot.target.get_pixel(&shot.pixels, x, y)[0]));
+    }
+    // A stone that faces a light is brighter than when a nearer light is behind it.
+    assert!(seen[2][0] > seen[4][0] + 20, "leans right: light at (64, 32), then (0, 40): {seen:?}");
+    assert!(seen[0][1] > seen[2][1] + 10, "leans left: light at (0, 0), then (64, 32): {seen:?}");
+}
+
+/// No normal map, a flat one, one that failed to load and one that holds no normals all look like
+/// a sprite without a material, whatever options the sprite has.
+#[test]
+#[ignore] // requires GPU
+fn a_flat_or_missing_normal_changes_nothing() {
+    let mut stage = Stage::new();
+    let noise: Vec<[u8; 4]> = (0..64u32).map(|i| (i.wrapping_mul(2654435761) | 0x3000_0000).to_be_bytes())
+        .map(|[a, r, g, b]| [r, g, b, a]).collect();
+    stage.texture(STONE, [8, 8], &noise, COLOR).unwrap();
+    stage.texture(NORMALS, [1, 1], &[FLAT], VALUES).unwrap();
+    stage.texture(53, [2, 1], &[[0; 4], [128, 128, 128, 255]], VALUES).unwrap();
+    stage.texture(GLOW, [1, 1], &[[0, 0, 0, 255]], COLOR).unwrap();
+    stage.material(1, 0, 0, 1.0);
+    stage.material(2, NORMALS, 0, 1.0);
+    stage.material(3, 999, 999, 1.0);
+    stage.material(4, 53, 0, 1.0);
+    stage.material(5, 0, GLOW, 1.0);
+    let mut lighting = lamp(20.0, 30.0, 60.0, 0.9);
+    lighting.ambient = [0.1, 0.2, 0.3];
+    let sprites = |material_id| -> Vec<SpriteCommand> {
+        (0..32u32).map(|i| {
+            // An odd size keeps pixel centres off the edges of texels, where rounding decides.
+            let mut c = with_material(material_id, [(i % 8) as f32 * 8.0, (i / 8) as f32 * 16.0, 14.3, 9.3]);
+            (c.rotation, c.flip_x, c.flip_y) = (i as f32 * 0.7, i % 2 == 1, i % 3 == 1);
+            (c.blend_mode, c.opacity, c.layer, c.tint_g) = ((i % 4) as u8, 0.7, i as i32, 0.5);
+            (c.uv_x, c.uv_w, c.origin_x) = (0.25, 0.5, 0.2);
+            c
+        }).collect()
+    };
+    for gi in [None, Some(red_gi())] {
+        let plain = stage.draw(&sprites(0), &lighting, gi.as_ref()).pixels;
+        assert!(plain.iter().filter(|&&c| c > 20).count() > 4000, "the scene is nearly empty");
+        for material in 1..=5 {
+            let pixels = stage.draw(&sprites(material), &lighting, gi.as_ref()).pixels;
+            let off = plain.iter().zip(&pixels).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+            assert!(off <= 1, "material {material} is off by {off}, GI {}", gi.is_some());
+        }
+    }
+}
+
+/// Flips, rotation and mirrored sizes turn the relief together with the picture.
+#[test]
+#[ignore] // requires GPU
+fn relief_turns_with_the_sprite() {
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let mut stage = Stage::new();
+    // Right by 0.48, up by 0.36, towards the viewer by 0.8: no two turns give the same normal.
+    stage.texture(NORMALS, [1, 1], &[[189, 174, 230, 255]], VALUES).unwrap();
+    stage.material(1, NORMALS, 0, 1.0);
+    let lamp = lamp(50.0, 20.0, 100.0, 0.6);
+    let turned = |edit: &dyn Fn(&mut SpriteCommand)| {
+        let mut c = with_material(1, WHOLE);
+        edit(&mut c);
+        c
+    };
+    // Normals in the world, where y goes down. Rotation is clockwise.
+    for (name, sprite, normal) in [
+        ("plain", turned(&|_| {}), [0.48, -0.36, 0.8]),
+        ("flip x", turned(&|c| c.flip_x = true), [-0.48, -0.36, 0.8]),
+        ("flip y", turned(&|c| c.flip_y = true), [0.48, 0.36, 0.8]),
+        ("quarter turn", turned(&|c| c.rotation = FRAC_PI_2), [0.36, 0.48, 0.8]),
+        ("half turn", turned(&|c| c.rotation = PI), [-0.48, 0.36, 0.8]),
+        ("flip x, then quarter turn", turned(&|c| (c.flip_x, c.rotation) = (true, FRAC_PI_2)), [0.36, -0.48, 0.8]),
+        ("mirrored UVs", turned(&|c| (c.uv_x, c.uv_w) = (1.0, -1.0)), [-0.48, -0.36, 0.8]),
+        ("negative width", turned(&|c| (c.x, c.w, c.origin_x) = (64.0, -64.0, 0.0)), [-0.48, -0.36, 0.8]),
+    ] {
+        let shot = stage.draw(&[sprite], &lamp, None);
+        for at in [[32, 32], [40, 50], [20, 25]] {
+            shot.check_light(name, normal, at, &lamp);
+        }
+    }
+}
+
+/// Frames of a 4×2 atlas read their own part of the channels, which may have any size.
+#[test]
+#[ignore] // requires GPU
+fn channels_follow_the_uvs_of_atlas_frames_at_any_size() {
+    let mut stage = Stage::new();
+    // Frame 5 (column 1, row 1) leans right and glows green. Its neighbours lean up and glow red.
+    let atlas = |scale: u32, marked: [u8; 4], other: [u8; 4]| -> Vec<[u8; 4]> {
+        (0..8 * scale * scale).map(|i| {
+            let (column, row) = (i % (4 * scale) / scale, i / (4 * scale) / scale);
+            if (column, row) == (1, 1) { marked } else { other }
+        }).collect()
+    };
+    let (green, red) = ([0, 255, 0, 255], [255, 0, 0, 255]);
+    let lamp = lamp(50.0, 32.0, 100.0, 0.6);
+    for (normal_scale, glow_scale) in [(1, 1), (16, 1), (3, 16)] {
+        stage.texture(
+            NORMALS, [4 * normal_scale, 2 * normal_scale], &atlas(normal_scale, LEANS_RIGHT, LEANS_UP), VALUES,
+        ).unwrap();
+        stage.texture(GLOW, [4 * glow_scale, 2 * glow_scale], &atlas(glow_scale, green, red), COLOR).unwrap();
+        stage.material(1, NORMALS, 0, 1.0);
+        stage.material(2, 0, GLOW, 1.0);
+        let frame = |material| {
+            let mut c = with_material(material, WHOLE);
+            (c.uv_x, c.uv_y, c.uv_w, c.uv_h) = (0.25, 0.5, 0.25, 0.5);
+            c
+        };
+        let shot = stage.draw(&[frame(1)], &lamp, None);
+        let glow = stage.draw(&[frame(2)], &dark(), None);
+        for at in [[1, 1], [32, 32], [62, 62]] {
+            shot.check_light(&format!("normals x{normal_scale}"), [0.6, 0.0, 0.8], at, &lamp);
+            glow.check(&format!("glow x{glow_scale}"), at[0], at[1], green);
+        }
+    }
+}
+
+/// Images that the GPU cannot hold are refused with a reason. The material then has no such channel.
+#[test]
+#[ignore] // requires GPU
+fn a_channel_with_impossible_dimensions_is_refused_and_left_out() {
+    let mut stage = Stage::new();
+    let max = stage.gpu.device.limits().max_texture_dimension_2d;
+    for (size, texels, reason) in [
+        ([0, 1], 0, "0x1"), ([1, 0], 0, "1x0"), ([max + 1, 1], max + 1, "Each side has to be from 1 to 8192"),
+        ([2, 2], 3, "12 bytes"),
+    ] {
+        let error = stage.texture(NORMALS, size, &vec![LEANS_RIGHT; texels as usize], VALUES).unwrap_err();
+        assert!(error.contains(reason), "{error}");
+    }
+    stage.texture(GLOW, [max, 1], &vec![[255; 4]; max as usize], COLOR).unwrap();
+    stage.material(1, NORMALS, GLOW, 0.0);
+    let lamp = lamp(50.0, 32.0, 100.0, 0.6);
+    stage.draw(&[with_material(1, WHOLE)], &lamp, None).check_light("left out", [0.0, 0.0, 1.0], [20, 20], &lamp);
+}
+
+/// Emission is added once: not lit, not tinted, and not multiplied by GI.
+#[test]
+#[ignore] // requires GPU
+fn emission_is_counted_once() {
+    let mut stage = Stage::new();
+    // sRGB 188 is linear 0.503, 128 the 8-bit value for it. Straight alpha 0 gives off nothing.
+    stage.texture(NORMALS, [1, 1], &[[0, 0, 0, 255]], COLOR).unwrap();
+    stage.texture(GLOW, [1, 1], &[[0, 188, 0, 255]], COLOR).unwrap();
+    stage.texture(53, [1, 1], &[[255, 255, 255, 0]], COLOR).unwrap();
+    stage.material(1, 0, NORMALS, 4.0); // black
+    stage.material(2, 0, GLOW, 1.0);
+    stage.material(3, 0, GLOW, 0.5);
+    stage.material(4, 0, 53, 1.0); // transparent white
+    let grey = |material| {
+        let mut c = with_material(material, WHOLE);
+        [c.tint_r, c.tint_g, c.tint_b] = [0.4, 0.2, 0.2];
+        c
+    };
+    let gi = red_gi();
+    let mut green_gi = gi.clone();
+    green_gi.emissives[0].r = 0.0;
+    green_gi.emissives[0].g = 0.25; // Rays cover 4 px at zoom 1, so this doubles green
+    let bright = LightingState::default();
+    // Lit colors are 102, 51, 51 in full light.
+    for (name, material, lighting, gi, want) in [
+        ("black, dark", 1, dark(), None, [0, 0, 0]),
+        ("black, bright", 1, bright.clone(), None, [102, 51, 51]),
+        ("black, GI", 1, bright.clone(), Some(&green_gi), [102, 102, 51]),
+        ("transparent, bright", 4, bright.clone(), None, [102, 51, 51]),
+        ("glow, dark", 2, dark(), None, [0, 128, 0]),
+        ("glow, bright", 2, bright.clone(), None, [102, 179, 51]),
+        ("half glow, bright", 3, bright.clone(), None, [102, 115, 51]),
+        // The lit part doubles, 128 stays: 102 + 128. Emission in the multiplied frame would give 255.
+        ("glow, GI", 2, bright.clone(), Some(&green_gi), [102, 230, 51]),
+        ("half glow, dark, GI", 3, dark(), Some(&green_gi), [0, 64, 0]),
+    ] {
+        let shot = stage.draw(&[grey(material)], &lighting, gi);
+        let [r, g, b] = want;
+        shot.check(name, 32, 32, [r, g, b, 255]);
+    }
+}
+
+/// Opacity and what is drawn on top hide emission, and screen space shows it without lights.
+#[test]
+#[ignore] // requires GPU
+fn emission_is_hidden_like_any_color() {
+    let mut stage = Stage::new();
+    stage.texture(NORMALS, [1, 1], &[LEANS_RIGHT], VALUES).unwrap();
+    stage.texture(GLOW, [1, 1], &[[0, 188, 0, 255]], COLOR).unwrap();
+    stage.material(1, NORMALS, GLOW, 1.0);
+    let mut sprite = with_material(1, WHOLE);
+    [sprite.tint_r, sprite.tint_g, sprite.tint_b] = [0.4, 0.0, 0.0];
+    let mut faint = sprite.clone();
+    faint.opacity = 0.5;
+    stage.draw(&[faint], &LightingState::default(), None).check("half", 32, 32, [51, 64, 0, 255]);
+    let mut cover = make_sprite(STONE, 0.0, 0.0, 32.0, 64.0, 1);
+    [cover.tint_r, cover.tint_g, cover.tint_b] = [0.0, 0.0, 1.0];
+    let shot = stage.draw(&[sprite.clone(), cover], &LightingState::default(), None);
+    shot.check("covered", 16, 32, BLUE_PX);
+    shot.check("beside", 48, 32, [102, 128, 0, 255]);
+    let shot = stage.draw_in(true, &[sprite], &lamp(60.0, 32.0, 100.0, 1.0), None);
+    shot.check("screen space", 32, 32, [102, 128, 0, 255]);
+}
+
+/// Every kind of sprite in one pass gets its own bindings back, in any order.
+#[test]
+#[ignore] // requires GPU
+fn materials_mix_with_plain_sprites_and_shaders() {
+    let mut stage = Stage::new();
+    stage.texture(GLOW, [1, 1], &[[0, 255, 0, 255]], COLOR).unwrap();
+    stage.material(1, 0, GLOW, 1.0);
+    stage.material(2, 0, 0, 1.0);
+    stage.shaders.create(
+        &stage.gpu.device, 1, "params",
+        "@fragment fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
+            return vec4<f32>(shader_params.values[0].rgb * lighting.ambient, 1.0);
+        }",
+    );
+    stage.shaders.set_param(1, 0, 0.0, 0.0, 1.0, 0.0);
+    stage.shaders.flush(&stage.gpu.queue, 0.0, 0.0, [64.0, 64.0], [0.0, 0.0]);
+    let half = LightingState { ambient: [0.5; 3], lights: vec![] };
+    // Kinds: plain, glowing, flat material, shader, shader that is given a material, missing shader
+    let kinds = [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (1, 9)];
+    let wants = [[128, 128, 128, 255], [128, 255, 128, 255], [128, 128, 128, 255], [0, 0, 128, 255], [0, 0, 128, 255], [0, 0, 0, 255]];
+    // Every kind follows every other one. A layer for each keeps this order.
+    for first in 0..kinds.len() {
+        for second in 0..kinds.len() {
+            let order = [first, second, first];
+            let sprites: Vec<_> = order.iter().zip(0..).map(|(&kind, i)| {
+                let (material, shader) = kinds[kind];
+                let mut c = with_material(material, [16.0 * i as f32, 0.0, 16.0, 64.0]);
+                (c.shader_id, c.layer) = (shader, i);
+                c
+            }).collect();
+            let shot = stage.draw(&sprites, &half, None);
+            for (&kind, i) in order.iter().zip(0..) {
+                shot.check(&format!("{order:?} at {i}"), 16 * i + 8, 32, wants[kind]);
+            }
+        }
+    }
+}
+
+/// Batches and bindings for 1,000 sprites, and how long they take.
+/// Timings only print, with --nocapture. A software driver says nothing about real hardware.
+#[test]
+#[ignore] // requires GPU
+fn a_thousand_sprites_stay_in_one_batch_per_material() {
+    use std::time::Instant;
+    let mut stage = Stage::new();
+    let texels = |seed: u32| -> Vec<[u8; 4]> {
+        (0..64 * 64u32).map(|i| ((i ^ seed).wrapping_mul(2654435761) | 0xff).to_be_bytes()).collect()
+    };
+    stage.texture(STONE, [64, 64], &texels(1), COLOR).unwrap();
+    stage.texture(NORMALS, [64, 64], &texels(2), VALUES).unwrap();
+    stage.texture(GLOW, [64, 64], &texels(3), COLOR).unwrap();
+    for (id, emissive) in [(1, GLOW), (2, GLOW), (3, 0), (4, GLOW)] {
+        stage.material(id, NORMALS, emissive, 0.1 * id as f32);
+    }
+    let gpu = &stage.gpu;
+    let mut lighting = lamp(0.0, 0.0, 250.0, 0.9);
+    lighting.lights = (0..4).map(|i| PointLight { x: 150.0 * i as f32, y: 100.0 * i as f32, ..lighting.lights[0].clone() }).collect();
+    stage.sprites.prepare(&gpu.device, &gpu.queue, &gpu.create_camera(640.0, 480.0), &lighting.to_uniform());
+    let target = gpu.create_target(640, 480);
+    let scene = |material: &dyn Fn(u32) -> u32| -> Vec<SpriteCommand> {
+        (0..1000).map(|i| with_material(material(i), [(i % 40) as f32 * 16.0, (i / 40) as f32 * 19.0, 16.0, 16.0])).collect()
+    };
+    // Camera and lights take two bindings. A batch takes one for its texture and one for its material.
+    // The first material in a pass takes one more for its lights, and so does the way back.
+    for (name, sprites, want) in [
+        ("no material", scene(&|_| 0), SpriteStats { draws: 1, pipelines: 1, bind_groups: 3 }),
+        ("one material", scene(&|_| 1), SpriteStats { draws: 1, pipelines: 1, bind_groups: 5 }),
+        ("every second", scene(&|i| i % 2), SpriteStats { draws: 2, pipelines: 2, bind_groups: 6 }),
+        ("four materials", scene(&|i| 1 + i % 4), SpriteStats { draws: 4, pipelines: 1, bind_groups: 11 }),
+    ] {
+        let (mut record, mut total) = (Vec::new(), Vec::new());
+        for _ in 0..120 {
+            let mut sprites = sprites.clone();
+            let start = Instant::now();
+            sort_sprites(&mut sprites);
+            let mut encoder = gpu.device.create_command_encoder(&Default::default());
+            let stats = stage.sprites.render(
+                &gpu.device, &gpu.queue, &stage.textures, &stage.shaders, &sprites, false, &target.view, &mut encoder,
+                Some(wgpu::Color::BLACK), None,
+            );
+            let commands = encoder.finish();
+            record.push(start.elapsed());
+            gpu.queue.submit([commands]);
+            gpu.device.poll(wgpu::Maintain::Wait);
+            total.push(start.elapsed());
+            assert_eq!(stats, want, "{name}");
+        }
+        record.sort();
+        total.sort();
+        println!("{name}: {want:?}, median {:.2?} to record, {:.2?} until the GPU is done", record[60], total[60]);
     }
 }

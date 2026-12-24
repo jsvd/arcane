@@ -28,6 +28,8 @@ export const SHAPE_STRIDE = 12;
 /** Bits of a sprite's flags. */
 export const FLIP_X = 1;
 export const FLIP_Y = 2;
+/** The bits above the flips are the material, so that it takes no slot of its own. */
+export const MATERIAL_SHIFT = 2;
 
 /** Records of a fixed number of four-byte values, in one buffer that grows and is used again. */
 class Records {

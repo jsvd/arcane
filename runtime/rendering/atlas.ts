@@ -5,7 +5,7 @@
 
 import { loadTexture } from "./texture.ts";
 import { drawSprite } from "./sprites.ts";
-import type { TextureId, SpriteOptions } from "./types.ts";
+import type { MaterialId, TextureId, SpriteOptions } from "./types.ts";
 import type { Color } from "../ui/types.ts";
 
 // --- Asset Palace JSON Types ---
@@ -84,6 +84,8 @@ export type AtlasSpriteOptions = {
   blendMode?: "alpha" | "additive" | "multiply" | "screen";
   /** Screen-space rendering (for HUD). */
   screenSpace?: boolean;
+  /** Material from createMaterial(). Its images have the layout of the sheet. */
+  materialId?: MaterialId;
   /** For animated sprites: frame index (0-based). */
   frame?: number;
 };
@@ -291,6 +293,7 @@ export function loadAtlasFromDef(
       }
       if (opts.blendMode) result.blendMode = opts.blendMode;
       if (opts.screenSpace !== undefined) result.screenSpace = opts.screenSpace;
+      if (opts.materialId !== undefined) result.materialId = opts.materialId;
 
       return result;
     },
