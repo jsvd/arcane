@@ -1,5 +1,5 @@
 import type { BodyId, BodyDef, BodyState } from "./types.ts";
-import { requirePhysics } from "../host/index.ts";
+import { _requireWorld } from "./world.ts";
 
 const defaultBodyState: BodyState = { x: 0, y: 0, angle: 0, vx: 0, vy: 0, angularVelocity: 0, sleeping: false };
 
@@ -36,7 +36,7 @@ export function _boxPolygonVertices(halfW: number, halfH: number): [number, numb
 export function createBody(def: BodyDef): BodyId {
   const { type, shape, x, y, mass = 1, material, layer = 0x0001, mask = 0xFFFF } = def;
   const { restitution = 0.3, friction = 0.5 } = material ?? {};
-  return requirePhysics("createBody").createBody({ type, shape, x, y, mass, restitution, friction, layer, mask });
+  return _requireWorld("createBody").createBody({ type, shape, x, y, mass, restitution, friction, layer, mask });
 }
 
 /**
@@ -44,29 +44,29 @@ export function createBody(def: BodyDef): BodyId {
  * A later body can get the same ID, so forget the ID too.
  */
 export function destroyBody(id: BodyId): void {
-  requirePhysics("destroyBody").removeBody(id);
+  _requireWorld("destroyBody").removeBody(id);
 }
 
 /**
  * Get the current state of a body (position, angle, velocity).
- * Returns a default state (all zeros) if the body doesn't exist or ops unavailable.
+ * Returns a default state (all zeros) if the body doesn't exist.
  */
 export function getBodyState(id: BodyId): BodyState {
-  return requirePhysics("getBodyState").bodyState(id) ?? defaultBodyState;
+  return _requireWorld("getBodyState").bodyState(id) ?? defaultBodyState;
 }
 
 /**
  * Set a body's linear velocity. Wakes the body if sleeping.
  */
 export function setBodyVelocity(id: BodyId, vx: number, vy: number): void {
-  requirePhysics("setBodyVelocity").setVelocity(id, vx, vy);
+  _requireWorld("setBodyVelocity").setVelocity(id, vx, vy);
 }
 
 /**
  * Set a body's angular velocity. Wakes the body if sleeping.
  */
 export function setBodyAngularVelocity(id: BodyId, av: number): void {
-  requirePhysics("setBodyAngularVelocity").setAngularVelocity(id, av);
+  _requireWorld("setBodyAngularVelocity").setAngularVelocity(id, av);
 }
 
 /**
@@ -74,21 +74,21 @@ export function setBodyAngularVelocity(id: BodyId, av: number): void {
  * Call it every frame for a steady push: the speed gained is `force * dt / mass`, at any frame rate.
  */
 export function applyForce(id: BodyId, fx: number, fy: number): void {
-  requirePhysics("applyForce").applyForce(id, fx, fy);
+  _requireWorld("applyForce").applyForce(id, fx, fy);
 }
 
 /**
  * Apply an instant impulse to a body (directly modifies velocity). Wakes the body.
  */
 export function applyImpulse(id: BodyId, ix: number, iy: number): void {
-  requirePhysics("applyImpulse").applyImpulse(id, ix, iy);
+  _requireWorld("applyImpulse").applyImpulse(id, ix, iy);
 }
 
 /**
  * Teleport a body to a new position. Wakes the body.
  */
 export function setBodyPosition(id: BodyId, x: number, y: number): void {
-  requirePhysics("setBodyPosition").setPosition(id, x, y);
+  _requireWorld("setBodyPosition").setPosition(id, x, y);
 }
 
 /**
@@ -96,7 +96,7 @@ export function setBodyPosition(id: BodyId, x: number, y: number): void {
  * Two bodies collide if (a.layer & b.mask) != 0 AND (b.layer & a.mask) != 0.
  */
 export function setCollisionLayers(id: BodyId, layer: number, mask: number): void {
-  requirePhysics("setCollisionLayers").setCollisionLayers(id, layer, mask);
+  _requireWorld("setCollisionLayers").setCollisionLayers(id, layer, mask);
 }
 
 /**
@@ -110,10 +110,9 @@ export function setKinematicVelocity(id: BodyId, vx: number, vy: number): void {
 /**
  * Get the state of all bodies in the physics world in a single call.
  * Much more efficient than calling getBodyState() per body when you have many bodies.
- * Returns an empty array if no physics world exists.
  *
  * @returns Array of BodyState objects for every active body in the world.
  */
 export function getAllBodyStates(): (BodyState & { id: BodyId })[] {
-  return requirePhysics("getAllBodyStates").allBodyStates();
+  return _requireWorld("getAllBodyStates").allBodyStates();
 }

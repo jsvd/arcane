@@ -24,7 +24,7 @@ import {
   getContacts, queryAABB, raycast,
 } from "@arcane/runtime/physics";
 
-// 1. Create world with gravity (call once at init)
+// 1. Create world with gravity (call once at init). Without a world, the calls below throw
 createPhysicsWorld({ gravityX: 0, gravityY: 400 });
 
 // 2. Create bodies

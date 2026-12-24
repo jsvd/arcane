@@ -543,6 +543,14 @@ const faults = [
     caughtBy: [["runtime/physics/simulation.test.ts", "stepPhysics says that there is none", /Missing expected exception/]],
   },
   {
+    name: "silent-without-world",
+    breaks: "Physics calls before createPhysicsWorld() do nothing and return an ID that no body has",
+    file: "runtime/physics/world.ts",
+    from: "if (!_physicsWorld.exists) throw",
+    to: "if (false) throw",
+    caughtBy: [["runtime/physics/simulation.test.ts", "needs a world in a host that has physics", /stepPhysics/]],
+  },
+  {
     name: "target-in-window",
     breaks: "Draws for a render target go to the window, as sprites did before #81",
     file: "runtime/host/frame.ts",

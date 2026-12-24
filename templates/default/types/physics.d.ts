@@ -5,6 +5,7 @@
 // Import from: @arcane/runtime/physics
 
 declare module "@arcane/runtime/physics" {
+  import type { Physics } from "@arcane/runtime/host";
   /** Opaque body identifier returned by createBody(). */
   export type BodyId = number;
   /** Opaque constraint identifier returned by joint creation functions. */
@@ -211,7 +212,7 @@ declare module "@arcane/runtime/physics" {
   export declare function destroyBody(id: BodyId): void;
   /**
    * Get the current state of a body (position, angle, velocity).
-   * Returns a default state (all zeros) if the body doesn't exist or ops unavailable.
+   * Returns a default state (all zeros) if the body doesn't exist.
    */
   export declare function getBodyState(id: BodyId): BodyState;
   /**
@@ -248,7 +249,6 @@ declare module "@arcane/runtime/physics" {
   /**
    * Get the state of all bodies in the physics world in a single call.
    * Much more efficient than calling getBodyState() per body when you have many bodies.
-   * Returns an empty array if no physics world exists.
    *
    * @returns Array of BodyState objects for every active body in the world.
    */
@@ -393,9 +393,11 @@ declare module "@arcane/runtime/physics" {
    */
   export declare function getManifolds(): ContactManifold[];
 
+  /** The physics for the public function named `call`. Throws if there is no world yet. */
   /**
    * Create a physics world with gravity.
    * Call once before creating bodies. Default gravity is (0, 9.81) -- downward.
+   * All other physics functions throw while there is no world, except destroyPhysicsWorld().
    *
    * Physics runs in `arcane dev`, `arcane test`, `describe` and `inspect`. Node has none, and every
    * physics function throws there.
@@ -407,7 +409,7 @@ declare module "@arcane/runtime/physics" {
    */
   export declare function stepPhysics(dt: number): void;
   /**
-   * Destroy the physics world, freeing all bodies and constraints.
+   * Destroy the physics world, freeing all bodies and constraints. Does nothing if there is none.
    */
   export declare function destroyPhysicsWorld(): void;
 
