@@ -10,7 +10,8 @@ import {
   getJumpReach,
   gridToPlatforms,
 } from "./platformer.ts";
-import type { PlatformerConfig, PlatformerState, Platform } from "./platformer.ts";
+import type { PlatformerState, Platform } from "./platformer.ts";
+import type { PlatformerConfig } from "./types.ts";
 
 // ---------------------------------------------------------------------------
 // Helpers

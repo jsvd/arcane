@@ -159,7 +159,8 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, shaders: Shad
   const instances = new Floats();
   const shapeCorners = new Floats();
 
-  const textures = new Map<number, Gpu>();
+  /** Bind groups by texture: one that goes on with the pixels at the edge, and one that repeats the texture. */
+  const textures = new Map<number, { clamped: Gpu; repeated: Gpu }>();
   /** Make a texture and let `fill` write its pixels. */
   const addTexture = (id: number, width: number, height: number, { smooth, srgb }: Sampling, fill: (texture: Gpu) => void) => {
     const max = device.limits.maxTextureDimension2D;
@@ -172,13 +173,14 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, shaders: Shad
     });
     fill(texture);
     const filter = smooth ? "linear" : "nearest";
-    textures.set(id, device.createBindGroup({
+    const bind = (address: string) => device.createBindGroup({
       layout: textureLayout,
       entries: [
         { binding: 0, resource: texture.createView() },
-        { binding: 1, resource: device.createSampler({ magFilter: filter, minFilter: filter }) },
+        { binding: 1, resource: device.createSampler({ magFilter: filter, minFilter: filter, addressModeU: address, addressModeV: address }) },
       ],
-    }));
+    });
+    textures.set(id, { clamped: bind("clamp-to-edge"), repeated: bind("repeat") });
   };
 
   const setLights = (target: Gpu, { ambient, pointLights }: Pick<Lighting, "ambient" | "pointLights">) => {
@@ -256,7 +258,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, shaders: Shad
           const texture = textures.get(batch.texture);
           if (!texture || (batch.shader && !custom.has(batch.shader))) continue; // Not loaded yet
           pass.setPipeline(spritePipeline(batch));
-          pass.setBindGroup(1, texture);
+          pass.setBindGroup(1, batch.repeat ? texture.repeated : texture.clamped);
           pass.setBindGroup(2, light.group);
           if (batch.shader) pass.setBindGroup(3, custom.get(batch.shader)!.uniform.group);
           pass.setVertexBuffer(0, quad);

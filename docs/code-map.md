@@ -254,7 +254,7 @@ arcane/
 │   │   ├── typewriter.ts          — Text that appears letter by letter
 │   │   ├── floatingtext.ts        — Damage numbers and other text that rises and fades
 │   │   ├── animation.ts           — createAnimation(), updateAnimation(), drawAnimatedSprite()
-│   │   ├── audio.ts               — loadSound(), playSound(), playMusic(), stopSound(), setVolume(), instance-based playback, spatial audio, bus mixing, crossfade, pooling
+│   │   ├── audio.ts               — loadSound(), playSound(), playMusic(), stopInstance(), setVolume(), instance-based playback, spatial audio, bus mixing, crossfade, pooling
 │   │   ├── shader.ts              — createShaderFromSource(), setShaderParam(), createShader(), setShaderUniform(), getShaderUniformNames()
 │   │   ├── effects.ts             — 8 effect presets: outline, flash, dissolve, pixelate, hologram, water, glow, grayscale
 │   │   ├── sdf.ts                 — sdfEntity(): shapes from distance functions

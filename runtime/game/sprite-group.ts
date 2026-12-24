@@ -18,50 +18,13 @@
  * ```
  */
 
-import type { Color } from "../ui/types.ts";
-import type { TextureId } from "../rendering/types.ts";
 import { drawSprite } from "../rendering/sprites.ts";
-
-/** A single sprite part within a group. */
-export type SpritePart = {
-  /** Unique name for lookup. */
-  name: string;
-  /** Horizontal offset from the group origin. */
-  offsetX: number;
-  /** Vertical offset from the group origin. */
-  offsetY: number;
-  /** Part width. */
-  w: number;
-  /** Part height. */
-  h: number;
-  /** Inline color. Used if textureId is not set. */
-  color?: Color;
-  /** Pre-loaded texture ID. Takes priority over color. */
-  textureId?: TextureId;
-  /** Layer offset relative to group baseLayer. Default: 0. */
-  layerOffset?: number;
-  /** Part opacity (0-1). Multiplied with group opacity. Default: 1. */
-  opacity?: number;
-  /** Blend mode. Default: "alpha". */
-  blendMode?: "alpha" | "additive" | "multiply" | "screen";
-  /** Whether this part flips horizontally when the group flips. Default: true. */
-  flipWithParent?: boolean;
-  /** Whether this part is visible. Default: true. */
-  visible?: boolean;
-};
+import type { SpriteGroupDrawOptions, SpritePart } from "./types.ts";
 
 /** A collection of sprite parts with a shared base layer. */
 export type SpriteGroup = {
   parts: SpritePart[];
   baseLayer: number;
-};
-
-/** Options for drawSpriteGroup(). */
-export type SpriteGroupDrawOptions = {
-  /** Flip the entire group horizontally. */
-  flipX?: boolean;
-  /** Group opacity multiplier (0-1). Applied to all parts. */
-  opacity?: number;
 };
 
 /**

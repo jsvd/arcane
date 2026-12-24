@@ -3,7 +3,6 @@ import {
   loadSound,
   playSound,
   playMusic,
-  stopSound,
   stopAll,
   setVolume,
   playSoundAt,
@@ -157,11 +156,6 @@ describe("audio", () => {
     const id = playSound(0);
     stopInstance(id);
     stopInstance(9999);
-  });
-
-  it("stopSound does not throw", () => {
-    stopSound(0);
-    stopSound(42);
   });
 
   it("stopAll does not throw", () => {

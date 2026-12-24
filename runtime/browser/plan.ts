@@ -2,12 +2,12 @@
  * Turns a pass into draw calls: the order of the native renderer, and the numbers that its shaders read.
  * See sort_sprites_by_depth in sprite.rs and build_render_schedule in scene.rs. Nothing here needs a GPU.
  */
-import { BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, SHAPE_STRIDE, SPRITE_STRIDE, TRANSLUCENT } from "../host/layout.ts";
+import { BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, REPEAT, SHAPE_STRIDE, SPRITE_STRIDE, TRANSLUCENT } from "../host/layout.ts";
 import type { Pass } from "../host/types.ts";
 
 /** Draws that need no other pipeline or binding in between. `first` counts sprites or corners of the frame. */
 export type Batch =
-  | { kind: "sprites"; first: number; count: number; texture: number; shader: number; blend: number; cutout: boolean }
+  | { kind: "sprites"; first: number; count: number; texture: number; repeat: boolean; shader: number; blend: number; cutout: boolean }
   | { kind: "shapes"; first: number; count: number };
 
 /** Floats per sprite instance: position, size, UV corner, UV size, tint, rotation, origin and an unused depth. */
@@ -69,7 +69,8 @@ export function planPass(pass: Pass, instances: Floats, corners: Floats): Batch[
     || maskOf(a) - maskOf(b)
     || ints[a + 20] - ints[b + 20]
     || blendOf(a) - blendOf(b)
-    || ints[a] - ints[b]);
+    || ints[a] - ints[b]
+    || (ints[a + 17] & REPEAT) - (ints[b + 17] & REPEAT));
   // Array.sort is stable, so shapes of a mask stay behind those before it
   const shapeOrder = Array.from({ length: shapes.length / SHAPE_STRIDE }, (_, i) => i * SHAPE_STRIDE)
     .sort((a, b) => shapes[a + 1] - shapes[b + 1]);
@@ -87,13 +88,14 @@ export function planPass(pass: Pass, instances: Floats, corners: Floats): Batch[
   for (const at of order) {
     addShapes(ints[at + 5]);
     const texture = ints[at];
+    const repeat = (ints[at + 17] & REPEAT) !== 0;
     const shader = ints[at + 20];
     const blend = shader ? 0 : blendOf(at); // A custom shader has no other blend mode
     const cutout = phaseOf(at) === 1;
     const last = batches.at(-1);
-    if (last?.kind === "sprites" && last.texture === texture && last.shader === shader
+    if (last?.kind === "sprites" && last.texture === texture && last.repeat === repeat && last.shader === shader
       && last.blend === blend && last.cutout === cutout) last.count++;
-    else batches.push({ kind: "sprites", first: instances.length / INSTANCE_FLOATS, count: 1, texture, shader, blend, cutout });
+    else batches.push({ kind: "sprites", first: instances.length / INSTANCE_FLOATS, count: 1, texture, repeat, shader, blend, cutout });
     addSprite(sprites, ints[at + 17], at, instances);
   }
   addShapes(Infinity);

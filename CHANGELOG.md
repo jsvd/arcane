@@ -86,6 +86,9 @@ All notable changes to Arcane are documented here.
 - **Endless loops** — a frame that hangs is stopped after 2 seconds and the game pauses. The watchdog only set a flag that nobody could read, so the window froze for good
 - **Reloads that left things behind** — sounds went on playing with the old code, and solid textures, fonts, render targets and sound data of every revision stayed in memory
 - **Hot reload** — the camera, lighting, global illumination, custom shaders and effects start over. They used to keep the values of the old code
+- **Tiled sprites** — `drawSprite({ tileW, tileH })` repeats the texture, also with a material or a custom shader, for render targets and in the browser. Only the first tile was drawn, and its last pixels were stretched over the rest
+- **Rotation in mirrored scene nodes** — below a node with one negative scale, `getWorldTransform()` and `applyToSprite()` turn children and sprites the other way, as a mirror does. They kept the direction, so what hung from a rotated child ended up in the wrong place
+- **Smooth images were too bright** — `loadTexture(path, { filtering: "linear" })` took the sRGB colors of the image for linear light, so a gray of 188 came out as 223. They are now converted like those of other images, in the window and in the browser. If you darkened an image to make up for this, use the original
 - **Texture filtering** — loading one image with `"nearest"` and with `"linear"` gives two textures. The second call used to return the first
 - **`clearLights()`** — also removes directional and spot lights
 - **Animated tiles** — also move in a plain `drawTilemap()`
@@ -136,6 +139,7 @@ All notable changes to Arcane are documented here.
 - **Edits in a structured project** — the template gave `registerAgent` no `restore`, so from the second turn on every hot reload was refused. The game now goes on at the same turn
 
 ### Removed
+- **Breaking: `stopSound()`** — it did nothing since sounds have instances. Use `stopInstance(id)` with the ID from `playSound()`, or `stopAll()`
 - **Draw call capture** — `enableDrawCallCapture()`, `disableDrawCallCapture()`, `getDrawCalls()`, `clearDrawCalls()`, `findDrawCalls()`, `getDrawCallSummary()`, `assertDrawCallCount()`, `assertLayerHasDrawCalls()` and `assertScreenSpaceDrawn()`. Use `recordFrame()` and look at its lists
 - **40 internal Rust operations** — camera, tilemap, font and per-shape calls that a frame now carries as data
 - **Breaking: the store, mutation primitives, rule system and `WorldSnapshot`** — `step` replaces them. There is no compatibility layer

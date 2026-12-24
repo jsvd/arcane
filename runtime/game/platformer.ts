@@ -21,28 +21,7 @@
 import { aabbOverlap } from "../physics/aabb.ts";
 import type { LayeredTilemap } from "../rendering/tilemap.ts";
 import { getLayerTile, getTileProperty } from "../rendering/tilemap.ts";
-
-/** Configuration for the platformer controller. All optional fields have sensible defaults. */
-export type PlatformerConfig = {
-  /** Downward acceleration in pixels/sec^2. Default: 980. */
-  gravity?: number;
-  /** Initial upward velocity when jumping (negative = up). Default: -400. */
-  jumpForce?: number;
-  /** Horizontal speed when walking, pixels/sec. Default: 160. */
-  walkSpeed?: number;
-  /** Horizontal speed when running, pixels/sec. Default: 280. */
-  runSpeed?: number;
-  /** Maximum downward velocity, pixels/sec. Default: 600. */
-  terminalVelocity?: number;
-  /** Seconds after leaving ground where jump is still allowed. Default: 0.08. */
-  coyoteTime?: number;
-  /** Seconds before landing that a jump input is remembered. Default: 0.1. */
-  jumpBuffer?: number;
-  /** Player AABB width. Required. */
-  playerWidth: number;
-  /** Player AABB height. Required. */
-  playerHeight: number;
-};
+import type { PlatformerConfig } from "./types.ts";
 
 /** Mutable platformer state. Returned by all platformer functions. */
 export type PlatformerState = {

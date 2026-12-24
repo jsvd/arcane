@@ -6,7 +6,7 @@ import {
   getSpritePart,
   setPartVisible,
 } from "./sprite-group.ts";
-import type { SpritePart } from "./sprite-group.ts";
+import type { SpritePart } from "./types.ts";
 
 const RED = { r: 1, g: 0, b: 0, a: 1 };
 const GREEN = { r: 0, g: 1, b: 0, a: 1 };

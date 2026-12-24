@@ -65,6 +65,7 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
     assert_eq!([sprite.x, sprite.y, sprite.w, sprite.h], [5.0, 6.0, 7.0, 8.0]);
     assert_eq!((sprite.texture_id, sprite.shader_id, sprite.blend_mode, sprite.flip_y), (2, 1, 1, false));
     assert_eq!((sprite.material_id, with_material.material_id, with_material.flip_x), (0, 1, true));
+    assert_eq!((sprite.repeat, with_material.repeat, with_material.uv_w, with_material.uv_h), (false, true, 2.0, 1.0));
     let line = GeoCommand::LineSeg {
         x1: 1.0, y1: 2.0, x2: 3.0, y2: 4.0, thickness: 5.0, r: 0.0, g: 1.0, b: 0.0, a: 1.0, layer: 6, mask: 0,
     };
@@ -88,7 +89,7 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
     // Requests, in the order in which the game made them.
     const COLORS: Sampling = Sampling { smooth: false, srgb: true };
     const VALUES: Sampling = Sampling { smooth: false, srgb: false };
-    let [color, image, target, shader, effect, normal, emissive, material] = &b.requests[..] else { panic!("{:?}", b.requests) };
+    let [color, image, target, shader, effect, normal, emissive, material, smooth] = &b.requests[..] else { panic!("{:?}", b.requests) };
     assert!(matches!(color, Request::Texture { id: 1, sampling: COLORS, source: TextureSource::Pixels { rgba, .. } }
         if *rgba == [255, 0, 0, 128]));
     assert!(matches!(image, Request::Texture { id: 2, sampling: COLORS, source: TextureSource::File(path) }
@@ -101,6 +102,9 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
     assert!(matches!(emissive, Request::Texture { id: 5, sampling: COLORS, source: TextureSource::Pixels { rgba, .. } }
         if *rgba == [1, 2, 3, 4]));
     assert!(matches!(material, Request::Material { id: 1, material: Material { normal: 4, emissive: 5, emissive_intensity: 0.5 } }));
+    // The same image again, with other filtering. Its colors are still colors.
+    assert!(matches!(smooth, Request::Texture { id: 6, sampling: Sampling { smooth: true, srgb: true }, source: TextureSource::File(path) }
+        if Path::new(path) == Path::new("/game/hero.png")), "{smooth:?}");
     // The sound file is missing, so only the command to play it is left.
     assert!(matches!(&b.audio[..], [AudioCommand::PlaySoundEx { sound_id: 1, bus: AudioBus::Music, pan: -1.0, .. }]));
 }
