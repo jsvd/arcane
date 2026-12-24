@@ -406,3 +406,101 @@ fn light_is_right_at_the_scene_border() {
     let failures = check_frame(&gpu, &mut pipeline, &state, 64, 64);
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
+
+// ── Merging (#60) ─────────────────────────────────────────────────────────
+
+/// Hand-derived values, independent of the CPU reference.
+///
+/// Every texel emits 0.01 and a ray takes one-pixel steps, so an open ray sums to 0.01 times
+/// its length: 4 px with one cascade, 4 + 16 with two, 4 + 16 + 64 with three. The wall starts
+/// 2 px right of probe (3, 3). Its rays 0 and 3 (45 and 315 degrees) enter the wall on their
+/// fourth step, so they keep 0.04 and lose everything beyond.
+#[test]
+#[ignore] // requires GPU
+fn far_light_adds_up_and_stops_at_a_near_wall() {
+    let gpu = TestGpu::new().expect("Failed to create GPU context");
+    let mut pipeline = gpu.create_radiance_pipeline();
+    let mut got = vec![];
+    for cascades in 1..=3 {
+        let mut state = state(cascades, 64.0, 4.0);
+        state.emissives.push(emitter(0.0, 0.0, 512.0, 0.01));
+        state.occluders.push(wall(226.0, 0.0, 4.0, 512.0));
+        let passes = run_frame(&gpu, &mut pipeline, &state, 512, 512);
+        let cascade_0 = &passes[passes.len() - 2];
+        // Probe (3, 3) owns the 2x2 block at texel (6, 6), with rays 0 1 / 2 3.
+        got.push([(6, 6), (7, 6), (6, 7), (7, 7)].map(|(x, y)| {
+            let t = cascade_0.texels[y * cascade_0.width as usize + x];
+            (t[0], t[3])
+        }));
+    }
+    let expected = [0.04, 0.2, 0.84].map(|open| [(0.04, 0.0), (open, 1.0), (open, 1.0), (0.04, 0.0)]);
+    let mut pairs = got.iter().flatten().zip(expected.iter().flatten());
+    assert!(
+        pairs.all(|(g, e)| close(g.0, e.0) && close(g.1, e.1)),
+        "\n got {got:?}\nwant {expected:?}"
+    );
+}
+
+#[test]
+#[ignore] // requires GPU
+fn merged_cascades_match_the_cpu_reference() {
+    let gpu = TestGpu::new().expect("Failed to create GPU context");
+    let mut pipeline = gpu.create_radiance_pipeline();
+
+    let near = emitter(20.0, 20.0, 4.0, 0.2);
+    let far = emitter(48.0, 24.0, 12.0, 0.05);
+    let scenes = [
+        ("empty", vec![], vec![]),
+        ("near only", vec![near.clone()], vec![]),
+        ("near wall, far emitter", vec![far.clone()], vec![wall(30.0, 8.0, 4.0, 24.0)]),
+        ("fully blocked", vec![near, far], vec![wall(0.0, 0.0, 64.0, 64.0)]),
+    ];
+    let mut failures = vec![];
+    for (name, emissives, occluders) in scenes {
+        for cascades in 1..=4 {
+            let mut state = state(cascades, 8.0, 4.0);
+            state.emissives = emissives.clone();
+            state.occluders = occluders.clone();
+            for m in check_frame(&gpu, &mut pipeline, &state, 64, 64) {
+                failures.push(format!("{name}, {cascades} cascades: {m}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+#[test]
+#[ignore] // requires GPU
+fn light_follows_a_moving_emitter() {
+    let gpu = TestGpu::new().expect("Failed to create GPU context");
+    let mut pipeline = gpu.create_radiance_pipeline();
+    let mut failures = vec![];
+    for x in [4.0, 24.0, 48.0] {
+        let mut state = state(3, 8.0, 4.0);
+        state.emissives.push(emitter(x, 20.0, 8.0, 0.1));
+        state.occluders.push(wall(36.0, 16.0, 4.0, 16.0));
+        for m in check_frame(&gpu, &mut pipeline, &state, 64, 64) {
+            failures.push(format!("emitter at {x}: {m}"));
+        }
+    }
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+/// The sizes are not multiples of the coarsest probe spacing, so blocks overhang the scene.
+#[test]
+#[ignore] // requires GPU
+fn textures_follow_the_settings_and_the_target_size() {
+    let gpu = TestGpu::new().expect("Failed to create GPU context");
+    let mut pipeline = gpu.create_radiance_pipeline();
+    let mut failures = vec![];
+    for (cascades, spacing, width, height) in
+        [(3, 8.0, 72, 40), (3, 4.0, 72, 40), (4, 4.0, 72, 40), (2, 4.0, 72, 40), (3, 4.0, 50, 90)]
+    {
+        let mut state = state(cascades, spacing, 4.0);
+        state.emissives.push(emitter(40.0, 28.0, 8.0, 0.1));
+        for m in check_frame(&gpu, &mut pipeline, &state, width, height) {
+            failures.push(format!("{cascades} cascades, spacing {spacing}, {width}x{height}: {m}"));
+        }
+    }
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}

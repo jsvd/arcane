@@ -33,8 +33,11 @@ struct RadianceParams {
 //   A = 1.0 if occluder, 0.0 if empty
 @group(0) @binding(1) var scene_tex: texture_2d<f32>;
 
-// Cascade texture: read (for merge pass, this is the upper cascade)
+// Merge pass: the ray-marched lower cascade. Finalize pass: the merged cascade 0.
 @group(0) @binding(2) var cascade_in: texture_2d<f32>;
+
+// Merge pass: the upper cascade, with all cascades above it already merged in
+@group(0) @binding(4) var upper_in: texture_2d<f32>;
 
 // Output: storage texture (write)
 @group(0) @binding(3) var cascade_out: texture_storage_2d<rgba16float, write>;
@@ -147,7 +150,7 @@ fn ray_march(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 
 // --- Merge pass ---
-// Merges upper cascade (cascade_in) into lower cascade (cascade_out).
+// Merges the upper cascade (upper_in) into the lower cascade (cascade_in) and writes cascade_out.
 // For each ray in the lower cascade, find matching direction rays in the
 // 4 nearest upper-cascade probes, interpolate, and combine.
 
@@ -187,11 +190,13 @@ fn merge_cascades(@builtin(global_invocation_id) gid: vec3<u32>) {
     let ray_local_y = gid.y % lower_rays_per_side;
 
     if block_x >= lower_probes_x || block_y >= lower_probes_y {
-        return; // keep existing value
+        textureStore(cascade_out, gid.xy, vec4<f32>(0.0));
+        return;
     }
 
     let ray_idx = ray_local_y * lower_rays_per_side + ray_local_x;
     if ray_idx >= lower_ray_count {
+        textureStore(cascade_out, gid.xy, vec4<f32>(0.0));
         return;
     }
 
@@ -268,9 +273,9 @@ fn merge_cascades(@builtin(global_invocation_id) gid: vec3<u32>) {
             let px = i32(up_bx * upper_rays_per_side + urx);
             let py = i32(up_by * upper_rays_per_side + ury);
 
-            let in_dims = textureDimensions(cascade_in);
+            let in_dims = textureDimensions(upper_in);
             if u32(px) < in_dims.x && u32(py) < in_dims.y {
-                let sample = textureLoad(cascade_in, vec2<i32>(px, py), 0);
+                let sample = textureLoad(upper_in, vec2<i32>(px, py), 0);
                 probe_rad = probe_rad + sample.rgb;
                 probe_vis = probe_vis + sample.a;
             }
