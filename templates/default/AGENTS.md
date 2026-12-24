@@ -31,7 +31,7 @@ src/
 Hot-reload: saving any `.ts` file loads the new code. A game that registers with `registerAgent({ game, world, commit })` goes on at the same tick. Any other game starts over. If the new code fails, the old code goes on, and the reason is in the terminal and in the answer of `hot_reload`.
 
 Imports use `@arcane/runtime/{module}`:
-`rendering`, `game`, `input`, `ui`, `state`, `sim`, `physics`, `tweening`, `particles`, `spatial`, `pathfinding`, `scenes`, `persistence`, `procgen`, `agent`, `testing`
+`rendering`, `game`, `input`, `ui`, `state`, `sim`, `physics`, `tweening`, `particles`, `spatial`, `rig`, `pathfinding`, `scenes`, `persistence`, `procgen`, `agent`, `testing`
 
 `host` also exists. It is how the engine talks to Rust, and a game does not need it. Files of your own game use relative paths with the extension, such as `./config.ts`.
 
