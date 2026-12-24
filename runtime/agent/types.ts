@@ -106,12 +106,14 @@ export type ActionResult<S> = Readonly<{
   error?: string;
 }>;
 
-/** One field that differs. A side that has no such field leaves it out. */
+/** One field that differs, or a list in which many entries do. A side that has no such field leaves it out. */
 export type StateChange = Readonly<{
   /** For `inspect` and `paths`. A list whose entries have an `id` uses it: `enemies.goblin.hp`. */
   path: string;
   before?: unknown;
   after?: unknown;
+  /** How many entries of the list at `path` changed, such as tiles. Name the list in `paths` to get each one. */
+  count?: number;
 }>;
 
 /** Named functions that measure something each time an agent looks, such as the camera position. */
