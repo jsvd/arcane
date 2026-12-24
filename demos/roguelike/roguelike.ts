@@ -33,6 +33,16 @@ export type RoguelikeState = {
   phase: "playing" | "dead" | "won";
 };
 
+/** How enemies react to a visible hero. Saves do not store these rules. */
+export type EnemyRules = Readonly<{
+  /** Enemies ignore a hero more than this many steps away. At 0 they never act. */
+  alertRadius: number;
+  /** Enemies skip the pursuit step on every turn divisible by this. They still attack. 0 means never. */
+  restEvery: number;
+}>;
+
+export const DEFAULT_ENEMY_RULES: EnemyRules = { alertRadius: 6, restEvery: 0 };
+
 const DIR_DELTA: Record<Direction, Vec2> = {
   up: { x: 0, y: -1 },
   down: { x: 0, y: 1 },
@@ -141,7 +151,11 @@ function roomCenter(room: Room): Vec2 {
   };
 }
 
-export function movePlayer(state: RoguelikeState, direction: Direction): RoguelikeState {
+export function movePlayer(
+  state: RoguelikeState,
+  direction: Direction,
+  rules: EnemyRules = DEFAULT_ENEMY_RULES,
+): RoguelikeState {
   if (state.phase !== "playing") return state;
 
   const delta = DIR_DELTA[direction];
@@ -158,7 +172,7 @@ export function movePlayer(state: RoguelikeState, direction: Direction): Rogueli
   // Check for wait
   if (direction === "wait") {
     newState.turn++;
-    newState = moveEnemies(newState);
+    newState = moveEnemies(newState, rules);
     newState.fov = computeFOV(newState.dungeon, newState.player.pos.x, newState.player.pos.y, 8, newState.fov);
     return newState;
   }
@@ -190,7 +204,7 @@ export function movePlayer(state: RoguelikeState, direction: Direction): Rogueli
     }
 
     newState.turn++;
-    newState = moveEnemies(newState);
+    newState = moveEnemies(newState, rules);
     newState.fov = computeFOV(newState.dungeon, newState.player.pos.x, newState.player.pos.y, 8, newState.fov);
     return newState;
   }
@@ -207,7 +221,7 @@ export function movePlayer(state: RoguelikeState, direction: Direction): Rogueli
   }
 
   // Enemy turn
-  newState = moveEnemies(newState);
+  newState = moveEnemies(newState, rules);
 
   // Recompute FOV
   newState.fov = computeFOV(newState.dungeon, newX, newY, 8, newState.fov);
@@ -215,10 +229,11 @@ export function movePlayer(state: RoguelikeState, direction: Direction): Rogueli
   return newState;
 }
 
-function moveEnemies(state: RoguelikeState): RoguelikeState {
+function moveEnemies(state: RoguelikeState, rules: EnemyRules): RoguelikeState {
   const newEntities = [...state.entities];
   let player = { ...state.player };
   const messages = [...state.messages];
+  const resting = rules.restEvery > 0 && state.turn % rules.restEvery === 0;
 
   for (let i = 0; i < newEntities.length; i++) {
     const enemy = newEntities[i];
@@ -230,12 +245,13 @@ function moveEnemies(state: RoguelikeState): RoguelikeState {
     const dx = player.pos.x - enemy.pos.x;
     const dy = player.pos.y - enemy.pos.y;
     const dist = Math.abs(dx) + Math.abs(dy);
+    if (dist > rules.alertRadius) continue;
 
     if (dist <= 1) {
       // Adjacent: attack player
       player = { ...player, hp: player.hp - enemy.attack };
       messages.push(`The ${enemy.name} hits you for ${enemy.attack} damage!`);
-    } else if (dist <= 6) {
+    } else if (!resting) {
       // Move toward player (simple: prefer axis with greater distance)
       let moveX = 0, moveY = 0;
       if (Math.abs(dx) >= Math.abs(dy)) {
