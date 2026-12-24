@@ -33,6 +33,7 @@ arcane/
 │   ├── technical-decisions.md     — ADR-style decision log
 │   ├── save-migrations.md         — Save versions, writing a migration, replays and saves
 │   ├── reviewing-promises.md      — What CI flags when a promise gets weaker, and how to accept a change
+│   ├── verification.md            — Which evidence supports which claim, and how to report it
 │   ├── documentation-refresh.md   — Checklist for auditing and refreshing all docs
 │   ├── publishing-guide.md        — crates.io release process and checklist
 │   ├── testing-hot-reload.md      — What a hot reload keeps, refused code, revisions, pause, hangs

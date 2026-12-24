@@ -322,7 +322,6 @@ The native host makes one call for each kind of draw in a pass, whatever the num
 - **Every state**: `checkReachableStates()` visits [every state](simulation.md#every-reachable-state) a small game can get to. It checks the invariants, whether a goal can be reached, and whether it can still be reached from everywhere
 - **Corpora**: `playCorpus()` lets scripted policies play many seeds, and `compareCorpora()` compares two versions of a game [seed by seed](simulation.md#comparing-versions-of-a-game), with sample sizes and intervals
 - **Verification reports**: `createReport()`, `reportText()` and `assertPassed()` keep "passed within these bounds" apart from "proved", and never pass a check that did not apply or did not finish
-- State snapshots for determinism verification
 - **Goal search**: `session.findActions()` runs the same breadth-first search over listed moves, each the actions of one tick, until it finds a goal. Check `status` before drawing a conclusion:
 
 | `status` | Meaning |

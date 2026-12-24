@@ -52,6 +52,9 @@ All notable changes to Arcane are documented here.
 - **`pause` and `resume`** for agents — in any game. A real-time game can be stepped with `play_frames`, and its actions are no longer stale
 - **Revisions** — `hot_reload` waits and says `reloaded`, `unchanged` or `refused`. The file watcher and agents never load the same edit twice, and a request for another `revision` is stale
 
+### Documentation
+- **What a check shows** — [a page](docs/verification.md) on which evidence supports which claim, for tests, searches, proofs, pictures and playtests. Guides that promised more than was tested are corrected. Among them: fast bodies in rigid body physics can pass through thin walls
+
 ### Security
 - **Debug servers were open to the network** — the MCP server, which is on by default, and the HTTP inspector accepted requests from other machines and from any web page. They could run game actions, run tests and reload. Both now listen on 127.0.0.1 only and refuse requests with a foreign `Host` or `Origin`. The catalog browser had the same hole for web pages. There is no option to expose them
 - **Catalog files** — `arcane catalog` served any file that the user could read, for paths with `..` or an absolute path in `/sprite/` and `/audio/`. `/pack-files/` listed images elsewhere. All three now stay inside the folder of the pack, also for encoded paths and symbolic links
