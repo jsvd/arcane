@@ -11,15 +11,13 @@ All notable changes to Arcane are documented here.
 - **Invariants** — `invariants` in `defineGame()` declare what must always hold, with an ID and a revision. `checked(game)` checks them after every live step and `checkRandomPlay(game, { seed })` in random games, where a failing game is shortened. `checkExample()` checks one written-out game. The engine adds that refused actions change nothing and that every step finishes. See [Simulation](docs/simulation.md#invariants)
 - **Verification reports** — results as versioned JSON and short text. A check that never applied, timed out or met something unsupported is never reported as passed, and only a proof is reported as proved
 - **`choices`** — an action with a number or text argument lists the values worth trying in a state, for random play
-
-### Fixed
-- **`@arcane/runtime/testing` in projects** — it only gave `describe`, `it` and `assert`. Importing anything else, such as `replay` or `assertSpriteDrawn`, failed to load
 - **`getTypedText()`** — the text typed this frame, with Shift, the keyboard layout and key repeat applied. Use it for text entry instead of polling every letter. `InputOverride` has a matching `typedText`
 
 ### Security
 - **Debug servers were open to the network** — the MCP server, which is on by default, and the HTTP inspector accepted requests from other machines and from any web page. They could run game actions, run tests and reload. Both now listen on 127.0.0.1 only and refuse requests with a foreign `Host` or `Origin`. The catalog browser had the same hole for web pages. There is no option to expose them
 
 ### Fixed
+- **`@arcane/runtime/testing` in projects** — it only gave `describe`, `it` and `assert`. Importing anything else, such as `replay` or `assertSpriteDrawn`, failed to load
 - **Keys with Shift held** — `isKeyDown("a")` was false while Shift was held, and pressing A, then Shift, then releasing A left `"a"` down for good. Letters now keep their name, and a key that types another symbol with Shift answers to both, such as `"="` and `"+"`. `" "` now works as a name for Space
 - **Keys after switching windows** — keys and mouse buttons no longer stay down when the window loses focus
 - **Text input in the UI showcase** — typed every letter twice, once in each case
