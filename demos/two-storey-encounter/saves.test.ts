@@ -44,10 +44,12 @@ describe("saves of the gatehouse", () => {
       const old = toSlots.up(state) as Encounter;
       const { space } = old;
       const spots = space.solids.flatMap(({ id }) => [...Array(25).keys()].map((i): Spot => ({ surface: id, gx: i % 5, gy: Math.floor(i / 5) })));
-      const heroes = spots.filter((at) => !spotProblem(space, MOVERS.hero, at));
-      const guards = spots.filter((at) => !spotProblem(space, MOVERS.guard, at));
+      // Version 2 also took the name of the low wall for the first step, which is as high. A save can have it
+      const real = (at: Spot) => at.surface === "low-wall" && at.gx === 4 && at.gy === 3 ? { ...at, surface: "stairs.1" } : at;
+      const heroes = spots.filter((at) => !spotProblem(space, MOVERS.hero, real(at)));
+      const guards = spots.filter((at) => !spotProblem(space, MOVERS.guard, real(at)));
       for (const hero of heroes) for (const guard of guards) {
-        if (spotProblem(space, MOVERS.hero, hero, [{ id: "guard", ...bodyAt(space, MOVERS.guard, guard) }])) continue;
+        if (spotProblem(space, MOVERS.hero, real(hero), [{ id: "guard", ...bodyAt(space, MOVERS.guard, guard) }])) continue;
         const before = { ...old, hero: { ...old.hero, at: hero }, guard: { ...old.guard, at: guard, seen: hero } };
         saveRules.validate!(later.reduce<unknown>((data, { up }) => up(data), before) as Encounter);
         pairs++;

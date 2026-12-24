@@ -1,6 +1,6 @@
 import { describe, it, assert } from "../testing/harness.ts";
 import { createRng } from "../state/index.ts";
-import { findSpacePath, legalSteps, spaceProblems, stepProblem, tileArea } from "./index.ts";
+import { findSpacePath, legalSteps, spaceProblems, spotProblem, stepProblem, tileArea } from "./index.ts";
 import type { Area, Connection, Mover, Space, Spot, Volume } from "./index.ts";
 
 // The reference fills cubes of 16 units and pushes a body through them, one cube at a time. It tries every
@@ -76,7 +76,7 @@ function reference({ solids, connections }: Space, mover: Mover, obstacles: read
     }
     return best;
   }
-  return { places, costs, legal: (from: Place, to: Place) => nextTo.get(nameOf(from))!.some((next) => nameOf(next) === nameOf(to)) };
+  return { places, costs, carries, legal: (from: Place, to: Place) => nextTo.get(nameOf(from))!.some((next) => nameOf(next) === nameOf(to)) };
 }
 
 type Rng = ReturnType<typeof createRng>;
@@ -132,14 +132,24 @@ describe("movement against cubes", () => {
       const about = `level ${level}: ${JSON.stringify({ space, mover, obstacles })}`;
       const heightOf = (surface: string) => space.solids.find(({ id }) => id === surface)!.top;
       const placeOf = ({ surface, gx, gy }: Spot): Place => ({ gx, gy, z: heightOf(surface) });
-      const spotOf = ({ gx, gy, z }: Place): Spot => ({ surface: space.solids.find(({ top }) => top === z)!.id, gx, gy });
       const truth = reference(space, mover, obstacles);
+      const spotOf = (place: Place): Spot => {
+        const level = space.solids.filter(({ top }) => top === place.z);
+        const { id } = level.find((solid) => truth.carries(solid, place)) ?? level[0];
+        return { surface: id, gx: place.gx, gy: place.gy };
+      };
       if (truth.places.length === 0) continue;
 
       for (const from of truth.places) {
         const legal = truth.places.filter((to) => truth.legal(from, to)).map(nameOf).sort();
         assert.deepEqual(legalSteps(space, mover, spotOf(from), obstacles).map((to) => nameOf(placeOf(to))).sort(), legal,
           `steps from ${nameOf(from)}, ${about}`);
+        for (const solid of mover.flies ? [] : space.solids.filter(({ top }) => top === from.z)) {
+          const named = { ...spotOf(from), surface: solid.id };
+          const carried = truth.carries(solid, from);
+          assert.equal(spotProblem(space, mover, named, obstacles) === null, carried, `"${solid.id}" at ${nameOf(from)}, ${about}`);
+          count(carried ? "right name" : "wrong name");
+        }
         const to = rng.pick(truth.places);
         assert.equal(stepProblem(space, mover, spotOf(from), spotOf(to), obstacles) === null, truth.legal(from, to),
           `${nameOf(from)} to ${nameOf(to)}, ${about}`);
@@ -179,7 +189,7 @@ describe("movement against cubes", () => {
         }
       }
     }
-    for (const kind of ["found", "not found", "flight", "flight up or down", "drop", "step", "connection"]) {
+    for (const kind of ["found", "not found", "flight", "flight up or down", "drop", "step", "connection", "right name", "wrong name"]) {
       assert.ok(seen[kind] > 100, `only ${seen[kind]} of ${kind}`);
     }
   });

@@ -97,7 +97,7 @@ An actor has a square body in the middle of its tile. It is as wide as the tile 
 
 - It goes to one of the four tiles beside its own. There are no diagonal steps.
 - Its body goes up or down over the lower of the two tiles, and across at the greater height. Nothing may be in the space it passes through. So a wall between two tiles stops it, and climbing needs headroom over the lower tile.
-- **A walker** needs one surface under the whole tile at both ends.
+- **A walker** needs one surface under the whole tile at both ends, and the spot must name it. The name of another surface is refused, even if that one is as high.
 - **A walker never goes straight up or down.** The spots above and below each other on one tile are not joined, not even by a connection. A ladder ends beside its foot, through a hole.
 
 | A walker may change its height | When |
@@ -109,7 +109,7 @@ An actor has a square body in the middle of its tile. It is as wide as the tile 
 
 Wide stairs join the tiles that are side by side, lane by lane. An actor whose `step` is as high as a stair does not need the connection, so removing the connection does not stop it.
 
-**A flier** does one thing per step: to a tile beside its own at the same height, or straight up or down. It stops only at the heights of surfaces, and stays in the rectangle around all solids. That includes pits without a bottom. Over a hole its spot is still level with a surface, such as `{ surface: "upper", gx: 3, gy: 3 }`, but it is in the air. It has landed when a walker of its size could stand there:
+**A flier** does one thing per step: to a tile beside its own at the same height, or straight up or down. It stops only at the heights of surfaces, and stays in the rectangle around all solids. That includes pits without a bottom. Over a hole its spot is still level with a surface, such as `{ surface: "upper", gx: 3, gy: 3 }`, but it is in the air. For a flier the surface only gives the height, so any surface of that height is accepted. It has landed when a walker of its size could stand there:
 
 ```ts
 const landed = spotProblem(level, { ...bat, flies: false }, spot) === null;
@@ -124,7 +124,7 @@ Pass them as `obstacles`: `{ id: "guard", ...bodyAt(level, GUARD, guard) }`. The
 - A path is a cheapest one. A step costs 1, up, down and across alike. `cost` gives a spot another cost of at least 1.
 - `found: false` means that there is no way, unless `truncated` is true. That happens only with `maxIterations`. A blocked start or goal is not found either.
 - Equally cheap paths are always decided in the same way. The order of the solids, connections and obstacles has no effect.
-- Where two surfaces have the same height on a tile, both names are accepted. Paths use the smaller ID.
+- Where two surfaces of the same height both carry a tile, both names are accepted. Paths use the smaller ID.
 
 ### When a path is out of date
 

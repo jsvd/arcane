@@ -8,7 +8,7 @@ import type { Area, Box, Space, Volume } from "./types.ts";
 /**
  * A place for an actor: over a tile, with its feet as high as a surface. It is plain data.
  *
- * A walker needs the surface under the whole tile. A flier can also be beside it or over a hole, and is then in the air.
+ * A walker needs this very surface under the whole tile. A flier can also be beside it or over a hole, and is then in the air.
  */
 export type Spot = Readonly<{
   /** ID of the solid whose top gives the height. */
@@ -84,9 +84,12 @@ function movementRules({ solids, connections }: Space, mover: Mover, obstacles: 
   }
 
   // Where two surfaces at one height carry the tile, both names give the same node.
+  // Any other name is no floor for a walker, also when another surface there is as high.
   function node({ surface, gx, gy }: Spot): Node | null {
     const solid = solids.find(({ id }) => id === surface);
-    return solid ? nodeAt(solid.top, gx, gy, surface) : null;
+    if (!solid) return null;
+    if (!flies && !supports(solid, tileArea(gx, gy))) return { surface, gx, gy, z: solid.top, floor: false };
+    return nodeAt(solid.top, gx, gy, surface);
   }
   function nodeAt(z: number, gx: number, gy: number, surface: string): Node {
     const floor = tile(gx, gy).floors.find(({ top }) => top === z);

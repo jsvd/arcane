@@ -79,7 +79,7 @@ The hero has one thing in hand: the sword does 2, bare hands do 1, and the shiel
 
 **Not meant, but accepted:** the trick takes 35 turns instead of 21. The guard now meets the hero right at the head of the stairs and never stands on the cracked tile by itself, so it has to be lured down and up again first. The fight takes as long as before.
 
-**Also fixed:** `stepProblem` accepts a spot with the name of any surface of the same height, so an agent could walk to the first step under the name `low-wall`. A key on that step was then not picked up. Such a walk is refused now. The arrow keys, the mouse and paths never gave that name.
+**Also fixed:** `stepProblem` accepted a spot with the name of any surface of the same height, so an agent could walk to the first step under the name `low-wall`. A key on that step was then not picked up. Such a walk is refused now, since [#139](https://github.com/jsvd/arcane/issues/139) by the engine itself. The arrow keys, the mouse and paths never gave that name.
 
 **The view changed too.** Behind the new stairs the old cutaway opened the floor under the hero's feet, and clicks fell through. Now the floor stays whole while the hero is upstairs, the east wall is always faded, and a faded floor can be clicked if nothing is behind it.
 
@@ -111,7 +111,6 @@ Found while making and changing this game. Each entry was worked around here.
 | Missing | What it cost here |
 | --- | --- |
 | **Moving a level that saves contain.** The [guide](../../docs/spatial.md#data) says to keep a space that can change in the state. Then every change of the building needs a migration with a copy of the new one, and new places for everyone in it | Half of [saves.ts](saves.ts), and a test over all pairs of places |
-| **Strict spots.** `stepProblem` and `spotProblem` accept the name of a surface that is not on that tile at all, if it has the same height. The guide only promises this for two surfaces on one tile | A key that could not be picked up. The rule for `walk` checks it now |
 | **Who can reach whom.** There is no query for "beside" with height | `beside` in [encounter.ts](encounter.ts). The first version let the bat fly into the hero's head |
 | **A lock in level data.** `compileLevel` checks that an exit can be reached, and knows no doors or keys | The gate is a tile with a rule. That the key can be had is only shown by the routes |
 | **Checking a loaded state.** Invariants run in a step, not on loading | `validate` in saves.ts calls them by hand |

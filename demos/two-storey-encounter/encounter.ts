@@ -150,11 +150,7 @@ export const encounter = defineGame({
       choices: (state) => legalSteps(state.space, MOVERS.hero, state.hero.at),
       available(state, to) {
         if (playing(state) !== true) return playing(state);
-        const problem = stepProblem(state.space, MOVERS.hero, state.hero.at, to, others(state, "hero"));
-        if (problem) return problem;
-        // `stepProblem` takes the name of any surface of the same height. Two names for one spot would not be `same`
-        const floor = state.space.solids.find(({ id }) => id === to.surface)!;
-        return supports(floor, tileArea(to.gx, to.gy)) || `"${to.surface}" is not at (${to.gx}, ${to.gy})`;
+        return stepProblem(state.space, MOVERS.hero, state.hero.at, to, others(state, "hero")) ?? true;
       },
       run: (state, { surface, gx, gy }): Encounter => ({ ...state, hero: { ...state.hero, at: { surface, gx, gy } } }),
     },
