@@ -14,6 +14,11 @@
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
+    // The import names arcane resolves at run time
+    "paths": {
+      "@arcane/runtime/*": ["./runtime/*/index.ts", "./runtime/*.ts", "./runtime/*"],
+      "@arcane-engine/runtime/*": ["./runtime/*/index.ts"]
+    },
 
     // Output (we don't emit, just check types)
     "noEmit": true,
@@ -30,12 +35,12 @@
     "types": []
   },
   "include": [
-    "runtime/**/*.ts"
+    "runtime/**/*.ts",
+    "demos/**/*.ts"
   ],
   "exclude": [
     "node_modules",
     "target",
-    ".arcane",
-    "demos"
+    ".arcane"
   ]
 }

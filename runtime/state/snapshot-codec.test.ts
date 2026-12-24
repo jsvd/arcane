@@ -48,6 +48,10 @@ describe("logical snapshot codec", () => {
     assert.throws(() => encodeSnapshot({ fake: { snapshot() { return createRng(42).snapshot(); } } }), /\$\.fake\.snapshot/);
   });
 
+  it("says where a function in state belongs", () => {
+    assert.throws(() => encodeSnapshot({ onClick: () => {} }), /\$\.onClick.*keep functions outside game state/);
+  });
+
   it("rejects custom fields and accessors on RNG handles", () => {
     const rng = createRng(42);
     const withCustomField = Object.assign(rng, { count: 10 });

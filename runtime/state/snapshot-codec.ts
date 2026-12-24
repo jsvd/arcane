@@ -72,6 +72,9 @@ function capture(value: unknown): Node {
     if (current === undefined) return ["undefined"];
     if (current === null || typeof current === "boolean" || typeof current === "string") return current;
     if (typeof current === "number") return Object.is(current, -0) ? ["-0"] : finiteNumber(current, path);
+    if (typeof current === "function") {
+      invalid(path, "unsupported value of type function; keep functions outside game state");
+    }
     if (typeof current !== "object") invalid(path, `unsupported value of type ${typeof current}`);
 
     const id = ids.get(current);
