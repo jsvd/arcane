@@ -72,16 +72,18 @@ try {
 }
 
 // --- Animation Setup ---
-// Real sprite is 256×128 (8 frames per direction × 4 directions = 32×32 per frame)
+// The sheet is 192×128: 8 frames per direction × 4 directions, 24×32 pixels per frame
 //
 // Spritesheet grid layout:
-//   Row 0: Up/North animations (frames 0-7)
-//   Row 1: Down/South animations (frames 8-15)
+//   Row 0: Down/South animations (frames 0-7)
+//   Row 1: Up/North animations (frames 8-15)
 //   Row 2: Left/West animations (frames 16-23)
 //   Row 3: Right/East animations (frames 24-31)
 //
-const FRAME_SIZE = 32;        // Size in spritesheet (32×32)
-const DISPLAY_SIZE = 96;       // Size to draw (3x bigger)
+const FRAME_W = 24;           // Size in the sheet
+const FRAME_H = 32;
+const DISPLAY_W = FRAME_W * 3; // Size to draw
+const DISPLAY_H = FRAME_H * 3;
 const COLS = 8;               // 8 animation frames per direction
 const ROWS = 4;               // 4 directions (up, down, left, right)
 const WALK_FPS = 10;
@@ -89,8 +91,8 @@ const WALK_FPS = 10;
 // Create animation
 const walkAnimDef = createAnimation(
   characterTexture,
-  FRAME_SIZE,
-  FRAME_SIZE,
+  FRAME_W,
+  FRAME_H,
   assetsExist ? 8 : 4,   // 8 frames per direction for real sprite, 4 for placeholder
   WALK_FPS,
   { loop: true }
@@ -223,8 +225,8 @@ game.onFrame((ctx) => {
       // Recreate animation with new texture
       const newAnimDef = createAnimation(
         characterTexture,
-        FRAME_SIZE,
-        FRAME_SIZE,
+        FRAME_W,
+        FRAME_H,
         8,
         WALK_FPS,
         { loop: true }
@@ -237,9 +239,9 @@ game.onFrame((ctx) => {
 
   // Draw character (3x bigger than spritesheet size)
   // Determine which row based on direction
-  let row = 1;  // Default: down/south (row 1)
-  if (state.dirY === -1) row = 1;      // Up/North (row 1) - swapped
-  else if (state.dirY === 1) row = 0;   // Down/South (row 0) - swapped
+  let row = 1;  // Default: up/north
+  if (state.dirY === -1) row = 1;      // Up/North
+  else if (state.dirY === 1) row = 0;   // Down/South
   else if (state.dirX === -1) row = 2;  // Left/West (row 2)
   else if (state.dirX === 1) row = 3;   // Right/East (row 3)
 
@@ -255,10 +257,10 @@ game.onFrame((ctx) => {
 
       drawSprite({
         textureId: characterTexture,
-        x: state.x - DISPLAY_SIZE / 2,
-        y: state.y - DISPLAY_SIZE / 2,
-        w: DISPLAY_SIZE,
-        h: DISPLAY_SIZE,
+        x: state.x - DISPLAY_W / 2,
+        y: state.y - DISPLAY_H / 2,
+        w: DISPLAY_W,
+        h: DISPLAY_H,
         uv: { x: uvX, y: uvY, w: uvW, h: uvH },
         layer: 1,
       });
@@ -266,10 +268,10 @@ game.onFrame((ctx) => {
       // Placeholder animation
       drawAnimatedSprite(
         state.walkAnim,
-        state.x - DISPLAY_SIZE / 2,
-        state.y - DISPLAY_SIZE / 2,
-        DISPLAY_SIZE,
-        DISPLAY_SIZE,
+        state.x - DISPLAY_W / 2,
+        state.y - DISPLAY_H / 2,
+        DISPLAY_W,
+        DISPLAY_H,
         {
           layer: 1,
         },
@@ -280,10 +282,10 @@ game.onFrame((ctx) => {
     const idleUvX = 0;
     drawSprite({
       textureId: characterTexture,
-      x: state.x - DISPLAY_SIZE / 2,
-      y: state.y - DISPLAY_SIZE / 2,
-      w: DISPLAY_SIZE,
-      h: DISPLAY_SIZE,
+      x: state.x - DISPLAY_W / 2,
+      y: state.y - DISPLAY_H / 2,
+      w: DISPLAY_W,
+      h: DISPLAY_H,
       uv: assetsExist ? { x: idleUvX, y: uvY, w: 1 / COLS, h: uvH } : undefined,
       layer: 1,
     });
@@ -291,7 +293,7 @@ game.onFrame((ctx) => {
 
   // --- HUD ---
   const assetStatus = state.assetsLoaded
-    ? "✓ Real assets loaded (256×128 spritesheet)"
+    ? "✓ Real assets loaded (192×128 spritesheet)"
     : "ℹ Using placeholders (see README.md)";
 
   hud.text(assetStatus, 10, 10, {
@@ -300,7 +302,7 @@ game.onFrame((ctx) => {
 
   // Show detected spritesheet grid info
   if (state.assetsLoaded) {
-    hud.text(`Grid: ${COLS} cols × ${ROWS} rows = ${COLS * ROWS} frames @ ${FRAME_SIZE}×${FRAME_SIZE} px`, 10, 35, {
+    hud.text(`Grid: ${COLS} cols × ${ROWS} rows = ${COLS * ROWS} frames @ ${FRAME_W}×${FRAME_H} px`, 10, 35, {
       scale: 1.5,
       tint: Colors.LIGHT_GRAY,
     });
@@ -327,8 +329,7 @@ game.onFrame((ctx) => {
 
   if (state.assetsLoaded && state.isWalking) {
     const frameNum = state.walkAnim.frame;
-    const dirRow = state.dirY === -1 ? 0 : state.dirY === 1 ? 1 : state.dirX === -1 ? 2 : 3;
-    hud.text(`Frame: ${frameNum + 1}/${COLS} from Row ${dirRow}`, 10, 135, {
+    hud.text(`Frame: ${frameNum + 1}/${COLS} from Row ${row}`, 10, 135, {
       scale: 1.5,
       tint: Colors.LIGHT_GRAY,
     });

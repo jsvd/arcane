@@ -8,14 +8,12 @@ This demo works with fallback colored squares if assets are missing, but to test
 
 ### Sprite Sheet (`assets/character.png`)
 
-A horizontal sprite sheet with 5 frames:
-- Frame 0: Idle (facing right)
-- Frames 1-4: Walk cycle (4 frames)
+One row of 8 frames for each direction: down, up, left, right. The first frame of a row is also the idle one.
 
-**Recommended specs:**
 - Format: PNG with transparency
-- Size: 32×32 pixels per frame (160×32 total)
-- Layout: Horizontal strip (5 frames in one row)
+- Size: 24×32 pixels per frame, 192×128 in total
+
+For a sheet with other sizes, change `FRAME_W`, `FRAME_H`, `COLS` and `ROWS` in the code.
 
 **Where to get free sprites:**
 - [Kenney.nl](https://kenney.nl/assets) - CC0 game assets
