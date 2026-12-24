@@ -393,6 +393,7 @@ arcane/
 │   ├── sprite-demo/               — Phase 5.5 demo: asset loading validation with sprite sheet + sound
 │   ├── tilemap-showcase/          — Phase 14 demo: layers, auto-tiling, animated tiles
 │   ├── tower-defense/             — Phase 5 demo: tower placement, enemy waves, pathfinding
+│   ├── two-storey-encounter/      — Acceptance game of the roadmap on two floors, with the saves and recordings of its old revisions
 │   ├── two-storey-ruin/           — Shared test level for height, navigation, sight, authoring and stacked rendering, and a small game on it
 │   ├── ui-showcase/               — Phase 16 demo: interactive UI widgets
 │   ├── verified-transfer/         — Proof pilot: a transfer as data, run in a game and checked by Z3
@@ -430,6 +431,7 @@ arcane/
 │   ├── check-browser.mjs          — Plays such builds in Chromium and compares them with Node and the native window
 │   ├── browser/                   — Page template, probe, Chromium driver and test pages of these two
 │   ├── check-encounter.mjs        — Prints the frames and forks of the reference encounter
+│   ├── check-two-storey.mjs       — Plays the two-storey encounter headless, in a window and in Chromium, and keeps its history
 │   ├── check-stacked-floors.mjs   — Compares stacked floors in a window with reference frames, and clicks on them
 │   ├── smoke-test.sh              — Creates, tests and describes new projects from both templates
 │   ├── update-manifest.mjs        — Writes the manifest of the encounter again

@@ -115,6 +115,54 @@
       },
       "available": "(state, to) => canMove(state, \"hero\", to)",
       "choices": "(state) => legalSteps(state.space, MOVERS.hero, state.hero)"
+    },
+    "two-storey-encounter/attack": {
+      "args": {
+        "target": [
+          "guard"
+        ]
+      },
+      "available": "available(state) { if (playing(state) !== true) return playing(state); if (state.guard.hp === 0) return \"The guard is dead\"; return beside(state) || \"The guard is out of reach\"; }",
+      "choices": null
+    },
+    "two-storey-encounter/equip": {
+      "args": {
+        "item": [
+          "sword",
+          "shield"
+        ]
+      },
+      "available": "available(state, { item }) { if (playing(state) !== true) return playing(state); return state.hero.equipped !== item || `The ${item} is in hand already`; }",
+      "choices": null
+    },
+    "two-storey-encounter/leave": {
+      "args": {},
+      "available": "available(state) { if (playing(state) !== true) return playing(state); if (!same(state.hero.at, places.gate)) return \"The gate is somewhere else\"; return state.key === \"hero\" || \"The gate is locked, and the hero does not have the key\"; }",
+      "choices": null
+    },
+    "two-storey-encounter/smash": {
+      "args": {},
+      "available": "available(state) { if (playing(state) !== true) return playing(state); const { surface, gx, gy } = state.hero.at; if (!supports(state.space.solids.find(({ id }) => id === \"upper\") , tileArea(places.crack.gx, places.crack.gy))) { return \"The cracked tile is broken already\"; } if (surface !== \"upper\" || Math.abs(gx - places.crack.gx) + Math.abs(gy - places.crack.gy) !== 1) return \"The cracked tile is out of reach\"; return true; }",
+      "choices": null
+    },
+    "two-storey-encounter/steal": {
+      "args": {},
+      "available": "available(state) { if (playing(state) !== true) return playing(state); if (state.key !== \"guard\") return \"The guard does not have the key\"; if (state.guard.dazed === 0) return \"The guard is on its feet\"; return beside(state) || \"The guard is out of reach\"; }",
+      "choices": null
+    },
+    "two-storey-encounter/wait": {
+      "args": {},
+      "available": "({ phase } ) => phase === \"playing\" || \"The game is over\"",
+      "choices": null
+    },
+    "two-storey-encounter/walk": {
+      "args": {
+        "surface": "string",
+        "gx": "int",
+        "gy": "int"
+      },
+      "available": "available(state, to) { if (playing(state) !== true) return playing(state); return stepProblem(state.space, MOVERS.hero, state.hero.at, to, others(state, \"hero\")) ?? true; }",
+      "choices": "(state) => legalSteps(state.space, MOVERS.hero, state.hero.at)"
     }
   },
   "promises": {
@@ -366,6 +414,30 @@
       "description": "Each actor is where its own rules allow it to be",
       "when": "({ phase }) => phase !== \"caught\"",
       "state": "state(state) { for (const id of Object.keys(MOVERS) ) { const problem = spotProblem(state.space, MOVERS[id], state[id], others(state, id)); if (problem) return `${id}: ${problem}`; } return true; }"
+    },
+    "two-storey-encounter/encounter.everyone-fits": {
+      "revision": 1,
+      "description": "Everyone alive is where the rules of movement allow it",
+      "when": null,
+      "state": "state(state) { for (const who of Object.keys(MOVERS) ) { const problem = state[who].hp > 0 && spotProblem(state.space, MOVERS[who], state[who].at, others(state, who)); if (problem) return `${who}: ${problem}`; } return true; }"
+    },
+    "two-storey-encounter/encounter.gate-needs-key": {
+      "revision": 1,
+      "description": "Nobody leaves without the key, or from anywhere but the gate",
+      "when": "({ before, after }) => before.phase === \"playing\" && after.phase === \"escaped\"",
+      "step": "({ before }) => (before.key === \"hero\" && same(before.hero.at, places.gate)) || \"The hero left without the key\""
+    },
+    "two-storey-encounter/encounter.hp-in-bounds": {
+      "revision": 1,
+      "description": "HP stay between 0 and the start, and the hero is dead at 0",
+      "when": null,
+      "state": "state({ hero, guard, phase }) { if (hero.hp < 0 || hero.hp > HERO_HP || guard.hp < 0 || guard.hp > GUARD_HP) return `Hero ${hero.hp}, guard ${guard.hp}`; return (hero.hp === 0) === (phase === \"dead\") || `The hero has ${hero.hp} HP and the phase is ${phase}`; }"
+    },
+    "two-storey-encounter/encounter.key-is-somewhere": {
+      "revision": 1,
+      "description": "The key is with someone alive or lies on a floor",
+      "when": "({ phase }) => phase !== \"dead\"",
+      "state": "state({ key, space, ...state }) { if (typeof key === \"string\") return state[key].hp > 0 || `The key is with the dead ${key}`; const floor = space.solids.find(({ id }) => id === key.surface); return (floor !== undefined && supports(floor, tileArea(key.gx, key.gy))) || \"The key lies in the air\"; }"
     }
   },
   "checks": {
@@ -549,6 +621,60 @@
           "one-key-per-lock"
         ]
       }
+    },
+    "two-storey-encounter-fight": {
+      "game": "two-storey-encounter",
+      "revision": 1,
+      "method": "example",
+      "tool": "arcane.example",
+      "module": "demos/two-storey-encounter/encounter.ts",
+      "options": {
+        "route": "fight"
+      },
+      "limits": {
+        "seed": 1,
+        "steps": 19
+      },
+      "assumptions": [
+        "Rules and invariants read only what they are given"
+      ],
+      "results": {
+        "passed-within-bounds": [
+          "encounter.everyone-fits",
+          "encounter.gate-needs-key",
+          "encounter.hp-in-bounds",
+          "encounter.key-is-somewhere",
+          "engine.rejection-is-atomic",
+          "engine.steps-complete"
+        ]
+      }
+    },
+    "two-storey-encounter-trick": {
+      "game": "two-storey-encounter",
+      "revision": 1,
+      "method": "example",
+      "tool": "arcane.example",
+      "module": "demos/two-storey-encounter/encounter.ts",
+      "options": {
+        "route": "trick"
+      },
+      "limits": {
+        "seed": 1,
+        "steps": 22
+      },
+      "assumptions": [
+        "Rules and invariants read only what they are given"
+      ],
+      "results": {
+        "passed-within-bounds": [
+          "encounter.everyone-fits",
+          "encounter.gate-needs-key",
+          "encounter.hp-in-bounds",
+          "encounter.key-is-somewhere",
+          "engine.rejection-is-atomic",
+          "engine.steps-complete"
+        ]
+      }
     }
   },
   "skipped": {
@@ -560,6 +686,9 @@
     },
     "structured-template": {
       "reason": "It imports the runtime as a new project does. smoke-test.sh runs its tests in one"
+    },
+    "two-storey-encounter-random-play": {
+      "reason": "encounter.test.ts plays it from three starts, because one start does not reach every promise"
     }
   },
   "tests": {
@@ -894,6 +1023,25 @@
       "caughtBy": [
         "runtime/sim/sim.test.ts > continues one random stream from step to step",
         "runtime/agent/sim.test.ts > resolves key presses, agent calls and headless steps the same, illegal actions included"
+      ]
+    },
+    "gatehouse-gate-without-key": {
+      "breaks": "The hero leaves the gatehouse without the key",
+      "caughtBy": [
+        "demos/two-storey-encounter/encounter.test.ts > keeps the gate shut without the key",
+        "demos/two-storey-encounter/encounter.test.ts > keeps its promises in random games"
+      ]
+    },
+    "gatehouse-key-in-the-air": {
+      "breaks": "A key stays where the floor under it broke",
+      "caughtBy": [
+        "demos/two-storey-encounter/encounter.test.ts > drops the key with the floor that it lies on"
+      ]
+    },
+    "gatehouse-step-hides-guard": {
+      "breaks": "A click on the guard behind a faded step hits the step",
+      "caughtBy": [
+        "demos/two-storey-encounter/encounter-visual.test.ts > /same \"trick\"/"
       ]
     },
     "glass-stops-sight": {

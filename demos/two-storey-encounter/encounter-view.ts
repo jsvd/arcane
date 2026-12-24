@@ -1,0 +1,140 @@
+/** Draws the encounter from the space in its state, and finds what a pixel shows. Nothing here changes the game. */
+import { drawSprite, uploadRgbaTexture } from "../../runtime/rendering/index.ts";
+import {
+  bodyAt, cutaway, drawOrder, pickSpots, spaceToPixels, supports, tileArea, tileParts, TILE_UNITS as T,
+} from "../../runtime/spatial/index.ts";
+import type { Area, Box, Cutaway, Spot, Volume } from "../../runtime/spatial/index.ts";
+import { rgb } from "../../runtime/ui/index.ts";
+import { drawBox } from "../two-storey-ruin/box-sprites.ts";
+import type { Color } from "../two-storey-ruin/box-sprites.ts";
+import { RUIN_VIEW as VIEW } from "../two-storey-ruin/ruin.ts";
+import { drawFigure } from "./art.ts";
+import type { Figure } from "./art.ts";
+import { MOVERS } from "./encounter.ts";
+import type { Actor, Encounter } from "./encounter.ts";
+import { gatehouse } from "./level.ts";
+
+export { VIEW };
+/** What the player wants to see: what matters, or one floor. */
+export type Floor = "auto" | "ground" | "upper";
+type Piece = Box & { draw: (depth: number) => void };
+
+/** Everything of the building is on this layer. Only the depth orders it. */
+const LAYER = 0;
+const STONE = rgb(150, 156, 164);
+const IRON = rgb(208, 168, 92);
+const DARK = rgb(48, 44, 52);
+const MARK = rgb(102, 222, 209);
+const LEAF = rgb(96, 170, 84);
+const FERN = ["#..#..#", ".#.#.#.", "..###..", "#..#..#", ".#.#.#.", "..###..", "...#..."];
+const fern = uploadRgbaTexture("gatehouse fern", 7, 7,
+  new Uint8Array(FERN.flatMap((row) => [...row].flatMap((dot) => [255, 255, 255, dot === "#" ? 255 : 0]))));
+
+/** Steps can hide someone too. They stay half visible and can be clicked, because the player has to walk on them. */
+const isStep = ({ id }: Volume): boolean => id.startsWith("stairs.");
+export const topOf = (state: Encounter, surface: string): number => state.space.solids.find(({ id }) => id === surface)!.top;
+const alive = (state: Encounter) => (Object.keys(MOVERS) as Actor[]).filter((who) => state[who].hp > 0);
+/** The body of an actor as it is drawn: thinner than its tile, and flat on the floor when it is dazed. */
+const drawnBody = (state: Encounter, who: Actor): Volume => {
+  const height = who === "guard" && state.guard.dazed ? 32 : MOVERS[who].height;
+  return { id: who, ...bodyAt(state.space, { ...MOVERS[who], height, width: 28 }, state[who].at) };
+};
+
+/** Something flat on a floor, `inset` units from the edges of its tile. */
+function onFloor(state: Encounter, { surface, gx, gy }: Spot, inset: number): Box {
+  const { x0, y0, x1, y1 } = tileArea(gx, gy);
+  const z = topOf(state, surface);
+  return { area: { x0: x0 + inset, y0: y0 + inset, x1: x1 - inset, y1: y1 - inset }, bottom: z, top: z };
+}
+
+/** The building with everything taken out that hides someone, the key or a step. Draw it and pick from it. */
+export function openView(state: Encounter, floor: Floor): Cutaway {
+  const { solids } = state.space;
+  if (floor === "upper") return { solids: [...solids], cut: [] };
+  const show: Box[] = [
+    ...alive(state).map((who) => drawnBody(state, who)),
+    ...solids.filter(isStep).map((step) => ({ ...step, bottom: step.top })),
+    ...(typeof state.key === "object" ? [onFloor(state, state.key, 16)] : []),
+  ];
+  const open = cutaway(solids, show, VIEW);
+  if (floor === "auto") return open;
+  return {
+    solids: open.solids.map((solid) => solid.id === "upper" ? { ...solid, holes: [solid.area] } : solid),
+    cut: [...open.cut.filter(({ id }) => id !== "upper"), ...solids.filter(({ id }) => id === "upper").flatMap(tileParts)],
+  };
+}
+
+/** What is drawn at a pixel: an actor by name, or the spot. An actor behind a faded step comes before the step. */
+export function pointedAt(state: Encounter, { solids, cut }: Cutaway, x: number, y: number): Actor | Spot | null {
+  const bodies = alive(state).map((who) => drawnBody(state, who));
+  const actor = pickSpots([...solids, ...bodies], x, y, VIEW)[0]?.surface;
+  if (actor && actor in MOVERS) return actor as Actor;
+  return pickSpots([...solids, ...cut.filter(isStep)], x, y, VIEW)[0] ?? null;
+}
+
+const stone = ({ area }: Box): Color => {
+  const light = (Math.floor(area.x0 / T) + Math.floor(area.y0 / T)) % 2 ? 0.93 : 1;
+  return { r: STONE.r * light, g: STONE.g * light, b: STONE.b * light, a: 1 };
+};
+
+export function drawEncounter(state: Encounter, { floor = "auto", path = [] }: { floor?: Floor; path?: readonly Spot[] } = {}): void {
+  const { places, decoration } = gatehouse;
+  const open = openView(state, floor);
+  const pieces: Piece[] = [];
+  const add = (box: Box, tint: Color, look: { opacity?: number; gaps?: boolean } = {}) =>
+    pieces.push({ ...box, draw: (depth) => drawBox(box, { tint, layer: LAYER, depth, ...look }) });
+  /** A figure that stands in a box, and things that it holds. */
+  const stand = (box: Box, figures: [name: Figure, dx: number, dy: number][]) => {
+    const { x0, y0, x1, y1 } = box.area;
+    const { x, y } = spaceToPixels((x0 + x1) / 2, (y0 + y1) / 2, box.bottom, VIEW);
+    pieces.push({ ...box, draw: (depth) => figures.forEach(([name, dx, dy]) => drawFigure(name, x + dx, y + 3 + dy, { layer: LAYER, depth })) });
+  };
+
+  for (const part of open.solids.flatMap(tileParts)) add(part, stone(part));
+  for (const part of open.cut) add(part, stone(part), { opacity: isStep(part) ? 0.5 : 0.2 });
+
+  // The gate in the south wall. It goes up when the hero leaves.
+  const { x0, x1, y1 } = tileArea(places.gate.gx, places.gate.gy);
+  const lifted = state.phase === "escaped" ? 80 : 0;
+  const post = (x: number): Area => ({ x0: x, y0: y1, x1: x + 8, y1: y1 + 8 });
+  add({ area: post(x0 - 8), bottom: -16, top: 144 }, stone({ area: post(x0), bottom: 0, top: 0 }));
+  add({ area: post(x1), bottom: -16, top: 144 }, stone({ area: post(x1), bottom: 0, top: 0 }));
+  add({ area: { x0, y0: y1, x1, y1: y1 + 8 }, bottom: lifted, top: 128 }, IRON, { gaps: true });
+
+  if (supports(open.solids.find(({ id }) => id === "upper")!, tileArea(places.crack.gx, places.crack.gy))) {
+    const { area: { x0, y0 }, top } = onFloor(state, places.crack, 0);
+    for (const [x, y, w, h] of [[8, 28, 20, 4], [28, 12, 4, 20], [28, 28, 4, 24], [32, 40, 20, 4], [32, 16, 16, 4], [16, 32, 4, 16]]) {
+      add({ area: { x0: x0 + x, y0: y0 + y, x1: x0 + x + w, y1: y0 + y + h }, bottom: top, top }, DARK);
+    }
+  }
+
+  const { hero, guard, key } = state;
+  if (hero.hp > 0) {
+    stand(drawnBody(state, "hero"), [
+      ["hero", 0, 0],
+      ...(hero.equipped === "sword" ? [["sword", 13, -14]] as [Figure, number, number][] : []),
+      ...(hero.equipped === "shield" ? [["shield", -8, -10]] as [Figure, number, number][] : []),
+      ...(key === "hero" ? [["key", 0, -46]] as [Figure, number, number][] : []),
+    ]);
+  }
+  if (guard.hp > 0) {
+    stand(drawnBody(state, "guard"), [
+      [guard.dazed ? "fallen" : "guard", 0, 0],
+      ...(guard.dazed ? [["stars", 0, -14]] as [Figure, number, number][] : []),
+      ...(key === "guard" ? [["key", 0, guard.dazed ? -26 : -50]] as [Figure, number, number][] : []),
+    ]);
+  } else stand({ ...onFloor(state, guard.at, 16), top: topOf(state, guard.at.surface) + 8 }, [["fallen", 0, 0]]);
+  if (typeof key === "object") stand({ ...onFloor(state, key, 24), top: topOf(state, key.surface) + 16 }, [["key", 0, -2]]);
+
+  path.forEach((spot, i) => add(onFloor(state, spot, i === path.length - 1 ? 4 : 24), MARK, { opacity: 0.6 }));
+  for (const { surface, gx, gy, x, y, z } of decoration.flatMap((layer) => layer.pieces)) {
+    // Its floor may be broken, or taken out of the picture.
+    if (!supports(open.solids.find(({ id }) => id === surface)!, tileArea(gx, gy))) continue;
+    const pixel = spaceToPixels(x, y, z, VIEW);
+    pieces.push({
+      area: { x0: x - 4, y0: y - 4, x1: x + 4, y1: y + 4 }, bottom: z, top: z + 14,
+      draw: (depth) => drawSprite({ textureId: fern, x: pixel.x - 3.5, y: pixel.y - 6, w: 7, h: 7, tint: LEAF, layer: LAYER, depth }),
+    });
+  }
+  drawOrder(pieces, VIEW).forEach((depth, i) => pieces[i].draw(depth));
+}

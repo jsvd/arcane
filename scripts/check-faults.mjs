@@ -74,6 +74,8 @@ const ENCOUNTER_BRANCHES = "demos/roguelike/branches.test.ts";
 const BROWSER = "runtime/browser/browser.test.ts";
 const BROWSER_BUILD = "scripts/build-browser.test.mjs";
 const BRANCH_SESSION = "runtime/agent/branches.test.ts";
+const GATEHOUSE = "demos/two-storey-encounter/encounter.test.ts";
+const GATEHOUSE_WINDOW = "demos/two-storey-encounter/encounter-visual.test.ts";
 
 const faults = [
   {
@@ -1855,6 +1857,33 @@ const faults = [
     to: "first = 1;",
     caughtBy: [[MESH, "keeps the vertices of each draw apart, in every place that can be drawn into", /./]],
   },
+  {
+    name: "gatehouse-gate-without-key",
+    breaks: "The hero leaves the gatehouse without the key",
+    file: "demos/two-storey-encounter/encounter.ts",
+    from: 'return state.key === "hero" || "The gate is locked, and the hero does not have the key";',
+    to: "return true;",
+    caughtBy: [
+      [GATEHOUSE, "keeps the gate shut without the key", /The hero left without the key/],
+      [GATEHOUSE, "keeps its promises in random games", /./],
+    ],
+  },
+  {
+    name: "gatehouse-key-in-the-air",
+    breaks: "A key stays where the floor under it broke",
+    file: "demos/two-storey-encounter/encounter.ts",
+    from: 'const key = typeof state.key === "object" && same(state.key, places.crack) ? below : state.key;',
+    to: "const { key } = state;",
+    caughtBy: [[GATEHOUSE, "drops the key with the floor that it lies on", /The key lies in the air/]],
+  },
+  {
+    name: "gatehouse-step-hides-guard",
+    breaks: "A click on the guard behind a faded step hits the step",
+    file: "demos/two-storey-encounter/encounter-view.ts",
+    from: "if (actor && actor in MOVERS) return actor as Actor;",
+    to: "",
+    caughtBy: [[GATEHOUSE_WINDOW, /same "trick"/, /./]],
+  },
 ];
 
 // For check-promises.mjs, which notices when a fault or one of its tests is gone.
@@ -1867,7 +1896,7 @@ if (process.argv[2] === "--list") {
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
-for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer", "demos/knight"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
+for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin", "demos/two-storey-encounter", "demos/verified-transfer", "demos/knight"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer", "scripts"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 // Shaders and the font, which a browser build takes from there
