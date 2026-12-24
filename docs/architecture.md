@@ -36,14 +36,15 @@ Point lights, directional lights, and spot lights are sent per-frame from TS to 
 Arcane implements 2D global illumination using Radiance Cascades, a multi-scale ray-marching approach run as a GPU compute pipeline (`core/renderer/radiance.rs`, `shaders/radiance.wgsl`).
 
 ```
-Upload:            CPU writes emissive surfaces, point lights and occluders to a scene texture
+Upload:            CPU draws emissive surfaces, point lights, spot lights and occluders to a
+                   scene texture through the camera, one texel per screen pixel
 Pass 1 (march):    Cast rays for one cascade, coarsest cascade first
 Pass 2 (merge):    Add the light arriving from the cascade above (skipped for the coarsest)
                    Passes 1 and 2 repeat down to cascade 0
 Pass 3 (finalize): Average the rays of cascade 0 into the light texture
 ```
 
-Cascade `c` covers the distance from `interval * (4^c - 1) / 3` to `interval * (4^(c+1) - 1) / 3`. A ray keeps the light it collects and its transmittance: 1 if it stayed open, 0 if it hit an occluder. Merging computes `near + transmittance * far`.
+Cascade `c` covers the distance from `interval * (4^c - 1) / 3` to `interval * (4^(c+1) - 1) / 3`, rounded to whole pixels. A ray keeps the light it collects and its transmittance: 1 if it stayed open, 0 if it hit an occluder. Merging computes `near + transmittance * far`.
 
 All passes of a frame go into one submission. Two rules follow:
 - Each cascade reads its own uniform slot through a dynamic offset. Buffer writes take effect before the submitted passes run, so a shared slot would hold only the last value.
@@ -58,7 +59,7 @@ Limits:
 - An emitter adds light for every pixel a ray crosses, so larger emitters are brighter, and it does not block light.
 - A point light becomes a small emissive disc in GI and still lights sprites directly. A spot light becomes a small disc that shines in all directions. GI ignores its cone and range, and ignores directional lights.
 - The light texture has the resolution of the viewport and is clamped to 1.
-- Camera zoom is ignored, and the scene texture still treats the camera position as the centre of the view. The camera is top-left based, so GI lands half a viewport too far right and down.
+- `probeSpacing` and `interval` are in screen pixels. Zooming in keeps the cost and detail but shortens the reach in world units.
 
 TS controls:
 - `enableGlobalIllumination()` / `disableGlobalIllumination()` — toggle
@@ -94,7 +95,7 @@ The geometry pipeline (`core/renderer/geometry.rs`, `shaders/geom.wgsl`) draws a
 Particle simulation runs in Rust (`core/src/scripting/particle_ops.rs`) for performance. TS creates emitters via `op_create_emitter(configJSON)`, then each frame calls `op_update_emitter(id, dt, cx, cy)` which runs integration, spawning, and killing in Rust using xorshift32 RNG and semi-implicit Euler. TS reads back packed sprite data via `op_get_emitter_sprite_data(id)` and renders via `drawSprite()`. This eliminates the O(N) per-particle op-crossing overhead of the previous pure-TS simulation.
 
 ### Physics (`core/physics/`)
-- Homebrew 2D rigid body physics (NOT feature-gated — runs headless too)
+- Homebrew 2D rigid body physics (not feature-gated. Runs in `arcane dev`, `describe` and `inspect`. `arcane test` and Node do not have it, see the [host audit](audits/host-boundaries.md))
 - Shapes: AABB, circle, convex polygon
 - SAT collision detection, sequential impulse solver
 - Distance and revolute joint constraints

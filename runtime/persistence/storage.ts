@@ -20,25 +20,28 @@ export function createMemoryStorage(): StorageBackend {
 
 /**
  * Create a file-based storage backend using Rust ops.
- * Falls back to memory storage in headless mode.
+ * Keys allow letters, digits, "_" and "-". Other keys throw an error named "InvalidKeyError".
+ * Falls back to memory storage, which takes any key, in headless mode.
  */
 export function createFileStorage(): StorageBackend {
   const hasOps = typeof (globalThis as any).Deno?.core?.ops?.op_save_file === "function";
   if (!hasOps) return createMemoryStorage();
 
   const ops = (globalThis as any).Deno.core.ops;
-  const list = (): string[] => ops.op_list_save_files() ?? [];
   return {
-    write: (key, value) => {
-      if (!ops.op_save_file(key, value)) {
-        throw new Error(`cannot write "${key}". Keys allow letters, digits, "_" and "-", and the save folder must be writable`);
-      }
-    },
-    // The op returns "" both for a missing file and for one that is empty or unreadable.
-    read: (key) => ops.op_load_file(key) || (list().includes(key) ? "" : null),
-    remove: (key) => {
-      if (!ops.op_delete_file(key) && list().includes(key)) throw new Error(`cannot delete "${key}"`);
-    },
-    list,
+    write: (key, value) => { call(() => ops.op_save_file(key, value)); },
+    read: (key) => call(() => ops.op_load_file(key)),
+    remove: (key) => { call(() => ops.op_delete_file(key)); },
+    list: () => call(() => ops.op_list_save_files()),
   };
+}
+
+/** The host rejects a key with a TypeError. Name it, so that a save store can tell it from a failed disk. */
+function call<T>(op: () => T): T {
+  try {
+    return op();
+  } catch (error) {
+    if (error instanceof TypeError) error.name = "InvalidKeyError";
+    throw error;
+  }
 }

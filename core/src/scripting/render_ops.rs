@@ -3,6 +3,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use deno_core::OpState;
+use deno_error::JsErrorBox;
+
+use super::save_files;
 
 use crate::renderer::SpriteCommand;
 use crate::renderer::TilemapStore;
@@ -685,67 +688,39 @@ pub fn op_set_background_color(state: &mut OpState, r: f64, g: f64, b: f64) {
 
 // --- File I/O ops (save/load) ---
 
-/// Write a save file. Returns true on success.
-#[deno_core::op2(fast)]
-pub fn op_save_file(state: &mut OpState, #[string] key: &str, #[string] value: &str) -> bool {
+fn save_dir(state: &mut OpState) -> PathBuf {
     let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    let save_dir = bridge.borrow().save_dir.clone();
-
-    // Sanitize key: only allow alphanumeric, underscore, dash
-    if !key.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
-        return false;
-    }
-
-    // Ensure save directory exists
-    if std::fs::create_dir_all(&save_dir).is_err() {
-        return false;
-    }
-
-    let path = save_dir.join(format!("{key}.json"));
-    std::fs::write(path, value).is_ok()
+    bridge.borrow().save_dir.clone()
 }
 
-/// Load a save file. Returns the contents or empty string if not found.
+/// Write a save file.
+#[deno_core::op2(fast)]
+pub fn op_save_file(
+    state: &mut OpState,
+    #[string] key: &str,
+    #[string] value: &str,
+) -> Result<(), JsErrorBox> {
+    save_files::write(&save_dir(state), key, value)
+}
+
+/// Load a save file. Returns null if there is none.
 #[deno_core::op2]
 #[string]
-pub fn op_load_file(state: &mut OpState, #[string] key: &str) -> String {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    let save_dir = bridge.borrow().save_dir.clone();
-
-    let path = save_dir.join(format!("{key}.json"));
-    std::fs::read_to_string(path).unwrap_or_default()
+pub fn op_load_file(state: &mut OpState, #[string] key: &str) -> Result<Option<String>, JsErrorBox> {
+    save_files::read(&save_dir(state), key)
 }
 
-/// Delete a save file. Returns true on success.
+/// Delete a save file, if there is one.
 #[deno_core::op2(fast)]
-pub fn op_delete_file(state: &mut OpState, #[string] key: &str) -> bool {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    let save_dir = bridge.borrow().save_dir.clone();
-
-    let path = save_dir.join(format!("{key}.json"));
-    std::fs::remove_file(path).is_ok()
+pub fn op_delete_file(state: &mut OpState, #[string] key: &str) -> Result<(), JsErrorBox> {
+    save_files::delete(&save_dir(state), key)
 }
 
-/// List all save file keys (filenames without .json extension).
+/// List all save file keys.
 #[deno_core::op2]
 #[serde]
-pub fn op_list_save_files(state: &mut OpState) -> Vec<String> {
-    let bridge = state.borrow_mut::<Rc<RefCell<RenderBridgeState>>>();
-    let save_dir = bridge.borrow().save_dir.clone();
-
-    let mut keys = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(&save_dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().map_or(false, |ext| ext == "json") {
-                if let Some(stem) = path.file_stem() {
-                    keys.push(stem.to_string_lossy().to_string());
-                }
-            }
-        }
-    }
-    keys.sort();
-    keys
+pub fn op_list_save_files(state: &mut OpState) -> Result<Vec<String>, JsErrorBox> {
+    save_files::list(&save_dir(state))
 }
 
 // --- Shader ops ---

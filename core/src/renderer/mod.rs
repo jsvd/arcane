@@ -284,10 +284,7 @@ impl Renderer {
             &mut encoder,
             &self.radiance_state,
             &self.lighting,
-            self.camera.x,
-            self.camera.y,
-            self.camera.viewport_size[0],
-            self.camera.viewport_size[1],
+            &self.camera,
         );
 
         if self.postprocess.has_effects() {

@@ -26,6 +26,10 @@ const saves = createSaveStore<Game>({
 
 `load` returns a state only if every step passes, so assign it to live state only when `ok` is true. It never writes. The old version stays in the slot until the game saves there again.
 
+## File storage
+
+`createFileStorage()` writes `.arcane/saves/<key>.json` beside the entry file, where the key is the prefix and the slot. Keys allow letters, digits, `_` and `-`. Anything else is refused: `load` and `save` report `invalid-key`, and `has`, `readRaw` and `remove` throw. Headless runs use memory, which accepts any key.
+
 ## When a load fails
 
 | `reason` | Cause | What the game can do |
@@ -37,7 +41,8 @@ const saves = createSaveStore<Game>({
 | `invalid-state` | `validate` threw | Fix the migration, or the rule that produced the state |
 | `corrupt` | The data is damaged | Offer another slot |
 | `unknown-format` | Not an Arcane save, or one from 0.26 or earlier | Offer another slot |
-| `storage-failed` | The backend reported an error | Try again |
+| `invalid-key` | The slot name or prefix is not allowed by the storage | Fix the name |
+| `storage-failed` | The backend reported an error, such as a file that cannot be read or is not UTF-8 | Read the message and try again |
 
 The stored text is unchanged in every case, and `readRaw(slot)` returns it for a backup or a bug report. `save` refuses such a slot with `slot-unreadable`. Only `remove(slot)` clears it, so ask the player first.
 
@@ -105,4 +110,6 @@ Arcane does not enforce this yet. Recordings carry no rules revision, so store t
 
 - There is no checksum. A changed digit that still parses is caught only if `validate` rejects it.
 - `validate` and `missingContent` check what you write in them. Without them, any well-formed state loads.
-- File storage writes in place. If the process dies or the disk fills during a write, that slot can be left damaged. The next load reports `corrupt`.
+- File storage keeps one save per slot, not a history. A write goes to a temporary file that is then renamed over the save, so a crash or a full disk leaves the previous save. A crash can leave a `.tmp` file, which is never listed. The next write of that slot replaces it.
+- File storage expects one running game per save folder. Two that write one slot at the same moment can damage it.
+- On a file system that ignores case, which is the default on macOS and Windows, slots that differ only in case are the same file.
