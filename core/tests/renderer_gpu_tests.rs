@@ -1281,7 +1281,8 @@ use arcane_core::renderer::{
     ShaderStore, SpriteCommand, SpritePipeline, SpriteStats, Surface, TextureStore, sort_sprites,
 };
 
-const GRAY: [f32; 4] = [0.4, 0.4, 0.4, 1.0];
+/// 0.4 of the light. A sprite takes the color that shows it, and the target of these tests holds the light: see `color_of`.
+const GRAY: [f32; 4] = [0.665_185, 0.665_185, 0.665_185, 1.0];
 const GRAY_PX: [u8; 4] = [102, 102, 102, 255];
 const RED: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
 const RED_PX: [u8; 4] = [255, 0, 0, 255];
@@ -1290,6 +1291,11 @@ const BLUE_PX: [u8; 4] = [0, 0, 255, 255];
 const WHITE_TEX: u32 = 1;
 const MSDF_SHADER: u32 = 1;
 const TINT_SHADER: u32 = 2;
+
+/// The channel of a color that shows this much light, by the sRGB standard, IEC 61966-2-1.
+fn color_of(light: f32) -> f32 {
+    if light <= 0.003_130_8 { light * 12.92 } else { 1.055 * light.powf(1.0 / 2.4) - 0.055 }
+}
 
 /// Not at the origin and zoomed, so world units and screen pixels differ.
 const CAMERA: [f32; 3] = [100.0, 50.0, 2.0];
@@ -1934,7 +1940,7 @@ fn emission_is_counted_once() {
     stage.material(4, 0, 53, 1.0); // transparent white
     let grey = |material| {
         let mut c = with_material(material, WHOLE);
-        [c.tint_r, c.tint_g, c.tint_b] = [0.4, 0.2, 0.2];
+        [c.tint_r, c.tint_g, c.tint_b] = [0.4, 0.2, 0.2].map(color_of);
         c
     };
     let gi = red_gi();
@@ -1970,7 +1976,7 @@ fn emission_is_hidden_like_any_color() {
     stage.texture(GLOW, [1, 1], &[[0, 188, 0, 255]], COLOR).unwrap();
     stage.material(1, NORMALS, GLOW, 1.0);
     let mut sprite = with_material(1, WHOLE);
-    [sprite.tint_r, sprite.tint_g, sprite.tint_b] = [0.4, 0.0, 0.0];
+    [sprite.tint_r, sprite.tint_g, sprite.tint_b] = [0.4, 0.0, 0.0].map(color_of);
     let mut faint = sprite.clone();
     faint.opacity = 0.5;
     stage.draw(&[faint], &LightingState::default(), None).check("half", 32, 32, [51, 64, 0, 255]);
@@ -2076,6 +2082,8 @@ fn a_thousand_sprites_stay_in_one_batch_per_material() {
     }
 }
 
+#[path = "renderer_gpu/colors.rs"]
+mod colors;
 #[path = "renderer_gpu/lights.rs"]
 mod lights;
 #[path = "renderer_gpu/masks.rs"]

@@ -1,3 +1,10 @@
+/// The WGSL of files in shaders/, after that of color.wgsl.
+macro_rules! wgsl {
+    ($($name:literal),+) => {
+        concat!(include_str!("shaders/color.wgsl"), $(include_str!(concat!("shaders/", $name, ".wgsl"))),+)
+    };
+}
+
 mod depth_stencil;
 mod frame;
 mod gpu;
@@ -139,6 +146,7 @@ impl Renderer {
             self.mouse_pos,
         );
 
+        let clear = frame.clear_light();
         let lighting_uniform = frame.lighting.to_uniform();
         self.sprites.light_space(&self.gpu.device, &self.gpu.queue, frame.lighting.space.as_ref());
         let mut scene = Scene {
@@ -173,10 +181,9 @@ impl Renderer {
         let has_effects = self.postprocess.has_effects();
         let size = [self.gpu.config.width, self.gpu.config.height];
         let target = if has_effects { self.postprocess.sprite_target(&self.gpu.device, size) } else { &view };
-        let [r, g, b, a] = frame.clear_color.map(f64::from);
         scene.render(
             window_passes, &mut encoder, Surface { color: target, size, attachment: &mut self.attachment },
-            wgpu::Color { r, g, b, a }, gi_active.then_some(&self.radiance),
+            clear, gi_active.then_some(&self.radiance),
         );
         if has_effects {
             self.postprocess.apply(&self.gpu.queue, size, &mut encoder, &view);

@@ -4,7 +4,12 @@
 export const glyphs = "000000000000000018181818180018006c6c6c00000000006c6cfe6cfe6c6c00183e603c067c180000c6cc183066c600386c3876dccc760018183000000000000c18303030180c0030180c0c0c18300000663cff3c6600000018187e1818000000000000001818300000007e000000000000000000181800060c183060c080007ccedef6e6c67c001838181818187e007cc6067cc0c0fe007cc6063c06c67c000c2c4c8cfe0c0c00fec0fc0606c67c007cc0c0fcc6c67c00fe060c18303030007cc6c67cc6c67c007cc6c67e06067c00001818001818000000181800181830000c18306030180c0000007e007e00000030180c060c1830007cc60c18180018007cc6dededcc07c00386cc6c6fec6c600fcc6c6fcc6c6fc007cc6c0c0c0c67c00f8ccc6c6c6ccf800fec0c0fcc0c0fe00fec0c0fcc0c0c0007cc6c0cec6c67e00c6c6c6fec6c6c6007e18181818187e0006060606c6c67c00c6ccd8f0d8ccc600c0c0c0c0c0c0fe00c6eefed6c6c6c600c6e6f6decec6c6007cc6c6c6c6c67c00fcc6c6fcc0c0c0007cc6c6c6d6cc7600fcc6c6fcd8ccc6007cc6c07c06c67c00fe18181818181800c6c6c6c6c6c67c00c6c6c6c66c381000c6c6c6d6feeec600c6c66c386cc6c600c6c66c3818181800fe060c183060fe003c30303030303c00c06030180c0602003c0c0c0c0c0c3c0010386cc600000000000000000000fe0018180c000000000000007c067ec67e00c0c0fcc6c6c6fc0000007cc6c0c67c0006067ec6c6c67e0000007cc6fec07c001c36307c3030300000007ec6c67e067cc0c0fcc6c6c6c6001800381818183c000600060606c6c67cc0c0ccd8f0d8cc003818181818183c000000ccfed6c6c6000000fcc6c6c6c60000007cc6c6c67c000000fcc6c6fcc0c000007ec6c67e06060000dce6c0c0c00000007ec07c06fc0030307c3030361c000000c6c6c6c67e000000c6c6c66c38000000c6c6d6fe6c000000c66c386cc6000000c6c6c67e067c0000fe0c3860fe000e18187018180e0018181800181818007018180e1818700076dc000000000000fefefefefefefe00";
 
 export const shaders = {
-  sprite: `// Sprite instanced quad shader with lighting support
+  sprite: `// A color of the API is what a color picker shows (sRGB). A shader works with amounts of light, and turns one into the
+// other here, once. This comes before every shader that is given a color.
+fn to_linear(color: vec3<f32>) -> vec3<f32> {
+    return select(pow((color + 0.055) / 1.055, vec3<f32>(2.4)), color / 12.92, color <= vec3<f32>(0.04045));
+}
+// Sprite instanced quad shader with lighting support
 //
 // Bind groups:
 // @group(0) — Camera uniform (vertex)
@@ -90,7 +95,7 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
     let world = vec4<f32>(world_xy.x, world_xy.y, instance.rotation_origin.w, 1.0);
     out.clip_position = camera.view_proj * world;
     out.tex_coords = instance.uv_offset + vertex.uv * instance.uv_size;
-    out.tint = instance.tint;
+    out.tint = vec4<f32>(to_linear(instance.tint.rgb), instance.tint.a);
     out.world_position = world_xy;
 
     return out;
@@ -134,6 +139,56 @@ fn fs_cutout(in: VertexOutput) -> @location(0) vec4<f32> {
 fn shade_sprite(in: VertexOutput) -> vec4<f32> {
     let tex_color = textureSample(t_diffuse, s_diffuse, in.tex_coords);
     return vec4<f32>(tex_color.rgb * in.tint.rgb * light_at(in.world_position), tex_color.a * in.tint.a);
+}
+`,
+  geom: `// A color of the API is what a color picker shows (sRGB). A shader works with amounts of light, and turns one into the
+// other here, once. This comes before every shader that is given a color.
+fn to_linear(color: vec3<f32>) -> vec3<f32> {
+    return select(pow((color + 0.055) / 1.055, vec3<f32>(2.4)), color / 12.92, color <= vec3<f32>(0.04045));
+}
+// Geometry pipeline shader: colored triangles/lines without textures.
+//
+// Bind groups:
+// @group(0) — Camera uniform (vertex), same layout as sprite.wgsl group 0
+
+struct CameraUniform {
+    view_proj: mat4x4<f32>,
+};
+
+@group(0) @binding(0)
+var<uniform> camera: CameraUniform;
+
+struct VertexInput {
+    @location(0) position: vec2<f32>,
+    @location(1) color: vec4<f32>,
+};
+
+struct VertexOutput {
+    @builtin(position) clip_position: vec4<f32>,
+    @location(0) color: vec4<f32>,
+};
+
+@vertex
+fn vs_main(vertex: VertexInput) -> VertexOutput {
+    var out: VertexOutput;
+    let world = vec4<f32>(vertex.position.x, vertex.position.y, 0.0, 1.0);
+    out.clip_position = camera.view_proj * world;
+    out.color = vec4<f32>(to_linear(vertex.color.rgb), vertex.color.a);
+    return out;
+}
+
+@fragment
+fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
+    return in.color;
+}
+
+// The area of a mask. Nothing is shown, so only whether the pixel counts matters.
+@fragment
+fn fs_area(in: VertexOutput) -> @location(0) vec4<f32> {
+    if in.color.a < 0.5 {
+        discard;
+    }
+    return in.color;
 }
 `,
   material: `// Sprites with a material. This is compiled together with sprite.wgsl, which declares the camera,
@@ -192,7 +247,7 @@ fn material_vertex(vertex: VertexInput, instance: InstanceInput) -> MaterialVert
     out.world_position = rotated + pivot + instance.world_pos;
     out.clip_position = camera.view_proj * vec4<f32>(out.world_position, instance.rotation_origin.w, 1.0);
     out.tex_coords = instance.uv_offset + vertex.uv * instance.uv_size;
-    out.tint = instance.tint;
+    out.tint = vec4<f32>(to_linear(instance.tint.rgb), instance.tint.a);
 
     // A flip arrives as a negative UV size
     let mirror = select(vec2<f32>(1.0), vec2<f32>(-1.0), instance.uv_size * instance.size < vec2<f32>(0.0));
@@ -288,51 +343,6 @@ fn material_color(in: MaterialVertex, light: vec3<f32>) -> vec4<f32> {
     return vec4<f32>(tex_color.rgb * in.tint.rgb * light_color + emission, tex_color.a * in.tint.a);
 }
 `,
-  geom: `// Geometry pipeline shader: colored triangles/lines without textures.
-//
-// Bind groups:
-// @group(0) — Camera uniform (vertex), same layout as sprite.wgsl group 0
-
-struct CameraUniform {
-    view_proj: mat4x4<f32>,
-};
-
-@group(0) @binding(0)
-var<uniform> camera: CameraUniform;
-
-struct VertexInput {
-    @location(0) position: vec2<f32>,
-    @location(1) color: vec4<f32>,
-};
-
-struct VertexOutput {
-    @builtin(position) clip_position: vec4<f32>,
-    @location(0) color: vec4<f32>,
-};
-
-@vertex
-fn vs_main(vertex: VertexInput) -> VertexOutput {
-    var out: VertexOutput;
-    let world = vec4<f32>(vertex.position.x, vertex.position.y, 0.0, 1.0);
-    out.clip_position = camera.view_proj * world;
-    out.color = vertex.color;
-    return out;
-}
-
-@fragment
-fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
-    return in.color;
-}
-
-// The area of a mask. Nothing is shown, so only whether the pixel counts matters.
-@fragment
-fn fs_area(in: VertexOutput) -> @location(0) vec4<f32> {
-    if in.color.a < 0.5 {
-        discard;
-    }
-    return in.color;
-}
-`,
   msdf: `// MSDF (Multi-channel Signed Distance Field) text fragment shader.
 //
 // This is a standalone fragment shader intended for use with the custom shader system
@@ -417,14 +427,14 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // Shadow layer
     if (shadow_alpha > 0.0) {
-        color = vec4<f32>(shadow_color.rgb, shadow_alpha);
+        color = vec4<f32>(to_linear(shadow_color.rgb), shadow_alpha);
     }
 
     // Outline layer (over shadow)
     if (outline_alpha > 0.0) {
         let oa = outline_alpha * (1.0 - fill_alpha); // Only show outline where fill isn't
         color = vec4<f32>(
-            mix(color.rgb, outline_rgb, oa),
+            mix(color.rgb, to_linear(outline_rgb), oa),
             max(color.a, oa),
         );
     }
@@ -1557,6 +1567,12 @@ fn op_scale(p: vec2<f32>, s: f32) -> vec2<f32> {
   shader: `// Auto-generated SDF shader
 // Expression: {sdf_expr}
 
+// A color of the API is what a color picker shows (sRGB). A shader works with amounts of light, and turns one into the
+// other here, once. This comes before every shader that is given a color.
+fn to_linear(color: vec3<f32>) -> vec3<f32> {
+    return select(pow((color + 0.055) / 1.055, vec3<f32>(2.4)), color / 12.92, color <= vec3<f32>(0.04045));
+}
+
 {SDF_PRIMITIVES_WGSL}
 
 // ---- Bindings ----
@@ -1662,14 +1678,14 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let fill_color = vec4<f32>({:.6}, {:.6}, {:.6}, {:.6});
     let aa_width = fwidth(d) * 0.5;
     let aa = 1.0 - smoothstep(-aa_width, aa_width, d);
-    out_color = vec4<f32>(fill_color.rgb, fill_color.a * aa * in_opacity);
+    out_color = vec4<f32>(to_linear(fill_color.rgb), fill_color.a * aa * in_opacity);
 `,
     outline: `// Outline fill with adaptive AA (fwidth-based)
     let outline_color = vec4<f32>({:.6}, {:.6}, {:.6}, {:.6});
     let half_t = {:.6};
     let aa_width = fwidth(d) * 0.5;
     let aa_outer = 1.0 - smoothstep(-aa_width, aa_width, abs(d) - half_t);
-    out_color = vec4<f32>(outline_color.rgb, outline_color.a * aa_outer * in_opacity);
+    out_color = vec4<f32>(to_linear(outline_color.rgb), outline_color.a * aa_outer * in_opacity);
 `,
     solid_outline: `// Solid + outline fill with adaptive AA (fwidth-based)
     let fill_color = vec4<f32>({:.6}, {:.6}, {:.6}, {:.6});
@@ -1680,9 +1696,11 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let aa_outline = 1.0 - smoothstep(-aa_width, aa_width, abs(d) - outline_t);
     // Inside the shape: fill color. On the edge: outline color.
     let is_inside = smoothstep(aa_width, -aa_width, d + outline_t);
-    let base = mix(outline_color, fill_color, is_inside);
+    // A pixel on the border between them shows light of both
+    let base = mix(to_linear(outline_color.rgb), to_linear(fill_color.rgb), is_inside);
+    let base_a = mix(outline_color.a, fill_color.a, is_inside);
     let alpha = max(aa_fill, aa_outline);
-    out_color = vec4<f32>(base.rgb, base.a * alpha * in_opacity);
+    out_color = vec4<f32>(base, base_a * alpha * in_opacity);
 `,
     gradient: `// Gradient fill with adaptive AA (fwidth-based)
     let grad_from = vec4<f32>({:.6}, {:.6}, {:.6}, {:.6});
@@ -1693,10 +1711,11 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     // Map local-space p through the gradient direction, normalized to 0..1
     // Scale > 1 makes the gradient span a smaller region (tighter fit to shape)
     let grad_t = clamp(dot(p / in_bounds, grad_dir) * grad_scale * 0.5 + 0.5, 0.0, 1.0);
+    // Between two colors go colors, as in CSS and drawing programs. Light in between would look too bright
     let grad_color = mix(grad_from, grad_to, grad_t);
     let aa_width = fwidth(d) * 0.5;
     let aa = 1.0 - smoothstep(-aa_width, aa_width, d);
-    out_color = vec4<f32>(grad_color.rgb, grad_color.a * aa * in_opacity);
+    out_color = vec4<f32>(to_linear(grad_color.rgb), grad_color.a * aa * in_opacity);
 `,
     glow: `// Glow fill
     let glow_color = vec4<f32>({:.6}, {:.6}, {:.6}, {:.6});
@@ -1705,7 +1724,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     // Inside shape (d <= 0): full opacity
     // Outside shape (d > 0): exponential decay based on intensity
     let glow_alpha = exp(-max(d, 0.0) * glow_intensity);
-    out_color = vec4<f32>(glow_color.rgb, glow_color.a * glow_alpha * in_opacity);
+    out_color = vec4<f32>(to_linear(glow_color.rgb), glow_color.a * glow_alpha * in_opacity);
 `,
     cosine_palette: `// Cosine palette fill with adaptive AA (fwidth-based)
     let pal_a = vec3<f32>({:.6}, {:.6}, {:.6});
@@ -1717,7 +1736,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let pal_color = pal_a + pal_b * cos(6.283185 * (pal_c * pal_t + pal_d));
     let aa_width = fwidth(d) * 0.5;
     let aa = 1.0 - smoothstep(-aa_width, aa_width, d);
-    out_color = vec4<f32>(clamp(pal_color, vec3<f32>(0.0), vec3<f32>(1.0)), aa * in_opacity);
+    out_color = vec4<f32>(to_linear(clamp(pal_color, vec3<f32>(0.0), vec3<f32>(1.0))), aa * in_opacity);
 `,
   },
 };

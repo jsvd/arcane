@@ -64,7 +64,7 @@ impl Materials {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("material_shader"),
             source: wgpu::ShaderSource::Wgsl(
-                concat!(include_str!("shaders/sprite.wgsl"), include_str!("shaders/material.wgsl")).into(),
+                wgsl!("sprite", "material").into(),
             ),
         });
         let lighting_layout = lighting_layout(device, false);

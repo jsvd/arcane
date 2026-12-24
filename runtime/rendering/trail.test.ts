@@ -125,6 +125,15 @@ describe("Trail Renderer", () => {
       assert.equal(frame.sprites.length, 2);
     });
 
+    it("has its color once, from the head to the tail", () => {
+      const trail = createTrail({ minDistance: 0, color: { r: 0.4, g: 0.2, b: 1, a: 1 }, endColor: { r: 0, g: 0.2, b: 1, a: 1 } });
+      for (const x of [0, 50, 100]) updateTrail(trail, x, 0, 0);
+      const { sprites } = recordFrame(() => drawTrail(trail));
+      // White, because the tint is multiplied with it
+      assert.deepEqual(sprites.map(({ color }) => color), [{ r: 1, g: 1, b: 1, a: 1 }, { r: 1, g: 1, b: 1, a: 1 }]);
+      sprites.forEach(({ tint }, i) => assert.ok(Math.abs(tint.r - [0.4, 0.2][i]) < 0.0001, `${i}: ${tint.r}`));
+    });
+
     it("uses specified layer", () => {
       const trail = createTrail({ layer: 42, minDistance: 0 });
       updateTrail(trail, 0, 0, 0.01);

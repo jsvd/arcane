@@ -51,7 +51,7 @@ impl GeometryBatch {
     fn new_internal(device: &wgpu::Device, surface_format: wgpu::TextureFormat) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("geom_shader"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("shaders/geom.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(wgsl!("geom").into()),
         });
 
         let camera_bgl =

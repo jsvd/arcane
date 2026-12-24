@@ -95,6 +95,9 @@ jobs:
         run: node scripts/check-stacked-floors.mjs
       - name: A lit character that moves behind a masked wall looks like its reference pictures
         run: node scripts/check-character.mjs
+      # The runner has Chrome
+      - name: A color looks the same in every call, in a window and in a browser
+        run: node scripts/check-colors.mjs
       - name: 100 edits of a running game, and every kind of bad edit
         run: node scripts/check-reload.mjs
       - name: Compare rules, play on in a branch and go back

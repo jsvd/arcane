@@ -82,7 +82,7 @@ describe("Particle Presets", () => {
     const emitter = streamParticles(0, 0, { preset: "smoke", count: 20 });
     assert.equal(emitter.config.rate, 20);
     // Smoke colors
-    assert.ok(Math.abs(emitter.config.startColor.r - 0.5) < 0.01);
+    assert.ok(Math.abs(emitter.config.startColor.r - 0.74) < 0.01);
   });
 
   it("streamParticles spawns particles over time", () => {

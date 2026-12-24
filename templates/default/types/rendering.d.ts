@@ -88,7 +88,7 @@ declare module "@arcane/runtime/rendering" {
           h: number;
       };
       /**
-       * RGBA tint color multiplied with the texture color.
+       * RGBA tint color multiplied with the texture color. On white it shows as it is.
        * Each channel is 0.0-1.0. Default: white `{ r: 1, g: 1, b: 1, a: 1 }` (no tint).
        */
       tint?: {
@@ -1416,7 +1416,7 @@ declare module "@arcane/runtime/rendering" {
   /** Mix sprite with a flat color. Useful for hit feedback. */
   export declare function flashEffect(opts?: FlashOptions): ShaderEffect;
   export interface DissolveOptions {
-      /** Edge glow color [r, g, b]. Default: orange. */
+      /** Edge glow color [r, g, b]. Default: amber. */
       edgeColor?: [number, number, number];
       /** Edge glow width (0-1). Default: 0.05. */
       edgeWidth?: number;
@@ -2075,7 +2075,7 @@ declare module "@arcane/runtime/rendering" {
   export declare function getScaleFactor(): number;
   /**
    * Set the background/clear color for the render pass.
-   * Default is dark blue-gray (0.1, 0.1, 0.15).
+   * Default is blue-gray (0.35, 0.35, 0.425).
    *
    * Accepts any object with r, g, b properties (0.0-1.0 floats), including
    * the Color type returned by `rgb()`. Alpha is ignored.
@@ -2656,17 +2656,18 @@ declare module "@arcane/runtime/rendering" {
    */
 
   /**
-   * Set the ambient light color applied to all sprites.
-   * (1, 1, 1) = full white (no darkening, the default).
-   * (0, 0, 0) = complete darkness (only point lights visible).
+   * Set how much ambient light all sprites get.
+   * (1, 1, 1) = full light (no darkening, the default).
+   * (0, 0, 0) = complete darkness (only other lights visible).
    *
-   * Accepts either a Color object or three separate 0.0-1.0 float arguments:
-   * - `setAmbientLight(rgb(255, 200, 150))` — Color object
-   * - `setAmbientLight(1.0, 0.78, 0.59)` — separate floats
+   * These are amounts of light, which add up with other lights, and not a color: 0.5 is half the light, and white looks
+   * like `rgb(188, 188, 188)` in it. For light in which white looks like a color that you picked, use `toLinear()`:
+   * - `setAmbientLight(0.15, 0.15, 0.2)` — amounts
+   * - `setAmbientLight(toLinear(rgb(60, 70, 120)))` — an object with r, g and b, here from a color
    *
-   * @param rOrColor - Red channel (0.0-1.0) or a Color object with r, g, b properties.
-   * @param g - Green channel, 0.0-1.0 (ignored if first arg is Color).
-   * @param b - Blue channel, 0.0-1.0 (ignored if first arg is Color).
+   * @param rOrColor - Red light, 0.0-1.0, or an object with r, g, b properties.
+   * @param g - Green light, 0.0-1.0 (ignored if first arg is an object).
+   * @param b - Blue light, 0.0-1.0 (ignored if first arg is an object).
    */
   export declare function setAmbientLight(rOrColor: number | {
       r: number;
@@ -2684,9 +2685,9 @@ declare module "@arcane/runtime/rendering" {
    * @param x - Light center X in world units.
    * @param y - Light center Y in world units.
    * @param radius - Light radius in world units. Falloff is smooth to the edge.
-   * @param r - Light color red channel, 0.0-1.0. Default: 1.
-   * @param g - Light color green channel, 0.0-1.0. Default: 1.
-   * @param b - Light color blue channel, 0.0-1.0. Default: 1.
+   * @param r - Red light, 0.0-1.0. Like ambient light, r, g and b are amounts and not a color. Default: 1.
+   * @param g - Green light, 0.0-1.0. Default: 1.
+   * @param b - Blue light, 0.0-1.0. Default: 1.
    * @param intensity - Light brightness multiplier, 0.0+. Default: 1.
    */
   export declare function addPointLight(x: number, y: number, radius: number, r?: number, g?: number, b?: number, intensity?: number): void;
@@ -3491,7 +3492,7 @@ declare module "@arcane/runtime/rendering" {
       color: string;
       thickness: number;
   }
-  /** Linear gradient fill between two colors at a given angle. */
+  /** Linear gradient fill between two colors at a given angle. The numbers are mixed, as in CSS. */
   export interface GradientFill {
       type: "gradient";
       from: string;
@@ -3518,7 +3519,7 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Cosine palette fill using the formula:
    * color = a + b * cos(2*PI * (c*t + d))
-   * where t is derived from the SDF distance.
+   * where t is derived from the SDF distance. The result is a color, as a color picker shows it.
    */
   export interface CosinePaletteFill {
       type: "cosine_palette";
@@ -4086,6 +4087,8 @@ declare module "@arcane/runtime/rendering" {
    * - `camera` (group 0), `t_diffuse`/`s_diffuse` (group 1), `lighting` (group 2)
    * - `light_at(in.world_position)`: ambient light and all lights of the frame at a place, from 0 to 1 per channel
    * - `VertexOutput` struct with `tex_coords`, `tint`, `world_position`
+   * - `to_linear(color)`: a color of the API as light. Shaders work with light. Textures and `in.tint` are already converted,
+   *   parameters are not
    * - Standard vertex shader (`vs_main`)
    *
    * Built-in uniforms: `shader_params.time`, `.delta`, `.resolution`, `.mouse` (auto-injected).
@@ -4147,7 +4150,7 @@ declare module "@arcane/runtime/rendering" {
   export type SpaceLight = Point3 & Readonly<{
       /** Where its light ends. */
       radius: number;
-      /** Channels from 0 to 1. Default: 1. */
+      /** Red, green and blue light from 0 to 1. Amounts and not a color, as in `setAmbientLight()`. Default: 1. */
       r?: number;
       g?: number;
       b?: number;

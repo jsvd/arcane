@@ -300,7 +300,7 @@ export const draft: {
   touchControls: TouchControls;
   minViewport: { width: number; height: number };
 } = {
-  background: { r: 0.1, g: 0.1, b: 0.15 },
+  background: { r: 0.35, g: 0.35, b: 0.425 },
   lighting: {
     ambient: { r: 1, g: 1, b: 1 },
     gi: { enabled: false, intensity: 1, probeSpacing: 8, interval: 4, cascadeCount: 4 },

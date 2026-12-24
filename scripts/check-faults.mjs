@@ -990,6 +990,14 @@ const faults = [
     caughtBy: [["runtime/browser/browser.test.ts", "takes smooth images as colors, and only raw ones as values", /srgb/]],
   },
   {
+    name: "trail-colored-twice",
+    breaks: "A trail without a texture multiplies its color with itself",
+    file: "runtime/rendering/trail.ts",
+    from: "color: { r: 1, g: 1, b: 1, a: 1 }, // Without",
+    to: "color: cfg.color, // Without",
+    caughtBy: [["runtime/rendering/trail.test.ts", "has its color once, from the head to the tail", /r: 0\.4/]],
+  },
+  {
     name: "one-image-two-meanings",
     breaks: "An image used for normals and for colors is loaded once, with whichever meaning came first",
     file: "runtime/host/headless.ts",

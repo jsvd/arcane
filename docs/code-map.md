@@ -101,6 +101,7 @@ arcane/
 │   │   │   ├── font.rs            — CP437 8×8 bitmap font data, generate_builtin_font()
 │   │   │   ├── test_harness.rs    — A GPU without a window, for tests that read pixels
 │   │   │   └── shaders/
+│   │   │       ├── color.wgsl     — to_linear(): the one place that turns a color into light
 │   │   │       ├── sprite.wgsl    — Instanced sprite shader with lighting (3 bind groups)
 │   │   │       ├── material.wgsl  — The same with normal maps and emission (4 bind groups)
 │   │   │       ├── space_light.wgsl — The place of a pixel in space, and lines from it to lamps
@@ -295,7 +296,7 @@ arcane/
 │   │   ├── text-input.ts          — createTextInput(), updateTextInput(), drawTextInput()
 │   │   ├── layout.ts              — verticalStack(), horizontalRow(), anchorTo()
 │   │   ├── focus.ts               — createFocusManager(), updateFocus(), tab navigation
-│   │   ├── colors.ts              — Colors, lighten(), withAlpha(), the warning about a wrong range
+│   │   ├── colors.ts              — Colors, lighten(), withAlpha(), toLinear(), fromLinear(), the warning about a wrong range
 │   │   ├── palette.ts             — setPalette(), paletteColor()
 │   │   └── index.ts               — Barrel export
 │   ├── input/                    — Action maps for keyboard, gamepad and touch
@@ -451,6 +452,7 @@ arcane/
 │   ├── check-encounter.mjs        — Prints the frames and forks of the reference encounter
 │   ├── check-two-storey.mjs       — Plays the two-storey encounter headless, in a window and in Chromium, and keeps its history
 │   ├── check-stacked-floors.mjs   — Compares stacked floors in a window with reference frames, and clicks on them
+│   ├── check-colors.mjs           — Draws one color with every call that takes one, and reads each back in a window and in Chromium
 │   ├── check-character.mjs        — Compares a lit character of bones behind a masked wall with painted references
 │   ├── smoke-test.sh              — Creates, tests and describes new projects from both templates
 │   ├── update-manifest.mjs        — Writes the manifest of the encounter again

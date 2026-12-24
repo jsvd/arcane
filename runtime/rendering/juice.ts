@@ -263,7 +263,7 @@ export function impactHeavy(x: number, y: number): void {
     shake: { intensity: 12, duration: 0.3 },
     flash: { r: 1, g: 0.8, b: 0.3, duration: 0.2, opacity: 0.7 },
     hitstop: 5,
-    particles: { count: 25, color: { r: 1, g: 0.6, b: 0.1, a: 1 } },
+    particles: { count: 25, color: { r: 1, g: 0.8, b: 0.35, a: 1 } },
   });
 }
 
