@@ -115,6 +115,31 @@ setPartVisible(knight, "sword", hasSword);
 
 Parts with `flipWithParent: false` stay in place when the group flips (useful for symmetrical elements). Part opacity multiplies with group opacity.
 
+## Colors
+
+**A color is what a color picker shows.** `rgb(100, 100, 100)` looks the same in every call: rectangles, shapes, lines, text with its outline and shadow, tints on white, backgrounds, particles, trails, UI, SDF shapes and effect presets. It is also the color of a pixel 100, 100, 100 in an image. The numbers are sRGB, as in CSS and drawing programs.
+
+| | What happens |
+| --- | --- |
+| Between two colors: particles, trails, `gradient()`, `lerpColorInto()`, tweens | The numbers are mixed, as in CSS. Halfway from black to `rgb(200, 200, 200)` is `rgb(100, 100, 100)` |
+| `tint` on a picture | Multiplies it. White changes nothing, and `rgb(128, 128, 128)` makes it look about half as bright |
+| Opacity, soft edges, `additive` and `screen` | Mix light, as lamps do. Half of white over black looks like `rgb(188, 188, 188)`, which is lighter than in CSS |
+
+**Lights are not colors.** `r`, `g` and `b` of lights, ambient light and emissive rectangles, every `intensity`, and `emissiveIntensity` are amounts of light. They add up: ambient light of 0.4 and a lamp of 0.6 show a texture as it is. 0.5 is half the light, and white looks like `rgb(188, 188, 188)` in it. Two functions convert:
+
+```typescript
+import { setAmbientLight } from "@arcane/runtime/rendering";
+import { fromLinear, rgb, toLinear } from "@arcane/runtime/ui";
+
+// Light in which white looks like this color
+const { r, g, b } = toLinear(rgb(60, 70, 120));
+setAmbientLight(r, g, b);
+
+fromLinear({ r: 0.5, g: 0.5, b: 0.5, a: 1 });  // The color of half the light: about rgb(188, 188, 188)
+```
+
+The engine cannot know which parameters of your own [shaders](shaders.md#colors-in-a-shader) are colors, so they arrive as you gave them.
+
 ## Depth Within a Layer
 
 Give things that walk around each other the same `layer`, and the y of their feet as `depth`. Greater is nearer. The order in which you draw them does not matter.
@@ -265,7 +290,7 @@ All shaders get auto-injected built-ins: `shader_params.time`, `.delta`, `.resol
 
 ## Lighting
 
-Ambient darkness with point light sources. Lights must be re-added each frame. Lighting and GI only affect the world: HUD elements (`hud.*` and anything with `screenSpace: true`) keep their own colors in the dark.
+Ambient darkness with point light sources. Lights are [amounts of light](#colors), not colors on the screen. They must be re-added each frame. Lighting and GI only affect the world: HUD elements (`hud.*` and anything with `screenSpace: true`) keep their own colors in the dark.
 
 ```typescript
 import { setAmbientLight, addDirectionalLight, addPointLight, addSpotLight } from "@arcane/runtime/rendering";

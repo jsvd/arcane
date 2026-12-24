@@ -15,6 +15,12 @@ import type { ActionOf, StepResult, World } from "../../runtime/sim/index.ts";
 import { Colors, HUDLayout, rgb, drawCircle } from "../../runtime/ui/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
 
+/** Text in the colors of the palette, but paler. */
+const TEXT_INFO = rgb(170, 231, 243);
+const TEXT_LOSE = rgb(255, 124, 124);
+const TEXT_WARNING = rgb(255, 218, 0);
+const TEXT_WIN = rgb(124, 255, 170);
+
 // Colors
 const COL_PADDLE = rgb(220, 220, 240);
 const COL_BALL = rgb(255, 255, 255);
@@ -122,14 +128,14 @@ app.onFrame(({ dt, viewport: { width, height } }) => {
   const bricksLeft = state.bricks.filter((b) => b.hp > 0).length;
   hud.text(`Bricks: ${bricksLeft}`, width - 120, HUDLayout.TOP_LEFT.y, {
     scale: HUDLayout.SMALL_TEXT_SCALE,
-    tint: Colors.INFO,
+    tint: TEXT_INFO,
   });
 
   // Instructions (bottom center)
   if (ticker.paused || state.phase === "ready") {
     hud.text(ticker.paused ? "Paused. Press P to go on" : "Press SPACE to launch", width / 2, height - 60, {
       scale: HUDLayout.SMALL_TEXT_SCALE,
-      tint: Colors.WARNING,
+      tint: TEXT_WARNING,
       align: "center",
     });
   }
@@ -137,13 +143,13 @@ app.onFrame(({ dt, viewport: { width, height } }) => {
   // Win/lose screens
   if (state.phase === "won") {
     hud.label("VICTORY! Press SPACE to restart", width / 2, height / 2 - 20, {
-      textColor: Colors.WIN,
+      textColor: TEXT_WIN,
       padding: 12,
       align: "center",
     });
   } else if (state.phase === "lost") {
     hud.label("GAME OVER! Press SPACE to restart", width / 2, height / 2 - 20, {
-      textColor: Colors.LOSE,
+      textColor: TEXT_LOSE,
       padding: 12,
       align: "center",
     });

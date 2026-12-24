@@ -61,6 +61,8 @@ const uniformRegistry = new Map<
  * - `camera` (group 0), `t_diffuse`/`s_diffuse` (group 1), `lighting` (group 2)
  * - `light_at(in.world_position)`: ambient light and all lights of the frame at a place, from 0 to 1 per channel
  * - `VertexOutput` struct with `tex_coords`, `tint`, `world_position`
+ * - `to_linear(color)`: a color of the API as light. Shaders work with light. Textures and `in.tint` are already converted,
+ *   parameters are not
  * - Standard vertex shader (`vs_main`)
  *
  * Built-in uniforms: `shader_params.time`, `.delta`, `.resolution`, `.mouse` (auto-injected).

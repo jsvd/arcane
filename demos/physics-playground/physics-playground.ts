@@ -51,24 +51,32 @@ import {
 import type { RayHit } from "../../runtime/physics/index.ts";
 import type { BodyId, Contact, ContactManifold } from "../../runtime/physics/index.ts";
 
+/** Text in the colors of the palette, but paler. */
+const TEXT_INFO = rgb(170, 231, 243);
+const TEXT_LIGHT_GRAY = rgb(231, 231, 231);
+const TEXT_LOSE = rgb(255, 124, 124);
+const TEXT_SUCCESS = rgb(124, 231, 149);
+const TEXT_WARNING = rgb(255, 218, 0);
+
 // Colors (0-255 via rgb() helper)
-const COL_BOX = rgb(180, 120, 60);
-const COL_BALL = rgb(60, 140, 200);
+const COL_BOX = rgb(219, 182, 133);
+const COL_BALL = rgb(133, 196, 229);
 const COL_GROUND = rgb(80, 80, 80);
-const COL_SEESAW = rgb(160, 100, 60);
-const COL_PIVOT = rgb(200, 200, 50);
-const COL_ROPE = rgb(100, 60, 40);
-const COL_ROPE_LINK = rgb(140, 100, 70);
-const COL_SLEEP = rgb(100, 100, 120);
+const COL_WALL = rgb(180, 120, 60);
+const COL_SEESAW = rgb(208, 168, 133);
+const COL_PIVOT = rgb(229, 229, 122);
+const COL_ROPE = rgb(168, 133, 110);
+const COL_ROPE_LINK = rgb(196, 168, 143);
+const COL_SLEEP = rgb(168, 168, 182);
 const COL_BG = rgb(25, 25, 35);
-const COL_JOINT = rgb(220, 200, 80);
-const COL_PLATFORM = rgb(80, 160, 80);
-const COL_CONTACT = rgb(255, 50, 50);
-const COL_CONTACT_NORMAL = rgb(255, 200, 50);
-const COL_RAY = rgb(50, 255, 100);
-const COL_RAY_HIT = rgb(255, 100, 255);
-const COL_SPRING = rgb(100, 220, 255);
-const COL_SPRING_ANCHOR = rgb(200, 180, 255);
+const COL_JOINT = rgb(239, 229, 152);
+const COL_PLATFORM = rgb(152, 208, 152);
+const COL_CONTACT = rgb(255, 122, 122);
+const COL_CONTACT_NORMAL = rgb(255, 229, 122);
+const COL_RAY = rgb(122, 255, 168);
+const COL_RAY_HIT = rgb(255, 168, 255);
+const COL_SPRING = rgb(168, 239, 255);
+const COL_SPRING_ANCHOR = rgb(229, 219, 255);
 
 // Deterministic PRNG for spawn sizing
 const rng = createRng(42);
@@ -575,9 +583,9 @@ game.onFrame((ctx) => {
       // Polygon: draw rotated vertices
       drawRotatedPolygon(bs.x, bs.y, bs.angle, tracked.vertices, col, 2);
     } else {
-      // Fallback AABB: draw centered on body
+      // Ground and walls: draw centered on body
       drawBody(tracked.id, {
-        color: col,
+        color: COL_WALL,
         w: tracked.halfW * 2,
         h: tracked.halfH * 2,
         layer: 2,
@@ -645,22 +653,22 @@ game.onFrame((ctx) => {
 
   hud.text(`Mode [1-7]: ${MODE_NAMES[spawnMode]}`, hudX, hudY + lh, {
     scale: HUDLayout.SMALL_TEXT_SCALE,
-    tint: Colors.WARNING,
+    tint: TEXT_WARNING,
   });
 
   hud.text(`Gravity: ${gravityOn ? "ON" : "OFF"} [G]`, hudX, hudY + lh * 2, {
     scale: HUDLayout.SMALL_TEXT_SCALE,
-    tint: gravityOn ? Colors.SUCCESS : Colors.LOSE,
+    tint: gravityOn ? TEXT_SUCCESS : TEXT_LOSE,
   });
 
   hud.text(`Contacts: ${showContacts ? "ON" : "OFF"} [C]`, hudX, hudY + lh * 3, {
     scale: HUDLayout.SMALL_TEXT_SCALE,
-    tint: showContacts ? Colors.INFO : Colors.LIGHT_GRAY,
+    tint: showContacts ? TEXT_INFO : TEXT_LIGHT_GRAY,
   });
 
   hud.text("[R] Reset  [Space] Launch  [Click] Spawn", hudX, hudY + lh * 4, {
     scale: HUDLayout.SMALL_TEXT_SCALE,
-    tint: Colors.LIGHT_GRAY,
+    tint: TEXT_LIGHT_GRAY,
   });
 
   // Physics info panel (top-right) using drawTextWrapped
@@ -681,7 +689,7 @@ game.onFrame((ctx) => {
   drawTextWrapped(infoText, infoX, infoY, {
     maxWidth: 190,
     scale: HUDLayout.SMALL_TEXT_SCALE,
-    tint: Colors.INFO,
+    tint: TEXT_INFO,
     screenSpace: true,
     layer: 100,
   });

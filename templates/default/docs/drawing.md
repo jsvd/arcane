@@ -59,7 +59,7 @@ Layer 250:    Screen transitions — startScreenTransition
 
 **Drawing the HUD in world space.** Use `hud.*` or `screenSpace: true` for health bars, scores and menus. World-space text moves with the camera and goes dark with the lighting.
 
-**Color ranges.** `rgb(r, g, b)` takes integers from 0 to 255 and returns a `Color`. All other functions (`setBackgroundColor`, `flashScreen`, particle colors, `createSolidTexture`) take a `Color` with floats from 0.0 to 1.0. Always convert with `rgb()`.
+**Color ranges.** `rgb(r, g, b)` takes integers from 0 to 255 and returns a `Color`. All other functions (`setBackgroundColor`, `flashScreen`, particle colors, `createSolidTexture`) take a `Color` with floats from 0.0 to 1.0. Always convert with `rgb()`. A color looks the same in every call. Lights are amounts of light instead: see [Colors](rendering.md#colors).
 
 **Calling `rgb()` inside `onFrame`** makes garbage and freezes. Make colors once at module scope: `const WHITE = rgb(255, 255, 255);`
 

@@ -69,7 +69,7 @@ export type SpriteOptions = {
    */
   uv?: { x: number; y: number; w: number; h: number };
   /**
-   * RGBA tint color multiplied with the texture color.
+   * RGBA tint color multiplied with the texture color. On white it shows as it is.
    * Each channel is 0.0-1.0. Default: white `{ r: 1, g: 1, b: 1, a: 1 }` (no tint).
    */
   tint?: { r: number; g: number; b: number; a: number };

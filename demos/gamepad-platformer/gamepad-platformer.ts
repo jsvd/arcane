@@ -85,7 +85,7 @@ const bgTex = createSolidTexture("bg", rgb(30, 30, 50));
 
 // --- Game bootstrap ---
 const game = createGame({
-  background: { r: 20 / 255, g: 20 / 255, b: 31 / 255 },
+  background: { r: 79 / 255, g: 79 / 255, b: 98 / 255 },
 });
 
 // --- Game loop ---
@@ -151,7 +151,7 @@ game.onFrame(({ dt, elapsed, vpW, vpH }) => {
     // "DASH!" is world-space text above the player, not HUD
     drawText("DASH!", x - 10, y - 20, {
       scale: 2,
-      tint: { r: 1, g: 0.8, b: 0.2, a: 1 },
+      tint: { r: 1, g: 0.91, b: 0.48, a: 1 },
     });
   }
 

@@ -271,15 +271,15 @@ fn in_mask(masks: &[Mask], id: u32, x: f32, y: f32) -> bool {
     mask.world.sprites.iter().any(|area| covers(area, x, y)) != mask.inverted && in_mask(masks, mask.within, x, y)
 }
 
-/// The colors of a pass, one pixel at a time: everything that covers it, from far to near.
+/// The light of a pass, one pixel at a time: everything that covers it, from far to near.
 fn painted(pass: &Pass) -> Vec<[f32; 3]> {
     let mut order: Vec<&SpriteCommand> = pass.sprites.iter().collect();
     order.sort_by(|a, b| (a.layer, a.depth).partial_cmp(&(b.layer, b.depth)).unwrap()); // None is the least
     (0..64 * 64).map(|i| {
         let (x, y) = ((i % 64) as f32 + 0.5, (i / 64) as f32 + 0.5);
         order.iter().filter(|s| covers(s, x, y) && in_mask(&pass.masks, s.mask, x, y)).fold([0.0; 3], |under, s| {
-            let color = [s.tint_r, s.tint_g, s.tint_b];
-            std::array::from_fn(|c| under[c] * (1.0 - s.tint_a) + color[c] * s.tint_a * 255.0)
+            let light = [s.tint_r, s.tint_g, s.tint_b].map(|c| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) });
+            std::array::from_fn(|c| under[c] * (1.0 - s.tint_a) + light[c] * s.tint_a * 255.0)
         })
     }).collect()
 }
@@ -299,7 +299,7 @@ fn random_scenes_look_as_if_painted_from_far_to_near() {
         let mut depths: Vec<i32> = (-20..20).collect();
         dice.shuffle(&mut depths);
         let mut sprites: Vec<_> = (0..30).map(|i| {
-            let color = std::array::from_fn(|c| if c < 3 { dice.roll(6) as f32 / 5.0 } else { 1.0 });
+            let color = std::array::from_fn(|c| if c < 3 { color_of(dice.roll(6) as f32 / 5.0) } else { 1.0 });
             let layer = dice.roll(3) as i32;
             let mut sprite = rect(dice.area(), color, layer, depths[i] as f32 * 1.7);
             sprite.texture_id = [WHITE_TEX, STONE, BARS][dice.roll(3) as usize];

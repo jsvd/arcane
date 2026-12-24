@@ -61,7 +61,7 @@ export function outlineEffect(opts: OutlineOptions = {}): ShaderEffect {
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let tex = textureSample(t_diffuse, s_diffuse, in.tex_coords);
-    let oc = shader_params.values[0];
+    let oc = vec4<f32>(to_linear(shader_params.values[0].rgb), shader_params.values[0].a);
     let ow = shader_params.values[1].x;
     let ts = vec2<f32>(textureDimensions(t_diffuse, 0));
     let px = vec2<f32>(ow) / ts;
@@ -99,7 +99,7 @@ export function flashEffect(opts: FlashOptions = {}): ShaderEffect {
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let tex = textureSample(t_diffuse, s_diffuse, in.tex_coords);
-    let fc = shader_params.values[0].rgb;
+    let fc = to_linear(shader_params.values[0].rgb);
     let fi = shader_params.values[1].x;
     let col = mix(tex.rgb, fc, fi);
     return vec4<f32>(col * in.tint.rgb, tex.a * in.tint.a);
@@ -113,7 +113,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 // ── Dissolve ───────────────────────────────────────────────────────────
 
 export interface DissolveOptions {
-  /** Edge glow color [r, g, b]. Default: orange. */
+  /** Edge glow color [r, g, b]. Default: amber. */
   edgeColor?: [number, number, number];
   /** Edge glow width (0-1). Default: 0.05. */
   edgeWidth?: number;
@@ -121,7 +121,7 @@ export interface DissolveOptions {
 
 /** Hash-noise dissolve with glowing edges. Animate `threshold` from 0→1. */
 export function dissolveEffect(opts: DissolveOptions = {}): ShaderEffect {
-  const edgeColor = opts.edgeColor ?? [1, 0.5, 0];
+  const edgeColor = opts.edgeColor ?? [1, 0.74, 0];
   const edgeWidth = opts.edgeWidth ?? 0.05;
   return makeEffect(
     "dissolve",
@@ -136,7 +136,7 @@ fn hash21(p: vec2<f32>) -> f32 {
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let tex = textureSample(t_diffuse, s_diffuse, in.tex_coords);
     let threshold = shader_params.values[0].x;
-    let ec = shader_params.values[1].rgb;
+    let ec = to_linear(shader_params.values[1].rgb);
     let ew = shader_params.values[2].x;
     let noise = hash21(in.tex_coords * 100.0);
     if noise < threshold {
@@ -278,7 +278,7 @@ export function glowEffect(opts: GlowOptions = {}): ShaderEffect {
     `
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
-    let gc = shader_params.values[0].rgb;
+    let gc = to_linear(shader_params.values[0].rgb);
     let gr = shader_params.values[1].x;
     let gi = shader_params.values[2].x;
     let tex = textureSample(t_diffuse, s_diffuse, in.tex_coords);

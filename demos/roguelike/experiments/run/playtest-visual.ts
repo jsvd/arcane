@@ -27,9 +27,11 @@ const showButtons = (last: string) => setTouchControls(input, {
 showButtons("Reveal");
 setMinViewport(360, 560);
 
-const INK = rgb(232, 240, 244), MUTED = rgb(157, 177, 192), FLOOR = rgb(48, 65, 77), FLOOR2 = rgb(43, 59, 71), WALL = rgb(92, 108, 124);
+const INK = rgb(245, 248, 250), MUTED = rgb(206, 217, 225), FLOOR = rgb(48, 65, 77), FLOOR2 = rgb(43, 59, 71), WALL = rgb(92, 108, 124);
 const GOLD = rgb(250, 205, 124), RED = rgb(226, 92, 84), GREEN = rgb(102, 222, 209);
-const LETTERS: Record<Letter, typeof INK> = { A: rgb(255, 170, 90), B: rgb(130, 180, 255) };
+/** Text is paler than stairs and bars. */
+const GOLD_TEXT = rgb(253, 232, 185), RED_TEXT = rgb(242, 162, 155), GREEN_TEXT = rgb(170, 240, 234);
+const LETTERS: Record<Letter, typeof INK> = { A: rgb(255, 213, 160), B: rgb(189, 219, 255) };
 
 const BONES = [
   "...wwwwww...", "..wwwwwwww..", "..wkkwwkkw..", "..wkkwwkkw..", "..wwwkkwww..", "...wkwkww...", "...wwwwww...", ".....ww.....",
@@ -76,12 +78,12 @@ const MOVES: readonly Direction[] = ["up", "down", "left", "right", "wait"];
 function progress(): [string, typeof INK] {
   const { player, entities: [skeleton], phase } = test.level;
   const { met, away } = test.view;
-  if (phase === "dead") return ["The skeleton killed you", RED];
-  if (phase === "won") return ["You took the stairs", GREEN];
-  if (skeleton.hp <= 0) return ["You killed the skeleton", GREEN];
+  if (phase === "dead") return ["The skeleton killed you", RED_TEXT];
+  if (phase === "won") return ["You took the stairs", GREEN_TEXT];
+  if (skeleton.hp <= 0) return ["You killed the skeleton", GREEN_TEXT];
   const apart = steps(player.pos, skeleton.pos);
-  if (away) return ["You got away!", GREEN];
-  return [met ? `Now get 4 steps away: ${apart}` : `Walk to the skeleton: ${apart} steps`, met ? GOLD : INK];
+  if (away) return ["You got away!", GREEN_TEXT];
+  return [met ? `Now get 4 steps away: ${apart}` : `Walk to the skeleton: ${apart} steps`, met ? GOLD_TEXT : INK];
 }
 
 const tallyText = (letter: Letter, { tries, met, away, lostHp }: Tally) =>

@@ -2082,6 +2082,12 @@
         "runtime/sim/trace.test.ts > in random games, with dice, shuffles and refused actions"
       ]
     },
+    "trail-colored-twice": {
+      "breaks": "A trail without a texture multiplies its color with itself",
+      "caughtBy": [
+        "runtime/rendering/trail.test.ts > has its color once, from the head to the tail"
+      ]
+    },
     "truncated-search": {
       "breaks": "A search stopped by its state limit reports a negative, as before #58",
       "caughtBy": [

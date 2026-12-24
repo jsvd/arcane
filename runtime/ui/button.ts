@@ -83,7 +83,7 @@ const DEFAULT_HOVER: Color = { r: 0.35, g: 0.35, b: 0.45, a: 0.95 };
 const DEFAULT_PRESSED: Color = { r: 0.15, g: 0.15, b: 0.2, a: 0.95 };
 const DEFAULT_DISABLED: Color = { r: 0.2, g: 0.2, b: 0.2, a: 0.6 };
 const DEFAULT_TEXT: Color = { r: 1, g: 1, b: 1, a: 1 };
-const DEFAULT_DISABLED_TEXT: Color = { r: 0.5, g: 0.5, b: 0.5, a: 0.8 };
+const DEFAULT_DISABLED_TEXT: Color = { r: 0.74, g: 0.74, b: 0.74, a: 0.8 };
 const DEFAULT_BORDER: Color = { r: 0.5, g: 0.5, b: 0.6, a: 1 };
 
 /**

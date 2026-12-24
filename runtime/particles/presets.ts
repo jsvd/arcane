@@ -65,8 +65,8 @@ export type ParticleOptions = {
 export const ParticlePresets = {
   /** Small brown/tan particles, fast fade. Good for footsteps, impacts on ground. */
   dust: {
-    startColor: { r: 0.6, g: 0.5, b: 0.3, a: 0.8 },
-    endColor: { r: 0.5, g: 0.4, b: 0.3, a: 0 },
+    startColor: { r: 0.8, g: 0.74, b: 0.58, a: 0.8 },
+    endColor: { r: 0.74, g: 0.67, b: 0.58, a: 0 },
     lifetime: [0.2, 0.5] as [number, number],
     velocityX: [-30, 30] as [number, number],
     velocityY: [-40, -10] as [number, number],
@@ -76,8 +76,8 @@ export const ParticlePresets = {
 
   /** Orange-to-red, rising particles with additive feel. */
   fire: {
-    startColor: { r: 1, g: 0.7, b: 0.1, a: 1 },
-    endColor: { r: 0.8, g: 0.1, b: 0, a: 0 },
+    startColor: { r: 1, g: 0.85, b: 0.35, a: 1 },
+    endColor: { r: 0.91, g: 0.35, b: 0, a: 0 },
     lifetime: [0.3, 0.8] as [number, number],
     velocityX: [-20, 20] as [number, number],
     velocityY: [-80, -30] as [number, number],
@@ -87,8 +87,8 @@ export const ParticlePresets = {
 
   /** Bright yellow-to-red, fast, scattered. Good for hits and explosions. */
   sparks: {
-    startColor: { r: 1, g: 0.9, b: 0.3, a: 1 },
-    endColor: { r: 1, g: 0.2, b: 0, a: 0 },
+    startColor: { r: 1, g: 0.95, b: 0.58, a: 1 },
+    endColor: { r: 1, g: 0.48, b: 0, a: 0 },
     lifetime: [0.2, 0.6] as [number, number],
     velocityX: [-120, 120] as [number, number],
     velocityY: [-120, 120] as [number, number],
@@ -98,8 +98,8 @@ export const ParticlePresets = {
 
   /** Gray, slow, rising. Good for chimneys, aftermath of fire. */
   smoke: {
-    startColor: { r: 0.5, g: 0.5, b: 0.5, a: 0.6 },
-    endColor: { r: 0.3, g: 0.3, b: 0.3, a: 0 },
+    startColor: { r: 0.74, g: 0.74, b: 0.74, a: 0.6 },
+    endColor: { r: 0.58, g: 0.58, b: 0.58, a: 0 },
     lifetime: [0.8, 2.0] as [number, number],
     velocityX: [-10, 10] as [number, number],
     velocityY: [-30, -10] as [number, number],

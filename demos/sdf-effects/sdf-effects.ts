@@ -64,7 +64,7 @@ const GRID = createGrid(3, 3, COL, ROW, COL / 2, ROW / 2 + 20);
 let time = 0;
 
 const game = createGame({
-  background: { r: 12 / 255, g: 12 / 255, b: 20 / 255 },
+  background: { r: 61 / 255, g: 61 / 255, b: 79 / 255 },
 });
 
 game.onFrame((_ctx) => {
@@ -97,7 +97,7 @@ game.onFrame((_ctx) => {
     // bounds=43 for width, but triangle Y extent is ±37, so scale=43/37
     sdfEntity({
       shape: sdfTriangle({ x: 0, y: 37 }, { x: -43, y: -37 }, { x: 43, y: -37 }),
-      fill: gradient("#000066", "#ff0000", 90, 43 / 37),
+      fill: gradient("#0000aa", "#ff0000", 90, 43 / 37),
       position: { x: GRID[1][0], y: GRID[1][1] },
       bounds: 43,
       layer: LAYERS.ENTITIES,
@@ -106,7 +106,7 @@ game.onFrame((_ctx) => {
     // 3. Glow Heart - pulsing glow effect (using breathe() helper)
     sdfEntity({
       shape: sdfHeart(30),
-      fill: glow("#ff3366", 200),
+      fill: glow("#ff7caa", 200),
       position: { x: GRID[2][0], y: GRID[2][1] },
       scale: pulse(time, 3, 1.0, 1.15),
       opacity: breathe(time, 3, 0.7, 1.0),
@@ -119,7 +119,7 @@ game.onFrame((_ctx) => {
     // 4. Pulsing Star - animated scale (using pulse() helper)
     sdfEntity({
       shape: sdfStar(30, 5, 0.4),
-      fill: glow("#FFD700", 63),
+      fill: glow("#ffed00", 63),
       position: { x: GRID[3][0], y: GRID[3][1] },
       scale: pulse(time, 4, 0.7, 1.3),
       layer: LAYERS.ENTITIES,
@@ -128,7 +128,7 @@ game.onFrame((_ctx) => {
     // 5. Spinning Star - animated rotation (using spin() helper)
     sdfEntity({
       shape: sdfStar(35, 6, 0.5),
-      fill: solid("#e74c3c"),
+      fill: solid("#f49485"),
       position: { x: GRID[4][0], y: GRID[4][1] },
       rotation: spin(time, 60),
       layer: LAYERS.ENTITIES,
@@ -137,7 +137,7 @@ game.onFrame((_ctx) => {
     // 6. Breathing Circle - glow pulse (using breathe() helper)
     sdfEntity({
       shape: sdfCircle(25),
-      fill: glow("#3498db", 200),
+      fill: glow("#7dcbee", 200),
       position: { x: GRID[5][0], y: GRID[5][1] },
       scale: pulse(time, 2, 1.0, 1.2),
       opacity: breathe(time, 2, 0.7, 1.0),
@@ -150,7 +150,7 @@ game.onFrame((_ctx) => {
     // 7. Repeat Pattern - infinite tiling (using spin() helper)
     sdfEntity({
       shape: sdfRepeat(sdfCircle(8), { x: 30, y: 30 }),
-      fill: solid("#2ecc71"),
+      fill: solid("#76e7b2"),
       position: { x: GRID[6][0], y: GRID[6][1] },
       rotation: spin(time, 20),
       bounds: 100,
@@ -160,7 +160,7 @@ game.onFrame((_ctx) => {
     // 8. Mirror X - symmetry transform (using spin() helper)
     sdfEntity({
       shape: sdfMirrorX(sdfOffset(sdfStar(20, 5, 0.4), { x: 30, y: 0 })),
-      fill: solid("#9b59b6"),
+      fill: solid("#cd9fdc"),
       position: { x: GRID[7][0], y: GRID[7][1] },
       rotation: spin(time, 30),
       layer: LAYERS.ENTITIES,
@@ -169,7 +169,7 @@ game.onFrame((_ctx) => {
     // 9. Onion Rings - using outlineN() helper for concise nesting
     sdfEntity({
       shape: sdfOutlineN(sdfCircle(45), 8, 3),
-      fill: solid("#e67e22"),
+      fill: solid("#f4bb66"),
       position: { x: GRID[8][0], y: GRID[8][1] },
       scale: pulse(time, 2.5, 0.85, 1.15),
       layer: LAYERS.ENTITIES,
@@ -183,7 +183,7 @@ game.onFrame((_ctx) => {
 
   const fps = dt > 0 ? Math.round(1 / dt) : 0;
   drawText(`FPS: ${fps}`, 10, 15, {
-    tint: { r: 0.5, g: 1, b: 0.5, a: 0.8 },
+    tint: { r: 0.74, g: 1, b: 0.74, a: 0.8 },
   });
 
   // Labels - use grid positions for consistency
@@ -207,7 +207,7 @@ game.onFrame((_ctx) => {
       label,
       x - label.length * 3,
       y + LABEL_OFFSET,
-      { tint: { r: 0.7, g: 0.7, b: 0.7, a: 1 } },
+      { tint: { r: 0.85, g: 0.85, b: 0.85, a: 1 } },
     );
   }
 });

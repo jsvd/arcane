@@ -584,3 +584,38 @@ A game for the keyboard cannot be played on a phone. The first page for one was 
 - An action without a key is refused, instead of a button that does nothing.
 - The cost: a native window on a touch screen has no buttons. If that is needed, option 1 can draw the same data.
 - The picture keeps at least 800 by 600 pixels of the game, because that is what games were made for and tested in. It makes texts small on a phone, and a game can say that it needs less.
+
+---
+
+## ADR-036: A Color Is What a Color Picker Shows
+
+For [#164](https://github.com/jsvd/arcane/issues/164).
+
+### Context
+`rgb(100, 100, 100)` was 100 on the screen from `drawRect()`, and 168 from `drawCircle()`, text, tints, backgrounds, particles and SDF shapes. The first group went through a texture, which the GPU converts from sRGB. The second went into shaders as it was, and shaders work with light. No page said so.
+
+### Options
+1. **Say which calls take light.** Nothing changes, and every author has to know two meanings.
+2. **Convert colors in TypeScript or Rust**, when a call or a frame is packed. It costs three powers for each sprite on the CPU, and needs the same code for the window and the page.
+3. **Convert in the shaders**, which the window and the page share.
+4. **Work with sRGB numbers all the way.** Then colors need no conversion, but lights and soft edges add up wrongly, and every picture changes.
+
+### Decision
+**Option 3.** Every color of the API is sRGB. `to_linear()` in `shaders/color.wgsl` is the only place that converts, once: in the vertex shader for sprites, meshes, text and shapes, in the text shader for outlines and shadows, and in the fill of an SDF shape. Blending, light and soft edges come after it, so they work with light as before. A background never reaches a shader, so each host converts it when it clears.
+
+| | Is | Because |
+| --- | --- | --- |
+| Between two colors: particles, trails, SDF gradients, tweens | Numbers are mixed, then converted | CSS and drawing programs do it, and `lerpColorInto()` cannot do anything else |
+| Tints | Converted, then multiplied | Powers keep products, so this comes close to multiplying the numbers: a gray tint of 128 makes 200 look like 99. Before, it was 147 |
+| Lights, ambient light, emissive rectangles, every intensity | Amounts of light, not converted | They add up and are multiplied with each other. 0.4 and 0.6 have to make 1. None of them is seen on the screen by itself |
+| Normal maps, distances of fonts | Not converted | They are not colors |
+| Parameters of a game's own shader | Not converted | The engine cannot know. `to_linear()` is there to call. The presets call it |
+
+### Rationale
+- An author can pick a color anywhere, and it is right everywhere. A circle fits a rectangle.
+- Nothing is converted on the CPU, and a sprite brings the same numbers as before. Batches do not change.
+- `r`, `g` and `b` of a light are the part to argue about. They could be a picked color, and only the intensity light. But ambient light has no intensity of its own, so its channels are the strength. A second meaning for lamps would break the sum of the two. `toLinear()` is for authors who pick the color of a lamp.
+- Half-transparent colors stay lighter than in CSS. That is how textures always looked, and what soft edges and lights need.
+- The cost: every game that drew shapes, text or tints looks darker until its colors are changed. `fromLinear()` gives the old look, except between two colors.
+- What the engine draws by itself kept its look: its constants were converted.
+- Reconsider lights if authors keep reaching for `toLinear()`.

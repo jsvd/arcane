@@ -135,7 +135,7 @@ function sightToMouse(): LineCheck | null {
   return checkLine(obstacles, eye, target, "sight");
 }
 
-const SIGHT_COLORS = { clear: rgb(90, 255, 120), blocked: rgb(255, 80, 80), edge: rgb(255, 200, 80) };
+const SIGHT_COLORS = { clear: rgb(160, 255, 182), blocked: rgb(255, 152, 152), edge: rgb(255, 229, 152) };
 
 function drawSight(sight: LineCheck): void {
   const { segments, points } = lineOverlay(sight, obstacles, ISO_CONFIG);
@@ -484,8 +484,8 @@ function render(): void {
     const hWorld = isoToWorld(hoverGrid.x, hoverGrid.y, ISO_CONFIG);
     const walk = isWalkable(hoverGrid.x, hoverGrid.y);
     const tint = walk
-      ? { r: 0.3, g: 1.0, b: 0.3, a: 0.2 }
-      : { r: 1.0, g: 0.3, b: 0.3, a: 0.2 };
+      ? { r: 0.58, g: 1.0, b: 0.58, a: 0.2 }
+      : { r: 1.0, g: 0.58, b: 0.58, a: 0.2 };
 
     // Diamond fill
     const hx = hWorld.x - ISO_CONFIG.tileW / 2;
@@ -522,20 +522,20 @@ function render(): void {
     {
       scale: 1,
       tint: allCollected
-        ? { r: 1, g: 0.9, b: 0.2, a: 1 }
+        ? { r: 1, g: 0.95, b: 0.48, a: 1 }
         : { r: 1, g: 1, b: 1, a: 1 },
     },
   );
 
   hud.text("Click/WASD=Move  Z/X=Zoom  V=Sight  R=Reset", 12, 28, {
     scale: 0.8,
-    tint: { r: 0.6, g: 0.6, b: 0.6, a: 1 },
+    tint: { r: 0.8, g: 0.8, b: 0.8, a: 1 },
   });
 }
 
 // --- Game bootstrap ---
 const game = createGame({
-  background: { r: 15 / 255, g: 10 / 255, b: 26 / 255 },
+  background: { r: 69 / 255, g: 56 / 255, b: 90 / 255 },
 });
 
 registerAgent({

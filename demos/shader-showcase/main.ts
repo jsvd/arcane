@@ -40,7 +40,7 @@ import { rgb } from "../../runtime/ui/types.ts";
 
 // --- Setup ---
 const vp = getViewportSize();
-setBackgroundColor({ r: 0.08, g: 0.08, b: 0.12 });
+setBackgroundColor({ r: 0.31, g: 0.31, b: 0.38 });
 
 // Load a sprite to apply effects to
 const spriteTex = createSolidTexture("demo-sprite", rgb(80, 160, 255));
@@ -61,7 +61,7 @@ const effects: EffectEntry[] = [
   {
     name: "Outline",
     key: "1",
-    effect: outlineEffect({ color: [1, 0.3, 0.1, 1], width: 2.0 }),
+    effect: outlineEffect({ color: [1, 0.58, 0.35, 1], width: 2.0 }),
     description: "4-neighbor edge detection outline",
   },
   {
@@ -77,7 +77,7 @@ const effects: EffectEntry[] = [
   {
     name: "Dissolve",
     key: "3",
-    effect: dissolveEffect({ edgeColor: [1, 0.5, 0], edgeWidth: 0.05 }),
+    effect: dissolveEffect({ edgeColor: [1, 0.74, 0], edgeWidth: 0.05 }),
     description: "Noise threshold dissolve with edge glow",
     animate(dt, elapsed) {
       // Ping-pong dissolve threshold
@@ -110,7 +110,7 @@ const effects: EffectEntry[] = [
   {
     name: "Glow",
     key: "7",
-    effect: glowEffect({ color: [0.3, 0.7, 1], radius: 3, intensity: 1.5 }),
+    effect: glowEffect({ color: [0.58, 0.85, 1], radius: 3, intensity: 1.5 }),
     description: "Multi-sample outer glow",
     animate(dt, elapsed) {
       const intensity = 1.0 + Math.sin(elapsed * 2) * 0.5;
@@ -182,20 +182,20 @@ onFrame(() => {
 
   // Description
   drawText(current.description, 20, 46, {
-    font, scale: 1, tint: { r: 0.7, g: 0.7, b: 0.7, a: 1 }, screenSpace: true, layer: 100,
+    font, scale: 1, tint: { r: 0.85, g: 0.85, b: 0.85, a: 1 }, screenSpace: true, layer: 100,
   });
 
   // Controls
   drawText("Keys 1-8: Select effect | Space: Reset", 20, vp.height - 30, {
-    font, scale: 1, tint: { r: 0.5, g: 0.5, b: 0.5, a: 1 }, screenSpace: true, layer: 100,
+    font, scale: 1, tint: { r: 0.74, g: 0.74, b: 0.74, a: 1 }, screenSpace: true, layer: 100,
   });
 
   // Effect list
   for (let i = 0; i < effects.length; i++) {
     const isActive = i === currentIndex;
     const tint = isActive
-      ? { r: 1, g: 0.8, b: 0.2, a: 1 }
-      : { r: 0.4, g: 0.4, b: 0.4, a: 1 };
+      ? { r: 1, g: 0.91, b: 0.48, a: 1 }
+      : { r: 0.67, g: 0.67, b: 0.67, a: 1 };
     drawText(`${i + 1}. ${effects[i].name}`, vp.width - 150, 20 + i * 18, {
       font, scale: 1, tint, screenSpace: true, layer: 100,
     });

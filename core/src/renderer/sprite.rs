@@ -450,7 +450,7 @@ impl SpritePipeline {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("sprite_shader"),
             source: wgpu::ShaderSource::Wgsl(
-                include_str!("shaders/sprite.wgsl").into(),
+                wgsl!("sprite").into(),
             ),
         });
 

@@ -587,15 +587,15 @@ declare module "@arcane/runtime/particles" {
       /** Small brown/tan particles, fast fade. Good for footsteps, impacts on ground. */
       readonly dust: {
           readonly startColor: {
-              readonly r: 0.6;
-              readonly g: 0.5;
-              readonly b: 0.3;
+              readonly r: 0.8;
+              readonly g: 0.74;
+              readonly b: 0.58;
               readonly a: 0.8;
           };
           readonly endColor: {
-              readonly r: 0.5;
-              readonly g: 0.4;
-              readonly b: 0.3;
+              readonly r: 0.74;
+              readonly g: 0.67;
+              readonly b: 0.58;
               readonly a: 0;
           };
           readonly lifetime: [number, number];
@@ -608,13 +608,13 @@ declare module "@arcane/runtime/particles" {
       readonly fire: {
           readonly startColor: {
               readonly r: 1;
-              readonly g: 0.7;
-              readonly b: 0.1;
+              readonly g: 0.85;
+              readonly b: 0.35;
               readonly a: 1;
           };
           readonly endColor: {
-              readonly r: 0.8;
-              readonly g: 0.1;
+              readonly r: 0.91;
+              readonly g: 0.35;
               readonly b: 0;
               readonly a: 0;
           };
@@ -628,13 +628,13 @@ declare module "@arcane/runtime/particles" {
       readonly sparks: {
           readonly startColor: {
               readonly r: 1;
-              readonly g: 0.9;
-              readonly b: 0.3;
+              readonly g: 0.95;
+              readonly b: 0.58;
               readonly a: 1;
           };
           readonly endColor: {
               readonly r: 1;
-              readonly g: 0.2;
+              readonly g: 0.48;
               readonly b: 0;
               readonly a: 0;
           };
@@ -647,15 +647,15 @@ declare module "@arcane/runtime/particles" {
       /** Gray, slow, rising. Good for chimneys, aftermath of fire. */
       readonly smoke: {
           readonly startColor: {
-              readonly r: 0.5;
-              readonly g: 0.5;
-              readonly b: 0.5;
+              readonly r: 0.74;
+              readonly g: 0.74;
+              readonly b: 0.74;
               readonly a: 0.6;
           };
           readonly endColor: {
-              readonly r: 0.3;
-              readonly g: 0.3;
-              readonly b: 0.3;
+              readonly r: 0.58;
+              readonly g: 0.58;
+              readonly b: 0.58;
               readonly a: 0;
           };
           readonly lifetime: [number, number];
