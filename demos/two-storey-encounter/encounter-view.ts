@@ -112,8 +112,8 @@ export function drawEncounter(state: Encounter, { floor = "auto", path = [] }: {
   if (hero.hp > 0) {
     stand(drawnBody(state, "hero"), [
       ["hero", 0, 0],
-      ...(hero.equipped === "sword" ? [["sword", 13, -14]] as [Figure, number, number][] : []),
-      ...(hero.equipped === "shield" ? [["shield", -8, -10]] as [Figure, number, number][] : []),
+      ...(hero.equipment.hand ? [["sword", 13, -14]] as [Figure, number, number][] : []),
+      ...(hero.equipment.arm ? [["shield", -8, -10]] as [Figure, number, number][] : []),
       ...(key === "hero" ? [["key", 0, -46]] as [Figure, number, number][] : []),
     ]);
   }

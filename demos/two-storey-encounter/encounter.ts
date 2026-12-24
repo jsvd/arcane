@@ -27,12 +27,14 @@ const DAZED = 8;
 
 const { space, places } = gatehouse;
 
-export type Item = "sword" | "shield";
+/** Where each thing is worn. The sword and the shield do not get in each other's way. */
+const SLOTS = { sword: "hand", shield: "arm" } as const;
+export type Item = keyof typeof SLOTS;
 
 export type Encounter = Readonly<{
   /** The building as it is now. A broken tile is a hole in it. */
   space: Space;
-  hero: Readonly<{ at: Spot; hp: number; equipped: Item | null }>;
+  hero: Readonly<{ at: Spot; hp: number; equipment: Readonly<{ hand: "sword" | null; arm: "shield" | null }> }>;
   /** `seen` is where the guard last saw the hero. It goes there, and then back to its post. */
   guard: Readonly<{ at: Spot; hp: number; dazed: number; seen: Spot | null }>;
   /** There is one key. Someone has it, or it lies somewhere. */
@@ -53,9 +55,9 @@ export const same = (a: Spot, b: Spot): boolean => a.surface === b.surface && a.
 const playing = ({ phase }: Encounter): true | string => phase === "playing" || "The game is over";
 
 /** What a hit of the hero does. */
-export const attackOf = ({ hero }: Encounter): number => hero.equipped === "sword" ? 2 : 1;
+export const attackOf = ({ hero }: Encounter): number => hero.equipment.hand === "sword" ? 2 : 1;
 /** What the hero's equipment takes off a hit. */
-export const blockOf = ({ hero }: Encounter): number => hero.equipped === "shield" ? 1 : 0;
+export const blockOf = ({ hero }: Encounter): number => hero.equipment.arm === "shield" ? 1 : 0;
 
 /** Everyone else who stands in the way. The dead do not. */
 export const others = (state: Encounter, ...except: Actor[]): Volume[] => (Object.keys(MOVERS) as Actor[])
@@ -106,12 +108,12 @@ function strikeHero(state: Encounter, ctx: Context, strength: number): Encounter
 
 export const encounter = defineGame({
   id: "two-storey-encounter",
-  revision: 1,
+  revision: 2,
   turnBased: true,
   events,
   setup: (): Encounter => ({
     space,
-    hero: { at: places.hero, hp: HERO_HP, equipped: "sword" },
+    hero: { at: places.hero, hp: HERO_HP, equipment: { hand: "sword", arm: null } },
     guard: { at: places.guard, hp: GUARD_HP, dazed: 0, seen: null },
     key: "guard",
     phase: "playing",
@@ -129,13 +131,15 @@ export const encounter = defineGame({
       run: (state, { surface, gx, gy }): Encounter => ({ ...state, hero: { ...state.hero, at: { surface, gx, gy } } }),
     },
     equip: {
-      description: "Take the sword or the shield in hand",
+      description: "Take the sword in hand or the shield on the arm. What is worn already stays",
       args: { item: ["sword", "shield"] },
       available(state, { item }) {
         if (playing(state) !== true) return playing(state);
-        return state.hero.equipped !== item || `The ${item} is in hand already`;
+        return state.hero.equipment[SLOTS[item]] !== item || `The hero wears the ${item} already`;
       },
-      run: (state, { item }): Encounter => ({ ...state, hero: { ...state.hero, equipped: item } }),
+      run: (state, { item }): Encounter => ({
+        ...state, hero: { ...state.hero, equipment: { ...state.hero.equipment, [SLOTS[item]]: item } },
+      }),
     },
     attack: {
       description: "Hit an enemy beside the hero",

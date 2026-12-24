@@ -80,11 +80,17 @@ describe("the gatehouse", () => {
     assert.deepEqual(state.key, on("ground", 3, 1));
   });
 
-  it("wears one thing at a time: the shield takes 1 off a hit, and bare hands do 1", () => {
-    // 6 hits of 1 for the guard, and 5 hits of 2 - 1 for the hero in between.
+  it("wears the shield beside the sword, so the same fight costs half", () => {
+    // The sword still does 2. The shield takes 1 off each of the two hits.
     const { state, events } = play(start(), routes.shield);
-    assert.deepEqual(events, [...Array(5).fill(["guard -1", "hero -1"]).flat(), "guard -1", "died guard", "took hero", "escaped"]);
-    assert.deepEqual([state.hero.equipped, ...hp(state)], ["shield", 1, 0]);
+    assert.deepEqual(events, ["guard -2", "hero -1", "guard -2", "hero -1", "guard -2", "died guard", "took hero", "escaped"]);
+    assert.deepEqual([state.hero.equipment, ...hp(state)], [{ hand: "sword", arm: "shield" }, 4, 0]);
+    assert.equal(refused(start(), { type: "equip", item: "sword" }), "The hero wears the sword already");
+  });
+
+  it("hits for 1 with bare hands, as in a save from revision 1", () => {
+    const beside = start({ hero: { at: on("upper", 3, 0), equipment: { hand: null, arm: "shield" } }, guard: { at: on("upper", 3, 1) } });
+    assert.deepEqual(play(beside, [attack]).events, ["guard -1", "hero -1"]);
   });
 
   it("stops blows at the low wall", () => {

@@ -45,14 +45,24 @@ An agent has the same actions: `list_actions`, `execute_action` and the other [t
 | Route | How | Turns | Hero HP | Guard HP |
 | --- | --- | ---: | ---: | ---: |
 | `fight` | Sword | 18 | 2 | 0 |
-| `shield` | Shield and bare hands | 22 | 1 | 0 |
+| `shield` | Sword and shield | 19 | 4 | 0 |
 | `trick` | Break the floor under the guard, and take the key while it is dazed. No blow falls | 21 | 6 | 6 |
 | `defeat` | Stand still beside the guard | 12 | 0 | 6 |
 
 ## Revisions
 
-Recordings of an older revision are refused by `replay`. [history.test.ts](history.test.ts) plays their actions with the rules of now, and says where they first differ.
+Recordings of an older revision are refused by `replay`. [history.test.ts](history.test.ts) plays their actions with the rules of now, and has the first line that differs, written by hand. [HANDOFF.md](HANDOFF.md) is the note of the latest change, as the [guide for taking over a game](../../templates/default/docs/taking-over.md) asks.
 
 ### Revision 1, save version 1
 
 The hero has one thing in hand: the sword does 2, bare hands do 1, and the shield takes 1 off a hit. The stairs are at the east wall.
+
+### Revision 2, save version 2: a slot for each thing
+
+**Meant:** the sword goes in the hand and the shield on the arm, so taking the shield no longer puts the sword away. A fight with both costs 2 HP instead of 4. The numbers of the sword, the shield and bare hands are the same.
+
+| From revision 1 | Now |
+| --- | --- |
+| `fight`, `trick`, `defeat` | The same, turn by turn |
+| `shield` | Differs from turn 1: the hero wears `sword+shield`, where it had only the shield. The guard dies in turn 13 instead of 16, so the route is 3 turns shorter now |
+| Saves | Load. A hero who had put the sword away still has bare hands, and that fight ends as it would have in revision 1. Taking the sword out is one action |

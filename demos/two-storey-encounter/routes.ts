@@ -16,9 +16,9 @@ const upstairs = [
 export const routes = {
   /** Kill the guard, take the key from the floor and drop through the hole to the gate. */
   fight: [...upstairs, attack, attack, attack, ...walk("upper", [3, 1], [3, 2]), ...walk("ground", [3, 3], [3, 4], [2, 4]), { type: "leave" }],
-  /** The same fight behind the shield: safer, and with bare hands longer. */
+  /** The same fight with the shield on the arm as well. */
   shield: [
-    { type: "equip", item: "shield" }, ...upstairs, ...Array<Action>(6).fill(attack),
+    { type: "equip", item: "shield" }, ...upstairs, attack, attack, attack,
     ...walk("upper", [3, 1], [3, 2]), ...walk("ground", [3, 3], [3, 4], [2, 4]), { type: "leave" },
   ],
   /** Break the floor under the guard, run down and take the key while it is dazed. Nobody is hurt. */

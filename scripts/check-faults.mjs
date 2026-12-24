@@ -75,6 +75,8 @@ const BROWSER = "runtime/browser/browser.test.ts";
 const BROWSER_BUILD = "scripts/build-browser.test.mjs";
 const BRANCH_SESSION = "runtime/agent/branches.test.ts";
 const GATEHOUSE = "demos/two-storey-encounter/encounter.test.ts";
+const GATEHOUSE_HISTORY = "demos/two-storey-encounter/history.test.ts";
+const GATEHOUSE_SAVES = "demos/two-storey-encounter/saves.test.ts";
 const GATEHOUSE_WINDOW = "demos/two-storey-encounter/encounter-visual.test.ts";
 
 const faults = [
@@ -1875,6 +1877,28 @@ const faults = [
     from: 'const key = typeof state.key === "object" && same(state.key, places.crack) ? below : state.key;',
     to: "const { key } = state;",
     caughtBy: [[GATEHOUSE, "drops the key with the floor that it lies on", /The key lies in the air/]],
+  },
+  {
+    name: "gatehouse-one-hand",
+    breaks: "Taking the shield puts the sword away, as before revision 2 of the gatehouse",
+    file: "demos/two-storey-encounter/encounter.ts",
+    from: "equipment: { ...state.hero.equipment, [SLOTS[item]]: item }",
+    to: "equipment: { hand: null, arm: null, [SLOTS[item]]: item }",
+    caughtBy: [
+      [GATEHOUSE, "wears the shield beside the sword, so the same fight costs half", /./],
+      [GATEHOUSE_HISTORY, 'plays "shield" of revision 1 as README.md says', /./],
+    ],
+  },
+  {
+    name: "gatehouse-save-gains-sword",
+    breaks: "A hero who had put the sword away for the shield gets it back by loading a save",
+    file: "demos/two-storey-encounter/saves.ts",
+    from: 'hand: equipped === "sword" ? "sword" : null,',
+    to: 'hand: "sword",',
+    caughtBy: [
+      [GATEHOUSE_HISTORY, "goes on from the saves of revision 1", /shield from turn 12/],
+      [GATEHOUSE_SAVES, /version 1 held/, /./],
+    ],
   },
   {
     name: "gatehouse-step-hides-guard",

@@ -132,7 +132,7 @@
           "shield"
         ]
       },
-      "available": "available(state, { item }) { if (playing(state) !== true) return playing(state); return state.hero.equipped !== item || `The ${item} is in hand already`; }",
+      "available": "available(state, { item }) { if (playing(state) !== true) return playing(state); return state.hero.equipment[SLOTS[item]] !== item || `The hero wears the ${item} already`; }",
       "choices": null
     },
     "two-storey-encounter/leave": {
@@ -624,7 +624,7 @@
     },
     "two-storey-encounter-fight": {
       "game": "two-storey-encounter",
-      "revision": 1,
+      "revision": 2,
       "method": "example",
       "tool": "arcane.example",
       "module": "demos/two-storey-encounter/encounter.ts",
@@ -651,7 +651,7 @@
     },
     "two-storey-encounter-trick": {
       "game": "two-storey-encounter",
-      "revision": 1,
+      "revision": 2,
       "method": "example",
       "tool": "arcane.example",
       "module": "demos/two-storey-encounter/encounter.ts",
@@ -1036,6 +1036,20 @@
       "breaks": "A key stays where the floor under it broke",
       "caughtBy": [
         "demos/two-storey-encounter/encounter.test.ts > drops the key with the floor that it lies on"
+      ]
+    },
+    "gatehouse-one-hand": {
+      "breaks": "Taking the shield puts the sword away, as before revision 2 of the gatehouse",
+      "caughtBy": [
+        "demos/two-storey-encounter/encounter.test.ts > wears the shield beside the sword, so the same fight costs half",
+        "demos/two-storey-encounter/history.test.ts > plays \"shield\" of revision 1 as README.md says"
+      ]
+    },
+    "gatehouse-save-gains-sword": {
+      "breaks": "A hero who had put the sword away for the shield gets it back by loading a save",
+      "caughtBy": [
+        "demos/two-storey-encounter/history.test.ts > goes on from the saves of revision 1",
+        "demos/two-storey-encounter/saves.test.ts > /version 1 held/"
       ]
     },
     "gatehouse-step-hides-guard": {

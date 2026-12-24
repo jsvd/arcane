@@ -11,7 +11,7 @@ import type { EventOf, StepResult } from "../../runtime/sim/index.ts";
 import { findSpacePath, legalSteps, spaceToPixels, TILE_UNITS as T } from "../../runtime/spatial/index.ts";
 import { drawRect, rgb } from "../../runtime/ui/index.ts";
 import { encounter as rules, GUARD_HP, HERO_HP, MOVERS, others, same } from "./encounter.ts";
-import { evidence } from "./evidence.ts";
+import { evidence, wornText } from "./evidence.ts";
 import { drawEncounter, openView, pointedAt, VIEW } from "./encounter-view.ts";
 import { gatehouse } from "./level.ts";
 import type { Action } from "./routes.ts";
@@ -104,7 +104,7 @@ game.onFrame(() => {
   const title = { playing: "Get the key and leave through the gate", escaped: "You are out", dead: "The hero is dead" };
   hud.text(title[state.phase], 16, 16);
   hud.bar(16, 46, state.hero.hp / HERO_HP);
-  hud.text(`Hero ${state.hero.hp}/${HERO_HP}  ${state.hero.equipped ?? "bare hands"}`, 108, 44);
+  hud.text(`Hero ${state.hero.hp}/${HERO_HP}  ${wornText(state)}`, 108, 44);
   hud.bar(16, 68, state.guard.hp / GUARD_HP, { fillColor: rgb(226, 92, 84) });
   hud.text(`Guard ${state.guard.hp}/${GUARD_HP}${state.guard.dazed ? "  dazed" : state.guard.seen ? "  sees you" : ""}`, 108, 66);
   drawRect(0, 488, 800, 112, { color: { r: 0.03, g: 0.05, b: 0.08, a: 0.8 }, screenSpace: true, layer: 90 });
