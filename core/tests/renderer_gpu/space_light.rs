@@ -140,6 +140,27 @@ fn the_faces_of_a_box_are_lit_by_their_own_directions() {
     }
 }
 
+/// Pixels of the window that show one pixel of the image show one place, the middle of it. An image pixel at the edge
+/// of a tile reaches over it, and used to be lit there like the side of the tile: dark dots along the edges.
+#[test]
+#[ignore] // requires GPU
+fn a_pixel_of_the_image_is_one_place() {
+    let mut stage = Stage::new();
+    stage.texture(GLOW, [32, 32], &[[255; 4]; 32 * 32], COLOR).unwrap(); // Two pixels of the window for each
+    let block = space_box([80.0, 32.0, -32.0], [112.0, 64.0, 0.0]);
+    let lamp = white_lamp([60.0, 40.0, 90.0], 1.5); // It does not reach the side
+    let middle = [111.0, 53.0, 0.0]; // Drawn at (29, 25). Half a pixel right of it and below it x is 112.5
+    let want = (255.0 * (AMBIENT + from_lamp(middle, Some(TOP), &lamp))).round() as u8;
+    assert!(want > 60, "{want}");
+    for flip_x in [false, true] {
+        let sprite = SpriteCommand { texture_id: GLOW, flip_x, ..showing(block, false) };
+        let shot = stage.in_space(&[sprite], Some(&lighting(&[lamp], &[])));
+        for (x, y) in [(29, 25), (28, 24), (29, 24), (28, 25)] {
+            shot.check(&format!("flip {flip_x}"), x, y, [want, want, want, 255]);
+        }
+    }
+}
+
 /// A figure is a flat picture that stands in its box. It has no back and no shadow on itself.
 #[test]
 #[ignore] // requires GPU

@@ -5,6 +5,8 @@ const MAX_SPACE_LIGHTS: u32 = 8u;
 const MAX_SPACE_BOXES: u32 = 256u;
 /// Units of space to a tile, and the distance at which an intensity of 1 is full light.
 const TILE: f32 = 64.0;
+/// Light is the same all over a pixel of the image, up to this size of one. A larger one is not pixel art, but a plain color.
+const LARGEST_TEXEL: f32 = 4.0;
 /// How far a line to a light starts from its surface, so that rounding does not put it inside.
 const LIFT: f32 = 0.05;
 
@@ -43,12 +45,31 @@ struct SpaceVertex {
     @location(4) target_uv: vec2<f32>,
     @location(5) @interpolate(flat) low: vec4<f32>,
     @location(6) @interpolate(flat) high: vec4<f32>,
+    // How far the picture goes along u (xy) and along v (zw)
+    @location(7) @interpolate(flat) spans: vec4<f32>,
 };
 
 @vertex
 fn vs_space(vertex: VertexInput, instance: InstanceInput, place: PlaceInput) -> SpaceVertex {
     let m = material_vertex(vertex, instance);
-    return SpaceVertex(m.clip_position, m.tex_coords, m.tint, m.world_position, m.axes, m.target_uv, place.low, place.high);
+    let turn = vec2<f32>(cos(instance.rotation_origin.x), sin(instance.rotation_origin.x));
+    let span = instance.size / instance.uv_size;
+    let spans = vec4<f32>(span.x * turn, span.y * vec2<f32>(-turn.y, turn.x));
+    return SpaceVertex(
+        m.clip_position, m.tex_coords, m.tint, m.world_position, m.axes, m.target_uv, place.low, place.high, spans,
+    );
+}
+
+/// The middle of the pixel of the image that is shown. Such a pixel can reach over the edge of the box, so other points
+/// of it would show another face.
+fn texel_position(in: SpaceVertex) -> vec2<f32> {
+    let size = vec2<f32>(textureDimensions(t_diffuse));
+    let texel = in.tex_coords * size;
+    let shift = (floor(texel) + 0.5 - texel) / size;
+    if max(length(in.spans.xy) / size.x, length(in.spans.zw) / size.y) > LARGEST_TEXEL {
+        return in.world_position;
+    }
+    return in.world_position + in.spans.xy * shift.x + in.spans.zw * shift.y;
 }
 
 /// A pixel of a sprite in space. `right` and `up` are the directions along the surface that go right and up in the picture.
@@ -67,6 +88,7 @@ fn at_height(pixel: vec2<f32>, z: f32) -> vec3<f32> {
 }
 
 fn surface_at(in: SpaceVertex) -> Surface {
+    let pixel = texel_position(in);
     let low = in.low.xyz;
     let high = in.high.xyz;
     // The line of sight goes on by this for every step
@@ -75,13 +97,13 @@ fn surface_at(in: SpaceVertex) -> Surface {
     let across = vec3<f32>(half, -half, 0.0);
     let up = vec3<f32>(0.0, 0.0, 1.0);
     if in.low.w == 1.0 {
-        let foot = at_height(in.world_position, low.z);
+        let foot = at_height(pixel, low.z);
         let middle = (low + high) * 0.5;
         let at = foot + away * dot(foot.xy - middle.xy, vec2<f32>(0.5));
         return Surface(clamp(at, low, high), vec3<f32>(half, half, 0.0), across, up);
     }
     // Down from the height of the top until the point is behind both sides that face the viewer
-    let start = at_height(in.world_position, high.z);
+    let start = at_height(pixel, high.z);
     let past = start.xy - high.xy;
     let at = clamp(start + away * max(max(past.x, past.y), 0.0), low, high);
     if max(past.x, past.y) <= 0.0 {
