@@ -145,7 +145,10 @@ function sourceProblems(source: LevelSource): LevelProblem[] {
 
 type Built = { space: Space; origins: ReadonlyMap<string, Origin>; roomOf: (id: string) => RoomSource };
 
-/** The solids and connections. Floors come first, then what the maps draw on them, then the blocks. */
+/**
+ * The solids and connections. Floors come first, then what the maps draw on them, then the blocks.
+ * No object is in it twice or belongs to the source, because a step freezes the state, and a save writes shared objects differently.
+ */
 function build(source: LevelSource): Built {
   const { rooms, blocks = [], connections = [] } = source;
   const roomOf = (id: string) => rooms.find((room) => room.id === id)!;
@@ -170,21 +173,21 @@ function build(source: LevelSource): Built {
       const { z = 0 } = room;
       return [{
         id, area: whole(room), bottom: z, top: z + kind.height,
-        ...(holes.length ? { holes } : {}), ...(kind.passes ? { passes: kind.passes } : {}),
+        ...(holes.length ? { holes } : {}), ...(kind.passes ? { passes: [...kind.passes] } : {}),
       }];
     });
   });
   const boxes = blocks.map(({ id, room, at, size, base = 0, height, passes }): Volume => {
     origins.set(id, { room, at });
     const bottom = (roomOf(room).z ?? 0) + base;
-    return { id, area: areaIn(roomOf(room), at, size), bottom, top: bottom + height, ...(passes ? { passes } : {}) };
+    return { id, area: areaIn(roomOf(room), at, size), bottom, top: bottom + height, ...(passes ? { passes: [...passes] } : {}) };
   });
 
   const solids = [...floors, ...walls, ...boxes];
   const ways = connections.map(({ id, kind, path, oneWay }): Connection => ({
     id, kind,
     path: path.map((place): Place => typeof place === "string"
-      ? { surface: place, area: boxes.find((box) => box.id === place)!.area }
+      ? { surface: place, area: { ...boxes.find((box) => box.id === place)!.area } }
       : { surface: place.room, area: areaIn(roomOf(place.room), place.at, place.size) }),
     ...(oneWay === undefined ? {} : { oneWay }),
   }));

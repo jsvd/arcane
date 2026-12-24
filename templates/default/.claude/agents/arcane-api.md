@@ -25,7 +25,7 @@ You have access to: Read, Grep, Glob (read-only). You do NOT modify files.
 | physics | `types/physics.d.ts` | rigid bodies, constraints, queries, AABB, raycast, contacts |
 | tweening | `types/tweening.d.ts` | tweens, easing, chains (sequence/parallel/stagger) |
 | particles | `types/particles.d.ts` | particle emitters, update, draw |
-| spatial | `types/spatial.d.ts` | height, stacked floors, clearance, line of sight, isometric picking |
+| spatial | `types/spatial.d.ts` | height, stacked floors, levels from maps, clearance, line of sight, isometric picking |
 | pathfinding | `types/pathfinding.d.ts` | A* grid pathfinding, hex pathfinding |
 | scenes | `types/scenes.d.ts` | scene management, push/pop/replace, transitions |
 | persistence | `types/persistence.d.ts` | save/load, autosave, migrations, storage backends |

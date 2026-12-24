@@ -1,5 +1,5 @@
 import { describe, it, assert } from "../testing/harness.ts";
-import { createRng } from "../state/index.ts";
+import { createRng, encodeSnapshot } from "../state/index.ts";
 import { clearance, compileLevel, levelProblems, spaceProblems, surfaceBelow, tileArea } from "./index.ts";
 import type { Level, LevelProblem, LevelSource } from "./index.ts";
 
@@ -54,6 +54,16 @@ describe("compileLevel", () => {
     const source = edit({ decoration: [{ id: "moss", room: "cellar", density: 0.5 }] });
     assert.equal(JSON.stringify(compileLevel(source)), JSON.stringify(compileLevel(source)));
     assert.deepEqual(compileLevel(JSON.parse(JSON.stringify(source))), compileLevel(source));
+  });
+
+  it("shares no object with its source or between two of its parts", () => {
+    const step = { ...crate, id: "step", at: [0, 0], size: [1, 1], base: 0, passes: ["sight"] } as const;
+    const source = edit({ blocks: [crate, step], connections: [ramp, { id: "up", kind: "stairs", path: [{ room: "hall", at: [1, 0] }, "step"] }] });
+    const level = compileLevel(source);
+    // A snapshot writes an object that it has seen before as a reference.
+    assert.equal(encodeSnapshot(level), encodeSnapshot(JSON.parse(JSON.stringify(level))));
+    const passes = [...level.space.solids, ...source.blocks!].flatMap((solid) => solid.passes ? [solid.passes] : []);
+    assert.equal(new Set([...passes, (source.legend["="] as { passes: readonly string[] }).passes]).size, 4);
   });
 
   it("keeps the ID of a wall when the map around it changes", () => {

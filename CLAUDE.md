@@ -25,7 +25,7 @@ arcane/
 │   ├── architecture.md            — Two-layer design (Rust + TypeScript)
 │   ├── simulation.md              — defineGame() and step(): guarantees, order, limits
 │   ├── spatial.md                 — Height, stacked surfaces, intervals, ties, movement, projection
-│   ├── world-authoring.md         — Code-defined scenes, worlds, tilemaps
+│   ├── world-authoring.md         — Code-defined scenes, levels as data, tilemaps
 │   ├── agent-tooling.md           — Claude Code agents, skills, MCP tools
 │   ├── audits/                    — Measured reviews behind architecture decisions
 │   ├── development-workflow.md    — Parallel dev, model selection, worktrees
@@ -208,6 +208,9 @@ arcane/
 │   │   ├── line.ts                — checkLine(): what stops sight or a projectile, lineOverlay()
 │   │   ├── iso-view.ts            — spaceToPixels(), pixelsToSpace(), pickSurfaces()
 │   │   ├── space.ts               — tileArea(), spaceProblems()
+│   │   ├── level-types.ts         — LevelSource, Level, LevelProblem: levels as data
+│   │   ├── level.ts               — compileLevel(), levelProblems(): see docs/world-authoring.md
+│   │   ├── decoration.ts          — Seeded decoration that rules never see
 │   │   └── index.ts               — Barrel export
 │   ├── pathfinding/
 │   │   ├── types.ts               — PathGrid, PathOptions, PathResult, SearchResult
@@ -269,7 +272,7 @@ arcane/
 │   ├── sprite-demo/               — Phase 5.5 demo: asset loading validation with sprite sheet + sound
 │   ├── tilemap-showcase/          — Phase 14 demo: layers, auto-tiling, animated tiles
 │   ├── tower-defense/             — Phase 5 demo: tower placement, enemy waves, pathfinding
-│   ├── two-storey-ruin/           — Shared test level for height, navigation, sight and stacked rendering, and a small game on it (no window)
+│   ├── two-storey-ruin/           — Shared test level for height, navigation, sight, authoring and stacked rendering, and a small game on it
 │   ├── ui-showcase/               — Phase 16 demo: interactive UI widgets
 │   ├── visual-polish/             — Phase 21 demo: transitions, nine-slice, trails, floating text
 │   └── wfc-dungeon/               — Phase 18 demo: WFC procedural dungeon generation
