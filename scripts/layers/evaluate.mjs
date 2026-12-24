@@ -40,13 +40,23 @@ export const reference = Object.fromEntries(Object.entries({ first: "cloak", str
   .map(([revision, cloak]) => [revision, ORDER.map((id) => ({ id, image: handLayers[id === "cloak" ? cloak : id] }))]));
 export const named = (images) => images.map((one, i) => ({ id: ORDER[i], image: one }));
 
+/** Room at the right for the arm, which reaches over the edge of the frame. */
+const MARGIN = 16;
+const wider = (one) => {
+  const result = createImage(one.width + MARGIN, one.height);
+  paste(result, one, 0, 0);
+  return result;
+};
+
 /** Every layer of a character in a pose, each in a picture of its own, from back to front. */
 export function show(layers, rig, pose) {
   const skeleton = compileSkeleton(rig.skeleton);
   const bones = placeBones(skeleton, poses[pose]);
   return layers.map((layer) => {
     const mesh = compileMesh(bindMesh(meshFromAlpha(layer), rig, skeleton), { skeleton });
-    return paintMesh(layer.image, mesh, deformMesh(mesh, bones));
+    // The texture has the margin too, so its UVs shrink
+    const uvs = mesh.uvs.map((value, i) => (i % 2 ? value : (value * layer.image.width) / (layer.image.width + MARGIN)));
+    return paintMesh(wider(layer.image), { ...mesh, uvs }, deformMesh(mesh, bones));
   });
 }
 

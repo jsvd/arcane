@@ -12,7 +12,14 @@
       "origin": "Split from flat/first.png, which was painted for Arcane, with the marks of a person",
       "generator": "plain-layers",
       "version": "1",
-      "inputs": ["flat/first.png", "marks.json"]
+      "inputs": ["flat/first.png", "marks.json"],
+      "fixes": [
+        { "cell": 0, "file": "fixes/legs.png", "replaces": "f468fb2f5d89" },
+        { "cell": 1, "file": "fixes/torso.png", "replaces": "8c1dd0f48424" },
+        { "cell": 2, "file": "fixes/arm.png", "replaces": "ca3b9178f29c" },
+        { "cell": 3, "file": "fixes/cloak.png", "replaces": "42c64a67e00f" },
+        { "cell": 4, "file": "fixes/head.png", "replaces": "5292c5b00b8d" }
+      ]
     }
   },
   "sprites": {
