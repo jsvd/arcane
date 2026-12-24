@@ -66,6 +66,7 @@ Limit concurrent instances of the same sound:
 import { setPoolConfig } from "@arcane/runtime/rendering";
 
 setPoolConfig(sfx, { maxInstances: 3, policy: "oldest" });
+// With policy "reject", playSound() returns 0 for a sound that does not play
 ```
 
 ## Music Crossfade Between Zones

@@ -42,6 +42,7 @@ All notable changes to Arcane are documented here.
 
 ### Security
 - **Debug servers were open to the network** — the MCP server, which is on by default, and the HTTP inspector accepted requests from other machines and from any web page. They could run game actions, run tests and reload. Both now listen on 127.0.0.1 only and refuse requests with a foreign `Host` or `Origin`. The catalog browser had the same hole for web pages. There is no option to expose them
+- **Catalog files** — `arcane catalog` served any file that the user could read, for paths with `..` or an absolute path in `/sprite/` and `/audio/`. `/pack-files/` listed images elsewhere. All three now stay inside the folder of the pack, also for encoded paths and symbolic links
 
 ### Fixed
 - **Wrong answers without a window** — `getCamera()`, `screenToWorld()`, `getTile()` and text sizes now give the same answer in tests as in a window. They used to return zeros or other defaults, and every texture had ID 0
@@ -65,6 +66,15 @@ All notable changes to Arcane are documented here.
 - **Tilemaps cut off** — `drawTilemap()` drew only the tiles within 400 by 300 pixels of the camera corner, a quarter of the default window. It now fills the window at any size, zoom and camera bounds
 - **Tilemaps in render targets** — `drawTilemap()` between `beginRenderTarget()` and `endRenderTarget()` drew to the window. It now draws into the target, and `(0, 0)` is the target's top-left corner as documented instead of its center
 - **Repeatable physics** — the same world stepped the same way now gives the same result, bit for bit, on one platform. Contacts used to be solved in a random order, so two identical worlds differed from the first step. Existing scenes settle slightly differently
+- **Weak forces** — `applyForce()` acted for a quarter of each physics step, so a push was four times too weak. It now lasts the whole `stepPhysics(dt)` call and gives the same speed at any frame rate. If you raised forces to compensate, divide them by four
+- **Bodies destroyed twice** — a second `destroyBody()` with the same ID freed the ID again, and the next two bodies shared it. It now does nothing
+- **Joints outlived their bodies** — a joint stayed when one of its bodies was destroyed, and tied the other to the next body with that ID. It now goes with either body. Creating a joint to a body that does not exist throws. It used to crash the engine or wait for a body with that ID
+- **Bodies left in the air** — bodies asleep on something, or hanging from a joint, stayed where they were when it was removed. They now wake and fall
+- **Bodies asleep in the air** — a body slower than 8 pixels per second for half a second stopped, also while falling. With the default gravity of 9.81 anything dropped from rest hung in the air. The limit now shrinks with weak gravity, and without gravity only a body that hardly moves sleeps, so a slow drift goes on
+- **Physics without a world** — calls before `createPhysicsWorld()` did nothing, and `createBody()` returned an ID that no body has. They now throw and say what to do. Only `destroyPhysicsWorld()` may be called without a world
+- **Opacity of tilemap layers** — `drawLayeredTilemap()` drew every layer opaque. It now uses the `opacity` of the layer and `setLayerOpacity()`. `drawTilemap()` also takes an opacity
+- **Rejected sounds** — `playSound()` returns 0 when a full pool with `policy: "reject"` refuses the sound. It used to return an ID, as if the sound played
+- **Isometric tilemaps cut off** — `drawIsoTilemap()` with a camera drew only the upper left quarter of the window and a margin. It took the camera for the middle of the view, but it is the top-left corner
 - **Previews over MCP** — `simulate_action` always answered `Unknown action`
 - **Agent errors** — a thrown error is reported with its message instead of `Agent eval failed` alone. Error bodies and error snapshots are valid JSON
 - **Agent arguments** — quotes, braces and newlines in names, arguments, paths and request ids are no longer cut off or cause syntax errors

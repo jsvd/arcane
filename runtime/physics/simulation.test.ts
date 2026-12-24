@@ -1,6 +1,7 @@
 /** Node has no physics, so these tests check different things there and in `arcane test`. */
 import { assert, describe, it } from "../testing/harness.ts";
 import { host } from "../host/index.ts";
+import type { Physics } from "../host/physics.ts";
 import {
   createCollisionRegistry, onBodyCollision, onCollision, processCollisions,
 } from "../game/collision.ts";
@@ -56,11 +57,29 @@ function near(actual: number, expected: number, tolerance: number): void {
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not within ${tolerance} of ${expected}`);
 }
 
+/** Everything but creating and destroying a world needs one. */
+function checkThatCallsNeedAWorld(): void {
+  P.destroyPhysicsWorld();
+  for (const [name, call] of Object.entries(calls)) {
+    if (name === "createPhysicsWorld" || name === "destroyPhysicsWorld") continue;
+    assert.throws(call, /\w+\(\) needs a physics world\. Call createPhysicsWorld\(\) first/, name);
+  }
+}
+
 if (!host.physics) {
   describe("physics in Node", () => {
     for (const [name, call] of Object.entries(calls)) {
       it(`${name} says that there is none`, () => assert.throws(call, /There is no physics in Node/));
     }
+
+    it("needs a world in a host that has physics", () => {
+      Object.assign(host, { physics: { destroyWorld() {} } as Partial<Physics> });
+      try {
+        checkThatCallsNeedAWorld();
+      } finally {
+        Object.assign(host, { physics: undefined });
+      }
+    });
   });
 } else {
   describe("physics in the engine", () => {
@@ -101,8 +120,8 @@ if (!host.physics) {
       near(s.x, 3 / 60, 1e-4);
       near(s.angularVelocity, 1.5, 1e-4);
       near(P.getBodyState(hit).vx, 5, 1e-4); // impulse / mass
-      // Not force / mass / 60 = 1: the engine applies a force in the first of its four sub-steps only
-      assert.ok(P.getBodyState(pulled).vy > 0 && P.getBodyState(pulled).vx === 0);
+      near(P.getBodyState(pulled).vy, 1, 1e-4); // force * dt / mass
+      assert.equal(P.getBodyState(pulled).vx, 0);
       assert.deepEqual([P.getBodyState(placed).x, P.getBodyState(placed).y], [50, 60]);
     }));
 
@@ -173,11 +192,6 @@ if (!host.physics) {
       }
     }));
 
-    it("has nothing to report without a world", () => {
-      P.destroyPhysicsWorld();
-      assert.deepEqual(P.getContacts(), []);
-      assert.deepEqual(P.getAllBodyStates(), []);
-      assert.equal(P.raycast(0, 0, 1, 0), null);
-    });
+    it("needs a world", checkThatCallsNeedAWorld);
   });
 }

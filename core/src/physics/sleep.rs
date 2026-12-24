@@ -7,12 +7,19 @@ const SLEEP_VELOCITY_THRESHOLD: f32 = 8.0;
 const SLEEP_ANGULAR_THRESHOLD: f32 = 0.5;
 const SLEEP_TIME_THRESHOLD: f32 = 0.5;
 
+/// Below this gravity both speed thresholds shrink with it. A body in the air then never stays under
+/// them long enough: at the top of a throw it is slower than v for 2v/g = 0.4 s at most.
+const FULL_THRESHOLD_GRAVITY: f32 = 40.0;
+/// Without gravity only a body that hardly moves at all may sleep.
+const MIN_THRESHOLD_SCALE: f32 = 0.001;
+
 /// Island-based sleep: groups of connected dynamic bodies sleep/wake together.
 /// This prevents cascading wake in stacks where individual bodies sleep at different
 /// times, corrupting the warm start cache and causing endless blinking.
 pub fn update_sleep(
     bodies: &mut [Option<RigidBody>],
     contacts: &[Contact],
+    gravity: (f32, f32),
     dt: f32,
 ) {
     let len = bodies.len();
@@ -73,7 +80,10 @@ pub fn update_sleep(
         island_map.entry(root).or_default().push(i);
     }
 
-    let threshold_sq = SLEEP_VELOCITY_THRESHOLD * SLEEP_VELOCITY_THRESHOLD;
+    let strength = (gravity.0 * gravity.0 + gravity.1 * gravity.1).sqrt();
+    let scale = (strength / FULL_THRESHOLD_GRAVITY).clamp(MIN_THRESHOLD_SCALE, 1.0);
+    let threshold_sq = (SLEEP_VELOCITY_THRESHOLD * scale).powi(2);
+    let angular_threshold = SLEEP_ANGULAR_THRESHOLD * scale;
 
     // Process each island
     for (_root, members) in &island_map {
@@ -81,7 +91,7 @@ pub fn update_sleep(
         let all_below = members.iter().all(|&i| {
             let b = bodies[i].as_ref().unwrap();
             let speed_sq = b.vx * b.vx + b.vy * b.vy;
-            speed_sq < threshold_sq && b.angular_velocity.abs() < SLEEP_ANGULAR_THRESHOLD
+            speed_sq < threshold_sq && b.angular_velocity.abs() < angular_threshold
         });
 
         if all_below {

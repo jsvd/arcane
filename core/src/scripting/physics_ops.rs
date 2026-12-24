@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use deno_core::OpState;
+use deno_error::JsErrorBox;
 
 use crate::physics::types::*;
 use crate::physics::world::PhysicsWorld;
@@ -163,28 +164,61 @@ fn op_set_collision_layers(state: &mut OpState, id: u32, layer: u32, mask: u32) 
     }
 }
 
-#[deno_core::op2(fast)]
-fn op_create_distance_joint(
+/// Add the joint that `make` builds from the two bodies. Refuses a missing body: the joint would hold
+/// on to whichever body gets that ID next.
+fn add_joint(
     state: &mut OpState,
-    body_a: u32,
-    body_b: u32,
-    distance: f64,
-) -> u32 {
+    ids: [BodyId; 2],
+    make: impl FnOnce([&RigidBody; 2]) -> Constraint,
+) -> Result<u32, JsErrorBox> {
     let physics = state.borrow_mut::<Rc<RefCell<PhysicsState>>>();
     let mut ps = physics.borrow_mut();
-    match ps.0.as_mut() {
-        Some(world) => world.add_constraint(Constraint::Distance {
-            id: 0,
-            body_a,
-            body_b,
-            distance: distance as f32,
-            anchor_a: (0.0, 0.0),
-            anchor_b: (0.0, 0.0),
-            soft: None,
-            accumulated_impulse: 0.0,
-        }),
-        None => u32::MAX,
+    let Some(world) = ps.0.as_mut() else { return Ok(u32::MAX) };
+    let find = |id| {
+        world.get_body(id).ok_or_else(|| JsErrorBox::generic(format!("Cannot create the joint: there is no body {id}")))
+    };
+    let joint = make([find(ids[0])?, find(ids[1])?]);
+    Ok(world.add_constraint(joint))
+}
+
+fn distance_joint([a, b]: [&RigidBody; 2], distance: f64, soft: Option<SoftConstraintParams>) -> Constraint {
+    Constraint::Distance {
+        id: 0,
+        body_a: a.id,
+        body_b: b.id,
+        distance: distance as f32,
+        anchor_a: (0.0, 0.0),
+        anchor_b: (0.0, 0.0),
+        soft,
+        accumulated_impulse: 0.0,
     }
+}
+
+fn revolute_joint([a, b]: [&RigidBody; 2], pivot: (f64, f64), soft: Option<SoftConstraintParams>) -> Constraint {
+    // The pivot as an offset from the body, in the body's own rotation
+    let anchor = |body: &RigidBody| {
+        let (sin, cos) = (body.angle.sin(), body.angle.cos());
+        let (dx, dy) = (pivot.0 as f32 - body.x, pivot.1 as f32 - body.y);
+        (dx * cos + dy * sin, -dx * sin + dy * cos)
+    };
+    Constraint::Revolute {
+        id: 0,
+        body_a: a.id,
+        body_b: b.id,
+        anchor_a: anchor(a),
+        anchor_b: anchor(b),
+        soft,
+        accumulated_impulse: (0.0, 0.0),
+    }
+}
+
+fn soft_params(frequency_hz: f64, damping_ratio: f64) -> Option<SoftConstraintParams> {
+    Some(SoftConstraintParams::soft(frequency_hz as f32, damping_ratio as f32))
+}
+
+#[deno_core::op2(fast)]
+fn op_create_distance_joint(state: &mut OpState, body_a: u32, body_b: u32, distance: f64) -> Result<u32, JsErrorBox> {
+    add_joint(state, [body_a, body_b], |bodies| distance_joint(bodies, distance, None))
 }
 
 #[deno_core::op2(fast)]
@@ -194,52 +228,8 @@ fn op_create_revolute_joint(
     body_b: u32,
     pivot_x: f64,
     pivot_y: f64,
-) -> u32 {
-    let physics = state.borrow_mut::<Rc<RefCell<PhysicsState>>>();
-    let mut ps = physics.borrow_mut();
-    match ps.0.as_mut() {
-        Some(world) => {
-            // Compute local anchor offsets from body centers to pivot
-            let (anchor_a, anchor_b) = {
-                let ba = world.get_body(body_a);
-                let bb = world.get_body(body_b);
-                let pivot = (pivot_x as f32, pivot_y as f32);
-                let anchor_a = match ba {
-                    Some(b) => {
-                        let cos = b.angle.cos();
-                        let sin = b.angle.sin();
-                        let dx = pivot.0 - b.x;
-                        let dy = pivot.1 - b.y;
-                        // Rotate into body-local space
-                        (dx * cos + dy * sin, -dx * sin + dy * cos)
-                    }
-                    None => (0.0, 0.0),
-                };
-                let anchor_b = match bb {
-                    Some(b) => {
-                        let cos = b.angle.cos();
-                        let sin = b.angle.sin();
-                        let dx = pivot.0 - b.x;
-                        let dy = pivot.1 - b.y;
-                        // Rotate into body-local space
-                        (dx * cos + dy * sin, -dx * sin + dy * cos)
-                    }
-                    None => (0.0, 0.0),
-                };
-                (anchor_a, anchor_b)
-            };
-            world.add_constraint(Constraint::Revolute {
-                id: 0,
-                body_a,
-                body_b,
-                anchor_a,
-                anchor_b,
-                soft: None,
-                accumulated_impulse: (0.0, 0.0),
-            })
-        },
-        None => u32::MAX,
-    }
+) -> Result<u32, JsErrorBox> {
+    add_joint(state, [body_a, body_b], |bodies| revolute_joint(bodies, (pivot_x, pivot_y), None))
 }
 
 /// Create a soft distance joint with frequency and damping.
@@ -253,22 +243,9 @@ fn op_create_soft_distance_joint(
     distance: f64,
     frequency_hz: f64,
     damping_ratio: f64,
-) -> u32 {
-    let physics = state.borrow_mut::<Rc<RefCell<PhysicsState>>>();
-    let mut ps = physics.borrow_mut();
-    match ps.0.as_mut() {
-        Some(world) => world.add_constraint(Constraint::Distance {
-            id: 0,
-            body_a,
-            body_b,
-            distance: distance as f32,
-            anchor_a: (0.0, 0.0),
-            anchor_b: (0.0, 0.0),
-            soft: Some(SoftConstraintParams::soft(frequency_hz as f32, damping_ratio as f32)),
-            accumulated_impulse: 0.0,
-        }),
-        None => u32::MAX,
-    }
+) -> Result<u32, JsErrorBox> {
+    let soft = soft_params(frequency_hz, damping_ratio);
+    add_joint(state, [body_a, body_b], |bodies| distance_joint(bodies, distance, soft))
 }
 
 /// Create a soft revolute joint with frequency and damping.
@@ -281,49 +258,9 @@ fn op_create_soft_revolute_joint(
     pivot_y: f64,
     frequency_hz: f64,
     damping_ratio: f64,
-) -> u32 {
-    let physics = state.borrow_mut::<Rc<RefCell<PhysicsState>>>();
-    let mut ps = physics.borrow_mut();
-    match ps.0.as_mut() {
-        Some(world) => {
-            let (anchor_a, anchor_b) = {
-                let ba = world.get_body(body_a);
-                let bb = world.get_body(body_b);
-                let pivot = (pivot_x as f32, pivot_y as f32);
-                let anchor_a = match ba {
-                    Some(b) => {
-                        let cos = b.angle.cos();
-                        let sin = b.angle.sin();
-                        let dx = pivot.0 - b.x;
-                        let dy = pivot.1 - b.y;
-                        (dx * cos + dy * sin, -dx * sin + dy * cos)
-                    }
-                    None => (0.0, 0.0),
-                };
-                let anchor_b = match bb {
-                    Some(b) => {
-                        let cos = b.angle.cos();
-                        let sin = b.angle.sin();
-                        let dx = pivot.0 - b.x;
-                        let dy = pivot.1 - b.y;
-                        (dx * cos + dy * sin, -dx * sin + dy * cos)
-                    }
-                    None => (0.0, 0.0),
-                };
-                (anchor_a, anchor_b)
-            };
-            world.add_constraint(Constraint::Revolute {
-                id: 0,
-                body_a,
-                body_b,
-                anchor_a,
-                anchor_b,
-                soft: Some(SoftConstraintParams::soft(frequency_hz as f32, damping_ratio as f32)),
-                accumulated_impulse: (0.0, 0.0),
-            })
-        },
-        None => u32::MAX,
-    }
+) -> Result<u32, JsErrorBox> {
+    let soft = soft_params(frequency_hz, damping_ratio);
+    add_joint(state, [body_a, body_b], |bodies| revolute_joint(bodies, (pivot_x, pivot_y), soft))
 }
 
 #[deno_core::op2(fast)]

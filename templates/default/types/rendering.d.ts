@@ -774,7 +774,7 @@ declare module "@arcane/runtime/rendering" {
    *
    * @param id - Sound handle from loadSound().
    * @param options - Volume, loop, bus, pan, pitch, effects settings.
-   * @returns Unique instance ID for controlling this sound instance.
+   * @returns Unique instance ID for controlling this sound instance, or 0 if a full pool rejected it.
    */
   export declare function playSound(id: SoundId, options?: PlayOptions): InstanceId;
   /**
@@ -4510,8 +4510,9 @@ declare module "@arcane/runtime/rendering" {
    * @param x - World X offset for the tilemap origin. Default: 0.
    * @param y - World Y offset for the tilemap origin. Default: 0.
    * @param layer - Draw order layer. Default: 0.
+   * @param opacity - Opacity of all tiles (0-1). Default: 1.
    */
-  export declare function drawTilemap(id: TilemapId, x?: number, y?: number, layer?: number): void;
+  export declare function drawTilemap(id: TilemapId, x?: number, y?: number, layer?: number, opacity?: number): void;
   /**
    * Fill a rectangular region of a tilemap with a single tile ID.
    * Convenient for bulk tile placement.
