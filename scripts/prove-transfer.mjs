@@ -1,7 +1,7 @@
 // Node 24. Prove the promises of the bank transfer with Z3, and check that the proof is about the code that runs.
 // node scripts/prove-transfer.mjs                  fetches the pinned Z3 into target/ the first time (needs pip)
 // node scripts/prove-transfer.mjs --timeout <ms>   the most time for one run of the solver, 20,000 by default
-// node scripts/prove-transfer.mjs --write          after a deliberate rule change: write the theorem and the saved failures
+// node scripts/prove-transfer.mjs --write          after a deliberate rule change: write the theorem, the saved failures and the evidence
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -15,6 +15,8 @@ import { transferRule } from "../demos/verified-transfer/rule.ts";
 import { createFailure, encodeFailure } from "../runtime/testing/failure.ts";
 import { checkExample } from "../runtime/testing/random-play.ts";
 import { reportText } from "../runtime/testing/report.ts";
+import { proofs } from "./promises/checks.ts";
+import { changedSince, hashesOf, sourcesOf } from "./promises/sources.mjs";
 
 const Z3 = "5.5.0";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -123,6 +125,17 @@ if (write && problems.length === 0) {
   save("wrapped-balance.json", handWrittenBank, "handWrittenBank", "conserves-total",
     checkExample(handWrittenBank, { seed: 1, options: { accounts } }, [[{ type: "transfer", from: "ann", to: "bob", amount: 1 }]]),
     "The rule is proved, but this run is other code and wraps at 2^31. Found by trying boundary values, not by Z3");
+}
+
+// CI reads this file instead of running Z3. The hashes say which files the answers are about.
+const { evidence, entry, inputs } = proofs["bank-transfer-proof"];
+const files = [...sourcesOf(root, entry), ...inputs];
+if (write && problems.length === 0) {
+  writeFileSync(join(root, evidence), `${JSON.stringify({ inputs: hashesOf(root, files), report }, null, 2)}\n`);
+}
+if (problems.length === 0) {
+  const stale = existsSync(join(root, evidence)) ? changedSince(root, JSON.parse(readFileSync(join(root, evidence), "utf8")).inputs, files) : [evidence];
+  expect(stale.length === 0, `everything is proved, but ${evidence} is about other versions of ${stale.join(", ")}. Use --write`);
 }
 
 const ok = problems.length === 0;

@@ -36,6 +36,20 @@ jobs:
           node-version: "24"
       - run: node scripts/check-faults.mjs
 
+  promises:
+    name: Promises, bounded results and recorded proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The merge commit and main before it.
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: node scripts/check-promises.mjs --against HEAD^1
+
   rust-tests:
     name: Rust tests
     runs-on: ubuntu-latest
