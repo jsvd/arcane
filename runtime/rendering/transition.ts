@@ -29,6 +29,7 @@
 import { drawSprite } from "./sprites.ts";
 import { createSolidTexture } from "./texture.ts";
 import { getViewportSize } from "./input.ts";
+import { _refuseEffectInRule } from "../sim/rule-scope.ts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -101,6 +102,7 @@ export function startScreenTransition(
   onMidpoint?: () => void,
   onComplete?: () => void,
 ): void {
+  _refuseEffectInRule("startScreenTransition");
   active = true;
   elapsed = 0;
   duration = Math.max(0.001, dur);

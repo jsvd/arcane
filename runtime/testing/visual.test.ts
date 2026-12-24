@@ -59,6 +59,24 @@ describe("draw call capture - lifecycle", () => {
     disableDrawCallCapture();
   });
 
+  it("holds a limited number of calls, and refuses to pass off a part as the whole", () => {
+    enableDrawCallCapture({ limit: 3 });
+    const draw = (count: number) => {
+      for (let i = 0; i < count; i++) drawSprite({ textureId: 1, x: i, y: 0, w: 16, h: 16 });
+    };
+    draw(3);
+    assert.equal(getDrawCalls().length, 3);
+    draw(2);
+    // Two sprites were not seen, so no assertion may pass or fail quietly.
+    for (const read of [getDrawCalls, getDrawCallSummary, () => assertNothingDrawnAt(500, 500), () => assertDrawCallCount("sprite", 3)]) {
+      assert.throws(read, /2 draw calls were dropped after the first 3. Call clearDrawCalls\(\) before each frame/);
+    }
+    clearDrawCalls();
+    draw(1);
+    assert.equal(getDrawCalls().length, 1);
+    disableDrawCallCapture();
+  });
+
   it("getDrawCalls() returns a copy, not the internal array", () => {
     enableDrawCallCapture();
     drawSprite({ textureId: 1, x: 0, y: 0, w: 16, h: 16 });

@@ -125,6 +125,8 @@ Five details changed from the first draft and are included above: a broken rule 
 
 **[#47](https://github.com/jsvd/arcane/issues/47)** reads a [manifest](../simulation.md#manifest) from `defineGame`. It reports two reactions that share a field without a declared order. Which fields a rule uses is not declared anywhere, so it is observed by playing recordings and never complete.
 
+**[#61](https://github.com/jsvd/arcane/issues/61) and [#50](https://github.com/jsvd/arcane/issues/50)** put a [bound on recorders](../simulation.md#how-long-a-recorder-keeps) and added [`seek` and `fork`](../simulation.md#seek-and-fork). Because worlds are values, a branch is only another recorder. Rules can no longer start sounds, particles or saves, so nothing has to be muted while a run is played again.
+
 ## If this is wrong
 
 Stop after step 2 if porting card battler needs rules that edit state in place, needs reactions that change an event before it applies, or makes the rules clearly harder to read. Nothing has been removed by then. Reverting the two ports leaves v0.26 behavior.

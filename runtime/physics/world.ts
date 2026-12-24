@@ -1,5 +1,5 @@
 import type { PhysicsWorldOptions } from "./types.ts";
-import { _refusePhysicsInRule } from "../sim/rule-scope.ts";
+import { _physicsWorld, _refusePhysicsInRule } from "../sim/rule-scope.ts";
 
 const hasPhysicsOps =
   typeof (globalThis as any).Deno !== "undefined" &&
@@ -16,6 +16,7 @@ export function createPhysicsWorld(options?: PhysicsWorldOptions): void {
   const gx = options?.gravityX ?? 0;
   const gy = options?.gravityY ?? 9.81;
   (globalThis as any).Deno.core.ops.op_create_physics_world(gx, gy);
+  _physicsWorld.exists = true;
 }
 
 /**
@@ -37,4 +38,5 @@ export function destroyPhysicsWorld(): void {
   _refusePhysicsInRule("destroyPhysicsWorld");
   if (!hasPhysicsOps) return;
   (globalThis as any).Deno.core.ops.op_destroy_physics_world();
+  _physicsWorld.exists = false;
 }

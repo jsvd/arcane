@@ -513,9 +513,18 @@ declare module "@arcane/runtime/sim" {
   }>;
   export {};
 
-  /** How a run starts: a new world, or an existing one such as a loaded save or a fork. */
+  /** The forks that led to a branch, the oldest first. The parent of the first one is the original run. */
+  export type Lineage = readonly Readonly<{
+      name: string;
+      /** The tick where it left its parent. */
+      tick: number;
+      /** The hash of the world there. A parent recorded with hashes has the same one for that tick. */
+      world: string;
+  }>[];
+  /** How a run starts: a new world, or an existing one such as a loaded save or a `fork`. */
   export type StartOf<G> = NewWorld<G> | Readonly<{
       world: World<StateOf<G>>;
+      lineage?: Lineage;
   }>;
   /**
    * A run of a game as plain data: how it started and which actions ran in each tick.
@@ -531,6 +540,14 @@ declare module "@arcane/runtime/sim" {
       /** Ticks per second, for a real-time game. */
       tickRate?: number;
       start: StartOf<G>;
+      /**
+       * The first and last tick that were played before `start` and that the recorder no longer had, counted
+       * from its own start. Left out when nothing is missing.
+       */
+      missing?: Readonly<{
+          from: number;
+          to: number;
+      }>;
       /** The actions of each tick, in order. Refused actions are left out, because they change nothing. */
       ticks: readonly (readonly ActionOf<G>[])[];
       /** A hash of the first world, then of the world after each tick. It tells which tick differs, but not where. */
@@ -538,8 +555,14 @@ declare module "@arcane/runtime/sim" {
       /** Whole worlds along the way. A replay can name the field that differs at these ticks. */
       checkpoints?: readonly World<StateOf<G>>[];
   }>;
-  /** What a recorder keeps besides the actions, so that a replay can be checked. */
+  /** What a recorder keeps, and for how long. */
   export type RecorderOptions = Readonly<{
+      /**
+       * How many of the last ticks to keep, or `"all"`. Older ones are dropped with their hashes and
+       * checkpoints, in blocks, so up to a tenth more are held, or up to one `checkpointEvery`. The recording
+       * then starts from a later world and lists what is `missing`. Default: 36,000, ten minutes at 60 per second.
+       */
+      keep?: number | "all";
       /** Keep a hash of each tick. Default: true. */
       hashes?: boolean;
       /** Keep the world at every tick divisible by this. Use 1 to find the exact field that differs. Default: none. */
@@ -549,6 +572,8 @@ declare module "@arcane/runtime/sim" {
   export type Recorder<G extends AnyGame> = Readonly<{
       /** The latest world. */
       world: World<StateOf<G>>;
+      /** The tick where `recording()` starts now. Later than the first tick once ticks were dropped. */
+      first: number;
       /**
        * Add one step. Call it from the game's `commit`, so that keys and agents are both recorded.
        * A world that was recorded before, as from an agent's rewind, is gone back to.
@@ -558,10 +583,12 @@ declare module "@arcane/runtime/sim" {
       record(result: StepResult<G>): void;
       /**
        * Go back to a world that was recorded, for example after an undo. The recording then has only the
-       * ticks that led to it. It must be the same object, not a copy.
+       * ticks that led to it and were not dropped. It must be the same object, not a copy.
        */
       rewind(world: World<StateOf<G>>): void;
-      /** The ticks from the start to the latest world. */
+      /** Drop every tick up to the latest world, and go on from there. */
+      clear(): void;
+      /** The ticks from `first` to the latest world. Later steps do not change what it returned. */
       recording(): Recording<G>;
   }>;
   /** The first tick of a replay that did not match its recording. */
@@ -631,6 +658,40 @@ declare module "@arcane/runtime/sim" {
       active: boolean;
   };
   export {};
+
+  /**
+   * The world at a tick of a recording, played from the nearest checkpoint before it. Nothing else happens:
+   * no events are returned, and the recording and its recorder stay as they are. The world is compared with
+   * the hash that the recording has for it.
+   *
+   * To go on from there, `fork`. To see what the next step did, play `recording.ticks` from there with `step`.
+   *
+   * @throws Error if the recording is from other rules or does not play the same any more, if it does not
+   *   have the tick, or if a native physics world exists, because its bodies would stay where they are.
+   *
+   * @example
+   * const recording = recorder.recording();       // made with { checkpointEvery: 60 }
+   * const before = seek(encounter, recording, 2);
+   */
+  export declare function seek<G extends AnyGame>(game: G, recording: Recording<G>, tick: number): World<StateOf<G>>;
+  /**
+   * Start a branch at a tick of a recording. Give the result to `createRecorder` or `createTASSession`, and
+   * play on with that. The recording does not change, so its run can go on too.
+   *
+   * A recording of the branch starts with its own copy of the world, so it needs neither the parent nor its file.
+   *
+   * @throws Error in the same cases as `seek`, before anything is created.
+   *
+   * @example
+   * const recording = recorder.recording();
+   * const wait = createRecorder(encounter, fork(encounter, recording, 2, "wait"));
+   * const flee = createRecorder(encounter, fork(encounter, recording, 2, "flee"));
+   * wait.recording().start; // { world, lineage: [{ name: "wait", tick: 2, world: "0a…" }] }
+   */
+  export declare function fork<G extends AnyGame>(game: G, recording: Recording<G>, tick: number, name: string): Readonly<{
+      world: World<StateOf<G>>;
+      lineage: Lineage;
+  }>;
 
   type Frame = Readonly<{
       url: string;

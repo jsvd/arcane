@@ -190,10 +190,16 @@ export type DrawCallFilter = {
  * Call {@link getDrawCalls} to retrieve captured calls.
  * Call {@link clearDrawCalls} between frames to reset.
  * Call {@link disableDrawCallCapture} to stop capturing.
+ *
+ * @param options.limit - Most calls to hold. Later ones are dropped, and reading the log then throws
+ *   until it is cleared, because an assertion on part of a log proves nothing. Default: 100,000.
  */
-export function enableDrawCallCapture(): void {
-  (globalThis as any).__arcaneDrawCallLog = [];
+export function enableDrawCallCapture({ limit = 100_000 }: { limit?: number } = {}): void {
+  (globalThis as any).__arcaneDrawCallLog = { calls: [], limit, dropped: 0 } satisfies DrawCallLog;
 }
+
+type DrawCallLog = { calls: DrawCall[]; limit: number; dropped: number };
+const currentLog = (): DrawCallLog | undefined => (globalThis as any).__arcaneDrawCallLog;
 
 /**
  * Disable draw call capture and clear the log.
@@ -207,11 +213,16 @@ export function disableDrawCallCapture(): void {
  * {@link enableDrawCallCapture}. Returns a copy of the array.
  *
  * @returns Array of DrawCall objects, or empty array if capture is not enabled.
+ * @throws Error if there were more calls than the capture may hold.
  */
 export function getDrawCalls(): DrawCall[] {
-  const log = (globalThis as any).__arcaneDrawCallLog;
+  const log = currentLog();
   if (!log) return [];
-  return [...log];
+  if (log.dropped > 0) {
+    throw new Error(`${log.dropped} draw calls were dropped after the first ${log.limit}. ` +
+      "Call clearDrawCalls() before each frame, or raise the limit of enableDrawCallCapture()");
+  }
+  return [...log.calls];
 }
 
 /**
@@ -219,8 +230,10 @@ export function getDrawCalls(): DrawCall[] {
  * Call this between frames to see only the current frame's draws.
  */
 export function clearDrawCalls(): void {
-  const log = (globalThis as any).__arcaneDrawCallLog;
-  if (log) log.length = 0;
+  const log = currentLog();
+  if (!log) return;
+  log.calls = [];
+  log.dropped = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -229,8 +242,10 @@ export function clearDrawCalls(): void {
 
 /** @internal Push a draw call to the capture log. No-op when capture is disabled. */
 export function _logDrawCall(call: DrawCall): void {
-  const log = (globalThis as any).__arcaneDrawCallLog;
-  if (log) log.push(call);
+  const log = currentLog();
+  if (!log) return;
+  if (log.calls.length < log.limit) log.calls.push(call);
+  else log.dropped++;
 }
 
 // ---------------------------------------------------------------------------
