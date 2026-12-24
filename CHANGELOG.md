@@ -85,6 +85,7 @@ All notable changes to Arcane are documented here.
 - **Reloads that left things behind** — sounds went on playing with the old code, and solid textures, fonts, render targets and sound data of every revision stayed in memory
 - **Hot reload** — the camera, lighting, global illumination, custom shaders and effects start over. They used to keep the values of the old code
 - **Tiled sprites** — `drawSprite({ tileW, tileH })` repeats the texture, also with a material or a custom shader, for render targets and in the browser. Only the first tile was drawn, and its last pixels were stretched over the rest
+- **Rotation in mirrored scene nodes** — below a node with one negative scale, `getWorldTransform()` and `applyToSprite()` turn children and sprites the other way, as a mirror does. They kept the direction, so what hung from a rotated child ended up in the wrong place
 - **Smooth images were too bright** — `loadTexture(path, { filtering: "linear" })` took the sRGB colors of the image for linear light, so a gray of 188 came out as 223. They are now converted like those of other images, in the window and in the browser. If you darkened an image to make up for this, use the original
 - **Texture filtering** — loading one image with `"nearest"` and with `"linear"` gives two textures. The second call used to return the first
 - **`clearLights()`** — also removes directional and spot lights

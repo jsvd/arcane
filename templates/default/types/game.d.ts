@@ -967,6 +967,10 @@ declare module "@arcane/runtime/game" {
    *
    * Transform composition order: parent scale -> parent rotation -> parent translation.
    * Each child's local position is scaled and rotated by its parent's world transform.
+   * A parent that is mirrored, with one negative scale, turns its children the other way.
+   *
+   * A rotated child of a parent with two different scales would be skewed, which this result cannot say.
+   * Its scales are then only multiplied, so use equal ones, apart from the sign, above a rotated node.
    *
    * @param id - Node to compute world transform for.
    * @returns World-space transform, or identity if node not found.

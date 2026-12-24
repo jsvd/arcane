@@ -905,6 +905,14 @@ const faults = [
     caughtBy: [["runtime/rendering/material.test.ts", "is in the frame next to the flips, with its channels", /\+\s+0,\n-\s+\d+,/]],
   },
   {
+    name: "mirror-keeps-turn",
+    breaks: "A child in a mirrored scene node turns the same way as outside of the mirror",
+    file: "runtime/game/transform.ts",
+    from: "scaleX * scaleY < 0 ? -rotation : rotation",
+    to: "rotation",
+    caughtBy: [["runtime/game/transform.test.ts", "turn their children the other way", /-   60,/]],
+  },
+  {
     name: "tiles-stretch",
     breaks: "The host is not told to repeat the texture of a tiled sprite, so its edge pixels go on instead",
     file: "runtime/rendering/sprites.ts",

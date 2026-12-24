@@ -167,6 +167,10 @@ export function detachFromParent(childId: SceneNodeId): void {
  *
  * Transform composition order: parent scale -> parent rotation -> parent translation.
  * Each child's local position is scaled and rotated by its parent's world transform.
+ * A parent that is mirrored, with one negative scale, turns its children the other way.
+ *
+ * A rotated child of a parent with two different scales would be skewed, which this result cannot say.
+ * Its scales are then only multiplied, so use equal ones, apart from the sign, above a rotated node.
  *
  * @param id - Node to compute world transform for.
  * @returns World-space transform, or identity if node not found.
@@ -196,12 +200,17 @@ export function getWorldTransform(id: SceneNodeId): WorldTransform {
     const sy = node.localY * wScaleY;
     wx += cos * sx - sin * sy;
     wy += sin * sx + cos * sy;
-    wRotation += node.localRotation;
+    wRotation += turned(node.localRotation, wScaleX, wScaleY);
     wScaleX *= node.localScaleX;
     wScaleY *= node.localScaleY;
   }
 
   return { x: wx, y: wy, rotation: wRotation, scaleX: wScaleX, scaleY: wScaleY };
+}
+
+/** A rotation inside something with this scale, as seen from outside. */
+function turned(rotation: number, scaleX: number, scaleY: number): number {
+  return scaleX * scaleY < 0 ? -rotation : rotation;
 }
 
 /**
@@ -252,7 +261,7 @@ export function applyToSprite(
     y: worldY,
     w: opts.w * wt.scaleX,
     h: opts.h * wt.scaleY,
-    rotation: (opts.rotation ?? 0) + wt.rotation,
+    rotation: wt.rotation + turned(opts.rotation ?? 0, wt.scaleX, wt.scaleY),
   };
 }
 
