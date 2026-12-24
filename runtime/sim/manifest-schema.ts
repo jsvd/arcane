@@ -39,7 +39,9 @@ function first(checks: readonly (() => string | null)[]): string | null {
 const texts = listOf(text);
 const place = orNull(text);
 const called = { source: place, calls: valuesOf(number) };
-const values = valuesOf((value, path) => Array.isArray(value) ? texts(value, path) : oneOf("int", "number", "string", "boolean")(value, path));
+const field: Check = (value, path) => Array.isArray(value) ? texts(value, path) : oneOf("int", "number", "string", "boolean")(value, path);
+const values = valuesOf(field);
+const callers = listOf(fields({ by: text, basis: oneOf("inferred", "observed"), "runs?": texts }));
 
 const manifest = fields({
   format: oneOf("arcane.manifest"),
@@ -52,10 +54,9 @@ const manifest = fields({
   actions: listOf(fields({ id: text, description: text, args: values, ...called, guard: orNull(fields(called)) })),
   systems: listOf(fields({ id: text, after: texts, ...called })),
   reactions: listOf(fields({ id: text, on: text, after: texts, ...called })),
-  events: listOf(fields({
-    id: text, fields: values, reactions: texts,
-    emitters: listOf(fields({ by: text, basis: oneOf("inferred", "observed"), "runs?": texts })),
-  })),
+  modifiers: listOf(fields({ id: text, of: text, after: texts, ...called })),
+  modifiable: listOf(fields({ id: text, value: field, about: values, modifiers: texts, askers: callers })),
+  events: listOf(fields({ id: text, fields: values, reactions: texts, emitters: callers })),
   invariants: listOf(fields({ id: text, revision: number, description: text, ...called })),
   views: listOf(fields({ id: text, ...called })),
   paths: listOf(fields({
@@ -78,17 +79,21 @@ function danglingName(game: GameManifest): string | null {
     ...game.actions.flatMap(({ id, guard }) => [`action:${id}`, ...(guard ? [`guard:${id}`] : [])]),
     ...game.systems.map(({ id }) => `system:${id}`),
     ...game.reactions.map(({ id }) => `reaction:${id}`),
+    ...game.modifiers.map(({ id }) => `modifier:${id}`),
+    ...game.modifiable.map(({ id }) => `modifiable:${id}`),
     ...game.events.map(({ id }) => `event:${id}`),
     ...game.invariants.map(({ id }) => `invariant:${id}`),
     ...game.views.map(({ id }) => `view:${id}`),
     ...game.runs.map(({ id }) => `run:${id}`),
   ]);
-  const edges = [...game.events.flatMap(({ emitters }) => emitters), ...game.paths.flatMap(({ readers, writers }) => [...readers, ...writers])];
+  const edges = [...game.events.flatMap(({ emitters }) => emitters), ...game.modifiable.flatMap(({ askers }) => askers), ...game.paths.flatMap(({ readers, writers }) => [...readers, ...writers])];
   const used = [
     ...edges.flatMap(({ by, runs = [] }) => [by, ...runs.map((run) => `run:${run}`)]),
     ...game.systems.flatMap(({ after }) => after.map((id) => `system:${id}`)),
     ...game.reactions.flatMap(({ on, after }) => [`event:${on}`, ...after.map((id) => `reaction:${id}`)]),
     ...game.events.flatMap(({ reactions }) => reactions.map((id) => `reaction:${id}`)),
+    ...game.modifiers.flatMap(({ of, after }) => [`modifiable:${of}`, ...after.map((id) => `modifier:${id}`)]),
+    ...game.modifiable.flatMap(({ modifiers }) => modifiers.map((id) => `modifier:${id}`)),
     ...[...game.problems, ...game.unknown].flatMap(({ about }) => about),
   ];
   return used.find((name) => !known.has(name)) ?? null;

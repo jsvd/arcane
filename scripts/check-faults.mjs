@@ -60,6 +60,9 @@ const MASK = "runtime/rendering/mask.test.ts";
 const KNIGHT = "demos/knight/knight.test.ts";
 const PROMISES = "scripts/promises/inventory.test.ts";
 const RELOAD = "runtime/agent/reload.test.ts";
+const MODULES = "runtime/sim/modules.test.ts";
+const ARMOR_AND_POISON = "demos/roguelike/modules/game.test.ts";
+const POISON = "demos/roguelike/modules/poison.test.ts";
 const STACK = "runtime/spatial/iso-stack.test.ts";
 const LINES_OF_SIGHT = "runtime/spatial/iso-stack-reference.test.ts";
 const BRIDGE = "demos/two-storey-ruin/bridge.test.ts";
@@ -602,6 +605,112 @@ const faults = [
     caughtBy: [[MANIFEST, "report two reactions to one event that use the same field without a declared order", /./]],
   },
   {
+    name: "silent-modifier-order",
+    breaks: "Two modifiers of one value without a declared order are not reported",
+    file: "runtime/sim/manifest-problems.ts",
+    from: "...game.modifiable.flatMap(",
+    to: "...[].flatMap(",
+    caughtBy: [[MODULES, "report modifiers of one value without a declared order", /./]],
+  },
+  {
+    name: "unchecked-modifier",
+    breaks: "A modifier can turn a whole number into a fraction",
+    file: "runtime/sim/step.ts",
+    from: "if (problem) throw new Error(`its",
+    to: "if (false) throw new Error(`its",
+    caughtBy: [[MODULES, "cannot return another type, and the message names the modifier", /did not fail|2\.5/]],
+  },
+  {
+    name: "unexplained-modifier",
+    breaks: "An explanation does not say which modifiers changed the value",
+    file: "runtime/sim/trace.ts",
+    from: "modified: (by) => modified.push(by)",
+    to: "modified: () => {}",
+    caughtBy: [
+      [MODULES, "explain names each modifier with the value before and after", /./],
+      [QUESTIONS, "explains a change with each modifier", /made damage/],
+      [ARMOR_AND_POISON, "explains what became of a hit", /./],
+    ],
+  },
+  {
+    name: "impact-stops-at-modifier",
+    breaks: "What depends on a modifier is not followed to the rules that ask for its value",
+    file: "runtime/agent/queries.ts",
+    from: "of [...askers].reverse()) reach(",
+    to: "of []) reach(",
+    caughtBy: [[QUESTIONS, "follows a change from what a modifier reads to the rule that asked", /action:fall/]],
+  },
+  {
+    name: "module-sees-everything",
+    breaks: "A rule of a module gets the whole state instead of what it declared",
+    file: "runtime/sim/modules.ts",
+    from: "const part = rule(new Seen(state), ...rest);",
+    to: "const part = rule(state, ...rest);",
+    caughtBy: [[MODULES, "shows a module its own part and what it declared, and takes back only its own part", /./]],
+  },
+  {
+    name: "module-writes-the-game",
+    breaks: "What a module returns replaces fields of the game",
+    file: "runtime/sim/modules.ts",
+    from: "[id]: part };",
+    to: "[id]: part, ...part };",
+    caughtBy: [[MODULES, "shows a module its own part and what it declared, and takes back only its own part", /99/]],
+  },
+  {
+    name: "modules-follow-the-list",
+    breaks: "A combined game depends on the order in which its modules are listed",
+    file: "runtime/sim/modules.ts",
+    from: ".sort((a, b) => (a.id < b.id ? -1 : 1));",
+    to: ";",
+    caughtBy: [[MODULES, "does not change when the list does", /armor/]],
+  },
+  {
+    name: "missing-part-unnoticed",
+    breaks: "A world from before a module was added fails somewhere inside the module",
+    file: "runtime/sim/modules.ts",
+    from: "if (!Object.hasOwn(state, id)) {",
+    to: "if (false) {",
+    caughtBy: [
+      [MODULES, "says so when the part of a module is missing", /Cannot read properties of undefined/],
+      [ARMOR_AND_POISON, "a module that joins needs a migration, and without one the first rule that misses its part says so", /it returned nothing/],
+    ],
+  },
+  {
+    name: "name-taken-twice",
+    breaks: "The action or event of one module replaces that of another without a word",
+    file: "runtime/sim/modules.ts",
+    from: "if (Object.hasOwn(joined, name)) {",
+    to: "if (false) {",
+    caughtBy: [[MODULES, "refuses names that are used twice, all in one message", /Event "hurt" of module "one"/]],
+  },
+  {
+    name: "recording-of-other-modules",
+    breaks: "A recording plays on a game with other modules, and goes wrong somewhere",
+    file: "runtime/sim/modules.ts",
+    from: 'id: [own.id, ...sorted.map(({ id, revision }) => `${id}@${revision}`)].join("+"),',
+    to: "id: own.id,",
+    caughtBy: [
+      [MODULES, "makes recordings that fit only the same modules with the same revisions", /./],
+      [ARMOR_AND_POISON, "a recording is never carried over", /./],
+    ],
+  },
+  {
+    name: "poison-blamed-on-the-dead",
+    breaks: "HP that a module asked to take counts as a hit of the dead skeleton",
+    file: "demos/roguelike/encounter.ts",
+    from: "from.player.hp - asked",
+    to: "from.player.hp",
+    caughtBy: [[POISON, "wears off after three turns without a hit", /a dead enemy hit the hero/]],
+  },
+  {
+    name: "reload-refuses-new-module",
+    breaks: "A reload that adds a module takes it for another game, whatever migration there is",
+    file: "runtime/agent/reload.ts",
+    from: "=> base;",
+    to: "=> (base, id);",
+    caughtBy: [[ARMOR_AND_POISON, "a reload goes on with an edited module, and with a new one after a migration", /The game was/]],
+  },
+  {
     name: "old-run-described",
     breaks: "A recording from other rules is described as if it still played the same",
     file: "runtime/sim/manifest.ts",
@@ -1132,7 +1241,7 @@ const faults = [
     name: "guessed-writer",
     breaks: "An edited world is blamed on the next rule that runs",
     file: "runtime/sim/step.ts",
-    from: "    watch?.(state, null);\n",
+    from: "    watch?.state(state, null);\n",
     to: "",
     caughtBy: [
       [CHANGES, "a world that was edited between two steps", /reaction:wound|system:heal|action:strike/],
@@ -1186,8 +1295,8 @@ const faults = [
     name: "traced-game-differs",
     breaks: "A traced step does something else than a plain one",
     file: "runtime/sim/trace.ts",
-    from: "_watchedStep(played, world, actions, watch)",
-    to: "_watchedStep(played, world, [...actions].reverse(), watch)",
+    from: "_watchedStep(played, world, actions, {",
+    to: "_watchedStep(played, world, [...actions].reverse(), {",
     caughtBy: [[CHANGES, "in random games, with dice, shuffles and refused actions", /./]],
   },
   {

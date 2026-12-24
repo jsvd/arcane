@@ -33,6 +33,9 @@ export function _overviewText(view: Overview): string {
     part("Then systems, in order", view.systems.map(({ id, source }) => `${id}${at(source)}`), more.systems),
     part("Events", view.events.map(({ id, emitters, reactions }) => `${id}: from ${emitters.join(", ") || "unknown"}` +
       (reactions.length > 0 ? `, then ${reactions.map((reaction) => `${reaction.id}${at(reaction.source)}`).join(", ")}` : "")), more.events),
+    ...(view.modifiable.length > 0 ? [part("Values that can be modified", view.modifiable.map(({ id, askers, modifiers }) =>
+      `${id}: asked by ${askers.join(", ") || "nobody seen"}` +
+      (modifiers.length > 0 ? `, changed by ${modifiers.map((modifier) => `${modifier.id}${at(modifier.source)}`).join(", then ")}` : "")), more.modifiable)] : []),
     part("Invariants", view.invariants.map(({ id, description, source }) => `${id}: ${description}${at(source)}`), more.invariants),
     part("Views", view.views.map(({ id, source }) => `${id}${at(source)}`), more.views),
     part("Fields, as seen in the runs. Rules that only copied an object are not listed as readers", view.fields.map(({ path, writers, readers }) =>
@@ -62,9 +65,10 @@ export function _explanationText({ field, tick, attribution, from, to, writes, f
   }).join(" > ");
   return [
     `${field}${tick === null ? "" : ` at tick ${tick}`}${run === null ? "" : ` of run ${run}`}: ${values(from)} -> ${values(to)}, attribution ${attribution}`,
-    ...writes.flatMap(({ by, before, after, causes, reads, more }) => [
+    ...writes.flatMap(({ by, before, after, causes, modified = [], reads, more }) => [
       `  ${values(before)} -> ${values(after)}  ${by ?? "outside every rule"}${by ? at(causes.at(-1)?.source ?? null) : ""}`,
       ...(causes.length > 1 || causes[0]?.action ? [`    because ${chain(causes)}`] : []),
+      ...modified.map((one) => `    ${one.by} made ${one.of} ${values(one.about)} ${values(one.before)} -> ${values(one.after)}${at(one.source)}`),
       ...(reads ?? []).filter(({ whole }) => !whole).map((read) => `    read ${read.path}${"value" in read ? ` = ${values(read.value)}` : ""}${at(read.at)}`),
       ...wholeLine(reads ?? []).map((text) => `    ${text}`),
       ...(more ? [`    ... ${more.reads} more reads`] : []),

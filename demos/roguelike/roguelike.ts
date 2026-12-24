@@ -46,6 +46,10 @@ export type EnemyRules = Readonly<{
 
 export const DEFAULT_ENEMY_RULES: EnemyRules = { alertRadius: 6, restEvery: 0 };
 
+/** How much of a hit lands on its target. The game can ask others here before HP changes. */
+export type Landing = (amount: number, target: Entity) => number;
+const allOfIt: Landing = (amount) => amount;
+
 const DIR_DELTA: Record<Direction, Vec2> = {
   up: { x: 0, y: -1 },
   down: { x: 0, y: 1 },
@@ -164,7 +168,9 @@ export function movePlayer<S extends Level>(
 }
 
 /** The hero moves, waits or hits. Returns the given state if the game is over or the way is blocked. */
-export function heroTurn<S extends Level>(state: S, direction: Direction, attack = state.player.attack): S {
+export function heroTurn<S extends Level>(
+  state: S, direction: Direction, attack = state.player.attack, landing: Landing = allOfIt,
+): S {
   if (state.phase !== "playing") return state;
 
   const delta = DIR_DELTA[direction];
@@ -191,7 +197,8 @@ export function heroTurn<S extends Level>(state: S, direction: Direction, attack
 
   if (enemyIdx >= 0) {
     const enemy = newState.entities[enemyIdx];
-    const newHp = enemy.hp - attack;
+    const damage = landing(attack, enemy);
+    const newHp = enemy.hp - damage;
     const updatedEntities = [...newState.entities];
     updatedEntities[enemyIdx] = { ...enemy, hp: newHp };
     newState.entities = updatedEntities;
@@ -199,7 +206,7 @@ export function heroTurn<S extends Level>(state: S, direction: Direction, attack
     if (newHp <= 0) {
       newState.messages.push(`You defeated the ${enemy.name}!`);
     } else {
-      newState.messages.push(`You hit the ${enemy.name} for ${attack} damage.`);
+      newState.messages.push(`You hit the ${enemy.name} for ${damage} damage.`);
     }
     return newState;
   }
@@ -216,13 +223,13 @@ export function heroTurn<S extends Level>(state: S, direction: Direction, attack
 }
 
 /** Every visible enemy chases or hits the hero, then the hero looks around. */
-export function enemyTurn<S extends Level>(state: S, rules: EnemyRules = DEFAULT_ENEMY_RULES): S {
-  const newState = moveEnemies(state, rules);
+export function enemyTurn<S extends Level>(state: S, rules: EnemyRules = DEFAULT_ENEMY_RULES, landing: Landing = allOfIt): S {
+  const newState = moveEnemies(state, rules, landing);
   const { x, y } = newState.player.pos;
   return { ...newState, fov: computeFOV(newState.dungeon, x, y, 8, newState.fov) };
 }
 
-function moveEnemies<S extends Level>(state: S, rules: EnemyRules): S {
+function moveEnemies<S extends Level>(state: S, rules: EnemyRules, landing: Landing): S {
   const newEntities = [...state.entities];
   let player = { ...state.player };
   const messages = [...state.messages];
@@ -242,8 +249,9 @@ function moveEnemies<S extends Level>(state: S, rules: EnemyRules): S {
 
     if (dist <= 1) {
       // Adjacent: attack player
-      player = { ...player, hp: player.hp - enemy.attack };
-      messages.push(`The ${enemy.name} hits you for ${enemy.attack} damage!`);
+      const damage = landing(enemy.attack, player);
+      player = { ...player, hp: player.hp - damage };
+      messages.push(`The ${enemy.name} hits you for ${damage} damage!`);
     } else if (!resting) {
       // Move toward player (simple: prefer axis with greater distance)
       let moveX = 0, moveY = 0;

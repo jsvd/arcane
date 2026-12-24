@@ -5,19 +5,19 @@
   "revision": 1,
   "turnBased": true,
   "tickRate": null,
-  "source": "encounter.ts:44",
+  "source": "encounter.ts:55",
   "actions": [
     {
       "id": "equip",
       "description": "Spend a turn to draw the sword, for 1 more attack",
       "args": {},
-      "source": "encounter.ts:78",
+      "source": "encounter.ts:90",
       "calls": {
         "damage": 1,
         "escape": 1
       },
       "guard": {
-        "source": "encounter.ts:33",
+        "source": "encounter.ts:44",
         "calls": {
           "damage": 1,
           "escape": 1
@@ -28,13 +28,13 @@
       "id": "focus",
       "description": "Spend a turn to gain 2 attack for the next four turns",
       "args": {},
-      "source": "encounter.ts:86",
+      "source": "encounter.ts:98",
       "calls": {
         "damage": 1,
         "escape": 1
       },
       "guard": {
-        "source": "encounter.ts:33",
+        "source": "encounter.ts:44",
         "calls": {
           "damage": 1,
           "escape": 1
@@ -52,13 +52,13 @@
           "right"
         ]
       },
-      "source": "encounter.ts:98",
+      "source": "encounter.ts:110",
       "calls": {
         "damage": 4,
         "escape": 4
       },
       "guard": {
-        "source": "encounter.ts:94",
+        "source": "encounter.ts:106",
         "calls": {
           "damage": 4,
           "escape": 4
@@ -70,7 +70,7 @@
     {
       "id": "enemies",
       "after": [],
-      "source": "encounter.ts:111",
+      "source": "encounter.ts:123",
       "calls": {
         "damage": 6,
         "escape": 6
@@ -81,14 +81,59 @@
       "after": [
         "enemies"
       ],
-      "source": "encounter.ts:121",
+      "source": "encounter.ts:133",
       "calls": {
         "damage": 6,
         "escape": 6
       }
     }
   ],
-  "reactions": [],
+  "reactions": [
+    {
+      "id": "hurt",
+      "on": "hurt",
+      "after": [],
+      "source": "encounter.ts:143",
+      "calls": {}
+    },
+    {
+      "id": "wait",
+      "on": "waited",
+      "after": [],
+      "source": "encounter.ts:149",
+      "calls": {}
+    }
+  ],
+  "modifiers": [],
+  "modifiable": [
+    {
+      "id": "damage",
+      "value": "int",
+      "about": {
+        "target": [
+          "hero",
+          "skeleton"
+        ]
+      },
+      "askers": [
+        {
+          "by": "action:move",
+          "basis": "observed",
+          "runs": [
+            "damage"
+          ]
+        },
+        {
+          "by": "system:enemies",
+          "basis": "observed",
+          "runs": [
+            "damage"
+          ]
+        }
+      ],
+      "modifiers": []
+    }
+  ],
   "events": [
     {
       "id": "damage",
@@ -198,6 +243,16 @@
       "reactions": []
     },
     {
+      "id": "hurt",
+      "fields": {
+        "amount": "int"
+      },
+      "emitters": [],
+      "reactions": [
+        "hurt"
+      ]
+    },
+    {
       "id": "moved",
       "fields": {
         "who": [
@@ -224,6 +279,14 @@
         }
       ],
       "reactions": []
+    },
+    {
+      "id": "waited",
+      "fields": {},
+      "emitters": [],
+      "reactions": [
+        "wait"
+      ]
     }
   ],
   "invariants": [
@@ -231,7 +294,7 @@
       "id": "focus-is-short",
       "revision": 1,
       "description": "Focus adds 2 attack for at most four turns",
-      "source": "encounter.ts:163",
+      "source": "encounter.ts:189",
       "calls": {
         "damage": 7,
         "escape": 7
@@ -241,7 +304,7 @@
       "id": "one-turn-per-action",
       "revision": 1,
       "description": "Every action that runs takes one turn",
-      "source": "encounter.ts:132",
+      "source": "encounter.ts:157",
       "calls": {
         "damage": 6,
         "escape": 6
@@ -249,9 +312,9 @@
     },
     {
       "id": "steps-are-short",
-      "revision": 1,
+      "revision": 2,
       "description": "A unit moves at most one tile per turn, and the dead do not move or hit",
-      "source": "encounter.ts:150",
+      "source": "encounter.ts:175",
       "calls": {
         "damage": 6,
         "escape": 6
@@ -261,7 +324,7 @@
       "id": "units-on-free-tiles",
       "revision": 1,
       "description": "Living units stand on walkable tiles and never share one",
-      "source": "encounter.ts:140",
+      "source": "encounter.ts:165",
       "calls": {
         "damage": 7,
         "escape": 7
@@ -276,7 +339,7 @@
     },
     {
       "id": "status",
-      "source": "encounter.ts:199",
+      "source": "encounter.ts:227",
       "calls": {
         "damage": 7,
         "escape": 7
@@ -291,7 +354,7 @@
           "by": "action:equip",
           "basis": "observed",
           "whole": true,
-          "at": "encounter.ts:31",
+          "at": "encounter.ts:42",
           "runs": [
             "damage",
             "escape"
@@ -301,7 +364,7 @@
           "by": "action:focus",
           "basis": "observed",
           "whole": true,
-          "at": "encounter.ts:31",
+          "at": "encounter.ts:42",
           "runs": [
             "damage",
             "escape"
@@ -311,7 +374,7 @@
           "by": "action:move",
           "basis": "observed",
           "whole": true,
-          "at": "encounter.ts:31",
+          "at": "encounter.ts:42",
           "runs": [
             "damage",
             "escape"
@@ -321,7 +384,7 @@
           "by": "guard:move",
           "basis": "observed",
           "whole": true,
-          "at": "encounter.ts:31",
+          "at": "encounter.ts:42",
           "runs": [
             "damage",
             "escape"
@@ -331,7 +394,7 @@
           "by": "system:enemies",
           "basis": "observed",
           "whole": true,
-          "at": "encounter.ts:114",
+          "at": "encounter.ts:126",
           "runs": [
             "damage",
             "escape"
@@ -346,7 +409,7 @@
         {
           "by": "action:equip",
           "basis": "observed",
-          "at": "encounter.ts:28",
+          "at": "encounter.ts:35",
           "runs": [
             "damage",
             "escape"
@@ -355,7 +418,7 @@
         {
           "by": "action:focus",
           "basis": "observed",
-          "at": "encounter.ts:28",
+          "at": "encounter.ts:35",
           "runs": [
             "damage",
             "escape"
@@ -364,7 +427,7 @@
         {
           "by": "action:move",
           "basis": "observed",
-          "at": "encounter.ts:28",
+          "at": "encounter.ts:35",
           "runs": [
             "damage",
             "escape"
@@ -373,7 +436,7 @@
         {
           "by": "guard:move",
           "basis": "observed",
-          "at": "encounter.ts:28",
+          "at": "encounter.ts:35",
           "runs": [
             "damage",
             "escape"
@@ -382,7 +445,7 @@
         {
           "by": "invariant:focus-is-short",
           "basis": "observed",
-          "at": "encounter.ts:28",
+          "at": "encounter.ts:35",
           "runs": [
             "damage",
             "escape"
@@ -391,7 +454,7 @@
         {
           "by": "view:status",
           "basis": "observed",
-          "at": "encounter.ts:205",
+          "at": "encounter.ts:233",
           "runs": [
             "damage",
             "escape"
@@ -415,7 +478,7 @@
         {
           "by": "action:equip",
           "basis": "observed",
-          "at": "encounter.ts:24",
+          "at": "encounter.ts:31",
           "runs": [
             "damage",
             "escape"
@@ -424,7 +487,7 @@
         {
           "by": "action:focus",
           "basis": "observed",
-          "at": "encounter.ts:24",
+          "at": "encounter.ts:31",
           "runs": [
             "damage",
             "escape"
@@ -433,7 +496,7 @@
         {
           "by": "action:move",
           "basis": "observed",
-          "at": "encounter.ts:24",
+          "at": "encounter.ts:31",
           "runs": [
             "damage",
             "escape"
@@ -442,7 +505,7 @@
         {
           "by": "guard:move",
           "basis": "observed",
-          "at": "encounter.ts:24",
+          "at": "encounter.ts:31",
           "runs": [
             "damage",
             "escape"
@@ -451,7 +514,7 @@
         {
           "by": "invariant:focus-is-short",
           "basis": "observed",
-          "at": "encounter.ts:24",
+          "at": "encounter.ts:31",
           "runs": [
             "damage",
             "escape"
@@ -460,7 +523,7 @@
         {
           "by": "system:focus",
           "basis": "observed",
-          "at": "encounter.ts:121",
+          "at": "encounter.ts:133",
           "runs": [
             "damage",
             "escape"
@@ -469,7 +532,7 @@
         {
           "by": "view:status",
           "basis": "observed",
-          "at": "encounter.ts:24",
+          "at": "encounter.ts:31",
           "runs": [
             "damage",
             "escape"
@@ -494,7 +557,7 @@
           "by": "action:equip",
           "basis": "observed",
           "whole": true,
-          "at": "roguelike.ts:175",
+          "at": "roguelike.ts:181",
           "runs": [
             "damage",
             "escape"
@@ -504,7 +567,7 @@
           "by": "action:focus",
           "basis": "observed",
           "whole": true,
-          "at": "roguelike.ts:175",
+          "at": "roguelike.ts:181",
           "runs": [
             "damage",
             "escape"
@@ -514,7 +577,7 @@
           "by": "action:move",
           "basis": "observed",
           "whole": true,
-          "at": "roguelike.ts:175",
+          "at": "roguelike.ts:181",
           "runs": [
             "damage",
             "escape"
@@ -524,7 +587,7 @@
           "by": "guard:move",
           "basis": "observed",
           "whole": true,
-          "at": "roguelike.ts:175",
+          "at": "roguelike.ts:181",
           "runs": [
             "damage",
             "escape"
@@ -534,7 +597,7 @@
           "by": "system:enemies",
           "basis": "observed",
           "whole": true,
-          "at": "roguelike.ts:280",
+          "at": "roguelike.ts:288",
           "runs": [
             "damage",
             "escape"
@@ -549,7 +612,7 @@
         {
           "by": "action:move",
           "basis": "observed",
-          "at": "roguelike.ts:180",
+          "at": "roguelike.ts:186",
           "runs": [
             "damage",
             "escape"
@@ -558,7 +621,7 @@
         {
           "by": "guard:move",
           "basis": "observed",
-          "at": "roguelike.ts:180",
+          "at": "roguelike.ts:186",
           "runs": [
             "damage",
             "escape"
@@ -587,7 +650,7 @@
         {
           "by": "action:move",
           "basis": "observed",
-          "at": "roguelike.ts:183",
+          "at": "roguelike.ts:189",
           "runs": [
             "damage",
             "escape"
@@ -596,7 +659,7 @@
         {
           "by": "guard:move",
           "basis": "observed",
-          "at": "roguelike.ts:183",
+          "at": "roguelike.ts:189",
           "runs": [
             "damage",
             "escape"
@@ -605,7 +668,7 @@
         {
           "by": "invariant:units-on-free-tiles",
           "basis": "observed",
-          "at": "encounter.ts:142",
+          "at": "encounter.ts:167",
           "runs": [
             "damage",
             "escape"
@@ -634,7 +697,7 @@
         {
           "by": "action:move",
           "basis": "observed",
-          "at": "roguelike.ts:180",
+          "at": "roguelike.ts:186",
           "runs": [
             "damage",
             "escape"
@@ -643,7 +706,7 @@
         {
           "by": "guard:move",
           "basis": "observed",
-          "at": "roguelike.ts:180",
+          "at": "roguelike.ts:186",
           "runs": [
             "damage",
             "escape"
@@ -672,7 +735,7 @@
         {
           "by": "action:move",
           "basis": "observed",
-          "at": "roguelike.ts:188",
+          "at": "roguelike.ts:194",
           "runs": [
             "damage",
             "escape"
@@ -681,7 +744,7 @@
         {
           "by": "guard:move",
           "basis": "observed",
-          "at": "roguelike.ts:188",
+          "at": "roguelike.ts:194",
           "runs": [
             "damage",
             "escape"
@@ -690,7 +753,7 @@
         {
           "by": "invariant:steps-are-short",
           "basis": "observed",
-          "at": "encounter.ts:151",
+          "at": "encounter.ts:176",
           "runs": [
             "damage",
             "escape"
@@ -699,115 +762,7 @@
         {
           "by": "invariant:units-on-free-tiles",
           "basis": "observed",
-          "at": "encounter.ts:141",
-          "runs": [
-            "damage",
-            "escape"
-          ]
-        },
-        {
-          "by": "system:enemies",
-          "basis": "observed",
-          "at": "roguelike.ts:226",
-          "runs": [
-            "damage",
-            "escape"
-          ]
-        },
-        {
-          "by": "view:status",
-          "basis": "observed",
-          "at": "encounter.ts:200",
-          "runs": [
-            "damage",
-            "escape"
-          ]
-        }
-      ],
-      "writers": []
-    },
-    {
-      "path": "state.game.entities[*]",
-      "readers": [
-        {
-          "by": "action:move",
-          "basis": "observed",
-          "whole": true,
-          "at": "roguelike.ts:196",
-          "runs": [
-            "damage"
-          ]
-        },
-        {
-          "by": "guard:move",
-          "basis": "observed",
-          "whole": true,
-          "at": "roguelike.ts:196",
-          "runs": [
-            "damage"
-          ]
-        },
-        {
-          "by": "system:enemies",
-          "basis": "observed",
-          "whole": true,
-          "at": "roguelike.ts:268",
-          "runs": [
-            "damage",
-            "escape"
-          ]
-        }
-      ],
-      "writers": []
-    },
-    {
-      "path": "state.game.entities[*].attack",
-      "readers": [
-        {
-          "by": "system:enemies",
-          "basis": "observed",
-          "at": "roguelike.ts:245",
-          "runs": [
-            "damage"
-          ]
-        }
-      ],
-      "writers": []
-    },
-    {
-      "path": "state.game.entities[*].hp",
-      "readers": [
-        {
-          "by": "action:move",
-          "basis": "observed",
-          "at": "roguelike.ts:189",
-          "runs": [
-            "damage",
-            "escape"
-          ]
-        },
-        {
-          "by": "guard:move",
-          "basis": "observed",
-          "at": "roguelike.ts:189",
-          "runs": [
-            "damage",
-            "escape"
-          ]
-        },
-        {
-          "by": "invariant:steps-are-short",
-          "basis": "observed",
-          "at": "encounter.ts:153",
-          "runs": [
-            "damage",
-            "escape"
-          ]
-        },
-        {
-          "by": "invariant:units-on-free-tiles",
-          "basis": "observed",
-          "at": "encounter.ts:141",
+          "at": "encounter.ts:166",
           "runs": [
             "damage",
             "escape"
@@ -825,7 +780,115 @@
         {
           "by": "view:status",
           "basis": "observed",
-          "at": "encounter.ts:200",
+          "at": "encounter.ts:228",
+          "runs": [
+            "damage",
+            "escape"
+          ]
+        }
+      ],
+      "writers": []
+    },
+    {
+      "path": "state.game.entities[*]",
+      "readers": [
+        {
+          "by": "action:move",
+          "basis": "observed",
+          "whole": true,
+          "at": "roguelike.ts:203",
+          "runs": [
+            "damage"
+          ]
+        },
+        {
+          "by": "guard:move",
+          "basis": "observed",
+          "whole": true,
+          "at": "roguelike.ts:203",
+          "runs": [
+            "damage"
+          ]
+        },
+        {
+          "by": "system:enemies",
+          "basis": "observed",
+          "whole": true,
+          "at": "roguelike.ts:276",
+          "runs": [
+            "damage",
+            "escape"
+          ]
+        }
+      ],
+      "writers": []
+    },
+    {
+      "path": "state.game.entities[*].attack",
+      "readers": [
+        {
+          "by": "system:enemies",
+          "basis": "observed",
+          "at": "roguelike.ts:252",
+          "runs": [
+            "damage"
+          ]
+        }
+      ],
+      "writers": []
+    },
+    {
+      "path": "state.game.entities[*].hp",
+      "readers": [
+        {
+          "by": "action:move",
+          "basis": "observed",
+          "at": "roguelike.ts:195",
+          "runs": [
+            "damage",
+            "escape"
+          ]
+        },
+        {
+          "by": "guard:move",
+          "basis": "observed",
+          "at": "roguelike.ts:195",
+          "runs": [
+            "damage",
+            "escape"
+          ]
+        },
+        {
+          "by": "invariant:steps-are-short",
+          "basis": "observed",
+          "at": "encounter.ts:178",
+          "runs": [
+            "damage",
+            "escape"
+          ]
+        },
+        {
+          "by": "invariant:units-on-free-tiles",
+          "basis": "observed",
+          "at": "encounter.ts:166",
+          "runs": [
+            "damage",
+            "escape"
+          ]
+        },
+        {
+          "by": "system:enemies",
+          "basis": "observed",
+          "at": "roguelike.ts:240",
+          "runs": [
+            "damage",
+            "escape"
+          ]
+        },
+        {
+          "by": "view:status",
+          "basis": "observed",
+          "at": "encounter.ts:228",
           "runs": [
             "damage",
             "escape"
@@ -848,7 +911,7 @@
         {
           "by": "view:status",
           "basis": "observed",
-          "at": "encounter.ts:207",
+          "at": "encounter.ts:235",
           "runs": [
             "damage",
             "escape"
@@ -863,7 +926,7 @@
         {
           "by": "action:move",
           "basis": "observed",
-          "at": "roguelike.ts:202",
+          "at": "roguelike.ts:209",
           "runs": [
             "damage"
           ]
@@ -871,7 +934,7 @@
         {
           "by": "guard:move",
           "basis": "observed",
-          "at": "roguelike.ts:202",
+          "at": "roguelike.ts:209",
           "runs": [
             "damage"
           ]
@@ -879,7 +942,7 @@
         {
           "by": "system:enemies",
           "basis": "observed",
-          "at": "roguelike.ts:246",
+          "at": "roguelike.ts:254",
           "runs": [
             "damage"
           ]
@@ -893,7 +956,7 @@
         {
           "by": "action:move",
           "basis": "observed",
-          "at": "roguelike.ts:189",
+          "at": "roguelike.ts:195",
           "runs": [
             "damage",
             "escape"
@@ -902,7 +965,7 @@
         {
           "by": "guard:move",
           "basis": "observed",
-          "at": "roguelike.ts:189",
+          "at": "roguelike.ts:195",
           "runs": [
             "damage",
             "escape"
@@ -911,7 +974,7 @@
         {
           "by": "invariant:steps-are-short",
           "basis": "observed",
-          "at": "encounter.ts:152",
+          "at": "encounter.ts:177",
           "runs": [
             "damage",
             "escape"
@@ -920,7 +983,7 @@
         {
           "by": "invariant:units-on-free-tiles",
           "basis": "observed",
-          "at": "encounter.ts:142",
+          "at": "encounter.ts:167",
           "runs": [
             "damage",
             "escape"
@@ -929,7 +992,7 @@
         {
           "by": "system:enemies",
           "basis": "observed",
-          "at": "roguelike.ts:236",
+          "at": "roguelike.ts:243",
           "runs": [
             "damage",
             "escape"
@@ -958,7 +1021,7 @@
         {
           "by": "action:move",
           "basis": "observed",
-          "at": "encounter.ts:39",
+          "at": "encounter.ts:50",
           "runs": [
             "damage",
             "escape"
@@ -967,7 +1030,7 @@
         {
           "by": "guard:move",
           "basis": "observed",
-          "at": "roguelike.ts:189",
+          "at": "roguelike.ts:195",
           "runs": [
             "damage"
           ]
@@ -975,7 +1038,7 @@
         {
           "by": "invariant:steps-are-short",
           "basis": "observed",
-          "at": "encounter.ts:152",
+          "at": "encounter.ts:177",
           "runs": [
             "damage",
             "escape"
@@ -984,7 +1047,7 @@
         {
           "by": "invariant:units-on-free-tiles",
           "basis": "observed",
-          "at": "encounter.ts:142",
+          "at": "encounter.ts:167",
           "runs": [
             "damage",
             "escape"
@@ -993,7 +1056,7 @@
         {
           "by": "system:enemies",
           "basis": "observed",
-          "at": "roguelike.ts:236",
+          "at": "roguelike.ts:243",
           "runs": [
             "damage",
             "escape"
@@ -1013,7 +1076,7 @@
         {
           "by": "action:move",
           "basis": "observed",
-          "at": "roguelike.ts:189",
+          "at": "roguelike.ts:195",
           "runs": [
             "damage",
             "escape"
@@ -1022,7 +1085,7 @@
         {
           "by": "guard:move",
           "basis": "observed",
-          "at": "roguelike.ts:189",
+          "at": "roguelike.ts:195",
           "runs": [
             "damage",
             "escape"
@@ -1031,7 +1094,7 @@
         {
           "by": "system:enemies",
           "basis": "observed",
-          "at": "roguelike.ts:233",
+          "at": "roguelike.ts:240",
           "runs": [
             "damage",
             "escape"
@@ -1040,7 +1103,7 @@
         {
           "by": "view:status",
           "basis": "observed",
-          "at": "encounter.ts:200",
+          "at": "encounter.ts:228",
           "runs": [
             "damage",
             "escape"
@@ -1109,7 +1172,7 @@
         {
           "by": "system:enemies",
           "basis": "observed",
-          "at": "roguelike.ts:236",
+          "at": "roguelike.ts:243",
           "runs": [
             "damage",
             "escape"
@@ -1133,7 +1196,7 @@
         {
           "by": "action:equip",
           "basis": "observed",
-          "at": "roguelike.ts:175",
+          "at": "roguelike.ts:181",
           "runs": [
             "damage",
             "escape"
@@ -1142,7 +1205,7 @@
         {
           "by": "action:focus",
           "basis": "observed",
-          "at": "roguelike.ts:175",
+          "at": "roguelike.ts:181",
           "runs": [
             "damage",
             "escape"
@@ -1151,7 +1214,7 @@
         {
           "by": "action:move",
           "basis": "observed",
-          "at": "roguelike.ts:175",
+          "at": "roguelike.ts:181",
           "runs": [
             "damage",
             "escape"
@@ -1160,7 +1223,7 @@
         {
           "by": "guard:move",
           "basis": "observed",
-          "at": "roguelike.ts:175",
+          "at": "roguelike.ts:181",
           "runs": [
             "damage",
             "escape"
@@ -1169,7 +1232,7 @@
         {
           "by": "system:enemies",
           "basis": "observed",
-          "at": "roguelike.ts:228",
+          "at": "roguelike.ts:235",
           "runs": [
             "damage",
             "escape"
@@ -1200,7 +1263,7 @@
         {
           "by": "system:enemies",
           "basis": "observed",
-          "at": "roguelike.ts:228",
+          "at": "roguelike.ts:235",
           "runs": [
             "damage"
           ]
@@ -1230,7 +1293,7 @@
         {
           "by": "action:equip",
           "basis": "observed",
-          "at": "roguelike.ts:168",
+          "at": "roguelike.ts:174",
           "runs": [
             "damage",
             "escape"
@@ -1239,7 +1302,7 @@
         {
           "by": "action:focus",
           "basis": "observed",
-          "at": "roguelike.ts:168",
+          "at": "roguelike.ts:174",
           "runs": [
             "damage",
             "escape"
@@ -1248,7 +1311,7 @@
         {
           "by": "action:move",
           "basis": "observed",
-          "at": "roguelike.ts:168",
+          "at": "roguelike.ts:174",
           "runs": [
             "damage",
             "escape"
@@ -1257,7 +1320,7 @@
         {
           "by": "guard:equip",
           "basis": "observed",
-          "at": "encounter.ts:33",
+          "at": "encounter.ts:44",
           "runs": [
             "damage",
             "escape"
@@ -1266,7 +1329,7 @@
         {
           "by": "guard:focus",
           "basis": "observed",
-          "at": "encounter.ts:33",
+          "at": "encounter.ts:44",
           "runs": [
             "damage",
             "escape"
@@ -1275,7 +1338,7 @@
         {
           "by": "guard:move",
           "basis": "observed",
-          "at": "encounter.ts:33",
+          "at": "encounter.ts:44",
           "runs": [
             "damage",
             "escape"
@@ -1284,7 +1347,7 @@
         {
           "by": "system:enemies",
           "basis": "observed",
-          "at": "encounter.ts:111",
+          "at": "encounter.ts:123",
           "runs": [
             "damage",
             "escape"
@@ -1293,7 +1356,7 @@
         {
           "by": "view:status",
           "basis": "observed",
-          "at": "encounter.ts:199",
+          "at": "encounter.ts:227",
           "runs": [
             "damage",
             "escape"
@@ -1317,7 +1380,7 @@
           "by": "action:move",
           "basis": "observed",
           "whole": true,
-          "at": "roguelike.ts:208",
+          "at": "roguelike.ts:215",
           "runs": [
             "damage",
             "escape"
@@ -1327,7 +1390,7 @@
           "by": "guard:move",
           "basis": "observed",
           "whole": true,
-          "at": "roguelike.ts:208",
+          "at": "roguelike.ts:215",
           "runs": [
             "damage",
             "escape"
@@ -1337,7 +1400,7 @@
           "by": "system:enemies",
           "basis": "observed",
           "whole": true,
-          "at": "roguelike.ts:227",
+          "at": "roguelike.ts:234",
           "runs": [
             "damage",
             "escape"
@@ -1352,7 +1415,7 @@
         {
           "by": "action:equip",
           "basis": "observed",
-          "at": "encounter.ts:28",
+          "at": "encounter.ts:35",
           "runs": [
             "damage",
             "escape"
@@ -1361,7 +1424,7 @@
         {
           "by": "action:focus",
           "basis": "observed",
-          "at": "encounter.ts:28",
+          "at": "encounter.ts:35",
           "runs": [
             "damage",
             "escape"
@@ -1370,7 +1433,7 @@
         {
           "by": "action:move",
           "basis": "observed",
-          "at": "encounter.ts:28",
+          "at": "encounter.ts:35",
           "runs": [
             "damage",
             "escape"
@@ -1379,7 +1442,7 @@
         {
           "by": "guard:move",
           "basis": "observed",
-          "at": "encounter.ts:28",
+          "at": "encounter.ts:35",
           "runs": [
             "damage",
             "escape"
@@ -1388,7 +1451,7 @@
         {
           "by": "invariant:focus-is-short",
           "basis": "observed",
-          "at": "encounter.ts:28",
+          "at": "encounter.ts:35",
           "runs": [
             "damage",
             "escape"
@@ -1397,7 +1460,7 @@
         {
           "by": "view:status",
           "basis": "observed",
-          "at": "encounter.ts:28",
+          "at": "encounter.ts:35",
           "runs": [
             "damage",
             "escape"
@@ -1412,7 +1475,7 @@
         {
           "by": "action:move",
           "basis": "observed",
-          "at": "encounter.ts:40",
+          "at": "encounter.ts:51",
           "runs": [
             "damage",
             "escape"
@@ -1421,7 +1484,7 @@
         {
           "by": "invariant:steps-are-short",
           "basis": "observed",
-          "at": "encounter.ts:153",
+          "at": "encounter.ts:178",
           "runs": [
             "damage",
             "escape"
@@ -1430,7 +1493,7 @@
         {
           "by": "invariant:units-on-free-tiles",
           "basis": "observed",
-          "at": "encounter.ts:141",
+          "at": "encounter.ts:166",
           "runs": [
             "damage",
             "escape"
@@ -1439,7 +1502,7 @@
         {
           "by": "system:enemies",
           "basis": "observed",
-          "at": "encounter.ts:40",
+          "at": "encounter.ts:51",
           "runs": [
             "damage",
             "escape"
@@ -1448,7 +1511,7 @@
         {
           "by": "view:status",
           "basis": "observed",
-          "at": "encounter.ts:204",
+          "at": "encounter.ts:232",
           "runs": [
             "damage",
             "escape"
@@ -1471,7 +1534,7 @@
         {
           "by": "view:status",
           "basis": "observed",
-          "at": "encounter.ts:204",
+          "at": "encounter.ts:232",
           "runs": [
             "damage",
             "escape"
@@ -1486,7 +1549,7 @@
         {
           "by": "action:equip",
           "basis": "observed",
-          "at": "roguelike.ts:171",
+          "at": "roguelike.ts:177",
           "runs": [
             "damage",
             "escape"
@@ -1495,7 +1558,7 @@
         {
           "by": "action:focus",
           "basis": "observed",
-          "at": "roguelike.ts:171",
+          "at": "roguelike.ts:177",
           "runs": [
             "damage",
             "escape"
@@ -1504,7 +1567,7 @@
         {
           "by": "action:move",
           "basis": "observed",
-          "at": "roguelike.ts:171",
+          "at": "roguelike.ts:177",
           "runs": [
             "damage",
             "escape"
@@ -1513,7 +1576,7 @@
         {
           "by": "guard:move",
           "basis": "observed",
-          "at": "roguelike.ts:171",
+          "at": "roguelike.ts:177",
           "runs": [
             "damage",
             "escape"
@@ -1522,7 +1585,7 @@
         {
           "by": "invariant:steps-are-short",
           "basis": "observed",
-          "at": "encounter.ts:152",
+          "at": "encounter.ts:177",
           "runs": [
             "damage",
             "escape"
@@ -1531,7 +1594,7 @@
         {
           "by": "invariant:units-on-free-tiles",
           "basis": "observed",
-          "at": "encounter.ts:142",
+          "at": "encounter.ts:167",
           "runs": [
             "damage",
             "escape"
@@ -1540,7 +1603,7 @@
         {
           "by": "system:enemies",
           "basis": "observed",
-          "at": "roguelike.ts:238",
+          "at": "roguelike.ts:245",
           "runs": [
             "damage",
             "escape"
@@ -1569,7 +1632,7 @@
         {
           "by": "action:equip",
           "basis": "observed",
-          "at": "roguelike.ts:172",
+          "at": "roguelike.ts:178",
           "runs": [
             "damage",
             "escape"
@@ -1578,7 +1641,7 @@
         {
           "by": "action:focus",
           "basis": "observed",
-          "at": "roguelike.ts:172",
+          "at": "roguelike.ts:178",
           "runs": [
             "damage",
             "escape"
@@ -1587,7 +1650,7 @@
         {
           "by": "action:move",
           "basis": "observed",
-          "at": "roguelike.ts:172",
+          "at": "roguelike.ts:178",
           "runs": [
             "damage",
             "escape"
@@ -1596,7 +1659,7 @@
         {
           "by": "guard:move",
           "basis": "observed",
-          "at": "roguelike.ts:172",
+          "at": "roguelike.ts:178",
           "runs": [
             "damage",
             "escape"
@@ -1605,7 +1668,7 @@
         {
           "by": "invariant:steps-are-short",
           "basis": "observed",
-          "at": "encounter.ts:152",
+          "at": "encounter.ts:177",
           "runs": [
             "damage",
             "escape"
@@ -1614,7 +1677,7 @@
         {
           "by": "invariant:units-on-free-tiles",
           "basis": "observed",
-          "at": "encounter.ts:142",
+          "at": "encounter.ts:167",
           "runs": [
             "damage",
             "escape"
@@ -1623,7 +1686,7 @@
         {
           "by": "system:enemies",
           "basis": "observed",
-          "at": "roguelike.ts:239",
+          "at": "roguelike.ts:246",
           "runs": [
             "damage",
             "escape"
@@ -1651,7 +1714,7 @@
         {
           "by": "action:equip",
           "basis": "observed",
-          "at": "encounter.ts:24",
+          "at": "encounter.ts:31",
           "runs": [
             "damage",
             "escape"
@@ -1660,7 +1723,7 @@
         {
           "by": "action:focus",
           "basis": "observed",
-          "at": "encounter.ts:24",
+          "at": "encounter.ts:31",
           "runs": [
             "damage",
             "escape"
@@ -1669,7 +1732,7 @@
         {
           "by": "action:move",
           "basis": "observed",
-          "at": "encounter.ts:24",
+          "at": "encounter.ts:31",
           "runs": [
             "damage",
             "escape"
@@ -1678,7 +1741,7 @@
         {
           "by": "guard:move",
           "basis": "observed",
-          "at": "encounter.ts:24",
+          "at": "encounter.ts:31",
           "runs": [
             "damage",
             "escape"
@@ -1687,7 +1750,7 @@
         {
           "by": "invariant:focus-is-short",
           "basis": "observed",
-          "at": "encounter.ts:24",
+          "at": "encounter.ts:31",
           "runs": [
             "damage",
             "escape"
@@ -1696,7 +1759,7 @@
         {
           "by": "invariant:one-turn-per-action",
           "basis": "observed",
-          "at": "encounter.ts:133",
+          "at": "encounter.ts:158",
           "runs": [
             "damage",
             "escape"
@@ -1705,7 +1768,7 @@
         {
           "by": "system:focus",
           "basis": "observed",
-          "at": "encounter.ts:121",
+          "at": "encounter.ts:133",
           "runs": [
             "damage",
             "escape"
@@ -1714,7 +1777,7 @@
         {
           "by": "view:status",
           "basis": "observed",
-          "at": "encounter.ts:199",
+          "at": "encounter.ts:227",
           "runs": [
             "damage",
             "escape"
@@ -1774,8 +1837,24 @@
   "problems": [],
   "unknown": [
     {
+      "about": "event:hurt",
+      "reason": "No rule was found to emit it"
+    },
+    {
+      "about": "event:waited",
+      "reason": "No rule was found to emit it"
+    },
+    {
       "about": "game:roguelike-encounter",
       "reason": "The rules were only seen in the listed runs. They may read, write and emit more"
+    },
+    {
+      "about": "reaction:hurt",
+      "reason": "It did not run in any of the runs"
+    },
+    {
+      "about": "reaction:wait",
+      "reason": "It did not run in any of the runs"
     }
   ]
 }

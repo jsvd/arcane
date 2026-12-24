@@ -3,9 +3,9 @@ import { _problemsOf, _resolves } from "./manifest-problems.ts";
 import { _createObserver } from "./observe.ts";
 import { _startWorld, replay } from "./recording.ts";
 import type { Recording } from "./recording.ts";
-import { _placesOf } from "./source.ts";
+import { _placesOf, _written } from "./source.ts";
 import { step } from "./step.ts";
-import type { AnyGame, Field, Fields, StateOf, Invariant } from "./types.ts";
+import type { AnyGame, Field, Fields, StateOf, Invariant, Modifiable } from "./types.ts";
 
 /**
  * Where a rule is written, as "file:line", relative to the folder of the file that calls `defineGame`.
@@ -14,8 +14,8 @@ import type { AnyGame, Field, Fields, StateOf, Invariant } from "./types.ts";
 type Place = string | null;
 
 /**
- * What something is and its ID: "action:move", "guard:move", "system:enemies", "reaction:loot", "view:hud" or
- * "invariant:hp". In `about` also "event:damage", "run:escape" or "game:dungeon".
+ * What something is and its ID: "action:move", "guard:move", "system:enemies", "reaction:loot", "modifier:absorb",
+ * "view:hud" or "invariant:hp". In `about` also "event:damage", "modifiable:damage", "run:escape" or "game:dungeon".
  */
 type Ref = string;
 
@@ -38,7 +38,7 @@ type Reader = Readonly<{
 /** Something that changed a field. */
 type Writer = Readonly<{ by: Ref; basis: "observed"; runs: readonly string[] }>;
 
-/** "inferred" means that the rule's own text names the event. It may emit it under conditions that no run met. */
+/** "inferred" means that the rule's own text names the event or value. It may use it under conditions that no run met. */
 type Emitter = Readonly<{ by: Ref; basis: "observed" | "inferred"; runs?: readonly string[] }>;
 
 type Problem = Readonly<{
@@ -75,6 +75,10 @@ export type GameManifest = Readonly<{
   systems: readonly Readonly<{ id: string; after: readonly string[]; source: Place; calls: Calls }>[];
   /** In the order in which they run. Only the order within one event matters. */
   reactions: readonly Readonly<{ id: string; on: string; after: readonly string[]; source: Place; calls: Calls }>[];
+  /** In the order in which they run. Only the order within one value matters. */
+  modifiers: readonly Readonly<{ id: string; of: string; after: readonly string[]; source: Place; calls: Calls }>[];
+  /** By name. The rules that ask for each value, and its modifiers in the order in which they run. */
+  modifiable: readonly Readonly<{ id: string; value: Field; about: Fields; askers: readonly Emitter[]; modifiers: readonly string[] }>[];
   /** By name. `reactions` is in the order in which they run. */
   events: readonly Readonly<{ id: string; fields: Fields; emitters: readonly Emitter[]; reactions: readonly string[] }>[];
   /** By ID. What an invariant reads is what it protects. */
@@ -169,20 +173,26 @@ export function describeGame<G extends AnyGame>(game: G, options: ManifestOption
     return { id, ticks: recording.ticks.length, actions: sortKeys(actions), test };
   });
 
-  const [reads, writes, emits] = [observer.reads(), observer.writes(), observer.emits()];
+  const [reads, writes, emits, asks] = [observer.reads(), observer.writes(), observer.emits(), observer.asks()];
   const { calls, untracked } = observer;
-  const { systems = [], reactions = [] } = game;
+  const { systems = [], reactions = [], modifiers = [] } = game;
   // Everything that is called, by its ref. The rest of the manifest looks up places and calls here.
   const functions = new Map<Ref, unknown>([
     ...entriesOf<AnyGame["actions"][string]>(game.actions).flatMap(([id, { run, available }]): [Ref, unknown][] =>
       [[`action:${id}`, run], ...(available ? [[`guard:${id}`, available] as [Ref, unknown]] : [])]),
     ...systems.map(({ id, run }): [Ref, unknown] => [`system:${id}`, run]),
     ...reactions.map(({ id, run }): [Ref, unknown] => [`reaction:${id}`, run]),
+    ...modifiers.map(({ id, run }): [Ref, unknown] => [`modifier:${id}`, run]),
     ...invariants.map(({ id, state, step }): [Ref, unknown] => [`invariant:${id}`, state ?? step]),
     ...views.flatMap(([id, view]): [Ref, unknown][] => typeof view === "function" ? [[`view:${id}`, view]] : []),
   ]);
   const sources = new Map([...functions].map(([by, rule]) => [by, places.of(rule)]));
   const called = (by: Ref) => ({ source: sources.get(by) ?? null, calls: sortKeys(calls.get(by)) });
+  /** Rules that call `emit` or `modify` with a name, from their text and from the runs. */
+  const callers = (call: string, name: string, seen: readonly { by: string; runs: ReadonlySet<string> }[]): readonly Emitter[] => sorted<Emitter>([
+    ...[...functions].filter(([, rule]) => names(rule, call, name)).map(([by]) => ({ by, basis: "inferred" }) as const),
+    ...seen.map(({ by, runs }) => ({ by, basis: "observed", runs: [...runs] }) as const),
+  ], ({ by, basis }) => `${by} ${basis}`);
   const afterOf = ({ after = [] }: { after?: readonly string[] }): string[] => [...after].sort(compare);
 
   const manifest = {
@@ -199,13 +209,17 @@ export function describeGame<G extends AnyGame>(game: G, options: ManifestOption
     systems: systems.map((rule) => ({ id: rule.id, after: afterOf(rule), ...called(`system:${rule.id}`) })),
     reactions: reactions.map((rule) =>
       ({ id: rule.id, on: String(rule.on), after: afterOf(rule), ...called(`reaction:${rule.id}`) })),
+    modifiers: modifiers.map((rule) =>
+      ({ id: rule.id, of: String(rule.of), after: afterOf(rule), ...called(`modifier:${rule.id}`) })),
+    modifiable: entriesOf<Modifiable>(game.modifiable).map(([id, { value, about }]) => ({
+      id, value, about: sortKeys<Field>(about),
+      askers: callers("modify", id, asks.filter((ask) => ask.value === id)),
+      modifiers: modifiers.filter(({ of }) => of === id).map((rule) => rule.id),
+    })),
     events: entriesOf<Fields>(game.events).map(([id, fields]) => ({
       id,
       fields: sortKeys<Field>(fields),
-      emitters: sorted<Emitter>([
-        ...[...functions].filter(([, rule]) => namesEvent(rule, id)).map(([by]) => ({ by, basis: "inferred" }) as const),
-        ...emits.filter(({ event }) => event === id).map(({ by, runs }) => ({ by, basis: "observed", runs: [...runs] }) as const),
-      ], ({ by, basis }) => `${by} ${basis}`),
+      emitters: callers("emit", id, emits.filter(({ event }) => event === id)),
       reactions: reactions.filter(({ on }) => on === id).map((rule) => rule.id),
     })),
     invariants: invariants.map(({ id, revision, description }) => ({ id, revision, description, ...called(`invariant:${id}`) })),
@@ -237,6 +251,8 @@ export function describeGame<G extends AnyGame>(game: G, options: ManifestOption
     ...(runs.length ? [] : declared).map(({ by, path }) => ({ about: by, reason: `There are no runs to check ${path} against` })),
     ...manifest.events.filter(({ emitters }) => emitters.length === 0)
       .map(({ id }) => ({ about: `event:${id}`, reason: "No rule was found to emit it" })),
+    ...manifest.modifiable.filter(({ askers }) => askers.length === 0)
+      .map(({ id }) => ({ about: `modifiable:${id}`, reason: "No rule was found to ask for it" })),
   ];
   return {
     ...manifest,
@@ -245,7 +261,7 @@ export function describeGame<G extends AnyGame>(game: G, options: ManifestOption
   };
 }
 
-/** Whether the text of a rule names an event in a call of `emit`. */
-function namesEvent(rule: unknown, event: string): boolean {
-  return [...String(rule).matchAll(/\bemit\(\s*(["'`])(.*?)\1/g)].some(([, , named]) => named === event);
+/** Whether the text of a rule names an event or value in a call of `emit` or `modify`. */
+function names(rule: unknown, call: string, name: string): boolean {
+  return [...String(_written(rule)).matchAll(/\b(emit|modify)\(\s*(["'`])(.*?)\2/g)].some(([, called, , named]) => called === call && named === name);
 }
