@@ -23,9 +23,12 @@ pub struct Limits {
     pub frame: Duration,
     /// Loading the code and its first frame, which often sets the game up.
     pub load: Duration,
+    /// How long refused code may still change. Many editors empty a file before they write it.
+    pub settle: Duration,
 }
 
-const LIMITS: Limits = Limits { frame: Duration::from_secs(2), load: Duration::from_secs(10) };
+const LIMITS: Limits =
+    Limits { frame: Duration::from_secs(2), load: Duration::from_secs(10), settle: Duration::from_millis(100) };
 
 /// How often code is tried whose files change meanwhile. A file that is being saved can be read half-written.
 const TRIES: u32 = 3;
@@ -164,7 +167,12 @@ impl Session {
                 Ok(accepted) => Some(accepted.runtime.sources()),
                 Err((_, sources)) => sources.clone(),
             };
-            if before.unchanged() && read.is_none_or(|sources| sources.unchanged()) {
+            let unchanged = || before.unchanged() && read.as_ref().is_none_or(Sources::unchanged);
+            let end = Instant::now() + self.limits.settle;
+            while result.is_err() && unchanged() && Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            if unchanged() {
                 return result;
             }
         }
@@ -516,6 +524,21 @@ registerAgent({{ game, world: () => world, commit }});
         assert_eq!((status, &body["status"], &body["revision"]), (200, &json!("reloaded"), &json!(2)), "{body}");
         game.hit();
         assert_eq!(game.hp(), "89");
+    }
+
+    #[test]
+    fn a_file_that_an_editor_empties_first_is_not_refused() {
+        let mut game = Game::start(&code(1, ""));
+        game.session.limits.settle = Duration::from_secs(60); // It goes on as soon as the file changes
+        game.write("");
+        let file = game.folder.path().join("game.ts");
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(500));
+            fs::write(file, code(10, "")).unwrap();
+        });
+        let (status, body) = game.reload();
+        writer.join().unwrap();
+        assert_eq!((status, &body["status"], &body["revision"]), (200, &json!("reloaded"), &json!(2)), "{body}");
     }
 
     #[test]
