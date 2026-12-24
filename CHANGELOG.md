@@ -60,6 +60,7 @@ All notable changes to Arcane are documented here.
 - **Bodies destroyed twice** — a second `destroyBody()` with the same ID freed the ID again, and the next two bodies shared it. It now does nothing
 - **Joints outlived their bodies** — a joint stayed when one of its bodies was destroyed, and tied the other to the next body with that ID. It now goes with either body. Creating a joint to a body that does not exist throws. It used to crash the engine or wait for a body with that ID
 - **Bodies left in the air** — bodies asleep on something, or hanging from a joint, stayed where they were when it was removed. They now wake and fall
+- **Bodies asleep in the air** — a body slower than 8 pixels per second for half a second stopped, also while falling. With the default gravity of 9.81 anything dropped from rest hung in the air. The limit now shrinks with weak gravity, and without gravity only a body that hardly moves sleeps, so a slow drift goes on
 - **Previews over MCP** — `simulate_action` always answered `Unknown action`
 - **Agent errors** — a thrown error is reported with its message instead of `Agent eval failed` alone. Error bodies and error snapshots are valid JSON
 - **Agent arguments** — quotes, braces and newlines in names, arguments, paths and request ids are no longer cut off or cause syntax errors

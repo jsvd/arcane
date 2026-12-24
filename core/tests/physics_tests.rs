@@ -506,7 +506,7 @@ fn test_body_sleeps_after_being_still() {
     ))];
     // Run update_sleep many times with small dt so sleep_timer accumulates > 0.5
     for _ in 0..100 {
-        update_sleep(&mut bodies, &[], 0.016);
+        update_sleep(&mut bodies, &[], (0.0, 400.0), 0.016);
     }
     assert!(bodies[0].as_ref().unwrap().sleeping);
 }
@@ -523,7 +523,7 @@ fn test_moving_body_does_not_sleep() {
     ))];
     bodies[0].as_mut().unwrap().vx = 10.0;
     for _ in 0..100 {
-        update_sleep(&mut bodies, &[], 0.016);
+        update_sleep(&mut bodies, &[], (0.0, 400.0), 0.016);
     }
     assert!(!bodies[0].as_ref().unwrap().sleeping);
 }
@@ -551,7 +551,7 @@ fn test_sleeping_body_wakes_on_contact_with_awake_body() {
         tangent: (0.0, 0.0),
     }];
 
-    update_sleep(&mut bodies, &contacts, 0.016);
+    update_sleep(&mut bodies, &contacts, (0.0, 400.0), 0.016);
     assert!(!bodies[0].as_ref().unwrap().sleeping);
 }
 
@@ -4221,4 +4221,51 @@ fn joints_need_two_bodies_that_exist() {
         "#,
     )
     .unwrap();
+}
+
+// =========================================================================
+// Only bodies at rest sleep
+// =========================================================================
+
+#[test]
+fn a_falling_body_never_sleeps() {
+    for gravity in [1.0_f32, 5.0, 9.81, 10.0, 16.0, 40.0, 400.0] {
+        // Dropped, and thrown up so that it is slow around the top
+        for thrown in [0.0, -gravity * 0.5] {
+            let mut world = PhysicsWorld::new(0.0, gravity);
+            let id = add_ball(&mut world, BodyType::Dynamic, 0.0, 0.0, 1.0);
+            world.set_velocity(id, 0.0, thrown);
+            run(&mut world, 3.0);
+            let body = world.get_body(id).unwrap();
+            let expected = thrown + gravity * 3.0;
+            assert!((body.vy - expected).abs() < 0.02 * expected,
+                "gravity {gravity}, thrown {thrown}: speed {} instead of {expected}", body.vy);
+        }
+    }
+}
+
+#[test]
+fn a_slow_body_without_gravity_keeps_moving() {
+    let mut world = PhysicsWorld::new(0.0, 0.0);
+    let id = add_ball(&mut world, BodyType::Dynamic, 0.0, 0.0, 1.0);
+    world.set_velocity(id, 3.0, 0.0);
+    world.set_angular_velocity(id, 0.25);
+    run(&mut world, 4.0);
+    let body = world.get_body(id).unwrap();
+    assert!((body.x - 12.0).abs() < 0.01 && (body.angle - 1.0).abs() < 0.01, "{} {}", body.x, body.angle);
+}
+
+#[test]
+fn a_stack_sleeps_under_weak_and_strong_gravity() {
+    for gravity in [5.0, 9.81, 40.0, 400.0, 980.0] {
+        let mut world = PhysicsWorld::new(0.0, gravity);
+        add_box(&mut world, BodyType::Static, 200.0, 0.0, 100.0);
+        let ids = [80.0, 60.0, 40.0].map(|y| add_box(&mut world, BodyType::Dynamic, 10.0, 0.0, y));
+        run(&mut world, 5.0);
+        for (id, y) in ids.into_iter().zip([80.0, 60.0, 40.0]) {
+            let body = world.get_body(id).unwrap();
+            assert!(body.sleeping, "gravity {gravity}: {} is awake at speed {}", body.id, body.vy);
+            assert!((body.y - y).abs() < 1.0, "gravity {gravity}: {} instead of {y}", body.y);
+        }
+    }
 }

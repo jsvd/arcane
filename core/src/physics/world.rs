@@ -334,7 +334,7 @@ impl PhysicsWorld {
         }
 
         // Sleep update (once per frame)
-        update_sleep(&mut self.bodies, &self.contacts, fixed_dt);
+        update_sleep(&mut self.bodies, &self.contacts, self.gravity, fixed_dt);
     }
 
     pub fn add_body(
