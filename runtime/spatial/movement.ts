@@ -240,6 +240,19 @@ export function legalSteps(space: Space, mover: Mover, from: Spot, obstacles: re
   return start ? rules.steps(start).map(spotOf) : [];
 }
 
+/**
+ * Whether a body is in the way of a step that the mover could make without it. So nobody reaches through a wall or a floor.
+ *
+ * `stepProblem` to the spot of someone is not enough. A head can be level with the floor above, and then a flier there
+ * is stopped by it, although no step ends at the feet.
+ *
+ * @example
+ * if (inReach(space, BAT, bat, bodyAt(space, HERO, hero))) { } // The bat bites. Otherwise it flies on.
+ */
+export function inReach(space: Space, mover: Mover, from: Spot, body: Box): boolean {
+  return legalSteps(space, mover, from, [{ id: "", ...body }]).length < legalSteps(space, mover, from).length;
+}
+
 /** Options for {@link findSpacePath}. */
 export type SpacePathOptions = Readonly<{
   /** Other actors. They block the way and nobody can stand on them. Leave out the mover, and the target if it has a body. */

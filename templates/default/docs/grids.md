@@ -218,6 +218,8 @@ const { found, path } = findSpacePath(level, TROLL, start, goal);   // Over the 
 findSpacePath(level, BAT, start, goal).path;                        // Up beside the bridge, in 3 steps
 ```
 
+Whether one actor can hit another is `inReach(level, BAT, bat, bodyAt(level, HERO, hero))`: the hero is in the way of a step of the bat. It sees walls, floors and heads that reach up to the next floor.
+
 The rules of a game use the same check as the path, so an actor can walk every path it finds:
 
 ```typescript
