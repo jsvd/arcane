@@ -132,6 +132,7 @@ const onGround = spots.find(({ surface }) => surface === "yard");  // If the pla
 
 - The box of an actor stands on its feet and is as high as its sprite. For a tall prop it is the same.
 - Holes in an image show what is behind. An image with smooth edges needs `translucent: true`.
+- To show others besides the hero, use `cutaway(solids, [hero, guard], VIEW, [hero])`. The last list keeps the floor under the hero, also if the guard is behind it.
 - Clicks go through what `cutaway` took out, because `pickSpots` gets the solids that are left.
 - The camera has no effect on the order. The HUD in screen space is always above.
 
@@ -217,6 +218,8 @@ const goal: Spot = { surface: "bridge", gx: 3, gy: 2 };             // Same tile
 const { found, path } = findSpacePath(level, TROLL, start, goal);   // Over the stairs. path[0] is the start
 findSpacePath(level, BAT, start, goal).path;                        // Up beside the bridge, in 3 steps
 ```
+
+Whether one actor can hit another is `inReach(level, BAT, bat, bodyAt(level, HERO, hero))`: the hero is in the way of a step of the bat. It sees walls, floors and heads that reach up to the next floor.
 
 The rules of a game use the same check as the path, so an actor can walk every path it finds:
 

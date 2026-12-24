@@ -1507,6 +1507,14 @@
         "demos/key-puzzle/key-puzzle.test.ts > can be won, but not from every state: the chest takes the only key"
       ]
     },
+    "opens-the-floor-underfoot": {
+      "breaks": "The cutaway opens the floor under the hero when someone is behind it",
+      "caughtBy": [
+        "runtime/spatial/iso-stack.test.ts > keeps the floor under someone on the bridge, and opens the rest",
+        "demos/two-storey-encounter/encounter-visual.test.ts > opens the floor before the guard and the bat, but not under the hero",
+        "demos/two-storey-ruin/hunt-visual.test.ts > opens the floor before the ghoul, but not under the hero"
+      ]
+    },
     "other-code-is-proved": {
       "breaks": "An action without its guards counts as made from the rule",
       "caughtBy": [
@@ -1567,6 +1575,13 @@
       "breaks": "Evidence and views can read the keyboard or draw while a question is answered",
       "caughtBy": [
         "runtime/agent/ask.test.ts > refuses evidence that would touch the screen or the clock"
+      ]
+    },
+    "reach-only-the-feet": {
+      "breaks": "Someone whose head is level with the floor above cannot be reached there, and fliers go into the head",
+      "caughtBy": [
+        "runtime/spatial/movement.test.ts > lets a body be reached where it is in the way of a step, not only where a step ends",
+        "demos/two-storey-encounter/encounter.test.ts > keeps its promises in random games"
       ]
     },
     "real-input-in-script": {

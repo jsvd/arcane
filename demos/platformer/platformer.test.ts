@@ -168,11 +168,11 @@ describe("platformer on fixed ticks", () => {
   type Action = ActionOf<typeof platformer>;
   const DIRECTION = { l: "left", s: null, r: "right" } as const;
 
-  it("collects coins in the same ticks as it did in the frame callback", () => {
+  /** Play six ticks for each letter: left, stand or right. A capital one starts with a jump. */
+  function play(letters: string) {
     let world = createWorld(platformer, { seed: 1 });
     const collected: number[] = [];
-    // Six ticks for each letter: left, stand or right. A capital one starts with a jump
-    for (const letter of "lllSrrrrrrrrrRrrrrrrrrrRrrrrrrrrrrrrllrrr") {
+    for (const letter of letters) {
       const direction = DIRECTION[letter.toLowerCase() as "l"];
       const walk: Action[] = direction ? [{ type: "move", direction }] : [];
       for (let i = 0; i < 6; i++) {
@@ -181,9 +181,21 @@ describe("platformer on fixed ticks", () => {
         if (world.state.score > score) collected.push(world.tick);
       }
     }
+    return { world, collected };
+  }
+
+  it("collects coins in the same ticks as it did in the frame callback", () => {
+    const { world, collected } = play("lllSrrrrrrrrrRrrrrrrrrrRrrrrrrrrrrrrllrrr");
     // Recorded at 60 frames per second before the rules moved to step()
     assert.deepEqual(collected, [64, 124, 184, 243]);
     assert.deepEqual([world.tick, world.state.playerX.toFixed(3), world.state.playerY, world.state.onGround], [246, "730.000", 368, true]);
+  });
+
+  it("can be won from the start", () => {
+    // Up the right side to the third platform and the ledge, back to the ground, and up the left side to the top
+    const { world: { state }, collected } = play(
+      "lllRrrrrrrrrrRrrrrrrrlLllllllrrRrrrrrrrrrrrllrrrrrrrrllrrrlllllllllllllllllLllllllLlrrrrrrrLrllllllLllllllllllr");
+    assert.deepEqual([state.phase, state.score, state.lives, collected.length], ["won", 700, 3, 7]);
   });
 
   it("refuses to jump in the air, to walk after the end and to restart before it", () => {

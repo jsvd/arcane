@@ -6,7 +6,7 @@ export { clearance, occupants, supports, surfaceBelow } from "./query.ts";
 export { pickSurfaces, pixelsToSpace, spaceToPixels } from "./iso-view.ts";
 export { cutaway, drawOrder, pickSpots, tileParts } from "./iso-stack.ts";
 export type { Cutaway } from "./iso-stack.ts";
-export { bodyAt, findSpacePath, legalSteps, spotProblem, stepProblem } from "./movement.ts";
+export { bodyAt, findSpacePath, inReach, legalSteps, spotProblem, stepProblem } from "./movement.ts";
 export type { Mover, SpacePathOptions, SpacePathResult, Spot } from "./movement.ts";
 export { TRACE_LIMIT, traceSegment } from "./trace.ts";
 export type { SegmentHit } from "./trace.ts";

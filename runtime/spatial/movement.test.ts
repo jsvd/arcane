@@ -1,5 +1,5 @@
 import { describe, it, assert } from "../testing/harness.ts";
-import { bodyAt, findSpacePath, legalSteps, spotProblem, stepProblem, tileArea } from "./index.ts";
+import { bodyAt, findSpacePath, inReach, legalSteps, spotProblem, stepProblem, tileArea } from "./index.ts";
 import type { Area, Mover, Space, Spot, Volume } from "./index.ts";
 
 // The ruin's navigation.test.ts has the main rules on a whole level. These are the edges.
@@ -72,6 +72,30 @@ describe("movement between surfaces", () => {
     const boulder: Volume = { id: "boulder", area: tileArea(0, 0), bottom: 10, top: 80 };
     assert.equal(spotProblem(yard, cat, spot("floor", 0, 0), [boulder]), '"boulder" is in the way');
     assert.deepEqual(legalSteps(yard, cat, spot("floor", 0, 0), [boulder]), []);
+  });
+
+  it("lets a body be reached where it is in the way of a step, not only where a step ends", () => {
+    // Under the roof, which has a hole at (1, 0), stands someone 100 tall whose head is above the roof at 64.
+    const house = level(slab("floor", tileArea(0, 0, 3, 1), 0), { ...slab("roof", tileArea(0, 0, 3, 1), 64), holes: [tileArea(1, 0)] });
+    const tall = { area: tileArea(1, 0), bottom: 0, top: 100 };
+    const bat: Mover = { height: 20, width: 32, flies: true };
+    const from = [spot("floor", 0, 0), spot("roof", 0, 0)];
+    assert.deepEqual(from.map((at) => inReach(house, bat, at, tall)), [true, true]);
+    assert.deepEqual(from.map((at) => inReach(house, bat, at, { ...tall, top: 50 })), [true, false]);
+    // A walker does not step into the hole, so it reaches nobody there.
+    assert.deepEqual(from.map((at) => inReach(house, cat, at, tall)), [true, false]);
+  });
+
+  it("reaches nobody through a wall, a floor or a tile between", () => {
+    const wall: Volume = { id: "wall", area: { x0: 64, y0: 0, x1: 72, y1: 64 }, bottom: 0, top: 30 };
+    const yard = level(slab("floor", tileArea(0, 0, 3, 1), 0), slab("roof", tileArea(0, 0, 3, 1), 64));
+    const bat: Mover = { height: 20, flies: true };
+    const body = (gx: number, bottom: number) => ({ area: tileArea(gx, 0), bottom, top: bottom + 20 });
+    for (const mover of [cat, bat]) {
+      const reaches = (gx: number, z: number, space = yard) => inReach(space, mover, spot("floor", 0, 0), body(gx, z));
+      assert.deepEqual([reaches(1, 0), reaches(2, 0), reaches(1, 64), reaches(0, 64)], [true, false, false, false]);
+      assert.equal(reaches(1, 0, level(...yard.solids, wall)), false);
+    }
   });
 
   it("says what is wrong with a spot or a mover", () => {

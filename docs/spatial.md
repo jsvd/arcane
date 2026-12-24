@@ -85,6 +85,7 @@ const ghoul: Mover = { height: 96, uses: ["stairs"] };
 stepProblem(level, ghoul, from, to);            // null, or why the step is refused: '"guard" is in the way'
 legalSteps(level, ghoul, from);                 // every spot for which stepProblem says null
 findSpacePath(level, ghoul, from, goal).path;   // spots, each one a legal step from the last
+inReach(level, ghoul, from, bodyAt(level, hero, at));   // whether the hero is in the way of one of its steps
 ```
 
 **There is one definition of a step.** `stepProblem` answers from it, and `findSpacePath` searches with the same function. So a path that was found can be walked. `stepProblem` fits an action's `available`: `stepProblem(…) ?? true`.
@@ -118,6 +119,8 @@ const landed = spotProblem(level, { ...bat, flies: false }, spot) === null;
 ### Other actors
 
 Pass them as `obstacles`: `{ id: "guard", ...bodyAt(level, GUARD, guard) }`. They block, and nobody walks on their heads. A crate that can be walked on belongs in the solids. Movement does not read [`passes`](#sight-and-projectiles-differ-on-purpose), so glass blocks an actor, and so does smoke. Keep smoke in a list of its own and add it only for lines. Leave out the actor that moves. A path ends at a free spot, so leave out the target too and stop one step before it.
+
+**`inReach` says who can hit whom.** A body is in reach if it blocks a step that the mover could make without it. So nobody hits through a wall, a floor, or up a ledge that it cannot climb. Do not use `stepProblem` to the spot of the other one for this. The head of someone on the stairs can be level with the floor above, and a flier there meets it, although none of its steps ends at the feet. Reach goes by the steps of one of the two: a bat over a pit reaches the hero at the edge, and by its own steps the hero does not reach the bat.
 
 ### Paths
 
@@ -272,6 +275,8 @@ drawOrder(things, VIEW).forEach((depth, i) => drawThing(things[i], { layer: 1, d
 ### Cutaway
 
 `cutaway(solids, show, view)` takes out each part that hides one of the boxes in `show`. `solids` has holes in those places and the same IDs. `cut` has the parts, to be drawn faded or not at all. The space of the rules does not change.
+
+**Name the hero in the last argument,** as in `cutaway(solids, [hero, guard], view, [hero])`, when it can stand before something that has to be seen. The part under its feet then stays, and hides a piece of what is behind it. Without it the hero can stand on a floor that is drawn faded and that clicks go through. Tiles beside the hero can still open. The [gatehouse](../demos/two-storey-encounter/encounter-view.ts) does not ask for its stairs to be shown while the hero is upstairs, for that reason.
 
 The box decides how much is opened. A larger one opens more around the actor, and the upper half of a body leaves low walls alone.
 

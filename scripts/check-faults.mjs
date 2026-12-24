@@ -1190,6 +1190,18 @@ const faults = [
     ],
   },
   {
+    name: "opens-the-floor-underfoot",
+    breaks: "The cutaway opens the floor under the hero when someone is behind it",
+    file: "runtime/spatial/iso-stack.ts",
+    from: "part.top === bottom && _overlap(part.area, area)",
+    to: "false && _overlap(part.area, area) && bottom",
+    caughtBy: [
+      [STACK, "keeps the floor under someone on the bridge, and opens the rest", /./],
+      ["demos/two-storey-encounter/encounter-visual.test.ts", "opens the floor before the guard and the bat, but not under the hero", /./],
+      ["demos/two-storey-ruin/hunt-visual.test.ts", "opens the floor before the ghoul, but not under the hero", /./],
+    ],
+  },
+  {
     name: "click-behind-the-wall",
     breaks: "A click on the side of a wall selects the floor that the wall hides",
     file: "runtime/spatial/iso-stack.ts",
@@ -2064,11 +2076,22 @@ const faults = [
     caughtBy: [[GATEHOUSE_SAVES, /anywhere in the old one/, /is in the way/]],
   },
   {
+    name: "reach-only-the-feet",
+    breaks: "Someone whose head is level with the floor above cannot be reached there, and fliers go into the head",
+    file: "runtime/spatial/movement.ts",
+    from: '[{ id: "", ...body }]',
+    to: '[{ id: "", ...body, top: body.bottom + 1 }]',
+    caughtBy: [
+      [MOVEMENT, "lets a body be reached where it is in the way of a step, not only where a step ends", /./],
+      [GATEHOUSE, "keeps its promises in random games", /./],
+    ],
+  },
+  {
     name: "gatehouse-bat-through-the-head",
     breaks: "The bat only bites a hero at the end of its step, so it flies into a hero who stands on the stairs",
     file: "demos/two-storey-encounter/encounter.ts",
-    from: 'if (enemy === "guard") return stepProblem(space, MOVERS.guard, at, hero.at) === null;',
-    to: "return stepProblem(space, MOVERS[enemy], at, hero.at) === null;",
+    from: "inReach(space, MOVERS[enemy], enemies[enemy].at, bodyAt(space, MOVERS.hero, hero.at));",
+    to: "stepProblem(space, MOVERS[enemy], enemies[enemy].at, hero.at) === null;",
     caughtBy: [
       ["demos/two-storey-encounter/failures.test.ts", /who reaches up to the floor above/, /./],
       [GATEHOUSE, "keeps its promises in random games", /./],

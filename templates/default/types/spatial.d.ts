@@ -106,11 +106,13 @@ declare module "@arcane/runtime/spatial" {
    *
    * This is only for the view. Rules keep using the whole space.
    *
+   * @param keepUnder - Who has to stand on something, such as the hero. The parts under their feet stay, whatever they hide.
+   *
    * @example
    * const { solids, cut } = cutaway(space.solids, [heroBody], view);
    * const [clicked] = pickSpots(solids, mouse.x, mouse.y, view); // What is cut away is clicked through.
    */
-  export declare function cutaway<V extends Volume>(solids: readonly V[], show: readonly Box[], view: IsoView): Cutaway<V>;
+  export declare function cutaway<V extends Volume>(solids: readonly V[], show: readonly Box[], view: IsoView, keepUnder?: readonly Box[]): Cutaway<V>;
   /**
    * What is drawn at a pixel, nearest to the viewer first, as spots for `stepProblem` and `findSpacePath`.
    * Sides count too: a click on the edge of a floor gives that floor, and the tile that the edge belongs to.
@@ -236,6 +238,7 @@ declare module "@arcane/runtime/spatial" {
       /** Who has to be able to get from the entrance to every exit. */
       walker: Mover;
       entrance: PlaceSource<Id>;
+      /** Every place that the walker has to be able to reach from the entrance: ways out, and what it must fetch, such as a key. */
       exits: readonly PlaceSource<Id>[];
       /** Other places that the rules know by name. */
       places?: readonly PlaceSource<Id>[];
@@ -418,6 +421,16 @@ declare module "@arcane/runtime/spatial" {
    * @param obstacles - Other actors. They block the way and nobody can stand on them. Leave out the mover itself.
    */
   export declare function legalSteps(space: Space, mover: Mover, from: Spot, obstacles?: readonly Volume[]): Spot[];
+  /**
+   * Whether a body is in the way of a step that the mover could make without it. So nobody reaches through a wall or a floor.
+   *
+   * `stepProblem` to the spot of someone is not enough. A head can be level with the floor above, and then a flier there
+   * is stopped by it, although no step ends at the feet.
+   *
+   * @example
+   * if (inReach(space, BAT, bat, bodyAt(space, HERO, hero))) { } // The bat bites. Otherwise it flies on.
+   */
+  export declare function inReach(space: Space, mover: Mover, from: Spot, body: Box): boolean;
   /** Options for {@link findSpacePath}. */
   export type SpacePathOptions = Readonly<{
       /** Other actors. They block the way and nobody can stand on them. Leave out the mover, and the target if it has a body. */
