@@ -12,6 +12,7 @@ import {
   serializeRecording,
   deserializeRecording,
 } from "./tas.ts";
+import type { GoalSearchResult } from "./tas.ts";
 import { emptyFrame, replay } from "./replay.ts";
 import type { InputFrame } from "./replay.ts";
 
@@ -302,6 +303,11 @@ describe("TASSession: branch", () => {
 // TAS Session: goal search (BFS)
 // =========================================================================
 
+function foundInputs(result: GoalSearchResult): InputFrame[] {
+  if (result.status !== "found") throw new Error(`Expected a solution, got ${result.status}`);
+  return result.inputs;
+}
+
 describe("TASSession: findInput", () => {
   it("finds shortest input to reach goal", () => {
     const session = createTASSession(INIT, update);
@@ -315,15 +321,15 @@ describe("TASSession: findInput", () => {
       ],
     });
 
-    assert.ok(result !== null);
-    assert.equal(result!.length, 3); // 3 right presses to reach x=15
+    const inputs = foundInputs(result);
+    assert.equal(inputs.length, 3); // 3 right presses to reach x=15
     // Verify all inputs move right
-    for (const f of result!) {
+    for (const f of inputs) {
       assert.ok(f.keysDown.includes("ArrowRight"));
     }
   });
 
-  it("returns null when goal is unreachable", () => {
+  it("reports a goal that needs more frames than allowed", () => {
     const session = createTASSession(INIT, update);
     const result = session.findInput({
       goal: (s) => s.x >= 1000,
@@ -331,10 +337,10 @@ describe("TASSession: findInput", () => {
       inputs: [emptyFrame({ keysDown: ["ArrowRight"] })],
     });
 
-    assert.equal(result, null);
+    assert.equal(result.status, "not-within-frames");
   });
 
-  it("returns empty array when goal is already satisfied", () => {
+  it("returns no inputs when the goal is already satisfied", () => {
     const session = createTASSession(INIT, update);
     const result = session.findInput({
       goal: (s) => s.x === 0,
@@ -342,8 +348,8 @@ describe("TASSession: findInput", () => {
       inputs: [emptyFrame({ keysDown: ["ArrowRight"] })],
     });
 
-    assert.ok(result !== null);
-    assert.equal(result!.length, 0);
+    const inputs = foundInputs(result);
+    assert.equal(inputs.length, 0);
   });
 
   it("finds input using multiple available actions", () => {
@@ -358,9 +364,9 @@ describe("TASSession: findInput", () => {
       ],
     });
 
-    assert.ok(result !== null);
-    assert.equal(result!.length, 1); // Just one Space press
-    assert.ok(result![0].keysPressed.includes("Space"));
+    const inputs = foundInputs(result);
+    assert.equal(inputs.length, 1); // Just one Space press
+    assert.ok(inputs[0].keysPressed.includes("Space"));
   });
 });
 

@@ -39,11 +39,12 @@
  *     emptyFrame({ keysPressed: ["Space"] }),
  *   ],
  * });
+ * if (solution.status === "found") session.stepN(solution.inputs);
  * ```
  */
 
 import { isRng } from "../state/rng.ts";
-import { cloneSnapshot, _decodeSnapshotEnvelope, encodeSnapshot } from "../state/snapshot-codec.ts";
+import { cloneSnapshot, decodeSnapshot, _decodeSnapshotEnvelope, encodeSnapshot } from "../state/snapshot-codec.ts";
 import type { InputFrame, Recording, UpdateFn } from "./replay.ts";
 import { createRecording, emptyFrame } from "./replay.ts";
 
@@ -179,19 +180,57 @@ export type Checkpoint<S> = Readonly<{
 
 /** Options for creating a TAS session. */
 export type TASSessionOptions = Readonly<{
-  /** Maximum frames for goal search (safety limit). Default: 1000. */
+  /** Longest input sequence any goal search may try. Default: 1000. */
   maxSearchFrames?: number;
 }>;
 
 /** Options for the goal search. */
 export type GoalSearchOptions<S> = Readonly<{
-  /** Predicate: return true when the desired state is reached. */
+  /** Predicate: return true when the desired state is reached. Must not modify the state. */
   goal: (state: S) => boolean;
-  /** Maximum frames to search before giving up. */
+  /** Longest input sequence to try. The session's `maxSearchFrames` can shorten it. */
   maxFrames: number;
   /** Possible inputs to try at each frame (BFS over these). */
   inputs: readonly InputFrame[];
+  /**
+   * Distinct states to check before stopping. Default: 10,000. Memory grows with this number times
+   * the size of an encoded state, so raise it freely for small states and with care for large ones.
+   */
+  maxStates?: number;
 }>;
+
+/** What a goal search covered. */
+export type GoalSearchSummary = Readonly<{
+  /** Distinct states checked, including the starting state. */
+  explored: number;
+  /** The `maxFrames` the caller asked for. */
+  requestedFrames: number;
+  /** The frame limit that applied after `maxSearchFrames`. */
+  maxFrames: number;
+  /** The state limit that applied. */
+  maxStates: number;
+}>;
+
+/**
+ * Result of a goal search. Check `status` before drawing a conclusion.
+ *
+ * - `"found"` - `inputs` is a shortest sequence that reaches the goal.
+ * - `"not-within-frames"` - No sequence of up to `requestedFrames` inputs reaches the goal.
+ *   A longer sequence, or an input that was not listed, still might.
+ * - `"incomplete"` - A limit stopped the search, so nothing is known about the goal beyond
+ *   `completeFrames`. Never read this as unreachable.
+ */
+export type GoalSearchResult = GoalSearchSummary & (
+  | Readonly<{ status: "found"; inputs: InputFrame[] }>
+  | Readonly<{ status: "not-within-frames" }>
+  | Readonly<{
+    status: "incomplete";
+    /** `"state-limit"`: raise `maxStates`. `"frame-limit"`: raise the session's `maxSearchFrames`. */
+    cause: "state-limit" | "frame-limit";
+    /** Every sequence of up to this many inputs was checked. */
+    completeFrames: number;
+  }>
+);
 
 /** A TAS session for frame-by-frame game exploration. */
 export type TASSession<S> = {
@@ -221,10 +260,13 @@ export type TASSession<S> = {
   branch<R>(fn: (session: TASSession<S>) => R): R;
 
   /**
-   * BFS to find the shortest input sequence reaching a goal state.
-   * Returns the input array, or null if not reachable within maxFrames.
+   * BFS for the shortest input sequence reaching a goal state. Does not advance the session.
+   *
+   * States are merged only when their logical snapshots are identical, including RNG cursors.
+   * This is sound when the update function depends only on the state and input it receives.
+   * As with `step`, a state that cannot be captured as a snapshot throws.
    */
-  findInput(opts: GoalSearchOptions<S>): InputFrame[] | null;
+  findInput(opts: GoalSearchOptions<S>): GoalSearchResult;
 
   /** Get all inputs applied so far (for building a Recording). */
   getInputHistory(): InputFrame[];
@@ -233,6 +275,14 @@ export type TASSession<S> = {
   /** Number of frames since a named checkpoint. */
   framesSince(checkpointName: string): number;
 };
+
+// V8 throws when a Set grows past this, which would replace an incomplete result with a crash.
+const MAX_SET_SIZE = 2 ** 24;
+
+function checkLimit(name: string, value: number, min: number, max: number): void {
+  if ((Number.isInteger(value) || value === Infinity) && value >= min && value <= max) return;
+  throw new Error(`${name} must be a whole number from ${min} to ${max}, got ${value}`);
+}
 
 /**
  * Create a TAS session for frame-by-frame game exploration.
@@ -341,47 +391,56 @@ export function createTASSession<S>(
       return fn(createTASSession(currentState, updateFn, options));
     },
 
-    findInput(opts: GoalSearchOptions<S>): InputFrame[] | null {
-      const maxFrames = Math.min(
-        opts.maxFrames,
-        options.maxSearchFrames ?? 1000,
-      );
+    findInput(opts: GoalSearchOptions<S>): GoalSearchResult {
+      const maxSearchFrames = options.maxSearchFrames ?? 1000;
+      const maxStates = opts.maxStates ?? 10_000;
+      checkLimit("maxFrames", opts.maxFrames, 0, Infinity);
+      checkLimit("maxSearchFrames", maxSearchFrames, 0, Infinity);
+      checkLimit("maxStates", maxStates, 1, MAX_SET_SIZE);
+      const maxFrames = Math.min(opts.maxFrames, maxSearchFrames);
 
-      // Check if goal is already satisfied
+      // A node keeps its state encoded. Each expansion decodes an independent copy.
+      type Node = { state: string; via?: { parent: Node; input: InputFrame } };
+      const start: Node = { state: encodeSnapshot(currentState) };
+      const visited = new Set([start.state]);
+      const summary = () => ({
+        explored: visited.size, requestedFrames: opts.maxFrames, maxFrames, maxStates,
+      });
+
       if (opts.goal(cloneSnapshot(currentState))) {
-        return [];
+        return { status: "found", inputs: [], ...summary() };
       }
 
-      // BFS: each node is (state, inputsSoFar)
-      type Node = { state: S; inputs: InputFrame[] };
-      let frontier: Node[] = [{ state: currentState, inputs: [] }];
-
-      for (let depth = 0; depth < maxFrames; depth++) {
-        const nextFrontier: Node[] = [];
-
-        for (const node of frontier) {
+      let frontier = [start];
+      let depth = 0;
+      for (; depth < maxFrames && frontier.length > 0; depth++) {
+        const next: Node[] = [];
+        for (const parent of frontier) {
           for (const input of opts.inputs) {
-            const newState = updateFn(cloneSnapshot(node.state), input);
-            const newInputs = [...node.inputs, input];
-
-            if (opts.goal(newState)) {
-              return newInputs;
+            const state = updateFn(decodeSnapshot<S>(parent.state), cloneSnapshot(input));
+            const node: Node = { state: encodeSnapshot(state), via: { parent, input } };
+            if (visited.has(node.state)) continue;
+            if (visited.size >= maxStates) {
+              return { status: "incomplete", cause: "state-limit", completeFrames: depth, ...summary() };
             }
+            visited.add(node.state);
 
-            nextFrontier.push({ state: newState, inputs: newInputs });
+            if (opts.goal(state)) {
+              const inputs: InputFrame[] = [];
+              for (let step = node.via; step; step = step.parent.via) inputs.push(cloneSnapshot(step.input));
+              return { status: "found", inputs: inputs.reverse(), ...summary() };
+            }
+            next.push(node);
           }
         }
-
-        // Prune frontier to avoid memory explosion: keep only unique states
-        // For large search spaces, limit frontier size
-        if (nextFrontier.length > 10000) {
-          frontier = nextFrontier.slice(0, 10000);
-        } else {
-          frontier = nextFrontier;
-        }
+        frontier = next;
       }
 
-      return null;
+      // An empty frontier means every reachable state was checked, whatever the frame limit.
+      if (frontier.length > 0 && maxFrames < opts.maxFrames) {
+        return { status: "incomplete", cause: "frame-limit", completeFrames: depth, ...summary() };
+      }
+      return { status: "not-within-frames", ...summary() };
     },
 
     getInputHistory(): InputFrame[] {
