@@ -1,8 +1,8 @@
-// Type-check guard: ensures the visual entry point compiles (catches broken imports)
-import "./platformer.ts";
-
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
+import { createWorld, step } from "../../runtime/sim/index.ts";
+import type { ActionOf } from "../../runtime/sim/index.ts";
 import {
+  platformer,
   createPlatformerGame,
   applyGravity,
   movePlayer,
@@ -161,5 +161,37 @@ describe("platformer", () => {
     };
     const afterRight = stepPhysics(right, 1 / 60);
     assert.ok(afterRight.playerX + PLAYER_W <= 800);
+  });
+});
+
+describe("platformer on fixed ticks", () => {
+  type Action = ActionOf<typeof platformer>;
+  const DIRECTION = { l: "left", s: null, r: "right" } as const;
+
+  it("collects coins in the same ticks as it did in the frame callback", () => {
+    let world = createWorld(platformer, { seed: 1 });
+    const collected: number[] = [];
+    // Six ticks for each letter: left, stand or right. A capital one starts with a jump
+    for (const letter of "lllSrrrrrrrrrRrrrrrrrrrRrrrrrrrrrrrrllrrr") {
+      const direction = DIRECTION[letter.toLowerCase() as "l"];
+      const walk: Action[] = direction ? [{ type: "move", direction }] : [];
+      for (let i = 0; i < 6; i++) {
+        const { score } = world.state;
+        world = step(platformer, world, i === 0 && letter < "a" ? [...walk, { type: "jump" }] : walk).world;
+        if (world.state.score > score) collected.push(world.tick);
+      }
+    }
+    // Recorded at 60 frames per second before the rules moved to step()
+    assert.deepEqual(collected, [64, 124, 184, 243]);
+    assert.deepEqual([world.tick, world.state.playerX.toFixed(3), world.state.playerY, world.state.onGround], [246, "730.000", 368, true]);
+  });
+
+  it("refuses to jump in the air, to walk after the end and to restart before it", () => {
+    const start = createWorld(platformer, { seed: 1 });
+    const reasons = (phase: PlatformerState["phase"], actions: Action[]) =>
+      step(platformer, { ...start, state: { ...start.state, phase } }, actions).rejected.map(({ reason }) => reason);
+    assert.deepEqual(reasons("playing", [{ type: "jump" }, { type: "restart" }]), ["Already in the air", "The game is not over"]);
+    assert.deepEqual(reasons("won", [{ type: "jump" }, { type: "move", direction: "left" }]), ["The game is over", "The game is over"]);
+    assert.deepEqual(reasons("dead", [{ type: "restart" }]), []);
   });
 });
