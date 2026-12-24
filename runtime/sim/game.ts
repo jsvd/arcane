@@ -1,0 +1,125 @@
+import { seed as seedCursor } from "../state/prng.ts";
+import { createRng } from "../state/rng.ts";
+import type { Fields, SimGame, StateOf, World } from "./types.ts";
+import { _seal, _show } from "./values.ts";
+
+type Ordered = Readonly<{ id: string; after?: readonly string[]; on?: PropertyKey }>;
+
+const list = (names: readonly string[]): string => names.length ? names.join(", ") : "none";
+
+/** Follow `after` from a rule that cannot be placed until an ID repeats. */
+function findCycle(stuck: readonly Ordered[]): string {
+  const path: string[] = [];
+  let id = stuck[0].id;
+  while (!path.includes(id)) {
+    path.push(id);
+    id = stuck.find((rule) => rule.id === id)!.after!.find((before) => stuck.some((rule) => rule.id === before))!;
+  }
+  return [...path.slice(path.indexOf(id)), id].map(_show).join(" after ");
+}
+
+/** Sort by `after`, then by ID, so the order of the list has no effect. */
+function order<R extends Ordered>(kind: "System" | "Reaction", rules: readonly R[], problems: string[]): readonly R[] {
+  const byId = new Map<string, R>();
+  for (const rule of rules) {
+    if (byId.has(rule.id)) problems.push(`${kind} ID "${rule.id}" is used twice. Rename one`);
+    byId.set(rule.id, rule);
+  }
+  const before = problems.length;
+  for (const { id, after = [], on } of rules) {
+    for (const name of after) {
+      const other = byId.get(name);
+      if (!other) {
+        problems.push(`${kind} "${id}" is after "${name}", which does not exist. Known: ${list([...byId.keys()].sort())}`);
+      } else if (other.on !== on) {
+        problems.push(`Reaction "${id}" is after "${name}", but they react to different events ` +
+          `("${String(on)}" and "${String(other.on)}"). Remove it: order only matters within one event`);
+      }
+    }
+  }
+  if (problems.length > before) return rules;
+
+  const pending = [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+  const ordered: R[] = [];
+  const placed = new Set<string>();
+  while (pending.length > 0) {
+    const next = pending.findIndex(({ after = [] }) => after.every((id) => placed.has(id)));
+    if (next < 0) {
+      problems.push(`${kind} order has a cycle: ${findCycle(pending)}. Remove one "after"`);
+      return rules;
+    }
+    const [rule] = pending.splice(next, 1);
+    ordered.push(rule);
+    placed.add(rule.id);
+  }
+  return ordered;
+}
+
+function checkFields(owner: string, fields: Fields, reserved: readonly string[], problems: string[]): void {
+  for (const [name, field] of Object.entries(fields)) {
+    if (reserved.includes(name)) problems.push(`${owner} cannot have a field named "${name}". Rename it`);
+    if (Array.isArray(field) ? field.length === 0 : !["int", "number", "string", "boolean"].includes(field as string)) {
+      problems.push(`${owner} field "${name}" is ${_show(field)}. ` +
+        `Use "int", "number", "string", "boolean" or a list of strings`);
+    }
+  }
+}
+
+/**
+ * Check a game and put its rules in order. Types are inferred, so no generics are needed.
+ * Systems and reactions run in the order given by `after`, then by ID. The order of the
+ * lists has no effect.
+ *
+ * @throws Error listing every duplicate ID, unknown reference, order cycle and bad field.
+ *
+ * @example
+ * const skirmish = defineGame({
+ *   id: "skirmish",
+ *   revision: 1,
+ *   turnBased: true,
+ *   events: { damage: { target: ["hero", "goblin"], amount: "int" } },
+ *   setup: () => ({ hero: { hp: 10 }, goblin: { hp: 6 } }),
+ *   actions: {
+ *     hit: {
+ *       description: "Attack the goblin",
+ *       available: (s) => s.goblin.hp > 0 || "The goblin is already dead",
+ *       run(s, _args, ctx) {
+ *         const amount = ctx.rng.int(1, 3);
+ *         ctx.emit("damage", { target: "goblin", amount });
+ *         return { ...s, goblin: { hp: s.goblin.hp - amount } };
+ *       },
+ *     },
+ *   },
+ * });
+ */
+export function defineGame<S, const A, const E extends { readonly [type: string]: Fields } = {}>(
+  game: SimGame<S, A, E>,
+): SimGame<S, A, E> {
+  const problems: string[] = [];
+  const events: Readonly<Record<string, Fields>> = game.events ?? {};
+  for (const [name, { args = {} }] of Object.entries<{ args?: Fields }>(game.actions)) {
+    checkFields(`Action "${name}"`, args, ["type"], problems);
+  }
+  for (const [type, fields] of Object.entries(events)) {
+    checkFields(`Event "${type}"`, fields, ["type", "cause"], problems);
+  }
+  for (const { id, on } of game.reactions ?? []) {
+    if (!Object.hasOwn(events, on)) {
+      problems.push(`Reaction "${id}" is on "${String(on)}", which is not an event. Known: ${list(Object.keys(events))}`);
+    }
+  }
+  const systems = order("System", game.systems ?? [], problems);
+  const reactions = order("Reaction", game.reactions ?? [], problems);
+  if (problems.length > 0) throw new Error(`Game "${game.id}" has problems:\n- ${problems.join("\n- ")}`);
+  return Object.freeze({ ...game, systems, reactions });
+}
+
+/**
+ * Create the first world of a game. It is plain data, so to start from another state write
+ * `{ ...createWorld(game, { seed }), state }`.
+ */
+export function createWorld<G extends SimGame<any, any, any>>(game: G, options: { seed: number }): World<StateOf<G>> {
+  const rng = createRng(seedCursor(options.seed));
+  const state = _seal(game.setup(rng));
+  return Object.freeze({ tick: 0, rng: rng.snapshot(), state });
+}
