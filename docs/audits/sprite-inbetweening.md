@@ -9,7 +9,7 @@ For [#106](https://github.com/jsvd/arcane/issues/106), 24 December 2026. It foll
 | Motion | Decision | Why |
 | --- | --- | --- |
 | Hold | **Reject**, nothing to make | A hold is one cell shown for several frames. Between two equal keys the prototype returns the same bytes |
-| Slow shift of 2 pixels | **Reject** | 174 wrong pixels. A copy of the key, moved by one pixel above the ankles, has 2 |
+| Slow shift of 2 pixels | **Reject** | 174 wrong pixels. A copy of the key has 2 after everything above the ankles moves by one pixel, right and down |
 | Step with one planted foot | **Defer** | 88 wrong pixels against 385 in a copy, and the planted foot is exact. But the other foot slides instead of lifting, the outline has gaps and a stray piece is left. A moved copy has 61 |
 | Lift, fast swing, return | **Reject** | The hammer turns, and the result is in 4 to 7 pieces. **Here the artist must keep drawing** |
 | Walk in which the legs pass | **Reject** | The two keys have nearly the same outline, so nothing shows that the legs pass. See the [knight](sprite-interpolation.md) |
@@ -161,5 +161,5 @@ The sheet that the game loads has 3,125 bytes, and 2,527 with the drawings. Torn
 
 - One character, six hidden frames, one style and one agent that drew, wrote the prototype and judged it. No other person has looked.
 - Small pixel art with an outline of one pixel is a hard case for this method. Larger, smoother pictures were not tested.
-- We saw the playback frame by frame and not in motion. There is no measure of flicker.
+- The agent looked at the contact sheet and at single frames of the playback, not at the motion. There is no measure of flicker.
 - The prototype has a visible weakness that we left alone: rounding thins the outline. Mending it after seeing the smith would make the smith a training case.
