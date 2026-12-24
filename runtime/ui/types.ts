@@ -44,7 +44,7 @@ export type RectOptions = {
   color?: Color;
   /** Draw order layer. Default: 90 (below text, above game sprites). */
   layer?: number;
-  /** If true, x/y are screen pixels (HUD). If false, world units. Default: false. */
+  /** If true, x/y are screen pixels (HUD): unlit and on top of the world. If false, world units. Default: false. */
   screenSpace?: boolean;
 };
 
@@ -58,7 +58,7 @@ export type PanelOptions = {
   borderWidth?: number;
   /** Draw order layer. Default: 90. */
   layer?: number;
-  /** If true, x/y are screen pixels (HUD). If false, world units. Default: false. */
+  /** If true, x/y are screen pixels (HUD): unlit and on top of the world. If false, world units. Default: false. */
   screenSpace?: boolean;
 };
 
@@ -74,7 +74,7 @@ export type BarOptions = {
   borderWidth?: number;
   /** Draw order layer. Default: 90. */
   layer?: number;
-  /** If true, x/y are screen pixels (HUD). If false, world units. Default: false. */
+  /** If true, x/y are screen pixels (HUD): unlit and on top of the world. If false, world units. Default: false. */
   screenSpace?: boolean;
 };
 
@@ -84,7 +84,7 @@ export type ShapeOptions = {
   color?: Color;
   /** Draw order layer. Default: 0 (same as sprites). */
   layer?: number;
-  /** If true, coordinates are screen pixels (HUD). If false, world units. Default: false. */
+  /** If true, coordinates are screen pixels (HUD): unlit and on top of the world. If false, world units. Default: false. */
   screenSpace?: boolean;
 };
 
@@ -131,7 +131,7 @@ export type LabelOptions = {
   scale?: number;
   /** Draw order layer. Default: 90. */
   layer?: number;
-  /** If true, x/y are screen pixels (HUD). If false, world units. Default: false. */
+  /** If true, x/y are screen pixels (HUD): unlit and on top of the world. If false, world units. Default: false. */
   screenSpace?: boolean;
   /** Horizontal alignment. "left" = x is left edge, "center" = x is center, "right" = x is right edge. Default: "left". */
   align?: "left" | "center" | "right";

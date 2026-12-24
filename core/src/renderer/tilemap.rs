@@ -118,6 +118,7 @@ impl Tilemap {
                     opacity: 1.0,
                     blend_mode: 0,
                     shader_id: 0,
+                    screen_space: false,
                 });
             }
         }

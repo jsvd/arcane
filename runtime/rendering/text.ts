@@ -1,6 +1,5 @@
 import type { TextureId } from "./types.ts";
 import { drawSprite } from "./sprites.ts";
-import { getCamera } from "./camera.ts";
 import { getViewportSize } from "./input.ts";
 import { _logDrawCall } from "../testing/visual.ts";
 import { resolveScreenSpace } from "./context.ts";
@@ -106,7 +105,7 @@ export type TextOptions = {
   tint?: Color;
   /** Draw order layer. Default: 100 (above most game sprites). */
   layer?: number;
-  /** If true, position is in screen pixels (HUD). If false, position is in world units. Default: false. */
+  /** If true, position is in screen pixels (HUD): unlit and on top of the world. If false, position is in world units. Default: false. */
   screenSpace?: boolean;
   /**
    * Outline effect (MSDF fonts only). Ignored for bitmap fonts.
@@ -564,7 +563,7 @@ export function drawText(
     y,
     scale: effectiveOptions?.scale ?? 1,
     layer: effectiveOptions?.layer ?? 100,
-    screenSpace: effectiveOptions?.screenSpace ?? false,
+    screenSpace: resolveScreenSpace(options?.screenSpace),
   });
   if (!hasRenderOps) return;
 
@@ -598,36 +597,17 @@ export function drawText(
 
     const drawX = alignedX + i * font.glyphW * scale;
 
-    let worldX: number;
-    let worldY: number;
-    let spriteW: number;
-    let spriteH: number;
-
-    if (screenSpace) {
-      const cam = getCamera();
-      worldX = cam.x + drawX / cam.zoom;
-      worldY = cam.y + y / cam.zoom;
-      spriteW = (font.glyphW * scale) / cam.zoom;
-      spriteH = (font.glyphH * scale) / cam.zoom;
-      // Round to prevent sub-pixel jitter from camera interpolation
-      worldX = Math.round(worldX * cam.zoom) / cam.zoom;
-      worldY = Math.round(worldY * cam.zoom) / cam.zoom;
-    } else {
-      worldX = drawX;
-      worldY = y;
-      spriteW = font.glyphW * scale;
-      spriteH = font.glyphH * scale;
-    }
-
     drawSprite({
       textureId: font.textureId,
-      x: worldX,
-      y: worldY,
-      w: spriteW,
-      h: spriteH,
+      // Whole pixels keep a bitmap font crisp
+      x: screenSpace ? Math.round(drawX) : drawX,
+      y: screenSpace ? Math.round(y) : y,
+      w: font.glyphW * scale,
+      h: font.glyphH * scale,
       layer,
       uv,
       tint,
+      screenSpace,
     });
   }
 }
@@ -741,34 +721,17 @@ function drawMSDFTextInternal(
     const drawX = cursorX - padOffset + g.offsetX * scale;
     const drawY = y - padOffset + g.offsetY * scale;
 
-    let worldX: number;
-    let worldY: number;
-    let wW: number;
-    let wH: number;
-
-    if (screenSpace) {
-      const cam = getCamera();
-      worldX = cam.x + drawX / cam.zoom;
-      worldY = cam.y + drawY / cam.zoom;
-      wW = spriteW / cam.zoom;
-      wH = spriteH / cam.zoom;
-    } else {
-      worldX = drawX;
-      worldY = drawY;
-      wW = spriteW;
-      wH = spriteH;
-    }
-
     drawSprite({
       textureId: msdfFont.textureId,
-      x: worldX,
-      y: worldY,
-      w: wW,
-      h: wH,
+      x: drawX,
+      y: drawY,
+      w: spriteW,
+      h: spriteH,
       layer,
       uv: { x: g.uv[0], y: g.uv[1], w: g.uv[2], h: g.uv[3] },
       tint,
       shaderId: sid,
+      screenSpace,
     });
 
     cursorX += g.advance * scale;

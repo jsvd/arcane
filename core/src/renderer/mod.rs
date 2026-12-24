@@ -1,4 +1,5 @@
 mod gpu;
+mod scene;
 mod sprite;
 mod texture;
 pub mod camera;
@@ -16,6 +17,7 @@ pub mod sdf;
 pub mod test_harness;
 
 pub use gpu::GpuContext;
+pub use scene::Scene;
 pub use sprite::{SpriteCommand, SpritePipeline};
 pub use texture::{TextureId, TextureStore};
 pub use camera::Camera2D;
@@ -60,76 +62,6 @@ fn convert_sdf_draw_command(c: SdfDrawCommand) -> SdfCommand {
         scale: c.scale,
         opacity: c.opacity,
     }
-}
-
-/// A single step in the interleaved render schedule.
-/// Sprites, geometry, and SDF commands are merged by layer so that layer ordering
-/// is respected across all pipeline types.
-#[derive(Debug, PartialEq)]
-enum RenderOp {
-    /// Render a contiguous range of sorted sprite commands.
-    Sprites { start: usize, end: usize },
-    /// Render a contiguous range of sorted geometry commands.
-    Geometry { start: usize, end: usize },
-    /// Render a contiguous range of sorted SDF commands.
-    Sdf { start: usize, end: usize },
-}
-
-/// Build an interleaved render schedule from sorted sprite, geometry, and SDF commands.
-///
-/// All input slices must be pre-sorted by layer. The schedule merges them so that
-/// lower layers render first. At the same layer, the order is: sprites, then geometry, then SDF.
-fn build_render_schedule(
-    sprites: &[SpriteCommand],
-    geo: &[GeoCommand],
-    sdf: &[SdfCommand],
-) -> Vec<RenderOp> {
-    let mut schedule = Vec::new();
-    let mut si = 0;
-    let mut gi = 0;
-    let mut di = 0;
-
-    while si < sprites.len() || gi < geo.len() || di < sdf.len() {
-        // Get current layer for each type (MAX if exhausted)
-        let sprite_layer = if si < sprites.len() { sprites[si].layer } else { i32::MAX };
-        let geo_layer = if gi < geo.len() { geo[gi].layer() } else { i32::MAX };
-        let sdf_layer = if di < sdf.len() { sdf[di].layer } else { i32::MAX };
-
-        // Find minimum layer
-        let min_layer = sprite_layer.min(geo_layer).min(sdf_layer);
-
-        // At the same layer: sprites first, then geo, then SDF
-        if sprite_layer == min_layer {
-            let start = si;
-            // Consume all sprites at or before the next geo/sdf layer
-            let bound = geo_layer.min(sdf_layer);
-            while si < sprites.len() && sprites[si].layer <= bound {
-                si += 1;
-            }
-            schedule.push(RenderOp::Sprites { start, end: si });
-        } else if geo_layer == min_layer {
-            let start = gi;
-            // Consume geo commands at layers < next sprite layer and <= next sdf layer
-            // (sprites come before geo at same layer, but geo comes before sdf)
-            let sprite_bound = if si < sprites.len() { sprites[si].layer } else { i32::MAX };
-            let sdf_bound = if di < sdf.len() { sdf[di].layer } else { i32::MAX };
-            while gi < geo.len() && geo[gi].layer() < sprite_bound && geo[gi].layer() <= sdf_bound {
-                gi += 1;
-            }
-            schedule.push(RenderOp::Geometry { start, end: gi });
-        } else {
-            let start = di;
-            // Consume SDF commands at layers < next sprite/geo layer
-            let sprite_bound = if si < sprites.len() { sprites[si].layer } else { i32::MAX };
-            let geo_bound = if gi < geo.len() { geo[gi].layer() } else { i32::MAX };
-            while di < sdf.len() && sdf[di].layer < sprite_bound && sdf[di].layer < geo_bound {
-                di += 1;
-            }
-            schedule.push(RenderOp::Sdf { start, end: di });
-        }
-    }
-
-    schedule
 }
 
 /// Top-level renderer that owns the GPU context, sprite pipeline, and textures.
@@ -229,7 +161,7 @@ impl Renderer {
         self.sdf_commands = cmds.into_iter().map(convert_sdf_draw_command).collect();
     }
 
-    /// Render the current frame's sprite, geometry, and SDF commands, interleaved by layer.
+    /// Draw the queued commands (see [`Scene::render`]), apply post-processing and present.
     pub fn render_frame(&mut self) -> Result<()> {
         let output = self.gpu.surface.get_current_texture()?;
         let view = output.texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -237,24 +169,6 @@ impl Renderer {
         let mut encoder = self.gpu.device.create_command_encoder(
             &wgpu::CommandEncoderDescriptor { label: Some("frame_encoder") },
         );
-
-        // Sort sprites by layer → shader_id → blend_mode → texture_id for batching
-        self.frame_commands.sort_by(|a, b| {
-            a.layer
-                .cmp(&b.layer)
-                .then(a.shader_id.cmp(&b.shader_id))
-                .then(a.blend_mode.cmp(&b.blend_mode))
-                .then(a.texture_id.cmp(&b.texture_id))
-        });
-
-        // Sort geometry commands by layer
-        self.geo_commands.sort_by_key(|c| c.layer());
-
-        // Sort SDF commands by layer
-        self.sdf_commands.sort_by_key(|c| c.layer);
-
-        // Build interleaved render schedule
-        let schedule = build_render_schedule(&self.frame_commands, &self.geo_commands, &self.sdf_commands);
 
         // Flush custom shader uniforms with auto-injected built-ins
         self.shaders.flush(
@@ -287,95 +201,23 @@ impl Renderer {
             &self.camera,
         );
 
-        if self.postprocess.has_effects() {
-            // Render to offscreen target, then apply effects to surface
-            {
-                let sprite_target = self.postprocess.sprite_target(&self.gpu);
-                let camera_bg = self.sprites.camera_bind_group();
-
-                if schedule.is_empty() {
-                    // No commands at all — still need to clear
-                    self.sprites.render(
-                        &self.gpu.device, &self.gpu.queue, &self.textures, &self.shaders,
-                        &[], sprite_target, &mut encoder, Some(clear_color),
-                    );
-                } else {
-                    let mut first = true;
-                    for op in &schedule {
-                        let cc = if first { Some(clear_color) } else { None };
-                        first = false;
-                        match op {
-                            RenderOp::Sprites { start, end } => {
-                                self.sprites.render(
-                                    &self.gpu.device, &self.gpu.queue, &self.textures, &self.shaders,
-                                    &self.frame_commands[*start..*end],
-                                    sprite_target, &mut encoder, cc,
-                                );
-                            }
-                            RenderOp::Geometry { start, end } => {
-                                self.geometry.flush_commands(
-                                    &self.gpu.device, &mut encoder, sprite_target,
-                                    camera_bg, &self.geo_commands[*start..*end], cc,
-                                );
-                            }
-                            RenderOp::Sdf { start, end } => {
-                                self.sdf_pipeline.render(
-                                    &self.gpu.device, &mut encoder, sprite_target,
-                                    &self.sdf_commands[*start..*end], cc,
-                                );
-                            }
-                        }
-                    }
-                }
-            }
-            // Apply GI light texture to the offscreen target before post-processing
-            if gi_active {
-                let sprite_target = self.postprocess.sprite_target(&self.gpu);
-                self.radiance.compose(&mut encoder, sprite_target);
-            }
+        let has_effects = self.postprocess.has_effects();
+        let target = if has_effects { self.postprocess.sprite_target(&self.gpu) } else { &view };
+        Scene {
+            device: &self.gpu.device,
+            queue: &self.gpu.queue,
+            textures: &self.textures,
+            shaders: &self.shaders,
+            sprites: &self.sprites,
+            geometry: &mut self.geometry,
+            sdf: &mut self.sdf_pipeline,
+            sprite_commands: &mut self.frame_commands,
+            geo_commands: &mut self.geo_commands,
+            sdf_commands: &mut self.sdf_commands,
+        }
+        .render(&mut encoder, target, clear_color, gi_active.then_some(&self.radiance));
+        if has_effects {
             self.postprocess.apply(&self.gpu, &mut encoder, &view);
-        } else {
-            // No effects — render directly to surface
-            let camera_bg = self.sprites.camera_bind_group();
-
-            if schedule.is_empty() {
-                // No commands at all — still need to clear
-                self.sprites.render(
-                    &self.gpu.device, &self.gpu.queue, &self.textures, &self.shaders,
-                    &[], &view, &mut encoder, Some(clear_color),
-                );
-            } else {
-                let mut first = true;
-                for op in &schedule {
-                    let cc = if first { Some(clear_color) } else { None };
-                    first = false;
-                    match op {
-                        RenderOp::Sprites { start, end } => {
-                            self.sprites.render(
-                                &self.gpu.device, &self.gpu.queue, &self.textures, &self.shaders,
-                                &self.frame_commands[*start..*end],
-                                &view, &mut encoder, cc,
-                            );
-                        }
-                        RenderOp::Geometry { start, end } => {
-                            self.geometry.flush_commands(
-                                &self.gpu.device, &mut encoder, &view,
-                                camera_bg, &self.geo_commands[*start..*end], cc,
-                            );
-                        }
-                        RenderOp::Sdf { start, end } => {
-                            self.sdf_pipeline.render(
-                                &self.gpu.device, &mut encoder, &view,
-                                &self.sdf_commands[*start..*end], cc,
-                            );
-                        }
-                    }
-                }
-            }
-            // Apply GI light texture to the surface
-            if gi_active {
-                self.radiance.compose(&mut encoder, &view);
-            }
         }
 
         self.gpu.queue.submit(std::iter::once(encoder.finish()));
@@ -587,14 +429,7 @@ impl Renderer {
             let view = self.render_targets.get_view(target_id);
             let dims = self.render_targets.get_dims(target_id);
             if let (Some(view), Some((tw, th))) = (view, dims) {
-                // Sort by layer → shader_id → blend_mode → texture_id
-                cmds.sort_by(|a, b| {
-                    a.layer
-                        .cmp(&b.layer)
-                        .then(a.shader_id.cmp(&b.shader_id))
-                        .then(a.blend_mode.cmp(&b.blend_mode))
-                        .then(a.texture_id.cmp(&b.texture_id))
-                });
+                sprite::sort_sprites(&mut cmds);
                 let target_camera = Camera2D::for_target(tw, th);
                 self.sprites.prepare(&self.gpu.device, &self.gpu.queue, &target_camera, &lighting_uniform);
                 self.sprites.render(
@@ -618,35 +453,6 @@ impl Renderer {
 mod tests {
     use super::*;
 
-    // ── Test helpers ─────────────────────────────────────────────────────
-
-    fn sprite(layer: i32) -> SpriteCommand {
-        SpriteCommand {
-            texture_id: 1, x: 0.0, y: 0.0, w: 16.0, h: 16.0, layer,
-            uv_x: 0.0, uv_y: 0.0, uv_w: 1.0, uv_h: 1.0,
-            tint_r: 1.0, tint_g: 1.0, tint_b: 1.0, tint_a: 1.0,
-            rotation: 0.0, origin_x: 0.5, origin_y: 0.5,
-            flip_x: false, flip_y: false, opacity: 1.0,
-            blend_mode: 0, shader_id: 0,
-        }
-    }
-
-    fn geo(layer: i32) -> GeoCommand {
-        GeoCommand::Triangle {
-            x1: 0.0, y1: 0.0, x2: 16.0, y2: 0.0, x3: 8.0, y3: 16.0,
-            r: 1.0, g: 1.0, b: 1.0, a: 1.0, layer,
-        }
-    }
-
-    fn sdf(layer: i32) -> SdfCommand {
-        SdfCommand {
-            sdf_expr: "length(p) - 10.0".to_string(),
-            fill: SdfFill::Solid { color: [1.0, 0.0, 0.0, 1.0] },
-            x: 32.0, y: 32.0, bounds: 15.0, layer,
-            rotation: 0.0, scale: 1.0, opacity: 1.0,
-        }
-    }
-
     fn sdf_draw(fill_type: u32) -> SdfDrawCommand {
         SdfDrawCommand {
             sdf_expr: "length(p) - 10.0".to_string(),
@@ -659,95 +465,6 @@ mod tests {
             x: 10.0, y: 20.0, bounds: 30.0, layer: 5,
             rotation: 0.1, scale: 2.0, opacity: 0.8,
         }
-    }
-
-    // ── build_render_schedule tests ──────────────────────────────────────
-
-    #[test]
-    fn test_schedule_empty_inputs() {
-        let schedule = build_render_schedule(&[], &[], &[]);
-        assert!(schedule.is_empty());
-    }
-
-    #[test]
-    fn test_schedule_sprites_only() {
-        let sprites = vec![sprite(0), sprite(1)];
-        let schedule = build_render_schedule(&sprites, &[], &[]);
-        assert_eq!(schedule, vec![RenderOp::Sprites { start: 0, end: 2 }]);
-    }
-
-    #[test]
-    fn test_schedule_geo_only() {
-        let geo_cmds = vec![geo(0), geo(1)];
-        let schedule = build_render_schedule(&[], &geo_cmds, &[]);
-        assert_eq!(schedule, vec![RenderOp::Geometry { start: 0, end: 2 }]);
-    }
-
-    #[test]
-    fn test_schedule_sdf_only() {
-        let sdf_cmds = vec![sdf(0), sdf(1)];
-        let schedule = build_render_schedule(&[], &[], &sdf_cmds);
-        assert_eq!(schedule, vec![RenderOp::Sdf { start: 0, end: 2 }]);
-    }
-
-    #[test]
-    fn test_schedule_same_layer_order() {
-        // All at layer 0: sprites first, then geo, then sdf
-        let sprites = vec![sprite(0)];
-        let geo_cmds = vec![geo(0)];
-        let sdf_cmds = vec![sdf(0)];
-        let schedule = build_render_schedule(&sprites, &geo_cmds, &sdf_cmds);
-        assert_eq!(schedule.len(), 3);
-        assert_eq!(schedule[0], RenderOp::Sprites { start: 0, end: 1 });
-        assert_eq!(schedule[1], RenderOp::Geometry { start: 0, end: 1 });
-        assert_eq!(schedule[2], RenderOp::Sdf { start: 0, end: 1 });
-    }
-
-    #[test]
-    fn test_schedule_interleaved_layers() {
-        // sprites at 0, geo at 1, sdf at 2
-        let sprites = vec![sprite(0)];
-        let geo_cmds = vec![geo(1)];
-        let sdf_cmds = vec![sdf(2)];
-        let schedule = build_render_schedule(&sprites, &geo_cmds, &sdf_cmds);
-        assert_eq!(schedule.len(), 3);
-        assert_eq!(schedule[0], RenderOp::Sprites { start: 0, end: 1 });
-        assert_eq!(schedule[1], RenderOp::Geometry { start: 0, end: 1 });
-        assert_eq!(schedule[2], RenderOp::Sdf { start: 0, end: 1 });
-    }
-
-    #[test]
-    fn test_schedule_mixed_layers() {
-        // sprites at 0 and 2, geo at 1
-        let sprites = vec![sprite(0), sprite(2)];
-        let geo_cmds = vec![geo(1)];
-        let schedule = build_render_schedule(&sprites, &geo_cmds, &[]);
-        // Sprite at layer 0 first, then geo at layer 1, then sprite at layer 2
-        assert!(schedule.len() >= 2);
-        assert!(matches!(schedule[0], RenderOp::Sprites { .. }));
-    }
-
-    #[test]
-    fn test_schedule_all_consumed() {
-        // Verify all commands are consumed (no gaps in ranges)
-        let sprites = vec![sprite(0), sprite(0), sprite(1)];
-        let geo_cmds = vec![geo(0), geo(2)];
-        let sdf_cmds = vec![sdf(1)];
-        let schedule = build_render_schedule(&sprites, &geo_cmds, &sdf_cmds);
-
-        let mut sprite_count = 0;
-        let mut geo_count = 0;
-        let mut sdf_count = 0;
-        for op in &schedule {
-            match op {
-                RenderOp::Sprites { start, end } => sprite_count += end - start,
-                RenderOp::Geometry { start, end } => geo_count += end - start,
-                RenderOp::Sdf { start, end } => sdf_count += end - start,
-            }
-        }
-        assert_eq!(sprite_count, 3, "all sprites consumed");
-        assert_eq!(geo_count, 2, "all geo consumed");
-        assert_eq!(sdf_count, 1, "all sdf consumed");
     }
 
     // ── convert_sdf_draw_command tests ───────────────────────────────────

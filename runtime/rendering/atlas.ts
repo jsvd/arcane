@@ -290,7 +290,7 @@ export function loadAtlasFromDef(
         };
       }
       if (opts.blendMode) result.blendMode = opts.blendMode;
-      if (opts.screenSpace) result.screenSpace = true;
+      if (opts.screenSpace !== undefined) result.screenSpace = opts.screenSpace;
 
       return result;
     },

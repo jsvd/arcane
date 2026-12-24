@@ -42,7 +42,7 @@ declare module "@arcane/runtime/ui" {
       color?: Color;
       /** Draw order layer. Default: 90 (below text, above game sprites). */
       layer?: number;
-      /** If true, x/y are screen pixels (HUD). If false, world units. Default: false. */
+      /** If true, x/y are screen pixels (HUD): unlit and on top of the world. If false, world units. Default: false. */
       screenSpace?: boolean;
   };
   /** Options for {@link drawPanel}. */
@@ -55,7 +55,7 @@ declare module "@arcane/runtime/ui" {
       borderWidth?: number;
       /** Draw order layer. Default: 90. */
       layer?: number;
-      /** If true, x/y are screen pixels (HUD). If false, world units. Default: false. */
+      /** If true, x/y are screen pixels (HUD): unlit and on top of the world. If false, world units. Default: false. */
       screenSpace?: boolean;
   };
   /** Options for {@link drawBar}. */
@@ -70,7 +70,7 @@ declare module "@arcane/runtime/ui" {
       borderWidth?: number;
       /** Draw order layer. Default: 90. */
       layer?: number;
-      /** If true, x/y are screen pixels (HUD). If false, world units. Default: false. */
+      /** If true, x/y are screen pixels (HUD): unlit and on top of the world. If false, world units. Default: false. */
       screenSpace?: boolean;
   };
   /** Options for shape drawing functions ({@link drawCircle}, {@link drawTriangle}). */
@@ -79,7 +79,7 @@ declare module "@arcane/runtime/ui" {
       color?: Color;
       /** Draw order layer. Default: 0 (same as sprites). */
       layer?: number;
-      /** If true, coordinates are screen pixels (HUD). If false, world units. Default: false. */
+      /** If true, coordinates are screen pixels (HUD): unlit and on top of the world. If false, world units. Default: false. */
       screenSpace?: boolean;
   };
   /** Options for {@link drawLine}. Extends {@link ShapeOptions} with thickness. */
@@ -118,7 +118,7 @@ declare module "@arcane/runtime/ui" {
       scale?: number;
       /** Draw order layer. Default: 90. */
       layer?: number;
-      /** If true, x/y are screen pixels (HUD). If false, world units. Default: false. */
+      /** If true, x/y are screen pixels (HUD): unlit and on top of the world. If false, world units. Default: false. */
       screenSpace?: boolean;
       /** Horizontal alignment. "left" = x is left edge, "center" = x is center, "right" = x is right edge. Default: "left". */
       align?: "left" | "center" | "right";

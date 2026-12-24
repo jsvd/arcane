@@ -98,8 +98,9 @@ declare module "@arcane/runtime/rendering" {
        */
       blendMode?: "alpha" | "additive" | "multiply" | "screen";
       /**
-       * If true, x/y are screen pixels (HUD) and the engine converts to world
-       * coordinates using the camera. If false, x/y are world units. Default: false.
+       * If true, x/y/w/h are screen pixels (HUD). The sprite ignores the camera, lighting
+       * and GI, and draws on top of the whole world. If false, they are world units.
+       * Default: false.
        */
       screenSpace?: boolean;
       /** Custom shader handle from createShaderFromSource(). Default: 0 (built-in shader). */
@@ -1269,6 +1270,9 @@ declare module "@arcane/runtime/rendering" {
 
   /**
    * Screen-space rendering context.
+   *
+   * Screen-space items use screen pixels. They ignore the camera, lighting and GI,
+   * and draw on top of the whole world. Layers order them among themselves.
    *
    * Provides {@link withScreenSpace} to batch multiple draw calls
    * as screen-space without repeating `screenSpace: true` on each one.
@@ -4117,7 +4121,7 @@ declare module "@arcane/runtime/rendering" {
       tint?: Color;
       /** Draw order layer. Default: 100 (above most game sprites). */
       layer?: number;
-      /** If true, position is in screen pixels (HUD). If false, position is in world units. Default: false. */
+      /** If true, position is in screen pixels (HUD): unlit and on top of the world. If false, position is in world units. Default: false. */
       screenSpace?: boolean;
       /**
        * Outline effect (MSDF fonts only). Ignored for bitmap fonts.
