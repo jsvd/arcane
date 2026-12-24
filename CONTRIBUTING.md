@@ -125,6 +125,8 @@ cargo test --workspace
 ./scripts/smoke-demos.sh
 ```
 
+`node scripts/check-faults.mjs` breaks a temporary copy of the engine and checks that the tests notice for the right reason. When it says a fault's text no longer matches, update the fault in that script. [Engine guarantees](docs/audits/engine-guarantees.md) lists what is tested, what each command costs and what is not proven.
+
 CI runs the renderer tests on Mesa's software Vulkan. To do the same on Ubuntu without a GPU, install `mesa-vulkan-drivers` and `libvulkan1`, and `xvfb` for the demos. Software rendering checks shaders and pixels. Its frame times say nothing about real hardware.
 
 ### Building
