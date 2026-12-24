@@ -25,23 +25,9 @@ export { createRng, isRng } from "./rng.ts";
 // Logical snapshots
 export { cloneSnapshot, decodeSnapshot, encodeSnapshot } from "./snapshot-codec.ts";
 
-// Transactions
-export type {
-  Mutation,
-  DiffEntry,
-  Diff,
-  Effect,
-  TransactionResult,
-} from "./transaction.ts";
-export {
-  set,
-  update,
-  push,
-  removeWhere,
-  removeKey,
-  transaction,
-  computeDiff,
-} from "./transaction.ts";
+// Diffs
+export type { DiffEntry, Diff } from "./diff.ts";
+export { computeDiff } from "./diff.ts";
 
 // Queries
 export type { Predicate } from "./query.ts";
@@ -61,17 +47,3 @@ export {
   anyOf,
   not,
 } from "./query.ts";
-
-// Observers
-export type {
-  ObserverCallback,
-  ObserverContext,
-  Unsubscribe,
-  PathPattern,
-  ObserverRegistry,
-} from "./observe.ts";
-export { createObserverRegistry } from "./observe.ts";
-
-// Store
-export type { GameStore, TransactionRecord } from "./store.ts";
-export { createStore } from "./store.ts";

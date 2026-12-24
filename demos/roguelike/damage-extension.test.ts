@@ -1,80 +1,17 @@
 /**
- * One extension reacting to a real hit, for the state audit (docs/audits/state-ownership.md).
- *
- * The first suite uses store observers. The second runs the same extension as an ordered
- * reaction inside a step.
+ * One extension reacting to a real hit, as an ordered reaction inside a step. The store observers it
+ * replaced are recorded in docs/audits/state-ownership.md.
  */
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
 import { defineGame, step } from "../../runtime/sim/index.ts";
 import type { ReactionRule, World } from "../../runtime/sim/index.ts";
-import { createStore, decodeSnapshot, encodeSnapshot, update } from "../../runtime/state/index.ts";
-import type { GameStore, Mutation, Unsubscribe } from "../../runtime/state/index.ts";
+import { decodeSnapshot, encodeSnapshot } from "../../runtime/state/index.ts";
 import { createEncounter, encounter, routes } from "./encounter.ts";
-import type { Action, Encounter } from "./encounter.ts";
+import type { Encounter } from "./encounter.ts";
 
-const HERO_HP = "state.game.player.hp";
-const ENEMY_HP = "state.game.entities.0.hp";
 /** The fixture's last step: the hero deals 8 of 10 HP, then the skeleton deals 4 of 20. */
 const [approach, hit] = [routes.damage.slice(0, -1), routes.damage[routes.damage.length - 1]];
 const hitPoints = ({ state: { game } }: World<Encounter>) => ({ hero: game.player.hp, enemy: game.entities[0].hp });
-
-// --- Observers on the store ---
-
-const act = (action: Action): Mutation<World<Encounter>> => ({
-  type: "action", path: "root", description: action.type, apply: (world) => step(encounter, world, [action]).world,
-});
-const hurt = (path: string, amount: number) => update<World<Encounter>>(path, (hp) => (hp as number) - amount);
-
-/** Whoever hits the hero loses 1 HP. */
-function installThorns(store: GameStore<World<Encounter>>): Unsubscribe {
-  return store.observe<number>(HERO_HP, (to, from) => {
-    if (to < from) store.dispatch([hurt(ENEMY_HP, 1)]);
-  });
-}
-
-/** When the hero is hit, finish an enemy that has 1 HP left. */
-function installFinisher(store: GameStore<World<Encounter>>): Unsubscribe {
-  return store.observe<number>(HERO_HP, (to, from) => {
-    if (to < from && store.get<number>(ENEMY_HP) === 1) store.dispatch([hurt(ENEMY_HP, 1)]);
-  });
-}
-
-function playToHit(...install: ((store: GameStore<World<Encounter>>) => Unsubscribe)[]) {
-  const store = createStore(createEncounter());
-  const unsubscribe = install.map((extension) => extension(store));
-  for (const action of approach) store.dispatch([act(action)]);
-  return { store, unsubscribe, finish: () => {
-    store.dispatch([act(hit)]);
-    return hitPoints(store.getState() as World<Encounter>);
-  } };
-}
-
-describe("damage extension on store observers", () => {
-  it("reacts to the hit in a second transaction", () => {
-    const { store, finish } = playToHit(installThorns);
-    assert.deepEqual(finish(), { hero: 16, enemy: 1 });
-    // Six actions and one reaction. Nothing links the reaction to the action that caused it.
-    assert.equal(store.getHistory().length, routes.damage.length + 1);
-  });
-
-  it("applies twice when an extension is reinstalled without unsubscribing the old one", () => {
-    const stale = playToHit(installThorns);
-    installThorns(stale.store);
-    assert.deepEqual(stale.finish(), { hero: 16, enemy: 0 });
-
-    const clean = playToHit(installThorns);
-    clean.unsubscribe[0]();
-    installThorns(clean.store);
-    assert.deepEqual(clean.finish(), { hero: 16, enemy: 1 });
-  });
-
-  it("resolves the hit differently when two extensions register in the other order", () => {
-    assert.deepEqual(playToHit(installThorns, installFinisher).finish(), { hero: 16, enemy: 0 });
-    assert.deepEqual(playToHit(installFinisher, installThorns).finish(), { hero: 16, enemy: 1 });
-  });
-});
-
-// --- Reactions inside a step ---
 
 type Extended = Encounter & { extensions?: { thorns: { charges: number } } };
 const { events } = encounter;

@@ -309,6 +309,51 @@ describe("step", () => {
     assert.equal(encodeSnapshot(world), saved);
   });
 
+  it("names the rule for any thrown value", () => {
+    const thrown: [unknown, string][] =
+      [["blocked", "blocked"], [null, "null"], [Object.create(null), "unknown error"]];
+    for (const [value, reason] of thrown) {
+      const game = fight({ systems: [{ id: "magic", run: () => { throw value; } }] });
+      assert.equal(failure(() => step(game, start(game), [])).message, `System "magic" failed: ${reason}`);
+    }
+  });
+
+  it("refuses a cycle and accepts a repeated object", () => {
+    const cyclic: { self?: object } = {};
+    cyclic.self = cyclic;
+    const item = { charges: 2 };
+    const extend = (value: unknown) => {
+      const game = fight({ systems: [{ id: "extra", run: (s) => ({ ...s, extra: value }) as State }] });
+      return () => step(game, start(game), []);
+    };
+    const message = 'System "extra" failed: state has a cycle, or is nested too deeply';
+    assert.equal(failure(extend({ deep: cyclic })).message, message);
+    // Refused again: nothing on the cycle was taken as checked.
+    assert.equal(failure(extend({ deep: cyclic })).message, message);
+    assert.equal((extend([item, item])().world.state as State & { extra: unknown[] }).extra.length, 2);
+  });
+
+  it("gives rules a copy of the arguments", () => {
+    const game = defineGame({
+      id: "args", revision: 1, setup: () => ({ total: 0 }),
+      actions: {
+        add: {
+          description: "Add an amount",
+          args: { amount: "int" },
+          run(s, args) {
+            (args as { amount: number }).amount += 1;
+            return { total: s.total + args.amount };
+          },
+        },
+      },
+    });
+    const action = { type: "add", amount: 2 } as const;
+    const world = createWorld(game, { seed: 1 });
+    assert.equal(step(game, world, [action]).world.state.total, 3);
+    assert.equal(step(game, world, [action]).world.state.total, 3);
+    assert.equal(action.amount, 2);
+  });
+
   it("explains a rule that edits its input, returns nothing or returns bad state", () => {
     const message = (run: System["run"]) => {
       const game = fight({ systems: [{ id: "bad", run }] });

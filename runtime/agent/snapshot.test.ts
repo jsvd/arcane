@@ -1,14 +1,19 @@
 import { describe, it, assert } from "../testing/harness.ts";
 import { createRng, type Rng } from "../state/rng.ts";
-import { createStore } from "../state/store.ts";
 import { registerAgent } from "./protocol.ts";
 
+/** A variable behind the getState/setState adapter. */
+function holder<S>(initial: S) {
+  let state = initial;
+  return { getState: () => state, setState: (s: S) => { state = s; } };
+}
+
 describe("agent snapshots", () => {
-  it("can preview the same fork action that executes against a GameStore", () => {
-    const store = createStore({ rng: createRng(1) });
+  it("can preview the same fork action that executes", () => {
+    const store = holder({ rng: createRng(1) });
     const agent = registerAgent({
       name: "fork preview",
-      store,
+      ...store,
       actions: {
         roll: { description: "Fork RNG", handler: (s) => ({ rng: s.rng.fork() }) },
       },
@@ -36,10 +41,10 @@ describe("agent snapshots", () => {
     const roll = (r: Rng) => r.int(1, 100);
     const draws = (r: Rng) => Array.from({ length: 100 }, () => roll(r));
     const expected = draws(control);
-    const store = createStore({ rng, lastRoll: 0 });
+    const store = holder({ rng, lastRoll: 0 });
     const agent = registerAgent({
       name: "dice table",
-      store,
+      ...store,
       actions: {
         roll: {
           description: "Roll a die",
@@ -82,18 +87,18 @@ describe("agent snapshots", () => {
   });
 
   it("reports unsupported input at registration, capture, and action boundaries", () => {
-    const store = createStore<{ journal: { bad: unknown } }>({ journal: { bad: Infinity } });
+    const store = holder<{ journal: { bad: unknown } }>({ journal: { bad: Infinity } });
     const config = {
       name: "journal",
-      store,
+      ...store,
       actions: { wait: { description: "Wait", handler: () => ({ journal: { bad: null } }) } },
     };
     const path = /\$\.journal\.bad/;
     assert.throws(() => registerAgent(config), path);
 
-    store.replaceState({ journal: { bad: null } });
+    store.setState({ journal: { bad: null } });
     const agent = registerAgent(config);
-    store.replaceState({ journal: { bad: Infinity } });
+    store.setState({ journal: { bad: Infinity } });
     assert.throws(() => agent.captureSnapshot(), path);
     for (const action of [agent.simulateAction, agent.executeAction]) {
       const result = action("wait");
@@ -106,10 +111,10 @@ describe("agent snapshots", () => {
   it("discards tentative RNG draws when an action fails validation or throws", () => {
     const rng = createRng(1);
     const start = rng.snapshot();
-    const store = createStore<{ rng: Rng; journal: { bad: unknown } }>({ rng, journal: { bad: null } });
+    const store = holder<{ rng: Rng; journal: { bad: unknown } }>({ rng, journal: { bad: null } });
     const agent = registerAgent({
       name: "failed draw",
-      store,
+      ...store,
       actions: {
         invalid: {
           description: "Return an unsupported value",

@@ -10,6 +10,8 @@ All notable changes to Arcane are documented here.
 - **Agents on `step`** — `registerAgent({ game, world, commit })` gives an agent the game's own actions. Results include events
 
 ### Fixed
+- **Rules that throw odd values** — a thrown value that cannot be turned into text hid the name of the rule, and could escape `executeAction` after a commit
+- **Cycles in state** — `step` reported a stack overflow. It now says the state has a cycle
 - **Previews over MCP** — `simulate_action` always answered `Unknown action`
 - **Agent errors** — a thrown error is reported with its message instead of `Agent eval failed` alone. Error bodies and error snapshots are valid JSON
 - **Agent arguments** — quotes, braces and newlines in names, arguments, paths and request ids are no longer cut off or cause syntax errors
@@ -22,6 +24,25 @@ All notable changes to Arcane are documented here.
 - **Types in new projects** — the declarations in `types/` name the types they take from other modules. TypeScript used to read them as `any`
 - **Global illumination** — light now travels as far as `cascadeCount` allows and stops at occluders on the way. Every compute pass used to run with the settings of cascade 0, and merging lost the distant light. Scenes with GI look brighter and cost more GPU time, mostly in the last cascade
 - **GI quality changes** — `setGIQuality()` takes full effect while the game runs. The cascade textures used to keep their first size
+
+### Removed
+- **Breaking: the store, mutation primitives, rule system and `WorldSnapshot`** — `step` replaces them. There is no compatibility layer
+
+| Removed | Use instead |
+| --- | --- |
+| `createStore(state)`, `store.dispatch([set(…), update(…), push(…), removeWhere(…), removeKey(…)])` | An action whose `run` returns the new state |
+| `transaction(state, mutations)` | `step(game, world, actions)`. A refused or failing action changes nothing |
+| `store.observe(path, f)` for a rule | A reaction to an event |
+| `store.observe(path, f)` for sound or UI | Read `result.events` |
+| `store.getState()`, `store.replaceState(old)` | Keep the `world`. Assign an old one back to undo |
+| `store.getHistory()` | Keep the actions of each step. For what changed, `computeDiff(before, after)` |
+| `store.query()`, `store.get()`, `store.has()` | `query(state, …)`, `get(state, …)`, `has(state, …)` |
+| `enableComponentIndex()`, `getEntitiesWithComponent()` | Filter the entities |
+| `createObserverRegistry()` | Events and reactions |
+| `registerAgent({ store, … })` | `registerAgent({ game, world, commit })`, or `getState`/`setState` for a demo without rules |
+| `system()`, `rule()`, `applyRule()`, `getApplicableRules()`, `extend()` from `@arcane/runtime/systems` | Actions, `available`, systems and reactions of `defineGame` |
+| `captureWorldSnapshot()`, `restoreWorldSnapshot()`, `applyFSMRestore()`, `serializeSnapshot()`, `deserializeSnapshot()`, `diffSnapshots()`, `emptySnapshot()` | `encodeSnapshot()` and `decodeSnapshot()` on a `World`. Animation, tween and particle state is not captured |
+| `replayWithSnapshots()`, `compareReplaySnapshots()` | `replay()` and `diffReplays()` |
 
 ### Changed
 - **Card battler, sokoban and the roguelike encounter run on `step`** — `createBattlerGame()`, `buildMove()` and `stepEncounter()` are gone. Outcomes are the same

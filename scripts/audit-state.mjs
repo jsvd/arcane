@@ -2,6 +2,7 @@
 // node scripts/audit-state.mjs
 // Each probe records what the code does today, including behavior the audit argues against.
 // A claim that starts with "fixed" checks the behavior that replaced a finding.
+// A claim whose code was removed is listed under "Retired claims" and printed as retired.
 // A failure means the audit is out of date.
 import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
@@ -10,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { registerAgent } from "../runtime/agent/index.ts";
 import { createSaveStore } from "../runtime/persistence/save.ts";
 import { clearInputOverride, setInputOverride } from "../runtime/rendering/input.ts";
-import { createRng, createStore, push, removeWhere, set, transaction, update } from "../runtime/state/index.ts";
+import { createRng } from "../runtime/state/index.ts";
 import { createRecording, emptyFrame, replay } from "../runtime/testing/replay.ts";
 import { clearDrawCalls, disableDrawCallCapture, enableDrawCallCapture, getDrawCalls } from "../runtime/testing/visual.ts";
 import { createRoguelikeGame, movePlayer } from "../demos/roguelike/roguelike.ts";
@@ -34,23 +35,20 @@ function claim(id, text, probe, expected) {
   }
 }
 
+// --- Retired claims ---
+
+// The claims in docs/audits/state-ownership.md keep their IDs. These describe code that is gone,
+// so nothing can probe it. The last revision that has the code and the probes is 3cf8fe9.
+const retired = {
+  "A1 A2": "createStore, its observers, history and component index were removed (RFC 1, step 3)",
+  "A3": "the rule system (runtime/systems) was removed",
+  "R1 R2 R3 R4 R5 R6 R7": "transaction and the mutation primitives were removed. step is covered by runtime/sim/sim.test.ts",
+  "E1 E2 E3 E4 E5": "store observers were removed. Reactions and their order are covered by runtime/sim/sim.test.ts",
+  "H1 H2": "the store history was removed. A recording is now the actions of each step",
+};
+for (const [ids, reason] of Object.entries(retired)) console.log(`retired  ${ids}: ${reason}`);
+
 // --- Adoption (A) ---
-
-const demoFiles = sources("demos/**/*.ts");
-const demoNames = (files) => [...new Set(files.map((path) => path.split("/")[1]))];
-const gameCode = [...demoFiles, ...sources("templates/default/src/*.ts")];
-
-claim("A1", "fixed: no demo or template creates a store or gives an agent one", () => ({
-  demos: demoNames(globSync("demos/**/*.ts", { cwd: root })).length,
-  store: demoNames(matching(gameCode, /\bcreateStore\(/)),
-  storeBackedAgents: matching(gameCode, /registerAgent(?:<\w+>)?\([^]*?\bstore\b\s*[,:]/),
-}), { demos: 31, store: [], storeBackedAgents: [] });
-
-claim("A2", "no demo or template observes a store, reads its history or enables its index",
-  () => matching(gameCode, /\.observe\(|\.getHistory\(|enableComponentIndex|getEntitiesWithComponent/), []);
-
-claim("A3", "no demo or template uses the rule system",
-  () => matching(gameCode, /\bapplyRule\b|\bsystem\(|\bextend\(/), []);
 
 claim("A4", "no runtime registers the physics snapshot ops",
   () => read("core/src/scripting/runtime.rs").includes("replay_ext"), false);
@@ -140,131 +138,6 @@ claim("T4", "fixed: a save keeps the RNG cursor and refuses a value it cannot ke
   saves.save({ rng });
   return { refused: refused.message, sameDie: saves.load().state.rng.int(1, 6) === rng.int(1, 6) };
 }, { refused: "Invalid snapshot at $.hp: expected a finite number", sameDie: true });
-
-// --- Rejected mutation (R) ---
-
-const reject = () => { throw new Error("rejected"); };
-
-claim("R1", "rejection keeps state identity, history, index and observers", () => {
-  const store = createStore({ entities: { hero: { hp: 10 } } });
-  store.enableComponentIndex("entities");
-  const before = store.getState();
-  let calls = 0;
-  store.observe("entities.*.hp", () => calls++);
-  const { valid } = store.dispatch([set("entities.hero.hp", 0), update("entities.hero", reject)]);
-  return [valid, store.getState() === before, store.getHistory().length, [...store.getEntitiesWithComponent("hp")], calls];
-}, [false, true, 0, ["hero"], 0]);
-
-claim("R2", "a write through a captured reference survives rejection", () => {
-  const store = createStore({ hp: 10, bag: { gold: 5 } });
-  const { bag } = store.getState();
-  const { valid } = store.dispatch([update("hp", () => { bag.gold = 0; return reject(); })]);
-  return [valid, store.getState().bag.gold, store.getHistory().length];
-}, [false, 0, 0]);
-
-claim("R3", "an RNG outside the state keeps the draw of a rejected mutation", () => {
-  const rng = createRng(1);
-  const before = rng.snapshot();
-  createStore({ hp: 10 }).dispatch([update("hp", () => { rng.int(1, 6); return reject(); })]);
-  return rng.snapshot() === before;
-}, false);
-
-claim("R4", "the caller of createStore and set keeps write access to committed state and history", () => {
-  const initial = { hp: 10 };
-  const aliased = createStore(initial);
-  initial.hp = 1;
-  const item = { charges: 3 };
-  const store = createStore({ item: null });
-  store.dispatch([set("item", item)]);
-  item.charges = 0;
-  return [aliased.getState().hp, store.getState().item.charges, store.getHistory()[0].diff.entries[0].to.charges];
-}, [1, 0, 0]);
-
-claim("R5", "a throwing observer escapes dispatch after the commit and silences later observers", () => {
-  const store = createStore({ hp: 10 });
-  let later = 0;
-  store.observe("hp", reject);
-  store.observe("hp", () => later++);
-  let thrown = false;
-  try { store.dispatch([set("hp", 9)]); } catch { thrown = true; }
-  return [thrown, store.getState().hp, store.getHistory().length, later];
-}, [true, 9, 1, 0]);
-
-claim("R6", "a misspelled leaf commits a new field, and a bad array index commits with an empty diff", () => {
-  const store = createStore({ player: { hp: 10 }, enemies: [1, 2] });
-  const leaf = store.dispatch([set("player.hpp", 5)]);
-  const index = store.dispatch([set("enemies.goblin", 5)]);
-  return [leaf.valid, store.getState().player, index.valid, index.diff.entries.length, Object.keys(store.getState().enemies)];
-}, [true, { hp: 10, hpp: 5 }, true, 0, ["0", "1", "NaN"]]);
-
-claim("R7", "set throws on a cyclic value while the mutation is built, before any transaction", () => {
-  const value = {};
-  value.self = value;
-  try { set("item", value); } catch (error) { return error.name; }
-}, "TypeError");
-
-// --- Observers and event order (E) ---
-
-claim("E1", "a nested dispatch shows the second observer the newest change first", () => {
-  const store = createStore({ hp: 10 });
-  const seen = [];
-  store.observe("hp", (hp) => { if (hp === 8) store.dispatch([set("hp", 7)]); });
-  store.observe("hp", (hp) => seen.push(hp));
-  store.dispatch([set("hp", 8)]);
-  return { seen, live: store.getState().hp };
-}, { seen: [7, 8], live: 7 });
-
-claim("E2", "two observers that answer each other overflow the stack and leave every step committed", () => {
-  const store = createStore({ a: 0, b: 0 });
-  store.observe("a", () => store.dispatch([update("b", (n) => n + 1)]));
-  store.observe("b", () => store.dispatch([update("a", (n) => n + 1)]));
-  let error;
-  try { store.dispatch([set("a", 1)]); } catch (e) { error = e.name; }
-  return { error, manyCommitted: store.getHistory().length > 100 };
-}, { error: "RangeError", manyCommitted: true });
-
-claim("E3", "removing a dead enemy from an array reads as damage to the next one", () => {
-  const store = createStore({ enemies: [{ id: "skeleton", hp: 10 }, { id: "rat", hp: 3 }] });
-  const seen = [];
-  store.observe("enemies.*.hp", (to, from, { path }) => seen.push([path, from, to]));
-  store.dispatch([removeWhere("enemies", (enemy) => enemy.id === "skeleton")]);
-  return seen;
-}, [["enemies.0.hp", 10, 3]]);
-
-claim("E4", "an observer of hp misses a spawn, which reports only the parent path", () => {
-  const store = createStore({ enemies: [] });
-  let calls = 0;
-  store.observe("enemies.*.hp", () => calls++);
-  store.dispatch([push("enemies", { hp: 3 })]);
-  return calls;
-}, 0);
-
-claim("E5", "replaceState leaves a value derived by an observer stale", () => {
-  const store = createStore({ equipment: "Dagger" });
-  let attack = 5;
-  store.observe("equipment", (item) => { attack = item === "Sword" ? 6 : 5; });
-  const before = store.getState();
-  store.dispatch([set("equipment", "Sword")]);
-  store.replaceState(before);
-  return [store.getState().equipment, attack];
-}, ["Dagger", 6]);
-
-// --- History (H) ---
-
-claim("H1", "getHistory returns the live array, so a reader can erase the record", () => {
-  const store = createStore({ hp: 10 });
-  store.dispatch([set("hp", 9)]);
-  store.getHistory().length = 0;
-  return store.getHistory().length;
-}, 0);
-
-claim("H2", "reapplying recorded mutations does not reproduce a draw from a captured RNG", () => {
-  const rng = createRng(3);
-  const store = createStore({ roll: 0 });
-  store.dispatch([update("roll", () => rng.int(1, 1_000_000))]);
-  const again = transaction({ roll: 0 }, store.getHistory()[0].mutations);
-  return again.state.roll === store.getState().roll;
-}, false);
 
 // --- Replay (P) ---
 

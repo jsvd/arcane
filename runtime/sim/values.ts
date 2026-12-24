@@ -1,5 +1,14 @@
 import type { Field, Fields } from "./types.ts";
 
+// A rule or a commit can throw anything, including values String() rejects.
+export function _errorMessage(error: unknown): string {
+  try {
+    return error instanceof Error ? error.message : String(error);
+  } catch {
+    return "unknown error";
+  }
+}
+
 export function _show(value: unknown): string {
   return typeof value === "number" ? String(value) : JSON.stringify(value) ?? typeof value;
 }
@@ -51,7 +60,14 @@ function sealProblem(value: unknown): string | null {
 // Freeze a state, and refuse what a save could not keep. A frozen object counts as checked,
 // so the cost follows what a rule changed, not the size of the state.
 export function _seal<T>(state: T): T {
-  const problem = sealProblem(state);
+  let problem: string | null;
+  try {
+    problem = sealProblem(state);
+  } catch (error) {
+    // Finding a cycle on the way down would slow every step. It overflows the stack instead.
+    if (!(error instanceof RangeError)) throw error;
+    problem = " has a cycle, or is nested too deeply";
+  }
   if (problem) throw new Error(`state${problem}`);
   return state;
 }

@@ -2,6 +2,8 @@
 
 For [#62](https://github.com/jsvd/arcane/issues/62). It feeds the decision in [#46](https://github.com/jsvd/arcane/issues/46). Based on revision `a283964`, 24 December 2026. The [state audit](state-ownership.md) covers ownership and design.
 
+**Updated 24 December 2026, after the store was removed.** The player, agent, preview and rewind contracts now run on [`step`](../simulation.md). Rows and cases about observers, transactions and the component index were replaced or dropped.
+
 **A green run means the examples below behave as stated.** It proves nothing for other games, inputs or state sizes.
 
 ## Tested guarantees
@@ -10,21 +12,19 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 
 | Guarantee | Independent evidence | Tested domain | Fault caught |
 | --- | --- | --- | --- |
-| Player, agent, replay, frame stepping and a resumed save give the same turns | C: a six-turn fight worked out by hand, with dice computed outside the engine | One fight, seed 7 | `lost-rng` |
-| A committed agent action notifies observers as a player action does | C: hand-written notifications. [commit.test.ts](../../runtime/agent/commit.test.ts) | One fight, three path patterns | `dropped-observer`, `single-observer` |
-| A preview leaves state and dice alone | C: both actions previewed before each turn | One fight | `preview-spends-dice` |
-| Rewind restores state, dice and component index | C: the same fight three times | One fight | `restore-through-json` |
-| A search finds a shortest win, and the plan works in the live store | C: every sequence of up to 8 inputs, played on plain numbers | 511 sequences, two inputs | `search-ignores-rng` |
+| Player, agent, replay, frame stepping and a resumed save give the same turns | C: a six-turn fight worked out by hand, with dice computed outside the engine | One fight, seed 7 | `lost-cursor` |
+| An agent action reports the same events as a player step | C: a hand-written event list with causes. [sim.test.ts](../../runtime/agent/sim.test.ts) | One fight | `agent-bypasses-commit`, `single-reaction` |
+| A preview leaves state and dice alone | C: both actions previewed before each turn. [snapshot.test.ts](../../runtime/agent/snapshot.test.ts) for the `getState` adapter | One fight | `preview-commits`, `preview-spends-dice` |
+| Rewind restores state and dice | C: the same fight three times | One fight | None |
+| A search finds a shortest win, and the plan works in the live game | C: every sequence of up to 8 inputs, played on plain numbers | 511 sequences, two inputs | `search-ignores-rng` |
 | A truncated search never reports a negative | C: 16 state limits. [search.test.ts](../../runtime/testing/search.test.ts): 300 random games | Up to 7 states and 5 frames per random game | `truncated-search` |
 | A save from version 1 or 2 loads as the equivalent version 3 state and plays the same turns | [migration.test.ts](../../runtime/persistence/migration.test.ts): two turns worked out by hand, from frozen save files | One game, two migrations | `unstamped-save` |
 | Data that cannot be loaded is diagnosed and never overwritten by a save | Same file: the stored text compared before and after | 11 kinds of bad save, and one save cut at every length | `overwritten-original` |
-| A rejected transaction changes nothing | [isolation.test.ts](../../runtime/state/isolation.test.ts) | Plain acyclic data reached through the draft | `leaky-rejection` |
+| A refused or failed step changes nothing | [sim.test.ts](../../runtime/sim/sim.test.ts) | Plain data. Writes outside the state are not covered | `refused-action-runs`, `editable-state` |
 | No two units spawn on one tile | Direct occupancy check | Seeds 1–500 in tests, 1–10,000 in the sweep | `stacked-spawns` |
 | Living units never share a tile or enter a wall | P: direct occupancy check each turn | One route per dungeon, seeds 1–20 | `stacked-moves` |
 | `findPath` returns the shortest route to the stairs | P: flood fill over the tiles | Seeds 1–20, 50 × 40, unit cost | `short-path-search` |
 | `findPath` returns a cheapest route, or says that a limit stopped it | [guarantees.test.ts](../../runtime/pathfinding/guarantees.test.ts): repeated relaxation over every tile | 800 random 9 × 9 maps, with and without diagonals and tile costs of 1 to 4. One maze of 150 × 151 | None |
-
-`restore-through-json` is the cross-subsystem case. With it injected, every test in `runtime/state/` still passes. The RNG handle is lost only when a store holding one is restored and played on. The script checks both halves.
 
 ## Commands and cost
 
@@ -61,9 +61,6 @@ IDs refer to probes in [audit-state.mjs](../../scripts/audit-state.mjs).
 
 | Case | Effect | Owner |
 | --- | --- | --- |
-| Observers miss fields inside an added or removed parent [E3, E4] | A health bar misses a spawn | [#46](https://github.com/jsvd/arcane/issues/46) |
-| A dispatch inside an observer shows later observers the newest change first [E1] | Events arrive out of order | [#46](https://github.com/jsvd/arcane/issues/46) |
-| Store history continues across a rewind and holds closures [H2] | Reapplying it does not rebuild the state | [#61](https://github.com/jsvd/arcane/issues/61) |
 | Physics state cannot be captured [A4] | Replay and search exclude it | [#46](https://github.com/jsvd/arcane/issues/46) |
 | Radiance cascades may read the wrong index or drop upper levels | Lighting output is unverified | [#59](https://github.com/jsvd/arcane/issues/59), [#60](https://github.com/jsvd/arcane/issues/60) |
 
@@ -72,4 +69,4 @@ IDs refer to probes in [audit-state.mjs](../../scripts/audit-state.mjs).
 - **Any unbounded claim.** Search results hold for the listed inputs, the frame limit and an update that reads only its arguments.
 - **Randomness quality.** The first 24 die rolls for seed 7 match an outside calculation. Nothing tests distribution.
 - **Equal results across hosts.** Node and V8 each match the same expected values here. No test compares a full game between them ([#14](https://github.com/jsvd/arcane/issues/14)).
-- **Test completeness.** Thirteen faults are caught. They were chosen by hand from past defects and likely mistakes, so they say nothing about faults nobody tried.
+- **Test completeness.** Nineteen faults are caught. They were chosen by hand from past defects and likely mistakes, so they say nothing about faults nobody tried.

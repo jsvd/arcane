@@ -19,10 +19,10 @@ Bracketed IDs are probes in `audit-state.mjs`. They assert what the code does to
 | 24 December 2026, [#13](https://github.com/jsvd/arcane/issues/13) | T3 | `computeFOV` returns new grids, so `movePlayer` no longer changes the state it was given. The [encounter](../../demos/roguelike/encounter.ts) runs on [`step`](../simulation.md), works out attack when it is needed and emits typed events. The extension exercise now uses reactions of the engine |
 | 24 December 2026, [#13](https://github.com/jsvd/arcane/issues/13) | A1 | Card battler and sokoban run on `step`. No demo creates a store. Sokoban undoes by keeping its old worlds |
 
+**24 December 2026, [#46](https://github.com/jsvd/arcane/issues/46).** The store, mutation primitives, rule system and `WorldSnapshot` were removed. The text below still describes `6409d4e`. Probes A1–A3, R1–R7, E1–E5, H1 and H2 are retired and the script lists why. `bench-state.mjs`, `bench-history.mjs` and `bench-transaction.mjs` measured only removed code and were deleted. Check out `3cf8fe9` to run any of them.
+
 ```sh
-node scripts/audit-state.mjs                          # claims A, O, T, R, E, H, P
-node scripts/bench-state.mjs                          # store against plain state
-node --expose-gc scripts/bench-history.mjs            # history retention, #61
+node scripts/audit-state.mjs                          # claims A, O, T, P
 node --test demos/roguelike/damage-extension.test.ts  # extension exercise
 ```
 

@@ -14,7 +14,7 @@
 | Guarantee | How |
 | --- | --- |
 | The given world never changes | Rules return new state. `step` freezes every state it sees, so an edit throws and names the rule |
-| The world can be saved | A new part of the state is checked when it is frozen. `NaN`, functions and class instances are refused with their path |
+| The world can be saved | A new part of the state is checked when it is frozen. `NaN`, functions and class instances are refused with their path. A cycle is refused too |
 | A refused action changes nothing | `available` has no random numbers and no way to emit. `run` is not called |
 | A failed step changes nothing | `step` throws. The caller still holds the old world |
 | Registration order has no effect | Systems and reactions sort by `after`, then by ID |
@@ -22,7 +22,7 @@
 
 **Freezing is always on.** There is no switch, so a rule that works in tests works in the game. A frozen object is not visited again, so the cost follows what a rule changed. One step that moves 1,000 entities takes about 0.16 ms, against 0.02 ms for the bare rule. For 10,000 it takes about 1.6 ms, against 0.2 ms. Medians of 200 steps with Node 24 on a shared two-core machine.
 
-**Not enforced.** TypeScript rejects an action name used twice in one `actions` object. If two objects are spread together, the later one wins without a word, so keep registrations in one place. A rule can still read a clock, `Math.random()` or a module variable. A frozen object that holds an unfrozen one is taken as checked. The [snapshot codec](architecture.md#logical-snapshots) refuses what slips through when the world is saved.
+**Not enforced.** TypeScript rejects an action name used twice in one `actions` object. If two objects are spread together, the later one wins without a word, so keep registrations in one place. A rule can still read a clock, `Math.random()` or a module variable, and a getter in the state is not refused until the world is saved. A frozen object that holds an unfrozen one is taken as checked. The [snapshot codec](architecture.md#logical-snapshots) refuses what slips through when the world is saved.
 
 ## One step
 
@@ -47,3 +47,5 @@ Card battler was ported to test this, and [effects.test.ts](../demos/card-battle
 ## Agents
 
 `registerAgent({ game, world: () => world, commit })` gives an agent the game's actions, with their arguments, descriptions and refusals. An executed action is one `step`, then the `commit` that key presses use. A simulated action is a step whose world is dropped. A refused action returns its reason and does not call `commit`.
+
+Demos that do not run on `step` register `getState` and `setState` instead. The [architecture notes](architecture.md#agent-protocol-runtimeagent) list what that adapter cannot guarantee.

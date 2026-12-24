@@ -2,7 +2,7 @@ import { createRng } from "../state/rng.ts";
 import type {
   ActionOf, Cause, EventOf, Rejection, RuleContext, SimGame, StateOf, StepResult, World,
 } from "./types.ts";
-import { _seal, _show, _valueProblem } from "./values.ts";
+import { _errorMessage, _seal, _show, _valueProblem } from "./values.ts";
 
 type EmittedEvent = Readonly<{ type: string; cause: Cause }>;
 
@@ -12,7 +12,7 @@ function causeName(cause: Cause): string {
 
 /** A rule's message, with a hint when it tripped over the frozen state. */
 function explain(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = _errorMessage(error);
   const edited = error instanceof TypeError && /read only|not extensible|Cannot delete/.test(message);
   return edited ? `it edited its input (${message}). Return a new object, as in { ...state, hp: 1 }` : message;
 }

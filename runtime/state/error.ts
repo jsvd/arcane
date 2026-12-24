@@ -3,7 +3,7 @@
  * Provides machine-readable codes, human-readable messages, and actionable context.
  * Follows the error design in docs/api-design.md.
  *
- * - `code` - Machine-readable error code (e.g., "TRANSACTION_FAILED", "INVALID_PATH").
+ * - `code` - Machine-readable error code (e.g., "INVALID_PATH").
  * - `message` - Human-readable error description.
  * - `context.action` - What operation was being attempted.
  * - `context.reason` - Why the operation failed.
@@ -25,7 +25,7 @@ export type ArcaneError = Readonly<{
  * Create an ArcaneError with structured context.
  * Pure function — returns a new frozen error object.
  *
- * @param code - Machine-readable error code (e.g., "TRANSACTION_FAILED").
+ * @param code - Machine-readable error code (e.g., "INVALID_PATH").
  * @param message - Human-readable error description.
  * @param context - Structured context with action, reason, and optional suggestion.
  * @returns A new ArcaneError object.
