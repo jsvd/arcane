@@ -1,11 +1,11 @@
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
+import { encodeSnapshot } from "../../runtime/state/index.ts";
+import { defineGame, step } from "../../runtime/sim/index.ts";
 import { STAIRS_DOWN } from "./dungeon.ts";
-import { createEncounter, reloadStep, routes, stepEncounter, type Encounter } from "./encounter.ts";
+import { attackOf, createEncounter, encounter, eventText, focusLeft, reloadStep, routes, type Action } from "./encounter.ts";
 import { createRoguelikeGame, movePlayer } from "./roguelike.ts";
 
-function snapshot({ game, ...rest }: Encounter) {
-  return { ...rest, game: { ...game, rng: game.rng.snapshot() } };
-}
+const play = (world: ReturnType<typeof createEncounter>, action: Action) => step(encounter, world, [action]).world;
 
 // Each row records action, hero (x, y, HP), skeleton (x, y, HP), weapon,
 // attack, Focus turns left, phase and the events in resolution order.
@@ -30,7 +30,9 @@ const last = {
 describe("Roguelike encounter", () => {
   for (const route of ["damage", "escape"] as const) {
     it(`checks the ${route} trace turn by turn`, () => {
-      let state = createEncounter();
+      let world = createEncounter();
+      let state = world.state;
+      let events: string[] = [];
       assert.equal(state.game.entities.length, 1);
       assert.ok(state.game.fov.visible[3][9]);
       assert.equal(state.game.dungeon.tiles[4][5], STAIRS_DOWN);
@@ -38,14 +40,19 @@ describe("Roguelike encounter", () => {
       assert.equal(routes[route].length, expected.length - 1);
       for (let turn = 0; turn < expected.length; turn++) {
         const action = routes[route][turn - 1];
-        if (turn) state = stepEncounter(state, action);
+        if (turn) {
+          const result = step(encounter, world, [action]);
+          world = result.world;
+          state = world.state;
+          events = result.events.map(eventText);
+        }
         const { player, entities, phase } = state.game;
         const enemy = entities[0];
         assert.equal(state.game.turn, turn);
         assert.deepEqual([
-          action ?? "start", player.pos.x, player.pos.y, player.hp,
+          action?.type === "move" ? action.direction : action?.type ?? "start", player.pos.x, player.pos.y, player.hp,
           enemy.pos.x, enemy.pos.y, enemy.hp, state.equipment,
-          player.attack, state.effectTurns, phase, state.events,
+          attackOf(state), focusLeft(state), phase, events,
         ], expected[turn], `${route} turn ${turn}`);
       }
     });
@@ -53,15 +60,39 @@ describe("Roguelike encounter", () => {
     it(`replays ${route} from the active Focus checkpoint`, () => {
       const actions = routes[route];
       const prefix = actions.slice(0, reloadStep);
-      const checkpoint = prefix.reduce(stepEncounter, createEncounter());
-      assert.equal(checkpoint.game.turn, 4);
-      assert.equal(checkpoint.effectTurns, 2);
-      const before = JSON.stringify(snapshot(checkpoint));
-      const final = actions.slice(reloadStep).reduce(stepEncounter, checkpoint);
-      assert.equal(JSON.stringify(snapshot(checkpoint)), before);
-      assert.deepEqual(snapshot(final), snapshot(actions.reduce(stepEncounter, createEncounter())));
+      const checkpoint = prefix.reduce(play, createEncounter());
+      assert.equal(checkpoint.state.game.turn, 4);
+      assert.equal(focusLeft(checkpoint.state), 2);
+      const before = encodeSnapshot(checkpoint);
+      const final = actions.slice(reloadStep).reduce(play, checkpoint);
+      assert.equal(encodeSnapshot(checkpoint), before);
+      assert.deepEqual(final, actions.reduce(play, createEncounter()));
     });
   }
+
+  it("spends no turn on a wall or after the end, and says why", () => {
+    const refused = (world: ReturnType<typeof createEncounter>, action: Action) => {
+      const result = step(encounter, world, [action]);
+      assert.equal(result.world, world);
+      return result.rejected[0].reason;
+    };
+    const wall = play(play(createEncounter(), { type: "move", direction: "up" }), { type: "move", direction: "up" });
+    assert.equal(wall.state.game.turn, 2);
+    assert.equal(refused(wall, { type: "move", direction: "up" }), "A wall is in the way");
+    const escaped = routes.escape.reduce(play, createEncounter());
+    assert.equal(refused(escaped, { type: "equip" }), "The encounter is over");
+    assert.equal(refused(escaped, { type: "move", direction: "up" }), "The encounter is over");
+  });
+
+  it("gives the same turns when its systems are listed in reverse", () => {
+    const reversed = defineGame({ ...encounter, systems: [...encounter.systems!].reverse() });
+    let world = createEncounter();
+    for (const action of routes.damage) {
+      const result = step(encounter, world, [action]);
+      assert.deepEqual(step(reversed, world, [action]), result);
+      world = result.world;
+    }
+  });
 
   it("keeps a generated control with distinct spawns (seed 1)", () => {
     let game = createRoguelikeGame(1);

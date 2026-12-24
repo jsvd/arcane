@@ -2,7 +2,10 @@
 import assert from "node:assert/strict";
 import { setInputOverride, clearInputOverride } from "../runtime/rendering/input.ts";
 import { enableDrawCallCapture, disableDrawCallCapture, clearDrawCalls, getDrawCalls } from "../runtime/testing/visual.ts";
-import { createEncounter, routes, stepEncounter, reloadStep } from "../demos/roguelike/encounter.ts";
+import { step } from "../runtime/sim/index.ts";
+import {
+  attackOf, createEncounter, encounter, eventText, focusLeft, reloadStep, routes,
+} from "../demos/roguelike/encounter.ts";
 
 function frame(key) {
   clearDrawCalls();
@@ -17,22 +20,26 @@ try {
   for (const route of ["damage", "escape"]) {
     let labels = frame(route === "damage" ? "r" : "Tab");
     assert.ok(labels.includes("Dagger  /  ATK 5"));
-    let state = createEncounter();
+    let world = createEncounter();
     for (const action of routes[route]) {
-      state = stepEncounter(state, action);
+      const result = step(encounter, world, [action]);
+      assert.deepEqual(result.rejected, []);
+      world = result.world;
+      const { state } = world;
+      const events = result.events.map(eventText);
       labels = frame("Space");
       const { turn, player, entities: [enemy], phase } = state.game;
       assert.ok(labels.includes(`HP ${player.hp}/${player.maxHp}`));
-      assert.ok(labels.includes(`${state.equipment}  /  ATK ${player.attack}`));
+      assert.ok(labels.includes(`${state.equipment}  /  ATK ${attackOf(state)}`));
       const start = labels.indexOf("Events") + 1;
       assert.ok(start > 0);
-      assert.deepEqual(labels.slice(start, start + state.events.length), state.events);
+      assert.deepEqual(labels.slice(start, start + events.length), events);
       if (turn === reloadStep) {
         assert.ok(labels.includes("2 turns remaining"));
         assert.ok(labels.some(label => label.startsWith("Reload checkpoint")));
       }
-      console.log(JSON.stringify({ route, turn, action, hero: player.pos, hp: player.hp,
-        enemy: enemy.pos, enemyHP: enemy.hp, focus: state.effectTurns, phase, events: state.events }));
+      console.log(JSON.stringify({ route, turn, action: action.direction ?? action.type, hero: player.pos, hp: player.hp,
+        enemy: enemy.pos, enemyHP: enemy.hp, focus: focusLeft(state), phase, events }));
     }
     assert.deepEqual(frame("Space"), labels);
     assert.ok(frame("r").includes("Dagger  /  ATK 5"));
@@ -51,11 +58,6 @@ try {
   disableDrawCallCapture();
 }
 
-// The fixed fight consumes no random draws. Advance a disposable cursor so
-// restarting from the seed is distinguishable from restoring the checkpoint.
-const checkpoint = routes.damage.slice(0, reloadStep).reduce(stepEncounter, createEncounter());
-const initial = createEncounter().game.rng.snapshot();
-assert.deepEqual(checkpoint.game.rng.snapshot(), initial);
-checkpoint.game.rng.int(1, 6);
-assert.notDeepEqual(checkpoint.game.rng.snapshot(), initial);
-assert.deepEqual(createEncounter().game.rng.snapshot(), initial);
+// The fixed fight consumes no random draws, so the cursor stays at the seed.
+const checkpoint = routes.damage.reduce((world, action) => step(encounter, world, [action]).world, createEncounter());
+assert.deepEqual(checkpoint.rng, createEncounter().rng);
