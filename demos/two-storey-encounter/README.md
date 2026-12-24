@@ -13,7 +13,7 @@ cargo run -- dev demos/two-storey-encounter/encounter-visual.ts    # a window
 node --test demos/two-storey-encounter/*.test.ts                   # rules, window, saves and history, without a window
 node scripts/check-two-storey.mjs                                  # every route through the agent, with a trace of each turn
 node scripts/check-two-storey.mjs --window --browser               # the same in a native window and in Chromium, with captures
-node scripts/build-browser.mjs demos/two-storey-encounter/encounter-visual.ts --out dist/gatehouse --title "The Gatehouse"
+node scripts/build-browser.mjs demos/two-storey-encounter/encounter-visual.ts --out dist/gatehouse --title "The Gatehouse" --allow "space light"
 arcane explain key --run trick --entry demos/two-storey-encounter/encounter-visual.ts   # which rule moved the key, and why
 ```
 
@@ -128,5 +128,5 @@ Found while making and changing this game. Each entry was worked around here.
 - Breaking the floor, changing equipment and choosing a floor need a keyboard, so the trick cannot be played by touch alone. Touch was not tried.
 - Native and browser pictures come from software renderers. A native capture and a browser one differ in up to 1.3% of the pixels, most of them the marks of the path to the mouse, which is in the middle of the native window.
 - Random play and the routes show nothing about games that were not played. The shortest ways were searched for once per revision and are not checked again.
-- The [light](../../docs/spatial.md#light) was never timed on a real graphics card, so T can switch it off. A browser does not draw it.
+- The [light](../../docs/spatial.md#light) was never timed on a real graphics card, so T can switch it off. A browser does not draw it yet, so the building is evenly bright there.
 - No sound.

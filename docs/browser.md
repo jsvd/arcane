@@ -55,7 +55,7 @@ A page knows when the game runs: the first frame leaves the [performance mark](h
 | Render targets | Nothing where they would be shown | `render targets` |
 | SDF shapes | Nothing | `sdf` |
 | Global illumination, directional and spot lights | Ambient and point lights only | `gi` |
-| `lightSpace()` | The sprites as without it, fully lit unless the game sets ambient or point lights | `space light` |
+| `lightSpace()` | Its sprites as without it: evenly bright, unless the game also sets ambient light | `space light` |
 | Gamepads | No input | Nothing. The console says so when one is connected |
 | Text input on a phone | No keyboard opens | Nothing |
 | Reverb | None, as in the native player | Nothing |
@@ -63,7 +63,7 @@ A page knows when the game runs: the first frame leaves the [performance mark](h
 
 A kind of draw, asset or sound command that this host has never heard of is named and left out. So a new feature of the engine cannot disappear without a word.
 
-Of the 32 visual demos, 24 build as they are. `asteroids`, `lighting-showcase` and the four SDF demos need `--allow`, `encounter-visual` needs `--debug` because it compares rules with agent tools, and `physics-playground` cannot be built.
+Of the 32 visual demos, 23 build as they are. `asteroids`, `lighting-showcase`, the gatehouse and the four SDF demos need `--allow`, `encounter-visual` needs `--debug` because it compares rules with agent tools, and `physics-playground` cannot be built.
 
 ## Rules that give the same everywhere
 

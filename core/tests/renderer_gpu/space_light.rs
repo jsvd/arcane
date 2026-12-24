@@ -279,10 +279,16 @@ fn without_lights_in_space_a_place_costs_and_changes_nothing() {
     assert!(plain.iter().filter(|&&c| c > 20).count() > 4000, "the scene is nearly empty");
     assert!((cost(&stage, &sprites(true)) == (before, plain.clone())), "before the first");
     stage.sprites.light_space(&stage.gpu.device, &stage.gpu.queue, Some(&lighting(&[], &[])));
-    assert!(cost(&stage, &sprites(true)).1 != plain, "the lights do nothing");
+    let lit = cost(&stage, &sprites(true)).1;
+    assert!(lit != plain, "the lights do nothing");
     assert!((cost(&stage, &sprites(false)) == (before, plain.clone())), "sprites without a place, beside such lights");
     stage.sprites.light_space(&stage.gpu.device, &stage.gpu.queue, None);
     assert!((cost(&stage, &sprites(true)) == (before, plain)), "after the last");
+    // New code of the game drops the materials
+    stage.sprites.clear_materials();
+    stage.material(1, NORMALS, 0, 1.0);
+    stage.sprites.light_space(&stage.gpu.device, &stage.gpu.queue, Some(&lighting(&[], &[])));
+    assert!(cost(&stage, &sprites(true)).1 == lit, "after a reload");
 }
 
 /// Draw calls and bindings for 1,000 sprites, and how long they take with more and more boxes.

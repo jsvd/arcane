@@ -97,7 +97,7 @@ lit      = texture * tint * clamp(ambient + sum(lamp color * light), 0, 1)
 - **Floors** is the fallback: a box stops light where the line crosses the height of its middle. TypeScript sends only solids that are lower than they are wide.
 - **Normal maps** lean along the face that is shown: red is right in the picture and green is up, both on the surface. Emission and GI work as for other [materials](#materials). Directions of the relief turn with flips and rotation.
 - **An upright sprite** has no back. A flat normal gets the full light from every side, as with `addPointLight()`. A box around it does not shade it, because that is its own body.
-- **Not reached:** render targets show this light too, but only sprites have a place. Meshes, tiles, shapes, SDF, text, custom shaders and screen space keep their own light.
+- **Not reached:** only sprites have a place. Meshes, tiles, shapes, SDF, text, custom shaders and screen space keep their own light. The lamps are no emitters for GI, and nothing bounces.
 
 **Without a call** a frame has the same draw calls, buffers, bindings and pixels as before. Places travel apart from the sprites, 32 bytes for each sprite that has one, so the packed sprite did not grow. The shader, a uniform buffer of 8.5 KB and the pipelines are made in the first frame that calls it. `without_lights_in_space_a_place_costs_and_changes_nothing` in `core/tests/renderer_gpu/space_light.rs` compares counts and bytes.
 
