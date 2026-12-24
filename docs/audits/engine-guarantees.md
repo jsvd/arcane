@@ -14,7 +14,7 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | --- | --- | --- | --- |
 | Player, agent, replay, a session and a resumed save give the same turns | C: a six-turn fight worked out by hand, with dice computed outside the engine | One fight, seed 7 | `lost-cursor` |
 | An agent action reports the same events as a player step | C: a hand-written event list with causes. [sim.test.ts](../../runtime/agent/sim.test.ts) | One fight | `agent-bypasses-commit`, `single-reaction` |
-| A preview leaves state and dice alone | C: both actions previewed before each turn. [snapshot.test.ts](../../runtime/agent/snapshot.test.ts) for the `getState` adapter | One fight | `preview-commits`, `preview-spends-dice` |
+| A preview leaves state and dice alone | C: both actions previewed before each turn. | One fight | `preview-commits` |
 | Rewind restores state and dice | C: the same fight three times | One fight | None |
 | A search finds a shortest win, and the plan works in the live game | C: every sequence of up to 8 inputs, played on plain numbers | 511 sequences, two inputs | `search-ignores-rng` |
 | A truncated search never reports a negative | C: 16 state limits. [search.test.ts](../../runtime/testing/search.test.ts): 300 random games | Up to 7 states and 5 ticks per random game | `truncated-search` |

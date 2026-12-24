@@ -62,7 +62,7 @@ const KEY_MAP: Record<string, Direction> = {
 
 // --- Game Bootstrap ---
 
-const app = createGame({ name: "sokoban" });
+const app = createGame();
 
 // --- Frame loop ---
 

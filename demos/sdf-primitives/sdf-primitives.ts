@@ -82,7 +82,6 @@ for (let i = 0; i < primitives.length; i++) {
 
 // Game setup
 const game = createGame({
-  name: "sdf-primitives",
   background: { r: 15 / 255, g: 15 / 255, b: 22 / 255 },
 });
 

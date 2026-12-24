@@ -10,6 +10,9 @@
 import {
   createScene,
   createSceneInstance,
+  getActiveScene,
+  isTransitioning,
+  replaceScene,
   startSceneManager,
   stopSceneManager,
 } from "../../runtime/scenes/index.ts";
@@ -39,17 +42,17 @@ import {
 import type { ButtonState } from "../../runtime/ui/index.ts";
 import { registerAgent } from "../../runtime/agent/index.ts";
 import { captureInput, autoUpdateButton, hud } from "../../runtime/game/index.ts";
-import { createRng } from "../../runtime/state/index.ts";
+import { createTicker, createWorld, step } from "../../runtime/sim/index.ts";
+import type { StepResult, World } from "../../runtime/sim/index.ts";
+import { targets } from "./targets.ts";
+import type { TargetsState } from "./targets.ts";
 
 // --- Shared transition config ---
 const FADE: TransitionConfig = { type: "fade", duration: 0.4 };
 
-// --- Deterministic PRNG for target placement ---
-let rng = createRng(12345);
-
 // --- Persistence setup ---
 const storage = createFileStorage();
-const games = createSaveStore<GameplayState>({ storage, version: 1, prefix: "menu_flow_game_" });
+const games = createSaveStore<World<TargetsState>>({ storage, version: 2, prefix: "menu_flow_game_" });
 const scores = createSaveStore<{ highScore: number }>({ storage, version: 1, prefix: "menu_flow_score_" });
 let autoSave: AutoSave | null = null;
 // Why the last save or load failed, shown in the menu and during play
@@ -67,8 +70,19 @@ function drawSaveProblem(): void {
   });
 }
 
-// Track current gameplay state for auto-save
-let currentGameState: GameplayState = createGameplayState();
+// --- The live game. The title and the menus show before it starts ---
+const ticker = createTicker(targets);
+let world = newWorld();
+
+function newWorld(): World<TargetsState> {
+  const { width, height } = getViewportSize();
+  return createWorld(targets, { seed: Date.now() & 0x7fffffff, options: { width, height } });
+}
+
+/** The only place where a running game changes, for clicks and agents. */
+function commit(result: StepResult<typeof targets>): void {
+  world = result.world;
+}
 
 // ===================================================================
 // TITLE SCENE
@@ -203,7 +217,6 @@ const MenuScene = createScene<MenuState>({
 
 function activateMenuItem(action: string, ctx: SceneContext): void {
   if (action === "new") {
-    rng = createRng(Date.now() & 0x7fffffff);
     ctx.replace(createSceneInstance(GameplayScene), FADE);
   } else if (action === "continue") {
     const result = games.load();
@@ -219,108 +232,31 @@ function activateMenuItem(action: string, ctx: SceneContext): void {
 // GAMEPLAY SCENE
 // ===================================================================
 
-type Target = { x: number; y: number; size: number; timer: number; maxTimer: number };
-
-type GameplayState = {
-  score: number;
-  timeLeft: number;
-  targets: Target[];
-  spawnTimer: number;
-  highScore: number;
-};
-
-function createGameplayState(): GameplayState {
-  return { score: 0, timeLeft: 30, targets: [], spawnTimer: 0, highScore: 0 };
-}
-
-function spawnTarget(vpW: number, vpH: number): Target {
-  const size = 30 + rng.float() * 30;
-  return {
-    x: 60 + rng.float() * (vpW - 120),
-    y: 80 + rng.float() * (vpH - 160),
-    size,
-    timer: 0,
-    maxTimer: 1.5 + rng.float() * 2,
-  };
-}
-
-const GameplayScene = createScene<GameplayState>({
+const GameplayScene = createScene<null>({
   name: "gameplay",
-  create: createGameplayState,
+  create: () => null,
   onEnter: (state, ctx) => {
-    const loaded = ctx.getData<GameplayState>();
-    const s = loaded ?? state;
-    currentGameState = s;
-    autoSave = createAutoSave({
-      store: games,
-      getState: () => currentGameState,
-      interval: 10,
-      options: { label: "Auto-save" },
-    });
-    return s;
+    world = ctx.getData<World<TargetsState>>() ?? newWorld();
+    autoSave = createAutoSave({ store: games, getState: () => world, interval: 10, options: { label: "Auto-save" } });
+    return state;
   },
   onUpdate: (state, dt, ctx) => {
     if (isKeyPressed("Escape")) {
       ctx.push(createSceneInstance(PauseScene), { type: "none" });
       return state;
     }
-
-    const timeLeft = state.timeLeft - dt;
-    if (timeLeft <= 0) {
+    if (isMouseButtonPressed(0)) ticker.queue({ type: "click", ...getMousePosition() });
+    ticker.advance(dt, (once) => commit(step(targets, world, once)));
+    // Asking again would start the fade over, and it would never end
+    if (world.state.timeLeft === 0 && !isTransitioning()) {
       autoSave = null;
-      ctx.replace(
-        createSceneInstance(GameOverScene, { score: state.score, highScore: state.highScore }),
-        FADE,
-      );
-      return { ...state, timeLeft: 0 };
+      ctx.replace(createSceneInstance(GameOverScene, world.state.score), FADE);
     }
-
-    const vp = getViewportSize();
-    let score = state.score;
-    const mouse = getMousePosition();
-    const clicked = isMouseButtonPressed(0);
-
-    // Update targets
-    let targets = state.targets
-      .map(t => ({ ...t, timer: t.timer + dt }))
-      .filter(t => t.timer < t.maxTimer);
-
-    // Check clicks
-    if (clicked) {
-      for (let i = targets.length - 1; i >= 0; i--) {
-        const t = targets[i];
-        const dx = mouse.x - t.x;
-        const dy = mouse.y - t.y;
-        if (dx * dx + dy * dy < (t.size / 2) * (t.size / 2)) {
-          const sizeBonus = Math.max(1, Math.floor((60 - t.size) / 10));
-          const speedBonus = Math.max(1, Math.floor((t.maxTimer - t.timer) * 3));
-          score += sizeBonus + speedBonus;
-          targets = targets.filter((_, j) => j !== i);
-          break;
-        }
-      }
-    }
-
-    // Spawn
-    let spawnTimer = state.spawnTimer + dt;
-    const spawnInterval = Math.max(0.4, 1.2 - score * 0.01);
-    while (spawnTimer >= spawnInterval && targets.length < 8) {
-      targets.push(spawnTarget(vp.width, vp.height));
-      spawnTimer -= spawnInterval;
-    }
-
-    const newState: GameplayState = {
-      score,
-      timeLeft,
-      targets,
-      spawnTimer,
-      highScore: Math.max(state.highScore, score),
-    };
-    currentGameState = newState;
-    return newState;
+    return state;
   },
-  onRender: (state) => {
+  onRender: () => {
     const vp = getViewportSize();
+    const { state } = world;
     drawRect(0, 0, vp.width, vp.height, {
       color: { r: 0.08, g: 0.08, b: 0.15, a: 1 },
       layer: 0, screenSpace: true,
@@ -353,8 +289,6 @@ const GameplayScene = createScene<GameplayState>({
       scale: 1, tint: Colors.GRAY, layer: 60, screenSpace: true,
     });
   },
-  onPause: (state) => state,
-  onResume: (state) => state,
   onExit: () => { autoSave = null; },
 });
 
@@ -488,9 +422,9 @@ const GameOverScene = createScene<GameOverState>({
     return { score: 0, highScore: 0, selected: 0, playAgainBtn, menuBtn };
   },
   onEnter: (state, ctx) => {
-    const data = ctx.getData<{ score: number; highScore: number }>();
-    const score = data?.score ?? 0;
-    const highScore = Math.max(data?.highScore ?? 0, score);
+    const score = ctx.getData<number>() ?? 0;
+    const best = scores.load();
+    const highScore = Math.max(score, best.ok ? best.state.highScore : 0);
     const saved = scores.save({ highScore }, { label: "High Score" });
     if (!saved.ok) saveProblem = `Not saved: ${saved.message}`;
     return { ...state, score, highScore, selected: 0 };
@@ -514,8 +448,7 @@ const GameOverScene = createScene<GameOverState>({
     if (state.menuBtn.hovered && goInput.mouseDown) sel = 1;
 
     if (state.playAgainBtn.clicked) {
-      rng = createRng(Date.now() & 0x7fffffff);
-      ctx.replace(createSceneInstance(GameplayScene), FADE);
+        ctx.replace(createSceneInstance(GameplayScene), FADE);
     }
     if (state.menuBtn.clicked) {
       ctx.replace(createSceneInstance(MenuScene), FADE);
@@ -548,10 +481,14 @@ const GameOverScene = createScene<GameOverState>({
 // ===================================================================
 
 registerAgent({
-  name: "menu-flow",
-  getState: () => currentGameState,
-  setState: (s) => { currentGameState = s; },
+  game: targets, world: () => world, commit,
+  // After an edit a game goes on without its menus
+  restore: (kept) => {
+    world = kept;
+    if (kept.tick > 0 && kept.state.timeLeft > 0) replaceScene(createSceneInstance(GameplayScene, kept), { type: "none" });
+  },
   describe: (s) => `Menu Flow Demo | Score: ${s.score} | Time: ${Math.ceil(s.timeLeft)}s`,
+  probes: { scene: () => getActiveScene()?.def.name },
 });
 
 startSceneManager(createSceneInstance(TitleScene), {

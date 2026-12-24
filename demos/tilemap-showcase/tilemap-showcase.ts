@@ -21,6 +21,7 @@
  * - A: Re-apply auto-tiling
  */
 
+import { registerAgent } from "../../runtime/agent/index.ts";
 import {
   setCamera,
   isKeyDown,
@@ -288,7 +289,7 @@ generateMap();
 // Game bootstrap
 // ---------------------------------------------------------------------------
 
-const game = createGame({ name: "tilemap-showcase" });
+const game = createGame();
 
 // ---------------------------------------------------------------------------
 // Frame callback
@@ -421,89 +422,13 @@ game.onFrame((ctx) => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Agent protocol (wired via game.state())
-// ---------------------------------------------------------------------------
-
-type ShowcaseState = {
-  camera: { x: number; y: number; zoom: number };
-  cursor: { gx: number; gy: number };
-  layers: Record<string, boolean>;
-  parallax: boolean;
-  mapSize: { w: number; h: number; tileSize: number };
-};
-
-game.state<ShowcaseState>({
-  get: () => ({
-    camera: { x: cameraX, y: cameraY, zoom: cameraZoom },
-    cursor: { gx: cursorGX, gy: cursorGY },
-    layers: layerVisibility,
-    parallax: parallaxEnabled,
-    mapSize: { w: MAP_W, h: MAP_H, tileSize: TILE_SIZE },
-  }),
-  set: (s) => {
-    cameraX = s.camera.x;
-    cameraY = s.camera.y;
-    cameraZoom = s.camera.zoom;
-    cursorGX = s.cursor.gx;
-    cursorGY = s.cursor.gy;
-  },
-  describe: () => {
-    const lines = [
-      `Tilemap Showcase (${MAP_W}x${MAP_H} tiles, ${TILE_SIZE}px)`,
-      `Camera: (${Math.round(cameraX)}, ${Math.round(cameraY)}) zoom=${cameraZoom.toFixed(1)}`,
-      `Cursor: (${cursorGX}, ${cursorGY})`,
-      `Layers: ${Object.entries(layerVisibility).map(([k, v]) => `${k}=${v ? "on" : "off"}`).join(", ")}`,
-      `Parallax: ${parallaxEnabled ? "on" : "off"}`,
-    ];
-    return lines.join("\n");
-  },
-  actions: {
-    "toggle-ground": {
-      handler: (s) => {
-        layerVisibility.ground = !layerVisibility.ground;
-        setLayerVisible(map, "ground", layerVisibility.ground);
-        return s;
-      },
-      description: "Toggle ground layer",
-    },
-    "toggle-walls": {
-      handler: (s) => {
-        layerVisibility.walls = !layerVisibility.walls;
-        setLayerVisible(map, "walls", layerVisibility.walls);
-        return s;
-      },
-      description: "Toggle walls layer",
-    },
-    "toggle-decoration": {
-      handler: (s) => {
-        layerVisibility.decoration = !layerVisibility.decoration;
-        setLayerVisible(map, "decoration", layerVisibility.decoration);
-        return s;
-      },
-      description: "Toggle decoration layer",
-    },
-    "toggle-collision": {
-      handler: (s) => {
-        layerVisibility.collision = !layerVisibility.collision;
-        setLayerVisible(map, "collision", layerVisibility.collision);
-        return s;
-      },
-      description: "Toggle collision layer",
-    },
-    "toggle-parallax": {
-      handler: (s) => {
-        parallaxEnabled = !parallaxEnabled;
-        return s;
-      },
-      description: "Toggle parallax",
-    },
-    "reapply-autotile": {
-      handler: (s) => {
-        applyWallAutotiling();
-        return s;
-      },
-      description: "Re-apply auto-tiling",
-    },
+// Agents see these values and press the same keys as a player
+registerAgent({
+  name: "tilemap-showcase",
+  probes: {
+    camera: () => ({ x: cameraX, y: cameraY, zoom: cameraZoom }),
+    cursor: () => ({ gx: cursorGX, gy: cursorGY }),
+    layers: () => layerVisibility,
+    parallax: () => parallaxEnabled,
   },
 });

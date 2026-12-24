@@ -417,7 +417,7 @@ registerAgent({{ game, world: () => world, commit }});
             ("createFileStorage().remove('slot'); onFrame(() => { throw new Error('no such font'); });", "no such font"),
             ("import './missing.ts';", "missing.ts"),
             ("delete globalThis.__frameCallback;", "never calls onFrame"),
-            ("registerAgent({ name: 'v', getState: () => 1, setState: () => {} });", "does not run on step"),
+            ("registerAgent({ name: 'v', probes: {} });", "does not run on step"),
             ("registerAgent({ game, world: () => world, commit, saves: { version: 2 } });", "No migration from version 1 to 2"),
         ];
         for (i, (extra, reason)) in bad.into_iter().enumerate() {
@@ -596,7 +596,7 @@ registerAgent({{ game, world: () => world, commit }});
         assert_eq!((&body["state"], &body["reason"], &body["tick"]), (&json!("reset"), &json!("it was asked to"), &json!(0)));
         assert_eq!(game.hp(), "100");
 
-        let variables = "let v = 1; registerAgent({ name: 'v', getState: () => v, setState: (n) => { v = n; } });";
+        let variables = "let v = 1; registerAgent({ name: 'v', probes: { v: () => v } });";
         let mut game = Game::start(&code(1, variables));
         game.write(&code(2, variables));
         let (_, body) = game.reload();

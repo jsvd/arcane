@@ -212,68 +212,30 @@ describe("MCP: tool catalog", () => {
 // --- Agent Protocol Integration ---
 
 describe("Agent protocol: register and interact", () => {
-  it("registers agent and captures snapshots", () => {
-    let state = { ...INITIAL_STATE };
-    const agent = registerAgent({
-      name: "demo-game",
-      getState: () => state,
-      setState: (s: DemoState) => { state = s; },
-      actions: {
-        heal: {
-          handler: (s: DemoState) => ({
-            ...s,
-            player: { ...s.player, hp: Math.min(s.player.hp + 20, s.player.maxHp) },
-          }),
-          description: "Heal the player by 20 HP",
-        },
-        moveRight: {
-          handler: (s: DemoState) => ({
-            ...s,
-            player: { ...s.player, x: s.player.x + 10 },
-          }),
-          description: "Move player right by 10 units",
-        },
-      },
-    });
+  function register() {
+    let world = createWorld(demo, { seed: 1 });
+    return registerAgent({ game: demo, world: () => world, commit: (result) => { world = result.world; } });
+  }
 
-    assert.equal(agent.name, "demo-game");
+  it("runs, previews and takes back the actions of the game", () => {
+    const agent = register();
+    assert.equal(agent.name, "agent-testing");
+    assert.equal(agent.captureSnapshot().state.player.x, 100);
+
+    const moved = agent.executeAction("hold", '{"key":"ArrowRight"}');
+    assert.ok(moved.ok, moved.error);
+    assert.equal(moved.state.player.x, 105);
+
+    const preview = agent.simulateAction("press", '{"key":"d"}');
+    assert.equal(preview.state.player.hp, 85);
+    assert.deepEqual(agent.getState().player, { x: 105, y: 100, hp: 100, maxHp: 100 });
+
+    assert.equal(agent.rewind().player.x, 100);
     assert.equal(agent.getState().player.x, 100);
-
-    const snap1 = agent.captureSnapshot();
-    assert.equal(snap1.state.player.x, 100);
-
-    // Execute action
-    const result = agent.executeAction("moveRight");
-    assert.ok(result.ok);
-    assert.equal(result.state.player.x, 110);
-
-    // Simulate action (doesn't commit)
-    const sim = agent.simulateAction("heal");
-    assert.ok(sim.ok);
-    assert.equal(sim.state.player.hp, 100); // Already at max
-    assert.equal(state.player.x, 110); // State not reverted by sim
-
-    // Rewind
-    const rewound = agent.rewind();
-    assert.equal(rewound.player.x, 100);
-    assert.equal(state.player.x, 100);
   });
 
   it("lists actions with descriptions", () => {
-    let state = { ...INITIAL_STATE };
-    const agent = registerAgent({
-      name: "action-demo",
-      getState: () => state,
-      setState: (s: DemoState) => { state = s; },
-      actions: {
-        attack: { handler: (s: DemoState) => s, description: "Attack nearby enemy" },
-        defend: { handler: (s: DemoState) => s, description: "Raise shield" },
-      },
-    });
-
-    const actions = agent.listActions();
-    assert.equal(actions.length, 2);
-    assert.ok(actions.some((a) => a.name === "attack"));
-    assert.ok(actions.some((a) => a.name === "defend"));
+    assert.deepEqual(register().listActions().map(({ name, description }) => [name, description]),
+      [["hold", "Hold an arrow key for one tick"], ["press", "Press a key"]]);
   });
 });

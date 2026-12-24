@@ -1,6 +1,7 @@
 // MSDF Text Showcase — Demonstrates MSDF text rendering with effects
 // Run with: arcane dev demos/msdf-text-showcase/msdf-text-showcase.ts
 
+import { registerAgent } from "../../runtime/agent/index.ts";
 import {
   isKeyPressed,
   drawText,
@@ -587,7 +588,7 @@ function drawSection7_CustomFont() {
 
 // --- Game Bootstrap ---
 
-const game = createGame({ name: "msdf-text-showcase", background: { r: 38 / 255, g: 38 / 255, b: 51 / 255 } });
+const game = createGame({ background: { r: 38 / 255, g: 38 / 255, b: 51 / 255 } });
 
 // --- Main Frame Loop ---
 
@@ -632,12 +633,4 @@ game.onFrame((ctx) => {
   drawHelpBar(vpH);
 });
 
-// --- Agent Registration ---
-
-type MSDFState = { section: number };
-
-game.state<MSDFState>({
-  get: () => ({ section: currentSection }),
-  set: (s) => { currentSection = s.section; },
-  describe: (s) => `MSDF text showcase | Section ${s.section}/${totalSections}`,
-});
+registerAgent({ name: "msdf-text-showcase", probes: { section: () => currentSection } });

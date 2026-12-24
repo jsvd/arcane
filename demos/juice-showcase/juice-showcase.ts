@@ -13,6 +13,7 @@
  * - Space: Toggle juice on/off (compare before/after)
  */
 
+import { registerAgent } from "../../runtime/agent/index.ts";
 import {
   setCamera,
   getCamera,
@@ -299,38 +300,9 @@ function spawnHitCone(x: number, y: number) {
 }
 
 // --- Game Bootstrap ---
-const game = createGame({ name: "juice-showcase" });
+const game = createGame();
 
-game.state<DemoState>({
-  get: () => state,
-  set: (s) => {
-    state.juiceEnabled = s.juiceEnabled;
-  },
-  describe: (s) => {
-    return `Juice ${s.juiceEnabled ? "ENABLED" : "DISABLED"} | Click buttons to trigger effects`;
-  },
-  actions: {
-    toggleJuice: {
-      handler: (s) => {
-        s.juiceEnabled = !s.juiceEnabled;
-        return s;
-      },
-      description: "Toggle juice effects on/off",
-    },
-    triggerExplosion: {
-      handler: (s, args) => {
-        spawnExplosion(args.x as number, args.y as number);
-        shakeCamera(15, 0.3);
-        return s;
-      },
-      description: "Trigger explosion at position",
-      args: [
-        { name: "x", type: "number" },
-        { name: "y", type: "number" },
-      ],
-    },
-  },
-});
+registerAgent({ name: "juice-showcase", probes: { juice: () => state, bursts: getManagedBurstCount } });
 
 // --- Game Loop ---
 game.onFrame((ctx) => {

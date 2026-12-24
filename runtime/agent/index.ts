@@ -16,9 +16,8 @@ export type {
   PlayedFrame,
   PlayResult,
   SnapshotData,
-  ActionHandler,
   DescribeFn,
-  AgentConfig,
+  ProbeAgentConfig,
   SimAgentConfig,
   AgentProtocol,
 } from "./types.ts";

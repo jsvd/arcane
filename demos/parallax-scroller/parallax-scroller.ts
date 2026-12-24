@@ -19,6 +19,7 @@
  * - S: Toggle smooth follow (instant vs smooth)
  */
 
+import { registerAgent } from "../../runtime/agent/index.ts";
 import {
   drawSprite,
   getCamera,
@@ -392,7 +393,7 @@ function render(vpW: number, vpH: number): void {
 }
 
 // --- Game bootstrap ---
-const app = createGame({ name: "parallax-scroller" });
+const app = createGame();
 
 // --- Frame loop ---
 app.onFrame((ctx) => {
@@ -404,27 +405,13 @@ app.onFrame((ctx) => {
   render(vpW, vpH);
 });
 
-// --- Agent state ---
-type ParallaxState = {
-  player: { x: number; y: number; coins: number };
-  camera: ReturnType<typeof getCamera>;
-  bounds: ReturnType<typeof getCameraBounds>;
-  deadzone: ReturnType<typeof getCameraDeadzone>;
-  smoothFollow: boolean;
-  settings: { useSmoothFollow: boolean; useDeadzone: boolean; useBounds: boolean; currentZoom: number };
-};
-
-app.state<ParallaxState>({
-  get: () => ({
-    player: { x: pState.x, y: pState.y, coins: playerCoins },
-    camera: getCamera(),
-    bounds: getCameraBounds(),
-    deadzone: getCameraDeadzone(),
-    smoothFollow: useSmoothFollow,
-    settings: { useSmoothFollow, useDeadzone, useBounds, currentZoom },
-  }),
-  set: (s) => {
-    pState = { ...pState, x: s.player.x, y: s.player.y };
-    playerCoins = s.player.coins;
+registerAgent({
+  name: "parallax-scroller",
+  probes: {
+    player: () => ({ x: pState.x, y: pState.y, coins: playerCoins }),
+    camera: getCamera,
+    bounds: getCameraBounds,
+    deadzone: getCameraDeadzone,
+    settings: () => ({ useSmoothFollow, useDeadzone, useBounds, currentZoom }),
   },
 });

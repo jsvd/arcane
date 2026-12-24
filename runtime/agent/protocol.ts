@@ -1,16 +1,16 @@
 import { frameCount, onFrameEnd } from "../host/frame.ts";
-import { cloneSnapshot } from "../state/snapshot-codec.ts";
 import type { StateOf } from "../sim/types.ts";
-import { _errorMessage } from "../sim/values.ts";
-import { _createProtocol } from "./adapter.ts";
+import { _createProtocol, _measure } from "./adapter.ts";
 import type { Adapter } from "./adapter.ts";
 import { _createSimAdapter } from "./sim.ts";
-import type { AgentConfig, AgentProtocol, AnySimGame, SimAgentConfig } from "./types.ts";
+import type { AgentProtocol, AnySimGame, ProbeAgentConfig, SimAgentConfig } from "./types.ts";
 
 declare const globalThis: { __arcaneAgent?: AgentProtocol<unknown> };
 
+const NO_STEP = "This game does not run on step, so it";
+
 /**
- * Register this game with Arcane's agent protocol.
+ * Let agents see this game, and play it.
  *
  * Must be called once at startup. Installs a protocol object on
  * `globalThis.__arcaneAgent` that enables:
@@ -18,20 +18,17 @@ declare const globalThis: { __arcaneAgent?: AgentProtocol<unknown> };
  * - `arcane inspect <entry.ts> <path>` — query specific state values.
  * - `arcane dev <entry.ts> --inspector <port>` — HTTP inspector for live interaction.
  *
- * The protocol supports executing/simulating actions, rewinding to initial state,
- * and capturing snapshots.
- *
  * Give it a `game` made by `defineGame`, its `world` and the `commit` that player input uses. An
  * agent action is then one `step`, like a player's, and an illegal one is refused with its reason.
  *
  * Also give it a `recording` and `evidence`, and tools can ask why a field changed, who writes it and
  * what a change can reach.
  *
- * A demo without `step` gives `getState` and `setState` instead. A successful action then calls
- * `setState` once with a new state. See {@link AgentConfig} for what this cannot guarantee.
+ * A game that does not run on `step` gives a name and `probes`. Agents can then look at it and play its
+ * keys with `play_frames`, but nothing can be replayed, taken back or kept over a reload.
  *
- * @typeParam S - The game state type.
- * @param config - A `game`, `world` and `commit`, or a name with `getState`/`setState` and actions.
+ * @typeParam G - The game, inferred from `game`.
+ * @param config - A `game`, `world` and `commit`, or a `name` and `probes`.
  * @returns The created {@link AgentProtocol} instance (also installed on globalThis).
  *
  * @example
@@ -48,73 +45,31 @@ declare const globalThis: { __arcaneAgent?: AgentProtocol<unknown> };
  *
  * @example
  * ```ts
- * let state = { score: 0, player: { x: 0, y: 0, hp: 100 } };
- *
- * registerAgent({
- *   name: "my-game",
- *   getState: () => state,
- *   setState: (s) => { state = s; },
- *   describe: (s, opts) => `Score: ${s.score}, HP: ${s.player.hp}`,
- *   actions: {
- *     heal: {
- *       handler: (s) => ({ ...s, player: { ...s.player, hp: 100 } }),
- *       description: "Restore player to full health",
- *     },
- *   },
- * });
+ * registerAgent({ name: "my-game", probes: { player: () => player, camera: getCamera } });
  * ```
  */
 export function registerAgent<G extends AnySimGame>(config: SimAgentConfig<G>): AgentProtocol<StateOf<G>>;
-export function registerAgent<S>(config: AgentConfig<S>): AgentProtocol<S>;
-export function registerAgent(config: AgentConfig<any> | SimAgentConfig<any>): AgentProtocol<any> {
-  const adapter = "game" in config ? _createSimAdapter(config) : createStateAdapter(config);
+export function registerAgent(config: ProbeAgentConfig): AgentProtocol<Readonly<Record<string, unknown>>>;
+export function registerAgent(config: ProbeAgentConfig | SimAgentConfig<any>): AgentProtocol<any> {
+  const adapter = "game" in config ? _createSimAdapter(config) : createProbeAdapter(config);
   const protocol = _createProtocol<any>(adapter, config);
   globalThis.__arcaneAgent = protocol;
   return protocol;
 }
 
-/** The agent side of a demo that keeps its state in variables. */
-function createStateAdapter<S>({ name, getState, setState, actions = {} }: AgentConfig<S>): Adapter<S> {
-  const initial = cloneSnapshot(getState());
+/** The agent side of a game without rules. What its probes measure stands in for the state. */
+function createProbeAdapter({ name, probes }: ProbeAgentConfig): Adapter<Readonly<Record<string, unknown>>> {
   onFrameEnd(null); // A game registered before may still be listening
-  let writes = 0;
-
-  function write(state: S): void {
-    writes++;
-    setState(state);
-  }
-
   return {
     name,
-    getState,
-    keepState: () => cloneSnapshot(getState()),
-    // The game may change its variables in any frame. A number that never comes back is safe to compare.
-    tick: () => frameCount() + writes,
-
-    listActions: () => Object.entries(actions).map(([action, { description, args }]) => ({
-      name: action,
-      description,
-      ...(args ? { args } : {}),
-      availability: "unknown",
-      reason: "This game does not run on step, so it cannot say. Simulate the action to find out",
-    })),
-
-    attempt(action, args) {
-      if (!Object.hasOwn(actions, action)) {
-        return { code: "unknown-action", error: `Unknown action ${JSON.stringify(action)}. Use ${Object.keys(actions).join(", ")}` };
-      }
-      try {
-        // On a detached copy, and its result has to be plain data too
-        const state = cloneSnapshot(actions[action].handler(cloneSnapshot(getState()), args));
-        return { state, commit: () => write(state) };
-      } catch (error) {
-        return { code: "error", error: `Action "${action}" failed: ${_errorMessage(error)}` };
-      }
-    },
-
+    getState: () => _measure(probes),
+    // Every frame has its probes already, so they are not listed again as changes
+    keepState: () => ({}),
+    tick: frameCount,
+    listActions: () => [],
+    attempt: () => ({ code: "unknown-action", error: `${NO_STEP} has no actions. Play its keys with play_frames` }),
     rewind() {
-      write(cloneSnapshot(initial));
-      return cloneSnapshot(initial);
+      throw new Error(`${NO_STEP} cannot go back. Start it again`);
     },
   };
 }
