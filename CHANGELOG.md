@@ -8,12 +8,10 @@ All notable changes to Arcane are documented here.
 - **`step`** — `defineGame()`, `createWorld()` and `step()` in `@arcane/runtime/sim`. A game is data plus typed actions, ordered systems and reactions to events. One function applies them for keys, agents, previews and tests. An illegal action is refused with a reason, a throwing rule changes nothing, and rules that edit their input are caught. See [Simulation](docs/simulation.md)
 - **Structured template** — `arcane new <name> --structured` (also `arcane init`) starts from a small game with inventory, equipment, combat, an agent and tests. The default template is unchanged
 - **Agents on `step`** — `registerAgent({ game, world, commit })` gives an agent the game's own actions. Results include events
+- **`getTypedText()`** — the text typed this frame, with Shift, the keyboard layout and key repeat applied. Use it for text entry instead of polling every letter. `InputOverride` has a matching `typedText`
 
 ### Security
 - **Debug servers were open to the network** — the MCP server, which is on by default, and the HTTP inspector accepted requests from other machines and from any web page. They could run game actions, run tests and reload. Both now listen on 127.0.0.1 only and refuse requests with a foreign `Host` or `Origin`. The catalog browser had the same hole for web pages. There is no option to expose them
-
-### Added
-- **`getTypedText()`** — the text typed this frame, with Shift, the keyboard layout and key repeat applied. Use it for text entry instead of polling every letter. `InputOverride` has a matching `typedText`
 
 ### Fixed
 - **Keys with Shift held** — `isKeyDown("a")` was false while Shift was held, and pressing A, then Shift, then releasing A left `"a"` down for good. Letters now keep their name, and a key that types another symbol with Shift answers to both, such as `"="` and `"+"`. `" "` now works as a name for Space
@@ -37,6 +35,9 @@ All notable changes to Arcane are documented here.
 - **Types in new projects** — the declarations in `types/` name the types they take from other modules. TypeScript used to read them as `any`
 - **Global illumination** — light now travels as far as `cascadeCount` allows and stops at occluders on the way. Every compute pass used to run with the settings of cascade 0, and merging lost the distant light. Scenes with GI look brighter and cost more GPU time, mostly in the last cascade
 - **GI quality changes** — `setGIQuality()` takes full effect while the game runs. The cascade textures used to keep their first size
+
+### Removed
+- **Physics snapshot ops** — internal Rust operations that no game could call. Their format lost joints, sleep and rotation
 
 ### Changed
 - **Card battler, sokoban and the roguelike encounter run on `step`** — `createBattlerGame()`, `buildMove()` and `stepEncounter()` are gone. Outcomes are the same

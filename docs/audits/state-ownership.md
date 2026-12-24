@@ -80,7 +80,7 @@ The script lists all 92 module bindings and the 40 of 63 host bridge fields that
 
 **Order within a frame.** Reload check, input sync, tweens, particles, transition, game callback, camera, sprite flush, asset uploads, audio, geometry, then inspector and MCP requests.
 
-**Physics cannot be snapshotted.** The ops exist, but no runtime registers them [A4]. By reading, their format omits joints, sleep and the accumulator, and restore ignores angle, angular velocity and body IDs and turns polygons into boxes. Refuse to fork a game whose rules use physics until this is rebuilt.
+**Physics cannot be snapshotted.** There are no ops for it [A4]. Earlier ones were never registered, lost joints, sleep and rotation, and are gone. Refuse to fork a game whose rules use physics until this is built.
 
 ## Store against plain state
 

@@ -45,7 +45,6 @@ arcane/
 │   │   │   ├── runtime.rs         — ArcaneRuntime: V8 + module loader + crypto polyfill
 │   │   │   ├── test_runner.rs     — V8 test runner with #[op2] result reporting
 │   │   │   ├── render_ops.rs      — #[op2] ops: sprites, camera, tilemap, lighting, input, audio, font, viewport
-│   │   │   ├── replay_ops.rs     — #[op2] ops: physics snapshot, recording, replay
 │   │   │   ├── save_files.rs    — Save files behind the op_*_file ops: key check, atomic write
 │   │   │   ├── geometry_ops.rs   — #[op2] ops: op_geo_triangle, op_geo_line → GeoState
 │   │   │   ├── particle_ops.rs   — #[op2] ops: Rust-native particle simulation

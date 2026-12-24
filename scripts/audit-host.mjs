@@ -67,7 +67,6 @@ const groups = [
   ["Text", /msdf/, "Plain TypeScript metrics, WGSL shader"],
   ["Audio", /sound|volume|pitch|instance|spatial/, "Web Audio, after a user gesture"],
   ["Persistence", /file/, "localStorage. IndexedDB would break the synchronous API"],
-  ["Physics snapshot", /physics_state|physics_body_count/, "Same as physics"],
   ["Physics", null, "Compile the Rust module to WebAssembly"],
   ["Particles (Rust)", /emitter/, "None needed. The TypeScript emitters are the ones games use"],
   ["Agent, tests, UUID", /agent|report_test|uuid/, "Built in or trivial"],
@@ -98,7 +97,7 @@ console.log();
 
 claim("N1", "every op belongs to one group", members.get(undefined)?.map(({ name }) => name) ?? [], []);
 claim("N2", "ops per host", { all: ops.size, test: hosts.test.size, describe: hosts.describe.size, dev: hosts.dev.size },
-  { all: 117, test: 2, describe: 25, dev: 112 });
+  { all: 114, test: 2, describe: 25, dev: 112 });
 claim("N3", "arcane test has no physics, and arcane describe does",
   [hosts.test.has("op_physics_step"), hosts.describe.has("op_physics_step")], [false, true]);
 

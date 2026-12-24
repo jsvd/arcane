@@ -45,11 +45,10 @@ Generated from the Rust registrations. The last column is a judgement.
 | Audio | 10 | No | No | Yes | Web Audio, after a user gesture |
 | Persistence | 4 | No | No | Yes | localStorage. IndexedDB would break the synchronous API |
 | Physics | 23 | **No** | Yes | Yes | The Rust module compiled to WebAssembly |
-| Physics snapshot | 3 | No | No | No | Same as physics |
 | Particles (Rust) | 6 | No | No | Yes | Not needed. Games can only reach the TypeScript emitters [N6] |
 | Agent, tests, UUID | 4 | 2 | 2 | 2 | Built in or trivial |
 
-Node has none of them. `arcane dev` registers 112 of 117 ops [N2].
+Node has none of them. `arcane dev` registers 112 of 114 ops [N2].
 
 **Debug hooks are not ops.** The HTTP inspector, MCP server, rewind and error snapshots evaluate strings against `globalThis.__arcaneAgent` after the frame. That object is plain TypeScript, so a browser can call it directly. Frame capture needs the GPU. Hot reload needs the file watcher.
 
