@@ -45,18 +45,17 @@ Generated from the Rust registrations. The last column is a judgement.
 | Audio | 10 | No | No | Yes | Web Audio, after a user gesture |
 | Persistence | 4 | No | No | Yes | localStorage. IndexedDB would break the synchronous API |
 | Physics | 23 | **No** | Yes | Yes | The Rust module compiled to WebAssembly |
-| Particles (Rust) | 6 | No | No | Yes | Not needed. Games can only reach the TypeScript emitters [N6] |
 | Agent, tests, UUID | 4 | 2 | 2 | 2 | Built in or trivial |
 
-Node has none of them. `arcane dev` registers 112 of 114 ops [N2].
+Node has none of them. `arcane dev` registers 106 of 108 ops [N2].
 
 **Debug hooks are not ops.** The HTTP inspector, MCP server, rewind and error snapshots evaluate strings against `globalThis.__arcaneAgent` after the frame. That object is plain TypeScript, so a browser can call it directly. Frame capture needs the GPU. Hot reload needs the file watcher.
 
-**What needs native code.** 72 of the 111 ops only read or write a struct when called: input, clock, camera, sprites, shapes, tilemaps, lighting, shaders, textures and audio. The device work happens later, in `dev.rs`, the renderer and the audio thread. Only file access, physics, particles and font generation do real work inside the call. Physics imports nothing but `std` [N7], so it can move to WebAssembly.
+**What needs native code.** 73 of the 106 ops only read or write a struct when called: input, clock, camera, sprites, shapes, tilemaps, lighting, shaders, textures and audio. The device work happens later, in `dev.rs`, the renderer and the audio thread. Only file access, physics and font generation do real work inside the call. Physics imports nothing but `std` [N7], so it can move to WebAssembly.
 
 ### Fallbacks that change results
 
-Engine modules test for a host 30 times in 20 files, by the presence of 24 different ops [N4]. A host that provides ops for solid textures but not `op_load_texture` gets texture 0 for everything. The memory host below hit exactly this.
+Engine modules test for a host 29 times in 19 files, by the presence of 23 different ops [N4]. A host that provides ops for solid textures but not `op_load_texture` gets texture 0 for everything. The memory host below hit exactly this.
 
 | Call | Without a window | In `arcane dev` | |
 | --- | --- | --- | --- |
@@ -180,7 +179,7 @@ The two sides ran on different V8 versions, so this is also a first parity resul
 
 | Option | For | Against | |
 | --- | --- | --- | --- |
-| Keep as it is | No work | Each feature adds an op, a presence check and a fallback that may lie. A browser would have to imitate 111 ops | No |
+| Keep as it is | No work | Each feature adds an op, a presence check and a fallback that may lie. A browser would have to imitate 106 ops | No |
 | **Split behind a host interface** | One definition, honest headless behavior, renderer choice stays open | A breaking internal change across 20 modules | **Yes, high confidence** |
 | Replace embedded V8 with Node or a browser shell | One JavaScript host fewer | Rewrites the window, input and renderer glue to save 11 µs a frame | No |
 | Move the renderer to TypeScript and WebGPU everywhere | One renderer | 9,600 lines to replace before there is a browser build to compare with | Not now. #36 can test it on one scene |
@@ -199,7 +198,7 @@ interface Host {
 
 1. **One host object, chosen at startup.** Remove every `Deno.core.ops` check from engine modules. No compatibility layer.
 2. **Headless is a host.** Node, `arcane test` and `describe` use the memory host. It keeps the camera, tiles and IDs, and records frames, so today's draw-call capture can go. Calling physics where there is none throws.
-3. **State that needs no device moves to TypeScript:** camera, bounds, tilemaps, light lists and font metrics. Remove the Rust particle ops and the physics snapshot ops, which games cannot reach.
+3. **State that needs no device moves to TypeScript:** camera, bounds, tilemaps, light lists and font metrics. The Rust particle ops and the physics snapshot ops are gone. This audit called both unreachable, but `spawnBurst()` did use the particle ops in a window. It now runs in TypeScript.
 4. **Rust keeps** the window, GPU, audio, files, physics, reload and inspector.
 5. **Input and time are data.** The frame's input goes to the game as a value. Rules get it through `step(state, action)` from the state audit, never from a global.
 

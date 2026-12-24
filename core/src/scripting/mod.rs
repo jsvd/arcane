@@ -12,9 +12,6 @@ pub mod render_ops;
 pub mod geometry_ops;
 
 #[cfg(feature = "renderer")]
-pub mod particle_ops;
-
-#[cfg(feature = "renderer")]
 pub mod target_ops;
 
 #[cfg(feature = "renderer")]

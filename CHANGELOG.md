@@ -17,6 +17,7 @@ All notable changes to Arcane are documented here.
 - **Keys with Shift held** — `isKeyDown("a")` was false while Shift was held, and pressing A, then Shift, then releasing A left `"a"` down for good. Letters now keep their name, and a key that types another symbol with Shift answers to both, such as `"="` and `"+"`. `" "` now works as a name for Space
 - **Keys after switching windows** — keys and mouse buttons no longer stay down when the window loses focus
 - **Text input in the UI showcase** — typed every letter twice, once in each case
+- **`spawnBurst()`** — emits exactly `count` particles. It used to lose some, or all when `duration` was shorter than a frame. Without a `textureId` it draws white particles. In tests it now has gravity and records its sprites
 - **Type check without a tsconfig** — `arcane dev`, `test` and `check` passed settings that TypeScript 7 rejects and TypeScript 5 failed on engine code. Files without a `tsconfig.json` are now checked with the engine's own settings, strict mode included, and relative paths work
 - **Type declarations for missing globals** — `runtime/env.d.ts` declared `setTimeout`, `clearTimeout` and `crypto.getRandomValues`, which do not exist in `arcane dev` and `arcane test`. Code that used them passed the type check and failed when it ran
 - **Frame rate in `get_frame_stats`** — `fps` came from script time alone, so it could claim thousands. It now comes from the time between frames. The result is `{ fps, frame_ms, script_ms, draw_calls }`. `script_ms` is the old `frame_time_ms`
@@ -37,6 +38,7 @@ All notable changes to Arcane are documented here.
 - **GI quality changes** — `setGIQuality()` takes full effect while the game runs. The cascade textures used to keep their first size
 
 ### Removed
+- **Rust particle simulation** — only `spawnBurst()` used it. The burst now runs in TypeScript, the same way in a window and in tests
 - **Physics snapshot ops** — internal Rust operations that no game could call. Their format lost joints, sleep and rotation
 
 ### Changed

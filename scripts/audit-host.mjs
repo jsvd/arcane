@@ -68,7 +68,6 @@ const groups = [
   ["Audio", /sound|volume|pitch|instance|spatial/, "Web Audio, after a user gesture"],
   ["Persistence", /file/, "localStorage. IndexedDB would break the synchronous API"],
   ["Physics", null, "Compile the Rust module to WebAssembly"],
-  ["Particles (Rust)", /emitter/, "None needed. The TypeScript emitters are the ones games use"],
   ["Agent, tests, UUID", /agent|report_test|uuid/, "Built in or trivial"],
 ];
 const groupOf = (op) => groups.find(([, pattern]) => (pattern ? pattern.test(op.name) : op.file === "physics_ops.rs"))?.[0];
@@ -97,7 +96,7 @@ console.log();
 
 claim("N1", "every op belongs to one group", members.get(undefined)?.map(({ name }) => name) ?? [], []);
 claim("N2", "ops per host", { all: ops.size, test: hosts.test.size, describe: hosts.describe.size, dev: hosts.dev.size },
-  { all: 114, test: 2, describe: 25, dev: 112 });
+  { all: 108, test: 2, describe: 25, dev: 106 });
 claim("N3", "arcane test has no physics, and arcane describe does",
   [hosts.test.has("op_physics_step"), hosts.describe.has("op_physics_step")], [false, true]);
 
@@ -105,13 +104,11 @@ const sniffed = runtimeFiles.flatMap((path) =>
   [...read(path).matchAll(/ops\?\.(op_\w+)\s*===\s*"function"/g)].map(([, name]) => [path, name]));
 claim("N4", "engine modules detect the host by looking for one op each",
   { checks: sniffed.length, modules: new Set(sniffed.map(([path]) => path)).size, ops: new Set(sniffed.map(([, name]) => name)).size },
-  { checks: 30, modules: 20, ops: 24 });
+  { checks: 29, modules: 19, ops: 23 });
 
 claim("N5", "ops in arcane dev that no runtime module calls. The host itself uses the first two",
   [...hosts.dev].filter((name) => callers(name).length === 0),
   ["op_crypto_random_uuid", "op_agent_store_eval_result", "op_set_instance_pitch", "op_sdf_clear"]);
-claim("N6", "the TypeScript wrappers of the Rust particle ops are not exported",
-  read("runtime/particles/emitter.ts").match(/^export .*RustEmitter/gm), null);
 claim("N7", "the physics module depends only on std and itself",
   [...new Set(globSync("core/src/physics/*.rs").flatMap((path) => [...read(path).matchAll(/^use (\w+)/gm)].map(([, crate]) => crate)))].sort(),
   ["std", "super"]);

@@ -169,9 +169,8 @@ declare module "@arcane/runtime/particles" {
   /**
    * Options for {@link spawnBurst}: a self-destructing particle burst.
    *
-   * Creates a Rust-native (or TS-native in headless) emitter that emits
-   * `count` particles over `duration` seconds, then automatically cleans up
-   * once all particles have died.
+   * It emits `count` particles over `duration` seconds and goes away once all of
+   * them have died.
    */
   export interface BurstOptions {
       /** Number of particles to emit. Default: 20. */
@@ -200,7 +199,7 @@ declare module "@arcane/runtime/particles" {
       gravityX?: number;
       /** Gravity Y acceleration. Default: 300. */
       gravityY?: number;
-      /** Texture ID for particle rendering. Default: 0. */
+      /** Texture ID for particle rendering. Default: a white texture. */
       textureId?: number;
       /** Sprite size in pixels. Default: 8. */
       size?: number;
@@ -336,7 +335,7 @@ declare module "@arcane/runtime/particles" {
    */
   export declare function getEmitterCount(): number;
   /**
-   * Draw all alive TS particles.
+   * Draw all alive particles.
    *
    * By default, particles render as filled circles via the geometry pipeline.
    * When a `textureId` is provided (either per-emitter via `EmitterConfig.textureId`
@@ -500,8 +499,6 @@ declare module "@arcane/runtime/particles" {
    *
    * Creates an emitter that emits `count` particles over `duration` seconds,
    * then automatically stops spawning and cleans up once all particles die.
-   * Uses the Rust particle backend when available; falls back to TS emitters
-   * in headless mode.
    *
    * Managed bursts are updated and drawn inside {@link updateParticles} —
    * no per-frame bookkeeping needed.

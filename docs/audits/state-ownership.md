@@ -74,7 +74,7 @@ The script lists all 92 module bindings and the 40 of 63 host bridge fields that
 
 **Clocks.** `getDeltaTime` is measured wall time, capped by the host at 0.25 s and by `maxDeltaTime` if set. Tweens, particles, transitions, animated tiles and autosave each accumulate their own copy. Physics steps at 1/60 s from a private accumulator. `Date.now` stamps history, saves, snapshots and sounds. No logical tick exists. [#14](https://github.com/jsvd/arcane/issues/14) should add one and pass it to rules.
 
-**Random streams.** Game code uses seeded `Rng` handles. `Math.random` drives TypeScript particles, shake and pitch variation, plus rules in Breakout. Rust particles use a separate xorshift stream seeded by emitter ID. `generateId` returns a random UUID.
+**Random streams.** Game code uses seeded `Rng` handles. `Math.random` drives TypeScript particles, shake and pitch variation, plus rules in Breakout. `generateId` returns a random UUID.
 
 **Identifiers.** Entity IDs are strings the game chooses, but store paths address array positions. Tween, node, animation, emitter and sound IDs come from module counters that restart at each reload. Texture and sound asset counters live in Rust and do not.
 

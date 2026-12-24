@@ -47,7 +47,6 @@ arcane/
 │   │   │   ├── render_ops.rs      — #[op2] ops: sprites, camera, tilemap, lighting, input, audio, font, viewport
 │   │   │   ├── save_files.rs    — Save files behind the op_*_file ops: key check, atomic write
 │   │   │   ├── geometry_ops.rs   — #[op2] ops: op_geo_triangle, op_geo_line → GeoState
-│   │   │   ├── particle_ops.rs   — #[op2] ops: Rust-native particle simulation
 │   │   │   ├── target_ops.rs     — #[op2] ops: render-to-texture (stub, future)
 │   │   │   └── physics_ops.rs    — #[op2] ops: physics world, bodies, constraints, queries (NOT feature-gated)
 │   │   ├── physics/               — Homebrew rigid body physics (NOT feature-gated)

@@ -90,10 +90,6 @@ The full per-frame GPU rendering pipeline executes in this order:
 
 The geometry pipeline (`core/renderer/geometry.rs`, `shaders/geom.wgsl`) draws all shape primitives (circles, lines, triangles, arcs, sectors, ellipses, rings, capsules, polygons) as colored triangles via a dedicated `TriangleList` render pipeline. It shares the sprite pipeline's camera bind group and renders after the sprite batch using `LoadOp::Load` (overlay on top of sprites, no clear). Lines are expanded into quads (2 triangles) on the CPU side.
 
-#### Particle Simulation (Rust-Native)
-
-Particle simulation runs in Rust (`core/src/scripting/particle_ops.rs`) for performance. TS creates emitters via `op_create_emitter(configJSON)`, then each frame calls `op_update_emitter(id, dt, cx, cy)` which runs integration, spawning, and killing in Rust using xorshift32 RNG and semi-implicit Euler. TS reads back packed sprite data via `op_get_emitter_sprite_data(id)` and renders via `drawSprite()`. This eliminates the O(N) per-particle op-crossing overhead of the previous pure-TS simulation.
-
 ### Physics (`core/physics/`)
 - Homebrew 2D rigid body physics (not feature-gated. Runs in `arcane dev`, `describe` and `inspect`. `arcane test` and Node do not have it, see the [host audit](audits/host-boundaries.md))
 - Shapes: AABB, circle, convex polygon
@@ -111,7 +107,7 @@ Particle simulation runs in Rust (`core/src/scripting/particle_ops.rs`) for perf
 - V8 embedding via deno_core
 - Script hot-reload (creates fresh V8 isolate on file change)
 - FFI bridge between TS game logic and Rust systems
-- Op files: `render_ops.rs` (sprites, camera, tilemap, lighting, audio), `physics_ops.rs` (bodies, constraints, queries), `geometry_ops.rs` (triangles, line segments via GeoState), `particle_ops.rs` (emitter lifecycle, simulation via ParticleState), `target_ops.rs` (render-to-texture)
+- Op files: `render_ops.rs` (sprites, camera, tilemap, lighting, audio), `physics_ops.rs` (bodies, constraints, queries), `geometry_ops.rs` (triangles, line segments via GeoState), `target_ops.rs` (render-to-texture)
 
 ### Platform (`core/platform/`)
 - Windowing (winit)
@@ -192,7 +188,6 @@ drawCircle(x, y, r, color) →      Geometry pipeline: colored triangles
 setCamera(x, y, zoom)      →      Update view matrix
 addPointLight(x, y, ...)   →      Update light uniform
 drawText(str, x, y, opts)  →      Emit text command
-updateParticles(id, dt)     →      Rust-native particle simulation + packed readback
 ```
 
 For performance-critical paths, bulk submission is available:
@@ -266,7 +261,7 @@ arcane/
 │   ├── audio/               # rodio-based sound loading + playback
 │   ├── physics/             # Homebrew 2D rigid body physics
 │   ├── agent/               # HTTP inspector + MCP server
-│   ├── scripting/           # V8 embedding, hot-reload, render/physics/geometry/particle/target ops
+│   ├── scripting/           # V8 embedding, hot-reload, render/physics/geometry/target ops
 │   └── platform/            # Windowing (winit), input (keyboard, mouse, gamepad, touch)
 │
 ├── runtime/                 # TypeScript game runtime

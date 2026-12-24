@@ -19,7 +19,7 @@ use arcane_core::scripting::geometry_ops::{GeoCommand, GeoState};
 use arcane_core::scripting::render_ops::RenderBridgeState;
 use arcane_core::scripting::sdf_ops::SdfState;
 use arcane_core::scripting::{
-    geometry_ops, particle_ops, physics_ops, render_ops, sdf_ops, target_ops, ArcaneRuntime,
+    geometry_ops, physics_ops, render_ops, sdf_ops, target_ops, ArcaneRuntime,
     ImportMap, TsModuleLoader,
 };
 use deno_core::{JsRuntime, ModuleSpecifier, OpState, RuntimeOptions};
@@ -110,7 +110,6 @@ fn create_runtime(entry: &Path, bridge: &Bridge) -> JsRuntime {
             render_ops::render_ext::init(),
             physics_ops::physics_ext::init(),
             geometry_ops::geometry_ext::init(),
-            particle_ops::particle_ext::init(),
             target_ops::target_ext::init(),
             sdf_ops::sdf_ext::init(),
             proto_ext::init(),
@@ -123,7 +122,6 @@ fn create_runtime(entry: &Path, bridge: &Bridge) -> JsRuntime {
         state.put(bridge.clone());
         state.put(Rc::new(RefCell::new(physics_ops::PhysicsState(None))));
         state.put(Rc::new(RefCell::new(GeoState::new())));
-        state.put(Rc::new(RefCell::new(particle_ops::ParticleState::new())));
         state.put(Rc::new(RefCell::new(target_ops::TargetState::new())));
         state.put(Rc::new(RefCell::new(SdfState::new())));
     }
