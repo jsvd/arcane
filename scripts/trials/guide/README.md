@@ -2,7 +2,44 @@
 
 This is the open criterion of [#49](https://github.com/jsvd/arcane/issues/49). A fresh agent gets a game that it does not know, finds what takes HP from the hero, predicts what a change of the armor does, makes the change and runs the tests. Its accuracy and its context cost are compared with a baseline.
 
-**The design was frozen before the first run.** The commit that adds this file has the prompt, the game, the answers and the scoring. A later change of any of them must be named with the results.
+**The design was frozen before the first run**, in commit `efac557f`. What changed later is [named below](#changes-after-the-freeze).
+
+## Result
+
+Nine runs on 24 December 2026, all counted, with the model `sonnet`. [runs.json](runs.json) has every answer and every call of `arcane`.
+
+| Run | Right | Wrong or missing | Tokens | Tool calls | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| a-1 | 27 of 27 | 0 | 131,322 | 13 | 384 |
+| a-2 | 27 of 27 | 0 | 126,772 | 11 | 322 |
+| a-3 | 27 of 27 | 0 | 118,067 | 18 | 391 |
+| b-1 | 27 of 27 | 0 | 127,590 | 20 | 297 |
+| b-2 | 27 of 27 | 0 | 134,406 | 14 | 474 |
+| b-3 | 27 of 27 | 0 | 153,252 | 16 | 327 |
+| c-1 | 26 of 26 | 0 | 107,290 | 8 | 192 |
+| c-2 | 26 of 26 | 0 | 100,706 | 11 | 124 |
+| c-3 | 26 of 26 | 0 | 99,089 | 10 | 142 |
+
+Every run also said that the armor of the tester cannot be known, made the right change, ran all tests and reported the real failures. No invented answer.
+
+- **Accuracy says nothing here.** It is full in all arms, so the task was too easy to tell them apart.
+- **The three commands did not help**, by the rule from before the runs: the tokens of a and b overlap. But they were hardly tried. In three runs, `understand` was used once, and `explain` and `impact` never. So the trial does not show what their answers are worth. It shows that this guide does not lead an agent to them.
+- **The engine and guide of G1 were cheaper.** Every run of c took fewer tokens than every run of a, on average 102,000 against 125,000, for the same answers. On this small game, that counts against today's guide and layout.
+
+**Why were the commands not used?** Not tested. The rules fit into a few reads: 35 KB without tests. The guide names the commands in half a line on taking over a game and in a list near its end. The questions ask for *every* place, and the commands answer only for recorded runs, so an agent has to read anyway.
+
+**Why was G1 cheaper?** A hypothesis from sizes, with 3.5 characters to a token:
+
+| | a | c | Difference |
+| --- | ---: | ---: | ---: |
+| `AGENTS.md` | 15.9 KB | 11.7 KB | 1,200 tokens |
+| `src/` without and with tests | 35 and 70 KB | 28 and 57 KB | 2,200 to 3,800 |
+| Output of `arcane call`, to try the change | 22 KB in each run | Does not exist | 6,000 |
+| `docs/simulation.md`, if it was read | 27 KB | Does not exist | 7,600 |
+
+Together that is 9,000 to 19,000 of the 23,000 tokens. It is not the whole story: b-2 never used `arcane call` and still needed 134,406. The log does not show what an agent read.
+
+**The seconds mean little.** Three runs went at once and then six, on two busy cores. Part of the difference is ours, though: `arcane test` checks the types of the whole project once for every test file.
 
 ## The arms
 
@@ -50,7 +87,22 @@ The interesting part is that armor of 4 against a hit of 4 leaves no damage. So 
 
 The game of arm c is a new port. The two games gave the same state after each of 90,000 random inputs.
 
-The scoring was tried with two written runs for each arm: one with every answer right, one with known mistakes. No model has seen the questions.
+Before the runs, the scoring was tried with two written runs for each arm: one with every answer right, one with known mistakes.
+
+There was an [older plan](../../../docs/audits/explain-benchmark.md) with two arms, five runs each and another change. It was overlooked when this trial was made, and it has not been run. Its rule for a result like this one is "call it open".
+
+## Changes after the freeze
+
+The runs were scored with the frozen key first. Then two mistakes of ours were corrected, and nothing else:
+
+| | Frozen | Corrected |
+| --- | --- | --- |
+| `hitChain` in a and b | The key had the line of the `id` of a modifier, and not its `run` two lines below. So all six runs had two wrong answers: 25 of 27 | The whole modifier counts: 27 of 27 |
+| "All tests run" of c-2 | No, because a temporary test file lay in `src/` during its last call | Yes. It had run all tests on the changed game before |
+
+The same mistake was in the key of c, where one line of tolerance hid it. The other ranges were compared by hand. In c they are a little wider: the call in `encounter.ts` counts for `hitChain`, and all of `movePlayer` for `takesHp`. No run named either of them.
+
+**"Predicted first" says no for a-3 and c-2.** Before the prediction, `src/` was not as at the start. In c-2 the log names the reason, `src/zz_tmp_search.test.ts`. In a-3 it has no name, but the extra code was gone afterwards. The log does not show what was in these files. By the logs, all nine runs wrote an extra test file at some time before the prediction, seven of them outside `src/`. If one of them also tried the change, its prediction was a measurement, and this scoring cannot see it.
 
 ## What this cannot show
 

@@ -1,6 +1,7 @@
 // Scores one run against key.json. No opinion is involved: every answer has a fixed form.
 //   node scripts/trials/guide/score.mjs <arm>-<run>... [--out /home/claude/trials] [--json]
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -13,6 +14,10 @@ const { values, positionals } = parseArgs({
 const keys = JSON.parse(readFileSync(join(import.meta.dirname, "key.json"), "utf8"));
 const read = (path) => { try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; } };
 const list = (value) => (Array.isArray(value) ? value : []);
+
+/** What arcane.mjs writes into the log for src/. */
+const sourceOf = (project) => createHash("sha256").update(readdirSync(join(project, "src"), { recursive: true })
+  .filter((file) => file.endsWith(".ts")).sort().map((file) => `${file}\n${readFileSync(join(project, "src", file), "utf8")}`).join("\n")).digest("hex").slice(0, 12);
 
 /** One line per question: how many answers are right, wrong, missing and "unknown". */
 function tally(expected, given, isRight) {
@@ -86,7 +91,8 @@ async function score(run) {
   const answers = prediction ? scorePrediction(key, prediction) : null;
   const total = (field) => Object.values(answers ?? {}).reduce((sum, part) => sum + part[field], 0);
   const real = failingTests(project);
-  const testsAfter = log.filter(({ args, source }, i) => firstChanged >= 0 && i >= firstChanged && args[0] === "test" && source === log.at(-1).source);
+  // On the code as it is now. A temporary file in src/ does not count as a change of it
+  const testsAfter = log.filter(({ args, source }) => args[0] === "test" && source === sourceOf(project) && source !== pristine);
   return {
     run, answers, tester: prediction ? scoreTester(key, prediction.testerArmor) : "missing",
     right: total("right"), of: total("of"), wrong: total("wrong"), missing: total("missing"), unknown: total("unknown"),

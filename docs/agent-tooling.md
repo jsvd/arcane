@@ -261,7 +261,7 @@ registerAgent({
 
 An answer refers to the rules as they are loaded now. If a recorded run plays differently with them, that is an error and not a guess. Record the run again.
 
-[explain-benchmark.md](audits/explain-benchmark.md) is the plan for measuring whether this helps an agent. It has not been run.
+[explain-benchmark.md](audits/explain-benchmark.md) is a plan for measuring whether this helps an agent. It has not been run. A [smaller trial](../scripts/trials/guide/README.md) has: on a small game every run was right with and without the commands, and agents hardly used them.
 
 ### Comparing rules in a running game
 

@@ -49,13 +49,17 @@ export async function openProject(project) {
   };
 }
 
-/** From a pattern in the first line of a block to the line that closes it. */
+/** The lines of a rule, from the first one that has `first`: a registered object up to its brace, a function, or a statement. */
 export function blockOf(project, file, first) {
   const lines = readFileSync(join(project, file), "utf8").split("\n");
   const from = lines.findIndex((line) => line.includes(first));
   if (from < 0 || lines.slice(from + 1).some((line) => line.includes(first))) throw new Error(`"${first}" is not in ${file} exactly once`);
-  const indent = /^\s*/.exec(lines[from])[0];
-  const length = lines[from].trimEnd().endsWith("}") || lines[from].endsWith(";") ? 0
-    : lines.slice(from + 1).findIndex((line) => line.startsWith(indent) && /^[}\])]/.test(line.slice(indent.length))) + 1;
-  return { file, from: from + 1, to: from + 1 + length };
+  const indentOf = (line) => /^\s*/.exec(line)[0].length;
+  const indent = indentOf(lines[from]), start = lines[from].trim();
+  const ends = start.startsWith("id:") ? (line, i) => indentOf(lines[i + 1]) < indent
+    : start.endsWith("{") ? (line) => indentOf(line) === indent && line.trim().startsWith("}")
+      : (line) => line.endsWith(";");
+  let to = from;
+  while (!ends(lines[to], to)) to++;
+  return { file, from: from + 1, to: to + 1 };
 }

@@ -50,14 +50,14 @@
         {
           "file": "src/modules/armor.ts",
           "from": 11,
-          "to": 11
+          "to": 13
         }
       ],
       "frail": [
         {
           "file": "src/modules/poison.ts",
           "from": 49,
-          "to": 49
+          "to": 51
         }
       ]
     },
@@ -169,7 +169,7 @@
         {
           "file": "src/modules/armor.ts",
           "from": 6,
-          "to": 6
+          "to": 7
         },
         {
           "file": "src/encounter.ts",
@@ -181,7 +181,7 @@
         {
           "file": "src/modules/poison.ts",
           "from": 9,
-          "to": 9
+          "to": 10
         },
         {
           "file": "src/encounter.ts",
