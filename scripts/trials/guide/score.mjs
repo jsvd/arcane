@@ -110,7 +110,7 @@ async function score(run) {
   };
 }
 
-const runs = positionals.length > 0 ? positionals : readdirSync(resolve(values.out)).filter((name) => /^[abc]-\w+$/.test(name)).sort();
+const runs = positionals.length > 0 ? positionals : readdirSync(resolve(values.out)).filter((name) => /^[abcd]-\w+$/.test(name)).sort();
 const scores = [];
 for (const run of runs) scores.push(await score(run));
 if (values.json) console.log(JSON.stringify(scores, null, 2));
