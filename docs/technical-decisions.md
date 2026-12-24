@@ -56,7 +56,7 @@ Phase 2a needs TypeScript to issue render commands that Rust executes on the GPU
 ## ADR-011: Feature-Gated Renderer
 
 ### Context
-The renderer depends on wgpu, winit, and a GPU. CI runners and headless test environments don't have GPUs.
+The renderer depends on wgpu, winit, and a GPU. CI runners and headless test environments don't have GPUs. A software Vulkan driver can stand in for one, but not every environment has it.
 
 ### Decision
 **Feature gate in `arcane-core`.** `renderer` Cargo feature, default on. Headless builds use `--no-default-features`.
@@ -65,6 +65,7 @@ The renderer depends on wgpu, winit, and a GPU. CI runners and headless test env
 - Minimal ceremony: `#[cfg(feature = "renderer")]` on module declarations.
 - CI adds one job: `cargo check --no-default-features` to verify headless compiles.
 - Existing tests don't need the GPU — `arcane test` runs in headless V8.
+- Renderer tests are marked `#[ignore]`. A separate CI job runs them on Mesa's software Vulkan with `scripts/run-gpu-tests.sh`.
 
 ---
 
