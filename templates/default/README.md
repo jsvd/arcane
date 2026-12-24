@@ -50,6 +50,7 @@ A project made with `arcane new --structured` splits the game further. `src/` th
 
 **From terminal:**
 - `arcane dev` — Opens a window with your game. Hot-reloads on save.
+- `npm run web` — Writes the game as a page for browsers into `dist/web`. Needs Node 24. See [Playing in a browser](https://github.com/jsvd/arcane/blob/main/docs/browser.md).
 - `arcane test` — Discovers and runs `*.test.ts` files headlessly.
 
 ### Agent Protocol

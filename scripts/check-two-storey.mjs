@@ -18,7 +18,7 @@ import { encodeRecording, seek } from "../runtime/sim/index.ts";
 import { playFrame } from "../runtime/testing/index.ts";
 import { openWindow, root } from "./agent/window.mjs";
 import { findChrome, launch, serve, SOFTWARE_GPU } from "./browser/chrome.mjs";
-import { buildBrowser } from "./build-browser.mjs";
+import { buildBrowser } from "../runtime/browser/build.mjs";
 
 const { values: options } = parseArgs({ options: {
   window: { type: "boolean" }, browser: { type: "boolean" }, keep: { type: "boolean" }, out: { type: "string" },

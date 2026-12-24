@@ -474,3 +474,25 @@ A game should run in a browser from the same TypeScript. The engine reaches the 
 - The cost is a second implementation of the draw order. A scene that both draw is compared in `check-browser.mjs --native`.
 - Reconsider it when a game for browsers needs GI, masks or materials: porting them one by one may then cost more than option 1. Physics needs WebAssembly in any case.
 - What is not supported stops the build or is named in the console. See [Playing in a Browser](browser.md#what-does-not-work).
+
+---
+
+## ADR-032: The Browser Follows the Native Renderer
+
+For [#146](https://github.com/jsvd/arcane/issues/146).
+
+### Context
+[ADR-030](#adr-030-a-typescript-host-on-webgpu-for-browsers) left out masks, materials, meshes, render targets, effects, SDF shapes and GI, and said to look at WebAssembly again before porting them one by one. The maintainer approved closing the gap. A build also needed a checkout of the engine, because the shaders lie in the Rust code.
+
+### Decision
+1. **Go on in TypeScript.** All of them are ported, with the WGSL of the engine. A build in WebAssembly was again not tried.
+2. **`runtime/browser/native.ts` is a generated copy of the shaders and the font**, committed like the declarations of the template. A test fails when it is old.
+3. **The build is a script in the runtime**, as the one for sprite sheets, and not a command of `arcane`.
+4. **Nothing of the native renderer changes.** What only Chromium refuses is switched off in the browser: it does not allow a texture to be read after an `if`, which the CRT effect and shaders of games do.
+
+### Rationale
+- The port took about 630 lines more than the first host with its 1,100, without the copied shaders. One scene for each feature shows the same picture in both, apart from edges.
+- Reading the shaders from Rust files would tie a build to the source of the engine. Writing them into a project from `cli/build.rs` would do as well, but nothing could test it without a Rust build. The cost of the copy is one command after a change to a shader.
+- A command `arcane web` would still need Node to remove types and to find modules. It can call this script later.
+- **The cost stays: two implementations of one renderer.** Each new kind of draw has to be added twice, and until then the build stops at it. If that happens often, WebAssembly is worth measuring.
+- Physics still needs a decision of its own.

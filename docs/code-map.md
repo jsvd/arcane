@@ -164,13 +164,21 @@ arcane/
 │   │   ├── start.ts               — start(): waits for the GPU, makes the host, loads the game, runs its frames
 │   │   ├── host.ts                — createPageHost(): the interface on the parts below
 │   │   ├── renderer.ts            — Draws a frame with WebGPU and the native WGSL
-│   │   ├── plan.ts                — Order of draws and numbers for the GPU, as in the native renderer
+│   │   ├── plan.ts                — Order of draws, masks, depths and numbers for the GPU, as in the native renderer
+│   │   ├── effects.ts             — Post-processing effects
+│   │   ├── sdf.ts                 — The shader of an SDF shape
+│   │   ├── radiance.ts            — Global illumination
+│   │   ├── gpu.ts                 — Short forms for WebGPU
+│   │   ├── native.ts              — Shaders and font of the native renderer, written by scripts/generate-native.mjs
 │   │   ├── font.ts                — Textures of the built-in font
 │   │   ├── input.ts               — PageInput: DOM events into FrameInput
 │   │   ├── audio.ts               — Sound commands with Web Audio
 │   │   ├── storage.ts             — Saves in localStorage
 │   │   ├── unsupported.ts         — What a browser cannot show, and what the player gets instead
-│   │   └── no-agent.ts            — Takes the place of agent/ in public builds
+│   │   ├── no-agent.ts            — Takes the place of agent/ in public builds
+│   │   ├── build.mjs              — Builds a game as static files, in a project too
+│   │   ├── probe.mjs              — Plays the first frames of a game for build.mjs, to see what it uses
+│   │   └── index.html             — The page around a game
 │   ├── testing/
 │   │   ├── harness.ts             — Universal test harness (Node + V8)
 │   │   ├── frames.ts              — recordFrame(), playFrame(), assertSpriteDrawn(), assertTextDrawn()
@@ -430,9 +438,9 @@ arcane/
 │   ├── check-faults.mjs           — Breaks a copy of the engine and checks that the tests notice
 │   ├── check-guides.mjs           — Compares the guides with the engine: links, modules, commands, examples, this map
 │   ├── check-parity.mjs           — Plays the same games in Node and in embedded V8
-│   ├── build-browser.mjs          — Builds a game as static files for browsers
-│   ├── check-browser.mjs          — Plays such builds in Chromium and compares them with Node and the native window
-│   ├── browser/                   — Page template, probe, Chromium driver and test pages of these two
+│   ├── generate-native.mjs        — Copies the native shaders and font into runtime/browser/native.ts
+│   ├── check-browser.mjs          — Plays browser builds in Chromium and compares them with Node and the native window
+│   ├── browser/                   — Chromium driver, test pages and the scenes that are compared
 │   ├── check-encounter.mjs        — Prints the frames and forks of the reference encounter
 │   ├── check-two-storey.mjs       — Plays the two-storey encounter headless, in a window and in Chromium, and keeps its history
 │   ├── check-stacked-floors.mjs   — Compares stacked floors in a window with reference frames, and clicks on them

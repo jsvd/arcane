@@ -13,7 +13,7 @@ cargo run -- dev demos/two-storey-encounter/encounter-visual.ts    # a window
 node --test demos/two-storey-encounter/*.test.ts                   # rules, window, saves and history, without a window
 node scripts/check-two-storey.mjs                                  # every route through the agent, with a trace of each turn
 node scripts/check-two-storey.mjs --window --browser               # the same in a native window and in Chromium, with captures
-node scripts/build-browser.mjs demos/two-storey-encounter/encounter-visual.ts --out dist/gatehouse --title "The Gatehouse"
+node runtime/browser/build.mjs demos/two-storey-encounter/encounter-visual.ts --out dist/gatehouse --title "The Gatehouse"
 arcane explain key --run trick --entry demos/two-storey-encounter/encounter-visual.ts   # which rule moved the key, and why
 ```
 

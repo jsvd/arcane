@@ -1,23 +1,17 @@
 import type { Asset, AudioCommand, FrameOutput } from "../host/types.ts";
+import { isEffect } from "./effects.ts";
 
-/** What a browser build cannot do yet, and what the player gets instead. */
-export const UNSUPPORTED = {
-  masks: "withMask() does not limit anything. What it holds is shown whole",
-  materials: "Materials are left out: their sprites have no relief and do not glow",
-  meshes: "Meshes are left out, so characters made of them do not show",
-  effects: "Post-processing effects are left out",
-  "render targets": "Render targets stay empty, and sprites that show one are left out",
-  sdf: "SDF shapes are left out. drawCircle() and the other shapes work",
-  gi: "Global illumination is left out, with directional and spot lights. Ambient and point lights work",
-  gamepads: "Gamepads are not read",
-} as const;
-
+/** What a page leaves out, and what the player gets instead. */
 export type Unsupported = { feature: string; effect: string };
 
-const known = (feature: keyof typeof UNSUPPORTED): Unsupported => ({ feature, effect: UNSUPPORTED[feature] });
+export const GAMEPADS: Unsupported = { feature: "gamepads", effect: "Gamepads are not read" };
+
 /** Something that a newer engine has and this host has never heard of. */
 const unknown = (feature: string): Unsupported => ({ feature, effect: "The browser host does not know it, so it is left out" });
 
+/** Everything that the renderer looks at. */
+const FRAME_FIELDS = ["camera", "background", "lighting", "passes", "shaderParams", "effectParams", "audio"];
+const LIGHTING_FIELDS = ["ambient", "pointLights", "directionalLights", "spotLights", "emissives", "occluders", "gi"];
 const PASS_FIELDS = ["target", "space", "masks", "sprites", "vertices", "shapes", "sdf", "texts"];
 const SOUND_COMMANDS: AudioCommand["type"][] = [
   "play", "playAt", "move", "stop", "stopAll", "instanceVolume", "busVolume", "masterVolume",
@@ -27,33 +21,28 @@ const SOUND_COMMANDS: AudioCommand["type"][] = [
 export function unsupportedAsset(asset: Asset): Unsupported | null {
   switch (asset.type) {
     case "image": case "color": case "pixels": case "bitmap-font": case "msdf-atlas":
-    case "shader": case "msdf-shader": case "sound":
+    case "material": case "mesh": case "target": case "shader": case "msdf-shader": case "sound":
       return null;
-    case "material": return known("materials");
-    case "mesh": return known("meshes");
-    case "effect": return known("effects");
-    case "target": return known("render targets");
+    case "effect": return isEffect(asset.effect) ? null : unknown(`the effect "${asset.effect}"`);
     default: return unknown(`assets of type "${(asset as { type: string }).type}"`);
   }
 }
 
 /** What of a frame a browser cannot show. */
-export function unsupportedInFrame({ passes, lighting, audio }: FrameOutput): Unsupported[] {
+export function unsupportedInFrame(frame: FrameOutput): Unsupported[] {
   const found: Unsupported[] = [];
-  for (const pass of passes) {
-    if (pass.target !== null) found.push(known("render targets"));
-    if (pass.masks.length) found.push(known("masks"));
-    if (pass.sdf.length || pass.masks.some(({ draws }) => draws.sdf.length)) found.push(known("sdf"));
-    for (const draws of [pass, ...pass.masks.map((mask) => mask.draws)]) {
-      if (draws.vertices.length) found.push(known("meshes"));
-      for (const [field, value] of Object.entries(draws)) {
-        const empty = value === null || value === undefined || (value as { length?: number }).length === 0;
-        if (!PASS_FIELDS.includes(field) && !empty) found.push(unknown(`draws of the kind "${field}"`));
-      }
+  const check = (values: object, known: readonly string[], name: (field: string) => string) => {
+    for (const [field, value] of Object.entries(values)) {
+      const empty = value === null || value === undefined || value.length === 0;
+      if (!known.includes(field) && !empty) found.push(unknown(name(field)));
     }
+  };
+  check(frame, FRAME_FIELDS, (field) => `"${field}" of a frame`);
+  check(frame.lighting, LIGHTING_FIELDS, (field) => `lights of the kind "${field}"`);
+  for (const pass of frame.passes) {
+    for (const draws of [pass, ...pass.masks.map((mask) => mask.draws)]) check(draws, PASS_FIELDS, (field) => `draws of the kind "${field}"`);
   }
-  if (lighting.gi.enabled) found.push(known("gi"));
-  for (const { type } of audio) {
+  for (const { type } of frame.audio) {
     if (!SOUND_COMMANDS.includes(type)) found.push(unknown(`the sound command "${type}"`));
   }
   return found;
