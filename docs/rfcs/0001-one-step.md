@@ -121,7 +121,7 @@ After step 3, the store can return from `git revert` of one PR.
 | --- | --- | --- |
 | #13, #14, #16, #22, #24, #47, #48, #50, #52 | #61: bound the action log instead of store history. #23: one adapter. #18: prove a rule that returns state, not a mutation | Physics capture, until a game needs to fork during physics |
 
-The host interface has no issue yet. It comes before #25, #26, #32 and #36, and can run beside M3, because rules made with `step` never call the host. Camera and tilemaps move to TypeScript first, then the interface with an adapter over today's operations, then a headless host for tests.
+The host interface is [#81](https://github.com/jsvd/arcane/issues/81). It comes before #25, #26, #32 and #36, and can run beside M3, because rules made with `step` never call the host. Camera and tilemaps move to TypeScript first, then the interface with an adapter over today's operations, then a headless host for tests.
 
 ## Objections
 
