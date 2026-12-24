@@ -120,14 +120,14 @@ What differs lies at edges of glyphs, circles and turned sprites. Two drivers dr
 
 | Public build | Files | Size | Sent with gzip |
 | --- | ---: | ---: | ---: |
-| Hunt | 132 | 972 KB | 279 KB |
-| Breakout | 115 | 890 KB | 251 KB |
-| Sprite demo, with an image and a sound | 93 | 757 KB | 233 KB |
-| New project | 106 | 778 KB | 217 KB |
+| Hunt | 135 | 1007 KB | 290 KB |
+| Breakout | 119 | 929 KB | 264 KB |
+| Sprite demo, with an image and a sound | 97 | 794 KB | 245 KB |
+| New project | 111 | 819 KB | 231 KB |
 
 More than a small game needs, because comments, all shaders and all modules behind the barrel files are in it.
 
-`node scripts/check-browser.mjs --timings` gave these on 2 shared virtual cores with other work running (load 7 to 8). The first frame came 1.3 to 3.2 seconds after opening the page, with an empty cache and from the same computer. Frames were 67 to 125 ms apart (median), of which 1 to 4 ms were script. The rest is drawing 800 by 600 pixels on the CPU. **These times say nothing about real hardware.**
+`node scripts/check-browser.mjs --timings` gave these on 2 shared virtual cores with other work running (load 4 to 5). The first frame came 0.6 to 1.5 seconds after opening the page, with an empty cache and from the same computer. Frames were 50 to 83 ms apart (median), of which 1 to 4 ms were script. The rest is drawing 800 by 600 pixels on the CPU, where light is slow: the gatehouse took 100 ms for a frame without its light, 550 ms with `floors` and 930 ms with `rays`, and global illumination takes seconds. **These times say nothing about real hardware.**
 
 ## How it is built
 
