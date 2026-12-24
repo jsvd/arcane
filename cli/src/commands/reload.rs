@@ -521,22 +521,35 @@ registerAgent({{ game, world: () => world, commit }});
     #[test]
     fn files_that_never_settle_are_given_up() {
         let mut game = Game::start(&code(1, ""));
-        let path = game.folder.path().join("game.ts");
+        let folder = game.folder.path().to_path_buf();
+        fs::create_dir_all(folder.join(".arcane/saves")).unwrap();
+        // Renamed into place, because a paused writer could leave an empty file, which is a settled one
+        let replace = move |name: &str, text: &str| {
+            fs::write(folder.join("next"), text).unwrap();
+            fs::rename(folder.join("next"), folder.join(name)).unwrap();
+        };
+        // Each trial lasts until its file was replaced, however slow the machine is
+        let wait = "const saves = createFileStorage(), first = Number(saves.read('n')); while (Number(saves.read('n')) < first + 2) {}";
+        let write = move |i: u32| {
+            replace("game.ts", &code(2, &format!("{wait} // {i}")));
+            replace(".arcane/saves/n.json", &i.to_string());
+        };
+        write(1);
         let (stop, stopped) = std::sync::mpsc::channel::<()>();
         let writer = std::thread::spawn(move || {
-            for i in 0.. {
-                fs::write(&path, code(2, &format!("// {i}"))).unwrap();
+            for i in 2.. {
+                write(i);
                 if stopped.recv_timeout(Duration::from_millis(2)).is_ok() {
                     break;
                 }
             }
         });
-        std::thread::sleep(Duration::from_millis(50));
         let (status, body) = game.reload();
         stop.send(()).unwrap();
         writer.join().unwrap();
         assert_eq!((status, &body["revision"]), (422, &json!(1)), "{body}");
         assert!(body["error"].as_str().unwrap().contains("changed while they were read"), "{body}");
+        game.write(&code(2, ""));
         assert_eq!(game.reload().1["status"], "reloaded");
     }
 
