@@ -411,7 +411,7 @@ Several effect presets in `demos/shader-showcase/` produce incorrect or no visua
 
 ### World Authoring DSL
 
-**Status:** Open (Design in docs/world-authoring.md, not yet implemented)
+**Status:** First slice done as plain data instead of functions: [`compileLevel`](world-authoring.md#levels-as-data) ([#34](https://github.com/jsvd/arcane/issues/34)). It has a legend, rooms, blocks, connections, places and decoration
 **Severity:** Low — current APIs work, this is convenience
 
 Declarative world definition APIs for agent-friendly scene authoring:

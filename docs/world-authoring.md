@@ -8,8 +8,99 @@ Arcane has no visual scene editor. No `.tscn` files. No drag-and-drop. Scenes ar
 - **Tilemaps**: `createTilemap()`, `setTile()`, `drawTilemap()` from `@arcane/runtime/rendering`
 - **Scene manager**: `createScene()`, `pushScene()`, `popScene()` from `@arcane/runtime/scenes`
 - **Procedural generation**: Wave Function Collapse (WFC) from `@arcane/runtime/procgen`
+- **Levels as data**: `compileLevel()` from `@arcane/runtime/spatial`, for rooms with height, named places and stairs
 
-> **Future direction:** Higher-level world/room/encounter DSLs (`scene()`, `world()`, `room()`, `encounter()`, etc.) are planned but not yet implemented. The patterns below use today's working APIs.
+## Levels as Data
+
+`compileLevel` turns plain data into a level that rules, drawing and agents share. It refuses a level that is broken and says where.
+
+```typescript
+import { compileLevel, TILE_UNITS as T } from "@arcane/runtime/spatial";
+
+export const crypt = compileLevel({
+  legend: {
+    ".": "floor",
+    "o": "hole",
+    "#": { name: "wall", height: 2 * T },
+  },
+  rooms: [
+    { id: "crypt", map: ["######", "#....#", "#....#", "####.#"] },
+    { id: "gallery", at: [0, 4], z: T, map: ["......", "..oo.."] },
+  ],
+  blocks: [{ id: "step", room: "crypt", at: [4, 3], height: T / 2 }],
+  connections: [{ id: "stairs", kind: "stairs", path: [{ room: "crypt", at: [4, 2] }, "step", { room: "gallery", at: [4, 0] }] }],
+  walker: { height: 96, uses: ["stairs"] },
+  entrance: { id: "hero", room: "crypt", at: [1, 1] },
+  exits: [{ id: "balcony", room: "gallery", at: [0, 1] }],
+  places: [{ id: "ghoul", room: "gallery", at: [5, 1] }],
+  decoration: [{ id: "moss", room: "crypt", density: 0.4 }],
+});
+```
+
+| Part of the source | What it becomes |
+| --- | --- |
+| `rooms` | One floor for each, with the ID of the room. `at` is its first tile in the level and `z` its height in units |
+| `legend` | `"floor"`, `"hole"`, or a named kind of wall. All tiles of one kind in a room are one solid, here `crypt.wall`, so its ID stays when the map changes |
+| `blocks` | One solid each, for what rules or stairs refer to. `at` and `size` count in tiles and allow fractions, for thin walls |
+| `connections` | Ways such as stairs, over blocks and parts of floors |
+| `entrance`, `exits`, `places` | A [spot](spatial.md#data) for each ID, such as `crypt.places.ghoul`. A mistyped ID is a type error |
+| `decoration` | Pieces to draw. The rules never see them |
+
+**Positions count from the upper left corner of the map of their room.** So a room moves with everything in it.
+
+The result has three parts. `space` is a [`Space`](spatial.md#data): keep it in the state, and rules, paths, lines, the picture and `arcane inspect game.ts space.solids` all use the same one. `places` says where actors start. `decoration` is for drawing, so leave it out of the state.
+
+```typescript
+setup: (rng) => ({ space: crypt.space, hero: crypt.places.hero, ghoul: { ...crypt.places.ghoul, hp: rng.roll("2d6") } }),
+```
+
+[ruin.ts](../demos/two-storey-ruin/ruin.ts) is a level like this. [hunt-visual.ts](../demos/two-storey-ruin/hunt-visual.ts) plays it in a window.
+
+### What Is Checked
+
+`levelProblems(source)` lists everything wrong, and `compileLevel` throws the same list. Here a crate hangs over the step:
+
+```
+The level has 3 problems:
+  crypt (4, 3), "stairs": No way from place 0 to place 1: "crate" is in the way
+  gallery (4, 0), "stairs": No way from place 1 to place 2: "crate" is in the way
+  gallery (0, 1), "balcony": The walker cannot get there from "hero"
+```
+
+Each problem has a `code`, the `room`, the `object`, the tile `at` in the map of that room, and a `message`.
+
+| Code | Meaning |
+| --- | --- |
+| `unknown-id` | A room or block that does not exist. If a path names a missing block, the tile is that of the place beside it in the path |
+| `duplicate-id` | All IDs of a level are different, also between a room and a place |
+| `bad-map` | An empty map, rows of different lengths, or a character that is not in the legend |
+| `bad-number` | Not in whole units or tiles, no size, or a negative density |
+| `overlap` | Two solids share space. Touching is fine, and so is standing in a hole. The later one in the source is reported, at the first shared tile |
+| `bad-place` | No floor under the whole tile, or something is in the way. The walker has to fit at the entrance and the exits. At other places only the middle has to be free |
+| `bad-connection` | A place that is not on its floor, places that are not side by side, or no room to pass. Wide stairs need one lane that works |
+| `unreachable-exit` | The `walker` has no path from the entrance, by the [rules of movement](spatial.md#movement) |
+
+The first four are checked first. The others need a level that can be built, so they appear once those are fixed.
+
+A connection is checked with the size of the walker if the walker can use its kind. Otherwise it only has to let something through.
+
+### Decoration
+
+- `density` is the number of pieces for each floor tile of the map. A tile holds at most one piece of a layer. Pieces keep away from walls, blocks, holes, named places and the ends of connections.
+- **It always ends.** Each tile is looked at once. If the space runs out, `pieces` is shorter than `wanted`.
+- **It cannot change the game.** Each layer has a random stream made from its ID and its `seed`. The dice of the world are not used, and nothing in `space` or `places` depends on it.
+- A higher density adds pieces and moves none. A new object removes only the pieces under it.
+- If rules can break a floor, check it before drawing: `supports(floor, tileArea(piece.gx, piece.gy))`.
+
+### Cost and Limits
+
+Compiling the ruin takes about 0.6 ms. Two floors of 100 × 100 tiles with 500 blocks take about 170 ms, with checks. CPU time, medians with Node 24 on a busy two-core machine. Compile once and not every frame.
+
+- A room is one floor at one height. Stairs are blocks.
+- A place is on the floor of a room and not on a block.
+- Only the walker's way from the entrance to each exit is checked. A one-way drop can still trap it. Use [`checkReachableStates`](simulation.md#every-reachable-state) for that.
+- Two places can be on the same tile.
+- Decoration is spread evenly at random, without clusters or distances.
 
 ## Procedural Generation (Wave Function Collapse)
 

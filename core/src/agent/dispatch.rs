@@ -30,53 +30,48 @@ pub fn handle_request(runtime: &mut ArcaneRuntime, req: InspectorRequest) -> Ins
             )
             .map(InspectorResponse::text)
         }
-        InspectorRequest::ListActions => {
-            eval(runtime, "JSON.stringify(agent.listActions())").map(InspectorResponse::json)
+        InspectorRequest::Agent { method, params } => ask_agent(runtime, method, &params),
+        InspectorRequest::PlayFrames { params, capture: None } => {
+            ask_agent(runtime, "play_frames", &params)
         }
-        InspectorRequest::ExecuteAction { name, args } => {
-            run_action(runtime, "executeAction", &name, &args)
-        }
-        InspectorRequest::SimulateAction { name, args } => {
-            run_action(runtime, "simulateAction", &name, &args)
-        }
+        // Refuse before any frame runs, so that the client can try again without the capture.
+        InspectorRequest::PlayFrames { capture: Some(_), .. }
+        | InspectorRequest::CaptureFrame { .. } => Err(InspectorResponse::no_picture()),
         InspectorRequest::Rewind => {
             eval(runtime, "JSON.stringify(agent.rewind())").map(InspectorResponse::json)
         }
         InspectorRequest::CaptureSnapshot => {
             eval(runtime, "JSON.stringify(agent.captureSnapshot())").map(InspectorResponse::json)
         }
-        InspectorRequest::HotReload
-        | InspectorRequest::GetFrameStats
-        | InspectorRequest::CaptureFrame { .. } => Err(InspectorResponse::error(
-            500,
-            "Request must be handled by the window host".into(),
+        InspectorRequest::HotReload | InspectorRequest::GetFrameStats => Err(InspectorResponse::error(
+            501,
+            "This needs a window. Use arcane dev".into(),
         )),
     };
     response.unwrap_or_else(|error| error)
 }
 
-/// Run an action. A result with `ok: false` keeps its body and gets status 422.
-fn run_action(
+/// Pass a request on to the game. The answer starts with three digits of status.
+fn ask_agent(
     runtime: &mut ArcaneRuntime,
     method: &str,
-    name: &str,
-    args: &str,
+    params: &str,
 ) -> Result<InspectorResponse, InspectorResponse> {
-    // The leading flag avoids parsing the whole result here to find `ok`.
     let out = eval(
         runtime,
-        &format!(
-            "(r => (r.ok ? '+' : '-') + JSON.stringify(r))(agent.{method}({}, {}))",
-            js_string(name),
-            js_string(args)
-        ),
+        &format!("agent.request({}, {})", js_string(method), js_string(params)),
     )?;
-    let (flag, body) = out.split_at(1);
-    let mut response = InspectorResponse::json(body.to_string());
-    if flag == "-" {
-        response.status = 422;
-    }
-    Ok(response)
+    let (status, body) = out.split_at_checked(3).unwrap_or(("", &out));
+    let status = status.parse().map_err(|_| {
+        InspectorResponse::error(500, format!("The agent gave no status: {out}"))
+    })?;
+    Ok(InspectorResponse { status, ..InspectorResponse::json(body.to_string()) })
+}
+
+/// Which frame was drawn last, with its tick, input and probes. Empty without an agent.
+pub fn describe_frame(runtime: &mut ArcaneRuntime) -> InspectorResponse {
+    ask_agent(runtime, "observe", "{}")
+        .unwrap_or_else(|_| InspectorResponse::json("{}".into()))
 }
 
 /// Evaluate `expression` with `agent` bound to the registered agent.

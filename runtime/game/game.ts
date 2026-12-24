@@ -125,6 +125,7 @@ export function createGame(config?: GameConfig): Game {
         setState: stateConfig.set,
         describe: stateConfig.describe,
         actions: stateConfig.actions,
+        probes: stateConfig.probes,
       });
     },
   };

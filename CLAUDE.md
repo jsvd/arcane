@@ -25,7 +25,7 @@ arcane/
 │   ├── architecture.md            — Two-layer design (Rust + TypeScript)
 │   ├── simulation.md              — defineGame() and step(): guarantees, order, limits
 │   ├── spatial.md                 — Height, stacked surfaces, intervals, ties, movement, projection
-│   ├── world-authoring.md         — Code-defined scenes, worlds, tilemaps
+│   ├── world-authoring.md         — Code-defined scenes, levels as data, tilemaps
 │   ├── agent-tooling.md           — Claude Code agents, skills, MCP tools
 │   ├── audits/                    — Measured reviews behind architecture decisions
 │   ├── development-workflow.md    — Parallel dev, model selection, worktrees
@@ -105,6 +105,7 @@ arcane/
 │           ├── dev.rs             — `arcane dev` — window + game loop + hot-reload + inspector + audio
 │           ├── describe.rs        — `arcane describe` — text description of game state
 │           ├── inspect.rs         — `arcane inspect` — query specific state paths
+│           ├── call.rs            — `arcane call` — MCP tools without a window
 │           ├── check.rs           — `arcane check` — fast type-check
 │           └── catalog.rs         — `arcane catalog` — visual asset browser with persistent cart
 ├── runtime/
@@ -153,6 +154,7 @@ arcane/
 │   │   ├── recording.ts           — createRecorder(), replay(), encodeRecording(), decodeRecording()
 │   │   ├── seek.ts                — seek(), fork(): any tick of a recording, branches with a lineage
 │   │   ├── compare.ts             — World hashes, first difference between two worlds
+│   │   ├── trace.ts               — createTracer(), explainChange(), staleRules(): which rule changed a field
 │   │   ├── trig.ts                — sin() and cos() that are the same in every host
 │   │   ├── rule-scope.ts          — Refuses device, physics and effect calls inside rules
 │   │   └── index.ts               — Barrel export
@@ -208,6 +210,9 @@ arcane/
 │   │   ├── line.ts                — checkLine(): what stops sight or a projectile, lineOverlay()
 │   │   ├── iso-view.ts            — spaceToPixels(), pixelsToSpace(), pickSurfaces()
 │   │   ├── space.ts               — tileArea(), spaceProblems()
+│   │   ├── level-types.ts         — LevelSource, Level, LevelProblem: levels as data
+│   │   ├── level.ts               — compileLevel(), levelProblems(): see docs/world-authoring.md
+│   │   ├── decoration.ts          — Seeded decoration that rules never see
 │   │   └── index.ts               — Barrel export
 │   ├── pathfinding/
 │   │   ├── types.ts               — PathGrid, PathOptions, PathResult, SearchResult
@@ -230,6 +235,7 @@ arcane/
 │   │   ├── types.ts               — AgentConfig, ActionInfo, DescribeOptions, etc.
 │   │   ├── protocol.ts            — registerAgent(), AgentProtocol on globalThis
 │   │   ├── sim.ts                 — Agent adapter for games that run on step()
+│   │   ├── adapter.ts, request.ts, view.ts — Adapter interface, request checks and results, selected state
 │   │   ├── describe.ts            — Default text description renderer (minimal/normal/detailed)
 │   │   ├── mcp.ts                 — MCP tool definitions, request builders
 │   │   ├── index.ts               — Barrel export
@@ -269,7 +275,7 @@ arcane/
 │   ├── sprite-demo/               — Phase 5.5 demo: asset loading validation with sprite sheet + sound
 │   ├── tilemap-showcase/          — Phase 14 demo: layers, auto-tiling, animated tiles
 │   ├── tower-defense/             — Phase 5 demo: tower placement, enemy waves, pathfinding
-│   ├── two-storey-ruin/           — Shared test level for height, navigation, sight and stacked rendering, and a small game on it (no window)
+│   ├── two-storey-ruin/           — Shared test level for height, navigation, sight, authoring and stacked rendering, and a small game on it
 │   ├── ui-showcase/               — Phase 16 demo: interactive UI widgets
 │   ├── verified-transfer/         — Proof pilot: a transfer as data, run in a game and checked by Z3
 │   ├── visual-polish/             — Phase 21 demo: transitions, nine-slice, trails, floating text
@@ -284,6 +290,7 @@ arcane/
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
 │   ├── prove-transfer.mjs         — Optional: proves the rule in demos/verified-transfer with a pinned Z3
 │   ├── run-gpu-tests.sh           — Ignored renderer tests; needs a GPU or software Vulkan
+│   ├── check-agent-window.mjs     — Plays frames in a real window and compares pictures with ticks
 │   ├── smoke-demos.sh             — Starts every visual demo under Xvfb and checks that it renders
 │   ├── run-coverage.sh            — Node TS tests with V8 coverage
 │   └── run-coverage-rust.sh       — Rust tests with cargo-llvm-cov coverage

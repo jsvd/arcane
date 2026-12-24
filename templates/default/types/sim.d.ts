@@ -242,6 +242,7 @@ declare module "@arcane/runtime/sim" {
   }>;
   type Values = Readonly<Record<string, unknown>>;
   /** Return the first difference between two worlds, or null. The state comes before the random cursor. */
+  /** A short name for a text. */
   /** A short name for everything in a world. Equal worlds have equal hashes in every host. */
   export {};
 
@@ -735,6 +736,8 @@ declare module "@arcane/runtime/sim" {
    * result.events; // [{ type: "damage", target: "goblin", amount: 2, cause: { action: "hit", index: 0 } }]
    */
   export declare function step<G extends AnyGame>(game: G, world: World<StateOf<G>>, actions: readonly ActionOf<G>[]): StepResult<G>;
+  type Watch = (state: unknown, cause: Cause | null) => void;
+  export {};
 
   /** Turns measured frame time into whole ticks. */
   export type Ticker<G extends AnyGame> = Readonly<{
@@ -780,6 +783,141 @@ declare module "@arcane/runtime/sim" {
   export declare function createTicker<G extends AnyGame>(game: G, options?: Readonly<{
       maxCatchUp?: number;
   }>): Ticker<G>;
+
+  /** A field that a rule looked at before it wrote. This is not proof that it made a difference. */
+  type FieldRead = Readonly<{
+      /** As in the manifest: `[*]` is any entry of a list. */
+      path: string;
+      /** Its value then. Left out for an object that was taken whole and for entries of a list. */
+      value?: unknown;
+      /** The object was copied or passed on as a whole. Which of its fields matter is unknown. */
+      whole?: true;
+      /** The first line that read it, or null if unknown. */
+      at: string | null;
+  }>;
+  /** One rule that ran, and what for. */
+  type RuleRun = Readonly<{
+      /** The rule, named as in the manifest: "action:strike", "system:heal" or "reaction:wound". */
+      by: string;
+      /** Where it is written, as "file:line". Null means unknown. */
+      source: string | null;
+      /** A hash of the rule's own text, for `staleRules`. Hosts keep the text differently, so it only fits one of them. */
+      code: string;
+      /** For an action: what was asked for. */
+      action?: Readonly<{
+          type: string;
+          [argument: string]: unknown;
+      }>;
+      /** For a reaction: the event it answered. `index` is its position in the events of the step. */
+      event?: Readonly<{
+          index: number;
+          type: string;
+          values: Readonly<Record<string, unknown>>;
+      }>;
+  }>;
+  /** One change of the field. */
+  type FieldWrite = Readonly<{
+      /** The rule that ran while the field changed, or null when it changed outside every rule. */
+      by: string | null;
+      before: unknown;
+      after: unknown;
+      /** From the action or system that began it to the rule that wrote. Empty when `by` is null. */
+      causes: readonly RuleRun[];
+      /** What the writer looked at. Only `explainChange` finds out. Left out when it is not known. */
+      reads?: readonly FieldRead[];
+  }>;
+  /** Why a field has its value after one tick. Plain data. */
+  export type Explanation = Readonly<{
+      game: string;
+      revision: number;
+      field: string;
+      /** The tick of the world that the values are from, or null when there is no such tick. */
+      tick: number | null;
+      /**
+       * "complete": every change has its rule. No change at all counts too.
+       * "incomplete": some of it is known. "unknown": none of it is, and `writes` names no rule.
+       */
+      attribution: "complete" | "incomplete" | "unknown";
+      /** The value after the tick before, and after this one. Both `undefined` when they are not known. */
+      from: unknown;
+      to: unknown;
+      /** Every change within the tick, in order. Each begins with the value that the one before it left. */
+      writes: readonly FieldWrite[];
+      /** What is not known, and why. */
+      unknown: readonly string[];
+  }>;
+  export type TracerOptions = Readonly<{
+      /**
+       * Fields to trace, with everything in them. `[*]` is any entry of a list, as in `state.units[*].hp`.
+       * Default: the whole state, which also keeps old versions of everything that changed.
+       */
+      fields?: readonly string[];
+      /** How many writes and events to hold, or `"all"`. Whole ticks are dropped, the oldest first. Default: 10,000. */
+      keep?: number | "all";
+  }>;
+  /** Steps a game and remembers which rule changed what. */
+  export type Tracer<G extends AnyGame> = Readonly<{
+      /** The first and last tick that can be explained, or null before the first step. After a drop, `first` can be later than `last`. */
+      first: number | null;
+      last: number | null;
+      /** Writes and events held now. Never more than `keep`. */
+      held: number;
+      /**
+       * The same as `step(game, world, actions)`, with the same result. Use it where the live world is stepped,
+       * and plain `step` for previews. A world from another run or from before a rewind starts the trace over.
+       */
+      step(world: World<StateOf<G>>, actions: readonly ActionOf<G>[]): StepResult<G>;
+      /**
+       * Explain a field at a tick, or its latest change if no tick is given. What the trace cannot
+       * tell is reported as unknown.
+       *
+       * @throws Error if the path cannot be read, or has a `[*]`.
+       */
+      explain(field: string, tick?: number): Explanation;
+  }>;
+  /**
+   * Trace a game: step it, and later ask which rules changed a field, from the action or system that began it
+   * to the write. A game that is stepped with plain `step` is not traced and pays nothing.
+   *
+   * Only what was seen is reported. A change that no rule made, such as an edited world, has no writer.
+   *
+   * @example
+   * const tracer = createTracer(skirmish, { fields: ["state.goblin.hp"] });
+   * world = tracer.step(world, [{ type: "hit" }]).world;
+   * const { writes, from, to } = tracer.explain("state.goblin.hp");
+   * writes[0].by;                             // "reaction:hurt"
+   * writes[0].causes.map(({ by }) => by);     // ["action:hit", "reaction:hurt"]
+   */
+  export declare function createTracer<G extends AnyGame>(game: G, options?: TracerOptions): Tracer<G>;
+  /**
+   * Explain a field at a tick of a recording. The tick is played again with these rules and compared with the
+   * recording. The result is what a tracer said in the live game, and also what each writer looked at.
+   *
+   * @throws Error if the recording is from another game or revision, if these rules play it differently, if the
+   *   path cannot be read, or if a native physics world exists.
+   *
+   * @example
+   * const { writes } = explainChange(skirmish, decodeRecording(json), "state.goblin.hp", 12);
+   * writes[0].reads; // [{ path: "state.goblin.armor", value: 2, at: "rules.ts:14" }, …]
+   */
+  export declare function explainChange<G extends AnyGame>(game: G, recording: Recording<G>, field: string, tick: number): Explanation;
+  /** A rule of an explanation that is not the same any more. */
+  type StaleRule = Readonly<{
+      /** The rule, or "game:duel" when the game or its revision is another one. Nothing in the explanation can be trusted then. */
+      by: string;
+      /** "moved": the same text on another line. "changed": other text, or text from another host. */
+      reason: "moved" | "changed" | "gone" | "revision";
+      /** Its line in the explanation, and now. */
+      was: string | null;
+      now: string | null;
+  }>;
+  /**
+   * Compare an explanation with the rules as they are now, for example after a reload. An empty list means that
+   * each rule in it has the same text and line. It does not cover functions that the rules call: a replay
+   * of the recording shows whether those still give the same result.
+   */
+  export declare function staleRules(game: AnyGame, explanation: Explanation): readonly StaleRule[];
+  export {};
 
   /**
    * Sine of an angle in radians, the same in every host. Use it in rules instead of `Math.sin`, whose

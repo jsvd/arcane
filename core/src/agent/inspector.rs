@@ -1,6 +1,5 @@
 use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
 
 use deno_core::serde_json::{self, Value};
 
@@ -46,6 +45,9 @@ pub fn start_inspector(port: u16, request_tx: RequestSender) -> (JoinHandle<()>,
             // Create a one-shot response channel
             let (resp_tx, resp_rx) = mpsc::channel();
 
+            let timeout = inspector_req.timeout();
+            let raw_image = matches!(inspector_req, InspectorRequest::CaptureFrame { .. });
+
             // Send request to game loop
             if request_tx.send((inspector_req, resp_tx)).is_err() {
                 let resp = build_http_response(InspectorResponse::error(
@@ -57,12 +59,16 @@ pub fn start_inspector(port: u16, request_tx: RequestSender) -> (JoinHandle<()>,
             }
 
             // Wait for response with timeout
-            let inspector_resp = match resp_rx.recv_timeout(Duration::from_secs(5)) {
+            let inspector_resp = match resp_rx.recv_timeout(timeout) {
                 Ok(resp) => resp,
                 Err(_) => InspectorResponse::error(504, "Game loop timeout".into()),
             };
 
-            let resp = build_http_response(inspector_resp);
+            let resp = if raw_image {
+                build_image_response(inspector_resp)
+            } else {
+                build_http_response(inspector_resp)
+            };
             let _ = request.respond(resp);
         }
     });
@@ -98,7 +104,8 @@ fn parse_route(
                 });
             InspectorRequest::Describe { verbosity }
         }
-        ("GET", "/actions") => InspectorRequest::ListActions,
+        ("GET", "/actions") => InspectorRequest::Agent { method: "list_actions", params: "{}".into() },
+        ("GET", "/observe") => InspectorRequest::Agent { method: "observe", params: "{}".into() },
         ("GET", "/snapshot") => InspectorRequest::CaptureSnapshot,
         ("GET", "/frame_stats") => InspectorRequest::GetFrameStats,
         ("GET", "/capture") => {
@@ -124,14 +131,14 @@ fn parse_route(
                 options: crate::agent::CaptureFrameOptions { scale, region },
             }
         }
-        ("POST", "/action") => {
-            let (name, args) = parse_action_body(body)?;
-            InspectorRequest::ExecuteAction { name, args }
-        }
-        ("POST", "/simulate") => {
-            let (name, args) = parse_action_body(body)?;
-            InspectorRequest::SimulateAction { name, args }
-        }
+        // The game checks the parameters.
+        ("POST", "/action") => InspectorRequest::Agent { method: "execute_action", params: body.into() },
+        ("POST", "/simulate") => InspectorRequest::Agent { method: "simulate_action", params: body.into() },
+        ("POST", "/observe") => InspectorRequest::Agent { method: "observe", params: body.into() },
+        ("POST", "/play") => super::parse_play(
+            serde_json::from_str(body)
+                .map_err(|e| InspectorResponse::bad_request(&format!("Invalid JSON: {e}")))?,
+        )?,
         ("POST", "/rewind") => {
             if !matches!(body.trim(), "" | "{}") {
                 return Err(InspectorResponse::error(
@@ -152,13 +159,6 @@ fn parse_route(
     Ok(request)
 }
 
-fn parse_action_body(body: &str) -> Result<(String, String), InspectorResponse> {
-    serde_json::from_str::<Value>(body)
-        .map_err(|e| format!("Invalid JSON: {e}"))
-        .and_then(|value| super::parse_action(&value))
-        .map_err(|message| InspectorResponse::error(400, message))
-}
-
 fn extract_query_number(query_string: &str, param_name: &str) -> Option<f64> {
     let pattern = format!("{}=", param_name);
     let start = query_string.find(&pattern)?;
@@ -167,7 +167,33 @@ fn extract_query_number(query_string: &str, param_name: &str) -> Option<f64> {
     rest[..end].parse::<f64>().ok()
 }
 
-fn build_http_response(resp: InspectorResponse) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
+/// `/capture` answers with the picture alone. Headers say which frame it shows.
+fn build_image_response(resp: InspectorResponse) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
+    let Some(image) = resp.image else {
+        return build_http_response(resp);
+    };
+    let frame: Value = serde_json::from_str(&resp.body).unwrap_or_default();
+    let mut response = build_http_response(InspectorResponse {
+        status: resp.status,
+        content_type: "image/png".into(),
+        body: image,
+        image: None,
+    });
+    for (name, value) in [("X-Arcane-Frame", &frame["frame"]), ("X-Arcane-Tick", &frame["tick"])] {
+        if value.is_u64() {
+            response.add_header(tiny_http::Header::from_bytes(name, value.to_string()).unwrap());
+        }
+    }
+    response
+}
+
+/// A picture that comes with other results is the field `image` of their JSON object.
+fn build_http_response(mut resp: InspectorResponse) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
+    if let Some(image) = resp.image {
+        let mut body: Value = serde_json::from_str(&resp.body).unwrap_or_default();
+        body["image"] = image.into();
+        resp.body = body.to_string();
+    }
     let data = resp.body.into_bytes();
     let data_len = data.len();
 
@@ -224,14 +250,30 @@ mod tests {
     }
 
     #[test]
-    fn parse_route_action_takes_name_and_args() {
+    fn parse_route_passes_action_bodies_on_unchanged() {
         let body = r#"{"args": {"name": "inner", "text": "a } \" b"}, "name": "move"}"#;
         match parse_route("POST", "/action", body).unwrap() {
-            InspectorRequest::ExecuteAction { name, args } => {
-                assert_eq!(name, "move");
-                assert_eq!(args, r#"{"name":"inner","text":"a } \" b"}"#);
+            InspectorRequest::Agent { method, params } => {
+                assert_eq!(method, "execute_action");
+                assert_eq!(params, body);
             }
-            _ => panic!("Expected ExecuteAction"),
+            _ => panic!("Expected Agent"),
+        }
+    }
+
+    #[test]
+    fn parse_route_play_keeps_the_capture_for_the_window() {
+        match parse_route("POST", "/play", r#"{"steps":[],"capture":true,"scale":0.5}"#).unwrap() {
+            InspectorRequest::PlayFrames { params, capture } => {
+                assert_eq!(params, r#"{"steps":[]}"#);
+                assert_eq!(capture.unwrap().scale, 0.5);
+            }
+            _ => panic!("Expected PlayFrames"),
+        }
+        for body in [
+            "{", r#"{"capture":1}"#, r#"{"scale":0.5}"#, r#"{"capture":true,"scale":3}"#, r#"{"capture":true,"scale":"1"}"#,
+        ] {
+            assert_eq!(parse_route("POST", "/play", body).unwrap_err().status, 400, "{body}");
         }
     }
 

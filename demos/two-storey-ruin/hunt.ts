@@ -9,18 +9,18 @@ import {
 } from "../../runtime/spatial/index.ts";
 import type { Mover, Space, Spot, Volume } from "../../runtime/spatial/index.ts";
 import { defineGame } from "../../runtime/sim/index.ts";
-import { ruin } from "./ruin.ts";
+import { ruinLevel } from "./ruin.ts";
 
 export const MOVERS = {
   hero: { height: 96, uses: ["stairs"], drop: 3 * T },
   ghoul: { height: 112, uses: ["stairs"] },
   raven: { height: 32, width: 32, flies: true },
 } satisfies Record<string, Mover>;
-type Actor = keyof typeof MOVERS;
+export type Actor = keyof typeof MOVERS;
 
 export type Hunt = Readonly<Record<Actor, Spot> & { space: Space; phase: "playing" | "escaped" | "caught" }>;
 
-export const RELIC: Spot = { surface: "upper", gx: 0, gy: 0 };
+const { space, places: { relic: RELIC, hero, ghoul, raven } } = ruinLevel;
 
 const same = (a: Spot, b: Spot) => a.surface === b.surface && a.gx === b.gx && a.gy === b.gy;
 const playing = ({ phase }: Hunt) => phase === "playing" || "The hunt is over";
@@ -53,13 +53,7 @@ export const hunt = defineGame({
   revision: 1,
   turnBased: true,
   events: { fell: { gx: "int", gy: "int" }, caught: {}, escaped: {} },
-  setup: (): Hunt => ({
-    space: ruin,
-    hero: { surface: "ground", gx: 0, gy: 4 },
-    ghoul: { surface: "upper", gx: 0, gy: 1 },
-    raven: { surface: "ground", gx: 1, gy: 4 },
-    phase: "playing",
-  }),
+  setup: (): Hunt => ({ space, hero, ghoul, raven, phase: "playing" }),
 
   actions: {
     walk: {

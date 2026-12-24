@@ -33,7 +33,7 @@ types/sim.d.ts          — defineGame, createWorld, step
 types/physics.d.ts      — rigid bodies, constraints, queries, AABB
 types/tweening.d.ts     — tweens, easing, chains (sequence/parallel/stagger)
 types/particles.d.ts    — particle emitters
-types/spatial.d.ts      — height, stacked floors, clearance, line of sight, isometric picking
+types/spatial.d.ts      — height, stacked floors, levels from maps, clearance, line of sight, isometric picking
 types/pathfinding.d.ts  — A* grid pathfinding, hex pathfinding
 types/scenes.d.ts       — scene management, transitions
 types/persistence.d.ts  — save/load, autosave, migrations

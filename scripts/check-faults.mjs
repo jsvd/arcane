@@ -20,6 +20,9 @@ const SEEK = "runtime/sim/seek.test.ts";
 const MANIFEST = "runtime/sim/manifest.test.ts";
 const TICKER = "runtime/sim/ticker.test.ts";
 const SIM_AGENT = "runtime/agent/sim.test.ts";
+const REQUESTS = "runtime/agent/request.test.ts";
+const HOST = "runtime/host/host.test.ts";
+const CAMERA_STOP = "demos/isometric-dungeon/camera-stop.test.ts";
 const EFFECTS = "demos/card-battler/effects.test.ts";
 const BATTLER = "demos/card-battler/card-battler.test.ts";
 const INVARIANTS = "runtime/sim/invariants.test.ts";
@@ -44,8 +47,10 @@ const PATHS = "runtime/pathfinding/guarantees.test.ts";
 const TRACE = "runtime/spatial/trace.test.ts";
 const POINTS = "runtime/spatial/trace-reference.test.ts";
 const SIGHT = "demos/two-storey-ruin/sight.test.ts";
+const CHANGES = "runtime/sim/trace.test.ts";
+const LEVEL = "runtime/spatial/level.test.ts";
+const RUIN_LEVEL = "demos/two-storey-ruin/level.test.ts";
 const TRANSFER = "demos/verified-transfer/verified-transfer.test.ts";
-
 const ASSETS = "runtime/assets/build.test.ts";
 const COMPARE = "runtime/assets/compare.test.ts";
 const ATLAS = "runtime/rendering/atlas.test.ts";
@@ -56,12 +61,79 @@ const faults = [
     name: "agent-bypasses-commit",
     breaks: "Agent actions change the world without the commit that players use, as before #57",
     file: "runtime/agent/sim.ts",
-    from: "commit(attempted.result);",
-    to: "commit({ ...attempted.result, events: [] });",
+    from: "commit: () => commit(result),",
+    to: "commit: () => commit({ ...result, events: [] }),",
     caughtBy: [
       [CONTRACTS, "holds for agent actions, with both actions previewed before each one", /a different fight/],
       [SIM_AGENT, "resolves key presses, agent calls and headless steps the same, illegal actions included", /\[\]/],
     ],
+  },
+  {
+    name: "stale-action-runs",
+    breaks: "An action that was decided for an earlier tick still runs",
+    file: "runtime/agent/adapter.ts",
+    from: "if (wanted !== undefined && wanted !== now) {",
+    to: "if (wanted !== undefined && wanted > now) {",
+    caughtBy: [[REQUESTS, "is refused when the game moved on, and tells the current tick", /200 !== 409/]],
+  },
+  {
+    name: "undo-unnoticed",
+    breaks: "An action decided before an undo runs in another world with the same tick",
+    file: "runtime/agent/adapter.ts",
+    from: "wantedWorld !== adapter.world?.()",
+    to: "adapter.world === undefined",
+    caughtBy: [[REQUESTS, "is refused when the game came back to the same tick another way", /stale/]],
+  },
+  {
+    name: "frame-is-no-tick",
+    breaks: "A game without step looks unchanged after a frame that changed it",
+    file: "runtime/agent/protocol.ts",
+    from: "tick: () => frameCount() + writes,",
+    to: "tick: () => writes,",
+    caughtBy: [[REQUESTS, "refuses an action after any frame or other action, because either may have changed it", /200 !== 409/]],
+  },
+  {
+    name: "listed-as-legal",
+    breaks: "The list of actions leaves out the game's guard, so an illegal action looks legal",
+    file: "runtime/agent/sim.ts",
+    from: "reason = _refusal(game, state, name, args)?.reason;",
+    to: "_refusal(game, state, name, args);",
+    caughtBy: [[REQUESTS, "are exactly those that a player's step accepts, with the same reasons, in every state of a walk", /There is a wall/]],
+  },
+  {
+    name: "real-input-in-script",
+    breaks: "Played frames read the real keyboard, mouse and clock",
+    file: "runtime/agent/adapter.ts",
+    from: "...IDLE_INPUT, viewport, dt: FRAME_TIME,",
+    to: "...host.readFrame(), viewport,",
+    caughtBy: [[REQUESTS, "show only the last one, and read nothing real", /9/]],
+  },
+  {
+    name: "hidden-frames-shown",
+    breaks: "The picture after played frames has the draws of all of them",
+    file: "runtime/host/frame.ts",
+    from: "mainSurface.clear();\n  for",
+    to: "for",
+    caughtBy: [
+      [HOST, "after hidden ones has their render targets, parameters and sounds, but only its own draws", /null/],
+      [REQUESTS, "show only the last one, and read nothing real", /84/],
+    ],
+  },
+  {
+    name: "hidden-target-lost",
+    breaks: "A render target that was drawn once, in a hidden frame, stays empty",
+    file: "runtime/host/frame.ts",
+    from: "for (const surface of begun) surface.kept = true;",
+    to: "for (const surface of begun) surface.clear();\n  begun = [];",
+    caughtBy: [[HOST, "after hidden ones has their render targets, parameters and sounds, but only its own draws", /100/]],
+  },
+  {
+    name: "last-key-forgotten",
+    breaks: "After a release nobody can tell which key was held last",
+    file: "runtime/host/frame.ts",
+    from: "if (input.keysDown.length > 0) lastHeld",
+    to: "lastHeld",
+    caughtBy: [[CAMERA_STOP, "drifts only while the last step ends, in the direction of the last held key, and then stays", /null|keys/]],
   },
   {
     name: "single-reaction",
@@ -94,17 +166,20 @@ const faults = [
     name: "preview-spends-dice",
     breaks: "getState/setState previews run on the live state instead of a copy",
     file: "runtime/agent/protocol.ts",
-    from: "cloneSnapshot(action.handler(cloneSnapshot(state), args))",
-    to: "cloneSnapshot(action.handler(state, args))",
+    from: "handler(cloneSnapshot(getState()), args)",
+    to: "handler(getState(), args)",
     caughtBy: [["runtime/agent/snapshot.test.ts", "can preview the same fork action that executes", /./]],
   },
   {
     name: "preview-commits",
     breaks: "Simulating an action on a step game also commits it",
-    file: "runtime/agent/sim.ts",
-    from: "return { ok: true, state: attempted.result.world.state, events: attempted.result.events };",
-    to: "commit(attempted.result);\n      return { ok: true, state: attempted.result.world.state, events: attempted.result.events };",
-    caughtBy: [[CONTRACTS, "holds for agent actions, with both actions previewed before each one", /^preview 1: /]],
+    file: "runtime/agent/adapter.ts",
+    from: 'if (status === "simulated") return done();',
+    to: "",
+    caughtBy: [
+      [CONTRACTS, "holds for agent actions, with both actions previewed before each one", /^preview 1: /],
+      [REQUESTS, "says whether it was simulated, committed or rejected, at which tick, and what changed", /./],
+    ],
   },
   {
     name: "refused-action-runs",
@@ -617,6 +692,8 @@ const faults = [
     from: "next = seeds.int(0, 2 ** 31 - 1)",
     to: "next = next + 1",
     caughtBy: [[REGENERATE, "does not hand out the level of a neighbouring seed", /101 !== 200/]],
+  },
+  {
     name: "forgotten-camera",
     breaks: "Without a window, the camera reads as the origin whatever was set, as before #81",
     file: "runtime/rendering/camera.ts",
@@ -687,7 +764,7 @@ const faults = [
     name: "leftover-draws",
     breaks: "What a frame drew before it threw is drawn again in the next one, as before #81",
     file: "runtime/host/frame.ts",
-    from: "      world.clear();",
+    from: "for (const surface of surfaces) surface.clear();",
     to: "",
     caughtBy: [["runtime/host/host.test.ts", "holds what was drawn before an error, and leaves nothing for the next one", /\+   1,\n    2/]],
   },
@@ -784,8 +861,9 @@ const faults = [
     from: "Math.max(volume.bottom, box.bottom) < Math.min(volume.top, box.top)",
     to: "Math.max(volume.bottom, box.bottom) <= Math.min(volume.top, box.top)",
     caughtBy: [
-      [RUIN, "blocks a tall actor under the upper floor, and lets one through that just fits", /upper/],
       [SPATIAL, "lets things touch on every side", /true/],
+      // The ruin does not compile with this fault, so its own tests cannot start.
+      [LEVEL, "lets solids touch, and lets a block stand in the hole of a floor", /It shares space with/],
     ],
   },
   {
@@ -915,6 +993,167 @@ const faults = [
     caughtBy: [[SIGHT, "sees through glass that stops an arrow", /./], [POINTS, /random worlds/, /sight|projectile/]],
   },
   {
+    name: "guessed-writer",
+    breaks: "An edited world is blamed on the next rule that runs",
+    file: "runtime/sim/step.ts",
+    from: "    watch?.(state, null);\n",
+    to: "",
+    caughtBy: [
+      [CHANGES, "a world that was edited between two steps", /reaction:wound|system:heal|action:strike/],
+      [CHANGES, "an object edited in place, also while an action is looked at", /./],
+    ],
+  },
+  {
+    name: "unnoticed-edit",
+    breaks: "A trace holds the live objects, so an edit inside one is not seen",
+    file: "runtime/sim/trace.ts",
+    from: "if (!_isObject(value) || settled.has(value)) return value;",
+    to: "if (value !== settled) return value;",
+    caughtBy: [[CHANGES, "an object edited in place, also while an action is looked at", /./]],
+  },
+  {
+    name: "refused-action-blamed",
+    breaks: "A change is put down to the action at the same place in the list, which was refused",
+    file: "runtime/sim/trace.ts",
+    from: "refused.filter((other) => other < index).length",
+    to: "0",
+    caughtBy: [[CHANGES, "leaves out refused actions and says which of several did it", /./]],
+  },
+  {
+    name: "dropped-means-unchanged",
+    breaks: "A tick that the trace no longer has is explained as one without changes",
+    file: "runtime/sim/trace.ts",
+    from: "tick >= first && tick <= latest.tick",
+    to: "tick <= latest.tick",
+    caughtBy: [[CHANGES, "a tick that was dropped, not played or before the start", /complete/]],
+  },
+  {
+    name: "endless-trace",
+    breaks: "A trace keeps every write whatever its bound",
+    file: "runtime/sim/trace.ts",
+    from: 'while (limit !== "all" && held > limit)',
+    to: "while (false)",
+    caughtBy: [
+      [CHANGES, "never holds more than asked for, not even within one tick", /held/],
+      [CHANGES, "a tick that was dropped, not played or before the start", /./],
+    ],
+  },
+  {
+    name: "mixed-traces",
+    breaks: "After a rewind, a trace still has the ticks of the future that was left",
+    file: "runtime/sim/trace.ts",
+    from: "if (!latest || (world !== latest && (known.has(world) || world.tick !== latest.tick)))",
+    to: "if (!latest)",
+    caughtBy: [[CHANGES, "what came before a rewind or another run", /./]],
+  },
+  {
+    name: "traced-game-differs",
+    breaks: "A traced step does something else than a plain one",
+    file: "runtime/sim/trace.ts",
+    from: "_watchedStep(played, world, actions, watch)",
+    to: "_watchedStep(played, world, [...actions].reverse(), watch)",
+    caughtBy: [[CHANGES, "in random games, with dice, shuffles and refused actions", /./]],
+  },
+  {
+    name: "explained-by-other-rules",
+    breaks: "A tick that these rules play differently is explained anyway",
+    file: "runtime/sim/trace.ts",
+    from: "if (difference) {",
+    to: "if (false) {",
+    caughtBy: [[CHANGES, "refuses another revision and rules that play it differently", /none/]],
+  },
+  {
+    name: "unverified-explanation",
+    breaks: "An explanation is called complete although the recording has nothing to compare with",
+    file: "runtime/sim/trace.ts",
+    from: "if (hashes || checkpoints.some((checkpoint) => checkpoint.tick === tick))",
+    to: "if (true)",
+    caughtBy: [[CHANGES, "does not claim more than the recording can show", /complete/]],
+  },
+  {
+    name: "stale-rule-trusted",
+    breaks: "A rule with another text on the same line passes as the one that ran",
+    file: "runtime/sim/trace.ts",
+    from: 'found.code !== code ? [{ by, reason: "changed", was, now }] : ',
+    to: "",
+    caughtBy: [[CHANGES, "are named, whether they moved, changed or are gone", /moved/]],
+  },
+  {
+    name: "foliage-takes-space",
+    breaks: "Decoration is part of the space that rules use",
+    file: "runtime/spatial/level.ts",
+    from: "  return {\n    space,\n",
+    to: "  return {\n    space: { ...space, solids: [...space.solids, ...decoration.map(({ id, density }) => ({ id, area: tileArea(9, 9), bottom: 0, top: 1 + density }))] },\n",
+    caughtBy: [[RUIN_LEVEL, "changes neither the layout, nor the encounters, nor the dice", /ferns/]],
+  },
+  {
+    name: "foliage-reshuffled",
+    breaks: "Another density gives another arrangement, not more or fewer pieces",
+    file: "runtime/spatial/decoration.ts",
+    from: "const rng = streamOf(source);",
+    to: "const rng = streamOf({ ...source, id: source.id + source.density });",
+    caughtBy: [[LEVEL, "adds pieces for a higher density and moves none", /./]],
+  },
+  {
+    name: "shared-foliage-stream",
+    breaks: "All layers of decoration use the same random stream",
+    file: "runtime/spatial/decoration.ts",
+    from: "[...id].reduce(",
+    to: "[...id.slice(0, 0)].reduce(",
+    caughtBy: [[LEVEL, "does not depend on other layers, and differs from them", /not/]],
+  },
+  {
+    name: "foliage-on-everything",
+    breaks: "Decoration that runs out of space goes on tiles that are taken",
+    file: "runtime/spatial/decoration.ts",
+    from: "all.filter(isFree)",
+    to: "all",
+    caughtBy: [
+      [LEVEL, "stops when the space runs out, and says how many it wanted", /density/],
+      [RUIN_LEVEL, "stops at the last free tile of each floor", /25/],
+    ],
+  },
+  {
+    name: "overlap-in-a-hole",
+    breaks: "The holes of the later of two solids are taken for solid",
+    file: "runtime/spatial/level.ts",
+    from: "holes: [...a.holes ?? [], ...b.holes ?? []]",
+    to: "holes: a.holes ?? []",
+    caughtBy: [[LEVEL, "makes one floor for each room, one solid for each kind of wall, and the blocks", /"cellar.bars": It shares space with "cellar.wall"/]],
+  },
+  {
+    name: "problem-in-level-tiles",
+    breaks: "A problem gives a tile of the level, which is not where the source says it",
+    file: "runtime/spatial/level.ts",
+    from: "[tile.gx - gx, tile.gy - gy]",
+    to: "[tile.gx, tile.gy]",
+    caughtBy: [[LEVEL, "finds a block in a wall, at the first tile that both take up", /./]],
+  },
+  {
+    name: "stairs-with-a-gap",
+    breaks: "Stairs whose steps are not side by side are accepted",
+    file: "runtime/spatial/level.ts",
+    from: 'return "they have no tiles side by side"',
+    to: "return null",
+    caughtBy: [[RUIN_LEVEL, "reports stairs in the wrong order", /side by side/]],
+  },
+  {
+    name: "locked-in",
+    breaks: "An exit that the walker cannot reach is accepted",
+    file: "runtime/spatial/level.ts",
+    from: "spotIn(roomOf(exit.room), exit)).found",
+    to: "spotIn(roomOf(exit.room), exit)).truncated && false",
+    caughtBy: [[LEVEL, "finds stairs that lead only out", /unreachable-exit/]],
+  },
+  {
+    name: "dangling-room",
+    breaks: "The room of an object is not checked",
+    file: "runtime/spatial/level.ts",
+    from: "if (!rooms.some((room) => room.id === origin.room))",
+    to: "if (false)",
+    caughtBy: [[LEVEL, "finds a block in a room that does not exist", /undefined/]],
+  },
+  {
     name: "rule-runs-differently",
     breaks: "The transfer adds as if numbers had 32 bits. The proof is about the rule, so it still holds",
     file: "demos/verified-transfer/interpret.ts",
@@ -1024,7 +1263,7 @@ const faults = [
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
-for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer", "demos/knight"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
+for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer", "demos/knight"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 
 /** Run test files in the copy. Returns the number of passing tests and each failure with its reason. */
 async function runTests(files) {
