@@ -8,15 +8,29 @@ import { host } from "./index.ts";
 // --- Input ---
 
 let input: FrameInput = host.readFrame();
+let frames = 0;
+let lastHeld: { frame: number; keys: readonly string[] } | null = null;
 
 /** What the current frame reads. The same value until the next frame starts. */
 export function frameInput(): FrameInput {
   return input;
 }
 
-/** Read the input of the next frame. */
-export function beginFrame(): void {
-  input = host.readFrame();
+/** Frames begun since the game loaded. The first one is 1. */
+export function frameCount(): number {
+  return frames;
+}
+
+/** The last frame that began with keys held, and those keys. */
+export function lastHeldKeys(): typeof lastHeld {
+  return lastHeld;
+}
+
+/** Read the input of the next frame. `scripted` replaces what the host would give it. */
+export function beginFrame(scripted?: FrameInput): void {
+  input = scripted ?? host.readFrame();
+  frames++;
+  if (input.keysDown.length > 0) lastHeld = { frame: frames, keys: input.keysDown };
 }
 
 // --- Packed draws ---
@@ -92,11 +106,19 @@ class PassDraft {
 /** Something that can be drawn into: the window or a render target. */
 class Surface {
   readonly target: number | null;
+  /** Drawn in an earlier frame that was not shown. Kept until something else is drawn into it. */
+  kept = false;
   readonly world = new PassDraft();
   readonly screen = new PassDraft();
 
   constructor(target: number | null) {
     this.target = target;
+  }
+
+  clear(): void {
+    this.world.clear();
+    this.screen.clear();
+    this.kept = false;
   }
 }
 
@@ -116,6 +138,10 @@ export function drawPass(screenSpace: boolean): PassDraft {
 export function beginTarget(id: number): void {
   let surface = targets.get(id);
   if (!surface) targets.set(id, surface = new Surface(id));
+  if (surface.kept) {
+    surface.clear();
+    begun = begun.filter((other) => other !== surface);
+  }
   if (!begun.includes(surface)) begun.push(surface);
   current = surface;
 }
@@ -160,6 +186,25 @@ export const draft: {
   audio: [],
 };
 
+/**
+ * End a frame without showing it, for frames that are played faster than a window can draw. What lasts
+ * longer than the frame goes with the next one: render targets, parameters of shaders and effects, and sound.
+ */
+export function skipFrame(): void {
+  mainSurface.clear();
+  for (const surface of begun) surface.kept = true;
+  current = mainSurface;
+  startLighting();
+}
+
+function startLighting(): void {
+  // A new object, so that a host can keep the one it was given
+  draft.lighting = {
+    ambient: draft.lighting.ambient, gi: { ...draft.lighting.gi },
+    pointLights: [], directionalLights: [], spotLights: [], emissives: [], occluders: [],
+  };
+}
+
 /** Hand the frame to the host and start an empty one. */
 export function submitFrame(camera: { x: number; y: number; zoom: number }): void {
   // Render targets come first, because the window may show them. World comes before screen space.
@@ -172,19 +217,13 @@ export function submitFrame(camera: { x: number; y: number; zoom: number }): voi
   try {
     host.submitFrame({ camera, ...draft, passes });
   } finally {
-    for (const { world, screen } of surfaces) {
-      world.clear();
-      screen.clear();
-    }
+    for (const surface of surfaces) surface.clear();
     begun = [];
     current = mainSurface;
-    // New lists and objects, so that a host can keep the ones it was given
+    // New lists, so that a host can keep the ones it was given
     draft.shaderParams = [];
     draft.effectParams = [];
     draft.audio = [];
-    draft.lighting = {
-      ambient: draft.lighting.ambient, gi: { ...draft.lighting.gi },
-      pointLights: [], directionalLights: [], spotLights: [], emissives: [], occluders: [],
-    };
+    startLighting();
   }
 }

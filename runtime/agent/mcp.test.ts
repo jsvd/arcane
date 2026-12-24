@@ -8,8 +8,8 @@ import {
 } from "./mcp.ts";
 
 describe("MCP tool definitions", () => {
-  it("defines 11 tools", () => {
-    assert.equal(MCP_TOOLS.length, 11);
+  it("defines 14 tools", () => {
+    assert.equal(MCP_TOOLS.length, 14);
   });
 
   it("all tools have name, description, and inputSchema", () => {
@@ -34,6 +34,9 @@ describe("MCP tool definitions", () => {
     assert.ok(names.includes("rewind"));
     assert.ok(names.includes("simulate_action"));
     assert.ok(names.includes("capture_frame"));
+    assert.ok(names.includes("get_frame_stats"));
+    assert.ok(names.includes("observe"));
+    assert.ok(names.includes("play_frames"));
   });
 
   it("execute_action requires 'name' parameter", () => {

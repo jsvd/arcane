@@ -106,7 +106,7 @@ Save changes to `src/visual.ts` to reload the game. Reloading can reset gameplay
 
 **Testing**: Headless execution, recordings and replay, invariants in random play, shrinking
 
-**Agent Protocol**: MCP server, HTTP inspector, `describe`/`inspect` CLI
+**Agent Protocol**: MCP server, HTTP inspector, `describe`/`inspect`/`call` CLI. Legal actions with reasons, stale actions refused, frames with matching input, measurements and pictures
 
 ## CLI Commands
 
@@ -115,6 +115,7 @@ arcane new <name>        # Create project from template (--structured for a rule
 arcane dev [entry.ts]    # Run with hot-reload + MCP server
 arcane test              # Run all *.test.ts files
 arcane check             # Type-check project
+arcane call <entry.ts> list_actions observe   # Use the MCP tools without a window
 ```
 
 ## 31 Demo Projects
@@ -128,7 +129,7 @@ arcane dev demos/roguelike/roguelike-visual.ts
 
 ## For AI Agents
 
-Use `tools/list` to discover the running [MCP server](docs/agent-tooling.md#available-tools). Registered tools include `get_state`, `execute_action`, `describe_state`, `capture_frame` and `run_tests`.
+Use `tools/list` to discover the running [MCP server](docs/agent-tooling.md#available-tools). Registered tools include `list_actions`, `execute_action`, `observe`, `play_frames`, `describe_state`, `capture_frame` and `run_tests`.
 
 Scaffolded projects include:
 - `AGENTS.md` — Full development guide with working code patterns

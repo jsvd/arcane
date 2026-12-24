@@ -5,6 +5,7 @@
 // Import from: @arcane/runtime/agent
 
 declare module "@arcane/runtime/agent" {
+  import type { FrameInput } from "@arcane/runtime/host";
   import type { SimGame } from "@arcane/runtime/sim";
   import type { StateOf } from "@arcane/runtime/sim";
   import type { StepResult } from "@arcane/runtime/sim";
@@ -26,8 +27,7 @@ declare module "@arcane/runtime/agent" {
       path?: string;
   }>;
   /**
-   * Metadata about a registered agent action, returned by `listActions()`.
-   * Used by AI agents and the HTTP inspector to discover available commands.
+   * What an agent can do and whether it can do it now. Returned by `listActions()`.
    */
   export type ActionInfo = Readonly<{
       /** Action name used to invoke via executeAction(). */
@@ -36,6 +36,24 @@ declare module "@arcane/runtime/agent" {
       description: string;
       /** Optional argument schema for the action. */
       args?: readonly ArgInfo[];
+      /**
+       * Whether the action can run now. `"unavailable"` means with no arguments at all. `"unknown"` means that
+       * not every argument was tried, or that the game gives no answer. Simulate the action to find out.
+       */
+      availability: "available" | "unavailable" | "unknown";
+      /** Why it is unavailable or unknown. Each choice has its own reason. */
+      reason?: string;
+      /** Arguments worth trying in this state, the legal ones first. For an action with arguments. */
+      choices?: readonly ActionChoice[];
+      /** How many choices were left out, if there are too many. */
+      moreChoices?: number;
+  }>;
+  /** One way to call an action, checked in the current state by the rules that check a player's input. */
+  export type ActionChoice = Readonly<{
+      args: Readonly<Record<string, unknown>>;
+      available: boolean;
+      /** Why it would be rejected. */
+      reason?: string;
   }>;
   /**
    * Describes a single argument accepted by an agent action.
@@ -49,32 +67,113 @@ declare module "@arcane/runtime/agent" {
       description?: string;
   }>;
   /**
-   * Result of executing an action via the agent protocol.
+   * Why an action was rejected.
+   * - `"stale"` — it was meant for another tick. Observe again.
+   * - `"unknown-action"`, `"invalid-arguments"` — it can never run like this.
+   * - `"unavailable"` — the game does not allow it now.
+   * - `"error"` — a rule, handler or `commit` threw.
+   */
+  export type RejectionCode = "stale" | "unknown-action" | "invalid-arguments" | "unavailable" | "error";
+  /**
+   * The game an action was decided for. The action is rejected as stale if the live game is another one.
+   * Copy both values from an {@link Observation}.
+   */
+  export type Expected = Readonly<{
+      tick?: number;
+      /** Also catches an undo or rewind that came back to the same tick another way. Only for games on `step`. */
+      world?: string;
+  }>;
+  /**
+   * What became of an action, executed or simulated.
    * @typeParam S - The game state type.
    */
   export type ActionResult<S> = Readonly<{
-      /** True if the action was committed. */
+      /** `"committed"`: the live game changed. `"simulated"`: it did not, and `state` is hypothetical. */
+      status: "committed" | "simulated" | "rejected";
+      /** True unless the action was rejected. */
       ok: boolean;
-      /** The live game state after execution. */
+      /** The tick of the live game after the call. A simulation or rejection leaves it as it was. */
+      tick: number;
+      /** The live state, or the hypothetical one of a simulation. */
       state: S;
       /** What happened, if the game runs on `step`. */
       events?: readonly unknown[];
-      /** Why the action failed. When ok is true, `commit` threw after the world changed: do not retry. */
+      /** Why the action was rejected. */
+      code?: RejectionCode;
+      /** The same in words. When ok is true, `commit` threw after the world changed: do not retry. */
       error?: string;
   }>;
-  /**
-   * Result of simulating an action without committing the state change.
-   * The original game state is not modified.
-   * @typeParam S - The game state type.
-   */
-  export type SimulateResult<S> = Readonly<{
-      /** True if the simulation executed successfully. */
+  /** One field that differs. A side that has no such field leaves it out. */
+  export type Change = Readonly<{
+      /** For `inspect` and `paths`. A list whose entries have an `id` uses it: `enemies.goblin.hp`. */
+      path: string;
+      before?: unknown;
+      after?: unknown;
+  }>;
+  /** Named functions that measure something each time an agent looks, such as the camera position. */
+  export type Probes = Readonly<Record<string, () => unknown>>;
+  /** What to include when an agent looks at the game. */
+  export type ObserveOptions = Readonly<{
+      /** Paths of the parts of the state to return, as in `inspect`. Default: none. */
+      paths?: readonly string[];
+      /** Names of the probes to read. Default: all. */
+      probes?: readonly string[];
+  }>;
+  /** Input, state and measurements that belong together. */
+  export type Observation = Readonly<{
+      /** Frames begun since the game loaded. */
+      frame: number;
+      /**
+       * The tick of the world after that frame. A game without `step` can change in every frame, so there
+       * every frame and every action of an agent counts as a tick.
+       */
+      tick: number;
+      /** A short name for the whole world, random cursor included. Only for games on `step`. */
+      world?: string;
+      /** What the frame read. */
+      input: Readonly<{
+          keysDown: readonly string[];
+          keysPressed: readonly string[];
+          mouse: FrameInput["mouse"];
+      }>;
+      /** The last frame that had keys held, and those keys. Null before the first key. */
+      lastHeld: Readonly<{
+          frame: number;
+          keys: readonly string[];
+      }> | null;
+      /** Values of the probes, as JSON keeps them. One that threw has `{ error }`. */
+      probes: Readonly<Record<string, unknown>>;
+      /** The requested paths and their values. */
+      view?: Readonly<Record<string, unknown>>;
+      /** Requested paths that do not exist now. */
+      missing?: readonly string[];
+  }>;
+  /** Frames with the same keys and mouse. */
+  export type PlayStep = Readonly<{
+      frames: number;
+      /** Keys held during all of them. A key counts as pressed in the first one, unless the step before held it. */
+      keys?: readonly string[];
+      /** Position in viewport pixels, and buttons held: 0 left, 1 right, 2 middle. */
+      mouse?: Readonly<{
+          x: number;
+          y: number;
+          buttons?: readonly number[];
+      }>;
+  }>;
+  /** One played frame, with what it changed. */
+  export type PlayedFrame = Omit<Observation, "world" | "view" | "missing"> & Readonly<{
+      /** Fields that changed in this frame. Only below `paths`, if there are any. */
+      changes: readonly Change[];
+      /** How many changes were left out, if there are too many. */
+      moreChanges?: number;
+  }>;
+  /** What `play()` did. */
+  export type PlayResult = Observation & Readonly<{
+      /** False if the frames were refused or the game threw. */
       ok: boolean;
-      /** The hypothetical state after the action (original state is untouched). */
-      state: S;
-      /** What would happen, if the game runs on `step`. */
-      events?: readonly unknown[];
-      /** Error message if ok is false. */
+      /** Every frame that ran, in order. The last one is on the screen. */
+      frames: readonly PlayedFrame[];
+      code?: "stale" | "unsupported" | "error";
       error?: string;
   }>;
   /**
@@ -84,6 +183,8 @@ declare module "@arcane/runtime/agent" {
   export type SnapshotData<S> = Readonly<{
       /** Deep clone of the game state at capture time. */
       state: S;
+      /** The tick it was captured at. */
+      tick: number;
       /** Unix timestamp (ms) when the snapshot was captured. */
       timestamp: number;
   }>;
@@ -137,6 +238,8 @@ declare module "@arcane/runtime/agent" {
       }>;
       /** Optional custom describe function. Falls back to defaultDescribe() if not provided. */
       describe?: DescribeFn<S>;
+      /** Measurements that are not in the state, such as `camera: getCamera`. They must not change anything. */
+      probes?: Probes;
   };
   export type AnySimGame = SimGame<any, any, any>;
   /**
@@ -156,6 +259,8 @@ declare module "@arcane/runtime/agent" {
       commit: (result: StepResult<G>) => void;
       /** Optional custom describe function. */
       describe?: DescribeFn<StateOf<G>>;
+      /** Measurements that are not in the state, such as `camera: getCamera`. They must not change anything. */
+      probes?: Probes;
   };
   /**
    * The agent protocol object installed on `globalThis.__arcaneAgent`.
@@ -170,23 +275,64 @@ declare module "@arcane/runtime/agent" {
       name: string;
       /** Get a deep reference to the current game state. */
       getState: () => S;
-      /** Query a value at a dot-separated path in the state tree. */
+      /**
+       * Query a value at a dot-separated path in the state tree. List entries go by index or by their `id`,
+       * as in `enemies.0.hp` or `enemies.goblin.hp`.
+       */
       inspect: (path: string) => unknown;
       /** Generate a text description of the current state. */
       describe: (options?: DescribeOptions) => string;
-      /** List all registered actions with their metadata. */
+      /** List all actions, and whether each can run now. */
       listActions: () => readonly ActionInfo[];
       /**
        * Execute a named action with optional JSON arguments. An unknown, refused or failing action
-       * returns `ok: false` and commits nothing.
+       * is `"rejected"` and commits nothing. So is one that expects another tick than the live one.
        */
-      executeAction: (name: string, argsJson?: string) => ActionResult<S>;
+      executeAction: (name: string, argsJson?: string, expected?: Expected) => ActionResult<S>;
       /** Simulate a named action without committing. Returns the hypothetical state. */
-      simulateAction: (name: string, argsJson?: string) => SimulateResult<S>;
+      simulateAction: (name: string, argsJson?: string, expected?: Expected) => ActionResult<S>;
+      /** Look at the last frame: its tick, input and probes, and the parts of the state you name. */
+      observe: (options?: ObserveOptions) => Observation;
+      /**
+       * Run frames of the game now, at 60 per second of game time, with the given keys and mouse instead of
+       * the real ones. Returns every frame with its tick, input, changes and probes.
+       */
+      play: (steps: readonly PlayStep[], options?: ObserveOptions, expected?: Expected) => PlayResult;
+      /**
+       * Answer a request of a tool such as MCP: `list_actions`, `execute_action`, `simulate_action`, `observe`
+       * or `play_frames`, with its parameters as JSON. Returns an HTTP status of three digits, then JSON.
+       */
+      request: (method: string, paramsJson: string) => string;
       /** Restore the state captured at registerAgent() time. */
       rewind: () => S;
       /** Capture a deep clone of the current state as a snapshot. */
       captureSnapshot: () => SnapshotData<S>;
+  }>;
+
+  /** An action that ran on the side, or why it did not. */
+  export type Attempt<S> = Readonly<{
+      state: S;
+      events?: readonly unknown[];
+      /** Make its state the live one. */
+      commit(): void;
+      /** Whether that has happened, after `commit` threw. Left out if nobody can tell. */
+      isLive?(): boolean;
+  }> | Readonly<{
+      code: RejectionCode;
+      error: string;
+  }>;
+  /** What the two kinds of game do differently. The rest of the protocol is the same for both. */
+  export type Adapter<S> = Readonly<{
+      name: string;
+      getState(): S;
+      /** The state now, as a value that later frames and actions do not change. */
+      keepState(): S;
+      tick(): number;
+      world?(): string;
+      listActions(): readonly ActionInfo[];
+      /** Run an action without touching the live game. A throw rejects it. */
+      attempt(name: string, args: Record<string, unknown>): Attempt<S>;
+      rewind(): S;
   }>;
 
   /** Default describe function that summarizes game state at the given verbosity */
@@ -199,7 +345,7 @@ declare module "@arcane/runtime/agent" {
    * The MCP server runs on the Rust side (`core/src/agent/mcp.rs`), but this module
    * defines the tool schemas and provides a client helper for testing.
    *
-   * To start the MCP server: `arcane dev entry.ts --mcp 4322`
+   * To start the MCP server: `arcane dev entry.ts --mcp-port 4322`
    *
    * @example
    * ```ts
@@ -220,7 +366,7 @@ declare module "@arcane/runtime/agent" {
       /** JSON Schema for input parameters. */
       inputSchema: Record<string, unknown>;
   }>;
-  /** Complete list of MCP tools exposed by the Arcane MCP server. */
+  /** The tools of the Arcane MCP server, as in `core/src/agent/mcp.rs`. A Rust test compares the two. */
   export declare const MCP_TOOLS: readonly McpToolDef[];
   /** MCP JSON-RPC request. */
   export type McpRequest = Readonly<{
@@ -324,6 +470,8 @@ declare module "@arcane/runtime/agent" {
    */
   export declare function registerAgent<G extends AnySimGame>(config: SimAgentConfig<G>): AgentProtocol<StateOf<G>>;
   export declare function registerAgent<S>(config: AgentConfig<S>): AgentProtocol<S>;
+
+
 
 
 }

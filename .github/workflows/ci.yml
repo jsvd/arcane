@@ -69,6 +69,8 @@ jobs:
         run: ./scripts/smoke-demos.sh
         env:
           SMOKE_OUT: smoke-out
+      - name: Pictures, ticks and input that agents get belong together
+        run: node scripts/check-agent-window.mjs
       - name: Upload demo logs and frames
         if: failure()
         uses: actions/upload-artifact@v4

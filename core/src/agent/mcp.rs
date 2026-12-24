@@ -2,7 +2,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
 
 use deno_core::serde_json::{self, Value, json};
 
@@ -31,13 +30,13 @@ static MCP_TOOLS: &[McpTool] = &[
     },
     McpTool {
         name: "list_actions",
-        description: "List all available agent actions with descriptions and argument schemas",
+        description: "List the game's actions with their arguments, whether each can run now, and why not",
         input_schema: r#"{"type":"object","properties":{}}"#,
     },
     McpTool {
         name: "execute_action",
-        description: "Execute a named agent action with optional arguments",
-        input_schema: r#"{"type":"object","properties":{"name":{"type":"string","description":"Action name"},"args":{"type":"object","description":"Optional action arguments"}},"required":["name"]}"#,
+        description: "Execute an action, by the rules that a player's input follows. Returns committed or rejected, the tick, events and changes",
+        input_schema: r#"{"type":"object","properties":{"name":{"type":"string","description":"Action name"},"args":{"type":"object","description":"Optional action arguments"},"tick":{"type":"integer","description":"Reject the request as stale if the game is not at this tick"},"world":{"type":"string","description":"The same for the world that observe returned"},"paths":{"type":"array","items":{"type":"string"},"description":"Parts of the state to return, e.g. ['hero.hp', 'enemies.goblin']. Also limits the listed changes"}},"required":["name"]}"#,
     },
     McpTool {
         name: "inspect_scene",
@@ -66,8 +65,18 @@ static MCP_TOOLS: &[McpTool] = &[
     },
     McpTool {
         name: "simulate_action",
-        description: "Simulate an action without committing state changes",
-        input_schema: r#"{"type":"object","properties":{"name":{"type":"string","description":"Action name"},"args":{"type":"object","description":"Optional action arguments"}},"required":["name"]}"#,
+        description: "Preview an action without changing the game. Returns simulated or rejected, events and changes",
+        input_schema: r#"{"type":"object","properties":{"name":{"type":"string","description":"Action name"},"args":{"type":"object","description":"Optional action arguments"},"tick":{"type":"integer","description":"Reject the request as stale if the game is not at this tick"},"world":{"type":"string","description":"The same for the world that observe returned"},"paths":{"type":"array","items":{"type":"string"},"description":"Parts of the state to return, e.g. ['hero.hp', 'enemies.goblin']. Also limits the listed changes"}},"required":["name"]}"#,
+    },
+    McpTool {
+        name: "observe",
+        description: "Look at the last frame: its tick, input, last held keys and probes, and the parts of the state you name",
+        input_schema: r#"{"type":"object","properties":{"paths":{"type":"array","items":{"type":"string"},"description":"Parts of the state to return, e.g. ['hero.hp', 'enemies.goblin']. Also limits the listed changes"},"probes":{"type":"array","items":{"type":"string"},"description":"Names of the probes to read. Default: all"}}}"#,
+    },
+    McpTool {
+        name: "play_frames",
+        description: "Run frames now with the given keys and mouse, at 60 per second of game time. Returns every frame with its tick, input, changes and probes, and optionally a picture of the last one",
+        input_schema: r#"{"type":"object","properties":{"steps":{"type":"array","description":"Played in order, at most 1200 frames in all","items":{"type":"object","properties":{"frames":{"type":"integer","minimum":1},"keys":{"type":"array","items":{"type":"string"},"description":"Keys held during these frames"},"mouse":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"buttons":{"type":"array","items":{"type":"integer"},"description":"0 left, 1 right, 2 middle"}},"required":["x","y"]}},"required":["frames"]}},"capture":{"type":"boolean","description":"Also return a PNG of the last frame. Needs a window"},"scale":{"type":"number","description":"Scale of the PNG (0.1-1.0)"},"tick":{"type":"integer","description":"Reject the request as stale if the game is not at this tick"},"world":{"type":"string","description":"The same for the world that observe returned"},"paths":{"type":"array","items":{"type":"string"},"description":"Parts of the state to return, e.g. ['hero.hp', 'enemies.goblin']. Also limits the listed changes"},"probes":{"type":"array","items":{"type":"string"},"description":"Names of the probes to read. Default: all"}},"required":["steps"]}"#,
     },
     McpTool {
         name: "get_frame_stats",
@@ -76,8 +85,8 @@ static MCP_TOOLS: &[McpTool] = &[
     },
     McpTool {
         name: "capture_frame",
-        description: "Capture the current rendered frame as a PNG image (with optional scaling to reduce file size)",
-        input_schema: r#"{"type":"object","properties":{"scale":{"type":"number","description":"Scale factor (0.1-1.0). Default 1.0. Use 0.5 to reduce file size to ~25%.","default":1.0},"regionX":{"type":"integer","description":"Region crop X coordinate (optional)"},"regionY":{"type":"integer","description":"Region crop Y coordinate (optional)"},"regionWidth":{"type":"integer","description":"Region crop width (optional)"},"regionHeight":{"type":"integer","description":"Region crop height (optional)"}}}"#,
+        description: "Capture the next rendered frame as a PNG image, with the tick, input and probes it belongs to",
+        input_schema: r#"{"type":"object","properties":{"scale":{"type":"number","description":"Scale factor (0.1-1.0). Default 1.0. Use 0.5 to reduce file size to ~25%.","default":1},"regionX":{"type":"integer","description":"Region crop X coordinate (optional)"},"regionY":{"type":"integer","description":"Region crop Y coordinate (optional)"},"regionWidth":{"type":"integer","description":"Region crop width (optional)"},"regionHeight":{"type":"integer","description":"Region crop height (optional)"}}}"#,
     },
 ];
 
@@ -184,13 +193,57 @@ fn rpc_error(id: &Value, code: i32, message: &str) -> String {
 /// An MCP tool result. A failed tool is a result with `isError`, not a JSON-RPC error.
 fn tool_result(response: InspectorResponse) -> Value {
     let is_error = response.status >= 400;
-    // Image responses carry a base64 PNG in the body.
-    let content = if response.content_type == "image/png" {
-        json!({ "type": "image", "data": response.body, "mimeType": "image/png" })
-    } else {
-        json!({ "type": "text", "text": response.body })
+    let mut content = Vec::new();
+    if let Some(image) = response.image {
+        content.push(json!({ "type": "image", "data": image, "mimeType": "image/png" }));
+    }
+    content.push(json!({ "type": "text", "text": response.body }));
+    json!({ "content": content, "isError": is_error })
+}
+
+/// The request that a tool makes to the game. `arcane call` uses the same tools without a window.
+pub fn tool_request(name: &str, arguments: &Value) -> Result<InspectorRequest, InspectorResponse> {
+    let string = |key: &str| arguments[key].as_str().map(str::to_string);
+    let agent = |method| {
+        let params = if arguments.is_null() { "{}".into() } else { arguments.to_string() };
+        InspectorRequest::Agent { method, params }
     };
-    json!({ "content": [content], "isError": is_error })
+    Ok(match name {
+        "get_state" => InspectorRequest::GetState { path: string("path") },
+        "describe_state" => InspectorRequest::Describe { verbosity: string("verbosity") },
+        "list_actions" => agent("list_actions"),
+        "execute_action" => agent("execute_action"),
+        "simulate_action" => agent("simulate_action"),
+        "observe" => agent("observe"),
+        "play_frames" => super::parse_play(arguments.clone())?,
+        "inspect_scene" => match string("path") {
+            Some(path) => InspectorRequest::GetState { path: Some(path) },
+            None => return Err(InspectorResponse::bad_request("\"path\" must be a string")),
+        },
+        "capture_snapshot" => InspectorRequest::CaptureSnapshot,
+        "rewind" => InspectorRequest::Rewind,
+        "get_frame_stats" => InspectorRequest::GetFrameStats,
+        "capture_frame" => {
+            let number = |key: &str| arguments[key].as_f64();
+            let scale = (number("scale").unwrap_or(1.0) as f32).clamp(0.1, 1.0);
+            let region = match (
+                number("regionX"),
+                number("regionY"),
+                number("regionWidth"),
+                number("regionHeight"),
+            ) {
+                (Some(x), Some(y), Some(w), Some(h)) if w >= 1.0 && h >= 1.0 => {
+                    Some((x as u32, y as u32, w as u32, h as u32))
+                }
+                _ => None,
+            };
+            InspectorRequest::CaptureFrame { options: super::CaptureFrameOptions { scale, region } }
+        }
+        "hot_reload" | "run_tests" => {
+            return Err(InspectorResponse::error(501, format!("{name} needs a running arcane dev")));
+        }
+        _ => return Err(InspectorResponse::error(404, format!("Unknown tool: {name}"))),
+    })
 }
 
 /// Call an MCP tool by dispatching to the game loop via the inspector channel.
@@ -200,25 +253,7 @@ fn call_tool(
     request_tx: &RequestSender,
     reload_flag: &Arc<AtomicBool>,
 ) -> InspectorResponse {
-    let string = |key: &str| arguments[key].as_str().map(str::to_string);
     let inspector_req = match name {
-        "get_state" => InspectorRequest::GetState { path: string("path") },
-        "describe_state" => InspectorRequest::Describe {
-            verbosity: string("verbosity"),
-        },
-        "list_actions" => InspectorRequest::ListActions,
-        "execute_action" | "simulate_action" => match super::parse_action(arguments) {
-            Ok((action, args)) if name == "execute_action" => {
-                InspectorRequest::ExecuteAction { name: action, args }
-            }
-            Ok((action, args)) => InspectorRequest::SimulateAction { name: action, args },
-            Err(message) => return InspectorResponse::error(400, message),
-        },
-        "inspect_scene" => match string("path") {
-            Some(path) => InspectorRequest::GetState { path: Some(path) },
-            None => return InspectorResponse::error(400, "\"path\" must be a string".into()),
-        },
-        "capture_snapshot" => InspectorRequest::CaptureSnapshot,
         "hot_reload" => {
             // Probe the game loop channel to check if the window is still running.
             // If the receiver (mcp_rx in frame_callback) has been dropped (window closed),
@@ -239,29 +274,12 @@ fn call_tool(
         }
         // A subprocess, so it works without anything registered in the game.
         "run_tests" => return run_tests(),
-        "rewind" => InspectorRequest::Rewind,
-        "get_frame_stats" => InspectorRequest::GetFrameStats,
-        "capture_frame" => {
-            let number = |key: &str| arguments[key].as_f64();
-            let scale = (number("scale").unwrap_or(1.0) as f32).clamp(0.1, 1.0);
-            let region = match (
-                number("regionX"),
-                number("regionY"),
-                number("regionWidth"),
-                number("regionHeight"),
-            ) {
-                (Some(x), Some(y), Some(w), Some(h)) if w >= 1.0 && h >= 1.0 => {
-                    Some((x as u32, y as u32, w as u32, h as u32))
-                }
-                _ => None,
-            };
-
-            InspectorRequest::CaptureFrame {
-                options: crate::agent::CaptureFrameOptions { scale, region },
-            }
-        }
-        _ => return InspectorResponse::error(500, format!("Tool has no handler: {name}")),
+        _ => match tool_request(name, arguments) {
+            Ok(request) => request,
+            Err(response) => return response,
+        },
     };
+    let timeout = inspector_req.timeout();
 
     // Send request to game loop and wait for response
     let (resp_tx, resp_rx) = mpsc::channel();
@@ -271,7 +289,7 @@ fn call_tool(
     }
 
     resp_rx
-        .recv_timeout(Duration::from_secs(10))
+        .recv_timeout(timeout)
         .unwrap_or_else(|_| InspectorResponse::error(504, "Game loop timeout".into()))
 }
 
@@ -434,7 +452,7 @@ mod tests {
 
     #[test]
     fn tool_count() {
-        assert_eq!(MCP_TOOLS.len(), 12);
+        assert_eq!(MCP_TOOLS.len(), 14);
     }
 
     #[test]

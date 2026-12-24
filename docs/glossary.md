@@ -21,7 +21,7 @@ The interface between the TypeScript runtime and the Rust engine core. TypeScrip
 What runs a game and carries out what it asks for: the native host in a window, or the headless host in tests and tools. The same interface for both. See [Architecture](architecture.md#hosts-runtimehost).
 
 **Headless Mode**
-Running on the headless host: Node, `arcane test`, `arcane describe` and `arcane inspect`. No window, no GPU, no audio. It keeps IDs, the camera, tiles and the last frame, so tests can read them. Physics needs the Rust engine and throws in Node.
+Running on the headless host: Node, `arcane test`, `arcane describe`, `arcane inspect` and `arcane call`. No window, no GPU, no audio. It keeps IDs, the camera, tiles and the last frame, so tests can read them. Physics needs the Rust engine and throws in Node.
 
 **Hosted Mode**
 Running on the native host inside `arcane dev`, with full rendering and platform access. The "real" game.
@@ -100,7 +100,7 @@ A place for an actor in a level with height: a tile and the surface that its fee
 ## Agent Protocol
 
 **Agent Protocol**
-The built-in system for AI agent interaction. Includes CLI commands (`arcane describe`, `arcane inspect`), HTTP inspector, MCP server (JSON-RPC 2.0), text description renderer, and headless execution. See [agent-tooling.md](agent-tooling.md).
+The built-in system for AI agent interaction. Includes CLI commands (`arcane describe`, `arcane inspect`, `arcane call`), HTTP inspector, MCP server (JSON-RPC 2.0), text description renderer, and headless execution. See [agent-tooling.md](agent-tooling.md).
 
 **Text Description Renderer**
 A renderer that outputs natural language instead of pixels. Describes game state in text so agents can "see" without vision. The primary way agents perceive the game.

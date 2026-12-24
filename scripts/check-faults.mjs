@@ -20,6 +20,9 @@ const SEEK = "runtime/sim/seek.test.ts";
 const MANIFEST = "runtime/sim/manifest.test.ts";
 const TICKER = "runtime/sim/ticker.test.ts";
 const SIM_AGENT = "runtime/agent/sim.test.ts";
+const REQUESTS = "runtime/agent/request.test.ts";
+const HOST = "runtime/host/host.test.ts";
+const CAMERA_STOP = "demos/isometric-dungeon/camera-stop.test.ts";
 const EFFECTS = "demos/card-battler/effects.test.ts";
 const BATTLER = "demos/card-battler/card-battler.test.ts";
 const INVARIANTS = "runtime/sim/invariants.test.ts";
@@ -46,12 +49,79 @@ const faults = [
     name: "agent-bypasses-commit",
     breaks: "Agent actions change the world without the commit that players use, as before #57",
     file: "runtime/agent/sim.ts",
-    from: "commit(attempted.result);",
-    to: "commit({ ...attempted.result, events: [] });",
+    from: "commit: () => commit(result),",
+    to: "commit: () => commit({ ...result, events: [] }),",
     caughtBy: [
       [CONTRACTS, "holds for agent actions, with both actions previewed before each one", /a different fight/],
       [SIM_AGENT, "resolves key presses, agent calls and headless steps the same, illegal actions included", /\[\]/],
     ],
+  },
+  {
+    name: "stale-action-runs",
+    breaks: "An action that was decided for an earlier tick still runs",
+    file: "runtime/agent/adapter.ts",
+    from: "if (wanted !== undefined && wanted !== now) {",
+    to: "if (wanted !== undefined && wanted > now) {",
+    caughtBy: [[REQUESTS, "is refused when the game moved on, and tells the current tick", /200 !== 409/]],
+  },
+  {
+    name: "undo-unnoticed",
+    breaks: "An action decided before an undo runs in another world with the same tick",
+    file: "runtime/agent/adapter.ts",
+    from: "wantedWorld !== adapter.world?.()",
+    to: "adapter.world === undefined",
+    caughtBy: [[REQUESTS, "is refused when the game came back to the same tick another way", /stale/]],
+  },
+  {
+    name: "frame-is-no-tick",
+    breaks: "A game without step looks unchanged after a frame that changed it",
+    file: "runtime/agent/protocol.ts",
+    from: "tick: () => frameCount() + writes,",
+    to: "tick: () => writes,",
+    caughtBy: [[REQUESTS, "refuses an action after any frame or other action, because either may have changed it", /200 !== 409/]],
+  },
+  {
+    name: "listed-as-legal",
+    breaks: "The list of actions leaves out the game's guard, so an illegal action looks legal",
+    file: "runtime/agent/sim.ts",
+    from: "reason = _refusal(game, state, name, args)?.reason;",
+    to: "_refusal(game, state, name, args);",
+    caughtBy: [[REQUESTS, "are exactly those that a player's step accepts, with the same reasons, in every state of a walk", /There is a wall/]],
+  },
+  {
+    name: "real-input-in-script",
+    breaks: "Played frames read the real keyboard, mouse and clock",
+    file: "runtime/agent/adapter.ts",
+    from: "...IDLE_INPUT, viewport, dt: FRAME_TIME,",
+    to: "...host.readFrame(), viewport,",
+    caughtBy: [[REQUESTS, "show only the last one, and read nothing real", /9/]],
+  },
+  {
+    name: "hidden-frames-shown",
+    breaks: "The picture after played frames has the draws of all of them",
+    file: "runtime/host/frame.ts",
+    from: "mainSurface.clear();\n  for",
+    to: "for",
+    caughtBy: [
+      [HOST, "after hidden ones has their render targets, parameters and sounds, but only its own draws", /null/],
+      [REQUESTS, "show only the last one, and read nothing real", /84/],
+    ],
+  },
+  {
+    name: "hidden-target-lost",
+    breaks: "A render target that was drawn once, in a hidden frame, stays empty",
+    file: "runtime/host/frame.ts",
+    from: "for (const surface of begun) surface.kept = true;",
+    to: "for (const surface of begun) surface.clear();\n  begun = [];",
+    caughtBy: [[HOST, "after hidden ones has their render targets, parameters and sounds, but only its own draws", /100/]],
+  },
+  {
+    name: "last-key-forgotten",
+    breaks: "After a release nobody can tell which key was held last",
+    file: "runtime/host/frame.ts",
+    from: "if (input.keysDown.length > 0) lastHeld",
+    to: "lastHeld",
+    caughtBy: [[CAMERA_STOP, "drifts only while the last step ends, in the direction of the last held key, and then stays", /null|keys/]],
   },
   {
     name: "single-reaction",
@@ -84,17 +154,20 @@ const faults = [
     name: "preview-spends-dice",
     breaks: "getState/setState previews run on the live state instead of a copy",
     file: "runtime/agent/protocol.ts",
-    from: "cloneSnapshot(action.handler(cloneSnapshot(state), args))",
-    to: "cloneSnapshot(action.handler(state, args))",
+    from: "handler(cloneSnapshot(getState()), args)",
+    to: "handler(getState(), args)",
     caughtBy: [["runtime/agent/snapshot.test.ts", "can preview the same fork action that executes", /./]],
   },
   {
     name: "preview-commits",
     breaks: "Simulating an action on a step game also commits it",
-    file: "runtime/agent/sim.ts",
-    from: "return { ok: true, state: attempted.result.world.state, events: attempted.result.events };",
-    to: "commit(attempted.result);\n      return { ok: true, state: attempted.result.world.state, events: attempted.result.events };",
-    caughtBy: [[CONTRACTS, "holds for agent actions, with both actions previewed before each one", /^preview 1: /]],
+    file: "runtime/agent/adapter.ts",
+    from: 'if (status === "simulated") return done();',
+    to: "",
+    caughtBy: [
+      [CONTRACTS, "holds for agent actions, with both actions previewed before each one", /^preview 1: /],
+      [REQUESTS, "says whether it was simulated, committed or rejected, at which tick, and what changed", /./],
+    ],
   },
   {
     name: "refused-action-runs",
@@ -562,7 +635,7 @@ const faults = [
     name: "leftover-draws",
     breaks: "What a frame drew before it threw is drawn again in the next one, as before #81",
     file: "runtime/host/frame.ts",
-    from: "      world.clear();",
+    from: "for (const surface of surfaces) surface.clear();",
     to: "",
     caughtBy: [["runtime/host/host.test.ts", "holds what was drawn before an error, and leaves nothing for the next one", /\+   1,\n    2/]],
   },
@@ -794,7 +867,7 @@ const faults = [
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
-for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/key-puzzle", "demos/two-storey-ruin"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
+for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 
 /** Run test files in the copy. Returns the number of passing tests and each failure with its reason. */
 async function runTests(files) {

@@ -34,6 +34,8 @@ fn serve_game(rx: RequestReceiver, entry: Option<&'static str>) {
 }
 
 const GAME: Option<&str> = Some("tests/fixtures/agent_game.ts");
+/// A game that runs on `step` and draws frames.
+const STEP_GAME: Option<&str> = Some("tests/fixtures/step_game.ts");
 
 fn send(port: u16, method: &str, path: &str, body: &str) -> (u16, String) {
     let (status, _, body) = send_with(port, method, path, "", body);
@@ -131,37 +133,39 @@ const AWKWARD: &str = "a \"q\" 'p' \\ } { \n\r\t \u{1} \u{2028} é 漢 🎮";
 #[test]
 fn mcp_simulates_with_name_and_args_without_committing() {
     let mcp = Mcp::start(GAME);
-    let preview = mcp.ok("simulate_action", json!({"name": "say", "args": {"text": AWKWARD}}));
-    assert_eq!(preview["state"]["log"], json!([AWKWARD]));
+    let preview = mcp.ok("simulate_action", json!({"name": "say", "args": {"text": AWKWARD}, "paths": ["log"]}));
+    assert_eq!(preview["status"], "simulated");
+    assert_eq!(preview["view"]["log"], json!([AWKWARD]));
     assert_eq!(mcp.ok("get_state", json!({}))["count"], 0);
 
-    let bare = mcp.ok("simulate_action", json!({"name": "say"}));
-    assert_eq!(bare["state"]["log"], json!(["nothing"]));
+    let bare = mcp.ok("simulate_action", json!({"name": "say", "paths": ["log"]}));
+    assert_eq!(bare["view"]["log"], json!(["nothing"]));
 }
 
 #[test]
 fn mcp_executes_awkward_strings_unchanged() {
     let mcp = Mcp::start(GAME);
-    let done = mcp.ok("execute_action", json!({"name": "say", "args": {"text": AWKWARD}}));
-    assert_eq!(done["state"]["log"], json!([AWKWARD]));
+    let done = mcp.ok("execute_action", json!({"name": "say", "args": {"text": AWKWARD}, "paths": ["log"]}));
+    assert_eq!(done["status"], "committed");
+    assert_eq!(done["view"]["log"], json!([AWKWARD]));
 }
 
 #[test]
 fn mcp_reads_top_level_fields_not_nested_ones() {
     let mcp = Mcp::start(GAME);
     let response = mcp.rpc(
-        r#"{"jsonrpc":"2.0","method":"tools/call","params":{"arguments":{"args":{"name":"fail","id":99,"text":"hi"},"name":"say"},"name":"execute_action"},"id":"abc"}"#,
+        r#"{"jsonrpc":"2.0","method":"tools/call","params":{"arguments":{"args":{"name":"fail","id":99,"text":"hi"},"name":"say","paths":["log"]},"name":"execute_action"},"id":"abc"}"#,
     );
     assert_eq!(response["id"], "abc");
     let text = response["result"]["content"][0]["text"].as_str().unwrap();
-    assert_eq!(parse(text)["state"]["log"], json!(["hi"]));
+    assert_eq!(parse(text)["view"]["log"], json!(["hi"]));
 }
 
 #[test]
 fn mcp_marks_action_failures_as_errors() {
     let mcp = Mcp::start(GAME);
     for tool in ["execute_action", "simulate_action"] {
-        assert_eq!(mcp.err(tool, json!({"name": "nope \"x\""})), "Unknown action: nope \"x\"");
+        assert_eq!(mcp.err(tool, json!({"name": "nope \"x\""})), "Unknown action \"nope \\\"x\\\"\". Use say, fail, breakState");
         let error = mcp.err(tool, json!({"name": "fail"}));
         assert!(error.ends_with("failed: bad \"target\"\nsecond line"), "{error}");
     }
@@ -225,16 +229,16 @@ fn inspect_passes_the_path_through_and_reports_missing_values_as_null() {
 #[test]
 fn http_simulate_and_action_take_the_same_body() {
     let http = Http::start(GAME);
-    let body = json!({"name": "say", "args": {"text": AWKWARD}}).to_string();
+    let body = json!({"name": "say", "args": {"text": AWKWARD}, "paths": ["log"]}).to_string();
 
     let (status, preview) = http.post("/simulate", &body);
     assert_eq!(status, 200);
-    assert_eq!(preview["state"]["log"], json!([AWKWARD]));
+    assert_eq!(preview["view"]["log"], json!([AWKWARD]));
     assert_eq!(parse(&http.get("/state").1)["count"], 0);
 
     let (status, done) = http.post("/action", &body);
     assert_eq!(status, 200);
-    assert_eq!(done["state"]["log"], json!([AWKWARD]));
+    assert_eq!(done["view"]["log"], json!([AWKWARD]));
 }
 
 #[test]
@@ -272,6 +276,94 @@ fn http_snapshot_and_rewind() {
     let (status, state) = http.post("/rewind", "");
     assert_eq!(status, 200);
     assert_eq!(state["count"], 0);
+}
+
+#[test]
+fn a_stale_action_is_told_apart_from_an_illegal_one() {
+    let walk = |direction: &str, tick: u64| json!({"name": "walk", "args": {"direction": direction}, "tick": tick});
+
+    let http = Http::start(STEP_GAME);
+    let tick = parse(&http.get("/observe").1)["tick"].as_u64().unwrap();
+    assert_eq!(tick, 0);
+    assert_eq!(http.post("/action", &walk("right", tick).to_string()).0, 200);
+    for path in ["/action", "/simulate"] {
+        // Left is legal now, so only the tick can refuse it
+        let (status, body) = http.post(path, &walk("left", tick).to_string());
+        assert_eq!((status, &body["status"], &body["code"], &body["tick"]), (409, &json!("rejected"), &json!("stale"), &json!(1)));
+    }
+    assert_eq!(parse(&http.get("/state/hero.x").1), 1);
+    assert_eq!(http.post("/action", &walk("left", 1).to_string()).0, 200);
+    let (status, body) = http.post("/action", &walk("left", 2).to_string());
+    assert_eq!((status, &body["code"], &body["error"]), (422, &json!("unavailable"), &json!("There is a wall")));
+
+    let mcp = Mcp::start(STEP_GAME);
+    mcp.ok("execute_action", walk("right", 0));
+    assert!(mcp.err("execute_action", walk("right", 0)).starts_with("Stale: this was meant for tick 0, but the game is at tick 1"));
+}
+
+#[test]
+fn legal_actions_come_with_the_tick_they_hold_for() {
+    let listed = Mcp::start(STEP_GAME).ok("list_actions", json!({}));
+    assert_eq!(listed, parse(&Http::start(STEP_GAME).get("/actions").1));
+    assert_eq!(listed["tick"], 0);
+    assert_eq!(
+        listed["actions"][0]["choices"],
+        json!([
+            {"args": {"direction": "right"}, "available": true},
+            {"args": {"direction": "left"}, "available": false, "reason": "There is a wall"},
+        ])
+    );
+}
+
+#[test]
+fn frames_play_without_a_window_and_a_picture_is_refused_before_they_do() {
+    let steps = json!([{"keys": ["d"], "frames": 2}, {"frames": 1}]);
+    let http = Http::start(STEP_GAME);
+    let mcp = Mcp::start(STEP_GAME);
+
+    let (status, body) = http.post("/play", &json!({"steps": steps, "capture": true}).to_string());
+    assert_eq!((status, &body["code"]), (501, &json!("unsupported")));
+    let (status, body) = http.get("/capture");
+    assert_eq!((status, &parse(&body)["code"]), (501, &json!("unsupported")));
+    assert!(mcp.err("play_frames", json!({"steps": steps, "capture": true})).contains("without a window"));
+    assert!(mcp.err("capture_frame", json!({})).contains("without a window"));
+    for observed in [parse(&http.get("/observe").1), mcp.ok("observe", json!({}))] {
+        assert_eq!((&observed["frame"], &observed["tick"], &observed["lastHeld"]), (&json!(0), &json!(0), &Value::Null));
+    }
+
+    let over_http = http.post("/play", &json!({"steps": steps}).to_string());
+    let played = mcp.ok("play_frames", json!({"steps": steps}));
+    assert_eq!(over_http, (200, played.clone()));
+    let frames: Vec<_> = played["frames"].as_array().unwrap().iter()
+        .map(|f| (f["tick"].as_u64().unwrap(), f["input"]["keysDown"].clone(), f["probes"]["x"].clone()))
+        .collect();
+    assert_eq!(frames, [(1, json!(["d"]), json!(1)), (2, json!(["d"]), json!(2)), (2, json!([]), json!(2))]);
+    assert_eq!(played["lastHeld"], json!({"frame": 2, "keys": ["d"]}));
+}
+
+#[test]
+fn malformed_observations_and_plays_are_bad_requests() {
+    let http = Http::start(STEP_GAME);
+    for (path, body) in [
+        ("/observe", r#"{"paths":"hero"}"#), ("/observe", r#"{"probes":["speed"]}"#), ("/observe", "["),
+        ("/play", ""), ("/play", "{}"), ("/play", "[]"), ("/play", r#"{"steps":[{"frames":1.5}]}"#),
+        ("/play", r#"{"steps":[{"frames":1}],"capture":"yes"}"#), ("/action", r#"{"name":"walk","tick":"1"}"#),
+    ] {
+        let (status, answer) = http.post(path, body);
+        assert_eq!((status, &answer["code"]), (400, &json!("bad-request")), "{path} {body}");
+    }
+    assert_eq!(parse(&http.get("/observe").1)["frame"], 0);
+}
+
+#[test]
+fn the_typescript_list_of_tools_is_the_one_that_the_server_has() {
+    let mcp = Mcp::start(STEP_GAME);
+    let served = mcp.rpc(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)["result"]["tools"].clone();
+    let listed = mcp.ok("get_state", json!({"path": "tools"}));
+    assert_eq!(served.as_array().unwrap().len(), listed.as_array().unwrap().len());
+    for (served, listed) in served.as_array().unwrap().iter().zip(listed.as_array().unwrap()) {
+        assert_eq!(served, listed);
+    }
 }
 
 /// A mutating request to each server: (port, path, body).

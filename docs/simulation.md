@@ -478,6 +478,8 @@ Card battler was ported to test this, and [effects.test.ts](../demos/card-battle
 
 ## Agents
 
-`registerAgent({ game, world: () => world, commit })` gives an agent the game's actions, with their arguments, descriptions and refusals. An executed action is one `step`, then the `commit` that key presses use. A simulated action is a step whose world is dropped. A refused action returns its reason and does not call `commit`.
+`registerAgent({ game, world: () => world, commit })` gives an agent the game's actions, with their arguments, descriptions and refusals. An executed action is one `step`, then the `commit` that key presses use. A simulated action is a step whose world is dropped. A refused action returns its reason and does not call `commit`. `listActions()` asks the same check, so it lists what a player could do now and why the rest is refused. For `"int"`, `"number"` and `"string"` arguments it tries the action's `choices`.
+
+An agent can say which `tick` an action was decided for. If the game has moved on, the action is refused as stale. See [Agent tooling](agent-tooling.md#ticks-and-stale-actions) for this, for observations and for played frames.
 
 Demos that do not run on `step` register `getState` and `setState` instead. The [architecture notes](architecture.md#agent-protocol-runtimeagent) list what that adapter cannot guarantee.
