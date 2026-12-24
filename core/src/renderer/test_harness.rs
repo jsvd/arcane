@@ -58,9 +58,10 @@ impl TestGpuContext {
 impl TestGpu {
     /// Create a headless GPU context for testing.
     /// Returns None if no suitable GPU adapter is available.
+    /// `WGPU_BACKEND` limits the search, so CI cannot fall back from Vulkan to OpenGL.
     pub fn new() -> Option<Self> {
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::all(),
+            backends: wgpu::Backends::from_env().unwrap_or(wgpu::Backends::all()),
             ..Default::default()
         });
 
@@ -69,6 +70,9 @@ impl TestGpu {
             compatible_surface: None, // headless
             force_fallback_adapter: false,
         }))?;
+
+        let info = adapter.get_info();
+        eprintln!("GPU adapter: {} ({:?}, {})", info.name, info.backend, info.driver_info);
 
         let (device, queue) = pollster::block_on(adapter.request_device(
             &wgpu::DeviceDescriptor {

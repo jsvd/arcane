@@ -43,6 +43,22 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
       - run: cargo test --workspace
 
+  gpu-tests:
+    name: GPU tests (software Vulkan)
+    runs-on: ubuntu-latest
+    env:
+      # Fail when Vulkan is missing instead of falling back to OpenGL.
+      WGPU_BACKEND: vulkan
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v2-rust
+      - name: Install system dependencies (ALSA + udev + Mesa Vulkan)
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev mesa-vulkan-drivers libvulkan1
+      - run: ./scripts/run-gpu-tests.sh
+
   ts-tests-v8:
     name: TypeScript tests (V8)
     runs-on: ubuntu-latest

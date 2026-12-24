@@ -231,13 +231,14 @@ fn merge_cascades(@builtin(global_invocation_id) gid: vec3<u32>) {
     var upper_radiance = vec3<f32>(0.0);
     var upper_vis = 0.0;
 
-    let probes = array<vec2<u32>, 4>(
+    // `var`, not `let`: naga 24 emits invalid SPIR-V when a `let` array is indexed at runtime more than once.
+    var probes = array<vec2<u32>, 4>(
         vec2<u32>(ux0, uy0),
         vec2<u32>(ux1, uy0),
         vec2<u32>(ux0, uy1),
         vec2<u32>(ux1, uy1),
     );
-    let weights = array<f32, 4>(
+    var weights = array<f32, 4>(
         (1.0 - fx) * (1.0 - fy),
         fx * (1.0 - fy),
         (1.0 - fx) * fy,
@@ -328,13 +329,14 @@ fn finalize(@builtin(global_invocation_id) gid: vec3<u32>) {
     let fx = fract(probe_fx);
     let fy = fract(probe_fy);
 
-    let probes = array<vec2<u32>, 4>(
+    // `var`, not `let`: naga 24 emits invalid SPIR-V when a `let` array is indexed at runtime more than once.
+    var probes = array<vec2<u32>, 4>(
         vec2<u32>(p0x, p0y),
         vec2<u32>(p1x, p0y),
         vec2<u32>(p0x, p1y),
         vec2<u32>(p1x, p1y),
     );
-    let weights = array<f32, 4>(
+    var weights = array<f32, 4>(
         (1.0 - fx) * (1.0 - fy),
         fx * (1.0 - fy),
         (1.0 - fx) * fy,

@@ -32,7 +32,7 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Suite, Node | `./scripts/run-tests.sh` | 38 s | Yes |
 | Suite, V8 | `cargo run -- test` | 134 s, build excluded | Yes |
 | Long sweep | `node scripts/sweep-spawns.mjs` | 1.4 s | No |
-| GPU | `./scripts/run-gpu-tests.sh` | 3 s, build excluded | No |
+| GPU | `./scripts/run-gpu-tests.sh` | 3 s, build excluded | Yes, on software Vulkan |
 
 Measured on a shared two-core machine with load near 10. Wall time there was about three times CPU time.
 

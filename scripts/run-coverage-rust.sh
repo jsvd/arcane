@@ -4,7 +4,7 @@
 # Usage: ./scripts/run-coverage-rust.sh [--html] [--gpu] [--all]
 #   ./scripts/run-coverage-rust.sh          # text summary (skips GPU tests)
 #   ./scripts/run-coverage-rust.sh --html   # HTML report in target/llvm-cov/html/
-#   ./scripts/run-coverage-rust.sh --gpu    # only GPU tests (requires display)
+#   ./scripts/run-coverage-rust.sh --gpu    # only GPU tests (GPU or software Vulkan)
 #   ./scripts/run-coverage-rust.sh --all    # all tests including GPU
 
 set -euo pipefail

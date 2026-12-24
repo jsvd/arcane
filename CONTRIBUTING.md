@@ -117,9 +117,17 @@ cargo run -- test
 cargo test --workspace
 
 # All three should pass before submitting a PR.
+
+# Renderer tests (needs a GPU or a software Vulkan driver)
+./scripts/run-gpu-tests.sh
+
+# Start every visual demo under Xvfb and check that it renders
+./scripts/smoke-demos.sh
 ```
 
 `node scripts/check-faults.mjs` breaks a temporary copy of the engine and checks that the tests notice for the right reason. When it says a fault's text no longer matches, update the fault in that script. [Engine guarantees](docs/audits/engine-guarantees.md) lists what is tested, what each command costs and what is not proven.
+
+CI runs the renderer tests on Mesa's software Vulkan. To do the same on Ubuntu without a GPU, install `mesa-vulkan-drivers` and `libvulkan1`, and `xvfb` for the demos. Software rendering checks shaders and pixels. Its frame times say nothing about real hardware.
 
 ### Building
 
@@ -138,7 +146,7 @@ cargo build --workspace
 
 ### Running Visual Demos
 
-Visual demos require a GPU. They use the `arcane dev` command which opens a window.
+Visual demos require a GPU or a software Vulkan driver. They use the `arcane dev` command which opens a window.
 
 ```bash
 # Sokoban with solid-color sprites
