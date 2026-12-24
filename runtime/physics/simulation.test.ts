@@ -101,8 +101,8 @@ if (!host.physics) {
       near(s.x, 3 / 60, 1e-4);
       near(s.angularVelocity, 1.5, 1e-4);
       near(P.getBodyState(hit).vx, 5, 1e-4); // impulse / mass
-      // Not force / mass / 60 = 1: the engine applies a force in the first of its four sub-steps only
-      assert.ok(P.getBodyState(pulled).vy > 0 && P.getBodyState(pulled).vx === 0);
+      near(P.getBodyState(pulled).vy, 1, 1e-4); // force * dt / mass
+      assert.equal(P.getBodyState(pulled).vx, 0);
       assert.deepEqual([P.getBodyState(placed).x, P.getBodyState(placed).y], [50, 60]);
     }));
 

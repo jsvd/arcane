@@ -81,7 +81,7 @@ const wedge = createBody({
 
 ```typescript
 applyImpulse(ball, 0, -200);    // instant velocity change (jump)
-applyForce(ball, 100, 0);        // continuous push (wind)
+applyForce(ball, 100, 0);        // push for one stepPhysics(). Call it every frame for wind
 setBodyVelocity(ball, 0, 0);     // directly set velocity
 ```
 

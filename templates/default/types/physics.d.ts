@@ -222,7 +222,8 @@ declare module "@arcane/runtime/physics" {
    */
   export declare function setBodyAngularVelocity(id: BodyId, av: number): void;
   /**
-   * Apply a force to a body (accumulated over the frame). Wakes the body.
+   * Push a body for as long as the next stepPhysics() lasts. Forces of one frame add up. Wakes the body.
+   * Call it every frame for a steady push: the speed gained is `force * dt / mass`, at any frame rate.
    */
   export declare function applyForce(id: BodyId, fx: number, fy: number): void;
   /**

@@ -4036,3 +4036,72 @@ fn identical_worlds_stay_identical() {
         assert_eq!(first.last(), Some(&28895021918508399));
     }
 }
+
+// =========================================================================
+// Forces last as long as the step
+// =========================================================================
+
+fn add_ball(world: &mut PhysicsWorld, body_type: BodyType, x: f32, y: f32, mass: f32) -> BodyId {
+    world.add_body(body_type, Shape::Circle { radius: 1.0 }, x, y, mass, Material::default(), 0xFFFF, 0xFFFF)
+}
+
+fn add_box(world: &mut PhysicsWorld, body_type: BodyType, half_w: f32, x: f32, y: f32) -> BodyId {
+    let material = Material { restitution: 0.0, friction: 0.5 };
+    world.add_body(body_type, Shape::AABB { half_w, half_h: 10.0 }, x, y, 1.0, material, 0xFFFF, 0xFFFF)
+}
+
+fn run(world: &mut PhysicsWorld, seconds: f32) {
+    for _ in 0..(seconds * 60.0).round() as usize {
+        world.step(1.0 / 60.0);
+    }
+}
+
+#[test]
+fn a_force_gives_the_same_speed_at_any_frame_rate() {
+    for frames_per_second in [20, 30, 60, 144, 240] {
+        let mut world = PhysicsWorld::new(0.0, 0.0);
+        let id = add_ball(&mut world, BodyType::Dynamic, 0.0, 0.0, 2.0);
+        for _ in 0..frames_per_second {
+            world.apply_force(id, 120.0, -60.0);
+            world.step(1.0 / frames_per_second as f32);
+        }
+        // v = F t / m after one second. The last frame may still wait for its tick.
+        let body = world.get_body(id).unwrap();
+        assert!((body.vx - 60.0).abs() <= 1.01, "{} at {frames_per_second} fps", body.vx);
+        assert!((body.vy + 30.0).abs() <= 0.51, "{} at {frames_per_second} fps", body.vy);
+    }
+}
+
+#[test]
+fn a_force_equal_to_the_weight_holds_a_body_up() {
+    let mut world = PhysicsWorld::new(0.0, 400.0);
+    let id = add_ball(&mut world, BodyType::Dynamic, 0.0, 50.0, 3.0);
+    for _ in 0..120 {
+        world.apply_force(id, 0.0, -1200.0);
+        world.step(1.0 / 60.0);
+    }
+    let y = world.get_body(id).unwrap().y;
+    assert!((y - 50.0).abs() < 0.01, "moved to {y}");
+}
+
+#[test]
+fn a_force_ends_with_its_step() {
+    let mut world = PhysicsWorld::new(0.0, 0.0);
+    let id = add_ball(&mut world, BodyType::Dynamic, 0.0, 0.0, 1.0);
+    world.apply_force(id, 60.0, 0.0);
+    run(&mut world, 0.1);
+    let vx = world.get_body(id).unwrap().vx;
+    assert!((vx - 1.0).abs() < 1e-4, "{vx}"); // F dt / m of one step, not of six
+}
+
+#[test]
+fn a_force_does_not_pass_to_the_next_body_with_the_id() {
+    let mut world = PhysicsWorld::new(0.0, 0.0);
+    let old = add_ball(&mut world, BodyType::Dynamic, 0.0, 0.0, 1.0);
+    world.apply_force(old, 6000.0, 0.0);
+    world.remove_body(old);
+    let new = add_ball(&mut world, BodyType::Dynamic, 0.0, 0.0, 1.0);
+    assert_eq!(new, old);
+    run(&mut world, 1.0);
+    assert_eq!(world.get_body(new).unwrap().vx, 0.0);
+}

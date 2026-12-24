@@ -21,6 +21,8 @@ pub struct PhysicsWorld {
     gravity: (f32, f32),
     fixed_dt: f32,
     accumulator: f32,
+    /// Forces from apply_force since the last step.
+    applied_forces: Vec<(BodyId, f32, f32)>,
     contacts: Vec<Contact>,
     /// Contact manifolds (TGS Soft): proper 2-point contacts with local anchors
     manifolds: Vec<ContactManifold>,
@@ -48,6 +50,7 @@ impl PhysicsWorld {
             gravity: (gravity_x, gravity_y),
             fixed_dt: 1.0 / 60.0,
             accumulator: 0.0,
+            applied_forces: Vec::new(),
             contacts: Vec::new(),
             manifolds: Vec::new(),
             frame_contacts: Vec::new(),
@@ -71,14 +74,39 @@ impl PhysicsWorld {
     /// so that game code can see every collision via get_contacts().
     pub fn step(&mut self, dt: f32) {
         self.accumulator += dt;
+        let mut ticks = 0;
+        while self.accumulator >= self.fixed_dt {
+            self.accumulator -= self.fixed_dt;
+            ticks += 1;
+        }
+
+        // A force acts for dt, however many ticks that is. Without a tick, the bodies keep its share
+        // for the next one.
+        let share = dt / self.fixed_dt;
+        for (id, fx, fy) in std::mem::take(&mut self.applied_forces) {
+            if let Some(body) = self.get_body_mut(id) {
+                body.fx += fx * share;
+                body.fy += fy * share;
+            }
+        }
 
         // Clear frame-level contact accumulator at the start of each step call
         self.frame_contacts.clear();
         self.frame_contact_pairs.clear();
 
-        while self.accumulator >= self.fixed_dt {
+        if ticks == 0 {
+            return;
+        }
+        for body in self.bodies.iter_mut().flatten() {
+            body.fx /= ticks as f32;
+            body.fy /= ticks as f32;
+        }
+        for _ in 0..ticks {
             self.step_manifolds(self.fixed_dt);
-            self.accumulator -= self.fixed_dt;
+        }
+        for body in self.bodies.iter_mut().flatten() {
+            body.fx = 0.0;
+            body.fy = 0.0;
         }
     }
 
@@ -90,7 +118,9 @@ impl PhysicsWorld {
         for sub_step in 0..4 {
             // 1. Integrate
             for body in self.bodies.iter_mut().flatten() {
+                let (fx, fy) = (body.fx, body.fy);
                 integrate(body, self.gravity.0, self.gravity.1, sub_dt);
+                (body.fx, body.fy) = (fx, fy); // For the next sub-step
             }
 
             // 2. Broadphase with speculative expansion
@@ -364,6 +394,7 @@ impl PhysicsWorld {
         let idx = id as usize;
         if idx < self.bodies.len() {
             self.bodies[idx] = None;
+            self.applied_forces.retain(|force| force.0 != id);
             self.free_ids.push(id);
         }
     }
@@ -393,12 +424,12 @@ impl PhysicsWorld {
         }
     }
 
+    /// Push a body for as long as the next step() lasts.
     pub fn apply_force(&mut self, id: BodyId, fx: f32, fy: f32) {
         if let Some(body) = self.get_body_mut(id) {
-            body.fx += fx;
-            body.fy += fy;
             body.sleeping = false;
             body.sleep_timer = 0.0;
+            self.applied_forces.push((id, fx, fy));
         }
     }
 
