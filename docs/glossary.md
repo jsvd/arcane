@@ -77,6 +77,15 @@ A lifecycle-managed game screen with typed state, enter/exit hooks, and update/r
 **Tilemap**
 A grid of tiles defining the visual and physical layout of a level. Supports layers, animated tiles, and auto-tiling. See `runtime/rendering/tilemap.ts`.
 
+**Volume**
+Something that takes up space in a level with height: an area, a bottom, a top and a stable ID. Floors, walls and actors are volumes. See [Height and Stacked Surfaces](spatial.md).
+
+**Surface**
+The top of a volume. It has the ID of the volume. Several surfaces can lie over the same tile.
+
+**Clearance**
+The free height above an area, up to the lowest volume over it. An actor exactly that high fits.
+
 ---
 
 ## Agent Protocol

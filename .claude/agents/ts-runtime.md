@@ -16,6 +16,7 @@ Everything under `runtime/`:
 - `runtime/physics/` — Body creation, constraints, queries, raycast (wraps Rust ops)
 - `runtime/tweening/` — Tween engine, 30 easing functions, sequence/parallel/stagger
 - `runtime/particles/` — Emitter, particle pooling, update loop
+- `runtime/spatial/` — Height, stacked surfaces and queries. See `docs/spatial.md`
 - `runtime/pathfinding/` — A* with binary min-heap
 - `runtime/systems/` — system(), rule(), applyRule(), extend()
 - `runtime/scenes/` — Scene stack, transitions, lifecycle

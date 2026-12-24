@@ -22,6 +22,9 @@ const BATTLER = "demos/card-battler/card-battler.test.ts";
 const INVARIANTS = "runtime/sim/invariants.test.ts";
 const RANDOM_PLAY = "runtime/testing/random-play.test.ts";
 const REPORT = "runtime/testing/report.test.ts";
+const SPATIAL = "runtime/spatial/spatial.test.ts";
+const CUBES = "runtime/spatial/reference.test.ts";
+const RUIN = "demos/two-storey-ruin/ruin.test.ts";
 
 const faults = [
   {
@@ -332,12 +335,63 @@ const faults = [
       [RECORDING, "so are the clock, input, camera, window size and GPU resources", /did not fail/],
     ],
   },
+  {
+    name: "shared-edge",
+    breaks: "The edge between two floors belongs to both",
+    file: "runtime/spatial/query.ts",
+    from: "x >= area.x0 && x < area.x1",
+    to: "x >= area.x0 && x <= area.x1",
+    caughtBy: [[SPATIAL, "gives the edge between two floors to one of them", /east/], [CUBES, /random worlds/, /./]],
+  },
+  {
+    name: "touch-collides",
+    breaks: "An actor whose head touches the ceiling is stuck in it",
+    file: "runtime/spatial/query.ts",
+    from: "Math.max(volume.bottom, box.bottom) < Math.min(volume.top, box.top)",
+    to: "Math.max(volume.bottom, box.bottom) <= Math.min(volume.top, box.top)",
+    caughtBy: [
+      [RUIN, "blocks a tall actor under the upper floor, and lets one through that just fits", /upper/],
+      [SPATIAL, "lets things touch on every side", /true/],
+    ],
+  },
+  {
+    name: "holes-one-by-one",
+    breaks: "Two holes that open an area together leave it blocked",
+    file: "runtime/spatial/query.ts",
+    from: "part.y0 < part.y1 && remains(part, holes, i + 1)",
+    to: "part.y0 < part.y1",
+    caughtBy: [[SPATIAL, "count together, also where they overlap", /grate/], [CUBES, /random worlds/, /occupants|clearance/]],
+  },
+  {
+    name: "ties-by-position",
+    breaks: "The order of the data decides between equal surfaces",
+    file: "runtime/spatial/query.ts",
+    from: "return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;",
+    to: "return 0;",
+    caughtBy: [[SPATIAL, "go by ID in every query, for any order of the data", /B/]],
+  },
+  {
+    name: "far-floor-first",
+    breaks: "Clicking a solid upper floor picks the ground behind it",
+    file: "runtime/spatial/iso-view.ts",
+    from: "b.surface.top - a.surface.top",
+    to: "a.surface.top - b.surface.top",
+    caughtBy: [[RUIN, "picks the ground through the hole and the upper floor elsewhere", /upper/]],
+  },
+  {
+    name: "tile-corner-drawn",
+    breaks: "The corner of a tile is drawn where old isometric maps draw its middle",
+    file: "runtime/spatial/iso-view.ts",
+    from: "isoToWorld(x / TILE_UNITS - 0.5, y / TILE_UNITS - 0.5, view)",
+    to: "isoToWorld(x / TILE_UNITS, y / TILE_UNITS, view)",
+    caughtBy: [[SPATIAL, "draws the middle of each tile where drawIsoTilemap does", /./]],
+  },
 ];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
-for (const dir of ["runtime", "demos/roguelike", "demos/card-battler"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
+for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/two-storey-ruin"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 
 /** Run test files in the copy. Returns the number of passing tests and each failure with its reason. */
 async function runTests(files) {
