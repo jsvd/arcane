@@ -45,6 +45,12 @@ struct RadianceParams {
 const PI: f32 = 3.14159265359;
 const TAU: f32 = 6.28318530718;
 
+// Distance at which a cascade's rays start: interval * (1 + 4 + 16 + ...).
+// It is also where the cascade below ends. Rounding keeps the steps of both on one grid.
+fn cascade_start(cascade: u32) -> f32 {
+    return round(params.cascade_params.z * f32(((1u << (2u * cascade)) - 1u) / 3u));
+}
+
 // --- Ray-march pass ---
 // Workgroup: 8x8 threads, each handles one ray of one probe.
 // Dispatch: ceil(tex_width/8) x ceil(tex_height/8) x 1
@@ -109,13 +115,9 @@ fn ray_march(@builtin(global_invocation_id) gid: vec3<u32>) {
     let angle = (f32(ray_idx) + 0.5) / f32(level_ray_count) * TAU;
     let dir = vec2<f32>(cos(angle), sin(angle));
 
-    // Ray interval: geometric progression per cascade
-    let interval = params.cascade_params.z;
-    let origin_dist = interval * (1.0 - pow(4.0, f32(cascade_idx))) / (1.0 - 4.0);
-    let ray_length = interval * pow(4.0, f32(cascade_idx));
-
-    // March the ray through the scene texture
-    let steps = u32(max(ray_length, 1.0));
+    // March the ray through the scene texture in one-pixel steps
+    let origin_dist = cascade_start(cascade_idx);
+    let steps = u32(cascade_start(cascade_idx + 1u) - origin_dist);
     var accumulated_color = vec3<f32>(0.0);
     var visibility = 1.0;
 

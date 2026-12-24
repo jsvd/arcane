@@ -22,6 +22,10 @@ All notable changes to Arcane are documented here.
 - **Breaking: auto-save** — `createAutoSave({ store, getState, interval, options })` returns a timer with `update(dt)`. It replaces `enableAutoSave()`, `disableAutoSave()`, `updateAutoSave()`, `triggerAutoSave()` and `isAutoSaveEnabled()`
 
 ### Fixed
+- **Global illumination** — light now travels as far as `cascadeCount` allows and stops at occluders on the way. Every compute pass used to run with the settings of cascade 0, and merging lost the distant light. Scenes with GI look brighter and cost more GPU time, mostly in the last cascade
+- **GI quality changes** — `setGIQuality()` takes full effect while the game runs. The cascade textures used to keep their first size
+- **GI position** — light and shadows from global illumination appear where the camera shows their sources, at any camera position and zoom. They used to land half a viewport too far right and down. Remove any offset you added to emissives or occluders to compensate
+- **GI interval** — a fractional `interval` in `setGIQuality()` no longer leaves an unsampled gap between cascades
 - **Lost RNG in saves** — a save turned an RNG handle into `{}` and `NaN` into `null` and reported success. RNG handles now continue from their cursor, and a value that cannot be saved is refused with its path
 - **Overwritten saves** — saving no longer replaces a save that cannot be loaded
 - **File storage** — a missing file read as an existing empty save, and failed writes were ignored
