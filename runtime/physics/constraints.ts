@@ -30,6 +30,7 @@ export interface SoftConstraintParams {
 
 /**
  * Create a distance joint that maintains a fixed distance between two bodies.
+ * Every joint needs two bodies that exist, and goes when either of them is destroyed.
  */
 export function createDistanceJoint(bodyA: BodyId, bodyB: BodyId, distance: number): ConstraintId {
   return requirePhysics("createDistanceJoint").createDistanceJoint(bodyA, bodyB, distance);

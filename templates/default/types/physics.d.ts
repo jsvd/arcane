@@ -284,6 +284,7 @@ declare module "@arcane/runtime/physics" {
   }
   /**
    * Create a distance joint that maintains a fixed distance between two bodies.
+   * Every joint needs two bodies that exist, and goes when either of them is destroyed.
    */
   export declare function createDistanceJoint(bodyA: BodyId, bodyB: BodyId, distance: number): ConstraintId;
   /**

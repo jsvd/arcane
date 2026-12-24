@@ -4033,7 +4033,7 @@ fn identical_worlds_stay_identical() {
     // solver changes this value too. Then check the other tests and update it.
     // `sin` and `cos` come from the system library, so other platforms may differ.
     if cfg!(all(target_os = "linux", target_env = "gnu", target_arch = "x86_64")) {
-        assert_eq!(first.last(), Some(&28895021918508399));
+        assert_eq!(first.last(), Some(&1432961367863966470));
     }
 }
 
@@ -4119,4 +4119,106 @@ fn removing_a_body_twice_frees_its_id_once() {
     let new = [10.0, 20.0].map(|x| add_ball(&mut world, BodyType::Dynamic, x, 0.0, 1.0));
     assert_ne!(new[0], new[1]);
     assert_eq!(new.map(|id| world.get_body(id).unwrap().x), [10.0, 20.0]);
+}
+
+fn distance_joint(body_a: BodyId, body_b: BodyId, distance: f32) -> Constraint {
+    Constraint::Distance {
+        id: 0, body_a, body_b, distance, anchor_a: (0.0, 0.0), anchor_b: (0.0, 0.0),
+        soft: None, accumulated_impulse: 0.0,
+    }
+}
+
+fn revolute_joint(body_a: BodyId, body_b: BodyId, reach: f32) -> Constraint {
+    Constraint::Revolute {
+        id: 0, body_a, body_b, anchor_a: (0.0, 0.0), anchor_b: (-reach, 0.0),
+        soft: None, accumulated_impulse: (0.0, 0.0),
+    }
+}
+
+#[test]
+fn a_joint_goes_with_either_of_its_bodies() {
+    for joint in [distance_joint, revolute_joint] {
+        for remove_first in [true, false] {
+            let mut world = PhysicsWorld::new(0.0, 0.0);
+            let bodies = [0.0, 10.0].map(|x| add_ball(&mut world, BodyType::Dynamic, x, 0.0, 1.0));
+            world.add_constraint(joint(bodies[0], bodies[1], 10.0));
+            let (removed, kept) = if remove_first { (bodies[0], bodies[1]) } else { (bodies[1], bodies[0]) };
+            world.remove_body(removed);
+
+            // It gets the ID, but nothing ties it to the body that is left.
+            let new = add_ball(&mut world, BodyType::Dynamic, 500.0, 0.0, 1.0);
+            assert_eq!(new, removed);
+            let before = world.get_body(kept).unwrap().x;
+            run(&mut world, 1.0);
+            assert_eq!(world.get_body(new).unwrap().x, 500.0);
+            assert_eq!(world.get_body(kept).unwrap().x, before);
+        }
+    }
+}
+
+#[test]
+fn a_sleeping_weight_falls_when_its_joint_goes() {
+    for remove_anchor in [true, false] {
+        let mut world = PhysicsWorld::new(0.0, 400.0);
+        let anchor = add_ball(&mut world, BodyType::Static, 0.0, 0.0, 1.0);
+        let weight = add_ball(&mut world, BodyType::Dynamic, 0.0, 50.0, 1.0);
+        let joint = world.add_constraint(distance_joint(anchor, weight, 50.0));
+        run(&mut world, 3.0);
+        assert!(world.get_body(weight).unwrap().sleeping);
+        if remove_anchor {
+            world.remove_body(anchor);
+        } else {
+            world.remove_constraint(joint);
+        }
+        run(&mut world, 1.0);
+        let y = world.get_body(weight).unwrap().y;
+        assert!(y > 200.0, "hangs at {y}");
+    }
+}
+
+#[test]
+fn sleeping_bodies_fall_when_their_support_goes() {
+    let mut world = PhysicsWorld::new(0.0, 400.0);
+    let ground = add_box(&mut world, BodyType::Static, 200.0, 0.0, 100.0);
+    let stack = [80.0, 60.0, 40.0].map(|y| add_box(&mut world, BodyType::Dynamic, 10.0, 0.0, y));
+    let other_ground = add_box(&mut world, BodyType::Static, 50.0, 1000.0, 100.0);
+    let elsewhere = add_box(&mut world, BodyType::Dynamic, 10.0, 1000.0, 80.0);
+    run(&mut world, 5.0);
+    assert!(stack.iter().all(|&id| world.get_body(id).unwrap().sleeping));
+
+    world.remove_body(ground);
+    assert!(world.get_body(elsewhere).unwrap().sleeping && world.get_body(other_ground).is_some());
+    run(&mut world, 1.0);
+    for id in stack {
+        let y = world.get_body(id).unwrap().y;
+        assert!(y > 200.0, "body {id} hangs at {y}"); // Free fall is 200 further down
+    }
+}
+
+#[test]
+fn joints_need_two_bodies_that_exist() {
+    let mut rt = arcane_core::scripting::ArcaneRuntime::new();
+    rt.execute_script(
+        "<test>",
+        r#"
+        const ops = Deno.core.ops;
+        ops.op_create_physics_world(0.0, 0.0);
+        const [a, gone] = [0.0, 10.0].map((x) => ops.op_create_body(1, 0, 1.0, 0.0, x, 0.0, 1.0, 0.3, 0.5, 65535, 65535));
+        ops.op_remove_body(gone);
+        for (const other of [gone, 99]) {
+            for (const [name, ...rest] of [
+                ["op_create_distance_joint", 5.0], ["op_create_soft_distance_joint", 5.0, 2.0, 0.5],
+                ["op_create_revolute_joint", 0.0, 0.0], ["op_create_soft_revolute_joint", 0.0, 0.0, 2.0, 0.5],
+            ]) {
+                for (const pair of [[a, other], [other, a]]) {
+                    let message = "no error";
+                    try { ops[name](...pair, ...rest); } catch (error) { message = error.message; }
+                    if (!message.includes(`there is no body ${other}`)) throw new Error(`${name}: ${message}`);
+                }
+            }
+        }
+        ops.op_physics_step(1.0 / 60.0);
+        "#,
+    )
+    .unwrap();
 }

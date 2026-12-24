@@ -92,6 +92,8 @@ const joint = createDistanceJoint(bodyA, bodyB, 50);           // fixed distance
 const hinge = createRevoluteJoint(bodyA, bodyB, pivotX, pivotY); // rotation around point
 ```
 
+Both bodies must exist. `destroyBody` also removes the joints of the body.
+
 Soft variants (`createSoftDistanceJoint`, `createSoftRevoluteJoint`) use spring-damper dynamics for ropes, bungees, and springy connections — see `types/physics.d.ts` for parameters.
 
 ## Collision Queries

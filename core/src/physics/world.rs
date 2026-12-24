@@ -390,11 +390,30 @@ impl PhysicsWorld {
         id
     }
 
-    /// Does nothing if there is no such body.
+    /// Also removes its joints. Does nothing if there is no such body.
     pub fn remove_body(&mut self, id: BodyId) {
+        self.wake_connected(id);
         if self.bodies.get_mut(id as usize).and_then(Option::take).is_some() {
+            self.constraints.retain(|joint| !joint.bodies().contains(&id));
             self.applied_forces.retain(|force| force.0 != id);
             self.free_ids.push(id);
+        }
+    }
+
+    /// Wake a body and all sleeping ones that touch it or are joined to it, directly or through others.
+    /// Without this they would stay in the air when it goes.
+    fn wake_connected(&mut self, id: BodyId) {
+        let mut reached = vec![id];
+        while let Some(id) = reached.pop() {
+            let Some(body) = self.get_body_mut(id) else { continue };
+            body.sleeping = false;
+            body.sleep_timer = 0.0;
+            let (min_x, min_y, max_x, max_y) = get_shape_aabb(body);
+            let margin = SPECULATIVE_MARGIN;
+            let touching = self.query_aabb(min_x - margin, min_y - margin, max_x + margin, max_y + margin);
+            let joined = self.constraints.iter().map(Constraint::bodies).filter(|pair| pair.contains(&id)).flatten();
+            let asleep = |id: &BodyId| self.get_body(*id).is_some_and(|body| body.sleeping);
+            reached.extend(touching.into_iter().chain(joined).filter(asleep));
         }
     }
 
@@ -502,7 +521,11 @@ impl PhysicsWorld {
     }
 
     pub fn remove_constraint(&mut self, id: ConstraintId) {
-        self.constraints.retain(|c| c.id() != id);
+        if let Some(index) = self.constraints.iter().position(|joint| joint.id() == id) {
+            for body in self.constraints.remove(index).bodies() {
+                self.wake_connected(body);
+            }
+        }
     }
 
     pub fn query_aabb(&self, min_x: f32, min_y: f32, max_x: f32, max_y: f32) -> Vec<BodyId> {
