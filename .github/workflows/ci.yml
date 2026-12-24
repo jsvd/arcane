@@ -121,6 +121,8 @@ jobs:
           node-version: "24"
       - run: npm install
       - run: ./scripts/generate-declarations.sh
+      - name: Declarations are valid TypeScript
+        run: npx -y -p typescript@5.9.3 tsc --noEmit --skipLibCheck templates/default/types/*.d.ts
       - name: Check for stale declarations
         run: |
           if git diff --exit-code templates/default/types/; then

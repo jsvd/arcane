@@ -405,8 +405,6 @@ declare module "@arcane/runtime/sim" {
       to?: number;
   }>): ReplayResult<G>;
 
-      active: boolean;
-  };
 
   /**
    * Apply actions to a world and return the next one. The given world does not change.
