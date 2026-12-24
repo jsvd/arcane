@@ -59,7 +59,7 @@ describe("Encounter with armor and poison", () => {
     const { writes } = explainChange(hardEncounter, record(fight), "state.game.player.hp", 7);
     assert.deepEqual(writes.map(({ by, before, after }) => [by, before, after]), [["system:enemies", 17, 13], ["reaction:hurt", 13, 12]]);
     assert.deepEqual(writes[0].modified!.map(({ by, before, after }) => [by, before, after]), [["modifier:absorb", 4, 2], ["modifier:frail", 2, 4]]);
-    assert.match(writes[0].modified![0].source!, /^armor\.ts:\d+$/);
+    assert.match(writes[0].modified![0].source!, /^demos\/roguelike\/modules\/armor\.ts:\d+$/);
     // The loss from poison leads back to the module that asked for it
     assert.deepEqual(writes[1].causes.map(({ by }) => by), ["system:sting", "reaction:hurt"]);
   });

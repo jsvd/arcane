@@ -264,10 +264,10 @@ describe("tools on a combined game", () => {
       { by: "modifier:absorb", of: "damage", about: { who: "hero" }, before: 10, after: 7 },
       { by: "modifier:double", of: "damage", about: { who: "hero" }, before: 7, after: 14 },
     ]);
-    assert.match(writes[0].modified![0].source!, /^modules\.test\.ts:\d+$/);
+    assert.match(writes[0].modified![0].source!, /^runtime\/sim\/modules\.test\.ts:\d+$/);
     // The rule that a module wrote, not the engine's wrapper
     assert.deepEqual(writes[1].causes.map(({ by }) => by), ["system:mercy", "reaction:heal"]);
-    assert.match(writes[1].causes[0].source!, /^modules\.test\.ts:\d+$/);
+    assert.match(writes[1].causes[0].source!, /^runtime\/sim\/modules\.test\.ts:\d+$/);
     assert.equal(writes[1].modified, undefined);
   });
 
@@ -312,7 +312,7 @@ describe("tools on a combined game", () => {
 
   it("give the lines of a module in errors", () => {
     const twin = { ...curse, id: "twin", events: {}, actions: {}, invariants: [] } as unknown as typeof curse;
-    assert.throws(() => combine(duel, [curse, twin]), /System ID "mercy" is used twice\. Rename one\. See modules\.test\.ts:\d+/);
+    assert.throws(() => combine(duel, [curse, twin]), /System ID "mercy" is used twice\. Rename one\. See runtime\/sim\/modules\.test\.ts:\d+/);
   });
 });
 

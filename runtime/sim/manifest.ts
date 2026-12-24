@@ -8,7 +8,7 @@ import { step } from "./step.ts";
 import type { AnyGame, Field, Fields, StateOf, Invariant, Modifiable } from "./types.ts";
 
 /**
- * Where a rule is written, as "file:line", relative to the folder of the file that calls `defineGame`.
+ * Where a rule is written, as "file:line" from the project folder, the one that holds `runtime/`.
  * The line is the first one in the rule that uses its input. Null means that it could not be found.
  */
 type Place = string | null;
@@ -98,7 +98,7 @@ export type GameManifest = Readonly<{
 export type ManifestOptions<G extends AnyGame> = Readonly<{
   /**
    * Recordings to play, by name. Their steps show which fields each rule reads and writes. `test` names a test
-   * file that plays the same run, relative to the game's file. It is copied, not checked.
+   * file that plays the same run, as `arcane test` takes it. It is copied, not checked.
    */
   runs?: Readonly<Record<string, Readonly<{ recording: Recording<G>; test?: string }>>>;
   /**
@@ -123,7 +123,7 @@ const sortKeys = <T>(record?: Readonly<Record<string, T>>): Record<string, T> =>
  *
  * @example
  * const manifest = describeGame(encounter, {
- *   runs: { damage: { recording, test: "encounter.test.ts" } },
+ *   runs: { damage: { recording, test: "src/encounter.test.ts" } },
  *   views: { status: statusText },
  * });
  * const hp = manifest.paths.find(({ path }) => path === "state.game.player.hp");

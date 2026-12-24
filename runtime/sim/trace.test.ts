@@ -108,7 +108,7 @@ describe("a traced change", () => {
     // The recording also tells what the writer looked at. That is where the armor shows.
     const { reads = [] } = explainChange(duel, recording, HP, 1).writes[0];
     assert.deepEqual(reads.find(({ path }) => path === "state.hero.armor"),
-      { path: "state.hero.armor", value: 2, at: `trace.test.ts:${armorLine}` });
+      { path: "state.hero.armor", value: 2, at: `runtime/sim/trace.test.ts:${armorLine}` });
     assert.equal(reads.find(({ path }) => path === HP)?.value, 10);
   });
 
@@ -123,7 +123,7 @@ describe("a traced change", () => {
     assert.equal(causes.length, 6);
     for (const { by, source } of causes) assert.equal(source, sources[by]);
     // `run` of strike, 11 lines below, takes its arguments apart in its first line.
-    assert.equal(causes[0].source, `trace.test.ts:${duelLine + 11}`);
+    assert.equal(causes[0].source, `runtime/sim/trace.test.ts:${duelLine + 11}`);
   });
 
   it("leaves out refused actions and says which of several did it", () => {
@@ -385,7 +385,7 @@ describe("rules that changed after an explanation was made", () => {
     const doubled = { ...bandage, run: (s: State): State => ({ ...s, hero: { ...s.hero, hp: s.hero.hp + 2 } }) };
     assert.deepEqual(reasons({ ...duel, reactions: [wound, doubled] } as AnyGame), ["reaction:bandage: changed"]);
     const [{ was, now }] = staleRules({ ...duel, reactions: [wound, doubled] } as AnyGame, explanation);
-    assert.ok(was !== now && /^trace.test.ts:\d+$/.test(now!), `${was} ${now}`);
+    assert.ok(was !== now && /^runtime\/sim\/trace.test.ts:\d+$/.test(now!), `${was} ${now}`);
   });
 
   it("make every rule doubtful when the game or its revision is another one", () => {

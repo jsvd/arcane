@@ -26,9 +26,9 @@ describe("Encounter manifest", () => {
     const weapon = pathOf("state.equipment");
     assert.ok(by(weapon.readers).includes("action:move"));
     assert.deepEqual(by(weapon.writers), ["action:equip"]);
-    assert.match(placeIn("state.equipment", "action:move")!, /^encounter\.ts:\d+$/);
+    assert.match(placeIn("state.equipment", "action:move")!, /^demos\/roguelike\/encounter\.ts:\d+$/);
     // The test that plays the run in which the health changed.
-    assert.deepEqual(manifest.runs.filter(({ id }) => hp.writers[0].runs.includes(id)).map(({ test }) => test), ["encounter.test.ts"]);
+    assert.deepEqual(manifest.runs.filter(({ id }) => hp.writers[0].runs.includes(id)).map(({ test }) => test), ["demos/roguelike/encounter.test.ts"]);
   });
 
   it("links the hero's health to the enemies and the screen", () => {

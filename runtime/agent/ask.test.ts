@@ -120,8 +120,8 @@ describe("understand", () => {
     assert.deepEqual(body.systems.map(({ id }: any) => id), ["heal", "score"]);
     const hit = body.events.find(({ id }: any) => id === "hit");
     assert.deepEqual([hit.emitters, hit.reactions.map(({ id }: any) => id)], [["action:strike", "reaction:rage"], ["wound"]]);
-    assert.match(body.source, /^ask\.test\.ts:\d+$/);
-    assert.match(body.systems[0].source, /^ask\.test\.ts:\d+$/);
+    assert.match(body.source, /^runtime\/agent\/ask\.test\.ts:\d+$/);
+    assert.match(body.systems[0].source, /^runtime\/agent\/ask\.test\.ts:\d+$/);
     assert.deepEqual(body.fields.find(({ path }: any) => path === HP), {
       path: HP,
       writers: ["reaction:wound", "system:heal"],
@@ -155,7 +155,7 @@ describe("the writers of a field", () => {
     const [wound, heal] = body.writers;
     assert.deepEqual([wound.by, wound.runs, wound.tests, heal.by], ["reaction:wound", ["fight"], ["fight.test.ts"], "system:heal"]);
     // The reads name the helper that subtracts the armor.
-    assert.deepEqual(wound.reads.find(({ path }: any) => path === "state.hero.armor"), { path: "state.hero.armor", at: `ask.test.ts:${armorLine}` });
+    assert.deepEqual(wound.reads.find(({ path }: any) => path === "state.hero.armor"), { path: "state.hero.armor", at: `runtime/agent/ask.test.ts:${armorLine}` });
     assert.ok(wound.reads.some(({ path, whole }: any) => path === "state" && whole));
     // `rest` can heal too, but no run shows it.
     assert.match(body.unknown.map(({ about, reason }: any) => `${about} ${reason}`).join("\n"), /action:rest It did not run in any of the runs/);
@@ -195,13 +195,13 @@ describe("a game with modifiers", () => {
   it("lists the value with who asks and who changes it, in order", () => {
     const [damage] = send("understand", {}).modifiable;
     assert.deepEqual([damage.id, damage.askers, damage.modifiers.map(({ id }: any) => id)], ["damage", ["action:fall"], ["shield", "helmet"]]);
-    assert.match(send("understand", { text: true }).text, /damage: asked by action:fall, changed by shield {2}ask\.test\.ts:\d+, then helmet {2}ask\.test\.ts:\d+/);
+    assert.match(send("understand", { text: true }).text, /damage: asked by action:fall, changed by shield {2}runtime\/agent\/ask\.test\.ts:\d+, then helmet {2}runtime\/agent\/ask\.test\.ts:\d+/);
   });
 
   it("explains a change with each modifier", () => {
     const { text } = send("explain", { field: "hp", text: true });
     assert.match(text, /9 -> 7/);
-    assert.match(text, /modifier:shield made damage \{"hard":true\} 5 -> 3 {2}ask\.test\.ts:\d+\n +modifier:helmet made damage \{"hard":true\} 3 -> 2 /);
+    assert.match(text, /modifier:shield made damage \{"hard":true\} 5 -> 3 {2}runtime\/agent\/ask\.test\.ts:\d+\n +modifier:helmet made damage \{"hard":true\} 3 -> 2 /);
   });
 
   it("follows a change from what a modifier reads to the rule that asked", () => {
@@ -237,7 +237,7 @@ describe("impact", () => {
     // Copying `{ ...s }` may use the armor or not.
     assert.deepEqual(body.possible.map(({ by }: any) => by), ["action:stab"]);
     assert.deepEqual([body.cycles.length, /hit/.test(body.cycles[0]), /hurt/.test(body.cycles[0])], [1, true, true]);
-    assert.match(body.consumers[0].source, /^ask\.test\.ts:\d+$/);
+    assert.match(body.consumers[0].source, /^runtime\/agent\/ask\.test\.ts:\d+$/);
   });
 
   it("offers tests as an approximate choice, with the reason, and never as enough", () => {
@@ -263,7 +263,7 @@ describe("impact", () => {
 
   it("starts from what a rule writes and emits", () => {
     const { body } = session().send("impact", { target: "system:heal" });
-    assert.match(body.source, /^ask\.test\.ts:/);
+    assert.match(body.source, /^runtime\/agent\/ask\.test\.ts:/);
     assert.deepEqual(body.fields[0], { path: HP, distance: 0, by: "system:heal" });
     assert.deepEqual(near(body.consumers)[0], `1 guard:wear via ${HP}`);
     assert.ok(!body.consumers.some(({ by }: any) => by === "system:heal"));
@@ -318,7 +318,7 @@ describe("explain", () => {
     assert.deepEqual(body.writes.map(({ by, before, after }: any) => [by, before, after]), [["reaction:wound", 10, 6], ["system:heal", 6, 7]]);
     assert.deepEqual(body.writes[0].causes[0].action, strike(7));
     assert.deepEqual(body.writes[0].reads.find(({ path }: any) => path === "state.hero.armor"),
-      { path: "state.hero.armor", value: 3, at: `ask.test.ts:${armorLine}` });
+      { path: "state.hero.armor", value: 3, at: `runtime/agent/ask.test.ts:${armorLine}` });
   });
 
   it("finds the latest change without a tick, and refuses to invent one", () => {
@@ -464,9 +464,9 @@ describe("a question", () => {
     const { act, send } = session();
     act(strike(7));
     const text = (method: string, params: object) => send(method, { ...params, text: true }).body.text as string;
-    assert.match(text("understand", {}), /^pit, revision 4, no fixed ticks {2}ask\.test\.ts:\d+\nActions:/);
+    assert.match(text("understand", {}), /^pit, revision 4, no fixed ticks {2}runtime\/agent\/ask\.test\.ts:\d+\nActions:/);
     const why = text("explain", { field: "hero.hp" });
-    assert.match(why, /^state\.hero\.hp at tick 1: 10 -> 6, attribution complete\n {2}10 -> 5 {2}reaction:wound {2}ask\.test\.ts:\d+\n/);
+    assert.match(why, /^state\.hero\.hp at tick 1: 10 -> 6, attribution complete\n {2}10 -> 5 {2}reaction:wound {2}runtime\/agent\/ask\.test\.ts:\d+\n/);
     assert.match(why, /because action:strike \{"amount":7\} > hit \{"amount":7\} > reaction:wound/);
     assert.match(why, /read state\.hero\.armor = 2/);
     assert.match(why, /took whole, so it may use anything in: state, state\.hero\n/);
