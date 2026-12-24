@@ -19,20 +19,20 @@ export function _fieldPath(path: string, key: string): string {
 
 // Two values are equal here when no rule can tell them apart by reading them. So 0 and -0 differ.
 // Key order, sharing and fields that are `undefined` do not count.
-function difference(expected: unknown, actual: unknown, path: string): Difference | null {
+export function _difference(expected: unknown, actual: unknown, path: string): Difference | null {
   if (Object.is(expected, actual)) return null;
   if (!_isObject(expected) || !_isObject(actual) || Array.isArray(expected) !== Array.isArray(actual)) {
     return { path, expected, actual };
   }
   if (Array.isArray(expected) && Array.isArray(actual)) {
     for (let i = 0; i < Math.min(expected.length, actual.length); i++) {
-      const found = difference(expected[i], actual[i], `${path}[${i}]`);
+      const found = _difference(expected[i], actual[i], `${path}[${i}]`);
       if (found) return found;
     }
-    return difference(expected.length, actual.length, `${path}.length`);
+    return _difference(expected.length, actual.length, `${path}.length`);
   }
   for (const key of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
-    const found = difference(expected[key], actual[key], _fieldPath(path, key));
+    const found = _difference(expected[key], actual[key], _fieldPath(path, key));
     if (found) return found;
   }
   return null;
@@ -40,9 +40,9 @@ function difference(expected: unknown, actual: unknown, path: string): Differenc
 
 /** Return the first difference between two worlds, or null. The state comes before the random cursor. */
 export function _worldDifference(expected: World<unknown>, actual: World<unknown>): Difference | null {
-  return difference(expected.state, actual.state, "state") ??
-    difference(expected.rng, actual.rng, "rng") ??
-    difference(expected.tick, actual.tick, "tick");
+  return _difference(expected.state, actual.state, "state") ??
+    _difference(expected.rng, actual.rng, "rng") ??
+    _difference(expected.tick, actual.tick, "tick");
 }
 
 // Report the path of every field that differs. An object that is new or gone is one path. `pathOf` names a field.
@@ -115,6 +115,9 @@ function hash(object: Values | readonly unknown[]): number {
   if (settled) known.set(object, result);
   return result;
 }
+
+/** A short name for a text. */
+export const _hashText = (text: string): string => hash([text]).toString(16).padStart(14, "0");
 
 /** A short name for everything in a world. Equal worlds have equal hashes in every host. */
 export function _hashWorld({ state, rng, tick }: World<unknown>): string {
