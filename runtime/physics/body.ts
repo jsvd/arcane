@@ -40,7 +40,8 @@ export function createBody(def: BodyDef): BodyId {
 }
 
 /**
- * Destroy a body, removing it from the physics world.
+ * Destroy a body, removing it from the physics world. Does nothing if it is already gone.
+ * A later body can get the same ID, so forget the ID too.
  */
 export function destroyBody(id: BodyId): void {
   requirePhysics("destroyBody").removeBody(id);

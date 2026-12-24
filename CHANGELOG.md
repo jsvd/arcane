@@ -57,6 +57,7 @@ All notable changes to Arcane are documented here.
 - **Tilemaps in render targets** — `drawTilemap()` between `beginRenderTarget()` and `endRenderTarget()` drew to the window. It now draws into the target, and `(0, 0)` is the target's top-left corner as documented instead of its center
 - **Repeatable physics** — the same world stepped the same way now gives the same result, bit for bit, on one platform. Contacts used to be solved in a random order, so two identical worlds differed from the first step. Existing scenes settle slightly differently
 - **Weak forces** — `applyForce()` acted for a quarter of each physics step, so a push was four times too weak. It now lasts the whole `stepPhysics(dt)` call and gives the same speed at any frame rate. If you raised forces to compensate, divide them by four
+- **Bodies destroyed twice** — a second `destroyBody()` with the same ID freed the ID again, and the next two bodies shared it. It now does nothing
 - **Previews over MCP** — `simulate_action` always answered `Unknown action`
 - **Agent errors** — a thrown error is reported with its message instead of `Agent eval failed` alone. Error bodies and error snapshots are valid JSON
 - **Agent arguments** — quotes, braces and newlines in names, arguments, paths and request ids are no longer cut off or cause syntax errors

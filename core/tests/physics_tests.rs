@@ -4105,3 +4105,18 @@ fn a_force_does_not_pass_to_the_next_body_with_the_id() {
     run(&mut world, 1.0);
     assert_eq!(world.get_body(new).unwrap().vx, 0.0);
 }
+
+// =========================================================================
+// Removed bodies leave nothing behind
+// =========================================================================
+
+#[test]
+fn removing_a_body_twice_frees_its_id_once() {
+    let mut world = PhysicsWorld::new(0.0, 0.0);
+    let id = add_ball(&mut world, BodyType::Dynamic, 0.0, 0.0, 1.0);
+    world.remove_body(id);
+    world.remove_body(id);
+    let new = [10.0, 20.0].map(|x| add_ball(&mut world, BodyType::Dynamic, x, 0.0, 1.0));
+    assert_ne!(new[0], new[1]);
+    assert_eq!(new.map(|id| world.get_body(id).unwrap().x), [10.0, 20.0]);
+}

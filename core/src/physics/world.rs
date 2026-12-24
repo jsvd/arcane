@@ -390,10 +390,9 @@ impl PhysicsWorld {
         id
     }
 
+    /// Does nothing if there is no such body.
     pub fn remove_body(&mut self, id: BodyId) {
-        let idx = id as usize;
-        if idx < self.bodies.len() {
-            self.bodies[idx] = None;
+        if self.bodies.get_mut(id as usize).and_then(Option::take).is_some() {
             self.applied_forces.retain(|force| force.0 != id);
             self.free_ids.push(id);
         }
