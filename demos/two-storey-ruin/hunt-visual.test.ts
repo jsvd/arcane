@@ -1,24 +1,90 @@
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
 import { assertTextDrawn, playFrame } from "../../runtime/testing/index.ts";
 import type { AgentProtocol } from "../../runtime/agent/index.ts";
+import { spaceToPixels } from "../../runtime/spatial/index.ts";
+import type { Spot } from "../../runtime/spatial/index.ts";
 import type { Hunt } from "./hunt.ts";
+import { RUIN_VIEW } from "./ruin.ts";
 
 await import("./hunt-visual.ts");
 const { __arcaneAgent: agent } = globalThis as unknown as { __arcaneAgent: AgentProtocol<Hunt> };
 
+const HEIGHTS: Record<string, number> = { ground: 0, "stairs.1": 48, "stairs.2": 96, "stairs.3": 144, upper: 192 };
+/** The mouse over the middle of a tile, as it is drawn at the height of a surface. */
+function mouse({ surface, gx, gy }: Spot, pressed: number[] = []) {
+  const { x, y } = spaceToPixels(gx * 64 + 32, gy * 64 + 32, HEIGHTS[surface], RUIN_VIEW);
+  const { camera } = playFrame({});
+  return { mouse: { x: (x - camera.x) * camera.zoom, y: (y - camera.y) * camera.zoom, down: [], pressed } };
+}
+const on = (surface: string, gx: number, gy: number): Spot => ({ surface, gx, gy });
+const key = (name: string) => playFrame({ keysPressed: [name] });
+const click = (spot: Spot) => playFrame(mouse(spot, [0]));
+/** The largest mark is under the mouse. It is 56 pixels wide. */
+const marked = (at: Spot) => playFrame(mouse(at)).sprites.filter(({ w, h }) => w === 56 && h === 28).map(({ x, y }) => [x + 28, y + 14]);
+const middle = ({ surface, gx, gy }: Spot) => {
+  const { x, y } = spaceToPixels(gx * 64 + 32, gy * 64 + 32, HEIGHTS[surface], RUIN_VIEW);
+  return [[x, y]];
+};
+
 describe("the hunt in a window", () => {
   it("walks with the arrow keys, and changes the foliage without touching the hunt", () => {
-    playFrame({ keysPressed: ["ArrowUp"] });
-    assert.deepEqual(agent.inspect("hero"), { surface: "ground", gx: 0, gy: 3 });
+    key("ArrowUp");
+    assert.deepEqual(agent.inspect("hero"), on("ground", 0, 3));
 
     const before = agent.getState();
     const some = playFrame({});
-    const more = playFrame({ keysPressed: ["f"] });
-    assertTextDrawn(more, "Arrows Walk   Space Wait   F Foliage 1   R Restart", { screenSpace: true });
-    assert.ok(more.shapes.length > some.shapes.length);
+    const more = key("f");
+    assertTextDrawn(more, "Foliage 1", { screenSpace: true });
+    assert.ok(more.sprites.length > some.sprites.length);
     assert.equal(agent.getState(), before);
 
-    playFrame({ keysPressed: ["r"] });
-    assert.deepEqual(agent.inspect("hero"), { surface: "ground", gx: 0, gy: 4 });
+    key("f");
+    key("f");
+    key("r");
+    assert.deepEqual(agent.inspect("hero"), on("ground", 0, 4));
+  });
+
+  it("marks the ground through the opening, the solid floor elsewhere, and the floor that the player chose", () => {
+    // The hole at (3, 3) is drawn over ground tile (0, 0), and the solid tile (3, 4) over (0, 1).
+    assert.deepEqual(marked(on("upper", 3, 3)), middle(on("ground", 0, 0)));
+    assert.deepEqual(marked(on("upper", 3, 4)), middle(on("upper", 3, 4)));
+    assertTextDrawn(key("Tab"), "Floor: ground");
+    assert.deepEqual(marked(on("upper", 3, 4)), middle(on("ground", 0, 1)));
+    assertTextDrawn(key("Tab"), "Floor: upper");
+    assert.deepEqual(marked(on("upper", 3, 4)), middle(on("upper", 3, 4)));
+    assertTextDrawn(key("Tab"), "Floor: auto");
+  });
+
+  it("can be won with the mouse", () => {
+    const ground = (...tiles: [number, number][]) => tiles.map(([gx, gy]) => on("ground", gx, gy));
+    // The way from hunt.test.ts, down and around the low wall. Each click has to give the very spot that was drawn.
+    const below = [
+      ...ground([0, 3], [1, 3], [2, 3], [3, 3], [3, 4], [4, 4], [3, 4], [2, 4], [2, 3], [1, 3]),
+      ...ground([1, 2], [1, 1], [1, 0], [2, 0], [3, 0], [3, 1], [3, 2], [3, 3], [3, 4], [4, 4]),
+      on("stairs.1", 4, 3), on("stairs.2", 4, 2), on("stairs.3", 4, 1),
+    ];
+    const above = [on("upper", 4, 0), on("upper", 3, 0), on("upper", 2, 0), on("upper", 1, 0), on("upper", 0, 0)];
+    key("Tab");
+    for (const spot of below) {
+      click(spot);
+      assert.deepEqual(agent.inspect("hero"), spot);
+    }
+    key("Tab");
+    key("Tab");
+    for (const spot of above) {
+      click(spot);
+      assert.deepEqual(agent.inspect("hero"), spot);
+    }
+    assert.equal(agent.inspect("phase"), "escaped");
+    key("r");
+  });
+
+  it("walks one step of the way to a far spot, and says when there is none", () => {
+    click(on("upper", 0, 4));
+    // The raven stands at (1, 4), so the way to the stairs begins to the north.
+    assert.deepEqual(agent.inspect("hero"), on("ground", 0, 3));
+    click(on("ground", 1, 4));
+    assertTextDrawn(playFrame({}), 'No way to "ground" at (1, 4)');
+    key("r");
   });
 });

@@ -80,7 +80,19 @@ await withWindow("demos/two-storey-ruin/hunt-visual.ts", async (window) => {
     const { x, y } = spaceToPixels(gx * 64 + 32, gy * 64 + 32, z, RUIN_VIEW);
     return { x: Math.floor((x - camera.x) * camera.zoom), y: Math.floor((y - camera.y) * camera.zoom) };
   };
-  const pointed = async (at) => (await play({ frames: 1, mouse: at })).frames[0].probes.pointed;
-  console.log(JSON.stringify(await play({ frames: 1 })).slice(0, 800));
-  console.log(await pointed(over(3, 3, 192)), await pointed(over(3, 4, 192)));
+  const pointed = async (at) => (await play({ mouse: at, frames: 1 })).frames[0].probes.pointed;
+  const click = async (at) => (await play({ mouse: { ...at, buttons: [0] }, frames: 1 })).view.hero;
+
+  await play({ frames: 1 });
+  const [opening, solid] = [over(3, 3, 192), over(3, 4, 192)];
+  assert.deepEqual(await pointed(opening), { surface: "ground", gx: 0, gy: 0 });
+  assert.deepEqual(await pointed(solid), { surface: "upper", gx: 3, gy: 4 });
+  await play({ keys: ["Tab"], frames: 1 });
+  assert.deepEqual(await pointed(solid), { surface: "ground", gx: 0, gy: 1 });
+  await play({ keys: ["Tab"], frames: 1 }, { frames: 1 }, { keys: ["Tab"], frames: 1 });
+  assert.deepEqual(await pointed(solid), { surface: "upper", gx: 3, gy: 4 });
+  // The hero stands at (0, 4). Both clicks are one step of a way that movement found.
+  assert.deepEqual(await click(opening), { surface: "ground", gx: 0, gy: 3 });
+  assert.deepEqual(await click(solid), { surface: "ground", gx: 1, gy: 3 });
+  console.log("ok    clicks through the opening, on the solid floor and with a chosen floor");
 });

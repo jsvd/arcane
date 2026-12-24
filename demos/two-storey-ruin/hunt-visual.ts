@@ -9,7 +9,7 @@ import { createWorld, step } from "../../runtime/sim/index.ts";
 import type { ActionOf, StepResult } from "../../runtime/sim/index.ts";
 import { compileLevel, findSpacePath, legalSteps, spaceToPixels, TILE_UNITS as T } from "../../runtime/spatial/index.ts";
 import { rgb } from "../../runtime/ui/index.ts";
-import { hunt, MOVERS } from "./hunt.ts";
+import { hunt, MOVERS, others } from "./hunt.ts";
 import { drawHunt, openRuin, spotAt } from "./ruin-view.ts";
 import { RUIN_VIEW, ruinSource } from "./ruin.ts";
 
@@ -40,7 +40,8 @@ function pointed() {
   const { space, hero } = world.state;
   const mouse = getMouseWorldPosition();
   const spot = spotAt(openRuin(world.state, FLOORS[floor]), mouse.x, mouse.y);
-  return { spot, path: spot ? findSpacePath(space, MOVERS.hero, hero, spot).path : [] };
+  const obstacles = others(world.state, "hero");
+  return { spot, path: spot ? findSpacePath(space, MOVERS.hero, hero, spot, { obstacles }).path : [] };
 }
 
 const game = createGame({ background: rgb(15, 23, 33) });

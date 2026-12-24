@@ -8,7 +8,7 @@ import { drawSprite, uploadRgbaTexture } from "../../runtime/rendering/index.ts"
 import {
   bodyAt, cutaway, drawOrder, pickSpots, spaceToPixels, supports, tileArea, tileParts, TILE_UNITS as T,
 } from "../../runtime/spatial/index.ts";
-import type { Box, Cutaway, DecorationLayer, Spot } from "../../runtime/spatial/index.ts";
+import type { Box, Cutaway, DecorationLayer, Spot, Volume } from "../../runtime/spatial/index.ts";
 import { rgb } from "../../runtime/ui/index.ts";
 import { drawBox } from "./box-sprites.ts";
 import type { Color } from "./box-sprites.ts";
@@ -35,6 +35,8 @@ const fern = uploadRgbaTexture("fern", 7, 7,
 /** The body of an actor as it is drawn. The rules give walkers the whole tile. */
 const drawnBody = (state: Hunt, who: Actor): Box => bodyAt(state.space, { ...MOVERS[who], width: 28 }, state[who]);
 
+/** Steps can hide an actor too. They stay half visible and can be clicked, because the player has to walk on them. */
+const isStep = ({ id }: Volume) => id.startsWith("stairs.");
 const actorsOf = (state: Hunt) => (Object.keys(ACTORS) as Actor[]).map((who) => drawnBody(state, who));
 
 /**
@@ -44,7 +46,7 @@ const actorsOf = (state: Hunt) => (Object.keys(ACTORS) as Actor[]).map((who) => 
 export function openRuin(state: Hunt, floor: Floor): Cutaway {
   const { solids } = state.space;
   if (floor === "upper") return { solids: [...solids], cut: [] };
-  const steps = solids.filter(({ id }) => id.startsWith("stairs.")).map((step) => ({ ...step, bottom: step.top }));
+  const steps = solids.filter(isStep).map((step) => ({ ...step, bottom: step.top }));
   const open = cutaway(solids, [...actorsOf(state), ...steps], RUIN_VIEW);
   if (floor === "auto") return open;
   return {
@@ -54,7 +56,8 @@ export function openRuin(state: Hunt, floor: Floor): Cutaway {
 }
 
 /** The spot that is drawn at a pixel, or null beside the ruin. */
-export const spotAt = (open: Cutaway, x: number, y: number): Spot | null => pickSpots(open.solids, x, y, RUIN_VIEW)[0] ?? null;
+export const spotAt = ({ solids, cut }: Cutaway, x: number, y: number): Spot | null =>
+  pickSpots([...solids, ...cut.filter(isStep)], x, y, RUIN_VIEW)[0] ?? null;
 
 /** Something flat on a floor. */
 const onFloor = (state: Hunt, { surface, gx, gy }: Spot, inset: number): Box => {
@@ -85,7 +88,10 @@ export function drawHunt(
   };
 
   for (const part of open.solids.flatMap(tileParts)) add(part, stone(part));
-  if (fade > 0) for (const part of open.cut) add(part, stone(part), fade);
+  for (const part of open.cut) {
+    const opacity = isStep(part) ? 0.5 : fade;
+    if (opacity > 0) add(part, stone(part), opacity);
+  }
   for (const who of Object.keys(ACTORS) as Actor[]) add(drawnBody(state, who), ACTORS[who]);
   if (state.phase === "playing") add({ ...onFloor(state, ruinLevel.places.relic, 24), top: 192 + 16 }, GOLD);
   path.forEach((spot, i) => add(onFloor(state, spot, i === path.length - 1 ? 4 : 24), ACTORS.hero, 0.6));
