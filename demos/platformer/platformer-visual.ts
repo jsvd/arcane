@@ -1,17 +1,10 @@
-import {
-  createPlatformerGame, stepPhysics, movePlayer, jump,
-  PLAYER_W, PLAYER_H,
-} from "./platformer.ts";
-import type { PlatformerState } from "./platformer.ts";
-import {
-  trackTarget,
-  isKeyDown, isKeyPressed,
-  drawSprite,
-  getViewportSize,
-} from "../../runtime/rendering/index.ts";
-import { Colors, HUDLayout } from "../../runtime/ui/index.ts";
+import { platformer, PLAYER_W, PLAYER_H } from "./platformer.ts";
+import { registerAgent } from "../../runtime/agent/index.ts";
+import { isKeyDown, isKeyPressed, drawSprite } from "../../runtime/rendering/index.ts";
+import { createTicker, createWorld, step } from "../../runtime/sim/index.ts";
+import type { StepResult } from "../../runtime/sim/index.ts";
+import { Colors, HUDLayout, rgb } from "../../runtime/ui/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
-import { rgb } from "../../runtime/ui/index.ts";
 
 // --- Colors ---
 const COL_PLAYER = rgb(100, 180, 255);
@@ -21,72 +14,35 @@ const COL_COIN = rgb(255, 220, 50);
 const COL_BG = rgb(30, 30, 50);
 
 // --- State ---
-let state = createPlatformerGame();
+const ticker = createTicker(platformer);
+let world = createWorld(platformer, { seed: 1 });
+/** The world one tick earlier, for drawing between the two. */
+let previous = world;
 
-// --- Game setup ---
-const game = createGame({ name: "platformer", maxDeltaTime: 1 / 30 });
+/** The only place where the live world changes, for keys and agents. */
+function commit(result: StepResult<typeof platformer>): void {
+  previous = world;
+  world = result.world;
+}
 
-// Declarative camera tracking — follows player automatically each frame
-trackTarget(
-  () => {
-    const vp = getViewportSize();
-    return {
-      x: Math.max(vp.width / 2, Math.min(state.playerX, vp.width / 2)),
-      y: Math.max(vp.height / 2, Math.min(state.playerY, vp.height / 2)),
-    };
-  },
-  { zoom: 1.0, smoothness: 0.1 },
-);
-
-game.state<PlatformerState>({
-  get: () => state,
-  set: (s) => { state = s; },
-  describe: (s, opts) => {
-    if (opts.verbosity === "minimal") {
-      return `Score: ${s.score}, Lives: ${s.lives}, Phase: ${s.phase}`;
-    }
-    const coinsLeft = s.coins.filter((c) => !c.collected).length;
-    return `Score: ${s.score} | Lives: ${s.lives} | Coins left: ${coinsLeft} | Phase: ${s.phase} | Pos: (${s.playerX.toFixed(0)},${s.playerY.toFixed(0)}) | OnGround: ${s.onGround}`;
-  },
-  actions: {
-    jump: {
-      handler: (s) => jump(s),
-      description: "Jump (only works when on ground)",
-    },
-    moveLeft: {
-      handler: (s) => movePlayer(s, -1, 1 / 60),
-      description: "Move player left one step",
-    },
-    moveRight: {
-      handler: (s) => movePlayer(s, 1, 1 / 60),
-      description: "Move player right one step",
-    },
-  },
+registerAgent({
+  game: platformer, world: () => world, commit,
+  restore: (kept) => { world = previous = kept; }, // Do not draw the way from a new game to this one
+  describe: (s) => `Score: ${s.score} | Lives: ${s.lives} | Coins left: ${s.coins.filter((c) => !c.collected).length} | Phase: ${s.phase} | Pos: (${s.playerX.toFixed(0)},${s.playerY.toFixed(0)}) | OnGround: ${s.onGround}`,
 });
 
+const game = createGame();
+
 // --- Game loop ---
-game.onFrame((ctx) => {
-  if (state.phase === "playing") {
-    // Input
-    let dir: -1 | 0 | 1 = 0;
-    if (isKeyDown("ArrowLeft") || isKeyDown("a")) dir = -1;
-    if (isKeyDown("ArrowRight") || isKeyDown("d")) dir = 1;
-    state = movePlayer(state, dir, ctx.dt);
+game.onFrame(({ dt, vpW, vpH }) => {
+  if (["Space", "ArrowUp", "w"].some(isKeyPressed)) ticker.queue({ type: "jump" });
+  if (isKeyPressed("r")) ticker.queue({ type: "restart" });
+  const direction = isKeyDown("ArrowRight") || isKeyDown("d") ? "right" : isKeyDown("ArrowLeft") || isKeyDown("a") ? "left" : null;
+  ticker.advance(dt, (once) => commit(step(platformer, world, [...(direction ? [{ type: "move", direction } as const] : []), ...once])));
 
-    if (isKeyPressed("Space") || isKeyPressed("ArrowUp") || isKeyPressed("w")) {
-      state = jump(state);
-    }
-
-    // Physics
-    state = stepPhysics(state, ctx.dt);
-  }
-
-  // Restart
-  if (isKeyPressed("r") || isKeyPressed("R")) {
-    if (state.phase === "won" || state.phase === "dead") {
-      state = createPlatformerGame();
-    }
-  }
+  const { state } = world;
+  const between = (field: "playerX" | "playerY") =>
+    previous.state[field] + (state[field] - previous.state[field]) * ticker.fraction;
 
   // --- Render ---
 
@@ -119,7 +75,7 @@ game.onFrame((ctx) => {
     : { r: 1, g: 1, b: 1, a: 1 };
   drawSprite({
     color: COL_PLAYER,
-    x: state.playerX, y: state.playerY, w: PLAYER_W, h: PLAYER_H,
+    x: between("playerX"), y: between("playerY"), w: PLAYER_W, h: PLAYER_H,
     layer: 3,
     tint: playerTint,
   });
@@ -137,7 +93,6 @@ game.onFrame((ctx) => {
   );
 
   // Phase indicator
-  const { width: vpW, height: vpH } = ctx.viewport;
   if (state.phase === "won") {
     hud.label("YOU WIN! Press R to restart", vpW / 2, vpH / 2 - 20, {
       textColor: Colors.WIN,

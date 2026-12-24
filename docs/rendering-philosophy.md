@@ -243,7 +243,6 @@ drawText("Right-aligned", vp.width - 100, 10, { screenSpace: true, layer: 100 })
 
 ```ts
 const game = createGame({
-  name: "my-game",
   background: rgb(20, 20, 41),  // dark blue background
   // autoClear: true,      // default: clears sprites each frame
   // autoSubsystems: true, // default: auto-updates tweens, particles, transitions

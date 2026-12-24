@@ -12,14 +12,13 @@ try {
   const { width, height } = (await window.get("/state")).viewport;
   const HUD = [10, 60];
   // The top-left corners of the 20 by 20 squares that have to be on the screen
-  const views = {
-    zero: [[0, 0], [210, 140], HUD],
-    scroll: [[10, 40], HUD],
-    follow: [[width / 2 - 10, height / 2 - 10], HUD],
-  };
-  for (const [name, corners] of Object.entries(views)) {
-    assert.equal((await window.call("execute_action", { name })).isError, false);
-    const { image } = await window.call("play_frames", { steps: [{ frames: 1 }], capture: true });
+  const views = [
+    ["default", "d", [[0, 0], [210, 140], HUD]],
+    ["scroll", "s", [[10, 40], HUD]],
+    ["follow", "f", [[width / 2 - 10, height / 2 - 10], HUD]],
+  ];
+  for (const [name, key, corners] of views) {
+    const { image } = await window.call("play_frames", { steps: [{ frames: 1, keys: [key] }], capture: true });
     const { at } = decodePng(image);
     // The middle of each 10 by 10 cell, so that edges do not matter
     const lit = [];

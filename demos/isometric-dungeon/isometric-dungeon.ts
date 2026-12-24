@@ -29,26 +29,18 @@ import {
   worldToIso,
   isoDepthLayer,
 } from "../../runtime/rendering/index.ts";
-import {
-  TILE_UNITS, checkLine, lineOverlay, occupants, pickSurfaces, pixelsToSpace, supports, tileArea,
-} from "../../runtime/spatial/index.ts";
-import type { IsoView, LineCheck, Volume } from "../../runtime/spatial/index.ts";
-import { findPath } from "../../runtime/pathfinding/index.ts";
-import type { PathGrid } from "../../runtime/pathfinding/index.ts";
-import { updateTweens } from "../../runtime/tweening/index.ts";
+import { TILE_UNITS, checkLine, lineOverlay, pickSurfaces, pixelsToSpace } from "../../runtime/spatial/index.ts";
+import type { LineCheck } from "../../runtime/spatial/index.ts";
+import { registerAgent } from "../../runtime/agent/index.ts";
+import { createTicker, createWorld, step } from "../../runtime/sim/index.ts";
+import type { StepResult } from "../../runtime/sim/index.ts";
 import { createGame, hud, createSpriteGroup, drawSpriteGroup, getSpritePart } from "../../runtime/game/index.ts";
 import { drawCircle, drawLine, rgb } from "../../runtime/ui/index.ts";
-
-// --- Isometric constants ---
-const MAP_W = 16;
-const MAP_H = 16;
-
-// Isometric tile configuration
-const ISO_CONFIG: IsoView = {
-  tileW: 64,  // Diamond width
-  tileH: 32,  // Diamond height (half of width)
-  tileZ: 32,  // Pixels per tile width of height
-};
+import {
+  COINS, CRATE_HEIGHT, dungeon, EYE_HEIGHT, ground, ISO_CONFIG, isWalkable, MAP_H, MAP_W, mapData, obstacles, pixelsHigh, TC,
+  TICK_RATE, TW, walk, WALL_HEIGHT,
+} from "./rules.ts";
+import type { Direction, Player } from "./rules.ts";
 
 // --- Textures (expanded palette) ---
 // Floor
@@ -114,50 +106,17 @@ function hashTile(gx: number, gy: number, seed: number): number {
   return (h & 0x7fffffff) / 0x7fffffff;
 }
 
-// --- Map definition ---
-const TF = 0;
-const TW = 1;
-const TC = 2;
+// --- State ---
+const ticker = createTicker(dungeon);
+let world = createWorld(dungeon, { seed: 1 });
 
-// prettier-ignore
-const mapData: number[][] = [
-  [TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW],
-  [TW,TF,TF,TF,TF,TF,TW,TF,TF,TF,TF,TF,TF,TF,TF,TW],
-  [TW,TF,TF,TF,TF,TF,TW,TF,TF,TF,TF,TF,TF,TF,TF,TW],
-  [TW,TF,TF,TC,TF,TF,TF,TF,TF,TC,TF,TF,TF,TF,TF,TW],
-  [TW,TF,TF,TF,TF,TF,TF,TF,TF,TF,TF,TF,TC,TF,TF,TW],
-  [TW,TF,TF,TF,TF,TF,TF,TF,TF,TF,TF,TF,TF,TF,TF,TW],
-  [TW,TW,TW,TF,TF,TF,TW,TW,TW,TF,TF,TF,TF,TF,TF,TW],
-  [TW,TF,TF,TF,TF,TF,TW,TF,TF,TF,TF,TW,TW,TW,TF,TW],
-  [TW,TF,TF,TF,TF,TF,TW,TF,TF,TF,TF,TW,TF,TF,TF,TW],
-  [TW,TF,TC,TF,TF,TF,TF,TF,TF,TF,TF,TF,TF,TF,TF,TW],
-  [TW,TF,TF,TF,TF,TF,TF,TF,TF,TC,TF,TF,TF,TC,TF,TW],
-  [TW,TF,TF,TF,TW,TW,TF,TF,TF,TF,TF,TF,TF,TF,TF,TW],
-  [TW,TF,TF,TF,TW,TF,TF,TF,TF,TF,TF,TW,TF,TF,TF,TW],
-  [TW,TF,TF,TF,TF,TF,TF,TC,TF,TF,TF,TW,TF,TF,TF,TW],
-  [TW,TF,TF,TF,TF,TF,TF,TF,TF,TF,TF,TF,TF,TF,TF,TW],
-  [TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW,TW],
-];
-
-// Walls and crates stand on the ground. Their heights decide how they are drawn and what they block.
-const WALL_HEIGHT = TILE_UNITS;
-const CRATE_HEIGHT = TILE_UNITS * 3 / 4;
-const PLAYER_HEIGHT = TILE_UNITS * 5 / 4;
-const EYE_HEIGHT = PLAYER_HEIGHT - TILE_UNITS / 8;
-const pixelsHigh = (height: number) => height / TILE_UNITS * ISO_CONFIG.tileZ;
-
-const ground: Volume = { id: "ground", area: tileArea(0, 0, MAP_W, MAP_H), bottom: -TILE_UNITS / 4, top: 0 };
-const obstacles: Volume[] = mapData.flatMap((row, gy) => row.flatMap((tile, gx) => tile === TF ? [] : [{
-  id: `${tile === TW ? "wall" : "crate"}.${gx}.${gy}`,
-  area: tileArea(gx, gy),
-  bottom: 0,
-  top: tile === TW ? WALL_HEIGHT : CRATE_HEIGHT,
-}]));
-
-function isWalkable(gx: number, gy: number): boolean {
-  const area = tileArea(gx, gy);
-  return supports(ground, area) && occupants(obstacles, { area, bottom: 0, top: PLAYER_HEIGHT }).length === 0;
+/** The only place where the live world changes, for keys, clicks and agents. */
+function commit(result: StepResult<typeof dungeon>): void {
+  world = result.world;
 }
+
+/** The player where it is between two ticks, so that it moves smoothly on a fast screen. */
+const shownPlayer = (): Player => walk(world.state.player, ticker.fraction / TICK_RATE);
 
 /** The ground tile under the mouse, or null past the edge. Walls in front of it do not count. */
 function tileUnderMouse(): { x: number; y: number } | null {
@@ -170,7 +129,8 @@ function tileUnderMouse(): { x: number; y: number } | null {
 function sightToMouse(): LineCheck | null {
   const tile = tileUnderMouse();
   if (!tile) return null;
-  const eye = { ...pixelsToSpace(player.x, player.y, 0, ISO_CONFIG), z: EYE_HEIGHT };
+  const { x, y } = shownPlayer();
+  const eye = { ...pixelsToSpace(x, y, 0, ISO_CONFIG), z: EYE_HEIGHT };
   const target = { x: (tile.x + 0.5) * TILE_UNITS, y: (tile.y + 0.5) * TILE_UNITS, z: 0 };
   return checkLine(obstacles, eye, target, "sight");
 }
@@ -185,54 +145,6 @@ function drawSight(sight: LineCheck): void {
   for (const { x, y } of points) drawCircle(x, y, 3, { color: SIGHT_COLORS.blocked, layer: 9101 });
   hud.text(sight.reason, 12, 66, { scale: 0.8 });
 }
-
-// --- Pathfinding grid ---
-const pathGrid: PathGrid = {
-  width: MAP_W,
-  height: MAP_H,
-  isWalkable: (x, y) => isWalkable(x, y),
-};
-
-// --- Coins ---
-interface Coin {
-  gx: number;
-  gy: number;
-  collected: boolean;
-}
-
-const coins: Coin[] = [
-  { gx: 2, gy: 1, collected: false },
-  { gx: 5, gy: 2, collected: false },
-  { gx: 8, gy: 1, collected: false },
-  { gx: 13, gy: 2, collected: false },
-  { gx: 1, gy: 5, collected: false },
-  { gx: 7, gy: 4, collected: false },
-  { gx: 14, gy: 5, collected: false },
-  { gx: 2, gy: 8, collected: false },
-  { gx: 8, gy: 7, collected: false },
-  { gx: 14, gy: 8, collected: false },
-  { gx: 5, gy: 10, collected: false },
-  { gx: 12, gy: 12, collected: false },
-  { gx: 1, gy: 14, collected: false },
-  { gx: 9, gy: 14, collected: false },
-  { gx: 14, gy: 14, collected: false },
-];
-
-let score = 0;
-
-// --- Player state ---
-const player = {
-  gx: 1,
-  gy: 1,
-  x: 0,
-  y: 0,
-  path: [] as Array<{ x: number; y: number }>,
-  speed: 150,
-};
-
-const startWorld = isoToWorld(player.gx, player.gy, ISO_CONFIG);
-player.x = startWorld.x;
-player.y = startWorld.y;
 
 // --- Camera setup ---
 
@@ -256,85 +168,25 @@ let currentZoom = 1.0;
 let showSight = false;
 
 // --- Input handling ---
-const WALK_KEYS = [
-  ["w", { x: 0, y: -1 }], ["a", { x: -1, y: 0 }], ["s", { x: 0, y: 1 }], ["d", { x: 1, y: 0 }],
-] as const;
+const WALK_KEYS: [key: string, direction: Direction][] = [["w", "up"], ["a", "left"], ["s", "down"], ["d", "right"]];
 
-function handleInput(): void {
-  if (isMouseButtonPressed(0)) {
-    const target = tileUnderMouse();
-    if (target && isWalkable(target.x, target.y)) {
-      const result = findPath(pathGrid, { x: player.gx, y: player.gy }, target);
-      if (result.found && result.path.length > 1) {
-        player.path = result.path.slice(1);
-      }
-    }
-  }
-
-  // A step goes to the center of the next tile, also when the key is released on the way
-  const walk = WALK_KEYS.find(([key]) => isKeyDown(key));
-  if (walk && player.path.length === 0) {
-    const next = { x: player.gx + walk[1].x, y: player.gy + walk[1].y };
-    if (isWalkable(next.x, next.y)) player.path = [next];
-  }
-
-  if (isKeyPressed("z")) {
-    currentZoom = Math.min(currentZoom * 1.3, 3.0);
-  }
-  if (isKeyPressed("x")) {
-    currentZoom = Math.max(currentZoom / 1.3, 0.5);
-  }
+function handleInput(dt: number): void {
+  const target = isMouseButtonPressed(0) ? tileUnderMouse() : null;
+  if (target) ticker.queue({ type: "goTo", ...target });
+  if (isKeyPressed("z")) currentZoom = Math.min(currentZoom * 1.3, 3.0);
+  if (isKeyPressed("x")) currentZoom = Math.max(currentZoom / 1.3, 0.5);
   if (isKeyPressed("v")) showSight = !showSight;
   if (isKeyPressed("r")) {
     currentZoom = 1.0;
-    player.gx = 1;
-    player.gy = 1;
-    const resetWorld = isoToWorld(1, 1, ISO_CONFIG);
-    player.x = resetWorld.x;
-    player.y = resetWorld.y;
-    player.path = [];
-    for (const coin of coins) {
-      coin.collected = false;
-    }
-    score = 0;
+    ticker.queue({ type: "restart" });
   }
-}
-
-// --- Movement ---
-function updatePlayer(dt: number): void {
-  if (player.path.length === 0) return;
-
-  const next = player.path[0];
-  const nextWorld = isoToWorld(next.x, next.y, ISO_CONFIG);
-  const dx = nextWorld.x - player.x;
-  const dy = nextWorld.y - player.y;
-  const dist = Math.sqrt(dx * dx + dy * dy);
-
-  if (dist < player.speed * dt) {
-    player.x = nextWorld.x;
-    player.y = nextWorld.y;
-    player.gx = next.x;
-    player.gy = next.y;
-    player.path.shift();
-  } else {
-    player.x += (dx / dist) * player.speed * dt;
-    player.y += (dy / dist) * player.speed * dt;
-  }
-}
-
-function checkCoins(): void {
-  for (const coin of coins) {
-    if (coin.collected) continue;
-    if (coin.gx === player.gx && coin.gy === player.gy) {
-      coin.collected = true;
-      score++;
-    }
-  }
+  const held = WALK_KEYS.find(([key]) => isKeyDown(key));
+  ticker.advance(dt, (once) => commit(step(dungeon, world, [...once, ...(held ? [{ type: "walk", direction: held[1] } as const] : [])])));
 }
 
 // Declarative camera tracking — zoom is a getter since user can change it
 // Use disableRounding: true for smooth sub-pixel isometric camera follow
-trackTarget(() => ({ x: player.x, y: player.y }), {
+trackTarget(shownPlayer, {
   zoom: () => currentZoom,
   smoothness: 0.05,
   disableRounding: true,
@@ -536,8 +388,8 @@ const armRPart = getSpritePart(playerGroup, "armR")!;
 const handLPart = getSpritePart(playerGroup, "handL")!;
 const handRPart = getSpritePart(playerGroup, "handR")!;
 
-function drawPlayer(px: number, py: number, layer: number, time: number): void {
-  const moving = player.path.length > 0;
+function drawPlayer({ x: px, y: py, path }: Player, layer: number, time: number): void {
+  const moving = path.length > 0;
   const bob = moving ? Math.sin(time * 8) * 1.5 : 0;
   const armSwing = moving ? Math.sin(time * 8) * 2 : 0;
 
@@ -586,6 +438,8 @@ function drawCoin(cx: number, cy: number, layer: number, time: number, seed: num
 
 function render(): void {
   const time = Date.now() / 1000;
+  const { coins } = world.state;
+  const player = shownPlayer();
 
   // 1. Tiles
   for (let gy = 0; gy < MAP_H; gy++) {
@@ -614,16 +468,15 @@ function render(): void {
 
   // 3. Coins
   for (const coin of coins) {
-    if (coin.collected) continue;
-    const world = isoToWorld(coin.gx, coin.gy, ISO_CONFIG);
-    const layer = isoDepthLayer(coin.gy) + 4;
-    drawCoin(world.x, world.y, layer, time, coin.gx * 1.7 + coin.gy * 2.3);
+    const world = isoToWorld(coin.x, coin.y, ISO_CONFIG);
+    const layer = isoDepthLayer(coin.y) + 4;
+    drawCoin(world.x, world.y, layer, time, coin.x * 1.7 + coin.y * 2.3);
   }
 
   // 4. Player
   const playerIso = worldToIso(player.x, player.y, ISO_CONFIG);
   const playerLayer = isoDepthLayer(playerIso.y) + 5;
-  drawPlayer(player.x, player.y, playerLayer, time);
+  drawPlayer(player, playerLayer, time);
 
   // 5. Mouse hover highlight
   const hoverGrid = tileUnderMouse();
@@ -660,11 +513,10 @@ function render(): void {
   // Subtle top highlight
   drawSprite({ textureId: TEX_WHITE, x: 6, y: 6, w: 290, h: 1, layer: 92, opacity: 0.1, screenSpace: true });
 
-  const totalCoins = coins.length;
-  const allCollected = score === totalCoins;
+  const allCollected = coins.length === 0;
 
   hud.text(
-    allCollected ? `All ${totalCoins} coins collected!` : `Coins: ${score} / ${totalCoins}`,
+    allCollected ? `All ${COINS.length} coins collected!` : `Coins: ${COINS.length - coins.length} / ${COINS.length}`,
     12,
     12,
     {
@@ -683,33 +535,22 @@ function render(): void {
 
 // --- Game bootstrap ---
 const game = createGame({
-  name: "isometric-dungeon",
   background: { r: 15 / 255, g: 10 / 255, b: 26 / 255 },
 });
 
-game.state({
-  get: () => ({
-    player: { gx: player.gx, gy: player.gy, x: player.x, y: player.y },
-    score,
-    totalCoins: coins.length,
-    camera: getCamera(),
-    zoom: currentZoom,
-    sight: sightToMouse(),
-  }),
-  set: () => {},
+registerAgent({
+  game: dungeon, world: () => world, commit,
   probes: {
     camera: () => {
       const { x, y } = getCamera();
       return { x, y };
     },
-    player: () => ({ x: player.x, y: player.y, walking: player.path.length > 0 }),
+    player: () => ({ x: world.state.player.x, y: world.state.player.y, walking: world.state.player.path.length > 0 }),
+    sight: sightToMouse,
   },
 });
 
-game.onFrame((ctx) => {
-  updateTweens(ctx.dt);
-  handleInput();
-  updatePlayer(ctx.dt);
-  checkCoins();
+game.onFrame(({ dt }) => {
+  handleInput(dt);
   render();
 });

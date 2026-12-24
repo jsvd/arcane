@@ -64,7 +64,6 @@ const GRID = createGrid(3, 3, COL, ROW, COL / 2, ROW / 2 + 20);
 let time = 0;
 
 const game = createGame({
-  name: "sdf-effects",
   background: { r: 12 / 255, g: 12 / 255, b: 20 / 255 },
 });
 

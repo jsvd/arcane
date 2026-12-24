@@ -1,8 +1,7 @@
 import { findPath } from "../../runtime/pathfinding/index.ts";
 import type { PathGrid } from "../../runtime/pathfinding/index.ts";
+import { defineGame } from "../../runtime/sim/index.ts";
 import type { Vec2 } from "../../runtime/state/index.ts";
-import { seed } from "../../runtime/state/index.ts";
-import type { PRNGState } from "../../runtime/state/index.ts";
 
 // --- Types ---
 
@@ -55,7 +54,6 @@ export type TDState = {
   lives: number;
   score: number;
   phase: GamePhase;
-  rng: PRNGState;
   nextId: number;
 };
 
@@ -143,11 +141,10 @@ const WAVES: Wave[] = [
 
 // --- Create game ---
 
-export function createTDGame(gameSeed: number = 42): TDState {
+export function createTDGame(): TDState {
   const mapWidth = 15;
   const mapHeight = 10;
   const { cells, startPos, endPos } = buildMap(mapWidth, mapHeight);
-  const rng = seed(gameSeed);
 
   // Build a temporary state to compute the path
   const tmpState: TDState = {
@@ -155,7 +152,7 @@ export function createTDGame(gameSeed: number = 42): TDState {
     towers: [], enemies: [], waves: WAVES, currentWave: 0,
     spawnTimer: 0, spawnedThisWave: 0, totalToSpawnThisWave: 0,
     gold: 200, lives: 10, score: 0, phase: "build",
-    rng, nextId: 1,
+    nextId: 1,
   };
 
   const grid = createPathGridForTD(tmpState);
@@ -169,10 +166,13 @@ export function createTDGame(gameSeed: number = 42): TDState {
 
 // --- Place tower ---
 
+function canPlace(state: TDState, x: number, y: number, type: TowerType): true | string {
+  if (state.cells[y]?.[x] !== 1) return `Nothing can be built at ${x}, ${y}`;
+  return state.gold >= TOWER_COSTS[type] || `This costs ${TOWER_COSTS[type]} gold, and there is ${state.gold}`;
+}
+
 export function placeTower(state: TDState, x: number, y: number, type: TowerType): TDState {
-  if (x < 0 || x >= state.mapWidth || y < 0 || y >= state.mapHeight) return state;
-  if (state.cells[y][x] !== 1) return state;
-  if (state.gold < TOWER_COSTS[type]) return state;
+  if (canPlace(state, x, y, type) !== true) return state;
 
   const stats = TOWER_STATS[type];
   const tower: Tower = {
@@ -420,3 +420,42 @@ export function stepWave(state: TDState, dt: number): TDState {
 
   return s;
 }
+
+// --- The game on step ---
+
+const TICK_RATE = 60;
+const TOWER_TYPES = Object.keys(TOWER_COSTS) as TowerType[];
+
+export const canBuild = ({ phase }: TDState): boolean => phase === "build" || phase === "between-waves";
+const building = (state: TDState) => canBuild(state) || "Only between the waves";
+const towerAt = ({ towers }: TDState, x: number, y: number) => towers.find(({ pos }) => pos.x === x && pos.y === y);
+
+export const towerDefense = defineGame({
+  id: "tower-defense",
+  revision: 1,
+  tickRate: TICK_RATE,
+  setup: createTDGame,
+  actions: {
+    placeTower: {
+      description: "Build a tower on a free tile",
+      args: { x: "int", y: "int", tower: TOWER_TYPES },
+      choices: ({ cells }) => cells.flatMap((row, y) => row.flatMap((cell, x) => cell === 1 ? TOWER_TYPES.map((tower) => ({ x, y, tower })) : [])),
+      available: (state, { x, y, tower }) => canBuild(state) ? canPlace(state, x, y, tower) : building(state),
+      run: (state, { x, y, tower }) => placeTower(state, x, y, tower),
+    },
+    sellTower: {
+      description: "Sell a tower for half its price",
+      args: { x: "int", y: "int" },
+      choices: ({ towers }) => towers.map(({ pos }) => pos),
+      available: (state, { x, y }) => towerAt(state, x, y) ? building(state) : `There is no tower at ${x}, ${y}`,
+      run: (state, { x, y }) => sellTower(state, towerAt(state, x, y)!.id),
+    },
+    startWave: { description: "Let the next wave in", available: building, run: startWave },
+    restart: {
+      description: "Play again after the end",
+      available: ({ phase }) => phase === "won" || phase === "lost" || "The game is not over",
+      run: createTDGame,
+    },
+  },
+  systems: [{ id: "wave", run: (state) => stepWave(state, 1 / TICK_RATE) }],
+});

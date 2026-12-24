@@ -176,7 +176,7 @@ describe("a reload of a step game", () => {
   });
 
   it("says why there is no world to keep", () => {
-    const variables = registerAgent({ name: "variables", getState: () => 1, setState: () => {} });
+    const variables = registerAgent({ name: "variables", probes: {} });
     assert.match(JSON.parse(variables.keepWorld()).error, /does not run on step/);
     assert.match(JSON.parse(variables.restoreWorld("{}")).error, /does not run on step/);
     const game = played(1, fight());

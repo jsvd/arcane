@@ -512,7 +512,7 @@ describe("a question", () => {
     assert.deepEqual([status, body.code], [501, "unsupported"]);
     assert.match(body.error, /Give registerAgent a "recording"\. Name one of its runs with "run": fight, dress, hunt/);
 
-    const plain = sender(registerAgent({ name: "plain", getState: () => ({ hp: 1 }), setState: () => {} }));
+    const plain = sender(registerAgent({ name: "plain", probes: {} }));
     for (const [method, params] of questions) {
       const answer = plain(method, params);
       assert.deepEqual([answer.status, answer.body.code], [501, "unsupported"]);

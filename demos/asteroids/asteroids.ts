@@ -29,26 +29,16 @@ import {
   drawSprite,
 } from "../../runtime/rendering/index.ts";
 import { rgb, drawPolygon, drawTriangle, drawCircle } from "../../runtime/ui/index.ts";
+import type { Color } from "../../runtime/ui/index.ts";
 import { createGame } from "../../runtime/game/index.ts";
 import { registerAgent } from "../../runtime/agent/index.ts";
+import { createTicker, createWorld, step } from "../../runtime/sim/index.ts";
+import type { ActionOf, StepResult } from "../../runtime/sim/index.ts";
 import { createRng } from "../../runtime/state/index.ts";
-import { asteroidSpawnPosition } from "./spawn.ts";
+import { asteroids, ASTEROID_SIZES, SHIP_SIZE, TICK_RATE } from "./rules.ts";
+import type { AsteroidsState } from "./rules.ts";
 
-// --- Constants ---
-const SHIP_SIZE = 20;
-const SHIP_TURN_SPEED = 4.0; // radians/sec
-const SHIP_THRUST = 300;
-const SHIP_MAX_SPEED = 400;
-const SHIP_DRAG = 0.99;
-const BULLET_SPEED = 500;
-const BULLET_LIFETIME = 1.5;
 const BULLET_SIZE = 4;
-const ASTEROID_SPEEDS = [40, 60, 90]; // large, medium, small
-const ASTEROID_SIZES = [40, 24, 12]; // large, medium, small
-const ASTEROID_SPIN = [0.5, 1.0, 2.0]; // rotation speed per size
-const SHOOT_COOLDOWN = 0.15;
-const PARTICLE_LIFETIME = 0.6;
-const INVULNERABLE_TIME = 2.0;
 
 // --- Colors ---
 const COL_SHIP = rgb(180, 220, 255);
@@ -60,433 +50,89 @@ const COL_EXPLOSION = rgb(255, 120, 40);
 const COL_STAR = rgb(200, 200, 220);
 const COL_BG = rgb(5, 5, 15);
 
-// --- Types ---
-type Vec2 = { x: number; y: number };
-
-type Ship = {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  angle: number; // radians, 0 = right
-  thrusting: boolean;
-  alive: boolean;
-  invulnerableTimer: number;
-  shootCooldown: number;
-};
-
-type Asteroid = {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  size: number; // 0=large, 1=medium, 2=small
-  angle: number;
-  spin: number;
-  verts: number; // number of polygon vertices (5-9)
-  radii: number[]; // per-vertex radius offsets for jaggedness
-};
-
-type Bullet = {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-};
-
-type Particle = {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  maxLife: number;
-  size: number;
-  isExplosion: boolean;
-};
-
-type Star = {
-  x: number;
-  y: number;
-  brightness: number;
-  twinklePhase: number;
-};
-
-type GameState = {
-  ship: Ship;
-  asteroids: Asteroid[];
-  bullets: Bullet[];
-  particles: Particle[];
-  stars: Star[];
-  score: number;
-  lives: number;
-  level: number;
-  gameOver: boolean;
-  fieldW: number;
-  fieldH: number;
-  time: number;
-  postProcessEnabled: boolean;
-};
-
-// --- Deterministic PRNG ---
-const rng = createRng(42);
-
 // --- State ---
-const { width: vpW, height: vpH } = getViewportSize();
-let state = createInitialState(vpW, vpH);
+const { width, height } = getViewportSize();
+const ticker = createTicker(asteroids);
+let world = createWorld(asteroids, { seed: 42, options: { width, height } });
 
-// Post-processing effect handles
-let crtEffect = 0;
-let vignetteEffect = 0;
-
-function enablePostProcess(): void {
-  if (crtEffect === 0) {
-    crtEffect = addPostProcessEffect("crt");
-    setEffectParam(crtEffect, 0, 600, 0.08, 1.05);
-  }
-  if (vignetteEffect === 0) {
-    vignetteEffect = addPostProcessEffect("vignette");
-    setEffectParam(vignetteEffect, 0, 0.6, 0.75);
+/** The only place where the live world changes, for keys and agents. */
+function commit(result: StepResult<typeof asteroids>): void {
+  world = result.world;
+  thrusting = false;
+  for (const event of result.events) {
+    if (event.type === "thrust") {
+      thrusting = true;
+      if (fx.float() < 0.6) spawnExhaust(world.state.ship);
+    } else spawnExplosion(event.x, event.y, event.radius);
   }
 }
 
-function disablePostProcess(): void {
-  if (crtEffect !== 0) {
-    removeEffect(crtEffect);
-    crtEffect = 0;
-  }
-  if (vignetteEffect !== 0) {
-    removeEffect(vignetteEffect);
-    vignetteEffect = 0;
-  }
+registerAgent({
+  game: asteroids, world: () => world, commit,
+  describe: (s) => `Asteroids — Score: ${s.score} | Lives: ${s.lives} | Level: ${s.level}${s.gameOver ? " | GAME OVER" : ""} | Asteroids: ${s.asteroids.length}`,
+});
+
+// --- Only for show ---
+type Particle = { x: number; y: number; vx: number; vy: number; life: number; maxLife: number; size: number; color: Color };
+
+/** Not the random numbers of the game, so that the show cannot change it. */
+const fx = createRng(43);
+const stars = Array.from({ length: 80 }, () => ({
+  x: fx.float() * width, y: fx.float() * height, brightness: 0.3 + fx.float() * 0.7, twinklePhase: fx.float() * Math.PI * 2,
+}));
+let particles: Particle[] = [];
+let thrusting = false;
+
+function spawnExhaust({ x, y, angle }: AsteroidsState["ship"]): void {
+  const back = angle + Math.PI;
+  const direction = back + (fx.float() - 0.5) * 0.6;
+  const speed = 80 + fx.float() * 60;
+  particles.push({
+    x: x + Math.cos(back) * SHIP_SIZE * 0.4, y: y + Math.sin(back) * SHIP_SIZE * 0.4,
+    vx: Math.cos(direction) * speed, vy: Math.sin(direction) * speed,
+    life: 0.3 + fx.float() * 0.3, maxLife: 0.6, size: 3 + fx.float() * 4, color: COL_PARTICLE,
+  });
 }
 
-// Enable post-processing by default
-enablePostProcess();
-
-function createStars(w: number, h: number): Star[] {
-  const stars: Star[] = [];
-  for (let i = 0; i < 80; i++) {
-    stars.push({
-      x: rng.float() * w,
-      y: rng.float() * h,
-      brightness: 0.3 + rng.float() * 0.7,
-      twinklePhase: rng.float() * Math.PI * 2,
-    });
-  }
-  return stars;
-}
-
-function createInitialState(w: number, h: number, stars = createStars(w, h)): GameState {
-  return {
-    ship: {
-      x: w / 2,
-      y: h / 2,
-      vx: 0,
-      vy: 0,
-      angle: -Math.PI / 2, // point up
-      thrusting: false,
-      alive: true,
-      invulnerableTimer: INVULNERABLE_TIME,
-      shootCooldown: 0,
-    },
-    asteroids: [],
-    bullets: [],
-    particles: [],
-    stars,
-    score: 0,
-    lives: 3,
-    level: 0,
-    gameOver: false,
-    fieldW: w,
-    fieldH: h,
-    time: 0,
-    postProcessEnabled: true,
-  };
-}
-
-/** Generate random polygon parameters for an asteroid. */
-function randomAsteroidShape(): { verts: number; radii: number[] } {
-  const verts = 5 + Math.floor(rng.float() * 5); // 5-9 sides
-  const radii: number[] = [];
-  for (let i = 0; i < verts; i++) {
-    radii.push(0.7 + rng.float() * 0.3); // 70-100% of base radius for jaggedness
-  }
-  return { verts, radii };
-}
-
-function spawnLevel(s: GameState): void {
-  s.level++;
-  const count = 3 + s.level;
-  for (let i = 0; i < count; i++) {
-    const { x, y } = asteroidSpawnPosition(rng, s.fieldW, s.fieldH, s.ship.x, s.ship.y);
-
-    const angle = rng.float() * Math.PI * 2;
-    const speed = ASTEROID_SPEEDS[0] + rng.float() * 20;
-    const shape = randomAsteroidShape();
-    s.asteroids.push({
-      x,
-      y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      size: 0,
-      angle: rng.float() * Math.PI * 2,
-      spin: (rng.float() - 0.5) * ASTEROID_SPIN[0] * 2,
-      verts: shape.verts,
-      radii: shape.radii,
+function spawnExplosion(x: number, y: number, radius: number): void {
+  for (let i = 0; i < 8 + Math.floor(radius * 0.5); i++) {
+    const direction = fx.float() * Math.PI * 2;
+    const speed = 30 + fx.float() * 120;
+    particles.push({
+      x: x + (fx.float() - 0.5) * radius * 0.5, y: y + (fx.float() - 0.5) * radius * 0.5,
+      vx: Math.cos(direction) * speed, vy: Math.sin(direction) * speed,
+      life: 0.3 + fx.float() * 0.5, maxLife: 0.8, size: 2 + fx.float() * 6, color: COL_EXPLOSION,
     });
   }
 }
 
-function dist(x1: number, y1: number, x2: number, y2: number): number {
-  const dx = x1 - x2;
-  const dy = y1 - y2;
-  return Math.sqrt(dx * dx + dy * dy);
-}
-
-function wrap(val: number, max: number): number {
-  if (val < 0) return val + max;
-  if (val > max) return val - max;
-  return val;
-}
-
-// --- Update ---
-function update(s: GameState, dt: number): void {
-  if (s.gameOver) {
-    if (isKeyPressed("r") || isKeyPressed("R")) {
-      const newState = createInitialState(s.fieldW, s.fieldH);
-      Object.assign(s, newState);
-    }
+/** The post-processing effects that are on. */
+let effects: number[] = [];
+function togglePostProcess(): void {
+  if (effects.length > 0) {
+    effects.forEach(removeEffect);
+    effects = [];
     return;
   }
-
-  s.time += dt;
-
-  // Spawn new wave if no asteroids
-  if (s.asteroids.length === 0) {
-    spawnLevel(s);
-  }
-
-  // Ship input
-  const ship = s.ship;
-  if (ship.alive) {
-    if (isKeyDown("ArrowLeft") || isKeyDown("a")) {
-      ship.angle -= SHIP_TURN_SPEED * dt;
-    }
-    if (isKeyDown("ArrowRight") || isKeyDown("d")) {
-      ship.angle += SHIP_TURN_SPEED * dt;
-    }
-
-    ship.thrusting = isKeyDown("ArrowUp") || isKeyDown("w");
-    if (ship.thrusting) {
-      ship.vx += Math.cos(ship.angle) * SHIP_THRUST * dt;
-      ship.vy += Math.sin(ship.angle) * SHIP_THRUST * dt;
-
-      // Thrust particles
-      if (rng.float() < 0.6) {
-        const backAngle = ship.angle + Math.PI;
-        const spread = (rng.float() - 0.5) * 0.6;
-        s.particles.push({
-          x: ship.x + Math.cos(backAngle) * SHIP_SIZE * 0.4,
-          y: ship.y + Math.sin(backAngle) * SHIP_SIZE * 0.4,
-          vx: Math.cos(backAngle + spread) * (80 + rng.float() * 60),
-          vy: Math.sin(backAngle + spread) * (80 + rng.float() * 60),
-          life: PARTICLE_LIFETIME * (0.5 + rng.float() * 0.5),
-          maxLife: PARTICLE_LIFETIME,
-          size: 3 + rng.float() * 4,
-          isExplosion: false,
-        });
-      }
-    }
-
-    // Speed limit + drag
-    const speed = Math.sqrt(ship.vx * ship.vx + ship.vy * ship.vy);
-    if (speed > SHIP_MAX_SPEED) {
-      ship.vx = (ship.vx / speed) * SHIP_MAX_SPEED;
-      ship.vy = (ship.vy / speed) * SHIP_MAX_SPEED;
-    }
-    ship.vx *= SHIP_DRAG;
-    ship.vy *= SHIP_DRAG;
-
-    // Move + wrap
-    ship.x = wrap(ship.x + ship.vx * dt, s.fieldW);
-    ship.y = wrap(ship.y + ship.vy * dt, s.fieldH);
-
-    // Shooting
-    ship.shootCooldown -= dt;
-    if (
-      (isKeyPressed("Space") || isKeyDown("Space")) &&
-      ship.shootCooldown <= 0
-    ) {
-      ship.shootCooldown = SHOOT_COOLDOWN;
-      s.bullets.push({
-        x: ship.x + Math.cos(ship.angle) * SHIP_SIZE * 0.6,
-        y: ship.y + Math.sin(ship.angle) * SHIP_SIZE * 0.6,
-        vx: Math.cos(ship.angle) * BULLET_SPEED + ship.vx * 0.3,
-        vy: Math.sin(ship.angle) * BULLET_SPEED + ship.vy * 0.3,
-        life: BULLET_LIFETIME,
-      });
-    }
-
-    // Invulnerability timer
-    if (ship.invulnerableTimer > 0) {
-      ship.invulnerableTimer -= dt;
-    }
-  } else {
-    // Respawn after death
-    ship.invulnerableTimer -= dt;
-    if (ship.invulnerableTimer <= 0) {
-      if (s.lives > 0) {
-        ship.alive = true;
-        ship.x = s.fieldW / 2;
-        ship.y = s.fieldH / 2;
-        ship.vx = 0;
-        ship.vy = 0;
-        ship.angle = -Math.PI / 2;
-        ship.invulnerableTimer = INVULNERABLE_TIME;
-      } else {
-        s.gameOver = true;
-      }
-    }
-  }
-
-  // Update bullets
-  for (let i = s.bullets.length - 1; i >= 0; i--) {
-    const b = s.bullets[i];
-    b.x = wrap(b.x + b.vx * dt, s.fieldW);
-    b.y = wrap(b.y + b.vy * dt, s.fieldH);
-    b.life -= dt;
-    if (b.life <= 0) {
-      s.bullets.splice(i, 1);
-    }
-  }
-
-  // Update asteroids
-  for (const a of s.asteroids) {
-    a.x = wrap(a.x + a.vx * dt, s.fieldW);
-    a.y = wrap(a.y + a.vy * dt, s.fieldH);
-    a.angle += a.spin * dt;
-  }
-
-  // Update particles
-  for (let i = s.particles.length - 1; i >= 0; i--) {
-    const p = s.particles[i];
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.life -= dt;
-    if (p.life <= 0) {
-      s.particles.splice(i, 1);
-    }
-  }
-
-  // Bullet-asteroid collisions
-  for (let bi = s.bullets.length - 1; bi >= 0; bi--) {
-    const b = s.bullets[bi];
-    for (let ai = s.asteroids.length - 1; ai >= 0; ai--) {
-      const a = s.asteroids[ai];
-      const r = ASTEROID_SIZES[a.size];
-      if (dist(b.x, b.y, a.x, a.y) < r) {
-        // Remove bullet
-        s.bullets.splice(bi, 1);
-
-        // Score
-        s.score += (a.size + 1) * 100;
-
-        // Spawn explosion particles
-        spawnExplosion(s, a.x, a.y, r);
-
-        // Split asteroid
-        if (a.size < 2) {
-          const newSize = a.size + 1;
-          for (let k = 0; k < 2; k++) {
-            const angle = rng.float() * Math.PI * 2;
-            const speed = ASTEROID_SPEEDS[newSize] + rng.float() * 20;
-            const shape = randomAsteroidShape();
-            s.asteroids.push({
-              x: a.x,
-              y: a.y,
-              vx: Math.cos(angle) * speed,
-              vy: Math.sin(angle) * speed,
-              size: newSize,
-              angle: rng.float() * Math.PI * 2,
-              spin: (rng.float() - 0.5) * ASTEROID_SPIN[newSize] * 2,
-              verts: shape.verts,
-              radii: shape.radii,
-            });
-          }
-        }
-
-        // Remove original asteroid
-        s.asteroids.splice(ai, 1);
-        break;
-      }
-    }
-  }
-
-  // Ship-asteroid collision
-  if (ship.alive && ship.invulnerableTimer <= 0) {
-    for (const a of s.asteroids) {
-      const r = ASTEROID_SIZES[a.size] + SHIP_SIZE * 0.4;
-      if (dist(ship.x, ship.y, a.x, a.y) < r) {
-        ship.alive = false;
-        s.lives--;
-        ship.invulnerableTimer = 1.5;
-
-        // Death explosion
-        spawnExplosion(s, ship.x, ship.y, SHIP_SIZE);
-        break;
-      }
-    }
-  }
-
-  // Toggle post-processing
-  if (isKeyPressed("p") || isKeyPressed("P")) {
-    s.postProcessEnabled = !s.postProcessEnabled;
-    if (s.postProcessEnabled) {
-      enablePostProcess();
-    } else {
-      disablePostProcess();
-    }
-  }
-
-  // Restart
-  if (isKeyPressed("r") || isKeyPressed("R")) {
-    const newState = createInitialState(s.fieldW, s.fieldH);
-    Object.assign(s, newState);
-  }
+  const [crt, vignette] = effects = [addPostProcessEffect("crt"), addPostProcessEffect("vignette")];
+  setEffectParam(crt, 0, 600, 0.08, 1.05);
+  setEffectParam(vignette, 0, 0.6, 0.75);
 }
-
-function spawnExplosion(s: GameState, x: number, y: number, radius: number): void {
-  const count = 8 + Math.floor(radius * 0.5);
-  for (let i = 0; i < count; i++) {
-    const angle = rng.float() * Math.PI * 2;
-    const speed = 30 + rng.float() * 120;
-    s.particles.push({
-      x: x + (rng.float() - 0.5) * radius * 0.5,
-      y: y + (rng.float() - 0.5) * radius * 0.5,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      life: 0.3 + rng.float() * 0.5,
-      maxLife: 0.8,
-      size: 2 + rng.float() * 6,
-      isExplosion: true,
-    });
-  }
-}
+togglePostProcess();
 
 // --- Render ---
-function render(s: GameState): void {
-  const fw = s.fieldW;
-  const fh = s.fieldH;
+function render(s: AsteroidsState, time: number): void {
+  const { fieldW: fw, fieldH: fh, ship } = s;
+  // Seconds since the last tick, so that things move smoothly on a fast screen
+  const ahead = s.gameOver ? 0 : ticker.fraction / TICK_RATE;
 
   // Background
   drawSprite({ color: COL_BG, x: 0, y: 0, w: fw, h: fh, layer: -10 });
 
   // Stars (twinkle with opacity)
-  for (const star of s.stars) {
+  for (const star of stars) {
     const twinkle =
-      0.5 + 0.5 * Math.sin(s.time * 2 + star.twinklePhase);
+      0.5 + 0.5 * Math.sin(time * 2 + star.twinklePhase);
     const alpha = star.brightness * twinkle;
     drawSprite({
       color: COL_STAR,
@@ -500,17 +146,15 @@ function render(s: GameState): void {
   }
 
   // Particles (additive blending + opacity fade)
-  for (const p of s.particles) {
-    const t = p.life / p.maxLife;
-    const col = p.isExplosion ? COL_EXPLOSION : COL_PARTICLE;
+  for (const p of particles) {
     drawSprite({
-      color: col,
+      color: p.color,
       x: p.x - p.size / 2,
       y: p.y - p.size / 2,
       w: p.size,
       h: p.size,
       layer: 5,
-      opacity: t,
+      opacity: p.life / p.maxLife,
       blendMode: "additive",
     });
   }
@@ -518,39 +162,38 @@ function render(s: GameState): void {
   // Asteroids as polygons (random N-gon shapes with rotation)
   for (const a of s.asteroids) {
     const baseR = ASTEROID_SIZES[a.size];
-    const verts: [number, number][] = [];
-    for (let i = 0; i < a.verts; i++) {
-      const vertAngle = a.angle + (i / a.verts) * Math.PI * 2;
-      const r = baseR * a.radii[i];
-      verts.push([a.x + Math.cos(vertAngle) * r, a.y + Math.sin(vertAngle) * r]);
-    }
+    const verts = a.radii.map((radius, i): [number, number] => {
+      const vertAngle = a.angle + a.spin * ahead + (i / a.radii.length) * Math.PI * 2;
+      const r = baseR * radius;
+      return [a.x + a.vx * ahead + Math.cos(vertAngle) * r, a.y + a.vy * ahead + Math.sin(vertAngle) * r];
+    });
     drawPolygon(verts, { color: COL_ASTEROID, layer: 2 });
   }
 
   // Bullets as small circles
   for (const b of s.bullets) {
     const alpha = Math.min(b.life / 0.3, 1);
-    drawCircle(b.x, b.y, BULLET_SIZE / 2, {
+    drawCircle(b.x + b.vx * ahead, b.y + b.vy * ahead, BULLET_SIZE / 2, {
       color: { ...COL_BULLET, a: alpha },
       layer: 3,
     });
   }
 
   // Ship as a triangle
-  const ship = s.ship;
   if (ship.alive) {
+    const [x, y] = [ship.x + ship.vx * ahead, ship.y + ship.vy * ahead];
     // Invulnerability blink
     const visible =
-      ship.invulnerableTimer <= 0 ||
-      Math.floor(s.time * 8) % 2 === 0;
+      ship.timer <= 0 ||
+      Math.floor(time * 8) % 2 === 0;
 
     if (visible) {
       // Thrust glow behind ship (additive sprite)
-      if (ship.thrusting) {
+      if (thrusting) {
         const backAngle = ship.angle + Math.PI;
-        const glowX = ship.x + Math.cos(backAngle) * SHIP_SIZE * 0.5;
-        const glowY = ship.y + Math.sin(backAngle) * SHIP_SIZE * 0.5;
-        const glowSize = SHIP_SIZE * (0.8 + Math.sin(s.time * 20) * 0.2);
+        const glowX = x + Math.cos(backAngle) * SHIP_SIZE * 0.5;
+        const glowY = y + Math.sin(backAngle) * SHIP_SIZE * 0.5;
+        const glowSize = SHIP_SIZE * (0.8 + Math.sin(time * 20) * 0.2);
         drawSprite({
           color: COL_THRUST,
           x: glowX - glowSize / 2,
@@ -570,32 +213,28 @@ function render(s: GameState): void {
       const nose = SHIP_SIZE * 0.6;
       const wing = SHIP_SIZE * 0.45;
       const tail = SHIP_SIZE * 0.35;
-      const nx = ship.x + Math.cos(ship.angle) * nose;
-      const ny = ship.y + Math.sin(ship.angle) * nose;
-      const lx = ship.x + Math.cos(ship.angle + 2.5) * wing;
-      const ly = ship.y + Math.sin(ship.angle + 2.5) * wing;
-      const rx = ship.x + Math.cos(ship.angle - 2.5) * wing;
-      const ry = ship.y + Math.sin(ship.angle - 2.5) * wing;
+      const nx = x + Math.cos(ship.angle) * nose;
+      const ny = y + Math.sin(ship.angle) * nose;
+      const lx = x + Math.cos(ship.angle + 2.5) * wing;
+      const ly = y + Math.sin(ship.angle + 2.5) * wing;
+      const rx = x + Math.cos(ship.angle - 2.5) * wing;
+      const ry = y + Math.sin(ship.angle - 2.5) * wing;
       drawTriangle(nx, ny, lx, ly, rx, ry, { color: COL_SHIP, layer: 10 });
 
       // Tail notch (smaller darker triangle for detail)
-      const tx = ship.x - Math.cos(ship.angle) * tail;
-      const ty = ship.y - Math.sin(ship.angle) * tail;
+      const tx = x - Math.cos(ship.angle) * tail;
+      const ty = y - Math.sin(ship.angle) * tail;
       drawTriangle(lx, ly, rx, ry, tx, ty, { color: { r: 0.4, g: 0.5, b: 0.6, a: 1 }, layer: 9 });
     }
   }
 
   // HUD
   const hudY = 8;
-  drawHudLabel("Score: " + s.score, 10, hudY, 100);
-  drawHudLabel("Lives: " + s.lives, fw - 110, hudY, 100);
-  drawHudLabel("Level: " + s.level, fw / 2 - 40, hudY, 80);
+  drawHudLabel("Score: " + s.score, 10, hudY);
+  drawHudLabel("Lives: " + s.lives, fw - 110, hudY);
+  drawHudLabel("Level: " + s.level, fw / 2 - 40, hudY);
 
-  if (s.postProcessEnabled) {
-    drawHudLabel("CRT: ON", fw - 110, fh - 24, 100);
-  } else {
-    drawHudLabel("CRT: OFF", fw - 110, fh - 24, 100);
-  }
+  drawHudLabel(`CRT: ${effects.length > 0 ? "ON" : "OFF"}`, fw - 110, fh - 24);
 
   if (s.gameOver) {
     drawText("GAME OVER", fw / 2 - 72, fh / 2 - 20, {
@@ -605,51 +244,39 @@ function render(s: GameState): void {
     drawText("Press R to restart", fw / 2 - 72, fh / 2 + 10);
   }
 
-  if (!s.ship.alive && !s.gameOver) {
+  if (!ship.alive && !s.gameOver) {
     drawText("Destroyed!", fw / 2 - 40, fh / 2 - 10, {
       tint: { r: 1, g: 0.5, b: 0.2, a: 1 },
     });
   }
 }
 
-function drawHudLabel(text: string, x: number, y: number, _w: number): void {
+function drawHudLabel(text: string, x: number, y: number): void {
   drawText(text, x, y, { tint: { r: 0.8, g: 0.8, b: 0.9, a: 1 } });
 }
 
 // --- Game loop ---
-const game = createGame({ autoClear: true, maxDeltaTime: 0.05 });
+const held: [keys: string[], action: ActionOf<typeof asteroids>][] = [
+  [["ArrowLeft", "a"], { type: "turn", direction: "left" }],
+  [["ArrowRight", "d"], { type: "turn", direction: "right" }],
+  [["ArrowUp", "w"], { type: "thrust" }],
+  [["Space"], { type: "shoot" }],
+];
 
-game.onFrame((ctx) => {
-  update(state, ctx.dt);
-  render(state);
-});
+const game = createGame();
 
-// --- Agent protocol ---
-registerAgent<GameState>({
-  name: "asteroids",
-  getState: () => state,
-  setState: (s) => {
-    state = s;
-    if (s.postProcessEnabled) {
-      enablePostProcess();
-    } else {
-      disablePostProcess();
-    }
-  },
-  actions: {
-    restart: {
-      description: "Restart the game",
-      // Keeping the stars leaves the RNG alone, so simulating this has no side effect.
-      handler: (s) => createInitialState(s.fieldW, s.fieldH, s.stars),
-    },
-    togglePostProcess: {
-      description: "Toggle CRT post-processing effect",
-      handler: (s) => ({ ...s, postProcessEnabled: !s.postProcessEnabled }),
-    },
-  },
-  describe: (s) =>
-    `Asteroids — Score: ${s.score} | Lives: ${s.lives} | Level: ${s.level}` +
-    (s.gameOver ? " | GAME OVER" : "") +
-    ` | Asteroids: ${s.asteroids.length}` +
-    ` | CRT: ${s.postProcessEnabled ? "ON" : "OFF"}`,
+game.onFrame(({ dt }) => {
+  if (isKeyPressed("p")) togglePostProcess();
+  if (isKeyPressed("r")) ticker.queue({ type: "restart" });
+  ticker.advance(dt, (once) => {
+    const actions = held.filter(([keys]) => keys.some(isKeyDown)).map(([, action]) => action);
+    commit(step(asteroids, world, [...actions, ...once]));
+  });
+  for (const p of particles) {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+  }
+  particles = particles.filter(({ life }) => life > 0);
+  render(world.state, world.tick / TICK_RATE);
 });

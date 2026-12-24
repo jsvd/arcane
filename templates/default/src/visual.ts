@@ -9,18 +9,17 @@
  * It detects existing instances and prevents duplicate starts.
  */
 
+import { registerAgent } from "@arcane/runtime/agent";
 import { createGame } from "@arcane/runtime/game";
 import { followTargetWithShake } from "@arcane/runtime/rendering";
 import { createInputMap, isActionDown, isActionPressed, WASD_ARROWS } from "@arcane/runtime/input";
 import { initGame, tick } from "./game.ts";
 import { renderWorld, renderHud } from "./render.ts";
 import { ZOOM, BG_COLOR } from "./config.ts";
-import type { GameState } from "./game.ts";
 
 // --- Bootstrap ---
 
 const game = createGame({
-  name: "{{PROJECT_NAME}}",
   zoom: ZOOM,
   background: BG_COLOR,
   // autoSubsystems: true (default) — updateTweens, updateParticles,
@@ -33,12 +32,10 @@ const input = createInputMap(WASD_ARROWS);
 
 // --- State ---
 
-let state: GameState = initGame(42);
+let state = initGame(42);
 
-game.state<GameState>({
-  get: () => state,
-  set: (s) => { state = s; },
-});
+// What agents see with `arcane describe` and while the game runs. Add what matters, such as score: () => state.score
+registerAgent({ name: "{{PROJECT_NAME}}", probes: { state: () => state } });
 
 // --- Game Loop ---
 

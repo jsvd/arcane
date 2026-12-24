@@ -5,6 +5,7 @@
  * Falls back to colored squares if assets are missing.
  */
 
+import { registerAgent } from "../../runtime/agent/index.ts";
 import {
   drawSprite,
   isKeyDown,
@@ -111,45 +112,13 @@ const state: State = {
 };
 
 // --- Game Bootstrap ---
-const game = createGame({ name: "sprite-demo", zoom: 1 });
+const game = createGame({ zoom: 1 });
 
-// --- Agent Protocol ---
-game.state<State>({
-  get: () => state,
-  set: (s) => {
-    state.x = s.x;
-    state.y = s.y;
-    state.dirX = s.dirX;
-    state.dirY = s.dirY;
-    state.isWalking = s.isWalking;
-  },
-  describe: (s) => {
-    const assetStatus = s.assetsLoaded ? "real assets" : "placeholder";
-    const dir = s.dirY === -1 ? "up" : s.dirY === 1 ? "down" : s.dirX === -1 ? "left" : s.dirX === 1 ? "right" : "idle";
-    return `Character at (${s.x.toFixed(0)}, ${s.y.toFixed(0)}), facing ${dir}, ${s.isWalking ? "walking" : "idle"} [${assetStatus}]`;
-  },
-  actions: {
-    move: {
-      handler: (s, args) => {
-        s.x = args.x as number;
-        s.y = args.y as number;
-        return s;
-      },
-      description: "Move character to position",
-      args: [
-        { name: "x", type: "number" },
-        { name: "y", type: "number" },
-      ],
-    },
-    jump: {
-      handler: (s) => {
-        if (jumpSound > 0) {
-          playSound(jumpSound, { volume: 0.5 });
-        }
-        return s;
-      },
-      description: "Play jump sound",
-    },
+registerAgent({
+  name: "sprite-demo",
+  probes: {
+    character: () => ({ x: state.x, y: state.y, dirX: state.dirX, dirY: state.dirY, isWalking: state.isWalking }),
+    assetsLoaded: () => state.assetsLoaded,
   },
 });
 

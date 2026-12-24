@@ -71,7 +71,7 @@ export type ArgInfo = Readonly<{
  * - `"stale"` — it was meant for another tick. Observe again.
  * - `"unknown-action"`, `"invalid-arguments"` — it can never run like this.
  * - `"unavailable"` — the game does not allow it now.
- * - `"error"` — a rule, handler or `commit` threw.
+ * - `"error"` — a rule or `commit` threw.
  */
 export type RejectionCode = "stale" | "unknown-action" | "invalid-arguments" | "unavailable" | "error";
 
@@ -131,7 +131,7 @@ export type Observation = Readonly<{
   frame: number;
   /**
    * The tick of the world after that frame. A game without `step` can change in every frame, so there
-   * every frame and every action of an agent counts as a tick.
+   * every frame counts as a tick.
    */
   tick: number;
   /** A short name for the whole world, random cursor included. Only for games on `step`. */
@@ -159,7 +159,7 @@ export type PlayStep = Readonly<{
 
 /** One played frame, with what it changed. */
 export type PlayedFrame = Omit<Observation, "world" | "view" | "missing"> & Readonly<{
-  /** Fields that changed in this frame. Only below `paths`, if there are any. */
+  /** Fields of the state that changed in this frame. Only below `paths`, if there are any. Empty in a game without `step`. */
   changes: readonly StateChange[];
   /** How many changes were left out, if there are too many. */
   moreChanges?: number;
@@ -189,18 +189,6 @@ export type SnapshotData<S> = Readonly<{
 }>;
 
 /**
- * A pure function that handles an agent action.
- * Takes current state and parsed arguments, returns new state.
- * Must not mutate the input state.
- *
- * @typeParam S - The game state type.
- * @param state - Current game state.
- * @param args - Parsed arguments from the action invocation.
- * @returns New game state.
- */
-export type ActionHandler<S> = (state: S, args: Record<string, unknown>) => S;
-
-/**
  * Custom function for generating a text description of the game state.
  * Used by `arcane describe` and the HTTP inspector.
  *
@@ -212,33 +200,16 @@ export type ActionHandler<S> = (state: S, args: Record<string, unknown>) => S;
 export type DescribeFn<S> = (state: S, options: DescribeOptions) => string;
 
 /**
- * Configuration of {@link registerAgent} for a demo that does not run on `step`: it keeps its
- * state in variables and changes it from the frame callback. A game with rules should use
- * {@link SimAgentConfig}.
- *
- * The engine cannot guarantee much here. A handler that writes outside the state it is given
- * has already done so when it is previewed or refused. Nothing checks that player input does
- * the same as an agent action.
- *
- * @typeParam S - The game state type.
+ * Configuration of {@link registerAgent} for a game that does not run on `step`, such as a small one that
+ * keeps its state in variables, or a demo that only draws. Agents see what the probes measure and play its keys.
+ * They cannot run actions, because nothing could check that those do the same as the keys.
  */
-export type AgentConfig<S> = {
-  /** Display name for the game/agent (shown in CLI and inspector). */
+export type ProbeAgentConfig = Readonly<{
+  /** Shown in the CLI and the inspector. */
   name: string;
-  /** Return the current state. */
-  getState: () => S;
-  /** Replace the current state. Called once per executed action and on rewind. */
-  setState: (s: S) => void;
-  /**
-   * Optional map of named actions the agent can execute.
-   * Each action has a handler, description, and optional argument schema.
-   */
-  actions?: Record<string, { handler: ActionHandler<S>; description: string; args?: ArgInfo[] }>;
-  /** Optional custom describe function. Falls back to defaultDescribe() if not provided. */
-  describe?: DescribeFn<S>;
-  /** Measurements that are not in the state, such as `camera: getCamera`. They must not change anything. */
-  probes?: Probes;
-};
+  /** What agents can see, such as `player: () => player` or `camera: getCamera`. They must not change anything. */
+  probes: Probes;
+}>;
 
 export type AnySimGame = SimGame<any, any, any>;
 
@@ -293,7 +264,7 @@ export type SimAgentConfig<G extends AnySimGame> = {
 export type AgentProtocol<S> = Readonly<{
   /** Game/agent display name. */
   name: string;
-  /** Get a deep reference to the current game state. */
+  /** Get a deep reference to the current game state. In a game without `step`, what the probes measure now. */
   getState: () => S;
   /**
    * Query a value at a dot-separated path in the state tree. List entries go by index or by their `id`,
@@ -324,7 +295,7 @@ export type AgentProtocol<S> = Readonly<{
    * parameters as JSON. Returns an HTTP status of three digits, then JSON.
    */
   request: (method: string, paramsJson: string) => string;
-  /** Restore the state captured at registerAgent() time. */
+  /** Restore the state captured at registerAgent() time. Throws in a game without `step`. */
   rewind: () => S;
   /**
    * For `arcane dev`: the live world as JSON for the next code, `{ kept }`. Or `{ error }` if there is none to go on

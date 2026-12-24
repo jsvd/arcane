@@ -5,27 +5,21 @@
  * Entry point for `arcane dev`.
  */
 
+import { registerAgent } from "@arcane-engine/runtime/agent";
 import { createGame, hud } from "@arcane-engine/runtime/game";
 import { drawRectangle, rgb } from "@arcane-engine/runtime/ui";
 import { createGame as createGameState } from "./game.ts";
-import type { GameState } from "./game.ts";
 
 // --- State ---
 
-let state: GameState = createGameState(42);
+const state = createGameState(42);
 
 // --- Game Bootstrap ---
 
-const game = createGame({ name: "demos/hello-world" });
+const game = createGame();
 
-game.state<GameState>({
-  get: () => state,
-  set: (s: GameState) => { state = s; },
-  describe: (s: GameState, opts: { verbosity?: string }) => {
-    if (opts.verbosity === "minimal") return "demos/hello-world is running";
-    return JSON.stringify(s, null, 2);
-  },
-});
+// Lets agents see the state: `arcane describe`, and the MCP tools while the game runs
+registerAgent({ name: "hello-world", probes: { state: () => state } });
 
 // --- Game Loop ---
 
