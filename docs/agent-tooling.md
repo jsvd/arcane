@@ -149,7 +149,7 @@ Check `tools/list` against the [server definitions](../core/src/agent/mcp.rs) fo
 | `simulate_action` | Preview a registered action on a cloned state | `{ name: string, args?: object }` |
 | `rewind` | Restore the snapshot taken at agent registration | *none* |
 | `run_tests` | Run the game tests | *none* |
-| `get_frame_stats` | Inspect timing and draw statistics | *none* |
+| `get_frame_stats` | Last frame: `fps`, `frame_ms` between frames, `script_ms` in the game script, `draw_calls` | *none* |
 | `capture_frame` | Capture a PNG, optionally scaled or cropped | `{ scale?, regionX?, regionY?, regionWidth?, regionHeight? }` |
 | `hot_reload` | Trigger a hot-reload of the game script | *none* |
 

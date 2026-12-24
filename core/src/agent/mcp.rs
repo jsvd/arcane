@@ -71,7 +71,7 @@ static MCP_TOOLS: &[McpTool] = &[
     },
     McpTool {
         name: "get_frame_stats",
-        description: "Get frame timing statistics (frame time, draw calls, FPS)",
+        description: "Get statistics of the last frame: FPS, milliseconds between frames, milliseconds in the game script, draw calls",
         input_schema: r#"{"type":"object","properties":{}}"#,
     },
     McpTool {

@@ -27,7 +27,10 @@ pub struct RenderState {
     pub camera_y: f32,
     pub camera_zoom: f32,
     pub camera_bounds: Option<CameraBounds>,
+    /// Seconds since the previous frame, at most 0.25, for the game.
     pub delta_time: f64,
+    /// Seconds since the previous frame, as measured.
+    pub frame_interval: f64,
     /// Response sender waiting for a frame capture result.
     pub pending_capture_tx: Option<crate::agent::ResponseSender>,
 }
@@ -44,6 +47,7 @@ impl RenderState {
             camera_zoom: 1.0,
             camera_bounds: None,
             delta_time: 0.0,
+            frame_interval: 0.0,
             pending_capture_tx: None,
         }
     }
@@ -207,12 +211,13 @@ impl ApplicationHandler for AppState {
 
             WindowEvent::RedrawRequested => {
                 let now = Instant::now();
-                let dt = now.duration_since(self.last_frame).as_secs_f64().min(0.25);
+                let interval = now.duration_since(self.last_frame).as_secs_f64();
                 self.last_frame = now;
 
                 {
                     let mut state = self.render_state.borrow_mut();
-                    state.delta_time = dt;
+                    state.delta_time = interval.min(0.25);
+                    state.frame_interval = interval;
                 }
 
                 // Run the TS frame callback (calls ops that populate sprite_commands)

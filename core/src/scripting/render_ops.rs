@@ -172,8 +172,10 @@ pub struct RenderBridgeState {
     pub msdf_texture_load_queue: Vec<(String, u32)>,
     /// Raw RGBA texture upload queue: (texture_id, width, height, pixels).
     pub raw_texture_upload_queue: Vec<(u32, u32, u32, Vec<u8>)>,
-    /// Frame timing: milliseconds elapsed during the last frame's script execution.
-    pub frame_time_ms: f64,
+    /// Milliseconds from the start of the previous frame to the start of the last one.
+    pub frame_interval_ms: f64,
+    /// Milliseconds the last frame spent in the game's script.
+    pub script_time_ms: f64,
     /// Frame timing: number of draw calls (sprite commands) queued last frame.
     pub draw_call_count: usize,
 }
@@ -244,7 +246,8 @@ impl RenderBridgeState {
             msdf_shader_pool: Vec::new(),
             msdf_texture_load_queue: Vec::new(),
             raw_texture_upload_queue: Vec::new(),
-            frame_time_ms: 0.0,
+            frame_interval_ms: 0.0,
+            script_time_ms: 0.0,
             draw_call_count: 0,
         }
     }
