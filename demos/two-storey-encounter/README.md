@@ -12,7 +12,12 @@ From the repository root, with Node 24:
 cargo run -- dev demos/two-storey-encounter/encounter-visual.ts    # a window
 node --test demos/two-storey-encounter/*.test.ts                   # rules, window, saves and history, without a window
 node scripts/check-two-storey.mjs                                  # every route through the agent, with a trace of each turn
+node scripts/check-two-storey.mjs --window --browser               # the same in a native window and in Chromium, with captures
+node scripts/build-browser.mjs demos/two-storey-encounter/encounter-visual.ts --out dist/gatehouse --title "The Gatehouse"
+arcane explain key --run trick --entry demos/two-storey-encounter/encounter-visual.ts   # which rule moved the key, and why
 ```
+
+`--window` needs `xvfb-run`, a Vulkan driver and a binary in `ARCANE_BIN`. `--browser` needs Chromium, in a usual place or in `CHROME_PATH`. In the window an agent plays over MCP, in Chromium the keys do. Every route is saved in turn 10, restarted and loaded again. Each turn must be the same line of text as in Node. Captures and traces go to `target/two-storey`, or to `--out`.
 
 | Key | |
 | --- | --- |
@@ -98,3 +103,30 @@ The hero has one thing in hand: the sword does 2, bare hands do 1, and the shiel
 | `trick` of revision 3 | The bat bites in turn 27, because the hero has no shield |
 | `defeat` of revision 3 | The same, turn by turn |
 | Saves | Load, with the bat on its perch, or on the next tile if someone is there. From each kept save there is a way out. The save of the trick from revisions 1 and 2 has to end in a fight now: from the new stairs, and past the bat, the way to the dazed guard is one turn too long |
+
+## What the engine lacks
+
+Found while making and changing this game. Each entry was worked around here.
+
+| Missing | What it cost here |
+| --- | --- |
+| **Moving a level that saves contain.** The [guide](../../docs/spatial.md#data) says to keep a space that can change in the state. Then every change of the building needs a migration with a copy of the new one, and new places for everyone in it | Half of [saves.ts](saves.ts), and a test over all pairs of places |
+| **Strict spots.** `stepProblem` and `spotProblem` accept the name of a surface that is not on that tile at all, if it has the same height. The guide only promises this for two surfaces on one tile | A key that could not be picked up. The rule for `walk` checks it now |
+| **Who can reach whom.** There is no query for "beside" with height | `beside` in [encounter.ts](encounter.ts). The first version let the bat fly into the hero's head |
+| **A lock in level data.** `compileLevel` checks that an exit can be reached, and knows no doors or keys | The gate is a tile with a rule. That the key can be had is only shown by the routes |
+| **Checking a loaded state.** Invariants run in a step, not on loading | `validate` in saves.ts calls them by hand |
+| **One migration for a reload and a file.** `registerAgent` migrates the state, a save file of a world needs a wrapper | A few lines in saves.ts, as in the takeover guide |
+| **A cutaway that knows where the player walks.** It opens every floor before a thing that has to be seen, also the one under the hero | `openView` in [encounter-view.ts](encounter-view.ts) had to be rewritten when the stairs moved |
+| **Drawing a space.** Boxes, order, cutaway and picking are there, but each game joins them itself. This one borrows `drawBox` from the ruin | About 100 lines, much like [ruin-view.ts](../two-storey-ruin/ruin-view.ts) |
+| **Old inputs on new rules.** `replay` refuses them, which is right, and `arcane call` stops at the first refused action | `traceOf` in [evidence.ts](evidence.ts), and the comparison in history.test.ts |
+| **A goal search with the actions of each state.** `findActions` needs a fixed list of moves | The routes were found with a throwaway search. It took a minute for 144,000 states |
+
+**Only this game needs:** the guard's memory of where it saw the hero, being dazed, the bat's rest, the one key and its owner, the slots for equipment, the figures and the HUD, and the rule that the shield stops a bite.
+
+## Limits
+
+- **Nobody has played it by hand.** All games were played by tests, an agent over MCP and scripted keys. Whether it is fun, fair or clear is open.
+- Breaking the floor, changing equipment and choosing a floor need a keyboard, so the trick cannot be played by touch alone. Touch was not tried.
+- Native and browser pictures come from software renderers. A native capture and a browser one differ in up to 1.3% of the pixels, most of them the marks of the path to the mouse, which is in the middle of the native window.
+- Random play and the routes show nothing about games that were not played. The shortest ways were searched for once per revision and are not checked again.
+- No sound.

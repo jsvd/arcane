@@ -105,11 +105,11 @@ game.onFrame(() => {
   const title = { playing: "Get the key and leave through the gate", escaped: "You are out", dead: "The hero is dead" };
   hud.text(title[state.phase], 16, 16);
   hud.bar(16, 46, state.hero.hp / HERO_HP);
-  hud.text(`Hero ${state.hero.hp}/${HERO_HP}  ${wornText(state)}`, 108, 44);
+  hud.text(`Hero ${state.hero.hp}/${HERO_HP}  ${wornText(state)}`, 108, 46, { scale: 1.5 });
   hud.bar(16, 68, state.guard.hp / GUARD_HP, { fillColor: rgb(226, 92, 84) });
-  hud.text(`Guard ${state.guard.hp}/${GUARD_HP}${state.guard.dazed ? "  dazed" : state.guard.seen ? "  sees you" : ""}`, 108, 66);
+  hud.text(`Guard ${state.guard.hp}/${GUARD_HP}${state.guard.dazed ? "  dazed" : state.guard.seen ? "  sees you" : ""}`, 108, 68, { scale: 1.5 });
   hud.bar(16, 90, state.bat.hp / BAT_HP, { fillColor: rgb(150, 120, 214) });
-  hud.text(`Bat ${state.bat.hp}/${BAT_HP}${state.bat.rest ? "  rests" : ""}`, 108, 88);
+  hud.text(`Bat ${state.bat.hp}/${BAT_HP}${state.bat.rest ? "  rests" : ""}`, 108, 90, { scale: 1.5 });
   drawRect(0, 488, 800, 112, { color: { r: 0.03, g: 0.05, b: 0.08, a: 0.8 }, screenSpace: true, layer: 90 });
   log.slice(-3).forEach((line, i) => hud.text(line, 16, 494 + i * 18, { scale: 1.5 }));
   hud.text("Arrows, click Walk   A, B, click Attack   E, click Take the key   G Leave", 16, 556, { scale: 1.25, tint: GRAY });
