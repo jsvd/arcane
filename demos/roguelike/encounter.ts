@@ -1,6 +1,6 @@
 import { createWorld, defineGame } from "../../runtime/sim/index.ts";
 import type { ActionOf, EventOf, RuleContext, World } from "../../runtime/sim/index.ts";
-import { FLOOR, STAIRS_DOWN, WALL } from "./dungeon.ts";
+import { FLOOR, isWalkable, STAIRS_DOWN, WALL } from "./dungeon.ts";
 import { computeFOV } from "./fov.ts";
 import { enemyTurn, heroTurn, type Direction, type Level } from "./roguelike.ts";
 
@@ -121,6 +121,47 @@ export const encounter = defineGame({
         if (state.focusUntil === state.game.turn) ctx.emit("focusEnded");
         return state;
       },
+    },
+  ],
+
+  invariants: [
+    {
+      id: "one-turn-per-action",
+      revision: 1,
+      description: "Every action that runs takes one turn",
+      step: ({ before, actions, after, rejected }) =>
+        after.game.turn - before.game.turn === actions.length - rejected.length
+          || `turn ${before.game.turn} became ${after.game.turn}`,
+    },
+    {
+      id: "units-on-free-tiles",
+      revision: 1,
+      description: "Living units stand on walkable tiles and never share one",
+      state({ game: { dungeon, player, entities } }) {
+        const tiles = [player, ...entities].filter(({ hp }) => hp > 0).map(({ pos }) => pos);
+        if (tiles.some(({ x, y }) => !isWalkable(dungeon.tiles[y][x]))) return "a unit is in a wall";
+        return new Set(tiles.map(({ x, y }) => `${x},${y}`)).size === tiles.length || "two units share a tile";
+      },
+    },
+    {
+      id: "steps-are-short",
+      revision: 1,
+      description: "A unit moves at most one tile per turn, and the dead do not move or hit",
+      step({ before: { game: from }, after: { game: to } }) {
+        const steps = [[from.player, to.player], ...from.entities.map((unit, i) => [unit, to.entities[i]])]
+          .map(([a, b]) => ({ unit: a, steps: Math.abs(a.pos.x - b.pos.x) + Math.abs(a.pos.y - b.pos.y) }));
+        const far = steps.find(({ unit, steps }) => steps > (unit.hp > 0 ? 1 : 0));
+        if (far) return `${far.unit.name} moved ${far.steps} tiles with ${far.unit.hp} HP`;
+        return from.entities.some(({ hp }) => hp > 0) || to.player.hp === from.player.hp || "a dead enemy hit the hero";
+      },
+    },
+    {
+      id: "focus-is-short",
+      revision: 1,
+      description: "Focus adds 2 attack for at most four turns",
+      when: (state) => focusLeft(state) > 0,
+      state: (state) => (focusLeft(state) <= 4 && attackOf(state) >= state.game.player.attack + 2)
+        || `${attackOf(state)} attack with ${focusLeft(state)} turns of Focus left`,
     },
   ],
 });

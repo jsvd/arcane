@@ -211,8 +211,8 @@ For performance-critical paths, bulk submission is available:
 - Universal test harness (`describe`, `it`, `assert`) that runs in both Node and V8
 - **Snapshot replay**: `startRecording()` / `stopRecording()` / `replay()` — record input sequences and replay them deterministically against physics or game state
 - **Replay diffing**: `diffReplays()` — compare two replay sessions to find divergence points
-- **Property-based testing**: `checkProperty()` / `assertProperty()` — generate random input sequences, test invariants across many runs, with automatic shrinking on failure
-- **Generators**: `randomKeys()`, `randomClicks()`, `randomActions()`, `combineGenerators()` — composable input generators for property tests
+- **Random play**: `checkRandomPlay()` plays seeded random games, checks the [invariants](simulation.md#invariants) of the game after each step and shortens a failing game
+- **Verification reports**: `createReport()`, `reportText()` and `assertPassed()` keep "passed within these bounds" apart from "proved", and never pass a check that did not apply or did not finish
 - State snapshots for determinism verification
 - **Goal search**: `session.findInput()` runs a breadth-first search over listed inputs. Check `status` before drawing a conclusion:
 

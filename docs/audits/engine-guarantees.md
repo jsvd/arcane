@@ -23,6 +23,11 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Living units never share a tile or enter a wall | P: direct occupancy check each turn | One route per dungeon, seeds 1–20 | `stacked-moves` |
 | `findPath` returns the shortest route to the stairs | P: flood fill over the tiles | Seeds 1–20, 50 × 40, unit cost | `short-path-search` |
 | `findPath` returns a cheapest route, or says that a limit stopped it | [guarantees.test.ts](../../runtime/pathfinding/guarantees.test.ts): repeated relaxation over every tile | 800 random 9 × 9 maps, with and without diagonals and tile costs of 1 to 4. One maze of 150 × 151 | None |
+| A refused action changes nothing in a step | [invariants.test.ts](../../runtime/sim/invariants.test.ts): results changed by hand. `engine.rejection-is-atomic` in random play | Card battler, encounter and structured template, 100 random games each | `refusal-costs-a-turn`, `refusal-spends-dice` |
+| An invariant means the same in a live step and in random play | [random-play.test.ts](../../runtime/testing/random-play.test.ts): the shortened game replayed with `checked` | One game with a known shortest failure | `unchecked-live-step` |
+| A check that never applied or did not finish is not a pass, and only a proof is `proved` | [report.test.ts](../../runtime/testing/report.test.ts): every method with every cause | 4 methods, 4 causes | `vacuous-pass`, `unfinished-pass`, `tested-is-proved` |
+| A failing game is shortened to one that fails in the same way | random-play.test.ts: shortest games worked out by hand | Three games | `shrunk-to-another-error` |
+| Card battler never loses or copies a card | Random play with an invariant over all zones | 100 random games of up to 100 steps | `duplicated-card` |
 
 `restore-through-json` is the cross-subsystem case. With it injected, every test in `runtime/state/` still passes. The RNG handle is lost only when a store holding one is restored and played on. The script checks both halves.
 
@@ -72,4 +77,4 @@ IDs refer to probes in [audit-state.mjs](../../scripts/audit-state.mjs).
 - **Any unbounded claim.** Search results hold for the listed inputs, the frame limit and an update that reads only its arguments.
 - **Randomness quality.** The first 24 die rolls for seed 7 match an outside calculation. Nothing tests distribution.
 - **Equal results across hosts.** Node and V8 each match the same expected values here. No test compares a full game between them ([#14](https://github.com/jsvd/arcane/issues/14)).
-- **Test completeness.** Thirteen faults are caught. They were chosen by hand from past defects and likely mistakes, so they say nothing about faults nobody tried.
+- **Test completeness.** The faults were chosen by hand from past defects and likely mistakes, so they say nothing about faults nobody tried.

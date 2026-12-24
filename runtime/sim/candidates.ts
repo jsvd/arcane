@@ -1,0 +1,48 @@
+import type { AnyGame, Field, Fields } from "./types.ts";
+import { _valueProblem } from "./values.ts";
+
+type Values = Readonly<Record<string, unknown>>;
+type Candidate = Readonly<{ action: Values & Readonly<{ type: string }>; legal: boolean }>;
+
+/** Every value of a field, or null when there is no end to them. */
+function valuesOf(field: Field): readonly unknown[] | null {
+  if (typeof field !== "string") return field;
+  return field === "boolean" ? [false, true] : null;
+}
+
+// The actions that cannot be generated, with the reason. An empty list means that `_candidates` covers them all.
+export function _ungenerated(game: AnyGame): readonly string[] {
+  return Object.entries<{ args?: Fields; choices?: unknown }>(game.actions).flatMap(([type, { args = {}, choices }]) => {
+    const open = Object.keys(args).filter((name) => valuesOf(args[name]) === null);
+    return choices || open.length === 0 ? [] : [`${type} was not played: declare \`choices\` for ${open.join(", ")}`];
+  });
+}
+
+// Every action worth trying in a state, with whether `available` allows it now.
+export function _candidates(game: AnyGame, state: unknown): readonly Candidate[] {
+  return Object.entries<AnyGame["actions"][string]>(game.actions).flatMap(([type, rule]) => {
+    const fields: Fields = rule.args ?? {};
+    let choices: readonly Values[] = [{}];
+    if (rule.choices) {
+      choices = rule.choices(state);
+      for (const args of choices) {
+        const problem = _valueProblem(fields, args);
+        if (problem) throw new Error(`The choices of action "${type}" are wrong: ${problem}`);
+      }
+    } else {
+      for (const [name, field] of Object.entries(fields)) {
+        choices = choices.flatMap((args) => (valuesOf(field) ?? []).map((value) => ({ ...args, [name]: value })));
+      }
+    }
+    return choices.map((args) => ({ action: { ...args, type }, legal: isLegal(rule, state, args) }));
+  });
+}
+
+function isLegal(rule: AnyGame["actions"][string], state: unknown, args: Values): boolean {
+  try {
+    return (rule.available?.(state, args) ?? true) === true;
+  } catch {
+    // The step will throw the same error and name the rule.
+    return true;
+  }
+}

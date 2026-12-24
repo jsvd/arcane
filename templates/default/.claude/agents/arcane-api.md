@@ -31,7 +31,7 @@ You have access to: Read, Grep, Glob (read-only). You do NOT modify files.
 | persistence | `types/persistence.d.ts` | save/load, autosave, migrations, storage backends |
 | procgen | `types/procgen.d.ts` | WFC, constraints, validation |
 | agent | `types/agent.d.ts` | agent protocol, registerAgent, MCP tools |
-| testing | `types/testing.d.ts` | test harness, property testing, replay, draw call capture |
+| testing | `types/testing.d.ts` | test harness, random play, replay, draw call capture |
 
 ## Drawing Decision Tree
 

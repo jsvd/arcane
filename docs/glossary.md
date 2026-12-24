@@ -132,8 +132,14 @@ A rule that the generated output must satisfy. Built-in constraints: `reachabili
 
 ## Testing
 
-**Property-Based Testing**
-Testing with randomly generated inputs to verify invariants hold across many cases. The `checkProperty()` / `assertProperty()` API generates test cases, runs assertions, and automatically shrinks failing inputs to minimal reproductions. See `runtime/testing/property.ts`.
+**Invariant**
+A promise that must hold in every state or for every step of a game, with a stable ID and a revision. Declared in `defineGame`. See [Simulation](simulation.md#invariants).
+
+**Random Play**
+Playing a game with random legal actions from a seed to find a broken invariant. `checkRandomPlay()` shortens a failing game. See `runtime/testing/random-play.ts`.
+
+**Verdict**
+What a check says about an invariant: `proved`, `passed-within-bounds`, `failed`, `not-applicable` or `unknown`. See [what a verdict means](simulation.md#what-a-verdict-means).
 
 **Replay Testing**
 Recording physics simulation states frame-by-frame, then replaying to verify determinism. `startRecording()` / `stopRecording()` capture state; `replay()` re-runs; `diffReplays()` compares recordings. See `runtime/testing/replay.ts`.

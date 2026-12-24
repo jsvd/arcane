@@ -8,8 +8,12 @@ All notable changes to Arcane are documented here.
 - **`step`** — `defineGame()`, `createWorld()` and `step()` in `@arcane/runtime/sim`. A game is data plus typed actions, ordered systems and reactions to events. One function applies them for keys, agents, previews and tests. An illegal action is refused with a reason, a throwing rule changes nothing, and rules that edit their input are caught. See [Simulation](docs/simulation.md)
 - **Structured template** — `arcane new <name> --structured` (also `arcane init`) starts from a small game with inventory, equipment, combat, an agent and tests. The default template is unchanged
 - **Agents on `step`** — `registerAgent({ game, world, commit })` gives an agent the game's own actions. Results include events
+- **Invariants** — `invariants` in `defineGame()` declare what must always hold, with an ID and a revision. `checked(game)` checks them after every live step and `checkRandomPlay(game, { seed })` in random games, where a failing game is shortened. `checkExample()` checks one written-out game. The engine adds that refused actions change nothing and that every step finishes. See [Simulation](docs/simulation.md#invariants)
+- **Verification reports** — results as versioned JSON and short text. A check that never applied, timed out or met something unsupported is never reported as passed, and only a proof is reported as proved
+- **`choices`** — an action with a number or text argument lists the values worth trying in a state, for random play
 
 ### Fixed
+- **`@arcane/runtime/testing` in projects** — it only gave `describe`, `it` and `assert`. Importing anything else, such as `replay` or `assertSpriteDrawn`, failed to load
 - **Previews over MCP** — `simulate_action` always answered `Unknown action`
 - **Agent errors** — a thrown error is reported with its message instead of `Agent eval failed` alone. Error bodies and error snapshots are valid JSON
 - **Agent arguments** — quotes, braces and newlines in names, arguments, paths and request ids are no longer cut off or cause syntax errors
@@ -24,6 +28,7 @@ All notable changes to Arcane are documented here.
 - **GI quality changes** — `setGIQuality()` takes full effect while the game runs. The cascade textures used to keep their first size
 
 ### Changed
+- **Breaking: property tests** — `checkProperty()`, `assertProperty()`, `randomKeys()`, `randomClicks()`, `randomActions()` and `combineGenerators()` are gone. Declare invariants in `defineGame()` and use `checkRandomPlay()`. A game that updates from keys can make each key an action, as in [agent-testing](demos/agent-testing/agent-testing.test.ts)
 - **Card battler, sokoban and the roguelike encounter run on `step`** — `createBattlerGame()`, `buildMove()` and `stepEncounter()` are gone. Outcomes are the same
 - **Breaking: `findInput()` result** — returns an object with a `status` instead of an array or `null`. Replace `if (result)` with `if (result.status === "found")` and read `result.inputs`. The old `null` is now either `"not-within-frames"` or `"incomplete"`. A search stops after 10,000 distinct states in total, where it used to drop states beyond 10,000 at each depth. Raise `maxStates` if a search reports `"incomplete"`
 - **Breaking: `findPath()` limits** — explores the whole grid by default instead of stopping after 10,000 tiles. `findPath()` and `findHexPath()` results have a new `truncated` field. When it is true, `found: false` does not mean the route is blocked

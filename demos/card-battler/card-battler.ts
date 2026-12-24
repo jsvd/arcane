@@ -154,6 +154,7 @@ export const battler = defineGame({
     playCard: {
       description: "Play a card by its position in the hand, starting at 0",
       args: { card: "int" },
+      choices: ({ players, activePlayer }) => players[activePlayer].hand.map((_, card) => ({ card })),
       available({ phase, players, activePlayer }, args) {
         if (phase !== "play") return "Cards can only be played after startTurn";
         const { hand, energy } = players[activePlayer];
@@ -206,6 +207,53 @@ export const battler = defineGame({
         const { [player]: loser, [winner]: victor } = state.players;
         ctx.emit("defeated", { player });
         return say({ ...state, phase: "game_over", winner }, `${loser.name} is defeated! ${victor.name} wins!`);
+      },
+    },
+  ],
+
+  invariants: [
+    {
+      id: "cards-stay-put",
+      revision: 1,
+      description: "Each player keeps the same ten cards, each in exactly one zone",
+      state({ players }) {
+        for (const [index, { name, deck, hand, discard }] of players.entries()) {
+          const held = [...deck, ...hand, ...discard].map(({ id }) => id).sort((a, b) => a - b);
+          if (held.join() !== buildStarterDeck().map(({ id }) => id + index * 100).join()) return `${name} has cards ${held}`;
+        }
+        return true;
+      },
+    },
+    {
+      id: "hp-and-energy-in-range",
+      revision: 1,
+      description: "HP and energy stay between zero and their maximum",
+      state({ players }) {
+        const bad = players.find(({ hp, maxHp, energy, maxEnergy }) => hp < 0 || hp > maxHp || energy < 0 || energy > maxEnergy);
+        return !bad || `${bad.name} has ${bad.hp} HP and ${bad.energy} energy`;
+      },
+    },
+    {
+      id: "winner-is-standing",
+      revision: 1,
+      description: "The game ends exactly when a player has no HP, and the other one wins",
+      state({ players, phase, winner }) {
+        const loser = players.findIndex(({ hp }) => hp === 0);
+        const expected = loser < 0 ? null : 1 - loser;
+        return (winner === expected && (phase === "game_over") === (winner !== null)) || `phase ${phase}, winner ${winner}`;
+      },
+    },
+    {
+      id: "cards-cost-energy",
+      revision: 1,
+      description: "A played card uses up its cost in energy and goes to the discard pile",
+      when: ({ actions, rejected }) => actions.length === 1 && actions[0].type === "playCard" && rejected.length === 0,
+      step({ before, actions: [action], after }) {
+        const player = before.activePlayer;
+        const [from, to] = [before.players[player], after.players[player]];
+        const card = action.type === "playCard" ? from.hand[action.card] : undefined;
+        return (to.energy === from.energy - card!.cost && to.discard.at(-1) === card)
+          || `${card?.name} left ${to.energy} of ${from.energy} energy`;
       },
     },
   ],

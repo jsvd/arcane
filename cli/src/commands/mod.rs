@@ -66,11 +66,9 @@ pub fn create_import_map(base_dir: &Path) -> ImportMap {
                 format!("{}index.ts", runtime_url),
             );
             for subpath in &subpaths {
-                // testing has harness.ts instead of index.ts
-                let entry = if *subpath == "testing" { "harness.ts" } else { "index.ts" };
                 import_map.add(
                     format!("{}/{}", prefix, subpath),
-                    format!("{}{}/{}", runtime_url, subpath, entry),
+                    format!("{}{}/index.ts", runtime_url, subpath),
                 );
             }
         }

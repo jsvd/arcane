@@ -39,12 +39,13 @@ Update test counts and version in:
 
 ### 4. Bump versions
 
-Update **3 files**:
+Update **4 files**:
 
 | File | What to change |
 |---|---|
 | `core/Cargo.toml` | `version = "X.Y.Z"` |
 | `cli/Cargo.toml` | `version = "X.Y.Z"` AND `arcane-core = { version = "X.Y.Z"` |
+| `runtime/testing/version.ts` | `ENGINE_VERSION`. Then run `scripts/generate-declarations.sh`. CI compares it with `core/Cargo.toml` |
 | `README.md` | Crate link version in Status section (if present) |
 
 Then `cargo check` to update `Cargo.lock`.

@@ -67,7 +67,7 @@ Agents are defined in `AGENTS.md` files. Each handles a specific domain.
 #### `test` — Test Agent
 - **When**: Writing or running tests for any layer
 - **Tools**: `arcane test` (headless V8), `cargo test` (Rust), `./scripts/run-tests.sh` (Node)
-- **Knowledge**: Testing patterns for game logic, state-based testing, deterministic test seeds, property-based testing, snapshot-replay
+- **Knowledge**: Testing patterns for game logic, state-based testing, deterministic test seeds, invariants in random play, snapshot-replay
 - **File scope**: `**/*.test.ts`, `core/**/tests/**`
 
 #### `docs` — Documentation Agent
@@ -290,7 +290,7 @@ At each review:
 | Add agent teams guidance | Enable coordinated multi-session development |
 | `/sprite` and `/sound` agentic skills | Asset discovery via Asset Palace catalog |
 | MCP server, JSON-RPC 2.0 | Live game interaction for AI agents |
-| Snapshot-replay + property-based testing | Determinism testing, automated regression |
+| Snapshot-replay, invariants in random play | Determinism testing, automated regression |
 | WFC procedural generation with constraints | Code-defined level generation |
 | Radiance Cascades GI + advanced lighting | 2D global illumination, emissive surfaces |
 | Draw call capture + visual testing assertions | Structured rendering validation for headless tests |

@@ -55,23 +55,20 @@ export type {
   FSMSnapshotRestoreData,
 } from "./snapshot.ts";
 
-// Property-based testing
-export {
-  checkProperty,
-  assertProperty,
-  randomKeys,
-  randomClicks,
-  randomActions,
-  combineGenerators,
-} from "./property.ts";
+// Invariants of games made with defineGame, and what a check of them says
+export { checkRandomPlay, checkExample } from "./random-play.ts";
+export type { RandomPlayOptions } from "./random-play.ts";
+export { createReport, reportText, assertPassed } from "./report.ts";
 export type {
-  InputGenerator,
-  Invariant,
-  PropertyUpdateFn,
-  PropertyConfig,
-  RunResult,
-  PropertyResult,
-} from "./property.ts";
+  Counterexample,
+  Finding,
+  Stopped,
+  VerificationMethod,
+  VerificationReport,
+  VerificationResult,
+  Verdict,
+} from "./report.ts";
+export { ENGINE_VERSION } from "./version.ts";
 
 // TAS (Tool-Assisted Speedrun) session
 export {

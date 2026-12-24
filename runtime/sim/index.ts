@@ -5,6 +5,7 @@ export type {
   EventOf,
   Field,
   Fields,
+  Invariant,
   ReactionRule,
   Rejection,
   RuleContext,
@@ -12,8 +13,10 @@ export type {
   StateOf,
   StepResult,
   SystemRule,
+  Transition,
   ValuesOf,
   World,
 } from "./types.ts";
 export { createWorld, defineGame } from "./game.ts";
 export { step } from "./step.ts";
+export { checked } from "./invariants.ts";

@@ -108,6 +108,12 @@ export function defineGame<S, const A, const E extends { readonly [type: string]
       problems.push(`Reaction "${id}" is on "${String(on)}", which is not an event. Known: ${list(Object.keys(events))}`);
     }
   }
+  const invariants = new Set<string>();
+  for (const { id } of game.invariants ?? []) {
+    if (invariants.has(id)) problems.push(`Invariant ID "${id}" is used twice. Rename one`);
+    if (id.startsWith("engine.")) problems.push(`Invariant "${id}" uses the engine's prefix. Rename it`);
+    invariants.add(id);
+  }
   const systems = order("System", game.systems ?? [], problems);
   const reactions = order("Reaction", game.reactions ?? [], problems);
   if (problems.length > 0) throw new Error(`Game "${game.id}" has problems:\n- ${problems.join("\n- ")}`);

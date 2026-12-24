@@ -1,0 +1,272 @@
+import { _candidates, _ungenerated } from "../sim/candidates.ts";
+import { createWorld } from "../sim/game.ts";
+import { _checksOf, _STEPS_COMPLETE } from "../sim/invariants.ts";
+import { _runStep } from "../sim/step.ts";
+import type { ActionOf, AnyGame, StateOf, World } from "../sim/types.ts";
+import { createRng } from "../state/rng.ts";
+import type { Rng } from "../state/rng.ts";
+import { createReport } from "./report.ts";
+import type { Counterexample, Finding, Stopped, VerificationReport } from "./report.ts";
+import { ENGINE_VERSION } from "./version.ts";
+
+type Check = ReturnType<typeof _checksOf>[number];
+type Steps = readonly (readonly any[])[];
+type Tally = { check: Check; cases: number; applicable: number; counterexample?: Counterexample; stopped?: Stopped };
+
+/** One game to play. `next` returns the actions of the next step, or null to end the game. */
+type Play = Readonly<{
+  origin: Readonly<{ seed: number }> | Readonly<{ start: World<any> }>;
+  start: World<any>;
+  next(world: World<any>, stepsTaken: number): readonly any[] | null;
+}>;
+
+/** Options for {@link checkRandomPlay}. */
+export type RandomPlayOptions<S> = Readonly<{
+  /** Picks the games and the actions. The same seed gives the same report. */
+  seed: number;
+  /** Games to play. Default: 100. */
+  runs?: number;
+  /** Longest game, in steps. Default: 50. */
+  steps?: number;
+  /** Start from this world instead of a new game for each run. */
+  start?: World<S>;
+  /**
+   * Stop after this many milliseconds. Properties without a counterexample are then `"unknown"`.
+   * It is checked between steps, so it cannot stop a rule that never returns. Default: no limit.
+   */
+  timeLimitMs?: number;
+}>;
+
+const message = (error: unknown): string => error instanceof Error ? error.message : String(error);
+
+/** Play from a start until the check fails. Returns the number of steps that took and the reason. */
+function firstFailure(game: AnyGame, start: World<any>, steps: Steps, check: Check): { after: number; reason: string } | null {
+  let world = start;
+  let moment: Parameters<Check["run"]>[1] = { world };
+  for (let after = 0; ; after++) {
+    try {
+      const outcome = check.run(game, moment);
+      if (typeof outcome === "string") return { after, reason: outcome };
+    } catch {
+      return null; // A check that cannot run is another problem than the one looked for.
+    }
+    if (after === steps.length) return null;
+    try {
+      const result = _runStep(game, world, steps[after]);
+      moment = { world: result.world, step: { before: world, actions: steps[after], result } };
+      world = result.world;
+    } catch (error) {
+      return check.id === _STEPS_COMPLETE ? { after: after + 1, reason: message(error) } : null;
+    }
+  }
+}
+
+/** Leave out steps and actions for as long as the same check still fails. */
+function shrink(game: AnyGame, { origin, start }: Play, found: Steps, check: Check, reason: string, expired: () => boolean): Counterexample {
+  const original = { steps: found, reason };
+  const replayed = firstFailure(game, start, found, check);
+  if (!replayed) return { ...origin, steps: found, reason, minimal: false, repeats: false, original };
+  let best = { steps: found.slice(0, replayed.after), reason: replayed.reason };
+
+  function accept(steps: Steps): boolean {
+    const failure = firstFailure(game, start, steps, check);
+    // Two rules that throw are two problems, so an error must stay the same one.
+    if (!failure || (check.id === _STEPS_COMPLETE && failure.reason !== reason)) return false;
+    best = { steps: steps.slice(0, failure.after), reason: failure.reason };
+    return true;
+  }
+
+  let changed = true;
+  while (changed && !expired()) {
+    changed = false;
+    for (let size = Math.max(1, best.steps.length >> 1); size >= 1; size >>= 1) {
+      for (let from = 0; from < best.steps.length && !expired();) {
+        if (accept([...best.steps.slice(0, from), ...best.steps.slice(from + size)])) changed = true;
+        else from += size;
+      }
+    }
+    for (let i = 0; i < best.steps.length; i++) {
+      for (let j = 0; j < (best.steps[i]?.length ?? 0) && !expired();) {
+        const actions = best.steps[i].filter((_, index) => index !== j);
+        if (accept(best.steps.map((step, index) => (index === i ? actions : step)))) changed = true;
+        else j++;
+      }
+    }
+  }
+  return { ...origin, ...best, minimal: !expired(), repeats: true, original };
+}
+
+/** Play games, check every moment and count what happened. */
+function playAndCheck(game: AnyGame, plays: Iterable<Play>, expired: () => boolean, unsupported: readonly string[]) {
+  const tallies = _checksOf(game).map((check): Tally => ({ check, cases: 0, applicable: 0 }));
+  const actions = Object.fromEntries(Object.keys(game.actions).map((name) => [name, { applied: 0, refused: 0 }]));
+  const explored = { runs: 0, steps: 0 };
+  let stopped: Stopped | undefined = unsupported.length > 0
+    ? { cause: "unsupported", detail: unsupported.join(". ") }
+    : undefined;
+
+  function fail(tally: Tally, play: Play, trace: Steps, reason: string): void {
+    tally.counterexample = shrink(game, play, [...trace], tally.check, reason, expired);
+  }
+
+  function look(play: Play, trace: Steps, moment: Parameters<Check["run"]>[1]): void {
+    for (const tally of tallies) {
+      if (tally.counterexample || tally.stopped) continue;
+      tally.cases++;
+      try {
+        const outcome = tally.check.run(game, moment);
+        if (outcome !== null) tally.applicable++;
+        if (typeof outcome === "string") fail(tally, play, trace, outcome);
+      } catch (error) {
+        tally.stopped = { cause: "error", detail: `the check failed: ${message(error)}` };
+      }
+    }
+  }
+
+  function playOne(play: Play): void {
+    const trace: (readonly any[])[] = [];
+    let world = play.start;
+    look(play, trace, { world });
+    while (!expired()) {
+      const chosen = play.next(world, trace.length);
+      if (!chosen) return;
+      trace.push(chosen);
+      let result;
+      try {
+        result = _runStep(game, world, chosen);
+      } catch (error) {
+        const complete = tallies.find(({ check }) => check.id === _STEPS_COMPLETE)!;
+        complete.cases++;
+        complete.applicable++;
+        if (!complete.counterexample) fail(complete, play, trace, message(error));
+        stopped ??= { cause: "error", detail: `a game ended early: ${message(error)}` };
+        return;
+      }
+      explored.steps++;
+      const refused = new Set(result.rejected.map(({ index }) => index));
+      chosen.forEach(({ type }, index) => {
+        if (Object.hasOwn(actions, type)) actions[type][refused.has(index) ? "refused" : "applied"]++;
+      });
+      look(play, trace, { world: result.world, step: { before: world, actions: chosen, result } });
+      world = result.world;
+    }
+  }
+
+  for (const play of plays) {
+    if (expired()) break;
+    explored.runs++;
+    playOne(play);
+  }
+  // Asked last, so that time running out in the last game counts too.
+  if (expired()) stopped = { cause: "timeout", detail: "the time limit was reached" };
+  const findings = tallies.map(({ check: { id, revision, description }, ...tally }): Finding =>
+    ({ property: { id, revision, description }, ...tally, ...(tally.stopped ?? stopped ? { stopped: tally.stopped ?? stopped } : {}) }));
+  return { game, explored, actions, findings };
+}
+
+/** Mostly legal actions, and one refused action in five so that refusals are tested too. */
+function randomActions(game: AnyGame, rng: Rng, maxSteps: number): Play["next"] {
+  const canRefuse = Object.values<AnyGame["actions"][string]>(game.actions).some(({ available }) => available);
+  // With nothing else to refuse, send what a confused agent might.
+  const malformed = canRefuse ? [] : Object.keys(game.actions).map((type) => ({ type, "?": true }));
+  let over = false;
+
+  function pick(world: World<any>): any | null {
+    const candidates = _candidates(game, world.state);
+    const legal = candidates.filter((candidate) => candidate.legal).map(({ action }) => action);
+    const refused = [...candidates.filter((candidate) => !candidate.legal).map(({ action }) => action), ...malformed];
+    // Without a legal action a turn-based game is over. One refused action still tests that.
+    if (game.turnBased && legal.length === 0) {
+      if (over) return null;
+      over = true;
+    }
+    const wanted = legal.length === 0 || rng.int(1, 5) === 1 ? refused : legal;
+    const pool = wanted.length > 0 ? wanted : legal;
+    if (pool.length === 0) return null;
+    // By name first, so an action with many arguments does not crowd out the others.
+    const type = rng.pick([...new Set(pool.map((action) => action.type))]);
+    return rng.pick(pool.filter((action) => action.type === type));
+  }
+
+  return (world, stepsTaken) => {
+    if (stepsTaken >= maxSteps) return null;
+    if (game.turnBased) {
+      const action = pick(world);
+      return action && [action];
+    }
+    return Array.from({ length: rng.int(0, 2) }, () => pick(world)).filter((action) => action !== null);
+  };
+}
+
+function wholeNumber(name: string, value: number): number {
+  if (Number.isInteger(value) && value > 0) return value;
+  throw new Error(`${name} must be a whole number of at least 1, got ${value}`);
+}
+
+const pureRules = "Rules and invariants read only what they are given";
+
+/**
+ * Play random games and check every invariant after each step: those of the engine and those in
+ * `game.invariants`. A failing game is shortened. Actions come from the declared arguments and
+ * `choices`, and are legal except for one in five, which tests refusals.
+ *
+ * A pass says that nothing broke in these games. It is not a proof.
+ *
+ * @example
+ * assertPassed(checkRandomPlay(skirmish, { seed: 1 }));
+ */
+export function checkRandomPlay<G extends AnyGame>(game: G, options: RandomPlayOptions<StateOf<G>>): VerificationReport {
+  const { seed, start, timeLimitMs } = options;
+  const runs = wholeNumber("runs", options.runs ?? 100);
+  const steps = wholeNumber("steps", options.steps ?? 50);
+  const deadline = Date.now() + (timeLimitMs ?? Infinity);
+  const seeds = createRng(seed);
+
+  function* plays(): Iterable<Play> {
+    for (let run = 0; run < runs; run++) {
+      // Two seeds, or the actions would follow the game's own dice.
+      const [gameSeed, playSeed] = [seeds.int(0, 2 ** 31 - 1), seeds.int(0, 2 ** 31 - 1)];
+      yield {
+        origin: start ? { start } : { seed: gameSeed },
+        start: start ?? createWorld(game, { seed: gameSeed }),
+        next: randomActions(game, createRng(playSeed), steps),
+      };
+    }
+  }
+
+  return createReport({
+    method: "random-testing",
+    backend: { name: "arcane.random-play", version: ENGINE_VERSION },
+    assumptions: [
+      pureRules,
+      start ? "Every game starts from the given world" : "Every game starts from a new world",
+      game.turnBased ? "One action per step" : "Up to two actions per step",
+      "Arguments come from the declared values and `choices`",
+    ],
+    limits: { seed, runs, steps, ...(timeLimitMs === undefined ? {} : { timeLimitMs }) },
+    ...playAndCheck(game, plays(), () => Date.now() >= deadline, _ungenerated(game)),
+  });
+}
+
+/**
+ * Play one written-out game and check every invariant after each step. Use it to replay a
+ * counterexample or a recorded game.
+ *
+ * @example
+ * checkExample(skirmish, { seed: 7 }, [[{ type: "hit" }], [{ type: "hit" }]]);
+ */
+export function checkExample<G extends AnyGame>(
+  game: G,
+  from: Readonly<{ seed: number }> | Readonly<{ start: World<StateOf<G>> }>,
+  steps: readonly (readonly ActionOf<G>[])[],
+): VerificationReport {
+  const start = "start" in from ? from.start : createWorld(game, from);
+  const play: Play = { origin: from, start, next: (_world, stepsTaken) => steps[stepsTaken] ?? null };
+  return createReport({
+    method: "example",
+    backend: { name: "arcane.example", version: ENGINE_VERSION },
+    assumptions: [pureRules],
+    limits: { ...("seed" in from ? { seed: from.seed } : {}), steps: steps.length },
+    ...playAndCheck(game, [play], () => false, []),
+  });
+}

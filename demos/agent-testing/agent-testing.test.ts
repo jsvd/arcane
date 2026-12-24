@@ -1,7 +1,7 @@
 /**
  * Agent Testing Demo — Phase 17
  *
- * Demonstrates snapshot-replay testing, property-based testing,
+ * Demonstrates snapshot-replay testing, invariants in random play,
  * and MCP tool definitions.
  *
  * Run: node --test --experimental-strip-types demos/agent-testing/agent-testing.test.ts
@@ -17,12 +17,9 @@ import {
   createRecording,
   emptyFrame,
 } from "../../runtime/testing/replay.ts";
-import {
-  checkProperty,
-  assertProperty,
-  randomKeys,
-  randomActions,
-} from "../../runtime/testing/property.ts";
+import { checkRandomPlay } from "../../runtime/testing/random-play.ts";
+import { assertPassed } from "../../runtime/testing/report.ts";
+import { defineGame } from "../../runtime/sim/index.ts";
 import {
   MCP_TOOLS,
   buildToolCallRequest,
@@ -204,87 +201,50 @@ describe("Replay: diffing", () => {
   });
 });
 
-// --- Property-Based Tests ---
+// --- Invariants in Random Play ---
 
-describe("Property: player HP never exceeds max", () => {
-  it("holds across random heal/damage sequences", () => {
-    assertProperty({
-      name: "HP capped at maxHp",
-      seed: 42,
-      numRuns: 100,
-      framesPerRun: 50,
-      initialState: INITIAL_STATE,
-      update: gameUpdate,
-      invariant: (s) => s.player.hp <= s.player.maxHp,
-      generator: randomActions(["h", "d", "ArrowRight", "ArrowLeft"]),
-    });
-  });
-});
-
-describe("Property: player stays within world bounds", () => {
-  it("holds across random movement", () => {
-    assertProperty({
-      name: "player within bounds",
-      seed: 123,
-      numRuns: 100,
-      framesPerRun: 100,
-      initialState: INITIAL_STATE,
-      update: gameUpdate,
-      invariant: (s) => {
-        const b = s.worldBounds;
-        return s.player.x >= b.minX && s.player.x <= b.maxX &&
-               s.player.y >= b.minY && s.player.y <= b.maxY;
+/** The same update as a game for `step`. A key is an action, so random play can press it. */
+const arena = defineGame({
+  id: "arena",
+  revision: 1,
+  // Next to the first entity, or random keys would hardly ever reach one.
+  setup: (): DemoState => ({ ...INITIAL_STATE, player: { ...INITIAL_STATE.player, x: 190, y: 120 } }),
+  actions: {
+    press: {
+      description: "Press a key for one frame",
+      args: { key: ["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "Space", "h", "d"] },
+      run: (state, { key }) => gameUpdate(state, emptyFrame({ keysDown: [key], keysPressed: [key] })),
+    },
+  },
+  invariants: [
+    {
+      id: "hp-in-range", revision: 1, description: "HP stays between 0 and its maximum",
+      state: ({ player: { hp, maxHp } }) => (hp >= 0 && hp <= maxHp) || `${hp} of ${maxHp} HP`,
+    },
+    {
+      id: "inside-the-world", revision: 1, description: "The player stays inside the world",
+      state: ({ player: { x, y }, worldBounds: b }) =>
+        (x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY) || `the player is at ${x}, ${y}`,
+    },
+    {
+      id: "kills-score", revision: 1, description: "Each defeated entity scores 100, and nobody disappears",
+      when: ({ before, after }) => before.entities.filter((e) => e.alive).length !== after.entities.filter((e) => e.alive).length,
+      step({ before, after }) {
+        const [alive, left] = [before, after].map(({ entities }) => entities.filter((e) => e.alive).length);
+        if (after.entities.length !== before.entities.length) return "an entity disappeared";
+        return after.score - before.score === 100 * (alive - left) || `${alive - left} kills, ${after.score - before.score} points`;
       },
-      generator: randomKeys(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]),
-    });
-  });
+    },
+    {
+      id: "score-never-falls", revision: 1, description: "The score never goes down",
+      step: ({ before, after }) => after.score >= before.score || `${before.score} became ${after.score}`,
+    },
+  ],
 });
 
-describe("Property: HP never goes below zero", () => {
-  it("holds because update clamps HP", () => {
-    assertProperty({
-      name: "HP non-negative",
-      seed: 99,
-      numRuns: 50,
-      framesPerRun: 30,
-      initialState: INITIAL_STATE,
-      update: gameUpdate,
-      invariant: (s) => s.player.hp >= 0,
-      generator: randomActions(["d", "h"]),
-    });
-  });
-});
-
-describe("Property: score never decreases", () => {
-  it("score only goes up from kills", () => {
-    assertProperty({
-      name: "score monotonic",
-      seed: 77,
-      numRuns: 50,
-      framesPerRun: 30,
-      initialState: INITIAL_STATE,
-      update: (state, input) => {
-        const newState = gameUpdate(state, input);
-        return newState;
-      },
-      invariant: (s) => s.score >= 0,
-      generator: randomActions(["Space", "ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown"]),
-    });
-  });
-});
-
-describe("Property: entity count is stable", () => {
-  it("entity array length never changes", () => {
-    assertProperty({
-      name: "entity count stable",
-      seed: 55,
-      numRuns: 50,
-      framesPerRun: 50,
-      initialState: INITIAL_STATE,
-      update: gameUpdate,
-      invariant: (s) => s.entities.length === INITIAL_STATE.entities.length,
-      generator: randomActions(["Space", "ArrowRight", "ArrowLeft"]),
-    });
+describe("Invariants: random play", () => {
+  it("holds for random keys", () => {
+    assertPassed(checkRandomPlay(arena, { seed: 42, runs: 100, steps: 100 }));
   });
 });
 
