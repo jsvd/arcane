@@ -3,7 +3,7 @@ import { assertPassed, createReport, reportText } from "./report.ts";
 import type { BrokenRun, Counterexample, Finding, Stopped, VerificationMethod } from "./report.ts";
 
 const methods: VerificationMethod[] = ["example", "random-testing", "exhaustive", "proof"];
-const causes: Stopped["cause"][] = ["timeout", "unsupported", "error", "inconclusive"];
+const causes: Stopped["cause"][] = ["timeout", "limit", "unsupported", "error", "inconclusive"];
 const property = { id: "sum", revision: 2, description: "Coins are conserved" };
 const run: BrokenRun = {
   recording: { format: "arcane.recording", version: 1, game: "bank", revision: 3, start: { seed: 1 }, ticks: [] },

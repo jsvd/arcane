@@ -18,6 +18,9 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Rewind restores state and dice | C: the same fight three times | One fight | None |
 | A search finds a shortest win, and the plan works in the live game | C: every sequence of up to 8 inputs, played on plain numbers | 511 sequences, two inputs | `search-ignores-rng` |
 | A truncated search never reports a negative | C: 16 state limits. [search.test.ts](../../runtime/testing/search.test.ts): 300 random games | Up to 7 states and 5 ticks per random game | `truncated-search` |
+| A search of every state counts them, finds a shortest way to the goal and a shortest way into a dead end | [explore.test.ts](../../runtime/testing/explore.test.ts): distances between all rooms by relaxation. [key-puzzle.test.ts](../../demos/key-puzzle/key-puzzle.test.ts): tiles and steps counted on the map | 400 random games of 2 to 8 states. Two levels, 41 and 59 states | `one-way-is-enough`, `search-ignores-inventory`, `search-counts-ticks`, `search-ignores-rng` |
+| A search that was cut short never says that there is no way, and never passes what it did not cover | explore.test.ts: the same distances | 400 random games, each with a state limit and a step limit | `cut-exploration-passes`, `frontier-is-dead-end` |
+| A dead end found by a search is saved and breaks again in the same way | [failures.test.ts](../../demos/key-puzzle/failures.test.ts): the five steps counted on the map | One saved file | `lost-code` |
 | A save from version 1 or 2 loads as the equivalent version 3 state and plays the same turns | [migration.test.ts](../../runtime/persistence/migration.test.ts): two turns worked out by hand, from frozen save files | One game, two migrations | `unstamped-save` |
 | Data that cannot be loaded is diagnosed and never overwritten by a save | Same file: the stored text compared before and after | 11 kinds of bad save, and one save cut at every length | `overwritten-original` |
 | A refused or failed step changes nothing | [sim.test.ts](../../runtime/sim/sim.test.ts) | Plain data. Writes outside the state are not covered | `refused-action-runs`, `editable-state` |
@@ -31,7 +34,7 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Node and embedded V8 give the same state after every tick | [check-parity.mjs](../../scripts/check-parity.mjs): the world of every tick, recorded in Node | 15 runs of eight games, 3,639 ticks, Linux x64 | None. A control with its last bit changed runs each time |
 | A refused action changes nothing in a step | [invariants.test.ts](../../runtime/sim/invariants.test.ts): results changed by hand. `engine.rejection-is-atomic` in random play | Card battler, encounter and structured template, 100 random games each | `refusal-costs-a-turn`, `refusal-spends-dice` |
 | An invariant means the same in a live step and in random play | [random-play.test.ts](../../runtime/testing/random-play.test.ts): the found and the shortened game, saved, loaded, replayed and finished with `checked` | One game with a known shortest failure | `unchecked-live-step` |
-| A check that never applied or did not finish is not a pass, and only a proof is `proved` | [report.test.ts](../../runtime/testing/report.test.ts): every method with every cause | 4 methods, 4 causes | `vacuous-pass`, `unfinished-pass`, `tested-is-proved` |
+| A check that never applied or did not finish is not a pass, and only a proof is `proved` | [report.test.ts](../../runtime/testing/report.test.ts): every method with every cause | 4 methods, 5 causes | `vacuous-pass`, `unfinished-pass`, `tested-is-proved` |
 | A failing game is shortened to one that fails in the same way | random-play.test.ts: shortest games worked out by hand | Three games | `shrunk-to-another-error` |
 | Card battler never loses or copies a card | Random play with an invariant over all zones | 100 random games of up to 100 steps | `duplicated-card` |
 | Height queries give the exact answer, and edges and ties do not depend on the order of the data | [reference.test.ts](../../runtime/spatial/reference.test.ts): counting unit cubes. [ruin.test.ts](../../demos/two-storey-ruin/ruin.test.ts): values worked out by hand | 400 random worlds of 6 × 6 × 6 units with up to 7 volumes, and one level | `shared-edge`, `touch-collides`, `holes-one-by-one`, `ties-by-position`, `far-floor-first` |
@@ -79,7 +82,7 @@ IDs refer to probes in [audit-state.mjs](../../scripts/audit-state.mjs).
 
 ## Not proven
 
-- **Any unbounded claim.** Search results hold for the listed inputs, the tick limit and rules that read only their arguments.
+- **Any unbounded claim.** Search results hold for the listed inputs, the tick limit and rules that read only their arguments. A finished `checkReachableStates` covers every state from one start with the dice of one seed.
 - **Randomness quality.** The first 24 die rolls for seed 7 match an outside calculation. Nothing tests distribution.
 - **Equal results in every host.** The 14 runs were compared on Linux x64 only. [Numbers](../simulation.md#numbers) lists what may differ elsewhere.
 - **Test completeness.** The faults were chosen by hand from past defects and likely mistakes, so they say nothing about faults nobody tried.

@@ -185,3 +185,15 @@ import { assertPassed, checkRandomPlay } from "@arcane/runtime/testing";
 // 100 games of up to 50 steps. A failing game is shortened and printed.
 assertPassed(checkRandomPlay(game, { seed: 1, runs: 100, steps: 50 }));
 ```
+
+### Every State — Test That a Puzzle Cannot Get Stuck
+
+A level with few states can be searched completely. This fails if there is no solution, or if the player can get into a state without one:
+
+```typescript
+import { assertPassed, checkReachableStates } from "@arcane/runtime/testing";
+
+assertPassed(checkReachableStates(puzzle, { seed: 1, options: { chest: "key" }, goal: (state) => state.escaped }));
+```
+
+See [every reachable state](simulation.md#every-reachable-state) for its limits.

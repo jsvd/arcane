@@ -1,8 +1,10 @@
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
-import { decodeRecording, encodeRecording, replay } from "../../runtime/sim/index.ts";
+import { decodeRecording, defineGame, encodeRecording, replay } from "../../runtime/sim/index.ts";
 import type { ActionOf } from "../../runtime/sim/index.ts";
+import { checkReachableStates } from "../../runtime/testing/explore.ts";
 import { createTASSession } from "../../runtime/testing/tas.ts";
 import { parseLevel, sokoban } from "./sokoban.ts";
+import type { SokobanState } from "./sokoban.ts";
 
 type Move = ActionOf<typeof sokoban>;
 const go = (direction: Move["direction"]): Move[] => [{ type: "move", direction }];
@@ -81,5 +83,18 @@ describe("a session on a game", () => {
     assert.equal(divergence, null);
     assert.equal(world.state.won, true);
     assert.equal(play.step(go("left")).rejected[0].reason, "The level is solved");
+  });
+
+  it("has a dead end one step from the start, once the move counter is out of the way", () => {
+    const goal = (state: SokobanState) => state.won;
+    // The counter makes every state new, so there is no end to the level as it is.
+    assert.equal(checkReachableStates(sokoban, { ...start, goal, maxStates: 500 }).explored.frontier > 0, true);
+    const uncounted = defineGame({ ...sokoban, systems: [{ id: "forget-moves", run: (s) => ({ ...s, moves: 0 }) }] });
+    const report = checkReachableStates(uncounted, { ...start, goal });
+    assert.equal(report.explored.frontier, 0);
+    const [reachable, stays] = report.results.slice(-2);
+    assert.equal(reachable.witness?.ticks.length, 6);
+    // Against the left wall, nobody can get behind the box again.
+    assert.deepEqual([stays.verdict, stays.counterexample?.recording.ticks, stays.counterexample?.actions], ["failed", [], go("left")]);
   });
 });

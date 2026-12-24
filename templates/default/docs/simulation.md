@@ -108,6 +108,7 @@ registerAgent({ game: skirmish, world: () => world, commit });
 | Preview | Call `step` and ignore the world it returns |
 | Save | `saves.save(world)`. See [saves](saves.md) |
 | Find broken rules | `assertPassed(checkRandomPlay(game, { seed: 1 }))` in a test |
+| Find dead ends in a puzzle | `checkReachableStates(game, { seed: 1, goal })`. See [testing](testing.md#every-state-of-a-small-game) |
 | Start a chosen level | [Start options](#start-options) |
 | Start from any state, for a test | `{ ...createWorld(game, { seed }), state }` |
 
