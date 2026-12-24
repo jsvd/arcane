@@ -22,6 +22,7 @@ const MANIFEST = "runtime/sim/manifest.test.ts";
 const TICKER = "runtime/sim/ticker.test.ts";
 const SIM_AGENT = "runtime/agent/sim.test.ts";
 const REQUESTS = "runtime/agent/request.test.ts";
+const QUESTIONS = "runtime/agent/ask.test.ts";
 const HOST = "runtime/host/host.test.ts";
 const CAMERA_STOP = "demos/isometric-dungeon/camera-stop.test.ts";
 const EFFECTS = "demos/card-battler/effects.test.ts";
@@ -58,6 +59,7 @@ const ATLAS = "runtime/rendering/atlas.test.ts";
 const MASK = "runtime/rendering/mask.test.ts";
 const KNIGHT = "demos/knight/knight.test.ts";
 const PROMISES = "scripts/promises/inventory.test.ts";
+const RELOAD = "runtime/agent/reload.test.ts";
 const PULL_REQUEST = "scripts/promises/pull-request.test.ts";
 
 const faults = [
@@ -1147,6 +1149,86 @@ const faults = [
     caughtBy: [[CHANGES, "are named, whether they moved, changed or are gone", /moved/]],
   },
   {
+    name: "tests-look-complete",
+    breaks: "A list of tests does not say that others can fail too",
+    file: "runtime/agent/queries.ts",
+    from: 'selection: "approximate", note: TEST_NOTE,',
+    to: 'selection: "approximate", note: "",',
+    caughtBy: [[QUESTIONS, "still warns about tests when it knows none", /run all of them/]],
+  },
+  {
+    name: "copied-means-unused",
+    breaks: "A rule that copied the object around a field is not mentioned",
+    file: "runtime/agent/queries.ts",
+    from: "else if (!possible.has(by))",
+    to: "else if (false)",
+    caughtBy: [[QUESTIONS, "follows armor over the hit to HP and everything behind it, nearest first", /action:stab/]],
+  },
+  {
+    name: "cut-in-silence",
+    breaks: "A list is cut without a count of what is missing",
+    file: "runtime/agent/queries.ts",
+    from: "if (list.length > limit) more[name] = list.length - limit;",
+    to: "",
+    caughtBy: [[QUESTIONS, "says how much a limit cut, and keeps what is unknown about the whole game", /./]],
+  },
+  {
+    name: "no-reader-means-unused",
+    breaks: "A field that nobody was seen to read looks unused",
+    file: "runtime/agent/queries.ts",
+    from: 'const unseen: Unknown = "field" in target &&',
+    to: "const unseen: Unknown = false &&",
+    caughtBy: [[QUESTIONS, "does not take a field without readers for unused", /That does not mean that none does/]],
+  },
+  {
+    name: "filter-in-silence",
+    breaks: "A narrowed impact looks like the whole one",
+    file: "runtime/agent/queries.ts",
+    from: "const narrowed = paths ?",
+    to: "const narrowed = false ?",
+    caughtBy: [[QUESTIONS, "follows only the chosen fields, and says so", /were not followed/]],
+  },
+  {
+    name: "guessed-target",
+    breaks: "A name that fits several things is taken for the first one",
+    file: "runtime/agent/ask.ts",
+    from: "if (found.length > 1) {",
+    to: "if (false) {",
+    caughtBy: [[QUESTIONS, "with a mistake is refused, with what is wrong", /200 !== 422/]],
+  },
+  {
+    name: "frame-of-another-past",
+    breaks: "A tick is said to be on a frame that showed another world",
+    file: "runtime/agent/ask.ts",
+    from: "entry.world.tick === tick && !_worldDifference(wanted, entry.world)",
+    to: "entry.world.tick === tick",
+    caughtBy: [[QUESTIONS, "are not those of the same tick before a rewind", /null/]],
+  },
+  {
+    name: "hidden-frame-seen",
+    breaks: "Frames that an agent played hidden look like shown ones",
+    file: "runtime/agent/ask.ts",
+    from: "...(found.hidden ? { hidden: true } : {})",
+    to: "",
+    caughtBy: [[QUESTIONS, "say when an agent played them hidden", /hidden/]],
+  },
+  {
+    name: "unrecorded-change",
+    breaks: "A live world that something else changed is explained as if its recording were right",
+    file: "runtime/agent/ask.ts",
+    from: "hash !== undefined && hash !== _hashWorld(world())",
+    to: "false",
+    caughtBy: [[QUESTIONS, "notices that the live world is not the recorded one", /not recorded/]],
+  },
+  {
+    name: "question-reads-clock",
+    breaks: "Evidence and views can read the keyboard or draw while a question is answered",
+    file: "runtime/agent/ask.ts",
+    from: "return known ??= _asRule(() => {",
+    to: "return known ??= ((run) => run())(() => {",
+    caughtBy: [[QUESTIONS, "refuses evidence that would touch the screen or the clock", /isKeyPressed/]],
+  },
+  {
     name: "foliage-takes-space",
     breaks: "Decoration is part of the space that rules use",
     file: "runtime/spatial/level.ts",
@@ -1368,6 +1450,49 @@ const faults = [
     from: "const report = run();\n    assertPassed(report);",
     to: "const report = run();",
     caughtBy: [[PULL_REQUEST, "cannot accept a check that ran out of time, or a proof without its evidence", /card-battler-random-play/]],
+  },
+  {
+    name: "reload-restarts-dice",
+    breaks: "New code goes on with the random cursor of a new game",
+    file: "runtime/agent/reload.ts",
+    from: "rng: _seal(kept.rng), state:",
+    to: "rng: config.world().rng, state:",
+    caughtBy: [[RELOAD, "goes on at the same tick with the same random draws", /rng|s0/]],
+  },
+  {
+    name: "reload-skips-checks",
+    breaks: "New code goes on from a state that its own checks refuse",
+    file: "runtime/agent/reload.ts",
+    from: "createSaveStore<unknown>({ ...saves, storage, prefix: \"\" })",
+    to: "createSaveStore<unknown>({ version, migrations: saves.migrations, storage, prefix: \"\" })",
+    caughtBy: [[RELOAD, "refuses a state that the checks or invariants of the new code reject", /it was accepted/]],
+  },
+  {
+    name: "reload-hides-new-field",
+    breaks: "A field that the state got under the same version is missing after a reload, and nobody says so",
+    file: "runtime/agent/reload.ts",
+    from: "if (old === undefined) return `${path} is new`;",
+    to: "if (old === undefined) return null;",
+    caughtBy: [
+      [RELOAD, "refuses a state with another shape under the same version, and names the field", /it was accepted/],
+      [RELOAD, "knows a changed shape also when the game registered again later on", /it was accepted/],
+    ],
+  },
+  {
+    name: "reload-breaks-invariant",
+    breaks: "New code goes on from a world that breaks one of its invariants",
+    file: "runtime/agent/reload.ts",
+    from: "if (broken) throw",
+    to: "if (false) throw",
+    caughtBy: [[RELOAD, "refuses a state that the checks or invariants of the new code reject", /it was accepted/]],
+  },
+  {
+    name: "reload-not-verified",
+    breaks: "A game that drops the kept world counts as going on",
+    file: "runtime/agent/reload.ts",
+    from: "if (_hashWorld(config.world()) !== _hashWorld(world)) {",
+    to: "if (false) {",
+    caughtBy: [[RELOAD, "notices when the world did not become the live one", /.*/]],
   },
 ];
 

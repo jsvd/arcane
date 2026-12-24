@@ -2,6 +2,7 @@ import { _isObject } from "../sim/compare.ts";
 import { _errorMessage } from "../sim/values.ts";
 import { _listChanges, _view } from "./adapter.ts";
 import type { Adapter } from "./adapter.ts";
+import type { Question } from "./ask.ts";
 import type { ActionResult, AgentProtocol, PlayResult, PlayStep, Probes } from "./types.ts";
 
 /** Frames in one request: 20 seconds of game time. */
@@ -16,7 +17,11 @@ const METHODS: Readonly<Record<string, readonly string[]>> = {
   simulate_action: ["name", "args", "tick", "world", "paths"],
   observe: ["paths", "probes"],
   play_frames: ["steps", "tick", "world", "paths", "probes"],
+  understand: ["paths", "limit", "text"],
+  explain: ["field", "tick", "run", "writers", "paths", "limit", "text"],
+  impact: ["target", "paths", "limit", "text"],
 };
+const QUESTIONS = ["understand", "explain", "impact"];
 
 const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
 const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
@@ -32,13 +37,20 @@ function problem(method: string, params: unknown): string | null {
   if (extra !== undefined) {
     return `Unknown field ${JSON.stringify(extra)}. ${known.length ? `Expected ${known.join(", ")}` : "There are none"}`;
   }
-  const { name, args, tick, world, paths, probes, steps } = params;
+  const { name, args, tick, world, paths, probes, steps, field, target, run, limit, writers, text } = params;
   if (known.includes("name") && !isText(name)) return '"name" must be a non-empty string';
   if (args !== undefined && (!_isObject(args) || Array.isArray(args))) return '"args" must be an object';
   if (tick !== undefined && !isCount(tick)) return '"tick" must be a whole number from 0';
   if (world !== undefined && !isText(world)) return '"world" must be the text that an observation gave';
   if (paths !== undefined && !isList(paths, isText)) return '"paths" must be a list of paths, such as ["player.hp"]';
   if (probes !== undefined && !isList(probes, isText)) return '"probes" must be a list of names';
+  if (known.includes("field") && !isText(field)) return '"field" must be a path, such as "player.hp"';
+  if (known.includes("target") && !isText(target)) return '"target" must be a field, rule or event, such as "player.hp" or "event:damage"';
+  if (run !== undefined && !isText(run)) return '"run" must be the name of a run';
+  if (limit !== undefined && !(isCount(limit) && limit > 0)) return '"limit" must be a whole number from 1';
+  if (![undefined, true, false].includes(writers as boolean)) return '"writers" must be true or false';
+  if (![undefined, true, false].includes(text as boolean)) return '"text" must be true or false';
+  if (writers && (tick !== undefined || run !== undefined)) return '"writers" covers every run, so it takes no "tick" or "run"';
   return known.includes("steps") ? stepsProblem(steps) : null;
 }
 
@@ -89,6 +101,14 @@ export function _answer<S>(
   }
   const wrong = problem(method, params);
   if (wrong) return refuse(wrong);
+
+  if (QUESTIONS.includes(method)) {
+    if (!adapter.ask) {
+      return reply(501, { code: "unsupported", error: `This game does not run on step, so its rules are unknown. ${method} needs defineGame()` });
+    }
+    const { status, body } = adapter.ask(method, params as Question);
+    return reply(status, body);
+  }
 
   const { name, args, tick, world, paths, probes, steps } = params as {
     name: string; args?: Params; tick?: number; world?: string;

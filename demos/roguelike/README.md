@@ -65,11 +65,9 @@ node scripts/update-manifest.mjs   # then review the diff
 
 ## Reload at turn four
 
-Switch to Escape, step four times, then save a harmless comment change in [encounter-visual.ts](encounter-visual.ts). On a successful reload, expect Damage at step zero, a dagger, no Focus, initial positions and empty events. Restore the comment and replay the four inputs to return to the checkpoint. The test reconstructs the prefix and compares the continued state with an uninterrupted run. It does not depend on snapshot restoration.
+Step four times, then change a rule in [encounter.ts](encounter.ts) or the text in [encounter-visual.ts](encounter-visual.ts) and save. The encounter goes on at turn four with the same HP, weapon, Focus and positions. The route shown is Damage again, the events say "Reloaded at turn 4.", and earlier turns and other branches are gone, because they are not in the world. If the edit does not work, the old encounter goes on. [check-reload.mjs](../../scripts/check-reload.mjs) does this in a real window at turn five. See [Hot Reload](../../docs/testing-hot-reload.md).
 
-**Evidence boundary.** Node re-evaluation of the visual entry resets the HUD. The [native reload path](../../cli/src/commands/dev.rs) drops the isolate after the type check and executes the entry again. File texture IDs and tilemaps can outlive that isolate. The encounter lives in module variables and has no restore hook. Native window and file-watcher behavior still need a graphics-host check.
-
-The fixed route consumes no randomness, and the headless script checks that the cursor stays at the seed. The separate [snapshot tests](snapshot.test.ts) explicitly restore both outcomes from turn four and compare 100 RNG-driven moves from a generated dungeon with uninterrupted play. These use the [logical snapshot codec](../../docs/architecture.md#logical-snapshots). Saving the entry file still restarts the encounter.
+The fixed route consumes no randomness, and the headless script checks that the cursor stays at the seed. The separate [snapshot tests](snapshot.test.ts) explicitly restore both outcomes from turn four and compare 100 RNG-driven moves from a generated dungeon with uninterrupted play. These use the [logical snapshot codec](../../docs/architecture.md#logical-snapshots).
 
 ## Two isolated edits
 

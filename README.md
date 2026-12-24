@@ -21,7 +21,7 @@ Changing the distance at which an enemy attacks should be easy to evaluate. Star
 - Register game state and actions for inspection through the CLI and MCP. Games that run on [`step`](docs/simulation.md) give agents their own actions. Other demos supply their own accessors.
 - Record inputs, check properties and sample frame data. Combine these measurements with visual checks for rendering changes.
 
-The [correctness audit](https://github.com/jsvd/arcane/issues/56) tracks limitations in rollback, simulated actions, search completeness and lighting. Cross-revision comparisons and state-preserving hot reload are [planned work](https://github.com/jsvd/arcane/issues/41).
+The [correctness audit](https://github.com/jsvd/arcane/issues/56) tracks limitations in rollback, simulated actions, search completeness and lighting. Cross-revision comparisons are [planned work](https://github.com/jsvd/arcane/issues/41).
 
 ## What It Looks Like
 
@@ -82,7 +82,7 @@ arcane new my-game && cd my-game
 arcane dev
 ```
 
-Save changes to `src/visual.ts` to reload the game. Reloading can reset gameplay state.
+Save a change to reload the game. A game on `step` goes on at the same tick, and other games start over. If the new code fails, the old code goes on. See [Hot Reload](docs/testing-hot-reload.md).
 
 ## Features
 
@@ -116,6 +116,7 @@ arcane dev [entry.ts]    # Run with hot-reload + MCP server
 arcane test              # Run all *.test.ts files
 arcane check             # Type-check project
 arcane call <entry.ts> list_actions observe   # Use the MCP tools without a window
+arcane explain player.hp --writers     # Which rules write a field. Also: arcane understand, arcane impact
 ```
 
 ## 31 Demo Projects

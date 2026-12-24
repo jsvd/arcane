@@ -1,4 +1,4 @@
-import { frameCount } from "../host/frame.ts";
+import { frameCount, onFrameEnd } from "../host/frame.ts";
 import { cloneSnapshot } from "../state/snapshot-codec.ts";
 import type { StateOf } from "../sim/types.ts";
 import { _errorMessage } from "../sim/values.ts";
@@ -23,6 +23,9 @@ declare const globalThis: { __arcaneAgent?: AgentProtocol<unknown> };
  *
  * Give it a `game` made by `defineGame`, its `world` and the `commit` that player input uses. An
  * agent action is then one `step`, like a player's, and an illegal one is refused with its reason.
+ *
+ * Also give it a `recording` and `evidence`, and tools can ask why a field changed, who writes it and
+ * what a change can reach.
  *
  * A demo without `step` gives `getState` and `setState` instead. A successful action then calls
  * `setState` once with a new state. See {@link AgentConfig} for what this cannot guarantee.
@@ -73,6 +76,7 @@ export function registerAgent(config: AgentConfig<any> | SimAgentConfig<any>): A
 /** The agent side of a demo that keeps its state in variables. */
 function createStateAdapter<S>({ name, getState, setState, actions = {} }: AgentConfig<S>): Adapter<S> {
   const initial = cloneSnapshot(getState());
+  onFrameEnd(null); // A game registered before may still be listening
   let writes = 0;
 
   function write(state: S): void {

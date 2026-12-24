@@ -55,6 +55,7 @@ Query your game state using the agent protocol:
 ```bash
 arcane describe src/visual.ts        # Text description
 arcane inspect src/visual.ts "player" # Query specific state
+arcane understand                    # Outline a game that uses defineGame
 arcane dev --inspector 4321          # HTTP inspector
 ```
 

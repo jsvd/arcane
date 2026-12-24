@@ -4,8 +4,10 @@ import { isKeyPressed } from "../../runtime/rendering/index.ts";
 import { drawRect, rgb } from "../../runtime/ui/index.ts";
 import { STAIRS_DOWN, WALL } from "./dungeon.ts";
 import { createRecorder, fork, step } from "../../runtime/sim/index.ts";
-import type { StepResult } from "../../runtime/sim/index.ts";
+import type { StepResult, World } from "../../runtime/sim/index.ts";
+import { encounterEvidence } from "./encounter-manifest.ts";
 import { encounter, eventText, focusLeft, reloadStep, routes, statusText } from "./encounter.ts";
+import type { Encounter } from "./encounter.ts";
 
 const ink = rgb(232, 240, 244);
 const muted = rgb(157, 177, 192);
@@ -37,9 +39,20 @@ function commit(result: StepResult<typeof encounter>): void {
   runs[live].events = result.events.map(eventText);
 }
 
+/** After a reload the run goes on from its world. Earlier turns and other branches are gone. */
+function restore(world: World<Encounter>): void {
+  const recorder = createRecorder(encounter, { world });
+  runs = [{ route: "damage", recorder, events: [`Reloaded at turn ${world.tick}.`] }];
+  live = 0;
+  registerLive();
+}
+
 /** An agent's rewind goes to the world it was registered with, so every switch needs a new one. */
 function registerLive(): void {
-  registerAgent({ game: encounter, world: () => runs[live].recorder.world, commit });
+  registerAgent({
+    game: encounter, world: () => runs[live].recorder.world, commit, restore,
+    recording: () => runs[live].recorder.recording(), evidence: encounterEvidence,
+  });
 }
 registerLive();
 

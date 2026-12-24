@@ -63,14 +63,10 @@ pub fn check_types(entry_path: &Path) -> Result<()> {
     let output = output.with_context(|| "Failed to run tsc")?;
 
     if !output.status.success() {
-        eprintln!("{}", String::from_utf8_lossy(&output.stdout));
-        eprintln!("{}", String::from_utf8_lossy(&output.stderr));
         bail!(
-            "\n❌ Type checking failed!\n\
-            Fix the type errors above before running.\n\
-            \n\
-            To skip type checking (not recommended):\n\
-            export ARCANE_SKIP_TYPE_CHECK=1"
+            "Type checking failed. Set ARCANE_SKIP_TYPE_CHECK=1 to skip it (not recommended).\n\n{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
         );
     }
 

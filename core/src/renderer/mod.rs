@@ -111,18 +111,19 @@ impl Renderer {
         })
     }
 
-    /// Draw a frame (see [`Scene`]), apply post-processing and present it.
-    pub fn render_frame(&mut self, mut frame: Frame) -> Result<()> {
+    /// Draw a frame (see [`Scene`]), apply post-processing and present it. The frame is only sorted, so it
+    /// can be drawn again.
+    pub fn render_frame(&mut self, frame: &mut Frame) -> Result<()> {
         let output = self.gpu.surface.get_current_texture()?;
         let view = output.texture.create_view(&wgpu::TextureViewDescriptor::default());
 
         self.camera.x = frame.camera_x;
         self.camera.y = frame.camera_y;
         self.camera.zoom = frame.camera_zoom;
-        for (id, slot, [x, y, z, w]) in frame.shader_params {
+        for &(id, slot, [x, y, z, w]) in &frame.shader_params {
             self.shaders.set_param(id, slot, x, y, z, w);
         }
-        for (id, slot, [x, y, z, w]) in frame.effect_params {
+        for &(id, slot, [x, y, z, w]) in &frame.effect_params {
             self.postprocess.set_param(id, slot, x, y, z, w);
         }
         // Flush custom shader uniforms with auto-injected built-ins

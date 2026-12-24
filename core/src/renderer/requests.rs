@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use super::depth_stencil::Attachment;
 use super::postprocess::EffectType;
 use super::{Material, Renderer, Sampling, ShaderStore};
@@ -15,8 +17,8 @@ pub enum Request {
     RemoveEffect(u32),
     Target { id: u32, width: u32, height: u32 },
     RemoveTarget(u32),
-    /// The game was reloaded. Drop its shaders, materials, effects and the depth buffer of the window. Textures stay, for games that load them again.
-    Reload,
+    /// The game has new code. Drop what the old code created, except the textures to `keep`.
+    Reload { keep: HashSet<u32> },
 }
 
 #[derive(Clone, Debug)]
@@ -69,7 +71,11 @@ impl Renderer {
             Request::RemoveEffect(id) => self.postprocess.remove(id),
             Request::Target { id, width, height } => self.create_render_target(id, width, height),
             Request::RemoveTarget(id) => self.destroy_render_target(id),
-            Request::Reload => {
+            Request::Reload { keep } => {
+                self.textures.retain(&keep);
+                for id in self.render_targets.targets.keys().copied().collect::<Vec<_>>() {
+                    self.destroy_render_target(id);
+                }
                 self.postprocess.clear();
                 self.sprites.clear_materials();
                 self.attachment = Attachment::default();

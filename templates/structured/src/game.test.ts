@@ -5,9 +5,10 @@
  */
 
 import { registerAgent } from "@arcane/runtime/agent";
-import { checked, createWorld, defineGame, step } from "@arcane/runtime/sim";
+import { checked, createWorld, defineGame, describeGame, step } from "@arcane/runtime/sim";
 import type { ActionOf, EventOf } from "@arcane/runtime/sim";
 import { assert, assertPassed, checkRandomPlay, describe, it } from "@arcane/runtime/testing";
+import { evidence, winningRun } from "./evidence.ts";
 import { game } from "./game.ts";
 import { attackOf, outcomeOf, take } from "./rules.ts";
 import type { State } from "./rules.ts";
@@ -22,7 +23,7 @@ function start(state: Partial<State> = {}) {
 }
 
 /** Play actions one turn at a time. */
-function play(actions: Action[], world = start()) {
+function play(actions: readonly Action[], world = start()) {
   const events: Event[] = [];
   const refused: string[] = [];
   for (const action of actions) {
@@ -116,9 +117,12 @@ describe("{{PROJECT_NAME}}", () => {
   });
 
   it("can be won", () => {
-    const { world } = play([
-      { type: "equip", item: "dagger" }, attack, attack, attack, { type: "equip", item: "sword" }, attack, attack, attack,
-    ]);
-    assert.equal(outcomeOf(world.state), "won");
+    assert.equal(outcomeOf(play(winningRun).world.state), "won");
+  });
+
+  it("shows agents every rule at work", () => {
+    const { actions, reactions, systems, problems } = describeGame(game, evidence());
+    const unseen = [...actions, ...systems, ...reactions].filter(({ calls }) => Object.keys(calls).length === 0).map(({ id }) => id);
+    assert.deepEqual([unseen, problems], [[], []]);
   });
 });

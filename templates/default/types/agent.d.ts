@@ -5,7 +5,13 @@
 // Import from: @arcane/runtime/agent
 
 declare module "@arcane/runtime/agent" {
+  import type { Explanation } from "@arcane/runtime/sim";
   import type { FrameInput } from "@arcane/runtime/host";
+  import type { GameManifest } from "@arcane/runtime/sim";
+  import type { ManifestOptions } from "@arcane/runtime/sim";
+  import type { Path } from "@arcane/runtime/sim";
+  import type { Recording } from "@arcane/runtime/sim";
+  import type { SaveStoreConfig } from "@arcane/runtime/persistence";
   import type { SimGame } from "@arcane/runtime/sim";
   import type { StateOf } from "@arcane/runtime/sim";
   import type { StepResult } from "@arcane/runtime/sim";
@@ -257,6 +263,23 @@ declare module "@arcane/runtime/agent" {
       world: () => World<StateOf<G>>;
       /** Make a step's world the live one and show its events. Use the same function for player input. */
       commit: (result: StepResult<G>) => void;
+      /**
+       * How `arcane dev` reads the world again after the code changed: the save version, migrations and checks,
+       * the same ones as for `createSaveStore`. Default: version 1. A state with another shape needs a new version.
+       */
+      saves?: SaveRules<StateOf<G>>;
+      /**
+       * Go on from a world that was kept over a reload. Default: `commit` it, without events. Needed when the
+       * game has more to set than the world, such as a new recorder: `createRecorder(game, { world })`.
+       */
+      restore?: (world: World<StateOf<G>>) => void;
+      /** The live game so far, such as `() => recorder.recording()`. Without it, `explain` knows nothing about the live game. */
+      recording?: () => Recording<G>;
+      /**
+       * Recorded runs and views that show what the rules do, as for `describeGame`. `understand`, `impact` and
+       * `explain` answer from them. Called once, at the first question. Without it, who reads and writes what is unknown.
+       */
+      evidence?: () => ManifestOptions<G>;
       /** Optional custom describe function. */
       describe?: DescribeFn<StateOf<G>>;
       /** Measurements that are not in the state, such as `camera: getCamera`. They must not change anything. */
@@ -299,12 +322,16 @@ declare module "@arcane/runtime/agent" {
        */
       play: (steps: readonly PlayStep[], options?: ObserveOptions, expected?: Expected) => PlayResult;
       /**
-       * Answer a request of a tool such as MCP: `list_actions`, `execute_action`, `simulate_action`, `observe`
-       * or `play_frames`, with its parameters as JSON. Returns an HTTP status of three digits, then JSON.
+       * Answer a request of a tool such as MCP: `list_actions`, `execute_action`, `simulate_action`, `observe`,
+       * `play_frames`, `understand`, `explain` or `impact`, with its parameters as JSON. Returns an HTTP status of three digits, then JSON.
        */
       request: (method: string, paramsJson: string) => string;
       /** Restore the state captured at registerAgent() time. */
       rewind: () => S;
+      /** For `arcane dev`: the live world as JSON for the next code, `{ kept }` or `{ error }`. */
+      keepWorld: () => string;
+      /** For `arcane dev`: go on from what `keepWorld` kept. Returns `{}` or `{ error }` as JSON. */
+      restoreWorld: (kept: string) => string;
       /** Capture a deep clone of the current state as a snapshot. */
       captureSnapshot: () => SnapshotData<S>;
   }>;
@@ -333,6 +360,57 @@ declare module "@arcane/runtime/agent" {
       /** Run an action without touching the live game. A throw rejects it. */
       attempt(name: string, args: Record<string, unknown>): Attempt<S>;
       rewind(): S;
+      /** Absent for a game whose variables cannot stand for all of it. */
+      reload?: ReloadHandler;
+      /** Answer `understand`, `explain` or `impact`. Only for games on `step`. */
+      ask?(method: string, question: Question): Reply;
+  }>;
+  /** Both throw with the reason if they cannot. */
+  export type ReloadHandler = Readonly<{
+      /** The live world as text. */
+      keep(): string;
+      /** Make a world that other code kept the live one. */
+      restore(kept: string): void;
+  }>;
+
+  /** The parameters of a question, already checked for their types. */
+  export type Question = Readonly<{
+      field?: string;
+      target?: string;
+      tick?: number;
+      run?: string;
+      writers?: boolean;
+      paths?: readonly string[];
+      limit?: number;
+      text?: boolean;
+  }>;
+  export type Reply = Readonly<{
+      status: number;
+      body: unknown;
+  }>;
+  /** The frames that ended with a world, one after the other. */
+  export type ShownFrames = Readonly<{
+      first: number;
+      last: number;
+      /** They were all played by an agent and hidden, so there is no picture of them. */
+      hidden?: true;
+  }>;
+  /** An explanation as tools get it. */
+  export type ExplainedChange = Omit<Explanation, "writes"> & Readonly<{
+      format: "arcane.explanation";
+      version: 1;
+      /** The recording that it was played from, or null for the live game. */
+      run: string | null;
+      writes: readonly (Explanation["writes"][number] & Readonly<{
+          more?: Readonly<{
+              reads: number;
+          }>;
+      }>)[];
+      /** The frames that ended with this tick, as `observe` counts them. Null: see `unknown`. */
+      frames: ShownFrames | null;
+      more?: Readonly<{
+          writes: number;
+      }>;
   }>;
 
   /** Default describe function that summarizes game state at the given verbosity */
@@ -431,6 +509,9 @@ declare module "@arcane/runtime/agent" {
    * Give it a `game` made by `defineGame`, its `world` and the `commit` that player input uses. An
    * agent action is then one `step`, like a player's, and an illegal one is refused with its reason.
    *
+   * Also give it a `recording` and `evidence`, and tools can ask why a field changed, who writes it and
+   * what a change can reach.
+   *
    * A demo without `step` gives `getState` and `setState` instead. A successful action then calls
    * `setState` once with a new state. See {@link AgentConfig} for what this cannot guarantee.
    *
@@ -471,7 +552,171 @@ declare module "@arcane/runtime/agent" {
   export declare function registerAgent<G extends AnySimGame>(config: SimAgentConfig<G>): AgentProtocol<StateOf<G>>;
   export declare function registerAgent<S>(config: AgentConfig<S>): AgentProtocol<S>;
 
+  /** How much to answer. */
+  export type QueryOptions = Readonly<{
+      /** Only these fields and what is in them. Default: all. */
+      paths?: readonly string[];
+      /** Entries per list. `more` counts the rest. */
+      limit: number;
+  }>;
+  /** How many entries each list lacks, if any. */
+  type More = Readonly<{
+      more?: Readonly<Record<string, number>>;
+  }>;
+  type Unknown = GameManifest["unknown"];
+  type Head<F extends string> = Readonly<{
+      format: F;
+      version: 1;
+      game: string;
+      revision: number;
+  }>;
+  /** Something that a question can be about. A rule, view or event has a ref as in the manifest. */
+  export type Target = Readonly<{
+      field: string;
+  } | {
+      ref: string;
+  }>;
+  /** What a game consists of, without the details of the manifest. */
+  export type Overview = Head<"arcane.overview"> & More & Readonly<{
+      turnBased: boolean;
+      tickRate: number | null;
+      source: string | null;
+      actions: readonly Readonly<{
+          id: string;
+          description: string;
+          args: GameManifest["actions"][number]["args"];
+          source: string | null;
+          guard: string | null;
+      }>[];
+      /** In the order in which they run. So are the reactions of each event. */
+      systems: readonly Readonly<{
+          id: string;
+          source: string | null;
+      }>[];
+      events: readonly Readonly<{
+          id: string;
+          emitters: readonly string[];
+          reactions: readonly Readonly<{
+              id: string;
+              source: string | null;
+          }>[];
+      }>[];
+      invariants: readonly Readonly<{
+          id: string;
+          description: string;
+          source: string | null;
+      }>[];
+      views: readonly Readonly<{
+          id: string;
+          source: string | null;
+      }>[];
+      /** Who was seen to use each field. Those that only took it with everything around it are left out. */
+      fields: readonly Readonly<{
+          path: string;
+          writers: readonly string[];
+          readers: readonly string[];
+      }>[];
+      /** The recordings that all this was seen in. */
+      runs: readonly Readonly<{
+          id: string;
+          ticks: number;
+          test: string | null;
+      }>[];
+      problems: readonly string[];
+      unknown: Unknown;
+  }>;
+  /** Which rules were seen to change a field, in the recorded runs. */
+  export type Writers = Head<"arcane.writers"> & More & Readonly<{
+      field: string;
+      writers: readonly (More & Readonly<{
+          by: string;
+          source: string | null;
+          runs: readonly string[];
+          tests: readonly string[];
+          /**
+           * What it read while it ran, for this field or for others. `at` is the first line that did. `whole` means
+           * that it took the object with everything in it, so anything in there may matter.
+           */
+          reads: readonly Readonly<{
+              path: string;
+              at: string | null;
+              whole?: true;
+          }>[];
+      }>)[];
+      unknown: Unknown;
+  }>;
+  /** "observed" in a run, "inferred" from the text of a rule, "declared" by hand, or "registered" in `defineGame`. */
+  type Basis = "observed" | "inferred" | "declared" | "registered";
+  /** Something that a change can reach. */
+  type Reached = Readonly<{
+      /** How many rules it goes through. What uses the target itself has distance 1. */
+      distance: number;
+      /** The field, event or guard over which it was reached. One of the shortest ways. */
+      via: string;
+  }>;
+  /** What a change of something can reach, nearest first. */
+  export type Impact = Head<"arcane.impact"> & More & Readonly<{
+      target: string;
+      source: string | null;
+      /** The rules that make it: those that write the field or emit the event. */
+      producers: readonly Readonly<{
+          by: string;
+          basis: Basis;
+          source: string | null;
+      }>[];
+      /** Rules, guards and views that use it, directly or through others. */
+      consumers: readonly (Reached & Readonly<{
+          by: string;
+          basis: Basis;
+          source: string | null;
+      }>)[];
+      invariants: readonly (Reached & Readonly<{
+          by: string;
+          source: string | null;
+      }>)[];
+      /** Events and fields that the target or its consumers were seen to emit and write. */
+      events: readonly Readonly<{
+          id: string;
+          distance: number;
+          by: string;
+          basis: Basis;
+      }>[];
+      fields: readonly Readonly<{
+          path: string;
+          distance: number;
+          by: string;
+      }>[];
+      /** Took an affected field with everything around it. Whether they use it is unknown, so nothing behind them is followed. */
+      possible: readonly (Reached & Readonly<{
+          by: string;
+          source: string | null;
+      }>)[];
+      /** Loops of events that this gets into. */
+      cycles: readonly string[];
+      tests: Readonly<{
+          /** Always. Only tests that a recorded run names are known here. */
+          selection: "approximate";
+          note: string;
+          candidates: readonly Readonly<{
+              test: string;
+              runs: readonly string[];
+              distance: number;
+              because: string;
+          }>[];
+      }>;
+      unknown: Unknown;
+  }>;
+  export {};
 
 
+  /** How a save store reads a state. `arcane dev` uses the same rules for a reload. */
+  export type SaveRules<S> = Pick<SaveStoreConfig<S>, "version" | "migrations" | "validate" | "missingContent">;
+
+
+
+  /**
+   * The ID of each entry, or null if they cannot stand for the entries in a path. An ID that is a number
+   * could be taken for an index, and one with a dot for two keys.
+   */
 
 }

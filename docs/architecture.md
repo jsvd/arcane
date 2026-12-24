@@ -203,7 +203,7 @@ The geometry pipeline (`core/renderer/geometry.rs`, `shaders/geom.wgsl`) draws a
 
 ### Scripting (`core/scripting/`)
 - V8 embedding via deno_core
-- Script hot-reload (creates fresh V8 isolate on file change)
+- Script [hot-reload](testing-hot-reload.md) (tries new code in a second V8 isolate, which takes over only if it works)
 - FFI bridge between TS game logic and Rust systems
 - Op files: `frame_ops.rs` (frame input, frame settings, passes), `render_ops.rs` (loading assets, audio, save files), `physics_ops.rs` (bodies, constraints, queries)
 
@@ -281,7 +281,7 @@ const roll = left.rng.int(1, 20); // right still has its original cursor
 - Capture rejects cycles, non-finite numbers, accessors and unsupported values with a path such as `$.enemies[1].hp`. Decode validates the envelope, tags, references and RNG words. The generic type argument describes the expected game schema. Validate game-specific fields before replacing live state.
 - For recordings, use `encodeRecording` and `decodeRecording` from [`runtime/sim`](simulation.md#recordings). They also check the shape of the recording. Objects that worlds have in common are written once.
 - For save files, use [`createSaveStore`](../runtime/persistence/save.ts). It wraps the same encoding in a file with a save version, runs migrations and never overwrites data it cannot load. See [Save migrations](save-migrations.md), including [how recordings relate to save versions](save-migrations.md#recordings-and-save-versions).
-- A `World` made by `step` is plain data, so it needs no special case: its random cursor is stored as numbers. Native physics cannot be captured. Inspector JSON and file-watcher reloads have separate lifecycles.
+- A `World` made by `step` is plain data, so it needs no special case: its random cursor is stored as numbers. Native physics cannot be captured. A [hot reload](testing-hot-reload.md) carries such a world over to the new code. Inspector JSON is for display only.
 
 
 ### Rendering Bridge (`runtime/rendering/`)
@@ -337,6 +337,7 @@ States are merged only when their [logical snapshots](#logical-snapshots) are id
 - Games that run on [`step`](simulation.md) pass `game`, `world` and `commit`. An agent action is then the same step as a key press
 - `registerAgent()` installs `globalThis.__arcaneAgent` with `getState`, `inspect`, `describe`, `listActions`, `executeAction`, `simulateAction`, `observe`, `play`, `rewind`, `captureSnapshot`, and `request` for tools
 - Every observation has the tick, input and probes of one frame. An action can name the [tick it was decided for](agent-tooling.md#ticks-and-stale-actions)
+- Games on `step` also answer [questions about their rules](agent-tooling.md#questions-about-the-rules). `queries.ts` works on a manifest and `ask.ts` finds the data. The CLI and MCP only pass the answers on
 - Rust evaluates TS expressions via `eval_to_string` to interact with the agent
 - HTTP inspector (`--inspector <port>` on `arcane dev`) answers requests before each frame
 - **MCP server** — `arcane dev` starts JSON-RPC on an automatic port. Use `--mcp-port <port>` or `--no-mcp`. See the [tool reference](agent-tooling.md#available-tools) and query `tools/list` for the running version.
@@ -460,11 +461,13 @@ arcane/
 │
 ├── cli/                     # The arcane CLI
 │   └── commands/
-│       ├── dev.rs           # arcane dev (window + game loop + hot-reload)
+│       ├── dev.rs           # arcane dev (window + game loop)
+│       ├── reload.rs        # The running game and its code: trying new code, revisions
 │       ├── test.rs          # arcane test (V8 headless test runner)
 │       ├── describe.rs      # arcane describe (text state description)
 │       ├── inspect.rs       # arcane inspect (query state paths)
 │       ├── call.rs          # arcane call (MCP tools without a window)
+│       ├── ask.rs           # arcane understand, explain, impact
 │       ├── init.rs          # arcane init (initialize project in current dir)
 │       ├── new.rs           # arcane new (create new project directory)
 │       ├── mcp_bridge.rs    # arcane mcp (stdio MCP bridge)

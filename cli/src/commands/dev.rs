@@ -6,25 +6,30 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use arcane_core::agent::{dispatch, InspectorRequest, InspectorResponse, PendingCapture, ResponseSender};
+use arcane_core::agent::{dispatch, InspectorRequest, InspectorResponse, PendingCapture, ReloadParams, ResponseSender};
 use arcane_core::audio;
 use arcane_core::platform::window::{DevConfig, RenderState};
 use arcane_core::platform::{GamepadAxis, GamepadButton, GamepadManager};
 use arcane_core::scripting::frame_ops::{FrameInput, Gamepad, Mouse, Point, Viewport};
-use arcane_core::scripting::render_ops::RenderBridgeState;
-use arcane_core::scripting::ArcaneRuntime;
+use serde_json::{json, Value};
 
-use super::{create_import_map, type_check};
+use super::reload::Session;
+use super::type_check;
+
+/// Whether the game's frames are called.
+#[derive(Clone, Copy, PartialEq)]
+enum Pause {
+    No,
+    /// By an agent.
+    Asked,
+    /// A frame hung. New code, or an agent, lets it go on.
+    Hung,
+}
 
 /// Run the dev server: open a window, load TS entry file, run game loop.
 pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) -> Result<()> {
     let entry_path = std::fs::canonicalize(&entry)
         .with_context(|| format!("Cannot find entry file: {entry}"))?;
-
-    // Type check before running (unless explicitly skipped)
-    if !type_check::should_skip_type_check() {
-        type_check::check_types(&entry_path)?;
-    }
 
     // Resolve asset paths relative to the entry script's directory
     // This allows demos to have their own assets/ directories
@@ -45,24 +50,7 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
         height: 600,
     };
 
-    // Create shared render bridge state
-    let bridge_state = Rc::new(RefCell::new(RenderBridgeState::new(base_dir.clone())));
-
-    // Create import map for resolving @arcane/runtime imports
-    let import_map = create_import_map(&base_dir);
-
-    // Create the JS runtime with both base and render extensions
-    // Wrapped in Option so hot-reload can drop the old V8 isolate before creating a new one
-    let mut runtime: Option<ArcaneRuntime> = Some(
-        ArcaneRuntime::new_with_render_bridge_and_import_map(bridge_state.clone(), import_map),
-    );
-
-    // Load and execute the entry file
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-
-    rt.block_on(async { runtime.as_mut().unwrap().execute_file(&entry_path).await })?;
+    let mut session = Session::start(entry_path.clone(), !type_check::should_skip_type_check())?;
 
     println!("Entry file loaded. Opening window...");
 
@@ -79,13 +67,13 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
     });
 
     // Hot-reload: file watcher sets a flag when .ts files change
-    let reload_flag = Arc::new(AtomicBool::new(false));
-    let _watcher = start_file_watcher(&base_dir, &entry_path, reload_flag.clone());
+    let changed = Arc::new(AtomicBool::new(false));
+    let _watcher = start_file_watcher(&base_dir, &entry_path, changed.clone());
 
-    // Start MCP server if requested (after reload_flag so it can bypass hung frames)
+    // Start MCP server if requested
     let mcp_rx = mcp_port.map(|port| {
         let (tx, rx) = arcane_core::agent::inspector_channel();
-        let (_handle, port_rx) = arcane_core::agent::mcp::start_mcp_server(port, tx, reload_flag.clone());
+        let (_handle, port_rx) = arcane_core::agent::mcp::start_mcp_server(port, tx);
         std::mem::forget(_handle);
         if let Ok(actual_port) = port_rx.recv() {
             write_mcp_port_file(actual_port);
@@ -98,103 +86,39 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
     let (audio_tx, audio_rx) = audio::audio_channel();
     let _audio_thread = audio::start_audio_thread(audio_rx);
 
-    // Watchdog: detects hung frames and triggers recovery via reload
-    let frame_hung = Arc::new(AtomicBool::new(false));
-    let (watchdog_tx, watchdog_rx) = std::sync::mpsc::channel::<bool>(); // true=start, false=end
-    {
-        let frame_hung_wd = frame_hung.clone();
-        let reload_flag_wd = reload_flag.clone();
-        std::thread::Builder::new()
-            .name("frame-watchdog".into())
-            .spawn(move || {
-                use std::time::Duration;
-                loop {
-                    // Wait for frame start signal
-                    match watchdog_rx.recv() {
-                        Ok(true) => {} // frame started
-                        _ => break,    // channel closed or end signal without start
-                    }
-                    // Wait for frame end with timeout
-                    match watchdog_rx.recv_timeout(Duration::from_secs(2)) {
-                        Ok(false) => {} // frame ended normally
-                        Ok(true) => {
-                            // Another start arrived before end — previous frame hung
-                            frame_hung_wd.store(true, Ordering::SeqCst);
-                            reload_flag_wd.store(true, Ordering::SeqCst);
-                            eprintln!("[watchdog] Frame hung (>2s), triggering reload");
-                        }
-                        Err(_) => {
-                            // Timeout — frame hung
-                            frame_hung_wd.store(true, Ordering::SeqCst);
-                            reload_flag_wd.store(true, Ordering::SeqCst);
-                            eprintln!("[watchdog] Frame hung (>2s), triggering reload");
-                        }
-                    }
-                }
-            })
-            .ok();
-    }
-
     // Initialize gamepad manager (gilrs)
     let mut gamepad_manager = GamepadManager::new();
 
     // Create the render state for the window
     let render_state = Rc::new(RefCell::new(RenderState::new()));
 
-    let bridge_for_loop = bridge_state.clone();
-    let entry_for_reload = entry_path.clone();
-    let base_for_reload = base_dir.clone();
-
     // False until the loaded game has run a frame. Some games set themselves up in it.
     let mut started = false;
-    // Whether the last frame was played for an agent, which took time that the game must not see.
-    let mut played = false;
+    // Whether the last round took time that the game must not see, for a reload or an agent's frames.
+    let mut waited = false;
+    let mut pause = Pause::No;
+    let mut running = session.revision;
 
-    // Frame callback: sync input → answer agents → call TS → collect sprite commands
+    // Frame callback: reload → sync input → answer agents → call TS → collect sprite commands
     let frame_callback = Box::new(move |state: &mut RenderState| -> Result<()> {
-        // Check for hung frame recovery (watchdog triggered)
-        if frame_hung.swap(false, Ordering::SeqCst) {
-            eprintln!("[watchdog] Recovering from hung frame, forcing reload...");
-            match reload_runtime(
-                &entry_for_reload,
-                &base_for_reload,
-                &bridge_for_loop,
-                &mut runtime,
-            ) {
-                Ok(()) => eprintln!("[watchdog] Recovery reload successful"),
-                Err(e) => eprintln!("[watchdog] Recovery reload failed: {e}"),
-            }
-            started = false;
-            return Ok(());
+        // Whether the bridge has a frame already, of new code or of an agent
+        let mut played = false;
+        if changed.swap(false, Ordering::SeqCst) {
+            let revision = session.revision;
+            session.reload(&ReloadParams::default());
+            played = session.revision != revision;
+            waited = true;
         }
 
-        // Check for hot-reload
-        if reload_flag.swap(false, Ordering::Relaxed) {
-            eprintln!("[hot-reload] File change detected, reloading...");
-            match reload_runtime(
-                &entry_for_reload,
-                &base_for_reload,
-                &bridge_for_loop,
-                &mut runtime,
-            ) {
-                Ok(()) => eprintln!("[hot-reload] Reload successful"),
-                Err(e) => eprintln!("[hot-reload] Reload failed: {e}"),
-            }
-            started = false;
-        }
-
-        // Get runtime reference — skip frame if None (shouldn't happen in practice)
-        let Some(ref mut rt) = runtime else {
-            return Ok(());
-        };
-
-        if std::mem::take(&mut played) {
+        if std::mem::take(&mut waited) {
             state.delta_time = state.delta_time.min(1.0 / 60.0);
         }
         {
-            let mut bridge = bridge_for_loop.borrow_mut();
+            let mut bridge = session.bridge.borrow_mut();
             bridge.input = frame_input(state, gamepad_manager.as_mut());
-            bridge.elapsed_time += state.delta_time;
+            if pause == Pause::No {
+                bridge.elapsed_time += state.delta_time;
+            }
             // Built-in uniforms of custom shaders
             if let Some(ref mut renderer) = state.renderer {
                 renderer.elapsed_time = bridge.elapsed_time as f32;
@@ -204,34 +128,56 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
         }
 
         // Answer agents before the frame, so that it shows what they did.
+        let mut acted = false;
         if started {
             for rx in [&inspector_rx, &mcp_rx].into_iter().flatten() {
                 // Played frames and a picture end the round. What comes later must not change what they show.
                 while !played && state.pending_capture.is_none() {
                     let Ok((req, resp_tx)) = rx.try_recv() else { break };
-                    played = answer(rt, req, resp_tx, state, &reload_flag, &bridge_for_loop);
+                    acted |= matches!(
+                        req, InspectorRequest::Agent { method: "execute_action", .. } | InspectorRequest::Rewind
+                    );
+                    waited |= matches!(req, InspectorRequest::HotReload { .. } | InspectorRequest::PlayFrames { .. });
+                    played = answer(&mut session, req, resp_tx, state, &mut pause);
                 }
             }
         }
 
-        // Call the TS frame callback (timed for profiling, with watchdog). Played frames have left
-        // their last one in the bridge.
-        let _ = watchdog_tx.send(true); // signal frame start
-        let frame_start = std::time::Instant::now();
-        let frame_result = if played {
-            Ok(())
-        } else {
-            rt.inner()
-                .execute_script("<frame>", "if (globalThis.__frameCallback) { globalThis.__frameCallback(); }")
-                .map(|_| ())
-        };
-        let frame_elapsed_ms = frame_start.elapsed().as_secs_f64() * 1000.0;
-        let _ = watchdog_tx.send(false); // signal frame end
-        started = true;
+        // New code took over, so what hung is gone.
+        if session.revision != running {
+            running = session.revision;
+            if pause == Pause::Hung {
+                pause = Pause::No;
+            }
+        }
 
+        // A paused game keeps its picture. After an action it shows the result in a frame that takes no time.
+        let frame_start = std::time::Instant::now();
+        let mut frame_result = Ok(());
+        if !played && (pause == Pause::No || acted) {
+            if pause != Pause::No {
+                let mut bridge = session.bridge.borrow_mut();
+                bridge.input = FrameInput { viewport: bridge.input.viewport.clone(), ..Default::default() };
+            }
+            let limit = if started { session.limits.frame } else { session.limits.load };
+            let (result, hung) = session.play_frame(limit);
+            if hung {
+                pause = Pause::Hung;
+                eprintln!(
+                    "[watchdog] A frame took longer than {} s and was stopped. The game is paused. Save a fix to go on \
+                     from its last tick, or call resume to try the frame again",
+                    limit.as_secs()
+                );
+            } else {
+                frame_result = result;
+                played = true;
+            }
+        }
+        started = true;
+        let frame_elapsed_ms = frame_start.elapsed().as_secs_f64() * 1000.0;
         // Store frame profiling stats in bridge
-        {
-            let mut bridge = bridge_for_loop.borrow_mut();
+        if played {
+            let mut bridge = session.bridge.borrow_mut();
             bridge.frame_interval_ms = state.frame_interval * 1000.0;
             bridge.script_time_ms = frame_elapsed_ms;
             bridge.draw_call_count = bridge.frame.passes.iter().map(|pass| pass.sprites.len()).sum();
@@ -247,7 +193,7 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
             let error_msg = format!("{e}");
             let snapshot_script =
                 "JSON.stringify(globalThis.__arcaneAgent?.captureSnapshot())".to_string();
-            if let Ok(snapshot_json) = rt.eval_to_string(&snapshot_script) {
+            if let Ok(snapshot_json) = session.runtime.eval_to_string(&snapshot_script) {
                 if snapshot_json != "undefined" && snapshot_json != "null" {
                     write_error_snapshot(&snapshot_json, &error_msg);
                 }
@@ -256,8 +202,8 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
         }
 
         // Take what the game asked for and what it drew
-        {
-            let mut bridge = bridge_for_loop.borrow_mut();
+        if played {
+            let mut bridge = session.bridge.borrow_mut();
             let requests = std::mem::take(&mut bridge.requests);
             if let Some(ref mut renderer) = state.renderer {
                 for request in requests {
@@ -272,7 +218,7 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
 
         // Say which frame a picture shows while nothing can change it any more.
         if let Some(capture) = &mut state.pending_capture {
-            capture.response.get_or_insert_with(|| dispatch::describe_frame(rt));
+            capture.response.get_or_insert_with(|| dispatch::describe_frame(&mut session.runtime));
         }
 
         Ok(())
@@ -346,34 +292,37 @@ fn read_gamepad(gamepads: &mut GamepadManager) -> Gamepad {
 }
 
 /// Answer one request, or leave a capture for the renderer to answer. Requests that need the window
-/// are handled here. Returns whether frames were played, which leaves the last one to be drawn.
+/// are handled here. Returns whether that left a frame to be drawn: of new code, or the last one played.
 fn answer(
-    runtime: &mut ArcaneRuntime,
-    req: InspectorRequest,
-    sender: ResponseSender,
-    state: &mut RenderState,
-    reload_flag: &Arc<AtomicBool>,
-    bridge: &Rc<RefCell<RenderBridgeState>>,
+    session: &mut Session, req: InspectorRequest, sender: ResponseSender, state: &mut RenderState, pause: &mut Pause,
 ) -> bool {
     let mut played = false;
     let (response, capture) = match req {
         InspectorRequest::CaptureFrame { options } => (None, Some(options)),
         InspectorRequest::PlayFrames { params, capture } => {
-            let request = InspectorRequest::PlayFrames { params, capture: None };
-            let response = dispatch::handle_request(runtime, request);
+            let response = ask_game(session, InspectorRequest::PlayFrames { params, capture: None });
             played = response.status < 400;
             (Some(response), capture.filter(|_| played))
         }
-        InspectorRequest::HotReload => {
-            reload_flag.store(true, Ordering::SeqCst);
-            (Some(InspectorResponse::json(r#"{"ok":true,"reloading":true}"#.into())), None)
+        InspectorRequest::HotReload { params } => {
+            let revision = session.revision;
+            let response = ReloadParams::parse(&params).map_or_else(|bad| bad, |params| session.reload(&params));
+            played = session.revision != revision;
+            (Some(response), None)
+        }
+        InspectorRequest::Pause(on) => {
+            *pause = if on { Pause::Asked } else { Pause::No };
+            (Some(describe_pause(session, on)), None)
         }
         InspectorRequest::GetFrameStats => {
-            let b = bridge.borrow();
-            let stats = frame_stats(b.frame_interval_ms, b.script_time_ms, b.draw_call_count);
-            (Some(InspectorResponse::json(stats)), None)
+            let b = session.bridge.borrow();
+            let mut stats = frame_stats(b.frame_interval_ms, b.script_time_ms, b.draw_call_count);
+            stats["textures"] = state.renderer.as_ref().map_or(0, |renderer| renderer.textures.count()).into();
+            stats["revision"] = session.revision.into();
+            stats["paused"] = (*pause != Pause::No).into();
+            (Some(InspectorResponse::json(stats.to_string())), None)
         }
-        other => (Some(dispatch::handle_request(runtime, other)), None),
+        other => (Some(ask_game(session, other)), None),
     };
     match (capture, state.renderer.as_mut()) {
         (Some(options), Some(renderer)) => {
@@ -391,13 +340,38 @@ fn answer(
     played
 }
 
+/// Let the game answer. An action that never ends must not freeze the window.
+fn ask_game(session: &mut Session, req: InspectorRequest) -> InspectorResponse {
+    let limit = req.timeout();
+    let (response, hung) =
+        session.watchdog.run(limit, &mut session.runtime, |runtime| dispatch::handle_request(runtime, req));
+    if hung {
+        let error = format!("The game did not answer within {} s, so its script was stopped", limit.as_secs());
+        return InspectorResponse::error(500, error);
+    }
+    response
+}
+
+/// Where the game stands, as in `observe`, and whether it is paused.
+fn describe_pause(session: &mut Session, paused: bool) -> InspectorResponse {
+    let seen = dispatch::describe_frame(&mut session.runtime);
+    let mut body: Value = serde_json::from_str(&seen.body).unwrap_or_else(|_| json!({}));
+    if seen.status >= 400 || !body.is_object() {
+        body = json!({}); // Without an agent the game can be paused all the same
+    }
+    body["paused"] = paused.into();
+    InspectorResponse::json(body.to_string())
+}
+
 /// The interval covers everything between frames: script, rendering and waiting for
 /// the display. Only it gives the frame rate.
-fn frame_stats(interval_ms: f64, script_ms: f64, draw_calls: usize) -> String {
+fn frame_stats(interval_ms: f64, script_ms: f64, draw_calls: usize) -> Value {
+    let round = |value: f64, unit: f64| (value * unit).round() / unit;
     let fps = if interval_ms > 0.0 { 1000.0 / interval_ms } else { 0.0 };
-    format!(
-        r#"{{"fps":{fps:.1},"frame_ms":{interval_ms:.2},"script_ms":{script_ms:.2},"draw_calls":{draw_calls}}}"#
-    )
+    json!({
+        "fps": round(fps, 10.0), "frame_ms": round(interval_ms, 100.0), "script_ms": round(script_ms, 100.0),
+        "draw_calls": draw_calls,
+    })
 }
 
 /// Write an error snapshot to .arcane/snapshots/<timestamp>.json
@@ -438,54 +412,6 @@ fn write_mcp_port_file(port: u16) {
 fn cleanup_mcp_port_file() {
     let _ = std::fs::remove_file(".arcane/mcp-port");
 }
-/// Reload the JS runtime: drop old V8 isolate first, then create a new one.
-///
-/// V8 uses an enter/exit stack per thread. Creating isolate B while A is still entered
-/// puts the stack at [A, B]. Dropping A while B is on top violates V8's LIFO ordering,
-/// causing an abort. By dropping A first, the stack goes [A] → [] → [B] — clean lifecycle.
-fn reload_runtime(
-    entry_path: &Path,
-    base_dir: &Path,
-    bridge: &Rc<RefCell<RenderBridgeState>>,
-    runtime: &mut Option<ArcaneRuntime>,
-) -> Result<()> {
-    // Type check BEFORE dropping the old runtime — if types fail, keep the old runtime alive
-    if !type_check::should_skip_type_check() {
-        type_check::check_types(entry_path)?;
-    }
-
-    // Drop the old V8 isolate BEFORE creating the new one.
-    // This is the key fix: ensures only one isolate exists on the thread at a time.
-    *runtime = None;
-
-    // The new runtime writes to the same bridge that the frame callback reads from.
-    bridge.borrow_mut().reload();
-
-    // Create new runtime with the SAME bridge Rc and import map
-    let import_map = create_import_map(base_dir);
-    let mut new_runtime =
-        ArcaneRuntime::new_with_render_bridge_and_import_map(bridge.clone(), import_map);
-
-    // Re-execute entry file
-    let tokio_rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-
-    let exec_result = tokio_rt.block_on(async { new_runtime.execute_file(entry_path).await });
-
-    // Always install the new runtime, even if execute_file failed.
-    // This ensures subsequent frames have a live V8 isolate.
-    // If __frameCallback wasn't registered (due to error), the frame callback's
-    // "if (globalThis.__frameCallback)" check handles it gracefully — game freezes
-    // until the user fixes and saves, triggering another reload.
-    *runtime = Some(new_runtime);
-
-    // Report execution error after installing runtime
-    exec_result?;
-
-    Ok(())
-}
-
 /// Whether a watcher event can mean that a .ts file has new content.
 /// Reading a file raises events too, and a reload reads every file.
 fn changes_script(event: &notify::Event) -> bool {
@@ -558,6 +484,7 @@ fn start_file_watcher(
 #[cfg(test)]
 mod tests {
     use super::{changes_script, frame_stats};
+    use serde_json::json;
     use notify::event::{
         AccessKind, AccessMode, CreateKind, DataChange, Flag, MetadataKind, ModifyKind, RemoveKind,
         RenameMode,
@@ -572,9 +499,9 @@ mod tests {
     fn frame_rate_comes_from_the_interval_and_not_from_script_time() {
         assert_eq!(
             frame_stats(20.0, 1.25, 7),
-            r#"{"fps":50.0,"frame_ms":20.00,"script_ms":1.25,"draw_calls":7}"#
+            json!({ "fps": 50.0, "frame_ms": 20.0, "script_ms": 1.25, "draw_calls": 7 })
         );
-        assert!(frame_stats(0.0, 0.0, 0).starts_with(r#"{"fps":0.0,"#));
+        assert_eq!(frame_stats(0.0, 0.0, 0)["fps"], 0.0);
     }
 
     #[test]

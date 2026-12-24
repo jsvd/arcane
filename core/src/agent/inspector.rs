@@ -148,7 +148,9 @@ fn parse_route(
             }
             InspectorRequest::Rewind
         }
-        ("POST", "/hot_reload") => InspectorRequest::HotReload,
+        ("POST", "/hot_reload") => InspectorRequest::HotReload { params: body.into() },
+        ("POST", "/pause") => InspectorRequest::Pause(true),
+        ("POST", "/resume") => InspectorRequest::Pause(false),
         _ => {
             return Err(InspectorResponse::error(
                 404,
@@ -279,7 +281,7 @@ mod tests {
 
     #[test]
     fn parse_route_hot_reload() {
-        let req = parse_route("POST", "/hot_reload", "").unwrap();
-        assert!(matches!(req, InspectorRequest::HotReload));
+        let req = parse_route("POST", "/hot_reload", r#"{"revision":2}"#).unwrap();
+        assert!(matches!(req, InspectorRequest::HotReload { params } if params == r#"{"revision":2}"#));
     }
 }

@@ -6,7 +6,11 @@ use deno_core::ModuleLoader;
 use deno_core::ModuleSourceCode;
 use deno_core::ModuleSpecifier;
 use deno_error::JsErrorBox;
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 /// Import map for resolving bare specifiers to file paths
 #[derive(Debug, Clone, Default)]
@@ -118,22 +122,47 @@ mod import_map_tests {
     }
 }
 
+/// The files that a game was loaded from, each with a hash of what was read, or `None` if it could not be.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Sources(BTreeMap<PathBuf, Option<u64>>);
+
+impl Sources {
+    fn add(&mut self, path: &Path, text: Option<&str>) {
+        self.0.insert(path.into(), text.map(hash));
+    }
+
+    /// Whether loading the same files again would read the same text.
+    pub fn unchanged(&self) -> bool {
+        self.0.iter().all(|(path, old)| std::fs::read_to_string(path).ok().as_deref().map(hash) == *old)
+    }
+}
+
+fn hash(text: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
+}
+
 /// Loads `.ts` and `.js` files from the filesystem with import map support.
 /// TypeScript files are transpiled via `deno_ast` (type stripping).
 /// JavaScript files pass through unchanged.
 pub struct TsModuleLoader {
     import_map: ImportMap,
+    sources: Rc<RefCell<Sources>>,
 }
 
 impl TsModuleLoader {
     pub fn new() -> Self {
-        Self {
-            import_map: ImportMap::new(),
-        }
+        Self::with_import_map(ImportMap::new())
     }
 
     pub fn with_import_map(import_map: ImportMap) -> Self {
-        Self { import_map }
+        Self { import_map, sources: Rc::default() }
+    }
+
+    /// The files loaded so far. It goes on filling while modules are loaded.
+    pub fn sources(&self) -> Rc<RefCell<Sources>> {
+        self.sources.clone()
     }
 }
 
@@ -164,7 +193,7 @@ impl ModuleLoader for TsModuleLoader {
     ) -> ModuleLoadResponse {
         let module_specifier = module_specifier.clone();
 
-        ModuleLoadResponse::Sync(load_module(&module_specifier))
+        ModuleLoadResponse::Sync(load_module(&module_specifier, &mut self.sources.borrow_mut()))
     }
 }
 
@@ -207,6 +236,7 @@ impl TsModuleLoader {
 
 fn load_module(
     specifier: &ModuleSpecifier,
+    sources: &mut Sources,
 ) -> Result<deno_core::ModuleSource, deno_core::error::ModuleLoaderError> {
     let path = specifier.to_file_path().map_err(|_| {
         JsErrorBox::generic(format!(
@@ -237,7 +267,9 @@ fn load_module(
         }
     };
 
-    let code = std::fs::read_to_string(&path).map_err(|e| {
+    let code = std::fs::read_to_string(&path);
+    sources.add(&path, code.as_deref().ok());
+    let code = code.map_err(|e| {
         JsErrorBox::generic(format!("Failed to read {}: {e}", path.display()))
     })?;
 

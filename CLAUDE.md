@@ -35,7 +35,7 @@ arcane/
 │   ├── reviewing-promises.md      — What CI flags when a promise gets weaker, and how to accept a change
 │   ├── documentation-refresh.md   — Checklist for auditing and refreshing all docs
 │   ├── publishing-guide.md        — crates.io release process and checklist
-│   ├── testing-hot-reload.md      — Hot-reload implementation details and debugging
+│   ├── testing-hot-reload.md      — What a hot reload keeps, refused code, revisions, pause, hangs
 │   └── rendering-philosophy.md    — Rendering UX design principles and layer conventions
 ├── core/                          — arcane-core lib crate
 │   ├── Cargo.toml                 — Feature-gated: `renderer` (default on)
@@ -45,6 +45,7 @@ arcane/
 │   │   │   ├── mod.rs             — Public API: TsModuleLoader, ArcaneRuntime, run_test_file
 │   │   │   ├── module_loader.rs   — TsModuleLoader: TS transpilation via deno_ast
 │   │   │   ├── runtime.rs         — ArcaneRuntime: V8 + module loader + crypto polyfill
+│   │   │   ├── watchdog.rs        — Stops scripts that run too long
 │   │   │   ├── test_runner.rs     — V8 test runner with #[op2] result reporting
 │   │   │   ├── frame_ops.rs       — #[op2] ops: frame input, camera, lights, passes of packed draws
 │   │   │   ├── render_ops.rs      — #[op2] ops: assets, audio, save files. The bridge to the renderer
@@ -106,10 +107,12 @@ arcane/
 │       └── commands/
 │           ├── mod.rs
 │           ├── test.rs            — `arcane test` — discovers & runs *.test.ts in V8
-│           ├── dev.rs             — `arcane dev` — window + game loop + hot-reload + inspector + audio
+│           ├── dev.rs             — `arcane dev` — window + game loop + inspector + audio
+│           ├── reload.rs          — The running game and its code: tries new code, revisions
 │           ├── describe.rs        — `arcane describe` — text description of game state
 │           ├── inspect.rs         — `arcane inspect` — query specific state paths
 │           ├── call.rs            — `arcane call` — MCP tools without a window
+│           ├── ask.rs             — `arcane understand`, `explain`, `impact` — questions about the rules
 │           ├── check.rs           — `arcane check` — fast type-check
 │           └── catalog.rs         — `arcane catalog` — visual asset browser with persistent cart
 ├── runtime/
@@ -242,7 +245,10 @@ arcane/
 │   │   ├── types.ts               — AgentConfig, ActionInfo, DescribeOptions, etc.
 │   │   ├── protocol.ts            — registerAgent(), AgentProtocol on globalThis
 │   │   ├── sim.ts                 — Agent adapter for games that run on step()
+│   │   ├── reload.ts              — Keeps the world of such a game over a reload
 │   │   ├── adapter.ts, request.ts, view.ts — Adapter interface, request checks and results, selected state
+│   │   ├── ask.ts                 — Answers understand, explain and impact: evidence, recording, frames
+│   │   ├── queries.ts, query-text.ts — The same questions on a manifest, and the answers as text
 │   │   ├── describe.ts            — Default text description renderer (minimal/normal/detailed)
 │   │   ├── mcp.ts                 — MCP tool definitions, request builders
 │   │   ├── index.ts               — Barrel export
@@ -301,6 +307,7 @@ arcane/
 │   ├── prove-transfer.mjs         — Optional: proves the rule in demos/verified-transfer with a pinned Z3
 │   ├── run-gpu-tests.sh           — Ignored renderer tests; needs a GPU or software Vulkan
 │   ├── check-agent-window.mjs     — Plays frames in a real window and compares pictures with ticks
+│   ├── check-reload.mjs           — Edits a running game in a window: 100 times, and in every bad way
 │   ├── smoke-demos.sh             — Starts every visual demo under Xvfb and checks that it renders
 │   ├── run-coverage.sh            — Node TS tests with V8 coverage
 │   └── run-coverage-rust.sh       — Rust tests with cargo-llvm-cov coverage

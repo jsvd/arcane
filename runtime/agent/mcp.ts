@@ -88,7 +88,27 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
   },
   {
     name: "hot_reload",
-    description: "Trigger a hot reload of the game entry file",
+    description: "Load the game's changed code now and wait for the result. The game goes on at the same tick, or the old code goes on if the new code fails. Returns reloaded, unchanged or refused, with the revision and the reason",
+    inputSchema: {
+      type: "object",
+      properties: {
+        revision: { type: "integer", description: "Reject the request as stale if the game runs another revision of the code" },
+        state: {
+          type: "string",
+          enum: ["keep", "reset"],
+          description: "reset starts a new game, also if the code did not change. Default: keep",
+        },
+      },
+    },
+  },
+  {
+    name: "pause",
+    description: "Stop the game's frames, in any game. The window shows the last one. Actions and play_frames still work and show their result",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "resume",
+    description: "Let the game's frames run again after pause. No time is made up",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -189,8 +209,51 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
     },
   },
   {
+    name: "understand",
+    description: "Get an overview of the game's rules: actions, systems, events, invariants and who uses each field, with source lines and what is unknown",
+    inputSchema: {
+      type: "object",
+      properties: {
+        paths: { type: "array", items: { type: "string" }, description: "Only rules seen to use these fields, e.g. ['player.hp']" },
+        limit: { type: "integer", minimum: 1, description: "Entries per list. Default 20. `more` counts the rest" },
+        text: { type: "boolean", description: "Answer with short text instead of JSON" },
+      },
+    },
+  },
+  {
+    name: "explain",
+    description: "Say which rules changed a field in a tick, in order, with causes, what they read, source lines and the frames of that tick. Or list the field's known writers",
+    inputSchema: {
+      type: "object",
+      properties: {
+        field: { type: "string", description: "Path of one field, e.g. 'player.hp' or 'enemies.goblin.hp'" },
+        tick: { type: "integer", description: "Default: the latest tick that changed it" },
+        run: { type: "string", description: "Name of a recorded run instead of the live game" },
+        writers: { type: "boolean", description: "List the rules that were seen to write it in the recorded runs" },
+        paths: { type: "array", items: { type: "string" }, description: "Only list reads of these fields" },
+        limit: { type: "integer", minimum: 1, description: "Entries per list. Default 20. `more` counts the rest" },
+        text: { type: "boolean", description: "Answer with short text instead of JSON" },
+      },
+      required: ["field"],
+    },
+  },
+  {
+    name: "impact",
+    description: "Say what a change of a field, rule or event can reach: rules, events, fields and invariants, nearest first, and which tests to run first. The choice of tests is approximate",
+    inputSchema: {
+      type: "object",
+      properties: {
+        target: { type: "string", description: "A field, or a rule or event such as 'system:enemies' or 'event:damage'" },
+        paths: { type: "array", items: { type: "string" }, description: "Only follow changes of these fields" },
+        limit: { type: "integer", minimum: 1, description: "Entries per list. Default 20. `more` counts the rest" },
+        text: { type: "boolean", description: "Answer with short text instead of JSON" },
+      },
+      required: ["target"],
+    },
+  },
+  {
     name: "get_frame_stats",
-    description: "Get statistics of the last frame: FPS, milliseconds between frames, milliseconds in the game script, draw calls",
+    description: "Get statistics of the last frame: FPS, milliseconds between frames, milliseconds in the game script, draw calls. Also the textures on the GPU, the revision of the code and whether the game is paused",
     inputSchema: { type: "object", properties: {} },
   },
   {

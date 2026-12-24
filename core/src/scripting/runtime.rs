@@ -9,11 +9,12 @@ use deno_core::OpState;
 use deno_core::RuntimeOptions;
 use deno_error::JsErrorBox;
 
-use super::{ImportMap, TsModuleLoader};
+use super::{ImportMap, Sources, TsModuleLoader};
 
 /// Wraps a `deno_core::JsRuntime` configured with our TypeScript module loader.
 pub struct ArcaneRuntime {
     runtime: JsRuntime,
+    sources: Rc<RefCell<Sources>>,
 }
 
 /// Newtype to store eval results in OpState.
@@ -127,13 +128,37 @@ impl ArcaneRuntime {
     }
 
     fn create(import_map: ImportMap, base_dir: PathBuf, extensions: Vec<deno_core::Extension>) -> Self {
+        let loader = TsModuleLoader::with_import_map(import_map);
+        let sources = loader.sources();
         let mut runtime = JsRuntime::new(RuntimeOptions {
-            module_loader: Some(Rc::new(TsModuleLoader::with_import_map(import_map))),
+            module_loader: Some(Rc::new(loader)),
             extensions,
             ..Default::default()
         });
         prepare(&mut runtime, base_dir);
-        Self { runtime }
+        Self { runtime, sources }
+    }
+
+    /// The files that the game was loaded from.
+    pub fn sources(&self) -> Sources {
+        self.sources.borrow().clone()
+    }
+
+    /// Stops scripts of this runtime from another thread.
+    pub(super) fn stop_handle(&mut self) -> deno_core::v8::IsolateHandle {
+        self.runtime.v8_isolate().thread_safe_handle()
+    }
+
+    /// Put a runtime that was created after this one in its place, and drop this one.
+    ///
+    /// Each thread has a stack of entered isolates. A new isolate is entered above the old one, and V8
+    /// aborts when an isolate is dropped that is not on top. So `next` steps aside while the old one goes.
+    pub fn replace_with(&mut self, mut next: ArcaneRuntime) {
+        // SAFETY: `next` was created last, so it is the current isolate, and no script runs. After the exit
+        // the old one is current, as its drop needs. Nothing uses `next` until it is entered again.
+        unsafe { next.runtime.v8_isolate().exit() };
+        drop(std::mem::replace(self, next));
+        unsafe { self.runtime.v8_isolate().enter() };
     }
 
     /// Execute an inline script (not a module).

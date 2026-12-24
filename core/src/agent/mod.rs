@@ -48,13 +48,17 @@ pub enum InspectorRequest {
     GetState { path: Option<String> },
     Describe { verbosity: Option<String> },
     /// Answered by `request` of the game's agent, which also checks the parameters. `method` is one of
-    /// `list_actions`, `execute_action`, `simulate_action` and `observe`. `params` is JSON text.
+    /// `list_actions`, `execute_action`, `simulate_action`, `observe`, `understand`, `explain` and `impact`.
+    /// `params` is JSON text.
     Agent { method: &'static str, params: String },
     /// `play_frames` of the game's agent, and a picture of the last frame if `capture` is set.
     PlayFrames { params: String, capture: Option<CaptureFrameOptions> },
     Rewind,
     CaptureSnapshot,
-    HotReload,
+    /// Load the game's code again. `params` is JSON text for [`ReloadParams`].
+    HotReload { params: String },
+    /// Stop or go on calling the game's frames.
+    Pause(bool),
     GetFrameStats,
     CaptureFrame { options: CaptureFrameOptions },
 }
@@ -63,8 +67,8 @@ impl InspectorRequest {
     /// How long a server waits for the game loop.
     pub fn timeout(&self) -> Duration {
         match self {
-            // Up to 1200 frames, and the first one of a game can be slow.
-            Self::PlayFrames { .. } => Duration::from_secs(60),
+            // Up to 1200 frames, and the first one of a game can be slow. So can the type check of a reload.
+            Self::PlayFrames { .. } | Self::HotReload { .. } => Duration::from_secs(60),
             _ => Duration::from_secs(10),
         }
     }
@@ -118,6 +122,38 @@ impl InspectorResponse {
             body: json!({ "error": message }).to_string(),
             image: None,
         }
+    }
+}
+
+/// What a reload was asked to do.
+#[derive(Debug, Default, PartialEq)]
+pub struct ReloadParams {
+    /// The live revision that the request was made for.
+    pub revision: Option<u64>,
+    /// Start a new game, also if the code did not change.
+    pub reset: bool,
+}
+
+impl ReloadParams {
+    pub fn parse(json: &str) -> Result<Self, InspectorResponse> {
+        let bad = |message: &str| Err(InspectorResponse::bad_request(message));
+        let mut params = Self::default();
+        let value = match json.trim() {
+            "" | "null" => return Ok(params),
+            json => deno_core::serde_json::from_str::<Value>(json).unwrap_or_default(),
+        };
+        let Some(fields) = value.as_object() else { return bad("Expected a JSON object") };
+        for (name, value) in fields {
+            match (name.as_str(), value) {
+                ("revision", value) if value.is_u64() => params.revision = value.as_u64(),
+                ("revision", _) => return bad("\"revision\" must be a whole number from 0"),
+                ("state", Value::String(state)) if state == "keep" => params.reset = false,
+                ("state", Value::String(state)) if state == "reset" => params.reset = true,
+                ("state", _) => return bad("\"state\" must be \"keep\" or \"reset\""),
+                (name, _) => return bad(&format!("Unknown field {name:?}. Expected revision, state")),
+            }
+        }
+        Ok(params)
     }
 }
 
@@ -224,11 +260,24 @@ mod tests {
             InspectorRequest::PlayFrames { params: "{}".into(), capture: None },
             InspectorRequest::Rewind,
             InspectorRequest::CaptureSnapshot,
-            InspectorRequest::HotReload,
+            InspectorRequest::HotReload { params: "{}".into() },
+            InspectorRequest::Pause(true),
             InspectorRequest::GetFrameStats,
             InspectorRequest::CaptureFrame { options: CaptureFrameOptions::default() },
         ];
-        assert_eq!(requests.len(), 11);
+        assert_eq!(requests.len(), 12);
+    }
+
+    #[test]
+    fn reload_params_are_checked() {
+        let parse = |json| ReloadParams::parse(json).map_err(|response| response.status);
+        for json in ["", "null", "{}", r#"{"state":"keep"}"#] {
+            assert_eq!(parse(json), Ok(ReloadParams::default()), "{json}");
+        }
+        assert_eq!(parse(r#"{"revision":3,"state":"reset"}"#), Ok(ReloadParams { revision: Some(3), reset: true }));
+        for json in ["{", "[]", "3", r#"{"revision":-1}"#, r#"{"revision":"3"}"#, r#"{"state":"new"}"#, r#"{"force":true}"#] {
+            assert_eq!(parse(json), Err(400), "{json}");
+        }
     }
 
     #[test]

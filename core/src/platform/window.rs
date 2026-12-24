@@ -22,7 +22,7 @@ pub struct RenderState {
     pub renderer: Option<Renderer>,
     pub input: InputState,
     pub touch: TouchState,
-    /// What the frame callback wants drawn.
+    /// What to draw. It stays until the frame callback replaces it, so a paused game keeps its picture.
     pub frame: Frame,
     /// Seconds since the previous frame, at most 0.25, for the game.
     pub delta_time: f64,
@@ -229,9 +229,8 @@ impl ApplicationHandler for AppState {
                 {
                     let mut state = self.render_state.borrow_mut();
                     let state = &mut *state; // Two fields are borrowed below
-                    let frame = std::mem::take(&mut state.frame);
                     if let Some(ref mut renderer) = state.renderer {
-                        if let Err(e) = renderer.render_frame(frame) {
+                        if let Err(e) = renderer.render_frame(&mut state.frame) {
                             eprintln!("Render error: {e}");
                         }
 

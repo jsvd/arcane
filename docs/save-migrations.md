@@ -89,6 +89,10 @@ const addEquipmentSlots: Migration = {
 
 `missingContent` runs after the last step. Return the IDs that current content lacks, and use `Object.hasOwn(ITEMS, id)` so that an ID such as `toString` does not pass.
 
+## Hot reload
+
+`arcane dev` reads the live world with the same rules when the code changes. Give `registerAgent` the version, migrations and checks as `saves`. The state goes through a store in memory, so save files stay as they are. An unreleased step can be edited until it is right: the reload is refused until then, and the old code goes on. See [Hot Reload](testing-hot-reload.md#a-state-with-another-shape).
+
 ## Recordings and save versions
 
 A save holds a state. A [recording](simulation.md#recordings) holds actions, and only the rules can turn those into a state. Three versions are involved:

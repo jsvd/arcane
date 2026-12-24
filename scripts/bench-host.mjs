@@ -120,7 +120,7 @@ async function dev(entry, env, body) {
       if (child.exitCode !== null || performance.now() - start > 120_000) throw new Error("arcane dev did not start");
       await sleep(5);
     }
-    return await body(performance.now() - start, child, () => log.split("Reload successful").length - 1);
+    return await body(performance.now() - start, child, () => log.split("[hot-reload] Revision").length - 1);
   } finally {
     process.kill(-child.pid);
     await sleep(500);
@@ -144,7 +144,7 @@ const live = await dev("scripts/host/dev-probe.ts", skip, async (_, child, reloa
   const rssKiB = [resident()], reloadMs = [], before = reloads();
   for (let i = 0; i < 100; i++) {
     const start = performance.now();
-    await fetch(url("/simulate"), { method: "POST", body: "__hot_reload__" });
+    await fetch(url("/hot_reload"), { method: "POST", body: '{"state":"reset"}' });
     await fetch(url("/health"));
     reloadMs.push(performance.now() - start);
     await sleep(100);
