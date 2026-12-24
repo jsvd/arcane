@@ -18,6 +18,8 @@ All notable changes to Arcane are documented here.
 - **Agents on `step`** — `registerAgent({ game, world, commit })` gives an agent the game's own actions. Results include events
 - **Invariants** — `invariants` in `defineGame()` declare what must always hold, with an ID and a revision. `checked(game)` checks them after every live step and `checkRandomPlay(game, { seed })` in random games, where a failing game is shortened and kept as a recording. `checkExample()` checks one written-out game. The engine adds that refused actions change nothing and that every step finishes. See [Simulation](docs/simulation.md#invariants)
 - **Verification reports** — results as versioned JSON and short text. A check that never applied, timed out or met something unsupported is never reported as passed, and only a proof is reported as proved
+- **Saved failures** — `createFailure()` writes a failed check as a small JSON file with the original and the shortened run. `replayFailure()` and `node scripts/replay-failure.mjs <file>` play it again. A file expects a known defect or a fixed one, and `--update` changes which. Changed content, stale worlds, missing actions and damaged files each have their own message. See [Saved failures](docs/simulation.md#saved-failures)
+- **Reason codes** — an invariant can return `{ code, reason }`. A shortened game keeps the code
 - **`choices`** — an action with a number or text argument lists the values worth trying in a state, for random play
 - **`getTypedText()`** — the text typed this frame, with Shift, the keyboard layout and key repeat applied. Use it for text entry instead of polling every letter. `InputOverride` has a matching `typedText`
 

@@ -17,6 +17,10 @@ export type {
 } from "./report.ts";
 export { ENGINE_VERSION } from "./version.ts";
 
+// Failures saved as files and played again
+export { createFailure, decodeFailure, encodeFailure, replayFailure, updateFailure } from "./failure.ts";
+export type { Failure, FailureTrace } from "./failure.ts";
+
 // Sessions for stepping, branching and goal search
 export { createTASSession } from "./tas.ts";
 export type {

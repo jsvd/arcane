@@ -1,6 +1,6 @@
 import { encodeSnapshot } from "../state/snapshot-codec.ts";
 import { _runStep } from "./step.ts";
-import type { AnyGame, Invariant, StepResult, World } from "./types.ts";
+import type { AnyGame, Broken, Invariant, StepResult, World } from "./types.ts";
 import { _show } from "./values.ts";
 
 /** A world, and the step that led to it. The start of a game has no step. */
@@ -13,8 +13,8 @@ type Check = Readonly<{
   id: string;
   revision: number;
   description: string;
-  /** True, the reason why it does not hold, or null where it does not apply. */
-  run(game: AnyGame, moment: Moment): true | string | null;
+  /** True, why it does not hold, or null where it does not apply. */
+  run(game: AnyGame, moment: Moment): true | string | Broken | null;
 }>;
 
 // A step that throws has no result to look at, so random play reports this one itself.
@@ -61,10 +61,12 @@ function rejectionIsAtomic(game: AnyGame, { step }: Moment): true | string | nul
 }
 
 function fromGame(invariant: Invariant<any, any, any>): Check {
-  function judge<T>(holds: (subject: T) => true | string, when: ((subject: T) => boolean) | undefined, subject: T) {
+  function judge<T>(holds: (subject: T) => unknown, when: ((subject: T) => boolean) | undefined, subject: T) {
     if (when && !when(subject)) return null;
-    const outcome: unknown = holds(subject);
+    const outcome = holds(subject);
     if (outcome === true || (typeof outcome === "string" && outcome)) return outcome;
+    const { code, reason } = (outcome ?? {}) as Partial<Broken>;
+    if (typeof code === "string" && code && typeof reason === "string" && reason) return { code, reason };
     throw new Error(`it returned ${_show(outcome)}. Return true, or the reason why it does not hold`);
   }
   const { id, revision, description } = invariant;
@@ -80,6 +82,11 @@ function fromGame(invariant: Invariant<any, any, any>): Check {
   };
 }
 
+// The reason and code of an outcome that is not a pass.
+export function _broken(outcome: string | Broken): Readonly<{ reason: string; code?: string }> {
+  return typeof outcome === "string" ? { reason: outcome } : outcome;
+}
+
 // The engine's own invariants, then the game's.
 export function _checksOf(game: AnyGame): readonly Check[] {
   return [...builtIn, ...(game.invariants ?? []).map(fromGame)];
@@ -90,7 +97,7 @@ function assertStep(game: AnyGame, before: World<any>, actions: readonly any[], 
   for (const { id, revision, run } of _checksOf(game)) {
     try {
       const outcome = run(game, { world: result.world, step: { before, actions, result } });
-      if (typeof outcome === "string") problems.push(`"${id}" (revision ${revision}): ${outcome}`);
+      if (outcome !== true && outcome !== null) problems.push(`"${id}" (revision ${revision}): ${_broken(outcome).reason}`);
     } catch (error) {
       problems.push(`"${id}" (revision ${revision}) could not be checked: ${error instanceof Error ? error.message : error}`);
     }

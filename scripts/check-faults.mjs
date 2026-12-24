@@ -23,6 +23,8 @@ const BATTLER = "demos/card-battler/card-battler.test.ts";
 const INVARIANTS = "runtime/sim/invariants.test.ts";
 const RANDOM_PLAY = "runtime/testing/random-play.test.ts";
 const REPORT = "runtime/testing/report.test.ts";
+const FAILURE = "runtime/testing/failure.test.ts";
+const SAVED = "demos/roguelike/failures.test.ts";
 
 const faults = [
   {
@@ -138,7 +140,10 @@ const faults = [
     file: "demos/roguelike/roguelike.ts",
     from: " && !taken.some(p => p.x === x && p.y === y)",
     to: "",
-    caughtBy: [["demos/roguelike/roguelike.test.ts", /seed/, /shares \(\d+,\d+\) with enemy_\d+/]],
+    caughtBy: [
+      ["demos/roguelike/roguelike.test.ts", /seed/, /shares \(\d+,\d+\) with enemy_\d+/],
+      [SAVED, 'generated-shared-spawn.json expects "passes"', /Regression.*two units share \(33,36\)/],
+    ],
   },
   {
     name: "stacked-moves",
@@ -262,6 +267,47 @@ const faults = [
     from: "(check.id === _STEPS_COMPLETE && failure.reason !== reason)",
     to: "false",
     caughtBy: [[RANDOM_PLAY, "reports a rule that throws, keeps the two errors apart, and passes nothing else", /the key broke/]],
+  },
+  {
+    name: "shrunk-to-another-code",
+    breaks: "A shortened game may break the invariant in another way",
+    file: "runtime/testing/random-play.ts",
+    from: "failure.code !== code || ",
+    to: "",
+    caughtBy: [[FAILURE, "keeps the code while it is shortened", /./]],
+  },
+  {
+    name: "saved-failure-any-reason",
+    breaks: "A saved failure accepts any reason from its invariant",
+    file: "runtime/testing/failure.ts",
+    from: "if (code === undefined ? broke.reason !== trace.reason : broke.code !== code) {",
+    to: "if (false) {",
+    caughtBy: [[FAILURE, "does not take another reason or another error for the saved one", /did not fail|Missing expected exception/]],
+  },
+  {
+    name: "saved-failure-any-error",
+    breaks: "A saved failure takes an unrelated exception for the broken invariant",
+    file: "runtime/testing/failure.ts",
+    from: "if (id === _STEPS_COMPLETE) return",
+    to: "return",
+    caughtBy: [[FAILURE, "does not take another reason or another error for the saved one", /the pipe burst/]],
+  },
+  {
+    name: "stale-unnoticed",
+    breaks: "A saved world that differs is not reported",
+    file: "runtime/testing/failure.ts",
+    from: "if (stale) throw",
+    to: "if (false) throw",
+    caughtBy: [[FAILURE, "gives a different error for changed content, a stale world, a missing action and a refused one",
+      /did not fail|Missing expected exception/]],
+  },
+  {
+    name: "saved-failure-other-revision",
+    breaks: "A saved failure is played with whatever revision the game has",
+    file: "runtime/testing/failure.ts",
+    from: "saved.revision !== game.revision || ",
+    to: "",
+    caughtBy: [[FAILURE, "is turned into a regression test on purpose after a fix", /./]],
   },
   {
     name: "duplicated-card",

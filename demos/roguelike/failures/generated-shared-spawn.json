@@ -1,0 +1,17 @@
+{
+  "format": "arcane.failure",
+  "version": 1,
+  "expect": "passes",
+  "note": "Dungeon seed 2 put two enemies on one tile (issue #21). Fixed, and must stay fixed",
+  "game": {
+    "module": "demos/roguelike/generated.ts",
+    "export": "generatedRoguelike",
+    "id": "generated-roguelike",
+    "revision": 1
+  },
+  "engine": {"version":"0.26.1"},
+  "invariant": {"id":"units-apart","revision":1,"code":"shared-tile"},
+  "start": {"seed":1,"options":{"dungeon":2}},
+  "original": {"reason":"two units share (33,36)","steps":[],"hashes":["0c13b43ce54ce7"]},
+  "shortened": {"reason":"two units share (33,36)","steps":[],"hashes":["0c13b43ce54ce7"]}
+}

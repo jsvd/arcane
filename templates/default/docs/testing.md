@@ -62,7 +62,7 @@ describe("invariants", () => {
 });
 ```
 
-A failing game is shortened and printed as a list of actions.
+A failing game is shortened and printed as a list of actions. It can be [kept as a file](simulation.md#say-what-must-always-hold) that runs with your tests.
 
 A game that updates from keys can be checked too. Make each key an action:
 

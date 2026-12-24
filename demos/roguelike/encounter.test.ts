@@ -1,12 +1,11 @@
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
 import { encodeSnapshot } from "../../runtime/state/index.ts";
 import { defineGame, step } from "../../runtime/sim/index.ts";
-import type { Invariant } from "../../runtime/sim/index.ts";
 import { checkExample, checkRandomPlay } from "../../runtime/testing/random-play.ts";
 import { assertPassed } from "../../runtime/testing/report.ts";
 import { STAIRS_DOWN } from "./dungeon.ts";
 import { attackOf, createEncounter, encounter, eventText, focusLeft, reloadStep, routes, type Action } from "./encounter.ts";
-import type { Encounter } from "./encounter.ts";
+import { encounterWithHpPolicy } from "./hp-policy.ts";
 import { createRoguelikeGame, movePlayer } from "./roguelike.ts";
 
 const play = (world: ReturnType<typeof createEncounter>, action: Action) => step(encounter, world, [action]).world;
@@ -121,21 +120,13 @@ describe("Roguelike encounter invariants", () => {
 
   // Known and left alone: hits do not stop at zero. The hero's 20 HP divide evenly by the skeleton's 4.
   it("finds that the last hit can leave the skeleton below zero HP", () => {
-    const hpInRange: Invariant<Encounter, any, any> = {
-      id: "hp-in-range", revision: 1, description: "HP is never below zero",
-      state({ game: { player, entities } }) {
-        const unit = [player, ...entities].find(({ hp }) => hp < 0);
-        return !unit || `${unit.name} has ${unit.hp} HP`;
-      },
-    };
-    const game = { ...encounter, invariants: [hpInRange] };
     const resultOf = (report: ReturnType<typeof checkRandomPlay>) =>
       report.results.find(({ property }) => property.id === "hp-in-range")!;
-    assert.match(resultOf(checkRandomPlay(game, { seed: 1 })).reason!, /^skeleton has -\d HP$/);
+    assert.match(resultOf(checkRandomPlay(encounterWithHpPolicy, { seed: 1 })).reason!, /^skeleton has -\d HP$/);
 
     // The damage route leaves it 2 HP. Focus has ended, so the sword's next hit takes 6.
     const actions = [...routes.damage, routes.damage.at(-1)!].map((action) => [action]);
-    const { original } = resultOf(checkExample(game, { seed: 1 }, actions)).counterexample!;
+    const { original } = resultOf(checkExample(encounterWithHpPolicy, { seed: 1 }, actions)).counterexample!;
     assert.deepEqual([original.recording.ticks.length, original.reason], [6, "skeleton has -4 HP"]);
   });
 });
