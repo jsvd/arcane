@@ -20,6 +20,33 @@ Run tests:
 arcane test           # discovers and runs all *.test.ts files headlessly
 ```
 
+## Recordings and Goal Search
+
+For a game built with [`defineGame`](simulation.md), `createTASSession` plays tick by tick. It can go back to a named point, try things in a branch and search for the shortest way to a goal.
+
+```typescript
+import { describe, it, assert, createTASSession } from "@arcane/runtime/testing";
+import { maze } from "./game.ts";
+
+const go = (direction: "up" | "down" | "left" | "right") => [{ type: "move", direction } as const];
+
+it("level 1 can be solved in 20 moves", () => {
+  const session = createTASSession(maze, { seed: 1, options: { level: LEVEL_1 } });
+  const solution = session.findActions({
+    goal: (state) => state.won,
+    moves: [go("up"), go("down"), go("left"), go("right")],   // each entry is what happens in one tick
+    maxTicks: 20,
+  });
+  assert.equal(solution.status, "found");
+  if (solution.status === "found") session.play(solution.ticks);
+  assert.ok(session.state.won);
+});
+```
+
+`"not-within-ticks"` means that no way of up to `maxTicks` exists with these moves. `"incomplete"` means that the search ran out of `maxStates` and knows nothing more, so do not read it as impossible.
+
+`session.recording()` returns a [recording](simulation.md#record-and-replay) of what was played.
+
 ## Random Play
 
 Let the engine play your game and look for broken promises. The game must be made with `defineGame`. Its invariants are declared there, next to the rules. See [simulation.md](simulation.md#say-what-must-always-hold).

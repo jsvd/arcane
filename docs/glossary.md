@@ -141,11 +141,17 @@ Playing a game with random legal actions from a seed to find a broken invariant.
 **Verdict**
 What a check says about an invariant: `proved`, `passed-within-bounds`, `failed`, `not-applicable` or `unknown`. See [what a verdict means](simulation.md#what-a-verdict-means).
 
-**Replay Testing**
-Recording physics simulation states frame-by-frame, then replaying to verify determinism. `startRecording()` / `stopRecording()` capture state; `replay()` re-runs; `diffReplays()` compares recordings. See `runtime/testing/replay.ts`.
+**Tick**
+One call of `step`, and the unit of time in a game's rules. A real-time game runs a fixed number of them per second, whatever the frame rate. See [fixed ticks](simulation.md#fixed-ticks).
+
+**Recording**
+How a game started and the actions of each tick, as plain data. `replay()` plays it through `step` and reports the first tick that differs. See [recordings](simulation.md#recordings).
+
+**Checkpoint**
+A whole world kept in a recording, or a named world in a session.
 
 **Snapshot Testing**
-Capturing a physics world's full state (bodies, positions, velocities) at a point in time for comparison. Used with replay testing to detect non-determinism in simulation.
+Capturing a physics world's full state (bodies, positions, velocities) at a point in time for comparison.
 
 ---
 

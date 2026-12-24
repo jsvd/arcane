@@ -1,4 +1,5 @@
 import type { PhysicsWorldOptions } from "./types.ts";
+import { _refusePhysicsInRule } from "../sim/rule-scope.ts";
 
 const hasPhysicsOps =
   typeof (globalThis as any).Deno !== "undefined" &&
@@ -10,6 +11,7 @@ const hasPhysicsOps =
  * No-op in headless mode.
  */
 export function createPhysicsWorld(options?: PhysicsWorldOptions): void {
+  _refusePhysicsInRule("createPhysicsWorld");
   if (!hasPhysicsOps) return;
   const gx = options?.gravityX ?? 0;
   const gy = options?.gravityY ?? 9.81;
@@ -22,6 +24,7 @@ export function createPhysicsWorld(options?: PhysicsWorldOptions): void {
  * No-op in headless mode.
  */
 export function stepPhysics(dt: number): void {
+  _refusePhysicsInRule("stepPhysics");
   if (!hasPhysicsOps) return;
   (globalThis as any).Deno.core.ops.op_physics_step(dt);
 }
@@ -31,6 +34,7 @@ export function stepPhysics(dt: number): void {
  * No-op in headless mode.
  */
 export function destroyPhysicsWorld(): void {
+  _refusePhysicsInRule("destroyPhysicsWorld");
   if (!hasPhysicsOps) return;
   (globalThis as any).Deno.core.ops.op_destroy_physics_world();
 }

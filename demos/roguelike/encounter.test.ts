@@ -136,6 +136,6 @@ describe("Roguelike encounter invariants", () => {
     // The damage route leaves it 2 HP. Focus has ended, so the sword's next hit takes 6.
     const actions = [...routes.damage, routes.damage.at(-1)!].map((action) => [action]);
     const { original } = resultOf(checkExample(game, { seed: 1 }, actions)).counterexample!;
-    assert.deepEqual([original.steps.length, original.reason], [7, "skeleton has -4 HP"]);
+    assert.deepEqual([original.recording.ticks.length, original.reason], [6, "skeleton has -4 HP"]);
   });
 });

@@ -8,7 +8,7 @@ import type { Direction, SokobanState } from "./sokoban.ts";
 
 /** Why a move is refused, or undefined if it is legal. */
 const refusal = (state: SokobanState, direction: Direction) =>
-  step(sokoban, { ...createWorld(sokoban, { seed: 0 }), state }, [{ type: "move", direction }]).rejected[0]?.reason;
+  step(sokoban, { ...createWorld(sokoban, { seed: 0, options: { level: LEVEL_1 } }), state }, [{ type: "move", direction }]).rejected[0]?.reason;
 
 // Simple 1-box level (solvable in 2 moves: up, up)
 //  ####

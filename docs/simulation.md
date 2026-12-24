@@ -7,7 +7,8 @@
 | [Structured template](../templates/structured/src/game.ts) | Inventory, equipment, combat, an agent and tests |
 | [Card battler](../demos/card-battler/card-battler.ts) | Phases, two sides, shuffles, a reaction. [More card effects](../demos/card-battler/effects.test.ts) as an exercise |
 | [Roguelike encounter](../demos/roguelike/encounter.ts) | Existing rules wrapped as actions and ordered systems |
-| [Sokoban](../demos/sokoban/sokoban.ts) | Undo by keeping old worlds |
+| [Sokoban](../demos/sokoban/sokoban.ts) | Undo by keeping old worlds. The level is a start option. [Goal search](../demos/sokoban/session.test.ts) finds the solution |
+| [Breakout](../demos/breakout/breakout.ts) | A real-time game on [fixed ticks](#fixed-ticks) |
 
 ## Guarantees
 
@@ -23,7 +24,9 @@
 
 **Freezing is always on.** There is no switch, so a rule that works in tests works in the game. A frozen object is not visited again, so the cost follows what a rule changed. One step that moves 1,000 entities takes about 0.16 ms, against 0.02 ms for the bare rule. For 10,000 it takes about 1.6 ms, against 0.2 ms. Medians of 200 steps with Node 24 on a shared two-core machine.
 
-**Not enforced.** TypeScript rejects an action name used twice in one `actions` object. If two objects are spread together, the later one wins without a word, so keep registrations in one place. A rule can still read a clock, `Math.random()` or a module variable. A frozen object that holds an unfrozen one is taken as checked. The [snapshot codec](architecture.md#logical-snapshots) refuses what slips through when the world is saved.
+**Rules cannot reach outside.** Native physics, frame time, keys, the camera, the window size and texture loading throw when `setup`, `available` or a rule calls them, in every host. The message says what to do instead. See [what a recording cannot cover](#what-a-recording-cannot-cover).
+
+**Not enforced.** TypeScript rejects an action name used twice in one `actions` object. If two objects are spread together, the later one wins without a word, so keep registrations in one place. A rule can still call `Date.now()` or `Math.random()`, or read a module variable. Replaying a recording right after it was made finds these. A frozen object that holds an unfrozen one is taken as checked. The [snapshot codec](architecture.md#logical-snapshots) refuses what slips through when the world is saved.
 
 ## One step
 
@@ -35,6 +38,76 @@
 In a game with `turnBased: true`, a step in which no action applied returns the same world. Otherwise a refused move would still give the enemies a turn. A real-time game leaves it out, and time passes on every step.
 
 An event's `cause` is `{ action, index }`, `{ system }` or `{ reaction, event }`. The numbers are positions in the step's `actions` and `events`, so a reader can follow a chain back to the action that started it.
+
+## Fixed ticks
+
+A real-time game declares `tickRate`. [`createTicker`](../runtime/sim/ticker.ts) takes the measured time of each frame and runs the ticks that are due.
+
+| Situation | What happens |
+| --- | --- |
+| Frames shorter than a tick | Some frames run no tick. `fraction` says how far to draw between the last two worlds |
+| A slow frame | Several ticks run, 5 at most by default. The rest of the time is dropped, so the game slows down |
+| A key press | `queue` gives it to exactly one tick, also when the frame runs none or several. Held keys are read again for each tick |
+| `pause()` | No tick runs, not even the remaining ones of the same frame. `resume()` does not make up the time |
+
+The ticker does not hold the world or call `step`. It decides only *when* a tick runs. The outcome depends on the actions of each tick, so the same actions give the same worlds at 30, 60 or 240 frames per second, with stalls and with pauses. [ticker.test.ts](../runtime/sim/ticker.test.ts) checks this, and [breakout.test.ts](../demos/breakout/breakout.test.ts) does so for a whole game.
+
+The step length is `1 / tickRate` and part of the rules. Changing the rate needs a new `revision`.
+
+## Recordings
+
+A [recording](../runtime/sim/recording.ts) is plain data: the game's ID and revision, the tick rate, the start, and the actions of each tick. The start is a seed with [options](../templates/default/docs/simulation.md#start-options), or a whole world, such as a loaded save.
+
+- **Refused actions are left out.** They change nothing and spend no draws. So a replay in which the rules refuse a recorded action has left the recording, and says so.
+- **Checks are optional.** By default the recorder keeps a hash of each world. A hash tells which tick differs. With `checkpointEvery: 1` the recording has every world, and the replay names the field and both values.
+- **A recording fits one revision.** `replay` refuses another game, revision or tick rate. Raise `revision` when a rule change makes old recordings play differently. To compare two versions of the rules on purpose, change `revision` in a copy of the recording, which is plain data.
+
+```
+Tick 4: state.gold is 57, but the recording has 58. Actions of this tick: [{"type":"double"},{"type":"find"}]
+```
+
+`tick` is `world.tick` after the step. Tick 0 is the start, so a difference there comes from `setup`. The replay stops at the first difference. If the recording cannot check the tick before it, the message says that the cause may be earlier.
+
+Worlds are equal when a rule that reads them would see the same values. `0` and `-0` differ. Key order, sharing and fields that are `undefined` do not count.
+
+**Cost.** Hashing follows what a tick changed, like freezing. For breakout it adds about 5 µs per tick. When 1,000 entities all move it takes 1 to 2 ms, and for 10,000 at least 10 ms, so use `hashes: false` with a `checkpointEvery` of a second or more there. Ten minutes of breakout with an action in every tick take 2.9 MB, or 15.7 MB with a checkpoint at every tick. Measured with Node 24 on a busy two-core machine.
+
+[`createTASSession`](../runtime/testing/tas.ts) plays a game tick by tick with named checkpoints, branches and a search for the shortest way to a goal. What it plays is a recording too.
+
+## The same result in every host
+
+Rules run in Node during tests and in embedded V8 in `arcane test` and `arcane dev`. One command plays 13 seeded runs in both and compares the state after every tick:
+
+```sh
+cargo build -p arcane-engine
+node scripts/check-parity.mjs     # ARCANE_BIN names another binary
+```
+
+The [runs](../scripts/parity/traces.ts) cover the encounter, card battler, sokoban, the generated roguelike, breakout and a stress test for numbers. A control with one number changed in its last bit must be reported with its tick, field and actions. CI runs it in the V8 job.
+
+### Numbers
+
+| Operation | Across hosts |
+| --- | --- |
+| `+ - * / %`, `Math.sqrt`, rounding, comparison | Exact by the language standard. Numbers are 64-bit floats |
+| Whole numbers | Exact up to 2^53. Beyond that they are rounded, the same way everywhere |
+| Bit operations, `Math.imul`, `ctx.rng` | Exact, on 32-bit integers |
+| **`Math.sin`, `Math.cos`** | **They differ.** About 3 in 100 results have another last digit in Node 24 (V8 13.6) than in embedded V8 14.5. Use `sin` and `cos` from `@arcane/runtime/sim`, which use only exact operations |
+| `Math.tan`, `atan2`, `hypot`, `pow`, `**`, `exp`, `log` and the rest | The standard leaves the last digit open. 200,000 calls of each gave the same results in both hosts. Another engine or a later V8 may differ |
+| `NaN`, `Infinity` | Refused in the state |
+| `toLocaleString`, `localeCompare`, `Intl`, dates | Depend on the machine. Do not use them in rules |
+
+The difference comes from how V8 is built. The embedded build uses another library for these two functions (`v8_use_libm_trig_functions` in its build files).
+
+**Checked** on Linux x64 with Node 24.24 and the embedded V8. **Not checked:** other processors and systems, and browsers.
+
+### What a recording cannot cover
+
+| State | Why | What happens |
+| --- | --- | --- |
+| Native physics: bodies, joints, contacts | It lives in Rust, outside the world, and does not exist in Node or `arcane test` | A rule that calls it throws. Use `aabbOverlap` and `circleAABBResolve` on the state, as breakout does. Or run physics outside the game and pass its results in as an action |
+| Camera, textures, lights, particles, sound | They belong to the screen and may differ between machines | Reading the camera, the window size or texture loading in a rule throws. Drawing should follow the world and the events |
+| Frame time, keys, mouse, gamepad, touch | Different on every run | Reading them in a rule throws. Turn them into actions before the step |
 
 ## Invariants
 
@@ -56,6 +129,14 @@ A checked step of card battler takes about 9 µs instead of 4 µs. Medians of 5,
 ### What a verdict means
 
 A [report](../runtime/testing/report.ts) is plain data with a `format` and a `version`. It names the game and its revision, the engine version, the method, the tool, the assumptions, the limits and what was explored. Each result has the property's ID and revision, the number of cases, how many applied, and a counterexample if there is one. `reportText(report)` gives the short version.
+
+A counterexample is a [recording](#recordings) of the game up to the step that breaks the property, and the `actions` of that step. The last step is apart because it may have been refused or have thrown, which a recording cannot hold. It keeps the game as it was found too.
+
+```ts
+const { recording, actions } = counterexample;
+const { world } = replay(game, recording);   // the moment before it breaks
+step(checked(game), world, actions);         // throws and names the invariant
+```
 
 | Verdict | Meaning |
 | --- | --- |

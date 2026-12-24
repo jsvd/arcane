@@ -129,8 +129,8 @@ export const encounter = defineGame({
       id: "one-turn-per-action",
       revision: 1,
       description: "Every action that runs takes one turn",
-      step: ({ before, actions, after, rejected }) =>
-        after.game.turn - before.game.turn === actions.length - rejected.length
+      step: ({ before, applied, after }) =>
+        after.game.turn - before.game.turn === applied.length
           || `turn ${before.game.turn} became ${after.game.turn}`,
     },
     {

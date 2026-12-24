@@ -1,6 +1,7 @@
 import { createRng } from "../state/rng.ts";
+import { _ruleScope } from "./rule-scope.ts";
 import type {
-  ActionOf, Cause, EventOf, Rejection, RuleContext, SimGame, StateOf, StepResult, World,
+  ActionOf, AnyGame, Cause, EventOf, Rejection, RuleContext, StateOf, StepResult, World,
 } from "./types.ts";
 import { _seal, _show, _valueProblem } from "./values.ts";
 
@@ -33,7 +34,7 @@ function explain(error: unknown): string {
  * world = result.world;
  * result.events; // [{ type: "damage", target: "goblin", amount: 2, cause: { action: "hit", index: 0 } }]
  */
-export function step<G extends SimGame<any, any, any>>(
+export function step<G extends AnyGame>(
   game: G, world: World<StateOf<G>>, actions: readonly ActionOf<G>[],
 ): StepResult<G> {
   const result = _runStep(game, world, actions);
@@ -42,12 +43,13 @@ export function step<G extends SimGame<any, any, any>>(
 }
 
 // One step without the checks of a `checked` game.
-export function _runStep<G extends SimGame<any, any, any>>(
+export function _runStep<G extends AnyGame>(
   game: G, world: World<StateOf<G>>, actions: readonly ActionOf<G>[],
 ): StepResult<G> {
   const { maxEvents = 1000 } = game;
   const rng = createRng(world.rng);
   const events: EmittedEvent[] = [];
+  const applied: ActionOf<G>[] = [];
   const rejected: Rejection<G>[] = [];
   let state: StateOf<G> = world.state;
   let cause: Cause;
@@ -100,22 +102,30 @@ export function _runStep<G extends SimGame<any, any, any>>(
     return available === true ? null : available;
   }
 
+  const nested = _ruleScope.active;
+  _ruleScope.active = true;
   try {
     _seal(state);
     actions.forEach((action, index) => {
       const { type, ...args } = action as { type: string };
       running = `Action "${type}"`;
       const reason = refusal(type, args);
-      if (reason !== null) rejected.push({ index, action, reason });
-      else resolve(running, { action: type, index }, () => game.actions[type].run(state, args, ctx));
+      if (reason !== null) {
+        rejected.push({ index, action, reason });
+        return;
+      }
+      applied.push(Object.freeze({ ...action }));
+      resolve(running, { action: type, index }, () => game.actions[type].run(state, args, ctx));
     });
-    if (game.turnBased && rejected.length === actions.length) return { world, events: [], rejected };
+    if (game.turnBased && rejected.length === actions.length) return { world, events: [], applied, rejected };
     for (const system of game.systems ?? []) {
       resolve(`System "${system.id}"`, { system: system.id }, () => system.run(state, ctx));
     }
   } catch (error) {
     throw new Error(`${running} failed: ${explain(error)}`, { cause: error });
+  } finally {
+    _ruleScope.active = nested;
   }
   const next = Object.freeze({ tick: world.tick + 1, rng: rng.snapshot(), state });
-  return { world: next, events: events as unknown as EventOf<G>[], rejected };
+  return { world: next, events: events as unknown as EventOf<G>[], applied, rejected };
 }

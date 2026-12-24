@@ -50,7 +50,7 @@ result.events;            // [{ type: "damage", target: "goblin", amount: 2, cau
 
 **Events** are how rules speak to each other and to the screen. Events are declared with their fields, which gives them types and lets tools list them. Reactions handle them inside the step. `after` fixes the order of reactions and systems, and IDs decide the rest. Each event names its cause. A step that passes the event limit throws. Sound, particles and UI read `result.events` after the step and cannot change the outcome.
 
-**A recording** is the seed, the game's revision and the actions of each tick. A preview is a step whose result is thrown away.
+**A recording** is the seed, the start options, the game's revision and the actions of each tick. A preview is a step whose result is thrown away.
 
 ## Decisions by subsystem
 
@@ -62,7 +62,7 @@ result.events;            // [{ type: "damage", target: "goblin", amount: 2, cau
 | Random numbers | **Evolve** | A handle inside state is the one value the codec needs a special case for | Keep handles in state | High |
 | Agent protocol | **Evolve** | One adapter replaces two. Results return events and changes instead of 31 KB of state | Keep `getState` and `setState`. Agents can then bypass the rules | High |
 | Extension points | **Replace** observers and `system`/`rule`/`extend` with ordered reactions | The old rule API has no users | Priorities as numbers. They hide why the order matters | Medium |
-| Replay and TAS | **Evolve** to actions per tick | Recorded mutations are closures, which cannot be saved | Record input frames. They are kept for testing input handling | High |
+| Replay and TAS | **Evolve** to actions per tick | Recorded mutations are closures, which cannot be saved | Record input frames. They were removed with #14, because nothing used them to test input | High |
 | `WorldSnapshot` and physics snapshots | **Remove** | The operations cannot be called, and their format loses joints, sleep and rotation | Finish them. No game needs it yet | Medium |
 | Host | **Retain** Rust with embedded V8, behind one `Host` interface | An idle roguelike frame spends 11 µs crossing into Rust, so speed gives no reason to change. But 20 modules guess their host, and headless physics silently does nothing | Replace V8 with Node or a browser shell. That rewrites the window, input and renderer to save 11 µs a frame | High |
 | Renderer interface | **Replace** direct operations with one submitted frame: ordered passes of packed draws | Draw order between tilemaps and sprites is lost today, and #26 has nowhere to start or stop a mask | Move the renderer to TypeScript and WebGPU. That is 9,600 lines before there is a browser build to compare with | High on the split, medium on its shape |
@@ -117,7 +117,9 @@ A small demo that only animates things keeps its frame callback and does not nee
 
 Five details changed from the first draft and are included above: a broken rule throws instead of returning a failed result, `turnBased`, declared events, ordered systems, and freezing that is always on.
 
-**The stop condition below was close.** A reaction cannot change a hit before it lands, so armor belongs in the function that applies damage. That works while a game owns its rules. It would not work for extensions written by someone else. Other open points: there is no `before`, renaming a reaction can change a result when no order is declared (#47 should report that), and `setup` takes no options, which #14 needs for sokoban's levels.
+**The stop condition below was close.** A reaction cannot change a hit before it lands, so armor belongs in the function that applies damage. That works while a game owns its rules. It would not work for extensions written by someone else. Other open points: there is no `before`, renaming a reaction can change a result when no order is declared (#47 should report that), and `setup` took no options, which #14 added for sokoban's levels.
+
+**[#14](https://github.com/jsvd/arcane/issues/14)** added fixed ticks, recordings and the parity check. It found that `Math.sin` and `Math.cos` differ between Node and embedded V8, so [rules have their own](../simulation.md#numbers). Agents and keys now share one recorder, because each step result lists the actions that ran.
 
 ## If this is wrong
 

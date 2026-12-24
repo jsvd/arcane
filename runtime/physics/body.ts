@@ -1,4 +1,5 @@
 import type { BodyId, BodyDef, BodyState } from "./types.ts";
+import { _refusePhysicsInRule } from "../sim/rule-scope.ts";
 
 const hasPhysicsOps =
   typeof (globalThis as any).Deno !== "undefined" &&
@@ -42,6 +43,7 @@ export function _boxPolygonVertices(halfW: number, halfH: number): [number, numb
  * Returns a BodyId for future reference. Returns 0 in headless mode.
  */
 export function createBody(def: BodyDef): BodyId {
+  _refusePhysicsInRule("createBody");
   if (!hasPhysicsOps) return 0;
 
   // Map body type to u32: 0=static, 1=dynamic, 2=kinematic
@@ -96,6 +98,7 @@ export function createBody(def: BodyDef): BodyId {
  * No-op in headless mode.
  */
 export function destroyBody(id: BodyId): void {
+  _refusePhysicsInRule("destroyBody");
   if (!hasPhysicsOps) return;
   (globalThis as any).Deno.core.ops.op_remove_body(id);
 }
@@ -105,6 +108,7 @@ export function destroyBody(id: BodyId): void {
  * Returns a default state (all zeros) if the body doesn't exist or ops unavailable.
  */
 export function getBodyState(id: BodyId): BodyState {
+  _refusePhysicsInRule("getBodyState");
   if (!hasPhysicsOps) return defaultBodyState;
   const arr: number[] = (globalThis as any).Deno.core.ops.op_get_body_state(id);
   if (!arr || arr.length < 6) return defaultBodyState;
@@ -124,6 +128,7 @@ export function getBodyState(id: BodyId): BodyState {
  * No-op in headless mode.
  */
 export function setBodyVelocity(id: BodyId, vx: number, vy: number): void {
+  _refusePhysicsInRule("setBodyVelocity");
   if (!hasPhysicsOps) return;
   (globalThis as any).Deno.core.ops.op_set_body_velocity(id, vx, vy);
 }
@@ -133,6 +138,7 @@ export function setBodyVelocity(id: BodyId, vx: number, vy: number): void {
  * No-op in headless mode.
  */
 export function setBodyAngularVelocity(id: BodyId, av: number): void {
+  _refusePhysicsInRule("setBodyAngularVelocity");
   if (!hasPhysicsOps) return;
   (globalThis as any).Deno.core.ops.op_set_body_angular_velocity(id, av);
 }
@@ -142,6 +148,7 @@ export function setBodyAngularVelocity(id: BodyId, av: number): void {
  * No-op in headless mode.
  */
 export function applyForce(id: BodyId, fx: number, fy: number): void {
+  _refusePhysicsInRule("applyForce");
   if (!hasPhysicsOps) return;
   (globalThis as any).Deno.core.ops.op_apply_force(id, fx, fy);
 }
@@ -151,6 +158,7 @@ export function applyForce(id: BodyId, fx: number, fy: number): void {
  * No-op in headless mode.
  */
 export function applyImpulse(id: BodyId, ix: number, iy: number): void {
+  _refusePhysicsInRule("applyImpulse");
   if (!hasPhysicsOps) return;
   (globalThis as any).Deno.core.ops.op_apply_impulse(id, ix, iy);
 }
@@ -160,6 +168,7 @@ export function applyImpulse(id: BodyId, ix: number, iy: number): void {
  * No-op in headless mode.
  */
 export function setBodyPosition(id: BodyId, x: number, y: number): void {
+  _refusePhysicsInRule("setBodyPosition");
   if (!hasPhysicsOps) return;
   (globalThis as any).Deno.core.ops.op_set_body_position(id, x, y);
 }
@@ -170,6 +179,7 @@ export function setBodyPosition(id: BodyId, x: number, y: number): void {
  * No-op in headless mode.
  */
 export function setCollisionLayers(id: BodyId, layer: number, mask: number): void {
+  _refusePhysicsInRule("setCollisionLayers");
   if (!hasPhysicsOps) return;
   (globalThis as any).Deno.core.ops.op_set_collision_layers(id, layer, mask);
 }
@@ -180,6 +190,7 @@ export function setCollisionLayers(id: BodyId, layer: number, mask: number): voi
  * No-op in headless mode.
  */
 export function setKinematicVelocity(id: BodyId, vx: number, vy: number): void {
+  _refusePhysicsInRule("setKinematicVelocity");
   setBodyVelocity(id, vx, vy);
 }
 
@@ -191,6 +202,7 @@ export function setKinematicVelocity(id: BodyId, vx: number, vy: number): void {
  * @returns Array of BodyState objects for every active body in the world.
  */
 export function getAllBodyStates(): (BodyState & { id: BodyId })[] {
+  _refusePhysicsInRule("getAllBodyStates");
   if (!hasPhysicsOps) return [];
   const hasOp = typeof (globalThis as any).Deno?.core?.ops?.op_get_all_body_states === "function";
   if (!hasOp) return [];

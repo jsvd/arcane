@@ -6,6 +6,8 @@ export type {
   Field,
   Fields,
   Invariant,
+  NewWorld,
+  OptionsOf,
   ReactionRule,
   Rejection,
   RuleContext,
@@ -20,3 +22,11 @@ export type {
 export { createWorld, defineGame } from "./game.ts";
 export { step } from "./step.ts";
 export { checked } from "./invariants.ts";
+export { createTicker } from "./ticker.ts";
+export type { Ticker } from "./ticker.ts";
+export { createRecorder, decodeRecording, encodeRecording, replay } from "./recording.ts";
+export type {
+  Divergence, Recorder, RecorderOptions, Recording, ReplayResult, StartOf,
+} from "./recording.ts";
+export type { Difference } from "./compare.ts";
+export { cos, sin } from "./trig.ts";

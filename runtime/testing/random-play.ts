@@ -1,12 +1,13 @@
 import { _candidates, _ungenerated } from "../sim/candidates.ts";
-import { createWorld } from "../sim/game.ts";
 import { _checksOf, _STEPS_COMPLETE } from "../sim/invariants.ts";
+import { createRecorder } from "../sim/recording.ts";
+import type { StartOf } from "../sim/recording.ts";
 import { _runStep } from "../sim/step.ts";
-import type { ActionOf, AnyGame, StateOf, World } from "../sim/types.ts";
+import type { ActionOf, AnyGame, NewWorld, StateOf, World } from "../sim/types.ts";
 import { createRng } from "../state/rng.ts";
 import type { Rng } from "../state/rng.ts";
 import { createReport } from "./report.ts";
-import type { Counterexample, Finding, Stopped, VerificationReport } from "./report.ts";
+import type { BrokenRun, Counterexample, Finding, Stopped, VerificationReport } from "./report.ts";
 import { ENGINE_VERSION } from "./version.ts";
 
 type Check = ReturnType<typeof _checksOf>[number];
@@ -15,21 +16,19 @@ type Tally = { check: Check; cases: number; applicable: number; counterexample?:
 
 /** One game to play. `next` returns the actions of the next step, or null to end the game. */
 type Play = Readonly<{
-  origin: Readonly<{ seed: number }> | Readonly<{ start: World<any> }>;
-  start: World<any>;
+  start: StartOf<AnyGame>;
   next(world: World<any>, stepsTaken: number): readonly any[] | null;
 }>;
 
-/** Options for {@link checkRandomPlay}. */
-export type RandomPlayOptions<S> = Readonly<{
-  /** Picks the games and the actions. The same seed gives the same report. */
-  seed: number;
+/**
+ * Options for {@link checkRandomPlay}. The `seed` picks the games and the actions, and the same seed
+ * gives the same report. Start options for `setup` go in `options`. With `world`, every game starts there.
+ */
+export type RandomPlayOptions<G> = (NewWorld<G> | Readonly<{ seed: number; world: World<StateOf<G>> }>) & Readonly<{
   /** Games to play. Default: 100. */
   runs?: number;
   /** Longest game, in steps. Default: 50. */
   steps?: number;
-  /** Start from this world instead of a new game for each run. */
-  start?: World<S>;
   /**
    * Stop after this many milliseconds. Properties without a counterexample are then `"unknown"`.
    * It is checked between steps, so it cannot stop a rule that never returns. Default: no limit.
@@ -61,15 +60,24 @@ function firstFailure(game: AnyGame, start: World<any>, steps: Steps, check: Che
   }
 }
 
+/** Write a run down as a recording and the step that breaks the check. */
+function brokenRun(game: AnyGame, start: StartOf<AnyGame>, steps: Steps, reason: string): BrokenRun {
+  const recorder = createRecorder(game, start);
+  for (const actions of steps.slice(0, -1)) recorder.record(_runStep(game, recorder.world, actions));
+  return { recording: recorder.recording(), actions: steps.at(-1) ?? null, reason };
+}
+
 /** Leave out steps and actions for as long as the same check still fails. */
-function shrink(game: AnyGame, { origin, start }: Play, found: Steps, check: Check, reason: string, expired: () => boolean): Counterexample {
-  const original = { steps: found, reason };
-  const replayed = firstFailure(game, start, found, check);
-  if (!replayed) return { ...origin, steps: found, reason, minimal: false, repeats: false, original };
+function shrink(game: AnyGame, first: World<any>, original: BrokenRun, check: Check, expired: () => boolean): Counterexample {
+  const { recording, actions, reason } = original;
+  const { start } = recording;
+  const found: Steps = actions ? [...recording.ticks, actions] : [];
+  const replayed = firstFailure(game, first, found, check);
+  if (!replayed) return { ...original, minimal: false, repeats: false, original };
   let best = { steps: found.slice(0, replayed.after), reason: replayed.reason };
 
   function accept(steps: Steps): boolean {
-    const failure = firstFailure(game, start, steps, check);
+    const failure = firstFailure(game, first, steps, check);
     // Two rules that throw are two problems, so an error must stay the same one.
     if (!failure || (check.id === _STEPS_COMPLETE && failure.reason !== reason)) return false;
     best = { steps: steps.slice(0, failure.after), reason: failure.reason };
@@ -93,7 +101,12 @@ function shrink(game: AnyGame, { origin, start }: Play, found: Steps, check: Che
       }
     }
   }
-  return { ...origin, ...best, minimal: !expired(), repeats: true, original };
+  try {
+    return { ...brokenRun(game, start, best.steps, best.reason), minimal: !expired(), repeats: true, original };
+  } catch {
+    // The same steps ran a moment ago, so a rule does not give the same result every time.
+    return { ...original, minimal: false, repeats: false, original };
+  }
 }
 
 /** Play games, check every moment and count what happened. */
@@ -105,40 +118,42 @@ function playAndCheck(game: AnyGame, plays: Iterable<Play>, expired: () => boole
     ? { cause: "unsupported", detail: unsupported.join(". ") }
     : undefined;
 
-  function fail(tally: Tally, play: Play, trace: Steps, reason: string): void {
-    tally.counterexample = shrink(game, play, [...trace], tally.check, reason, expired);
-  }
+  function playOne({ start, next }: Play): void {
+    // Hashes are worked out for the runs that end up in the report.
+    const recorder = createRecorder(game, start, { hashes: false });
+    const first = recorder.world;
 
-  function look(play: Play, trace: Steps, moment: Parameters<Check["run"]>[1]): void {
-    for (const tally of tallies) {
-      if (tally.counterexample || tally.stopped) continue;
-      tally.cases++;
-      try {
-        const outcome = tally.check.run(game, moment);
-        if (outcome !== null) tally.applicable++;
-        if (typeof outcome === "string") fail(tally, play, trace, outcome);
-      } catch (error) {
-        tally.stopped = { cause: "error", detail: `the check failed: ${message(error)}` };
+    function fail(tally: Tally, actions: readonly any[] | null, reason: string): void {
+      tally.counterexample = shrink(game, first, { recording: recorder.recording(), actions, reason }, tally.check, expired);
+    }
+
+    function look(moment: Parameters<Check["run"]>[1]): void {
+      for (const tally of tallies) {
+        if (tally.counterexample || tally.stopped) continue;
+        tally.cases++;
+        try {
+          const outcome = tally.check.run(game, moment);
+          if (outcome !== null) tally.applicable++;
+          if (typeof outcome === "string") fail(tally, moment.step?.actions ?? null, outcome);
+        } catch (error) {
+          tally.stopped = { cause: "error", detail: `the check failed: ${message(error)}` };
+        }
       }
     }
-  }
 
-  function playOne(play: Play): void {
-    const trace: (readonly any[])[] = [];
-    let world = play.start;
-    look(play, trace, { world });
-    while (!expired()) {
-      const chosen = play.next(world, trace.length);
+    look({ world: first });
+    for (let taken = 0; !expired(); taken++) {
+      const before = recorder.world;
+      const chosen = next(before, taken);
       if (!chosen) return;
-      trace.push(chosen);
       let result;
       try {
-        result = _runStep(game, world, chosen);
+        result = _runStep(game, before, chosen);
       } catch (error) {
         const complete = tallies.find(({ check }) => check.id === _STEPS_COMPLETE)!;
         complete.cases++;
         complete.applicable++;
-        if (!complete.counterexample) fail(complete, play, trace, message(error));
+        if (!complete.counterexample) fail(complete, chosen, message(error));
         stopped ??= { cause: "error", detail: `a game ended early: ${message(error)}` };
         return;
       }
@@ -147,8 +162,8 @@ function playAndCheck(game: AnyGame, plays: Iterable<Play>, expired: () => boole
       chosen.forEach(({ type }, index) => {
         if (Object.hasOwn(actions, type)) actions[type][refused.has(index) ? "refused" : "applied"]++;
       });
-      look(play, trace, { world: result.world, step: { before: world, actions: chosen, result } });
-      world = result.world;
+      look({ world: result.world, step: { before, actions: chosen, result } });
+      recorder.record(result);
     }
   }
 
@@ -215,8 +230,9 @@ const pureRules = "Rules and invariants read only what they are given";
  * @example
  * assertPassed(checkRandomPlay(skirmish, { seed: 1 }));
  */
-export function checkRandomPlay<G extends AnyGame>(game: G, options: RandomPlayOptions<StateOf<G>>): VerificationReport {
-  const { seed, start, timeLimitMs } = options;
+export function checkRandomPlay<G extends AnyGame>(game: G, options: RandomPlayOptions<G>): VerificationReport {
+  const { seed, timeLimitMs } = options;
+  const world = "world" in options ? options.world : undefined;
   const runs = wholeNumber("runs", options.runs ?? 100);
   const steps = wholeNumber("steps", options.steps ?? 50);
   const deadline = Date.now() + (timeLimitMs ?? Infinity);
@@ -227,8 +243,7 @@ export function checkRandomPlay<G extends AnyGame>(game: G, options: RandomPlayO
       // Two seeds, or the actions would follow the game's own dice.
       const [gameSeed, playSeed] = [seeds.int(0, 2 ** 31 - 1), seeds.int(0, 2 ** 31 - 1)];
       yield {
-        origin: start ? { start } : { seed: gameSeed },
-        start: start ?? createWorld(game, { seed: gameSeed }),
+        start: world ? { world } : { seed: gameSeed, ...("options" in options ? { options: options.options } : {}) },
         next: randomActions(game, createRng(playSeed), steps),
       };
     }
@@ -239,7 +254,7 @@ export function checkRandomPlay<G extends AnyGame>(game: G, options: RandomPlayO
     backend: { name: "arcane.random-play", version: ENGINE_VERSION },
     assumptions: [
       pureRules,
-      start ? "Every game starts from the given world" : "Every game starts from a new world",
+      world ? "Every game starts from the given world" : "Every game starts from a new world",
       game.turnBased ? "One action per step" : "Up to two actions per step",
       "Arguments come from the declared values and `choices`",
     ],
@@ -249,24 +264,21 @@ export function checkRandomPlay<G extends AnyGame>(game: G, options: RandomPlayO
 }
 
 /**
- * Play one written-out game and check every invariant after each step. Use it to replay a
- * counterexample or a recorded game.
+ * Play one written-out game and check every invariant after each step. To look at a counterexample
+ * again, give it `recording.start` and `[...recording.ticks, actions]`.
  *
  * @example
  * checkExample(skirmish, { seed: 7 }, [[{ type: "hit" }], [{ type: "hit" }]]);
  */
 export function checkExample<G extends AnyGame>(
-  game: G,
-  from: Readonly<{ seed: number }> | Readonly<{ start: World<StateOf<G>> }>,
-  steps: readonly (readonly ActionOf<G>[])[],
+  game: G, start: StartOf<G>, steps: readonly (readonly ActionOf<G>[])[],
 ): VerificationReport {
-  const start = "start" in from ? from.start : createWorld(game, from);
-  const play: Play = { origin: from, start, next: (_world, stepsTaken) => steps[stepsTaken] ?? null };
+  const play: Play = { start, next: (_world, stepsTaken) => steps[stepsTaken] ?? null };
   return createReport({
     method: "example",
     backend: { name: "arcane.example", version: ENGINE_VERSION },
     assumptions: [pureRules],
-    limits: { ...("seed" in from ? { seed: from.seed } : {}), steps: steps.length },
+    limits: { ...("seed" in start ? { seed: start.seed } : {}), steps: steps.length },
     ...playAndCheck(game, [play], () => false, []),
   });
 }

@@ -1,13 +1,15 @@
 import { describe, it, assert } from "./harness.ts";
 import { assertPassed, createReport, reportText } from "./report.ts";
-import type { Counterexample, Finding, Stopped, VerificationMethod } from "./report.ts";
+import type { BrokenRun, Counterexample, Finding, Stopped, VerificationMethod } from "./report.ts";
 
 const methods: VerificationMethod[] = ["example", "random-testing", "exhaustive", "proof"];
 const causes: Stopped["cause"][] = ["timeout", "unsupported", "error", "inconclusive"];
 const property = { id: "sum", revision: 2, description: "Coins are conserved" };
-const counterexample: Counterexample = {
-  seed: 1, steps: [], reason: "a coin is gone", minimal: true, repeats: true, original: { steps: [], reason: "a coin is gone" },
+const run: BrokenRun = {
+  recording: { format: "arcane.recording", version: 1, game: "bank", revision: 3, start: { seed: 1 }, ticks: [] },
+  actions: null, reason: "a coin is gone",
 };
+const counterexample: Counterexample = { ...run, minimal: true, repeats: true, original: run };
 
 /** The report of a backend that says it is a proof or a test, whatever it found. */
 function report(method: VerificationMethod, finding: Partial<Finding> = {}) {

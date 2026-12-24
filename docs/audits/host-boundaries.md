@@ -171,7 +171,7 @@ The existing batch is worth keeping. With one crossing per sprite, 10,000 take 1
 | Not run in Node | 1, hello-world, because of its package alias |
 | Check of the check | A wider viewport in the memory host fails the second comparison. A camera shifted by 1 in the shared code fails the first |
 
-The two sides ran on different V8 versions, so this is also a first parity result for #14. `Math.random` and `Date.now` were fixed in both, because several demos read them while drawing.
+The two sides ran on different V8 versions, so this is also a first parity result for #14. [check-parity.mjs](../../scripts/check-parity.mjs) now compares the state of whole games after every tick. `Math.random` and `Date.now` were fixed in both, because several demos read them while drawing.
 
 **Would be invalidated by** drawing. It shows that the interface carries what a renderer needs, not that a browser can draw it. Textures and sounds arrive late in a browser, and nothing here tested that. The fixed 60 Hz step hides any dependence on frame rate.
 
@@ -210,7 +210,7 @@ interface Host {
 
 | Issue | Implication |
 | --- | --- |
-| [#14](https://github.com/jsvd/arcane/issues/14) ticks and replay | Record `FrameInput`, or the actions made from it. Native physics repeats on one platform since its pair order was fixed. Check `sin` and `cos` before promising it across platforms. Rules must not call `performance`, `Date` or `Math.random` |
+| [#14](https://github.com/jsvd/arcane/issues/14) ticks and replay | Record `FrameInput`, or the actions made from it. Native physics repeats on one platform since its pair order was fixed. `Math.sin` and `Math.cos` [differ](../simulation.md#numbers) between Node and embedded V8, so rules use the ones in `runtime/sim`. Rules must not call `performance`, `Date` or `Math.random` |
 | [#25](https://github.com/jsvd/arcane/issues/25) materials | Make a material a resource with an ID, loaded like a texture. Do not add fields to the 22-value sprite record. Each batch creates its own GPU buffer, so measure batches, not calls |
 | [#26](https://github.com/jsvd/arcane/issues/26) depth and stencil | Make `FrameOutput` an ordered list of passes first. Today tilemaps reach the queue at once and sprites at the end of the frame, so draw order between them is lost and a mask has nowhere to start or stop |
 | [#36](https://github.com/jsvd/arcane/issues/36) browser | Implement `Host`, starting with the roguelike, which calls 15 ops today. Compare its frames with the memory host before drawing anything. The WGSL, sprite buffer and synchronous saves carry over |

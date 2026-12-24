@@ -1,11 +1,13 @@
 import { describe, it, assert } from "./harness.ts";
-import { checked, createWorld, defineGame, step } from "../sim/index.ts";
+import { checked, createWorld, decodeRecording, defineGame, encodeRecording, replay, step } from "../sim/index.ts";
 import type { Invariant } from "../sim/index.ts";
 import { checkExample, checkRandomPlay } from "./random-play.ts";
 import { assertPassed, reportText } from "./report.ts";
-import type { VerificationReport } from "./report.ts";
+import type { BrokenRun, VerificationReport } from "./report.ts";
 
 const resultOf = (report: VerificationReport, id: string) => report.results.find(({ property }) => property.id === id)!;
+/** Every step of a broken run, the breaking one last. */
+const stepsOf = ({ recording, actions }: BrokenRun): any[] => (actions ? [...recording.ticks, actions] : []);
 const verdicts = (report: VerificationReport) =>
   Object.fromEntries(report.results.map(({ property, verdict }) => [property.id, verdict]));
 const COMPLETE = "engine.steps-complete", ATOMIC = "engine.rejection-is-atomic";
@@ -42,23 +44,25 @@ describe("checkRandomPlay", () => {
     const { verdict, reason, counterexample } = resultOf(report, "stays-shut");
     assert.equal(verdict, "failed");
     assert.equal(reason, "opened by 213");
-    assert.deepEqual(counterexample!.steps, ["2", "1", "3"].map((digit) => [{ type: "press", digit }]));
+    assert.deepEqual(stepsOf(counterexample!), ["2", "1", "3"].map((digit) => [{ type: "press", digit }]));
     assert.equal(counterexample!.minimal, true);
     assert.equal(counterexample!.repeats, true);
-    assert.ok(counterexample!.original.steps.length > 3);
+    assert.ok(stepsOf(counterexample!.original).length > 3);
     assert.throws(() => assertPassed(report), /FAILED: stays-shut \(revision 2.*opened by 213[\s\S]*1\. press digit="2"/);
   });
 
   it("reports the same thing as a live step on the same actions", () => {
     const { counterexample } = resultOf(checkRandomPlay(vault(), { seed: 5 }), "stays-shut");
     const game = checked(vault());
-    let world = createWorld(game, { seed: counterexample!.seed! });
-    const steps = counterexample!.steps as Parameters<typeof step<typeof game>>[2][];
-    for (const actions of steps.slice(0, -1)) world = step(game, world, actions).world;
-    assert.throws(() => step(game, world, steps.at(-1)!), /"stays-shut" \(revision 2\): opened by 213/);
-    // The original, longer game fails for the same reason.
-    const original = checkExample(vault(), { seed: counterexample!.seed! }, counterexample!.original.steps as typeof steps);
-    assert.equal(resultOf(original, "stays-shut").reason, "opened by 213");
+    for (const run of [counterexample!, counterexample!.original]) {
+      // The recording is an ordinary one. It plays up to the step that breaks the invariant.
+      const { world, divergence } = replay(game, decodeRecording<typeof game>(encodeRecording(run.recording)));
+      assert.equal(divergence, null);
+      assert.throws(() => step(game, world, run.actions as any), /"stays-shut" \(revision 2\): opened by 213/);
+      assert.equal(resultOf(checkExample(game, run.recording.start, stepsOf(run)), "stays-shut").reason, "opened by 213");
+    }
+    // Hashes let a later replay notice that the rules changed.
+    assert.equal(counterexample!.recording.hashes!.length, 3);
   });
 
   it("gives the same report for the same seed, as plain data", () => {
@@ -152,15 +156,29 @@ describe("checkRandomPlay", () => {
 
   it("starts from a given world, and records it with a failure", () => {
     const game = vault();
-    const start = { ...createWorld(game, { seed: 1 }), state: { pressed: "21", open: false } };
-    const { counterexample } = resultOf(checkRandomPlay(game, { seed: 5, start }), "stays-shut");
-    assert.deepEqual(counterexample!.steps, [[{ type: "press", digit: "3" }]]);
-    assert.deepEqual(counterexample!.start, start);
-    assert.equal(counterexample!.seed, undefined);
+    const world = { ...createWorld(game, { seed: 1 }), state: { pressed: "21", open: false } };
+    const { counterexample } = resultOf(checkRandomPlay(game, { seed: 5, world }), "stays-shut");
+    assert.deepEqual(stepsOf(counterexample!), [[{ type: "press", digit: "3" }]]);
+    assert.deepEqual(counterexample!.recording.start, { world });
 
-    const broken = { ...start, state: { pressed: "213", open: true } };
-    const atOnce = resultOf(checkRandomPlay(game, { seed: 5, start: broken }), "stays-shut").counterexample!;
-    assert.deepEqual([atOnce.steps, atOnce.reason], [[], "opened by 213"]);
+    const broken = { ...world, state: { pressed: "213", open: true } };
+    const atOnce = resultOf(checkRandomPlay(game, { seed: 5, world: broken }), "stays-shut").counterexample!;
+    assert.deepEqual([atOnce.recording.ticks, atOnce.actions, atOnce.reason], [[], null, "opened by 213"]);
+  });
+
+  it("passes start options to every game and records them", () => {
+    const game = defineGame({
+      id: "stock", revision: 1, turnBased: true,
+      setup: (_rng, { apples }: { apples: number }) => ({ apples }),
+      actions: { eat: { description: "Eat an apple", run: (s) => ({ apples: s.apples - 1 }) } },
+      invariants: [{ id: "some-left", revision: 1, description: "One apple is left", state: ({ apples }) => apples > 0 || "all gone" }],
+    });
+    const { counterexample } = resultOf(checkRandomPlay(game, { seed: 5, options: { apples: 4 } }), "some-left");
+    assert.equal(stepsOf(counterexample!).length, 4);
+    const { start } = counterexample!.recording;
+    assert.deepEqual("options" in start && start.options, { apples: 4 });
+    // @ts-expect-error setup needs its options
+    void (() => checkRandomPlay(game, { seed: 5 }));
   });
 
   it("refuses limits that would explore nothing", () => {
@@ -245,7 +263,7 @@ describe("rules that go wrong in random play", () => {
       found.add(reason!);
       assert.equal(verdict, "failed");
       // Without the key the door fails too, but in another way.
-      assert.deepEqual(counterexample!.steps.map(([action]) => (action as { type: string }).type),
+      assert.deepEqual(stepsOf(counterexample!).map(([action]) => action.type),
         reason === 'Action "open" failed: the key broke' ? ["take", "open"] : ["open"]);
       assert.equal(resultOf(report, "fine").reason, `error: a game ended early: ${counterexample!.original.reason}`);
       assert.equal(resultOf(report, "fine").verdict, "unknown");
@@ -263,7 +281,7 @@ describe("rules that go wrong in random play", () => {
     const report = checkRandomPlay(game, { seed: 1, runs: 1 });
     const { verdict, counterexample } = resultOf(report, "early");
     assert.deepEqual([verdict, counterexample!.repeats, counterexample!.minimal], ["failed", false, false]);
-    assert.equal(counterexample!.steps.length, counterexample!.original.steps.length);
+    assert.equal(counterexample!.recording, counterexample!.original.recording);
     assert.match(reportText(report), /did not break it. A rule reads something outside the world/);
   });
 });
@@ -282,7 +300,7 @@ describe("real-time games", () => {
     });
     const report = checkRandomPlay(bomb, { seed: 1 });
     // Lit in the first tick, it burns in that tick and the next two.
-    assert.deepEqual(resultOf(report, "safe").counterexample!.steps, [[{ type: "light" }], [], []]);
+    assert.deepEqual(stepsOf(resultOf(report, "safe").counterexample!), [[{ type: "light" }], [], []]);
     assert.equal(verdicts(report)[ATOMIC], "passed-within-bounds");
     assert.match(reportText(report), /2\. \(no action\)/);
   });

@@ -93,6 +93,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
       - run: npm install
       - run: cargo run -- test
+      - name: Compare whole games between Node and embedded V8
+        run: node scripts/check-parity.mjs
       - name: Create, test and describe new projects
         run: ./scripts/smoke-test.sh
         env:

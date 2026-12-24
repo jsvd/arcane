@@ -1,3 +1,4 @@
+import type { Recording } from "../sim/recording.ts";
 import { ENGINE_VERSION } from "./version.ts";
 
 /**
@@ -27,22 +28,23 @@ export type Stopped = Readonly<{
   detail: string;
 }>;
 
-/** A game that breaks a property. */
-export type Counterexample = Readonly<{
-  /** Seed for `createWorld`. Missing when the game began from `start`. */
-  seed?: number;
-  /** The first world, when it did not come from `createWorld`. */
-  start?: unknown;
-  /** The actions of each step. The last step breaks the property. No steps: the start breaks it. */
-  steps: readonly (readonly unknown[])[];
+/** A played game whose last step breaks a property. */
+export type BrokenRun = Readonly<{
+  /** The game up to that step. `replay` plays it. Refused actions are left out, because they change nothing. */
+  recording: Recording;
+  /** The actions of the step that breaks the property, refused ones included. Null when the first world does. */
+  actions: readonly unknown[] | null;
   /** What the property said. */
   reason: string;
+}>;
+
+/** The shortest broken run that was found, and the one it came from. */
+export type Counterexample = BrokenRun & Readonly<{
   /** True when no single step or action can be left out. A quite different, shorter game may still exist. */
   minimal: boolean;
   /** False when playing the steps again did not break the property, so a rule reads something outside the world. */
   repeats: boolean;
-  /** The game as it was found. */
-  original: Readonly<{ steps: readonly (readonly unknown[])[]; reason: string }>;
+  original: BrokenRun;
 }>;
 
 /** What a backend found out about one property. The verdict follows from it. */
@@ -63,7 +65,7 @@ export type VerificationResult = Finding & Readonly<{
   reason?: string;
 }>;
 
-/** Results as plain data. `JSON.stringify` keeps all of it. */
+/** Results as plain data, for `JSON.stringify`. */
 export type VerificationReport = Readonly<{
   format: "arcane.verification";
   /** Version of this format. */
@@ -134,9 +136,14 @@ function actionText(action: unknown): string {
   return [type, ...Object.entries(args).map(([name, value]) => `${name}=${JSON.stringify(value)}`)].join(" ");
 }
 
-function counterexampleText({ seed, steps, original, minimal, repeats }: Counterexample): string[] {
-  const from = seed === undefined ? "the given start" : `seed ${seed}`;
-  const shortened = steps.length < original.steps.length ? `, shortened from ${original.steps.length}` : "";
+const stepsOf = ({ recording, actions }: BrokenRun): readonly (readonly unknown[])[] =>
+  actions ? [...recording.ticks, actions] : [];
+
+function counterexampleText({ original, minimal, repeats, ...run }: Counterexample): string[] {
+  const { start } = run.recording;
+  const from = "world" in start ? `the given world at tick ${start.world.tick}` : `seed ${start.seed}`;
+  const [steps, before] = [stepsOf(run), stepsOf(original).length];
+  const shortened = steps.length < before ? `, shortened from ${before}` : "";
   return [
     `  From ${from}, ${steps.length} steps${shortened}${minimal ? "" : ", may not be minimal"}:`,
     ...steps.map((actions, i) => `  ${i + 1}. ${actions.map(actionText).join(" + ") || "(no action)"}`),

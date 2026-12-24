@@ -73,9 +73,9 @@ function fromGame(invariant: Invariant<any, any, any>): Check {
     run(_game, { world, step }) {
       if (invariant.state) return judge(invariant.state, invariant.when, world.state);
       if (!step) return null;
-      const { before, actions, result: { events, rejected } } = step;
+      const { before, actions, result: { events, applied, rejected } } = step;
       return judge(invariant.step, invariant.when,
-        { before: before.state, actions, after: world.state, events, rejected });
+        { before: before.state, actions, after: world.state, events, applied, rejected });
     },
   };
 }

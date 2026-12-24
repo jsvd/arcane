@@ -247,8 +247,8 @@ export const battler = defineGame({
       id: "cards-cost-energy",
       revision: 1,
       description: "A played card uses up its cost in energy and goes to the discard pile",
-      when: ({ actions, rejected }) => actions.length === 1 && actions[0].type === "playCard" && rejected.length === 0,
-      step({ before, actions: [action], after }) {
+      when: ({ applied }) => applied.length === 1 && applied[0].type === "playCard",
+      step({ before, applied: [action], after }) {
         const player = before.activePlayer;
         const [from, to] = [before.players[player], after.players[player]];
         const card = action.type === "playCard" ? from.hand[action.card] : undefined;

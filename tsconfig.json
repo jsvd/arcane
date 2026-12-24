@@ -37,7 +37,8 @@
   "include": [
     "runtime/**/*.ts",
     "demos/**/*.ts",
-    "templates/structured/**/*.ts"
+    "templates/structured/**/*.ts",
+    "scripts/parity/**/*.ts"
   ],
   "exclude": [
     "node_modules",

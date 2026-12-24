@@ -1,6 +1,7 @@
 import { seed as seedCursor } from "../state/prng.ts";
 import { createRng } from "../state/rng.ts";
-import type { Fields, SimGame, StateOf, World } from "./types.ts";
+import { _ruleScope } from "./rule-scope.ts";
+import type { AnyGame, Fields, NewWorld, SimGame, StateOf, World } from "./types.ts";
 import { _seal, _show } from "./values.ts";
 
 type Ordered = Readonly<{ id: string; after?: readonly string[]; on?: PropertyKey }>;
@@ -92,9 +93,9 @@ function checkFields(owner: string, fields: Fields, reserved: readonly string[],
  *   },
  * });
  */
-export function defineGame<S, const A, const E extends { readonly [type: string]: Fields } = {}>(
-  game: SimGame<S, A, E>,
-): SimGame<S, A, E> {
+export function defineGame<S, const A, const E extends { readonly [type: string]: Fields } = {}, O = undefined>(
+  game: SimGame<S, A, E, O>,
+): SimGame<S, A, E, O> {
   const problems: string[] = [];
   const events: Readonly<Record<string, Fields>> = game.events ?? {};
   for (const [name, { args = {} }] of Object.entries<{ args?: Fields }>(game.actions)) {
@@ -114,6 +115,12 @@ export function defineGame<S, const A, const E extends { readonly [type: string]
     if (id.startsWith("engine.")) problems.push(`Invariant "${id}" uses the engine's prefix. Rename it`);
     invariants.add(id);
   }
+  if (game.tickRate !== undefined) {
+    if (!(game.tickRate > 0 && game.tickRate < Infinity)) {
+      problems.push(`tickRate is ${_show(game.tickRate)}. Use a number of ticks per second, such as 60`);
+    }
+    if (game.turnBased) problems.push("A game cannot have both turnBased and tickRate. Remove one");
+  }
   const systems = order("System", game.systems ?? [], problems);
   const reactions = order("Reaction", game.reactions ?? [], problems);
   if (problems.length > 0) throw new Error(`Game "${game.id}" has problems:\n- ${problems.join("\n- ")}`);
@@ -121,11 +128,22 @@ export function defineGame<S, const A, const E extends { readonly [type: string]
 }
 
 /**
- * Create the first world of a game. It is plain data, so to start from another state write
- * `{ ...createWorld(game, { seed }), state }`.
+ * Create the first world of a game. It is plain data. The same seed and options give the same world.
+ * To start from a state that `setup` cannot make, write `{ ...createWorld(game, { seed }), state }`.
+ *
+ * @example
+ * let world = createWorld(sokoban, { seed: 1, options: { level: "#@$.#" } });
  */
-export function createWorld<G extends SimGame<any, any, any>>(game: G, options: { seed: number }): World<StateOf<G>> {
-  const rng = createRng(seedCursor(options.seed));
-  const state = _seal(game.setup(rng));
+export function createWorld<G extends AnyGame>(game: G, start: NewWorld<G>): World<StateOf<G>> {
+  const rng = createRng(seedCursor(start.seed));
+  const options = _seal(start.options, "options");
+  const nested = _ruleScope.active;
+  _ruleScope.active = true;
+  let state: StateOf<G>;
+  try {
+    state = _seal(game.setup(rng, options));
+  } finally {
+    _ruleScope.active = nested;
+  }
   return Object.freeze({ tick: 0, rng: rng.snapshot(), state });
 }

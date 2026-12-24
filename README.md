@@ -104,7 +104,7 @@ Save changes to `src/visual.ts` to reload the game. Reloading can reset gameplay
 
 **Scenes**: Scene stack, transitions (fade, wipe, iris), lifecycle hooks, save/load
 
-**Testing**: Headless execution, snapshot replay, invariants in random play, shrinking
+**Testing**: Headless execution, recordings and replay, invariants in random play, shrinking
 
 **Agent Protocol**: MCP server, HTTP inspector, `describe`/`inspect` CLI
 
