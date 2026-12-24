@@ -17,7 +17,7 @@ arcane/
 ├── CONTRIBUTING.md                — How to contribute (humans and agents)
 ├── LICENSE                        — Apache 2.0
 ├── Cargo.toml                     — Workspace root (core + cli)
-├── .github/workflows/ci.yml      — CI: Node tests, Rust tests, V8 tests
+├── .github/workflows/ci.yml      — CI: Node tests, Rust tests, GPU tests, V8 tests
 ├── docs/
 │   ├── engineering-philosophy.md  — The Three Laws, development principles, code personality
 │   ├── api-design.md              — LLM-friendly API rules, error design, naming
@@ -229,6 +229,8 @@ arcane/
 ├── scripts/
 │   ├── generate-declarations.sh   — Generates per-module .d.ts files from runtime source JSDoc
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
+│   ├── run-gpu-tests.sh           — Ignored renderer tests; needs a GPU or software Vulkan
+│   ├── smoke-demos.sh             — Starts every visual demo under Xvfb and checks that it renders
 │   ├── run-coverage.sh            — Node TS tests with V8 coverage
 │   └── run-coverage-rust.sh       — Rust tests with cargo-llvm-cov coverage
 ```
