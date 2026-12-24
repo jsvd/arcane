@@ -214,7 +214,8 @@ The native host makes one call for each kind of draw in a pass, whatever the num
 - Configurable adjacency rules per tile (north/east/south/west neighbor lists)
 - Constraint system: `reachability()`, `exactCount()`, `minCount()`, `maxCount()`, `border()`, `custom()`
 - `validateLevel()` — run constraints against a generated grid
-- `generateAndTest()` — retry generation until constraints pass or max attempts reached
+- `generateAndTest()` — generate many levels and count how many pass a test
+- `regenerate()` — generate again, for any generator, until a level is good or the attempts run out. It keeps the original seed and every reason
 - Seeded PRNG for deterministic generation
 
 ### Testing (`runtime/testing/`)
@@ -223,6 +224,7 @@ The native host makes one call for each kind of draw in a pass, whatever the num
 - **Sessions**: `createTASSession()` plays a game tick by tick, with named checkpoints and branches. It uses the game's own actions and its history is a [recording](simulation.md#recordings). [`seek` and `fork`](simulation.md#seek-and-fork) go to any tick of one
 - **Random play**: `checkRandomPlay()` plays seeded random games, checks the [invariants](simulation.md#invariants) of the game after each step and shortens a failing game
 - **Every state**: `checkReachableStates()` visits [every state](simulation.md#every-reachable-state) a small game can get to. It checks the invariants, whether a goal can be reached, and whether it can still be reached from everywhere
+- **Corpora**: `playCorpus()` lets scripted policies play many seeds, and `compareCorpora()` compares two versions of a game [seed by seed](simulation.md#comparing-versions-of-a-game), with sample sizes and intervals
 - **Verification reports**: `createReport()`, `reportText()` and `assertPassed()` keep "passed within these bounds" apart from "proved", and never pass a check that did not apply or did not finish
 - State snapshots for determinism verification
 - **Goal search**: `session.findActions()` runs the same breadth-first search over listed moves, each the actions of one tick, until it finds a goal. Check `status` before drawing a conclusion:

@@ -26,6 +26,10 @@ const INVARIANTS = "runtime/sim/invariants.test.ts";
 const RANDOM_PLAY = "runtime/testing/random-play.test.ts";
 const REPORT = "runtime/testing/report.test.ts";
 const EXPLORE = "runtime/testing/explore.test.ts";
+const CORPUS = "runtime/testing/corpus.test.ts";
+const ESTIMATE = "runtime/testing/estimate.test.ts";
+const REGENERATE = "runtime/procgen/regenerate.test.ts";
+const BALANCE = "demos/roguelike/balance.test.ts";
 const PUZZLE_SAVED = "demos/key-puzzle/failures.test.ts";
 const PUZZLE = "demos/key-puzzle/key-puzzle.test.ts";
 const FAILURE = "runtime/testing/failure.test.ts";
@@ -524,6 +528,89 @@ const faults = [
     ],
   },
   {
+    name: "corpus-follows-workers",
+    breaks: "A corpus lists its games in the order in which they were played",
+    file: "runtime/testing/corpus.ts",
+    from: "[...games].sort((a, b) => byText(a.policy, b.policy) || a.seed - b.seed)",
+    to: "[...games]",
+    caughtBy: [
+      [CORPUS, "gives the same report for any order and any split of the seeds", /./],
+      [BALANCE, "play the same games in parts and in another order", /./],
+    ],
+  },
+  {
+    name: "shared-policy-stream",
+    breaks: "All games of a policy draw from one stream, so a game depends on the ones before it",
+    file: "runtime/testing/corpus.ts",
+    from: "const rng = createRng(first.rng).fork();",
+    to: "const rng = ((globalThis as any).stream ??= createRng(1));",
+    caughtBy: [
+      [CORPUS, "gives the same report for any order and any split of the seeds", /./],
+      [BALANCE, "play the same games in parts and in another order", /./],
+      ["demos/roguelike/experiments/corpus.test.ts", "gives the trials of the baseline skeleton", /./],
+    ],
+  },
+  {
+    name: "blocked-level-played",
+    breaks: "A level that cannot be won counts against the policy",
+    file: "runtime/testing/corpus.ts",
+    from: 'if (blocked !== null) return unplayed("unreachable", blocked);',
+    to: "",
+    caughtBy: [
+      [CORPUS, "tells the ways a game can end apart", /unreachable/],
+      [BALANCE, "are replaced within a limit, with the original seed and the reason in the report", /./],
+    ],
+  },
+  {
+    name: "budget-is-defeat",
+    breaks: "A game that ran out of steps counts as lost",
+    file: "runtime/testing/corpus.ts",
+    from: 'return { outcome: "out-of-budget" };',
+    to: 'return { outcome: "lost" };',
+    caughtBy: [[CORPUS, "tells the ways a game can end apart", /out-of-budget/]],
+  },
+  {
+    name: "blocked-left-out",
+    breaks: "The completion rate leaves out blocked levels and crashes",
+    file: "runtime/testing/corpus-summary.ts",
+    from: "estimateShare(outcomes.won ?? 0, games.length)",
+    to: "estimateShare(outcomes.won ?? 0, games.length - (outcomes.unreachable ?? 0) - (outcomes.crash ?? 0))",
+    caughtBy: [[CORPUS, "counts every game and works out rates and means by policy", /./]],
+  },
+  {
+    name: "unlike-pairs",
+    breaks: "Corpora with other seeds or levels are compared as pairs",
+    file: "runtime/testing/corpus-summary.ts",
+    from: "JSON.stringify(before.starts) === JSON.stringify(after.starts)",
+    to: "true",
+    caughtBy: [[CORPUS, "refuses corpora that are not pairs", /did not fail|Missing expected exception|undefined/]],
+  },
+  {
+    name: "certain-from-two",
+    breaks: "Two cases are enough for an interval",
+    file: "runtime/testing/estimate.ts",
+    from: "const MIN_CASES = 10;",
+    to: "const MIN_CASES = 2;",
+    caughtBy: [[ESTIMATE, "gives no interval when the sample shows too little spread", /./]],
+  },
+  {
+    name: "narrow-interval",
+    breaks: "The interval holds the middle 80% of the means",
+    file: "runtime/testing/estimate.ts",
+    from: "resamples * 0.025",
+    to: "resamples * 0.1",
+    caughtBy: [
+      [ESTIMATE, "gives the interval that the binomial distribution predicts", /./],
+      [ESTIMATE, "covers the true mean about 95 times in 100", /of 400/],
+    ],
+  },
+  {
+    name: "replacement-is-neighbour",
+    breaks: "The replacement of a level is the level of the next seed",
+    file: "runtime/procgen/regenerate.ts",
+    from: "next = seeds.int(0, 2 ** 31 - 1)",
+    to: "next = next + 1",
+    caughtBy: [[REGENERATE, "does not hand out the level of a neighbouring seed", /101 !== 200/]],
     name: "forgotten-camera",
     breaks: "Without a window, the camera reads as the origin whatever was set, as before #81",
     file: "runtime/rendering/camera.ts",

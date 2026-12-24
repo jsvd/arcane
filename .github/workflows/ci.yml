@@ -21,6 +21,8 @@ jobs:
       - run: ./scripts/run-tests.sh
       - name: Reports name the version of the crates
         run: grep -F "$(grep -m1 -o '"[0-9][^"]*"' core/Cargo.toml)" runtime/testing/version.ts
+      - name: Scripted players give the same results on one worker and on two
+        run: node scripts/compare-policies.mjs --seeds 12 --workers 2 --check
       - name: Type-check runtime and demos
         run: npx -y -p typescript@5.9.3 tsc -p tsconfig.json
 

@@ -23,6 +23,14 @@ export { ENGINE_VERSION } from "./version.ts";
 export { createFailure, decodeFailure, encodeFailure, replayFailure, updateFailure } from "./failure.ts";
 export type { Failure, FailureTrace } from "./failure.ts";
 
+// Many games by scripted players, and what a rule change does to them
+export { mergeCorpora, playCorpus, randomLegal, recordGame } from "./corpus.ts";
+export type { CorpusGame, CorpusPlan, CorpusReport, Outcome, PlayedGame, Policy } from "./corpus.ts";
+export { compareCorpora, comparisonText, corpusText, summarizeCorpus } from "./corpus-summary.ts";
+export type { Change, Pair, PolicyComparison, PolicySummary } from "./corpus-summary.ts";
+export { estimateMean, estimateShare } from "./estimate.ts";
+export type { Estimate } from "./estimate.ts";
+
 // Sessions for stepping, branching and goal search
 export { createTASSession } from "./tas.ts";
 export type {
