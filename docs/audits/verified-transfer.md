@@ -101,7 +101,7 @@ The other cost is code: about 540 lines for the rule, the interpreter, the encod
 
 **Pinned.** [z3-requirements.txt](../../scripts/z3-requirements.txt) names one version with the hash of each wheel. The command refuses another version. Only Linux x64 was tried. A normal build, the tests, CI and `arcane new` do not use it.
 
-**After a deliberate rule change,** a test fails until `node scripts/prove-transfer.mjs --write` has written the new theorem. Review its difference like code. A removed promise or a narrower condition shows there.
+**After a deliberate rule change,** a test fails until `node scripts/prove-transfer.mjs --write` has written the new theorem. Review its difference like code. A removed promise or a narrower condition shows there. The same command writes `evidence.json`, from which CI can tell whether the proof is still about the current files. See [Reviewing promises](../reviewing-promises.md).
 
 ## A solver or a deductive tool
 

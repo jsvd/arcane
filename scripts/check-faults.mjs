@@ -1,5 +1,6 @@
 // Node 24. Break a copy of the engine on purpose and check that the tests notice for the right reason.
 // node scripts/check-faults.mjs [fault name...]
+// node scripts/check-faults.mjs --list     print the faults as JSON and run nothing
 //
 // Each fault replaces one piece of source text in a temporary copy. A named test must then fail with
 // a named message. Any other failure, such as a syntax error, does not count. The working tree is
@@ -55,6 +56,8 @@ const ASSETS = "runtime/assets/build.test.ts";
 const COMPARE = "runtime/assets/compare.test.ts";
 const ATLAS = "runtime/rendering/atlas.test.ts";
 const KNIGHT = "demos/knight/knight.test.ts";
+const PROMISES = "scripts/promises/inventory.test.ts";
+const PULL_REQUEST = "scripts/promises/pull-request.test.ts";
 
 const faults = [
   {
@@ -1257,13 +1260,63 @@ const faults = [
     from: "footY: mine.y - theirs.y,",
     to: "footY: 0,",
     caughtBy: [[COMPARE, "counts lost, added and recolored pixels, and feet that slide and lift", /footY/]],
+    name: "same-name-same-promise",
+    breaks: "A promise that kept its name counts as unchanged",
+    file: "scripts/promises/inventory.ts",
+    from: 'valueChanges(name, "", old[key], now[key])',
+    to: "[] as Change[]",
+    caughtBy: [
+      [PROMISES, "shows a promise that applies to fewer cases, although its name and revision are the same", /0 !== 2/],
+      [PROMISES, "tells a lower bound from a higher one", /0 !== 1/],
+    ],
+  },
+  {
+    name: "removed-promise-unseen",
+    breaks: "Only what is there now is compared, so a removed promise goes unnoticed",
+    file: "scripts/promises/inventory.ts",
+    from: "Object.keys({ ...old, ...now })",
+    to: "Object.keys(now)",
+    caughtBy: [[PROMISES, "names a promise that was removed, and the check that lost it", /1 !== 2/]],
+  },
+  {
+    name: "assumption-is-progress",
+    breaks: "A new assumption is listed as something that was only added",
+    file: "scripts/promises/inventory.ts",
+    from: 'field === "assumptions" || ',
+    to: "",
+    caughtBy: [[PROMISES, "shows assumptions that came and went", /more: .*added to assumptions/]],
+  },
+  {
+    name: "stale-proof-counts",
+    breaks: "A proof still counts after the files that it is about changed",
+    file: "scripts/promises/sources.mjs",
+    from: "hashes[file] !== now[file]",
+    to: "false",
+    caughtBy: [[PULL_REQUEST, "that weakens promises fails, and still asks for a review once the copy is written", /removed from results/]],
+  },
+  {
+    name: "unfinished-check-accepted",
+    breaks: "The result of a check that ran out of time can be written as reviewed",
+    file: "scripts/check-promises.mjs",
+    from: "const report = run();\n    assertPassed(report);",
+    to: "const report = run();",
+    caughtBy: [[PULL_REQUEST, "cannot accept a check that ran out of time, or a proof without its evidence", /card-battler-random-play/]],
   },
 ];
+
+// For check-promises.mjs, which notices when a fault or one of its tests is gone.
+if (process.argv[2] === "--list") {
+  const caughtBy = (fault) => fault.caughtBy.map(([file, test]) => `${file} > ${test}`);
+  console.log(JSON.stringify(faults.map((fault) => ({ name: fault.name, breaks: fault.breaks, caughtBy: caughtBy(fault) }))));
+  process.exit();
+}
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
 for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer", "demos/knight"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
+for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer", "scripts"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
+for (const dir of ["runtime", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle", "demos/two-storey-ruin", "demos/verified-transfer"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
 
 /** Run test files in the copy. Returns the number of passing tests and each failure with its reason. */
 async function runTests(files) {

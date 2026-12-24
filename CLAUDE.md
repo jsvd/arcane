@@ -32,6 +32,7 @@ arcane/
 │   ├── roadmap.md                 — Historical phase archive
 │   ├── technical-decisions.md     — ADR-style decision log
 │   ├── save-migrations.md         — Save versions, writing a migration, replays and saves
+│   ├── reviewing-promises.md      — What CI flags when a promise gets weaker, and how to accept a change
 │   ├── documentation-refresh.md   — Checklist for auditing and refreshing all docs
 │   ├── publishing-guide.md        — crates.io release process and checklist
 │   ├── testing-hot-reload.md      — Hot-reload implementation details and debugging
@@ -173,6 +174,7 @@ arcane/
 │   │   ├── constraints.ts         — createDistanceJoint(), createRevoluteJoint(), removeConstraint()
 │   │   ├── query.ts               — queryAABB(), raycast(), getContacts()
 │   │   └── index.ts               — Barrel export (aabb helpers + physics engine API)
+│   ├── assets/                    — Build time only: *.assets.json into checked sheets and a module. Games never import it
 │   ├── rendering/
 │   │   ├── types.ts               — TextureId, SpriteOptions, CameraState, TilemapId
 │   │   ├── atlas.ts               — SpriteAtlas: loadAtlasFromDef(), UV normalization, tag queries
@@ -262,6 +264,7 @@ arcane/
 │   ├── isometric-dungeon/         — Phase 22 demo: isometric 2.5D, coordinate transforms, depth sorting
 │   ├── juice-showcase/            — Phase 9 demo: tweening, particles, camera shake
 │   ├── key-puzzle/                — Dead end found by a search of every state, and the level that fixes it
+│   ├── knight/                    — Character drawn as text, built by runtime/assets, with a mirrored attack
 │   ├── lighting-showcase/         — Phase 19 demo: point/directional/spot lights, GI, day/night
 │   ├── menu-flow/                 — Phase 10 demo: scene management, save/load, menu flow
 │   ├── msdf-text-showcase/        — MSDF text rendering: outlines, shadows, crisp scaling
@@ -284,7 +287,9 @@ arcane/
 │   ├── default/                   — Scaffolded project template (AGENTS.md, docs/, types/)
 │   └── structured/                — src/ of `arcane new --structured`: actions, rules, content, tests
 ├── scripts/
+│   ├── evaluate-interpolation.mjs — Two plain in-betweening algorithms against hand-made frames
 │   ├── generate-declarations.sh   — Generates per-module .d.ts files from runtime source JSDoc
+│   ├── check-promises.mjs         — Compares promises, limits and faults with the reviewed copy in promises/
 │   ├── compare-policies.mjs       — Scripted players on two versions of the roguelike, on several workers
 │   ├── replay-failure.mjs         — Play saved failures again, or change what they expect
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
