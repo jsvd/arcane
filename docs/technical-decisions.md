@@ -387,6 +387,37 @@ Isometric levels with bridges and roofs need an order for tiles, walls and actor
 - The cost falls on games that skip versions. They have to read every **Breaking** line in between.
 - Reconsider it when a game that we do not maintain depends on Arcane, or at 1.0.
 
+## ADR-028: Modules Own Their Part and Ask for the Rest
+
+**Accepted, 24 December 2026.** The maintainer approved the direction in [#122](https://github.com/jsvd/arcane/issues/122): ordered pure modifiers, and modules that combine with a game into an ordinary game. The shape was chosen here.
+
+### Context
+Reactions run after a hit landed, so armor had to sit inside the function that applies damage. A game was one object, so a feature could not be written apart from it. Armor and poison for the [roguelike encounter](../demos/roguelike/modules) are the test.
+
+### Options
+All three were built and gave the same HP, armor and poison on every turn of an eight-turn fight.
+
+1. **Nothing new.** A hit waits in the state while reactions change it, then a second event lands it. The hero's hit and the skeleton's hit had to be taken out of the shared combat rules and written again, about 35 lines. Only one hit can wait at a time, so two enemies would need a queue. Every feature sees and writes the whole state, and parts are joined by hand.
+2. **Modifiers, and modules that read and write a declared view of the game's state.** Modules can do more without asking. But poison had to know how the hero dies and how a turn passes, and it would keep the old rule if the game changed it. Two modules can write one field, so every pair needs an order.
+3. **Modifiers, and modules that write only their own part.** To change the game, a module emits an event that the game reacts to.
+
+### Decision
+**The third.** `modifiable`, `modifiers` and `ctx.modify` in `defineGame`, and `defineModule` and `combine` in `runtime/sim/modules.ts`. See [Modules](simulation.md#modules).
+
+### Rationale
+- Every change of the game's state is still made by its own rules. Death is written once, and removing a module leaves a state that the game could have made.
+- Two modules never write the same field. What is left to order are modifiers, which the manifest reports without playing anything.
+- The price is that the owner of a game has to offer events. The encounter got two, `hurt` and `waited`, with a reaction each.
+- `step` only gained `ctx.modify`. Rules of a module are wrapped when the game is combined, so a game without modules runs the same code as before.
+- `defineModule` takes what a module is and what it does as two arguments. In one object, TypeScript did not know the declared reads in reactions and modifiers.
+- The combined ID holds the modules and revisions, so recordings, failures and reports needed no new field.
+
+**Left out,** because armor and poison did not need it: seeds and options in a module's `setup`, modifiable values declared by a module, values with several fields, a save version per module, and a `before`.
+
+**This would change it:** a module that needs a dozen events from its game, or a game that drops the parts of modules often because its rules do not spread the state.
+
+---
+
 ---
 
 ## ADR-029: Bones and Meshes in a Format of Our Own

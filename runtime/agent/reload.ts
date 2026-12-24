@@ -19,12 +19,15 @@ type Shape = string | { readonly [field: string]: Shape };
 /** The new game that some code starts with. */
 type Start = Readonly<{ seed: number; shape: Shape }>;
 
-/** What crosses from the old code to the new, as JSON. `save` is the text that a save slot would hold. */
+/** What crosses from the old code to the new, as JSON. `game` is the ID without modules. `save` is the text that a save slot would hold. */
 type Kept = Readonly<{
   game: string; tick: number; rng: World<unknown>["rng"]; version: number; save: string; start: Start | null;
 }>;
 
 const SLOT = "reload";
+
+/** A module that joins or leaves changes the ID, but it is still that game. The shape shows the change. */
+const nameOf = ({ id, base = id }: AnyGame): string => base;
 
 /** By game, because a game may register again with a world that is further on. */
 const starts = new WeakMap<AnyGame, Start>();
@@ -76,13 +79,13 @@ export function _createReload(config: SimAgentConfig<any>): ReloadHandler {
       const writer = createSaveStore<unknown>({ version, storage: createMemoryStorage(), prefix: "" });
       const saved = writer.save(state, { slot: SLOT });
       if (!saved.ok) throw new Error(saved.message);
-      const kept: Kept = { game: game.id, tick, rng, version, save: writer.readRaw(SLOT)!, start };
+      const kept: Kept = { game: nameOf(game), tick, rng, version, save: writer.readRaw(SLOT)!, start };
       return JSON.stringify(kept);
     },
 
     restore(json) {
       const kept: Kept = JSON.parse(json);
-      if (kept.game !== game.id) throw new Error(`The game was "${kept.game}" and is now "${game.id}"`);
+      if (kept.game !== nameOf(game)) throw new Error(`The game was "${kept.game}" and is now "${nameOf(game)}"`);
       // Random starts can differ without any change of the code
       if (kept.version === version && kept.start && start && kept.start.seed === start.seed) {
         const problem = shapeProblem(kept.start.shape, start.shape, "state");

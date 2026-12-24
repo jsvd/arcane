@@ -5,12 +5,18 @@ Use this [#43 baseline](https://github.com/jsvd/arcane/issues/43) to compare a r
 ## Run from the repository root
 
 ```sh
-node --test demos/roguelike/*.test.ts
+node --test demos/roguelike/*.test.ts demos/roguelike/modules/*.test.ts
 node scripts/check-encounter.mjs
 cargo run -- dev demos/roguelike/encounter-visual.ts
 ```
 
 The first command checks the expected trace and the generated control. The second runs headlessly, plays the viewer frame by frame with key presses, checks the HUD text it draws and prints one JSON record per action. The third opens the native viewer. Use **Space** to advance, **Tab** to switch routes and restart, and **R** to restart the selected route. **F** [forks](../../docs/simulation.md#seek-and-fork) onto the other route, one turn back if this one is complete, and **B** shows the next branch. A route ends at step six. **C** [compares other rules](#other-rules-for-the-skeleton).
+
+## Armor and poison
+
+[modules/](modules) adds two features without touching the encounter. [armor.ts](modules/armor.ts) takes 2 off hits on the hero until it is worn out. [poison.ts](modules/poison.ts) makes a hit cost 1 HP for three more turns and doubles the next one, and has an antidote. Neither knows of the other, and [game.ts](modules/game.ts) says that armor comes first. How they work: [Modules](../../docs/simulation.md#modules).
+
+The encounter offers three things to them: every hit asks for `damage` before it lands, `hurt` takes HP, and `waited` passes a turn. Its own rules never emit the last two. The viewer shows the plain encounter.
 
 ## Saved failures
 

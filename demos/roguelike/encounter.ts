@@ -2,7 +2,7 @@ import { createWorld, defineGame } from "../../runtime/sim/index.ts";
 import type { ActionOf, EventOf, RuleContext, World } from "../../runtime/sim/index.ts";
 import { FLOOR, isWalkable, STAIRS_DOWN, WALL } from "./dungeon.ts";
 import { computeFOV } from "./fov.ts";
-import { enemyTurn, heroTurn, type Direction, type Level } from "./roguelike.ts";
+import { enemyTurn, heroTurn, type Direction, type Landing, type Level } from "./roguelike.ts";
 
 export type Encounter = {
   game: Level;
@@ -18,7 +18,14 @@ const events = {
   moved: { who: ["hero", "skeleton"] },
   damage: { target: ["hero", "skeleton"], amount: "int" },
   escaped: {},
+  /** Asks the encounter to take HP from the hero, whatever armor there is. For modules: no rule here does. */
+  hurt: { amount: "int" },
+  /** Asks the encounter to let the hero wait. For modules too. */
+  waited: {},
 } as const;
+
+const modifiable = { damage: { value: "int", about: { target: ["hero", "skeleton"] } } } as const;
+type Context = RuleContext<typeof events, typeof modifiable>;
 
 /** Turns of Focus left. */
 export const focusLeft = ({ game, focusUntil }: Encounter): number => Math.max(0, focusUntil - game.turn);
@@ -27,13 +34,17 @@ export const focusLeft = ({ game, focusUntil }: Encounter): number => Math.max(0
 export const attackOf = (state: Encounter): number =>
   state.game.player.attack + (state.equipment === "Sword" ? 1 : 0) + (focusLeft(state) > 0 ? 2 : 0);
 
-const act = (state: Encounter, direction: Direction): Encounter =>
-  ({ ...state, game: heroTurn(state.game, direction, attackOf(state)) });
+/** Every hit comes through here before it lands, so that armor and the like can change it. */
+export const landing = (ctx: Context): Landing => (amount, { type }) =>
+  ctx.modify("damage", amount, { target: type === "player" ? "hero" : "skeleton" });
+
+const act = (state: Encounter, direction: Direction, landing?: Landing): Encounter =>
+  ({ ...state, game: heroTurn(state.game, direction, attackOf(state), landing) });
 
 const playing = ({ game }: Encounter) => game.phase === "playing" || "The encounter is over";
 
 /** The shared roguelike rules report only text, so read hits and moves from the change. */
-export function report(before: Level, after: Level, ctx: RuleContext<typeof events>): void {
+export function report(before: Level, after: Level, ctx: Context): void {
   const actors = [["hero", before.player, after.player], ["skeleton", before.entities[0], after.entities[0]]] as const;
   for (const [name, from, to] of actors) {
     if (from.pos.x !== to.pos.x || from.pos.y !== to.pos.y) ctx.emit("moved", { who: name });
@@ -46,6 +57,7 @@ export const encounter = defineGame({
   revision: 1,
   turnBased: true,
   events,
+  modifiable,
   setup: (): Encounter => {
     const width = 12, height = 7;
     const tiles = Array.from({ length: height }, (_, y) =>
@@ -96,7 +108,7 @@ export const encounter = defineGame({
         return act(state, direction).game !== state.game || "A wall is in the way";
       },
       run(state, { direction }, ctx) {
-        const next = act(state, direction);
+        const next = act(state, direction, landing(ctx));
         report(state.game, next.game, ctx);
         if (next.game.phase === "won") ctx.emit("escaped");
         return next;
@@ -109,7 +121,7 @@ export const encounter = defineGame({
       id: "enemies",
       run(state, ctx) {
         if (state.game.phase !== "playing") return state;
-        const game = enemyTurn(state.game);
+        const game = enemyTurn(state.game, undefined, landing(ctx));
         report(state.game, game, ctx);
         return { ...state, game };
       },
@@ -122,6 +134,19 @@ export const encounter = defineGame({
         return state;
       },
     },
+  ],
+
+  reactions: [
+    {
+      id: "hurt",
+      on: "hurt",
+      run(state, { amount }) {
+        const { player, phase } = state.game;
+        const hp = player.hp - amount;
+        return { ...state, game: { ...state.game, player: { ...player, hp }, phase: hp > 0 ? phase : "dead" } };
+      },
+    },
+    { id: "wait", on: "waited", run: (state) => act(state, "wait") },
   ],
 
   invariants: [
@@ -145,14 +170,15 @@ export const encounter = defineGame({
     },
     {
       id: "steps-are-short",
-      revision: 1,
+      revision: 2,
       description: "A unit moves at most one tile per turn, and the dead do not move or hit",
-      step({ before: { game: from }, after: { game: to } }) {
+      step({ before: { game: from }, after: { game: to }, events }) {
         const steps = [[from.player, to.player], ...from.entities.map((unit, i) => [unit, to.entities[i]])]
           .map(([a, b]) => ({ unit: a, steps: Math.abs(a.pos.x - b.pos.x) + Math.abs(a.pos.y - b.pos.y) }));
         const far = steps.find(({ unit, steps }) => steps > (unit.hp > 0 ? 1 : 0));
         if (far) return `${far.unit.name} moved ${far.steps} tiles with ${far.unit.hp} HP`;
-        return from.entities.some(({ hp }) => hp > 0) || to.player.hp === from.player.hp || "a dead enemy hit the hero";
+        const asked = events.reduce((sum, event) => event.type === "hurt" ? sum + event.amount : sum, 0);
+        return from.entities.some(({ hp }) => hp > 0) || to.player.hp === from.player.hp - asked || "a dead enemy hit the hero";
       },
     },
     {
@@ -191,6 +217,8 @@ export function eventText(event: EventOf<typeof encounter>): string {
       ? `The skeleton hits you for ${event.amount} damage!`
       : `You hit the skeleton for ${event.amount} damage.`;
     case "escaped": return "You descend the stairs... You win!";
+    case "hurt": return `You lose ${event.amount} HP.`;
+    case "waited": return "You wait.";
   }
 }
 

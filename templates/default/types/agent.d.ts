@@ -712,6 +712,15 @@ declare module "@arcane/runtime/agent" {
               source: string | null;
           }>[];
       }>[];
+      /** Values that modifiers change, in the order in which they run, and the rules that ask for them. */
+      modifiable: readonly Readonly<{
+          id: string;
+          askers: readonly string[];
+          modifiers: readonly Readonly<{
+              id: string;
+              source: string | null;
+          }>[];
+      }>[];
       invariants: readonly Readonly<{
           id: string;
           description: string;
@@ -769,7 +778,7 @@ declare module "@arcane/runtime/agent" {
   export type Impact = Head<"arcane.impact"> & More & Readonly<{
       target: string;
       source: string | null;
-      /** The rules that make it: those that write the field or emit the event. */
+      /** The rules that make it: those that write the field or emit the event, and the modifiers of a value. */
       producers: readonly Readonly<{
           by: string;
           basis: Basis;

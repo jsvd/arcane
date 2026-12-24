@@ -14,6 +14,19 @@ type Finder = Readonly<{
   reading(): string | null;
 }>;
 
+const written = new WeakMap<object, unknown>();
+
+// Say which function an engine wrapper stands for, so that tools show the text and line of that one.
+export function _writtenAs<F extends object>(wrapper: F, rule: unknown): F {
+  written.set(wrapper, rule);
+  return wrapper;
+}
+
+// The function that the author wrote.
+export function _written(rule: unknown): unknown {
+  return written.get(rule as object) ?? rule;
+}
+
 // The key under which `defineGame` keeps where it was called. A symbol, so that a copy of the game keeps it.
 export const _DEFINED_AT = Symbol("arcane.definedAt");
 
@@ -42,7 +55,7 @@ export function _placesOf(game: object): Finder {
     (ENGINE !== undefined && url.startsWith(ENGINE) && !defined?.url.startsWith(ENGINE));
   return {
     source: show(defined),
-    of: (rule) => show(locate(rule)),
+    of: (rule) => show(locate(_written(rule))),
     reading: () => show(framesOf(new Error().stack).find((frame) => !skipped(frame))),
   };
 }

@@ -208,15 +208,17 @@ From this repository, with the [encounter](../demos/roguelike/README.md):
 ```
 $ arcane explain game.player.hp --run damage --path game.player --entry demos/roguelike/encounter-visual.ts
 state.game.player.hp at tick 6 of run damage: 20 -> 16, attribution complete
-  20 -> 16  system:enemies  encounter.ts:111
-    read state.game.player.hp = 20  encounter.ts:40
-    read state.game.player.pos.x = 5  roguelike.ts:238
-    read state.game.player.pos.y = 3  roguelike.ts:239
+  20 -> 16  system:enemies  encounter.ts:123
+    read state.game.player.hp = 20  encounter.ts:51
+    read state.game.player.pos.x = 5  roguelike.ts:245
+    read state.game.player.pos.y = 3  roguelike.ts:246
     took whole, so it may use anything in: state.game.player
 Frames: unknown
 Unknown:
   Run "damage" is a recording, and frames are only known for the live game
 ```
+
+If the rule asked [modifiers](simulation.md#modifiers), each has a line, such as `modifier:absorb made damage {"target":"hero"} 4 -> 2  armor.ts:13`.
 
 Text is the default of the commands. `--json` gives what the MCP tools give: plain data with a `format` and a `version`. The tools give the text with `"text": true`.
 
@@ -240,9 +242,9 @@ registerAgent({
 });
 ```
 
-**Names.** A field is written as for `inspect`, `enemies.goblin.hp`, or as in a manifest, `state.enemies[0].hp`. One that starts with `state` is always read the second way. A target of `impact` is a field, or a rule or event such as `system:enemies` or `event:damage`. The part before the colon can be left out if only one thing has the name. Otherwise the answer is the code `ambiguous`, with the choices.
+**Names.** A field is written as for `inspect`, `enemies.goblin.hp`, or as in a manifest, `state.enemies[0].hp`. One that starts with `state` is always read the second way. A target of `impact` is a field, or a rule, event or value such as `system:enemies`, `event:damage` or `modifiable:damage`. The part before the colon can be left out if only one thing has the name. Otherwise the answer is the code `ambiguous`, with the choices.
 
-**Impact.** The search goes from a field to what reads it, from a rule to what it writes and emits, from an event to its reactions, and from a guard to its action. `distance` counts the rules on the shortest way, so what matters most comes first. Each thing is listed once, and loops end. It follows rules, not values: a rule that reads one field and writes another connects the two, even if they have nothing to do with each other.
+**Impact.** The search goes from a field to what reads it, from a rule to what it writes and emits, from an event to its reactions, from a modifier to the rules that ask for its value, and from a guard to its action. `distance` counts the rules on the shortest way, so what matters most comes first. Each thing is listed once, and loops end. It follows rules, not values: a rule that reads one field and writes another connects the two, even if they have nothing to do with each other.
 
 **What an answer leaves out, it says.**
 

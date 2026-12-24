@@ -76,7 +76,7 @@ fn the_command_and_the_server_give_the_same_answers() {
         (&["explain", "game.player.hp", "--run", "damage", "--tick", "6"], "explain",
             json!({"field": "game.player.hp", "run": "damage", "tick": 6}), "arcane.explanation"),
         (&["explain", "game.player.hp"], "explain", json!({"field": "game.player.hp"}), "arcane.explanation"),
-        (&["impact", "damage", "--limit", "2"], "impact", json!({"target": "damage", "limit": 2}), "arcane.impact"),
+        (&["impact", "event:damage", "--limit", "2"], "impact", json!({"target": "event:damage", "limit": 2}), "arcane.impact"),
         (&["impact", "equipment"], "impact", json!({"target": "equipment"}), "arcane.impact"),
     ];
     for (words, tool, arguments, format) in questions {

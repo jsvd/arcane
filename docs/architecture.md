@@ -281,6 +281,7 @@ See [ADR-022](technical-decisions.md#adr-022-one-host-interface) for the reasons
 ### Simulation (`runtime/sim/`)
 - A game is data plus rules: typed actions, ordered systems and reactions to events
 - One function, `step`, applies them for player input, agents, previews, tests and replays
+- `combine` adds [modules](simulation.md#modules), features with their own part of the state. The result is an ordinary game
 - See [Simulation](simulation.md)
 
 ### Height (`runtime/spatial/`)
