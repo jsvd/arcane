@@ -89,6 +89,7 @@ All engine operations are available as CLI commands:
 | `arcane mcp [entry.ts]` | Stdio MCP bridge (JSON-RPC over stdin/stdout). Auto-launches `arcane dev` if needed |
 | `arcane describe <entry.ts>` | Print text description of game state |
 | `arcane inspect <entry.ts> <path>` | Query specific state path |
+| `arcane call <entry.ts> <tool> [json] ...` | Send [MCP tools](#the-same-without-a-window) to a game without a window, in one process |
 | `arcane catalog [pack-id]` | Browse and select CC0 sprites/sounds in a visual browser UI. Persistent cross-pack cart. `--sounds` for sound packs, `--browser <app>` to choose browser |
 
 ### Claude Code Skills
@@ -142,23 +143,25 @@ Check `tools/list` against the [server definitions](../core/src/agent/mcp.rs) fo
 |---|---|---|
 | `get_state` | Get full game state or a nested path | `{ path?: string }` |
 | `describe_state` | Human-readable text description of game state | `{ verbosity?: "minimal" \| "normal" \| "detailed" }` |
-| `list_actions` | List all available actions the agent can take | *none* |
-| `execute_action` | Execute a registered game action | `{ name: string, args?: object }` |
+| `list_actions` | Actions with their arguments, whether each can run now, and why not | *none* |
+| `simulate_action` | Preview an action. The game does not change | `{ name, args?, tick?, world?, paths? }` |
+| `execute_action` | Run an action, by the rules that a player's input follows | `{ name, args?, tick?, world?, paths? }` |
+| `observe` | The last frame: tick, input, last held keys, probes, and the parts of the state you name | `{ paths?, probes? }` |
+| `play_frames` | Run frames now with the given keys and mouse, and return each one | `{ steps, capture?, scale?, tick?, world?, paths?, probes? }` |
 | `inspect_scene` | Query a specific dot-path in the state tree | `{ path: string }` |
 | `capture_snapshot` | Capture a snapshot of registered game state | *none* |
-| `simulate_action` | Preview a registered action on a cloned state | `{ name: string, args?: object }` |
 | `rewind` | Restore the snapshot taken at agent registration | *none* |
 | `run_tests` | Run the game tests | *none* |
 | `get_frame_stats` | Last frame: `fps`, `frame_ms` between frames, `script_ms` in the game script, `draw_calls` | *none* |
-| `capture_frame` | Capture a PNG, optionally scaled or cropped | `{ scale?, regionX?, regionY?, regionWidth?, regionHeight? }` |
+| `capture_frame` | Capture a PNG, optionally scaled or cropped, and the observation of the frame it shows | `{ scale?, regionX?, regionY?, regionWidth?, regionHeight? }` |
 | `hot_reload` | Trigger a hot-reload of the game script | *none* |
 
 ### Example: MCP session
 
-Start a game on a known port, from the repository root:
+Start a turn-based game on a known port, from the repository root:
 
 ```bash
-arcane dev demos/asteroids/asteroids.ts --mcp-port 4321
+arcane dev demos/roguelike/encounter-visual.ts --mcp-port 4321
 ```
 
 The server takes one JSON-RPC 2.0 message per HTTP POST. Initialize, then list the tools:
@@ -168,36 +171,109 @@ curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params
 curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
 ```
 
-List the game's actions, preview one, then execute it:
+Ask what can be done, preview one action, then do it:
 
 ```bash
-curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_actions","arguments":{}}}'
-curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"simulate_action","arguments":{"name":"togglePostProcess"}}}'
-curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"execute_action","arguments":{"name":"togglePostProcess"}}}'
-curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"inspect_scene","arguments":{"path":"postProcessEnabled"}}}'
+curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_actions"}}'
+curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"simulate_action","arguments":{"name":"move","args":{"direction":"right"},"tick":0,"paths":["game.player.pos","game.entities.enemy_0.pos"]}}}'
+curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"execute_action","arguments":{"name":"move","args":{"direction":"right"},"tick":0,"paths":["game.player.pos","game.entities.enemy_0.pos"]}}}'
 ```
 
-The last call answers:
+The text of the last answer is this JSON:
 
 ```json
-{"jsonrpc":"2.0","result":{"content":[{"type":"text","text":"false"}],"isError":false},"id":6}
+{
+  "status": "committed", "ok": true, "tick": 1, "world": "11bc429dd7c0f9",
+  "action": { "type": "move", "direction": "right" },
+  "events": [
+    { "type": "moved", "who": "hero", "cause": { "action": "move", "index": 0 } },
+    { "type": "moved", "who": "skeleton", "cause": { "system": "enemies" } }
+  ],
+  "changes": [
+    { "path": "game.player.pos.x", "before": 2, "after": 3 },
+    { "path": "game.entities.enemy_0.pos.x", "before": 9, "after": 8 }
+  ],
+  "view": { "game.player.pos": { "x": 3, "y": 3 }, "game.entities.enemy_0.pos": { "x": 8, "y": 3 } }
+}
 ```
 
-`simulate_action` and `execute_action` take the same `name` and optional `args` object. Both answer with `{ ok, state, error? }` as JSON text. Asteroids actions take no arguments. For an action that does, pass them as `"args":{...}`.
+| `status` | The live game |
+|---|---|
+| `committed` | Changed. `tick` is the new one |
+| `simulated` | Did not change. `events` and `changes` say what would happen |
+| `rejected` | Did not change. `code` and `error` say why |
+
+A result never has the whole state. Name the parts you need in `paths`. They come back in `view`, and `changes` then lists only what is below them. Without `paths` this step also lists each tile that came into sight, up to 100 changes. A list whose entries have a text `id` can be searched by it: `game.entities.enemy_0.hp`.
+
+### Ticks and stale actions
+
+A player, a timer or another agent can change the game between two requests. Send the `tick` you decided for, and the action runs only if the game is still there. The same request again, now that the game is at tick 1:
+
+```json
+{ "status": "rejected", "ok": false, "code": "stale", "tick": 1, "world": "11bc429dd7c0f9",
+  "error": "Stale: this was meant for tick 0, but the game is at tick 1. Nothing was done. Observe again" }
+```
+
+- After an undo or rewind the game can come back to the same tick another way. Send `world` too, from `observe` or the last result, to catch that.
+- In a demo that does not run on `step`, any frame may change the state. There every frame counts as a tick, and there is no `world`.
+- A real-time game moves on 60 times a second, so an action with a `tick` is nearly always stale. Leave it out, or use `play_frames`. There is no pause yet.
+- After a timeout (504) the action may still run. With a `tick` it is safe to send it again.
+
+| `code` | Meaning |
+|---|---|
+| `stale` | The game moved on. Observe again |
+| `unknown-action`, `invalid-arguments` | It can never run like this |
+| `unavailable` | The rules do not allow it now. `error` is the reason a player gets |
+| `error` | A rule, a handler or the game's `commit` threw |
+
+### Example: does the camera stop?
+
+`play_frames` runs frames at once, at 60 per second of game time, and reads no real input. Every frame comes back with its tick, keys, changes and probes. A probe is a function that the game registered to measure something. With `capture`, the last played frame is on the screen and in the answer.
+
+```bash
+arcane dev demos/isometric-dungeon/isometric-dungeon.ts --mcp-port 4321
+curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"play_frames","arguments":{"steps":[{"frames":90}],"probes":[]}}}'
+curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"play_frames","arguments":{"steps":[{"keys":["d"],"frames":40},{"frames":60}],"probes":["camera"],"capture":true}}}'
+```
+
+The camera moves on after D was released, for as long as the last step takes, and then stands still. `lastHeld` ties each position to the key that caused it:
+
+| Frame of the run | `input.keysDown` | `lastHeld` | `probes.camera.x` |
+|---|---|---|---|
+| 40 | `["d"]` | frame 40, `["d"]` | -318.66 |
+| 41 | `[]` | frame 40, `["d"]` | -316.66 |
+| 47 | `[]` | frame 40, `["d"]` | -304.66 |
+| 53 to 100 | `[]` | frame 40, `["d"]` | -304 |
+
+[camera-stop.test.ts](../demos/isometric-dungeon/camera-stop.test.ts) checks this without a window.
+
+### The same without a window
+
+`arcane call` loads a game headless and sends it the same tools, each followed by its arguments. It prints one line of JSON per tool. Every call starts a new game, so put a whole session into one:
+
+```bash
+arcane call demos/roguelike/encounter-visual.ts \
+  list_actions \
+  simulate_action '{"name":"move","args":{"direction":"right"},"tick":0}' \
+  execute_action '{"name":"move","args":{"direction":"right"},"tick":0}' \
+  observe '{"paths":["game.player.pos","game.entities.enemy_0"]}'
+```
+
+It stops with exit code 1 at the first tool that fails. No frame runs unless `play_frames` asks for it. There is no picture: `capture_frame`, and `play_frames` with `capture`, answer with the code `unsupported` before anything runs.
 
 ### Failures
 
 A tool that fails still answers with a result. `isError` is true and the text is JSON with an `error` string:
 
 ```bash
-curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"execute_action","arguments":{"name":"restart","args":"now"}}}'
+curl -s localhost:4321 -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"execute_action","arguments":{"name":"equip","args":"now"}}}'
 ```
 
 ```json
-{"jsonrpc":"2.0","result":{"content":[{"type":"text","text":"{\"error\":\"\\\"args\\\" must be an object\"}"}],"isError":true},"id":7}
+{"jsonrpc":"2.0","result":{"content":[{"type":"text","text":"{\"code\":\"bad-request\",\"error\":\"\\\"args\\\" must be an object\"}"}],"isError":true},"id":7}
 ```
 
-A rejected or throwing action also keeps `ok: false` and the unchanged state in that JSON. `run_tests` returns its output as plain text. An unknown tool or method, or a message that is not JSON, gets a JSON-RPC `error` instead of a result.
+Other codes are `unsupported`, for something this host or game cannot do, and those of a rejected action. `run_tests` returns its output as plain text. An unknown tool or method, or a message that is not JSON, gets a JSON-RPC `error` instead of a result.
 
 ### HTTP inspector
 
@@ -212,11 +288,14 @@ A rejected or throwing action also keeps `ok: false` and the unchanged state in 
 | `GET /frame_stats` | |
 | `GET /capture?scale=0.5` | |
 | `GET /health` | |
-| `POST /action`, `POST /simulate` | `{ "name": string, "args"?: object }` |
+| `GET /observe` | |
+| `POST /observe`, `POST /action`, `POST /simulate`, `POST /play` | The input of the tool, as above |
 | `POST /rewind` | none |
 | `POST /hot_reload` | none |
 
-A failed request has a status of 400 or more: 400 for a bad body, 404 for an unknown route or a game without `registerAgent()`, 422 for an action result with `ok: false`, 500 for a thrown error.
+A failed request has a status of 400 or more: 400 for a bad body, 404 for an unknown route or a game without `registerAgent()`, 409 for a stale action, 422 for any other rejected action, 500 for a thrown error, 501 for something this host or game cannot do.
+
+`/capture` answers with the PNG in base64. The headers `X-Arcane-Frame` and `X-Arcane-Tick` say which frame it shows. `/play` with `capture` has it in the field `image`.
 
 ### Architecture
 
@@ -229,12 +308,12 @@ Frame callback (cli/src/commands/dev.rs)
     ↓
 core/src/agent/dispatch.rs
     ↓ eval_to_string
-globalThis.__arcaneAgent (runtime/agent/protocol.ts)
+globalThis.__arcaneAgent (runtime/agent/protocol.ts), request() for the tools with parameters
     ↓ response
 Frame callback → channel → MCP Server → HTTP response
 ```
 
-The MCP server runs on a background thread. Requests are forwarded to the game loop via an MPSC channel and processed during the frame callback, so agent actions are synchronized with the game's update cycle.
+The MCP server runs on a background thread. Requests are forwarded to the game loop via an MPSC channel and answered before the next frame, so the frame shows what they did. A picture is taken from the frame that its observation describes, and no other request runs in between. [check-agent-window.mjs](../scripts/check-agent-window.mjs) checks this in a real window, with a game that draws its own tick.
 
 ### Registering an Agent in Your Game
 
@@ -259,8 +338,11 @@ registerAgent({
     },
   },
   describe: (s) => `Player at ${s.player.x},${s.player.y}`,
+  probes: { camera: getCamera },
 });
 ```
+
+`probes` measure what is not in the state. Both forms take them, and so does `game.state()`. They run on every observation and must not change anything.
 
 See [Simulation](simulation.md) for the first form.
 

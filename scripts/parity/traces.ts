@@ -11,9 +11,9 @@ import type { ActionOf, NewWorld, ReplayResult, SimGame, StateOf } from "../../r
 import { createRng } from "../../runtime/state/rng.ts";
 import type { Rng } from "../../runtime/state/rng.ts";
 import {
-  checkLine, clearance, legalSteps, lineOverlay, occupants, pickSurfaces, spaceToPixels, surfaceBelow, tileArea, traceSegment,
+  checkLine, clearance, compileLevel, legalSteps, levelProblems, lineOverlay, occupants, pickSurfaces, spaceToPixels, surfaceBelow, tileArea, traceSegment,
 } from "../../runtime/spatial/index.ts";
-import type { LineCheck, LineOverlay, Point3, SegmentHit, Volume } from "../../runtime/spatial/index.ts";
+import type { Level, LevelProblem, LevelSource, LineCheck, LineOverlay, Point3, SegmentHit, Volume } from "../../runtime/spatial/index.ts";
 
 const DIRECTIONS = ["up", "down", "left", "right"] as const;
 
@@ -120,6 +120,31 @@ const heights = defineGame({
   }],
 });
 
+/** A random level each tick, some of them broken. Its problems, its order and its decoration have to be the same. */
+const levels = defineGame({
+  id: "levels",
+  revision: 1,
+  setup: () => ({ level: null as Level | null, problems: [] as LevelProblem[], built: 0 }),
+  actions: {},
+  systems: [{
+    id: "compile",
+    run(s, { rng }) {
+      const row = () => Array.from({ length: 6 }, () => rng.pick([".", ".", ".", ".", ".", "o", "#"])).join("");
+      const source: LevelSource = {
+        legend: { ".": "floor", "o": "hole", "#": { name: "wall", height: 128 } },
+        rooms: [{ id: "low", map: [row(), row(), row(), "......"] }, { id: "high", at: [0, 4], z: 48, map: ["......", row(), row()] }],
+        connections: [{ id: "stairs", kind: "stairs", path: [{ room: "low", at: [0, 3], size: [6, 1] }, { room: "high", at: [0, 0], size: [6, 1] }] }],
+        walker: { height: 96, uses: ["stairs"] },
+        entrance: { id: "in", room: "low", at: [0, 3] },
+        exits: [{ id: "out", room: "high", at: [rng.int(0, 5), rng.int(0, 1)] }],
+        decoration: ["moss", "fern \u{1F33F}"].map((id) => ({ id, room: rng.pick(["low", "high"]), density: rng.float() * 1.5, seed: rng.int(-9, 9) })),
+      };
+      const problems = levelProblems(source);
+      return { problems, level: problems.length > 0 ? null : compileLevel(source), built: s.built + (problems.length > 0 ? 0 : 1) };
+    },
+  }],
+});
+
 function landing(solids: readonly Volume[], walker: Volume, dx: number, dy: number): Volume | null {
   const { x0, y0, x1, y1 } = walker.area;
   const area = { x0: x0 + dx, y0: y0 + dy, x1: x1 + dx, y1: y1 + dy };
@@ -220,6 +245,7 @@ export const traces: Record<string, Trace> = {
     i % 3 === 0 ? { type: "fly", ...rng.pick(legalSteps(space, MOVERS.raven, raven)) } as const
       : { type: "walk", ...rng.pick(legalSteps(space, MOVERS.hero, hero)) } as const,
   ])),
+  "levels": trace(levels, { seed: 34 }, 200, () => []),
   "lines": trace(lines, { seed: 31 }, 500, () => []),
   "number stress": trace(numbers, { seed: 5 }, 400, (rng) => [
     ...(rng.int(1, 3) === 1 ? [{ type: "turn", by: rng.float() * 3 } as const] : []),

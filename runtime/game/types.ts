@@ -326,6 +326,8 @@ export type GameStateConfig<S> = {
     description: string;
     args?: Array<{ name: string; type: string; description?: string }>;
   }>;
+  /** Optional measurements for agents, such as `camera: getCamera`. */
+  probes?: Record<string, () => unknown>;
 };
 
 /** Object returned by createGame(). */

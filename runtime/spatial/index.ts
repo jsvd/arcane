@@ -10,3 +10,8 @@ export { TRACE_LIMIT, traceSegment } from "./trace.ts";
 export type { SegmentHit } from "./trace.ts";
 export { checkLine, lineOverlay } from "./line.ts";
 export type { LineCheck, LineHit, LineOverlay } from "./line.ts";
+export { compileLevel, levelProblems } from "./level.ts";
+export type {
+  BlockSource, ConnectionSource, DecorationLayer, DecorationPiece, DecorationSource, Level, LevelProblem, LevelSource,
+  MapTile, PlaceSource, RoomSource, TileKind,
+} from "./level-types.ts";

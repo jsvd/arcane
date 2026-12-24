@@ -126,9 +126,13 @@ describe("registerAgent with a step game", () => {
 
   it("lists actions with their arguments", () => {
     assert.deepEqual(session().agent.listActions(), [
-      { name: "equip", description: "Take a weapon", args: [{ name: "item", type: '"club" | "sword"' }] },
-      { name: "attack", description: "Hit the ogre" },
-      { name: "curse", description: "Hit a bug" },
+      {
+        name: "equip", description: "Take a weapon", args: [{ name: "item", type: '"club" | "sword"' }],
+        availability: "available",
+        choices: [{ args: { item: "club" }, available: true }, { args: { item: "sword" }, available: true }],
+      },
+      { name: "attack", description: "Hit the ogre", availability: "available" },
+      { name: "curse", description: "Hit a bug", availability: "available" },
     ]);
   });
 

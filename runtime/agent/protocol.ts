@@ -1,20 +1,11 @@
-import type {
-  AgentConfig,
-  AgentProtocol,
-  AnySimGame,
-  SimAgentConfig,
-  ActionInfo,
-  ActionResult,
-  SimulateResult,
-  SnapshotData,
-  DescribeOptions,
-} from "./types.ts";
-import { defaultDescribe } from "./describe.ts";
-import { _createSimAgent } from "./sim.ts";
-import type { StateOf } from "../sim/types.ts";
-import { get } from "../state/query.ts";
+import { frameCount } from "../host/frame.ts";
 import { cloneSnapshot } from "../state/snapshot-codec.ts";
+import type { StateOf } from "../sim/types.ts";
 import { _errorMessage } from "../sim/values.ts";
+import { _createProtocol } from "./adapter.ts";
+import type { Adapter } from "./adapter.ts";
+import { _createSimAdapter } from "./sim.ts";
+import type { AgentConfig, AgentProtocol, AnySimGame, SimAgentConfig } from "./types.ts";
 
 declare const globalThis: { __arcaneAgent?: AgentProtocol<unknown> };
 
@@ -73,99 +64,53 @@ declare const globalThis: { __arcaneAgent?: AgentProtocol<unknown> };
 export function registerAgent<G extends AnySimGame>(config: SimAgentConfig<G>): AgentProtocol<StateOf<G>>;
 export function registerAgent<S>(config: AgentConfig<S>): AgentProtocol<S>;
 export function registerAgent(config: AgentConfig<any> | SimAgentConfig<any>): AgentProtocol<any> {
-  const protocol = "game" in config ? _createSimAgent(config) : createStateAgent(config);
-  (globalThis as any).__arcaneAgent = protocol;
+  const adapter = "game" in config ? _createSimAdapter(config) : createStateAdapter(config);
+  const protocol = _createProtocol<any>(adapter, config);
+  globalThis.__arcaneAgent = protocol;
   return protocol;
 }
 
 /** The agent side of a demo that keeps its state in variables. */
-function createStateAgent<S>(config: AgentConfig<S>): AgentProtocol<S> {
-  const { getState, setState } = config;
-  const initialState = cloneSnapshot(getState());
+function createStateAdapter<S>({ name, getState, setState, actions = {} }: AgentConfig<S>): Adapter<S> {
+  const initial = cloneSnapshot(getState());
+  let writes = 0;
 
-  const actions = config.actions ?? {};
-  const describeFn = config.describe ?? defaultDescribe;
-
-  type Action = NonNullable<typeof config.actions>[string];
-
-  /** Run a handler on a detached copy and validate its result. Never touches live state. */
-  function applyAction(action: Action, state: S, args: Record<string, unknown>): S {
-    return cloneSnapshot(action.handler(cloneSnapshot(state), args));
-  }
-
-  function parseArgs(argsJson?: string): Record<string, unknown> {
-    return argsJson ? JSON.parse(argsJson) : {};
-  }
-
-  /** Look up the action and check its arguments before running it. */
-  function withAction(name: string, argsJson: string | undefined, run: (action: Action) => ActionResult<S>): ActionResult<S> {
-    const action = actions[name];
-    if (!action) {
-      return { ok: false, state: getState(), error: `Unknown action: ${name}` };
-    }
-    try {
-      parseArgs(argsJson);
-    } catch (e) {
-      return { ok: false, state: getState(), error: `Invalid JSON args: ${_errorMessage(e)}` };
-    }
-    return run(action);
+  function write(state: S): void {
+    writes++;
+    setState(state);
   }
 
   return {
-    name: config.name,
+    name,
+    getState,
+    keepState: () => cloneSnapshot(getState()),
+    // The game may change its variables in any frame. A number that never comes back is safe to compare.
+    tick: () => frameCount() + writes,
 
-    getState(): S {
-      return getState();
+    listActions: () => Object.entries(actions).map(([action, { description, args }]) => ({
+      name: action,
+      description,
+      ...(args ? { args } : {}),
+      availability: "unknown",
+      reason: "This game does not run on step, so it cannot say. Simulate the action to find out",
+    })),
+
+    attempt(action, args) {
+      if (!Object.hasOwn(actions, action)) {
+        return { code: "unknown-action", error: `Unknown action ${JSON.stringify(action)}. Use ${Object.keys(actions).join(", ")}` };
+      }
+      try {
+        // On a detached copy, and its result has to be plain data too
+        const state = cloneSnapshot(actions[action].handler(cloneSnapshot(getState()), args));
+        return { state, commit: () => write(state) };
+      } catch (error) {
+        return { code: "error", error: `Action "${action}" failed: ${_errorMessage(error)}` };
+      }
     },
 
-    inspect(path: string): unknown {
-      return get(getState(), path);
-    },
-
-    describe(options?: DescribeOptions): string {
-      return describeFn(getState(), options ?? {});
-    },
-
-    listActions(): readonly ActionInfo[] {
-      return Object.entries(actions).map(([name, action]) => ({
-        name,
-        description: action.description,
-        ...(action.args ? { args: action.args } : {}),
-      }));
-    },
-
-    executeAction(name: string, argsJson?: string): ActionResult<S> {
-      return withAction(name, argsJson, (action) => {
-        try {
-          const state = applyAction(action, getState(), parseArgs(argsJson));
-          setState(state);
-          return { ok: true, state };
-        } catch (e) {
-          return { ok: false, state: getState(), error: `Action failed: ${_errorMessage(e)}` };
-        }
-      });
-    },
-
-    simulateAction(name: string, argsJson?: string): SimulateResult<S> {
-      return withAction(name, argsJson, (action) => {
-        try {
-          return { ok: true, state: applyAction(action, getState(), parseArgs(argsJson)) };
-        } catch (e) {
-          return { ok: false, state: getState(), error: `Simulation failed: ${_errorMessage(e)}` };
-        }
-      });
-    },
-
-    rewind(): S {
-      setState(cloneSnapshot(initialState));
-      return cloneSnapshot(initialState);
-    },
-
-    captureSnapshot(): SnapshotData<S> {
-      return {
-        state: cloneSnapshot(getState()),
-        timestamp: Date.now(),
-      };
+    rewind() {
+      write(cloneSnapshot(initial));
+      return cloneSnapshot(initial);
     },
   };
 }

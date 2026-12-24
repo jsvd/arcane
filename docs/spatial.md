@@ -261,9 +261,9 @@ Drawing order is not part of this module. `isoDepthLayer` still sorts by row and
 
 ## The two-storey ruin
 
-[ruin.ts](../demos/two-storey-ruin/ruin.ts) is a 5 by 5 level with two floors, stairs, a stairwell, a hole and a low wall. Navigation, sight, rendering and authoring use this one level, so that their answers can be compared. Its tests for [space](../demos/two-storey-ruin/ruin.test.ts) and for [lines](../demos/two-storey-ruin/sight.test.ts) have the expected values written out, and [navigation.test.ts](../demos/two-storey-ruin/navigation.test.ts) has the lengths of paths counted by hand.
+[ruin.ts](../demos/two-storey-ruin/ruin.ts) is a 5 by 5 level, written [as data](world-authoring.md#levels-as-data), with two floors, stairs, a stairwell, a hole and a low wall. Navigation, sight, rendering and authoring use this one level, so that their answers can be compared. Its tests for [space](../demos/two-storey-ruin/ruin.test.ts) and for [lines](../demos/two-storey-ruin/sight.test.ts) have the expected values written out, and [navigation.test.ts](../demos/two-storey-ruin/navigation.test.ts) has the lengths of paths counted by hand.
 
-[hunt.ts](../demos/two-storey-ruin/hunt.ts) is a small game on it, without a window. The hero walks, drops through holes and breaks floors. The ghoul hunts it over the stairs. The raven flies and gets in the way.
+[hunt.ts](../demos/two-storey-ruin/hunt.ts) is a small game on it. [hunt-visual.ts](../demos/two-storey-ruin/hunt-visual.ts) shows it in a window, drawn from the space in its state. The hero walks, drops through holes and breaks floors. The ghoul hunts it over the stairs. The raven flies and gets in the way.
 
 The queries are also compared with a [second implementation](../runtime/spatial/reference.test.ts) that counts unit cubes, in 400 random worlds. Movement is compared with [one](../runtime/spatial/movement-reference.test.ts) that pushes bodies through cubes in 200 random levels: every step, every reachable place and every path. Lines are compared with [another one](../runtime/spatial/trace-reference.test.ts) that only asks whether single points are inside, with whole numbers of any size: 6,000 lines in 500 small worlds, and 500 lines at the limit whose crossings almost coincide. The [parity check](simulation.md#the-same-result-in-every-host) runs them in Node and embedded V8.
 
@@ -271,7 +271,7 @@ The queries are also compared with a [second implementation](../runtime/spatial/
 
 - Volumes are boxes with rectangular holes. There are no slopes. Stairs are steps.
 - `surfaceBelow` looks at one point and does not check for room. A point inside a wall gives the floor under the wall.
-- `spaceProblems` does not report overlapping solids or stairs that nobody can climb. To test stairs for an actor, call `stepProblem` along them.
+- `spaceProblems` does not report overlapping solids or stairs that nobody can climb. [`compileLevel`](world-authoring.md#levels-as-data) does. To test stairs for another actor, call `stepProblem` along them.
 - Actors are at most one tile wide and stand in the middle of tiles.
 - A tile that two floors share by halves carries nobody.
 - Lines are straight and have no width. A thrown arc is several lines. A thick projectile needs more than one line too.

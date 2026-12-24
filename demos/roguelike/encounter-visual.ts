@@ -1,8 +1,10 @@
+import { registerAgent } from "../../runtime/agent/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
 import { isKeyPressed } from "../../runtime/rendering/index.ts";
 import { drawRect, rgb } from "../../runtime/ui/index.ts";
 import { STAIRS_DOWN, WALL } from "./dungeon.ts";
 import { createRecorder, fork, step } from "../../runtime/sim/index.ts";
+import type { StepResult } from "../../runtime/sim/index.ts";
 import { encounter, eventText, focusLeft, reloadStep, routes, statusText } from "./encounter.ts";
 
 const ink = rgb(232, 240, 244);
@@ -29,25 +31,37 @@ function forkRun() {
   live = runs.push({ route: other(route), recorder: createRecorder(encounter, start), events: [`Fork at turn ${tick}.`] }) - 1;
 }
 
+/** Keys and agents change the live run here. */
+function commit(result: StepResult<typeof encounter>): void {
+  runs[live].recorder.record(result);
+  runs[live].events = result.events.map(eventText);
+}
+
+/** An agent's rewind goes to the world it was registered with, so every switch needs a new one. */
+function registerLive(): void {
+  registerAgent({ game: encounter, world: () => runs[live].recorder.world, commit });
+}
+registerLive();
+
 const game = createGame({ background: rgb(15, 23, 33) });
 game.onFrame(({ vpW, vpH }) => {
   if (isKeyPressed("Tab")) {
     runs = [newRun(other(runs[live].route))];
     live = 0;
+    registerLive();
   } else if (isKeyPressed("r")) {
     runs = [newRun(runs[live].route)];
     live = 0;
+    registerLive();
   } else if (isKeyPressed("f")) {
     forkRun();
+    registerLive();
   } else if (isKeyPressed("b")) {
     live = (live + 1) % runs.length;
+    registerLive();
   } else if (isKeyPressed("Space")) {
-    const { route, recorder: { world, record } } = runs[live];
-    if (world.tick < routes[route].length) {
-      const result = step(encounter, world, [routes[route][world.tick]]);
-      record(result);
-      runs[live].events = result.events.map(eventText);
-    }
+    const { route, recorder: { world } } = runs[live];
+    if (world.tick < routes[route].length) commit(step(encounter, world, [routes[route][world.tick]]));
   }
   const { route, recorder: { world }, events } = runs[live];
 
