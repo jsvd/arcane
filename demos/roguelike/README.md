@@ -62,3 +62,7 @@ node scripts/sweep-spawns.mjs   # seeds 1 to 10,000; the tests cover 1 to 500
 ```
 
 **Generator version 2.** Version 1 is v0.26.1 and earlier. Seeds are not stored with a generator version, so a replay recorded as a seed plus inputs cannot say which one it needs. Where version 1 stacked enemies (3,400 of seeds 1–10,000), version 2 moves the later enemy, and a replay of that seed can diverge. Other seeds generate the same state. The random stream is the same for every seed. Saved snapshots store positions, so loading one does not move anything.
+
+## Next experiment
+
+The [enemy experiment brief](experiments/README.md) fixes the goals, limits and seeds for [#53](https://github.com/jsvd/arcane/issues/53). It uses this room and the same `movePlayer`.
