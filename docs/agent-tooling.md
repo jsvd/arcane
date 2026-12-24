@@ -99,11 +99,12 @@ All engine operations are available as CLI commands:
 
 | Skill | Description |
 |---|---|
-| `/test-all` | Run all 4 test suites (Node, V8, Rust, headless check) and report a unified summary |
-| `/phase-complete [N] [name]` | Phase transition checklist: run tests, discover new files, regenerate declarations, update status lines |
-| `/api-sync` | Regenerate `arcane.d.ts` from runtime source and check for drift |
-| `/release X.Y.Z` | Full release workflow: changelog, version bump, tests, commit, tag, push, crates.io publish, GitHub release |
-| `/verify` | Run all tests, regenerate declarations, type-check scaffolded project. The "did I break anything?" button |
+| `/test-all` | Run the tests in Node, embedded V8 and Rust, the type check, host parity and the headless build, and report what passed, failed or was skipped |
+| `/phase-complete [M4]` | Compare a milestone's exit criteria with evidence, run the checks, and prepare the update of [#4](https://github.com/jsvd/arcane/issues/4) |
+| `/api-sync` | Regenerate `templates/default/types/*.d.ts` from runtime source and check for drift |
+| `/release X.Y.Z` | Follow the [publishing guide](publishing-guide.md): version, notes, preflight and pull request, then after approval the tag, crates.io and GitHub release |
+| `/ci-check` | What CI found for a commit, and the first cause of each failure |
+| `/verify` | Run the checks of CI with `scripts/verify.mjs`. The "did I break anything?" button |
 
 ### Custom Agents
 

@@ -16,7 +16,7 @@ You have access to: Read, Grep, Glob (read-only). You do NOT modify files.
 
 | Module | File | What's inside |
 |---|---|---|
-| rendering | `types/rendering.d.ts` | sprites, camera, tilemap, lighting, audio, animation, text, shaders, effects, parallax |
+| rendering | `types/rendering.d.ts` | sprites, camera, tilemap, lighting, materials, masks, audio, animation, text, shaders, effects, parallax |
 | game | `types/game.d.ts` | createGame, entities, HUD, collision events, color sprites, widget helpers, transforms |
 | input | `types/input.d.ts` | action mapping, gamepad, touch, mouse, keyboard |
 | ui | `types/ui.d.ts` | buttons, sliders, toggles, text input, layout, focus, panels, bars |
@@ -32,6 +32,7 @@ You have access to: Read, Grep, Glob (read-only). You do NOT modify files.
 | procgen | `types/procgen.d.ts` | WFC, constraints, validation |
 | agent | `types/agent.d.ts` | agent protocol, registerAgent, MCP tools |
 | testing | `types/testing.d.ts` | test harness, random play, replay, recorded frames |
+| host | `types/host.d.ts` | how the engine talks to Rust. Games do not need it |
 
 ## Drawing Decision Tree
 

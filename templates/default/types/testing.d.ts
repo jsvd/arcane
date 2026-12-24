@@ -1232,4 +1232,5 @@ declare module "@arcane/runtime/testing" {
   /** The version of the engine in reports. `scripts/bump-version.sh` changes it with the crates. */
   export declare const ENGINE_VERSION = "0.26.1";
 
+  export type { InputOverride, } from "@arcane/runtime/rendering";
 }

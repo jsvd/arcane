@@ -31,7 +31,38 @@ src/
 Hot-reload: saving any `.ts` file loads the new code. A game that registers with `registerAgent({ game, world, commit })` goes on at the same tick. Any other game starts over. If the new code fails, the old code goes on, and the reason is in the terminal and in the answer of `hot_reload`.
 
 Imports use `@arcane/runtime/{module}`:
-`sim`, `state`, `rendering`, `ui`, `physics`, `spatial`, `pathfinding`, `tweening`, `particles`, `systems`, `scenes`, `persistence`, `input`, `agent`, `testing`, `game`
+`rendering`, `game`, `input`, `ui`, `state`, `sim`, `physics`, `tweening`, `particles`, `spatial`, `pathfinding`, `scenes`, `persistence`, `procgen`, `agent`, `testing`
+
+`host` also exists. It is how the engine talks to Rust, and a game does not need it. Files of your own game use relative paths with the extension, such as `./config.ts`.
+
+### How the Game Changes
+
+There are two ways. Both keep the rules in `game.ts` as pure functions, and `visual.ts` holds the current state.
+
+**Simple loop** — what a new project starts with. Each frame reads the keys, makes the next state and draws it:
+
+```typescript
+state = tick(state, ctx.dt); // what the player pressed goes into a third argument, `Input`
+renderWorld(state, ctx.viewport.width, ctx.viewport.height);
+```
+
+**Actions and `step`** — for turns, items, cards, undo, replays, or agents that play. A key and an agent send the same action:
+
+```typescript
+import { createWorld, step } from "@arcane/runtime/sim";
+import { shakeCamera } from "@arcane/runtime/tweening";
+import { game } from "./game.ts"; // made with defineGame()
+
+let world = createWorld(game, { seed: 42 });
+const result = step(game, world, [{ type: "attack" }]);
+world = result.world;                                              // the next state is world.state
+for (const event of result.events) {
+  if (event.type === "defeated") shakeCamera(4, 0.15);             // sounds and effects follow events
+}
+const refused = result.rejected[0]?.reason;                        // an illegal action changed nothing
+```
+
+The actions, the systems that run after them, and the reactions to events are registered in `defineGame()`. `arcane new <name> --structured` makes a small game of this kind to read.
 
 ## Development Workflow
 
@@ -57,9 +88,9 @@ Imports use `@arcane/runtime/{module}`:
 
 ### Engine Gotchas
 
-**0. CLI vs Agent Environments** — `arcane` is a native Rust binary, not an npm package. From a terminal: use `arcane dev`, `arcane test` directly. **In agent environments** (Claude Code, Cursor, etc.): use `/start`, `/check`, `/test-all` skills instead — they handle duplication prevention and unified reporting.
+**0. CLI vs Agent Environments** — `arcane` is a native Rust binary, not an npm package. From a terminal: use `arcane dev`, `arcane test` directly. **In agent environments** (Claude Code, Cursor, etc.): use the `/start` and `/check` skills instead. `/start` does not open a second window, and `/check` runs the type check and the tests.
 
-**1. Camera setup for scrolling games** — Default camera at (0,0) shows world from top-left. For player-following games, use `followTargetSmooth(player.x, player.y)` every frame.
+**1. Camera setup for scrolling games** — Default camera at (0,0) shows world from top-left. For player-following games, use `followTargetSmooth(player.x, player.y)` every frame. It centers the player, so do not subtract half the viewport yourself.
 
 **2. Hardcoding viewport size** — Never use `800`, `600`. Always: `const { width: VPW, height: VPH } = getViewportSize();`
 

@@ -8,7 +8,7 @@ Look up Arcane engine API declarations from the per-module type files in `types/
 
 ## Available Modules
 
-rendering, game, input, ui, state, sim, physics, tweening, particles, spatial, pathfinding, systems, scenes, persistence, procgen, agent, testing
+rendering, game, input, ui, state, sim, physics, tweening, particles, spatial, pathfinding, scenes, persistence, procgen, agent, testing, host
 
 ## Steps
 
@@ -24,7 +24,7 @@ The user provides one of:
 
 Print the module list above with paths:
 ```
-types/rendering.d.ts    — sprites, camera, tilemap, lighting, audio, animation, text, input
+types/rendering.d.ts    — sprites, camera, tilemap, lighting, materials, masks, audio, animation, text, input
 types/game.d.ts         — createGame, entities, HUD, collision events, widget helpers
 types/input.d.ts        — action mapping, gamepad, touch
 types/ui.d.ts           — buttons, sliders, toggles, text input, layout, focus
@@ -40,6 +40,7 @@ types/persistence.d.ts  — save/load, autosave, migrations
 types/procgen.d.ts      — WFC, constraints, validation
 types/agent.d.ts        — agent protocol, MCP tools
 types/testing.d.ts      — test harness, random play, replay, recorded frames
+types/host.d.ts         — how the engine talks to Rust. Games do not need it
 ```
 
 ### 2. Module name only — show full declarations

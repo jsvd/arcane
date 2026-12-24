@@ -10,7 +10,7 @@ export type MSDFMetrics = {
   glyphs: ReadonlyMap<number, MSDFGlyph>;
 };
 
-/** The atlas that core/src/renderer/msdf.rs generates: ASCII 32 to 127 in 16 columns and 6 rows. */
+/** @internal The atlas that core/src/renderer/msdf.rs generates: ASCII 32 to 127 in 16 columns and 6 rows. */
 export function builtinMetrics(): MSDFMetrics {
   const glyphs = new Map<number, MSDFGlyph>();
   for (let i = 0; i < 96; i++) {
@@ -22,7 +22,7 @@ export function builtinMetrics(): MSDFMetrics {
   return { fontSize: 8, lineHeight: 8, distanceRange: 4, glyphs };
 }
 
-/** Read the JSON that msdf-bmfont or msdf-atlas-gen writes next to an atlas. */
+/** @internal Read the JSON that msdf-bmfont or msdf-atlas-gen writes next to an atlas. */
 export function parseMetrics(json: string): MSDFMetrics {
   let data: any;
   try {

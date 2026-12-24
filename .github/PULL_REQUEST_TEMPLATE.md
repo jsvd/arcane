@@ -28,17 +28,21 @@ List the key changes in this PR:
 
 How has this been tested?
 
-- [ ] TypeScript tests (Node): `./scripts/run-tests.sh`
-- [ ] TypeScript tests (V8): `cargo run -- test`
-- [ ] Rust tests: `cargo test --workspace`
-- [ ] Type checking: `tsc --noEmit`
-- [ ] Headless build: `cargo check --no-default-features`
+- [ ] Everything without a GPU: `node scripts/verify.mjs`, or single checks:
+  - [ ] TypeScript tests (Node): `./scripts/run-tests.sh`
+  - [ ] TypeScript tests (V8): `cargo run -- test`
+  - [ ] Rust tests: `cargo test --workspace`
+  - [ ] Types: `npx -y -p typescript@5.9.3 tsc -p tsconfig.json`
+  - [ ] Headless build: `cargo check -p arcane-core --no-default-features`
+- [ ] Pixels and windows: `node scripts/verify.mjs gpu windows`
 - [ ] Manual testing: `cargo run -- dev demos/...`
 
 **Test coverage:**
 - [ ] New tests added for new functionality
 - [ ] Existing tests updated for modified behavior
 - [ ] All tests pass
+
+**Skipped checks and why:**
 
 **Manual testing steps:**
 1. Run `...`

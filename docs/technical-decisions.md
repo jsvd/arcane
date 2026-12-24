@@ -63,7 +63,7 @@ The renderer depends on wgpu, winit, and a GPU. CI runners and headless test env
 
 ### Rationale
 - Minimal ceremony: `#[cfg(feature = "renderer")]` on module declarations.
-- CI adds one job: `cargo check --no-default-features` to verify headless compiles.
+- CI adds one job: `cargo check --no-default-features` to verify headless compiles. *Superseded: use `cargo check -p arcane-core --no-default-features`. For the whole workspace the CLI turns the renderer back on.*
 - Existing tests don't need the GPU — `arcane test` runs in headless V8.
 - Renderer tests are marked `#[ignore]`. A separate CI job runs them on Mesa's software Vulkan with `scripts/run-gpu-tests.sh`.
 
