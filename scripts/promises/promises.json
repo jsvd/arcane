@@ -692,6 +692,12 @@
         "demos/two-storey-ruin/ruin.test.ts > picks the ground through the hole and the upper floor elsewhere"
       ]
     },
+    "feet-not-compared": {
+      "breaks": "A generated frame whose feet leave the ground looks as good as the hand-made one",
+      "caughtBy": [
+        "runtime/assets/compare.test.ts > counts lost, added and recolored pixels, and feet that slide and lift"
+      ]
+    },
     "flipped-off-the-pivot": {
       "breaks": "A flipped sprite is mirrored around its center, so it jumps when it turns",
       "caughtBy": [

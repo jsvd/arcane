@@ -1292,6 +1292,8 @@ const faults = [
     from: "footY: mine.y - theirs.y,",
     to: "footY: 0,",
     caughtBy: [[COMPARE, "counts lost, added and recolored pixels, and feet that slide and lift", /footY/]],
+  },
+  {
     name: "same-name-same-promise",
     breaks: "A promise that kept its name counts as unchanged",
     file: "scripts/promises/inventory.ts",
