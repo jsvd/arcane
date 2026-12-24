@@ -1,4 +1,4 @@
-import type { Asset, Draws, FrameInput, FrameOutput, Host, MaterialAsset } from "./types.ts";
+import type { Asset, Draws, FrameInput, FrameOutput, Host, MaterialAsset, MeshAsset } from "./types.ts";
 import type { Physics } from "./physics.ts";
 import type { StorageBackend } from "../persistence/types.ts";
 import { createMemoryStorage } from "../persistence/storage.ts";
@@ -13,6 +13,8 @@ export interface HeadlessHost extends Host {
   texture(id: number): Asset | undefined;
   /** What {@link Host.load} was asked for when it returned this material. */
   material(id: number): MaterialAsset | undefined;
+  /** What {@link Host.load} was asked for when it returned this mesh. */
+  mesh(id: number): MeshAsset | undefined;
   /** Names of the effects that are on, by ID. */
   readonly effects: ReadonlyMap<number, string>;
 }
@@ -36,6 +38,7 @@ export function createHeadlessHost(native: {
   // The native host counts in the same order, so that both give a game the same IDs.
   const textures: Asset[] = [];
   const materials: MaterialAsset[] = [];
+  const meshes: MeshAsset[] = [];
   const cached = new Map<string, number>();
   const effects = new Map<number, string>();
   const counts = { shader: 0, effect: 0, sound: 0 };
@@ -56,6 +59,7 @@ export function createHeadlessHost(native: {
     get lastFrame() { return lastFrame; },
     texture: (id) => textures[id - 1],
     material: (id) => materials[id - 1],
+    mesh: (id) => meshes[id - 1],
     effects,
 
     readFrame() { return this.input; },
@@ -75,6 +79,7 @@ export function createHeadlessHost(native: {
         case "pixels": return texture(asset, `pixels:${!!asset.raw}:${asset.name}`);
         case "material":
           return once(`material:${asset.normal}:${asset.emissive}:${asset.emissiveIntensity}`, () => materials.push(asset));
+        case "mesh": return meshes.push(asset);
         case "bitmap-font": return texture(asset, "bitmap-font");
         case "msdf-atlas": return texture(asset, `msdf-atlas:${asset.path ?? ""}`);
         case "target": return texture(asset);
@@ -98,7 +103,7 @@ export function createHeadlessHost(native: {
 
 /** Draws with buffers of their own. */
 function copy<T extends Draws>(draws: T): T {
-  return { ...draws, sprites: draws.sprites.slice(), shapes: draws.shapes.slice() };
+  return { ...draws, sprites: draws.sprites.slice(), vertices: draws.vertices.slice(), shapes: draws.shapes.slice() };
 }
 
 /** Paths are relative to the folder that Node was started in. */

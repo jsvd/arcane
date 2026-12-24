@@ -76,6 +76,10 @@ export { loadTexture, createSolidTexture, uploadRgbaTexture, preloadAssets, isTe
 export type { MaterialImage, MaterialOptions } from "./material.ts";
 export { createMaterial } from "./material.ts";
 
+// Textured triangles
+export type { MeshOptions } from "./mesh.ts";
+export { drawMesh } from "./mesh.ts";
+
 // Sprite Atlas
 export type {
   FrameShape,

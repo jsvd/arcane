@@ -18,6 +18,7 @@ export function createNativeHost(ops: Ops, physics: Physics): Host {
         case "color": return ops.op_create_solid_texture(asset.name, asset.r, asset.g, asset.b, asset.a);
         case "pixels": return ops.op_upload_rgba_texture(asset.name, asset.width, asset.height, asset.rgba, !!asset.raw);
         case "material": return ops.op_create_material(asset.normal, asset.emissive, asset.emissiveIntensity);
+        case "mesh": return ops.op_create_mesh(bytes(asset.positions), bytes(asset.uvs), bytes(asset.indices));
         case "bitmap-font": return ops.op_create_font_texture();
         case "msdf-atlas":
           return asset.path === undefined ? ops.op_create_msdf_builtin_atlas() : ops.op_load_msdf_atlas(asset.path);
@@ -82,7 +83,8 @@ function submitFrame(ops: Ops, frame: FrameOutput): void {
     for (const { within, inverted, area: { world, screen }, draws } of pass.masks) {
       // Rust counts masks from 1. What follows belongs to this one.
       ops.op_add_mask(within === null ? 0 : within + 1, inverted,
-        bytes(world.sprites), bytes(world.shapes), bytes(screen.sprites), bytes(screen.shapes));
+        bytes(world.sprites), bytes(world.vertices), bytes(world.shapes),
+        bytes(screen.sprites), bytes(screen.vertices), bytes(screen.shapes));
       submitDraws(ops, draws);
     }
   }
@@ -90,13 +92,13 @@ function submitFrame(ops: Ops, frame: FrameOutput): void {
   for (const command of frame.audio) submitAudio(ops, command);
 }
 
-function submitDraws(ops: Ops, { sprites, shapes, sdf }: Draws): void {
-  if (sprites.length) ops.op_submit_sprite_batch(bytes(sprites));
+function submitDraws(ops: Ops, { sprites, vertices, shapes, sdf }: Draws): void {
+  if (sprites.length) ops.op_submit_sprite_batch(bytes(sprites), bytes(vertices));
   if (shapes.length) ops.op_submit_shapes(bytes(shapes));
   for (const shape of sdf) ops.op_submit_sdf(shape.expr, bytes(packSdf(shape)));
 }
 
-function bytes({ buffer, byteOffset, byteLength }: Float32Array): Uint8Array {
+function bytes({ buffer, byteOffset, byteLength }: ArrayBufferView): Uint8Array {
   return new Uint8Array(buffer, byteOffset, byteLength);
 }
 
