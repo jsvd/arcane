@@ -1,0 +1,20 @@
+{
+  "engine": {
+    "radius": 140,
+    "intensity": 0.55,
+    "ambient": 0.005,
+    "gi": 0,
+    "wrong": 37.15
+  },
+  "engineWithGi": {
+    "radius": 165,
+    "intensity": 0.25,
+    "ambient": 0.005,
+    "gi": 3.05,
+    "wrong": 35.02
+  },
+  "ambient": [
+    0.00336,
+    0.04158
+  ]
+}
