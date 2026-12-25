@@ -80,6 +80,8 @@ Layer 250:    Screen transitions — startScreenTransition
 
 **Color ranges.** `rgb(r, g, b)` takes integers from 0 to 255 and returns a `Color`. All other functions (`setBackgroundColor`, `flashScreen`, particle colors, `createSolidTexture`) take a `Color` with floats from 0.0 to 1.0. Always convert with `rgb()`. A color looks the same in every call. Lights are amounts of light instead: see [Colors](rendering.md#colors).
 
+**Shadows that nobody sees.** Opacity takes away light, so a black shadow with 0.5 turns `rgb(40, 40, 40)` only into 26. On a dark ground it needs about 0.8, which gives 13. To find a shadow that seems to be missing, paint it green.
+
 **Calling `rgb()` inside `onFrame`** makes garbage and freezes. Make colors once at module scope: `const WHITE = rgb(255, 255, 255);`
 
 **`hud.text` takes `tint:`, not `color:`.** Write `hud.text("Score", 10, 10, { tint: GOLD })`. A `color` does nothing, without an error.
