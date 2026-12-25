@@ -7,8 +7,8 @@ import { isKeyDown, isKeyPressed, setCamera } from "../../runtime/rendering/inde
 import { createRecorder, createTicker, fork, seek, step } from "../../runtime/sim/index.ts";
 import type { Recorder, StepResult } from "../../runtime/sim/index.ts";
 import { drawCircle, drawLine, drawPolygon, drawRectangle, rgb } from "../../runtime/ui/index.ts";
-import { getBody } from "./world.ts";
-import type { Body, Physics } from "./types.ts";
+import { getBody } from "../../runtime/bodies/index.ts";
+import type { Body, Physics } from "../../runtime/bodies/index.ts";
 import { yard } from "./yard.ts";
 
 type Run = Recorder<typeof yard>;

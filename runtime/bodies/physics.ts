@@ -1,7 +1,7 @@
 // Change the physics of a game between ticks. Every function returns new physics and leaves the old one as it is.
 import { boxPoints } from "./narrow.ts";
 import { edgesOf, moverOf, solve } from "./solve.ts";
-import type { Body, Contact, Joint, Kind, Physics, Point, Shape } from "./types.ts";
+import type { Body, Contact, Force, Joint, Kind, Physics, Point, Shape } from "./types.ts";
 
 export function createPhysics({ gravity = { x: 0, y: 0 } }: { gravity?: Physics["gravity"] } = {}): Physics {
   return { gravity, bodies: [], joints: [], pushes: [] };
@@ -47,10 +47,10 @@ export function removeBody(physics: Physics, id: string): Physics {
   };
 }
 
-/** Move a body, or give it another speed. This wakes it, and another place also wakes what rested on it. */
-export function setBody(physics: Physics, id: string, change: Partial<Pick<Body, "x" | "y" | "angle" | "vx" | "vy" | "spin">>): Physics {
+/** Move a body, or give it another speed or kind. This wakes it, and another place or kind also wakes what rested on it. */
+export function setBody(physics: Physics, id: string, change: Partial<Pick<Body, "kind" | "x" | "y" | "angle" | "vx" | "vy" | "spin">>): Physics {
   getBody(physics, id);
-  const { bodies, ...rest } = (change.x ?? change.y ?? change.angle) === undefined ? physics : wake(physics, id);
+  const { bodies, ...rest } = (change.kind ?? change.x ?? change.y ?? change.angle) === undefined ? physics : wake(physics, id);
   return { ...rest, bodies: bodies.map((body) => body.id === id ? { ...body, ...change, still: 0, asleep: false } : body) };
 }
 
@@ -81,9 +81,19 @@ export function addPin(physics: Physics, id: string, a: string, b: string, [x, y
   return addJoint(physics, { id, a, b, hold: { pinA: [x - one.x, y - one.y], pinB: [x - two.x, y - two.y] } });
 }
 
-/** The bodies one tick later, and every pair that pushed each other. */
-export function stepPhysics(physics: Physics, dt: number): Readonly<{ physics: Physics; contacts: readonly Contact[] }> {
-  return solve(physics, dt);
+/**
+ * The bodies one tick later, and every pair that pushed each other. `forces` act during this tick, by the id of a body,
+ * and wake it: an engine, wind, a magnet. Give them again in each tick for as long as they last.
+ *
+ * @example
+ * const { physics, contacts } = stepPhysics(s.physics, 1 / 60, s.burns ? { rocket: { y: -900 } } : {});
+ */
+export function stepPhysics(physics: Physics, dt: number, forces: Readonly<Record<string, Force>> = {}): Readonly<{ physics: Physics; contacts: readonly Contact[] }> {
+  let awake = physics;
+  for (const [id, { x = 0, y = 0, turn = 0 }] of Object.entries(forces)) {
+    if (getBody(physics, id).asleep && (x !== 0 || y !== 0 || turn !== 0)) awake = setBody(awake, id, {});
+  }
+  return solve(awake, dt, forces);
 }
 
 /** Wake a body and all that sleep near it or are joined to it, directly or through others. Else they would stay in the air. */

@@ -3,8 +3,8 @@
 import { _hashWorld } from "../../runtime/sim/compare.ts";
 import { createRecorder, createWorld, encodeRecording, seek, step } from "../../runtime/sim/index.ts";
 import { _seal } from "../../runtime/sim/values.ts";
-import { solve } from "./solve.ts";
-import type { Physics } from "./types.ts";
+import { solve } from "../../runtime/bodies/solve.ts";
+import type { Physics } from "../../runtime/bodies/index.ts";
 import { played, yard } from "./yard.ts";
 
 declare const process: { threadCpuUsage(): { user: number; system: number }; memoryUsage(): { heapUsed: number } };

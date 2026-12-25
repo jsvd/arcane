@@ -55,6 +55,15 @@ export type Contact = Readonly<{
   push: number;
 }>;
 
+/** Pulls or turns a body during a whole tick, whatever its mass. A push downwards is a `y` above 0. */
+export type Force = Readonly<{ x?: number; y?: number; turn?: number }>;
+
+/** From its top left corner. */
+export type Area = Readonly<{ x: number; y: number; w: number; h: number }>;
+
+/** Where a line met a body, and the direction that its side faces there. */
+export type RayHit = Readonly<{ id: string; x: number; y: number; nx: number; ny: number; distance: number }>;
+
 export type Physics = Readonly<{
   gravity: Readonly<{ x: number; y: number }>;
   /** Their order decides who is solved first, so it is part of the state. */

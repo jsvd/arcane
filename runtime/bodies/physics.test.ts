@@ -1,9 +1,9 @@
-import { assert, describe, it } from "../../runtime/testing/harness.ts";
-import { decodeSnapshot, encodeSnapshot } from "../../runtime/state/index.ts";
+import { assert, describe, it } from "../testing/harness.ts";
+import { decodeSnapshot, encodeSnapshot } from "../state/index.ts";
 import {
   addBody, addJoint, getBody, createBox, createPhysics, applyImpulse, createKind, addPin, removeBody, removeJoint, setBody, stepPhysics,
-} from "./world.ts";
-import type { Physics } from "./types.ts";
+} from "./index.ts";
+import type { Physics } from "./index.ts";
 
 const DT = 1 / 60;
 const ball = createKind({ type: "circle", radius: 5 });

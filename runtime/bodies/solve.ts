@@ -1,9 +1,9 @@
 // One tick of rigid bodies. A port of core/src/physics in 64-bit numbers, with sums in the same order,
-// so that check.mjs can compare every bit with Rust. What it leaves out is listed in rust/build.rs.
-import { cos, sin } from "../../runtime/sim/index.ts";
+// so that scripts/physics/study.mjs can compare every bit with Rust. What it leaves out is listed in scripts/physics/rust/build.rs.
+import { cos, sin } from "../sim/trig.ts";
 import { clamp, cornersOf, hit, placed, touch } from "./narrow.ts";
 import type { Mover } from "./narrow.ts";
-import type { Body, Contact, Joint, Kind, Physics } from "./types.ts";
+import type { Body, Contact, Force, Joint, Kind, Physics } from "./types.ts";
 
 const SUB_STEPS = 4;
 const ROUNDS = 10;
@@ -71,7 +71,7 @@ export function moverOf({ kind, x, y, angle, vx, vy, spin, still, asleep }: Body
 }
 
 /** The bodies one tick later, and which of them pushed each other. */
-export function solve(physics: Physics, dt: number): Readonly<{ physics: Physics; contacts: readonly Contact[] }> {
+export function solve(physics: Physics, dt: number, forces: Readonly<Record<string, Force>> = {}): Readonly<{ physics: Physics; contacts: readonly Contact[] }> {
   const { gravity, bodies, joints } = physics;
   const movers = bodies.map(moverOf);
   const places = new Map(bodies.map(({ id }, i) => [id, i]));
@@ -84,6 +84,7 @@ export function solve(physics: Physics, dt: number): Readonly<{ physics: Physics
   const count = bodies.length;
   const sub = dt / SUB_STEPS;
   const pull = Math.sqrt(gravity.x * gravity.x + gravity.y * gravity.y);
+  const pulled = Object.entries(forces).map(([id, { x = 0, y = 0, turn = 0 }]) => ({ m: movers[places.get(id)!], x, y, turn }));
   const contacts = new Map<number, { -readonly [K in keyof Contact]: Contact[K] }>();
   let pushes = readPushes(physics.pushes, count);
   let pairs: Pair[] = [];
@@ -94,6 +95,13 @@ export function solve(physics: Physics, dt: number): Readonly<{ physics: Physics
       if (!m.free || m.asleep) continue;
       m.vx += gravity.x * m.kind.mass * m.invMass * sub;
       m.vy += gravity.y * m.kind.mass * m.invMass * sub;
+    }
+
+    for (const { m, x, y, turn } of pulled) {
+      if (!m.free) continue;
+      m.vx += x * m.invMass * sub;
+      m.vy += y * m.invMass * sub;
+      m.spin += turn * m.invInertia * sub;
     }
 
     pairs = findPairs(movers, sub);
