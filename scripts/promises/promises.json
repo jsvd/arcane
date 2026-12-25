@@ -2213,10 +2213,22 @@
         "runtime/testing/failure.test.ts > gives a different error for changed content, a stale world, a missing action and a refused one"
       ]
     },
+    "stick-past-its-edge": {
+      "breaks": "A thumb that slides past the edge of the stick on the screen pushes further than a gamepad can",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > is never pushed further than its edge, in every direction"
+      ]
+    },
     "stick-pressed-in-every-frame": {
       "breaks": "A stick that is held moves the mark of a menu in every frame",
       "caughtBy": [
         "runtime/host/host.test.ts > presses an action once when a stick is pushed, until it has come back"
+      ]
+    },
+    "stick-stays-pushed": {
+      "breaks": "When the page loses focus, the stick on the screen stays pushed",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > is the stick of a gamepad for the game, and the stronger of two sticks counts"
       ]
     },
     "stick-to-the-left-goes-right": {

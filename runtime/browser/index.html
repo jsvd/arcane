@@ -32,6 +32,10 @@ nav button.held { background: #6b6ba8; }
 #cross button::before { content: ""; display: block; margin: auto; width: 0; border: 9px solid transparent; border-top-width: 0; border-bottom: 14px solid; }
 .up { grid-area: 1 / 2; } .left { grid-area: 2 / 1; } .right { grid-area: 2 / 3; } .down { grid-area: 3 / 2; }
 .left::before { transform: rotate(-90deg); } .right::before { transform: rotate(90deg); } .down::before { transform: rotate(180deg); }
+/* The whole area takes the thumb, because nobody looks at it. The first circle is the stick, the second its knob. */
+#stick { grid-area: cross; position: relative; overflow: clip; width: min(44vw, 200px); min-height: 168px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#stick i { position: absolute; box-sizing: border-box; left: var(--x, 50%); top: var(--y, calc(100% - 84px)); width: 112px; height: 112px; margin: -56px; border-radius: 50%; background: #34344f; border: 2px solid #6b6ba8; }
+#stick i + i { width: 48px; height: 48px; margin: -24px; background: #6b6ba8; transform: translate(calc(var(--right, 0) * 56px), calc(var(--down, 0) * 56px)); }
 #buttons { grid-area: buttons; align-self: end; margin: 8px; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
 @media (orientation: landscape) {
   body { grid-template: "cross picture buttons" minmax(0, 1fr) / auto minmax(0, 1fr) auto; }
@@ -43,7 +47,7 @@ nav button.held { background: #6b6ba8; }
 </head>
 <body>
 <main><canvas></canvas></main>
-<nav aria-label="Controls"><div id="cross" hidden></div><div id="buttons" hidden></div></nav>
+<nav aria-label="Controls"><div id="cross" hidden></div><div id="stick" hidden><i></i><i></i></div><div id="buttons" hidden></div></nav>
 <p id="message" class="message" role="alert" hidden></p>
 <noscript><p class="message">This game needs JavaScript.</p></noscript>
 <script type="module" src="{{main}}"></script>
