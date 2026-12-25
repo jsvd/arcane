@@ -311,12 +311,12 @@ The TypeScript runtime is where games are built. It runs on one of two [hosts](#
 A [`Host`](../runtime/host/types.ts) is whatever runs a game and carries out what it asks for. It is chosen once, when the engine loads. No other engine code looks for the native engine, and a test checks that.
 
 ```
-host.readFrame()   →   FrameInput    time, viewport, keys, mouse, gamepad, touches
+host.readFrame()   →   FrameInput    time, viewport, keys, mouse, gamepad, fingers, whether the player leaves
                        your onFrame callback
 host.submitFrame() ←   FrameOutput   camera, lights, passes, shader parameters, audio
 ```
 
-- **Input is one value per frame.** Everything that a frame reads stays the same until the next one. A recorded `FrameInput` could drive a game the same way.
+- **Input is one value per frame.** Everything that a frame reads stays the same until the next one. A recorded `FrameInput` could drive a game the same way. Whether a finger came down or a stick was pushed in this frame is the difference to the frame before, worked out here and not by the hosts. The host only gives each finger an `id` that no other one ever gets, and keeps a tap that ends between two frames for the next.
 - **State lives in TypeScript.** Camera, bounds, tilemaps, lights and font metrics are ordinary variables that go out with the frame. Reading them back gives the same answer on both hosts.
 - **`load(asset)` answers at once** with an ID. The pixels or samples may arrive later.
 - **The headless host keeps IDs, saves and the last frame.** Tests read that frame with [`recordFrame()` and `playFrame()`](../runtime/testing/frames.ts). It draws and plays nothing.
