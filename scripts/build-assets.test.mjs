@@ -142,9 +142,11 @@ describe("the game", () => {
     const files = readdirSync(root, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.name.endsWith(".ts") && /^(runtime|demos|templates)$/.test(entry.parentPath.slice(root.length + 1).split(sep)[0]))
       .map((entry) => join(entry.parentPath, entry.name))
-      .filter((path) => !path.startsWith(join(root, "runtime/assets/")));
+      .filter((path) => !path.startsWith(join(root, "runtime/assets/")))
+      // Scripts of a demo that make its pictures. The game may not load them either
+      .filter((path) => !/^demos\/[^/]+\/tools\//.test(path.slice(root.length + 1).split(sep).join("/")));
     assert.ok(files.length > 200);
-    for (const path of files) assert.doesNotMatch(readFileSync(path, "utf8"), /from "[^"]*(runtime|\.\.)\/assets\/(?!built\/)/, path);
+    for (const path of files) assert.doesNotMatch(readFileSync(path, "utf8"), /from "[^"]*((runtime|\.\.)\/assets\/(?!built\/)|\.\.\/tools\/)/, path);
   });
 });
 
