@@ -13,6 +13,7 @@ import { drawFigure } from "./art.ts";
 import type { Figure } from "./art.ts";
 import { MOVERS } from "./encounter.ts";
 import type { Actor, Encounter } from "./encounter.ts";
+import { drawGroundMist } from "./ground-mist.ts";
 import { gatehouse } from "./level.ts";
 
 export { VIEW };
@@ -98,7 +99,7 @@ const stone = ({ area }: Box): Color => {
 
 /** Draw the encounter. The answer says what the light uses, or is null without any. */
 export function drawEncounter(
-  state: Encounter, { floor = "auto", path = [], light = "off" }: { floor?: Floor; path?: readonly Spot[]; light?: Light } = {},
+  state: Encounter, { floor = "auto", path = [], light = "off", mist = false }: { floor?: Floor; path?: readonly Spot[]; light?: Light; mist?: boolean } = {},
 ): SpaceLightReport | null {
   const { places, decoration } = gatehouse;
   const open = openView(state, floor);
@@ -162,8 +163,10 @@ export function drawEncounter(
   }
   drawOrder(pieces, VIEW).forEach((depth, i) => pieces[i].draw(depth));
 
+  const bodies = alive(state).map((who) => drawnBody(state, who));
+  if (mist) drawGroundMist(state, bodies, LAYER);
   // The whole building, not what is left of it in the picture. A roof that was taken out still keeps the light off.
   return light === "off" ? null : lightSpace({
-    solids: [...state.space.solids, ...alive(state).map((who) => drawnBody(state, who))], view: VIEW, lights: LAMPS, ambient: AMBIENT, shadows: light,
+    solids: [...state.space.solids, ...bodies], view: VIEW, lights: LAMPS, ambient: AMBIENT, shadows: light,
   });
 }

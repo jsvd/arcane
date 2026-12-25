@@ -133,7 +133,8 @@ impl Scene<'_> {
         pass.shapes.sort_by_key(|c| (c.layer(), c.mask()));
         pass.sdf.sort_by_key(|c| (c.layer, c.mask));
 
-        let mut schedule = build_render_schedule(&pass.sprites, &pass.shapes, &pass.sdf);
+        let mist = pass.mist.as_ref().filter(|mist| mist.dots[0] > 0).map(|mist| mist.layer);
+        let mut schedule = schedule_with_mist(&pass.sprites, &pass.shapes, &pass.sdf, mist);
         if schedule.is_empty() && clear_color.is_some() {
             schedule.push(RenderOp::Sprites { start: 0, end: 0 });
         }
@@ -169,6 +170,16 @@ impl Scene<'_> {
                 }
                 RenderOp::Sdf { start, end } => {
                     self.sdf.render(self.device, encoder, surface.color, &pass.sdf[start..end], clear)
+                }
+                RenderOp::Mist => {
+                    let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("mist_render_pass"),
+                        color_attachments: &[Some(color_attachment(surface.color, clear))],
+                        depth_stencil_attachment: None,
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                    });
+                    Cost { render_passes: 1, draws: self.sprites.draw_mist(self.device, &mut render_pass, Stencil::Absent) }
                 }
             };
         }
@@ -241,6 +252,7 @@ impl Scene<'_> {
                     RenderOp::Sdf { start, end } => {
                         self.sdf.draw(self.device, &mut render_pass, &pass.sdf[start..end], stencil)
                     }
+                    RenderOp::Mist => self.sprites.draw_mist(self.device, &mut render_pass, stencil),
                 };
             }
         }
@@ -303,6 +315,7 @@ fn split_by_mask(schedule: &[RenderOp], pass: &Pass) -> Vec<(u32, RenderOp)> {
             RenderOp::Sdf { start, end } => {
                 cut(&pass.sdf, start, end, |c| c.mask, |start, end| RenderOp::Sdf { start, end }, &mut steps)
             }
+            RenderOp::Mist => steps.push((0, RenderOp::Mist)),
         }
     }
     steps
@@ -354,6 +367,25 @@ enum RenderOp {
     Geometry { start: usize, end: usize },
     /// Render a contiguous range of sorted SDF commands.
     Sdf { start: usize, end: usize },
+    /// Put the mist over what came before.
+    Mist,
+}
+
+/// [`build_render_schedule`], with the mist after everything on its layer.
+fn schedule_with_mist(sprites: &[SpriteCommand], geo: &[GeoCommand], sdf: &[SdfCommand], mist: Option<i32>) -> Vec<RenderOp> {
+    let Some(layer) = mist else { return build_render_schedule(sprites, geo, sdf) };
+    let [s, g, d] = [
+        sprites.partition_point(|c| c.layer <= layer), geo.partition_point(|c| c.layer() <= layer), sdf.partition_point(|c| c.layer <= layer),
+    ];
+    let mut schedule = build_render_schedule(&sprites[..s], &geo[..g], &sdf[..d]);
+    schedule.push(RenderOp::Mist);
+    schedule.extend(build_render_schedule(&sprites[s..], &geo[g..], &sdf[d..]).into_iter().map(|op| match op {
+        RenderOp::Sprites { start, end } => RenderOp::Sprites { start: start + s, end: end + s },
+        RenderOp::Geometry { start, end } => RenderOp::Geometry { start: start + g, end: end + g },
+        RenderOp::Sdf { start, end } => RenderOp::Sdf { start: start + d, end: end + d },
+        RenderOp::Mist => op,
+    }));
+    schedule
 }
 
 /// Build an interleaved render schedule from sorted sprite, geometry, and SDF commands.
@@ -529,11 +561,27 @@ mod tests {
                 RenderOp::Sprites { start, end } => sprite_count += end - start,
                 RenderOp::Geometry { start, end } => geo_count += end - start,
                 RenderOp::Sdf { start, end } => sdf_count += end - start,
+                RenderOp::Mist => panic!("nobody drew mist"),
             }
         }
         assert_eq!(sprite_count, 3, "all sprites consumed");
         assert_eq!(geo_count, 2, "all geo consumed");
         assert_eq!(sdf_count, 1, "all sdf consumed");
+    }
+
+    #[test]
+    fn mist_goes_over_all_kinds_on_its_layer_and_those_below() {
+        let sprites = |start, end| RenderOp::Sprites { start, end };
+        let layers = [sprite(0), sprite(1), sprite(2)];
+        assert_eq!(schedule_with_mist(&layers, &[], &[], None), [sprites(0, 3)]);
+        assert_eq!(schedule_with_mist(&layers, &[], &[], Some(1)), [sprites(0, 2), RenderOp::Mist, sprites(2, 3)]);
+        let shapes = RenderOp::Geometry { start: 0, end: 1 };
+        let sdfs = |start| RenderOp::Sdf { start, end: start + 1 };
+        assert_eq!(
+            schedule_with_mist(&layers, &[geo(1)], &[sdf(1), sdf(5)], Some(1)),
+            [sprites(0, 2), shapes, sdfs(0), RenderOp::Mist, sprites(2, 3), sdfs(1)]
+        );
+        assert_eq!(schedule_with_mist(&[], &[], &[], Some(-3)), [RenderOp::Mist]);
     }
 
     #[test]

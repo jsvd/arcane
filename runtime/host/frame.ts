@@ -2,7 +2,7 @@
  * The frame that the game is building. Drawing functions add to it, and {@link submitFrame} hands it
  * to the host. Draws made before the first frame or between frames belong to the next one.
  */
-import type { AudioCommand, Draws, FrameInput, Lighting, Mask, Pass, Rgb, SdfShape, ShaderUse, TextRun, TouchControls } from "./types.ts";
+import type { AudioCommand, Draws, FrameInput, Lighting, Mask, Mist, Pass, Rgb, SdfShape, ShaderUse, TextRun, TouchControls } from "./types.ts";
 import { host } from "./index.ts";
 import { PLACE_STRIDE, SHAPE_STRIDE, SPRITE_STRIDE } from "./layout.ts";
 
@@ -299,6 +299,19 @@ export function clearWindowSprites(): void {
   for (const mask of mainSurface.usedMasks()) mask.draws.clearSprites();
 }
 
+// --- Mist ---
+
+type Camera = { x: number; y: number; zoom: number };
+/** Works out the mist when the frame is shown. */
+let mist: ((camera: Camera, ambient: Rgb) => Mist) | null = null;
+
+/** Lay mist over the world of the window. Its numbers are asked for at the end of the frame, if that is shown. */
+export function layMist(numbers: NonNullable<typeof mist>): void {
+  if (surface !== mainSurface || surface.mask !== null || drawingArea) throw new Error("Mist can only lie in the window, not in a render target or in withMask()");
+  if (mist) throw new Error("A frame has one mist. Call drawMist() once");
+  mist = numbers;
+}
+
 // --- Everything else a frame carries ---
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] extends readonly (infer Item)[] ? Item[] : T[K] };
@@ -373,6 +386,7 @@ export function skipFrame(): void {
   for (const target of begun) target.kept = true;
   if (!begun.length) startShaders(); // What was drawn into a target still needs them
   endTarget();
+  mist = null;
   startLighting();
 }
 
@@ -385,19 +399,21 @@ function startLighting(): void {
 }
 
 /** Hand the frame to the host and start an empty one. */
-export function submitFrame(camera: { x: number; y: number; zoom: number }): void {
+export function submitFrame(camera: Camera): void {
   // Render targets come first, because the window may show them. World comes before screen space.
   const surfaces = [...begun, mainSurface];
   const passes = surfaces.flatMap((each) => (["world", "screen"] as const).filter((space) =>
     // A target that was begun is cleared even if nothing is drawn into it
     (space === "world" && each !== mainSurface) || !each.draws[space].empty
     || each.usedMasks().some((mask) => !mask.draws[space].empty)
-  ).map((space) => each.pass(space)));
+    || (space === "world" && each === mainSurface && mist)
+  ).map((space): Pass => ({ ...each.pass(space), ...(space === "world" && each === mainSurface && mist && { mist: mist(camera, draft.lighting.ambient) }) })));
   try {
     host.submitFrame({ camera, ...draft, passes });
   } finally {
     for (const each of surfaces) each.clear();
     begun = [];
+    mist = null;
     endTarget();
     // New lists, so that a host can keep the ones it was given
     startShaders();

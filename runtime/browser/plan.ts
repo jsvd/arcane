@@ -31,8 +31,9 @@ type Place = { space: Pass["space"]; stencil: Stencil; reference: number };
 
 /** Draws that need no other pipeline or binding in between. `first` counts sprites, corners or SDF shapes of the frame. */
 export type Batch = Place & { first: number; count: number }
+  /** `mist` is that of the pass, whose picture is ready. */
   /** `place` is where the places of sprites in space begin. The others have none. */
-  & ({ kind: "sprites"; place: number } & SpriteState | { kind: "shapes" }
+  & ({ kind: "sprites"; place: number } & SpriteState | { kind: "shapes" } | { kind: "mist" }
     /** `shape` is the first of them. The others have the same key, which means the same shader. */
     | { kind: "sdf"; key: string; shape: SdfShape });
 
@@ -102,6 +103,7 @@ const PHASE_ORDER: Record<Phase, number> = { flat: 0, cutout: 1, translucent: 2 
 export function planPass(pass: Pass, numbers: FrameNumbers, soft: ReadonlySet<number>, lightsSpace = false): Step[] {
   const { space, masks } = pass;
   const items = sortDraws([pass, ...masks.map(({ draws }) => draws)], numbers, soft);
+  if (pass.mist?.dots[0]) items.splice(endOfLayer(items, pass.mist.layer), 0, { kind: "mist", ...NO_DATA, layer: pass.mist.layer, mask: 0, depth: 0 });
   const attached = masks.length > 0 || items.some(({ depth }) => depth > 0);
   /** Where the draws of each mask go. Those without a mask come first. */
   const places: Place[] = [{ space, stencil: attached ? "ignore" : "absent", reference: STENCIL_START }];
@@ -127,6 +129,41 @@ export function planPass(pass: Pass, numbers: FrameNumbers, soft: ReadonlySet<nu
   }
   for (const step of steps) step.batches.unshift(...planMask(masks, step.mask, places, numbers));
   return steps;
+}
+
+/** Where the draws of a layer end in a sorted list. */
+function endOfLayer(items: readonly Item[], layer: number): number {
+  const next = items.findIndex((item) => item.layer > layer);
+  return next < 0 ? items.length : next;
+}
+
+/** Sprites that tell the mist where lines of sight end. The numbers of all batches follow each other. */
+export type ReachBatch = { texture: number; repeat: boolean; first: number; place: number; count: number };
+
+/**
+ * Add the sprites in space that the mist goes over to the numbers of a frame. Their order does not matter, so those with
+ * one texture come together. Masks hide a part of a sprite, which this cannot know, so sprites in them are left out.
+ */
+export function planReach({ sprites, places, mist }: Pass, numbers: FrameNumbers): ReachBatch[] {
+  const ints = new Int32Array(sprites.buffer, sprites.byteOffset, sprites.length);
+  const placed = new Int32Array(places.buffer, places.byteOffset, places.length);
+  const found: { place: Float32Array; item: Item; state: SpriteState }[] = [];
+  for (let i = 0; i < placed.length; i += PLACE_STRIDE) {
+    const at = placed[i] * SPRITE_STRIDE;
+    const state = spriteState(sprites, ints, at, 0, NOTHING);
+    if (ints[at + 5] > mist!.layer || state.shader || state.mesh || state.blend) continue;
+    found.push({ place: places.subarray(i, i + PLACE_STRIDE), state, item: { kind: "sprites", data: sprites, ints, at, layer: 0, mask: 0, depth: 0, state } });
+  }
+  found.sort((a, b) => a.state.texture - b.state.texture || Number(a.state.repeat) - Number(b.state.repeat));
+  const batches: ReachBatch[] = [];
+  for (const { place, item, state: { texture, repeat } } of found) {
+    const last = batches.at(-1);
+    if (last?.texture === texture && last.repeat === repeat) last.count++;
+    else batches.push({ texture, repeat, first: numbers.instances.length / INSTANCE_FLOATS, place: numbers.places.length / PLACE_FLOATS, count: 1 });
+    addPlace(place, numbers.places);
+    addSprite(item, 0, numbers.instances);
+  }
+  return batches;
 }
 
 /** Draw a mask into a fresh stencil, after those that it lies in. */
@@ -247,6 +284,10 @@ function addDraw(batches: Batch[], item: Item, place: Place, { instances, corner
   const { space, stencil, reference } = place;
   const last = batches.at(-1);
   const follows = last?.kind === item.kind && last.space === space && last.stencil === stencil && last.reference === reference;
+  if (item.kind === "mist") {
+    batches.push({ kind: "mist", ...place, first: 0, count: 1 });
+    return;
+  }
   if (item.kind === "shapes") {
     const first = corners.length / CORNER_FLOATS;
     addShape(item.data, item.at, corners);

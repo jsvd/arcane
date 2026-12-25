@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use arcane_core::audio::{AudioBus, AudioCommand};
 use arcane_core::renderer::{
-    GeoCommand, Material, MeshData, MeshUse, Request, Sampling, SdfFill, ShaderUse, SpaceBox, SpaceLight, SpaceLighting, SpritePlace, TextureSource,
+    GeoCommand, Material, MeshData, MeshUse, Request, Sampling, SdfFill, ShaderUse, SpaceBox, SpaceLight, SpaceLighting, SpritePlace, TextureSource, LOOK_FLOATS, STEP_FLOATS,
 };
 use arcane_core::scripting::frame_ops::{Gamepad, Mouse, Touch, Viewport};
 use arcane_core::scripting::render_ops::RenderBridgeState;
@@ -48,6 +48,11 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
         rays: true, view: [64.0, 32.0, 16.0], ambient: [0.5, 0.25, 0.125], boxes: vec![space_box(5.0, 6.0)],
         lights: vec![SpaceLight { at: [1.0, 2.0, 3.0], radius: 100.0, color: [0.5, 0.25, 1.0], intensity: 4.0 }],
     }));
+    let mist = frame.passes.iter().find_map(|pass| pass.mist.as_ref()).unwrap();
+    assert_eq!((mist.layer, mist.fresh, mist.cells, mist.walls.len()), (9, true, [6, 3], 18));
+    assert_eq!((mist.view, mist.ambient, mist.look.len(), mist.look[7]), ([64.0, 32.0, 16.0], [0.5, 0.25, 0.125], LOOK_FLOATS, 0.5));
+    let [step] = &mist.steps[..] else { panic!("{} steps", mist.steps.len()) };
+    assert_eq!((step.len(), step[8].to_bits(), &step[12..18]), (STEP_FLOATS, 1, &[5.0, 6.0, 0.0, 0.0, 7.0, 1.0][..]));
     let gi = &frame.radiance;
     assert_eq!((gi.enabled, gi.gi_intensity), (true, 1.0));
     assert_eq!((gi.probe_spacing, gi.interval, gi.cascade_count), (Some(16.0), Some(4.0), Some(4)));

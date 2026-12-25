@@ -1,4 +1,4 @@
-import type { AudioBusName, AudioCommand, Draws, FrameOutput, Host, SdfShape } from "./types.ts";
+import type { AudioBusName, AudioCommand, Draws, FrameOutput, Host, Mist, SdfShape } from "./types.ts";
 import type { Physics } from "./physics.ts";
 
 /** The operations of core/src/scripting/render_ops.rs, by name. */
@@ -87,6 +87,7 @@ function submitFrame(ops: Ops, frame: FrameOutput): void {
         bytes(screen.sprites), bytes(screen.vertices), bytes(screen.shapes));
       submitDraws(ops, draws);
     }
+    if (pass.mist) submitMist(ops, pass.mist);
   }
 
   for (const command of frame.audio) submitAudio(ops, command);
@@ -96,6 +97,13 @@ function submitDraws(ops: Ops, { sprites, vertices, places, shapes, sdf }: Draws
   if (sprites.length) ops.op_submit_sprite_batch(bytes(sprites), bytes(vertices), bytes(places));
   if (shapes.length) ops.op_submit_shapes(bytes(shapes));
   for (const shape of sdf) ops.op_submit_sdf(shape.expr, bytes(packSdf(shape)));
+}
+
+function submitMist(ops: Ops, { layer, fresh, cells, walls, steps, dots, look, view, ambient }: Mist): void {
+  const numbers = new Float32Array(steps.reduce((sum, step) => sum + step.length, 0));
+  steps.forEach((step, i) => numbers.set(step, i * step.length));
+  ops.op_draw_mist(bytes(new Int32Array([layer, fresh ? 1 : 0, ...cells, ...dots])), bytes(walls), bytes(numbers), bytes(look),
+    bytes(new Float32Array([view.tileW, view.tileH, view.tileZ, ambient.r, ambient.g, ambient.b])));
 }
 
 function bytes({ buffer, byteOffset, byteLength }: ArrayBufferView): Uint8Array {

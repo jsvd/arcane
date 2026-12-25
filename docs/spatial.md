@@ -328,6 +328,28 @@ drawSprite({ ...heroSprite, inSpace: { ...body(hero), upright: true } }); // a f
 
 **Light decides nothing.** It is a picture, rounded, and not there in a test without a window. Whether a guard sees the hero is for [`checkLine`](#lines-for-sight-and-projectiles) to say. `lightSpace` throws in a rule. The [gatehouse](../demos/two-storey-encounter/README.md) uses it, with T to change or switch it off. How it works and what it was compared with is in [Architecture](architecture.md#light-in-space).
 
+### Mist
+
+`drawMist()` lays mist over a part of a floor. It opens before whoever walks through it, closes behind them within a few seconds, and flows around walls.
+
+```ts
+drawMist({
+  view: VIEW, area: tileArea(0, 0, 5, 5), solids: level.solids, layer: 0,
+  movers: heroes.map(({ id, x, y }) => ({ id, x, y })),       // where they are drawn in this frame
+  gusts: strike ? [{ x: strike.x, y: strike.y }] : [],        // blows as long as it is in the list
+});
+```
+
+- **What hides it comes from the sprites.** Those that say where they are with [`inSpace`](#light) do, floor, wall or figure, pixel by pixel. Sprites without it do not, and neither do those in `withMask()`. Mist in front of an `upright` figure is half as thick, so that nobody gets lost in it.
+- **It is a draw on a `layer`**, over all kinds of draws there and below. Bubbles over heads go on a higher one.
+- **It finds out the speed** of a mover by its `id`, from where it was a frame before. So give it the position that you draw, with the way between two tiles. A figure that is put on the next tile at once leaves no trail. [The gatehouse](../demos/two-storey-encounter/ground-mist.ts) has rules that do that, and lets the mist glide after them.
+- **It takes the light of `lightSpace()`** with its shadows, and without that the ambient light. More lamps and boxes make it more expensive.
+- **It decides nothing**, and `drawMist` throws in a rule. It follows the time that frames take, so it is another one in each run. For a guard who does not see through mist, count tiles.
+- **One for each frame, in the window.** Its air is worked out for the whole `area`, seen or not. There are at most 256 cells along a side. Up to 10 tiles a cell has 2⅔ units, as in the demo, and above that they get larger and the trails coarser. So lay it in a room, and not over a world.
+- **Another `area` or `floor` starts it again**, full of mist. So leave them alone while it is in the picture. Walls can come and go.
+
+**On an iPhone** the demo that it came from took 0.10 ms to move the air of 5 by 5 tiles and 0.16 ms to draw them, with 2 lamps and 14 boxes. The air costs four times as much for twice the side, up to 10 tiles. The picture goes with the part of the screen that the mist covers. This version was not timed on a phone yet.
+
 ### Cost of drawing
 
 | Level | Parts | `tileParts` | `drawOrder` | `cutaway` | `pickSpots` |

@@ -13,6 +13,7 @@ declare module "@arcane/runtime/testing" {
   import type { FrameInput } from "@arcane/runtime/host";
   import type { InputOverride } from "@arcane/runtime/rendering";
   import type { Lighting } from "@arcane/runtime/host";
+  import type { Mist } from "@arcane/runtime/host";
   import type { NewWorld } from "@arcane/runtime/sim";
   import type { Recorder } from "@arcane/runtime/sim";
   import type { RecorderOptions } from "@arcane/runtime/sim";
@@ -820,6 +821,8 @@ declare module "@arcane/runtime/testing" {
       /** Writes to post-processing effects, in order. */
       effectParams: DrawnParam[];
       audio: readonly AudioCommand[];
+      /** What `drawMist()` asked for, packed for the shaders. Undefined without mist. */
+      mist?: Mist;
   };
   /** One parameter write. `id` is the effect. */
   export type DrawnParam = {

@@ -2,7 +2,7 @@
 import {
   addDirectionalLight, addEmissive, addOccluder, addPointLight, addPostProcessEffect, addSpotLight, beginRenderTarget, createMaterial,
   createRenderTarget, createShaderFromSource, createSolidTexture, drawSprite, enableGlobalIllumination,
-  endRenderTarget, flushSdfEntities, isKeyDown, lightSpace, loadTexture, onFrame, playSound, loadSound, sdfCircle, sdfEntity,
+  drawMist, endRenderTarget, flushSdfEntities, isKeyDown, lightSpace, loadTexture, onFrame, playSound, loadSound, sdfCircle, sdfEntity,
   setAmbientLight, setBackgroundColor, setCamera, setEffectParam, setGIQuality, setShaderParam, withMask,
 } from "../../../runtime/rendering/index.ts";
 import { drawLine } from "../../../runtime/ui/index.ts";
@@ -39,6 +39,7 @@ onFrame(() => {
     solids: [{ id: "wall", area, bottom: 5, top: 6 }], view: { tileW: 64, tileH: 32, tileZ: 16 },
     ambient: { r: 0.5, g: 0.25, b: 0.125 }, lights: [lamp], shadows: "rays",
   });
+  drawMist({ view: { tileW: 64, tileH: 32, tileZ: 16 }, area: { x0: 0, y0: 0, x1: 16, y1: 8 }, movers: [{ id: "hero", x: 5, y: 6, radius: 7 }], layer: 9, thickness: 0.5 });
   enableGlobalIllumination();
   setGIQuality({ probeSpacing: 16 });
   setShaderParam(shader, 3, 1, 2, 3, 4);

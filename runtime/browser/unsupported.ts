@@ -14,7 +14,7 @@ const unknown = (feature: string): Unsupported => ({ feature, effect: "The brows
 /** Everything that the renderer looks at. */
 const FRAME_FIELDS = ["camera", "background", "lighting", "passes", "shaderUses", "effectParams", "audio", "touchControls", "minViewport", "maxPixelRatio"];
 const LIGHTING_FIELDS = ["ambient", "pointLights", "directionalLights", "spotLights", "emissives", "occluders", "gi", "space"];
-const PASS_FIELDS = ["target", "space", "masks", "sprites", "vertices", "places", "shapes", "sdf", "texts"];
+const PASS_FIELDS = ["target", "space", "masks", "sprites", "vertices", "places", "shapes", "sdf", "texts", "mist"];
 const SOUND_COMMANDS: AudioCommand["type"][] = [
   "play", "place", "stop", "stopAll", "instanceVolume", "busVolume", "masterVolume",
 ];

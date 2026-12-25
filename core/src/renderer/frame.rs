@@ -1,4 +1,5 @@
 use super::lighting::LightingState;
+use super::mist::Mist;
 use super::radiance::RadianceState;
 use super::sdf::SdfCommand;
 use super::shader::SHADER_SLOTS;
@@ -69,6 +70,8 @@ pub struct Pass {
     pub masks: Vec<Mask>,
     /// Positions of deformed meshes. Sprites say where theirs begin.
     pub vertices: Vec<[f32; 2]>,
+    /// Goes over what is on its layer and those below. [`SpritePipeline::move_mist`](super::SpritePipeline::move_mist) comes first.
+    pub mist: Option<Mist>,
 }
 
 /// An area that limits draws. What it shows does not matter, only which pixels are covered with an
