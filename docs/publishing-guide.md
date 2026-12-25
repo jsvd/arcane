@@ -144,6 +144,8 @@ To publish it at `https://jsvd.github.io/arcane/`:
 2. **Actions > Demo page > Run workflow** on `main`, or `gh workflow run pages.yml`. Nothing else starts it, so the page stays as it is until the next time.
 3. Open the page and play a game on a computer and on a phone.
 
+It went public on 25 December 2026. Step 1 is done.
+
 To take it down: **Settings > Pages > Unpublish site**.
 
 ## Rehearsal
