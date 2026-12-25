@@ -44,7 +44,7 @@ export function cameraOf(view: View): Camera {
   const w = view.tileW / 128, h = view.tileH / 128, high = view.tileZ / 64;
   const viewer = unit([1, 1, view.tileH / view.tileZ]), right = unit([1, -1, 0]);
   return {
-    right, viewer, up: cross(viewer, right), scale: w * Math.SQRT2,
+    right, viewer, up: cross(right, viewer), scale: w * Math.SQRT2,
     project: ([x, y, z]) => [(x - y) * w, (x + y) * h - z * high],
     place: (px, py) => [(px / w + py / h) / 2, (py / h - px / w) / 2, 0],
   };
@@ -71,10 +71,11 @@ const LIGHT = Float64Array.from({ length: 256 }, (_, i) => {
   return v * v * fifth * fifth;
 });
 export const toLight = (value: number): number => LIGHT[Math.max(0, Math.min(255, Math.round(value)))];
-/** The highest value that is not brighter. */
+/** The highest value that is not brighter. A little more light, because sums of a color are not exactly that color. */
 function toValue(light: number): number {
+  const most = light * 1.000001;
   let low = 0, high = 256;
-  while (high - low > 1) { const middle = (low + high) >> 1; if (LIGHT[middle] <= light) low = middle; else high = middle; }
+  while (high - low > 1) { const middle = (low + high) >> 1; if (LIGHT[middle] <= most) low = middle; else high = middle; }
   return low;
 }
 
