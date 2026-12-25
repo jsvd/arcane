@@ -121,6 +121,7 @@ impl Shot {
 const MIDDLE: [f32; 2] = [32.0, 32.0];
 
 #[test]
+#[ignore] // requires GPU
 fn it_covers_its_area_and_nothing_else() {
     let full = shoot(Air::still(1).mist(), vec![], None);
     let seen = full.around(MIDDLE, 20);
@@ -137,6 +138,7 @@ fn it_covers_its_area_and_nothing_else() {
 }
 
 #[test]
+#[ignore] // requires GPU
 fn it_opens_for_whoever_walks_and_closes_again() {
     let mut walked = Air::still(1);
     walked.walk(60.0, 180.0, 128.0);
@@ -156,6 +158,7 @@ fn it_opens_for_whoever_walks_and_closes_again() {
 }
 
 #[test]
+#[ignore] // requires GPU
 fn a_wall_stops_the_wind_of_a_gust() {
     // It blows for a sixth of a second at (128, 90), and the wall stands on y = 112 to 128, from one side to the other
     let blown = |walls: Option<[usize; 4]>| {
@@ -188,6 +191,7 @@ fn curtain(place: Option<([f32; 3], [f32; 3], bool)>, layer: i32) -> SpriteComma
 }
 
 #[test]
+#[ignore] // requires GPU
 fn sprites_in_space_hide_what_is_behind_them() {
     let air = Air::still(1).mist();
     let mean = |sprites| shoot(air.clone(), sprites, None).around(MIDDLE, 16);
@@ -213,6 +217,7 @@ fn sprites_in_space_hide_what_is_behind_them() {
 }
 
 #[test]
+#[ignore] // requires GPU
 fn a_figure_in_the_mist_stays_visible() {
     let air = Air::still(1).mist();
     let mean = |sprites| shoot(air.clone(), sprites, None).around(MIDDLE, 16);
@@ -223,6 +228,7 @@ fn a_figure_in_the_mist_stays_visible() {
 }
 
 #[test]
+#[ignore] // requires GPU
 fn it_takes_the_light_of_the_lamps_and_their_shadows() {
     let air = Air::still(1).mist();
     let lamp = SpaceLight { at: [128.0, 128.0, 300.0], radius: 900.0, color: [1.0, 0.0, 0.0], intensity: 12.0 };

@@ -834,6 +834,12 @@
         "runtime/browser/browser.test.ts > know which mesh to draw, and where its vertices are"
       ]
     },
+    "browser-mist-over-everything": {
+      "breaks": "A browser draws mist over the layers above it",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > put mist over all kinds of draws on its layer, without a step of its own"
+      ]
+    },
     "browser-new-draw-silent": {
       "breaks": "A kind of draw that a browser host has never heard of disappears without a word",
       "caughtBy": [
@@ -1538,6 +1544,24 @@
       "caughtBy": [
         "runtime/sim/modules.test.ts > says so when the part of a module is missing",
         "demos/roguelike/modules/game.test.ts > a module that joins needs a migration, and without one the first rule that misses its part says so"
+      ]
+    },
+    "mist-in-frames": {
+      "breaks": "Mist moves faster on a display with more frames",
+      "caughtBy": [
+        "runtime/rendering/mist.test.ts > moves the air in steps of a sixtieth of a second, whatever a frame takes"
+      ]
+    },
+    "mist-through-closed-doors": {
+      "breaks": "Air keeps the walls of the first frame",
+      "caughtBy": [
+        "runtime/rendering/mist.test.ts > keeps the same walls while none moves, so that a host can tell"
+      ]
+    },
+    "mist-torn-by-a-jump": {
+      "breaks": "Somebody who is put elsewhere tears the mist on the way",
+      "caughtBy": [
+        "runtime/rendering/mist.test.ts > finds out how fast somebody goes, and where they were in each step"
       ]
     },
     "mixed-branches": {

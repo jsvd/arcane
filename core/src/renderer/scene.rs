@@ -561,6 +561,7 @@ mod tests {
                 RenderOp::Sprites { start, end } => sprite_count += end - start,
                 RenderOp::Geometry { start, end } => geo_count += end - start,
                 RenderOp::Sdf { start, end } => sdf_count += end - start,
+                RenderOp::Mist => panic!("nobody drew mist"),
             }
         }
         assert_eq!(sprite_count, 3, "all sprites consumed");
