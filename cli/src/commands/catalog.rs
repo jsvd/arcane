@@ -3,7 +3,7 @@ use arcane_core::agent::local_http;
 use include_dir::{include_dir, Dir};
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -374,12 +374,25 @@ fn add_pack(packs: &Path, pack_id: &str, file: &mut dyn Read) -> Result<(), Stri
     if read < 4 || start != *b"PK\x03\x04" {
         return Err("This is not a zip file. Take the one that the Download button of the site gives you".into());
     }
+    // The tar of Windows unpacks what there is of half a file, and says that all went well
+    if !is_whole(&zip, bytes).unwrap_or(false) {
+        return Err("The file ends too early. Wait until your browser has all of it, or download it again".into());
+    }
     fs::create_dir(&unpacked).map_err(|e| format!("Cannot create a folder: {e}"))?;
     extract(&zip, &unpacked)?;
     if pack.exists() {
         fs::remove_dir_all(&pack).map_err(|e| format!("Cannot replace {}: {e}", pack.display()))?;
     }
     fs::rename(&unpacked, &pack).map_err(|e| format!("Cannot create {}: {e}", pack.display()))
+}
+
+/// Whether a zip file has its last part, the record that says where the list of its files is. A comment of up to 64 KB may follow.
+fn is_whole(zip: &Path, bytes: u64) -> std::io::Result<bool> {
+    let mut file = fs::File::open(zip)?;
+    file.seek(SeekFrom::Start(bytes.saturating_sub(22 + 0xffff)))?;
+    let mut end = Vec::new();
+    file.read_to_end(&mut end)?;
+    Ok(end.windows(4).any(|four| four == b"PK\x05\x06"))
 }
 
 /// Id and name of each sound pack.
@@ -939,7 +952,8 @@ mod tests {
         // What the site answers to a program
         let page = add_pack(packs, "tiles", &mut "<!DOCTYPE HTML><title>403 Forbidden</title>".as_bytes()).unwrap_err();
         assert!(page.contains("not a zip file"), "{page}");
-        assert!(add_pack(packs, "tiles", &mut &zip()[..60]).is_err(), "half a file");
+        let half = add_pack(packs, "tiles", &mut &zip()[..60]).unwrap_err();
+        assert!(half.contains("ends too early"), "{half}");
         assert!(add_pack(packs, "empty", &mut "".as_bytes()).is_err());
         assert!(packs.join("tiles/My Tiles/hero.txt").exists());
         assert_eq!(fs::read_dir(packs).unwrap().count(), 1);
