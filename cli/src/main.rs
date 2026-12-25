@@ -59,6 +59,7 @@ enum Commands {
     /// Example: arcane call game.ts execute_action '{"name":"hit"}' execute_action '{"name":"rest"}' get_state
     ///
     /// Each action prints its events and what it changed. The whole state is only needed once, at the end.
+    #[command(after_long_help = commands::call::tools_help())]
     Call {
         /// Path to the TypeScript entry file
         entry: String,

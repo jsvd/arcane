@@ -128,6 +128,28 @@ static MCP_TOOLS: &[McpTool] = &[
     },
 ];
 
+/// What only `arcane dev` can answer.
+const NEEDS_WINDOW: &[&str] = &["hot_reload", "pause", "resume", "run_tests", "get_frame_stats", "capture_frame"];
+
+/// The tools that work without a window as text: name, parameters and what each does.
+pub fn describe_tools() -> String {
+    let lines = MCP_TOOLS.iter().filter(|tool| !NEEDS_WINDOW.contains(&tool.name)).map(|tool| {
+        let schema: Value = serde_json::from_str(tool.input_schema).unwrap_or_default();
+        let required = schema["required"].as_array().cloned().unwrap_or_default();
+        let parameters: Vec<String> = schema["properties"].as_object().into_iter().flatten().map(|(name, _)| {
+            format!("{name}{}", if required.contains(&json!(name)) { "" } else { "?" })
+        }).collect();
+        let parameters = if parameters.is_empty() { String::new() } else { format!(" {{{}}}", parameters.join(", ")) };
+        format!("  {}{parameters}\n      {}\n", tool.name, tool.description)
+    });
+    lines.collect::<String>() + &format!("  Only in arcane dev: {}\n", NEEDS_WINDOW.join(", "))
+}
+
+fn unknown_tool(name: &str) -> String {
+    let names: Vec<_> = MCP_TOOLS.iter().map(|tool| tool.name).collect();
+    format!("Unknown tool: {name}. Use {}", names.join(", "))
+}
+
 /// Start the MCP server on a background thread.
 /// The MCP server uses JSON-RPC 2.0 over HTTP (Streamable HTTP transport).
 /// Returns a join handle and the actual port the server bound to (useful when port=0).
@@ -210,7 +232,7 @@ fn handle_jsonrpc(body: &str, request_tx: &RequestSender) -> String {
         "tools/call" => {
             let name = params["name"].as_str().unwrap_or_default();
             if !MCP_TOOLS.iter().any(|tool| tool.name == name) {
-                return rpc_error(id, -32602, &format!("Unknown tool: {name}"));
+                return rpc_error(id, -32602, &unknown_tool(name));
             }
             let response = call_tool(name, &params["arguments"], request_tx);
             tool_result(response)
@@ -284,7 +306,7 @@ pub fn tool_request(name: &str, arguments: &Value) -> Result<InspectorRequest, I
         "pause" => InspectorRequest::Pause(true),
         "resume" => InspectorRequest::Pause(false),
         "run_tests" => return Err(InspectorResponse::error(501, "run_tests needs a running arcane dev".into())),
-        _ => return Err(InspectorResponse::error(404, format!("Unknown tool: {name}"))),
+        _ => return Err(InspectorResponse::error(404, unknown_tool(name))),
     })
 }
 
@@ -463,6 +485,29 @@ mod tests {
         assert!(resp.contains("error"));
         assert!(resp.contains("-32601"));
         assert!(resp.contains("foo/bar"));
+    }
+
+    #[test]
+    fn an_unknown_tool_is_answered_with_the_known_ones() {
+        let (tx, _rx) = mpsc::channel();
+        let call = r#"{"jsonrpc":"2.0","method":"tools/call","id":5,"params":{"name":"list_tools"}}"#;
+        let outside = tool_request("list_tools", &Value::Null).unwrap_err().body;
+        for answer in [handle_jsonrpc(call, &tx), outside] {
+            assert!(answer.contains("Unknown tool: list_tools"), "{answer}");
+            assert!(answer.contains("get_state") && answer.contains("play_frames"), "{answer}");
+        }
+    }
+
+    #[test]
+    fn the_description_has_every_tool_with_its_parameters() {
+        let text = describe_tools();
+        assert!(text.contains("  execute_action {name, args?, "), "{text}");
+        assert!(text.contains("\n  rewind\n      Reset game state"), "{text}");
+        for tool in MCP_TOOLS {
+            assert_eq!(text.matches(&format!("\n  {}", tool.name)).count() + text.starts_with(&format!("  {} ", tool.name)) as usize,
+                !NEEDS_WINDOW.contains(&tool.name) as usize, "{}", tool.name);
+            assert!(text.contains(tool.name));
+        }
     }
 
     #[test]

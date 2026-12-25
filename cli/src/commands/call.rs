@@ -27,6 +27,11 @@ pub fn run(entry: String, requests: Vec<String>) -> Result<()> {
     Ok(())
 }
 
+/// For `arcane call --help`.
+pub fn tools_help() -> String {
+    format!("Tools, with their arguments. `?` marks those that can be left out:\n{}", mcp::describe_tools())
+}
+
 /// Pair each tool with the JSON object that follows it, if one does.
 fn parse(requests: &[String]) -> Result<Vec<(&str, Value)>> {
     let mut parsed: Vec<(&str, Value)> = Vec::new();
