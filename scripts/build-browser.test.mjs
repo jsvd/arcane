@@ -6,9 +6,11 @@ import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { decodePng, encodePng } from "../runtime/assets/png.mjs";
 import { bitmapFont, distanceFont } from "../runtime/browser/font.ts";
 import { glyphs as builtInGlyphs } from "../runtime/browser/native.ts";
 import { buildBrowser, writeBuild } from "../runtime/browser/build.mjs";
+import { makeIcons } from "../runtime/browser/icon.mjs";
 import { newProject } from "./browser/project.mjs";
 import { generate } from "./generate-native.mjs";
 
@@ -50,6 +52,45 @@ describe("a browser build", () => {
     for (const [, address] of page.matchAll(/(?:src|href)="([^"]+)"/g)) {
       if (!address.startsWith("data:")) assert.ok(files.has(address), address);
     }
+  });
+
+  it("can go on a home screen, with a name and icons of the sizes that phones want", () => {
+    // Red, green, blue and nothing, 2 × 2
+    const data = Uint8Array.from([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 9, 9, 9, 0]);
+    const source = drawing("", "R.setBackgroundColor({ r: 1, g: 1, b: 0 });");
+    const entry = game(source, { "icon.png": encodePng({ width: 2, height: 2, data }), "wide.png": encodePng({ width: 2, height: 1, data: data.slice(8) }) });
+    const build = (icon) => buildBrowser({ entry, title: 'The "Cat"', icon: icon && join(dirname(entry), icon) }).files;
+    const page = (files) => files.get("index.html").toString();
+    const files = build("icon.png");
+    const [, place] = /<link rel="manifest" href="([^"]+)">/.exec(page(files));
+    const manifest = JSON.parse(files.get(place).toString());
+    assert.deepEqual([manifest.name, manifest.display, manifest.background_color], ['The "Cat"', "fullscreen", "rgb(255, 255, 0)"]);
+    // Everything in the manifest is relative to it
+    assert.equal(posix.join(posix.dirname(place), manifest.start_url), "./");
+    assert.match(page(files), /<meta name="apple-mobile-web-app-title" content="The &#34;Cat&#34;">/);
+    assert.match(page(files), /<link rel="apple-touch-icon" href="build-[0-9a-f]{12}\/icon-180\.png">/);
+    assert.deepEqual(manifest.icons.map(({ sizes }) => sizes), ["180x180", "192x192", "512x512"]);
+    for (const { src, sizes } of manifest.icons) {
+      const { width, height, data } = decodePng(files.get(posix.join(posix.dirname(place), src)));
+      assert.equal(`${width}x${height}`, sizes);
+      const at = (x, y) => [...data.subarray((Math.floor(y * width) * width + Math.floor(x * width)) * 4).subarray(0, 4)];
+      // Sharp, and the hole has the color behind the game
+      assert.deepEqual([at(0.1, 0.1), at(0.51, 0.49), at(0.49, 0.51), at(0.9, 0.9)], [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255, 255, 0, 255]]);
+    }
+    // Without an icon it still has a name, and the phone makes a picture of the page
+    assert.doesNotMatch(page(build()), /apple-touch-icon/);
+    assert.throws(() => build("wide.png"), /--icon .*wide\.png: An icon has to be square, and this one is 2 × 1/);
+    assert.throws(() => build("main.ts"), /--icon .*main\.ts: /);
+    assert.throws(() => build("none.png"), /--icon: .*none\.png does not exist/);
+  });
+
+  it("makes a large icon smaller without losing thin lines", () => {
+    // Every second column is white: the average is grey, and not only one of the two
+    const size = 1024;
+    const data = new Uint8Array(size * size * 4).map((_, i) => i % 4 === 3 || Math.floor(i / 4) % 2 ? 255 : 0);
+    const icons = makeIcons(encodePng({ width: size, height: size, data }), { r: 0, g: 0, b: 0 });
+    const middle = decodePng(icons.get(512)).data.subarray((256 * 512 + 256) * 4).subarray(0, 4);
+    assert.deepEqual([...middle], [128, 128, 128, 255]);
   });
 
   it("leaves out the agent and the test tools, unless it is for debugging", () => {

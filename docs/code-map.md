@@ -199,6 +199,7 @@ arcane/
 │   │   ├── unsupported.ts         — What a browser cannot show, and what the player gets instead
 │   │   ├── no-agent.ts            — Takes the place of agent/ in public builds
 │   │   ├── build.mjs              — Builds a game as static files, in a project too
+│   │   ├── icon.mjs               — Icons for the home screen of a phone from one picture
 │   │   ├── probe.mjs              — Plays the first frames of a game for build.mjs, to see what it uses
 │   │   └── index.html             — The page around a game
 │   ├── testing/

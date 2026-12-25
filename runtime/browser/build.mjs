@@ -1,7 +1,7 @@
 // Node 24. Build a game as static files that a browser can play.
 //
-//   node runtime/browser/build.mjs <entry.ts> --out <folder> [--title <text>] [--include <file or folder>]...
-//                                  [--allow <feature>]... [--debug]
+//   node runtime/browser/build.mjs <entry.ts> --out <folder> [--title <text>] [--icon <file.png>]
+//                                  [--include <file or folder>]... [--allow <feature>]... [--debug]
 //
 // It needs only the runtime folder that it lies in, so it is the same in a project and in the repository of the
 // engine. The entry is the file that `arcane dev` takes. The build plays its first two seconds without a window to
@@ -15,6 +15,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { makeIcons } from "./icon.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const runtime = join(here, "..");
@@ -73,8 +74,17 @@ function buildModule({ path, imports }, places) {
   return code;
 }
 
+function iconsFrom(path, background) {
+  if (!existsSync(path)) throw new Error(`--icon: ${path} does not exist`);
+  try {
+    return makeIcons(readFileSync(path), background);
+  } catch (error) {
+    throw new Error(`--icon ${path}: ${error.message}`);
+  }
+}
+
 /** Build a game. Returns the files with their contents, and what the player will not see. */
-export function buildBrowser({ entry, title = "Arcane", include = [], allow = [], debug = false }) {
+export function buildBrowser({ entry, title = "Arcane", icon, include = [], allow = [], debug = false }) {
   entry = resolve(entry);
   if (!existsSync(entry)) throw new Error(`${entry} does not exist`);
   const { layout, modules, assets, unsupported } = probe(entry, debug);
@@ -117,6 +127,17 @@ start({
 });
 `);
 
+  const { r, g, b } = layout.background;
+  const color = `rgb(${[r, g, b].map((channel) => Math.round(channel * 255)).join(", ")})`;
+  // For a phone that puts the game on its home screen, where it runs without the bars of the browser
+  const icons = icon === undefined ? new Map() : iconsFrom(resolve(icon), layout.background);
+  for (const [size, png] of icons) files.set(`icon-${size}.png`, png);
+  files.set("manifest.json", JSON.stringify({
+    // This file lies in a folder that changes with each build, and the page above it
+    name: title, id: "../", start_url: "../", scope: "../", display: "fullscreen", background_color: color, theme_color: color,
+    icons: [...icons.keys()].map((size) => ({ src: `icon-${size}.png`, sizes: `${size}x${size}`, type: "image/png" })),
+  }));
+
   // The folder is named after its contents, so that a browser never mixes the files of two builds
   const hash = createHash("sha256");
   const sorted = [...files].sort(([a], [b]) => a < b ? -1 : 1);
@@ -126,10 +147,11 @@ start({
   // Without the list, the browser would find the modules one import after the other
   const preload = sorted.filter(([path]) => path.endsWith(".js") && !path.startsWith("files/"))
     .map(([path]) => `<link rel="modulepreload" href="${version}/${path}">`).join("\n");
-  const { r, g, b } = layout.background;
+  const links = [`<link rel="manifest" href="${version}/manifest.json">`,
+    icons.size ? `<link rel="icon" href="${version}/icon-192.png">\n<link rel="apple-touch-icon" href="${version}/icon-180.png">` : `<link rel="icon" href="data:,">`];
   const page = readFileSync(join(here, "index.html"), "utf8")
-    .replace("{{background}}", `rgb(${[r, g, b].map((channel) => Math.round(channel * 255)).join(", ")})`)
-    .replace("{{title}}", () => escapeHtml(title)).replace("{{preload}}", () => preload).replace("{{main}}", `${version}/main.js`);
+    .replace("{{background}}", color)
+    .replaceAll("{{title}}", () => escapeHtml(title)).replace("{{links}}", links.join("\n")).replace("{{preload}}", () => preload).replace("{{main}}", `${version}/main.js`);
   built.set("index.html", Buffer.from(page));
   return { files: built, unsupported };
 }
@@ -156,7 +178,7 @@ if (import.meta.main) {
     const { values, positionals } = parseArgs({
       allowPositionals: true,
       options: {
-        out: { type: "string" }, title: { type: "string" }, debug: { type: "boolean" },
+        out: { type: "string" }, title: { type: "string" }, icon: { type: "string" }, debug: { type: "boolean" },
         include: { type: "string", multiple: true }, allow: { type: "string", multiple: true },
       },
     });
