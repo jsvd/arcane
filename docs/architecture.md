@@ -159,7 +159,7 @@ A sprite is translucent if its texture has a pixel that is partly transparent, o
 | | What happens |
 | --- | --- |
 | Create | When a surface first needs it: the window, or a render target. It takes 4 bytes per pixel in most drivers. The window and the texture that effects read share one |
-| Clear | Depth at the start of every pass. The stencil every time another mask is needed. So nothing stays for the next pass, target or frame |
+| Clear | Depth at the start of every pass. The stencil every time another mask is needed, or shapes come again. So nothing stays for the next pass, target or frame |
 | Load | Depth is kept between the render passes of one pass. The stencil never is |
 | Resize | The attachment is made again when its surface has another size |
 | Free | With its render target, or on hot reload |

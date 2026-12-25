@@ -694,6 +694,7 @@ A pixel belonged to a triangle or not, so every slanted or round edge had steps.
 `cargo test -p arcane-core --test renderer_gpu_tests -- --ignored --nocapture the_cost_of_shapes` measures it again.
 
 ### Limits
+- Shapes that touch have a seam if a sprite or another mask comes between them, on a layer in the middle. They are in two layers then, and each covers a part of the pixel.
 - Four samples give an edge five steps. A line thinner than half a pixel can still be uneven.
 - Where a corner of one shape lies on the side of another, a sample can fall between them. That was a whole pixel before and is a quarter of one now. In a mask it is still a whole pixel, as areas of masks have one sample.
 - A line that is 1 thick and lies on whole numbers covers half of two rows, where the screen has one pixel for each unit.

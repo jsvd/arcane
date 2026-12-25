@@ -106,7 +106,7 @@ A recording from Node or `arcane test` plays the same in a browser, tick by tick
 
 ## What was checked
 
-`node scripts/check-browser.mjs` builds games, serves them under a path and plays them. It wins the hunt by taps in the public build and compares the save with that of Node. It builds a new project with nothing but its own files. It checks keys, fingers, buttons on the screen, a gamepad that a script pretends to be, the window size, an image, sound after the first key, a save over a reload and the messages, also that of a browser that never says whether it has a graphics device. It replays 29 whole games of 5,079 ticks from Node.
+`node scripts/check-browser.mjs` builds games, serves them under a path and plays them. It wins the hunt by taps in the public build and compares the save with that of Node. It builds a new project with nothing but its own files. It checks keys, fingers, buttons on the screen, a gamepad that a script pretends to be, the window size, an image, the edges of shapes, sound after the first key, a save over a reload and the messages, also that of a browser that never says whether it has a graphics device. It replays 29 whole games of 5,079 ticks from Node.
 
 `node scripts/check-two-storey.mjs --browser` plays the [gatehouse](../demos/two-storey-encounter/README.md) to each of its ends, once with keys and once on a screen of 390 by 844 pixels with the buttons alone. Every turn is the same as in Node.
 
@@ -116,15 +116,16 @@ A recording from Node or `arcane test` plays the same in a browser, tick by tick
 
 | Scene | Pixels that differ | With a fault put in on purpose |
 | --- | ---: | ---: |
-| `basics`: sprites, depth, blend modes, text, shapes, a custom shader | 577 | |
-| `masks` | 359 | 145,594, if masks limit nothing |
+| `basics`: sprites, depth, blend modes, text, shapes, a custom shader | 680 | |
+| `masks` | 479 | 145,594, if masks limit nothing |
 | `materials` | 9 | 49,273, without the normal map |
-| `meshes` | 97 | 73,481, if they stay at rest |
-| `targets` | 473 | 122,944, with the camera of the window |
-| `effects`, all four in a row | 0 | 221,177, without the parameters of the game |
-| `sdf`, with each fill | 96 | 6,609, without rotation |
-| `gi`, with a box lit in space | 34 | 411,551, without its light |
+| `meshes` | 482 | 73,481, if they stay at rest |
+| `targets` | 361 | 122,944, with the camera of the window |
+| `effects`, all four in a row | 45 | 221,177, without the parameters of the game |
+| `sdf`, with each fill | 135 | 6,609, without rotation |
+| `gi`, with a box lit in space | 18 | 411,551, without its light |
 | `space-light`: light for stacked floors | 0 | 28,709, if nothing stops the light |
+| `shapes`: their edges, alone, in a mask and in a render target | 401 | 4,958, if the page takes one sample for each pixel |
 
 The gatehouse is compared too, without its light and with both kinds. Only the building counts there, because the texts of its HUD have more edges than the tolerance allows. 59 of 288,000 pixels differ in each.
 

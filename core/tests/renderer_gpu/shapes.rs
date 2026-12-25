@@ -152,6 +152,24 @@ fn soft_edges_lie_over_what_is_below_them_and_under_what_is_above() {
     }
 }
 
+/// A window that changes its size, and a layer that forgets what the last frame drew.
+#[test]
+#[ignore] // requires GPU
+fn a_layer_follows_the_size_of_its_surface() {
+    let mut game = Game::new();
+    for [width, height] in [[64, 64], [128, 96], [32, 48], [64, 64]] {
+        // Below the line between two corners of the window
+        let corners = [[0.0, 0.0], [f64::from(width), f64::from(height)], [0.0, f64::from(height)]];
+        let shot = game.frame([width, height], &[pass(true, vec![], vec![triangle(corners, WHITE, 0)], vec![])], None);
+        let name = |part: &str| format!("{part} of {width} by {height}");
+        shot.check(&name("bottom left"), 1, height - 2, [255; 4]);
+        shot.check(&name("bottom right"), width - 6, height - 2, [255; 4]);
+        shot.check(&name("top right"), width - 2, 1, [0, 0, 0, 255]);
+        let shot = game.frame([width, height], &[pass(true, vec![], vec![triangle([[0.0; 2]; 3], WHITE, 0)], vec![])], None);
+        shot.check(&name("nothing"), 1, height - 2, [0, 0, 0, 255]);
+    }
+}
+
 // ── Cost ───────────────────────────────────────────────────────────────────
 
 /// 300 discs of 64 triangles and 300 lines, at 800 by 600, alone and with sprites between them.
@@ -185,13 +203,13 @@ fn the_cost_of_shapes() {
         ("10 times shapes and sprites in turn", sprites(10), shapes(10)),
     ] {
         let mut frame = Frame { passes: vec![pass(true, sprites, shapes, vec![])], ..Default::default() };
-        let mut times: Vec<_> = (0..60).map(|_| {
+        let mut times: Vec<_> = (0..20).map(|_| {
             let start = std::time::Instant::now();
             renderer.render_frame(&mut frame).unwrap();
             renderer.gpu.device.poll(wgpu::Maintain::Wait);
             start.elapsed()
         }).collect();
         times.sort();
-        println!("{name}: {:?}, median {:.2?}", renderer.cost, times[30]);
+        println!("{name}: {:?}, median {:.2?}", renderer.cost, times[10]);
     }
 }
