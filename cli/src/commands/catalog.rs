@@ -162,11 +162,8 @@ fn cache_dir() -> PathBuf {
 }
 
 fn dirs_cache() -> PathBuf {
-    if let Ok(home) = std::env::var("HOME") {
-        PathBuf::from(home).join(".cache")
-    } else {
-        PathBuf::from("/tmp")
-    }
+    // Not $HOME, which Windows does not have
+    std::env::home_dir().map_or_else(std::env::temp_dir, |home| home.join(".cache"))
 }
 
 fn is_pack_downloaded(pack_id: &str) -> bool {
@@ -348,7 +345,9 @@ fn collect_pngs_recursive(root: &Path, dir: &Path, out: &mut Vec<String>) {
             collect_pngs_recursive(root, &path, out);
         } else if name.ends_with(".png") {
             if let Ok(rel) = path.strip_prefix(root) {
-                out.push(rel.to_string_lossy().to_string());
+                // They become parts of URLs, which have no backslashes
+                let parts: Vec<_> = rel.iter().map(|part| part.to_string_lossy()).collect();
+                out.push(parts.join("/"));
             }
         }
     }
@@ -426,26 +425,27 @@ fn download_pack(pack_id: &str, packs: &[CatalogPack]) -> Result<(), String> {
     // Extract
     eprintln!("[catalog] Extracting {}...", pack.name);
     fs::create_dir_all(&pack_dir).map_err(|e| format!("Failed to create pack dir: {}", e))?;
-    let status = Command::new("unzip")
-        .args([
-            "-q",
-            "-o",
-            zip_path.to_str().unwrap(),
-            "-d",
-            pack_dir.to_str().unwrap(),
-        ])
-        .status()
-        .map_err(|e| format!("unzip failed: {}", e))?;
-
-    if !status.success() {
-        return Err("unzip extraction failed".into());
-    }
+    extract(&zip_path, &pack_dir)?;
 
     // Clean up zip
     let _ = fs::remove_file(&zip_path);
 
     eprintln!("[catalog] {} ready", pack.name);
     Ok(())
+}
+
+fn extract(zip: &Path, folder: &Path) -> Result<(), String> {
+    // Windows has no unzip, but its tar reads zip files
+    let status = if cfg!(windows) {
+        Command::new("tar").arg("-xf").arg(zip).arg("-C").arg(folder).status()
+    } else {
+        Command::new("unzip").args(["-q", "-o"]).arg(zip).arg("-d").arg(folder).status()
+    };
+    match status {
+        Ok(status) if status.success() => Ok(()),
+        Ok(_) => Err("The pack could not be extracted".into()),
+        Err(e) => Err(format!("Cannot extract the pack: {e}")),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -876,6 +876,9 @@ mod tests {
         assert_eq!(hex_val(b'F'), 15);
     }
 
+    /// `My Tiles/hero.txt`, compressed.
+    const ZIP: &str = "UEsDBBQAAAAIAAAAmV2RhASQCQAAABMAAAARAAAATXkgVGlsZXMvaGVyby50eHTLSC3KV8hAIQBQSwECFAMUAAAACAAAAJldkYQEkAkAAAATAAAAEQAAAAAAAAAAAAAAgAEAAAAATXkgVGlsZXMvaGVyby50eHRQSwUGAAAAAAEAAQA/AAAAOAAAAAAA";
+
     /// `packs/tiles` with a file, and a secret file at each place that a bad path could reach.
     fn packs_with_secrets(name: &str) -> PathBuf {
         let root = std::env::temp_dir().join(format!("arcane-catalog-{name}-{}", std::process::id()));
@@ -938,6 +941,15 @@ mod tests {
             assert_eq!(pack_file(&packs, path), None, "{path}");
         }
         fs::remove_dir_all(packs.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_pack_is_extracted() {
+        let folder = tempfile::tempdir().unwrap();
+        let zip = folder.path().join("my pack.zip");
+        fs::write(&zip, base64::Engine::decode(&base64::engine::general_purpose::STANDARD, ZIP).unwrap()).unwrap();
+        extract(&zip, folder.path()).unwrap();
+        assert_eq!(fs::read_to_string(folder.path().join("My Tiles/hero.txt")).unwrap(), "hero hero hero hero");
     }
 
     #[test]
