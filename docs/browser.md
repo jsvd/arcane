@@ -30,7 +30,7 @@ Leave none of them out. `--use-webgpu-adapter=swiftshader` in their place loses 
 | `--icon <file.png>` | A square picture for the [home screen](#on-the-home-screen) of a phone |
 | `--include <path>` | A file or folder that the game loads after its first two seconds, relative to the entry. Repeat it for more |
 | `--allow <feature>` | Build although a browser cannot show this feature |
-| `--debug` | Keep the agent protocol, for tests. Do not publish this: anyone can change the game with it |
+| `--debug` | Keep the agent protocol, for tests, and take [start options](../templates/default/docs/testing.md#start-at-a-level) from the address, such as `?level=3`. Do not publish this: anyone can change the game with it |
 
 ## What it does
 

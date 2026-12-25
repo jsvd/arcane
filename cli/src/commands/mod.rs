@@ -3,6 +3,7 @@ pub mod call;
 pub mod test;
 pub mod dev;
 mod reload;
+pub mod start;
 pub mod describe;
 pub mod inspect;
 pub mod type_check;
@@ -33,32 +34,38 @@ fn without_prefix(path: PathBuf) -> PathBuf {
 }
 
 /// Type-check an entry file and run it without a window, for commands that then look at the game.
-pub fn load_headless(entry: &str) -> Result<ArcaneRuntime> {
-    load(entry, ArcaneRuntime::new_with_import_map)
+pub fn load_headless(entry: &str, options: &start::StartOptions) -> Result<ArcaneRuntime> {
+    load(entry, options, ArcaneRuntime::new_with_import_map)
 }
 
 /// The same without the type check.
 pub fn run_headless(entry: &str) -> Result<ArcaneRuntime> {
-    run(&entry_path(entry)?, ArcaneRuntime::new_with_import_map)
+    run(&entry_path(entry)?, &[], ArcaneRuntime::new_with_import_map)
 }
 
 /// The same as [`load_headless`] in a runtime of another kind. `create` gets the folder of the entry file too.
-pub fn load(entry: &str, create: impl FnOnce(ImportMap, PathBuf) -> ArcaneRuntime) -> Result<ArcaneRuntime> {
+pub fn load(
+    entry: &str, options: &start::StartOptions, create: impl FnOnce(ImportMap, PathBuf) -> ArcaneRuntime,
+) -> Result<ArcaneRuntime> {
     let entry_path = entry_path(entry)?;
     if !type_check::should_skip_type_check() {
         type_check::check_types(&[&entry_path])?;
     }
-    run(&entry_path, create)
+    run(&entry_path, options, create)
 }
 
-fn run(entry_path: &Path, create: impl FnOnce(ImportMap, PathBuf) -> ArcaneRuntime) -> Result<ArcaneRuntime> {
+fn run(
+    entry_path: &Path, options: &start::StartOptions, create: impl FnOnce(ImportMap, PathBuf) -> ArcaneRuntime,
+) -> Result<ArcaneRuntime> {
     let working_dir = std::env::current_dir().unwrap_or_else(|_| Path::new(".").to_path_buf());
     let base_dir = entry_path.parent().unwrap_or(Path::new(".")).to_path_buf();
     let mut runtime = create(create_import_map(&working_dir), base_dir);
+    start::give(&mut runtime, options)?;
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
         .block_on(runtime.execute_file(entry_path))?;
+    start::check(&mut runtime, options)?;
     Ok(runtime)
 }
 

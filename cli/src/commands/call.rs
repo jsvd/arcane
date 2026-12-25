@@ -11,20 +11,21 @@ use arcane_core::scripting::render_ops::RenderBridgeState;
 use arcane_core::scripting::ArcaneRuntime;
 use serde_json::{json, Map, Value};
 
+use super::start::StartOptions;
 use super::{load, load_headless};
 
 /// Run the `arcane call` command: load a game without a window and send it the requests of MCP tools,
 /// in order. Prints one line of JSON per request. Stops at the first one that fails, because the later
 /// ones were meant for a game where it worked.
-pub fn run(entry: String, requests: Vec<String>) -> Result<()> {
+pub fn run(entry: String, options: &StartOptions, requests: Vec<String>) -> Result<()> {
     let requests = parse(&requests)?;
     // Only pictures and the cost of drawing need a graphics device
     let draws = |(tool, arguments): &(&str, Value)| *tool == "get_frame_stats" || arguments["capture"].is_string();
     let (mut runtime, mut camera) = if requests.iter().any(draws) {
-        let (runtime, camera) = Camera::open(&entry)?;
+        let (runtime, camera) = Camera::open(&entry, options)?;
         (runtime, Some(camera))
     } else {
-        (load_headless(&entry)?, None)
+        (load_headless(&entry, options)?, None)
     };
     for (tool, arguments) in requests {
         let response = answer(&mut runtime, camera.as_mut(), tool, arguments)?;
@@ -106,11 +107,11 @@ struct Camera {
 
 impl Camera {
     /// Load a game that can be pictured.
-    fn open(entry: &str) -> Result<(ArcaneRuntime, Self)> {
+    fn open(entry: &str, options: &StartOptions) -> Result<(ArcaneRuntime, Self)> {
         let Viewport { width, height, .. } = FrameInput::default().viewport;
         let renderer = Renderer::without_window(width as u32, height as u32)?;
         let mut bridge = None;
-        let runtime = load(entry, |import_map, folder| {
+        let runtime = load(entry, options, |import_map, folder| {
             let bridge = bridge.insert(Rc::new(RefCell::new(RenderBridgeState::without_saves(folder))));
             ArcaneRuntime::new_with_render_bridge_and_import_map(bridge.clone(), import_map)
         })?;

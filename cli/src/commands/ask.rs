@@ -31,7 +31,7 @@ pub fn run(tool: &str, mut arguments: Value, options: AskOptions) -> Result<()> 
     if let Some(given) = arguments.as_object_mut() {
         add_options(given, paths, limit, json);
     }
-    let mut runtime = load_headless(&entry)?;
+    let mut runtime = load_headless(&entry, &[])?;
     let request = mcp::tool_request(tool, &arguments).map_err(|response| anyhow!(response.body))?;
     let response = dispatch::handle_request(&mut runtime, request);
     if response.status >= 400 {

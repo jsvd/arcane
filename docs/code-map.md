@@ -155,6 +155,7 @@ arcane/
 │           ├── test.rs            — `arcane test` — discovers & runs *.test.ts in V8
 │           ├── dev.rs             — `arcane dev` — window + game loop + inspector + audio
 │           ├── reload.rs          — The running game and its code: tries new code, revisions
+│           ├── start.rs           — `--set level=3`, for startOptions() of a game
 │           ├── describe.rs        — `arcane describe` — text description of game state
 │           ├── inspect.rs         — `arcane inspect` — query specific state paths
 │           ├── call.rs            — `arcane call` — MCP tools and pictures without a window
@@ -399,6 +400,7 @@ arcane/
 │       ├── collision.ts           — Collision event registry + callbacks
 │       ├── entity.ts              — Lightweight entity handles (sprite+physics)
 │       ├── game.ts                — createGame() bootstrap
+│       ├── start.ts               — startOptions(): a level or seed from `arcane dev --set level=3`
 │       ├── transform.ts           — Scene node hierarchy: createNode(), setNodeTransform(), getWorldTransform(), applyToSprite()
 │   │   ├── platformer.ts          — Platformer movement: jump buffer, coyote time, collision
 │   │   ├── sprite-group.ts        — Several sprites drawn as one

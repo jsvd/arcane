@@ -804,6 +804,25 @@ declare module "@arcane/runtime/game" {
    */
   export declare function setPartVisible(group: SpriteGroup, name: string, visible: boolean): void;
 
+  type Value = number | string | boolean;
+  /** The types of the defaults, not the defaults themselves: `{ level: 1 }` is a `number`. */
+  type Widened<T> = {
+      [Name in keyof T]: T[Name] extends number ? number : T[Name] extends boolean ? boolean : string;
+  };
+  /**
+   * With what the game starts, for whoever makes and tests it: a level, a seed, a mode. A player gets the defaults.
+   *
+   * `arcane dev --set level=3` gives other values, and so do `arcane call`, `describe` and `inspect`. A browser build with
+   * `--debug` takes them from its address: `?level=3`. The type of a default says what is allowed. Names that no
+   * part of the game asks for are refused, so a typo does not start the wrong level. In tests all are the defaults.
+   *
+   * @example
+   * const { level, seed } = startOptions({ level: 1, seed: 42 });
+   * let world = createWorld(game, { seed, options: { level } });
+   */
+  export declare function startOptions<T extends Readonly<Record<string, Value>>>(defaults: T): Widened<T>;
+  export {};
+
   /**
    * Lightweight scene node / transform hierarchy.
    *
