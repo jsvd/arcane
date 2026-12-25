@@ -152,41 +152,12 @@ fn test_geometry_batch_creation() {
 #[test]
 #[ignore] // requires GPU
 fn test_triangle_white_center() {
-    let gpu = TestGpu::new().expect("Failed to create GPU context");
-    let mut geometry = gpu.create_geometry_batch();
-    let sprites = gpu.create_sprite_pipeline();
-    let camera = gpu.create_camera(64.0, 64.0);
-
-    let target = gpu.create_target(64, 64);
-
-    // Clear to black
-    clear_target(&gpu, &target, [0.0, 0.0, 0.0, 1.0]);
-
-    // Add a white triangle covering the center
-    geometry.add_triangle(
-        16.0, 16.0, 48.0, 16.0, 32.0, 48.0, // vertices
-        1.0, 1.0, 1.0, 1.0,                 // white color
-    );
-
-    // Prepare camera uniform
-    let lighting = arcane_core::renderer::LightingState::default().to_uniform();
-    sprites.prepare(&gpu.device, &gpu.queue, &camera, &lighting);
-
-    // Render geometry
-    let mut encoder = gpu
-        .device
-        .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-    geometry.flush(&gpu.device, &mut encoder, &target.view, sprites.camera_bind_group(false));
-    gpu.queue.submit(std::iter::once(encoder.finish()));
-
-    let pixels = target.read_pixels(&gpu).expect("Failed to read pixels");
-
-    // Center of triangle should be white
-    assert!(
-        target.pixel_matches(&pixels, 32, 32, [255, 255, 255, 255], 5),
-        "Center pixel should be white, got {:?}",
-        target.get_pixel(&pixels, 32, 32)
-    );
+    let triangle = GeoCommand::Triangle {
+        x1: 16.0, y1: 16.0, x2: 48.0, y2: 16.0, x3: 32.0, y3: 48.0,
+        r: 1.0, g: 1.0, b: 1.0, a: 1.0, layer: 0, mask: 0,
+    };
+    let shot = shoot(vec![pass(true, vec![], vec![triangle], vec![])], &LightingState::default(), None);
+    shot.check("center", 32, 32, [255; 4]);
 }
 
 #[test]
@@ -200,119 +171,37 @@ fn test_triangle_rgb_vertices() {
 #[test]
 #[ignore] // requires GPU
 fn test_thick_line_horizontal() {
-    let gpu = TestGpu::new().expect("Failed to create GPU context");
-    let mut geometry = gpu.create_geometry_batch();
-    let sprites = gpu.create_sprite_pipeline();
-    let camera = gpu.create_camera(64.0, 64.0);
-
-    let target = gpu.create_target(64, 64);
-    clear_target(&gpu, &target, [0.0, 0.0, 0.0, 1.0]);
-
-    // Horizontal red line at y=32, from x=10 to x=54
-    geometry.add_line(10.0, 32.0, 54.0, 32.0, 4.0, 1.0, 0.0, 0.0, 1.0);
-
-    let lighting = arcane_core::renderer::LightingState::default().to_uniform();
-    sprites.prepare(&gpu.device, &gpu.queue, &camera, &lighting);
-
-    let mut encoder = gpu
-        .device
-        .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-    geometry.flush(&gpu.device, &mut encoder, &target.view, sprites.camera_bind_group(false));
-    gpu.queue.submit(std::iter::once(encoder.finish()));
-
-    let pixels = target.read_pixels(&gpu).expect("Failed to read pixels");
-
-    // Line center should be red
-    assert!(
-        target.pixel_matches(&pixels, 32, 32, [255, 0, 0, 255], 5),
-        "Line center should be red, got {:?}",
-        target.get_pixel(&pixels, 32, 32)
-    );
+    let line = GeoCommand::LineSeg {
+        x1: 10.0, y1: 32.0, x2: 54.0, y2: 32.0, thickness: 4.0, r: 1.0, g: 0.0, b: 0.0, a: 1.0, layer: 0, mask: 0,
+    };
+    let shot = shoot(vec![pass(true, vec![], vec![line], vec![])], &LightingState::default(), None);
+    shot.check("center of the line", 32, 32, RED_PX);
 }
 
 #[test]
 #[ignore] // requires GPU
 fn test_geometry_alpha_blending() {
-    let gpu = TestGpu::new().expect("Failed to create GPU context");
-    let mut geometry = gpu.create_geometry_batch();
-    let sprites = gpu.create_sprite_pipeline();
-    let camera = gpu.create_camera(64.0, 64.0);
-
-    let target = gpu.create_target(64, 64);
-    clear_target(&gpu, &target, [1.0, 0.0, 0.0, 1.0]); // Red background
-
-    // Semi-transparent blue triangle
-    geometry.add_triangle(
-        0.0, 0.0, 64.0, 0.0, 32.0, 64.0,
-        0.0, 0.0, 1.0, 0.5, // 50% alpha blue
-    );
-
-    let lighting = arcane_core::renderer::LightingState::default().to_uniform();
-    sprites.prepare(&gpu.device, &gpu.queue, &camera, &lighting);
-
-    let mut encoder = gpu
-        .device
-        .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-    geometry.flush(&gpu.device, &mut encoder, &target.view, sprites.camera_bind_group(false));
-    gpu.queue.submit(std::iter::once(encoder.finish()));
-
-    let pixels = target.read_pixels(&gpu).expect("Failed to read pixels");
-    let pixel = target.get_pixel(&pixels, 32, 32);
-
-    // Should be a blend of red and blue (purple-ish)
-    assert!(pixel[0] > 100, "Red channel should still be present");
-    assert!(pixel[2] > 100, "Blue channel should be present from triangle");
+    let background = quad(true, [0.0, 0.0, 64.0, 64.0], RED, 0);
+    let half_blue = GeoCommand::Triangle {
+        x1: 0.0, y1: 0.0, x2: 64.0, y2: 0.0, x3: 32.0, y3: 64.0, r: 0.0, g: 0.0, b: 1.0, a: 0.5, layer: 0, mask: 0,
+    };
+    let shot = shoot(vec![pass(true, vec![background], vec![half_blue], vec![])], &LightingState::default(), None);
+    shot.check("half blue over red", 32, 32, [128, 0, 128, 255]);
 }
 
 #[test]
 #[ignore] // requires GPU
-fn test_flush_commands_with_layer_sorting() {
-    let gpu = TestGpu::new().expect("Failed to create GPU context");
-    let mut geometry = gpu.create_geometry_batch();
-    let sprites = gpu.create_sprite_pipeline();
-    let camera = gpu.create_camera(64.0, 64.0);
-
-    // Create commands with different layers
-    let commands = vec![
-        GeoCommand::Triangle {
-            x1: 0.0, y1: 0.0, x2: 64.0, y2: 0.0, x3: 32.0, y3: 64.0,
-            r: 1.0, g: 0.0, b: 0.0, a: 1.0,
-            layer: 0, mask: 0,
-        },
-        GeoCommand::Triangle {
-            x1: 16.0, y1: 16.0, x2: 48.0, y2: 16.0, x3: 32.0, y3: 48.0,
-            r: 0.0, g: 1.0, b: 0.0, a: 1.0,
-            layer: 1, mask: 0, // Higher layer, renders on top
-        },
-    ];
-
-    let target = gpu.create_target(64, 64);
-    clear_target(&gpu, &target, [0.0, 0.0, 0.0, 1.0]);
-
-    let lighting = arcane_core::renderer::LightingState::default().to_uniform();
-    sprites.prepare(&gpu.device, &gpu.queue, &camera, &lighting);
-
-    let mut encoder = gpu
-        .device
-        .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-    geometry.flush_commands(
-        &gpu.device,
-        &mut encoder,
-        &target.view,
-        sprites.camera_bind_group(false),
-        &commands,
-        Some(wgpu::Color::BLACK),
-    );
-    gpu.queue.submit(std::iter::once(encoder.finish()));
-
-    let pixels = target.read_pixels(&gpu).expect("Failed to read pixels");
-
-    // Center should be green (layer 1 on top)
-    assert!(
-        target.pixel_matches(&pixels, 32, 32, [0, 255, 0, 255], 5),
-        "Center should be green (layer 1), got {:?}",
-        target.get_pixel(&pixels, 32, 32)
-    );
+fn test_shapes_are_sorted_by_layer() {
+    let red = GeoCommand::Triangle {
+        x1: 0.0, y1: 0.0, x2: 64.0, y2: 0.0, x3: 32.0, y3: 64.0, r: 1.0, g: 0.0, b: 0.0, a: 1.0, layer: 0, mask: 0,
+    };
+    let green = GeoCommand::Triangle {
+        x1: 16.0, y1: 16.0, x2: 48.0, y2: 16.0, x3: 32.0, y3: 48.0, r: 0.0, g: 1.0, b: 0.0, a: 1.0, layer: 1, mask: 0,
+    };
+    // The higher layer comes first, and still renders on top
+    let shot = shoot(vec![pass(true, vec![], vec![green, red], vec![])], &LightingState::default(), None);
+    shot.check("center", 32, 32, [0, 255, 0, 255]);
+    shot.check("beside it", 8, 4, RED_PX);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -2071,6 +1960,8 @@ mod lights;
 mod masks;
 #[path = "renderer_gpu/meshes.rs"]
 mod meshes;
+#[path = "renderer_gpu/shapes.rs"]
+mod shapes;
 #[path = "renderer_gpu/space_light.rs"]
 mod space_light;
 #[path = "renderer_gpu/textures.rs"]

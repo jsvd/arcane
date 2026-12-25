@@ -4,6 +4,7 @@
 //! inside, and an inverted one puts 0 there. The reference counts the masks that added, so a pixel
 //! is in all of them if it equals the reference. 0 never does.
 
+use super::geometry::ShapeLayer;
 use super::sprite::{Phase, SpriteCommand};
 
 /// WebGPU asks every device for this format. [`supported`] says whether the driver has it.
@@ -19,17 +20,21 @@ pub fn supported(adapter: &wgpu::Adapter) -> bool {
     adapter.get_texture_format_features(FORMAT).allowed_usages.contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
 }
 
-/// The depth-stencil attachment of one surface. It is made when a pass first needs it, and again
-/// when the surface has another size. Every pass clears it before use, so nothing in it lasts.
+/// What drawing into one surface takes besides its colors: the depth-stencil attachment and the layer of its shapes.
+/// Each is made when a pass first needs it, and again when the surface has another size. Every pass clears
+/// it before use, so nothing in it lasts.
 #[derive(Default)]
-pub struct Attachment(Option<([u32; 2], wgpu::TextureView)>);
+pub struct Attachment {
+    depth_stencil: Option<([u32; 2], wgpu::TextureView)>,
+    pub(super) shapes: ShapeLayer,
+}
 
 impl Attachment {
     pub fn view(&mut self, device: &wgpu::Device, size: [u32; 2]) -> &wgpu::TextureView {
-        if self.0.as_ref().is_some_and(|(old, _)| *old != size) {
-            self.0 = None; // Free the old one first
+        if self.depth_stencil.as_ref().is_some_and(|(old, _)| *old != size) {
+            self.depth_stencil = None; // Free the old one first
         }
-        let (_, view) = self.0.get_or_insert_with(|| {
+        let (_, view) = self.depth_stencil.get_or_insert_with(|| {
             let texture = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("depth_stencil"),
                 size: wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
@@ -45,9 +50,9 @@ impl Attachment {
         view
     }
 
-    /// The size of the attachment, if there is one.
+    /// The size of the depth-stencil attachment, if there is one.
     pub fn size(&self) -> Option<[u32; 2]> {
-        self.0.as_ref().map(|(size, _)| *size)
+        self.depth_stencil.as_ref().map(|(size, _)| *size)
     }
 }
 
