@@ -119,7 +119,7 @@ lit      = texture * tint * clamp(ambient + sum(lamp color * light), 0, 1)
 | 64 boxes, all skipped | 36 ms |
 | 256 boxes, all skipped | 92 ms. Without skipping they took 0.98 s |
 
-`a_thousand_sprites_in_space_stay_in_one_batch` prints these, here from Mesa's software Vulkan with 2 cores. **They say nothing about real hardware.** They show that the time grows with the boxes that are tested, and that `"floors"` saves little with the same number of them. **On an iPhone** the light of the worst case, 16 boxes and 4 lamps, took 11.8 ms on its whole screen before boxes were skipped, and floors 9.9 ms. See [the table](audits/lighting-elevation.md#timing-a-real-graphics-chip).
+`a_thousand_sprites_in_space_stay_in_one_batch` prints these, here from Mesa's software Vulkan with 2 cores. **They say nothing about real hardware.** They show that the time grows with the boxes that are tested, and that `"floors"` saves little with the same number of them. **On an iPhone** the light of the worst case, 16 boxes and 4 lamps, takes 14.5 ms on its whole screen, and floors 11.8 ms. Before boxes were skipped it was 11.8 and 9.9 ms. A level that is drawn tile by tile, with the same boxes and lamps, takes 3.4 ms. See [the table](audits/lighting-elevation.md#timing-a-real-graphics-chip).
 
 #### Masks and Depth
 
