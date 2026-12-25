@@ -33,7 +33,8 @@ Pick the right function for what you're rendering:
 │   ├── Pointed -> drawTriangle() (ships, arrows, crystals)
 │   ├── Irregular -> drawPolygon() (asteroids, terrain, shields)
 │   ├── Rounded -> drawCircle(), drawEllipse(), drawCapsule()
-│   └── Outline -> drawLine(), drawArc(), drawRing()
+│   ├── Outline -> drawLine(), drawArc(), drawRing()
+│   └── Behind some sprites and in front of others -> a render target (visual-composition.md)
 ├── Text
 │   ├── HUD text -> hud.text("Score", 10, 10)
 │   ├── World text -> drawText("Hello", x, y)

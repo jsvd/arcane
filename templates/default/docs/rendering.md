@@ -152,7 +152,7 @@ drawSprite({ textureId: smoke, x: 220, y: 90, w: 64, h: 64, layer: 1, depth: 240
 
 - Holes, soft edges and glass show what is behind them.
 - Any finite numbers work. The layer still comes first.
-- Within a layer, sprites without a depth are behind the others. Shapes, text and tilemaps have no depth. Put them on another layer.
+- Within a layer, sprites without a depth are behind the others. Shapes, text and tilemaps have no depth. Put them on another layer, or draw them into [a picture](visual-composition.md#a-figure-that-walks-behind-things).
 - `atlas.draw()` and `drawAnimatedSprite()` take a `depth` too.
 
 ## Masks

@@ -2,6 +2,8 @@
 
 Build game objects by combining different shapes. Each example mixes primitives for visual interest.
 
+**Shapes have no depth:** they are in front of all sprites on their layer. For a figure that walks behind a table and in front of it, make [a picture of the shapes](#a-figure-that-walks-behind-things).
+
 ## Shape Composition Examples
 
 ```typescript
@@ -91,6 +93,29 @@ function drawUnicorn(x: number, y: number, facingRight: boolean) {
   drawCircle(x + flip * 36, y - 14, 2, { color: EYES });               // eye
 }
 ```
+
+## A Figure That Walks Behind Things
+
+Draw the shapes into a render target once, and use it as the texture of a sprite. A sprite has a [`depth`](rendering.md#depth-within-a-layer):
+
+```typescript
+import { beginRenderTarget, createRenderTarget, drawSprite, endRenderTarget } from "@arcane/runtime/rendering";
+
+// At module scope: 80 by 44 pixels, with the feet of the cat 42 below the upper edge
+const catPicture = createRenderTarget(80, 44);
+beginRenderTarget(catPicture);
+drawCat(40, 24, true);
+endRenderTarget();
+
+// In onFrame: the order of these two lines does not matter
+drawSprite({ textureId: catPicture, x: cat.x - 40, y: cat.y - 42, w: 80, h: 44, flipX: !cat.facesRight, layer: 1, depth: cat.y });
+drawSprite({ textureId: table, x: 300, y: 200, w: 64, h: 48, layer: 1, depth: 248 });
+```
+
+- Draw at whole pixels, or the picture gets blurred.
+- One target for each pose, or draw into it again in every frame in which the pose changes. It is empty at each `beginRenderTarget`.
+- For a picture that you work out pixel by pixel, give RGBA bytes to `uploadRgbaTexture(name, width, height, pixels)` once.
+- For painted figures with many frames, write PNG files with [a script of your own](assets.md#pictures-from-your-own-script).
 
 ## Shape Selection Guide
 
