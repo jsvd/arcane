@@ -1062,6 +1062,12 @@
         "runtime/agent/ask.test.ts > follows only the chosen fields, and says so"
       ]
     },
+    "first-way-seen": {
+      "breaks": "A place of a path says how it was seen first, not how the cheapest way gets there",
+      "caughtBy": [
+        "runtime/pathfinding/place.test.ts > keeps what a place says about the cheapest way to it, not about the first one seen"
+      ]
+    },
     "flipped-off-the-pivot": {
       "breaks": "A flipped sprite is mirrored around its center, so it jumps when it turns",
       "caughtBy": [

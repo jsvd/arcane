@@ -347,6 +347,7 @@ arcane/
 │   │   ├── types.ts               — PathGrid, PathOptions, PathResult, SearchResult
 │   │   ├── astar.ts               — findPath() on square grids
 │   │   ├── hex.ts                 — findHexPath(), hexReachable()
+│   │   ├── place.ts               — findPlacePath() over places of any kind
 │   │   ├── search.ts              — The A* search that all paths share
 │   │   └── index.ts               — Barrel export
 │   ├── scenes/

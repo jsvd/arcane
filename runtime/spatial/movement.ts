@@ -284,9 +284,10 @@ export function findSpacePath(
   if (!start || !goal || rules.spotProblem(start) || rules.spotProblem(goal)) return _notFound();
 
   const nodes = _numbered(({ z, gx, gy }: Node) => `${z},${gx},${gy}`);
+  const [first, last] = [nodes.numberOf(start), nodes.numberOf(goal)];
   return _search({
-    start: nodes.numberOf(start),
-    goal: nodes.numberOf(goal),
+    start: first,
+    isGoal: (n) => n === last,
     maxIterations,
     estimate(n) {
       const { gx, gy, z } = nodes.at(n);

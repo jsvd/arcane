@@ -46,6 +46,7 @@ const NAVIGATION = "demos/two-storey-ruin/navigation.test.ts";
 const MOVEMENT = "runtime/spatial/movement.test.ts";
 const PUSHED_CUBES = "runtime/spatial/movement-reference.test.ts";
 const PATHS = "runtime/pathfinding/guarantees.test.ts";
+const PLACES = "runtime/pathfinding/place.test.ts";
 const TRACE = "runtime/spatial/trace.test.ts";
 const POINTS = "runtime/spatial/trace-reference.test.ts";
 const SIGHT = "demos/two-storey-ruin/sight.test.ts";
@@ -338,6 +339,14 @@ const faults = [
       [PATHS, "does the same on a hex grid", /false !== true/],
       [NAVIGATION, "gives the same path for any order of the data, and says when it stopped early", /truncated/],
     ],
+  },
+  {
+    name: "first-way-seen",
+    breaks: "A place of a path says how it was seen first, not how the cheapest way gets there",
+    file: "runtime/pathfinding/place.ts",
+    from: "if (reach(next, cost)) places.replace(next, to);",
+    to: "reach(next, cost);",
+    caughtBy: [[PLACES, "keeps what a place says about the cheapest way to it, not about the first one seen", /./]],
   },
   {
     name: "stacked-spawns",

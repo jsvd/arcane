@@ -244,6 +244,29 @@ actions: {
 - Fliers stop only at the heights of surfaces. Over a hole they are in the air: `{ surface: "bridge", gx: 3, gy: 6 }`.
 - Click to walk: give a spot from `pickSpots` to `findSpacePath`, and walk to `path[1]`. The path is empty if nobody can stand there.
 
+### Bodies That Jump or Move Freely
+
+A cat that stands anywhere and lands where its jump takes it knows no tiles. Say what a place is and which steps lead away from it, with the functions of your rules, and `findPlacePath` finds the cheapest way:
+
+```typescript
+import { findPlacePath } from "@arcane/runtime/pathfinding";
+
+type Perch = { x: number; y: number; z: number; jumped: boolean };
+
+const { found, path } = findPlacePath<Perch>({ ...cat, jumped: false }, {
+  key: ({ x, y, z }) => `${x},${y},${z}`,            // places with the same key are one place
+  isGoal: ({ z }) => z === SHELF_TOP,
+  steps: (from) => [
+    ...walksFrom(from).map((to) => ({ to: { ...to, jumped: false }, cost: 1 })),
+    ...landingsFrom(from).map((to) => ({ to: { ...to, jumped: true }, cost: 3 })),
+  ],
+});
+```
+
+- **Round positions to a raster,** such as a quarter of a tile. Otherwise every place is new and the search never ends. `maxIterations` stops it.
+- What a place says beside its key, here `jumped`, is that of the cheapest way. So the path tells how to make each step.
+- A cost can be the time that a step takes, and more for places where a guard looks. `Infinity` means never.
+
 ## Hex Grids
 
 Cube-coordinate system where q + r + s = 0. Supports pointy-top and flat-top orientations.
