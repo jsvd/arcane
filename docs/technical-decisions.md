@@ -650,3 +650,53 @@ Every pixel tested every box for every lamp. On an iPhone that cost 11.8 ms for 
 - **Fewer pixels** help as much: `setMaxPixelRatio()` limits what a page draws. It is off, because it makes edges softer.
 
 **This would change it:** a phone on which the level of the benchmark still costs more than 4 ms, or on which the worst case got more than a tenth slower.
+
+---
+
+## ADR-038: Shapes Have a Layer with Four Samples
+
+For [#197](https://github.com/jsvd/arcane/issues/197).
+
+### Context
+A pixel belonged to a triangle or not, so every slanted or round edge had steps. Two sessions with a real game made pictures of discs instead. Smooth edges must not cost what hard ones have: two shapes with the same corners meet without a gap, also when they are half-transparent, and a rectangle on whole pixels is sharp.
+
+### Options
+
+| | Costs | Fails at |
+| --- | --- | --- |
+| 1. **A soft border of one pixel** around each shape, as geometry | Vertices for every outer edge, and the outline of each shape in the frame instead of loose triangles. No memory and no render pass | Shapes that touch. Two borders of a half cover three quarters, so the background shines through. A border outside of the edge closes that for opaque shapes, makes each one larger, and leaves darker lines where half-transparent ones meet |
+| 2. **Coverage in the shader**, from the distance to each edge | A few numbers for each corner, and a mark for each side that is inside of a shape. The cheapest one on a phone | The same as the first, because it mixes the same halves. Corners sharper than a pixel and lines thinner than one need rules of their own |
+| 3. **Four samples for everything** that a surface shows | 32 bytes for each pixel with depth, and a second kind of every pipeline. On a phone the samples can stay on the chip for a whole pass | Sprites. Their edges would get soft too, and a part of a sheet shows its neighbour at the border unless each shader is changed. If only frames with shapes did it, all sprites would change when the first shape comes |
+| 4. **Four samples for shapes**, in a layer that goes over the surface | 20 bytes for each pixel of a surface with shapes. A render pass over the whole surface for each run of shapes | Many runs: shapes and sprites that take turns on many layers. Areas of masks stay hard |
+
+### Decision
+**Option 4.** Shapes that follow each other are drawn together, with four samples per pixel and nothing behind them. The mean goes over the surface like a picture. Colors in it are multiplied by their alpha, so the result is the same as drawing each shape on the surface itself, sample by sample.
+
+- **A sample belongs to one of two triangles with the same side**, never to both or none. So there is no seam, whatever the opacity.
+- **A render pass has one run of shapes**, because a surface has one layer. A layer for each run would save the pass on a page, but memory would grow with the layers of a game.
+- **Arcs and capsules had seams of their own.** An arc was a row of lines that overlapped, and a capsule had corners in the middle of a side. Both are now triangles that share their corners. Large circles have more of them.
+- **Four samples and no choice.** WebGPU has no other number that every device knows.
+
+### Rationale
+- It is the only one that is right in every case above without touching sprites. What a game packs into a frame stays the same.
+- The window and the page do the same with the same WGSL, in about 60 lines each.
+
+### What it costs
+300 discs and 300 lines, 59,400 vertices before and after, at 800 by 600 on lavapipe in a debug build. **Software rendering says nothing about a real chip**: there each sample is work for the processor.
+
+| | Render passes | Draw calls | Time |
+| --- | ---: | ---: | ---: |
+| 1,000 sprites and no shapes | 2, as before | 1, as before | 3.8 ms, as before |
+| Shapes alone | 2 → 3 | 1 → 2 | 14 → 46 ms |
+| Sprites over shapes | 3 → 4 | 2 → 3 | 18 → 50 ms |
+| The same in 10 turns of shapes and sprites | 21 → 31 | 20 → 30 | 22 → 109 ms |
+
+`cargo test -p arcane-core --test renderer_gpu_tests -- --ignored --nocapture the_cost_of_shapes` measures it again.
+
+### Limits
+- Four samples give an edge five steps. A line thinner than half a pixel can still be uneven.
+- Where a corner of one shape lies on the side of another, a sample can fall between them. That was a whole pixel before and is a quarter of one now. In a mask it is still a whole pixel, as areas of masks have one sample.
+- A line that is 1 thick and lies on whole numbers covers half of two rows, where the screen has one pixel for each unit.
+- The layer keeps 8 bits, so half-transparent shapes can differ by 2 of 255 from before.
+
+**This would change it:** a timing on a phone that shows the layers to be too slow for a game with few runs of shapes. Then the third option is next, with sprites that keep their hard edges in the shader.

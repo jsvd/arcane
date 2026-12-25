@@ -151,3 +151,47 @@ fn soft_edges_lie_over_what_is_below_them_and_under_what_is_above() {
         shot.check(&name("edge over the upper sprite"), 12, 51, [0, 191, 64, 255]);
     }
 }
+
+// ── Cost ───────────────────────────────────────────────────────────────────
+
+/// 300 discs of 64 triangles and 300 lines, at 800 by 600, alone and with sprites between them.
+/// Numbers only print, with --nocapture. A software driver says nothing about real hardware.
+#[test]
+#[ignore] // requires GPU
+fn the_cost_of_shapes() {
+    use arcane_core::renderer::{Frame, Renderer, Request, TextureSource};
+    let mut renderer = Renderer::without_window(800, 600).unwrap();
+    let white = TextureSource::Pixels { width: 1, height: 1, rgba: vec![255; 4] };
+    renderer.handle(Request::Texture { id: WHITE_TEX, source: white, sampling: COLOR });
+    let shapes = |layers: u32| -> Vec<GeoCommand> {
+        (0..300u32).flat_map(|i| {
+            let ([x, y], layer) = ([f64::from(i * 37 % 760) + 20.0, f64::from(i * 53 % 560) + 20.0], (i % layers) as i32 * 2);
+            let at = move |i: u32| [x + (f64::from(i) * 0.09817).cos() * 16.0, y + (f64::from(i) * 0.09817).sin() * 16.0];
+            let color = [0.9, 0.5, 0.2, 0.8];
+            let line = GeoCommand::LineSeg {
+                x1: x as f32, y1: y as f32, x2: 400.0, y2: 300.0, thickness: 2.0, r: 1.0, g: 1.0, b: 1.0, a: 0.5, layer, mask: 0,
+            };
+            (0..64).map(move |i| triangle([[x, y], at(i), at(i + 1)], color, layer)).chain([line])
+        }).collect()
+    };
+    let sprites = |layers: u32| -> Vec<SpriteCommand> {
+        (0..1000u32).map(|i| {
+            let at = [(i * 37 % 784) as f32, (i * 53 % 584) as f32, 16.0, 16.0];
+            masks::rect(at, [0.2, 0.4, 0.9, 1.0], (i % layers) as i32 * 2 + 1, None)
+        }).collect()
+    };
+    for (name, sprites, shapes) in [
+        ("sprites alone", sprites(1), vec![]), ("shapes alone", vec![], shapes(1)), ("sprites over shapes", sprites(1), shapes(1)),
+        ("10 times shapes and sprites in turn", sprites(10), shapes(10)),
+    ] {
+        let mut frame = Frame { passes: vec![pass(true, sprites, shapes, vec![])], ..Default::default() };
+        let mut times: Vec<_> = (0..60).map(|_| {
+            let start = std::time::Instant::now();
+            renderer.render_frame(&mut frame).unwrap();
+            renderer.gpu.device.poll(wgpu::Maintain::Wait);
+            start.elapsed()
+        }).collect();
+        times.sort();
+        println!("{name}: {:?}, median {:.2?}", renderer.cost, times[30]);
+    }
+}

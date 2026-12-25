@@ -89,7 +89,7 @@ arcane/
 │   │   │   ├── frame.rs           — Frame, Pass: what one frame shows
 │   │   │   ├── requests.rs        — Request: textures, shaders, effects and targets to create or free
 │   │   │   ├── scene.rs           — Scene: draws passes in order: targets, world, GI, then screen space
-│   │   │   ├── depth_stencil.rs   — Masks and depth: the attachment, stencil states, ranks of depths
+│   │   │   ├── depth_stencil.rs   — Masks and depth: attachments of a surface, stencil states, ranks of depths
 │   │   │   ├── sprite.rs          — SpritePipeline: instanced quad rendering + lighting
 │   │   │   ├── material.rs        — Materials: pipelines and bindings of sprites with normal and emissive maps
 │   │   │   ├── space_light.rs     — SpaceLighting, SpritePlace: lamps with a height, and the boxes that stop their light
@@ -104,7 +104,7 @@ arcane/
 │   │   │   ├── rendertarget.rs      — Textures that a game draws into and then uses as sprites
 │   │   │   ├── sdf.rs               — SDF shapes: expressions compiled to shaders, drawn as instanced quads
 │   │   │   ├── postprocess.rs       — PostProcessPipeline: offscreen targets, bloom/blur/vignette/CRT
-│   │   │   ├── geometry.rs          — GeometryBatch: colored geometry GPU pipeline (triangles, lines)
+│   │   │   ├── geometry.rs          — GeometryBatch: triangles and lines, drawn into a layer with smooth edges
 │   │   │   ├── font.rs            — CP437 8×8 bitmap font data, generate_builtin_font()
 │   │   │   ├── test_harness.rs    — A GPU without a window, for tests that read pixels
 │   │   │   └── shaders/
@@ -113,7 +113,7 @@ arcane/
 │   │   │       ├── material.wgsl  — The same with normal maps and emission (4 bind groups)
 │   │   │       ├── space_light.wgsl — Which boxes can shade a sprite, the place of a pixel in space, and lines from it to lamps
 │   │   │       ├── radiance.wgsl    — GI compute shader (3-pass)
-│   │   │       ├── geom.wgsl        — Geometry vertex+color shader
+│   │   │       ├── geom.wgsl        — Colored triangles, and the layer of shapes over a surface
 │   │   │   │   ├── sdf_primitives.wgsl — Distance functions of the basic shapes
 │   │   │   │   ├── sdf_ops.wgsl        — Combining and changing distance fields
 │   │   │       └── msdf.wgsl        — MSDF distance field text fragment shader
