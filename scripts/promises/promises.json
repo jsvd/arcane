@@ -2059,6 +2059,12 @@
         "runtime/testing/failure.test.ts > gives a different error for changed content, a stale world, a missing action and a refused one"
       ]
     },
+    "stick-to-the-left-goes-right": {
+      "breaks": "A stick that is pushed to the left moves the player to the right",
+      "caughtBy": [
+        "runtime/input/actions.test.ts > is from 0 to 1, whichever way a stick is pushed"
+      ]
+    },
     "stopped-search-says-no": {
       "breaks": "A search that gave up says that there is no path",
       "caughtBy": [

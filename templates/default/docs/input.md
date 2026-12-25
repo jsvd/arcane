@@ -111,7 +111,7 @@ const input = createInputMap({
 if (isActionPressed("jump", input)) player.vy = -300;
 if (isActionDown("attack", input)) swingSword();
 
-// Analog value: 0/1 for digital, -1 to 1 for analog
+// From 0 to 1, whatever the action is bound to. A stick that is pushed half way gives 0.5
 const moveX = getActionValue("moveRight", input) - getActionValue("moveLeft", input);
 player.x += moveX * speed * dt;
 

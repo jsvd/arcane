@@ -1999,6 +1999,14 @@ const faults = [
     caughtBy: [[BROWSER, "has the names of the Xbox layout, and presses once", /./]],
   },
   {
+    name: "stick-to-the-left-goes-right",
+    breaks: "A stick that is pushed to the left moves the player to the right",
+    file: "runtime/input/actions.ts",
+    from: "Math.max(0, p.getGamepadAxis(source.axis) * source.direction)",
+    to: "p.getGamepadAxis(source.axis)",
+    caughtBy: [["runtime/input/actions.test.ts", "is from 0 to 1, whichever way a stick is pushed", /./]],
+  },
+  {
     name: "touch-button-without-key",
     breaks: "A button on the screen takes the first binding of its action, which may be a gamepad",
     file: "runtime/input/touch.ts",

@@ -17,6 +17,7 @@ import {
   consumeCombo,
   updateInputBuffer,
 } from "./actions.ts";
+import { WASD_ARROWS } from "./presets.ts";
 
 // --- Mock poller factory ---
 
@@ -304,12 +305,17 @@ describe("getActionValue", () => {
     assert.equal(getActionValue("moveRight", map, p), 0);
   });
 
-  it("returns negative axis value for negative direction", () => {
-    const map = createInputMap({
-      moveLeft: [{ type: "gamepadAxis", axis: "LeftStickX", direction: -1 }],
-    });
-    const p = mockPoller({ getGamepadAxis: () => -0.6 });
-    assert.equal(getActionValue("moveLeft", map, p), -0.6);
+  it("is from 0 to 1, whichever way a stick is pushed", () => {
+    const { left, right, up, down } = WASD_ARROWS;
+    const map = createInputMap({ left, right, up, down });
+    const values = (axis: string, value: number) => {
+      const p = mockPoller({ getGamepadAxis: (name) => name === axis ? value : 0 });
+      return getActionNames(map).map((action) => getActionValue(action, map, p));
+    };
+    assert.deepEqual(values("LeftStickX", -0.6), [0.6, 0, 0, 0]);
+    assert.deepEqual(values("LeftStickX", 0.6), [0, 0.6, 0, 0]);
+    assert.deepEqual(values("LeftStickY", -1), [0, 0, 1, 0]);
+    assert.deepEqual(values("LeftStickY", 1), [0, 0, 0, 1]);
   });
 
   it("returns the value with highest magnitude among bindings", () => {

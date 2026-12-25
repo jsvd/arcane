@@ -193,13 +193,16 @@ declare module "@arcane/runtime/input" {
    */
   export declare function isActionPressed(action: string, map: InputMap, poller?: InputPoller): boolean;
   /**
-   * Get the analog value of an action (0-1 for digital, -1 to 1 for analog).
-   * Returns the maximum absolute value across all bindings.
+   * Get how far an action is pushed, from 0 to 1. A key or a button gives 0 or 1. A stick gives how far it is
+   * pushed in the direction of the binding, also if that is to the left or up. Of several bindings, the strongest counts.
    *
    * @param action - Action name.
    * @param map - Input map.
    * @param poller - Optional custom input poller.
-   * @returns Analog value. 0 if no binding is active.
+   * @returns A value from 0 to 1. 0 if no binding is active.
+   *
+   * @example
+   * const moveX = getActionValue("right", map) - getActionValue("left", map); // -1 to 1
    */
   export declare function getActionValue(action: string, map: InputMap, poller?: InputPoller): number;
   /** Buffered input state. */

@@ -251,13 +251,16 @@ export function isActionPressed(
 }
 
 /**
- * Get the analog value of an action (0-1 for digital, -1 to 1 for analog).
- * Returns the maximum absolute value across all bindings.
+ * Get how far an action is pushed, from 0 to 1. A key or a button gives 0 or 1. A stick gives how far it is
+ * pushed in the direction of the binding, also if that is to the left or up. Of several bindings, the strongest counts.
  *
  * @param action - Action name.
  * @param map - Input map.
  * @param poller - Optional custom input poller.
- * @returns Analog value. 0 if no binding is active.
+ * @returns A value from 0 to 1. 0 if no binding is active.
+ *
+ * @example
+ * const moveX = getActionValue("right", map) - getActionValue("left", map); // -1 to 1
  */
 export function getActionValue(
   action: string,
@@ -268,18 +271,7 @@ export function getActionValue(
   const resolved = map.actions.get(action);
   if (!resolved) return 0;
 
-  let maxAbsValue = 0;
-  let result = 0;
-
-  for (const source of resolved.sources) {
-    const val = getSourceValue(source, p);
-    if (Math.abs(val) > maxAbsValue) {
-      maxAbsValue = Math.abs(val);
-      result = val;
-    }
-  }
-
-  return result;
+  return Math.max(0, ...resolved.sources.map((source) => getSourceValue(source, p)));
 }
 
 // --- Input buffering ---
@@ -443,10 +435,8 @@ function getSourceValue(source: InputSource, p: InputPoller): number {
       return p.isMouseButtonDown(source.button) ? 1 : 0;
     case "gamepadButton":
       return p.isGamepadButtonDown(source.button) ? 1 : 0;
-    case "gamepadAxis": {
-      const val = p.getGamepadAxis(source.axis);
-      return source.direction > 0 ? Math.max(0, val) : Math.min(0, val);
-    }
+    case "gamepadAxis":
+      return Math.max(0, p.getGamepadAxis(source.axis) * source.direction);
     case "touch":
       return p.isTouchActive() ? 1 : 0;
   }
