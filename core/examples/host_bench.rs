@@ -132,7 +132,7 @@ fn drawn_text(bridge: &RenderBridgeState) -> String {
     let last = |params: &[(u32, u32, [f32; 4])]| {
         params.iter().map(|(id, slot, v)| ((*id, *slot), *v)).collect::<std::collections::BTreeMap<_, _>>()
     };
-    text += &format!("{:.3?}\n{:.3?}\n", last(&frame.shader_params), last(&frame.effect_params));
+    text += &format!("{:.3?}\n{:.3?}\n", frame.shader_uses, last(&frame.effect_params));
     text += &format!("{:.3?}\n{:.3?}\n{:.3?}\n", frame.clear_color, frame.lighting, frame.radiance);
     text += &format!("{:.3} {:.3} {:.3}\n", frame.camera_x, frame.camera_y, frame.camera_zoom);
     text += &format!("{} audio commands\n", bridge.audio.len());
@@ -284,7 +284,7 @@ impl App {
             return;
         }
 
-        // The split covers sprites in the window, and keeps the parameters of the frame before.
+        // The split covers sprites in the window, without effects.
         let mut passes = frame.passes;
         assert!(passes.iter().all(|p| p.shapes.is_empty() && p.sdf.is_empty() && p.target.is_none()));
         let whole = Instant::now();
@@ -301,7 +301,7 @@ impl App {
 
         let start = Instant::now();
         let mut encoder = r.gpu.device.create_command_encoder(&Default::default());
-        r.shaders.flush(&r.gpu.queue, 0.0, 0.0, r.camera.viewport_size, [0.0; 2]);
+        r.shaders.prepare(&r.gpu.device, &r.gpu.queue, &frame.shader_uses, 0.0, 0.0, r.camera.viewport_size, [0.0; 2]);
         r.sprites.prepare(&r.gpu.device, &r.gpu.queue, &r.camera, &frame.lighting.to_uniform());
         let mut clear = Some(wgpu::Color::BLACK);
         for pass in &passes {
