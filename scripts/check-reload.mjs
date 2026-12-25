@@ -1,7 +1,7 @@
 // Node 24. Edit a running game in a real window, 100 times and in every bad way, and check that it goes on.
 // ARCANE_BIN=target/debug/arcane node scripts/check-reload.mjs [edits]
 //
-// Needs xvfb-run and a Vulkan driver, like smoke-demos.sh. The edits are made in a copy of the engine's
+// Needs a GPU or a software driver, and xvfb-run on Linux, like smoke-demos.mjs. The edits are made in a copy of the engine's
 // TypeScript, so that no other window reloads and the repository stays as it is.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -63,8 +63,6 @@ async function checkManyEdits() {
 
   window = await openWindow(join(copy, GAME));
   await until("the game runs", async () => (await observe()).tick > 10);
-  const pid = execFileSync("pgrep", ["-g", String(window.group), "-f", "^\\S*arcane\\S* dev"], { encoding: "utf8" }).trim().split("\n").at(-1);
-  const residentMiB = () => Math.round(Number(readFileSync(`/proc/${pid}/status`, "utf8").match(/VmRSS:\s+(\d+)/)[1]) / 1024);
 
   // Paused, so that the world has to be exactly the same
   await window.call("play_frames", { steps: [{ keys: ["d"], frames: 7 }, { keys: ["Space"], frames: 5 }] });
@@ -72,7 +70,7 @@ async function checkManyEdits() {
   const first = await stats();
   const start = await observe("walked", "jumps");
   assert.deepEqual(start.view, { walked: 7, jumps: 1 });
-  const times = [], memory = [residentMiB()];
+  const times = [], memory = [window.memory()];
   for (let i = 1; i <= edits; i++) {
     write(GAME, original.replace("const STEP = 1;", `const STEP = ${i + 1};`));
     if (i % 2) {
@@ -83,7 +81,7 @@ async function checkManyEdits() {
       // Nobody asks, so this is up to the file watcher. It may also still have the edit before to look at.
       await until(`the watcher loads edit ${i}`, async () => (await stats()).revision === i + 1);
     }
-    memory.push(residentMiB());
+    memory.push(window.memory());
   }
   await sleep(500);
   const last = await stats();

@@ -1,7 +1,7 @@
 // Node 24. Compare stacked isometric floors in a real window with reference frames, and play the ruin with clicks.
 // ARCANE_BIN=target/debug/arcane node scripts/check-stacked-floors.mjs
 //
-// Needs xvfb-run and a Vulkan driver, like smoke-demos.sh. The three frames in demos/two-storey-ruin/bridge-frames.ts were
+// Needs a GPU or a software driver, and xvfb-run on Linux, like smoke-demos.mjs. The three frames in demos/two-storey-ruin/bridge-frames.ts were
 // made by lines of sight and not by the renderer. They must be there with every camera.
 import assert from "node:assert/strict";
 import { join } from "node:path";

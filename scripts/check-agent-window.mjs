@@ -1,7 +1,7 @@
 // Node 24. Drive a real window over HTTP and MCP, and check that pictures, ticks and input belong together.
 // ARCANE_BIN=target/debug/arcane node scripts/check-agent-window.mjs
 //
-// Needs xvfb-run and a Vulkan driver, like smoke-demos.sh. The game in scripts/agent/clock.ts shows its
+// Needs a GPU or a software driver, and xvfb-run on Linux, like smoke-demos.mjs. The game in scripts/agent/clock.ts shows its
 // tick in every frame, so the pictures are compared with something that the protocol does not know.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

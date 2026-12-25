@@ -66,7 +66,7 @@ It runs every check, prints one line for each and exits with 1 if one failed. Do
 | `browser` | `node scripts/check-browser.mjs` and `check-two-storey.mjs --browser` | [Browser builds](docs/browser.md) play in a real Chromium, whole games are the same as in Node, and a new project builds. Without a Chromium it is skipped |
 | `projects` | `./scripts/smoke-test.sh` | New projects pass their types and tests |
 | `gpu` | `./scripts/run-gpu-tests.sh` | Pixels of the renderer. Needs a GPU or a software Vulkan driver |
-| `windows` | `./scripts/smoke-demos.sh`, `node scripts/check-agent-window.mjs`, `check-camera-window.mjs`, `check-stacked-floors.mjs`, `check-character.mjs`, `check-colors.mjs`, `check-reload.mjs`, `check-branches.mjs`, `check-session.mjs`, `check-two-storey.mjs --window`, `check-browser.mjs --native` and `--demos` | Demos, pictures, input, camera, stacked floors, a lit character, one color from every call, reloads and compared rules in real windows, a browser's pictures against the native ones, and every demo in a browser. Also needs `xvfb-run` |
+| `windows` | `node scripts/smoke-demos.mjs`, `node scripts/check-agent-window.mjs`, `check-camera-window.mjs`, `check-stacked-floors.mjs`, `check-character.mjs`, `check-colors.mjs`, `check-reload.mjs`, `check-branches.mjs`, `check-session.mjs`, `check-two-storey.mjs --window`, `check-browser.mjs --native` and `--demos` | Demos, pictures, input, camera, stacked floors, a lit character, one color from every call, reloads and compared rules in real windows, a browser's pictures against the native ones, and every demo in a browser. On Linux also needs `xvfb-run` |
 
 Nothing may fail before you submit a pull request. Report what was skipped. A skipped check is not a pass. `arcane check`, `arcane test` and `arcane dev` skip the type check with a warning when `tsc` is not installed, and still exit with 0.
 
@@ -81,6 +81,16 @@ Nothing may fail before you submit a pull request. Report what was skipped. A sk
 `node scripts/check-promises.mjs` runs the required checks and compares what the engine promises with a reviewed copy. After a deliberate change to an invariant, an action, a limit or a fault, write the copy with `--write` and explain each `REVIEW` item in the pull request. See [Reviewing promises](docs/reviewing-promises.md).
 
 `node scripts/check-faults.mjs` breaks a temporary copy of the engine and checks that the tests notice for the right reason. When it says a fault's text no longer matches, update the fault in that script. [Engine guarantees](docs/audits/engine-guarantees.md) lists what is tested, what each command costs and what is not proven.
+
+#### On macOS and Windows
+
+`node scripts/verify.mjs` works there too. `gpu` and `windows` use the graphics of the computer and open their windows on its screen. `windows` compares pixels at scale 1, so it fails on a Retina display. **On Windows run it in Git Bash**, which comes with [Git](https://git-scm.com). The checks are shell commands, and in PowerShell `bash` may be the one of WSL. Making and playing a game needs no Git Bash.
+
+[platforms.yml](.github/workflows/platforms.yml) runs the checks on both systems on GitHub's computers, when a pull request changes Rust code and on request. If you change paths, processes or shaders in another way, start it on your branch with `gh workflow run platforms.yml --ref <branch>`.
+
+Some tools are only for Linux, or for Linux and macOS: the coverage scripts, `bump-version.sh`, `prepublish.sh`, `bench-host.mjs`, and the experiments in `scripts/kani`, `scripts/trials` and `scripts/lighting`. No change to the engine needs them. Make a release on Linux or macOS.
+
+#### In CI
 
 CI runs the renderer tests and the demo smoke run on Mesa's software Vulkan. To do the same on Ubuntu without a GPU, install `mesa-vulkan-drivers` and `libvulkan1`, and `xvfb` for the demos. Software rendering checks shaders and pixels. Its frame times say nothing about real hardware.
 

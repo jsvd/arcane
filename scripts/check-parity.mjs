@@ -4,14 +4,17 @@
 // Node records each run in parity/traces.ts with the world at every tick. A test inside `arcane test`
 // then replays the recording and also makes the run itself, to catch an action that only one host refuses.
 // A control with one number moved by the smallest possible step must be reported, with its tick and field.
+// "loose numbers" are functions that rules should not use. They are the same on Linux x64, where games may have come
+// to rely on it. Elsewhere this prints where they differ.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { decodeRecording } from "../runtime/sim/index.ts";
 import { encodeSnapshot } from "../runtime/state/index.ts";
-import { traces } from "./parity/traces.ts";
+import { LOOSE_NUMBERS, traces } from "./parity/traces.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const arcane = process.env.ARCANE_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(root, "target"), "debug/arcane");
@@ -29,6 +32,8 @@ for (const name of names) {
   const actions = ticks.reduce((sum, list) => sum + list.length, 0);
   console.log(`${name}: ${ticks.length} ticks, ${actions} actions`);
 }
+const hash = createHash("sha256").update(JSON.stringify(Object.entries(recorded).filter(([name]) => name !== LOOSE_NUMBERS)));
+console.log(`Hash of these recordings, for a comparison with another system: ${hash.digest("hex").slice(0, 16)}`);
 
 /** The smallest change a comparison has to notice. */
 function control() {
@@ -47,12 +52,14 @@ import { traces } from ${url("scripts/parity/traces.ts")};
 
 const recorded = ${JSON.stringify(recorded)};
 const control = ${JSON.stringify(control())};
+const mayDiffer = ${JSON.stringify(process.platform === "linux" && process.arch === "x64" ? "" : LOOSE_NUMBERS)};
 
 describe("embedded V8 plays the same as Node", () => {
   for (const [name, text] of Object.entries(recorded)) {
     it(name, () => {
       const { ticks } = decodeRecording(text);
       const { checked, divergence } = traces[name].replay(text);
+      if (divergence && name === mayDiffer) return console.log("Expected: " + divergence.message);
       if (divergence) throw new Error(divergence.message + ". The recording is from Node, this run is embedded V8");
       assert.equal(checked, ticks.length + 1);
       const mine = decodeRecording(traces[name].record()).ticks;
@@ -81,7 +88,8 @@ try {
   if (error) throw error;
   console.log(stdout);
   const passed = new RegExp(`${names.length + 1} tests, ${names.length + 1} passed, 0 failed`).test(stdout);
-  console.log(passed ? `${names.length} runs are the same in Node ${process.version} and embedded V8, tick by tick`
+  const same = names.length - (/^Expected: /m.test(stdout) ? 1 : 0);
+  console.log(passed ? `${same} runs are the same in Node ${process.version} and embedded V8, tick by tick`
     : "The hosts differ, or the check did not run. See above");
   process.exitCode = status === 0 && passed ? 0 : 1;
 } finally {
