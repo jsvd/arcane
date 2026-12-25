@@ -26,7 +26,7 @@ export type Project = Readonly<{
   notes: readonly Note[];
   /** Returns the name of the file, or null when notes stay in the page. */
   save(note: Note): Promise<string | null>;
-  offer(note: Note, offer: Offer): Promise<Readonly<{ version: Version; diff: string; files: readonly string[] }>>;
+  offer(note: Note, offer: Offer): Promise<Readonly<{ version: Version; diff: string; files: readonly string[]; prepared?: true }>>;
   /** Put a change into the code. `where`: what the person finds it with, or why there is nothing to find. */
   keep(answer: Answer): Promise<Readonly<{ version: Version; where: string }>>;
 }>;
@@ -45,7 +45,7 @@ type Trial = { note: number; blind: boolean; tick: number; lines: Record<Choice,
 
 /** How two versions went from the same moment, with the same moves. */
 export type Difference = Readonly<{
-  /** The first turn that is not the same, and what only happened in one of them. Null: they are the same so far. */
+  /** The first turn that a person can tell apart, and what only happened in one of them. Null: there is none so far. */
   first: Readonly<{ tick: number; old: readonly string[]; new: readonly string[] }> | null;
   moves: number;
   /** How the game stands after these moves. */
@@ -135,10 +135,10 @@ export async function createSession(project: Project, { saved }: { saved?: strin
     return { ...recording, ticks: recording.ticks.slice(0, count), hashes: recording.hashes!.slice(0, count + 1) };
   }
 
-  /** What happened in a turn, in words: its events, and changes of things that no event tells. */
-  function wordsOf(studio: StudioGame, before: World<any>, after: World<any>, actions: readonly any[]): string[] {
+  /** What happened in a turn, in words: its events, and with `all` what changed about each thing. */
+  function wordsOf(studio: StudioGame, before: World<any>, after: World<any>, actions: readonly any[], all: boolean): string[] {
     const { events } = step(studio.game, before, actions);
-    const changes = studio.things(after.state).flatMap((id) => changesOf(studio, id, before.state, after.state)
+    const changes = !all ? [] : studio.things(after.state).flatMap((id) => changesOf(studio, id, before.state, after.state)
       .map((words) => `${studio.thing(after.state, id)!.name} ${words}`));
     return [...events.map((event: any) => studio.say.event(event)), ...changes];
   }
@@ -210,14 +210,23 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       }
       return { studio, worlds, recording };
     });
-    const words = played.map(({ studio, worlds, recording }) => {
-      const at = first ? first.tick - tick : 0;
-      return first && worlds[at] ? wordsOf(studio, worlds[at - 1], worlds[at], recording.ticks[at - 1]) : [];
-    });
-    const only = (i: 0 | 1) => words[i].filter((text) => !words[1 - i].includes(text));
+    /** What happened in the turn `i` of a version. Null: it has ended before. */
+    const wordsAt = (which: 0 | 1, i: number, all: boolean): readonly string[] | null => {
+      const { studio, worlds, recording } = played[which];
+      return worlds[i] ? wordsOf(studio, worlds[i - 1], worlds[i], recording.ticks[i - 1], all) : null;
+    };
+    // A person sees events, such as a hit. Only without any, what differs inside, such as whom a guard has seen, is worth telling
+    let parted: Difference["first"] = null;
+    for (const all of [false, true]) {
+      for (let i = first ? first.tick - tick : Infinity; !parted && i <= moves.length; i++) {
+        const [one, other] = [wordsAt(0, i, all) ?? [], wordsAt(1, i, all) ?? []];
+        const only = { old: one.filter((text) => !other.includes(text)), new: other.filter((text) => !one.includes(text)) };
+        if (only.old.length + only.new.length > 0) parted = { tick: tick + i, ...only };
+      }
+    }
     const end = played.map(({ studio, worlds }) => studio.say.state(worlds.at(-1)!.state));
     return {
-      first: first && { tick: first.tick, old: only(0), new: only(1) }, moves: moves.length,
+      first: parted, moves: moves.length,
       end: { old: end[0], new: end[1] }, refused: { old: branches[0].refused.length, new: branches[1].refused.length },
     };
   }
@@ -285,12 +294,12 @@ export async function createSession(project: Project, { saved }: { saved?: strin
     },
     pause: () => {
       mode = "stopped";
-      return { words: "Stopped the game" };
+      return { words: "Stop" };
     },
     resume: () => {
       mode = "playing";
       pointed = openNote = null;
-      return { words: `Plays on from turn ${shown.tick}` };
+      return { words: `Play on from turn ${shown.tick}` };
     },
     go_to: ({ tick, line: id = shown.line }) => {
       const line = lines.get(id);
@@ -301,19 +310,19 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       show(line, tick);
       if (trial) for (const choice of ["old", "new"] as const) if (trial.lines[choice] === line.id) trial.showing = choice;
       if (thing !== null && current().studio.thing(current().state, thing)) pointed = thing; // Go on looking at it
-      return { words: `Went to turn ${tick}` };
+      return { words: `Go to turn ${tick}` };
     },
     point: ({ thing: id }) => {
       if (id === null) {
         pointed = null;
-        return { words: "Looks away" };
+        return { words: "Point at nothing" };
       }
       const { studio, state } = current();
       if (!studio.thing(state, id)) throw new Refusal("not-found", `There is no "${id}" here. Try ${studio.things(state).join(", ")}`);
       mode = "stopped";
       pointed = id;
       openNote = null;
-      return { words: `Points at ${lower(studio.thing(state, id)!.name)}`, reply: describe(id)! };
+      return { words: `Point at ${lower(studio.thing(state, id)!.name)}`, reply: describe(id)! };
     },
     write_note: async ({ words }, who) => {
       const { line, world } = current();
@@ -326,7 +335,7 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       mode = "stopped";
       pointed = null;
       openNote = note.id;
-      return { words: `Wrote a note on ${lower(about.name)}: “${words}”`, reply: { note: note.id, file } };
+      return { words: `Write a note on ${lower(about.name)}: “${words}”`, reply: { note: note.id, file } };
     },
     capture_frame: async () => {
       const picture = await takePicture();
@@ -342,18 +351,18 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       mode = "stopped";
       openNote = note.id;
       pointed = null;
-      return { words: `Opened note ${id}`, reply: { ...brief(note), anchor: { kind: found.kind, words: found.words } } };
+      return { words: `Open note ${id}`, reply: { ...brief(note), anchor: { kind: found.kind, words: found.words } } };
     },
     offer_change: async ({ note: id, ...offer }) => {
       const note = noteOf(id);
       if (note.answer?.decided?.kept === "new") throw new Refusal("decided", `The change for note ${id} was kept already. Write a new note`);
-      const { version, diff, files } = await project.offer(note, offer as Offer);
+      const { version, ...made } = await project.offer(note, offer as Offer);
       versions.set(version.id, version);
       momentWorld(note, await load(version.id));
-      await change({ ...note, answer: { words: offer.words, diff, files, version: version.id, base: now, decided: null } });
+      await change({ ...note, answer: { words: offer.words, ...made, version: version.id, base: now, decided: null } });
       if (trial?.note === id) trial = null;
       openNote ??= id;
-      return { words: `Offers a change for note ${id}: “${offer.words}”`, reply: { version: version.id, files } };
+      return { words: `Offer a change for note ${id}: “${offer.words}”`, reply: { version: version.id, files: made.files } };
     },
     try_change: async ({ note: id, version = "new", blind = trial?.blind ?? false, again = false }) => {
       let note = noteOf(id);
@@ -362,9 +371,9 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       if (trial?.note !== note.id || trial.blind !== blind) {
         const { answer } = note;
         if (answer!.base !== now) { // Other changes were kept since, so make it again on top of them
-          const { version: fresh, diff, files } = await project.offer(note, answer!);
+          const { version: fresh, ...made } = await project.offer(note, answer!);
           versions.set(fresh.id, fresh);
-          note = { ...note, answer: { ...answer!, version: fresh.id, base: now, diff, files } };
+          note = { ...note, answer: { ...answer!, ...made, version: fresh.id, base: now } };
           await change(note);
         }
         const from = { line: shown.line, tick: note.moment.tick };
@@ -387,7 +396,7 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       const looking = mode === "stopped" && tick !== null && tick > trial.tick && !again;
       show(line, looking ? Math.min(tick, lastOf(line)) : lastOf(line));
       if (!looking) mode = "playing";
-      return { words: `Tries ${spoken(choice)} from turn ${trial.tick}${again ? " again" : ""}`, reply: { version: nameOf(choice), tick: shown.tick } };
+      return { words: `Try ${spoken(choice)} from turn ${trial.tick}${again ? " again" : ""}`, reply: { version: nameOf(choice), tick: shown.tick } };
     },
     keep_version: async ({ version }, who) => {
       if (!trial) throw new Refusal("not-found", "Nothing is being tried. Call try_change first");
@@ -409,8 +418,8 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       trial = null;
       openNote = note.id;
       mode = "stopped";
-      const outcome = choice === "new" ? "Kept the change" : "Dropped the change";
-      return { words: blind ? `Took ${words}. ${choice === "new" ? "It was the change" : "It was the game as it is"}` : outcome, reply: { kept: choice, where } };
+      const outcome = choice === "new" ? "Keep the change" : "Drop the change";
+      return { words: blind ? `Take ${words}. ${choice === "new" ? "It was the change" : "It was the game as it is"}` : outcome, reply: { kept: choice, where } };
     },
   };
 
@@ -431,7 +440,7 @@ export async function createSession(project: Project, { saved }: { saved?: strin
     const { line, studio } = current();
     if (shown.tick === firstOf(line)) return [];
     const actions = line.recorder.recording().ticks[shown.tick - firstOf(line) - 1];
-    return step(studio.game, worldAt(line, shown.tick - 1), actions).events.map((event: any) => studio.say.event(event));
+    return wordsOf(studio, worldAt(line, shown.tick - 1), worldAt(line, shown.tick), actions, false);
   }
 
   /** All that the page shows. */

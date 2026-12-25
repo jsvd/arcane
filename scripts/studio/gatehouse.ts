@@ -5,7 +5,7 @@ import type { Encounter } from "../../demos/two-storey-encounter/encounter.ts";
 import { gatehouse } from "../../demos/two-storey-encounter/level.ts";
 import type { Action } from "../../demos/two-storey-encounter/routes.ts";
 import { legalActions } from "../../runtime/sim/index.ts";
-import { findSpacePath, spaceToPixels, supports, tileArea, TILE_UNITS as T } from "../../runtime/spatial/index.ts";
+import { bodyAt, findSpacePath, inReach, spaceToPixels, supports, tileArea, TILE_UNITS as T } from "../../runtime/spatial/index.ts";
 import type { Spot } from "../../runtime/spatial/index.ts";
 import { rgb } from "../../runtime/ui/index.ts";
 import type { StudioGameOf, Thing } from "./game.ts";
@@ -21,9 +21,9 @@ function placeName(spot: Spot): string {
   if (same(spot, places.crack)) return "the cracked tile";
   if (spot.surface.startsWith("stairs.")) return `step ${spot.surface.slice("stairs.".length)} of the stairs`;
   if (spot.surface === "upper" && spot.gx === 4 && spot.gy === 0) return "the head of the stairs";
-  return `column ${spot.gx + 1}, row ${spot.gy + 1} of the ${spot.surface === "upper" ? "upper" : "ground"} floor`;
+  return `the ${spot.surface === "upper" ? "upper" : "ground"} floor, column ${spot.gx + 1}, row ${spot.gy + 1}`;
 }
-const where = (spot: Spot): string => `${/^(the gate|the head)/.test(placeName(spot)) ? "at" : "on"} ${placeName(spot)}`;
+const where = (spot: Spot): string => `${/^the (gate|head)/.test(placeName(spot)) ? "at" : "on"} ${placeName(spot)}`;
 
 const isWhole = ({ space }: Encounter): boolean =>
   supports(space.solids.find(({ id }) => id === "upper")!, tileArea(places.crack.gx, places.crack.gy));
@@ -83,6 +83,8 @@ const corners = [[0, 0, 4 * T], [5.25 * T, 0, 4 * T], [0, 5 * T, 0], [5.25 * T, 
 
 export const studioGame: StudioGameOf<typeof encounter> = {
   title: "The Gatehouse",
+  goal: "Get the key and leave through the gate. Tap a place to walk towards it.",
+  over: ({ phase }) => phase === "playing" ? null : phase === "escaped" ? "You are out." : "The hero is dead.",
   game: encounter,
   thing,
   things: ({ bat }) => ["hero", "guard", ...(bat.hp > 0 ? ["bat"] : []), "key", "gate", "crack"],
@@ -100,9 +102,8 @@ export const studioGame: StudioGameOf<typeof encounter> = {
   },
   tap(state, id) {
     const { hero, guard, key, space } = state;
-    if (id === "guard" || id === "bat") {
-      if (id === "guard" && guard.dazed && key === "guard") return { type: "steal" };
-      return { type: "attack", target: id };
+    if ((id === "guard" || id === "bat") && inReach(space, MOVERS[id], state[id].at, bodyAt(space, MOVERS.hero, hero.at))) {
+      return id === "guard" && guard.dazed && key === "guard" ? { type: "steal" } : { type: "attack", target: id };
     }
     const goal = spotOf(state, id);
     if (!goal || id === "hero" || same(goal, hero.at)) return same(hero.at, places.gate) ? { type: "leave" } : { type: "wait" };

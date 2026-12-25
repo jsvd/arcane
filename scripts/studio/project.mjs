@@ -66,8 +66,24 @@ export function openProject({ folder = resolve(dirname(fileURLToPath(import.meta
     return { id, rules: linesOf(id) };
   };
 
+  /** The tree with these changes on top of another. Changes that are near each other are merged, as `git merge` does. */
+  function apply(base, diffs) {
+    aside(["read-tree", base]);
+    for (const diff of diffs) {
+      try {
+        aside(["apply", "--cached", "--3way", "--whitespace=nowarn", "-"], diff);
+      } catch (error) {
+        throw new Refused(`The change does not fit the code as it is now. ${error.stderr.trim()}`);
+      }
+    }
+    return aside(["write-tree"]).trim();
+  }
+
   return {
     folder, versions, notesFolder: notes,
+
+    /** The version that has these changes, for a page that brings them along. */
+    with: (diffs) => describe(apply(snapshot(), diffs)),
 
     /** The version that is in the files now. */
     now: () => describe(snapshot()),
@@ -85,27 +101,20 @@ export function openProject({ folder = resolve(dirname(fileURLToPath(import.meta
       }
       if (!diff.trim()) throw new Refused("The change is empty");
       const base = snapshot();
-      try {
-        aside(["apply", "--cached", "--whitespace=nowarn", "-"], diff);
-      } catch (error) {
-        throw new Refused(`The change does not fit the code as it is now. ${error.stderr.trim()}`);
-      }
-      const tree = aside(["write-tree"]).trim();
+      const tree = apply(base, [diff]);
       const files = git(["diff", "--name-only", base, tree]).trim().split("\n").filter(Boolean);
       const other = files.find((file) => !file.startsWith(`${GAME}/`) || file.startsWith(`${GAME}/notes/`));
       if (other) throw new Refused(`A change can only be tried in ${GAME}, and this one is also in ${other}`);
-      return { version: describe(tree), diff, files };
+      return { version: describe(tree), diff: git(["diff", base, tree]), files };
     },
 
-    /** Put a change into the files of the person. It is not committed, so `git diff` shows it. */
+    /** Put a change into the files of the person. It is not committed or staged, so `git diff` shows it. */
     keep({ diff, version: wanted }) {
-      try {
-        git(["apply", "--whitespace=nowarn", "-"], { input: diff });
-      } catch (error) {
-        throw new Refused(`The code was edited after this was offered, and the change does not fit any more. ${error.stderr.trim()}`);
-      }
-      const { id } = this.now();
-      return { version: id, exact: id === wanted };
+      const base = snapshot();
+      // The files may have been edited since the offer. So merge aside first, and then write what that changed
+      git(["apply", "--whitespace=nowarn", "-"], { input: git(["diff", base, apply(base, [diff])]) });
+      const version = this.now();
+      return { version, exact: version.id === wanted };
     },
 
     notes() {

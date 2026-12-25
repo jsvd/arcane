@@ -1,0 +1,22 @@
+diff --git a/demos/two-storey-encounter/encounter.ts b/demos/two-storey-encounter/encounter.ts
+index 7296ca1..c6ad318 100644
+--- a/demos/two-storey-encounter/encounter.ts
++++ b/demos/two-storey-encounter/encounter.ts
+@@ -31,6 +31,8 @@ const BAT_DAMAGE = 1;
+ const BAT_REST = 4;
+ /** Turns that the guard needs to get up after a fall. */
+ const DAZED = 8;
++/** What the fall costs the guard. It does not kill. */
++const FALL_DAMAGE = 3;
+ 
+ const { space, places } = gatehouse;
+ 
+@@ -95,7 +97,7 @@ function breakTile(state: Encounter): Encounter {
+   const next = { ...state, space: { ...state.space, solids } };
+   const key = typeof state.key === "object" && same(state.key, places.crack) ? below : state.key;
+   if (!same(state.guard.at, places.crack)) return { ...next, key };
+-  return { ...next, key, guard: { ...state.guard, at: below, dazed: DAZED, seen: null } };
++  return { ...next, key, guard: { ...state.guard, at: below, hp: state.guard.hp && Math.max(1, state.guard.hp - FALL_DAMAGE), dazed: DAZED, seen: null } };
+ }
+ 
+ function strikeBat(state: Encounter, ctx: Context): Encounter {

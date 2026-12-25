@@ -1,0 +1,17 @@
+diff --git a/demos/two-storey-encounter/encounter.ts b/demos/two-storey-encounter/encounter.ts
+index 7296ca1..b038b0c 100644
+--- a/demos/two-storey-encounter/encounter.ts
++++ b/demos/two-storey-encounter/encounter.ts
+@@ -221,7 +221,11 @@ export const encounter = defineGame({
+         const { guard, hero } = state;
+         if (state.phase !== "playing" || guard.hp === 0) return state;
+         if (guard.dazed > 0) return { ...state, guard: { ...guard, dazed: guard.dazed - 1 } };
+-        if (beside(state, "guard")) return strikeHero({ ...state, guard: { ...guard, seen: hero.at } }, ctx, GUARD_DAMAGE);
++        if (beside(state, "guard")) {
++          // It hits where it saw the hero a turn ago, and then has to aim again. So it hits every second turn, and nobody who stepped aside
++          if (guard.seen && same(guard.seen, hero.at)) return strikeHero({ ...state, guard: { ...guard, seen: null } }, ctx, GUARD_DAMAGE);
++          return { ...state, guard: { ...guard, seen: hero.at } };
++        }
+         const seen = sightOf(state, "guard").blocker === null ? hero.at : guard.seen;
+         const goal = seen ?? places.guard;
+         // The path is worked out anew each turn, so nothing can be out of date. Without a way the guard stays.

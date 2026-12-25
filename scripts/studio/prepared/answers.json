@@ -1,0 +1,5 @@
+[
+  { "thing": "guard", "words": "The guard now aims for a turn before each hit. You can step aside, or hit twice as often as it does." },
+  { "thing": "bat", "words": "The bat now notices you only within three tiles. Before, it came from any distance as soon as it saw you." },
+  { "thing": "crack", "words": "The fall now costs the guard 3 HP, so breaking the floor also helps if you want to fight." }
+]

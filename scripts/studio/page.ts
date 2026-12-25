@@ -3,8 +3,9 @@ import { followTarget, getMouseWorldPosition, getViewportSize, isMouseButtonPres
 import type { Point } from "./game.ts";
 import type { Answer, Note } from "./notes.ts";
 import { openPreparedProject } from "./prepared.ts";
+import type { Storage } from "./prepared.ts";
 import { createSession } from "./session.ts";
-import type { Call, Project } from "./session.ts";
+import type { Call, Project, Reply } from "./session.ts";
 
 const { document, window, fetch, EventSource, ResizeObserver, sessionStorage, location, URLSearchParams, setTimeout, clearTimeout } = globalThis as any;
 const find = (selector: string): any => document.querySelector(selector);
@@ -38,27 +39,50 @@ async function openServerProject(): Promise<Project> {
   return {
     now, notes, load: loadVersion,
     save: async (note) => (await post("project/save", note)).file,
-    offer: (_, offer) => post("project/offer", { branch: offer.branch, diff: offer.branch === undefined ? offer.diff : undefined }),
+    offer: (_, { branch, diff }) => post("project/offer", { branch, diff }),
     keep: (answer) => post("project/keep", answer),
   };
 }
 
-const project = hasServer ? await openServerProject() : await openPreparedProject(loadVersion);
-const KEPT = `studio:${location.pathname}`;
 /** A phone throws pages away that are not looked at. In a frame that forbids storage, a reload starts over. */
-const storage = { get: () => { try { return sessionStorage.getItem(KEPT); } catch { return null; } }, set: (text: string) => { try { sessionStorage.setItem(KEPT, text); } catch { /* as said */ } } };
-const session = await createSession(project, { saved: options.has("new") ? undefined : storage.get() ?? undefined });
+const storage: Storage = {
+  get(name) {
+    if (options.has("new")) return null;
+    try {
+      return sessionStorage.getItem(`studio:${location.pathname}:${name}`);
+    } catch {
+      return null;
+    }
+  },
+  set(name, text) {
+    try {
+      sessionStorage.setItem(`studio:${location.pathname}:${name}`, text);
+    } catch { /* As said */ }
+  },
+};
+const prepared = hasServer ? null : await openPreparedProject(loadVersion, storage);
+const project = prepared ?? await openServerProject();
+const session = await createSession(project, { saved: storage.get("session") ?? undefined });
+/** Nobody should take a script for an agent. */
+const AGENT = hasServer ? "Agent" : "Script";
 let view = session.observe();
-/** What the last call had to say to the person: a refusal, or where the change is. */
-let message: string | null = null;
+/** Where the change went that was kept last. */
+let kept: string | null = null;
+/** Why the last call was refused. */
+let refused: string | null = null;
 let draft = "";
 let agent: string | null = null;
 
+function hear({ ok, error, where }: Reply): void {
+  refused = ok ? null : error!;
+  if (ok) kept = (where as string | undefined) ?? null;
+}
 async function use(name: string, args: Record<string, unknown> = {}): Promise<void> {
   const reply = await session.call(name, args);
-  message = reply.ok ? (reply.where as string | undefined) ?? null : reply.error!;
+  hear(reply);
   if (reply.ok && name === "write_note") draft = "";
   render();
+  if (reply.ok && name === "write_note" && prepared) void answerFromScript(reply.note as number);
 }
 
 // The picture
@@ -131,7 +155,9 @@ session.pictureWith(() => new Promise((done) => {
 // The timeline
 
 const track = find("#track");
-const LANE = 16;
+const LANE = 13;
+/** Where the first lane is. The turn is written above it, and notes are below the last one. */
+const TOP = 27;
 const COLORS: Record<string, string> = { old: "var(--old)", new: "var(--new)", A: "var(--a)", B: "var(--b)" };
 type Lines = ReturnType<typeof session.observe>["lines"];
 const colorOf = ({ name, code }: Lines[number]): string => name ? COLORS[name] : code === "offered" ? "var(--new)" : "var(--old)";
@@ -139,14 +165,14 @@ const labelOf = (name: string): string => ({ old: "As it is", new: "Changed" })[
 
 /** The lines that fit: the one that is shown, those of a trial, and then the newest. */
 function lanes(): Lines[number][] {
-  const room = Math.floor((track.clientHeight - 30) / LANE);
+  const room = Math.floor((track.clientHeight - TOP - 14) / LANE) + 1;
   const rank = (line: Lines[number]) => line.line === view.line ? 0 : line.name ? 1 : line.line === 1 ? 2 : 3;
   return [...view.lines].sort((a, b) => rank(a) - rank(b) || b.line - a.line).slice(0, room).sort((a, b) => a.line - b.line);
 }
 const longest = () => Math.max(...lanes().map(({ to }) => to), 8);
 const EDGE = 14;
 const xOf = (tick: number): number => EDGE + tick / longest() * (track.clientWidth - 2 * EDGE);
-const laneY = (index: number): number => 30 + index * LANE;
+const laneY = (index: number): number => TOP + index * LANE;
 
 function drawTrack(): void {
   const shown = lanes();
@@ -159,7 +185,9 @@ function drawTrack(): void {
     const to = line.to > line.from ? `H${xOf(line.to)}` : "";
     const dots = step >= 9 ? Array.from({ length: line.to - line.from }, (_, j) => `<circle cx="${xOf(line.from + 1 + j)}" cy="${y}" r="${isShown ? 3.5 : 2.5}"/>`).join("") : "";
     const start = to ? "" : `<circle cx="${xOf(line.from)}" cy="${y}" r="3.5"/>`;
-    const name = line.name ? `<text class="name" x="${xOf(line.to) + 8}" y="${y + 4}">${labelOf(line.name)}</text>` : "";
+    // Before the line, where nothing else is, or after it near the left edge
+    const isLeft = xOf(line.from) > 90;
+    const name = line.name ? `<text class="name" x="${isLeft ? xOf(line.from) - 12 : Math.max(xOf(line.to), xOf(view.tick)) + 12}" y="${y + 4}" text-anchor="${isLeft ? "end" : "start"}">${labelOf(line.name)}</text>` : "";
     return `<g style="stroke:${colorOf(line)};opacity:${isShown ? 1 : .5}"><path d="${to ? from + to : ""}"/><g style="stroke:none;fill:${colorOf(line)}">${dots}${start}</g></g>${name}`;
   });
   const notes = view.notes.map(({ tick, status }) =>
@@ -168,7 +196,7 @@ function drawTrack(): void {
   const y = rows.get(view.line)!;
   track.innerHTML = `<svg>${parts.join("")}${notes.join("")}
     <line x1="${x}" x2="${x}" y1="20" y2="${track.clientHeight - 14}" stroke="var(--ink)" stroke-width="1.5"/>
-    <circle cx="${x}" cy="${y}" r="8" fill="var(--ink)"/><text x="${Math.min(Math.max(x, 26), track.clientWidth - 26)}" y="13">Turn ${view.tick}</text></svg>`;
+    <circle cx="${x}" cy="${y}" r="8" fill="var(--ink)"/><text text-anchor="middle" x="${Math.min(Math.max(x, 26), track.clientWidth - 26)}" y="13">Turn ${view.tick}</text></svg>`;
   track.setAttribute("aria-valuenow", view.tick);
   track.setAttribute("aria-valuemax", view.last);
   track.setAttribute("aria-valuemin", view.lines.find(({ line }) => line === view.line)!.from);
@@ -198,7 +226,7 @@ const tickAt = (clientX: number): number => Math.round((clientX - track.getBound
 track.addEventListener("pointerdown", (event: any) => {
   track.setPointerCapture(event.pointerId);
   session.hold(true);
-  const row = Math.round((event.clientY - track.getBoundingClientRect().top - 30) / LANE);
+  const row = Math.round((event.clientY - track.getBoundingClientRect().top - TOP) / LANE);
   const near = lanes()[row];
   const tick = tickAt(event.clientX);
   dragged = { line: near && tick >= near.from - 1 && tick <= near.to + 1 ? near.line : view.line };
@@ -229,27 +257,30 @@ const actionButtons = () => {
 
 const diffLines = (diff: string) => diff.split("\n").filter((line) => !/^(diff|index|---|\+\+\+)/.test(line)).flatMap((line) =>
   [h(line[0] === "+" ? "ins" : line[0] === "-" ? "del" : "span", {}, line.replace(/^@@.*?@@ ?/, "… ")), "\n"]);
-const code = ({ diff, files }: Answer) => h("details", {}, h("summary", {}, "The code"), h("p", { class: "soft" }, files.join(", ")), h("pre", {}, diffLines(diff)));
+const code = ({ diff, files }: Answer) => h("details", {}, h("summary", { "data-tool": "read_notes" }, "The code"), h("p", { class: "soft" }, files.join(", ")), h("pre", {}, diffLines(diff)));
 
 const lower = (name: string): string => name[0].toLowerCase() + name.slice(1);
 const paper = (note: Note) => h("div", { class: `paper ${note.by}` }, h("small", {}, `${note.by === "person" ? "Your note" : "A note of the agent"} on ${lower(note.about.name)}, turn ${note.moment.tick}`), note.words);
 const answerPaper = (answer: Answer) => h("div", { class: "paper agent" }, h("small", {}, answer.prepared ? "Prepared answer. It was written before your note" : "The agent offers a change"), answer.words);
 
-function field() {
+/** Rows of buttons at the lower end of the panel. */
+const last = (...rows: any[]) => h("div", { class: "last" }, h("div", { class: "row" }, rows));
+/** Paper to write on, and the row with what can be done then. */
+function field(): Child[] {
+  const save = button("write_note", "Save the note", () => ({ words: draft.trim() }), "main");
   const input = h("textarea", {
     class: "paper", rows: 2, "data-tool": "write_note", placeholder: view.pointed ? `What about ${lower(view.pointed.name)}?` : "Or write about this moment", "aria-label": "Your note",
     on: { input: () => { draft = input.value; save.hidden = !draft.trim(); session.hold(draft !== ""); } },
   });
-  const save = button("write_note", "Save the note", () => ({ words: draft.trim() }), "main");
   input.value = draft;
   save.hidden = !draft.trim();
-  return [input, save];
+  return [input, last(save, play())];
 }
 
 function cause() {
-  const { last } = view.pointed!;
-  if (!last) return h("p", { class: "soft cause" }, "Nothing has changed it yet");
-  return h("p", { class: "soft cause" }, `Turn ${last.tick}: ${last.words.join(", ")}. `, last.by.flatMap(({ words, at }) => [h("b", {}, words), at ? h("code", {}, ` ${at}`) : "", " "]));
+  const change = view.pointed!.last;
+  if (!change) return h("p", { class: "soft cause" }, "Nothing has changed it yet");
+  return h("p", { class: "soft cause" }, `Turn ${change.tick}: ${change.words.join(", ")}. `, change.by.flatMap(({ words, at }) => [h("b", {}, words), at ? h("code", {}, ` ${at}`) : "", " "]));
 }
 
 const play = (look = "") => button("resume", view.tick < view.last ? `Play from turn ${view.tick}` : "Play on", undefined, look);
@@ -266,39 +297,46 @@ function openNotePanel(id: number) {
     !answer && h("p", { class: "soft" }, waits),
     answer && answerPaper(answer),
     status === "answered" && h("div", { class: "row" }, button("try_change", "Try both", { note: id, version: "new", blind: false }, "main"), button("try_change", "Try both blind", { note: id, version: "A", blind: true })),
-    answer?.decided && h("p", {}, `${answer.decided.kept === "new" ? "Kept" : "Dropped"} by ${answer.decided.by === "person" ? "you" : "the agent"}${answer.decided.blind ? ", without knowing which was which" : ""}.`),
+    kept && h("p", {}, `${kept}.`),
+    answer?.decided && !kept && h("p", {}, `${answer.decided.kept === "new" ? "Kept" : "Dropped"} by ${answer.decided.by === "person" ? "you" : "the agent"}${answer.decided.blind ? ", without knowing which was which" : ""}.`),
     status === "dropped" && h("div", { class: "row" }, button("try_change", "Try it again", { note: id, version: "new", blind: false })),
     answer && code(answer),
-    h("div", { class: "row" }, play()),
+    last(play()),
   ];
 }
 
 function trialPanel() {
   const { showing, blind, from, difference, note } = view.trial!;
   const names = blind ? ["A", "B"] : ["old", "new"];
-  const words = ({ first }: NonNullable<typeof difference>, name: string) => first!.words[name].join(". ") || "none of this";
+  const words = ({ first }: NonNullable<typeof difference>, name: string) => first!.words[name].join(". ") || "That does not happen";
   return [
     h("div", { class: "pair" }, names.map((name) => h("button", { tool: "try_change", args: { note, version: name, blind }, "aria-pressed": String(showing === name), style: `--line:${COLORS[name]}` }, blind ? `Version ${name}` : labelOf(name)))),
     view.mode === "playing" && actionButtons(),
     difference && (difference.first
-      ? h("div", {}, h("p", { class: "soft" }, `Your ${difference.moves === 1 ? "move" : `${difference.moves} moves`}, played in both. They part in turn ${difference.first.tick}:`),
+      ? h("div", {}, h("p", { class: "soft" }, `Your ${difference.moves === 1 ? "move" : `${difference.moves} moves`} in both. Turn ${difference.first.tick} differs:`),
         h("dl", { class: "versus" }, names.flatMap((name) => [h("dt", { style: `--line:${COLORS[name]}` }, labelOf(name)), h("dd", {}, words(difference, name), h("br"), h("span", { class: "soft" }, difference.end[name]))])))
       : h("p", { class: "soft" }, `Your ${difference.moves === 1 ? "move goes" : `${difference.moves} moves go`} the same way in both so far.`)),
     !difference && h("p", { class: "soft" }, `Both start at turn ${from}. Play some turns, then look at the other one.`),
-    h("div", { class: "row" }, view.tick > from && button("try_change", `Again from turn ${from}`, { note, version: showing, blind, again: true }), view.mode === "playing" ? button("pause", "Stop") : play()),
-    h("div", { class: "row" }, blind ? names.map((name) => button("keep_version", `Take ${name}`, { version: name }, "main")) : [button("keep_version", "Keep the change", { version: "new" }, "main"), button("keep_version", "Drop it", { version: "old" })]),
+    h("div", { class: "last" },
+      h("div", { class: "row" }, view.tick > from && button("try_change", `Again from turn ${from}`, { note, version: showing, blind, again: true }), view.mode === "playing" ? button("pause", "Stop") : play()),
+      h("div", { class: "row" }, blind ? names.map((name) => button("keep_version", `Take ${name}`, { version: name }, "main")) : [button("keep_version", "Keep the change", { version: "new" }, "main"), button("keep_version", "Drop it", { version: "old" })])),
   ];
 }
 
 function panel(): Child[] {
   if (view.trial) return trialPanel();
   if (view.open !== null) return openNotePanel(view.open);
-  if (view.mode === "playing") return [h("p", { class: "soft" }, view.state), actionButtons(), noteButtons(), button("pause", "Stop and point at something", undefined, "main")];
-  if (!view.pointed) return [h("p", {}, "Tap something in the picture, or drag the timeline."), noteButtons(), field(), h("div", { class: "row" }, play())];
+  const { studio, state } = session.shown;
+  if (view.mode === "playing") {
+    const over = studio.over(state);
+    const words = over ? `${over} Go back on the timeline to try something else.` : view.tick === 0 ? studio.goal : view.state;
+    return [h("p", { class: "soft" }, words), actionButtons(), noteButtons(), last(button("pause", "Stop and point at something", undefined, "main"))];
+  }
+  if (!view.pointed) return [h("p", {}, "Tap something in the picture, or drag the timeline."), noteButtons(), field()];
   return [
     h("div", {}, h("div", { class: "head" }, h("h2", {}, view.pointed.name), h("button", { tool: "point", args: { thing: null }, "aria-label": "Close" }, "✕")),
       h("ul", { class: "facts" }, view.pointed.state.map((words) => h("li", {}, words)))),
-    cause(), field(), h("div", { class: "row" }, play()),
+    cause(), field(),
   ];
 }
 
@@ -306,26 +344,27 @@ let painted = "";
 function render(): void {
   view = session.observe();
   document.body.classList.toggle("stopped", view.mode === "stopped");
-  find("#events").textContent = view.events.join(". ");
+  find("#events").textContent = refused ?? view.events.join(". ");
   drawTrack();
   const { log, tick: _, events: __, ...rest } = view;
-  const key = JSON.stringify([rest, view.mode === "stopped" && view.tick, message]);
+  const key = JSON.stringify([rest, view.mode === "stopped" && view.tick, kept]);
   if (key !== painted) {
     painted = key;
     const writes = document.activeElement?.matches?.("textarea");
-    find("#panel").replaceChildren(...[message && h("p", { role: "status" }, message), ...panel()].flat(9).filter(Boolean));
+    find("#panel").replaceChildren(...panel().flat(9).filter(Boolean));
     if (writes && view.mode === "stopped") find("textarea")?.focus();
   }
   const latest = log.at(-1);
   find("#agent").classList.toggle("here", agent !== null);
-  find("#agent").textContent = latest?.who === "agent" ? `Agent: ${latest.words}` : agent ?? (hasServer ? "No agent has joined yet" : "Prepared answers, no live agent");
-  find("#log").replaceChildren(...log.map(({ who, words }) => h("li", { class: who }, h("b", {}, who === "person" ? "You " : "Agent "), words)));
-  storage.set(session.save());
+  find("#agent").textContent = latest?.who === "agent" ? `${AGENT}: ${lower(latest.words)}` : agent ?? (hasServer ? "No agent has joined yet" : "Prepared answers, no agent");
+  find("#log").replaceChildren(...log.map(({ who, words }) => h("li", { class: who }, h("b", {}, who === "person" ? "You " : `${AGENT} `), words)));
+  storage.set("session", session.save());
 }
 
 // The agent: its calls come over the server, and its cursor shows where it clicks
 
 const cursor = find("#cursor");
+cursor.querySelector("span").textContent = AGENT;
 let hideCursor = 0;
 /** Where a person would click for this call. */
 function targetOf(name: string, args: Record<string, any>): Point | null {
@@ -350,7 +389,7 @@ function targetOf(name: string, args: Record<string, any>): Point | null {
 const PACE = options.has("pace") ? Number(options.get("pace")) : 420;
 const pause = (time: number) => new Promise((done) => setTimeout(done, time));
 
-export async function useAsAgent(name: string, args: Record<string, any>) {
+async function useAsAgent(name: string, args: Record<string, any>) {
   const target = ["observe", "list_actions", "read_notes", "capture_frame", "offer_change"].includes(name) ? null : targetOf(name, args);
   if (target) {
     clearTimeout(hideCursor);
@@ -362,10 +401,18 @@ export async function useAsAgent(name: string, args: Record<string, any>) {
     hideCursor = setTimeout(() => cursor.classList.add("away"), 6000);
   }
   const reply = await session.call(name, args, "agent");
-  if (reply.ok) message = (reply.where as string | undefined) ?? null;
+  if (reply.ok) hear(reply);
   render();
   if (target && PACE) await pause(PACE / 2);
   return reply;
+}
+
+/** Without an agent, a script takes a prepared answer and does with it what an agent would do. */
+async function answerFromScript(id: number): Promise<void> {
+  const answer = prepared!.answerFor(session.note(id)!);
+  if (!answer) return;
+  await pause(900);
+  await useAsAgent("offer_change", { note: id, ...answer });
 }
 
 if (hasServer) {
@@ -382,5 +429,6 @@ if (hasServer) {
 }
 
 session.onCall(({ who }: Call) => { if (who === "person") render(); });
-window.__studio = { session, use, useAsAgent };
+/** For checks: where a thing is on the screen. Everything else they do with fingers and a mouse. */
+window.__studio = { session, at: (thing: string) => onScreen(session.shown.studio.placeOf(session.shown.state, thing)) };
 render();

@@ -17,6 +17,10 @@ export type Thing = Readonly<{
 
 type Shape<Game, State, Action, Event> = Readonly<{
   title: string;
+  /** What a new player has to know. */
+  goal: string;
+  /** How the game ended, or null while it goes on. */
+  over(state: State): string | null;
   game: Game;
   /** The thing with this ID, or null if the state has none. */
   thing(state: State, id: string): Thing | null;
