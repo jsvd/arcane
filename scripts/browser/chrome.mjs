@@ -99,7 +99,9 @@ export async function launch(flags = []) {
       });
       const resize = (width, height, scale = 1) =>
         call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: false });
-      await Promise.all([call("Page.enable"), call("Runtime.enable"), resize(width, height, scale)]);
+      // The computers of GitHub for macOS and Windows are set to move less
+      const motion = call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+      await Promise.all([call("Page.enable"), call("Runtime.enable"), resize(width, height, scale), motion]);
       if (touch) {
         await call("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
       }
