@@ -704,7 +704,9 @@ A pixel belonged to a triangle or not, so every slanted or round edge had steps.
 | `hex-strategy` | 2 | 1 → 4 | 21 → 23 |
 | The second game, about a museum | 3, most 5 | 2 → 6, most 6 → 10 | 18 → 21, most 31 → 34 |
 
-`hello-world` has one run and `physics-playground` had none, both counted in a window. `audio-showcase` was not counted and calls no shapes. A HUD of texts, bars and panels has no runs, because `drawRect()`, `drawBar()`, `drawPanel()` and `hud` draw sprites. So most games pay nothing or little, and **the largest one pays four passes in a usual frame, which no phone has timed.** To leave upright rectangles out of the layer would not help: only the run of `hello-world` and a line in `lighting-showcase` are of that kind.
+`hello-world` has one run and `physics-playground` had none, both counted in a window. `audio-showcase` was not counted and calls no shapes. A HUD of texts, bars and panels has no runs, because `drawRect()`, `drawBar()`, `drawPanel()` and `hud` draw sprites. So most games pay nothing or little, and the largest one pays four passes in a usual frame. To leave upright rectangles out of the layer would not help: only the run of `hello-world` and a line in `lighting-showcase` are of that kind.
+
+**On a phone.** The maintainer played two rooms of the museum game on his iPhone on 25 December 2026, with hard and with smooth edges. All four ran at 60 frames a second. In five seconds, the first room had one slow frame with each, and the largest room, with two guards and a dog, had three with hard edges and none with smooth ones. The page counts no more than 60, so this does not say how much time is left in a frame. One phone.
 
 ### Limits
 - Shapes that touch have a seam if a sprite or another mask comes between them, on a layer in the middle. They are in two layers then, and each covers a part of the pixel.
