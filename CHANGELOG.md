@@ -142,6 +142,7 @@ Sprites that use none of this look and cost the same as before, apart from the c
 **Drawing**
 
 - **No window on some graphics drivers** — every game ended at the start with `Parent device is lost` on Mesa's lavapipe and on SwiftShader, because of one shader. The built-in font showed filled boxes instead of glyphs on SwiftShader
+- **Dark edges of text** — a thin dark line lay between letters and an outline of the same color, and around all text in light colors, because soft edges were mixed with black. Small light text on a dark ground looks slightly bolder now
 - **Tilemaps cut off** — `drawTilemap()` drew only the tiles within 400 by 300 pixels of the camera corner, a quarter of the default window, and `drawIsoTilemap()` with a camera only the upper left quarter. Both now fill the window at any size, zoom and camera bounds
 - **Tilemaps** — tiles and sprites on the same layer keep the order in which they were drawn. Tiles used to come first. Animated tiles also move in a plain `drawTilemap()`. `drawLayeredTilemap()` uses the `opacity` of the layer and `setLayerOpacity()`
 - **Render targets** — sprites, text, tilemaps, shapes and SDF drawn between `beginRenderTarget()` and `endRenderTarget()` go into the target. They used to land in the window. `(0, 0)` is its top-left corner, as documented. Several targets of different sizes in one frame each keep their own scale
