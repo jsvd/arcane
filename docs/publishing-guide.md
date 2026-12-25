@@ -131,7 +131,7 @@ The second `sed` makes the links absolute, because the page of a release has no 
 ## 9. Playable demos
 
 <a id="playable-demos"></a>
-`node scripts/build-pages.mjs` builds five games and a page that lists them into `dist/pages`. Look at it first, also as narrow as a phone. It needs a web server, because browsers load no modules from files:
+`node scripts/build-pages.mjs` builds six games and a page that lists them into `dist/pages`. Look at it first, also as narrow as a phone. It needs a web server, because browsers load no modules from files:
 
 ```bash
 node scripts/build-pages.mjs
@@ -143,6 +143,8 @@ To publish it at `https://jsvd.github.io/arcane/`:
 1. Once: **Settings > Pages > Build and deployment > Source: GitHub Actions**. Until then the workflow fails, and nothing is public.
 2. **Actions > Demo page > Run workflow** on `main`, or `gh workflow run pages.yml`. Nothing else starts it, so the page stays as it is until the next time.
 3. Open the page and play a game on a computer and on a phone.
+
+It went public on 25 December 2026. Step 1 is done.
 
 To take it down: **Settings > Pages > Unpublish site**.
 

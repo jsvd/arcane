@@ -51,7 +51,7 @@ It runs every check, prints one line for each and exits with 1 if one failed. Do
 
 | Name | Command | Checks |
 | --- | --- | --- |
-| `types` | `npx -y -p typescript@5.9.3 tsc -p tsconfig.json` | Strict types. Node and embedded V8 run TypeScript without checking it |
+| `types` | `npx -y -p typescript@5.9.3 tsc -p tsconfig.json`, and `-p demos/museum-cat/tools` | Strict types. Node and embedded V8 run TypeScript without checking it |
 | `versions` | `node scripts/check-version.mjs` | The version is the same in both crates, `Cargo.lock`, the runtime and its declarations |
 | `guides` | `node scripts/check-guides.mjs` | Guides link to, name and import only what exists. Their commands and examples fit the engine, and the [code map](docs/code-map.md) fits the files |
 | `node` | `./scripts/run-tests.sh` | TypeScript tests in Node. No physics |

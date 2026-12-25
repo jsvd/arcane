@@ -35,7 +35,8 @@ export function handsOf(tab, { touch }) {
     async write(words) {
       const { x, y } = await middleOf(`document.querySelector("textarea")`);
       await press(x, y);
-      await tab.call("Input.insertText", { text: words });
+      // Key by key, as a person does. The game on this page once took the spaces
+      for (const key of words) await tab.key(key, { code: key === " " ? "Space" : `Key${key.toUpperCase()}` });
       await settled();
     },
     /** Hold the timeline where the page is now, drag it to a turn and let go. */
