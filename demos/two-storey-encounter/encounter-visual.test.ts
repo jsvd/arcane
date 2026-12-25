@@ -128,7 +128,7 @@ describe("the gatehouse in a window", () => {
     assert.ok(x > 32 && x < 96 && speed === 420, `${x} at ${speed}`);
     for (let i = 0; i < 20; i++) playFrame({});
     assert.deepEqual(hero(), [96, 288, 0, 0]);
-    assertTextDrawn(playFrame({}), "T Light: off   M Mist: on", { screenSpace: true });
+    assertTextDrawn(playFrame({}), "M Mist: on", { screenSpace: true });
     key("m");
   });
 

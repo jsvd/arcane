@@ -312,6 +312,7 @@ drawSprite({ ...heroSprite, inSpace: { ...body(hero), upright: true } }); // a f
 - **A frame takes 8 lamps and 256 boxes.** A solid with openings is several boxes, and one that no lamp reaches is none. What does not fit is left out, counted in `leftOut` and named once in the console.
 - **Give it the whole level**, not the solids of a cutaway. A roof that was taken out of the picture still keeps the light off, and the light does not jump when the view opens.
 - **Each pixel of the image is lit as one place**, so shadows have the pixels of the art at any zoom.
+- **Hang lamps well above heads.** Whoever stands right under a low one throws a shadow over the whole room.
 - A lamp inside a solid lights nothing. An intensity of 1 is full light at a distance of one tile.
 
 **What a phone can take.** The time goes with the pixels, times the tests for each: one for every lamp that reaches a sprite and every box that can stand between the two. The others are skipped, without a change in the picture.
@@ -348,7 +349,7 @@ drawMist({
 - **One for each frame, in the window.** Its air is worked out for the whole `area`, seen or not. There are at most 256 cells along a side. Up to 10 tiles a cell has 2⅔ units, as in the demo, and above that they get larger and the trails coarser. So lay it in a room, and not over a world.
 - **Another `area` or `floor` starts it again**, full of mist. So leave them alone while it is in the picture. Walls can come and go.
 
-**On an iPhone** the demo that it came from took 0.10 ms to move the air of 5 by 5 tiles and 0.16 ms to draw them, with 2 lamps and 14 boxes. The air costs four times as much for twice the side, up to 10 tiles. The picture goes with the part of the screen that the mist covers. This version was not timed on a phone yet.
+**On an iPhone** the demo that it came from took 0.10 ms to move the air of 5 by 5 tiles and 0.16 ms to draw them, with 2 lamps and 14 boxes. The air costs four times as much for twice the side, up to 10 tiles. The picture goes with the part of the screen that the mist covers. The gatehouse with rays and mist ran there at 59 to 60 frames a second, with 3 to 6 slow ones in five seconds. A page counts no more than 60, and nobody has looked how many are slow without mist.
 
 ### Cost of drawing
 
