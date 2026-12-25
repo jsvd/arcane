@@ -15,7 +15,7 @@ const NOTE: Field = { type: "integer", description: "Number of the note. Default
 const tools = [
   { name: "observe", description: "All that the page shows: the turn, the things and their state, the open note, what is being tried, the lines of the timeline with the rules each was played with, and the last calls of the person and of agents", fields: {} },
   { name: "capture_frame", description: "The picture of the game as the person sees it, as PNG. It needs an open page", fields: {} },
-  { name: "list_actions", description: "What the hero can do now, and what a tap on each thing would do", fields: {} },
+  { name: "list_actions", description: "What can be done now, and what a tap on each thing would do", fields: {} },
   {
     name: "execute_action", moves: true, description: "Play one action, by the rules that a player follows. After going back, this starts a new line and keeps the old one",
     fields: {
@@ -40,7 +40,7 @@ const tools = [
   },
   {
     name: "point", moves: true, description: "Point at a thing: what it is, its state, and what changed it last. This stops the game",
-    fields: { thing: { type: "string", nullable: true, description: 'ID of the thing, as in observe, such as "guard" or "upper(2,1)". Null: at nothing' } }, required: ["thing"],
+    fields: { thing: { type: "string", nullable: true, description: 'ID of the thing, as in observe, such as "guard". Or a place in the picture as in "place(50,20)", in percent from its left and its top, in games that have it. Null: at nothing' } }, required: ["thing"],
   },
   {
     name: "answer_agent", description: "Look at what an agent asks to show, or do not. Only for the person",
@@ -71,6 +71,10 @@ const tools = [
     },
   },
   { name: "keep_version", description: "Decide. On the page of a person only they can. Keeping the new version puts the change into the code, where git diff shows it. Keeping the old one drops the change", fields: { version: { type: "string", enum: ["old", "new", "A", "B"], description: "The version to go on with" } }, required: ["version"] },
+  {
+    name: "say_why", description: "Say what was wrong with a change that was dropped. Only for the person",
+    fields: { words: { type: "string", description: "The reason, in a few words" }, note: { ...NOTE, description: "Number of the note. Default: the open one" } }, required: ["words"],
+  },
 ] as const satisfies readonly Tool[];
 
 export type ToolName = (typeof tools)[number]["name"];

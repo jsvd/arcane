@@ -1,6 +1,7 @@
 /** Notes that are pinned to a moment of a game, as plain data, and how to find the moment again after the rules changed. */
+import { _candidates } from "../../runtime/sim/candidates.ts";
 import { _hashWorld } from "../../runtime/sim/compare.ts";
-import { assertState, createRecorder, decodeRecording, encodeRecording, legalActions, replay, step } from "../../runtime/sim/index.ts";
+import { assertState, createRecorder, decodeRecording, encodeRecording, replay, step } from "../../runtime/sim/index.ts";
 import type { Recorder, Recording, World } from "../../runtime/sim/index.ts";
 import type { AnyGame } from "../../runtime/sim/types.ts";
 import { decodeSnapshot, encodeSnapshot } from "../../runtime/state/index.ts";
@@ -27,8 +28,8 @@ export type Answer = Readonly<{
   base: string;
   /** Written before anyone wrote the note. Only a page without an agent has such answers. */
   prepared?: true;
-  /** What was decided, or null. `blind`: without knowing which version was the changed one. */
-  decided: Readonly<{ kept: "new" | "old"; by: Who; blind: boolean }> | null;
+  /** What was decided, or null. `blind`: without knowing which version was the changed one. `why`: what was wrong with it. */
+  decided: Readonly<{ kept: "new" | "old"; by: Who; blind: boolean; why?: string }> | null;
 }>;
 
 export type Note = Readonly<{
@@ -44,9 +45,12 @@ export type Note = Readonly<{
   /** A file beside the note, or null if no page was open to take it. */
   picture: string | null;
   answer: Answer | null;
-  /** What earlier offers said that the person dropped. */
+  /** What earlier offers said that the person dropped, and why if they gave a reason. */
   dropped: readonly string[];
 }>;
+
+/** The actions that the rules allow, as far as they can be listed. `legalActions` refuses a game that lists only some. */
+export const legalIn = (game: AnyGame, state: unknown): readonly any[] => _candidates(game, state).filter(({ legal }) => legal).map(({ action }) => action);
 
 /** The moment for a note: the end of a recording. */
 export function momentOf(recording: Recording, world: World<unknown>, code: string): Note["moment"] {
@@ -88,7 +92,7 @@ export function findMoment({ moment, about }: Pick<Note, "moment" | "about">, { 
     const world = decodeSnapshot<World<any>>(moment.world);
     assertState(game, world.state);
     if (about.thing !== null && !thing(world.state, about.thing)) return lost(`${about.name} is not in the game any more`);
-    const [action] = legalActions(game, world.state);
+    const [action] = legalIn(game, world.state);
     if (action) step(game, world, [action]); // Rules that read a part of the state which this one lacks throw here
     return { kind: "kept", recorder: createRecorder<AnyGame>(game, { world }, { keep: "all" }), words: `The rules have changed, and ${reason}. The moment itself was kept` };
   } catch (error) {

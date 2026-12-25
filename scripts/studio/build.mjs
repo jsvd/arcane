@@ -38,7 +38,7 @@ export function buildStudio() {
       versions[chosen.map(({ thing }) => thing).join("+")] = files.with(chosen.map(({ diff }) => diff));
     }
     const first = `code/${versions[""].id}/scripts/studio/gatehouse.js`;
-    const folders = { project: files.folder, versions: files.versions };
+    const folders = { project: files.engine, versions: files.versions };
     const code = collect(["code/studio/boot.js", "code/studio/page.js", ...Object.values(versions).map(({ id }) => `code/${id}/scripts/studio/gatehouse.js`)], folders);
     const all = new Map([...code, ["prepared.json", JSON.stringify({ versions, answers })]].sort(([a], [b]) => a < b ? -1 : 1));
     // A browser never mixes two builds, because the folder is named after its contents

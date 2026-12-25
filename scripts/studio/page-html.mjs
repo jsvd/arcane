@@ -3,21 +3,24 @@ import { readFileSync } from "node:fs";
 
 const css = readFileSync(new URL("./page.css", import.meta.url), "utf8");
 
-export const pageHtml = ({ kind, preload = [] }) => `<!DOCTYPE html>
+const escaped = (text) => text.replace(/[&<>"]/g, (letter) => `&#${letter.charCodeAt(0)};`);
+
+/** `texts`: files that the game reads, for boot.ts. */
+export const pageHtml = ({ kind, preload = [], texts = [] }) => `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>The Gatehouse, shared</title>
+<title>Arcane, shared</title>
 <link rel="icon" href="data:,">
 <style>
 ${css}</style>
 ${preload.map((address) => `<link rel="modulepreload" href="${address}">`).join("\n")}
 </head>
-<body data-kind="${kind}">
+<body data-kind="${kind}" data-texts="${escaped(JSON.stringify(texts))}">
 <header>
-  <h1>The Gatehouse</h1>
-  <p id="agent"></p>
+  <h1></h1>
+  <button id="agent"></button>
 </header>
 <main>
   <canvas data-tool="execute_action point" aria-label="The game. While it is stopped, tap a thing to point at it"></canvas>

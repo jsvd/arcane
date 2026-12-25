@@ -3,71 +3,133 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { collect, fileOf } from "./modules.mjs";
 
-/** The rules that may change. */
+/** This copy of Arcane. */
+const ARCANE = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+
+/** The rules of the gatehouse. */
 export const GAME = "demos/two-storey-encounter";
-/** What a version needs beside them. The adapter comes along, so that it draws a version with its own rules. */
-const NEEDS = [GAME, "demos/two-storey-ruin", "scripts/studio/gatehouse.ts"];
-const ADAPTER = "scripts/studio/gatehouse.ts";
+/** The demo that the page began with, in a checkout of Arcane. Its adapter is written by hand. */
+const GATEHOUSE = {
+  game: GAME, notes: `${GAME}/notes`, adapter: "scripts/studio/gatehouse.ts", rules: `${GAME}/encounter.ts`,
+  // The adapter comes along, so that it draws a version with its own rules
+  needs: [GAME, "demos/two-storey-ruin", "scripts/studio/gatehouse.ts"],
+  allows: (file) => file.startsWith(`${GAME}/`) && !file.startsWith(`${GAME}/notes/`), where: GAME,
+  hint: `Pictures and words inside the picture belong in art.ts and encounter-view.ts of ${GAME}. encounter-visual.ts is the window of the demo with its HUD, and this page does not use it. scripts/studio/gatehouse.ts has the words around the picture, and an offer cannot change it.`,
+};
+/** A game of its own, as `arcane new --structured` makes it. Its adapter is worked out from the game. */
+const OWN = {
+  game: "src", notes: ".arcane/notes", adapter: "adapter.ts", rules: "src/game.ts",
+  needs: ["src", "HANDOFF.md"],
+  allows: (file) => file.startsWith("src/") || file === "HANDOFF.md", where: "src and HANDOFF.md",
+  hint: "The page plays src/visual.ts, and draws a stopped game with the draw() that it gives to registerAgent. Names of things, and where they are in the picture, are in src/studio.ts. If you add something that a person can point at, add it there too.",
+};
+/** What a version of such a game is loaded with. It is written into the folder of the version. */
+const adapterWith = (names) => `import "./src/visual.ts";
+${names ? 'import * as names from "./src/studio.ts";' : "const names = {};"}
+import { adapt } from "./scripts/studio/any-game.ts";
+export const studioGame = adapt(names);
+`;
 
 export class Refused extends Error {}
 
-/** Open a project. `folder` is a checkout of the repository, `work` a folder for versions, which can be deleted at any time. */
-export function openProject({ folder = resolve(dirname(fileURLToPath(import.meta.url)), "../.."), work = join(folder, ".arcane/studio") } = {}) {
+/** The folder to open when none was named: that of the game where the command runs, or else the demos of Arcane. */
+export const folderFrom = (here) => existsSync(join(here, "src/visual.ts")) ? here : ARCANE;
+
+function kindOf(folder) {
+  if (existsSync(join(folder, GATEHOUSE.adapter)) && existsSync(join(folder, GATEHOUSE.rules))) return GATEHOUSE;
+  const missing = ["src/visual.ts", "src/game.ts"].find((file) => !existsSync(join(folder, file)));
+  if (missing) throw new Refused(`${folder} has no ${missing}. Start this in the folder of a game that "arcane new <name> --structured" made`);
+  return OWN;
+}
+
+/** Open a project. `folder` is that of a game, or a checkout of Arcane for the gatehouse. `work` is for versions, and can be deleted at any time. */
+export function openProject({ folder = ARCANE, work } = {}) {
+  folder = resolve(folder);
+  work ??= join(folder, ".arcane/studio");
+  const kind = kindOf(folder);
+  const isOwn = kind === OWN;
+  /** Where the engine and the studio are taken from. A game has a copy of the engine, but the page has to fit its own. */
+  const engine = isOwn ? ARCANE : folder;
   const versions = join(work, "versions");
-  const notes = join(folder, GAME, "notes");
+  const notes = join(folder, kind.notes);
   const index = join(work, "index");
+  const { game } = kind;
+  const isRepository = (args) => spawnSync("git", ["rev-parse", ...args], { cwd: folder, stdio: "ignore" }).status === 0;
+  if (!isRepository(["--verify", "HEAD"])) {
+    throw new Refused(`The page keeps the versions of a game with git, and ${folder} has no commit yet. Make one:\n\n  cd ${quoted(folder)}\n  ${isRepository(["--git-dir"]) ? "" : "git init && "}git add -A && git commit -m "Start"\n`);
+  }
   mkdirSync(versions, { recursive: true });
 
   const git = (args, options = {}) => execFileSync("git", args, { cwd: folder, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "pipe"], ...options });
+  /** Whatever the person has set, a change is written so that git can read it again. Paths start at the folder of the game. */
+  const diffOf = (...args) => git(["-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", "diff", "--no-ext-diff", "--no-color", "--relative", ...args]);
   /** Runs git with an index of our own, so that what the person has staged stays as it is. */
   const aside = (args, input) => git(args, { env: { ...process.env, GIT_INDEX_FILE: index }, ...(input === undefined ? {} : { input }) });
+
+  /** What a version needs, as far as it is there. git refuses names of files that it does not know. */
+  const needs = (tree) => kind.needs.filter((path) => git(["ls-tree", "--name-only", tree, "--", path]) !== "");
 
   /** The code as it is now, with everything that is not committed, as a tree of git. */
   function snapshot() {
     // From the commit and not from the index of the person: git would then trust its times, and miss an edit within a second that keeps the size
     rmSync(index, { force: true });
     aside(["read-tree", "HEAD"]);
-    aside(["add", "-A", "--", ...NEEDS]);
+    aside(["add", "-A", "--", ...kind.needs.filter((path) => existsSync(join(folder, path)))]);
     return aside(["write-tree"]).trim();
   }
 
   /** Put the files of a tree in a folder, where Node can load them. The engine is a link, so that all versions share it. */
   function version(tree) {
     // Named after what it has. Other files of the project, and notes, do not make another version
-    const id = createHash("sha256").update(git(["ls-tree", "-r", tree, "--", ...NEEDS]).replaceAll(/^.*\/notes\/.*\n/gm, "")).digest("hex").slice(0, 12);
+    const listed = git(["ls-tree", "-r", tree, "--", ...kind.needs]).split("\n").filter((line) => !line.includes(`\t${kind.notes}/`)).join("\n");
+    const adapter = isOwn ? adapterWith(/\tsrc\/studio\.ts$/m.test(listed)) : "";
+    const id = createHash("sha256").update(listed).update(adapter && `${adapter}${engine}`).digest("hex").slice(0, 12);
     const target = join(versions, id);
     if (!existsSync(target)) {
       const next = `${target}.next`;
       rmSync(next, { recursive: true, force: true });
       mkdirSync(next, { recursive: true });
-      const tar = execFileSync("git", ["archive", tree, ...NEEDS], { cwd: folder, maxBuffer: 1 << 28 });
+      const tar = execFileSync("git", ["archive", tree, ...needs(tree)], { cwd: folder, maxBuffer: 1 << 28 });
       execFileSync("tar", ["-xf", "-"], { cwd: next, input: tar }); // Not -C: some tars take C: for the name of a computer
-      symlinkSync(join(folder, "runtime"), join(next, "runtime"));
+      if (isOwn) {
+        writeFileSync(join(next, kind.adapter), adapter);
+        symlinkSync(join(engine, "scripts"), join(next, "scripts"), "junction");
+      }
+      symlinkSync(join(engine, "runtime"), join(next, "runtime"), "junction");
       renameSync(next, target);
     }
     return id;
   }
 
   /** Check that a version loads, in a process of its own, and ask where its rules are written. */
-  function linesOf(id) {
-    const script = `const { studioGame: { game } } = await import(${JSON.stringify(pathToFileURL(join(versions, id, ADAPTER)).href)});
-      const { describeGame } = await import(${JSON.stringify(pathToFileURL(join(folder, "runtime/sim/index.ts")).href)});
+  function linesOf(id, what) {
+    const script = `const { studioGame: { game } } = await import(${JSON.stringify(pathToFileURL(adapterOf(id)).href)});
+      const { describeGame } = await import(${JSON.stringify(pathToFileURL(join(engine, "runtime/sim/index.ts")).href)});
       const { actions, systems, reactions } = describeGame(game);
       const lines = [["action", actions], ["system", systems], ["reaction", reactions]].flatMap(([kind, rules]) => rules.map(({ id, source }) => [kind + ":" + id, source]));
       console.log(JSON.stringify(Object.fromEntries(lines)));`;
-    const { status, stdout, stderr } = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", timeout: 30_000 });
-    if (status !== 0) throw new Refused(`The changed rules do not load. ${/^\w*Error\b.*/m.exec(stderr)?.[0] ?? stderr.trim()}`);
+    const { status, stdout, stderr } = spawnSync(process.execPath, ["--import", new URL("./hooks.mjs", import.meta.url).href, "--input-type=module", "-e", script], { cwd: folder, encoding: "utf8", timeout: 30_000 });
+    if (status !== 0) throw new Refused(`${what} ${/^\w*Error\b.*/m.exec(stderr)?.[0].replaceAll(`${join(versions, id)}/`, "") ?? stderr.trim()}`);
     // Where the folder of a version lies means nothing to anyone
-    return Object.fromEntries(Object.entries(JSON.parse(stdout)).map(([rule, place]) => [rule, place?.split(`${GAME}/`).at(-1) ?? null]));
+    return Object.fromEntries(Object.entries(JSON.parse(stdout)).map(([rule, place]) => [rule, place?.split(`${game}/`).at(-1) ?? null]));
   }
 
-  const describe = (tree) => {
+  const describe = (tree, what = "The changed rules do not load.") => {
     const id = version(tree);
-    return { id, rules: linesOf(id) };
+    return { id, rules: linesOf(id, what) };
   };
+
+  /** What a change can do on the page: whether it reaches the rules, and which of its files the page never loads. */
+  function reach(id, files) {
+    const loadedBy = (path) => new Set([...collect([`code/${id}/${path.replace(/\.ts$/, ".js")}`], { project: engine, versions }).keys()].map((address) => fileOf(address).path));
+    const code = files.filter((file) => /\.ts$/.test(file) && !/\.test\.ts$/.test(file));
+    const [rules, page] = [loadedBy(kind.rules), loadedBy(kind.adapter)];
+    return { sameRules: !files.some((file) => rules.has(file)), unseen: code.filter((file) => !page.has(file)) };
+  }
 
   /** The tree with these changes on top of another. Changes that are near each other are merged, as `git merge` does. */
   function apply(base, diffs) {
@@ -82,22 +144,24 @@ export function openProject({ folder = resolve(dirname(fileURLToPath(import.meta
     return aside(["write-tree"]).trim();
   }
 
+  const adapterOf = (id) => join(versions, id, kind.adapter);
+  const now = () => describe(snapshot(), "The game does not load.");
+
   return {
-    folder, versions, notesFolder: notes,
+    folder, engine, work, versions, notesFolder: notes, game, isOwn, hint: kind.hint,
 
     /** The version that has these changes, for a page that brings them along. */
     with: (diffs) => describe(apply(snapshot(), diffs)),
 
     /** The version that is in the files now. */
-    now: () => describe(snapshot()),
-    adapterOf: (id) => join(versions, id, ADAPTER),
+    now, adapterOf,
 
     /** Make a version from a change that nobody has accepted yet: a branch, or the text of a diff. */
     offer({ branch, diff }) {
       if ((branch === undefined) === (diff === undefined)) throw new Refused('Give "branch" or "diff"');
       if (branch !== undefined) {
         try {
-          diff = git(["diff", `HEAD...${git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${branch}^{commit}`]).trim()}`]);
+          diff = diffOf("--binary", `HEAD...${git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${branch}^{commit}`]).trim()}`);
         } catch {
           throw new Refused(`There is no branch "${branch}"`);
         }
@@ -105,18 +169,20 @@ export function openProject({ folder = resolve(dirname(fileURLToPath(import.meta
       if (!diff.trim()) throw new Refused("The change is empty");
       const base = snapshot();
       const tree = apply(base, [diff]);
-      const files = git(["diff", "--name-only", base, tree]).trim().split("\n").filter(Boolean);
-      const other = files.find((file) => !file.startsWith(`${GAME}/`) || file.startsWith(`${GAME}/notes/`));
-      if (other) throw new Refused(`A change can only be tried in ${GAME}, and this one is also in ${other}`);
-      return { version: describe(tree), diff: git(["diff", base, tree]), files };
+      const files = diffOf("--name-only", base, tree).trim().split("\n").filter(Boolean);
+      const other = files.find((file) => !kind.allows(file));
+      if (other) throw new Refused(`A change can only be tried in ${kind.where}, and this one is also in ${other}`);
+      if (files.length === 0) throw new Refused("The code of the person has this change already, so nothing would be different");
+      const version = describe(tree);
+      return { version, diff: diffOf("--binary", base, tree), files, ...reach(version.id, files) };
     },
 
     /** Put a change into the files of the person. It is not committed or staged, so `git diff` shows it. */
     keep({ diff, version: wanted }) {
       const base = snapshot();
       // The files may have been edited since the offer. So merge aside first, and then write what that changed
-      git(["apply", "--whitespace=nowarn", "-"], { input: git(["diff", base, apply(base, [diff])]) });
-      const version = this.now();
+      git(["apply", "--whitespace=nowarn", "-"], { input: diffOf("--binary", base, apply(base, [diff])) });
+      const version = now();
       return { version, exact: version.id === wanted };
     },
 
@@ -135,7 +201,10 @@ export function openProject({ folder = resolve(dirname(fileURLToPath(import.meta
         picture = `${file}.png`;
       }
       writeFileSync(join(notes, `${file}.json`), `${JSON.stringify({ ...note, picture: picture ?? null }, null, 2)}\n`);
-      return `${GAME}/notes/${file}.json`;
+      return `${kind.notes}/${file}.json`;
     },
   };
 }
+
+/** For a shell: a path with spaces in quotes. */
+export const quoted = (path) => /^[\w./@:+-]+$/.test(path) ? path : `'${path.replaceAll("'", "'\\''")}'`;

@@ -36,16 +36,20 @@ export function eventText(event: EventOf<typeof game>): string {
 /** Seconds of flash left for whoever was just hit. */
 export type Flash = { hero: number; enemy: number };
 
-export function renderWorld(state: State, flash: Flash, vpW: number, vpH: number): void {
+/** Where the circles of both are. An enemy with more HP is larger. */
+export function placesOf({ enemy }: State, vpW: number, vpH: number) {
   const y = vpH * 0.45;
+  const r = 30 + enemy.hp;
+  return { hero: { x: vpW * 0.3, y, r: 40 }, enemy: { x: vpW * 0.7, y: y + 40 - r, r } };
+}
+
+export function renderWorld(state: State, flash: Flash, vpW: number, vpH: number): void {
+  const { hero, enemy } = placesOf(state, vpW, vpH);
   const at = { screenSpace: true, layer: 10 };
-  drawRect(0, y + 40, vpW, 8, { ...at, color: FLOOR });
-  drawCircle(vpW * 0.3, y, 40, { ...at, color: flash.hero > 0 ? FLASH : HERO });
-  if (state.weapon) drawRect(vpW * 0.3 + 44, y - 4, 12 * ITEMS[state.weapon].attack + 12, 8, { ...at, color: STEEL });
-  if (state.enemy.hp > 0) {
-    const radius = 30 + state.enemy.hp;
-    drawCircle(vpW * 0.7, y + 40 - radius, radius, { ...at, color: flash.enemy > 0 ? FLASH : ENEMY });
-  }
+  drawRect(0, hero.y + hero.r, vpW, 8, { ...at, color: FLOOR });
+  drawCircle(hero.x, hero.y, hero.r, { ...at, color: flash.hero > 0 ? FLASH : HERO });
+  if (state.weapon) drawRect(hero.x + 44, hero.y - 4, 12 * ITEMS[state.weapon].attack + 12, 8, { ...at, color: STEEL });
+  if (state.enemy.hp > 0) drawCircle(enemy.x, enemy.y, enemy.r, { ...at, color: flash.enemy > 0 ? FLASH : ENEMY });
 }
 
 export function renderHud(state: State, log: readonly string[], vpW: number, vpH: number): void {
