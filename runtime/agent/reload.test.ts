@@ -99,7 +99,7 @@ describe("a reload of a step game", () => {
   }
 
   it("refuses a state with another shape under the same version, and names the field", () => {
-    refused(played(1, fight()), load(withMana()), /state\.hero\.mana is new\..*Raise saves\.version in registerAgent to 2/);
+    refused(played(1, fight()), load(withMana()), /state\.hero\.mana is new\..*Raise the version of its saves to 2/);
     refused(played(1, withMana()), load(fight()), /state\.hero\.mana is gone/);
     refused(played(1, fight()), load(fight({ setup: () => ({ hero: { hp: "20", gold: 0 }, log: [] }) })),
       /state\.hero\.hp was a number and is a string/);

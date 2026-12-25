@@ -161,6 +161,6 @@ describe("Saves when modules come and go", () => {
     const edited = reload(hardEncounter, combine(encounter, [weaker, poison], { after: { frail: ["absorb"] } }));
     assert.deepEqual([edited[1], edited[3]], [16, 3]);
     assert.deepEqual(reload(encounter, hardEncounter, { version: 2, migrations: [addModules] }), [6, 17, 2, 3, 2, 1]);
-    assert.match(reload(encounter, hardEncounter), /state\.armor is new\..*Raise saves\.version in registerAgent to 2 and add a migration/);
+    assert.match(reload(encounter, hardEncounter), /state\.armor is new\..*Raise the version of its saves to 2 and add a migration/);
   });
 });

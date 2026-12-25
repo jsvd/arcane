@@ -232,7 +232,7 @@ export type SimAgentConfig<G extends AnySimGame> = {
   commit: (result: StepResult<G>) => void;
   /**
    * How `arcane dev` reads the world again after the code changed: the save version, migrations and checks,
-   * the same ones as for `createSaveStore`. Default: version 1. A state with another shape needs a new version.
+   * as `createWorldSaves` returns them. Default: version 1. A state with another shape needs a new version.
    */
   saves?: SaveRules<StateOf<G>>;
   /**

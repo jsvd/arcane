@@ -1,6 +1,6 @@
 import { createMemoryStorage } from "../persistence/storage.ts";
 import { createSaveStore } from "../persistence/save.ts";
-import type { SaveStoreConfig } from "../persistence/types.ts";
+import type { WorldSaveRules } from "../persistence/world-saves.ts";
 import { _hashWorld, _isObject } from "../sim/compare.ts";
 import { _brokenState } from "../sim/invariants.ts";
 import { _leaveStoppedRule, _physicsWorld } from "../sim/rule-scope.ts";
@@ -10,8 +10,8 @@ import { BusyError } from "./adapter.ts";
 import type { ReloadHandler } from "./adapter.ts";
 import type { SimAgentConfig } from "./types.ts";
 
-/** How a save store reads a state. `arcane dev` uses the same rules for a reload. */
-export type SaveRules<S> = Pick<SaveStoreConfig<S>, "version" | "migrations" | "validate" | "missingContent">;
+/** How a save store reads a state. `arcane dev` uses the same rules for a reload. {@link createWorldSaves} returns them. */
+export type SaveRules<S> = WorldSaveRules<S>;
 
 /** The fields of a state by name, `"list"` for a list, or the type of a value. */
 type Shape = string | { readonly [field: string]: Shape };
@@ -91,7 +91,7 @@ export function _createReload(config: SimAgentConfig<any>): ReloadHandler {
         const problem = shapeProblem(kept.start.shape, start.shape, "state");
         if (problem) {
           throw new Error(`The state of a new game has changed: ${problem}. The kept world does not have that change. ` +
-            `Raise saves.version in registerAgent to ${version + 1} and add a migration`);
+            `Raise the version of its saves to ${version + 1} and add a migration`);
         }
       }
       storage.write(SLOT, kept.save);

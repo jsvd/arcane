@@ -26,6 +26,8 @@ const saves = createSaveStore<Game>({
 
 `load` returns a state only if every step passes, so assign it to live state only when `ok` is true. It never writes. The old version stays in the slot until the game saves there again.
 
+**A game made with `defineGame` uses `createWorldSaves(game, { version, migrations })`** instead. It makes such a store for whole worlds, with migrations that get the state alone, and checks the invariants of the game. A hot reload and a text without a slot go through the same list. [The guide](../templates/default/docs/saves.md#a-game-on-step) shows it, and [the gatehouse](../demos/two-storey-encounter/saves.ts) has three migrations.
+
 ## File storage
 
 `createFileStorage()` writes `.arcane/saves/<key>.json` beside the entry file, where the key is the prefix and the slot. Keys allow letters, digits, `_` and `-`. Anything else is refused: `load` and `save` report `invalid-key`, and `has`, `readRaw` and `remove` throw. Headless runs use memory, which accepts any key.
@@ -111,7 +113,7 @@ Without the first one, an old save loads, and the first rule of the module that 
 
 ## Hot reload
 
-`arcane dev` reads the live world with the same rules when the code changes. Give `registerAgent` the version, migrations and checks as `saves`. The state goes through a store in memory, so save files stay as they are. An unreleased step can be edited until it is right: the reload is refused until then, and the old code goes on. See [Hot Reload](testing-hot-reload.md#a-state-with-another-shape).
+`arcane dev` reads the live world with the same rules when the code changes. Give `registerAgent` the `saves` of `createWorldSaves()`, which has the version, migrations and checks for both. The state goes through a store in memory, so save files stay as they are. An unreleased step can be edited until it is right: the reload is refused until then, and the old code goes on. See [Hot Reload](testing-hot-reload.md#a-state-with-another-shape).
 
 ## Recordings and save versions
 

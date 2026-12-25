@@ -17,11 +17,11 @@ declare module "@arcane/runtime/agent" {
   import type { Recorder } from "@arcane/runtime/sim";
   import type { Recording } from "@arcane/runtime/sim";
   import type { RuleOptions } from "@arcane/runtime/testing";
-  import type { SaveStoreConfig } from "@arcane/runtime/persistence";
   import type { SimGame } from "@arcane/runtime/sim";
   import type { StateOf } from "@arcane/runtime/sim";
   import type { StepResult } from "@arcane/runtime/sim";
   import type { World } from "@arcane/runtime/sim";
+  import type { WorldSaveRules } from "@arcane/runtime/persistence";
   /**
    * Verbosity levels for the describe() output.
    * - `"minimal"` — one-line summary (e.g., for logs).
@@ -241,7 +241,7 @@ declare module "@arcane/runtime/agent" {
       commit: (result: StepResult<G>) => void;
       /**
        * How `arcane dev` reads the world again after the code changed: the save version, migrations and checks,
-       * the same ones as for `createSaveStore`. Default: version 1. A state with another shape needs a new version.
+       * as `createWorldSaves` returns them. Default: version 1. A state with another shape needs a new version.
        */
       saves?: SaveRules<StateOf<G>>;
       /**
@@ -784,8 +784,8 @@ declare module "@arcane/runtime/agent" {
   export {};
 
 
-  /** How a save store reads a state. `arcane dev` uses the same rules for a reload. */
-  export type SaveRules<S> = Pick<SaveStoreConfig<S>, "version" | "migrations" | "validate" | "missingContent">;
+  /** How a save store reads a state. `arcane dev` uses the same rules for a reload. {@link createWorldSaves} returns them. */
+  export type SaveRules<S> = WorldSaveRules<S>;
 
 
 

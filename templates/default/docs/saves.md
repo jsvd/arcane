@@ -1,5 +1,50 @@
 # Saves & Migrations
 
+A game made with `defineGame` says [in one place](#a-game-on-step) how it is saved. Any other game uses a [store](#save-and-load) for its state.
+
+## A game on `step`
+
+`src/saves.ts` of a structured game is the one place for save slots, texts and the running game after an edit:
+
+```typescript
+import { createFileStorage, createWorldSaves } from "@arcane/runtime/persistence";
+
+type StateV1 = { hero: { hp: number } };
+
+export const saves = createWorldSaves(game, {
+  version: 2,
+  migrations: [{
+    version: 2,
+    description: "add hero.maxHp",
+    up(data) {                                  // the state alone, without tick and random numbers
+      const { hero, ...state } = data as StateV1;
+      return { ...state, hero: { ...hero, maxHp: 30 } };
+    },
+  }],
+});
+
+const slots = saves.open(createFileStorage());  // a store of whole worlds: slots.save(world), slots.load()
+registerAgent({ game, world: () => world, commit, saves });
+```
+
+- **The state changed?** Raise `version` and add one migration here. Nothing else knows about versions. If nobody has a save yet, change the state and the text in the test instead.
+- The [invariants](simulation.md) of the game are checked before a save and after a load, so tell the player when `slots.save(world)` fails. Promises about a `step` are not checked.
+- `saves.encode(world)` gives the text of a save, and `saves.decode(text)` reads one of any version. Use them in tests, and for programs that play the game.
+- `slots` is a store as below, with the same results, names and rules.
+- `validate` and `missingContent` are there too, and get the state.
+
+**Test it** with the text of an old save, which nobody changes again:
+
+```typescript
+it("goes on from an old save as if it had been played today", () => {
+  const loaded = saves.decode(SAVE_V1);              // written by saves.encode() in version 1, after one attack
+  if (!loaded.ok) throw new Error(loaded.message);   // TypeScript then knows that there is a state
+  assert.deepEqual(loaded.state, play([attack]).world);
+});
+```
+
+If the game plays differently now, as after a new balance, write down what the old save should become and compare with that.
+
 ## Save and load
 
 Create one store per kind of state, once, at startup.
@@ -86,43 +131,6 @@ const saves = createSaveStore<GameState>({
 5. **Look bonuses up when a rule needs them.** Do not add them to saved numbers, where a later change has to take them out again.
 
 A migration runs once per save. The next `save` writes the current version, and `load` never writes.
-
-### A save of the whole world
-
-A game on `step` often saves its [world](simulation.md): `saves.save(world)`. The world holds the tick, the random cursor and the state, and `up` gets all of it. Change the state inside and keep the rest:
-
-```typescript
-import type { World } from "@arcane/runtime/sim";
-
-type HeroV1 = { hp: number };
-const addMaxHp = (state: { hero: HeroV1 }) => ({ ...state, hero: { ...state.hero, maxHp: 30 } });
-
-const migrations: Migration[] = [{
-  version: 2,
-  description: "add hero.maxHp",
-  up(data) {
-    const world = data as World<{ hero: HeroV1 }>;
-    return { ...world, state: addMaxHp(world.state) };
-  },
-}];
-
-const saves = createSaveStore<World<State>>({ version: 2, storage: createFileStorage(), migrations });
-```
-
-`validate` and `missingContent` get the world too. Only the `saves` of `registerAgent`, for [hot reloads](taking-over.md#4-saves-recordings-and-the-running-game), work on the state alone, so keep the step for the state as a function of its own.
-
-To refuse a save that breaks an [invariant](simulation.md) of the game, check it on loading:
-
-```typescript
-import { assertState } from "@arcane/runtime/sim";
-
-const checkedSaves = createSaveStore<World<State>>({
-  version: 2, storage: createFileStorage(), migrations,
-  validate: ({ state }) => assertState(game, state),
-});
-```
-
-It checks the promises about a `state`, not those about a `step`. The store also refuses to write a state that breaks one, so tell the player when `save` fails.
 
 ### Test it
 

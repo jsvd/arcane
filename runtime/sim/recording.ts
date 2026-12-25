@@ -250,9 +250,12 @@ function check(ok: boolean, problem: string): asserts ok {
   if (!ok) throw new Error(`Invalid recording: ${problem}`);
 }
 
+/** @internal */
+export const _isWorld = (value: unknown): value is World<unknown> =>
+  isRecord(value) && Number.isInteger(value.tick) && isRecord(value.rng) && Object.hasOwn(value, "state");
+
 function checkWorld(world: unknown, name: string): asserts world is World<unknown> {
-  check(isRecord(world) && Number.isInteger(world.tick) && isRecord(world.rng) && Object.hasOwn(world, "state"),
-    `${name} is not a world with tick, rng and state`);
+  check(_isWorld(world), `${name} is not a world with tick, rng and state`);
 }
 
 function checkRecording(value: unknown): asserts value is Recording {

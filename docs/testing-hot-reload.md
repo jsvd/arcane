@@ -37,12 +37,12 @@ To start a new game on purpose, call `hot_reload` with `{"state":"reset"}`, or r
 
 ## A state with another shape
 
-The state is read by the [rules of save files](save-migrations.md): a version, migrations, `validate` and `missingContent`. Give `registerAgent` the same ones as `createSaveStore`:
+The state is read by the [rules of save files](save-migrations.md): a version, migrations, `validate` and `missingContent`. `createWorldSaves` holds them for both:
 
 ```ts
-const rules = { version: 2, migrations: [addMana], validate: checkReferences };
-const saves = createSaveStore<State>({ ...rules, storage: createFileStorage() });
-registerAgent({ game, world: () => world, commit, saves: rules });
+const saves = createWorldSaves(game, { version: 2, migrations: [addMana], validate: checkReferences });
+const slots = saves.open(createFileStorage());
+registerAgent({ game, world: () => world, commit, saves });
 ```
 
 Without `saves` the version is 1. The reload is refused, and the old code goes on, when

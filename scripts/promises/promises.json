@@ -2473,6 +2473,18 @@
         "runtime/pathfinding/view.test.ts > sees a room through a door, and the walls beside it"
       ]
     },
+    "world-migration-gets-the-world": {
+      "breaks": "A migration for a slot gets the whole world, and that for a reload the state",
+      "caughtBy": [
+        "runtime/persistence/world-saves.test.ts > takes an old world through one list of migrations, in a slot, a text and a reload"
+      ]
+    },
+    "world-saves-unchecked": {
+      "breaks": "A save that breaks an invariant of its game is written and loaded",
+      "caughtBy": [
+        "runtime/persistence/world-saves.test.ts > refuses a state that breaks an invariant, before a save and after a load"
+      ]
+    },
     "wrong-rules-replayed": {
       "breaks": "A recording is played with whatever revision the game has",
       "caughtBy": [
