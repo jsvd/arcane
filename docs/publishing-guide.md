@@ -71,7 +71,7 @@ cargo publish --workspace --dry-run --allow-dirty   # packs both crates and buil
 
 Nothing may fail. `types` must not be skipped. If `gpu` or `windows` is skipped here, the same jobs must pass in CI. See [Running Tests](../CONTRIBUTING.md#running-tests).
 
-People install the CLI on macOS and Windows too. The pull request of step 5 runs these checks on both, because it changes `core/` and `cli/`. That takes about half an hour. Wait for it.
+People install the CLI on macOS and Windows too. The pull request of step 5 runs these checks on both, because it changes `core/` and `cli/`. That takes about half an hour. Wait for it. If GitHub had no macOS computer for 15 minutes, it cancels that job, and you have to run it again.
 
 **Stop at any problem.** Fix it, commit, and run the preflight again. CI runs `check-version.mjs` without a version, so it also finds a place that was forgotten.
 

@@ -88,7 +88,7 @@ Nothing may fail before you submit a pull request. Report what was skipped. A sk
 
 [platforms.yml](.github/workflows/platforms.yml) runs the checks on both systems on GitHub's computers, when a pull request changes Rust code and on request. If you change paths, processes or shaders in another way, start it on your branch with `gh workflow run platforms.yml --ref <branch>`.
 
-Some tools are only for Linux, or for Linux and macOS: the coverage scripts, `bump-version.sh`, `prepublish.sh`, `bench-host.mjs`, and the experiments in `scripts/kani`, `scripts/trials` and `scripts/lighting`. No change to the engine needs them. Make a release on Linux or macOS.
+Not made for Windows: the coverage scripts, `bump-version.sh`, `prepublish.sh`, `bench-host.mjs` and experiments such as `scripts/kani`. No change to the engine needs them. Make a release on Linux or macOS.
 
 #### In CI
 

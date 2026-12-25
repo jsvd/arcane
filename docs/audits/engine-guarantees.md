@@ -31,7 +31,7 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | The same actions per tick give the same world at any frame rate, with stalls and pauses | [ticker.test.ts](../../runtime/sim/ticker.test.ts): a plain loop of steps. [breakout.test.ts](../../demos/breakout/breakout.test.ts) | Five cadences, 200 ticks. Four for breakout, 600 ticks | `repeated-press`, `endless-catch-up` |
 | A replay reports the first tick, field, values and actions that differ | [recording.test.ts](../../runtime/sim/recording.test.ts): changed rules with the difference worked out by hand | One game, six ticks | `unhashed-cursor`, `refusal-overlooked`, `mixed-branches` |
 | A recording is refused with the wrong rules, and rules cannot read devices or native physics | Same file | Wrong ID, revision and rate. Nine functions | `wrong-rules-replayed`, `rules-read-devices` |
-| Node and embedded V8 give the same state after every tick | [check-parity.mjs](../../scripts/check-parity.mjs): the world of every tick, recorded in Node | 21 runs of ten games, 4,198 ticks, Linux x64 | None. A control with its last bit changed runs each time |
+| Node and embedded V8 give the same state after every tick | [check-parity.mjs](../../scripts/check-parity.mjs): the world of every tick, recorded in Node | 38 runs, 16,739 ticks, on [three systems](#macos-and-windows) | None. A control with its last bit changed runs each time |
 | A refused action changes nothing in a step | [invariants.test.ts](../../runtime/sim/invariants.test.ts): results changed by hand. `engine.rejection-is-atomic` in random play | Card battler, encounter and structured template, 100 random games each | `refusal-costs-a-turn`, `refusal-spends-dice` |
 | An invariant means the same in a live step and in random play | [random-play.test.ts](../../runtime/testing/random-play.test.ts): the found and the shortened game, saved, loaded, replayed and finished with `checked` | One game with a known shortest failure | `unchecked-live-step` |
 | A check that never applied or did not finish is not a pass, and only a proof is `proved` | [report.test.ts](../../runtime/testing/report.test.ts): every method with every cause | 4 methods, 5 causes | `vacuous-pass`, `unfinished-pass`, `tested-is-proved` |
@@ -72,6 +72,7 @@ Tests marked **C** are in [contracts.test.ts](../../runtime/testing/contracts.te
 | Proof of one rule | `node scripts/prove-transfer.mjs` | 9 s, install excluded | No |
 | Interpolated sprites | `node scripts/evaluate-interpolation.mjs` | 1 s | Its main findings, in the Node job |
 | GPU | `./scripts/run-gpu-tests.sh` | 3 s, build excluded | Yes, on software Vulkan |
+| macOS and Windows | `gh workflow run platforms.yml --ref <branch>` | About 20 to 25 minutes on each, builds included | When a pull request changes Rust code, and on request |
 
 Measured on a shared two-core machine with load near 10. Wall time there was about three times CPU time.
 
@@ -84,13 +85,35 @@ Each fault must fail a named test with a named message, after the same tests pas
 | Host | Contracts | Faults | Status here |
 | --- | --- | --- | --- |
 | Node 24.24.0, Linux x64 | Run | Run | Pass |
+| Node 24.24.0, macOS and Windows | Run | Run | [Pass](#macos-and-windows) |
 | Embedded V8, Linux x64 | Run | Not run. Failure messages differ | Pass |
-| GPU | Not applicable | None defined | 91 renderer tests pass on lavapipe, a software adapter, in CI at `1bc8667`. **Real hardware skipped** |
+| Embedded V8, macOS and Windows | Run | Not run | [Pass](#macos-and-windows) |
+| GPU | Not applicable | None defined | 91 renderer tests pass on lavapipe, a software adapter, in CI at `1bc8667`, and all 122 on the [adapters of macOS and Windows](#macos-and-windows). **Graphics cards skipped** |
 | Chromium 159, Linux x64 | Not run. [Whole games](../browser.md#what-was-checked) are replayed instead | Not run | Pass, with software rendering |
-| macOS, Windows, other browsers | — | — | **Skipped.** No host available |
+| Other browsers | — | — | **Skipped.** No host available |
 | Sound | — | — | **Skipped.** No device available |
 
 Without an adapter, the GPU script prints `SKIPPED` and exits 77. Plain `cargo test` lists those tests as ignored.
+
+### macOS and Windows
+
+For [#176](https://github.com/jsvd/arcane/issues/176). Tried on 25 December 2026 on GitHub's computers, by [platforms.yml](../../.github/workflows/platforms.yml). Everything in the table passed on [macOS](https://github.com/jsvd/arcane/actions/runs/51718956961) and [Windows](https://github.com/jsvd/arcane/actions/runs/51717259729), except the injected faults, which the workflow leaves out. They were caught in [an earlier run](https://github.com/jsvd/arcane/actions/runs/51697974660). **Nobody has used Arcane on either system and told us.** The rest of CI runs on Linux x64 only.
+
+| | macOS 26.7.3, Apple silicon | Windows Server 2025, x64 |
+| --- | --- | --- |
+| Compiler | Rust 1.101, `aarch64-apple-darwin` | Rust 1.101, `x86_64-pc-windows-msvc` |
+| Graphics | Metal, `Apple Paravirtual device` | DirectX 12, `Microsoft Basic Render Driver`, which draws on the CPU |
+| Rust, Node and V8 tests, injected faults | Pass | Pass |
+| 122 renderer tests that read pixels | Pass | Pass |
+| New projects from both templates, `arcane` commands, browser build | Pass | Pass, in Git Bash and in PowerShell |
+| Windows: every demo, input, camera, pictures against references | Pass | Pass |
+| 100 edits of a running game through the file watcher, and every kind of bad edit | Pass | Pass |
+| Chromium 159, with its software driver | Pass | Pass |
+
+- **The same recordings.** The 38 runs of [traces.ts](../../scripts/parity/traces.ts) are the same on all three systems, byte for byte. [Numbers](../simulation.md#numbers) lists the functions that rules must not use, some of which differ.
+- **Not tried:** Intel Macs, Windows on ARM, Windows 10 and 11, a graphics card, sound, gamepads, installing from crates.io, and a computer without the build tools of a developer.
+- **On Windows shaders have to pass DirectX's own compiler.** It refused the light for stacked floors, which Vulkan and Metal took. [platforms.yml](../../.github/workflows/platforms.yml) found it.
+- **A display with scale 2**, such as Retina: the computers of GitHub have none. Five scenes at scale 2 on Linux looked like those at scale 1. The `windows` checks compare pixels at scale 1 and fail there.
 
 ## Unresolved cases
 
@@ -104,7 +127,7 @@ IDs refer to probes in [audit-state.mjs](../../scripts/audit-state.mjs).
 
 - **Any unbounded claim about the game.** The [transfer rule](verified-transfer.md) is proved as formulas, and its code is tested. Search results hold for the listed inputs, the tick limit and rules that read only their arguments. A finished `checkReachableStates` covers every state from one start with the dice of one seed.
 - **Randomness quality.** The first 24 die rolls for seed 7 match an outside calculation. Nothing tests distribution.
-- **Equal results in every host.** The 21 runs were compared on Linux x64 only. [Numbers](../simulation.md#numbers) lists what may differ elsewhere.
+- **Equal results in every host.** The 38 runs were compared on Linux x64, macOS on Apple silicon and Windows x64. [Numbers](../simulation.md#numbers) lists what may differ elsewhere.
 - **Every fast body in native physics.** A Rust test flies a ball, a box and a square polygon at a wall 2 units wide, at 1,500 to 20,000 units per second from 80 starts each, and none gets through. Before that fix 775 of the 1,920 did. In a trial, 9 to 16 of 600 spinning planks of 20 by 2 units still passed the wall at 1,000 to 2,000 units per second. So did 1 of 600 spinning squares at 6,000, and 6 of 200 resting balls close to the wall that another ball hit at 6,000.
 - **Time on a physical GPU.** No measurement is recorded. See [what a rendering check shows](../rendering-philosophy.md#what-a-rendering-check-shows).
 - **That games stay easy to change.** [#38](https://github.com/jsvd/arcane/issues/38) has not been run.

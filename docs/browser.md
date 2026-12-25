@@ -126,7 +126,7 @@ A recording from Node or `arcane test` plays the same in a browser, tick by tick
 
 The gatehouse is compared too, without its light and with both kinds. Only the building counts there, because the texts of its HUD have more edges than the tolerance allows. 59 of 288,000 pixels differ in each.
 
-What differs lies at edges of glyphs, circles and turned sprites. Two drivers draw these scenes, SwiftShader and lavapipe, both on the CPU.
+What differs lies at edges of glyphs, circles and turned sprites. Two drivers draw these scenes, SwiftShader and lavapipe, both on the CPU. On macOS and Windows, where [the window uses Metal and DirectX 12](audits/engine-guarantees.md#macos-and-windows), at most 412 pixels of a scene differed.
 
 **Tested only in** Chromium 159.0.8154.112 on Linux, without a screen and with software rendering (SwiftShader). **Not tested:** Firefox, Safari, Edge, phones, other systems, real GPUs, real touch screens, **real gamepads**, a real address bar and whether the sound can be heard. The software renderer needs `--enable-unsafe-webgpu` and three more flags. Without them this Chromium finds no graphics device, which is how the message for players was checked.
 
