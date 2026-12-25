@@ -345,7 +345,11 @@ export function paint({ parts, ghosts = [], camera, turn = 0, frame, light = stu
     if (outline) drawLine(result, outline.color, maps);
   } else {
     const first = new Float32Array(w * h * SIZE);
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) first.set(sample(left + i + 0.5, upper + j + 0.5), (j * w + i) * SIZE);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const seen = sample(left + i + 0.5, upper + j + 0.5);
+      if (seen === NOTHING) continue;
+      for (let k = 0, to = (j * w + i) * SIZE; k < SIZE; k++) first[to + k] = seen[k];
+    }
     const differs = (a: number, b: number): boolean => {
       if (Math.abs(first[a + 3] - first[b + 3]) > 0.1) return true;
       for (let c = 0; c < 3; c++) if (Math.abs(Math.sqrt(first[a + c]) - Math.sqrt(first[b + c])) > 0.06) return true;
@@ -354,16 +358,17 @@ export function paint({ parts, ghosts = [], camera, turn = 0, frame, light = stu
     const down = w * SIZE;
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const from = (j * w + i) * SIZE;
-      const sum = Array.from(first.subarray(from, from + SIZE));
-      let count = 1;
-      if ((i > 0 && differs(from, from - SIZE)) || (i < w - 1 && differs(from, from + SIZE)) || (j > 0 && differs(from, from - down)) || (j < h - 1 && differs(from, from + down))) {
+      const changes = (i > 0 && differs(from, from - SIZE)) || (i < w - 1 && differs(from, from + SIZE)) || (j > 0 && differs(from, from - down)) || (j < h - 1 && differs(from, from + down));
+      if (!changes && first[from + 3] === 0) continue;
+      const sum: number[] = [];
+      for (let k = 0; k < SIZE; k++) sum.push(first[from + k]);
+      if (changes) {
         for (const [u, v] of FOUR) {
           const more = sample(left + i + u, upper + j + v);
           for (let k = 0; k < SIZE; k++) sum[k] += more[k];
         }
-        count = 5;
       }
-      if (sum[3] > 0) put(i, j, sum, Math.round((sum[3] / count) * 255));
+      if (sum[3] > 0) put(i, j, sum, Math.round((sum[3] / (changes ? 5 : 1)) * 255));
     }
   }
   return { color: result.color, ...(maps && { normal: result.normal }), glow: glows ? result.glow : undefined };
