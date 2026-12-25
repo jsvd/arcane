@@ -119,6 +119,12 @@ enum Commands {
         #[command(flatten)]
         options: commands::ask::AskOptions,
     },
+    /// On trial: a page to play a turn-based game, point at things and try what an agent changes. Needs Node 24
+    Studio {
+        /// Default: 4330, or the next one that is free
+        #[arg(long)]
+        port: Option<u16>,
+    },
     /// Create a new Arcane project from template
     New {
         /// Project name
@@ -194,6 +200,7 @@ fn main() -> anyhow::Result<()> {
             commands::ask::run("explain", json!({ "field": field, "writers": writers, "run": run, "tick": tick }), options)
         },
         Commands::Impact { target, options } => commands::ask::run("impact", json!({ "target": target }), options),
+        Commands::Studio { port } => commands::studio::run(port),
         Commands::New { name, structured } => commands::new::run(&name, structured),
         Commands::Init { structured } => commands::init::run(structured),
         Commands::Check { path } => commands::check::run(path),

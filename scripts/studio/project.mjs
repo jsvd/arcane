@@ -36,8 +36,11 @@ export const studioGame = adapt(names);
 
 export class Refused extends Error {}
 
-/** The folder to open when none was named: that of the game where the command runs, or else the demos of Arcane. */
-export const folderFrom = (here) => existsSync(join(here, "src/visual.ts")) ? here : ARCANE;
+/** The message of the commit that a branch of an agent begins with. */
+const START = "The files of the person, as they are, for the shared page";
+
+/** The folder to open when none was named: that of the game where the command runs, or else the gatehouse, in a checkout of Arcane. */
+export const folderFrom = (here) => existsSync(join(here, "src/visual.ts")) || !existsSync(join(ARCANE, GATEHOUSE.rules)) ? here : ARCANE;
 
 function kindOf(folder) {
   if (existsSync(join(folder, GATEHOUSE.adapter)) && existsSync(join(folder, GATEHOUSE.rules))) return GATEHOUSE;
@@ -55,12 +58,14 @@ export function openProject({ folder = ARCANE, work } = {}) {
   /** Where the engine and the studio are taken from. A game has a copy of the engine, but the page has to fit its own. */
   const engine = isOwn ? ARCANE : folder;
   const versions = join(work, "versions");
+  /** Where an agent works, a folder for each note. Inside of the game, so that it may write there without asking again. */
+  const copies = join(work, "copies");
   const notes = join(folder, kind.notes);
   const index = join(work, "index");
   const { game } = kind;
-  const isRepository = (args) => spawnSync("git", ["rev-parse", ...args], { cwd: folder, stdio: "ignore" }).status === 0;
-  if (!isRepository(["--verify", "HEAD"])) {
-    throw new Refused(`The page keeps the versions of a game with git, and ${folder} has no commit yet. Make one:\n\n  cd ${quoted(folder)}\n  ${isRepository(["--git-dir"]) ? "" : "git init && "}git add -A && git commit -m "Start"\n`);
+  const isKnown = (args) => spawnSync("git", ["rev-parse", ...args], { cwd: folder, stdio: "ignore" }).status === 0;
+  if (!isKnown(["--verify", "HEAD"])) {
+    throw new Refused(`The page keeps the versions of a game with git, and ${folder} has no commit yet. Make one:\n\n  cd ${quoted(folder)}\n  ${isKnown(["--git-dir"]) ? "" : "git init && "}git add -A && git commit -m "Start"\n`);
   }
   mkdirSync(versions, { recursive: true });
 
@@ -153,6 +158,23 @@ export function openProject({ folder = ARCANE, work } = {}) {
     /** The version that has these changes, for a page that brings them along. */
     with: (diffs) => describe(apply(snapshot(), diffs)),
 
+    /**
+     * How an agent gets a copy of the files as they are, with everything that is not committed, on a branch of its own.
+     * The branch begins with a commit that has these edits, so that they are not a part of its change.
+     */
+    copyFor(note) {
+      const start = git(["-c", "user.name=Arcane", "-c", "user.email=arcane@localhost", "commit-tree", snapshot(), "-p", "HEAD", "-m", START]).trim();
+      const inRepository = git(["rev-parse", "--show-prefix"]).trim();
+      let name = `note-${note}`;
+      for (let i = 2; existsSync(join(copies, name)) || isKnown(["--verify", "--quiet", `refs/heads/${name}`]); i++) name = `note-${note}-${i}`;
+      const place = join(copies, name);
+      const run = `git -C ${quoted(folder)}`;
+      return {
+        branch: name, folder: join(place, inRepository), make: `${run} worktree add -b ${name} ${quoted(place)} ${start.slice(0, 12)}`,
+        remove: `${run} worktree remove --force ${quoted(place)} && ${run} branch -D ${name}`,
+      };
+    },
+
     /** The version that is in the files now. */
     now, adapterOf,
 
@@ -161,10 +183,13 @@ export function openProject({ folder = ARCANE, work } = {}) {
       if ((branch === undefined) === (diff === undefined)) throw new Refused('Give "branch" or "diff"');
       if (branch !== undefined) {
         try {
-          diff = diffOf("--binary", `HEAD...${git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${branch}^{commit}`]).trim()}`);
+          const end = git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${branch}^{commit}`]).trim();
+          const start = git(["log", "-1", "--format=%H", "--fixed-strings", `--grep=${START}`, `HEAD..${end}`]).trim();
+          diff = diffOf("--binary", start ? `${start}..${end}` : `HEAD...${end}`);
         } catch {
           throw new Refused(`There is no branch "${branch}"`);
         }
+        if (!diff.trim()) throw new Refused(`The branch "${branch}" has no change yet. Commit it there`);
       }
       if (!diff.trim()) throw new Refused("The change is empty");
       const base = snapshot();

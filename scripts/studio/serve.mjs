@@ -43,22 +43,14 @@ async function bodyOf(request) {
 
 /** What an agent has to know before its first call. MCP has a place for it. */
 const instructionsFor = ({ folder, game, hint }) => `A person plays and makes a game on this page, and you help them. Their notes say what they want.
-1. read_notes lists the notes. Each one has the thing or place that they pointed at, its state then, and what changed it last. A note with the status "open" waits for you.
-2. Make the change on the side, never in the files of the person, which are in ${folder}, with the game in ${game}. They may have edits that are not committed, so take those along:
-   ${startOf(folder)}
-   Change and test it there, and commit it on that branch. You can also send a diff against their files.
+1. read_notes lists the notes. Each one has the thing or place that they pointed at, its state then, and what changed it last. "open" waits for your answer, and so does "dropped" once they said why.
+2. Make the change on the side, never in the files of the person, which are in ${folder}, with the game in ${game}. The answer of read_notes has a command that makes a copy for you, with their latest edits, on a branch. Read AGENTS.md and HANDOFF.md there if they exist. Change the code and its tests there, run them, and commit on that branch.
 3. simulate_action plays your branch from the moment of the note, on your side only, and gives a picture. Look at it, because the person tries the change from that moment, not from the start of the game.
 4. offer_change shows them the change. They try old and new, and only they decide what is kept. A kept change is in their files, not committed. Leave the commit to them.
-5. wait_for_news says what they decide, and when there is a new note. Call it again and again while they play. If they drop a change, they can say why, so wait for that before you offer another one. After ten minutes without news, tell them in the chat that you stop.
+5. wait_for_news says what they decide, and when there is a new note. Call it again and again while they play. After it says that a change was dropped, wait again for the reason before you offer another one. When a change is decided, remove your copy. After ten minutes without news, tell them in the chat that you stop.
 The page belongs to the person. If you want to point at something or show a turn, use the tool for it: they get a button, and nothing moves before they press it. observe says what they see and did last.
 ${hint}
 In the file of a note, moment.world is that moment. moment.recording leads there, but it can start in the middle of a game, from its own start.world.`;
-/** The commands for a copy of the files as they are, on a branch of its own. */
-const startOf = (folder) => {
-  const copy = quoted(`${folder}-note-1`);
-  return `cd ${quoted(folder)} && git worktree add ${copy} -b note-1 && git diff --binary HEAD | git -C ${copy} apply --allow-empty`;
-};
-
 /** What a person gives to an agent, so that it finds this page. */
 const PROMPT = "Help me with my game on the shared page. Read my notes with the studio tools, answer them, and wait for more.";
 /** Files that a game may load while it plays. */
@@ -114,6 +106,12 @@ export async function serveStudio({ port = 4330, project, work, page = true, rec
     });
   }
 
+  /** Where the agent can work on the note that it asked for, or on the newest that waits. Null: none does. */
+  function copyFor({ notes, ...one }) {
+    const waiting = (notes ?? [one]).findLast(({ status }) => ["open", "dropped"].includes(status));
+    return waiting ? { ...files.copyFor(waiting.note), hint: "Run `make` in a shell, work in `folder`, and commit on `branch`. Run `remove` when the person has decided" } : null;
+  }
+
   /** One message of MCP, which is JSON-RPC 2.0, as the server of `arcane dev` answers it. */
   async function rpc({ id, method, params = {} }) {
     const reply = (result) => ({ jsonrpc: "2.0", id, result });
@@ -128,8 +126,7 @@ export async function serveStudio({ port = 4330, project, work, page = true, rec
         heard({ name: agent.name ?? "An agent", waits: agent.waits + Number(isWaiting) });
         const { picture, ...result } = await use(params.name, params.arguments ?? {});
         heard({ waits: agent.waits - Number(isWaiting) });
-        // For agents that did not read the instructions
-        if (params.name === "read_notes" && result.ok) result.code = { folder: files.folder, game: files.game, copy: startOf(files.folder) };
+        if (params.name === "read_notes" && result.ok) result.copy = copyFor(result);
         return reply({
           content: [{ type: "text", text: JSON.stringify(result) }, ...(picture ? [{ type: "image", data: picture.split(",")[1], mimeType: "image/png" }] : [])],
           isError: !result.ok,
