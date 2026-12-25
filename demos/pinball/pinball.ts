@@ -41,8 +41,8 @@ const flipperPoints = (side: 1 | -1): Point[] => {
   return side === 1 ? thick.map(([x, y]) => [x, y]) : thick.map(([x, y]): Point => [-x, y]).reverse();
 };
 const flipper = {
-  left: createKind({ type: "polygon", points: flipperPoints(1) }, { type: "moved", mass: 1e6, bounce: 0.2, friction: 0.3 }),
-  right: createKind({ type: "polygon", points: flipperPoints(-1) }, { type: "moved", mass: 1e6, bounce: 0.2, friction: 0.3 }),
+  left: createKind({ type: "polygon", points: flipperPoints(1) }, { type: "moved", bounce: 0.2, friction: 0.3 }),
+  right: createKind({ type: "polygon", points: flipperPoints(-1) }, { type: "moved", bounce: 0.2, friction: 0.3 }),
 };
 const steel = createKind({ type: "circle", radius: BALL_RADIUS }, { bounce: 0.35, friction: 0.1 });
 const bumper = createKind({ type: "circle", radius: BUMPER_RADIUS }, { type: "fixed", bounce: 0.6 });

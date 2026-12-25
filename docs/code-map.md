@@ -271,6 +271,13 @@ arcane/
 │   │   ├── constraints.ts         — createDistanceJoint(), createRevoluteJoint(), removeConstraint()
 │   │   ├── query.ts               — queryAABB(), raycast(), getContacts()
 │   │   └── index.ts               — Barrel export (aabb helpers + physics engine API)
+│   ├── bodies/                    — Experiment of RFC 2: rigid bodies as a part of a game's state, in every host
+│   │   ├── types.ts               — Physics, Body, Kind, Shape, Joint, Contact, Force
+│   │   ├── physics.ts             — createPhysics(), addBody(), setBody(), addJoint(), addPin(), stepPhysics()
+│   │   ├── narrow.ts              — Where two shapes touch
+│   │   ├── solve.ts               — Contacts and joints, solved in small steps
+│   │   ├── query.ts               — castRay(), bodiesAt(), bodiesIn()
+│   │   └── index.ts               — Barrel export
 │   ├── assets/                    — Build time only: *.assets.json into checked sheets and a module. Games never import it
 │   ├── rendering/
 │   │   ├── types.ts               — TextureId, SpriteOptions, CameraState, TilemapId
@@ -427,7 +434,8 @@ arcane/
 │   ├── msdf-text-showcase/        — MSDF text rendering: outlines, shadows, crisp scaling
 │   ├── museum-cat/                — A finished game: five rooms, menus, saves, sounds, a phone. src/ is the game, tools/ makes its pictures and sounds and plays it in Chromium, assets/ is what they made
 │   ├── parallax-scroller/         — Phase 13 demo: parallax scrolling + camera features
-│   ├── physics-playground/        — Phase 11 demo: rigid body physics sandbox
+│   ├── physics-playground/        — Shapes that fall, stack, swing and roll, with bodies in the state: go back in time, replay
+│   ├── pinball/                   — A table with flippers, bumpers, targets and lanes on the same bodies
 │   ├── platformer/                — Phase 4 demo: gravity, platforms, coins, text HUD, UI bars
 │   ├── roguelike/                 — Phase 2b demo: procedural dungeon, FOV, fog of war. modules/ has armor and poison as rule modules, experiments/run/ the enemy experiment
 │   ├── shader-showcase/            — Phase 28 demo: effect presets, named uniforms, time-based animation
@@ -460,7 +468,7 @@ arcane/
 │   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits. Its scene also checks lightSpace(), check-skips.mjs shows that skipped boxes change no pixel, and benchmark/ times all lights on a graphics chip
 │   ├── papers/                    — Two demos of techniques from papers, outside the engine: mist that makes way for people, and stretch and lag for a rig: see its README and docs/audits
 │   ├── layers/                    — Rejected prototype that splits a picture into layers, meshes from alpha, and its test character: see docs/audits
-│   ├── physics/                   — Prototype of RFC 2: rigid bodies in the state, a game that uses them, and the comparison with Rust
+│   ├── physics/                   — Study of RFC 2: a game that uses runtime/bodies, times, and the comparison with Rust
 │   ├── studio/                    — Prototype of RFC 3: a page to play, point, write notes and try changes, and the same as tools of an MCP server
 │   ├── trials/                    — Trials with fresh agents: guide/ asks what the guide and the questions about rules are worth. maintenance/ has the plan, harness and results of ten changes in three arms
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)

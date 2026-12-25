@@ -2,7 +2,7 @@
 
 For [#148](https://github.com/jsvd/arcane/issues/148). It builds on [RFC 1](0001-one-step.md): a game is data plus rules, and `step` applies them. The code behind every number is in [scripts/physics](../../scripts/physics/study.mjs).
 
-**Status: Proposed.** The maintainer decides, and [these are the questions](#what-to-decide). Nothing in the engine has changed.
+**Status: Proposed, and tried on a branch.** The maintainer decides, and [these are the questions](#what-to-decide). The branch `feat/148-physics-in-the-world` has [what came of it](#the-experiment-on-a-branch).
 
 ## Proposal
 
@@ -181,6 +181,22 @@ One demo, the physics playground, uses rigid bodies. Breakout, the platformer an
 3. **Port the physics playground** to `defineGame`, and play it. This is the place to stop, see below.
 4. **Make it faster**, with the recorded motion as a guard, or with a new `revision` where a change of motion is wanted.
 5. **Remove** the Rust physics, its ops, `host.physics`, the collision registry, and the refusals in `seek`, `fork` and reloads, in a pull request of its own.
+
+## The experiment on a branch
+
+On 25 December 2026 the maintainer asked for a trial. The prototype became the module `runtime/bodies`, next to the physics in Rust, so that both can be compared. Two games use it:
+
+- **[The playground](../../demos/physics-playground/playground.ts)** does all that it did on Rust, with a strip to go back in time.
+- **[Pinball](../../demos/pinball/pinball.ts)** is new: 240 lines of rules with flippers, bumpers, slings, targets and lanes. B or a button goes five seconds back.
+
+Both run in Node, in `arcane` and in a browser, and their tests run without a window. What was missing in the prototype and came with them: rays and searches for bodies, forces such as wind, and pins with a motor.
+
+A game never waits for the solver here. Median time of a whole tick in Node, on the shared machine of the study with a load of 10: 0.1 ms for pinball, and 2 ms for the playground with 102 bodies that are awake. On a normal computer it has not been measured, which is what the playground shows at its top.
+
+It is not finished:
+
+- New projects do not know the module, and `arcane` writes no declarations for it. Several of its names are also in `physics`, whose place it would take.
+- `physics` is still there, and no other demo has moved. Order of work, points 4 and 5, are untouched.
 
 ## If this is wrong
 
