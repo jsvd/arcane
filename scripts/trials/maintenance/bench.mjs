@@ -8,6 +8,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 const ARMS = ["web", "guided", "arcane"];
@@ -60,7 +61,7 @@ function prompt() {
   const done = linesOf(resultsFile);
   if (done.length !== step) throw new Error(`${run} has results of ${done.length} steps, so step ${step} is not next`);
   if (step >= 2 && done.slice(-2).every(({ broken }) => broken)) throw new Error(`${run} is stopped: two steps in a row left a game that does not load`);
-  const tool = arm === "arcane" ? "Where the guide says `arcane`, run bin/arcane from the project folder." : "";
+  const tool = arm === "arcane" ? "Where the guide says `arcane`, run bin/arcane from the project folder. `src/play.ts` may import `@arcane/runtime`: the check starts with `node --import ./runtime/node.mjs`." : "";
   const text = readFileSync(join(here, "steps/common.md"), "utf8")
     .replaceAll("{FOLDER}", project).replace(" {TOOL}", tool && ` ${tool}`).replace("{MINUTES}", String(MINUTES(step)));
   writeFileSync(clockFile, JSON.stringify({ step, at: Date.now() }));
@@ -78,6 +79,13 @@ function changedLines() {
     if (kind === "code") lines.files++;
   }
   return lines;
+}
+
+/** Characters of the code in src/ without its tests, and of the handoff, which every session reads. */
+function sizes() {
+  const textOf = (file) => (existsSync(join(project, file)) ? readFileSync(join(project, file), "utf8") : "");
+  const code = git("ls-files", "-z", "src").split("\0").filter((file) => file && !/\.test\.\w+$/.test(file));
+  return { code: code.reduce((sum, file) => sum + textOf(file).length, 0), handoff: textOf("HANDOFF.md").length };
 }
 
 const TESTS = arm === "arcane" ? ["bin/arcane", ["test"]] : ["npm", ["test"]];
@@ -109,7 +117,9 @@ function checkStep() {
   keep(`step-${step}`);
   const old = existsSync(savesFile) ? JSON.parse(readFileSync(savesFile, "utf8")) : [];
   writeFileSync(savesFile, JSON.stringify(old));
-  const child = spawnSync(process.execPath, ["--no-warnings", join(here, "play.mjs"), project, String(step), savesFile], { encoding: "utf8", timeout: 120_000, maxBuffer: 1 << 28 });
+  // The engine tells Node where `@arcane/runtime` is, as the prompt of this arm says
+  const engine = arm === "arcane" ? ["--import", pathToFileURL(join(project, "runtime/node.mjs")).href] : [];
+  const child = spawnSync(process.execPath, ["--no-warnings", ...engine, join(here, "play.mjs"), project, String(step), savesFile], { encoding: "utf8", timeout: 120_000, maxBuffer: 1 << 28 });
   let answer = { broken: child.error ? "The tests did not end within two minutes" : `The process ended early: ${child.stderr.slice(0, 200)}` };
   try { answer = JSON.parse(child.stdout.trim().split("\n").at(-1)); } catch { /* keep the reason above */ }
 
@@ -131,7 +141,7 @@ function checkStep() {
     // Broken before, and still broken
     carried: failed.filter((one) => !isSave(one) && one.since !== step && !passedBefore.has(`${one.since} ${one.name}`)).map(({ name }) => name),
     saves: { load: results.filter((one) => isSave(one) && one.ok).length, of: results.filter(isSave).length },
-    lines: changedLines(), ownTests: passes(TESTS), types: passes(TYPES),
+    lines: changedLines(), sizes: sizes(), ownTests: passes(TESTS), types: passes(TYPES),
     ...(step === 9 && { testShowsDefect: showsDefect() }),
     ...(step === 10 && { release: release() }),
     failed: failed.map(({ name, error }) => `${name}: ${error}`),

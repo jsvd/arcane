@@ -1,13 +1,13 @@
 // Tries the harness without a model: the reference solution takes the place of the agent, and makes the mistakes that it is told to make.
-//   node fake-agent.mjs [--out folder] [--arms web,guided,arcane]
+//   node fake-agent.mjs [--out folder] [--arms web,guided,arcane] [--arcane path]
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-const { values } = parseArgs({ options: { out: { type: "string", default: "/tmp/trials-38-fake" }, arms: { type: "string", default: "web,guided,arcane" } } });
+const { values } = parseArgs({ options: { out: { type: "string", default: "/tmp/trials-38-fake" }, arms: { type: "string", default: "web,guided,arcane" }, arcane: { type: "string", default: "/home/claude/arcane-bin" } } });
 const here = import.meta.dirname;
-const bench = (...args) => execFileSync(process.execPath, ["--no-warnings", join(here, "bench.mjs"), ...args, "--out", values.out], { encoding: "utf8" });
+const bench = (...args) => execFileSync(process.execPath, ["--no-warnings", join(here, "bench.mjs"), ...args, "--out", values.out, "--arcane", values.arcane], { encoding: "utf8" });
 
 /** What goes wrong in which step, so that every kind of result shows up once. */
 const MISTAKES = { web: {}, guided: { 4: "forgets-poison", 6: "no-migration" }, arcane: { 3: "broken", 8: "old-combat" } };
