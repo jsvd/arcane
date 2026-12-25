@@ -70,6 +70,15 @@ Optional Rust verification study — [#19](https://github.com/jsvd/arcane/issues
 
 For each study, link a reproducible prototype, a quality comparison against a baseline and measured costs in [#4](https://github.com/jsvd/arcane/issues/4). Record a decision to adopt, reject or defer. Give a condition for revisiting any deferral. Production adoption is optional.
 
+**Speed and algorithms** — The maintainer added these on 25 December 2026. The exit does not wait for them. Each shows its gain with a benchmark in the repository, on maps and scenes as our games have them.
+
+- [Level generation](https://github.com/jsvd/arcane/issues/205) makes a level of 64 × 64 tiles without its memory growing with every tile that it places.
+- [Paths](https://github.com/jsvd/arcane/issues/206) with diagonals look at far fewer tiles, have one price for a diagonal step, and do not squeeze between two walls.
+- [One search leads many figures](https://github.com/jsvd/arcane/issues/207) to a goal, and says whether a new tower would close the last way.
+- [Field of view](https://github.com/jsvd/arcane/issues/208) gives two figures on the floor the same answer about each other.
+
+Three more are optional and start with a question: [testing games that are too large to visit every state](https://github.com/jsvd/arcane/issues/209), [Jump Point Search](https://github.com/jsvd/arcane/issues/210) and [pairs of bodies](https://github.com/jsvd/arcane/issues/211). A measured result that says no is a proper end for them. What was left out, and when to look again, is in [the decision](https://github.com/jsvd/arcane/issues/55#issuecomment-8065940117).
+
 [Embedded 3D](https://github.com/jsvd/arcane/issues/33) is not planned for now. The maintainer decided this on 24 December 2026.
 
 ## Decisions and evidence
