@@ -3,10 +3,13 @@ import { _notFound, _search } from "./search.ts";
 import type { PathGrid, PathOptions, PathResult } from "./types.ts";
 
 // Right, down, left, up, and then the diagonals. The order decides between equal paths.
-const DX = [1, 0, -1, 0, 1, 1, -1, -1];
-const DY = [0, 1, 0, -1, 1, -1, 1, -1];
+export const _DX = [1, 0, -1, 0, 1, 1, -1, -1];
+export const _DY = [0, 1, 0, -1, 1, -1, 1, -1];
 // The two steps on either side of each diagonal one
-const BESIDE = [[], [], [], [], [0, 1], [0, 3], [2, 1], [2, 3]];
+export const _BESIDE = [[], [], [], [], [0, 1], [0, 3], [2, 1], [2, 3]];
+
+// How many of the two tiles beside a diagonal step have to be free
+export const _FREE_SIDES = { squeeze: 0, cut: 1, around: 2 };
 
 const SQRT2 = Math.SQRT2;
 
@@ -74,8 +77,7 @@ export function findPath(
 ): PathResult {
   const diagonal = options?.diagonal ?? false;
   const corners = options?.corners ?? "cut";
-  // How many of the two tiles beside a diagonal step have to be free
-  const freeSides = corners === "squeeze" ? 0 : corners === "cut" ? 1 : 2;
+  const freeSides = _FREE_SIDES[corners];
   const maxIterations = options?.maxIterations ?? Infinity;
   const heuristic = selectHeuristic(options?.heuristic ?? (diagonal ? "octile" : "manhattan"));
 
@@ -114,17 +116,17 @@ export function findPath(
       const cy = (tile / width) | 0;
 
       for (let d = 0; d < 4; d++) {
-        const nx = cx + DX[d];
-        const ny = cy + DY[d];
+        const nx = cx + _DX[d];
+        const ny = cy + _DY[d];
         free[d] = nx >= 0 && nx < width && ny >= 0 && ny < height && isWalkable(nx, ny);
         if (free[d]) reach(ny * width + nx, getCost ? getCost(nx, ny) : 1);
       }
       if (!diagonal) return;
       for (let d = 4; d < 8; d++) {
-        const nx = cx + DX[d];
-        const ny = cy + DY[d];
+        const nx = cx + _DX[d];
+        const ny = cy + _DY[d];
         if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
-        const [one, other] = BESIDE[d];
+        const [one, other] = _BESIDE[d];
         if (Number(free[one]) + Number(free[other]) < freeSides || !isWalkable(nx, ny)) continue;
         reach(ny * width + nx, getCost ? SQRT2 * getCost(nx, ny) : SQRT2);
       }

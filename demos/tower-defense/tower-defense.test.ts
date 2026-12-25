@@ -2,7 +2,7 @@ import { describe, it, assert } from "../../runtime/testing/harness.ts";
 import { createWorld, step } from "../../runtime/sim/index.ts";
 import type { ActionOf } from "../../runtime/sim/index.ts";
 import {
-  createTDGame, placeTower, sellTower, startWave, stepWave, towerDefense,
+  createTDGame, placeTower, routeOf, sellTower, startWave, stepWave, towerDefense,
   TOWER_COSTS, TOWER_STATS, ENEMY_STATS,
 } from "./tower-defense.ts";
 import type { TDState } from "./tower-defense.ts";
@@ -23,11 +23,13 @@ describe("tower-defense", () => {
       assert.equal(s.waves.length, 5);
     });
 
-    it("has pre-computed path from start to end", () => {
+    it("leads along every bend of the road from start to end", () => {
       const s = createTDGame();
-      assert.ok(s.path.length > 0);
-      assert.deepEqual(s.path[0], s.startPos);
-      assert.deepEqual(s.path[s.path.length - 1], s.endPos);
+      const route = routeOf(s);
+      assert.deepEqual(route[0], s.startPos);
+      assert.deepEqual(route.at(-1), s.endPos);
+      assert.equal(route.length, 42);
+      assert.ok(route.every(({ x, y }) => s.cells[y][x] === 0));
     });
 
     it("has correct cell types", () => {
@@ -67,11 +69,9 @@ describe("tower-defense", () => {
       assert.equal(s2.towers[0].pos.y, by);
     });
 
-    it("fails on path cell", () => {
+    it("fails at the entrance and at the exit", () => {
       const s = createTDGame();
-      const pathCell = s.path[Math.floor(s.path.length / 2)];
-      const s2 = placeTower(s, pathCell.x, pathCell.y, "arrow");
-      assert.equal(s2.towers.length, 0);
+      for (const { x, y } of [s.startPos, s.endPos]) assert.equal(placeTower(s, x, y, "arrow"), s);
     });
 
     it("fails on blocked cell (already has tower)", () => {
@@ -191,7 +191,7 @@ describe("tower-defense", () => {
       assert.ok(
         enemyAfter.pos.x !== enemyBefore.pos.x ||
         enemyAfter.pos.y !== enemyBefore.pos.y ||
-        enemyAfter.pathIndex > enemyBefore.pathIndex,
+        enemyAfter.to !== enemyBefore.to,
         "enemy should have moved"
       );
     });
@@ -199,7 +199,7 @@ describe("tower-defense", () => {
     it("tower damages enemy in range", () => {
       let s = createTDGame();
       // Place an arrow tower adjacent to path cell
-      const pathCell = s.path[3];
+      const pathCell = routeOf(s)[3];
       // Find a buildable cell near this path cell
       let tx = -1, ty = -1;
       for (let dy = -1; dy <= 1 && tx < 0; dy++) {
@@ -251,7 +251,7 @@ describe("tower-defense", () => {
     it("enemy death grants gold reward", () => {
       let s = createTDGame();
       // Place lots of towers near path
-      const pathCell = s.path[3];
+      const pathCell = routeOf(s)[3];
       for (let dy = -2; dy <= 2; dy++) {
         for (let dx = -2; dx <= 2; dx++) {
           const nx = pathCell.x + dx;
@@ -277,7 +277,7 @@ describe("tower-defense", () => {
 
     it("slow tower applies slow effect", () => {
       let s = createTDGame();
-      const pathCell = s.path[3];
+      const pathCell = routeOf(s)[3];
       let tx = -1, ty = -1;
       for (let dy = -1; dy <= 1 && tx < 0; dy++) {
         for (let dx = -1; dx <= 1 && tx < 0; dx++) {
@@ -364,7 +364,7 @@ describe("tower-defense", () => {
           if (s.cells[y][x] === 1 && s.gold >= TOWER_COSTS.arrow) {
             // Only place near path
             let nearPath = false;
-            for (const p of s.path) {
+            for (const p of routeOf(s)) {
               const dx = p.x - x;
               const dy = p.y - y;
               if (Math.sqrt(dx * dx + dy * dy) <= 3) { nearPath = true; break; }
@@ -417,7 +417,105 @@ describe("tower defense on fixed ticks", () => {
     assert.deepEqual(reasons(start, [build(0, 1), build(15, 0), { type: "sellTower", x: 1, y: 1 }, { type: "restart" }]),
       ["Nothing can be built at 0, 1", "Nothing can be built at 15, 0", "There is no tower at 1, 1", "The game is not over"]);
     assert.deepEqual(reasons({ ...start, state: { ...start.state, gold: 49 } }, [build(3, 3)]), ["This costs 50 gold, and there is 49"]);
-    assert.deepEqual(reasons(start, [build(3, 3), { type: "startWave" }, build(4, 3), { type: "sellTower", x: 3, y: 3 }]),
+    assert.deepEqual(reasons(start, [build(3, 3), { type: "startWave" }, { type: "startWave" }, { type: "sellTower", x: 3, y: 3 }]),
       ["Only between the waves", "Only between the waves"]);
+  });
+});
+
+describe("towers in the way", () => {
+  type Action = ActionOf<typeof towerDefense>;
+  type World = ReturnType<typeof rich>;
+  const build = (x: number, y: number): Action => ({ type: "placeTower", x, y, tower: "slow" });
+  const at = (x: number, y: number) => ({ x, y });
+
+  /** A game with money for many towers. */
+  function rich() {
+    const world = createWorld(towerDefense, { seed: 1 });
+    return { ...world, state: { ...world.state, gold: 10_000 } };
+  }
+  /** Road is a dot, grass a comma and a tower T. A digit is a step of the route, counted from 0 to 9 again and again. */
+  function picture(state: TDState): string[] {
+    const route = routeOf(state);
+    return state.cells.map((row, y) => row.map((cell, x) => {
+      const step = route.findIndex((tile) => tile.x === x && tile.y === y);
+      return step >= 0 ? step % 10 : ".,T"[cell];
+    }).join(""));
+  }
+
+  it("sends everybody around a tower on the road, the cheapest way", () => {
+    // Without the tower the road costs 23 from its first bend to the second row, and the grass 25
+    assert.deepEqual(picture(rich().state), [
+      ",,,,,,,,,,,,,,,",
+      "0123456789012,,",
+      ",,,,,,,,,,,,3,,",
+      ",,,,,,,,,,,,4,,",
+      ",,54321098765,,",
+      ",,6,,,,,,,,,,,,",
+      ",,7,,,,,,,,,,,,",
+      ",,89012345678,,",
+      ",,,,,,,,,,,,901",
+      ",,,,,,,,,,,,,,,",
+    ]);
+    assert.deepEqual(picture(step(towerDefense, rich(), [build(6, 1)]).world.state), [
+      ",,,,,,,,,,,,,,,",
+      "012...T......,,",
+      ",,3,,,,,,,,,.,,",
+      ",,4,,,,,,,,,.,,",
+      ",,5..........,,",
+      ",,6,,,,,,,,,,,,",
+      ",,7,,,,,,,,,,,,",
+      ",,89012345678,,",
+      ",,,,,,,,,,,,901",
+      ",,,,,,,,,,,,,,,",
+    ]);
+  });
+
+  it("leaves the ground as it was when a tower is sold", () => {
+    const start = rich();
+    const { world, rejected } = step(towerDefense, start, [build(6, 1), build(3, 3), { type: "sellTower", x: 6, y: 1 }, { type: "sellTower", x: 3, y: 3 }]);
+    assert.equal(rejected.length, 0);
+    assert.deepEqual(world.state.cells, start.state.cells);
+  });
+
+  it("refuses the tower that closes the last way, and says why", () => {
+    const closed = (x: number, y: number) => [[build(x, y), `A tower at ${x}, ${y} would close the last way to the exit`]];
+    const refused = (world: World, x: number, y: number) =>
+      step(towerDefense, world, [build(x, y)]).rejected.map(({ action, reason }) => [action, reason]);
+
+    // A wall from top to bottom, but for the last tile
+    const { world, rejected } = step(towerDefense, rich(), Array.from({ length: 9 }, (_, y) => build(7, y)));
+    assert.equal(rejected.length, 0);
+    assert.deepEqual(routeOf(world.state).filter(({ x }) => x === 7), [at(7, 9)]);
+    assert.deepEqual(refused(world, 7, 9), closed(7, 9));
+    assert.deepEqual(refused(world, 6, 9), closed(6, 9)); // the only tile that leads to the gap
+    assert.deepEqual(refused(world, 5, 9), []);
+  });
+
+  it("turns those who already walk when towers are built before them", () => {
+    let world = step(towerDefense, rich(), [{ type: "startWave" }]).world;
+    while (world.state.enemies.length < 5) world = step(towerDefense, world, []).world;
+    const walls = [build(8, 1), ...[2, 3, 4, 5, 6, 7].map((y) => build(8, y))];
+    world = step(towerDefense, world, walls).world;
+    assert.equal(world.state.towers.length, 7);
+
+    const seen = new Set<string>();
+    while (world.state.phase === "wave") {
+      world = step(towerDefense, world, []).world;
+      for (const { alive, pos } of world.state.enemies) if (alive) seen.add(`${Math.round(pos.x)},${Math.round(pos.y)}`);
+    }
+    assert.ok(seen.has("7,1") || seen.has("7,0"), "they were already before the wall");
+    assert.ok(seen.has("14,8"), "somebody got to the exit");
+    for (const { pos: { x, y } } of world.state.towers) assert.ok(!seen.has(`${x},${y}`), `somebody walked through the tower at ${x}, ${y}`);
+  });
+
+  it("does not build on somebody, nor wall anybody in", () => {
+    const started = step(towerDefense, rich(), [{ type: "startWave" }]).world;
+    // Somebody has strayed to the lower edge, far from the route of the others
+    const [enemy] = started.state.enemies;
+    const world = { ...started, state: { ...started.state, enemies: [{ ...enemy, pos: at(9.4, 9), to: at(10, 9) }] } };
+    const { rejected } = step(towerDefense, world, [build(9, 9), build(10, 9), build(8, 9), build(9, 8), build(10, 8), build(11, 9)]);
+    assert.deepEqual(rejected.map(({ reason }) => reason), [
+      "Somebody is at 9, 9", "Somebody is at 10, 9", "A tower at 11, 9 would close the last way to the exit",
+    ]);
   });
 });

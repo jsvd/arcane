@@ -1,4 +1,4 @@
-import { canBuild, towerDefense, TOWER_COSTS, TOWER_STATS } from "./tower-defense.ts";
+import { GRASS, isBetweenWaves, isOver, ROAD, routeOf, towerDefense, TOWER_COSTS, TOWER_STATS } from "./tower-defense.ts";
 import type { TowerType } from "./tower-defense.ts";
 import { registerAgent } from "../../runtime/agent/index.ts";
 import { createTicker, createWorld, step } from "../../runtime/sim/index.ts";
@@ -20,8 +20,8 @@ const TEXT_SUCCESS = rgb(124, 231, 149);
 const TEXT_WIN = rgb(124, 255, 170);
 
 // --- Colors ---
-const COL_PATH = rgb(160, 130, 90);
-const COL_BUILDABLE = rgb(60, 130, 60);
+const COL_ROAD = rgb(160, 130, 90);
+const COL_GRASS = rgb(60, 130, 60);
 const COL_BLOCKED = rgb(80, 80, 80);
 const COL_TOWER_ARROW = rgb(50, 100, 200);
 const COL_TOWER_SLOW = rgb(50, 200, 200);
@@ -30,6 +30,8 @@ const COL_ENEMY_BASIC = rgb(200, 50, 50);
 const COL_ENEMY_FAST = rgb(255, 150, 50);
 const COL_ENEMY_TANK = rgb(150, 50, 150);
 const COL_RANGE = rgb(255, 255, 255);
+const COL_ROUTE = rgb(235, 215, 175);
+const COL_REFUSED = rgb(200, 60, 60);
 
 const TILE_SIZE = 48;
 
@@ -94,8 +96,8 @@ game.onFrame(({ dt }) => {
     for (let x = 0; x < state.mapWidth; x++) {
       const cell = state.cells[y][x];
       let col = COL_BLOCKED;
-      if (cell === 0) col = COL_PATH;
-      else if (cell === 1) col = COL_BUILDABLE;
+      if (cell === ROAD) col = COL_ROAD;
+      else if (cell === GRASS) col = COL_GRASS;
       drawSprite({
         color: col,
         x: x * TILE_SIZE, y: y * TILE_SIZE,
@@ -105,8 +107,19 @@ game.onFrame(({ dt }) => {
     }
   }
 
-  // Range preview (build phase, hovering buildable cell)
-  if (canBuild(state) && state.cells[at.y]?.[at.x] === 1) {
+  // What would happen if a tower was built under the mouse? The rules answer: a step whose result is thrown away.
+  const isOnMap = state.cells[at.y]?.[at.x] !== undefined;
+  const preview = isOnMap && !isOver(state) ? step(towerDefense, world, [{ type: "placeTower", ...at, tower: selectedTower }]) : null;
+  const refused = preview?.rejected[0]?.reason;
+
+  // The way to the exit, as it is or as it would be
+  for (const { x, y } of routeOf(preview && !refused ? preview.world.state : state)) {
+    drawSprite({ color: COL_ROUTE, x: (x + 0.42) * TILE_SIZE, y: (y + 0.42) * TILE_SIZE, w: TILE_SIZE * 0.16, h: TILE_SIZE * 0.16, layer: 1 });
+  }
+
+  if (refused) {
+    drawSprite({ color: COL_REFUSED, x: at.x * TILE_SIZE, y: at.y * TILE_SIZE, w: TILE_SIZE - 1, h: TILE_SIZE - 1, layer: 1, opacity: 0.5 });
+  } else if (preview) {
     const range = TOWER_STATS[selectedTower].range * TILE_SIZE;
     drawSprite({
       color: COL_RANGE,
@@ -159,7 +172,7 @@ game.onFrame(({ dt }) => {
   });
 
   // --- HUD (screen-space) ---
-  const phaseText = canBuild(state) ? "BUILD" : state.phase.toUpperCase();
+  const phaseText = isBetweenWaves(state) ? "BUILD" : state.phase.toUpperCase();
 
   hud.text(`${phaseText}  Wave: ${state.currentWave + 1}/${state.waves.length}`, 10, 10);
 
@@ -169,15 +182,15 @@ game.onFrame(({ dt }) => {
 
   // Selected tower
   const costStr = `[${selectedTower.toUpperCase()}] Cost: ${TOWER_COSTS[selectedTower]}`;
-  hud.text(`Tower: ${costStr}  (1=Arrow 2=Slow 3=Splash)`, 10, 60, {
+  hud.text(`Tower: ${costStr}  (1=Arrow 2=Slow 3=Splash)`, 10, 550, {
     scale: 1.5,
     tint: TEXT_INFO,
   });
 
-  if (canBuild(state)) {
-    hud.text("Space=Place  S=Sell  Enter=Start Wave", 10, 72.5, {
+  if (!isOver(state)) {
+    hud.text(refused ?? (isBetweenWaves(state) ? "Space=Place  S=Sell  Enter=Start Wave" : "Space=Place, also in their way"), 10, 568, {
       scale: 1.5,
-      tint: TEXT_SUCCESS,
+      tint: refused ? TEXT_LOSE : TEXT_SUCCESS,
     });
   }
 

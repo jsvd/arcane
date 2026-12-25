@@ -7,9 +7,9 @@
 import type { SearchResult } from "./types.ts";
 
 /** Places that wait for a look, the one with the lowest total first. Two lists, so that no entry is an object. */
-type Heap = { places: number[]; totals: number[] };
+export type _Heap = { places: number[]; totals: number[] };
 
-function heapPush({ places, totals }: Heap, place: number, total: number): void {
+export function _heapPush({ places, totals }: _Heap, place: number, total: number): void {
   let i = places.length;
   while (i > 0) {
     const parent = (i - 1) >> 1;
@@ -23,7 +23,7 @@ function heapPush({ places, totals }: Heap, place: number, total: number): void 
 }
 
 /** The place with the lowest total, or -1. */
-function heapPop({ places, totals }: Heap): number {
+export function _heapPop({ places, totals }: _Heap): number {
   if (places.length === 0) return -1;
   const top = places[0];
   const place = places.pop()!;
@@ -103,7 +103,7 @@ export function _search<Place>({ start, isGoal, size = 256, maxIterations, estim
   let { cost, parent, seen } = arrays;
   const open = 2 * arrays.search;
   const closed = open + 1;
-  const heap: Heap = { places: [], totals: [] };
+  const heap: _Heap = { places: [], totals: [] };
   let explored = 0;
   let from = -1;
 
@@ -114,7 +114,7 @@ export function _search<Place>({ start, isGoal, size = 256, maxIterations, estim
     seen[next] = open;
     cost[next] = total;
     parent[next] = from;
-    heapPush(heap, next, total + estimate(next));
+    _heapPush(heap, next, total + estimate(next));
     return true;
   }
 
@@ -128,7 +128,7 @@ export function _search<Place>({ start, isGoal, size = 256, maxIterations, estim
 
   try {
     reach(start, 0);
-    while ((from = heapPop(heap)) >= 0) {
+    while ((from = _heapPop(heap)) >= 0) {
       if (seen[from] === closed) continue;
       if (explored >= maxIterations) return { ..._notFound(), truncated: true, explored };
       seen[from] = closed;

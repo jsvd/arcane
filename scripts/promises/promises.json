@@ -1105,6 +1105,13 @@
         "runtime/assets/compare.test.ts > counts lost, added and recolored pixels, and feet that slide and lift"
       ]
     },
+    "field-charges-wrong-tile": {
+      "breaks": "A distance field charges for the tile that a figure leaves, and not for the one that it enters",
+      "caughtBy": [
+        "runtime/pathfinding/field.test.ts > charges for the tile that is entered, not for the one that is left",
+        "runtime/pathfinding/field.test.ts > knows for every tile what findPath finds, {\"diagonal\":true}, weighted true"
+      ]
+    },
     "filled-dents": {
       "breaks": "drawPolygon fills every shape as if it had no dents",
       "caughtBy": [
@@ -1372,10 +1379,22 @@
         "runtime/spatial/movement-reference.test.ts > /random levels/"
       ]
     },
+    "last-digits-choose-the-way": {
+      "breaks": "Between equal ways, a distance field takes the one whose sum was rounded down",
+      "caughtBy": [
+        "runtime/pathfinding/field.test.ts > decides between equal ways in the order right, down, left, up, and then diagonal"
+      ]
+    },
     "last-key-forgotten": {
       "breaks": "After a release nobody can tell which key was held last",
       "caughtBy": [
         "demos/isometric-dungeon/camera-stop.test.ts > drifts only while the last step ends, in the direction of the last held key, and then stays"
+      ]
+    },
+    "last-way-closed": {
+      "breaks": "Tower defense asks only whether the entrance still has a way out, and walls in those who already walk",
+      "caughtBy": [
+        "demos/tower-defense/tower-defense.test.ts > does not build on somebody, nor wall anybody in"
       ]
     },
     "late-reactions": {

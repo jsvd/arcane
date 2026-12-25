@@ -117,6 +117,11 @@ The largest change so far. **Rules, saves and tests are written in a new way, an
 - **Levels as data** — `compileLevel()` makes a level from a tile legend, rooms with maps, blocks, stairs and named places. Unknown and repeated IDs, overlapping solids, stairs that nobody can follow and exits that cannot be reached are refused, each with its room, object and tile. Seeded decoration is separate: its density changes neither the layout nor the dice, and it stops when the space runs out. The two-storey ruin is written this way, and `hunt-visual.ts` shows it in a window. See [Levels as Data](docs/world-authoring.md#levels-as-data)
 - **`regenerate()`** in `@arcane/runtime/procgen` — replaces a bad level within a number of attempts, with any generator, and keeps the original seed and every reason
 
+### Added: paths
+
+- **`distanceField()`** in `@arcane/runtime/pathfinding` — one search for everybody who wants to reach the same place. `at(x, y)` says how far a tile is, and `next(tile)` where to go, with the steps, corners and prices of `findPath()`. Several goals and a limit are possible. See [Many figures, one goal](templates/default/docs/grids.md#many-figures-one-goal)
+- **Tower defense: towers in the way** — towers can stand on the road, also during a wave. Everybody walks around them, over the grass if that is cheaper, and a tower that would close the last way is refused with the reason. The window shows the way as it is and as it would be
+
 ### Added: drawing
 
 Sprites that use none of this look and cost the same as before, apart from the colors above.

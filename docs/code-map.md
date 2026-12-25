@@ -358,6 +358,7 @@ arcane/
 │   ├── pathfinding/
 │   │   ├── types.ts               — PathGrid, PathOptions, PathResult, SearchResult
 │   │   ├── astar.ts               — findPath() on square grids: directions, corners and estimates
+│   │   ├── field.ts               — distanceField(): one search from the goal for everybody who wants to go there
 │   │   ├── hex.ts                 — findHexPath(), hexReachable()
 │   │   ├── place.ts               — findPlacePath() over places of any kind
 │   │   ├── search.ts              — The A* search that all paths share
@@ -428,7 +429,7 @@ arcane/
 │   ├── sokoban/                   — Phase 1 demo: grid puzzle + Phase 2a visual demo
 │   ├── sprite-demo/               — Phase 5.5 demo: asset loading validation with sprite sheet + sound
 │   ├── tilemap-showcase/          — Phase 14 demo: layers, auto-tiling, animated tiles
-│   ├── tower-defense/             — Phase 5 demo: tower placement, enemy waves, pathfinding
+│   ├── tower-defense/             — Phase 5 demo: enemy waves that walk around towers, with one distance field for all
 │   ├── two-storey-encounter/      — Acceptance game of the roadmap on two floors, with the saves and recordings of its old revisions
 │   ├── two-storey-ruin/           — Shared test level for height, navigation, sight, authoring and stacked rendering, and a small game on it
 │   ├── ui-showcase/               — Phase 16 demo: interactive UI widgets
