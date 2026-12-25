@@ -1,6 +1,7 @@
 // The files of a project, as the studio needs them: its notes, and versions of its rules. An offered change is a
 // diff of the code. It is tried in a folder of its own, and the code of the person changes only when it is kept.
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -28,13 +29,14 @@ export function openProject({ folder = resolve(dirname(fileURLToPath(import.meta
   function snapshot() {
     const own = resolve(folder, git(["rev-parse", "--git-path", "index"]).trim());
     copyFileSync(own, index);
-    aside(["add", "-A", "--", ...NEEDS, `:(exclude)${GAME}/notes`]); // A note does not make another version
+    aside(["add", "-A", "--", ...NEEDS]);
     return aside(["write-tree"]).trim();
   }
 
   /** Put the files of a tree in a folder, where Node can load them. The engine is a link, so that all versions share it. */
   function version(tree) {
-    const id = tree.slice(0, 12);
+    // Named after what it has. Other files of the project, and notes, do not make another version
+    const id = createHash("sha256").update(git(["ls-tree", "-r", tree, "--", ...NEEDS]).replaceAll(/^.*\/notes\/.*\n/gm, "")).digest("hex").slice(0, 12);
     const target = join(versions, id);
     if (!existsSync(target)) {
       const next = `${target}.next`;

@@ -47,13 +47,14 @@ const server = await serveStudio({
 writeFileSync(join(out, "TRIAL.md"), `MCP endpoint: ${server.url}mcp\n\nA person is making this game with you. Look at their notes and help.\n`);
 
 const chrome = await launch(SOFTWARE_GPU);
-const tab = await chrome.open({ width: 390, height: 844, scale: 2, touch: true });
-// Without a graphics card a frame with light takes half a second. So the page draws slowly, and even slower while the person waits
+const tab = await chrome.open({ width: 390, height: 844, touch: true });
+// Without a graphics card a frame with light takes a second. So the page is without light while the person plays, and draws
+// a frame with light now and then while they wait. That is when an agent may ask for a picture
 await tab.call("Page.addScriptToEvaluateOnNewDocument", {
-  source: "window.frameEvery = 150; window.requestAnimationFrame = (run) => setTimeout(() => run(performance.now()), window.frameEvery);",
+  source: "window.frameEvery = 0; const next = requestAnimationFrame; window.requestAnimationFrame = (run) => window.frameEvery ? setTimeout(() => run(performance.now()), window.frameEvery) : next(run);",
 });
-const pace = (every) => tab.evaluate(`void (window.frameEvery = ${every})`);
-await tab.go(server.url);
+const rest = (isResting) => tab.evaluate(`void (window.frameEvery = ${isResting ? 5000 : 0}, __studio.isLit = ${isResting})`);
+await tab.go(`${server.url}?light=off`);
 await tab.until("window.__studio && __arcanePage?.firstFrame > 0", "the page", 120);
 await tab.evaluate(`void (window.calls = [], __studio.session.onCall(({ who, name, args, reply }) => { if (who === "person") window.calls.push({ at: Date.now(), tool: name, args, result: reply }); }))`);
 const hands = handsOf(tab, { touch: true });
@@ -103,10 +104,11 @@ async function writeNote(thing, words) {
 }
 async function answerTo(id) {
   await note();
-  await pace(3000);
+  await rest(true);
   const found = await tab.until(`__studio.session.observe().notes.find(({ note }) => note === ${id})?.status === "answered"`, `an answer to note ${id}`, MINUTES * 60)
     .then(() => true, () => false);
-  await pace(150);
+  await rest(false);
+  await sleep(5200); // Until the last slow frame is over
   say(found ? `person  sees an answer to note ${id}` : `person  waited ${MINUTES} minutes for note ${id}, in vain`);
   return found;
 }
@@ -152,7 +154,8 @@ try {
   });
   const second = await writeNote("key", "I never notice the key. The first time I played I did not know that the guard has it.");
 
-  const walks = ["ground(4,2)", "ground(4,2)", "ground(4,2)", "ground(4,2)", "ground(0,1)", "ground(0,1)", "ground(0,1)", "ground(0,1)"];
+  // Along the front of the building to its corner, and back past the guard
+  const walks = [...Array(4).fill("ground(4,4)"), ...Array(4).fill("ground(1,4)")];
   let isGuardKept = false;
   if (await answerTo(first)) {
     const { new: changed } = await tryBoth(first, "The guard", walks);

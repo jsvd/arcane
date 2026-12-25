@@ -8,7 +8,7 @@ import { legalActions } from "../../runtime/sim/index.ts";
 import { bodyAt, findSpacePath, inReach, spaceToPixels, supports, tileArea, TILE_UNITS as T } from "../../runtime/spatial/index.ts";
 import type { Spot } from "../../runtime/spatial/index.ts";
 import { rgb } from "../../runtime/ui/index.ts";
-import type { StudioGameOf, Thing } from "./game.ts";
+import type { Point, StudioGameOf, Thing } from "./game.ts";
 
 const { places } = gatehouse;
 const isSpot = (value: unknown): value is Spot => typeof value === "object" && value !== null && "surface" in value;
@@ -36,6 +36,14 @@ function spotOf(state: Encounter, id: string): Spot | null {
   const [, surface, gx, gy] = /^(.+)\((\d+),(\d+)\)$/.exec(id) ?? [];
   if (surface === undefined || !state.space.solids.some((solid) => solid.id === surface)) return null;
   return { surface, gx: Number(gx), gy: Number(gy) };
+}
+
+/** Where the key is drawn while someone has it: over their head. The picking of the demo does not know it there. */
+function keyOverhead(state: Encounter): Point | null {
+  if (typeof state.key !== "string") return null;
+  const { at } = state[state.key];
+  const { x, y } = spaceToPixels(at.gx * T + T / 2, at.gy * T + T / 2, topOf(state, at.surface), VIEW);
+  return { x, y: y - (state.key === "hero" ? 49 : state.guard.dazed ? 29 : 53) };
 }
 
 function thing(state: Encounter, id: string): Thing | null {
@@ -89,6 +97,8 @@ export const studioGame: StudioGameOf<typeof encounter> = {
   thing,
   things: ({ bat }) => ["hero", "guard", ...(bat.hp > 0 ? ["bat"] : []), "key", "gate", "crack"],
   pick(state, { x, y }) {
+    const key = keyOverhead(state);
+    if (key && Math.abs(x - key.x) <= 13 && Math.abs(y - key.y) <= 9) return "key";
     const target = pointedAt(state, openView(state, "auto"), x, y);
     if (target === null || typeof target === "string") return target;
     if (typeof state.key === "object" && same(state.key, target)) return "key";
@@ -96,8 +106,10 @@ export const studioGame: StudioGameOf<typeof encounter> = {
     return same(target, places.crack) && isWhole(state) ? "crack" : spotId(target);
   },
   placeOf(state, id) {
+    const key = id === "key" ? keyOverhead(state) : null;
+    if (key) return key;
     const spot = spotOf(state, id)!;
-    const body = id === "hero" || id === "guard" || id === "bat" ? MOVERS[id].height / 2 : id === "key" && typeof state.key === "string" ? 144 : 0;
+    const body = id === "hero" || id === "guard" || id === "bat" ? (id === "guard" && state.guard.dazed ? 16 : MOVERS[id].height / 2) : 0;
     return spaceToPixels(spot.gx * T + T / 2, spot.gy * T + T / 2, topOf(state, spot.surface) + body, VIEW);
   },
   tap(state, id) {
@@ -107,8 +119,9 @@ export const studioGame: StudioGameOf<typeof encounter> = {
     }
     const goal = spotOf(state, id);
     if (!goal || id === "hero" || same(goal, hero.at)) return same(hero.at, places.gate) ? { type: "leave" } : { type: "wait" };
-    const step = findSpacePath(space, MOVERS.hero, hero.at, goal, { obstacles: others(state, "hero") }).path[1];
-    return step ? { type: "walk", ...step } : null;
+    const target = id === "guard" || id === "bat" ? id : "hero";
+    const step = findSpacePath(space, MOVERS.hero, hero.at, goal, { obstacles: others(state, "hero", target) }).path[1];
+    return step && !(same(step, goal) && target !== "hero") ? { type: "walk", ...step } : null;
   },
   buttons: (state) => legalActions(encounter, state).filter(({ type }) => type !== "walk") as Action[],
   draw(state, marked, isLit) {

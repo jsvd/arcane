@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { findChrome, launch, serve, SOFTWARE_GPU } from "../browser/chrome.mjs";
 import { buildStudio, preparedAnswers } from "./build.mjs";
@@ -192,6 +193,8 @@ async function share(name, screen) {
     assert.ok((await agent.use("observe", {})).ok);
     await hands.write("tence");
     await hands.button("Save the note");
+    assert.equal((await agent.use("go_to", { tick: 1 })).code, "busy", "The person has just clicked");
+    await sleep(3200);
     assert.ok((await agent.use("go_to", { tick: 1 })).ok);
     const { notes } = await agent.use("read_notes", {});
     assert.deepEqual([notes[0].words, notes[0].about.name], ["Half a sentence", "This moment"]);

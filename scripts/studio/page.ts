@@ -71,6 +71,9 @@ let kept: string | null = null;
 /** Why the last call was refused. */
 let refused: string | null = null;
 let draft = "";
+/** Milliseconds after a click in which the page belongs to the person. */
+const QUIET = options.has("pace") ? 0 : 3000;
+let busyUntil = 0;
 let agent: string | null = null;
 
 function hear({ ok, error, where }: Reply): void {
@@ -78,12 +81,12 @@ function hear({ ok, error, where }: Reply): void {
   if (ok) kept = (where as string | undefined) ?? null;
 }
 async function use(name: string, args: Record<string, unknown> = {}): Promise<void> {
+  busyUntil = Date.now() + QUIET;
+  holdPage();
+  setTimeout(holdPage, QUIET + 10);
   const reply = await session.call(name, args);
   hear(reply);
-  if (reply.ok && name === "write_note") {
-    draft = "";
-    holdPage();
-  }
+  if (reply.ok && name === "write_note") draft = "";
   render();
   if (reply.ok && name === "write_note" && prepared) void answerFromScript(reply.note as number);
 }
@@ -91,8 +94,15 @@ async function use(name: string, args: Record<string, unknown> = {}): Promise<vo
 // The picture
 
 setMinViewport(0, 0);
-/** The light of the game takes half a second for a frame without a graphics card, so checks turn it off. */
-const isLit = options.get("light") !== "off";
+/**
+ * For checks: where a thing is on the screen. Everything else they do with fingers and a mouse. A frame with the light
+ * of the game takes half a second without a graphics card, so they turn it off.
+ */
+const studioPage = {
+  session, isLit: options.get("light") !== "off",
+  at: (thing: string) => onScreen(session.shown.studio.placeOf(session.shown.state, thing)),
+};
+window.__studio = studioPage;
 /** Pixels at the lower edge for what happened in the turn. */
 const WORDS = 28;
 /** Milliseconds that an agent's cursor takes to a button, so that a person can follow. Checks set 0, and nothing moves slowly then. */
@@ -118,7 +128,7 @@ onFrame(() => {
   const beside = (at: number): number => (Math.round(at / pixel) + .1) * pixel;
   setCamera(beside(middle.x - width / 2 / zoom), beside(middle.y - height / 2 / zoom), zoom, { disableRounding: true });
   setBackgroundColor(studio.background);
-  studio.draw(state, pointed, isLit);
+  studio.draw(state, pointed, studioPage.isLit);
   ring.hidden = pointed === null;
   if (pointed !== null) {
     const { x, y } = onScreen(studio.placeOf(state, pointed));
@@ -138,7 +148,10 @@ function tap(point: Point, mode: string): void {
   const thing = studio.pick(state, point);
   if (mode === "stopped") return void use("point", { thing });
   const action = thing === null ? null : studio.tap(state, thing);
-  if (!action) return;
+  if (!action) {
+    refused = thing === null ? null : "There is no way there";
+    return render();
+  }
   const { type, ...args } = action;
   void use("execute_action", { name: type, args });
 }
@@ -234,8 +247,8 @@ function placeAt(id: number, tick: number): { tick: number; line: number } {
   return { line: id, tick: Math.min(Math.max(tick, line.from), line.to) };
 }
 let dragged: { line: number } | null = null;
-/** While the person drags, or is in the middle of a sentence, an agent does not move the page. */
-const holdPage = () => session.hold(dragged !== null || (draft !== "" && document.activeElement?.matches?.("textarea")));
+/** While the person plays, drags or is in the middle of a sentence, an agent does not move the page. */
+const holdPage = () => session.hold(dragged !== null || Date.now() < busyUntil || (draft !== "" && document.activeElement?.matches?.("textarea")));
 let going: { tick: number; line: number } | null = null;
 async function goTo(place: { tick: number; line: number }): Promise<void> {
   const isGoing = going !== null;
@@ -294,7 +307,7 @@ function field(): Child[] {
   const save = button("write_note", "Save the note", () => ({ words: draft.trim() }), "main");
   const input = h("textarea", {
     class: "paper", rows: 2, "data-tool": "write_note", placeholder: view.pointed ? `What about ${lower(view.pointed.name)}?` : "Or write about this moment", "aria-label": "Your note",
-    on: { input: () => { draft = input.value; save.hidden = !draft.trim(); holdPage(); }, focus: () => holdPage(), blur: () => session.hold(false) },
+    on: { input: () => { draft = input.value; save.hidden = !draft.trim(); holdPage(); }, focus: () => holdPage(), blur: () => setTimeout(holdPage) },
   });
   input.value = draft;
   save.hidden = !draft.trim();
@@ -451,6 +464,4 @@ if (hasServer) {
 }
 
 session.onCall(({ who }: Call) => { if (who === "person") render(); });
-/** For checks: where a thing is on the screen. Everything else they do with fingers and a mouse. */
-window.__studio = { session, at: (thing: string) => onScreen(session.shown.studio.placeOf(session.shown.state, thing)) };
 render();

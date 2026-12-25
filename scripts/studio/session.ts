@@ -502,7 +502,7 @@ export async function createSession(project: Project, { saved }: { saved?: strin
     try {
       const problem = problemWith(name, args);
       if (problem) throw new Refusal("bad-request", problem);
-      if (who === "agent" && isHeld && MOVING.includes(name)) throw new Refusal("busy", "The person is dragging or writing. Try again in a moment");
+      if (who === "agent" && isHeld && MOVING.includes(name)) throw new Refusal("busy", "The person is using the page. Try again in a moment");
       const { words, reply: more } = await tools[name as ToolName](args, who);
       // A drag over the timeline is one thing that someone did
       if (name === "go_to" && log.at(-1)?.tool === "go_to" && log.at(-1)!.who === who) log.pop();

@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 
 export function makeSandbox() {
   const folder = mkdtempSync(join(tmpdir(), "arcane-studio-"));
-  for (const path of ["runtime", "demos/two-storey-encounter", "demos/two-storey-ruin", "scripts/studio"]) {
+  for (const path of [".gitignore", "runtime", "demos/two-storey-encounter", "demos/two-storey-ruin", "scripts/studio"]) {
     cpSync(join(root, path), join(folder, path), { recursive: true, filter: (from) => !/\/two-storey-encounter\/notes(\/|$)/.test(from) });
   }
   const git = (...args) => execFileSync("git", ["-c", "user.name=studio", "-c", "user.email=studio@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: folder, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
