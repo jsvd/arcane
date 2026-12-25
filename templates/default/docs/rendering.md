@@ -333,7 +333,7 @@ const { leftOut } = lightSpace({
 
 - `x`, `y`, `z` and `radius` are units of space, 64 to a tile. Intensity 1 is full light one tile away.
 - Give it all solids, also those that a cutaway hides. A frame takes 8 lamps and 256 boxes, and `leftOut` counts the rest.
-- **Draw floors and walls tile by tile**, with a sprite for each of `tileParts()`, and give lamps a small `radius`. Then most boxes cannot stand between a sprite and a lamp, and are skipped. On the one iPhone that was timed, 16 boxes and 4 lamps took 3.4 ms of a frame that way, and 14.5 ms with ground that is one large sprite.
+- **Draw floors and walls tile by tile**, with a sprite for each of `tileParts()`, and give lamps a small `radius`. Then most boxes cannot stand between a sprite and a lamp, and are skipped. On the one iPhone that was timed, 16 boxes and 4 lamps took 3.4 ms of a frame that way, and 14.5 ms with ground that is one large sprite. The one Mac that was timed took 1.3 and 3.0 ms.
 - **Let players switch it off:** skip the call, and everything is lit as before. On phones, start with it only in a level drawn in tiles with up to 16 boxes and 4 lamps.
 - `"floors"` saves only the walls that it leaves out. With the same boxes it was 16 to 19% faster.
 - In a browser, `setMaxPixelRatio(1)` draws 2 to 9 times fewer pixels on a phone. Everything has softer edges then.
