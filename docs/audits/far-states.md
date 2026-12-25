@@ -73,7 +73,7 @@ This does not count for the rule. The other two ways played the 20 seeds of the 
 | Defect | Random | Prototype |
 | --- | ---: | ---: |
 | Encounter: the chosen one | 6 | 9 |
-| Encounter: the same with 12 HP or more, from any side | 15 | 19 |
+| Encounter: in the far corner, with Focus on and 12 HP or more | 15 | 19 |
 | Card battler: a reshuffle from turn 20 on | 20 | 20 |
 | Card battler: from turn 30 on | 20 | 0 |
 | Card battler: from turn 70 on | 11 | 0 |
