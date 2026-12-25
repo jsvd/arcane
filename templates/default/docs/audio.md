@@ -54,7 +54,7 @@ setListenerPosition(playerX, playerY);
 updateSpatialAudio();  // for the sounds that play already
 ```
 
-It has its full volume up to `refDistance`, half of it in the middle, and none from `maxDistance` on. The defaults are 50 and 500 world units. All of `playSound()` works here too, except `pan`.
+It has its full volume up to `refDistance`, none from `maxDistance` on, and gets evenly quieter between them. `maxDistance` is 500 world units and `refDistance` a tenth of it if you do not say them. All of `playSound()` works here too, except `pan`.
 
 One listener is for both, distance and side. In a view from above you may want ears on the player, and left and right on the screen. Then work out `volume` and `pan` yourself and give them to `playSound()`.
 
