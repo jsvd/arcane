@@ -104,7 +104,7 @@ arcane/
 │   │   │       ├── color.wgsl     — to_linear(): the one place that turns a color into light
 │   │   │       ├── sprite.wgsl    — Instanced sprite shader with lighting (3 bind groups)
 │   │   │       ├── material.wgsl  — The same with normal maps and emission (4 bind groups)
-│   │   │       ├── space_light.wgsl — The place of a pixel in space, and lines from it to lamps
+│   │   │       ├── space_light.wgsl — Which boxes can shade a sprite, the place of a pixel in space, and lines from it to lamps
 │   │   │       ├── radiance.wgsl    — GI compute shader (3-pass)
 │   │   │       ├── geom.wgsl        — Geometry vertex+color shader
 │   │   │   │   ├── sdf_primitives.wgsl — Distance functions of the basic shapes
@@ -426,7 +426,7 @@ arcane/
 │   ├── compare-policies.mjs       — Scripted players on two versions of the roguelike, on several workers
 │   ├── replay-failure.mjs         — Play saved failures again, or change what they expect
 │   ├── inbetween/                 — Rejected prototype for middle frames of sprites, and its test character: see docs/audits
-│   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits. Its scene also checks lightSpace(), and benchmark/ times all lights on a graphics chip
+│   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits. Its scene also checks lightSpace(), check-skips.mjs shows that skipped boxes change no pixel, and benchmark/ times all lights on a graphics chip
 │   ├── layers/                    — Rejected prototype that splits a picture into layers, meshes from alpha, and its test character: see docs/audits
 │   ├── physics/                   — Prototype of RFC 2: rigid bodies in the state, a game that uses them, and the comparison with Rust
 │   ├── trials/                    — Trials with fresh agents: guide/ asks what the guide and the questions about rules are worth. maintenance/ is the plan and harness for ten changes in three arms

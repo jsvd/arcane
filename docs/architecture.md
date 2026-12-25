@@ -97,7 +97,8 @@ lit      = texture * tint * clamp(ambient + sum(lamp color * light), 0, 1)
 ```
 
 - **The place of a pixel** is that of the middle of the image pixel that it shows. Without this, an image pixel that reaches over the edge of a tile was lit like its side there, which gave dark dots between tiles. Images whose pixels are drawn larger than 4 world units, such as plain colors, are lit point by point.
-- **Rays** go from the place to each lamp against every box, in one loop. There is no tree of boxes, so the cost grows with their number. TypeScript leaves out boxes that are further from every lamp than its radius.
+- **Rays** go from the place to each lamp that can reach the sprite, against the boxes that can stand before it. TypeScript leaves out boxes that are further from every lamp than its radius.
+- **Which boxes** is worked out in the vertex shader, for each corner of a sprite and with the same answer: a bit for each box and lamp if the box reaches into the space between the lamp and a visible side of the sprite's box. The picture is the same as with all boxes. See [ADR-037](technical-decisions.md#adr-037-the-corners-of-a-sprite-find-its-boxes).
 - **Floors** is the fallback: a box stops light where the line crosses the height of its middle. TypeScript sends only solids that are lower than they are wide.
 - **Normal maps** lean along the face that is shown: red is right in the picture and green is up, both on the surface. Emission and GI work as for other [materials](#materials). Directions of the relief turn with flips and rotation.
 - **An upright sprite** has no back. A flat normal gets the full light from every side, as with `addPointLight()`. A box around it does not shade it, because that is its own body.
@@ -105,17 +106,19 @@ lit      = texture * tint * clamp(ambient + sum(lamp color * light), 0, 1)
 
 **Without a call** a frame has the same draw calls, buffers, bindings and pixels as before. Places travel apart from the sprites, 32 bytes for each sprite that has one, so the packed sprite did not grow. The shader, a uniform buffer of 8.5 KB and the pipelines are made in the first frame that calls it. `without_lights_in_space_a_place_costs_and_changes_nothing` in `core/tests/renderer_gpu/space_light.rs` compares counts and bytes.
 
-**Cost with it.** Sprites with and without a place do not share a draw call. A draw call of sprites with a place has one more buffer, for the places, and one more binding, for the material that every one of them has. The rest is the loop: *lamps in reach × boxes* tests for each pixel.
+**Cost with it.** Sprites with and without a place do not share a draw call. A draw call of sprites with a place has one more buffer, for the places, and one more binding, for the material that every one of them has. The rest is the loop: one test for each pixel, lamp in reach and box that can stand before it. In a level drawn tile by tile that is one to three for a pixel. Ground that is one large sprite has *lamps × boxes*, because every box is over it.
 
 | 640×480 covered by 1,000 sprites, 4 lamps | Until drawn |
 | --- | ---: |
-| Off | 17 ms |
-| Rays, 16 boxes | 0.3 s |
-| Floors, 16 boxes | 0.3 s |
-| Rays, 64 boxes | 1.3 s |
-| Rays, 256 boxes | 4.7 s |
+| Off | 3 ms |
+| No box | 21 ms |
+| 16 boxes, all tested by every pixel | 0.11 s |
+| The same with floors | 0.10 s |
+| 64 boxes, all tested by every pixel | 0.36 s |
+| 64 boxes, all skipped | 36 ms |
+| 256 boxes, all skipped | 92 ms. Without skipping they took 0.98 s |
 
-One run on Mesa's software Vulkan with 2 busy cores. **It says nothing about real hardware**, and nobody has timed it there. A [page to do so](audits/lighting-elevation.md#timing-a-real-graphics-chip) is ready. It does show that the time grows with the number of boxes, and that `"floors"` saves only the boxes that it leaves out: the gatehouse has 7 instead of 14.
+`a_thousand_sprites_in_space_stay_in_one_batch` prints these, here from Mesa's software Vulkan with 2 cores. **They say nothing about real hardware.** They show that the time grows with the boxes that are tested, and that `"floors"` saves little with the same number of them. **On an iPhone** the light of the worst case, 16 boxes and 4 lamps, took 11.8 ms on its whole screen before boxes were skipped, and floors 9.9 ms. See [the table](audits/lighting-elevation.md#timing-a-real-graphics-chip).
 
 #### Masks and Depth
 

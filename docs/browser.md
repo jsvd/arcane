@@ -57,12 +57,14 @@ A game says which of its actions need a button. The page shows them where the sc
 const input = createInputMap({ left: ["ArrowLeft"], right: ["ArrowRight"], jump: ["Space", "GamepadA"] });
 setTouchControls(input, { directions: { left: "left", right: "right" }, buttons: { jump: "Jump" } });
 setMinViewport(480, 320);   // optional
+setMaxPixelRatio(1);        // optional, for games that are too slow otherwise
 ```
 
 - Each button is at least 48 pixels large. Several fingers can hold several of them.
 - A button is released when the finger slides off it, and when the page loses focus. On the cross for directions a finger can slide from one to the other. It holds one direction at a time, unless the game sets `diagonals`.
 - `setTouchControls()` can be called again, for example for another text.
 - **The whole picture fits.** Every game gets room for at least 800 by 600 pixels of its own, the size of a new native window. On a smaller screen everything is drawn smaller, as sharp as the screen allows, and the mouse and fingers are counted in the units of the game. `setMinViewport()` changes the least size. A game that lays itself out for any size can set 0.
+- **Fewer pixels.** A phone has many more pixels than the game, 1.6 along each side on an iPhone, so it draws 2.6 times as many. `setMaxPixelRatio(1)` draws as many as the game has, and the browser makes the picture larger. Light, effects and everything else cost that much less, and edges and text get softer. It can change at any time, for example with a setting for the light. Nothing changes on a screen that has no more pixels than the game, or in a native window.
 - The page keeps out of the notch and the corners, and follows the address bar when it comes and goes.
 
 A game that is played with taps, or not on phones, needs none of this.
