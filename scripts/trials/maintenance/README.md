@@ -188,11 +188,12 @@ The plan for [#232](https://github.com/jsvd/arcane/issues/232), **written before
 
 [#229](https://github.com/jsvd/arcane/issues/229), [#230](https://github.com/jsvd/arcane/issues/230) and [#231](https://github.com/jsvd/arcane/issues/231) were meant to make a change with Arcane cheaper. Did they? And how far apart are two runs of the same arm? The runs are `arcane-2`, `arcane-3` and `guided-2`, steps 0 to 3 from a new project: 12 agents with the model `sonnet`.
 
-**Better means all three:**
+**The goal of [#228](https://github.com/jsvd/arcane/issues/228) is met here if both hold:**
 
 1. Each arcane run takes at most **1.2 times** the tokens of `guided-2`, over steps 1 to 3 and without those of an empty session.
 2. Every step of every run is complete.
-3. The runs of the two arms do not overlap: `guided-2` does not lie between the two arcane runs. If it does, the arms cannot be told apart, and the result says that and not "better".
+
+**Which arm costs less** is only said if `guided-2` does not lie between the two arcane runs. If it does, the arms cannot be told apart.
 
 **Three single runs are a description and cannot settle it,** whatever comes out. With one new run of `guided`, nobody knows how far two of that arm lie apart.
 
