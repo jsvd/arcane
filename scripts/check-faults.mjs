@@ -2015,6 +2015,14 @@ const faults = [
     caughtBy: [[HOST, "presses an action once when a stick is pushed, until it has come back", /./]],
   },
   {
+    name: "unknown-binding-is-a-key",
+    breaks: "A misspelled button in an input map is taken for a key that nobody can press",
+    file: "runtime/input/actions.ts",
+    from: "if (_isKeyName(name)) return;",
+    to: "return;",
+    caughtBy: [["runtime/input/actions.test.ts", "refuses a name that no key or button has, and says which there are", /./]],
+  },
+  {
     name: "touch-button-without-key",
     breaks: "A button on the screen takes the first binding of its action, which may be a gamepad",
     file: "runtime/input/touch.ts",

@@ -58,6 +58,24 @@ export function getInputOverride(): InputOverride | null {
   return _inputOverride;
 }
 
+/** The keys with a name of their own, apart from arrows and F-keys. By that name in lower case, and the character. */
+const SPECIAL_KEYS: Record<string, KeyName> = {
+  " ": "Space",
+  "space": "Space",
+  "enter": "Enter",
+  "tab": "Tab",
+  "escape": "Escape",
+  "shift": "Shift",
+  "control": "Control",
+  "alt": "Alt",
+  "backspace": "Backspace",
+  "delete": "Delete",
+  "home": "Home",
+  "end": "End",
+  "pageup": "PageUp",
+  "pagedown": "PageDown",
+};
+
 /**
  * Normalize key name to canonical format.
  * Accepts:
@@ -91,30 +109,18 @@ export function normalizeKeyName(key: string): KeyName {
     return lower.toUpperCase() as KeyName;
   }
 
-  // Special keys - normalize to title case
-  const specialKeys: Record<string, KeyName> = {
-    " ": "Space",
-    "space": "Space",
-    "enter": "Enter",
-    "tab": "Tab",
-    "escape": "Escape",
-    "shift": "Shift",
-    "control": "Control",
-    "alt": "Alt",
-    "backspace": "Backspace",
-    "delete": "Delete",
-    "home": "Home",
-    "end": "End",
-    "pageup": "PageUp",
-    "pagedown": "PageDown",
-  };
-
-  if (lower in specialKeys) {
-    return specialKeys[lower];
+  if (lower in SPECIAL_KEYS) {
+    return SPECIAL_KEYS[lower];
   }
 
   // Default: lowercase single characters (a-z, 0-9)
   return lower as KeyName;
+}
+
+/** @internal Whether a key can have this name. */
+export function _isKeyName(key: string): boolean {
+  const name = normalizeKeyName(key);
+  return [...name].length === 1 || /^(Arrow(Up|Down|Left|Right)|F\d+)$/.test(name) || Object.values(SPECIAL_KEYS).includes(name);
 }
 
 /**

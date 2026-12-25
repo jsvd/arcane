@@ -1,6 +1,5 @@
 import { describe, it, assert } from "../testing/harness.ts";
 import type { InputPoller, InputBuffer } from "./actions.ts";
-import type { GamepadButton, GamepadAxis } from "./types.ts";
 import {
   parseBinding,
   createInputMap,
@@ -40,6 +39,21 @@ function mockPoller(overrides: Partial<InputPoller> = {}): InputPoller {
 // --- parseBinding ---
 
 describe("parseBinding", () => {
+  it("refuses a name that no key or button has, and says which there are", () => {
+    // @ts-expect-error The button is called LeftTrigger. Its binding is not
+    assert.throws(() => createInputMap({ sneak: ["Shift", "GamepadLeftTrigger"] }), /"GamepadLeftTrigger".*GamepadLT/);
+    // @ts-expect-error
+    assert.throws(() => parseBinding("MouseWheel"), /"MouseWheel".*MouseMiddle/);
+    for (const key of ["Spacebar", "arrow", "Insert", ""]) assert.throws(() => parseBinding({ type: "key", key }), /Space, Enter/);
+  });
+
+  it("takes every name that a key can have", () => {
+    const map = createInputMap({ any: ["ArrowLeft", "PageUp", "F12", " ", "?", "A"] });
+    // Other ways to write a name, and keys of other layouts
+    setActionBindings(map, "other", ["KeyA", "Digit1", "space", "ç"].map((key) => ({ type: "key", key })));
+    assert.equal(getActionBindings(map, "any").length + getActionBindings(map, "other").length, 10);
+  });
+
   it("parses keyboard key string", () => {
     const source = parseBinding("Space");
     assert.equal(source.type, "key");
@@ -496,7 +510,7 @@ describe("edge cases", () => {
       "GamepadSelect", "GamepadStart", "GamepadLS", "GamepadRS",
       "GamepadDPadUp", "GamepadDPadDown", "GamepadDPadLeft", "GamepadDPadRight",
       "GamepadGuide",
-    ];
+    ] as const;
     for (const s of shorthands) {
       const source = parseBinding(s);
       assert.equal(source.type, "gamepadButton");

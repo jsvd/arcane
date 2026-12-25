@@ -56,6 +56,7 @@ The largest change so far. **Rules, saves and tests are written in a new way, an
 - **Breaking: agent action results** — `execute_action` and `simulate_action` return `status`, `tick`, `events` and `changes` instead of the whole state. Name the parts you want in `paths`. A rejected action has a `code`. `list_actions` returns `{ tick, world, actions }`. `SimulateResult` is now `ActionResult`
 - **Breaking: `get_frame_stats`** — returns `{ fps, frame_ms, script_ms, draw_calls }`. `script_ms` is the old `frame_time_ms`. `fps` came from script time alone, so it could claim thousands. It now comes from the time between frames
 - **Breaking: `stopSound()`** — it did nothing since sounds have instances. Use `stopInstance(id)` with the ID from `playSound()`, or `stopAll()`
+- **Breaking: names in an input map** — `createInputMap()` refuses a key or button that does not exist, such as `"GamepadLeftTrigger"`, which is `"GamepadLT"`. It was taken for a key that nobody can press. `InputBinding` is a list of names and no longer any `string`. A key that is only known when the game runs is `{ type: "key", key }`
 - **Breaking: `easingLinear`** — use `linear`. `@arcane/runtime/tweening` had two equal functions of that name, and its declarations named one twice
 - **Breaking: `SpriteDirection` is no longer an `enum`** — it is an object with the same values, so `SpriteDirection.N` still works. As a type, write `typeof SpriteDirection.N`
 

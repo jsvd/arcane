@@ -2221,6 +2221,12 @@
         "runtime/sim/recording.test.ts > finds the first field that differs and gives different hashes"
       ]
     },
+    "unknown-binding-is-a-key": {
+      "breaks": "A misspelled button in an input map is taken for a key that nobody can press",
+      "caughtBy": [
+        "runtime/input/actions.test.ts > refuses a name that no key or button has, and says which there are"
+      ]
+    },
     "unknown-field-unwritten": {
       "breaks": "A misspelt field is said to have no writers",
       "caughtBy": [

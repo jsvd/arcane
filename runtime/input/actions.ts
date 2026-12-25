@@ -38,6 +38,7 @@ import {
   getGamepadAxis,
   isTouchActive,
   getTouchPosition,
+  _isKeyName,
 } from "../rendering/input.ts";
 import { previousInput } from "../host/frame.ts";
 
@@ -75,7 +76,7 @@ const defaultPoller: InputPoller = {
 // --- Binding parsing ---
 
 /** Well-known gamepad button shorthand strings. */
-const GAMEPAD_BUTTON_SHORTHANDS: Record<string, GamepadButton> = {
+const GAMEPAD_BUTTON_SHORTHANDS: Record<string, GamepadButton> & Record<Extract<InputBinding, `Gamepad${string}`>, GamepadButton> = {
   GamepadA: "A",
   GamepadB: "B",
   GamepadX: "X",
@@ -96,17 +97,18 @@ const GAMEPAD_BUTTON_SHORTHANDS: Record<string, GamepadButton> = {
 };
 
 /** Well-known mouse button shorthand strings. */
-const MOUSE_BUTTON_SHORTHANDS: Record<string, number> = {
+const MOUSE_BUTTON_SHORTHANDS: Record<string, number> & Record<Extract<InputBinding, `Mouse${string}`>, number> = {
   MouseLeft: 0,
   MouseRight: 1,
   MouseMiddle: 2,
 };
 
 /**
- * Parse a string or InputSource binding into a resolved InputSource.
+ * Parse a string or InputSource binding into a resolved InputSource. Throws for a name that nothing has.
  */
 export function parseBinding(binding: InputBinding): InputSource {
   if (typeof binding !== "string") {
+    if (binding.type === "key") checkKey(binding.key);
     return binding;
   }
 
@@ -120,8 +122,16 @@ export function parseBinding(binding: InputBinding): InputSource {
     return { type: "mouseButton", button: MOUSE_BUTTON_SHORTHANDS[binding] };
   }
 
-  // Default: keyboard key
+  checkKey(binding);
   return { type: "key", key: binding };
+}
+
+function checkKey(name: string): void {
+  if (_isKeyName(name)) return;
+  const known = /^gamepad/i.test(name) ? Object.keys(GAMEPAD_BUTTON_SHORTHANDS)
+    : /^mouse/i.test(name) ? Object.keys(MOUSE_BUTTON_SHORTHANDS)
+    : ["a single character", "ArrowLeft", "F1", "Space", "Enter", "Escape", "Tab", "Shift", "Control", "Alt", "Backspace", "Delete", "Home", "End", "PageUp", "PageDown"];
+  throw new Error(`An action cannot be bound to ${JSON.stringify(name)}, which does not exist. Such names are ${known.join(", ")}`);
 }
 
 /**
@@ -140,9 +150,7 @@ export function createInputMap(def: InputMapDef): InputMap {
   const actions = new Map<string, ResolvedAction>();
 
   for (const [name, value] of Object.entries(def)) {
-    const isActionDef = !Array.isArray(value);
-    const bindings = isActionDef ? value.bindings : value;
-    const analog = isActionDef ? (value.analog ?? false) : false;
+    const { bindings, analog = false } = "bindings" in value ? value : { bindings: value };
 
     const sources: InputSource[] = bindings.map(parseBinding);
     actions.set(name, { sources, analog });
@@ -161,7 +169,7 @@ export function createInputMap(def: InputMapDef): InputMap {
 export function setActionBindings(
   map: InputMap,
   action: string,
-  bindings: InputBinding[],
+  bindings: readonly InputBinding[],
 ): void {
   const existing = map.actions.get(action);
   const analog = existing?.analog ?? false;

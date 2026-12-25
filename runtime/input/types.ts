@@ -2,6 +2,8 @@
  * Input system types for action mapping, gamepad, and touch.
  */
 
+import type { KeyName } from "../rendering/types.ts";
+
 /** Physical input source types. */
 export type InputSource =
   | { type: "key"; key: string }
@@ -11,19 +13,29 @@ export type InputSource =
   | { type: "gamepadAxis"; axis: GamepadAxis; direction: 1 | -1; threshold?: number }
   | { type: "touch"; region?: TouchRegion };
 
-/** Shorthand binding: a string like "Space", "GamepadA", "MouseLeft", or an InputSource object. */
-export type InputBinding = string | InputSource;
+/**
+ * A key, a button by its short name, or an InputSource. Only that can name a stick, a trigger as an axis, or a key
+ * that is not in `KeyName`, such as "ç".
+ */
+export type InputBinding =
+  | KeyName
+  | "MouseLeft" | "MouseRight" | "MouseMiddle"
+  | "GamepadA" | "GamepadB" | "GamepadX" | "GamepadY"
+  | "GamepadLB" | "GamepadRB" | "GamepadLT" | "GamepadRT" | "GamepadLS" | "GamepadRS"
+  | "GamepadDPadUp" | "GamepadDPadDown" | "GamepadDPadLeft" | "GamepadDPadRight"
+  | "GamepadSelect" | "GamepadStart" | "GamepadGuide"
+  | InputSource;
 
 /** Named action mapped to one or more physical inputs. */
 export interface ActionDef {
   /** Physical inputs that trigger this action. */
-  bindings: InputBinding[];
+  bindings: readonly InputBinding[];
   /** If true, this action is analog (returns a float value, not boolean). */
   analog?: boolean;
 }
 
 /** Input map: action name -> definition. */
-export type InputMapDef = Record<string, InputBinding[] | ActionDef>;
+export type InputMapDef = Record<string, readonly InputBinding[] | ActionDef>;
 
 /** Resolved input map (normalized). */
 export interface InputMap {

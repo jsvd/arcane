@@ -5,6 +5,7 @@
 // Import from: @arcane/runtime/input
 
 declare module "@arcane/runtime/input" {
+  import type { KeyName } from "@arcane/runtime/rendering";
   /**
    * Input system types for action mapping, gamepad, and touch.
    */
@@ -29,17 +30,20 @@ declare module "@arcane/runtime/input" {
       type: "touch";
       region?: TouchRegion;
   };
-  /** Shorthand binding: a string like "Space", "GamepadA", "MouseLeft", or an InputSource object. */
-  export type InputBinding = string | InputSource;
+  /**
+   * A key, a button by its short name, or an InputSource. Only that can name a stick, a trigger as an axis, or a key
+   * that is not in `KeyName`, such as "ç".
+   */
+  export type InputBinding = KeyName | "MouseLeft" | "MouseRight" | "MouseMiddle" | "GamepadA" | "GamepadB" | "GamepadX" | "GamepadY" | "GamepadLB" | "GamepadRB" | "GamepadLT" | "GamepadRT" | "GamepadLS" | "GamepadRS" | "GamepadDPadUp" | "GamepadDPadDown" | "GamepadDPadLeft" | "GamepadDPadRight" | "GamepadSelect" | "GamepadStart" | "GamepadGuide" | InputSource;
   /** Named action mapped to one or more physical inputs. */
   export interface ActionDef {
       /** Physical inputs that trigger this action. */
-      bindings: InputBinding[];
+      bindings: readonly InputBinding[];
       /** If true, this action is analog (returns a float value, not boolean). */
       analog?: boolean;
   }
   /** Input map: action name -> definition. */
-  export type InputMapDef = Record<string, InputBinding[] | ActionDef>;
+  export type InputMapDef = Record<string, readonly InputBinding[] | ActionDef>;
   /** Resolved input map (normalized). */
   export interface InputMap {
       actions: Map<string, ResolvedAction>;
@@ -137,7 +141,7 @@ declare module "@arcane/runtime/input" {
       } | null;
   }
   /**
-   * Parse a string or InputSource binding into a resolved InputSource.
+   * Parse a string or InputSource binding into a resolved InputSource. Throws for a name that nothing has.
    */
   export declare function parseBinding(binding: InputBinding): InputSource;
   /**
@@ -160,7 +164,7 @@ declare module "@arcane/runtime/input" {
    * @param action - Action name.
    * @param bindings - New bindings to set.
    */
-  export declare function setActionBindings(map: InputMap, action: string, bindings: InputBinding[]): void;
+  export declare function setActionBindings(map: InputMap, action: string, bindings: readonly InputBinding[]): void;
   /**
    * Remove a specific binding from an action.
    *

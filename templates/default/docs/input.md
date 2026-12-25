@@ -14,7 +14,7 @@ if (isKeyPressed("Space")) jump();
 
 A key keeps its name while Shift is held, so `"a"` works for both a and A. For text entry, read `getTypedText()`: it returns what was typed this frame, such as `"A"` or `"!"`.
 
-Key names use the `KeyName` type: `"ArrowLeft"`, `"ArrowRight"`, `"ArrowUp"`, `"ArrowDown"`, `"Space"`, `"Enter"`, `"Escape"`, `"Shift"`, `"Control"`, `"Alt"`, `"a"` through `"z"`, `"Digit0"` through `"Digit9"`.
+Key names use the `KeyName` type: `"ArrowLeft"`, `"ArrowRight"`, `"ArrowUp"`, `"ArrowDown"`, `"Space"`, `"Enter"`, `"Escape"`, `"Shift"`, `"Control"`, `"Alt"`, `"a"` through `"z"`, `"0"` through `"9"`.
 
 ## Gamepad
 
@@ -119,7 +119,7 @@ player.x += moveX * speed * dt;
 setActionBindings(input, "jump", ["w", "GamepadB"]);
 ```
 
-String shorthands: `"Space"`, `"a"`-`"z"`, `"ArrowLeft"`, `"GamepadA"`, `"GamepadDPadUp"`, `"MouseLeft"`. Or use full `InputSource` objects for analog axes. See `types/input.d.ts` for all bindings.
+String shorthands: `"Space"`, `"a"`-`"z"`, `"ArrowLeft"`, `"GamepadA"`, `"GamepadDPadUp"`, `"MouseLeft"`. Use an `InputSource` object for a stick, and for keys that are not in `KeyName`: `{ type: "key", key: "ç" }`. `InputBinding` in `types/input.d.ts` has all names. Any other name is an error.
 
 ## Input Buffering & Combos
 
