@@ -216,7 +216,7 @@ describe("an action request", () => {
       ["play_frames", { steps: [{ frames: 1 }, { frames: 1, keys: "d" }] }, /steps\[1\]\.keys/],
       ["play_frames", { steps: [{ frames: 1, key: "d" }] }, /unknown field "key"/],
       ["play_frames", { steps: [{ frames: 1, mouse: { x: 1 } }] }, /steps\[0\]\.mouse/],
-      ["play_frames", { steps: [{ frames: 700 }, { frames: 700 }] }, /1400 frames are too many/],
+      ["play_frames", { steps: [{ frames: 3000 }, { frames: 601 }] }, /3601 frames are too many. Play at most 3600 at once, and the rest in the next request/],
       ["list_actions", { all: true }, /Unknown field "all". There are none/],
       ["fly", {}, /Unknown method "fly"/],
     ];
@@ -382,6 +382,12 @@ describe("played frames", () => {
     const last = body.frames[4];
     assert.deepEqual(last.lastHeld, { frame: body.frames[2].frame, keys: ["d"] });
     assert.deepEqual([body.tick, body.frame, body.view], [5, last.frame, { x: 6 }]);
+  });
+
+  it("can be a minute of the game", () => {
+    const { send, world } = start();
+    assert.equal(send("play_frames", { steps: [{ frames: 3000 }, { frames: 600 }] }).status, 200);
+    assert.equal(world().tick, 3600);
   });
 
   it("show only the last one, and read nothing real", () => {

@@ -167,7 +167,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
       properties: {
         steps: {
           type: "array",
-          description: "Played in order, at most 1200 frames in all",
+          description: "Played in order, at most 3600 frames in all",
           items: {
             type: "object",
             properties: {

@@ -6,8 +6,8 @@ import type { Question } from "./ask.ts";
 import type { BranchParams } from "./branches.ts";
 import type { ActionResult, AgentProtocol, PlayResult, PlayStep, Probes } from "./types.ts";
 
-/** Frames in one request: 20 seconds of game time. */
-const MAX_FRAMES = 1200;
+/** Frames in one request: a minute of game time. The tool waits as long, so a game that runs at full speed is done in time. */
+const MAX_FRAMES = 3600;
 
 type Params = Readonly<Record<string, unknown>>;
 
@@ -91,7 +91,7 @@ function stepsProblem(steps: unknown): string | null {
     }
     total += frames;
   }
-  return total > MAX_FRAMES ? `${total} frames are too many. Play at most ${MAX_FRAMES} at once` : null;
+  return total > MAX_FRAMES ? `${total} frames are too many. Play at most ${MAX_FRAMES} at once, and the rest in the next request` : null;
 }
 
 // Name the first probe that the game does not have, or return null.

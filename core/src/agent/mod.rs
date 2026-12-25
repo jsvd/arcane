@@ -67,7 +67,7 @@ impl InspectorRequest {
     /// How long a server waits for the game loop.
     pub fn timeout(&self) -> Duration {
         match self {
-            // Up to 1200 frames, and the first one of a game can be slow. So can the type check of a reload.
+            // Up to a minute of game time, and the first frame can be slow. So can the type check of a reload.
             Self::PlayFrames { .. } | Self::HotReload { .. } => Duration::from_secs(60),
             _ => Duration::from_secs(10),
         }
