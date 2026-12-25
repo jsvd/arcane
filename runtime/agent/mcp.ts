@@ -311,7 +311,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
   },
   {
     name: "get_frame_stats",
-    description: "Get statistics of the last frame: FPS, milliseconds between frames, milliseconds in the game script, draw calls. Also the textures on the GPU, the revision of the code and whether the game is paused",
+    description: "Say what the last frame cost: milliseconds in the game script, draw calls and render passes. Each change of a mask needs a pass. Also the textures on the GPU. In a window also FPS, milliseconds between frames, the revision of the code and whether the game is paused. In arcane call put play_frames before it: the time is then the average of its frames",
     inputSchema: { type: "object", properties: {} },
   },
   {

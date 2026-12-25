@@ -42,8 +42,6 @@ pub struct RenderBridgeState {
     pub frame_interval_ms: f64,
     /// Milliseconds the last frame spent in the game's script.
     pub script_time_ms: f64,
-    /// Sprites in the last frame.
-    pub draw_call_count: usize,
 }
 
 /// Hands out IDs from 1. An asset with a key keeps its ID.
@@ -92,7 +90,6 @@ impl RenderBridgeState {
             elapsed_time: 0.0,
             frame_interval_ms: 0.0,
             script_time_ms: 0.0,
-            draw_call_count: 0,
         }
     }
 

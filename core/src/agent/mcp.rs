@@ -118,7 +118,7 @@ static MCP_TOOLS: &[McpTool] = &[
     },
     McpTool {
         name: "get_frame_stats",
-        description: "Get statistics of the last frame: FPS, milliseconds between frames, milliseconds in the game script, draw calls. Also the textures on the GPU, the revision of the code and whether the game is paused",
+        description: "Say what the last frame cost: milliseconds in the game script, draw calls and render passes. Each change of a mask needs a pass. Also the textures on the GPU. In a window also FPS, milliseconds between frames, the revision of the code and whether the game is paused. In arcane call put play_frames before it: the time is then the average of its frames",
         input_schema: r#"{"type":"object","properties":{}}"#,
     },
     McpTool {
@@ -129,7 +129,7 @@ static MCP_TOOLS: &[McpTool] = &[
 ];
 
 /// What only `arcane dev` can answer.
-const NEEDS_WINDOW: &[&str] = &["hot_reload", "pause", "resume", "run_tests", "get_frame_stats", "capture_frame"];
+const NEEDS_WINDOW: &[&str] = &["hot_reload", "pause", "resume", "run_tests", "capture_frame"];
 
 /// The tools that work without a window as text: name, parameters and what each does.
 pub fn describe_tools() -> String {

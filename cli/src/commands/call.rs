@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
+use std::time::Instant;
 
 use anyhow::{bail, Context, Result};
 use arcane_core::agent::{dispatch, mcp, CaptureFrameOptions, InspectorRequest, InspectorResponse};
@@ -8,7 +9,7 @@ use arcane_core::renderer::Renderer;
 use arcane_core::scripting::frame_ops::{FrameInput, Viewport};
 use arcane_core::scripting::render_ops::RenderBridgeState;
 use arcane_core::scripting::ArcaneRuntime;
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 use super::{load, load_headless};
 
@@ -17,8 +18,9 @@ use super::{load, load_headless};
 /// ones were meant for a game where it worked.
 pub fn run(entry: String, requests: Vec<String>) -> Result<()> {
     let requests = parse(&requests)?;
-    // Only pictures need a graphics device
-    let (mut runtime, mut camera) = if requests.iter().any(|(_, arguments)| arguments["capture"].is_string()) {
+    // Only pictures and the cost of drawing need a graphics device
+    let draws = |(tool, arguments): &(&str, Value)| *tool == "get_frame_stats" || arguments["capture"].is_string();
+    let (mut runtime, mut camera) = if requests.iter().any(draws) {
         let (runtime, camera) = Camera::open(&entry)?;
         (runtime, Some(camera))
     } else {
@@ -54,9 +56,13 @@ fn answer(
     };
     match (request, camera) {
         (InspectorRequest::PlayFrames { params, capture }, Some(camera)) if capture.is_some() == file.is_some() => {
+            let start = Instant::now();
             let mut response = dispatch::handle_request(runtime, InspectorRequest::PlayFrames { params, capture: None });
+            let took = start.elapsed().as_secs_f64() * 1000.0;
             if response.status < 400 {
                 let mut body: Map<String, Value> = serde_json::from_str(&response.body)?;
+                let frames = body["frames"].as_array().map_or(0, Vec::len);
+                camera.script_ms = Some(took / frames.max(1) as f64);
                 // Shaders can read the time. A played frame takes a 60th of a second
                 camera.renderer.elapsed_time = body["frame"].as_f64().unwrap_or_default() as f32 / 60.0;
                 // Also without a file: what a frame sets, such as a shader parameter, lasts
@@ -71,6 +77,13 @@ fn answer(
             }
             Ok(response)
         }
+        (InspectorRequest::GetFrameStats, Some(camera)) => Ok(match camera.script_ms {
+            Some(script_ms) => InspectorResponse::json(json!({
+                "script_ms": (script_ms * 100.0).round() / 100.0, "draw_calls": camera.renderer.cost.draws,
+                "render_passes": camera.renderer.cost.render_passes, "textures": camera.renderer.textures.count(),
+            }).to_string()),
+            None => InspectorResponse::bad_request("No frame was played yet. Put play_frames before get_frame_stats"),
+        }),
         (request, _) => Ok(dispatch::handle_request(runtime, request)),
     }
 }
@@ -83,6 +96,8 @@ fn write(file: &Path, content: &[u8]) -> std::io::Result<()> {
 /// Draws what a game shows, without a window.
 struct Camera {
     renderer: Renderer,
+    /// Of each frame in the last `play_frames`, with what its answer says about the frame.
+    script_ms: Option<f64>,
     bridge: Rc<RefCell<RenderBridgeState>>,
 }
 
@@ -96,7 +111,7 @@ impl Camera {
             let bridge = bridge.insert(Rc::new(RefCell::new(RenderBridgeState::without_saves(folder))));
             ArcaneRuntime::new_with_render_bridge_and_import_map(bridge.clone(), import_map)
         })?;
-        Ok((runtime, Self { renderer, bridge: bridge.context("The game was not loaded")? }))
+        Ok((runtime, Self { renderer, script_ms: None, bridge: bridge.context("The game was not loaded")? }))
     }
 
     /// Draw the last frame that was played.

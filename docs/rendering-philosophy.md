@@ -317,6 +317,6 @@ Three kinds of evidence, for three different questions. None of them answers ano
 
 - **Name the adapter.** CI uses a software driver. For revision `1bc8667` it printed `GPU adapter: llvmpipe` with Mesa 26.2.4, and 91 renderer tests passed. This repository has no recorded result from a physical GPU.
 - **`smoke-demos.sh` checks that demos start,** draw more than one flat color and log no error. It does not check that the picture is right.
-- **`frame_ms` and `script_ms`** in `get_frame_stats` are the time between frames and the time in the game's script. Neither is GPU time. The render times in [Architecture](architecture.md) come from the software driver and do not describe real hardware.
+- **`frame_ms` and `script_ms`** in [`get_frame_stats`](agent-tooling.md#what-does-a-frame-cost) are the time between frames and the time in the game's script. Neither is GPU time. The render times in [Architecture](architecture.md) come from the software driver and do not describe real hardware.
 
 [What a check shows](verification.md) has the same for the rules of a game.

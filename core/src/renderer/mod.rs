@@ -34,7 +34,7 @@ pub use gpu::GpuContext;
 pub use material::Material;
 pub use mesh::{MeshData, MeshUse};
 pub use requests::{Request, TextureSource};
-pub use scene::{Scene, Surface};
+pub use scene::{Cost, Scene, Surface};
 pub use sprite::{sort_sprites, Phase, SpriteCommand, SpritePipeline, SpriteStats};
 pub use texture::{Sampling, TextureId, TextureStore};
 pub use camera::Camera2D;
@@ -73,6 +73,8 @@ pub struct Renderer {
     pub delta_time: f32,
     /// Mouse position in screen pixels (for shader built-ins).
     pub mouse_pos: [f32; 2],
+    /// What the last frame took. The compute work of GI is not in it.
+    pub cost: Cost,
     /// When true, the next render_frame() will capture the surface to a PNG.
     pub capture_pending: bool,
     /// Options for the pending frame capture (scale, region, etc.).
@@ -124,6 +126,7 @@ impl Renderer {
             elapsed_time: 0.0,
             delta_time: 0.0,
             mouse_pos: [0.0, 0.0],
+            cost: Cost::default(),
             capture_pending: false,
             capture_options: crate::agent::CaptureFrameOptions::default(),
             capture_result: None,
@@ -175,7 +178,7 @@ impl Renderer {
         };
         let window_start = frame.passes.partition_point(|pass| pass.target.is_some());
         let (target_passes, window_passes) = frame.passes.split_at_mut(window_start);
-        scene.render_targets(&mut self.render_targets, target_passes, &lighting_uniform);
+        self.cost = scene.render_targets(&mut self.render_targets, target_passes, &lighting_uniform);
 
         let mut encoder = self.gpu.device.create_command_encoder(
             &wgpu::CommandEncoderDescriptor { label: Some("frame_encoder") },
@@ -195,12 +198,13 @@ impl Renderer {
         let has_effects = self.postprocess.has_effects();
         let size = [self.gpu.config.width, self.gpu.config.height];
         let target = if has_effects { self.postprocess.sprite_target(&self.gpu.device, size) } else { &view };
-        scene.render(
+        self.cost += scene.render(
             window_passes, &mut encoder, Surface { color: target, size, attachment: &mut self.attachment },
             clear, gi_active.then_some(&self.radiance),
         );
         if has_effects {
-            self.postprocess.apply(&self.gpu.queue, size, &mut encoder, &view);
+            let effects = self.postprocess.apply(&self.gpu.queue, size, &mut encoder, &view);
+            self.cost += Cost { render_passes: effects, draws: effects };
         }
 
         self.gpu.queue.submit(std::iter::once(encoder.finish()));

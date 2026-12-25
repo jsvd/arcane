@@ -83,7 +83,7 @@ Check `tools/list` against the [server definitions](../core/src/agent/mcp.rs) fo
 | `capture_snapshot` | Capture a snapshot of registered game state | *none* |
 | `rewind` | Restore the snapshot taken at agent registration | *none* |
 | `run_tests` | Run the game tests | *none* |
-| `get_frame_stats` | Last frame: `fps`, `frame_ms` between frames, `script_ms` in the game script, `draw_calls`. Also `textures` on the GPU, the `revision` of the code and `paused` | *none* |
+| `get_frame_stats` | [What the last frame cost](#what-does-a-frame-cost): `script_ms` in the game script, `draw_calls`, `render_passes`, and the `textures` on the GPU. In a window also `fps`, `frame_ms` between frames, the `revision` of the code and `paused` | *none* |
 | `capture_frame` | Capture a PNG, optionally scaled or cropped, and the observation of the frame it shows | `{ scale?, regionX?, regionY?, regionWidth?, regionHeight? }` |
 | `hot_reload` | Load the changed code now, and wait for the result. See [Hot Reload](testing-hot-reload.md) | `{ revision?, state?: "keep" \| "reset" }` |
 | `pause`, `resume` | Stop calling the game's frames, and go on. See [Pause](testing-hot-reload.md#pause) | *none* |
@@ -205,6 +205,21 @@ arcane call src/visual.ts \
 Such an answer leaves out `frames`, and still has the tick, the probes and the `paths` of the last one. The game finds no saves, and what it saves is forgotten.
 
 It stops with exit code 1 at the first tool that fails. No frame runs unless `play_frames` asks for it. `capture_frame`, and `play_frames` with `"capture": true`, answer with the code `unsupported` before anything runs.
+
+### What does a frame cost?
+
+Ask after some played frames, before and after a change:
+
+```bash
+arcane call src/visual.ts play_frames '{"steps":[{"frames":600}],"paths":[]}' get_frame_stats | tail -1
+# {"draw_calls":24,"render_passes":2,"script_ms":0.33,"textures":7}
+```
+
+- `draw_calls` and `render_passes` are those of the last frame. They are the same on every computer. What GI computes is not in them.
+- `script_ms` is the average of the played frames, with the little that the answer takes. It says something about this computer only. Play a few hundred frames, because the first ones are slower.
+- How long the graphics card draws is not known. A software driver would say nothing about it.
+
+`arcane dev` answers the same tool for the last frame in its window.
 
 ### Questions about the rules
 

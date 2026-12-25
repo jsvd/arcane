@@ -208,5 +208,5 @@ To put things in place for a test, change the state of a world: `{ ...world, sta
 ### 4. Tools that you wrote yourself
 
 - `execute_action` and `simulate_action` return `status`, `tick`, `events` and `changes`, not the whole state. Name the parts that you want in `paths`. `list_actions` returns `{ tick, world, actions }`. See [Agent tooling](agent-tooling.md).
-- `get_frame_stats` returns `{ fps, frame_ms, script_ms, draw_calls }`. `script_ms` was `frame_time_ms`.
+- `get_frame_stats` returns `{ fps, frame_ms, script_ms, draw_calls, render_passes }`. `script_ms` was `frame_time_ms`, and `draw_calls` was the number of sprites.
 - The MCP server and the inspector answer only programs on the same computer, and no web pages.
