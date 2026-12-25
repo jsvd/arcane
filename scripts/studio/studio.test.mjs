@@ -165,6 +165,13 @@ describe("an offered change", () => {
     assert.equal(one.box.git("diff"), diff);
     assert.equal(one.box.git("diff", "--cached", "--name-only"), "mine.txt\n");
     assert.equal(one.box.git("branch", "--show-current"), "main\n");
+
+    // Whoever goes back to before the change and plays on gets the rules of now, on a line of its own
+    const { lines } = one.session.observe();
+    await one.use("go_to", { line: 1, tick: 8 });
+    await one.use("resume");
+    assert.deepEqual((await one.use("execute_action", { name: "attack", args: { target: "guard" } })).events, ["The guard loses 2 HP", "The hero loses 1 HP"]);
+    assert.equal(one.session.observe().lines.length, lines.length + 1);
   });
 
   it("can be tried on the side, before and after it is offered, and the page stays as it is", async () => {
@@ -213,14 +220,16 @@ describe("an offered change", () => {
       assert.deepEqual((await waiting).news, [{ note: 1, what: "a new note on this moment", words: "Too hard" }]);
       await two.use("offer_change", { note: 1, words: "Aim first", diff: answers.guard.diff });
       await person("try_change", { version: "new" });
+      const again = await two.session.call("offer_change", { note: 1, words: "Or this", diff: answers.bat.diff }, "agent");
+      assert.deepEqual([again.code, two.session.observe().trial.note], ["busy", 1], "The person goes on trying");
       await person("keep_version", { version: "old" });
       assert.deepEqual((await two.use("wait_for_news")).news, [{ note: 1, what: "your change was dropped", words: "Aim first" }]);
       assert.deepEqual((await two.use("wait_for_news", { seconds: 0 })).news, []);
       const [{ status: dropped }] = (await two.use("read_notes")).notes;
       assert.equal(dropped, "dropped");
       await two.use("offer_change", { note: 1, words: "Softer", diff: answers.bat.diff });
-      const [{ status: again, dropped: earlier, answer }] = (await two.use("read_notes")).notes;
-      assert.deepEqual([again, earlier, answer], ["answered", ["Aim first"], { words: "Softer", files: [RULES] }]);
+      const [{ status: anew, dropped: earlier, answer }] = (await two.use("read_notes")).notes;
+      assert.deepEqual([anew, earlier, answer], ["answered", ["Aim first"], { words: "Softer", files: [RULES] }]);
       assert.equal((await two.use("read_notes", { note: 1 })).diff, two.files.notes()[0].answer.diff);
     } finally {
       two.box.remove();

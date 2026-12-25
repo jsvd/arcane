@@ -251,9 +251,14 @@ export async function createSession(project: Project, { saved }: { saved?: strin
     };
   }
 
+  /** The lines that go through the moment of a note. */
+  const linesThrough = ({ moment: { tick, hash } }: Note): Line[] =>
+    [...lines.values()].filter((line) => tick >= firstOf(line) && tick <= lastOf(line) && _hashWorld(worldAt(line, tick)) === hash);
+
   /** What a person already did after this moment, on the line where they went furthest. */
-  function movesAfter({ moment: { tick, hash } }: Note): readonly (readonly any[])[] {
-    const from = [...lines.values()].filter((line) => tick >= firstOf(line) && tick <= lastOf(line) && _hashWorld(worldAt(line, tick)) === hash);
+  function movesAfter(note: Note): readonly (readonly any[])[] {
+    const { moment: { tick } } = note;
+    const from = linesThrough(note);
     // Lines that were forked off later begin with the moves of the line they came from
     const isAfter = (line: Line): boolean => from.includes(line) || (line.parent !== null && line.parent.tick >= tick && isAfter(lineOf(line.parent.line)));
     return [...lines.values()].filter(isAfter).map((line) => movesFrom(line, tick)).reduce((longest, moves) => moves.length > longest.length ? moves : longest, []);
@@ -375,14 +380,18 @@ export async function createSession(project: Project, { saved }: { saved?: strin
     execute_action: ({ name, args = {}, tick }) => {
       if (mode !== "playing") throw new Refusal("stopped", "The game is stopped. Call resume first");
       if (tick !== undefined && tick !== shown.tick) throw new Refusal("stale", `This was meant for turn ${tick}, but the page shows turn ${shown.tick}`);
-      const { line, studio, world } = current();
+      const { line, world } = current();
+      // Whoever plays on from an old line gets the rules that are in the files now. Only a trial keeps its own
+      const isTried = trial !== null && Object.values(trial.lines).includes(line.id);
+      const version = isTried ? line.version : now;
+      const studio = games.get(version)!;
       const action = { ...args, type: name };
       if (!Object.hasOwn(studio.game.actions, name)) throw new Refusal("unknown-action", `There is no action "${name}"`);
       const result = step(studio.game, world, [action]);
       if (result.rejected.length > 0) throw new Refusal("unavailable", result.rejected[0].reason);
       let target = line;
-      if (shown.tick < lastOf(line)) {
-        target = addLine(line.version, { line: line.id, tick: shown.tick }, createRecorder<AnyGame>(studio.game, { world }));
+      if (shown.tick < lastOf(line) || version !== line.version) {
+        target = addLine(version, { line: line.id, tick: shown.tick }, createRecorder<AnyGame>(studio.game, { world }));
         if (trial) for (const choice of ["old", "new"] as const) if (trial.lines[choice] === line.id) trial.lines[choice] = target.id;
       }
       advance(target, target === line ? result : step(studio.game, target.recorder.world, [action]));
@@ -447,8 +456,7 @@ export async function createSession(project: Project, { saved }: { saved?: strin
     open_note: ({ note: id }) => {
       const note = noteOf(id);
       const found = findMoment(note, games.get(now)!);
-      const same = [...lines.values()].find((line) => note.moment.tick >= firstOf(line) && note.moment.tick <= lastOf(line) && _hashWorld(worldAt(line, note.moment.tick)) === note.moment.hash);
-      if (found.kind !== "lost") show(same ?? addLine(now, null, found.recorder), note.moment.tick);
+      if (found.kind !== "lost") show(linesThrough(note)[0] ?? addLine(now, null, found.recorder), note.moment.tick);
       mode = "stopped";
       openNote = note.id;
       pointed = null;
@@ -457,12 +465,12 @@ export async function createSession(project: Project, { saved }: { saved?: strin
     offer_change: async ({ note: id, ...offer }) => {
       const note = noteOf(id);
       if (note.answer?.decided?.kept === "new") throw new Refusal("decided", `The change for note ${id} was kept already. Write a new note`);
+      if (trial?.note === id) throw new Refusal("busy", `Someone is trying the change for note ${id} now. wait_for_news says when they have decided`);
       const { version, ...made } = await project.offer(note, offer as Offer);
       versions.set(version.id, version);
       momentWorld(note, await load(version.id)); // Refuses rules that cannot go on from there
       const look = firstLook(note, await load(version.id));
       await change({ ...note, answer: { words: offer.words, ...made, version: version.id, base: now, decided: null } });
-      if (trial?.note === id) trial = null;
       // Who plays or looks at something goes on with it. The note says that it has an answer
       if (mode === "stopped" && pointed === null && !trial) openNote ??= id;
       return { words: `Offer a change for note ${id}: “${offer.words}”`, reply: { files: made.files, firstLook: look } };
@@ -479,20 +487,20 @@ export async function createSession(project: Project, { saved }: { saved?: strin
           note = { ...note, answer: { ...answer!, ...made, version: fresh.id, base: now } };
           await change(note);
         }
-        const from = { line: shown.line, tick: note.moment.tick };
-        const parent = [...lines.values()].find((line) => from.tick >= firstOf(line) && from.tick <= lastOf(line) && _hashWorld(worldAt(line, from.tick)) === note.moment.hash);
+        const [parent] = linesThrough(note);
+        const { tick } = note.moment;
         const start = async (code: string) => {
           const studio = await load(code);
-          return addLine(code, parent ? { line: parent.id, tick: from.tick } : null, createRecorder<AnyGame>(studio.game, { world: momentWorld(note, studio) })).id;
+          return addLine(code, parent ? { line: parent.id, tick } : null, createRecorder<AnyGame>(studio.game, { world: momentWorld(note, studio) })).id;
         };
-        trial = { note: note.id, blind, tick: note.moment.tick, lines: { old: await start(now), new: await start(note.answer!.version) }, showing: "old" };
+        trial = { note: note.id, blind, tick, lines: { old: await start(now), new: await start(note.answer!.version) }, showing: "old" };
       }
       const tick = lineOf(trial.lines[trial.showing]).id === shown.line ? shown.tick : null;
       const choice = trial.showing = choiceOf(version);
       if (again) {
         const line = lineOf(trial.lines[choice]);
-        const { studio, start } = { studio: gameOf(line), start: momentWorld(note, gameOf(line)) };
-        addLine(line.version, line.parent && firstOf(line) === trial.tick ? line.parent : null, createRecorder<AnyGame>(studio.game, { world: start }), line.id);
+        const studio = gameOf(line);
+        addLine(line.version, line.parent && firstOf(line) === trial.tick ? line.parent : null, createRecorder<AnyGame>(studio.game, { world: momentWorld(note, studio) }), line.id);
       }
       const line = lineOf(trial.lines[choice]);
       openNote = null;
