@@ -693,6 +693,19 @@ A pixel belonged to a triangle or not, so every slanted or round edge had steps.
 
 `cargo test -p arcane-core --test renderer_gpu_tests -- --ignored --nocapture the_cost_of_shapes` measures it again.
 
+**What games pay.** A run of shapes adds one render pass and one draw call in a window. On a page the first run of a frame adds one pass and each further one up to two, because a page drew sprites and shapes in one pass. Counted from the frames that games submit, over 1,500 frames with random keys and taps for each demo (100 for `isometric-dungeon`), and over all rooms of a second game that a script plays. Usual frame, and the most in one frame:
+
+| | Runs of shapes | Passes on a page | Draw calls on a page |
+| --- | ---: | ---: | ---: |
+| 24 of 35 demos | none | as before | as before |
+| `juice-showcase`, `lighting-showcase`, `isometric-dungeon` | 0, most 1 | 1, most 1 → 2 | 1 more at most |
+| `breakout`, `sdf-vs-sprite`, `shapes-showcase` | 1 | 1 → 2 | 1 more |
+| `asteroids` | 1, most 2 | 1 → 2, most 1 → 4 | 1 more, most 2 |
+| `hex-strategy` | 2 | 1 → 4 | 21 → 23 |
+| The second game, about a museum | 3, most 5 | 2 → 6, most 6 → 10 | 18 → 21, most 31 → 34 |
+
+`hello-world` has one run and `physics-playground` had none, both counted in a window. `audio-showcase` was not counted and calls no shapes. A HUD of texts, bars and panels has no runs, because `drawRect()`, `drawBar()`, `drawPanel()` and `hud` draw sprites. So most games pay nothing or little, and **the largest one pays four passes in a usual frame, which no phone has timed.** To leave upright rectangles out of the layer would not help: only the run of `hello-world` and a line in `lighting-showcase` are of that kind.
+
 ### Limits
 - Shapes that touch have a seam if a sprite or another mask comes between them, on a layer in the middle. They are in two layers then, and each covers a part of the pixel.
 - Four samples give an edge five steps. A line thinner than half a pixel can still be uneven.
@@ -700,4 +713,4 @@ A pixel belonged to a triangle or not, so every slanted or round edge had steps.
 - A line that is 1 thick and lies on whole numbers covers half of two rows, where the screen has one pixel for each unit.
 - The layer keeps 8 bits, so half-transparent shapes can differ by 2 of 255 from before.
 
-**This would change it:** a timing on a phone that shows the layers to be too slow for a game with few runs of shapes. Then the third option is next, with sprites that keep their hard edges in the shader.
+**This would change it:** a timing on a phone that shows the layers to be too slow for a game with up to five runs of shapes. Then the third option is next, with sprites that keep their hard edges in the shader.
