@@ -162,6 +162,26 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     }
   },
 
+  async "a field of the page gets its keys, and the game does not"() {
+    const page = await open("/tools/hunt/");
+    const hero = () => page.evaluate(agent("inspect('hero')"));
+    const before = await hero();
+    await page.evaluate("void document.body.append(Object.assign(document.createElement('textarea'), { id: 'field' }))");
+    await page.evaluate("document.querySelector('#field').focus()");
+    for (const key of ["a", " ", "'", "/", "b", "c"]) await page.key(key, { code: key === " " ? "Space" : `Key${key}` });
+    // Without this number a browser does not delete
+    for (const type of ["rawKeyDown", "keyUp"]) await page.call("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+    await page.key("ArrowUp");
+    await page.frames(2);
+    assert.equal(await page.evaluate("document.querySelector('#field').value"), "a '/b");
+    assert.deepEqual(await hero(), before);
+    await page.evaluate("document.querySelector('#field').blur()");
+    await page.key("ArrowUp");
+    await page.frames(2);
+    assert.notDeepEqual(await hero(), before);
+    await closeClean(page);
+  },
+
   async "a save survives a reload"() {
     const page = await open("/tools/hunt/");
     await page.key("ArrowUp");

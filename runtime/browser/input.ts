@@ -45,6 +45,12 @@ export function keyNames({ key, code }: KeyEvent): string[] {
   return plain === undefined || plain === name || /\p{L}/u.test(key) ? [name] : [name, plain];
 }
 
+/** Whether somebody writes into this part of the page. Its keys are not for the game, and Space and the arrows have to work there. */
+export function takesText(target: any): boolean {
+  if (target?.isContentEditable || /^(TEXTAREA|SELECT)$/.test(target?.tagName)) return true;
+  return target?.tagName === "INPUT" && !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(target.type);
+}
+
 /** Keys that scroll the page or leave the game. */
 const TAKEN = /^(Arrow.+|Space|Tab|Backspace|PageUp|PageDown|Home|End|'|\/)$/;
 
