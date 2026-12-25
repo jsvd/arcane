@@ -106,6 +106,8 @@ clearance(level.solids, tileArea(3, 2), 0)?.height;       // 112. A troll 120 hi
 
 Things that only touch do not collide, so an actor 112 high fits. When two answers are equal, the smaller ID wins.
 
+`occupants(…).length === 0` asks whether a place is free. It takes well under a microsecond with a dozen solids in Node. If you ask hundreds of times in a frame, look walls up in your map first, and give it only the other solids: walls with rooms as holes in them are the dearest ones to compare.
+
 Draw and click:
 
 ```typescript
