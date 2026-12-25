@@ -86,6 +86,8 @@ arcane dev
 
 **The published version, 0.26.1, is older than this page.** What the [changelog](CHANGELOG.md) lists under *Unreleased* needs a build [from source](#development).
 
+Is your game from an older version? [Upgrading a game](docs/upgrading.md) says what breaks and what to write instead.
+
 Save a change to reload the game. A game on `step` goes on at the same tick, and other games start over. If the new code fails, the old code goes on. See [Hot Reload](docs/testing-hot-reload.md).
 
 ## Features
