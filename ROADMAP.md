@@ -77,7 +77,7 @@ For each study, link a reproducible prototype, a quality comparison against a ba
 - [One search leads many figures](https://github.com/jsvd/arcane/issues/207) to a goal, and says whether a new tower would close the last way.
 - [Field of view](https://github.com/jsvd/arcane/issues/208) gives two figures on the floor the same answer about each other.
 
-Three more are optional and start with a question: [testing games that are too large to visit every state](https://github.com/jsvd/arcane/issues/209), [Jump Point Search](https://github.com/jsvd/arcane/issues/210) and [pairs of bodies](https://github.com/jsvd/arcane/issues/211). A measured result that says no is a proper end for them. What was left out, and when to look again, is in [the decision](https://github.com/jsvd/arcane/issues/55#issuecomment-8065940117).
+One more is an optional study: [testing games that are too large to visit every state](https://github.com/jsvd/arcane/issues/209). A measured result that says no is a proper end for it. [Jump Point Search](https://github.com/jsvd/arcane/issues/210) and [pairs of bodies](https://github.com/jsvd/arcane/issues/211) are not planned for now, [and here is why](https://github.com/jsvd/arcane/issues/55#issuecomment-8066429913). What else was left out is in [the first decision](https://github.com/jsvd/arcane/issues/55#issuecomment-8065940117).
 
 [Embedded 3D](https://github.com/jsvd/arcane/issues/33) is not planned for now. The maintainer decided this on 24 December 2026.
 
