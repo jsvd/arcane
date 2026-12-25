@@ -208,7 +208,7 @@ So what this page says about shadow rays still holds: walls stop light, the boun
 
 ## Timing a real graphics chip
 
-**One phone was timed, no computer yet.** The [benchmark](../../scripts/lighting/benchmark/index.ts) is a page with one button. It takes about a minute, shows a table and copies a text. It sends nothing.
+**One phone was timed twice, no computer yet.** The [benchmark](../../scripts/lighting/benchmark/index.ts) is a page with one button. It takes about a minute, shows a table and copies a text. It sends nothing.
 
 ```sh
 node runtime/browser/build.mjs scripts/lighting/benchmark/index.ts --out dist/light --title "Light benchmark"
@@ -225,6 +225,8 @@ Without a cable a phone needs an `https` address, as for [every build](../browse
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | [iPhone](lighting-elevation/devices/iphone-2026-12-24.txt), Apple, iOS 18.7, the Claude app (WebKit). Version 1 | 1290 × 2355 | Slope | 0.23 | **11.8** | **9.9** | 166 | 0.66 | 0.96 | **10.1** | Light in space off, as a setting |
 | The same | 1280 × 720 | Slope | 0.08 | 3.7 | 3.0 | 51.2 | 0.20 | 0.29 | **7.9** | Within the limit, except global illumination |
+| [The same iPhone](lighting-elevation/devices/iphone-2026-12-25.txt), one day later. Version 2, boxes are skipped | 1290 × 2355 | Slope | 0.23 | **14.5** | **11.8** | - | 0.71 | 0.94 | **11.0** | [A level in tiles may have light](#the-second-run-on-the-same-iphone) |
+| The same | 1280 × 720 | Slope | 0.09 | **4.4** | 3.5 | 59.4 | 0.20 | 0.29 | **7.7** | The same |
 
 Milliseconds. **Bold** is more than 4 where a rule asks.
 
@@ -244,6 +246,27 @@ One test of one box costs 0.053 ns for a pixel at both sizes, from the differenc
 
 This is one phone, and it says nothing about others. A computer is still missing.
 
+### The second run, on the same iPhone
+
+Reported by the maintainer on 25 December 2026, with version 2 and the shader that [skips boxes](#skipping-boxes-that-cannot-matter). 3 rounds in 46 s and no warning, so the run counts. Three times the pictures took 2.95 times as long, and the same work took 1.02 times as long at the end.
+
+What light adds to a level that is drawn tile by tile, in milliseconds:
+
+| | 1 lamp | 4 lamps | 8 lamps |
+| --- | ---: | ---: | ---: |
+| 16 boxes, 1290 × 2355 | 2.1 | **3.4** | 5.4 |
+| 64 boxes, 1290 × 2355 | 2.8 | 5.0 | 7.8 |
+| 16 boxes, 1280 × 720 | 0.74 | 1.2 | 2.4 |
+| 64 boxes, 1280 × 720 | 0.94 | 1.7 | 3.6 |
+
+By the [rules from before this run](#before-the-second-run):
+
+- **Rays are recommended for a level drawn tile by tile.** 16 boxes and 4 lamps cost 3.4 ms on its own screen, and 4 were allowed.
+- **How many:** 16 boxes with 4 lamps, or 64 with 1. At 1280 × 720 everything in the table fits. For ground that is one sprite, on its own screen: 4 boxes and 1 lamp (1.8 ms) with either kind, or 16 boxes and 1 lamp with floors (3.8 ms). 16 boxes and 1 lamp with rays take 4.1 ms and miss it.
+- **The worst case got too slow:** 14.5 ms where 13.0 were allowed, 1.23 times the first run. Floors with the same boxes went from 9.9 to 11.8. Light without boxes, which uses other shaders, changed by up to 9% between the two days, so a part of it can be the phone. [#200](https://github.com/jsvd/arcane/issues/200) looks at the loop again.
+
+The calculation from before the run was too kind. It expected 0.3 ms for the tests and up to 2 ms for each layer of sprites, and did not say what a level costs together.
+
 ### Skipping boxes that cannot matter
 
 For [#170](https://github.com/jsvd/arcane/issues/170), after this result. A box can only shade a sprite if it reaches into the space between the box of the sprite and the lamp. The shader now works that out for each sprite, see [ADR-037](../technical-decisions.md#adr-037-the-corners-of-a-sprite-find-its-boxes). A pixel that is cut out is no longer lit either.
@@ -260,9 +283,9 @@ Tests of a box and lit pixels, for each pixel of the picture. Hidden pixels of s
 
 **The pictures are the same.** 442 of them have the same bytes as with the shader from before, among them 300 with random boxes, lamps and figures. In a native window 351 frames are the same: all 246 of `check-rays.mjs`, and the gatehouse. Six faults put into the shader are each noticed. A GPU test compares random levels with every box tested in 64-bit numbers.
 
-**Time, on software rendering only.** Parts of the time from before, for the light of the phone's picture at a third of its size: 0.70 for the level with 16 boxes and 4 lamps, 0.35 with 64 boxes. **The worst case got slower**: 1.3 times as long in Chromium, and 1.5 times with Mesa. Both draw on a processor, which needs long to find the next bit of a mask. A graphics chip has an instruction for that, but nobody has timed it there.
+**Time, on software rendering only.** Parts of the time from before, for the light of the phone's picture at a third of its size: 0.70 for the level with 16 boxes and 4 lamps, 0.35 with 64 boxes. **The worst case got slower**: 1.3 times as long in Chromium, and 1.5 times with Mesa. Both draw on a processor, which needs long to find the next bit of a mask. A graphics chip has an instruction for that. The phone still needed [1.23 times as long](#the-second-run-on-the-same-iphone).
 
-By the 0.053 ns of the phone, the tests of the level with 16 boxes and 4 lamps would go from 4.0 to 0.3 ms on its screen, and with 64 boxes from 18 to 0.5 ms. The rest of the light stays: up to 2 ms for each layer of sprites, with 4 lamps that reach everything. **This is a calculation and not a result.**
+By the 0.053 ns of the phone, the tests of the level with 16 boxes and 4 lamps would go from 4.0 to 0.3 ms on its screen, and with 64 boxes from 18 to 0.5 ms. The rest of the light stays: up to 2 ms for each layer of sprites, with 4 lamps that reach everything. **This was a calculation.** The [result](#the-second-run-on-the-same-iphone) for the whole light is 3.4 and 5.0 ms.
 
 ### One light for each pixel of the art
 

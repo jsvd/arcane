@@ -333,9 +333,9 @@ const { leftOut } = lightSpace({
 
 - `x`, `y`, `z` and `radius` are units of space, 64 to a tile. Intensity 1 is full light one tile away.
 - Give it all solids, also those that a cutaway hides. A frame takes 8 lamps and 256 boxes, and `leftOut` counts the rest.
-- **It is slow on phones.** Give players a key to switch it off, and start without it there: skip the call, and everything is lit as before. On the one iPhone that was timed, 4 ms allow 16 tests for each pixel of the screen. A test is one lamp and one box that can stand between it and the sprite.
-- Draw floors and walls tile by tile, with a sprite for each of `tileParts()`, and give lamps a small `radius`. Then most boxes cannot stand between, and are skipped: 1 to 3 tests are left. Ground that is one large sprite tests every box for every lamp, so 1 lamp and 16 boxes are the most.
-- `"floors"` saves only the walls that it leaves out. With the same boxes it was 16% faster.
+- **Draw floors and walls tile by tile**, with a sprite for each of `tileParts()`, and give lamps a small `radius`. Then most boxes cannot stand between a sprite and a lamp, and are skipped. On the one iPhone that was timed, 16 boxes and 4 lamps took 3.4 ms of a frame that way, and 14.5 ms with ground that is one large sprite.
+- **Let players switch it off:** skip the call, and everything is lit as before. On phones, start with it only in a level drawn in tiles with up to 16 boxes and 4 lamps.
+- `"floors"` saves only the walls that it leaves out. With the same boxes it was 16 to 19% faster.
 - In a browser, `setMaxPixelRatio(1)` draws 2 to 9 times fewer pixels on a phone. Everything has softer edges then.
 - It decides nothing. Use `checkLine()` in a rule for who sees whom.
 
