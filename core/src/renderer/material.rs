@@ -40,9 +40,9 @@ const TEXTURE: wgpu::BindingType = wgpu::BindingType::Texture {
     sample_type: wgpu::TextureSampleType::Float { filterable: true },
 };
 
-fn layout(device: &wgpu::Device, label: &str, bindings: &[wgpu::BindingType]) -> wgpu::BindGroupLayout {
+fn layout(device: &wgpu::Device, label: &str, stages: wgpu::ShaderStages, bindings: &[wgpu::BindingType]) -> wgpu::BindGroupLayout {
     let entries: Vec<_> = bindings.iter().zip(0..).map(|(&ty, binding)| wgpu::BindGroupLayoutEntry {
-        binding, visibility: wgpu::ShaderStages::FRAGMENT, ty, count: None,
+        binding, visibility: stages, ty, count: None,
     }).collect();
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries: &entries })
 }
@@ -50,7 +50,12 @@ fn layout(device: &wgpu::Device, label: &str, bindings: &[wgpu::BindingType]) ->
 /// Lights, the light of GI with its sampler, and with `space` the lights that have a height.
 pub(super) fn lighting_layout(device: &wgpu::Device, space: bool) -> wgpu::BindGroupLayout {
     let bindings = [UNIFORM, TEXTURE, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), UNIFORM];
-    layout(device, "material_lighting_layout", &bindings[..if space { 4 } else { 3 }])
+    if space {
+        // The corners of a sprite find out which of the boxes matter for it
+        layout(device, "space_lighting_layout", wgpu::ShaderStages::VERTEX_FRAGMENT, &bindings)
+    } else {
+        layout(device, "material_lighting_layout", wgpu::ShaderStages::FRAGMENT, &bindings[..3])
+    }
 }
 
 impl Materials {
@@ -68,7 +73,7 @@ impl Materials {
             ),
         });
         let lighting_layout = lighting_layout(device, false);
-        let material_layout = layout(device, "material_layout", &[TEXTURE, TEXTURE, UNIFORM]);
+        let material_layout = layout(device, "material_layout", wgpu::ShaderStages::FRAGMENT, &[TEXTURE, TEXTURE, UNIFORM]);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("material_pipeline_layout"),
             bind_group_layouts: &[camera_layout, texture_layout, &lighting_layout, &material_layout],

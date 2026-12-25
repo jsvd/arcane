@@ -54,6 +54,11 @@ describe("registerAgent", () => {
     const agent = makeAgent();
     assert.equal((globalThis as any).__arcaneAgent, agent);
   });
+
+  it("refuses the form of 0.26 and says what it needs", () => {
+    const old = { name: "old", getState: makeState, setState: () => {} };
+    assert.throws(() => registerAgent(old as any), /needs `game`, `world` and `commit`, or `name` and `probes`/);
+  });
 });
 
 // --- getState ---

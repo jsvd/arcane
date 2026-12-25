@@ -12,11 +12,20 @@ export type TouchPoint = Point & { identifier: number };
 export type Box = { left: number; top: number; scale: number };
 type Size = { width: number; height: number };
 
-/** What a game sees of a picture with this size on the page. If that is less than it needs, everything is drawn smaller. */
-export function fitViewport({ width, height }: Size, least: Size, pixelRatio: number): { viewport: FrameInput["viewport"]; scale: number } {
+/**
+ * What a game sees of a picture with this size on the page, and the device pixels to draw. If the game needs more room,
+ * everything is drawn smaller. `most`: device pixels for each logical one along a side, or null for all that there are.
+ */
+export function fitViewport(
+  { width, height }: Size, least: Size, pixelRatio: number, most: number | null = null,
+): { viewport: FrameInput["viewport"]; scale: number; picture: Size } {
   const scale = Math.min(1, width / (least.width || 1), height / (least.height || 1));
   const units = (size: number) => scale === 1 ? size : Math.round(size / scale);
-  return { viewport: { width: units(width), height: units(height), scale: pixelRatio * scale }, scale };
+  const ratio = most === null ? pixelRatio : Math.min(pixelRatio, most / scale);
+  return {
+    viewport: { width: units(width), height: units(height), scale: ratio * scale }, scale,
+    picture: { width: Math.round(width * ratio), height: Math.round(height * ratio) },
+  };
 }
 
 /** What a key types without Shift on a US keyboard. A page cannot ask for the layout. */

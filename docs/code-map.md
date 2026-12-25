@@ -22,6 +22,7 @@ arcane/
 ├── tsconfig.declarations.json     — Settings for generate-declarations.sh
 ├── .github/workflows/ci.yml      — CI: Node tests, Rust tests, GPU tests, V8 tests
 ├── .github/workflows/kani.yml    — Optional: runs scripts/kani when the file that it checks changes
+├── .github/workflows/pages.yml   — Publishes the playable demos, only when a maintainer starts it
 ├── .github/ISSUE_TEMPLATE/       — Forms for new issues
 ├── .github/PULL_REQUEST_TEMPLATE.md — What a pull request reports
 ├── .claude/                         — Optional helpers for Claude Code: agents/ and skills/. See docs/agent-tooling.md
@@ -47,6 +48,7 @@ arcane/
 │   ├── development-workflow.md    — Parallel dev, model selection, worktrees
 │   ├── roadmap.md                 — Historical phase archive
 │   ├── technical-decisions.md     — ADR-style decision log
+│   ├── upgrading.md               — Moving a game to a newer version of the engine: what breaks, and what to write instead
 │   ├── save-migrations.md         — Save versions, writing a migration, replays and saves
 │   ├── reviewing-promises.md      — What CI flags when a promise gets weaker, and how to accept a change
 │   ├── verification.md            — Which evidence supports which claim, and how to report it
@@ -107,7 +109,7 @@ arcane/
 │   │   │       ├── color.wgsl     — to_linear(): the one place that turns a color into light
 │   │   │       ├── sprite.wgsl    — Instanced sprite shader with lighting (3 bind groups)
 │   │   │       ├── material.wgsl  — The same with normal maps and emission (4 bind groups)
-│   │   │       ├── space_light.wgsl — The place of a pixel in space, and lines from it to lamps
+│   │   │       ├── space_light.wgsl — Which boxes can shade a sprite, the place of a pixel in space, and lines from it to lamps
 │   │   │       ├── radiance.wgsl    — GI compute shader (3-pass)
 │   │   │       ├── geom.wgsl        — Geometry vertex+color shader
 │   │   │   │   ├── sdf_primitives.wgsl — Distance functions of the basic shapes
@@ -136,6 +138,7 @@ arcane/
 │   ├── Cargo.toml
 │   ├── build.rs                  — Embeds runtime, templates and catalog in the binary
 │   ├── tests/ask.rs              — Tests of understand, explain and impact
+│   ├── tests/other_version.rs    — What a project of an older version is told
 │   ├── tests/type_check.rs       — Which projects `arcane test` hands to tsc, and how often
 │   └── src/
 │       ├── main.rs                — clap CLI entrypoint
@@ -430,7 +433,8 @@ arcane/
 │   ├── replay-failure.mjs         — Play saved failures again, or change what they expect
 │   ├── inbetween/                 — Rejected prototype for middle frames of sprites, and its test character: see docs/audits
 │   ├── kani/                      — Optional: claims about a ball against a polygon in narrowphase.rs, for Kani and for random numbers, and mistakes that break them: see docs/audits
-│   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits. Its scene also checks lightSpace(), and benchmark/ times all lights on a graphics chip
+│   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits. Its scene also checks lightSpace(), check-skips.mjs shows that skipped boxes change no pixel, and benchmark/ times all lights on a graphics chip
+│   ├── papers/                    — Two demos of techniques from papers, outside the engine: mist that makes way for people, and stretch and lag for a rig: see its README and docs/audits
 │   ├── layers/                    — Rejected prototype that splits a picture into layers, meshes from alpha, and its test character: see docs/audits
 │   ├── physics/                   — Prototype of RFC 2: rigid bodies in the state, a game that uses them, and the comparison with Rust
 │   ├── studio/                    — Prototype of RFC 3: a page to play, point, write notes and try changes, and the same as tools of an MCP server
@@ -441,6 +445,7 @@ arcane/
 │   ├── check-agent-window.mjs     — Plays frames in a real window and compares pictures with ticks
 │   ├── verify.mjs                 — Runs the checks of CI here and says what passed, failed or was skipped
 │   ├── bump-version.sh            — Changes the engine version in the working tree, everywhere
+│   ├── build-pages.mjs            — A folder with playable demos and a page that lists them, for GitHub Pages
 │   ├── check-version.mjs          — Checks that all copies of the version agree, and before a release its notes and tag
 │   ├── check-camera-window.mjs    — Checks in a real window where the camera puts the world
 │   ├── check-branches.mjs         — Compares rules in a window, takes pictures of both, plays on in one and goes back

@@ -1,7 +1,7 @@
 /** Turns a run into words, a table and a text to copy. */
 import { costOf, MIN_ROUNDS, slowdown } from "./measure.ts";
 import type { Cost, Run } from "./measure.ts";
-import { BOXES, LAMPS, NO_LIGHT, sameLight, TYPICAL } from "./scene.ts";
+import { BOXES, LAMPS, LEVEL_BOXES, NO_LIGHT, sameLight, TYPICAL } from "./scene.ts";
 import type { Light } from "./scene.ts";
 
 /** Milliseconds that a frame has when the display shows 60 in a second. */
@@ -28,7 +28,7 @@ export function formatMs(ms: number): string {
 
 const count = (number: number, word: string) => `${number} ${word}${number === 1 ? "" : word === "box" ? "es" : "s"}`;
 const KINDS: Record<Light["kind"], string> = {
-  none: "No light", points: "Point lights", normals: "Point lights with normal maps", gi: "Global illumination", floors: "Floors", rays: "Rays",
+  none: "No light", points: "Point lights", normals: "Point lights with normal maps", gi: "Global illumination", floors: "Floors", rays: "Rays", level: "Level",
 };
 export function nameOf({ kind, lamps, boxes }: Light): string {
   return [KINDS[kind], ...(boxes ? [count(boxes, "box")] : []), ...(lamps ? [count(lamps, "lamp")] : [])].join(", ");
@@ -56,6 +56,7 @@ export const ROWS: readonly Row[] = [
   { title: "Global light", lights: [{ kind: "gi", lamps: 4, boxes: 0 }] },
   ...(["floors", "rays"] as const).flatMap((kind) => BOXES.map((boxes): Row =>
     ({ title: `${KINDS[kind]}, ${boxes}`, lights: LAMPS.map((lamps) => ({ kind, lamps, boxes })) }))),
+  ...LEVEL_BOXES.map((boxes): Row => ({ title: `${KINDS.level}, ${boxes}`, lights: LAMPS.map((lamps) => ({ kind: "level", lamps, boxes })) })),
 ];
 
 /** What a reader has to know before believing the numbers. */
@@ -75,7 +76,7 @@ export function warnings(run: Run, { stopped, interruptions }: Pick<About, "stop
 export function reportText(run: Run, about: About): string {
   const cell = ({ ms, spread }: Cost) => Number.isNaN(ms) ? "-" : `${formatMs(ms)}±${formatMs(spread)}`;
   return [
-    "Arcane light benchmark, version 1",
+    "Arcane light benchmark, version 2",
     `Device: ${about.device}`, `Graphics: ${about.gpu}`, `Browser: ${about.browser}`,
     `Method: ${about.method}`,
     `${count(run.rounds.length, "round")} in ${Math.round(run.seconds)} s. Three times the pictures took ${(run.growth * 3).toFixed(2)} times as long. ` +

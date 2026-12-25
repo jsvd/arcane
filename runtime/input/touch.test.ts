@@ -1,7 +1,7 @@
 import { assert, describe, it } from "../testing/harness.ts";
 import { recordFrame } from "../testing/frames.ts";
 import { headless } from "../host/index.ts";
-import { setMinViewport } from "../rendering/index.ts";
+import { setMaxPixelRatio, setMinViewport } from "../rendering/index.ts";
 import { createInputMap, setTouchControls } from "./index.ts";
 
 /** What the page is told in the next frame. */
@@ -39,5 +39,16 @@ describe("setMinViewport", () => {
     assert.deepEqual(told().minViewport, { width: 480, height: 0 });
     for (const [width, height] of [[-1, 5], [NaN, 5], [5, Infinity]]) assert.throws(() => setMinViewport(width, height), /is not a size/);
     setMinViewport(800, 600);
+  });
+});
+
+describe("setMaxPixelRatio", () => {
+  it("is no limit until a game sets one, and cannot make a picture coarser than the game", () => {
+    assert.equal(told().maxPixelRatio, null);
+    setMaxPixelRatio(1.5);
+    assert.equal(told().maxPixelRatio, 1.5);
+    for (const most of [0.99, 0, -1, NaN]) assert.throws(() => setMaxPixelRatio(most), /is not 1 or more/);
+    setMaxPixelRatio(Infinity);
+    assert.equal(told().maxPixelRatio, null);
   });
 });

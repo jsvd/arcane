@@ -185,6 +185,89 @@ fn a_figure_is_lit_where_it_stands() {
     roof.check_point("under a roof", head, None);
 }
 
+/// Whether a box is on the straight way between two points. Touching it is not enough.
+fn stopped(from: P, to: P, boxes: &[SpaceBox]) -> bool {
+    boxes.iter().any(|SpaceBox { low, high }| {
+        let (mut start, mut end) = (0.0f64, 1.0f64);
+        for axis in 0..3 {
+            let (low, high, way) = (f64::from(low[axis]), f64::from(high[axis]), to[axis] - from[axis]);
+            if way == 0.0 {
+                if from[axis] <= low || from[axis] >= high { return false; }
+                continue;
+            }
+            let sides = [(low - from[axis]) / way, (high - from[axis]) / way];
+            start = start.max(sides[0].min(sides[1]));
+            end = end.min(sides[0].max(sides[1]));
+        }
+        start < end
+    })
+}
+
+/// The shader works out for each sprite which boxes can be in the way, and tests no others. Here every box is tested, for
+/// levels with boxes and lamps anywhere. In every second one all sides and lamps lie on a grid, so that many share a plane.
+#[test]
+#[ignore] // requires GPU
+fn no_box_in_the_way_is_left_out() {
+    let mut stage = Stage::new();
+    let seed = std::cell::Cell::new(1u32);
+    let random = |low: f64, high: f64| {
+        seed.set(seed.get().wrapping_mul(1664525).wrapping_add(1013904223));
+        low + (high - low) * f64::from(seed.get() >> 8) / f64::from(1 << 24)
+    };
+    let (mut lit, mut shaded) = (0, 0);
+    for level in 0..240 {
+        let on_grid = |v: f64| if level % 2 == 0 { (v / 16.0).round() * 16.0 } else { v };
+        let place = |[x, y, z]: P, [w, d, h]: P| {
+            let low = [x, y, z].map(|v| on_grid(random(v - 16.0, v + 16.0)));
+            let size = [w, d, h].map(|v| on_grid(random(0.0, v)).max(if level % 2 == 0 { 16.0 } else { 2.0 }));
+            space_box(low.map(|v| v as f32), [0, 1, 2].map(|i| (low[i] + size[i]) as f32))
+        };
+        let shows = place([80.0, 60.0, -16.0], [80.0, 80.0, 60.0]);
+        // With 200 boxes and 8 lamps, some lamps have to share their list
+        let mut boxes = vec![shows];
+        for _ in 0..[3, 20, 60, 200][level % 4] {
+            let flat = random(0.0, 1.0) < 0.4;
+            let at = [random(-150.0, 350.0), random(-150.0, 350.0), random(-40.0, 200.0)];
+            boxes.push(if flat { place(at, [200.0, 200.0, 10.0]) } else { place(at, [40.0, 40.0, 90.0]) });
+        }
+        let lamps: Vec<SpaceLight> = (0..1 + level % 8).map(|_| {
+            let at = [random(-100.0, 350.0), random(-100.0, 350.0), random(0.0, 260.0)].map(on_grid);
+            white_lamp(at, random(0.3, 1.5) as f32)
+        }).collect();
+        let shot = stage.in_space(&[showing(shows, false)], Some(&lighting(&lamps, &boxes)));
+
+        let [low, high] = [shows.low, shows.high].map(|corner| corner.map(f64::from));
+        for pixel in 0..32 * 32 {
+            let [px, py] = [f64::from(pixel % 32) * 2.0 + 0.5, f64::from(pixel / 32) * 2.0 + 0.5];
+            // The line of sight at height 0, and every point on it `t` higher
+            let ground = [2.0 * (py + 16.0) + px, 2.0 * (py + 16.0) - px, 0.0];
+            let seen = [(EAST, high[0] - ground[0]), (SOUTH, high[1] - ground[1]), (TOP, high[2])];
+            for (normal, t) in seen {
+                let at = ground.map(|v| v + t);
+                let clear = |axis: usize| normal[axis] == 1.0 || (at[axis] > low[axis] + 0.5 && at[axis] < high[axis] - 0.5);
+                if !(0..3).all(clear) { continue; }
+                // The line starts 0.05 before the surface. At the edge of a shadow the point may fall on either side
+                let near = [[0.0; 3], [0.1, 0.1, 0.1], [-0.1, 0.1, -0.1], [0.1, -0.1, -0.1], [-0.1, -0.1, 0.1]]
+                    .map(|by| [0, 1, 2].map(|i| at[i] + if normal[i] == 1.0 { 0.05 } else { by[i] }));
+                let mut light = AMBIENT;
+                let mut sure = true;
+                for lamp in &lamps {
+                    let lamp_at = lamp.at.map(f64::from);
+                    let shine = from_lamp(near[0], Some(normal), lamp);
+                    if shine == 0.0 { continue; }
+                    let stops = near.map(|from| stopped(from, lamp_at, &boxes));
+                    sure &= stops.iter().all(|&s| s == stops[0]);
+                    if stops[0] { shaded += 1; } else { lit += 1; light += shine; }
+                }
+                if !sure || light > 0.99 { continue; }
+                let (want, got) = ((255.0 * light).round() as u8, shot.target.get_pixel(&shot.pixels, px as u32, py as u32));
+                assert!(got[0].abs_diff(want) <= 2, "level {level}: {at:?} at pixel ({px}, {py}) is {got:?}, want {want}");
+            }
+        }
+    }
+    assert!(lit > 20_000 && shaded > 20_000, "{lit} ways are free and {shaded} are not");
+}
+
 /// Relief leans along the surface that the sprite shows, and turns with the picture. Emission needs no light.
 #[test]
 #[ignore] // requires GPU
@@ -302,14 +385,18 @@ fn a_thousand_sprites_in_space_stay_in_one_batch() {
         let (x, y) = ((i % 40) as f32 * 16.0, (i / 40) as f32 * 19.0);
         SpriteCommand { x, y, w: 16.0, h: 16.0, ..showing(space_box([-1000.0, -1000.0, -16.0], [3000.0, 3000.0, 0.0]), false) }
     }).collect();
-    // No box is in the way, so every line is tested against all of them
-    let scene = |rays: bool, boxes: usize| SpaceLighting {
-        rays, boxes: vec![space_box([5000.0; 3], [5001.0; 3]); boxes],
+    // Boxes that shade a part of the sprites that is out of the picture, so every line is tested against all of them
+    let near = space_box([1500.0, 1500.0, 99.0], [1501.0, 1501.0, 100.0]);
+    // Only the corners of the sprites test these
+    let far = space_box([5000.0; 3], [5001.0; 3]);
+    let scene = |rays: bool, boxes: usize, at: SpaceBox| SpaceLighting {
+        rays, boxes: vec![at; boxes],
         ..lighting(&[1, 2, 3, 4].map(|i| SpaceLight { radius: 3000.0, ..white_lamp([200.0 * f64::from(i), 300.0, 200.0], 1.0) }), &[])
     };
     for (name, space) in [
-        ("off", None), ("rays, 16 boxes", Some(scene(true, 16))), ("floors, 16 boxes", Some(scene(false, 16))),
-        ("rays, 64 boxes", Some(scene(true, 64))),
+        ("off", None), ("rays, no box", Some(scene(true, 0, near))), ("rays, 16 boxes", Some(scene(true, 16, near))),
+        ("floors, 16 boxes", Some(scene(false, 16, near))), ("rays, 64 boxes", Some(scene(true, 64, near))),
+        ("rays, 64 boxes, all skipped", Some(scene(true, 64, far))), ("rays, 256 boxes, all skipped", Some(scene(true, 256, far))),
     ] {
         let Stage { gpu, sprites: pipeline, textures, shaders } = &mut stage;
         pipeline.light_space(&gpu.device, &gpu.queue, space.as_ref());

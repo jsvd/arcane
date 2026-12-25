@@ -2,7 +2,7 @@
  * The plan of a measurement, for any way to take the time: warm up, find out how often each picture has to be drawn,
  * then time all of them in rounds, each round in another order. Nothing here knows a GPU or a page.
  */
-import { NO_LIGHT, sameLight, TYPICAL } from "./scene.ts";
+import { darkOf, sameLight, TYPICAL } from "./scene.ts";
 import type { Light } from "./scene.ts";
 
 /** A picture to time. `size` counts the sizes that are measured. */
@@ -98,7 +98,7 @@ export async function measure(jobs: readonly Job[], meter: Meter, options: Optio
     progress((now() - start) / options.seconds, job, 0);
     // What was timed before says how long this will take, because the time goes with lamps times boxes
     const before = plan.flatMap(({ ms }, i) => jobs[i].size === job.size ? [{ light: jobs[i].light, ms }] : []);
-    const dark = before.find(({ light }) => sameLight(light, NO_LIGHT))?.ms ?? 0;
+    const dark = before.find(({ light }) => sameLight(light, darkOf(job.light)))?.ms ?? 0;
     const less = before.filter(({ light }) => light.kind === job.light.kind && work(light) > 0 && work(light) < work(job.light)).at(-1);
     const expected = less ? dark + (less.ms - dark) * work(job.light) / work(less.light) : 0;
     plan.push(expected * least > meter.longest ? { copies: 0, ms: expected } : await copiesFor(job));
@@ -146,7 +146,7 @@ export type Cost = { ms: number; spread: number };
 
 /** What a job costs more than the same picture without light. For that picture itself, all that it costs. NaN if fewer than half of the rounds have it. */
 export function costOf({ jobs, rounds }: Run, job: number): Cost {
-  const dark = jobs.findIndex(({ size, light }) => size === jobs[job].size && sameLight(light, NO_LIGHT));
+  const dark = jobs.findIndex(({ size, light }) => size === jobs[job].size && sameLight(light, darkOf(jobs[job].light)));
   // Differences within a round, because a chip gets slower while it gets hot
   const list = rounds.map((times) => times[job] - (job === dark ? 0 : times[dark]));
   // One lucky round says nothing

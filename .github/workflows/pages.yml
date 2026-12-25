@@ -1,0 +1,32 @@
+name: Demo page
+
+# Publishes the playable demos on GitHub Pages. It runs only when a maintainer starts it, and it fails until
+# Settings > Pages > Source is "GitHub Actions". See docs/publishing-guide.md#playable-demos
+on:
+  workflow_dispatch:
+
+jobs:
+  publish:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: node scripts/build-pages.mjs dist/pages
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/pages
+      - uses: actions/deploy-pages@v4
+        id: deployment

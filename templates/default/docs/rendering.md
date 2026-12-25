@@ -325,7 +325,7 @@ import { drawSprite, lightSpace } from "@arcane/runtime/rendering";
 drawSprite({ ...floorSprite, depth, inSpace: part });
 drawSprite({ ...heroSprite, depth, inSpace: { ...hero, upright: true } });
 const { leftOut } = lightSpace({
-  solids: [...level.solids, hero], view: VIEW, shadows: "rays",  // or "floors": fewer boxes, light goes through walls
+  solids: [...level.solids, hero], view: VIEW, shadows: "rays",  // or "floors": light goes through walls, and it is hardly faster
   ambient: { r: 0.1, g: 0.1, b: 0.2 },
   lights: [{ x: 96, y: 96, z: 280, radius: 640, g: 0.7, b: 0.4, intensity: 3 }],
 });
@@ -333,7 +333,10 @@ const { leftOut } = lightSpace({
 
 - `x`, `y`, `z` and `radius` are units of space, 64 to a tile. Intensity 1 is full light one tile away.
 - Give it all solids, also those that a cutaway hides. A frame takes 8 lamps and 256 boxes, and `leftOut` counts the rest.
-- It was not timed on real graphics cards. Give players a key to switch it off: skip the call, and everything is lit as before.
+- **It is slow on phones.** Give players a key to switch it off, and start without it there: skip the call, and everything is lit as before. On the one iPhone that was timed, 4 ms allow 16 tests for each pixel of the screen. A test is one lamp and one box that can stand between it and the sprite.
+- Draw floors and walls tile by tile, with a sprite for each of `tileParts()`, and give lamps a small `radius`. Then most boxes cannot stand between, and are skipped: 1 to 3 tests are left. Ground that is one large sprite tests every box for every lamp, so 1 lamp and 16 boxes are the most.
+- `"floors"` saves only the walls that it leaves out. With the same boxes it was 16% faster.
+- In a browser, `setMaxPixelRatio(1)` draws 2 to 9 times fewer pixels on a phone. Everything has softer edges then.
 - It decides nothing. Use `checkLine()` in a rule for who sees whom.
 
 ## Materials: Normal Maps and Glow

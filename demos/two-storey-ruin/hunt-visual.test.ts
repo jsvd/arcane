@@ -102,7 +102,9 @@ describe("the hunt in a window", () => {
       assert.deepEqual(agent.inspect("hero"), spot);
     }
     assert.equal(agent.inspect("phase"), "escaped");
-    key("r");
+    click(on("upper", 0, 0)); // There is no R on a phone
+    assert.equal(agent.inspect("phase"), "playing");
+    assert.deepEqual(agent.inspect("hero"), on("ground", 0, 4));
   });
 
   it("walks one step of the way to a far spot, and says when there is none", () => {

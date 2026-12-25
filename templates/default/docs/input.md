@@ -71,11 +71,12 @@ In a [browser build](https://github.com/jsvd/arcane/blob/main/docs/browser.md), 
 
 ```typescript
 import { createInputMap, setTouchControls } from "@arcane/runtime/input";
-import { setMinViewport } from "@arcane/runtime/rendering";
+import { setMaxPixelRatio, setMinViewport } from "@arcane/runtime/rendering";
 
 const input = createInputMap({ left: ["ArrowLeft"], right: ["ArrowRight"], jump: ["Space", "GamepadA"] });
 setTouchControls(input, { directions: { left: "left", right: "right" }, buttons: { jump: "Jump" } });
 setMinViewport(480, 320); // optional: how much of the game has to fit. Default: 800 by 600
+setMaxPixelRatio(1); // optional: draw no more pixels than the game has. Faster on phones, with softer edges
 ```
 
 They stand beside or below the picture and show only where the screen is touched. A native window has none.

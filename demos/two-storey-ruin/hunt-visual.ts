@@ -49,13 +49,14 @@ function pointed() {
 }
 
 const game = createGame({ background: rgb(69, 85, 101) });
-game.onFrame(() => {
+game.onFrame(({ vpH }) => {
   const middle = spaceToPixels(2.5 * T, 2.5 * T, 1.75 * T, RUIN_VIEW);
   followTarget(middle.x, middle.y, 1.8);
 
   const { space, hero } = world.state;
   const act = (action: ActionOf<typeof hunt>) => commit(step(hunt, world, [action]));
-  if (isKeyPressed("r")) world = createWorld(hunt, { seed: 1 });
+  const over = world.state.phase !== "playing";
+  if (isKeyPressed("r") || (over && isMouseButtonPressed(0))) world = createWorld(hunt, { seed: 1 });
   else if (isKeyPressed("Space")) act({ type: "wait" });
   else if (isKeyPressed("s")) {
     const saved = saves.save(world);
@@ -85,8 +86,8 @@ game.onFrame(() => {
   const { phase } = world.state;
   const path = phase === "playing" ? pointed().path.slice(1) : [];
   drawHunt(world.state, decoration, { open: openRuin(world.state, FLOORS[floor]), fade, path });
-  hud.text(phase === "playing" ? "Get the relic upstairs" : phase === "escaped" ? "You have the relic" : "The ghoul has you", 16, 16);
+  hud.text(phase === "playing" ? "Get the relic upstairs" : phase === "escaped" ? "You have the relic. Click to play again" : "The ghoul has you. Click to play again", 16, 16);
   hud.text(answer, 16, 40);
-  hud.text("Click or arrows Walk   Right click Smash   Space Wait", 16, 562, { scale: 1.5 });
-  hud.text(`Tab Floor: ${FLOORS[floor]}   C ${fade ? "Fade" : "Cut away"}   F Foliage ${DENSITIES[density]}   S Save   L Load   R Restart`, 16, 580, { scale: 1.5 });
+  hud.text("Click or arrows Walk   Right click Smash   Space Wait   R Restart", 16, vpH - 38, { scale: 1.5 });
+  hud.text(`Tab Floor: ${FLOORS[floor]}   C ${fade ? "Fade" : "Cut away"}   F Foliage ${DENSITIES[density]}   S Save   L Load`, 16, vpH - 20, { scale: 1.5 });
 });

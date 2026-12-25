@@ -1,0 +1,204 @@
+# Upgrading a Game
+
+## From 0.26.1
+
+Nearly everything around state, saves and tests changed, and the old forms are gone. This page goes in the order in which you meet it. The [changelog](../CHANGELOG.md) has every change.
+
+How much work it is depends on what the game uses. It was tried on two projects made with 0.26.1:
+
+| Project | What changed |
+| --- | --- |
+| The template of 0.26.1, as it was | Two calls in `src/visual.ts`, both in [step 2](#2-correct-what-the-type-check-finds) |
+| A game of 400 lines with a store, systems, agent actions, saves, physics, lights and buttons | Its rules, saves and tests, about half of the lines. Drawing, input map, camera, tweens, particles and buttons stayed |
+
+### 1. Take the new engine files
+
+A project has a copy of the engine in `runtime/`, and a new `arcane` does not update it. Until you do, you see one of these:
+
+```text
+[arcane] This is arcane 0.27.0, but /home/me/my-game/runtime is from version 0.26.1 or older. Both have to be the same.
+There is no module /home/me/my-game/runtime/systems.
+```
+
+Commit your game first. Then take the files from a new project with the same name. Delete the old folders and do not copy over them: `systems.d.ts` would stay in `types/`, and the type check would accept a module that is gone.
+
+```bash
+cargo install arcane-engine --locked
+(cd /tmp && arcane new my-game)
+rm -r runtime types docs
+cp -r /tmp/my-game/runtime /tmp/my-game/types /tmp/my-game/docs .
+cp -r /tmp/my-game/AGENTS.md /tmp/my-game/CLAUDE.md /tmp/my-game/.claude .
+arcane check
+```
+
+If you changed `AGENTS.md`, `CLAUDE.md` or `.claude/` yourself, compare them instead of copying. `package.json` has one new line, for [browser builds](browser.md): `"web": "node runtime/browser/build.mjs src/visual.ts --out dist/web"`.
+
+### 2. Correct what the type check finds
+
+Start with the errors that name something missing. Many others, such as `Parameter 's' implicitly has an 'any' type`, only follow from them.
+
+| Message | What to write |
+| --- | --- |
+| `'name' does not exist in type 'GameConfig'` | Leave the name out of `createGame()`. It belongs to `registerAgent()` |
+| `Property 'state' does not exist on type 'Game'` | Delete `game.state(…)` and register an agent, see [below](#what-agents-see) |
+| `'getState' does not exist in type …`, or `Type 'GameState' is missing the following properties … id, revision, setup, actions` | The old form of `registerAgent()`. Also [below](#what-agents-see) |
+| `"@arcane/runtime/state" has no exported member 'createStore'`, `'set'`, `'update'`, `'transaction'` … | [From the store to `step`](#from-the-store-and-systems-to-step) |
+| `Cannot find module '@arcane/runtime/systems'` | The same |
+| `"@arcane/runtime/persistence" has no exported member 'saveGame'`, `'loadGame'`, `'enableAutoSave'` … | [Saves](#saves) |
+| `"@arcane/runtime/testing" has no exported member …`, or `'textureId' does not exist in type 'RecordedFrame'` | [Tests](#tests) |
+| `… no exported member 'stopSound'` | `stopInstance(id)`, with the ID that `playSound()` returned, or `stopAll()`. The old one did nothing |
+| `… no exported member 'easingLinear'` | `linear` |
+| `'skipBounds' does not exist in type …` | Leave it out. `getCamera()` now returns the camera that is shown, held within its bounds |
+| `'SpriteDirection' only refers to a type, but is being used as a namespace here` | `typeof SpriteDirection.N` as a type. The values are the same |
+
+#### What agents see
+
+A game without actions names what it measures. Agents look at that and press keys:
+
+```ts
+import { registerAgent } from "@arcane/runtime/agent";
+
+let state = { player: { x: 0, y: 0 }, score: 0 };
+registerAgent({ name: "my-game", probes: { player: () => state.player, score: () => state.score } });
+```
+
+If your game had `actions`, or if you want agents to preview, take back and replay, it needs `step`.
+
+#### From the store and systems to `step`
+
+Do you need it? If your rules are already functions such as `state = tick(state, dt)`, keep them. Replace `dispatch([set("hero.hp", 5)])` with `state = { ...state, hero: { ...state.hero, hp: 5 } }` and go on with [saves](#saves).
+
+`step` is for games whose rules were in systems, or whose actions agents used. All rules go into one `defineGame()`, and keys, agents and tests call them in the same way. This is a whole game:
+
+```ts
+import { registerAgent } from "@arcane/runtime/agent";
+import { createGame, hud } from "@arcane/runtime/game";
+import { isKeyDown, isKeyPressed, shakeCamera } from "@arcane/runtime/rendering";
+import { createTicker, createWorld, defineGame, step } from "@arcane/runtime/sim";
+import type { StepResult } from "@arcane/runtime/sim";
+
+type State = { x: number; hp: number; potions: number };
+
+const rules = defineGame({
+  id: "my-game",
+  revision: 1,
+  tickRate: 60,
+  events: { hurt: { amount: "int" } },
+  setup: (): State => ({ x: 0, hp: 20, potions: 2 }),
+  actions: {
+    walk: { description: "Walk for one tick", args: { dx: "int" }, run: (s, { dx }): State => ({ ...s, x: s.x + (dx * 130) / 60 }) },
+    drink: {
+      description: "Drink a potion",
+      available: (s) => s.potions > 0 || "No potions left",
+      run: (s): State => ({ ...s, potions: s.potions - 1, hp: Math.min(20, s.hp + 8) }),
+    },
+  },
+  systems: [{
+    id: "lava",
+    run(s, ctx): State {
+      if (s.x < 300) return s;
+      const amount = ctx.rng.roll("1d6");
+      ctx.emit("hurt", { amount });
+      return { ...s, x: 0, hp: Math.max(0, s.hp - amount) };
+    },
+  }],
+});
+
+const ticker = createTicker(rules);
+let world = createWorld(rules, { seed: 1 });
+
+/** The only place where the game changes, for keys and agents. */
+function commit(result: StepResult<typeof rules>): void {
+  world = result.world;
+  for (const event of result.events) if (event.type === "hurt") shakeCamera(event.amount, 0.2);
+}
+registerAgent({ game: rules, world: () => world, commit });
+
+const game = createGame();
+game.onFrame(({ dt }) => {
+  if (isKeyPressed("q")) ticker.queue({ type: "drink" });
+  ticker.advance(dt, (once) => {
+    const held = isKeyDown("ArrowRight") ? [{ type: "walk", dx: 1 } as const] : [];
+    commit(step(rules, world, [...held, ...once]));
+  });
+  hud.text(`HP ${world.state.hp}`, 10, 10);
+});
+```
+
+| Was | Is |
+| --- | --- |
+| `createStore`, `store.getState` | `createWorld(rules, { seed })` and `world.state` |
+| `store.dispatch([set(…), update(…), push(…), removeWhere(…), removeKey(…)])`, `transaction` | An action or system whose `run` returns the new state. If it refuses or throws, nothing changes |
+| `rule("drink").when(…).then(…)`, `applyRule` | An action. `available` returns `true` or the reason, and `step` puts a refused action into `rejected` |
+| `getApplicableRules` | `legalActions(rules, world.state)`, or `list_actions` for agents |
+| `extend(combat, …)` with `replaces` | A value in the state that the rule reads, set by a [start option](../templates/default/docs/simulation.md#start-options), such as `{ hard: true }`. For a feature of its own, a [module](simulation.md#modules) |
+| `store.observe(path, …)` for sounds, tweens and UI | Emit an event in the rule and read `result.events` in `commit` |
+| `store.observe(path, …)` for another rule | A reaction to an event |
+| `store.replaceState`, for undo or a new game | Assign a `world` |
+| `store.getHistory` | A recording from `createRecorder(rules, { seed })`. For what changed, `computeDiff(before, after)` |
+| `store.query`, `get`, `has` | `query(state, …)`, `get(state, …)`, `has(state, …)` |
+| `enableComponentIndex`, `getEntitiesWithComponent` | Filter the entities |
+| A PRNG in the state: `rollDice(s.rng, "1d6")`, `randomInt(s.rng, 1, 4)` | `ctx.rng.roll("1d6")`, `ctx.rng.int(1, 4)`. The world keeps the cursor, so delete the field |
+| `speed * dt` | `speed / 60`. A tick always takes the same time |
+
+A rule must not read keys, frame time or physics bodies, and must not draw or play sounds. If it does, it throws and says what to do instead. [Games with `step`](../templates/default/docs/simulation.md) has the rest.
+
+#### Saves
+
+```ts
+import { createAutoSave, createFileStorage, createSaveStore } from "@arcane/runtime/persistence";
+
+type State = { hp: number };
+let state: State = { hp: 20 };
+const saves = createSaveStore<State>({ version: 2, storage: createFileStorage() });
+
+const saved = saves.save(state, { slot: "save1", label: "Level 3" });
+if (!saved.ok) console.warn(saved.message);
+
+const loaded = saves.load("save1");
+if (loaded.ok) state = loaded.state;
+else console.warn(loaded.reason, loaded.message);
+
+const autoSave = createAutoSave({ store: saves, getState: () => state, interval: 60 });
+autoSave.update(1 / 60); // each frame, with dt
+```
+
+- `hasSave`, `listSaves` and `deleteSave` are `saves.has()`, `saves.list()` and `saves.remove()`. Migrations go into `createSaveStore({ migrations })` instead of `registerMigration`.
+- In a game on `step`, save the `world` and not its state. It holds the dice too.
+- **Saves of your players are lost.** A file from 0.26 gives the reason `unknown-format` and stays where it is. `save()` refuses to write over it, with `slot-unreadable`. Ask the player, then call `saves.remove(slot)`, or use another slot name from now on.
+
+#### Tests
+
+| Was | Is |
+| --- | --- |
+| `enableDrawCallCapture`, `getDrawCalls`, `findDrawCalls` | `const frame = recordFrame(() => draw(state))`, then `frame.sprites`, `frame.texts` and the [other lists](../templates/default/docs/testing.md) |
+| `assertSpriteDrawn(filter)`, `assertTextDrawn(text)`, `assertNothingDrawnAt(x, y)` | The same with the frame first: `assertTextDrawn(frame, "HP")` |
+| `checkProperty`, `assertProperty`, `randomKeys` | Invariants in `defineGame()` and `assertPassed(checkRandomPlay(rules, { seed: 1 }))` |
+| `startRecording`, `replay(recording, update, state)` and the snapshots of replays | `createRecorder` and `replay` in `@arcane/runtime/sim`, which record actions and not keys. Old recordings cannot be read |
+| `createTASSession(state, update)` with `findInput` | `createTASSession(rules, { seed: 1 })` with `findActions`. [What it returns](../templates/default/docs/testing.md) |
+| `captureWorldSnapshot`, `serializeSnapshot` | `encodeSnapshot(world)` and `decodeSnapshot(text)` in `@arcane/runtime/state` |
+| Physics in a test that runs in Node | `There is no physics in Node`. Run it with `arcane test`. It used to do nothing there, and the test passed |
+
+To put things in place for a test, change the state of a world: `{ ...world, state: { ...world.state, x: 299 } }`.
+
+### 3. Look at the game
+
+**No check finds these.** The game runs and is different. Compare it with a picture from before.
+
+| What you see | Why, and what to do |
+| --- | --- |
+| **Shapes, tinted sprites, text, particles and the background are darker** | They were too bright: `rgb(100, 100, 100)` showed 168. Now a color looks as in a color picker. Choose lighter colors, or keep the old look with `fromLinear(color)` from `@arcane/runtime/ui`. `drawRect()`, `drawPanel()`, `drawBar()`, `drawSprite({ color })` and textures were right before. [Colors](../templates/default/docs/rendering.md#colors) |
+| The HUD is brighter in dark scenes | Lights no longer reach what is drawn with `screenSpace: true`. Remove what you did against it |
+| Something with `screenSpace: true` hides the world | It is now above everything in the world, whatever its layer. For a background behind the world, use `setBackgroundColor()` or a sprite with `parallax: 0` |
+| Things pushed with `applyForce()` fly away | A force acted for a quarter of the time. Divide yours by four |
+| Bodies bounce more, or settle a little differently | Bounces lost speed. Lower a `restitution` that you raised against it |
+| Sprites beside their scene node, images too dark, lights in the wrong place | `applyToSprite()`, `loadTexture(…, { filtering: "linear" })` and global illumination were wrong. Remove your corrections |
+| A spot light no longer glows in global illumination | It now lights its cone directly. For the old round glow, `addPointLight()` or `addEmissive()` |
+| Up and down are swapped on a gamepad | `LeftStickY` was 1 for up. It is now -1, as documented. Remove your minus |
+| `stepPhysics() needs a physics world. Call createPhysicsWorld() first`, or an error for an unknown tilemap or render target | These calls did nothing, and now throw |
+
+### 4. Tools that you wrote yourself
+
+- `execute_action` and `simulate_action` return `status`, `tick`, `events` and `changes`, not the whole state. Name the parts that you want in `paths`. `list_actions` returns `{ tick, world, actions }`. See [Agent tooling](agent-tooling.md).
+- `get_frame_stats` returns `{ fps, frame_ms, script_ms, draw_calls }`. `script_ms` was `frame_time_ms`.
+- The MCP server and the inspector answer only programs on the same computer, and no web pages.

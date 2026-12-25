@@ -1,5 +1,6 @@
 import { platformer, PLAYER_W, PLAYER_H } from "./platformer.ts";
 import { registerAgent } from "../../runtime/agent/index.ts";
+import { createInputMap, setTouchControls } from "../../runtime/input/index.ts";
 import { isKeyDown, isKeyPressed, drawSprite } from "../../runtime/rendering/index.ts";
 import { createTicker, createWorld, step } from "../../runtime/sim/index.ts";
 import type { StepResult } from "../../runtime/sim/index.ts";
@@ -35,7 +36,11 @@ registerAgent({
   describe: (s) => `Score: ${s.score} | Lives: ${s.lives} | Coins left: ${s.coins.filter((c) => !c.collected).length} | Phase: ${s.phase} | Pos: (${s.playerX.toFixed(0)},${s.playerY.toFixed(0)}) | OnGround: ${s.onGround}`,
 });
 
-const game = createGame();
+// Buttons for phones. They press the keys that the loop below reads
+setTouchControls(createInputMap({ left: ["ArrowLeft"], right: ["ArrowRight"], jump: ["Space"], restart: ["r"] }),
+  { directions: { left: "left", right: "right" }, buttons: { jump: "Jump", restart: "Restart" } });
+
+const game = createGame({ background: COL_BG });
 
 // --- Game loop ---
 game.onFrame(({ dt, vpW, vpH }) => {
@@ -49,9 +54,6 @@ game.onFrame(({ dt, vpW, vpH }) => {
     previous.state[field] + (state[field] - previous.state[field]) * ticker.fraction;
 
   // --- Render ---
-
-  // Background
-  drawSprite({ color: COL_BG, x: -100, y: -100, w: 1000, h: 800, layer: 0 });
 
   // Platforms
   for (const plat of state.platforms) {

@@ -79,18 +79,20 @@ describe("combat", () => {
 ## Quick Start
 
 ```bash
-cargo install arcane-engine
+cargo install arcane-engine --locked
 arcane new my-game && cd my-game
 arcane dev
 ```
 
 **The published version, 0.26.1, is older than this page.** What the [changelog](CHANGELOG.md) lists under *Unreleased* needs a build [from source](#development).
 
+Is your game from an older version? [Upgrading a game](docs/upgrading.md) says what breaks and what to write instead.
+
 Save a change to reload the game. A game on `step` goes on at the same tick, and other games start over. If the new code fails, the old code goes on. See [Hot Reload](docs/testing-hot-reload.md).
 
 ## Features
 
-**Rendering**: Sprites, shapes, tilemaps, parallax, MSDF text, post-processing (bloom, CRT), custom WGSL shaders, 2D global illumination, masks, normal maps and glow. Optional [light for stacked floors](docs/spatial.md#light) with shadows, not timed on a real graphics card yet
+**Rendering**: Sprites, shapes, tilemaps, parallax, MSDF text, post-processing (bloom, CRT), custom WGSL shaders, 2D global illumination, masks, normal maps and glow. Optional [light for stacked floors](docs/spatial.md#light) with shadows, too slow for the full screen of a phone in the worst case
 
 **Animation**: Sprite sheets, state machines, transitions, blending, frame events, meshes and characters with bones
 

@@ -50,7 +50,7 @@ host.readText = (path) => {
 };
 let layout;
 host.submitFrame = (frame) => {
-  layout ??= { touchControls: frame.touchControls, minViewport: frame.minViewport };
+  layout ??= { touchControls: frame.touchControls, minViewport: frame.minViewport, maxPixelRatio: frame.maxPixelRatio };
   unsupportedInFrame(frame).forEach(report);
   submitFrame.call(host, frame);
 };

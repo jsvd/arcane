@@ -99,6 +99,8 @@ declare module "@arcane/runtime/host" {
           width: number;
           height: number;
       };
+      /** Device pixels of a page for each logical pixel along a side, at most. Null for as many as the screen has. */
+      maxPixelRatio: number | null;
   };
   /** Buttons that press keys, by the names in `KeyName`. */
   export type TouchControls = {
