@@ -32,7 +32,7 @@ arcane test
 │   ├── game.test.ts      # Tests for game logic
 │   ├── visual.ts         # Rendering and input handling, the entry of `arcane dev`
 │   └── assets/           # Sprites and sounds — use /sprite and /sound
-├── tools/                # Scripts that make assets, run with Node
+├── tools/                # Scripts that make assets or measure the game, run with Node
 ├── package.json
 ├── tsconfig.json
 └── README.md

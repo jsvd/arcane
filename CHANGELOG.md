@@ -124,6 +124,7 @@ Sprites that use none of this look and cost the same as before, apart from the c
 - **A missing image is pink** — in a window and in a browser. Nothing was drawn before. The terminal says where the file was looked for and where paths start. Tests read no images, so nothing changes there
 - **`console.log` in a new project passes the type check** — it always printed in tests. For an older project, add `"runtime/env.d.ts"` to the `include` of `tsconfig.json`
 - **New projects have `tools/`** — for scripts that make assets, with settings of their own. `arcane check` looks at them too, and says how to get the types of Node if they are missing. See [Pictures from your own script](templates/default/docs/assets.md#pictures-from-your-own-script)
+- **Scripts in Node can import the game** — `node --import ./runtime/node.mjs tools/measure.ts` finds `@arcane/runtime`, also in workers. See [Rules in Node](templates/default/docs/testing.md#rules-in-node)
 - **New projects have `src/assets/`** in place of `assets/`, because paths start at the folder of the entry file. So `loadTexture("assets/hero.png")`, as in every example, finds the file. Old projects go on as they are
 - **Requests of agents are answered before a frame** — so the frame shows what they did. They used to run between drawing and display, so a picture asked for right after an action showed the game before it
 

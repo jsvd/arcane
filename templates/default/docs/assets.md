@@ -178,7 +178,7 @@ writeFileSync(new URL("../src/assets/pot.png", import.meta.url), encodePng({ wid
 
 - Commit the script and the picture. `arcane dev` does not run it, and shows a new picture after a restart.
 - `arcane check` checks the types in `tools/` after `npm install --save-dev @types/node`. `arcane test` and `arcane dev` leave the folder alone.
-- A script can import files of the game that need nothing from `@arcane/runtime`, such as `../src/config.ts`. Node does not know that name.
+- A script can import files of the game, such as `../src/level.ts`. If they need `@arcane/runtime`, start it with `node --import ./runtime/node.mjs tools/pot.ts`, because Node does not know that name.
 - For a sheet with several frames, write the frames and let [the build](#building-a-sheet-from-sources) put them together.
 
 ## Path Resolution

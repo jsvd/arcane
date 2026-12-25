@@ -171,6 +171,16 @@ console.log(comparisonText(compareCorpora(playCorpus(game, plan), playCorpus(str
 - **Look at one game:** `recordGame(game, plan, "heads-on", 7).recording` is a [recording](recordings.md#record-and-replay) of seed 7. The comparison names the seed that changed most.
 - **Scripts are not players.** A win rate says how a script fares. It does not say whether the game is fun or fair. Let people play it.
 
+## Rules in Node
+
+`arcane test` gives a test no arguments, files or workers. For a script that needs them, use `tools/` and Node 24. `runtime/node.mjs` tells Node where `@arcane/runtime` is, also in the workers that the script starts:
+
+```bash
+node --import ./runtime/node.mjs tools/measure.ts
+```
+
+Drawing calls do nothing there that anyone can see, and [physics](#physics) throws. `arcane check` [checks the types](assets.md#pictures-from-your-own-script) of `tools/`.
+
 ## Testing What Is Drawn
 
 Drawing works in tests, without a window or GPU. `recordFrame()` runs your drawing code and returns the frame it makes.

@@ -160,6 +160,7 @@ arcane/
 ├── runtime/
 │   ├── index.ts                   — Everything in one import
 │   ├── env.d.ts                   — Globals that both Node and embedded V8 have
+│   ├── node.mjs                   — Tells Node where @arcane/runtime is, for scripts in the tools/ of a game
 │   ├── host/                      — The only code that talks to Rust: see docs/architecture.md
 │   │   ├── types.ts               — Host, FrameInput, FrameOutput, Pass, Asset
 │   │   ├── index.ts               — host: native, headless or a page, chosen when the engine loads. requirePhysics()
