@@ -48,7 +48,7 @@ struct SpaceVertex {
     @location(3) @interpolate(flat) axes: vec4<f32>,
     @location(4) target_uv: vec2<f32>,
     @location(5) @interpolate(flat) low: vec4<f32>,
-    @location(6) @interpolate(flat) high: vec4<f32>, // w has a bit for each lamp that can reach the sprite
+    @location(6) @interpolate(flat) high: vec4<f32>, // w has the lamps of `Casters`
     // How far the picture goes along u (xy) and along v (zw)
     @location(7) @interpolate(flat) spans: vec4<f32>,
     // See `Casters`. A vertex cannot hand over an array
@@ -58,8 +58,8 @@ struct SpaceVertex {
     @location(11) @interpolate(flat) casters_3: vec4<u32>,
 };
 
-/// What a sprite can be lit and shaded by: a bit for each lamp, and one for each box that can stand before the lamp.
-/// Worked out for each corner of a sprite, so that its pixels need not test the others.
+/// What a sprite can be lit and shaded by: a bit for each lamp that reaches it, and one for each box that can stand before
+/// that lamp. Worked out for each corner of a sprite, so that its pixels test nothing else.
 struct Casters {
     lamps: u32,
     boxes: array<vec4<u32>, WORDS / 4u>,
@@ -214,23 +214,13 @@ fn surface_at(in: SpaceVertex) -> Surface {
 fn blocked(at: vec3<f32>, way: vec3<f32>, upright: bool, casters: ptr<function, Casters>, lamp: u32) -> bool {
     let along = not_zero(way);
     let first = first_word(lamp);
-    let words = words_of_lamp();
-    var word = 0u;
-    var bits = (*casters).boxes[first / 4u][first % 4u];
-    // One loop for words and bits. Two of them took up to a fifth longer
-    loop {
-        if bits != 0u {
+    for (var word = 0u; word < words_of_lamp(); word = word + 1u) {
+        let at_word = first + word;
+        for (var bits = (*casters).boxes[at_word / 4u][at_word % 4u]; bits != 0u; bits = bits & (bits - 1u)) {
             if stops(word * 32u + firstTrailingBit(bits), at, along, upright) {
                 return true;
             }
-            bits = bits & (bits - 1u);
-            continue;
         }
-        word = word + 1u;
-        if word >= words {
-            return false;
-        }
-        bits = (*casters).boxes[(first + word) / 4u][(first + word) % 4u];
     }
     return false;
 }
@@ -293,9 +283,12 @@ fn fs_space(in: SpaceVertex) -> @location(0) vec4<f32> {
 // See fs_cutout in sprite.wgsl
 @fragment
 fn fs_space_cutout(in: SpaceVertex) -> @location(0) vec4<f32> {
-    // Before the light, because half of the picture of an isometric tile is empty
+    var color = vec4<f32>(0.0);
+    // Half of the picture of an isometric tile is empty. A shader goes on after `discard`, so the light needs the other branch
     if textureSample(t_diffuse, s_diffuse, in.tex_coords).a * in.tint.a < 0.5 {
         discard;
+    } else {
+        color = vec4<f32>(shade_space(in).rgb, 1.0);
     }
-    return vec4<f32>(shade_space(in).rgb, 1.0);
+    return color;
 }
