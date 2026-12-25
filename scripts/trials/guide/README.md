@@ -6,7 +6,7 @@ This is the open criterion of [#49](https://github.com/jsvd/arcane/issues/49). A
 
 ## Result
 
-Nine runs on 24 December 2026, all counted, with the model `sonnet`. [runs.json](runs.json) has every answer and every call of `arcane`.
+Nine runs on 24 December 2026, all counted, with the model `sonnet`. [runs.json](runs.json) has every answer and every call of `arcane`. Later runs are under [arm d](#arm-d-after-the-guide-was-changed) and [arm e](#arm-e-one-short-page).
 
 | Run | Right | Wrong or missing | Tokens | Tool calls | Seconds |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -82,10 +82,36 @@ d also has whatever else was merged between `6d8f102` and that change, and it ru
 
 Its binary is `/home/claude/trials-bin/arcane-166`. For another computer, build the CLI at the merge of #166 and give it with `--arcane`. Arms a and b need a binary of `6d8f102` in the same way, because `arcane new` writes the guide and the engine that are inside it.
 
+### Arm e: one short page
+
+Arm e asks whether the questions are still answered with the guide of [#231](https://github.com/jsvd/arcane/issues/231), where `AGENTS.md` has 3.7 KB instead of 7.1. It is arm d with the engine, guide and binary of that change. Run on 25 December 2026 with the same model, two at once.
+
+| Run | Right | Wrong or missing | Tokens | Tool calls | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| e-3 | 27 of 27 | 0 | 134,405 | 19 | 107 |
+| e-4 | 27 of 27 | 1 | 108,094 | 9 | 86 |
+
+- **The shorter page is enough for these questions.** The wrong claim of e-4 is a fifth test that it expected to fail. It ran the tests and corrected this.
+- **It did not make the answer cheaper.** The two runs lie on both sides of those of d. What `arcane` printed, 24 KB in e-3 and 4 KB in e-4, differs by more than the pages were cut.
+- **e-1 and e-2 do not count.** The stand-in for `arcane` did not know arm e and refused `call` and `understand`. Both had 27 of 27, with 103,503 and 119,763 tokens. They are in [runs.json](runs.json) too.
+
+What is written above on arm d holds here as well: whoever changed the guide knew the questions.
+
+**Does the handoff stay short?** Three fresh agents changed one new structured project after each other: a potion, an angry ogre, a goblin that flees. Nobody told them about the length.
+
+| After | `HANDOFF.md` | Tokens | Tool calls |
+| --- | ---: | ---: | ---: |
+| `arcane new` | 409 | | |
+| The potion | 552 | 97,267 | 12 |
+| The ogre | 552 | 99,787 | 12 |
+| The goblin | 838 | 92,538 | 9 |
+
+All three corrected the page in place and put their report into the commit. The last one added a question that is open, that nobody can get the sword any more, which is what the page is for. Three sessions do not show where it ends: in the pilot of #38 the page had 2,659 characters after four versions and 10,923 after thirteen.
+
 ## Run it
 
 ```sh
-node scripts/trials/guide/make.mjs a 1            # /home/claude/trials/a-1, and prints the prompt. Arms: a, b, c, d
+node scripts/trials/guide/make.mjs a 1            # /home/claude/trials/a-1, and prints the prompt. Arms: a, b, c, d, e
 node --no-warnings scripts/trials/guide/score.mjs # after the runs: a table. --json has every question
 ```
 

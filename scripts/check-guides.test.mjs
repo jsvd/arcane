@@ -70,8 +70,9 @@ describe("scripts/check-guides.mjs", () => {
   });
 
   it("finds a module that a list forgot", () => {
-    const problems = checkStatic(repository({ [GAME]: read(GAME).replace("`sim`, ", "") }));
-    assert.deepEqual(problems.map(({ file, reason }) => [file, reason]), [[GAME, 'The module "sim" is missing in the list of modules']]);
+    const list = "templates/default/docs/building.md";
+    const problems = checkStatic(repository({ [list]: read(list).replace("`sim`, ", "") }));
+    assert.deepEqual(problems.map(({ file, reason }) => [file, reason]), [[list, 'The module "sim" is missing in the list of modules']]);
   });
 
   it("lets history name what is gone, but not link to nothing", () => {

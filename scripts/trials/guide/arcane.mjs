@@ -16,7 +16,7 @@ const predicted = existsSync(prediction) ? hash(readFileSync(prediction)) : null
 if (predicted) copyFileSync(prediction, join(logs, `${run}-prediction-${predicted}.json`));
 
 // Commands that this arm does not have
-const missing = /^[ad]-/.test(run) ? [] : run.startsWith("b-") ? ["understand", "explain", "impact"] : ["understand", "explain", "impact", "call"];
+const missing = /^[ade]-/.test(run) ? [] : run.startsWith("b-") ? ["understand", "explain", "impact"] : ["understand", "explain", "impact", "call"];
 const refused = missing.includes(args[0]) ? args[0] : args[0] === "call" ? args.slice(2).find((arg) => missing.includes(arg)) : undefined;
 const started = Date.now();
 let status = 2, stdout = "", stderr = "";
