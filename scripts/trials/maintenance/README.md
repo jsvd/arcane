@@ -238,7 +238,7 @@ Tokens without those of an empty session, which took 53,504 this time and 57,387
 - **The handoff is short now**, 870 and 1,599 characters in place of 3,984. It still grew in each step, by 13 to 264 characters.
 - **Building the game costs three times as much** as in `guided`, as before.
 
-**What went wrong:** the agent of step 0 in `arcane-3` also wrote scratch files outside of its folder, in `/tmp`, and said so. Which documents the agents opened is not known. Other work ran on the same two cores, so the seconds mean nothing, among them the 721 of step 0 in `arcane-2`.
+**What went wrong:** the agent of step 0 in `arcane-3` also wrote scratch files outside of its folder and said so. Which documents the agents opened is not known. Other work ran on the same two cores, so the seconds mean nothing, among them the 721 of step 0 in `arcane-2`.
 
 **What it means:** shorter guides and less upkeep made games and handoffs smaller, but hardly the bill. A guess, not measured: most of the difference is what an agent reads to understand code that uses an engine, and not what it writes. Whoever goes on should first record what is read. Steps 8 and 10, which cost `arcane` most in the pilot, were not part of this look.
 
