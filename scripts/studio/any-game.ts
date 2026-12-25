@@ -138,7 +138,7 @@ export function adapt(names: Names): StudioGame {
       return { id, name: named.name ?? sentence(spoken(id)), words, fields: paths };
     }
     if (!PLACE.test(id)) return null;
-    return { id, name: "This place", words: [summary(state)], fields: Object.keys(state).flatMap((field) => partsOf(state[field], `state.${field}`)) };
+    return { id, name: "This place", words: [summary(state)], fields: [] };
   }
   const things = (state: any): string[] => [...Object.keys(namedIn(state)), ...others(state)];
   const summary = (state: any): string => things(state).slice(0, 3).map((id) => {

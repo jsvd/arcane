@@ -667,7 +667,7 @@ export async function createSession(project: Project, { saved, hasPerson = false
       things: Object.fromEntries(studio.things(state).map((id) => [id, studio.thing(state, id)!.words])),
       pointed: pointed === null ? null : describe(pointed),
       open: openNote, asked: asked && asked.words,
-      trial: trial && names && { note: trial.note, blind: trial.blind, from: trial.tick, showing: nameOf(trial.showing), difference: renamed(difference(), names) },
+      trial: trial && names && { note: trial.note, blind: trial.blind, from: trial.tick, again: againWords(), showing: nameOf(trial.showing), difference: renamed(difference(), names) },
       notes: [...notes.values()].map((note) => ({ note: note.id, name: note.about.name, tick: note.moment.tick, status: status(note) })),
       lines: [...lines.values()].map(({ id, version, parent, worlds }) => ({
         line: id, from: worlds[0].tick, to: worlds.at(-1)!.tick, parent, rules: version === now ? "as in the files" : [...notes.values()].some(({ answer }) => answer?.version === version) ? "with an offered change" : "of before a change was kept",
@@ -675,6 +675,13 @@ export async function createSession(project: Project, { saved, hasPerson = false
       })).map((entry) => trial?.blind && entry.name ? { ...entry, rules: "hidden" } : entry),
       asksWhy: isAskedWhy, log: log.slice(-12),
     };
+  }
+  /** What was played in the turn before the note, if a trial starts before it. */
+  function againWords(): string | null {
+    const note = notes.get(trial!.note)!;
+    if (trial!.tick === note.moment.tick) return null;
+    const { say } = games.get(now)!;
+    return decodeRecording<AnyGame>(note.moment.recording).ticks.at(-1)!.map((action: any) => say.action(action)).join(", ");
   }
   const renamed = (found: Difference | null, names: Record<Choice, string>) => {
     if (!found) return null;

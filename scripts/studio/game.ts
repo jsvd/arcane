@@ -16,7 +16,7 @@ export type Thing = Readonly<{
   name: string;
   /** Its state in plain words. */
   words: readonly string[];
-  /** Where all of its state is, so that `explain` can say what changed it. What people care about most comes first. */
+  /** Where all of its state is, so that `explain` can say what changed it. What people care about most comes first. None for a mere place. */
   fields: readonly string[];
 }>;
 

@@ -25,7 +25,7 @@ const OWN = {
   game: "src", notes: ".arcane/notes", adapter: "adapter.ts", rules: "src/game.ts",
   needs: ["src", "HANDOFF.md"],
   allows: (file) => file.startsWith("src/") || file === "HANDOFF.md", where: "src and HANDOFF.md",
-  hint: "The page plays src/visual.ts, and draws a stopped game with the draw() that it gives to registerAgent. Names of things, and where they are in the picture, are in src/studio.ts. If you add something that a person can point at, add it there too.",
+  hint: "The page plays src/visual.ts, and draws a stopped game with the draw() that it gives to registerAgent. Names of things, and where they are in the picture, are in src/studio.ts. If you add something that a person can point at, add it there too. A picture or sound that you change needs a new file name, or nobody sees the difference.",
 };
 /** What a version of such a game is loaded with. It is written into the folder of the version. */
 const adapterWith = (names) => `import "./src/visual.ts";

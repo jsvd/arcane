@@ -402,6 +402,8 @@ function field(): Child[] {
 }
 
 function cause() {
+  const { studio, state } = session.shown;
+  if (studio.thing(state, view.pointed!.thing)!.fields.length === 0) return null;
   const change = view.pointed!.last;
   if (!change) return h("p", { class: "soft cause" }, "Nothing has changed it yet");
   return h("p", { class: "soft cause" }, `Turn ${change.tick}: ${change.words.join(", ")}. `, change.by.flatMap(({ words, at }) => [h("b", {}, words), at ? h("code", {}, ` ${at}`) : "", " "]));
@@ -472,8 +474,15 @@ function openNotePanel(id: number) {
   ];
 }
 
+/** How the game stands in one version, without what is the same in both. */
+function endOf(end: Readonly<Record<string, string>>, name: string): string {
+  const [parts, others] = [end[name].split(" · "), Object.entries(end).filter(([one]) => one !== name).flatMap(([, words]) => words.split(" · "))];
+  const own = parts.filter((part) => !others.includes(part));
+  return (own.length > 0 ? own : parts).join(" · ");
+}
+
 function trialPanel() {
-  const { showing, blind, from, difference, note } = view.trial!;
+  const { showing, blind, from, again, difference, note } = view.trial!;
   const names = blind ? ["A", "B"] : ["old", "new"];
   const words = ({ first }: NonNullable<typeof difference>, name: string) => first!.words[name].join(". ") || "That does not happen";
   return [
@@ -481,12 +490,12 @@ function trialPanel() {
     view.mode === "playing" && actionButtons(),
     difference && (difference.first
       ? h("div", {}, h("p", { class: "soft" }, `Your ${difference.moves === 1 ? "move" : `${difference.moves} moves`} in both. Turn ${difference.first.tick} differs:`),
-        h("dl", { class: "versus" }, names.flatMap((name) => [h("dt", { style: `--line:${COLORS[name]}` }, labelOf(name)), h("dd", {}, words(difference, name), h("br"), h("span", { class: "soft" }, difference.end[name]))])))
+        h("dl", { class: "versus" }, names.flatMap((name) => [h("dt", { style: `--line:${COLORS[name]}` }, labelOf(name)), h("dd", {}, words(difference, name), h("br"), h("span", { class: "soft" }, endOf(difference.end, name)))])))
       : h("p", { class: "soft" }, `Your ${difference.moves === 1 ? "move goes" : `${difference.moves} moves go`} the same way in both so far.`)),
     // Whoever did not start this, because an agent did, has to see what it is about
     !difference && !blind && answerPaper(session.note(note)!.answer!),
-    !difference && h("p", { class: "soft" }, from < session.note(note)!.moment.tick
-      ? `Both start at turn ${from}, one before your note, because that turn goes another way now. Play it again, then look at the other.` : `Both start at turn ${from}. Play, then look at the other.`),
+    !difference && h("p", { class: "soft" }, again !== null
+      ? `Both start one turn before your note, because that turn goes another way now. Do the same again: “${again}”. Then look at the other version.` : `Both start at turn ${from}. Play, then look at the other.`),
     h("div", { class: "last" },
       h("div", { class: "row" }, view.tick > from && button("try_change", `Again from turn ${from}`, { note, version: showing, blind, again: true }), view.mode === "playing" ? button("pause", "Stop") : play()),
       h("div", { class: "row" }, blind ? names.map((name) => button("keep_version", `Take ${name}`, { version: name }, "main")) : [button("keep_version", "Keep the change", { version: "new" }, "main"), button("keep_version", "Drop it", { version: "old" })])),
