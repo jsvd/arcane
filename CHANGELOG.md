@@ -200,6 +200,7 @@ Sprites that use none of this look and cost the same as before, apart from the c
 **`arcane dev`, `test` and agents**
 
 - **Installing** — `cargo install arcane-engine` did not compile any more, for 0.26.1 either, since one of its dependencies has a newer version. It works again. With `--locked` it uses the versions that were tested
+- **`arcane init` replaced files** — a `README.md`, `CLAUDE.md`, `.gitignore` or anything else that was in the folder and in the template was lost. Your files now stay as they are, and it lists them
 - **A project of another version** — `arcane` says when the `runtime/` of a project is from another version than itself. An old project only got `Unsupported file type`, and `arcane test` said `Failed to load` without a reason. Both now give the cause, and `registerAgent()` names what it needs. `arcane new` in the folder of a game copied the `runtime/` of that game. It takes its own
 - **Endless loops** — a frame that hangs is stopped after 2 seconds and the game pauses. The watchdog only set a flag that nobody could read, so the window froze for good
 - **Hot reload** — on Linux, reading a `.ts` file counted as a change. Each reload reads the files, so one read reset the game about once a second until exit. The camera, lighting, global illumination, custom shaders and effects start over. They used to keep the values of the old code. Sounds went on playing with the old code, and solid textures, fonts, render targets and sound data of every revision stayed in memory

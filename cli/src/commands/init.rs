@@ -1,6 +1,6 @@
 use anyhow::{bail, Context, Result};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::new;
 
@@ -12,48 +12,17 @@ pub fn run(structured: bool) -> Result<()> {
         .and_then(|n| n.to_str())
         .context("Cannot determine current directory name")?;
 
-    // Check if directory already has Arcane files
-    if current_dir.join("package.json").exists() {
-        bail!(
-            "Directory already contains package.json. Remove it first or use `arcane new` to create a fresh project."
-        );
-    }
-
-    if current_dir.join("src").exists() {
-        bail!(
-            "Directory already contains src/. Remove it first or use `arcane new` to create a fresh project."
-        );
-    }
-
     println!("Initializing Arcane project \"{}\"...", project_name);
-
-    // Try filesystem first (dev-from-repo), fall back to embedded templates
-    match new::find_template_dir() {
-        Some(template_dir) => {
-            for entry in fs::read_dir(&template_dir)? {
-                let entry = entry?;
-                let src_path = entry.path();
-                let file_name = entry.file_name();
-                let dest_path = current_dir.join(&file_name);
-                copy_with_replacement(&src_path, &dest_path, project_name)?;
-            }
-        }
-        None => {
-            new::copy_template_embedded(&new::TEMPLATE_DIR, &current_dir, project_name)?;
-        }
-    }
-    if structured {
-        new::use_structured_src(&current_dir, project_name)?;
-    }
-
-    // Copy runtime into project
-    let runtime_dst = current_dir.join("runtime");
-    match new::find_runtime_dir() {
-        Some(runtime_src) => new::copy_runtime_fs(&runtime_src, &runtime_dst)?,
-        None => new::copy_embedded_raw(&new::RUNTIME_DIR, &runtime_dst)?,
-    }
+    let kept = init(&current_dir, project_name, structured)?;
 
     println!("\n✓ Created Arcane project \"{}\"", project_name);
+    if !kept.is_empty() {
+        println!("\nThese files were there and did not change:");
+        for path in kept {
+            println!("  {}", path.display());
+        }
+        println!("Compare them with those of `arcane new`. AGENTS.md and CLAUDE.md there tell an agent how to work.");
+    }
     println!("\nNext steps:");
     println!("  arcane dev              # Run with hot-reload (defaults to src/visual.ts)");
     println!("  arcane test             # Run tests");
@@ -68,29 +37,93 @@ pub fn run(structured: bool) -> Result<()> {
     Ok(())
 }
 
-/// Copy a file or directory recursively, replacing {{PROJECT_NAME}} with the actual name.
-fn copy_with_replacement(src: &Path, dest: &Path, project_name: &str) -> Result<()> {
-    if src.is_dir() {
-        fs::create_dir_all(dest)?;
-        for entry in fs::read_dir(src)? {
-            let entry = entry?;
-            let src_path = entry.path();
-            let file_name = entry.file_name();
-            let dest_path = dest.join(&file_name);
-            copy_with_replacement(&src_path, &dest_path, project_name)?;
-        }
-    } else {
-        let content = fs::read_to_string(src)?;
-        let replaced = content.replace("{{PROJECT_NAME}}", project_name);
-        fs::write(dest, replaced)?;
+/// Add a new project to a folder. Returns the files that were there already, which stay as they are.
+fn init(dir: &Path, project_name: &str, structured: bool) -> Result<Vec<PathBuf>> {
+    if dir.join("package.json").exists() {
+        bail!(
+            "Directory already contains package.json. Remove it first or use `arcane new` to create a fresh project."
+        );
+    }
 
-        // Preserve executable permissions if set
-        #[cfg(unix)]
-        {
-            let metadata = fs::metadata(src)?;
-            let permissions = metadata.permissions();
-            fs::set_permissions(dest, permissions)?;
+    if dir.join("src").exists() {
+        bail!(
+            "Directory already contains src/. Remove it first or use `arcane new` to create a fresh project."
+        );
+    }
+
+    // In the same folder, so that its files can be moved
+    let project = dir.join(".arcane-init");
+    let mut kept = Vec::new();
+    let added = new::create(&project, project_name, structured).and_then(|()| add_missing(&project, dir, dir, &mut kept));
+    fs::remove_dir_all(&project)?;
+    added?;
+    kept.sort();
+    Ok(kept)
+}
+
+/// Move everything that is not there yet.
+fn add_missing(from: &Path, to: &Path, root: &Path, kept: &mut Vec<PathBuf>) -> Result<()> {
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let (path, target) = (entry.path(), to.join(entry.file_name()));
+        if fs::symlink_metadata(&target).is_err() {
+            fs::rename(&path, &target).with_context(|| format!("Failed to write {}", target.display()))?;
+        } else if path.is_dir() && target.is_dir() {
+            add_missing(&path, &target, root, kept)?;
+        } else {
+            kept.push(target.strip_prefix(root)?.to_path_buf());
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    #[test]
+    fn files_that_are_there_stay_as_they_are() {
+        let folder = tempfile::tempdir().unwrap();
+        let read = |path: &str| fs::read_to_string(folder.path().join(path)).unwrap();
+        let own = [".gitignore", "CLAUDE.md", "README.md", "docs/audio.md"];
+        fs::create_dir(folder.path().join("docs")).unwrap();
+        for path in own.iter().chain(&["docs/my-notes.md"]) {
+            fs::write(folder.path().join(path), "mine").unwrap();
+        }
+        let kept = init(folder.path(), "moss", false).unwrap();
+        assert_eq!(kept, own.map(PathBuf::from));
+        assert_eq!(own.map(read), ["mine"; 4]);
+        assert_eq!(read("docs/my-notes.md"), "mine");
+        // The rest of the project is there
+        assert!(read("package.json").contains("moss"));
+        for path in ["AGENTS.md", ".mcp.json", "docs/drawing.md", "src/visual.ts", "types/sim.d.ts", "runtime/sim/index.ts"] {
+            assert!(!read(path).is_empty(), "{path}");
+        }
+        assert!(!folder.path().join(".arcane-init").exists());
+    }
+
+    #[test]
+    fn an_empty_folder_gets_the_same_project_as_a_new_one() {
+        let (new, empty) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        new::create(new.path(), "moss", true).unwrap();
+        assert_eq!(init(empty.path(), "moss", true).unwrap(), Vec::<PathBuf>::new());
+        assert_eq!(files(empty.path()), files(new.path()));
+        assert!(files(empty.path()).len() > 100);
+    }
+
+    /// Every file with its content, by its path in the folder.
+    fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+        let mut found = BTreeMap::new();
+        for entry in fs::read_dir(dir).unwrap() {
+            let (path, name) = entry.map(|entry| (entry.path(), PathBuf::from(entry.file_name()))).unwrap();
+            if path.is_dir() {
+                found.extend(files(&path).into_iter().map(|(inside, content)| (name.join(inside), content)));
+            } else {
+                found.insert(name, fs::read(&path).unwrap());
+            }
+        }
+        found
+    }
 }
