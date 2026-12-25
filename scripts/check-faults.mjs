@@ -1536,8 +1536,8 @@ const faults = [
     name: "unknown-field-unwritten",
     breaks: "A misspelt field is said to have no writers",
     file: "runtime/agent/ask.ts",
-    from: "if (!_isField(manifest, field, world().state)) {",
-    to: "if (false) {",
+    from: "      mustExist(field, world().state);",
+    to: "",
     caughtBy: [[QUESTIONS, "with a mistake is refused, with what is wrong", /200 !== 422/]],
   },
   {
