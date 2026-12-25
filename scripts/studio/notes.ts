@@ -1,7 +1,8 @@
 /** Notes that are pinned to a moment of a game, as plain data, and how to find the moment again after the rules changed. */
 import { _hashWorld } from "../../runtime/sim/compare.ts";
 import { assertState, createRecorder, decodeRecording, encodeRecording, legalActions, replay, step } from "../../runtime/sim/index.ts";
-import type { AnyGame, Recorder, Recording, World } from "../../runtime/sim/index.ts";
+import type { Recorder, Recording, World } from "../../runtime/sim/index.ts";
+import type { AnyGame } from "../../runtime/sim/types.ts";
 import { decodeSnapshot, encodeSnapshot } from "../../runtime/state/index.ts";
 import type { StudioGame } from "./game.ts";
 
@@ -56,15 +57,15 @@ export function momentOf(recording: Recording, world: World<unknown>, code: stri
 /** Where a note points to with the rules of now. */
 export type Found = Readonly<
   /** The same moves still lead to the same moment. */
-  | { kind: "played"; recorder: Recorder<any>; words: string }
+  | { kind: "played"; recorder: Recorder<AnyGame>; words: string }
   /** They do not any more, but the moment was kept and these rules can go on from it. */
-  | { kind: "kept"; recorder: Recorder<any>; words: string }
+  | { kind: "kept"; recorder: Recorder<AnyGame>; words: string }
   /** These rules cannot use the kept moment. The words and the picture are what is left. */
   | { kind: "lost"; words: string }
 >;
 
 /** Find the moment of a note with these rules. Nothing is guessed: if the moment is not the same, it says so. */
-export function findMoment({ moment, about }: Pick<Note, "moment" | "about">, { game, thing }: StudioGame<any>): Found {
+export function findMoment({ moment, about }: Pick<Note, "moment" | "about">, { game, thing }: StudioGame): Found {
   const lost = (why: string): Found => ({ kind: "lost", words: `The moment of this note does not fit the rules of now. ${why}` });
   if (moment.game !== game.id) return lost(`It is from the game "${moment.game}"`);
   // On purpose with the revision of now: the question is whether it still plays the same

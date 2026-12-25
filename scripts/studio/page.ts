@@ -1,0 +1,386 @@
+/** The shared page: draws what the session shows, and turns clicks into its tools. It has no state of the game itself. */
+import { followTarget, getMouseWorldPosition, getViewportSize, isMouseButtonPressed, onFrame, setBackgroundColor, setMinViewport } from "../../runtime/rendering/index.ts";
+import type { Point } from "./game.ts";
+import type { Answer, Note } from "./notes.ts";
+import { openPreparedProject } from "./prepared.ts";
+import { createSession } from "./session.ts";
+import type { Call, Project } from "./session.ts";
+
+const { document, window, fetch, EventSource, ResizeObserver, sessionStorage, location, URLSearchParams, setTimeout, clearTimeout } = globalThis as any;
+const find = (selector: string): any => document.querySelector(selector);
+const hasServer = document.body.dataset.kind === "server";
+const options = new URLSearchParams(location.search);
+
+type Child = string | null | false | undefined | any | readonly Child[];
+/** Make an element. `tool` and `args`: what a click calls. */
+function h(tag: string, { tool, args, on, ...props }: Record<string, any> = {}, ...children: Child[]): any {
+  const element = document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) if (value !== undefined && value !== false) element.setAttribute(name, value === true ? "" : value);
+  if (tool) {
+    element.dataset.tool = tool;
+    element.addEventListener("click", () => void use(tool, typeof args === "function" ? args() : args));
+  }
+  for (const [name, handler] of Object.entries(on ?? {})) element.addEventListener(name, handler);
+  element.append(...children.flat(9).filter((child: Child) => child !== null && child !== undefined && child !== false));
+  return element;
+}
+
+const post = async (path: string, body: unknown): Promise<any> => {
+  const response = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+};
+
+const loadVersion = async (version: string) => (await import(`../${version}/scripts/studio/gatehouse.js`)).studioGame;
+async function openServerProject(): Promise<Project> {
+  const { now, notes } = await (await fetch("project")).json();
+  return {
+    now, notes, load: loadVersion,
+    save: async (note) => (await post("project/save", note)).file,
+    offer: (_, offer) => post("project/offer", { branch: offer.branch, diff: offer.branch === undefined ? offer.diff : undefined }),
+    keep: (answer) => post("project/keep", answer),
+  };
+}
+
+const project = hasServer ? await openServerProject() : await openPreparedProject(loadVersion);
+const KEPT = `studio:${location.pathname}`;
+/** A phone throws pages away that are not looked at. In a frame that forbids storage, a reload starts over. */
+const storage = { get: () => { try { return sessionStorage.getItem(KEPT); } catch { return null; } }, set: (text: string) => { try { sessionStorage.setItem(KEPT, text); } catch { /* as said */ } } };
+const session = await createSession(project, { saved: options.has("new") ? undefined : storage.get() ?? undefined });
+let view = session.observe();
+/** What the last call had to say to the person: a refusal, or where the change is. */
+let message: string | null = null;
+let draft = "";
+let agent: string | null = null;
+
+async function use(name: string, args: Record<string, unknown> = {}): Promise<void> {
+  const reply = await session.call(name, args);
+  message = reply.ok ? (reply.where as string | undefined) ?? null : reply.error!;
+  if (reply.ok && name === "write_note") draft = "";
+  render();
+}
+
+// The picture
+
+setMinViewport(0, 0);
+let zoom = 1;
+let middle: Point = { x: 0, y: 0 };
+let wanted: ((picture: string | null) => void) | null = null;
+const canvas = find("canvas");
+
+onFrame(() => {
+  const { studio, state, pointed, mode } = session.shown;
+  const { width, height } = getViewportSize();
+  const { left, right, top, bottom } = studio.bounds;
+  zoom = Math.min(width / (right - left), height / (bottom - top), 3);
+  middle = { x: (left + right) / 2, y: (top + bottom) / 2 };
+  setBackgroundColor(studio.background);
+  followTarget(middle.x, middle.y, zoom);
+  studio.draw(state, pointed);
+  if (isMouseButtonPressed(0)) tap(getMouseWorldPosition(), mode);
+  if (wanted) {
+    const done = wanted;
+    wanted = null;
+    // After the frame was sent to the GPU, and before the browser takes it away
+    void Promise.resolve().then(() => done(copyPicture()));
+  }
+});
+
+function tap(point: Point, mode: string): void {
+  const { studio, state } = session.shown;
+  const thing = studio.pick(state, point);
+  if (mode === "stopped") return void use("point", { thing });
+  const action = thing === null ? null : studio.tap(state, thing);
+  if (!action) return;
+  const { type, ...args } = action;
+  void use("execute_action", { name: type, args });
+}
+
+/** Where a point of the world is in the picture, in CSS pixels. */
+const onScreen = ({ x, y }: Point): Point => {
+  const { left, top, width, height } = canvas.getBoundingClientRect();
+  return { x: left + width / 2 + (x - middle.x) * zoom, y: top + height / 2 + (y - middle.y) * zoom };
+};
+
+/** The picture as PNG, with a ring around what is pointed at. At most 640 pixels wide, so that a note stays small. */
+function copyPicture(): string | null {
+  const scale = Math.min(1, 640 / canvas.width);
+  const copy = document.createElement("canvas");
+  [copy.width, copy.height] = [Math.round(canvas.width * scale), Math.round(canvas.height * scale)];
+  const pen = copy.getContext("2d");
+  pen.drawImage(canvas, 0, 0, copy.width, copy.height);
+  const { studio, state, pointed } = session.shown;
+  if (pointed !== null) {
+    const { left, top, width } = canvas.getBoundingClientRect();
+    const { x, y } = onScreen(studio.placeOf(state, pointed));
+    const ratio = copy.width / width;
+    pen.beginPath();
+    pen.arc((x - left) * ratio, (y - top) * ratio, 34 * ratio, 0, 7);
+    pen.strokeStyle = "#ffedb0";
+    pen.lineWidth = 3 * ratio;
+    pen.stroke();
+  }
+  return copy.toDataURL("image/png");
+}
+session.pictureWith(() => new Promise((done) => {
+  wanted = done;
+  setTimeout(() => { if (wanted === done) { wanted = null; done(null); } }, 5000); // A page in the background draws nothing
+}));
+
+// The timeline
+
+const track = find("#track");
+const LANE = 16;
+const COLORS: Record<string, string> = { old: "var(--old)", new: "var(--new)", A: "var(--a)", B: "var(--b)" };
+type Lines = ReturnType<typeof session.observe>["lines"];
+const colorOf = ({ name, code }: Lines[number]): string => name ? COLORS[name] : code === "offered" ? "var(--new)" : "var(--old)";
+const labelOf = (name: string): string => ({ old: "As it is", new: "Changed" })[name] ?? name;
+
+/** The lines that fit: the one that is shown, those of a trial, and then the newest. */
+function lanes(): Lines[number][] {
+  const room = Math.floor((track.clientHeight - 30) / LANE);
+  const rank = (line: Lines[number]) => line.line === view.line ? 0 : line.name ? 1 : line.line === 1 ? 2 : 3;
+  return [...view.lines].sort((a, b) => rank(a) - rank(b) || b.line - a.line).slice(0, room).sort((a, b) => a.line - b.line);
+}
+const longest = () => Math.max(...lanes().map(({ to }) => to), 8);
+const EDGE = 14;
+const xOf = (tick: number): number => EDGE + tick / longest() * (track.clientWidth - 2 * EDGE);
+const laneY = (index: number): number => 30 + index * LANE;
+
+function drawTrack(): void {
+  const shown = lanes();
+  const rows = new Map(shown.map((line, i) => [line.line, laneY(i)]));
+  const step = (track.clientWidth - 2 * EDGE) / longest();
+  const parts = shown.map((line, i) => {
+    const y = laneY(i);
+    const from = line.parent && rows.has(line.parent.line) ? `M${xOf(line.from)} ${rows.get(line.parent.line)}C${xOf(line.from) + step / 2} ${rows.get(line.parent.line)} ${xOf(line.from)} ${y} ${xOf(line.from) + step} ${y}` : `M${xOf(line.from)} ${y}`;
+    const isShown = line.line === view.line;
+    const to = line.to > line.from ? `H${xOf(line.to)}` : "";
+    const dots = step >= 9 ? Array.from({ length: line.to - line.from }, (_, j) => `<circle cx="${xOf(line.from + 1 + j)}" cy="${y}" r="${isShown ? 3.5 : 2.5}"/>`).join("") : "";
+    const start = to ? "" : `<circle cx="${xOf(line.from)}" cy="${y}" r="3.5"/>`;
+    const name = line.name ? `<text class="name" x="${xOf(line.to) + 8}" y="${y + 4}">${labelOf(line.name)}</text>` : "";
+    return `<g style="stroke:${colorOf(line)};opacity:${isShown ? 1 : .5}"><path d="${to ? from + to : ""}"/><g style="stroke:none;fill:${colorOf(line)}">${dots}${start}</g></g>${name}`;
+  });
+  const notes = view.notes.map(({ tick, status }) =>
+    `<rect x="${xOf(tick) - 5}" y="${track.clientHeight - 11}" width="10" height="10" rx="1.5" fill="${status === "answered" ? "var(--mint)" : "var(--paper)"}"/>`);
+  const x = xOf(view.tick);
+  const y = rows.get(view.line)!;
+  track.innerHTML = `<svg>${parts.join("")}${notes.join("")}
+    <line x1="${x}" x2="${x}" y1="20" y2="${track.clientHeight - 14}" stroke="var(--ink)" stroke-width="1.5"/>
+    <circle cx="${x}" cy="${y}" r="8" fill="var(--ink)"/><text x="${Math.min(Math.max(x, 26), track.clientWidth - 26)}" y="13">Turn ${view.tick}</text></svg>`;
+  track.setAttribute("aria-valuenow", view.tick);
+  track.setAttribute("aria-valuemax", view.last);
+  track.setAttribute("aria-valuemin", view.lines.find(({ line }) => line === view.line)!.from);
+  const { from } = view.lines.find(({ line }) => line === view.line)!;
+  find("#back").disabled = view.tick <= from && !view.lines.find(({ line }) => line === view.line)!.parent;
+  find("#forward").disabled = view.tick >= view.last;
+}
+
+/** The place in a line where a turn is. Before its fork, that is in the line it came from. */
+function placeAt(id: number, tick: number): { tick: number; line: number } {
+  const line = view.lines.find((one) => one.line === id)!;
+  if (tick < line.from && line.parent) return placeAt(line.parent.line, tick);
+  return { line: id, tick: Math.min(Math.max(tick, line.from), line.to) };
+}
+let dragged: { line: number } | null = null;
+let going: { tick: number; line: number } | null = null;
+async function goTo(place: { tick: number; line: number }): Promise<void> {
+  const isGoing = going !== null;
+  going = place;
+  if (isGoing) return; // The latest place is taken when the call before is done
+  for (let next = going; next; next = going === next ? null as any : going) {
+    if (next.tick !== view.tick || next.line !== view.line || view.mode !== "stopped") await use("go_to", next);
+  }
+  going = null;
+}
+const tickAt = (clientX: number): number => Math.round((clientX - track.getBoundingClientRect().left - EDGE) / (track.clientWidth - 2 * EDGE) * longest());
+track.addEventListener("pointerdown", (event: any) => {
+  track.setPointerCapture(event.pointerId);
+  session.hold(true);
+  const row = Math.round((event.clientY - track.getBoundingClientRect().top - 30) / LANE);
+  const near = lanes()[row];
+  const tick = tickAt(event.clientX);
+  dragged = { line: near && tick >= near.from - 1 && tick <= near.to + 1 ? near.line : view.line };
+  void goTo(placeAt(dragged.line, tick));
+});
+track.addEventListener("pointermove", (event: any) => { if (dragged) void goTo(placeAt(dragged.line, tickAt(event.clientX))); });
+for (const type of ["pointerup", "pointercancel"]) track.addEventListener(type, () => { dragged = null; session.hold(draft !== ""); });
+const stepBy = (by: number) => void goTo(placeAt(view.line, view.tick + by));
+find("#back").addEventListener("click", () => stepBy(-1));
+find("#forward").addEventListener("click", () => stepBy(1));
+track.addEventListener("keydown", (event: any) => {
+  const by = ({ ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>)[event.key];
+  if (by) stepBy(by);
+});
+new ResizeObserver(() => drawTrack()).observe(track);
+
+// The panel: what can be done now
+
+const button = (tool: string, words: string, args?: unknown, look = "") => h("button", { tool, args, class: look || undefined }, words);
+const actionButtons = () => {
+  const { studio, state } = session.shown;
+  const buttons = studio.buttons(state).map((action) => {
+    const { type, ...args } = action;
+    return button("execute_action", studio.say.action(action), { name: type, args });
+  });
+  return buttons.length > 0 && h("div", { class: "row" }, buttons);
+};
+
+const diffLines = (diff: string) => diff.split("\n").filter((line) => !/^(diff|index|---|\+\+\+)/.test(line)).flatMap((line) =>
+  [h(line[0] === "+" ? "ins" : line[0] === "-" ? "del" : "span", {}, line.replace(/^@@.*?@@ ?/, "… ")), "\n"]);
+const code = ({ diff, files }: Answer) => h("details", {}, h("summary", {}, "The code"), h("p", { class: "soft" }, files.join(", ")), h("pre", {}, diffLines(diff)));
+
+const lower = (name: string): string => name[0].toLowerCase() + name.slice(1);
+const paper = (note: Note) => h("div", { class: `paper ${note.by}` }, h("small", {}, `${note.by === "person" ? "Your note" : "A note of the agent"} on ${lower(note.about.name)}, turn ${note.moment.tick}`), note.words);
+const answerPaper = (answer: Answer) => h("div", { class: "paper agent" }, h("small", {}, answer.prepared ? "Prepared answer. It was written before your note" : "The agent offers a change"), answer.words);
+
+function field() {
+  const input = h("textarea", {
+    class: "paper", rows: 2, "data-tool": "write_note", placeholder: view.pointed ? `What about ${lower(view.pointed.name)}?` : "Or write about this moment", "aria-label": "Your note",
+    on: { input: () => { draft = input.value; save.hidden = !draft.trim(); session.hold(draft !== ""); } },
+  });
+  const save = button("write_note", "Save the note", () => ({ words: draft.trim() }), "main");
+  input.value = draft;
+  save.hidden = !draft.trim();
+  return [input, save];
+}
+
+function cause() {
+  const { last } = view.pointed!;
+  if (!last) return h("p", { class: "soft cause" }, "Nothing has changed it yet");
+  return h("p", { class: "soft cause" }, `Turn ${last.tick}: ${last.words.join(", ")}. `, last.by.flatMap(({ words, at }) => [h("b", {}, words), at ? h("code", {}, ` ${at}`) : "", " "]));
+}
+
+const play = (look = "") => button("resume", view.tick < view.last ? `Play from turn ${view.tick}` : "Play on", undefined, look);
+const noteButtons = () => view.notes.length > 0 && h("div", { class: "row" }, view.notes.slice(-4).map(({ note, name, status }) =>
+  button("open_note", `${name}: ${({ open: "no answer yet", answered: "an answer!", kept: "kept", dropped: "dropped" })[status]}`, { note })));
+
+function openNotePanel(id: number) {
+  const note = session.note(id)!;
+  const { answer } = note;
+  const status = view.notes.find((one) => one.note === id)!.status;
+  const waits = hasServer ? "An agent can read it now, with read_notes or in its file." : "This page has no agent. There are prepared answers for the guard, the bat and the cracked tile.";
+  return [
+    paper(note),
+    !answer && h("p", { class: "soft" }, waits),
+    answer && answerPaper(answer),
+    status === "answered" && h("div", { class: "row" }, button("try_change", "Try both", { note: id, version: "new", blind: false }, "main"), button("try_change", "Try both blind", { note: id, version: "A", blind: true })),
+    answer?.decided && h("p", {}, `${answer.decided.kept === "new" ? "Kept" : "Dropped"} by ${answer.decided.by === "person" ? "you" : "the agent"}${answer.decided.blind ? ", without knowing which was which" : ""}.`),
+    status === "dropped" && h("div", { class: "row" }, button("try_change", "Try it again", { note: id, version: "new", blind: false })),
+    answer && code(answer),
+    h("div", { class: "row" }, play()),
+  ];
+}
+
+function trialPanel() {
+  const { showing, blind, from, difference, note } = view.trial!;
+  const names = blind ? ["A", "B"] : ["old", "new"];
+  const words = ({ first }: NonNullable<typeof difference>, name: string) => first!.words[name].join(". ") || "none of this";
+  return [
+    h("div", { class: "pair" }, names.map((name) => h("button", { tool: "try_change", args: { note, version: name, blind }, "aria-pressed": String(showing === name), style: `--line:${COLORS[name]}` }, blind ? `Version ${name}` : labelOf(name)))),
+    view.mode === "playing" && actionButtons(),
+    difference && (difference.first
+      ? h("div", {}, h("p", { class: "soft" }, `Your ${difference.moves === 1 ? "move" : `${difference.moves} moves`}, played in both. They part in turn ${difference.first.tick}:`),
+        h("dl", { class: "versus" }, names.flatMap((name) => [h("dt", { style: `--line:${COLORS[name]}` }, labelOf(name)), h("dd", {}, words(difference, name), h("br"), h("span", { class: "soft" }, difference.end[name]))])))
+      : h("p", { class: "soft" }, `Your ${difference.moves === 1 ? "move goes" : `${difference.moves} moves go`} the same way in both so far.`)),
+    !difference && h("p", { class: "soft" }, `Both start at turn ${from}. Play some turns, then look at the other one.`),
+    h("div", { class: "row" }, view.tick > from && button("try_change", `Again from turn ${from}`, { note, version: showing, blind, again: true }), view.mode === "playing" ? button("pause", "Stop") : play()),
+    h("div", { class: "row" }, blind ? names.map((name) => button("keep_version", `Take ${name}`, { version: name }, "main")) : [button("keep_version", "Keep the change", { version: "new" }, "main"), button("keep_version", "Drop it", { version: "old" })]),
+  ];
+}
+
+function panel(): Child[] {
+  if (view.trial) return trialPanel();
+  if (view.open !== null) return openNotePanel(view.open);
+  if (view.mode === "playing") return [h("p", { class: "soft" }, view.state), actionButtons(), noteButtons(), button("pause", "Stop and point at something", undefined, "main")];
+  if (!view.pointed) return [h("p", {}, "Tap something in the picture, or drag the timeline."), noteButtons(), field(), h("div", { class: "row" }, play())];
+  return [
+    h("div", {}, h("div", { class: "head" }, h("h2", {}, view.pointed.name), h("button", { tool: "point", args: { thing: null }, "aria-label": "Close" }, "✕")),
+      h("ul", { class: "facts" }, view.pointed.state.map((words) => h("li", {}, words)))),
+    cause(), field(), h("div", { class: "row" }, play()),
+  ];
+}
+
+let painted = "";
+function render(): void {
+  view = session.observe();
+  document.body.classList.toggle("stopped", view.mode === "stopped");
+  find("#events").textContent = view.events.join(". ");
+  drawTrack();
+  const { log, tick: _, events: __, ...rest } = view;
+  const key = JSON.stringify([rest, view.mode === "stopped" && view.tick, message]);
+  if (key !== painted) {
+    painted = key;
+    const writes = document.activeElement?.matches?.("textarea");
+    find("#panel").replaceChildren(...[message && h("p", { role: "status" }, message), ...panel()].flat(9).filter(Boolean));
+    if (writes && view.mode === "stopped") find("textarea")?.focus();
+  }
+  const latest = log.at(-1);
+  find("#agent").classList.toggle("here", agent !== null);
+  find("#agent").textContent = latest?.who === "agent" ? `Agent: ${latest.words}` : agent ?? (hasServer ? "No agent has joined yet" : "Prepared answers, no live agent");
+  find("#log").replaceChildren(...log.map(({ who, words }) => h("li", { class: who }, h("b", {}, who === "person" ? "You " : "Agent "), words)));
+  storage.set(session.save());
+}
+
+// The agent: its calls come over the server, and its cursor shows where it clicks
+
+const cursor = find("#cursor");
+let hideCursor = 0;
+/** Where a person would click for this call. */
+function targetOf(name: string, args: Record<string, any>): Point | null {
+  const { studio, state } = session.shown;
+  if (name === "point" && args.thing !== null && studio.thing(state, args.thing)) return onScreen(studio.placeOf(state, args.thing));
+  if (name === "execute_action") {
+    const { surface, gx, gy, target } = args.args ?? {};
+    return onScreen(studio.placeOf(state, target ?? (surface ? `${surface}(${gx},${gy})` : "hero")));
+  }
+  if (name === "go_to") {
+    const { left, top } = track.getBoundingClientRect();
+    return { x: left + xOf(args.tick), y: top + laneY(Math.max(0, lanes().findIndex(({ line }) => line === (args.line ?? view.line)))) };
+  }
+  const matches = [...document.querySelectorAll(`button[data-tool="${name}"], textarea[data-tool="${name}"]`)];
+  const labels = [args.version && labelOf(args.version), args.version && `Take ${args.version}`];
+  const element = matches.find((one) => labels.includes(one.textContent) || (args.version && one.textContent.endsWith(args.version))) ?? matches[0];
+  if (!element) return null;
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return { x: left + width / 2, y: Math.min(top + height / 2, window.innerHeight - 20) };
+}
+/** Slow enough for a person to follow. Tests turn it off. */
+const PACE = options.has("pace") ? Number(options.get("pace")) : 420;
+const pause = (time: number) => new Promise((done) => setTimeout(done, time));
+
+export async function useAsAgent(name: string, args: Record<string, any>) {
+  const target = ["observe", "list_actions", "read_notes", "capture_frame", "offer_change"].includes(name) ? null : targetOf(name, args);
+  if (target) {
+    clearTimeout(hideCursor);
+    cursor.hidden = false;
+    cursor.classList.remove("away", "press");
+    cursor.style.transform = `translate(${target.x}px, ${target.y}px)`;
+    if (PACE) await pause(PACE);
+    cursor.classList.add("press");
+    hideCursor = setTimeout(() => cursor.classList.add("away"), 6000);
+  }
+  const reply = await session.call(name, args, "agent");
+  if (reply.ok) message = (reply.where as string | undefined) ?? null;
+  render();
+  if (target && PACE) await pause(PACE / 2);
+  return reply;
+}
+
+if (hasServer) {
+  const events = new EventSource("events");
+  events.onmessage = async ({ data }: any) => {
+    const what = JSON.parse(data);
+    if (what.type === "agent") {
+      agent = `${what.name} has joined`;
+      return render();
+    }
+    agent ??= "An agent has joined";
+    await post("answer", { id: what.id, reply: await useAsAgent(what.name, what.args) });
+  };
+}
+
+session.onCall(({ who }: Call) => { if (who === "person") render(); });
+window.__studio = { session, use, useAsAgent };
+render();

@@ -8,19 +8,22 @@ import { legalActions } from "../../runtime/sim/index.ts";
 import { findSpacePath, spaceToPixels, supports, tileArea, TILE_UNITS as T } from "../../runtime/spatial/index.ts";
 import type { Spot } from "../../runtime/spatial/index.ts";
 import { rgb } from "../../runtime/ui/index.ts";
-import type { StudioGame, Thing } from "./game.ts";
+import type { StudioGameOf, Thing } from "./game.ts";
 
 const { places } = gatehouse;
 const isSpot = (value: unknown): value is Spot => typeof value === "object" && value !== null && "surface" in value;
 const spotId = ({ surface, gx, gy }: Spot): string => `${surface}(${gx},${gy})`;
 const turns = (n: number): string => n === 1 ? "1 turn" : `${n} turns`;
 
-function where(spot: Spot): string {
-  if (same(spot, places.gate)) return "at the gate";
-  if (same(spot, places.crack)) return "on the cracked tile";
-  if (spot.surface.startsWith("stairs.")) return `on step ${spot.surface.slice("stairs.".length)} of the stairs`;
-  return `${spot.surface === "upper" ? "upstairs" : "downstairs"}, ${spot.surface === "upper" && spot.gx === 4 && spot.gy === 0 ? "at the head of the stairs" : `column ${spot.gx + 1}, row ${spot.gy + 1}`}`;
+/** The name of a place, as in "to the gate". */
+function placeName(spot: Spot): string {
+  if (same(spot, places.gate)) return "the gate";
+  if (same(spot, places.crack)) return "the cracked tile";
+  if (spot.surface.startsWith("stairs.")) return `step ${spot.surface.slice("stairs.".length)} of the stairs`;
+  if (spot.surface === "upper" && spot.gx === 4 && spot.gy === 0) return "the head of the stairs";
+  return `column ${spot.gx + 1}, row ${spot.gy + 1} of the ${spot.surface === "upper" ? "upper" : "ground"} floor`;
 }
+const where = (spot: Spot): string => `${/^(the gate|the head)/.test(placeName(spot)) ? "at" : "on"} ${placeName(spot)}`;
 
 const isWhole = ({ space }: Encounter): boolean =>
   supports(space.solids.find(({ id }) => id === "upper")!, tileArea(places.crack.gx, places.crack.gy));
@@ -64,7 +67,7 @@ function thing(state: Encounter, id: string): Thing | null {
 
 function change(field: string, from: unknown, to: unknown): string {
   if (field.endsWith(".hp")) return to === 0 ? "died" : Number(to) < Number(from) ? `lost ${Number(from) - Number(to)} HP` : `went from ${from} to ${to} HP`;
-  if (field.endsWith(".at") && isSpot(to)) return `went ${where(to)}`.replace("went at", "went to").replace("went on", "went on to");
+  if (field.endsWith(".at") && isSpot(to)) return `went to ${placeName(to)}`;
   if (field.endsWith(".dazed")) return to === 0 ? "got up" : Number(to) > Number(from) ? "fell and is dazed" : `gets up in ${turns(Number(to))}`;
   if (field.endsWith(".rest")) return to === 0 ? "is rested" : Number(to) > Number(from) ? "flew off to rest" : `rests for ${turns(Number(to))} more`;
   if (field.endsWith(".seen")) return isSpot(to) ? (from === null ? "saw the hero" : `saw the hero ${where(to)}`) : "lost sight of the hero";
@@ -78,7 +81,7 @@ function change(field: string, from: unknown, to: unknown): string {
 /** Corners of the building, and room for heads and a wall. */
 const corners = [[0, 0, 4 * T], [5.25 * T, 0, 4 * T], [0, 5 * T, 0], [5.25 * T, 5.25 * T, -T / 2]].map(([x, y, z]) => spaceToPixels(x, y, z, VIEW));
 
-export const studioGame: StudioGame<typeof encounter> = {
+export const studioGame: StudioGameOf<typeof encounter> = {
   title: "The Gatehouse",
   game: encounter,
   thing,
@@ -116,7 +119,7 @@ export const studioGame: StudioGame<typeof encounter> = {
   say: {
     action(action) {
       switch (action.type) {
-        case "walk": return `Walk ${where(action).replace(/^at/, "to")}`;
+        case "walk": return `Walk to ${placeName(action)}`;
         case "equip": return action.item === "sword" ? "Take the sword" : "Take the shield";
         case "attack": return `Hit the ${action.target}`;
         case "steal": return "Take the key";
