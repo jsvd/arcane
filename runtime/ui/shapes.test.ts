@@ -1,4 +1,5 @@
 import { describe, it, assert } from "../testing/harness.ts";
+import { createRng } from "../state/rng.ts";
 import { recordFrame, type DrawnShape } from "../testing/frames.ts";
 import {
   drawCircle, drawEllipse, drawRing, drawLine, drawTriangle, drawArc, drawSector, drawCapsule, drawPolygon,
@@ -93,6 +94,50 @@ describe("shapes", () => {
     const shapes = shapesOf(() => drawPolygon([[0, 0], [10, 0], [10, 10], [0, 10]]));
     assert.deepEqual([bounds(shapes), area(shapes)], [[0, 0, 10, 10], 100]);
     assert.equal(shapesOf(() => drawPolygon([[0, 0], [10, 0]])).length, 0);
+  });
+
+  describe("drawPolygon with dents", () => {
+    type Points = [number, number][];
+    const turned = (points: Points, by: number): Points => [...points.slice(by), ...points.slice(0, by)];
+    const covering = (shapes: DrawnShape[], x: number, y: number) => shapes.filter(({ points: [a, b, c] }) => {
+      const sides = [[a, b], [b, c], [c, a]].map(([p, q]) => (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]) > 0);
+      return sides[0] === sides[1] && sides[1] === sides[2];
+    }).length;
+    /** By counting the edges to the right of a point. */
+    const inside = (points: Points, x: number, y: number) => points.filter(([ax, ay], i) => {
+      const [bx, by] = points[(i + 1) % points.length];
+      return (ay > y) !== (by > y) && x < ax + ((y - ay) * (bx - ax)) / (by - ay);
+    }).length % 2;
+
+    it("covers a room with a corner left out once, from any corner and in both directions", () => {
+      const room: Points = [[0, 0], [10, 0], [10, 4], [4, 4], [4, 10], [0, 10]];
+      for (const points of [room, [...room].reverse()]) for (let by = 0; by < 6; by++) {
+        const shapes = shapesOf(() => drawPolygon(turned(points, by)));
+        assert.deepEqual([area(shapes), covering(shapes, 8, 8), covering(shapes, 2.3, 7.1)], [64, 0, 1], `from corner ${by}`);
+      }
+    });
+
+    it("covers every point of combs and jagged rocks once, and none outside", () => {
+      const rng = createRng(1);
+      const comb: Points = [[0, 0], [9, 0], [9, 9], [7, 9], [7, 2], [5, 2], [5, 9], [4, 9], [4, 2], [2, 2], [2, 9], [0, 9]];
+      const rock = (): Points => Array.from({ length: 11 }, (_, i) => {
+        const [angle, r] = [(i / 11) * 2 * Math.PI, 1.5 + 3 * rng.float()];
+        return [4.5 + Math.cos(angle) * r, 4.5 + Math.sin(angle) * r];
+      });
+      for (const points of [...Array.from({ length: 12 }, (_, by) => turned(comb, by)), ...Array.from({ length: 100 }, rock)]) {
+        const shapes = shapesOf(() => drawPolygon(points));
+        for (let i = 0; i < 60; i++) {
+          const [x, y] = [rng.float() * 9, rng.float() * 9];
+          assert.equal(covering(shapes, x, y), inside(points, x, y), `(${x}, ${y}) of ${JSON.stringify(points)}`);
+        }
+      }
+    });
+
+    it("comes to an end with points on a line, repeated points and edges that cross", () => {
+      const steps: Points = [[0, 0], [5, 0], [10, 0], [10, 0], [10, 4], [4, 4], [4, 10], [0, 10], [0, 5]];
+      for (let by = 0; by < 9; by++) assert.equal(area(shapesOf(() => drawPolygon(turned(steps, by)))), 64);
+      assert.ok(shapesOf(() => drawPolygon([[0, 0], [10, 10], [10, 0], [0, 10]])).length <= 2);
+    });
   });
 
   const all: Record<string, (options?: ShapeOptions) => void> = {

@@ -1056,6 +1056,13 @@
         "runtime/assets/compare.test.ts > counts lost, added and recolored pixels, and feet that slide and lift"
       ]
     },
+    "filled-dents": {
+      "breaks": "drawPolygon fills every shape as if it had no dents",
+      "caughtBy": [
+        "runtime/ui/shapes.test.ts > covers a room with a corner left out once, from any corner and in both directions",
+        "runtime/ui/shapes.test.ts > covers every point of combs and jagged rocks once, and none outside"
+      ]
+    },
     "filter-in-silence": {
       "breaks": "A narrowed impact looks like the whole one",
       "caughtBy": [

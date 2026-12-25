@@ -521,11 +521,36 @@ export function drawRectangle(
   pushTriangle(x, y, x + w, y + h, x, y + h, r, g, b, a, layer, ss);
 }
 
+type Corner = readonly [number, number];
+
+/** Above 0 if the way from a over b to c turns to one side, below 0 for the other side, and 0 on a line. */
+const turn = (a: Corner, b: Corner, c: Corner): number =>
+  (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+
+/** Cut corners off until no dent is left, and return the rest. `side` is where the whole shape turns to: 1 or -1. */
+function cutCorners(corners: readonly Corner[], side: number, cut: (a: Corner, b: Corner, c: Corner) => void): readonly Corner[] {
+  const left = [...corners];
+  while (left.length > 3) {
+    const around = (i: number) => [left.at(i - 1)!, left[i], left[(i + 1) % left.length]] as const;
+    const next = left.findIndex((_, i) => {
+      const [a, b, c] = around(i);
+      const out = turn(a, b, c) * side;
+      // Another corner on the cut counts as in the way. The rest would touch itself there.
+      const inTheWay = (p: Corner): boolean => ![a, b, c].some(([x, y]) => x === p[0] && y === p[1]) &&
+        turn(a, b, p) * side >= 0 && turn(b, c, p) * side >= 0 && turn(c, a, p) * side >= 0;
+      return out === 0 || (out > 0 && !left.some(inTheWay));
+    });
+    if (next < 0) break; // Only where edges cross
+    cut(...around(next));
+    left.splice(next, 1);
+  }
+  return left;
+}
+
 /**
- * Draw a filled convex polygon via triangle fan.
+ * Draw a filled polygon. It may have dents, but its edges must not cross.
  *
- * Vertices should be in order (CW or CCW). The polygon is triangulated
- * as a fan from the first vertex.
+ * Vertices should be in order (CW or CCW).
  *
  * @param vertices - Array of [x, y] pairs.
  * @param options - Color, layer, screenSpace.
@@ -548,11 +573,17 @@ export function drawPolygon(
   const g = color.g;
   const b = color.b;
   const a = color.a ?? 1;
+  const fill = (p: Corner, q: Corner, s: Corner): void =>
+    pushTriangle(p[0], p[1], q[0], q[1], s[0], s[1], r, g, b, a, layer, ss);
 
-  const [fx, fy] = vertices[0];
-  for (let i = 1; i < vertices.length - 1; i++) {
-    const [x2, y2] = vertices[i];
-    const [x3, y3] = vertices[i + 1];
-    pushTriangle(fx, fy, x2, y2, x3, y3, r, g, b, a, layer, ss);
+  // Triangles from the first corner fill the shape if they all turn to the same side.
+  let least = 0, most = 0, sum = 0;
+  for (let i = 2; i < vertices.length; i++) {
+    const side = turn(vertices[0], vertices[i - 1], vertices[i]);
+    least = Math.min(least, side);
+    most = Math.max(most, side);
+    sum += side;
   }
+  const rest = least < 0 && most > 0 ? cutCorners(vertices, Math.sign(sum), fill) : vertices;
+  for (let i = 2; i < rest.length; i++) fill(rest[0], rest[i - 1], rest[i]);
 }

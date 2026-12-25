@@ -58,6 +58,7 @@ const ASSETS = "runtime/assets/build.test.ts";
 const COMPARE = "runtime/assets/compare.test.ts";
 const ATLAS = "runtime/rendering/atlas.test.ts";
 const MASK = "runtime/rendering/mask.test.ts";
+const SHAPES = "runtime/ui/shapes.test.ts";
 const SPACE_LIGHT = "runtime/rendering/space-light.test.ts";
 const KNIGHT = "demos/knight/knight.test.ts";
 const RIG = "runtime/rig/rig.test.ts";
@@ -347,6 +348,17 @@ const faults = [
     from: "if (reach(next, cost)) places.replace(next, to);",
     to: "reach(next, cost);",
     caughtBy: [[PLACES, "keeps what a place says about the cheapest way to it, not about the first one seen", /./]],
+  },
+  {
+    name: "filled-dents",
+    breaks: "drawPolygon fills every shape as if it had no dents",
+    file: "runtime/ui/shapes.ts",
+    from: "least < 0 && most > 0",
+    to: "false",
+    caughtBy: [
+      [SHAPES, "covers a room with a corner left out once, from any corner and in both directions", /from corner 1/],
+      [SHAPES, "covers every point of combs and jagged rocks once, and none outside", /./],
+    ],
   },
   {
     name: "stacked-spawns",
