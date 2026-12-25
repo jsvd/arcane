@@ -1,4 +1,4 @@
-import { encodeSnapshot } from "../state/snapshot-codec.ts";
+import { _difference } from "./compare.ts";
 import { _runStep } from "./step.ts";
 import type { AnyGame, Broken, Invariant, StateOf, StepResult, World } from "./types.ts";
 import { _show } from "./values.ts";
@@ -54,7 +54,7 @@ function rejectionIsAtomic(game: AnyGame, { step }: Moment): true | string | nul
     tick: [result.world.tick, expected.world.tick],
     "list of events": [result.events, events],
   };
-  const changed = Object.entries(parts).find(([, [a, b]]) => a !== b && encodeSnapshot(a) !== encodeSnapshot(b));
+  const changed = Object.entries(parts).find(([, [a, b]]) => _difference(a, b, "") !== null);
   if (!changed) return true;
   const names = result.rejected.map(({ action }) => _show((action as { type: string }).type)).join(", ");
   return `the ${changed[0]} is not the same as without the refused ${names}`;

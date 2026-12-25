@@ -433,6 +433,22 @@ const faults = [
     ],
   },
   {
+    name: "copies-are-changes",
+    breaks: "The check of refused actions takes two equal events for different ones, and reports a fault that is not there",
+    file: "runtime/sim/invariants.ts",
+    from: '_difference(a, b, "") !== null',
+    to: "a !== b",
+    caughtBy: [[INVARIANTS, "holds when another action of the same step is refused", /is not the same as without the refused "paw"/]],
+  },
+  {
+    name: "blind-to-refusals",
+    breaks: "The check of refused actions finds no difference, whatever they did",
+    file: "runtime/sim/invariants.ts",
+    from: '_difference(a, b, "") !== null',
+    to: "false",
+    caughtBy: [[INVARIANTS, "still notices an event that changed, is missing or has another cause", /none/]],
+  },
+  {
     name: "vacuous-pass",
     breaks: "A property that never applied counts as passed",
     file: "runtime/testing/report.ts",
