@@ -102,6 +102,18 @@ describe("invariants", () => {
 });
 ```
 
+**Start in the middle.** Random actions rarely reach the last room. With `world`, every game begins in that world:
+
+```typescript
+import { seek } from "@arcane/runtime/sim";
+import { wayToTheLastRoom } from "./evidence.ts";   // a recording
+
+const lastRoom = seek(game, wayToTheLastRoom, 340);  // the world after 340 ticks of it
+assertPassed(checkRandomPlay(game, { seed: 1, world: lastRoom }));
+```
+
+To begin with another level, give the [start options](simulation.md#start-options) in place of a world: `{ seed: 1, options: { level: "attic" } }`.
+
 A failing game is shortened and printed as a list of actions. It can be [kept as a file](simulation.md#say-what-must-always-hold) that runs with your tests.
 
 A game that updates from keys can be checked too. Make each key an action:
