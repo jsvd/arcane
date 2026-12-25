@@ -109,10 +109,10 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
     }
   };
   const find = (selector: string) => document.querySelector(selector);
-  const controls = createControls({ root: find("nav"), cross: find("#cross"), buttons: find("#buttons") }, (finger, keys) => {
+  const controls = createControls({ root: find("nav"), cross: find("#cross"), stick: find("#stick"), buttons: find("#buttons") }, (finger, keys) => {
     audio.unlock();
     input.hold(finger, keys);
-  });
+  }, (axes) => input.push(axes));
   let { minViewport, maxPixelRatio } = layout;
   const arrange = (next: Layout) => {
     controls.show(next.touchControls);

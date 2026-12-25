@@ -117,7 +117,7 @@ declare module "@arcane/runtime/host" {
       shader: number;
       values: Float32Array;
   };
-  /** Buttons that press keys, by the names in `KeyName`. */
+  /** Buttons that press keys, by the names in `KeyName`, and a stick that pushes that of a gamepad. */
   export type TouchControls = {
       buttons: readonly {
           label: string;
@@ -133,6 +133,11 @@ declare module "@arcane/runtime/host" {
       };
       /** Whether the cross holds two keys between two directions. */
       diagonals: boolean;
+      /** The gamepad axes of a stick for the thumb. Null for an axis that the game does not read. */
+      stick: {
+          readonly x: string | null;
+          readonly y: string | null;
+      } | null;
   };
   /** As the game gave it. A color is sRGB, and the host converts it to light. The channels of a light are light already. */
   export type Rgb = {

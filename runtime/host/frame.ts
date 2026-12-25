@@ -336,7 +336,7 @@ export const draft: {
   shaderUses: [],
   effectParams: [],
   audio: [],
-  touchControls: { buttons: [], directions: {}, diagonals: false },
+  touchControls: { buttons: [], directions: {}, diagonals: false, stick: null },
   // The size of a new native window
   minViewport: { width: 800, height: 600 },
   maxPixelRatio: null,
