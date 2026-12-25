@@ -14,8 +14,11 @@ struct Cli {
 enum Commands {
     /// Discover and run *.test.ts files in embedded V8
     Test {
-        /// Optional directory or glob pattern (defaults to current directory)
+        /// A folder or one *.test.ts file (defaults to current directory)
         path: Option<String>,
+        /// Only the tests with this text in their name or that of their `describe`
+        #[arg(short = 't', long)]
+        name: Option<String>,
     },
     /// Open a window and run a game with hot-reload
     Dev {
@@ -160,7 +163,7 @@ fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::Test { path } => commands::test::run(path),
+        Commands::Test { path, name } => commands::test::run(path, name),
         Commands::Dev { entry, inspector, mcp_port, no_mcp } => {
             let entry = entry.unwrap_or_else(|| "src/visual.ts".to_string());
             let mcp = if no_mcp { None } else { Some(mcp_port) };

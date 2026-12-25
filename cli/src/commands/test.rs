@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
-use arcane_core::scripting::{run_test_file_with_import_map, TestResult, TestSummary};
+use arcane_core::scripting::{run_named_tests, TestResult, TestSummary};
 
 use super::{create_import_map, type_check};
 
-pub fn run(path: Option<String>) -> anyhow::Result<()> {
+pub fn run(path: Option<String>, name: Option<String>) -> anyhow::Result<()> {
     let root = path
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::current_dir().expect("cannot read current directory"));
@@ -39,9 +39,18 @@ pub fn run(path: Option<String>) -> anyhow::Result<()> {
         // A single file is its own root, and nothing would be left of its name
         let inside = file.strip_prefix(&root).ok().filter(|path| !path.as_os_str().is_empty());
         let display = inside.unwrap_or(file).display();
-        print!("{display} ... ");
+        if name.is_none() {
+            print!("{display} ... ");
+        }
+        let result = run_named_tests(file, import_map.clone(), name.as_deref());
+        if name.is_some() {
+            if result.as_ref().is_ok_and(|summary| summary.total == 0) {
+                continue; // It has other tests, which nobody asked for
+            }
+            print!("{display} ... ");
+        }
 
-        match run_test_file_with_import_map(file, import_map.clone()) {
+        match result {
             Ok(summary) => {
                 grand_total.total += summary.total;
                 grand_total.passed += summary.passed;
@@ -85,6 +94,9 @@ pub fn run(path: Option<String>) -> anyhow::Result<()> {
         grand_total.total, grand_total.passed, grand_total.failed
     );
 
+    if let Some(name) = name.filter(|_| grand_total.total == 0 && !any_failure) {
+        anyhow::bail!("No test has {name:?} in its name");
+    }
     if any_failure {
         std::process::exit(1);
     }

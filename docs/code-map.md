@@ -137,6 +137,7 @@ arcane/
 │   ├── build.rs                  — Embeds runtime, templates and catalog in the binary
 │   ├── tests/ask.rs              — Tests of understand, explain and impact
 │   ├── tests/other_version.rs    — What a project of an older version is told
+│   ├── tests/test_names.rs       — `arcane test --name` runs one test
 │   ├── tests/type_check.rs       — Which projects `arcane test` hands to tsc, and how often
 │   └── src/
 │       ├── main.rs                — clap CLI entrypoint

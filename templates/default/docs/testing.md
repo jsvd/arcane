@@ -17,7 +17,9 @@ describe("combat", () => {
 
 Run tests:
 ```bash
-arcane test           # discovers and runs all *.test.ts files headlessly
+arcane test                                 # all *.test.ts files
+arcane test src/game.test.ts                # one file
+arcane test src/game.test.ts --name reduces   # only the tests with this in their name, or in that of their describe
 ```
 
 ## What a Pass Shows

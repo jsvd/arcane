@@ -81,7 +81,7 @@ Assets: `/sprite player spaceship` and `/sound explosion laser` find free packs 
 ## Commands
 
 ```
-arcane test [path]                # Types once, then all *.test.ts files, or those in the path
+arcane test [path]                # Types once, then all *.test.ts files, or those in the path. --name "jumps" for one test
 arcane check                      # Types only
 arcane dev                        # Window with src/visual.ts. Loads saved files
 arcane describe src/visual.ts     # The state as text, without a window
