@@ -331,6 +331,11 @@ if (result.found) {
 }
 ```
 
+- **A diagonal step costs √2 times what its tile costs.** So a way around a swamp is weighed the same in all directions.
+- **`corners` says what a diagonal step may do at walls.** `"cut"` is the default: past the corner of one wall, but not between two that touch. `"around"` never touches a corner, which a body as wide as a tile needs. `"squeeze"` also goes between two walls.
+- **No path is the most expensive answer,** because the search has to look at every tile that can be reached. If a click on an island is common, look first whether both tiles belong to the same part of the map. `maxIterations` limits the time, and then `truncated` says that a path may still exist.
+- **How long it takes:** on maps of 128 × 128 with caves, rooms, trees or a maze, 98 of 100 paths took less than 2 ms on one computer with Node 24. On 256 × 256 a third took longer, and up to 12 ms. `node scripts/bench-paths.mjs` in the repository of the engine measures it.
+
 ## Hex Pathfinding
 
 ```typescript

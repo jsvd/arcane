@@ -712,6 +712,12 @@
         "scripts/promises/inventory.test.ts > shows assumptions that came and went"
       ]
     },
+    "between-two-walls": {
+      "breaks": "A diagonal step goes between two walls that touch at their corners, as before #206",
+      "caughtBy": [
+        "runtime/pathfinding/guarantees.test.ts > returns a cheapest path, diagonal cut, weighted false"
+      ]
+    },
     "blend-keeps-old-pose": {
       "breaks": "A bone that only the old motion moves stays there after the blend",
       "caughtBy": [
@@ -1011,6 +1017,13 @@
       "breaks": "The room of an object is not checked",
       "caughtBy": [
         "runtime/spatial/level.test.ts > finds a block in a room that does not exist"
+      ]
+    },
+    "diagonal-has-two-prices": {
+      "breaks": "With tile costs, a diagonal step costs as much as a straight one, as before #206",
+      "caughtBy": [
+        "runtime/pathfinding/guarantees.test.ts > charges the same for a diagonal step, whether tiles have costs or not",
+        "runtime/pathfinding/guarantees.test.ts > returns a cheapest path, diagonal cut, weighted true"
       ]
     },
     "difference-reported-late": {
@@ -1946,6 +1959,12 @@
         "runtime/testing/explore.test.ts > keeps states apart that differ only in the random cursor of the world"
       ]
     },
+    "searches-share-arrays": {
+      "breaks": "A search that runs inside another one writes into its arrays",
+      "caughtBy": [
+        "runtime/pathfinding/guarantees.test.ts > does not disturb a search that runs inside another"
+      ]
+    },
     "seek-past-physics": {
       "breaks": "A game beside native physics goes back while its bodies stay",
       "caughtBy": [
@@ -2231,6 +2250,12 @@
       "breaks": "The corner of a tile is drawn where old isometric maps draw its middle",
       "caughtBy": [
         "runtime/spatial/spatial.test.ts > draws the middle of each tile where drawIsoTilemap does"
+      ]
+    },
+    "tiles-seen-by-another-search": {
+      "breaks": "When the numbers of the searches start again, tiles that an old search saw count as looked at",
+      "caughtBy": [
+        "runtime/pathfinding/guarantees.test.ts > does not take what an earlier search saw for its own, also when the numbers of the searches start again"
       ]
     },
     "tiles-stretch": {

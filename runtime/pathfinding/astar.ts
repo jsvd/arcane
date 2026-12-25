@@ -2,13 +2,11 @@ import type { Vec2 } from "../state/types.ts";
 import { _notFound, _search } from "./search.ts";
 import type { PathGrid, PathOptions, PathResult } from "./types.ts";
 
-// Cardinal directions: right, down, left, up
-const CARDINAL_DX = [1, 0, -1, 0];
-const CARDINAL_DY = [0, 1, 0, -1];
-
-// Diagonal directions (appended after cardinal)
-const DIAGONAL_DX = [1, 1, -1, -1];
-const DIAGONAL_DY = [1, -1, 1, -1];
+// Right, down, left, up, and then the diagonals. The order decides between equal paths.
+const DX = [1, 0, -1, 0, 1, 1, -1, -1];
+const DY = [0, 1, 0, -1, 1, -1, 1, -1];
+// The two steps on either side of each diagonal one
+const BESIDE = [[], [], [], [], [0, 1], [0, 3], [2, 1], [2, 3]];
 
 const SQRT2 = Math.SQRT2;
 
@@ -26,9 +24,15 @@ function chebyshev(dx: number, dy: number): number {
   return Math.max(Math.abs(dx), Math.abs(dy));
 }
 
+/** The exact distance on open ground: √2 for each step that can be diagonal, and 1 for the rest. */
+function octile(dx: number, dy: number): number {
+  return Math.max(Math.abs(dx), Math.abs(dy)) + (SQRT2 - 1) * Math.min(Math.abs(dx), Math.abs(dy));
+}
+
 function selectHeuristic(name: string): (dx: number, dy: number) => number {
   if (name === "euclidean") return euclidean;
   if (name === "chebyshev") return chebyshev;
+  if (name === "octile") return octile;
   return manhattan;
 }
 
@@ -45,7 +49,7 @@ function selectHeuristic(name: string): (dx: number, dy: number) => number {
  * @param grid - The pathfinding grid with dimensions, walkability, and optional cost function.
  * @param start - Starting tile position (integer coordinates).
  * @param goal - Goal tile position (integer coordinates).
- * @param options - Optional search parameters: diagonal movement, max iterations, heuristic.
+ * @param options - Optional search parameters: diagonal movement, corners, max iterations, heuristic.
  * @returns A {@link PathResult} with `found`, `truncated`, `path`, `cost`, and `explored` count.
  *
  * @example
@@ -69,8 +73,11 @@ export function findPath(
   options?: PathOptions,
 ): PathResult {
   const diagonal = options?.diagonal ?? false;
+  const corners = options?.corners ?? "cut";
+  // How many of the two tiles beside a diagonal step have to be free
+  const freeSides = corners === "squeeze" ? 0 : corners === "cut" ? 1 : 2;
   const maxIterations = options?.maxIterations ?? Infinity;
-  const heuristic = selectHeuristic(options?.heuristic ?? (diagonal ? "chebyshev" : "manhattan"));
+  const heuristic = selectHeuristic(options?.heuristic ?? (diagonal ? "octile" : "manhattan"));
 
   const { width, height, isWalkable } = grid;
   const getCost = grid.cost;
@@ -94,8 +101,7 @@ export function findPath(
     return _notFound();
   }
 
-  const numCardinal = 4;
-  const numDirs = diagonal ? 8 : 4;
+  const free = [false, false, false, false];
 
   return _search({
     start: sy * width + sx,
@@ -107,14 +113,20 @@ export function findPath(
       const cx = tile % width;
       const cy = (tile / width) | 0;
 
-      for (let d = 0; d < numDirs; d++) {
-        const isDiag = d >= numCardinal;
-        const nx = cx + (isDiag ? DIAGONAL_DX[d - numCardinal] : CARDINAL_DX[d]);
-        const ny = cy + (isDiag ? DIAGONAL_DY[d - numCardinal] : CARDINAL_DY[d]);
-
+      for (let d = 0; d < 4; d++) {
+        const nx = cx + DX[d];
+        const ny = cy + DY[d];
+        free[d] = nx >= 0 && nx < width && ny >= 0 && ny < height && isWalkable(nx, ny);
+        if (free[d]) reach(ny * width + nx, getCost ? getCost(nx, ny) : 1);
+      }
+      if (!diagonal) return;
+      for (let d = 4; d < 8; d++) {
+        const nx = cx + DX[d];
+        const ny = cy + DY[d];
         if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
-        if (!isWalkable(nx, ny)) continue;
-        reach(ny * width + nx, getCost ? getCost(nx, ny) : (isDiag ? SQRT2 : 1));
+        const [one, other] = BESIDE[d];
+        if (Number(free[one]) + Number(free[other]) < freeSides || !isWalkable(nx, ny)) continue;
+        reach(ny * width + nx, getCost ? SQRT2 * getCost(nx, ny) : SQRT2);
       }
     },
   }, (tile) => ({ x: tile % width, y: (tile / width) | 0 }));

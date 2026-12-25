@@ -1,46 +1,84 @@
+/**
+ * The A* search behind every kind of path. A place is a whole number from 0 up, and callers say what it means.
+ *
+ * @internal
+ */
+
 import type { SearchResult } from "./types.ts";
 
-// The A* search behind every kind of path. A place is a whole number from 0 up, and callers say what it means.
+/** Places that wait for a look, the one with the lowest total first. Two lists, so that no entry is an object. */
+type Heap = { places: number[]; totals: number[] };
 
-type HeapEntry = { place: number; f: number };
-
-function heapPush(heap: HeapEntry[], entry: HeapEntry): void {
-  heap.push(entry);
-  let i = heap.length - 1;
+function heapPush({ places, totals }: Heap, place: number, total: number): void {
+  let i = places.length;
   while (i > 0) {
     const parent = (i - 1) >> 1;
-    if (heap[parent].f <= heap[i].f) break;
-    const tmp = heap[parent];
-    heap[parent] = heap[i];
-    heap[i] = tmp;
+    if (totals[parent] <= total) break;
+    places[i] = places[parent];
+    totals[i] = totals[parent];
     i = parent;
   }
+  places[i] = place;
+  totals[i] = total;
 }
 
-function heapPop(heap: HeapEntry[]): HeapEntry | undefined {
-  const len = heap.length;
-  if (len === 0) return undefined;
-  const top = heap[0];
-  const last = heap[len - 1];
-  heap.length = len - 1;
-  if (len > 1) {
-    heap[0] = last;
-    let i = 0;
-    const half = heap.length >> 1;
-    while (i < half) {
-      let child = (i << 1) + 1;
-      const right = child + 1;
-      if (right < heap.length && heap[right].f < heap[child].f) {
-        child = right;
-      }
-      if (heap[child].f >= heap[i].f) break;
-      const tmp = heap[child];
-      heap[child] = heap[i];
-      heap[i] = tmp;
-      i = child;
-    }
+/** The place with the lowest total, or -1. */
+function heapPop({ places, totals }: Heap): number {
+  if (places.length === 0) return -1;
+  const top = places[0];
+  const place = places.pop()!;
+  const total = totals.pop()!;
+  const length = places.length;
+  if (length === 0) return top;
+  let i = 0;
+  while (true) {
+    let child = 2 * i + 1;
+    if (child >= length) break;
+    if (child + 1 < length && totals[child + 1] < totals[child]) child++;
+    if (totals[child] >= total) break;
+    places[i] = places[child];
+    totals[i] = totals[child];
+    i = child;
   }
+  places[i] = place;
+  totals[i] = total;
   return top;
+}
+
+/**
+ * What a search knows about each place. Making and clearing these for a large map took longer than a short
+ * path, so they are kept, and every search has a number that says which entries are its own.
+ */
+type Arrays = {
+  /** Cost of the cheapest way so far, and the place before it. */
+  cost: Float64Array;
+  parent: Int32Array;
+  /** Twice the number of the search that saw the place last, and 1 more once its cheapest way is certain. */
+  seen: Int32Array;
+  search: number;
+};
+
+const LAST_SEARCH = 2 ** 30 - 1;
+/** Larger ones are made for one search and thrown away: 16 bytes for each place, so up to 16 MB are kept twice. */
+const MOST_PLACES_KEPT = 2 ** 20;
+
+/** Arrays that no search uses now. A search that runs inside another, say in `isWalkable`, takes other ones. */
+export const _kept: Arrays[] = [];
+
+function takeArrays(size: number): Arrays {
+  const kept = size <= MOST_PLACES_KEPT ? _kept.pop() : undefined;
+  const arrays = kept && kept.seen.length >= size ? kept
+    : { cost: new Float64Array(size), parent: new Int32Array(size), seen: new Int32Array(size), search: 0 };
+  if (arrays.search >= LAST_SEARCH) {
+    arrays.seen.fill(0);
+    arrays.search = 0;
+  }
+  arrays.search++;
+  return arrays;
+}
+
+function giveBack(arrays: Arrays): void {
+  if (arrays.seen.length <= MOST_PLACES_KEPT && _kept.length < 2) _kept.push(arrays);
 }
 
 export const _notFound = (): SearchResult<never> => ({ found: false, truncated: false, path: [], cost: 0, explored: 0 });
@@ -49,7 +87,7 @@ export const _notFound = (): SearchResult<never> => ({ found: false, truncated: 
 export function _search<Place>({ start, isGoal, size = 256, maxIterations, estimate, expand }: {
   start: number;
   isGoal(place: number): boolean;
-  /** One more than the highest number, if it is known. It saves time. */
+  /** One more than the highest number, if it is known. It saves growing. */
   size?: number;
   /** Places to look at before giving up. */
   maxIterations: number;
@@ -61,46 +99,51 @@ export function _search<Place>({ start, isGoal, size = 256, maxIterations, estim
    */
   expand(place: number, reach: (next: number, cost: number) => boolean): void;
 }, toPlace: (place: number) => Place): SearchResult<Place> {
-  let cost = new Float64Array(size).fill(Infinity);
-  let parent = new Int32Array(size);
-  let closed = new Uint8Array(size);
-  const heap: HeapEntry[] = [];
+  const arrays = takeArrays(size);
+  let { cost, parent, seen } = arrays;
+  const open = 2 * arrays.search;
+  const closed = open + 1;
+  const heap: Heap = { places: [], totals: [] };
   let explored = 0;
   let from = -1;
 
   function reach(next: number, stepCost: number): boolean {
-    if (next >= cost.length) grow(next + 1);
+    if (next >= seen.length) grow(next + 1);
     const total = from < 0 ? 0 : cost[from] + stepCost;
-    if (closed[next] || total >= cost[next]) return false;
+    if (seen[next] === closed || total >= (seen[next] === open ? cost[next] : Infinity)) return false;
+    seen[next] = open;
     cost[next] = total;
     parent[next] = from;
-    heapPush(heap, { place: next, f: total + estimate(next) });
+    heapPush(heap, next, total + estimate(next));
     return true;
   }
 
   function grow(needed: number): void {
-    const length = Math.max(needed, 2 * cost.length);
-    const old = { cost, parent, closed };
-    (cost = new Float64Array(length).fill(Infinity)).set(old.cost);
-    (parent = new Int32Array(length)).set(old.parent);
-    (closed = new Uint8Array(length)).set(old.closed);
+    const length = Math.max(needed, 2 * seen.length);
+    const old = { cost, parent, seen };
+    (arrays.cost = cost = new Float64Array(length)).set(old.cost);
+    (arrays.parent = parent = new Int32Array(length)).set(old.parent);
+    (arrays.seen = seen = new Int32Array(length)).set(old.seen);
   }
 
-  reach(start, 0);
-  for (let entry; (entry = heapPop(heap));) {
-    from = entry.place;
-    if (closed[from]) continue;
-    if (explored >= maxIterations) return { ..._notFound(), truncated: true, explored };
-    closed[from] = 1;
-    explored++;
-    if (isGoal(from)) {
-      const path: Place[] = [];
-      for (let at = from; at >= 0; at = parent[at]) path.push(toPlace(at));
-      return { found: true, truncated: false, path: path.reverse(), cost: cost[from], explored };
+  try {
+    reach(start, 0);
+    while ((from = heapPop(heap)) >= 0) {
+      if (seen[from] === closed) continue;
+      if (explored >= maxIterations) return { ..._notFound(), truncated: true, explored };
+      seen[from] = closed;
+      explored++;
+      if (isGoal(from)) {
+        const path: Place[] = [];
+        for (let at = from; at >= 0; at = parent[at]) path.push(toPlace(at));
+        return { found: true, truncated: false, path: path.reverse(), cost: cost[from], explored };
+      }
+      expand(from, reach);
     }
-    expand(from, reach);
+    return { ..._notFound(), explored };
+  } finally {
+    giveBack(arrays);
   }
-  return { ..._notFound(), explored };
 }
 
 // Give places numbers in the order they are first seen. Places with the same key are one place.

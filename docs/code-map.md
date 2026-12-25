@@ -357,7 +357,7 @@ arcane/
 │   │   └── index.ts               — Barrel export
 │   ├── pathfinding/
 │   │   ├── types.ts               — PathGrid, PathOptions, PathResult, SearchResult
-│   │   ├── astar.ts               — findPath() on square grids
+│   │   ├── astar.ts               — findPath() on square grids: directions, corners and estimates
 │   │   ├── hex.ts                 — findHexPath(), hexReachable()
 │   │   ├── place.ts               — findPlacePath() over places of any kind
 │   │   ├── search.ts              — The A* search that all paths share
@@ -491,6 +491,7 @@ arcane/
 │   ├── bench-host.mjs             — Measures the two hosts
 │   ├── compare-hosts.mjs          — Every demo on both hosts, frame by frame
 │   ├── bench-modules.mjs          — Step of the encounter with and without modules
+│   ├── bench-paths.mjs            — How many paths over caves, rooms, trees and mazes take over 2 ms
 │   ├── bench-recording.mjs        — Cost of recordings, seek and fork
 │   ├── bench-trace.mjs            — Cost of tracing
 │   ├── measure-enemy-control.mjs  — Baseline of the enemy experiment

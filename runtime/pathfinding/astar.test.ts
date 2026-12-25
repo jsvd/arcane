@@ -205,4 +205,20 @@ describe("pathfinding", () => {
     const r3 = findPath(grid, { x: 0, y: -1 }, { x: 2, y: 0 });
     assert.equal(r3.found, false);
   });
+
+  it("takes corners as the game says", () => {
+    const steps = (rows: string[], corners?: "cut" | "around" | "squeeze") =>
+      findPath(gridFromStrings(rows), { x: 0, y: 0 }, { x: 1, y: 1 }, { diagonal: true, corners }).path.map(({ x, y }) => `${x},${y}`).join(" ");
+    const twoWalls = [".#", "#."];
+    assert.equal(steps(twoWalls), "");
+    assert.equal(steps(twoWalls, "cut"), "");
+    assert.equal(steps(twoWalls, "around"), "");
+    assert.equal(steps(twoWalls, "squeeze"), "0,0 1,1");
+
+    const oneWall = ["..", "#."];
+    assert.equal(steps(oneWall), "0,0 1,1");
+    assert.equal(steps(oneWall, "cut"), "0,0 1,1");
+    assert.equal(steps(oneWall, "around"), "0,0 1,0 1,1");
+    assert.equal(steps(oneWall, "squeeze"), "0,0 1,1");
+  });
 });
