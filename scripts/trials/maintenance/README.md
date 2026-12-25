@@ -1,6 +1,6 @@
 # Benchmark: what does the tenth change cost?
 
-The plan for [#38](https://github.com/jsvd/arcane/issues/38), written before any run. **It has not been run.** The maintainer decides whether it is. No model has seen the steps or the tests as a task.
+The plan for [#38](https://github.com/jsvd/arcane/issues/38), written before any run. **Only the first look has been run**, steps 0 to 2 with one run for each arm: see [what it gave](#the-first-look). The maintainer decides whether the pilot follows. No model has seen steps 3 to 10 or their tests as a task.
 
 One small game gets ten changes, one after the other. Each change is made by a fresh agent that sees only the project folder. Three versions of the project start from different ground.
 
@@ -96,6 +96,35 @@ The limits of 60 and 30 minutes bound the pilot at 18 agent hours. The harness n
 **The first look is the smallest useful size.** It shows what a run costs, and whether a step or a test is unfair. It says nothing about the question, because two changes are not maintenance. Nothing of it is lost: the same three projects go on with step 3. The pilot describes three single runs. Only the third row can tell `guided` and `arcane` apart by the rule below, and it leaves out `web`.
 
 **What the trial of the guide warns of:** its task was too easy, and all arms had every answer right. If every arm also passes every step here, only the cost is left to compare. The first look cannot rule that out, because the hard steps are 6 to 9.
+
+## The first look
+
+25 December 2026, engine `600085e`, model `sonnet`, one run for each arm. The lines of the harness are in [results/](results).
+
+| Run | Step | Complete | Tokens | Without the 57,387 | Calls | Seconds | Code lines |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| web-1 | 0 | 16 of 16 | 74,881 | 17,494 | 6 | 108 | 372 |
+| guided-1 | 0 | 16 of 16 | 81,502 | 24,115 | 5 | 126 | 501 |
+| arcane-1 | 0 | 16 of 16 | 137,863 | 80,476 | 23 | 235 | 668 |
+| web-1 | 1 | 9 of 9 | 76,269 | 18,882 | 4 | 142 | 58 |
+| guided-1 | 1 | 9 of 9 | 86,237 | 28,850 | 6 | 111 | 83 |
+| arcane-1 | 1 | 9 of 9 | 95,546 | 38,159 | 10 | 108 | 118 |
+| web-1 | 2 | 10 of 10 | 79,780 | 22,393 | 5 | 82 | 64 |
+| guided-1 | 2 | 10 of 10 | 88,225 | 30,838 | 6 | 68 | 75 |
+| arcane-1 | 2 | 10 of 10 | 98,237 | 40,850 | 9 | 103 | 123 |
+
+**Every step was complete in every arm:** all 35 hidden tests, no regression, and all 15 old saves of each run load. So the harness holds, no test was unfair, and only the cost differs.
+
+**A session costs 57,387 tokens before it does anything.** That is one session with the same model that was told to do nothing. The numbers of the system are those of its whole context, so the second column is closer to what the work took.
+
+What it says about the question, for which it is too small:
+
+- **Arcane cost more in every step, and wrote more.** Without the empty session, steps 1 and 2 together took 41,275 tokens in `web`, 59,688 in `guided` and 79,009 in `arcane`. Building the first version took 17,494, 24,115 and 80,476. If the pilot went on like this, rules 2 and 4 below would count against Arcane.
+- **The guide alone is not the reason.** It has 6,594 characters against 3,009, which is less than 1,000 tokens. After step 2 the game has 30,569 characters of code in `arcane`, 21,047 in `guided` and 14,988 in `web`. The agent keeps recordings, promises and what a reload needs up to date, which the web arms do not have and no hidden test looks at. **Which documents the agents opened was not recorded**, so the rest is open. The pilot should record it.
+- **A part of it comes from the benchmark.** `src/play.ts` has to run in plain Node, where `@arcane/runtime` cannot be imported by name. The agent wrote a file for that in step 0 and a warning for those who come after. A game does not need this.
+- **The task is easy so far.** `web`, with seven lines of guide, was as right as the others. That is what the trial of the guide warned of, and what the rule on `web` below is for. The hard steps are 6 to 9.
+
+**What was not as planned:** the task was given as a file with the text of `prompt`, not pasted, in all arms. The agents were started from a session that also hands them the guide for work on this engine; the prompt tells them that it is not about their folder. Their shell found Node 22 first, not 24. Nobody has judged playability yet: no agent saw its page in a browser.
 
 ## What would count against Arcane
 
