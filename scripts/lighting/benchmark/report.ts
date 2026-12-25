@@ -1,8 +1,8 @@
 /** Turns a run into words, a table and a text to copy. */
 import { LOOP_LIGHTS, LOOPS } from "./loops.ts";
-import { costOf, MIN_ROUNDS, slowdown } from "./measure.ts";
+import { costOf, median, MIN_ROUNDS, quantile, slowdown } from "./measure.ts";
 import type { Cost, Run } from "./measure.ts";
-import { BOXES, LAMPS, LEVEL_BOXES, NO_LIGHT, sameLight, TYPICAL } from "./scene.ts";
+import { BOXES, darkOf, LAMPS, LEVEL_BOXES, NO_LIGHT, sameLight, TYPICAL } from "./scene.ts";
 import type { Light } from "./scene.ts";
 
 /** Milliseconds that a frame has when the display shows 60 in a second. */
@@ -114,10 +114,23 @@ export function loopSentence(run: Run): string {
 export function loopText(run: Run, about: About): string {
   const [{ width, height, viewport }] = about.sizes;
   return [
-    "Arcane light loops, version 1", ...headOf(run, about),
+    "Arcane light loops, version 2", ...headOf(run, about),
     `${width}x${height} pixels, the game sees ${viewport.width}x${viewport.height}. Milliseconds that light adds to a frame, median ± half the middle half.`,
     ...LOOPS.map(({ name, what }) => `${name}: ${what}`),
     "", `boxes×lamps: ${LOOPS.map(({ name }) => name).join("  ")}`,
     ...LOOP_LIGHTS.map((light) => `${shortName(light).toLowerCase()}: ${LOOPS.map(({ name }) => cell(costAt(run, 0, light, name))).join("  ")}`),
+    "", `Compared within each round, so that heat counts less. Ground as parts of "before", levels as parts of "now":`,
+    ...LOOP_LIGHTS.map((light) => `${shortName(light).toLowerCase()}: ${LOOPS.map(({ name }) => {
+      const { ms, spread } = partOf(run, light, name, light.kind === "level" ? "now" : "before");
+      return Number.isNaN(ms) ? "-" : `${ms.toFixed(3)}±${spread.toFixed(3)}`;
+    }).join("  ")}`),
   ].join("\n");
+}
+
+/** What a loop costs, divided by the cost of another one in the same round. */
+export function partOf(run: Run, light: Light, loop: string, other: string): Cost {
+  const at = (light: Light, loop?: string) => run.jobs.findIndex((job) => job.loop === loop && sameLight(job.light, light));
+  const [dark, one, two] = [at(darkOf(light)), at(light, loop), at(light, other)];
+  const parts = run.rounds.map((times) => (times[one] - times[dark]) / (times[two] - times[dark]));
+  return { ms: median(parts), spread: (quantile(parts, 0.75) - quantile(parts, 0.25)) / 2 };
 }

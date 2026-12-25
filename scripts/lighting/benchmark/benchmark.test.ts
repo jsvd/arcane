@@ -1,7 +1,7 @@
 import { describe, it, assert } from "../../../runtime/testing/harness.ts";
 import { recordFrame } from "../../../runtime/testing/index.ts";
 import { costOf, MAX_ROUNDS, measure, median, MIN_ROUNDS, quantile, slowdown } from "./measure.ts";
-import { LOOP_LIGHTS, LOOPS } from "./loops.ts";
+import { ALL_LOOPS, LOOP_LIGHTS, LOOPS } from "./loops.ts";
 import type { Job, Meter, Run } from "./measure.ts";
 import { shaders } from "../../../runtime/browser/native.ts";
 import { formatMs, loopSentence, loopText, nameOf, reportText, ROWS, sentence, warnings } from "./report.ts";
@@ -187,18 +187,20 @@ describe("the light benchmark", () => {
 
   it("compares loops within one run, each with the same picture without light", () => {
     // Each fits the shader of today, and only the first one is that shader
-    const codes = LOOPS.map(({ change }) => change(shaders.space_light));
+    const codes = ALL_LOOPS.map(({ change }) => change(shaders.space_light));
     assert.equal(codes[0], shaders.space_light);
-    assert.equal(new Set(codes).size, LOOPS.length);
+    assert.equal(new Set(codes).size, ALL_LOOPS.length);
     assert.throws(() => LOOPS[1].change(codes[1]), /has to have this once/);
 
     const jobs: Job[] = [{ size: 0, light: NO_LIGHT }, ...LOOPS.map(({ name }) => ({ size: 0, light: LOOP_LIGHTS[0], loop: name }))];
-    const run: Run = { jobs, rounds: [0, 0, 0].map(() => [0.5, 15, 12.3, 14, 13, 12.5, 12]), growth: 1, seconds: 55 };
-    assert.equal(loopSentence(run), 'Rays, 16 boxes, 4 lamps: "both" is the fastest with 11.5 ms. The engine takes 14.5, and took 11.8 before.');
+    const run: Run = { jobs, rounds: [1, 2, 4].map((heat) => [0.5, 15, 12.3, 12.5, 12].map((ms) => ms * heat)), growth: 1, seconds: 55 };
+    assert.equal(loopSentence(run), 'Rays, 16 boxes, 4 lamps: "both" is the fastest with 23.0 ms. The engine takes 29.0, and took 23.6 before.');
     const sizes = [{ name: "This screen", width: 1290, height: 2355, viewport: { width: 800, height: 1460 } }];
     const text = loopText(run, { device: "Phone", gpu: "chip", browser: "Browser 1", method: "Timed.", stopped: false, interruptions: 0, sizes });
-    assert.match(text, /\nboxes×lamps: now  before  full  read  whole  both\nrays 16×4: 14\.5±0\.00  11\.8±0\.00  13\.5±0\.00  12\.5±0\.00  12\.0±0\.00  11\.5±0\.00\n/);
-    assert.match(text, /\nlevel 64×4: -  -  -  -  -  -$/);
+    assert.match(text, /\nboxes×lamps: now  before  whole  both\nrays 16×4: 29\.0±10\.9 /);
+    assert.match(text, /\nlevel 64×4: -  -  -  -$/);
+    // The chip got four times as slow, and the parts are the same in every round
+    assert.match(text, /\nrays 16×4: 1\.229±0\.000  1\.000±0\.000  1\.017±0\.000  0\.975±0\.000\n/);
   });
 
   it("takes the middle of a list", () => {

@@ -232,7 +232,7 @@ Milliseconds. **Bold** is more than 4 where a rule asks.
 
 ### Which loop is the fastest
 
-**Not timed on a phone yet.** [#200](https://github.com/jsvd/arcane/issues/200) asks why ground that is one large sprite takes 1.23 times as long since boxes are skipped. A second page draws the same seven pictures with six versions of the loop, mixed in one run, so that heat and other apps count for all of them alike:
+**Timed once on the iPhone, and that run does not decide it**, see [below](#the-first-run-of-the-loops). [#200](https://github.com/jsvd/arcane/issues/200) asks why ground that is one large sprite takes 1.23 times as long since boxes are skipped. A second page draws the same pictures with several versions of the loop, mixed in one run, so that heat and other apps count for all of them alike:
 
 ```sh
 node runtime/browser/build.mjs scripts/lighting/benchmark/loops-page.ts --out dist/loops --title "Light loops"
@@ -250,6 +250,22 @@ node runtime/browser/build.mjs scripts/lighting/benchmark/loops-page.ts --out di
 All draw the same picture: `check-skips.mjs --loops` compared 182 frames byte for byte. They are [changes to the text](../../scripts/lighting/benchmark/loops.ts) of the shader, so they stop with an error when it changes.
 
 **The rule, from before the run.** The fastest loop goes into the engine if rays with 16 boxes and 4 lamps take at most 1.1 times as long as "before", and if no level takes more than 1.05 times as long as "now". If two are as fast within their spread, the shorter one wins. If none is, the loop stays, and #200 says why.
+
+#### The first run of the loops
+
+25 December 2026, the same iPhone, six versions and seven pictures: [the text](lighting-elevation/devices/iphone-loops-2026-12-25.txt). The chip got 32% slower during the run, and everything took about 1.5 times as long as in the runs of the benchmark. So the parts count, and the milliseconds do not.
+
+| Parts of "before", or of "now" for levels | now | full | read | whole | both | Allowed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Rays, 16 boxes, 4 lamps | 1.27 | 1.23 | 1.22 | 1.11 | 1.10 | 1.10 |
+| Level, 16 boxes, 4 lamps | 1 | 0.98 | 1.02 | 1.10 | 1.00 | 1.05 |
+| Level, 64 boxes, 4 lamps | 1 | 1.07 | 0.99 | 1.04 | 1.03 | 1.05 |
+
+- **The slowdown is real:** 1.27 here, and 1.23 between the two runs of the benchmark.
+- **"full" and "read" alone win next to nothing.** So neither guess of #200 is the reason.
+- **"both" passes by a hair**, 19.2 against 17.5 ms, and the half of the rounds in the middle vary by 2 ms to each side. A cooler run has to say it.
+
+For that the page now leaves out "full" and "read" and the two heaviest pictures, plays more rounds, and compares within each round, where heat counts for all alike.
 
 ### The first device: an iPhone
 
