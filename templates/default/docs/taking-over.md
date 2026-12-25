@@ -12,7 +12,7 @@ For a game that already works, made by someone else or by you last month. Change
 | What are the numbers? | `src/config.ts`, or `src/content.ts` in a structured game |
 | Which rule owns a field? | Search `src/` for its name. With `defineGame` also `arcane explain weapon --writers`. [Which one when](../AGENTS.md#taking-over-a-game) |
 | What must stay true? | `arcane understand` lists the invariants. The tests have the rest |
-| Do players have saves? | `grep -rn -e createSaveStore -e version: -e revision: src`. Without `createSaveStore` there are none, see [below](#4-saves-recordings-and-the-running-game) |
+| Do players have saves? | `src/saves.ts`, or `grep -rnE "create(Save\|World)" src`. If nothing saves, there are none, see [below](#4-saves-recordings-and-the-running-game) |
 
 No git? Run `git init`, then commit everything before you edit.
 
@@ -38,9 +38,7 @@ If players have saves, also keep one, made by the old code at a point that uses 
 it("prints a save", () => {
   let world = createWorld(game, { seed: 42 });
   for (const action of actions) world = step(game, world, [action]).world;
-  const saves = createSaveStore<typeof world>({ version: 1, storage: createMemoryStorage() });   // as the game does it
-  saves.save(world);
-  throw new Error(saves.readRaw()!);
+  throw new Error(saves.encode(world));   // saves.ts. With createSaveStore: save(world), then readRaw()
 });
 ```
 
@@ -67,7 +65,7 @@ For the balance of a whole game, [compare two versions](testing.md#compare-two-v
 
 ## 4. Saves, recordings and the running game
 
-**The game has no save store?** Then no player has a save, and the column for old saves does not apply. Do not add a store or a `version` for your change. Still raise `revision` as the table says, and write "Saves: none" in the handoff. A hot reload still needs a migration when the state changes its shape, or start a new game with `{"state":"reset"}`.
+**The game has no save store?** Then no player has a save, and the column for old saves does not apply. Do not add one for your change. Still raise `revision` as the table says, and write "Saves: none" in the handoff. A hot reload still needs a migration when the state changes its shape, or start a new game with `{"state":"reset"}`.
 
 | You changed | Old saves | Old recordings |
 | --- | --- | --- |
@@ -77,7 +75,7 @@ For the balance of a whole game, [compare two versions](testing.md#compare-two-v
 | A field: added, renamed, moved, another meaning | The same | The same |
 
 - **Recordings are never migrated.** `replay` refuses another `revision`. To look at an old one, check out the commit that made it. A test that keeps its inputs as a list of actions works with any revision, and shows what changed.
-- **Load an old save in a test, then play a turn** with `step(checked(game), …)`. Loading alone checks the invariants only if the store has [`assertState`](saves.md#a-save-of-the-whole-world) in its `validate`. Without it, an ogre saved with 13 HP loads into a game where 12 is the maximum, and no one is told.
+- **Load an old save in a test, then play a turn** with `step(checked(game), …)`. [`createWorldSaves`](saves.md#a-game-on-step) also checks the invariants. A `createSaveStore` does so only with `assertState` in its `validate`. Without it, an ogre saved with 13 HP loads into a game where 12 is the maximum, and no one is told.
 
 What survives when you save a file while `arcane dev` runs:
 
@@ -89,7 +87,7 @@ What survives when you save a file while `arcane dev` runs:
 
 A recorder needs `restore` in `registerAgent`, as in `src/visual.ts` of a structured game, and its recording starts again at the edit.
 
-The kept state needs the migration too. Give it to `registerAgent` as `saves: { version, migrations }`. These get the state alone. If your save files hold the whole world, as in `saves.save(world)`, wrap the same step for the save store: `up: (world) => ({ ...world, state: lowerOgre(world.state) })`, if `lowerOgre` is the `up` of the state.
+The kept state goes through the same migrations, if `registerAgent` gets the `saves` of [`createWorldSaves`](saves.md#a-game-on-step). A game that saves in another way gives it `saves: { version, migrations }` for the state alone.
 
 ## 5. When an edit fails
 

@@ -2575,6 +2575,22 @@ const faults = [
     caughtBy: [[REQUESTS, "counts the cells of a list, so that tiles in sight do not hide what else changed", /120|seen/]],
   },
   {
+    name: "world-saves-unchecked",
+    breaks: "A save that breaks an invariant of its game is written and loaded",
+    file: "runtime/persistence/world-saves.ts",
+    from: "    assertState(game, state);\n",
+    to: "",
+    caughtBy: [["runtime/persistence/world-saves.test.ts", "refuses a state that breaks an invariant, before a save and after a load", /Missing expected exception|did not throw/]],
+  },
+  {
+    name: "world-migration-gets-the-world",
+    breaks: "A migration for a slot gets the whole world, and that for a reload the state",
+    file: "runtime/persistence/world-saves.ts",
+    from: "step.up(worldOf(data).state)",
+    to: "step.up(worldOf(data))",
+    caughtBy: [["runtime/persistence/world-saves.test.ts", "takes an old world through one list of migrations, in a slot, a text and a reload", /poison/]],
+  },
+  {
     name: "places-from-the-game-file",
     breaks: "A module's rule is found at ../encounter.ts, which no command takes from the project folder",
     file: "runtime/sim/source.ts",

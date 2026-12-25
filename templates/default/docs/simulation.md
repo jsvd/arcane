@@ -114,18 +114,20 @@ arcane call src/visual.ts list_actions execute_action '{"name":"attack","tick":0
 While `arcane dev` runs, an edit keeps this world: the game goes on at the same tick with the new rules. If you change the shape of the state, the old code goes on until you say how to read the old state, or start over with `hot_reload` and `{"state":"reset"}`:
 
 ```ts
-registerAgent({
-  game: skirmish, world: () => world, commit,
-  saves: { version: 2, migrations: [{ version: 2, description: "add mana", up: (s: any) => ({ ...s, mana: 3 }) }] },
+const saves = createWorldSaves(skirmish, {
+  version: 2, migrations: [{ version: 2, description: "add mana", up: (s: any) => ({ ...s, mana: 3 }) }],
 });
+registerAgent({ game: skirmish, world: () => world, commit, saves });
 ```
+
+Save files use the same list, see [saves](saves.md#a-game-on-step).
 
 | You want | Do this |
 | --- | --- |
 | Undo | Keep the old `world` and assign it back |
 | Go back to any tick, or try two ways | [`seek` and `fork`](recordings.md#go-back-and-try-something-else) |
 | Preview | Call `step` and ignore the world it returns |
-| Save | `saves.save(world)`. See [saves](saves.md) |
+| Save | `saves.open(createFileStorage()).save(world)`. See [saves](saves.md#a-game-on-step) |
 | Find broken rules | `assertPassed(checkRandomPlay(game, { seed: 1 }))` in a test |
 | Find dead ends in a puzzle | `checkReachableStates(game, { seed: 1, goal })`. See [testing](testing.md#every-state-of-a-small-game) |
 | See what a balance change does | `compareCorpora(playCorpus(before, plan), playCorpus(after, plan))`. See [testing](testing.md#compare-two-versions) |

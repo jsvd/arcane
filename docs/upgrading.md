@@ -234,6 +234,7 @@ A hit is a place to look at, and not a mistake. In a game of 9,600 lines it foun
 | `matchMedia` for fingers, or for less motion | `isTouchDevice()` and `prefersReducedMotion()` |
 | **Leaving and saving** | |
 | A clock that notices that the player was away, or a save every second | `isLeaving()` is true in the last frame before the page is hidden or the window closes |
+| Migrations for save files and once more in `registerAgent({ saves })` | `createWorldSaves(game, { version, migrations })` for both |
 | **Drawing** | |
 | Pictures of discs, rings or lines because shapes had steps | Edges of shapes are smooth |
 | A second font for bold text | An outline in the color of the letters has no seam. It does not move the letters apart |

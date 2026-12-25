@@ -378,6 +378,7 @@ arcane/
 │   │   ├── storage.ts             — createMemoryStorage()
 │   │   ├── file-storage.ts        — createFileStorage(): the storage of the host
 │   │   ├── save.ts                — createSaveStore(): slots, migrations, checks
+│   │   ├── world-saves.ts         — createWorldSaves(): one list of migrations for slots, texts and reloads of a step game
 │   │   ├── autosave.ts            — createAutoSave()
 │   │   └── index.ts               — Barrel export
 │   ├── agent/
@@ -445,7 +446,7 @@ arcane/
 │   └── wfc-dungeon/               — Phase 18 demo: WFC procedural dungeon generation
 ├── templates/
 │   ├── default/                   — Scaffolded project template (AGENTS.md, docs/, types/)
-│   └── structured/                — src/ of `arcane new --structured`: actions, rules, content, tests
+│   └── structured/                — src/ of `arcane new --structured`: actions, rules, content, saves, tests
 ├── scripts/
 │   ├── evaluate-interpolation.mjs — Two plain in-betweening algorithms against hand-made frames
 │   ├── generate-declarations.sh   — Generates per-module .d.ts files from runtime source JSDoc

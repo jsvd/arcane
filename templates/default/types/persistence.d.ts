@@ -5,6 +5,9 @@
 // Import from: @arcane/runtime/persistence
 
 declare module "@arcane/runtime/persistence" {
+  import type { AnyGame } from "@arcane/runtime/sim";
+  import type { StateOf } from "@arcane/runtime/sim";
+  import type { World } from "@arcane/runtime/sim";
   /**
    * Save/load system type definitions.
    */
@@ -189,5 +192,38 @@ declare module "@arcane/runtime/persistence" {
    * Good for tests.
    */
   export declare function createMemoryStorage(): StorageBackend;
+
+  /** Saves of a game made with `defineGame`, with one list of migrations for its save slots, texts and hot reloads. */
+  /** How a game is saved. Every function gets the state alone, without the tick and the random cursor. */
+  export type WorldSaveRules<S> = Pick<SaveStoreConfig<S>, "version" | "migrations" | "validate" | "missingContent">;
+  /** What {@link createWorldSaves} returns. Give it to `registerAgent` as `saves`, and a hot reload follows the same rules. */
+  export type WorldSaves<S> = Required<Pick<WorldSaveRules<S>, "version" | "migrations" | "validate">> & Pick<WorldSaveRules<S>, "missingContent"> & Readonly<{
+      /** Save slots on a storage, such as `createFileStorage()`. Two games on one storage need different prefixes. */
+      open: (storage?: StorageBackend, prefix?: string) => SaveStore<World<S>>;
+      /**
+       * The world as text, the same that a slot would hold. For a test, a link, or a program that plays the game.
+       * @throws Error if the state breaks an invariant or holds what a save cannot keep.
+       */
+      encode: (world: World<S>) => string;
+      /** Read such a text, of this version or an older one. */
+      decode: (text: string) => LoadResult<World<S>>;
+  }>;
+  /**
+   * Say once how a game is saved. Raise `version` and add a migration when the state changes. The invariants of the game
+   * are checked before a save and after a load.
+   *
+   * @example
+   * ```ts
+   * export const saves = createWorldSaves(game, {
+   *   version: 2,
+   *   migrations: [{ version: 2, description: "add poison", up: (state) => ({ ...(state as StateV1), poison: 0 }) }],
+   * });
+   *
+   * const slots = saves.open(createFileStorage()); // slots.save(world), slots.load()
+   * registerAgent({ game, world, commit, saves }); // the running game goes on after an edit
+   * saves.decode(OLD_TEXT);                        // in a test
+   * ```
+   */
+  export declare function createWorldSaves<G extends AnyGame>(game: G, rules: WorldSaveRules<StateOf<G>>): WorldSaves<StateOf<G>>;
 
 }

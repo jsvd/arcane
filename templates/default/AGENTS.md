@@ -93,4 +93,4 @@ node --import ./runtime/node.mjs tools/measure.ts   # A script of yours that imp
 
 `arcane` is a native program. **Never** use `npx arcane`, `node arcane` or `npm run arcane`.
 
-**After an edit, a game with `registerAgent({ game, world, commit })` goes on** at the same tick, and any other game starts over. `hot_reload` answers `reloaded`, `unchanged` or `refused` with the reason. If the state got a new field, raise `saves.version` there and add a migration, or send `{"state":"reset"}`. "Game window is not running" means `/start`. An empty state usually means a type error: `/check`.
+**After an edit, a game with `registerAgent({ game, world, commit })` goes on** at the same tick, and any other game starts over. `hot_reload` answers `reloaded`, `unchanged` or `refused` with the reason. If the state got a new field, raise the version in `src/saves.ts` and add a migration, or send `{"state":"reset"}`. "Game window is not running" means `/start`. An empty state usually means a type error: `/check`.

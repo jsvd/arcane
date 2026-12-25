@@ -1,15 +1,9 @@
-/** How this game is saved. Save files hold the whole world, and a reload hands over the state alone. */
-import type { SaveRules } from "../../runtime/agent/index.ts";
-import { createSaveStore } from "../../runtime/persistence/index.ts";
-import type { Migration, SaveStore, StorageBackend } from "../../runtime/persistence/index.ts";
-import { assertState } from "../../runtime/sim/index.ts";
-import type { World } from "../../runtime/sim/index.ts";
+/** How this game is saved. Save files and a reload in `arcane dev` use the same steps. */
+import { createWorldSaves } from "../../runtime/persistence/index.ts";
+import type { Migration, StorageBackend } from "../../runtime/persistence/index.ts";
 import type { Space, Spot } from "../../runtime/spatial/index.ts";
 import { encounter } from "./encounter.ts";
 import type { Encounter } from "./encounter.ts";
-
-/** Refuse a state that the rules could not have made. */
-const validate = (state: Encounter): void => assertState(encounter, state);
 
 const wearShieldAndSword: Migration = {
   version: 2,
@@ -85,12 +79,6 @@ const addBat: Migration = {
   },
 };
 
-export const saveRules: SaveRules<Encounter> = { version: 4, validate, migrations: [wearShieldAndSword, moveStairs, addBat] };
+export const saveRules = createWorldSaves(encounter, { version: 4, migrations: [wearShieldAndSword, moveStairs, addBat] });
 
-export const openSaves = (storage: StorageBackend): SaveStore<World<Encounter>> => createSaveStore<World<Encounter>>({
-  storage, version: saveRules.version, prefix: "gatehouse_",
-  validate: ({ state }) => validate(state),
-  migrations: saveRules.migrations?.map(({ up, ...step }) => ({
-    ...step, up: (data) => ({ ...(data as World<unknown>), state: up((data as World<unknown>).state) }),
-  })),
-});
+export const openSaves = (storage: StorageBackend) => saveRules.open(storage, "gatehouse_");

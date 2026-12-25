@@ -55,7 +55,7 @@ export function renderHud(state: State, log: readonly string[], vpW: number, vpH
   hud.text(`${ENEMIES[enemy.id].name} ${enemy.hp} HP`, vpW * 0.6, 20, { tint: ENEMY });
 
   const items = inventory.map((item, i) => `${i + 1} ${ITEMS[item].name}${item === weapon ? " (held)" : ""}`);
-  hud.text(`Space Attack   ${items.join("   ")}`, 20, vpH - 40, { tint: INK });
+  hud.text(`Space Attack   ${items.join("   ")}   S Save   L Load`, 20, vpH - 40, { tint: INK });
   log.slice(-6).forEach((line, i) => hud.text(line, 20, vpH * 0.62 + i * 20, { tint: MUTED, scale: 1.5 }));
 
   const outcome = outcomeOf(state);
