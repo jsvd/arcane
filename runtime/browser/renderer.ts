@@ -139,8 +139,8 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   const paramsLayout = bindLayout(FRAGMENT, "buffer");
   const textureLayout = bindLayout(FRAGMENT, "texture", "sampler");
   const materialLightingLayout = bindLayout(FRAGMENT, "buffer", "texture", "sampler");
-  /** The same, and the lights that have a height. */
-  const spaceLightingLayout = bindLayout(FRAGMENT, "buffer", "texture", "sampler", "buffer");
+  /** The same, and the lights that have a height. The corners of a sprite find out which of their boxes matter for it. */
+  const spaceLightingLayout = bindLayout(VERTEX | FRAGMENT, "buffer", "texture", "sampler", "buffer");
   const materialLayout = bindLayout(FRAGMENT, "texture", "texture", "buffer");
   const layouts = {
     shape: pipelineLayout(cameraLayout),

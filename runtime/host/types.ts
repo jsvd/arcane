@@ -69,6 +69,8 @@ export type FrameOutput = {
   touchControls: TouchControls;
   /** The least of its world that the game wants to show, in logical pixels. A page with less room shows it smaller. */
   minViewport: { width: number; height: number };
+  /** Device pixels of a page for each logical pixel along a side, at most. Null for as many as the screen has. */
+  maxPixelRatio: number | null;
 };
 
 /** Buttons that press keys, by the names in `KeyName`. */

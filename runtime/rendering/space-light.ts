@@ -31,8 +31,8 @@ export type SpaceLightOptions = Readonly<{
   /**
    * How a pixel finds out whether a light reaches it.
    * - `"rays"`: a line to each light, against every box. Right for floors, walls and actors
-   * - `"floors"`: only whether the line crosses a floor on its way. Fewer boxes to test, but light goes through walls
-   *   and actors. A solid counts as a floor if it is lower than it is wide and long
+   * - `"floors"`: only whether the line crosses a floor on its way. Light goes through walls and actors. It saves the
+   *   boxes that it leaves out, and little else. A solid counts as a floor if it is lower than it is wide and long
    */
   shadows: "rays" | "floors";
 }>;
@@ -59,8 +59,9 @@ let warned = false;
  * A frame takes 8 lights and 256 boxes, lights first come first served and boxes in the order of `solids`. More are
  * left out. The result says how many, and the console says so once.
  *
- * **Not timed on a real graphics card yet.** With `"rays"` every pixel tests every box for every light, so let the
- * player switch it off.
+ * **Slow on phones**, so let the player switch it off. The time goes with the pixels, the lights that reach a sprite and
+ * the boxes that can stand between the two. Draw floors and walls tile by tile, and most boxes are skipped. For ground that
+ * is one large sprite, one iPhone could take 1 light and 16 boxes on its whole screen. See the guide on lights.
  *
  * @example
  * const ambient = { r: 0.1, g: 0.1, b: 0.2 };

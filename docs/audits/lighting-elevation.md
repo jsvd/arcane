@@ -7,7 +7,7 @@ For [#29](https://github.com/jsvd/arcane/issues/29) and [#104](https://github.co
 | Question | Decision |
 | --- | --- |
 | Is the current lighting enough for stacked floors? | **No.** In the shadow under a closed balcony it leaves 23% of the light that the torch gives to the balcony itself. Global illumination with occluders leaves 22% |
-| What should replace it there? (#29) | **One shadow ray for each pixel and light against the boxes of the level, as a quality setting.** The fallback without rays is one test for each floor. Games with one floor keep the current path. Nothing ships before it was timed on a physical GPU |
+| What should replace it there? (#29) | **One shadow ray for each pixel and light against the boxes of the level, as a quality setting.** The fallback without rays is one test for each floor. Games with one floor keep the current path. Nothing ships before it was timed on a physical GPU. [The first phone](#the-first-device-an-iphone) is too slow for it on its own screen |
 | Normal maps and height maps? (#29) | **Useful for stones, useless for floors.** They do not lower the stray light. Eight reads of a height map cut the error on the stones from 4.7 to 1.1 steps of 255 |
 | Split Radiance Cascades? (#104) | **Reject.** It passes five of the six points of the rule below and fails the last. [It is close](#why-reject-and-how-close-it-is), and the reason is partly our scene |
 
@@ -204,11 +204,11 @@ The regions, the reference and the unit are those of the study. **The light diff
 
 At most 0.02% of the visible pixels differ from that copy by more than 2 of 255. The worst ones are at the edges of shadows, where a pixel falls on one side or the other.
 
-So what this page says about shadow rays still holds: walls stop light, the bounce under an opening is missing, and [**no graphics card was timed**](#timing-a-real-graphics-chip).
+So what this page says about shadow rays still holds: walls stop light, the bounce under an opening is missing, and the page itself timed no graphics card. That [came later](#timing-a-real-graphics-chip).
 
 ## Timing a real graphics chip
 
-**No device has been timed yet.** This is the open point of [#29](https://github.com/jsvd/arcane/issues/29). The [benchmark](../../scripts/lighting/benchmark/index.ts) is a page with one button. It takes about a minute, shows a table and copies a text. It sends nothing.
+**One phone was timed, no computer yet.** The [benchmark](../../scripts/lighting/benchmark/index.ts) is a page with one button. It takes about a minute, shows a table and copies a text. It sends nothing.
 
 ```sh
 node runtime/browser/build.mjs scripts/lighting/benchmark/index.ts --out dist/light --title "Light benchmark"
@@ -223,7 +223,68 @@ Without a cable a phone needs an `https` address, as for [every build](../browse
 
 | Device, chip, browser | Pixels | Method | No light | Rays, 16 boxes, 4 lamps | Floors, the same | Rays, 256 boxes, 4 lamps | Point lights, 4 lamps | Normal maps, the same | Global illumination | Verdict |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| *none yet* | | | | | | | | | | |
+| [iPhone](lighting-elevation/devices/iphone-2026-12-24.txt), Apple, iOS 18.7, the Claude app (WebKit). Version 1 | 1290 × 2355 | Slope | 0.23 | **11.8** | **9.9** | 166 | 0.66 | 0.96 | **10.1** | Light in space off, as a setting |
+| The same | 1280 × 720 | Slope | 0.08 | 3.7 | 3.0 | 51.2 | 0.20 | 0.29 | **7.9** | Within the limit, except global illumination |
+
+Milliseconds. **Bold** is more than 4 where a rule asks.
+
+### The first device: an iPhone
+
+Reported by the maintainer on 24 December 2026, with version 1 and the shader of that day, in which every pixel tested every box. 4 rounds in 48 s and no warning, so the run counts. Three times the pictures took 3.02 times as long, and the same work took 1.03 times as long at the end.
+
+By the [rules from before the result](#before-any-result), on its own screen:
+
+- **Rays are too slow**: 11.8 ms with 16 boxes and 4 lamps, almost three times the 4 ms. **So are floors**, with 9.9 ms. The recommendation is to **start with `lightSpace()` off on such a phone and to offer it as a setting.** That is the default already.
+- **Floors save 16% with the same boxes**, less than the 30% of the rule. Only the smaller number of boxes helps. The guides say so now.
+- **The largest *lamps × boxes* within 4 ms is 16**, for rays (1 lamp and 16 boxes, 3.3 ms) and for floors (4 and 4, 3.6 ms). Rays with 4 and 4 take 4.1 ms and miss it. At 1280 × 720 it is 64 for both.
+- **Global illumination is too slow** as well: 10.1 ms, and 7.9 ms at 1280 × 720.
+- 256 boxes and 4 lamps take 166 ms. The rule about a tree of boxes asks for a computer, so it stays open.
+
+One test of one box costs 0.053 ns for a pixel at both sizes, from the difference between 16 and 64 boxes. So the time goes with *pixels × tests*, and there are two ways to save: [fewer tests](#skipping-boxes-that-cannot-matter) and [fewer pixels](#one-light-for-each-pixel-of-the-art).
+
+This is one phone, and it says nothing about others. A computer is still missing.
+
+### Skipping boxes that cannot matter
+
+For [#170](https://github.com/jsvd/arcane/issues/170), after this result. A box can only shade a sprite if it reaches into the space between the box of the sprite and the lamp. The shader now works that out for each sprite, see [ADR-037](../technical-decisions.md#adr-037-the-corners-of-a-sprite-find-its-boxes). A pixel that is cut out is no longer lit either.
+
+Tests of a box and lit pixels, for each pixel of the picture. Hidden pixels of sprites count too. Counted in the shader by `check-skips.mjs --against a70f1cd7`:
+
+| Rays | Lit pixels, before | now | Tests, before | now | |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Gatehouse, turns of two games, 33 pictures | 0.36 | 0.26 | 3.19 | **0.33** | 9.7 times fewer. The building covers a part of the picture |
+| Balcony of this study, 33 pictures | 1.06 | 0.78 | 3.73 | **1.10** | 3.4 times fewer |
+| Benchmark, 16 boxes and 4 lamps | 1 | 1 | 60.5 | **60.5** | No gain. The ground is one sprite, and everything is over it |
+| Benchmark, level with 16 boxes and 4 lamps | 2.90 | 1.76 | 24.6 | **1.74** | 14 times fewer |
+| Benchmark, level with 64 boxes and 4 lamps | 3.60 | 2.24 | 113 | **3.18** | 36 times fewer |
+
+**The pictures are the same.** 442 of them have the same bytes as with the shader from before, among them 300 with random boxes, lamps and figures. In a native window 351 frames are the same: all 246 of `check-rays.mjs`, and the gatehouse. Six faults put into the shader are each noticed. A GPU test compares random levels with every box tested in 64-bit numbers.
+
+**Time, on software rendering only.** Parts of the time from before, for the light of the phone's picture at a third of its size: 0.70 for the level with 16 boxes and 4 lamps, 0.35 with 64 boxes. **The worst case got slower**: 1.3 times as long in Chromium, and 1.5 times with Mesa. Both draw on a processor, which needs long to find the next bit of a mask. A graphics chip has an instruction for that, but nobody has timed it there.
+
+By the 0.053 ns of the phone, the tests of the level with 16 boxes and 4 lamps would go from 4.0 to 0.3 ms on its screen, and with 64 boxes from 18 to 0.5 ms. The rest of the light stays: up to 2 ms for each layer of sprites, with 4 lamps that reach everything. **This is a calculation and not a result.**
+
+### One light for each pixel of the art
+
+Light is worked out for the middle of a pixel of the image, so all screen pixels of it get the same. On the iPhone a pixel of the game covers 1.6 × 1.6 = 2.6 pixels of the screen. The building of the gatehouse has one pixel of its image for each, so 62% of the work is done again for nothing. Its figures have pixels twice as large, which cover 10, so there it is 90%.
+
+| | Saves on that phone | Costs |
+| --- | --- | --- |
+| **Draw fewer pixels**: a limit in the page | 62% of the light, and of everything else that is drawn | Softer edges, also of text. A number. Nothing changes where the screen has no more pixels than the game |
+| **A picture of the world in the size of the game**, with sharp text over it | 62% of the world | One more pass, about 9 MB with its depth, and a second way through both renderers. The camera has to stand on whole pixels, and the world cannot turn or zoom in between. Only text gains over the limit |
+| **A picture of the light for each sprite**, by the pixels of its image | 62% for the building, 90% for figures, less what is hidden and lit anyway | A place for each sprite in a large picture, chosen again in each frame. The sprites of the level above have 3.9 million image pixels, 31 MB at 8 bytes. Two passes in both renderers |
+
+**The limit was built**, as `setMaxPixelRatio()`, because it is small, saves as much for the building, and is off unless a game asks. At 1 the worst case takes 0.38 to 0.39 of the time in Chromium on software rendering, and the picture has 0.385 of the pixels. The phone agrees: 3.3 times the pixels took 3.2 times as long. The other two would need a game with large pixels that is still too slow with the limit.
+
+### Before the second run
+
+Written before version 2 ran on any real device. Its first 32 kinds draw the same frames as version 1, so old and new results can be compared. The new rows are a level: rooms with walls, balconies and crates that fill the picture, drawn tile by tile, with lamps that reach 8 tiles.
+
+| Question | Rule |
+| --- | --- |
+| Recommend rays for a level that is drawn tile by tile? | Where *Level, 16* with 4 lamps costs at most 4 ms on the device's own screen |
+| How many boxes and lamps then? | The largest of the *Level* rows within 4 ms. For ground that is one sprite, the *Rays* rows as before |
+| Did the masks make the worst case too slow? | Yes, if *Rays, 16* with 4 lamps costs more than 13.0 ms on the same phone, 1.1 times the first result. Then look at the loop again |
 
 ### Before any result
 
@@ -250,10 +311,10 @@ A display shows 60 or 120 frames in a second, so a frame rate says nothing about
 - **Many pictures at once.** Each measurement prepares 1 to 64 copies of a picture, waits until the chip has nothing to do, starts the clock, sends all in one piece and waits for the end. Script and uploads are over by then and do not count.
 - **Method 1, timestamps** of the chip at the beginning of the first pass and the end of the last. Browsers can round them to 0.1 ms, so a measurement lasts about 15 ms.
 - **Method 2, the slope.** Where there are no timestamps, or where they are less than half or more than one and a half times the time that passes, it times *n* and *3n* copies with `onSubmittedWorkDone()`. Only the difference counts, so a constant delay does not. The page says which method it used and why.
-- **Order.** Three seconds of warm-up, then up to 20 rounds with all 32 kinds of light in two sizes, each round in another order. A cost is the difference to the picture without light in the same round. The table shows the median and half of the distance between the quartiles.
+- **Order.** Three seconds of warm-up, then up to 20 rounds with all 40 kinds of light in two sizes, each round in another order. A cost is the difference to the picture without light in the same round. The table shows the median and half of the distance between the quartiles.
 - **It checks itself.** Three times the copies must take three times as long. It compares the last third of the rounds with the first to notice heat, times again what was interrupted by a hidden page, and leaves out what would keep the chip busy for more than 500 ms at once.
 
-**The picture** is stone ground that covers every pixel once. All lamps reach all pixels, and the boxes are small plates that shade few of them, so nearly every pixel tests every box. This is the worst case for a level with so many boxes in reach. The sprites of the gatehouse with a place cover 1.2 times its window of 800 x 600 at the start, so the numbers are close to such a game. One that draws every pixel three times pays about three times as much.
+**The picture** is stone ground that covers every pixel once, as one sprite. All lamps reach all pixels, and the boxes are small plates that shade few of them, so nearly every pixel tests every box. This is the worst case for a level with so many boxes in reach. The *level* rows are the other end, with 330 to 490 sprites that cover the picture three to four times, empty corners included. What light adds there is the difference to the same level without light.
 
 **Is it right?** `node scripts/lighting/check-benchmark.mjs` tries it in Chromium 159 with software rendering, on work whose proportions are known. Medians of 15 rounds on two shared cores. The check fails if one is off by more than a quarter. A lit pixel costs something without any lamp too, so four times the lamps cost less than four times as much.
 
@@ -318,6 +379,7 @@ We worked from a summary of [Split Radiance Cascades](https://arxiv.org/abs/2607
 node --test scripts/lighting/lighting.test.ts                              # 11 tests, a few seconds
 ARCANE_BIN=target/debug/arcane node scripts/lighting/check-engine.mjs      # the copy against a window
 ARCANE_BIN=target/debug/arcane node scripts/lighting/check-rays.mjs [folder]   # lightSpace() against the same references
+node scripts/lighting/check-skips.mjs [--against <revision>] [--broken]    # skipped boxes change no pixel, and tests for each pixel
 node scripts/lighting/check-benchmark.mjs [folder]                         # does the benchmark time the right thing? 2 to 5 minutes
 node scripts/lighting/places.mjs                                           # ways to tell where a pixel is, for ADR-031
 node scripts/lighting/fit.mjs > scripts/lighting/fitted.json               # settings of the simple methods

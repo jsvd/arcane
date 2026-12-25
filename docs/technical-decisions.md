@@ -511,7 +511,7 @@ The zeros for the last three hold by construction for a sprite that shows exactl
 
 **What it cannot do:** art whose shape is not a box, such as a round tower or a tree, is lit as its box or as a flat figure. A texture of places would fix that and could be added to materials. **It was not timed on a physical graphics card**, so it stays off by default.
 
-**This would change it:** a timing that shows the loop to be too slow, or a game whose art does not fit into boxes.
+**This would change it:** a timing that shows the loop to be too slow, or a game whose art does not fit into boxes. The first came, see [ADR-037](#adr-037-the-corners-of-a-sprite-find-its-boxes).
 
 ---
 
@@ -619,3 +619,34 @@ For [#164](https://github.com/jsvd/arcane/issues/164).
 - The cost: every game that drew shapes, text or tints looks darker until its colors are changed. `fromLinear()` gives the old look, except between two colors.
 - What the engine draws by itself kept its look: its constants were converted.
 - Reconsider lights if authors keep reaching for `toLinear()`.
+
+---
+
+## ADR-037: The Corners of a Sprite Find Its Boxes
+
+For [#170](https://github.com/jsvd/arcane/issues/170), after [the first timing on a phone](audits/lighting-elevation.md#the-first-device-an-iphone). It changes the loop of [ADR-031](#adr-031-a-box-for-each-sprite-tells-light-where-it-is).
+
+### Context
+Every pixel tested every box for every lamp. On an iPhone that cost 11.8 ms for 16 boxes and 4 lamps on its own screen, and 4 were allowed. Most boxes of a level cannot stand between one tile and one lamp.
+
+### Options
+1. **TypeScript, for both hosts.** A mask for each sprite and lamp goes along with its place. A plain version took 42 ms in Node and 54 ms in Chromium for 1,000 sprites, 4 lamps and 256 boxes. It would need a grid or sorted boxes, and results that are kept while nothing moves, which a lamp in someone's hand undoes.
+2. **Rust and TypeScript, each for its host.** The same work twice, and the page still pays in script.
+3. **A compute pass** that writes lists into a buffer. One more pass and binding in both renderers.
+4. **The vertex shader.** It runs 4 to 6 times for a sprite, and both hosts already share it.
+
+### Decision
+**Option 4.** Each corner of a sprite works out the same answer: which lamps reach the sprite's box, and for each lamp a bit for each box that can stand before it. The pixels test only those.
+
+- **The test** asks whether a box meets the pyramid from a visible side of the sprite's box to the lamp. Along the way to the lamp that pyramid is a box that shrinks evenly, so each axis gives a range, as for a ray. For the three sides that face the viewer it is asked one by one, because the ground under a tile and the box of the sprite itself touch every pyramid of the whole box.
+- **It may only err in one direction.** The pyramid is half a unit larger than needed. What merely touches its bounds is left out without that slack, and only where the arithmetic of the ray says "not stopped" too. That covers sides in one plane, which every level on a grid has.
+- **512 bits** go from the corners to the pixels: 8 lamps with 64 boxes each, or 4 with 128. With more, some lamps share their bits and have the boxes of both. Then a pixel tests more than it has to, and the picture stays right.
+
+### Rationale
+- Script does the same as before, batches do not change, and frames without `lightSpace()` never load this shader.
+- The pictures are the same byte for byte, see [the numbers](audits/lighting-elevation.md#skipping-boxes-that-cannot-matter).
+- **The cost:** for ground that is one large sprite nothing can be left out, and the masks make the loop longer, 1.3 to 1.5 times on software rendering. On a real chip it is unknown. Corners test every box for every lamp in reach. For 1,000 sprites, 4 lamps and 256 boxes that took under a tenth of what the pixels took before, on software rendering too.
+- Multiplying with one divided by the direction, instead of dividing six times for each box, saved 11 to 15% there. It changed pixels where a lamp hangs in the plane of a side, so it is not done.
+- **Fewer pixels** help as much: `setMaxPixelRatio()` limits what a page draws. It is off, because it makes edges softer.
+
+**This would change it:** a phone on which the level of the benchmark still costs more than 4 ms, or on which the worst case got more than a tenth slower.
