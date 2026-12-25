@@ -10,7 +10,7 @@
  */
 
 import { registerAgent } from "@arcane/runtime/agent";
-import { createGame } from "@arcane/runtime/game";
+import { createGame, startOptions } from "@arcane/runtime/game";
 import { followTargetWithShake } from "@arcane/runtime/rendering";
 import { createInputMap, isActionDown, isActionPressed, WASD_ARROWS } from "@arcane/runtime/input";
 import { initGame, tick } from "./game.ts";
@@ -32,7 +32,9 @@ const input = createInputMap(WASD_ARROWS);
 
 // --- State ---
 
-let state = initGame(42);
+// Another game for testing: `arcane dev --set seed=7`. Add a level here when there are several
+const { seed } = startOptions({ seed: 42 });
+let state = initGame(seed);
 
 // What agents see with `arcane describe` and while the game runs. Add what matters, such as score: () => state.score
 registerAgent({ name: "{{PROJECT_NAME}}", probes: { state: () => state } });

@@ -176,6 +176,8 @@ Public is what games and their tools can name: the declarations in [`templates/d
 3. `CHANGELOG.md` gets a line that starts with **Breaking:** and names the old form and what to use instead. If old code still compiles and now does something else, say that first. No type checker will find it.
 4. The next release raises the [minor version](publishing-guide.md#1-choose-the-version).
 
+**A new form can make code of a game needless** without breaking it. No type check finds that. If the engine now does what games had to do by hand, the pull request adds a line to [what an upgrade can delete](upgrading.md#5-delete-what-the-engine-does-now).
+
 **Saves belong to players.** Code can be fixed by its author, and a save cannot. A game's own changes go through [migrations](save-migrations.md). If the engine can no longer read a file, it says why and leaves the file as it is.
 
 ### Exceptions

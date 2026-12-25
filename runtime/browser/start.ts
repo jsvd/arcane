@@ -165,8 +165,14 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
   listen(window, canvas, input, audio, box, release);
   // runtime/host/index.ts takes it from here
   window.__arcaneHost = host;
+  // For whoever tests a debug build, as `--set` of the commands. Players cannot choose
+  const given = debug ? Object.fromEntries(new URL(window.location.href).searchParams) : {};
+  window.__arcaneStart = { given, known: [] };
   await load();
   delete window.__arcaneHost;
+  const { known } = window.__arcaneStart;
+  delete window.__arcaneStart;
+  for (const name of Object.keys(given)) if (!known.includes(name)) fail(`The game has no start option "${name}". It has ${known.join(", ") || "none"}`);
 
   const loaded = performance.now();
   let firstFrame = 0;

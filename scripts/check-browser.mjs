@@ -48,6 +48,7 @@ const builds = {
   "/tools/gatehouse/": build(GATEHOUSE, { debug: true }),
   "/tools/unknown/": build("scripts/browser/unknown.ts", { debug: true, allow: ['the effect "glitter"'] }),
   "/tools/device/": build("scripts/browser/device.ts", { debug: true }),
+  "/tools/roguelike/": build("demos/roguelike/roguelike-visual.ts", { debug: true }),
   "/tools/stick/": build("scripts/browser/stick.ts", { debug: true }),
   "/tools/leaving/": build("scripts/browser/leaving.ts", { debug: true }),
   "/tools/replay/": build("scripts/browser/replay.ts", { debug: true }),
@@ -294,6 +295,21 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     const plain = await open("/tools/sprites/", { width: 390, height: 844, touch: true });
     assert.deepEqual(await plain.evaluate("[document.querySelectorAll('nav button').length, document.querySelector('canvas').clientHeight]"), [0, 844]);
     await closeClean(plain);
+  },
+
+  async "a debug build starts with what its address says, and names what the game does not know"() {
+    const playerIn = async (query) => {
+      const page = await browser.open();
+      await page.go(`${server.url}/tools/roguelike/${query}`);
+      await page.until(READY, `the first frame with ${query}`);
+      const [at, problems] = [await page.evaluate(agent("inspect('player.pos')")), await page.evaluate("__arcanePage.problems")];
+      await page.close();
+      return { at, problems };
+    };
+    // The middle of the first room, as `arcane describe --set dungeon=7` says it
+    assert.deepEqual(await playerIn(""), { at: { x: 4, y: 4 }, problems: [] });
+    assert.deepEqual(await playerIn("?dungeon=7"), { at: { x: 3, y: 4 }, problems: [] });
+    assert.deepEqual(await playerIn("?dungen=7"), { at: { x: 4, y: 4 }, problems: ['The game has no start option "dungen". It has dungeon'] });
   },
 
   async "a stick on the screen comes to the thumb, and is pushed gently or all the way"() {

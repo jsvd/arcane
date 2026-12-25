@@ -82,8 +82,9 @@ Assets: `/sprite player spaceship` and `/sound explosion laser` find free packs 
 
 ```
 arcane test [path]                # Types once, then all *.test.ts files, or those in the path. --name "jumps" for one test
-arcane check                      # Types only
+arcane check                      # Types, and whether images and sounds exist
 arcane dev                        # Window with src/visual.ts. Loads saved files
+arcane dev --set seed=7           # Start with another seed or level: what src/visual.ts asks for with startOptions()
 arcane describe src/visual.ts     # The state as text, without a window
 arcane call src/visual.ts <tool>  # Play and look without a window. --help lists the tools
 arcane understand                 # Outline a game made with defineGame: rules, events, invariants, fields
