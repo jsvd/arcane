@@ -2039,6 +2039,14 @@ const faults = [
     caughtBy: [[BROWSER, "sees a tap that ended before the frame, and never gives two fingers one name", /./]],
   },
   {
+    name: "browser-order-of-calls-lost",
+    breaks: "An image that was loaded later covers what the game draws on it",
+    file: "runtime/browser/plan.ts",
+    from: '(a.state.phase === "cutout" ? byState(a, b) : 0)',
+    to: "byState(a, b)",
+    caughtBy: [[BROWSER, "follow layers, then the order in which the game draws, and put shapes on top of their layer", /./]],
+  },
+  {
     name: "touch-button-without-key",
     breaks: "A button on the screen takes the first binding of its action, which may be a gamepad",
     file: "runtime/input/touch.ts",
@@ -2050,7 +2058,7 @@ const faults = [
     name: "browser-depth-ignored",
     breaks: "All sprites with a depth are equally near in a browser",
     file: "runtime/browser/plan.ts",
-    from: "item.depth = rank / DEPTH_STEPS;",
+    from: "item.depth = (i + 1) / DEPTH_STEPS;",
     to: "item.depth = 1 / DEPTH_STEPS;",
     caughtBy: [[BROWSER, "draw sprites with a depth over those without one, first those that are cut out", /./]],
   },

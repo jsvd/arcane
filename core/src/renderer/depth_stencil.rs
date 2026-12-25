@@ -12,7 +12,7 @@ const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth24PlusStencil8;
 /// What the stencil starts at, and the reference of the first mask.
 pub const STENCIL_START: u32 = 1;
 
-/// Distinct depths in one pass. Each of them has a value of its own in 24 bits.
+/// Sprites with a depth in one pass. Each of them has a value of its own in 24 bits.
 const DEPTH_STEPS: f32 = (1 << 23) as f32;
 
 pub fn supported(adapter: &wgpu::Adapter) -> bool {
@@ -100,19 +100,17 @@ impl Stencil {
 
 /// Replace the depths of sprites by values for the depth buffer, which starts at 0. They only say
 /// which comes first, so any two depths stay apart and there is no range to choose. A higher layer
-/// is in front of all depths of a lower one.
+/// is in front of all depths of a lower one. Of equal depths, the sprite that was drawn later is in front.
 pub fn rank_depths(sprites: &mut [SpriteCommand]) {
     // Adding 0 makes -0 equal to 0
-    let key = |s: &SpriteCommand| s.depth.map(|depth| (s.layer, depth + 0.0));
-    let order = |a: &(i32, f32), b: &(i32, f32)| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1));
-    let mut ranks: Vec<(i32, f32)> = sprites.iter().filter_map(key).collect();
-    ranks.sort_unstable_by(order);
-    ranks.dedup_by(|a, b| order(a, b).is_eq());
-    for sprite in sprites {
-        if let Some(depth) = key(sprite) {
-            let rank = ranks.partition_point(|other| order(other, &depth).is_lt());
-            sprite.depth = Some((rank + 1) as f32 / DEPTH_STEPS);
-        }
+    let depth = |s: &SpriteCommand| s.depth.map(|depth| depth + 0.0);
+    let mut order: Vec<usize> = (0..sprites.len()).filter(|&i| sprites[i].depth.is_some()).collect();
+    order.sort_by(|&a, &b| {
+        let (a, b) = (&sprites[a], &sprites[b]);
+        a.layer.cmp(&b.layer).then_with(|| depth(a).unwrap().total_cmp(&depth(b).unwrap()))
+    });
+    for (rank, index) in order.into_iter().enumerate() {
+        sprites[index].depth = Some((rank + 1) as f32 / DEPTH_STEPS);
     }
 }
 
@@ -143,7 +141,9 @@ mod tests {
         assert!(depths.windows(2).all(|pair| pair[0] < pair[1]), "{depths:?}");
         assert!(depths[0] > 0.0 && depths[8] < 1.0, "{depths:?}");
         assert_eq!(sprites[9].depth, None);
-        assert_eq!([sprites[10].depth, sprites[11].depth], [Some(depths[3]), Some(depths[8])]);
+        // Equal to one of them and drawn later, so right in front of it. -0 is 0
+        let ranks = [&sprites[5], &sprites[10], &sprites[4], &sprites[0], &sprites[11]].map(|s| s.depth.unwrap() * DEPTH_STEPS);
+        assert_eq!(ranks, [4.0, 5.0, 6.0, 10.0, 11.0]);
     }
 
     #[test]

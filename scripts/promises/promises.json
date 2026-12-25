@@ -840,6 +840,12 @@
         "runtime/browser/browser.test.ts > says once what it cannot do, and goes on"
       ]
     },
+    "browser-order-of-calls-lost": {
+      "breaks": "An image that was loaded later covers what the game draws on it",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > follow layers, then the order in which the game draws, and put shapes on top of their layer"
+      ]
+    },
     "browser-places-shifted": {
       "breaks": "A browser lights sprites as if they were where another one is",
       "caughtBy": [

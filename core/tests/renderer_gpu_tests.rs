@@ -1528,6 +1528,22 @@ fn screen_space_covers_the_world_at_any_layer() {
 
 #[test]
 #[ignore] // requires GPU
+fn sprites_of_one_layer_are_drawn_in_the_order_of_the_calls() {
+    let all = [0.0, 0.0, 64.0, 64.0];
+    let red = quad(false, all, RED, 0);
+    // Another shader, another blend mode and another way to read the texture. Each has the same look here
+    let with_shader = SpriteCommand { shader_id: MSDF_SHADER, ..quad(false, all, BLUE, 0) };
+    let tiled = SpriteCommand { repeat: true, ..quad(false, all, BLUE, 0) };
+    for other in [with_shader, tiled] {
+        for (first, second, want) in [(&red, &other, BLUE_PX), (&other, &red, RED_PX)] {
+            let shot = shoot(vec![pass(false, vec![first.clone(), second.clone()], vec![], vec![])], &LightingState::default(), None);
+            shot.check(&format!("shader {}", other.shader_id), 32, 32, want);
+        }
+    }
+}
+
+#[test]
+#[ignore] // requires GPU
 fn layers_order_items_within_each_space() {
     let triangle = [0.0, 0.0, 64.0, 64.0];
     for screen_space in [false, true] {
@@ -2056,8 +2072,10 @@ fn a_thousand_sprites_stay_in_one_batch_per_material() {
     for (name, sprites, want) in [
         ("no material", scene(&|_| 0), SpriteStats { draws: 1, pipelines: 1, bind_groups: 3, vertex_bytes: 0 }),
         ("one material", scene(&|_| 1), SpriteStats { draws: 1, pipelines: 1, bind_groups: 5, vertex_bytes: 0 }),
-        ("every second", scene(&|i| i % 2), SpriteStats { draws: 2, pipelines: 2, bind_groups: 6, vertex_bytes: 0 }),
-        ("four materials", scene(&|i| 1 + i % 4), SpriteStats { draws: 4, pipelines: 1, bind_groups: 11, vertex_bytes: 0 }),
+        ("half and half", scene(&|i| i / 500), SpriteStats { draws: 2, pipelines: 2, bind_groups: 6, vertex_bytes: 0 }),
+        ("four materials", scene(&|i| 1 + i / 250), SpriteStats { draws: 4, pipelines: 1, bind_groups: 11, vertex_bytes: 0 }),
+        // The order of the calls counts, so sprites that are drawn in turn cannot share anything
+        ("two materials in turn", scene(&|i| 1 + i % 2), SpriteStats { draws: 1000, pipelines: 1, bind_groups: 2003, vertex_bytes: 0 }),
     ] {
         let (mut record, mut total) = (Vec::new(), Vec::new());
         for _ in 0..120 {

@@ -60,4 +60,9 @@ onFrame(() => {
   });
   drawText("Bitmap font 0123", 30, 480, { font: getDefaultFont(), scale: 2, layer: 11, screenSpace: true });
   drawText("small text, 8 pixels", 30, 515, { layer: 11, screenSpace: true });
+
+  // On one layer the last call is on top. Sorted by texture and shader, the text would be, and then the disk
+  drawSprite({ textureId: disk, x: 360, y: 420, w: 64, h: 64, layer: 12, screenSpace: true });
+  drawText("covered", 366, 440, { scale: 2, layer: 12, screenSpace: true });
+  drawSprite({ textureId: corners, x: 400, y: 440, w: 60, h: 60, layer: 12, screenSpace: true });
 });

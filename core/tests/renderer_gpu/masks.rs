@@ -338,10 +338,10 @@ fn random_scenes_look_as_if_painted_from_far_to_near() {
     assert!(masked > 500 && hidden > 40, "{masked} masked sprites, {hidden} scenes where masks matter");
 }
 
-/// Equal depths are decided in one way, with and without the attachment.
+/// Of equal depths the later one is in front, with and without the attachment.
 #[test]
 #[ignore] // requires GPU
-fn equal_depths_have_one_winner() {
+fn the_later_of_equal_depths_is_in_front() {
     let mut game = Game::new();
     let all = [0.0, 0.0, 64.0, 64.0];
     let red = rect(all, RED, 0, 1.0);
@@ -349,10 +349,12 @@ fn equal_depths_have_one_winner() {
     let faint = rect(all, [1.0, 1.0, 1.0, 0.5], 0, 1.0);
     for depth_stencil in [true, false] {
         game.depth_stencil = depth_stencil;
-        for sprites in [[&red, &blue, &faint], [&faint, &blue, &red]] {
+        for (sprites, want) in [
+            ([&red, &blue, &faint], [128, 128, 255, 255]), ([&blue, &red, &faint], [255, 128, 128, 255]),
+            ([&faint, &blue, &red], RED_PX), ([&red, &faint, &blue], BLUE_PX),
+        ] {
             let shot = game.draw(&[world(sprites.map(Clone::clone).to_vec(), vec![])]);
-            // The greater texture ID, and what is translucent over it
-            shot.check(&format!("depth buffer {depth_stencil}"), 32, 32, [128, 128, 255, 255]);
+            shot.check(&format!("depth buffer {depth_stencil}"), 32, 32, want);
         }
     }
 }
@@ -602,12 +604,17 @@ fn the_cost_of_masks_and_depth() {
             SpriteCommand { texture_id: 80 + i % 8, mask: mask(i), ..rect(at, [1.0; 4], 0, depth.then_some(at[1])) }
         }).collect()
     };
+    let by_texture = |mut sprites: Vec<SpriteCommand>| {
+        sprites.sort_by_key(|sprite| sprite.texture_id);
+        sprites
+    };
     let areas = |count: u32| (0..count).map(|i| mask(0, false, &[[80.0 * i as f32, 0.0, 80.0, 480.0]])).collect();
     for (name, depth_stencil, sprites, masks) in [
-        ("layers only", true, sprites(false, &|_| 0), vec![]),
+        ("layers only", true, by_texture(sprites(false, &|_| 0)), vec![]),
+        ("layers only, eight textures in turn", true, sprites(false, &|_| 0), vec![]),
         ("depth", true, sprites(true, &|_| 0), vec![]),
         ("depth without the attachment", false, sprites(true, &|_| 0), vec![]),
-        ("one mask", true, sprites(false, &|_| 1), areas(1)),
+        ("one mask", true, by_texture(sprites(false, &|_| 1)), areas(1)),
         ("eight masks", true, sprites(false, &|i| 1 + i % 8), areas(8)),
     ] {
         game.depth_stencil = depth_stencil;

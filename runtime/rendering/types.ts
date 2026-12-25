@@ -48,11 +48,15 @@ export type SpriteOptions = {
   tileW?: number;
   /** Height of one tile. The whole texture repeats `h / tileH` times vertically, and `uv` is ignored. */
   tileH?: number;
-  /** Draw order layer. Lower values are drawn first (behind). Default: 0. Use 100+ for HUD elements. */
+  /**
+   * Lower values are behind. Default: 0. Use 100+ for HUD elements. Sprites, text, tiles and meshes of one layer are
+   * drawn in the order of the calls, so the last one is on top. Shapes are above them.
+   */
   layer?: number;
   /**
    * Order within the layer: greater is nearer. Any finite numbers work, such as the y of the feet. Sprites
-   * with a depth cover those without one, and it does not matter which is drawn first. Shapes are always on top.
+   * with a depth cover those without one. Of two with the same depth, the one that is drawn later is on top.
+   * Shapes are always on top.
    *
    * Holes and soft edges of a texture show what is behind them.
    * Default: none, which keeps the order of drawing. Not used for the `shadow`.

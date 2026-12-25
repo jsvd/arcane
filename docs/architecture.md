@@ -79,10 +79,11 @@ Screen space is unlit, and emission is added there too. A custom `shaderId` deci
 
 | | Draw calls | Pipelines | Bind groups | Texture memory | Record | Until drawn |
 |---|---:|---:|---:|---:|---:|---:|
-| No material | 1 | 1 | 3 | 16 KB | 0.30 ms | 3.7 ms |
-| One material with both maps | 1 | 1 | 5 | 48 KB | 0.40 ms | 7.1 ms |
-| Every second sprite | 2 | 2 | 6 | 48 KB | 0.58 ms | 5.6 ms |
-| Four materials with the same maps | 4 | 1 | 11 | 48 KB | 0.76 ms | 7.5 ms |
+| No material | 1 | 1 | 3 | 16 KB | 0.40 ms | 3.2 ms |
+| One material with both maps | 1 | 1 | 5 | 48 KB | 0.49 ms | 7.4 ms |
+| Half of the sprites, one after the other | 2 | 2 | 6 | 48 KB | 0.50 ms | 5.4 ms |
+| Four materials with the same maps, one after the other | 4 | 1 | 11 | 48 KB | 0.52 ms | 7.5 ms |
+| Two materials, sprite by sprite in turn | 1,000 | 1 | 2,003 | 48 KB | 5.2 ms | 16 ms |
 
 The times are medians of 120 frames of 640×480 in a debug build on Mesa's software Vulkan with 2 cores. They do not describe real hardware. The counts hold everywhere, and `a_thousand_sprites_stay_in_one_batch_per_material` in `core/tests/renderer_gpu_tests.rs` checks them. A map takes 4 bytes per pixel. Pipelines and shaders of materials are made with the first `createMaterial()`.
 
@@ -132,14 +133,26 @@ Both are opt-in. A pass without them has no depth-stencil attachment and draws a
 
 **Order within a layer:**
 
-1. Sprites without a depth.
-2. Cutouts: sprites with a depth whose texture has only opaque pixels and holes. They write depth, so their order does not matter and they batch by texture.
+1. Sprites without a depth, in the order of the calls.
+2. Cutouts: sprites with a depth whose texture has only opaque pixels and holes. They write depth, so the order in which the GPU gets them does not matter and they batch by texture.
 3. Translucent sprites with a depth, such as those with soft edges, from far to near. They are tested against the depth of the cutouts and write none.
 4. Shapes, then SDF. They have no depth and are on top.
 
-A sprite is translucent if its texture has a pixel that is partly transparent, or a hole and `linear` filtering, which makes such pixels at the edge. The renderer finds out when the texture arrives, so a game does not have to say it. A render target can hold anything and always counts. So does a sprite with an opacity or tint alpha below 1, another blend mode than `alpha`, or a custom shader. Blending all of them instead would look the same and cost up to 58 times the draw calls: see "sorted without a depth buffer" below. That is also what soft pictures cost if each has a texture of its own. Those of one sheet share a draw call. With equal depth, translucent sprites are on top. Two cutouts of equal depth are ordered by shader, texture and material, and then by drawing.
+A sprite is translucent if its texture has a pixel that is partly transparent, or a hole and `linear` filtering, which makes such pixels at the edge. The renderer finds out when the texture arrives, so a game does not have to say it. A render target can hold anything and always counts. So does a sprite with an opacity or tint alpha below 1, another blend mode than `alpha`, or a custom shader. Blending all of them instead would look the same and cost up to 58 times the draw calls: see "sorted without a depth buffer" below. That is also what soft pictures cost if each has a texture of its own. Those of one sheet share a draw call. Of equal depths, the sprite that was drawn later is on top.
 
-**Any finite depth works, without a range to set up.** The renderer replaces the depths of a pass by their ranks, layer first. So two depths that differ as 32-bit numbers always stay apart, and a higher layer covers all depths of a lower one. A pass can hold 8 million distinct depths. A sprite has one depth for all its pixels. Something long that crosses others has to be cut into pieces.
+**What the order of the calls costs.** Sprites without a depth used to be sorted by texture within their layer, so a floor could cover what was drawn on it. Now only neighbours share a draw call. Draw calls for the sprites of a frame, counted with both orders over 59 frames of the 36 demos and templates that run in Node:
+
+| | Sorted by texture | In the order of the calls |
+| --- | ---: | ---: |
+| 21 of them | 1 to 14 | The same |
+| 12 others | 3 to 12 | 1 to 21 more |
+| `playtest-visual.ts` | 14 | 61 |
+| `wfc-dungeon` | 11 | 73 |
+| `isometric-dungeon`: 4,433 sprites, tile by tile in many colors | 367 | 2,023 |
+
+1,000 draw calls took 18 ms to record when each had a buffer of its own. Now all sprites between two shapes share one, and they take 5 ms, in a debug build with two bindings for each. So the dungeon is about as fast as before.
+
+**Any finite depth works, without a range to set up.** The renderer replaces the depths of a pass by their ranks, layer first and then the order of the calls. So two depths that differ as 32-bit numbers always stay apart, and a higher layer covers all depths of a lower one. A pass can hold 8 million sprites with a depth. A sprite has one depth for all its pixels. Something long that crosses others has to be cut into pieces.
 
 **Masks** are drawn into the stencil when a draw needs them. Nested masks add up, and a mask limits only draws on the surface where it was opened. The world and the screen see the same area: its world part moves with the camera. Masks do not change the order of layers. On one layer, masked draws come after others of the same kind.
 
@@ -172,7 +185,7 @@ A sprite is translucent if its texture has a pixel that is partly transparent, o
 | One mask | 1 | 9 | 1.2 MB | 0.49 ms | 2.8 ms |
 | Eight masks | 8 | 16 | 1.2 MB | 1.4 ms | 7.8 ms |
 
-The times are medians of 300 frames with an optimized engine on Mesa's software Vulkan with 2 busy cores. They do not describe real hardware. The counts hold everywhere. A draw call makes one buffer. Without masks and depth, the numbers of buffers, textures, bind groups and pipelines are the same as before. Pipelines for masks and depth are made when they are first needed, which can make that frame longer.
+The times are medians of 300 frames with an optimized engine on Mesa's software Vulkan with 2 busy cores. They do not describe real hardware. The counts hold everywhere. They are for sprites in the order of their textures. The row without a depth buffer was measured when each draw call had a buffer of its own. Without masks and depth, the numbers of buffers, textures, bind groups and pipelines are the same as before. Pipelines for masks and depth are made when they are first needed, which can make that frame longer.
 
 #### Meshes
 

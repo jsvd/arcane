@@ -54,17 +54,19 @@ const at = (x: number, more: Partial<Parameters<typeof R.drawSprite>[0]> = {}) =
   R.drawSprite({ textureId: white, x, y: 0, w: 8, h: 8, ...more });
 
 describe("the draw calls of a browser", () => {
-  it("follow layers, then textures, and put shapes on top of their layer", () => {
+  it("follow layers, then the order in which the game draws, and put shapes on top of their layer", () => {
     const planned = plan(() => {
       drawCircle(0, 0, 5, { layer: 1 });
       at(1, { layer: 2 });
-      at(2, { layer: 1 });
-      at(3, { layer: 1, textureId: black });
+      at(2, { layer: 1, textureId: black });
+      at(3, { layer: 1 });
       at(4, { layer: 1 });
+      at(5, { layer: 1, textureId: black });
     });
-    assert.deepEqual(order(planned), [2, 4, 3, 1]);
+    assert.deepEqual(order(planned), [2, 3, 4, 5, 1]);
+    // Neighbours with the same texture share a draw call
     assert.deepEqual(planned.batches.map(({ kind, first, count }) => [kind, first, count]), [
-      ["sprites", 0, 2], ["sprites", 2, 1], ["shapes", 0, 64 * 3], ["sprites", 3, 1],
+      ["sprites", 0, 1], ["sprites", 1, 2], ["sprites", 3, 1], ["shapes", 0, 64 * 3], ["sprites", 4, 1],
     ]);
   });
 
@@ -86,7 +88,19 @@ describe("the draw calls of a browser", () => {
     assert.deepEqual(planned.steps.map(({ attached, fresh }) => [attached, fresh]), [[true, true]]);
     // Greater is nearer, and a higher layer is in front of all of a lower one
     const depths = Array.from({ length: 7 }, (_, i) => planned.instances.data[i * INSTANCE_FLOATS + 15] * 2 ** 23);
-    assert.deepEqual(depths, [1, 0, 4, 5, 2, 3, 4]);
+    assert.deepEqual(depths, [1, 0, 4, 6, 2, 3, 5]);
+  });
+
+  it("put the later of two sprites with one depth in front, whatever they are drawn with", () => {
+    const planned = plan(() => {
+      at(1, { depth: 5, textureId: black });
+      at(2, { depth: 5, opacity: 0.5 });
+      at(3, { depth: 5 });
+      at(4, { depth: 5, textureId: black });
+    });
+    const depths = order(planned).map((x, i) => [x, planned.instances.data[i * INSTANCE_FLOATS + 15] * 2 ** 23]);
+    assert.deepEqual(depths, [[3, 3], [1, 1], [4, 4], [2, 2]]);
+    assert.equal(planned.batches.length, 3, "the depth buffer orders the opaque ones, so they still share draw calls");
   });
 
   it("are soft if a sample of the texture can be partly transparent", () => {
@@ -101,8 +115,8 @@ describe("the draw calls of a browser", () => {
   it("have a batch for each blend mode, and none but alpha for a custom shader", () => {
     const shaderId = R.createShaderFromSource("plan", "");
     const { batches } = plan(() => {
-      at(1, { blendMode: "screen" });
-      at(2, { blendMode: "additive" });
+      at(1, { blendMode: "additive" });
+      at(2, { blendMode: "screen" });
       at(3, { blendMode: "multiply", shaderId });
     });
     assert.deepEqual(spriteBatches(batches).map(({ blend, shader }) => [blend, shader]), [[1, 0], [3, 0], [0, shaderId]]);
@@ -112,8 +126,8 @@ describe("the draw calls of a browser", () => {
     const materialId = R.createMaterial({ emissiveIntensity: 7 });
     const shaderId = R.createShaderFromSource("plan", "");
     const { batches } = plan(() => {
-      at(1, { materialId });
-      at(2);
+      at(1);
+      at(2, { materialId });
       at(3, { materialId });
       at(4, { materialId, shaderId });
     });
@@ -132,8 +146,8 @@ describe("the draw calls of a browser", () => {
 
   it("repeat the texture of tiled sprites and their shadows, and of no others", () => {
     const { batches, instances } = plan(() => {
-      at(1, { tileW: 4, tileH: 2, shadow: {} });
       at(2);
+      at(1, { tileW: 4, tileH: 2, shadow: {} });
       at(3, { tileH: 8 });
     });
     assert.deepEqual(spriteBatches(batches).map(({ repeat, count }) => [repeat, count]), [[true, 1], [false, 1], [true, 2]]);
@@ -239,8 +253,8 @@ describe("the draw calls of a browser", () => {
     const area = (x0: number) => ({ x0, y0: 1, x1: x0 + 8, y1: 9 });
     const draw = (lit: boolean) => () => {
       const materialId = R.createMaterial({ emissiveIntensity: 9 });
-      at(1, { inSpace: { area: area(100), bottom: 2, top: 3 } });
       at(2);
+      at(1, { inSpace: { area: area(100), bottom: 2, top: 3 } });
       at(3, { inSpace: { area: area(300), bottom: 4, top: 5, upright: true } });
       R.withMask(() => at(9, { inSpace: { area: area(900), bottom: 0, top: 1 } }), () => {
         at(4);

@@ -99,8 +99,8 @@ pub struct SpriteStats {
     pub vertex_bytes: u64,
 }
 
-/// Sort for drawing by layer, then by phase and translucent sprites by depth. Otherwise group by
-/// mask, shader, blend mode, texture, material and repeat so that sprites batch.
+/// Sort for drawing by layer, then by phase and translucent sprites by depth. Sprites of one kind and one
+/// depth keep the order of the calls. The depth buffer orders cutouts, so they are grouped to share batches.
 pub fn sort_sprites(commands: &mut [SpriteCommand]) {
     commands.sort_by(|a, b| {
         let phase = a.phase();
@@ -108,19 +108,14 @@ pub fn sort_sprites(commands: &mut [SpriteCommand]) {
             .cmp(&b.layer)
             .then(phase.cmp(&b.phase()))
             .then_with(|| if phase == Phase::Translucent { by_depth(a, b) } else { Ordering::Equal })
-            .then_with(|| by_state(a, b))
+            .then(a.mask.cmp(&b.mask))
+            .then_with(|| if phase == Phase::Cutout { by_state(a, b) } else { Ordering::Equal })
     });
 }
 
 /// Sort so that a frame looks the same without a depth buffer. This makes more batches.
 pub fn sort_sprites_by_depth(commands: &mut [SpriteCommand]) {
-    commands.sort_by(|a, b| {
-        a.layer
-            .cmp(&b.layer)
-            .then_with(|| by_depth(a, b))
-            .then_with(|| a.phase().cmp(&b.phase()))
-            .then_with(|| by_state(a, b))
-    });
+    commands.sort_by(|a, b| a.layer.cmp(&b.layer).then_with(|| by_depth(a, b)).then(a.mask.cmp(&b.mask)));
 }
 
 fn by_depth(a: &SpriteCommand, b: &SpriteCommand) -> Ordering {
@@ -130,12 +125,10 @@ fn by_depth(a: &SpriteCommand, b: &SpriteCommand) -> Ordering {
     }
 }
 
+/// Nothing with another shader or blend mode is a cutout.
 fn by_state(a: &SpriteCommand, b: &SpriteCommand) -> Ordering {
-    a.mask
-        .cmp(&b.mask)
-        .then(a.shader_id.cmp(&b.shader_id))
-        .then(a.blend_mode.cmp(&b.blend_mode))
-        .then(a.texture_id.cmp(&b.texture_id))
+    a.texture_id
+        .cmp(&b.texture_id)
         .then(a.material_id.cmp(&b.material_id))
         .then(a.repeat.cmp(&b.repeat))
         .then(a.place.is_some().cmp(&b.place.is_some()))
@@ -160,6 +153,24 @@ struct SpriteInstance {
     tint: [f32; 4],
     /// [rotation_radians, origin_x (0-1), origin_y (0-1), depth]
     rotation_origin: [f32; 4],
+}
+
+impl SpriteInstance {
+    /// Without a depth in the area of a mask, which has none.
+    fn new(cmd: &SpriteCommand, has_depth: bool) -> Self {
+        // A flip negates the UV and shifts the offset
+        let (uv_x, uv_w) = if cmd.flip_x { (cmd.uv_x + cmd.uv_w, -cmd.uv_w) } else { (cmd.uv_x, cmd.uv_w) };
+        let (uv_y, uv_h) = if cmd.flip_y { (cmd.uv_y + cmd.uv_h, -cmd.uv_h) } else { (cmd.uv_y, cmd.uv_h) };
+        let depth = cmd.depth.filter(|_| has_depth).unwrap_or(0.0);
+        Self {
+            world_pos: [cmd.x, cmd.y],
+            size: [cmd.w, cmd.h],
+            uv_offset: [uv_x, uv_y],
+            uv_size: [uv_w, uv_h],
+            tint: [cmd.tint_r, cmd.tint_g, cmd.tint_b, cmd.tint_a * cmd.opacity],
+            rotation_origin: [cmd.rotation, cmd.origin_x, cmd.origin_y, depth],
+        }
+    }
 }
 
 /// Camera uniform buffer data.
@@ -756,7 +767,17 @@ impl SpritePipeline {
         // Group 2 of sprites with a material and of those in space, made for the first of them
         let mut material_lighting: Option<wgpu::BindGroup> = None;
         let mut space_lighting: Option<wgpu::BindGroup> = None;
+        // One buffer for all, because sprites that are drawn in turn make many batches
+        let instances: Vec<SpriteInstance> = commands.iter().map(|c| SpriteInstance::new(c, !stencil.is_area())).collect();
+        let instance_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("sprite_instance_buffer"),
+            contents: bytemuck::cast_slice(&instances),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+        let mut next = 0;
         for batch in commands.chunk_by(|a, b| state(a) == state(b)) {
+            let first = next;
+            next += batch.len();
             let (shader, blend, tex_id, repeat, material_id, phase, mesh, in_space) = state(&batch[0]);
             let has_mesh = mesh.is_some();
             let mesh = match mesh {
@@ -824,50 +845,14 @@ impl SpritePipeline {
                 None => continue, // skip if texture not loaded
             };
 
-            // Build instance buffer for this batch
-            let instances: Vec<SpriteInstance> = batch
-                .iter()
-                .map(|cmd| {
-                    // Apply flip by negating UV and shifting offset
-                    let mut uv_x = cmd.uv_x;
-                    let mut uv_y = cmd.uv_y;
-                    let mut uv_w = cmd.uv_w;
-                    let mut uv_h = cmd.uv_h;
-                    if cmd.flip_x {
-                        uv_x += uv_w;
-                        uv_w = -uv_w;
-                    }
-                    if cmd.flip_y {
-                        uv_y += uv_h;
-                        uv_h = -uv_h;
-                    }
-                    let depth = if phase == Phase::Flat { 0.0 } else { cmd.depth.unwrap_or(0.0) };
-                    SpriteInstance {
-                        world_pos: [cmd.x, cmd.y],
-                        size: [cmd.w, cmd.h],
-                        uv_offset: [uv_x, uv_y],
-                        uv_size: [uv_w, uv_h],
-                        tint: [cmd.tint_r, cmd.tint_g, cmd.tint_b, cmd.tint_a * cmd.opacity],
-                        rotation_origin: [cmd.rotation, cmd.origin_x, cmd.origin_y, depth],
-                    }
-                })
-                .collect();
-
-            let instance_buffer =
-                device
-                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                        label: Some("sprite_instance_buffer"),
-                        contents: bytemuck::cast_slice(&instances),
-                        usage: wgpu::BufferUsages::VERTEX,
-                    });
-
             render_pass.set_bind_group(1, bind_group, &[]);
             stats.bind_groups += 1;
             if let Some((_, bind_group)) = material {
                 render_pass.set_bind_group(3, bind_group, &[]);
                 stats.bind_groups += 1;
             }
-            render_pass.set_vertex_buffer(1, instance_buffer.slice(..));
+            let size = std::mem::size_of::<SpriteInstance>() as u64;
+            render_pass.set_vertex_buffer(1, instance_buffer.slice(first as u64 * size..));
             if in_space {
                 let places: Vec<PlaceInstance> = batch.iter().filter_map(|c| c.place).map(PlaceInstance::from).collect();
                 let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -877,7 +862,7 @@ impl SpritePipeline {
                 });
                 render_pass.set_vertex_buffer(2, buffer.slice(..));
             }
-            let count = instances.len() as u32;
+            let count = batch.len() as u32;
             if let Some((mesh, positions)) = mesh {
                 let positions = positions.map(|moved| {
                     let contents = bytemuck::cast_slice(moved);

@@ -130,8 +130,7 @@ declare module "@arcane/runtime/host" {
   };
   /**
    * Things drawn together. Within a pass the layer decides the order, then the depth of sprites that have
-   * one, then submission order among sprites that share a mask, shader, blend mode, texture and material.
-   * A later pass covers an earlier one.
+   * one, then the mask, and then the order of the calls. A later pass covers an earlier one.
    */
   export type Pass = Draws & {
       /** The render target to draw into, or null for the window. */
