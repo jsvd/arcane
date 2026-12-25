@@ -377,6 +377,8 @@ declare module "@arcane/runtime/input" {
   export interface TouchControlsDef {
       /** The text on the button of each action, in the order to show them. */
       buttons?: Record<string, string>;
+      /** Actions whose buttons light up now, for example because there is something to pick up. Default: none. */
+      lit?: readonly string[];
       /** Actions of a cross for the thumb. Leave out directions that the game does not use. */
       directions?: {
           left?: string;
@@ -392,7 +394,7 @@ declare module "@arcane/runtime/input" {
    * used, and never over it. In a native window they do nothing.
    *
    * A button presses the first key of its action. So everything that reads the key or the action works without a change,
-   * and a recording does not tell a button from a key. They stay until they are set again, for example with another text.
+   * and a recording does not tell a button from a key. They stay until they are set again. It can be called in every frame.
    *
    * @param map - From `createInputMap()`. Each action needs a key among its bindings.
    * @param controls - What to show. `{}` shows nothing.

@@ -49,19 +49,23 @@ See `types/input.d.ts` for the full `GamepadButton` and `GamepadAxis` type defin
 ## Touch
 
 ```typescript
-import { getTouches, screenToWorld } from "@arcane/runtime/rendering";
+import { getTouches, getViewportSize } from "@arcane/runtime/rendering";
 
-let thumb: number | null = null;
+let thumb: { id: number; x: number; y: number } | null = null; // where it came down
+let push = { x: 0, y: 0 }; // -1 to 1, like a stick
 
 // In onFrame. A finger is "start" in its first frame, then "hold", and "end" once after it was lifted
 for (const { id, x, y, phase } of getTouches()) {
-  if (phase === "start" && thumb === null) thumb = id;
-  if (phase === "end" && id === thumb) thumb = null;
-  if (id === thumb) target = screenToWorld(x, y); // x and y are screen pixels
+  if (phase === "start" && !thumb && x < getViewportSize().width / 2) thumb = { id, x, y };
+  if (id !== thumb?.id) continue;
+  const [right, down] = [(x - thumb.x) / 48, (y - thumb.y) / 48]; // 48 pixels are a full push
+  const far = Math.max(1, Math.hypot(right, down));
+  push = phase === "end" ? { x: 0, y: 0 } : { x: right / far, y: down / far };
+  if (phase === "end") thumb = null;
 }
 ```
 
-Follow a finger by its `id`, not by its place in the list, or the second finger takes over when the first is lifted. No two fingers ever get the same `id`. `isTouchActive()` says whether there is any.
+Follow a finger by its `id`, not by its place in the list, or the second finger takes over when the first is lifted. No two fingers ever get the same `id`. `isTouchActive()` says whether there is any. `x` and `y` are screen pixels, and `screenToWorld(x, y)` gives the place in the world.
 
 `isTouchDevice()` is true on a phone from the start, and elsewhere from the first touch on. Ask it before you write "Press Space".
 
@@ -79,7 +83,7 @@ setMinViewport(480, 320); // optional: how much of the game has to fit. Default:
 setMaxPixelRatio(1); // optional: draw no more pixels than the game has. Faster on phones, with softer edges
 ```
 
-They stand beside or below the picture and show only where the screen is touched. A native window has none.
+They stand beside or below the picture and show only where the screen is touched. Add `lit: ["jump"]` to light up what can be done now, and `{}` hides them all, for example in a menu. A native window has none.
 
 ## Input Actions
 

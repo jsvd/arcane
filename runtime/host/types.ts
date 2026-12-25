@@ -84,7 +84,7 @@ export type FrameOutput = {
 
 /** Buttons that press keys, by the names in `KeyName`. */
 export type TouchControls = {
-  buttons: readonly { label: string; key: string }[];
+  buttons: readonly { label: string; key: string; lit: boolean }[];
   /** A cross with these keys. */
   directions: { readonly left?: string; readonly right?: string; readonly up?: string; readonly down?: string };
   /** Whether the cross holds two keys between two directions. */

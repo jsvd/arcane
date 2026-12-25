@@ -117,6 +117,7 @@ declare module "@arcane/runtime/host" {
       buttons: readonly {
           label: string;
           key: string;
+          lit: boolean;
       }[];
       /** A cross with these keys. */
       directions: {
