@@ -633,7 +633,7 @@ registerAgent({{ game, world: () => world, commit }});
             let [Request::Reload { keep }, Request::Texture { id, .. }] = &requests[..] else { panic!("{requests:?}") };
             assert_eq!(keep.len(), 1);
             assert!(!keep.contains(id));
-            let [AudioCommand::Reset, AudioCommand::LoadSound { id, .. }, AudioCommand::PlaySoundEx { sound_id, .. }] = &audio[..] else {
+            let [AudioCommand::Reset, AudioCommand::LoadSound { id, .. }, AudioCommand::PlaySound { sound_id, .. }] = &audio[..] else {
                 panic!("{} commands of audio", audio.len());
             };
             assert_eq!((id, sound_id), (&1, &1));

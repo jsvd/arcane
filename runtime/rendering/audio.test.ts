@@ -31,7 +31,7 @@ describe("audio commands", () => {
     const sound = loadSound("test.wav");
     let first = 0;
     const sent = commands(() => {
-      first = playSound(sound, { volume: 0.5, loop: true, pan: -0.5, pitch: 1.2, lowPassFreq: 900, reverb: 0.3 });
+      first = playSound(sound, { volume: 0.5, loop: true, pan: -0.5, pitch: 1.2, lowPassFreq: 900 });
       setInstanceVolume(first, 0.25);
       stopInstance(first);
       setBusVolume("ambient", 0.75);
@@ -41,7 +41,7 @@ describe("audio commands", () => {
     assert.deepEqual(sent, [
       {
         type: "play", sound, instance: first, volume: 0.5, loop: true, bus: "sfx", pan: -0.5, pitch: 1.2,
-        lowPassFreq: 900, reverb: 0.3, reverbDelay: 50,
+        lowPassFreq: 900,
       },
       { type: "instanceVolume", instance: first, volume: 0.25 },
       { type: "stop", instance: first },
@@ -53,20 +53,44 @@ describe("audio commands", () => {
     setBusVolume("ambient", 1);
   });
 
-  it("place a sound and move it with the listener", () => {
-    setListenerPosition(5, 6);
+  it("play a sound at a place with all that it asks for", () => {
+    setListenerPosition(100, 100);
     let instance = 0;
-    const [play] = commands(() => { instance = playSoundAt(3, { x: 10, y: 20, bus: "voice" }); });
-    assert.deepEqual(play, {
-      type: "playAt", sound: 3, instance, volume: 1, loop: false, bus: "voice", pitch: 1,
-      x: 10, y: 20, listenerX: 5, listenerY: 6,
+    const [play] = commands(() => {
+      instance = playSoundAt(3, {
+        x: 340, y: 420, volume: 0.5, maxDistance: 600, refDistance: 200, bus: "voice", lowPassFreq: 800,
+      });
     });
-    setListenerPosition(7, 8);
-    assert.deepEqual(commands(updateSpatialAudio), [
-      { type: "move", instances: [{ instance, x: 10, y: 20 }], listenerX: 7, listenerY: 8 },
-    ]);
+    // 240 to the right and 320 down are 400 away: half of the way from 200 to 600
+    assert.deepEqual(play, {
+      type: "play", sound: 3, instance, volume: 0.25, loop: false, bus: "voice", pan: 0.4, pitch: 1,
+      lowPassFreq: 800,
+    });
     stopInstance(instance);
-    assert.deepEqual(commands(updateSpatialAudio).filter((c) => c.type === "move"), []);
+    setListenerPosition(0, 0);
+  });
+
+  it("make a sound quieter up to the distance at which it is silent", () => {
+    const at = (x: number, options = {}) => {
+      const [play] = commands(() => { stopInstance(playSoundAt(3, { x, y: 0, ...options })); });
+      return play.type === "play" ? [play.volume, play.pan] : [];
+    };
+    assert.deepEqual([0, 50, -275, 500, 900].map((x) => at(x)), [[1, 0], [1, 0.1], [0.5, -0.55], [0, 1], [0, 1]]);
+    // A world that counts in tiles needs only the one number
+    assert.deepEqual([1, 5.5, 10].map((x) => at(x, { maxDistance: 10 })), [[1, 0.1], [0.5, 0.55], [0, 1]]);
+    assert.deepEqual([5, 9, 11].map((x) => at(x, { maxDistance: 10, refDistance: 20 })[0]), [1, 1, 0]);
+  });
+
+  it("move a sound with the listener, and keep its place when its volume changes", () => {
+    const instance = playSoundAt(3, { x: 275, y: 0, loop: true });
+    const heard = (run: () => void) => commands(run)[0];
+    setListenerPosition(550, 0);
+    assert.deepEqual(heard(updateSpatialAudio), { type: "place", sounds: [{ instance, volume: 0.5, pan: -0.55 }] });
+    assert.deepEqual(heard(() => setInstanceVolume(instance, 0.5)), { type: "instanceVolume", instance, volume: 0.25 });
+    setListenerPosition(275, 0);
+    assert.deepEqual(heard(updateSpatialAudio), { type: "place", sounds: [{ instance, volume: 0.5, pan: 0 }] });
+    stopInstance(instance);
+    assert.deepEqual(commands(updateSpatialAudio).filter((c) => c.type === "place"), []);
     setListenerPosition(0, 0);
   });
 
@@ -102,14 +126,21 @@ describe("audio commands", () => {
     assert.deepEqual(fire(1), [0]);
   });
 
-  it("send no positions of sounds that ended", () => {
+  it("count a sound at a place in its pool", () => {
+    const growl = loadSound("growl.wav");
+    setPoolConfig(growl, { maxInstances: 1, policy: "reject" });
+    assert.ok(playSoundAt(growl, { x: 1, y: 2 }) > 0);
+    assert.equal(playSoundAt(growl, { x: 1, y: 2 }), 0);
+  });
+
+  it("send nothing about sounds that ended", () => {
     const step = loadSound("step.wav");
     stopAll();
     const ended = playSoundAt(step, { x: 1, y: 2 });
     const going = playSoundAt(step, { x: 3, y: 4 });
     onFrame(updateSpatialAudio);
-    const moves = playFrame({ soundsEnded: [ended] }).audio.filter((c) => c.type === "move");
-    assert.deepEqual(moves.map((c) => c.instances), [[{ instance: going, x: 3, y: 4 }]]);
+    const placed = playFrame({ soundsEnded: [ended] }).audio.flatMap((c) => c.type === "place" ? c.sounds : []);
+    assert.deepEqual(placed.map((c) => c.instance), [going]);
   });
 });
 
@@ -124,7 +155,7 @@ describe("audio", () => {
 
   it("playSound with options does not throw", () => {
     playSound(1, { volume: 0.5, loop: true, bus: "sfx", pan: -0.5, pitch: 1.2 });
-    playSound(1, { pitchVariation: 0.1, lowPassFreq: 1000, reverb: 0.3, reverbDelay: 100 });
+    playSound(1, { pitchVariation: 0.1, lowPassFreq: 1000 });
   });
 
   it("playMusic returns InstanceId", () => {

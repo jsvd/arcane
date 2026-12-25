@@ -118,7 +118,7 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
     assert!(matches!(smooth, Request::Texture { id: 6, sampling: Sampling { smooth: true, srgb: true }, source: TextureSource::File(path) }
         if Path::new(path) == Path::new("/game/hero.png")), "{smooth:?}");
     // The sound file is missing, so only the command to play it is left.
-    assert!(matches!(&b.audio[..], [AudioCommand::PlaySoundEx { sound_id: 1, bus: AudioBus::Music, pan: -1.0, .. }]));
+    assert!(matches!(&b.audio[..], [AudioCommand::PlaySound { sound_id: 1, bus: AudioBus::Music, pan: -1.0, .. }]));
 }
 
 #[test]

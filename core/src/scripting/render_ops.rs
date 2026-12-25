@@ -320,7 +320,7 @@ fn audio_bus(bus: u32) -> AudioBus {
 }
 
 #[deno_core::op2(fast)]
-fn op_play_sound_ex(
+fn op_play_sound(
     state: &mut OpState,
     sound_id: u32,
     instance_id: f64,
@@ -329,11 +329,9 @@ fn op_play_sound_ex(
     bus: u32,
     pan: f64,
     pitch: f64,
-    low_pass_freq: u32,
-    reverb_mix: f64,
-    reverb_delay_ms: u32,
+    low_pass_freq: f64,
 ) {
-    bridge(state).audio.push(AudioCommand::PlaySoundEx {
+    bridge(state).audio.push(AudioCommand::PlaySound {
         sound_id,
         instance_id: instance_id as u64,
         volume: volume as f32,
@@ -341,51 +339,15 @@ fn op_play_sound_ex(
         bus: audio_bus(bus),
         pan: pan as f32,
         pitch: pitch as f32,
-        low_pass_freq,
-        reverb_mix: reverb_mix as f32,
-        reverb_delay_ms,
+        low_pass_freq: low_pass_freq as f32,
     });
 }
 
-/// Play a sound at a place in the world.
-#[deno_core::op2(fast)]
-fn op_play_sound_spatial(
-    state: &mut OpState,
-    sound_id: u32,
-    instance_id: f64,
-    volume: f64,
-    looping: bool,
-    bus: u32,
-    pitch: f64,
-    source_x: f64,
-    source_y: f64,
-    listener_x: f64,
-    listener_y: f64,
-) {
-    bridge(state).audio.push(AudioCommand::PlaySoundSpatial {
-        sound_id,
-        instance_id: instance_id as u64,
-        volume: volume as f32,
-        looping,
-        bus: audio_bus(bus),
-        pitch: pitch as f32,
-        source_x: source_x as f32,
-        source_y: source_y as f32,
-        listener_x: listener_x as f32,
-        listener_y: listener_y as f32,
-    });
-}
-
-/// Move sounds. `sources` holds an instance ID, x and y for each.
+/// An instance ID, a volume and a pan for each sound.
 #[deno_core::op2]
-fn op_update_spatial_positions(
-    state: &mut OpState, #[serde] sources: Vec<f64>, listener_x: f64, listener_y: f64,
-) {
-    bridge(state).audio.push(AudioCommand::UpdateSpatialPositions {
-        updates: sources.chunks_exact(3).map(|s| (s[0] as u64, s[1] as f32, s[2] as f32)).collect(),
-        listener_x: listener_x as f32,
-        listener_y: listener_y as f32,
-    });
+fn op_place_sounds(state: &mut OpState, #[serde] places: Vec<f64>) {
+    let places = places.chunks_exact(3).map(|p| (p[0] as u64, p[1] as f32, p[2] as f32)).collect();
+    bridge(state).audio.push(AudioCommand::PlaceSounds(places));
 }
 
 #[deno_core::op2(fast)]
@@ -489,9 +451,8 @@ deno_core::extension!(
         op_create_render_target,
         op_destroy_render_target,
         op_load_sound,
-        op_play_sound_ex,
-        op_play_sound_spatial,
-        op_update_spatial_positions,
+        op_play_sound,
+        op_place_sounds,
         op_stop_instance,
         op_stop_all_sounds,
         op_set_instance_volume,

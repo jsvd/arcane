@@ -122,14 +122,10 @@ function packSdf(s: SdfShape): Float32Array {
 function submitAudio(ops: Ops, c: AudioCommand): void {
   switch (c.type) {
     case "play":
-      return ops.op_play_sound_ex(c.sound, c.instance, c.volume, c.loop, BUSES[c.bus], c.pan, c.pitch,
-        c.lowPassFreq, c.reverb, c.reverbDelay);
-    case "playAt":
-      return ops.op_play_sound_spatial(c.sound, c.instance, c.volume, c.loop, BUSES[c.bus], c.pitch,
-        c.x, c.y, c.listenerX, c.listenerY);
-    case "move":
-      return ops.op_update_spatial_positions(
-        c.instances.flatMap(({ instance, x, y }) => [instance, x, y]), c.listenerX, c.listenerY);
+      return ops.op_play_sound(c.sound, c.instance, c.volume, c.loop, BUSES[c.bus], c.pan, c.pitch,
+        c.lowPassFreq);
+    case "place":
+      return ops.op_place_sounds(c.sounds.flatMap(({ instance, volume, pan }) => [instance, volume, pan]));
     case "stop": return ops.op_stop_instance(c.instance);
     case "stopAll": return ops.op_stop_all_sounds();
     case "instanceVolume": return ops.op_set_instance_volume(c.instance, c.volume);

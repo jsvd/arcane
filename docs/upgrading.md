@@ -46,6 +46,7 @@ Start with the errors that name something missing. Many others, such as `Paramet
 | `Cannot find module '@arcane/runtime/systems'` | The same |
 | `"@arcane/runtime/persistence" has no exported member 'saveGame'`, `'loadGame'`, `'enableAutoSave'` … | [Saves](#saves) |
 | `"@arcane/runtime/testing" has no exported member …`, or `'textureId' does not exist in type 'RecordedFrame'` | [Tests](#tests) |
+| `'reverb' does not exist in type 'PlayOptions'` | Remove it. It was never heard |
 | `… no exported member 'stopSound'` | `stopInstance(id)`, with the ID that `playSound()` returned, or `stopAll()`. The old one did nothing |
 | `… no exported member 'easingLinear'` | `linear` |
 | `… no exported member 'getTouchPosition'`, `'getTouchCount'`, `'getTouchWorldPosition'` | `getTouches()`. Follow a finger by its `id` |
@@ -199,6 +200,7 @@ To put things in place for a test, change the state of a world: `{ ...world, sta
 | Sprites beside their scene node, images too dark, lights in the wrong place | `applyToSprite()`, `loadTexture(…, { filtering: "linear" })` and global illumination were wrong. Remove your corrections |
 | A spot light no longer glows in global illumination | It now lights its cone directly. For the old round glow, `addPointLight()` or `addEmissive()` |
 | An action that is bound to a stick goes the wrong way | `getActionValue()` was below 0 for `direction: -1`. It is now from 0 to 1. Subtract left from right |
+| A sound of `playSoundAt()` is louder or quieter than before, and `pan` is heard in a window | It fell off in one way in a window and in another on a page, and `maxDistance` did nothing. Now it is silent from `maxDistance` on, which is 500 world units if you do not say it |
 | Up and down are swapped on a gamepad | `LeftStickY` was 1 for up. It is now -1, as documented. Remove your minus |
 | `stepPhysics() needs a physics world. Call createPhysicsWorld() first`, or an error for an unknown tilemap or render target | These calls did nothing, and now throw |
 

@@ -217,19 +217,13 @@ export type MeshAsset = { type: "mesh"; positions: Float32Array; uvs: Float32Arr
 export type AudioBusName = "sfx" | "music" | "ambient" | "voice";
 
 export type AudioCommand =
+  /** The pan is from -1 for left to 1 for right. */
   | {
     type: "play"; sound: number; instance: number; volume: number; loop: boolean; bus: AudioBusName;
-    pan: number; pitch: number; lowPassFreq: number; reverb: number; reverbDelay: number;
+    pan: number; pitch: number; lowPassFreq: number;
   }
-  | {
-    type: "playAt"; sound: number; instance: number; volume: number; loop: boolean; bus: AudioBusName;
-    pitch: number; x: number; y: number; listenerX: number; listenerY: number;
-  }
-  /** New places of sounds that `playAt` started. */
-  | {
-    type: "move"; instances: readonly { instance: number; x: number; y: number }[];
-    listenerX: number; listenerY: number;
-  }
+  /** How sounds that have a place in the world are heard from now on. */
+  | { type: "place"; sounds: readonly { instance: number; volume: number; pan: number }[] }
   | { type: "stop"; instance: number }
   | { type: "stopAll" }
   | { type: "instanceVolume"; instance: number; volume: number }

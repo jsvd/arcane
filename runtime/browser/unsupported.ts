@@ -16,7 +16,7 @@ const FRAME_FIELDS = ["camera", "background", "lighting", "passes", "shaderParam
 const LIGHTING_FIELDS = ["ambient", "pointLights", "directionalLights", "spotLights", "emissives", "occluders", "gi", "space"];
 const PASS_FIELDS = ["target", "space", "masks", "sprites", "vertices", "places", "shapes", "sdf", "texts"];
 const SOUND_COMMANDS: AudioCommand["type"][] = [
-  "play", "playAt", "move", "stop", "stopAll", "instanceVolume", "busVolume", "masterVolume",
+  "play", "place", "stop", "stopAll", "instanceVolume", "busVolume", "masterVolume",
 ];
 
 /** What of an asset a browser cannot show, or null. */

@@ -75,6 +75,7 @@ const PULL_REQUEST = "scripts/promises/pull-request.test.ts";
 const BRANCHES = "runtime/testing/branches.test.ts";
 const ENCOUNTER_BRANCHES = "demos/roguelike/branches.test.ts";
 const BROWSER = "runtime/browser/browser.test.ts";
+const SOUND = "runtime/rendering/audio.test.ts";
 const BROWSER_BUILD = "scripts/build-browser.test.mjs";
 const BRANCH_SESSION = "runtime/agent/branches.test.ts";
 const GATEHOUSE = "demos/two-storey-encounter/encounter.test.ts";
@@ -2325,6 +2326,22 @@ const faults = [
     from: "if (actor && actor in MOVERS) return actor as Actor;",
     to: "",
     caughtBy: [[GATEHOUSE_WINDOW, /same "trick"/, /./]],
+  },
+  {
+    name: "sound-from-afar",
+    breaks: "playSoundAt() takes maxDistance and does nothing with it",
+    file: "runtime/rendering/audio.ts",
+    from: "const { x, y, maxDistance = 500,",
+    to: "const maxDistance = 500, { x, y,",
+    caughtBy: [[SOUND, "play a sound at a place with all that it asks for", /./]],
+  },
+  {
+    name: "sound-that-stays-behind",
+    breaks: "A sound at a place keeps its volume and its side when the listener moves",
+    file: "runtime/browser/audio.ts",
+    from: "sound.panner.pan.value = pan;",
+    to: "",
+    caughtBy: [[BROWSER, "are heard from where they are", /-0\.25/]],
   },
   {
     name: "cells-bury-the-hit",

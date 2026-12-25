@@ -845,7 +845,7 @@ declare module "@arcane/runtime/rendering" {
       loop?: boolean;
       /** Audio bus to route this sound through. Default: "sfx". */
       bus?: AudioBus;
-      /** Stereo panning: -1.0 (left) to 1.0 (right). Default: 0.0 (center). */
+      /** From -1 (left) to 1 (right). Default: 0. {@link playSoundAt} works it out from the place. */
       pan?: number;
       /** Playback pitch multiplier. 1.0 = normal, 2.0 = double speed. Default: 1.0. */
       pitch?: number;
@@ -853,20 +853,16 @@ declare module "@arcane/runtime/rendering" {
       pitchVariation?: number;
       /** Low-pass filter cutoff frequency in Hz. 0 = disabled. Default: 0. */
       lowPassFreq?: number;
-      /** Reverb mix amount, 0.0 (dry) to 1.0 (fully wet). Default: 0.0. */
-      reverb?: number;
-      /** Reverb delay in milliseconds. Default: 50. */
-      reverbDelay?: number;
   };
-  /** Options for {@link playSoundAt} spatial audio. */
-  export type SpatialOptions = PlayOptions & {
-      /** World X coordinate of sound source. */
+  /** Options for {@link playSoundAt}. Distances are in world units. */
+  export type SpatialOptions = Omit<PlayOptions, "pan"> & {
+      /** World X coordinate of the sound. */
       x: number;
-      /** World Y coordinate of sound source. */
+      /** World Y coordinate of the sound. */
       y: number;
-      /** Maximum audible distance from listener. Default: 500. */
+      /** From here on the sound is silent. Default: 500. */
       maxDistance?: number;
-      /** Reference distance for volume falloff. Default: 50. */
+      /** Up to here the sound has its full volume. From here to `maxDistance` it gets evenly quieter. Default: a tenth of it. */
       refDistance?: number;
   };
   /** Pool configuration for limiting concurrent instances of a sound. */
@@ -912,12 +908,15 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function setVolume(volume: number): void;
   /**
-   * Play a sound at a specific world position with spatial audio.
-   * Volume automatically attenuates based on distance from listener.
+   * Play a sound at a place in the world. Its volume falls with the distance from the listener, and it comes from the
+   * side on which it is: at `maxDistance` beside the listener, all from there.
+   *
+   * Call {@link updateSpatialAudio} in each frame if the listener moves while sounds play. For other rules, such as ears
+   * on the player and left and right on the screen, work out `volume` and `pan` yourself and use {@link playSound}.
    *
    * @param id - Sound handle from loadSound().
-   * @param options - Spatial position, volume, loop, and other settings.
-   * @returns Unique instance ID for controlling this sound instance.
+   * @param options - Place, distances, and what playSound() takes.
+   * @returns Unique instance ID for controlling this sound instance, or 0 if a full pool rejected it.
    */
   export declare function playSoundAt(id: SoundId, options: SpatialOptions): InstanceId;
   /**
@@ -952,16 +951,15 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function getBusVolume(bus: AudioBus): number;
   /**
-   * Set the listener position for spatial audio calculations.
-   * Typically this should match the camera position or player position.
+   * Set where {@link playSoundAt} is heard from: usually the player, or the camera.
+   * Sounds that play already change with the next {@link updateSpatialAudio}.
    *
    * @param x - Listener X position in world coordinates.
    * @param y - Listener Y position in world coordinates.
    */
   export declare function setListenerPosition(x: number, y: number): void;
   /**
-   * Update spatial audio for all active spatial instances.
-   * Should be called once per frame (typically in onFrame callback) if using spatial audio.
+   * Work out again how the sounds of {@link playSoundAt} are heard. Call it once in each frame in which the listener moves.
    */
   export declare function updateSpatialAudio(): void;
   /**
@@ -975,7 +973,7 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function setPoolConfig(id: SoundId, config: PoolConfig): void;
   /**
-   * Set the volume of a specific sound instance.
+   * Set the volume of a specific sound instance. For one of playSoundAt() this is its volume near the listener.
    *
    * @param instanceId - Instance ID from playSound() or playSoundAt().
    * @param volume - Volume level, 0.0 (mute) to 1.0 (full).

@@ -1,0 +1,219 @@
+//! What happens to a sound on its way to the speakers: a low-pass filter, and left and right.
+//! A page does the same with the nodes of Web Audio in runtime/browser/audio.ts, with the same numbers.
+
+use std::f32::consts::{FRAC_PI_2, TAU};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use rodio::Source;
+
+type Frame = [f32; 2];
+
+/// From -1 for left to 1 for right. It can change while the sound plays.
+#[derive(Clone)]
+pub struct Pan(Arc<AtomicU32>);
+
+impl Pan {
+    pub fn new(pan: f32) -> Self {
+        Self(Arc::new(AtomicU32::new(pan.to_bits())))
+    }
+
+    pub fn set(&self, pan: f32) {
+        self.0.store(pan.to_bits(), Ordering::Relaxed);
+    }
+
+    fn get(&self) -> f32 {
+        f32::from_bits(self.0.load(Ordering::Relaxed))
+    }
+}
+
+pub struct Effects {
+    /// In Hz. 0 is no filter.
+    pub low_pass_freq: f32,
+    pub pan: Pan,
+}
+
+/// Always has two channels.
+pub struct Voice<I> {
+    input: I,
+    mono: bool,
+    low_pass: Option<LowPass>,
+    pan: Pan,
+    /// The pan that these are for, and the parts of a frame that `panned` takes.
+    parts: (f32, Frame),
+    right: Option<f32>,
+}
+
+impl<I: Source<Item = f32>> Voice<I> {
+    pub fn new(input: I, effects: Effects) -> Self {
+        let rate = input.sample_rate();
+        let mono = input.channels() == 1;
+        let pan = effects.pan.get();
+        Self {
+            input,
+            mono,
+            low_pass: LowPass::new(effects.low_pass_freq, rate),
+            pan: effects.pan,
+            parts: (pan, parts(pan, mono)),
+            right: None,
+        }
+    }
+
+    fn read(&mut self) -> Option<Frame> {
+        let left = self.input.next()?;
+        let right = if self.mono { left } else { self.input.next()? };
+        for _ in 2..self.input.channels() {
+            self.input.next()?;
+        }
+        let frame = [left, right];
+        Some(self.low_pass.as_mut().map_or(frame, |filter| filter.run(frame)))
+    }
+
+    fn panned(&mut self, [left, right]: Frame) -> Frame {
+        let pan = self.pan.get();
+        if pan != self.parts.0 {
+            self.parts = (pan, parts(pan, self.mono));
+        }
+        let [to_left, to_right] = self.parts.1;
+        if self.mono {
+            [left * to_left, left * to_right]
+        } else if pan <= 0.0 {
+            [left + right * to_left, right * to_right]
+        } else {
+            [left * to_left, right + left * to_right]
+        }
+    }
+}
+
+/// Equal power, as a StereoPannerNode has it. Of a stereo sound, one side is spread and the other stays.
+fn parts(pan: f32, mono: bool) -> Frame {
+    let pan = pan.clamp(-1.0, 1.0);
+    let x = if mono { (pan + 1.0) / 2.0 } else if pan <= 0.0 { pan + 1.0 } else { pan };
+    [(x * FRAC_PI_2).cos(), (x * FRAC_PI_2).sin()]
+}
+
+impl<I: Source<Item = f32>> Iterator for Voice<I> {
+    type Item = f32;
+
+    fn next(&mut self) -> Option<f32> {
+        if let Some(right) = self.right.take() {
+            return Some(right);
+        }
+        let frame = self.read()?;
+        let [left, right] = self.panned(frame);
+        self.right = Some(right);
+        Some(left)
+    }
+}
+
+impl<I: Source<Item = f32>> Source for Voice<I> {
+    fn current_frame_len(&self) -> Option<usize> {
+        None
+    }
+
+    fn channels(&self) -> u16 {
+        2
+    }
+
+    fn sample_rate(&self) -> u32 {
+        self.input.sample_rate()
+    }
+
+    fn total_duration(&self) -> Option<Duration> {
+        None
+    }
+}
+
+/// A BiquadFilterNode of the type "lowpass" with the Q that it has by itself: 1 dB.
+struct LowPass {
+    b: [f32; 3],
+    a: [f32; 2],
+    inputs: [Frame; 2],
+    outputs: [Frame; 2],
+}
+
+impl LowPass {
+    fn new(freq: f32, rate: u32) -> Option<Self> {
+        let turn = freq / rate as f32;
+        if !(turn > 0.0 && turn < 0.5) {
+            return None; // Nothing is above it
+        }
+        let (sin, cos) = (TAU * turn).sin_cos();
+        let alpha = sin / (2.0 * 10f32.powf(1.0 / 20.0));
+        let a0 = 1.0 + alpha;
+        let b1 = (1.0 - cos) / a0;
+        Some(Self {
+            b: [b1 / 2.0, b1, b1 / 2.0],
+            a: [-2.0 * cos / a0, (1.0 - alpha) / a0],
+            inputs: [[0.0; 2]; 2],
+            outputs: [[0.0; 2]; 2],
+        })
+    }
+
+    fn run(&mut self, frame: Frame) -> Frame {
+        let ([x1, x2], [y1, y2]) = (self.inputs, self.outputs);
+        let out = [0, 1].map(|side| {
+            self.b[0] * frame[side] + self.b[1] * x1[side] + self.b[2] * x2[side] - self.a[0] * y1[side] - self.a[1] * y2[side]
+        });
+        (self.inputs, self.outputs) = ([frame, x1], [out, y1]);
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rodio::buffer::SamplesBuffer;
+
+    const RATE: u32 = 1000;
+
+    fn effects() -> Effects {
+        Effects { low_pass_freq: 0.0, pan: Pan::new(0.0) }
+    }
+
+    fn heard(channels: u16, samples: &[f32], effects: Effects) -> Vec<Frame> {
+        let voice = Voice::new(SamplesBuffer::new(channels, RATE, samples), effects);
+        assert_eq!((voice.channels(), voice.sample_rate()), (2, RATE));
+        voice.collect::<Vec<_>>().chunks(2).map(|frame| [frame[0], frame[1]]).collect()
+    }
+
+    fn assert_near(heard: &[Frame], expected: &[Frame]) {
+        let near = heard.len() == expected.len()
+            && heard.iter().flatten().zip(expected.iter().flatten()).all(|(a, b)| (a - b).abs() < 1e-3);
+        assert!(near, "{heard:?} is not {expected:?}");
+    }
+
+    /// The expected values are from the algorithm of StereoPannerNode in the Web Audio specification.
+    #[test]
+    fn a_sound_is_panned_as_on_a_page() {
+        for (pan, mono, stereo) in [
+            (-1.0, [0.5, 0.0], [0.75, 0.0]),
+            (-0.5, [0.4619, 0.1913], [0.6768, 0.1768]),
+            (0.0, [0.3536, 0.3536], [0.5, 0.25]),
+            (0.5, [0.1913, 0.4619], [0.3536, 0.6036]),
+            (1.0, [0.0, 0.5], [0.0, 0.75]),
+            (7.0, [0.0, 0.5], [0.0, 0.75]),
+        ] {
+            assert_near(&heard(1, &[0.5], Effects { pan: Pan::new(pan), ..effects() }), &[mono]);
+            assert_near(&heard(2, &[0.5, 0.25], Effects { pan: Pan::new(pan), ..effects() }), &[stereo]);
+        }
+    }
+
+    #[test]
+    fn a_sound_changes_sides_while_it_plays() {
+        let pan = Pan::new(-1.0);
+        let mut voice = Voice::new(SamplesBuffer::new(1, RATE, [0.5, 0.5]), Effects { pan: pan.clone(), ..effects() });
+        let first = [voice.next().unwrap(), voice.next().unwrap()];
+        pan.set(1.0);
+        assert_near(&[first, [voice.next().unwrap(), voice.next().unwrap()]], &[[0.5, 0.0], [0.0, 0.5]]);
+    }
+
+    #[test]
+    fn a_low_pass_filter_keeps_the_low_and_each_side_for_itself() {
+        // Left stays the same, which is as low as it gets. Right goes up and down as fast as it can
+        let samples: Vec<f32> = (0..400).map(|i| if i % 2 == 0 || i % 4 == 1 { 0.5 } else { -0.5 }).collect();
+        let last = |low_pass_freq| *heard(2, &samples, Effects { low_pass_freq, ..effects() }).last().unwrap();
+        assert_near(&[last(100.0), last(0.0), last(500.0)], &[[0.5, 0.0], [0.5, -0.5], [0.5, -0.5]]);
+    }
+}

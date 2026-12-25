@@ -26,21 +26,27 @@ playMusic("forest-theme.ogg", 0.8);  // path, volume (0.0-1.0)
 crossfadeMusic("dungeon-theme.ogg", 2000, 0.8);  // 2s fade, 80% volume
 ```
 
-## Spatial Audio
+## Sounds at a Place
 
-Stereo panning based on position relative to the listener:
+A sound gets quieter with its distance from the listener, and comes from the side on which it is:
 
 ```typescript
 import { loadSound, playSoundAt, setListenerPosition, updateSpatialAudio } from "@arcane/runtime/rendering";
 
 const ambientSound = loadSound("torch.ogg");
 const torch1 = playSoundAt(ambientSound, { x: 200, y: 100, loop: true, volume: 0.8 });
-const torch2 = playSoundAt(ambientSound, { x: 600, y: 300, loop: true, volume: 0.8 });
+const torch2 = playSoundAt(ambientSound, { x: 600, y: 300, loop: true, volume: 0.8, maxDistance: 300 });
 
 // In onFrame:
 setListenerPosition(playerX, playerY);
-updateSpatialAudio();  // call every frame
+updateSpatialAudio();  // for the sounds that play already
 ```
+
+It has its full volume up to `refDistance`, half of it in the middle, and none from `maxDistance` on. The defaults are 50 and 500 world units. All of `playSound()` works here too, except `pan`.
+
+One listener is for both, distance and side. In a view from above you may want ears on the player, and left and right on the screen. Then work out `volume` and `pan` yourself and give them to `playSound()`.
+
+To test this, look at `recordFrame(draw).audio`: each `play` has the `volume` and the `pan` that the player gets.
 
 ## Bus Mixing
 

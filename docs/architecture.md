@@ -287,6 +287,7 @@ The geometry pipeline (`core/src/renderer/geometry.rs`, `shaders/geom.wgsl`) dra
 ### Audio (`core/src/audio/`)
 - Sound loading and playback via rodio
 - Looping, per-sound volume, master volume
+- `voice.rs` has the low-pass filter and left and right, with the same numbers as the Web Audio nodes of a page. How a sound at a place is heard is worked out before, in `runtime/rendering/audio.ts`
 - Runs on a dedicated background thread
 
 ### Scripting (`core/src/scripting/`)

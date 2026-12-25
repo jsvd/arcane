@@ -334,7 +334,9 @@ declare module "@arcane/runtime/host" {
       indices: Uint16Array;
   };
   export type AudioBusName = "sfx" | "music" | "ambient" | "voice";
-  export type AudioCommand = {
+  export type AudioCommand = 
+  /** The pan is from -1 for left to 1 for right. */
+  {
       type: "play";
       sound: number;
       instance: number;
@@ -344,31 +346,15 @@ declare module "@arcane/runtime/host" {
       pan: number;
       pitch: number;
       lowPassFreq: number;
-      reverb: number;
-      reverbDelay: number;
-  } | {
-      type: "playAt";
-      sound: number;
-      instance: number;
-      volume: number;
-      loop: boolean;
-      bus: AudioBusName;
-      pitch: number;
-      x: number;
-      y: number;
-      listenerX: number;
-      listenerY: number;
   }
-  /** New places of sounds that `playAt` started. */
+  /** How sounds that have a place in the world are heard from now on. */
    | {
-      type: "move";
-      instances: readonly {
+      type: "place";
+      sounds: readonly {
           instance: number;
-          x: number;
-          y: number;
+          volume: number;
+          pan: number;
       }[];
-      listenerX: number;
-      listenerY: number;
   } | {
       type: "stop";
       instance: number;

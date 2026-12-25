@@ -629,32 +629,51 @@ describe("saves of a page", () => {
 });
 
 describe("sounds in a page", () => {
-  it("report each one that ended or was not played, but none that was stopped", async () => {
-    const sources: { onended?: () => void }[] = [];
-    const node = () => {
-      const made: any = { connect: (next: unknown) => next, start() {}, stop() {} };
-      for (const name of ["gain", "pan", "playbackRate", "positionX", "positionY"]) made[name] = { value: 0 };
-      return made;
+  /** Has the nodes that were made, with their parameters and what they are connected to. */
+  async function createPlayer(state = "running") {
+    const nodes: any[] = [];
+    const make = (kind: string) => () => {
+      const node: any = {
+        kind, to: [], connect(next: unknown) { node.to.push(next); return next; },
+        start() {}, stop() { node.stopped = true; },
+      };
+      for (const name of ["gain", "pan", "playbackRate", "frequency"]) node[name] = { value: 0 };
+      nodes.push(node);
+      return node;
     };
     const context = {
-      state: "suspended", destination: node(), createGain: node, createStereoPanner: node, createPanner: node,
-      createBufferSource() { const made = node(); sources.push(made); return made; },
-      decodeAudioData: async () => ({}),
+      state, destination: make("speakers")(), createGain: make("gain"), createStereoPanner: make("panner"),
+      createBiquadFilter: make("filter"), createBufferSource: make("source"), decodeAudioData: async () => ({}),
     };
     const player = createAudioPlayer(context, (message) => { throw new Error(message); });
     player.add(1, Promise.resolve(new ArrayBuffer(0)), "a.wav");
     for (let i = 0; i < 10; i++) await null; // Until it is decoded
-    const play = (instance: number, sound = 1): AudioCommand => ({
-      type: "play", sound, instance, volume: 1, loop: false, bus: "sfx", pan: 0, pitch: 1, lowPassFreq: 0, reverb: 0, reverbDelay: 0,
-    });
+    return { player, context, sources: () => nodes.filter(({ kind }) => kind === "source") };
+  }
+  const play = (instance: number, more = {}): AudioCommand => ({
+    type: "play", sound: 1, instance, volume: 1, loop: false, bus: "sfx", pan: 0, pitch: 1, lowPassFreq: 0, ...more,
+  });
+
+  it("report each one that ended or was not played, but none that was stopped", async () => {
+    const { player, context, sources } = await createPlayer("suspended");
     player.run([play(1)]); // No click yet
     assert.deepEqual(player.takeEnded(), [1]);
     context.state = "running";
-    player.run([play(2, 99), play(3), play(4), play(5), { type: "stop", instance: 4 }]); // 99 has no file yet
-    for (const { onended } of sources.slice(0, 2)) onended!(); // Browsers also call it for 4, after stop()
+    player.run([play(2, { sound: 99 }), play(3), play(4), play(5), { type: "stop", instance: 4 }]); // 99 has no file yet
+    for (const { onended } of sources().slice(0, 2)) onended(); // Browsers also call it for 4, after stop()
     assert.deepEqual(player.takeEnded(), [2, 3]);
     assert.deepEqual(player.takeEnded(), []);
     assert.equal(player.playing, 1);
+  });
+
+  it("are heard from where they are", async () => {
+    const { player, sources } = await createPlayer();
+    player.run([play(1, { volume: 0.8, pan: 0.5 }), play(2), { type: "busVolume", bus: "sfx", volume: 0.5 }]);
+    const [volume, other] = sources().map(({ to }) => to[0]);
+    assert.deepEqual([volume.gain.value, volume.to[0].pan.value], [0.4, 0.5]);
+    player.run([{ type: "place", sounds: [{ instance: 1, volume: 0.2, pan: -0.25 }, { instance: 9, volume: 1, pan: 0 }] }]);
+    assert.deepEqual([volume.gain.value, volume.to[0].pan.value], [0.1, -0.25]);
+    assert.deepEqual([other.gain.value, other.to[0].pan.value], [0.5, 0]);
   });
 });
 
