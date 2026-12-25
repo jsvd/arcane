@@ -51,7 +51,7 @@ In `CHANGELOG.md`, put `## [X.Y.Z] - YYYY-MM-DD` below `## [Unreleased]`, so tha
 If something breaks, [Upgrading a game](upgrading.md) gets a section. Try it on a project that the last version made:
 
 ```bash
-cargo install arcane-engine --version <last version> --root /tmp/last
+cargo install arcane-engine --locked --version <last version> --root /tmp/last
 /tmp/last/bin/arcane new /tmp/old-game
 ```
 
@@ -112,7 +112,7 @@ cargo publish -p arcane-engine --allow-dirty
 Then try it as a user:
 
 ```bash
-cargo install arcane-engine --version X.Y.Z
+cargo install arcane-engine --version X.Y.Z    # without --locked, as many people type it
 arcane new /tmp/try-arcane && cd /tmp/try-arcane && arcane test
 ```
 
@@ -165,6 +165,8 @@ cargo install --path /tmp/packed/arcane-engine-0.99.0 --root /tmp/packed \
   --config 'patch.crates-io.arcane-core.path="/tmp/packed/arcane-core-0.99.0"'
 /tmp/packed/bin/arcane new /tmp/packed/game && cd /tmp/packed/game && ../bin/arcane test && npm run web
 ```
+
+`cargo install` without `--locked` takes the latest versions of all dependencies and not those of `Cargo.lock`. This finds one that no longer compiles: in December 2026 nobody could install 0.26.1 that way. Bound such a version in `core/Cargo.toml`.
 
 `cargo publish --workspace` needs cargo 1.90. Without it, the dry run of `arcane-engine` fails, because crates.io does not have the new core yet.
 

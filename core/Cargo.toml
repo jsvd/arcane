@@ -17,6 +17,9 @@ deno_ast = { version = "=0.53.0", features = ["transpiling"] }
 deno_error = "=0.7.3"
 tokio = { version = "1", features = ["full"] }
 anyhow = "1"
+# Not used here. V8 brings temporal_rs 0.1, which does not compile with later versions, and `cargo install`
+# takes the latest ones unless it gets --locked
+icu_calendar = { version = "~2.1", default-features = false }
 
 # Renderer dependencies (behind feature flag)
 wgpu = { version = "24", optional = true }

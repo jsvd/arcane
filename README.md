@@ -79,7 +79,7 @@ describe("combat", () => {
 ## Quick Start
 
 ```bash
-cargo install arcane-engine
+cargo install arcane-engine --locked
 arcane new my-game && cd my-game
 arcane dev
 ```

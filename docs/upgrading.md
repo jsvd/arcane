@@ -23,7 +23,7 @@ There is no module /home/me/my-game/runtime/systems.
 Commit your game first. Then take the files from a new project with the same name. Delete the old folders and do not copy over them: `systems.d.ts` would stay in `types/`, and the type check would accept a module that is gone.
 
 ```bash
-cargo install arcane-engine
+cargo install arcane-engine --locked
 (cd /tmp && arcane new my-game)
 rm -r runtime types docs
 cp -r /tmp/my-game/runtime /tmp/my-game/types /tmp/my-game/docs .
