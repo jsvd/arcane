@@ -80,7 +80,10 @@ function hear({ ok, error, where }: Reply): void {
 async function use(name: string, args: Record<string, unknown> = {}): Promise<void> {
   const reply = await session.call(name, args);
   hear(reply);
-  if (reply.ok && name === "write_note") draft = "";
+  if (reply.ok && name === "write_note") {
+    draft = "";
+    holdPage();
+  }
   render();
   if (reply.ok && name === "write_note" && prepared) void answerFromScript(reply.note as number);
 }
@@ -212,6 +215,8 @@ function placeAt(id: number, tick: number): { tick: number; line: number } {
   return { line: id, tick: Math.min(Math.max(tick, line.from), line.to) };
 }
 let dragged: { line: number } | null = null;
+/** While the person drags, or is in the middle of a sentence, an agent does not move the page. */
+const holdPage = () => session.hold(dragged !== null || (draft !== "" && document.activeElement?.matches?.("textarea")));
 let going: { tick: number; line: number } | null = null;
 async function goTo(place: { tick: number; line: number }): Promise<void> {
   const isGoing = going !== null;
@@ -225,15 +230,15 @@ async function goTo(place: { tick: number; line: number }): Promise<void> {
 const tickAt = (clientX: number): number => Math.round((clientX - track.getBoundingClientRect().left - EDGE) / (track.clientWidth - 2 * EDGE) * longest());
 track.addEventListener("pointerdown", (event: any) => {
   track.setPointerCapture(event.pointerId);
-  session.hold(true);
   const row = Math.round((event.clientY - track.getBoundingClientRect().top - TOP) / LANE);
   const near = lanes()[row];
   const tick = tickAt(event.clientX);
   dragged = { line: near && tick >= near.from - 1 && tick <= near.to + 1 ? near.line : view.line };
+  holdPage();
   void goTo(placeAt(dragged.line, tick));
 });
 track.addEventListener("pointermove", (event: any) => { if (dragged) void goTo(placeAt(dragged.line, tickAt(event.clientX))); });
-for (const type of ["pointerup", "pointercancel"]) track.addEventListener(type, () => { dragged = null; session.hold(draft !== ""); });
+for (const type of ["pointerup", "pointercancel"]) track.addEventListener(type, () => { dragged = null; holdPage(); });
 const stepBy = (by: number) => void goTo(placeAt(view.line, view.tick + by));
 find("#back").addEventListener("click", () => stepBy(-1));
 find("#forward").addEventListener("click", () => stepBy(1));
@@ -270,7 +275,7 @@ function field(): Child[] {
   const save = button("write_note", "Save the note", () => ({ words: draft.trim() }), "main");
   const input = h("textarea", {
     class: "paper", rows: 2, "data-tool": "write_note", placeholder: view.pointed ? `What about ${lower(view.pointed.name)}?` : "Or write about this moment", "aria-label": "Your note",
-    on: { input: () => { draft = input.value; save.hidden = !draft.trim(); session.hold(draft !== ""); } },
+    on: { input: () => { draft = input.value; save.hidden = !draft.trim(); holdPage(); }, focus: () => holdPage(), blur: () => session.hold(false) },
   });
   input.value = draft;
   save.hidden = !draft.trim();

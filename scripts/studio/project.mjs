@@ -28,7 +28,7 @@ export function openProject({ folder = resolve(dirname(fileURLToPath(import.meta
   function snapshot() {
     const own = resolve(folder, git(["rev-parse", "--git-path", "index"]).trim());
     copyFileSync(own, index);
-    aside(["add", "-A", "--", ...NEEDS]);
+    aside(["add", "-A", "--", ...NEEDS, `:(exclude)${GAME}/notes`]); // A note does not make another version
     return aside(["write-tree"]).trim();
   }
 
