@@ -264,6 +264,12 @@ fn load_module(
         | MediaType::Dcts
         | MediaType::Tsx => (deno_core::ModuleType::JavaScript, true),
         MediaType::Json => (deno_core::ModuleType::Json, false),
+        _ if !path.is_file() => {
+            return Err(JsErrorBox::generic(format!(
+                "There is no module {}. An import names a module of the engine, or a file with its extension",
+                path.display()
+            )));
+        }
         _ => {
             return Err(JsErrorBox::generic(format!(
                 "Unsupported file type: {}",

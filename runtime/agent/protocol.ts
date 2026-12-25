@@ -59,6 +59,11 @@ export function registerAgent(config: ProbeAgentConfig | SimAgentConfig<any>): A
 
 /** The agent side of a game without rules. What its probes measure stands in for the state. */
 function createProbeAdapter({ name, probes }: ProbeAgentConfig): Adapter<Readonly<Record<string, unknown>>> {
+  if (!probes) {
+    // What a project without tsc would otherwise hear of when an agent first looks
+    throw new Error("registerAgent() needs `game`, `world` and `commit`, or `name` and `probes`. `getState`, `store` and `actions` " +
+      "are gone since 0.26. See https://github.com/jsvd/arcane/blob/main/docs/upgrading.md");
+  }
   onFrameEnd(null); // A game registered before may still be listening
   return {
     name,
