@@ -1,6 +1,7 @@
-import type { MousePosition, KeyName } from "./types.ts";
+import type { MousePosition, KeyName, TouchPoint } from "./types.ts";
 import { getCamera } from "./camera.ts";
-import { draft, frameInput } from "../host/frame.ts";
+import { draft, frameInput, previousInput } from "../host/frame.ts";
+import type { FrameInput } from "../host/types.ts";
 import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
 
 // --- Input Override Layer ---
@@ -434,15 +435,7 @@ export function getGamepadAxis(axis: string): number {
 // --- Touch API ---
 
 /**
- * Get the number of active touch points.
- */
-export function getTouchCount(): number {
-  _refuseDeviceInRule("getTouchCount");
-  return frameInput().touches.length;
-}
-
-/**
- * Check if any touch input is currently active.
+ * Check if a finger is on the screen.
  */
 export function isTouchActive(): boolean {
   _refuseDeviceInRule("isTouchActive");
@@ -450,25 +443,23 @@ export function isTouchActive(): boolean {
 }
 
 /**
- * Get the screen position of a touch point by index.
+ * Get the fingers on the screen, oldest first, and after them those that were just lifted.
+ * Use {@link screenToWorld} for their place in the world.
  *
- * @param index - Touch point index (0 for primary touch).
- * @returns Touch position in screen pixels.
+ * @example
+ * // A thumb keeps moving the player while other fingers come and go
+ * for (const { id, x, phase } of getTouches()) {
+ *   if (phase === "start" && x < width / 2) thumb = id;
+ *   if (phase === "end" && id === thumb) thumb = null;
+ * }
  */
-export function getTouchPosition(index: number = 0): MousePosition {
-  _refuseDeviceInRule("getTouchPosition");
-  const { x, y } = frameInput().touches[index] ?? { x: 0, y: 0 };
-  return { x, y };
-}
-
-/**
- * Get the world position of a touch point (accounting for camera transform).
- * Convenience function combining {@link getTouchPosition} and {@link screenToWorld}.
- *
- * @param index - Touch point index (0 for primary touch).
- * @returns Touch position in world units.
- */
-export function getTouchWorldPosition(index: number = 0): MousePosition {
-  const screenPos = getTouchPosition(index);
-  return screenToWorld(screenPos.x, screenPos.y);
+export function getTouches(): readonly TouchPoint[] {
+  _refuseDeviceInRule("getTouches");
+  const now = frameInput().touches;
+  const before = previousInput().touches;
+  const isIn = (list: FrameInput["touches"], id: number) => list.some((touch) => touch.id === id);
+  return [
+    ...now.map((touch): TouchPoint => ({ ...touch, phase: isIn(before, touch.id) ? "hold" : "start" })),
+    ...before.filter(({ id }) => !isIn(now, id)).map((touch): TouchPoint => ({ ...touch, phase: "end" })),
+  ];
 }

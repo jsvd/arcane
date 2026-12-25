@@ -32,7 +32,7 @@ describe("the host boundary", () => {
 
 describe("frame input", () => {
   it("is one value per frame, which every reader sees until the next one", () => {
-    const touches = [{ x: 9, y: 8 }, { x: 7, y: 6 }];
+    const touches = [{ id: 1, x: 9, y: 8 }, { id: 2, x: 7, y: 6 }];
     const read = () => ({
       dt: R.getDeltaTime(),
       viewport: R.getViewportSize(), scale: R.getScaleFactor(),
@@ -42,7 +42,7 @@ describe("frame input", () => {
       buttons: [R.isMouseButtonDown(0), R.isMouseButtonDown(1), R.isMouseButtonPressed(0)],
       pad: [R.getGamepadCount(), R.getGamepadName(), R.isGamepadButtonDown("A"), R.isGamepadButtonPressed("A"),
         R.getGamepadAxis("LeftStickX"), R.getGamepadAxis("LeftStickY")],
-      touch: [R.getTouchCount(), R.isTouchActive(), R.getTouchPosition(1), R.getTouchPosition(5)],
+      touch: [R.isTouchActive(), ...R.getTouches()],
     });
     let seen: unknown;
     R.onFrame(() => { seen = read(); });
@@ -57,7 +57,7 @@ describe("frame input", () => {
       keys: [true, false, true, false], typed: "é ",
       mouse: { x: 20, y: 30 }, world: { x: 110, y: 15 }, buttons: [true, false, false],
       pad: [2, "Pad", true, false, -0.5, 0],
-      touch: [2, true, { x: 7, y: 6 }, { x: 0, y: 0 }],
+      touch: [true, { id: 1, x: 9, y: 8, phase: "start" }, { id: 2, x: 7, y: 6, phase: "start" }],
     };
     assert.deepEqual(seen, expected);
     assert.deepEqual(read(), expected); // An agent that looks between frames
@@ -76,11 +76,27 @@ describe("frame input", () => {
       seen = [isActionDown("jump", map), isActionPressed("jump", map), isActionDown("tap", map), getActionValue("move", map)];
     });
     playFrame({
-      gamepad: { count: 1, name: "", down: ["A"], pressed: ["A"], axes: { LeftStickX: 0.75 } }, touches: [{ x: 1, y: 1 }],
+      gamepad: { count: 1, name: "", down: ["A"], pressed: ["A"], axes: { LeftStickX: 0.75 } }, touches: [{ id: 1, x: 1, y: 1 }],
     });
     assert.deepEqual(seen, [true, true, true, 0.75]);
     playFrame();
     assert.deepEqual(seen, [false, false, false, 0]);
+  });
+
+  it("keeps the name of a finger when another one is lifted, and says when each came and went", () => {
+    const map = createInputMap({ tap: [{ type: "touch" }] });
+    let seen: unknown[] = [];
+    R.onFrame(() => { seen = [...R.getTouches().map(({ id, x, phase }) => `${id} ${phase} ${x}`), R.isTouchActive(), isActionPressed("tap", map)]; });
+    const touch = (...fingers: [id: number, x: number][]) => {
+      playFrame({ touches: fingers.map(([id, x]) => ({ id, x, y: 0 })) });
+      return seen;
+    };
+    assert.deepEqual(touch([1, 10]), ["1 start 10", true, true]);
+    assert.deepEqual(touch([1, 12], [2, 300]), ["1 hold 12", "2 start 300", true, true]);
+    assert.deepEqual(touch([1, 12], [2, 300]), ["1 hold 12", "2 hold 300", true, false]);
+    assert.deepEqual(touch([2, 301]), ["2 hold 301", "1 end 12", true, false]);
+    assert.deepEqual(touch(), ["2 end 301", false, false]);
+    assert.deepEqual(touch(), [false, false]);
   });
 
   it("presses an action once when a stick is pushed, until it has come back", () => {

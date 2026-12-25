@@ -5,6 +5,7 @@ export type {
   SpriteOptions,
   CameraState,
   MousePosition,
+  TouchPoint,
   KeyName,
 } from "./types.ts";
 
@@ -59,10 +60,8 @@ export {
   isGamepadButtonPressed,
   getGamepadAxis,
   // Touch
-  getTouchCount,
   isTouchActive,
-  getTouchPosition,
-  getTouchWorldPosition,
+  getTouches,
 } from "./input.ts";
 
 // Screen-space context

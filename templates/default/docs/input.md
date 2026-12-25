@@ -49,21 +49,19 @@ See `types/input.d.ts` for the full `GamepadButton` and `GamepadAxis` type defin
 ## Touch
 
 ```typescript
-import { isTouchActive, getTouchPosition, getTouchWorldPosition, getTouchCount } from "@arcane/runtime/rendering";
+import { getTouches, screenToWorld } from "@arcane/runtime/rendering";
 
-if (isTouchActive()) {
-  const screenPos = getTouchPosition(0);      // screen pixels
-  const worldPos = getTouchWorldPosition(0);   // world coordinates (camera-aware)
-  if (worldPos) moveToward(player, worldPos.x, worldPos.y, speed * dt);
-}
+let thumb: number | null = null;
 
-// Multi-touch
-if (getTouchCount() >= 2) {
-  const pos1 = getTouchPosition(0);
-  const pos2 = getTouchPosition(1);
-  // pinch-to-zoom, two-finger gestures, etc.
+// In onFrame. A finger is "start" in its first frame, then "hold", and "end" once after it was lifted
+for (const { id, x, y, phase } of getTouches()) {
+  if (phase === "start" && thumb === null) thumb = id;
+  if (phase === "end" && id === thumb) thumb = null;
+  if (id === thumb) target = screenToWorld(x, y); // x and y are screen pixels
 }
 ```
+
+Follow a finger by its `id`, not by its place in the list, or the second finger takes over when the first is lifted. No two fingers ever get the same `id`. `isTouchActive()` says whether there is any.
 
 ## Buttons on a Touch Screen
 

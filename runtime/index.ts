@@ -87,11 +87,9 @@ export type {
   ResolvedAction,
   GamepadButton,
   GamepadAxis,
-  TouchRegion,
   BufferEntry,
   ComboDef,
   GamepadInfo,
-  TouchPoint,
   SwipeGesture,
   PinchGesture,
 } from "./input/types.ts";

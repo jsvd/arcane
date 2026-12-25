@@ -62,8 +62,9 @@ export class PageInput {
   #mouse = { x: 0, y: 0 };
   #buttons = new Set<number>();
   #buttonsPressed = new Set<number>();
-  /** By identifier, oldest first. */
-  #touches = new Map<number, { x: number; y: number }>();
+  /** Oldest first. A browser gives the identifier of a lifted finger to the next one, so each gets an `id` of its own. */
+  #touches: { identifier: number; id: number; x: number; y: number; seen: boolean; lifted: boolean }[] = [];
+  #fingers = 0;
 
   /** Returns whether the page must not handle the key too. */
   keyDown(event: KeyEvent): boolean {
@@ -109,17 +110,23 @@ export class PageInput {
 
   /** All fingers that are on the canvas now. */
   touch(points: Iterable<TouchPoint>, { left, top, scale }: Box): void {
-    const now = new Map([...points].map(({ identifier, clientX, clientY }) =>
-      [identifier, { x: (clientX - left) / scale, y: (clientY - top) / scale }]));
-    for (const id of this.#touches.keys()) if (!now.has(id)) this.#touches.delete(id);
-    for (const [id, point] of now) this.#touches.set(id, point);
+    const now = [...points];
+    for (const finger of this.#touches) finger.lifted ||= !now.some(({ identifier }) => identifier === finger.identifier);
+    for (const { identifier, clientX, clientY } of now) {
+      const at = { x: (clientX - left) / scale, y: (clientY - top) / scale };
+      const finger = this.#touches.find((each) => each.identifier === identifier && !each.lifted);
+      if (finger) Object.assign(finger, at);
+      else this.#touches.push({ identifier, id: ++this.#fingers, ...at, seen: false, lifted: false });
+    }
+    // One that no frame has seen yet stays for the next
+    this.#touches = this.#touches.filter(({ seen, lifted }) => !(seen && lifted));
   }
 
   /** A page without focus does not hear about releases. */
   releaseAll(): void {
     this.#held.clear();
     this.#buttons.clear();
-    this.#touches.clear();
+    this.#touches = [];
   }
 
   /** The input of a frame. What was pressed and typed is gone after it. */
@@ -129,8 +136,10 @@ export class PageInput {
       keysDown: [...this.#down()], keysPressed: [...this.#pressed], typedText: this.#typed,
       mouse: { ...this.#mouse, down: [...this.#buttons], pressed: [...this.#buttonsPressed] },
       gamepad,
-      touches: [...this.#touches.values()],
+      touches: this.#touches.map(({ id, x, y }) => ({ id, x, y })),
     };
+    this.#touches = this.#touches.filter(({ lifted }) => !lifted);
+    for (const finger of this.#touches) finger.seen = true;
     this.#pressed.clear();
     this.#buttonsPressed.clear();
     this.#typed = "";

@@ -438,7 +438,7 @@ describe("the input of a page", () => {
     input.mouseMove({ clientX: 210, clientY: 120 }, { left: 10, top: 20, scale });
     input.touch([{ identifier: 1, clientX: 110, clientY: 20 }], { left: 10, top: 20, scale });
     const { mouse, touches } = read(input);
-    assert.deepEqual([mouse.x, mouse.y, touches], [400, 200, [{ x: 200, y: 0 }]]);
+    assert.deepEqual([mouse.x, mouse.y, touches], [400, 200, [{ id: 1, x: 200, y: 0 }]]);
   });
 
   it("does not change a picture that has room, or a game that takes any size", () => {
@@ -500,9 +500,24 @@ describe("the input of a page", () => {
     const [one, two] = [{ identifier: 7, clientX: 10, clientY: 20 }, { identifier: 3, clientX: 11, clientY: 22 }];
     input.touch([one], box);
     input.touch([two, one], box);
-    assert.deepEqual(read(input).touches, [{ x: 0, y: 0 }, { x: 1, y: 2 }]);
+    assert.deepEqual(read(input).touches, [{ id: 1, x: 0, y: 0 }, { id: 2, x: 1, y: 2 }]);
     input.touch([two], box);
-    assert.deepEqual(read(input).touches, [{ x: 1, y: 2 }]);
+    assert.deepEqual(read(input).touches, [{ id: 2, x: 1, y: 2 }]);
+  });
+
+  it("sees a tap that ended before the frame, and never gives two fingers one name", () => {
+    const input = new PageInput();
+    // Browsers use the identifier of a finger that was lifted again
+    const at = (clientX: number) => [{ identifier: 0, clientX, clientY: 20 }];
+    input.touch(at(10), box);
+    input.touch([], box);
+    input.touch(at(110), box);
+    assert.deepEqual(read(input).touches, [{ id: 1, x: 0, y: 0 }, { id: 2, x: 100, y: 0 }]);
+    input.touch([], box);
+    input.touch(at(60), box);
+    assert.deepEqual(read(input).touches, [{ id: 3, x: 50, y: 0 }]);
+    input.touch([], box);
+    assert.deepEqual(read(input).touches, []);
   });
 
   it("releases everything when the page loses focus", () => {

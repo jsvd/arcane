@@ -9,8 +9,9 @@ use anyhow::{Context, Result};
 use arcane_core::agent::{dispatch, InspectorRequest, InspectorResponse, PendingCapture, ReloadParams, ResponseSender};
 use arcane_core::audio;
 use arcane_core::platform::window::{DevConfig, RenderState};
+use arcane_core::platform::touch::TouchPoint;
 use arcane_core::platform::{GamepadAxis, GamepadButton, GamepadManager};
-use arcane_core::scripting::frame_ops::{FrameInput, Gamepad, Mouse, Point, Viewport};
+use arcane_core::scripting::frame_ops::{FrameInput, Gamepad, Mouse, Touch, Viewport};
 use serde_json::{json, Value};
 
 use super::reload::Session;
@@ -292,7 +293,7 @@ fn frame_input(state: &RenderState, gamepads: Option<&mut GamepadManager>) -> Fr
             pressed: sorted(input.mouse_buttons_pressed.iter().copied()),
         },
         gamepad: gamepads.map(read_gamepad).unwrap_or_default(),
-        touches: state.touch.points.iter().map(|touch| Point { x: touch.x, y: touch.y }).collect(),
+        touches: state.touch.points().map(|TouchPoint { id, x, y }| Touch { id, x, y }).collect(),
         sounds_ended: Vec::new(),
     }
 }

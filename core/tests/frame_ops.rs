@@ -11,7 +11,7 @@ use arcane_core::audio::{AudioBus, AudioCommand};
 use arcane_core::renderer::{
     GeoCommand, Material, MeshData, MeshUse, Request, Sampling, SdfFill, SpaceBox, SpaceLight, SpaceLighting, SpritePlace, TextureSource,
 };
-use arcane_core::scripting::frame_ops::{Gamepad, Mouse, Point, Viewport};
+use arcane_core::scripting::frame_ops::{Gamepad, Mouse, Touch, Viewport};
 use arcane_core::scripting::render_ops::RenderBridgeState;
 use arcane_core::scripting::ArcaneRuntime;
 
@@ -174,7 +174,7 @@ fn the_game_reads_the_input_of_its_frame() {
             pressed: vec![],
             axes: [("LeftStickX".to_string(), -0.5)].into(),
         };
-        input.touches = vec![Point { x: 3.0, y: 4.0 }];
+        input.touches = vec![Touch { id: 1, x: 3.0, y: 4.0 }];
         input.sounds_ended = vec![7.0];
     }
     runtime.execute_script_string("<frame>", "globalThis.__frameCallback()").unwrap();
@@ -185,7 +185,7 @@ fn the_game_reads_the_input_of_its_frame() {
             r#"[{"dt":0.25,"viewport":{"width":1000,"height":700,"scale":2},"keysDown":["Shift","a"],"#,
             r#""keysPressed":["a"],"typedText":"é","mouse":{"x":1.5,"y":2.5,"down":[0,2],"pressed":[2]},"#,
             r#""gamepad":{"count":1,"name":"Pad","down":["A"],"pressed":[],"axes":{"LeftStickX":-0.5}},"#,
-            r#""touches":[{"x":3,"y":4}],"soundsEnded":[7]},true]"#,
+            r#""touches":[{"id":1,"x":3,"y":4}],"soundsEnded":[7]},true]"#,
         )
     );
 }

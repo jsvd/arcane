@@ -2023,6 +2023,22 @@ const faults = [
     caughtBy: [["runtime/input/actions.test.ts", "refuses a name that no key or button has, and says which there are", /./]],
   },
   {
+    name: "finger-takes-the-place-of-another",
+    breaks: "A new finger gets the name of one that was lifted, so a stick on the screen jumps to a button",
+    file: "runtime/browser/input.ts",
+    from: "id: ++this.#fingers,",
+    to: "id: identifier + 1,",
+    caughtBy: [[BROWSER, "sees a tap that ended before the frame, and never gives two fingers one name", /./]],
+  },
+  {
+    name: "browser-tap-lost",
+    breaks: "A tap that ends before the next frame does nothing in a browser",
+    file: "runtime/browser/input.ts",
+    from: "!(seen && lifted)",
+    to: "!lifted",
+    caughtBy: [[BROWSER, "sees a tap that ended before the frame, and never gives two fingers one name", /./]],
+  },
+  {
     name: "touch-button-without-key",
     breaks: "A button on the screen takes the first binding of its action, which may be a gamepad",
     file: "runtime/input/touch.ts",

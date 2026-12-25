@@ -67,8 +67,12 @@ declare module "@arcane/runtime/host" {
           pressed: readonly string[];
           axes: Readonly<Record<string, number>>;
       };
-      /** Active touches in viewport pixels, oldest first. */
+      /**
+       * Fingers on the screen in viewport pixels, oldest first. The host counts them, so that no two ever have the same
+       * `id`. One that came and went between two frames is in the later one.
+       */
       touches: readonly {
+          id: number;
           x: number;
           y: number;
       }[];

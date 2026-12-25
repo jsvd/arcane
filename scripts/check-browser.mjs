@@ -192,9 +192,9 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     const plain = await open("/tools/sprites/", { touch: true });
     const touches = "__arcanePage.host.readFrame().touches";
     await plain.touches("touchStart", [{ x: 100, y: 200, id: 1 }, { x: 300, y: 50, id: 2 }]);
-    assert.deepEqual(await plain.evaluate(touches), [{ x: 100, y: 200 }, { x: 300, y: 50 }]);
+    assert.deepEqual(await plain.evaluate(touches), [{ id: 1, x: 100, y: 200 }, { id: 2, x: 300, y: 50 }]);
     await plain.touches("touchMove", [{ x: 110, y: 210, id: 1 }, { x: 300, y: 50, id: 2 }]);
-    assert.deepEqual(await plain.evaluate(touches), [{ x: 110, y: 210 }, { x: 300, y: 50 }]);
+    assert.deepEqual(await plain.evaluate(touches), [{ id: 1, x: 110, y: 210 }, { id: 2, x: 300, y: 50 }]);
     await plain.touches("touchEnd", []);
     assert.deepEqual(await plain.evaluate(touches), []);
     await closeClean(plain);

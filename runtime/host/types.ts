@@ -46,8 +46,11 @@ export type FrameInput = {
     pressed: readonly string[];
     axes: Readonly<Record<string, number>>;
   };
-  /** Active touches in viewport pixels, oldest first. */
-  touches: readonly { x: number; y: number }[];
+  /**
+   * Fingers on the screen in viewport pixels, oldest first. The host counts them, so that no two ever have the same
+   * `id`. One that came and went between two frames is in the later one.
+   */
+  touches: readonly { id: number; x: number; y: number }[];
   /** Instances of sounds that ended on their own since the previous frame. Hosts that cannot tell leave it out. */
   soundsEnded?: readonly number[];
 };

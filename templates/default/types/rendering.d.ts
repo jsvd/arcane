@@ -183,6 +183,19 @@ declare module "@arcane/runtime/rendering" {
       /** Y position in pixels (screen) or world units (world). */
       y: number;
   };
+  /** A finger on the screen. */
+  export type TouchPoint = {
+      /** No other finger ever has the same one, also when this one is gone. */
+      id: number;
+      /** Position in screen pixels, as that of the mouse. */
+      x: number;
+      y: number;
+      /**
+       * `start` in the frame in which the finger came down, and `hold` as long as it stays. `end` in one frame after it was
+       * lifted, at its last position. So a short tap has two frames, and nothing gets lost.
+       */
+      phase: "start" | "hold" | "end";
+  };
   /**
    * Opaque handle to a tilemap. Returned by {@link createTilemap}.
    * IDs start at 1.
@@ -2159,28 +2172,21 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function getGamepadAxis(axis: string): number;
   /**
-   * Get the number of active touch points.
-   */
-  export declare function getTouchCount(): number;
-  /**
-   * Check if any touch input is currently active.
+   * Check if a finger is on the screen.
    */
   export declare function isTouchActive(): boolean;
   /**
-   * Get the screen position of a touch point by index.
+   * Get the fingers on the screen, oldest first, and after them those that were just lifted.
+   * Use {@link screenToWorld} for their place in the world.
    *
-   * @param index - Touch point index (0 for primary touch).
-   * @returns Touch position in screen pixels.
+   * @example
+   * // A thumb keeps moving the player while other fingers come and go
+   * for (const { id, x, phase } of getTouches()) {
+   *   if (phase === "start" && x < width / 2) thumb = id;
+   *   if (phase === "end" && id === thumb) thumb = null;
+   * }
    */
-  export declare function getTouchPosition(index?: number): MousePosition;
-  /**
-   * Get the world position of a touch point (accounting for camera transform).
-   * Convenience function combining {@link getTouchPosition} and {@link screenToWorld}.
-   *
-   * @param index - Touch point index (0 for primary touch).
-   * @returns Touch position in world units.
-   */
-  export declare function getTouchWorldPosition(index?: number): MousePosition;
+  export declare function getTouches(): readonly TouchPoint[];
 
   /**
    * Isometric tilemap renderer.

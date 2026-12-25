@@ -31,7 +31,7 @@ function mockPoller(overrides: Partial<InputPoller> = {}): InputPoller {
     getGamepadAxis: () => 0,
     getPreviousGamepadAxis: () => 0,
     isTouchActive: () => false,
-    getTouchPosition: () => null,
+    isTouchPressed: () => false,
     ...overrides,
   };
 }

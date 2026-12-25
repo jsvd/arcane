@@ -31,7 +31,7 @@ pub struct FrameInput {
     pub typed_text: String,
     pub mouse: Mouse,
     pub gamepad: Gamepad,
-    pub touches: Vec<Point>,
+    pub touches: Vec<Touch>,
     /// Instances of sounds. Rarely any, so it is left out when empty.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sounds_ended: Vec<f64>,
@@ -69,7 +69,8 @@ pub struct Gamepad {
 
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(crate = "deno_core::serde")]
-pub struct Point {
+pub struct Touch {
+    pub id: u32,
     pub x: f32,
     pub y: f32,
 }

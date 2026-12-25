@@ -120,7 +120,7 @@ arcane/
 │   │   │   ├── window.rs          — winit ApplicationHandler + event loop
 │   │   │   ├── input.rs           — Keyboard/mouse state tracking
 │   │   │   ├── gamepad.rs         — Gamepad buttons and axes, connecting and leaving
-│   │   │   └── touch.rs           — Touch points and gestures
+│   │   │   └── touch.rs           — Fingers on the screen, by a name that no other finger gets
 │   │   └── agent/                 — [feature = "renderer"]
 │   │       ├── mod.rs             — InspectorRequest/Response types, channel types
 │   │       ├── inspector.rs       — tiny_http HTTP server on background thread

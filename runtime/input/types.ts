@@ -11,7 +11,8 @@ export type InputSource =
   | { type: "gamepadButton"; button: GamepadButton }
   /** `threshold`: how far it has to be pushed to count as down, from 0 to 1. Default: 0.5. */
   | { type: "gamepadAxis"; axis: GamepadAxis; direction: 1 | -1; threshold?: number }
-  | { type: "touch"; region?: TouchRegion };
+  /** Any finger on the screen. */
+  | { type: "touch" };
 
 /**
  * A key, a button by its short name, or an InputSource. Only that can name a stick, a trigger as an axis, or a key
@@ -77,14 +78,6 @@ export type GamepadAxis =
   | "LeftTrigger"
   | "RightTrigger";
 
-/** Touch region definition (screen-space rectangle, 0-1 normalized). */
-export interface TouchRegion {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 /** Input buffer entry for combo detection. */
 export interface BufferEntry {
   action: string;
@@ -104,14 +97,6 @@ export interface GamepadInfo {
   id: number;
   name: string;
   connected: boolean;
-}
-
-/** Touch point info. */
-export interface TouchPoint {
-  id: number;
-  x: number;
-  y: number;
-  phase: "start" | "move" | "end" | "cancel";
 }
 
 /** Swipe gesture result. */

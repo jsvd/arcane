@@ -26,9 +26,10 @@ declare module "@arcane/runtime/input" {
       axis: GamepadAxis;
       direction: 1 | -1;
       threshold?: number;
-  } | {
+  }
+  /** Any finger on the screen. */
+   | {
       type: "touch";
-      region?: TouchRegion;
   };
   /**
    * A key, a button by its short name, or an InputSource. Only that can name a stick, a trigger as an axis, or a key
@@ -57,13 +58,6 @@ declare module "@arcane/runtime/input" {
   export type GamepadButton = "A" | "B" | "X" | "Y" | "LeftBumper" | "RightBumper" | "LeftTrigger" | "RightTrigger" | "Select" | "Start" | "LeftStick" | "RightStick" | "DPadUp" | "DPadDown" | "DPadLeft" | "DPadRight" | "Guide";
   /** Standard gamepad axes. */
   export type GamepadAxis = "LeftStickX" | "LeftStickY" | "RightStickX" | "RightStickY" | "LeftTrigger" | "RightTrigger";
-  /** Touch region definition (screen-space rectangle, 0-1 normalized). */
-  export interface TouchRegion {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-  }
   /** Input buffer entry for combo detection. */
   export interface BufferEntry {
       action: string;
@@ -81,13 +75,6 @@ declare module "@arcane/runtime/input" {
       id: number;
       name: string;
       connected: boolean;
-  }
-  /** Touch point info. */
-  export interface TouchPoint {
-      id: number;
-      x: number;
-      y: number;
-      phase: "start" | "move" | "end" | "cancel";
   }
   /** Swipe gesture result. */
   export interface SwipeGesture {
@@ -135,10 +122,8 @@ declare module "@arcane/runtime/input" {
       /** Where the axis was in the frame before. */
       getPreviousGamepadAxis(axis: GamepadAxis): number;
       isTouchActive(): boolean;
-      getTouchPosition(): {
-          x: number;
-          y: number;
-      } | null;
+      /** Whether a finger came down in this frame. */
+      isTouchPressed(): boolean;
   }
   /**
    * Parse a string or InputSource binding into a resolved InputSource. Throws for a name that nothing has.

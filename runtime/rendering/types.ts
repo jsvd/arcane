@@ -169,6 +169,20 @@ export type MousePosition = {
   y: number;
 };
 
+/** A finger on the screen. */
+export type TouchPoint = {
+  /** No other finger ever has the same one, also when this one is gone. */
+  id: number;
+  /** Position in screen pixels, as that of the mouse. */
+  x: number;
+  y: number;
+  /**
+   * `start` in the frame in which the finger came down, and `hold` as long as it stays. `end` in one frame after it was
+   * lifted, at its last position. So a short tap has two frames, and nothing gets lost.
+   */
+  phase: "start" | "hold" | "end";
+};
+
 /**
  * Opaque handle to a tilemap. Returned by {@link createTilemap}.
  * IDs start at 1.

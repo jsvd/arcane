@@ -37,7 +37,7 @@ import {
   isGamepadButtonPressed,
   getGamepadAxis,
   isTouchActive,
-  getTouchPosition,
+  getTouches,
   _isKeyName,
 } from "../rendering/input.ts";
 import { previousInput } from "../host/frame.ts";
@@ -56,7 +56,8 @@ export interface InputPoller {
   /** Where the axis was in the frame before. */
   getPreviousGamepadAxis(axis: GamepadAxis): number;
   isTouchActive(): boolean;
-  getTouchPosition(): { x: number; y: number } | null;
+  /** Whether a finger came down in this frame. */
+  isTouchPressed(): boolean;
 }
 
 /** What the engine read this frame. An InputOverride replaces its keys and mouse. */
@@ -70,7 +71,7 @@ const defaultPoller: InputPoller = {
   getGamepadAxis,
   getPreviousGamepadAxis: (axis) => previousInput().gamepad.axes[axis] ?? 0,
   isTouchActive,
-  getTouchPosition: () => isTouchActive() ? getTouchPosition() : null,
+  isTouchPressed: () => getTouches().some(({ phase }) => phase === "start"),
 };
 
 // --- Binding parsing ---
@@ -433,7 +434,7 @@ function isSourcePressed(source: InputSource, p: InputPoller): boolean {
     case "gamepadAxis":
       return isPushed(source, p.getGamepadAxis(source.axis)) && !isPushed(source, p.getPreviousGamepadAxis(source.axis));
     case "touch":
-      return p.isTouchActive();
+      return p.isTouchPressed();
   }
 }
 

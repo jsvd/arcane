@@ -196,9 +196,7 @@ impl ApplicationHandler for AppState {
                     winit::event::TouchPhase::Ended => TouchPhase::End,
                     winit::event::TouchPhase::Cancelled => TouchPhase::Cancel,
                 };
-                let now = self.last_frame.elapsed().as_secs_f64();
-                let mut state = self.render_state.borrow_mut();
-                state.touch.touch_event(touch.id, logical_x, logical_y, phase, now);
+                self.render_state.borrow_mut().touch.touch_event(touch.id, logical_x, logical_y, phase);
             }
 
             WindowEvent::RedrawRequested => {
