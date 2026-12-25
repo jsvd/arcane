@@ -62,6 +62,10 @@ button:active { filter: brightness(1.15); } button.main:active { filter: brightn
 .paper { background: var(--paper); color: var(--paper-ink); border-radius: 4px 14px 4px 4px; padding: 8px 12px; overflow-wrap: anywhere; }
 .paper.agent { background: var(--mint); color: var(--mint-ink); }
 .paper small { display: block; font-size: 13px; opacity: .75; }
+#body { display: contents; }
+#ask:empty { display: none; }
+#ask { display: flex; align-items: center; gap: 8px; padding-right: 4px; } #ask span { flex: 1; font-weight: 550; }
+#ask button { background: #0d332d; color: var(--mint); } #ask button:last-child { background: none; color: var(--mint-ink); min-width: 44px; padding: 0; }
 textarea.paper { display: block; width: 100%; min-height: 60px; border: 0; font: inherit; resize: none; }
 textarea.paper::placeholder { color: #6d5f30; opacity: 1; }
 

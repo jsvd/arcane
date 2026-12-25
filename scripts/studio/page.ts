@@ -62,7 +62,7 @@ const storage: Storage = {
 };
 const prepared = hasServer ? null : await openPreparedProject(loadVersion, storage);
 const project = prepared ?? await openServerProject();
-const session = await createSession(project, { saved: storage.get("session") ?? undefined });
+const session = await createSession(project, { saved: storage.get("session") ?? undefined, hasPerson: true });
 /** Nobody should take a script for an agent. */
 const AGENT = hasServer ? "Agent" : "Script";
 let view = session.observe();
@@ -71,9 +71,6 @@ let kept: string | null = null;
 /** Why the last call was refused. */
 let refused: string | null = null;
 let draft = "";
-/** Milliseconds after a click in which the page belongs to the person. */
-const QUIET = options.has("pace") ? 0 : 3000;
-let busyUntil = 0;
 let agent: string | null = null;
 
 function hear({ ok, error, where }: Reply): void {
@@ -81,9 +78,7 @@ function hear({ ok, error, where }: Reply): void {
   if (ok) kept = (where as string | undefined) ?? null;
 }
 async function use(name: string, args: Record<string, unknown> = {}): Promise<void> {
-  busyUntil = Date.now() + QUIET;
-  holdPage();
-  setTimeout(holdPage, QUIET + 10);
+  if (name === "answer_agent" && args.look) await showCursor(asking!.name, asking!.args);
   const reply = await session.call(name, args);
   hear(reply);
   if (reply.ok && name === "write_note") draft = "";
@@ -255,8 +250,6 @@ function placeAt(id: number, tick: number): { tick: number; line: number } {
   return { line: id, tick: Math.min(Math.max(tick, line.from), line.to) };
 }
 let dragged: { line: number } | null = null;
-/** While the person plays, drags or is in the middle of a sentence, an agent does not move the page. */
-const holdPage = () => session.hold(dragged !== null || Date.now() < busyUntil || (draft !== "" && document.activeElement?.matches?.("textarea")));
 let going: { tick: number; line: number } | null = null;
 async function goTo(place: { tick: number; line: number }): Promise<void> {
   const isGoing = going !== null;
@@ -274,11 +267,10 @@ track.addEventListener("pointerdown", (event: any) => {
   const near = lanes()[row];
   const tick = tickAt(event.clientX);
   dragged = { line: near && tick >= near.from - 1 && tick <= near.to + 1 ? near.line : view.line };
-  holdPage();
   void goTo(placeAt(dragged.line, tick));
 });
 track.addEventListener("pointermove", (event: any) => { if (dragged) void goTo(placeAt(dragged.line, tickAt(event.clientX))); });
-for (const type of ["pointerup", "pointercancel"]) track.addEventListener(type, () => { dragged = null; holdPage(); });
+for (const type of ["pointerup", "pointercancel"]) track.addEventListener(type, () => { dragged = null; });
 const stepBy = (by: number) => void goTo(placeAt(view.line, view.tick + by));
 find("#back").addEventListener("click", () => stepBy(-1));
 find("#forward").addEventListener("click", () => stepBy(1));
@@ -315,7 +307,7 @@ function field(): Child[] {
   const save = button("write_note", "Save the note", () => ({ words: draft.trim() }), "main");
   const input = h("textarea", {
     class: "paper", rows: 2, "data-tool": "write_note", placeholder: view.pointed ? `What about ${lower(view.pointed.name)}?` : "Or write about this moment", "aria-label": "Your note",
-    on: { input: () => { draft = input.value; save.hidden = !draft.trim(); holdPage(); }, focus: () => holdPage(), blur: () => setTimeout(holdPage) },
+    on: { input: () => { draft = input.value; save.hidden = !draft.trim(); } },
   });
   input.value = draft;
   save.hidden = !draft.trim();
@@ -370,6 +362,10 @@ function trialPanel() {
   ];
 }
 
+/** What the agent would like to show. The page belongs to the person, so nothing moves before they say so. */
+const invitation = (): Child[] => view.asked === null ? [] : [h("span", {}, `The agent would like to show you ${view.asked}`),
+  button("answer_agent", "Look", { look: true }), h("button", { tool: "answer_agent", args: { look: false }, "aria-label": "Not now" }, "✕")];
+
 function panel(): Child[] {
   if (view.trial) return trialPanel();
   if (view.open !== null) return openNotePanel(view.open);
@@ -388,19 +384,23 @@ function panel(): Child[] {
 }
 
 let painted = "";
+/** Where the panel was when it was painted. */
+let paintedAt = "";
 function render(): void {
   view = session.observe();
   document.body.classList.toggle("stopped", view.mode === "stopped");
   find("#events").textContent = refused ?? view.events.join(". ");
   drawTrack();
-  const { log, tick: _, events: __, ...rest } = view;
-  const key = JSON.stringify([rest, view.mode === "stopped" && view.tick, kept]);
-  if (key !== painted) {
-    painted = key;
-    const writes = document.activeElement?.matches?.("textarea");
-    find("#panel").replaceChildren(...panel().flat(9).filter(Boolean));
-    if (writes && view.mode === "stopped") find("textarea")?.focus();
+  const { log, tick, events: _, asked: __, ...rest } = view;
+  const key = JSON.stringify([rest, view.mode === "stopped" && tick, kept]);
+  const at = JSON.stringify([rest.mode, tick, rest.line, rest.pointed?.name, rest.open, rest.trial]);
+  // A new panel under the fingers of someone who writes would close the keyboard of a phone
+  const isWriting = document.activeElement?.matches?.("textarea") && draft !== "" && at === paintedAt;
+  if (key !== painted && !isWriting) {
+    [painted, paintedAt] = [key, at];
+    find("#body").replaceChildren(...panel().flat(9).filter(Boolean));
   }
+  find("#ask").replaceChildren(...[invitation()].flat().filter(Boolean));
   const latest = log.at(-1);
   find("#agent").classList.toggle("here", agent !== null);
   find("#agent").textContent = latest?.who === "agent" ? `${AGENT}: ${lower(latest.words)}` : agent ?? (hasServer ? "No agent has joined yet" : "Prepared answers, no agent");
@@ -412,6 +412,8 @@ function render(): void {
 
 cursor.querySelector("span").textContent = AGENT;
 let hideCursor = 0;
+/** What the agent asked for last. */
+let asking: { name: string; args: Record<string, any> } | null = null;
 /** Where a person would click for this call. */
 function targetOf(name: string, args: Record<string, any>): Point | null {
   const { studio, state } = session.shown;
@@ -433,22 +435,24 @@ function targetOf(name: string, args: Record<string, any>): Point | null {
 }
 const pause = (time: number) => new Promise((done) => setTimeout(done, time));
 
-async function useAsAgent(name: string, args: Record<string, any>) {
-  const target = ["observe", "list_actions", "read_notes", "capture_frame", "simulate_action", "wait_for_news", "offer_change"].includes(name) ? null : targetOf(name, args);
-  if (target) {
-    clearTimeout(hideCursor);
-    cursor.hidden = false;
-    cursor.classList.remove("away", "press");
-    cursorOn = name === "point" ? args.thing : null;
-    moveCursor(target);
-    if (PACE) await pause(PACE);
-    cursor.classList.add("press");
-    hideCursor = setTimeout(() => cursor.classList.add("away"), 6000);
-  }
+/** Move the cursor of the agent to where it clicks. */
+async function showCursor(name: string, args: Record<string, any>): Promise<void> {
+  const target = targetOf(name, args);
+  if (!target) return;
+  clearTimeout(hideCursor);
+  cursor.hidden = false;
+  cursor.classList.remove("away", "press");
+  cursorOn = name === "point" ? args.thing : null;
+  moveCursor(target);
+  if (PACE) await pause(PACE);
+  cursor.classList.add("press");
+  hideCursor = setTimeout(() => cursor.classList.add("away"), 6000);
+}
+
+async function useAsAgent(name: string, args: Record<string, any>): Promise<Reply> {
   const reply = await session.call(name, args, "agent");
-  if (reply.ok && reply.where) hear(reply);
+  if (reply.ok && reply.asked) asking = { name, args };
   render();
-  if (target && PACE) await pause(PACE / 2);
   return reply;
 }
 

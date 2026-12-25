@@ -41,13 +41,13 @@ async function bodyOf(request) {
 }
 
 /** What an agent has to know before its first call. MCP has a place for it. */
-const instructionsFor = (folder) => `A person makes a game on this page, and you share it with them. observe says what they see and do, and read_notes what they want.
+const instructionsFor = (folder) => `A person makes a game on this page, and you help them. observe says what they see and do, and read_notes what they want.
 The code is in ${folder}. The rules and the drawing of the game are in ${GAME}.
-The page draws with encounter-view.ts of that folder, through ${folder}/scripts/studio/gatehouse.ts. It does not run encounter-visual.ts, which is the window with its HUD. So texts that you change there cannot be seen here.
+Pictures and words inside the picture belong in art.ts and encounter-view.ts of that folder. encounter-visual.ts is the window of the demo with its HUD, and this page does not use it. ${folder}/scripts/studio/gatehouse.ts has the words around the picture, and an offer cannot change it.
 Answer a note with offer_change: put the change on a branch of its own, for example in another worktree, or send it as a diff. Do not edit the files of the person.
-They try it from the moment of the note, not from the start of the game. So try it from there first: simulate_action plays your branch on the side and gives a picture, and nobody sees it.
+They try it from the moment of the note, not from the start of the game. So try it from there first: simulate_action plays your branch on your side and gives a picture. Nobody else sees it.
 In the file of a note, moment.world is that moment. moment.recording leads there, but it can start in the middle of a game, from its own start.world.
-They play the old and the new version, and keep or drop yours. If they drop it, a new note may say why. When you move the page, it moves for them too.
+The page belongs to the person. If you want to point at something or show a change, use the tool for it: they get a button, and nothing moves before they press it. Only they decide what is kept. If they drop a change, a new note may say why.
 wait_for_news tells you about new notes and decisions.`;
 
 /** Start the server. Returns its address and a way to stop it. `record` gets every message of an agent with its answer. */

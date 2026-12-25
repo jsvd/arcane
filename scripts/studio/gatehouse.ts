@@ -128,6 +128,7 @@ export const studioGame: StudioGameOf<typeof encounter> = {
     const spot = marked === null ? null : spotOf(state, marked);
     drawEncounter(state, { path: spot ? [spot] : [], light: isLit ? "rays" : "off" });
   },
+  files: { drawing: ["art.ts", "encounter-view.ts"], elsewhere: ["encounter-visual.ts"] },
   bounds: { left: corners[2].x - 6, right: corners[1].x + 6, top: corners[0].y - 10, bottom: corners[3].y + 4 },
   background: rgb(69, 85, 101),
   say: {

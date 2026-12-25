@@ -6,7 +6,7 @@ type Tool = Readonly<{
   description: string;
   fields: Readonly<Record<string, Field>>;
   required?: readonly string[];
-  /** It changes what the person sees. */
+  /** It changes what the page shows. On the page of a person, an agent can then only ask. */
   moves?: true;
 }>;
 
@@ -42,7 +42,11 @@ const tools = [
     name: "point", moves: true, description: "Point at a thing: what it is, its state, and what changed it last. This stops the game",
     fields: { thing: { type: "string", nullable: true, description: 'ID of the thing, as in observe, such as "guard" or "upper(2,1)". Null: at nothing' } }, required: ["thing"],
   },
-  { name: "write_note", moves: true, description: "Pin a note to what is pointed at and to this moment, or only to the moment", fields: { words: { type: "string", description: "What to say" } }, required: ["words"] },
+  {
+    name: "answer_agent", description: "Look at what an agent asks to show, or do not. Only for the person",
+    fields: { look: { type: "boolean", description: "True: do what the agent asked for" } }, required: ["look"],
+  },
+  { name: "write_note", description: "Pin a note to what is pointed at and to this moment, or only to the moment", fields: { words: { type: "string", description: "What to say" } }, required: ["words"] },
   {
     name: "read_notes", description: "All notes: what they are about, whether they were answered, kept or dropped. With a number, one note and the diff of its answer. The files have more, such as the recording and a picture",
     fields: { note: { ...NOTE, description: "Number of the note. Default: all" } },
@@ -53,7 +57,7 @@ const tools = [
   },
   { name: "open_note", moves: true, description: "Show a note and its moment", fields: { note: { ...NOTE, description: "Number of the note" } }, required: ["note"] },
   {
-    name: "offer_change", description: "Answer a note with a change of the rules. The code of the person stays as it is until someone keeps the change. The answer says whether old and new differ from the moment of the note, and what was tried",
+    name: "offer_change", description: "Answer a note with a change of the rules or the drawing. The code of the person stays as it is until someone keeps the change. The answer says whether old and new differ from the moment of the note, and what was tried",
     fields: {
       note: { ...NOTE, description: "Number of the note" }, words: { type: "string", description: "What the change does, in a sentence for the person" },
       branch: { type: "string", description: "A branch of git with the change" }, diff: { type: "string", description: "Or the change itself, as git diff writes it" },
@@ -66,7 +70,7 @@ const tools = [
       blind: { type: "boolean", description: "Call them A and B, and do not say which is which" }, again: { type: "boolean", description: "Start this version over from the moment" },
     },
   },
-  { name: "keep_version", moves: true, description: "Decide. Keeping the new version puts the change into the code, where git diff shows it. Keeping the old one drops the change", fields: { version: { type: "string", enum: ["old", "new", "A", "B"], description: "The version to go on with" } }, required: ["version"] },
+  { name: "keep_version", description: "Decide. On the page of a person only they can. Keeping the new version puts the change into the code, where git diff shows it. Keeping the old one drops the change", fields: { version: { type: "string", enum: ["old", "new", "A", "B"], description: "The version to go on with" } }, required: ["version"] },
 ] as const satisfies readonly Tool[];
 
 export type ToolName = (typeof tools)[number]["name"];

@@ -71,6 +71,9 @@ class Refusal extends Error {
 
 export type Session = Awaited<ReturnType<typeof createSession>>;
 
+/** What an agent would like to show. The person's click does it. */
+type Asked = Readonly<{ name: ToolName; args: Args; words: string }>;
+
 /** The parts of a session that outlive a reload of the page. */
 type Saved = Readonly<{
   now: string; mode: "playing" | "stopped"; shown: Readonly<{ line: number; tick: number }>; trial: Trial | null;
@@ -85,14 +88,15 @@ const SEARCHED = 400;
 /** Keys of a trial as people see them: which one is A follows from the note, so a test and a reload see the same. */
 const isSwapped = ({ moment: { hash }, id }: Note): boolean => (parseInt(hash.at(-1)!, 16) + id) % 2 === 1;
 
-export async function createSession(project: Project, { saved }: { saved?: string } = {}) {
+/** `hasPerson`: a person looks at this session. It belongs to them, and an agent can only ask to show something. */
+export async function createSession(project: Project, { saved, hasPerson = false }: { saved?: string; hasPerson?: boolean } = {}) {
   const games = new Map<string, StudioGame>();
   const versions = new Map<string, Version>([[project.now.id, project.now]]);
   const notes = new Map<number, Note>(project.notes.map((note) => [note.id, note]));
   const lines = new Map<number, Line>();
   const log: LogEntry[] = [];
   /** What an agent was not told yet: notes of the person, and what they decided. */
-  let news: Readonly<{ note: number; what: string; words: string }>[] = [];
+  let news: Readonly<{ note: number | null; what: string; words: string }>[] = [];
   let wake: (() => void) | null = null;
   const tell = (who: Who, note: Note, what: string, words: string): void => {
     if (who !== "person") return;
@@ -106,8 +110,7 @@ export async function createSession(project: Project, { saved }: { saved?: strin
   let pointed: string | null = null;
   let openNote: number | null = null;
   let trial: Trial | null = null;
-  /** The person is dragging or writing, so nobody else moves the page. */
-  let isHeld = false;
+  let asked: Asked | null = null;
   /** Of what the page shows, or of another version and state that nobody sees. */
   let takePicture: (asked?: Readonly<{ studio: StudioGame; state: any }>) => Promise<string | null> = async () => null;
 
@@ -289,8 +292,14 @@ export async function createSession(project: Project, { saved }: { saved?: strin
   }
 
   /** Before a person sees a change: does it make any difference from the moment of their note? In a sentence for the agent. */
-  function firstLook(note: Note, changed: StudioGame): string {
+  function firstLook(note: Note, changed: StudioGame, files: readonly string[]): string {
     const old = games.get(now)!;
+    const names = files.map((file) => file.slice(file.lastIndexOf("/") + 1)).filter((file) => !/\.(test\.ts|md)$/.test(file));
+    const { drawing, elsewhere } = old.files;
+    const missing = names.filter((file) => elsewhere.includes(file)).map((file) => ` ${file} is not used by this page, so nobody can see what changed there.`).join("");
+    if (names.every((file) => drawing.includes(file) || elsewhere.includes(file))) {
+      return `The rules are the same, so nothing was played. Look at the picture with simulate_action.${missing}`;
+    }
     const world = momentWorld(note, old);
     const told = ({ first }: Difference): string | null => first && `They part in turn ${first.tick}. ` +
       `As it is: ${first.old.join(", ") || "that does not happen"}. Changed: ${first.new.join(", ") || "that does not happen"}`;
@@ -303,7 +312,7 @@ export async function createSession(project: Project, { saved }: { saved?: strin
     const same = moves.length === 0 ? "" : `From the moment of the note, old and new play the same for ${tried}. `;
     return found ? `${same}Looked for other moves. ${found}`
       : `${same}WARNING: no difference was found from the moment of the note, in ${states} states of up to ${turns} turns. Only these were tried. ` +
-        "If your change is in the rules, it may not do what the person asked for from there. If it is only in the picture, look at it with simulate_action";
+        `Your change may not do what the person asked for from there.${missing}`;
   }
 
   function momentWorld(note: Note, studio: StudioGame): World<any> {
@@ -363,8 +372,37 @@ export async function createSession(project: Project, { saved }: { saved?: strin
     };
   }
 
+  /** What an agent would like to show, for the person. Throws if it cannot be shown. */
+  function askingWords(name: ToolName, args: Args): string {
+    const { studio, state, line } = current();
+    switch (name) {
+      case "point": {
+        const thing = args.thing === null ? null : studio.thing(state, args.thing);
+        if (!thing) throw new Refusal("not-found", `There is no "${args.thing}" here. Try ${studio.things(state).join(", ")}`);
+        return lower(thing.name);
+      }
+      case "go_to": {
+        const to = lines.get(args.line ?? line.id);
+        if (!to || args.tick < firstOf(to) || args.tick > lastOf(to)) throw new Refusal("outside", "There is no such turn on this line");
+        return `turn ${args.tick}`;
+      }
+      case "open_note": return `note ${noteOf(args.note).id}`;
+      case "try_change": {
+        const { id, answer } = noteOf(args.note);
+        if (!answer) throw new Refusal("not-found", `Note ${id} has no answer yet`);
+        return `its change for note ${id}`;
+      }
+      case "execute_action": {
+        if (!Object.hasOwn(studio.game.actions, args.name)) throw new Refusal("unknown-action", `There is no action "${args.name}"`);
+        return `a move: ${lower(studio.say.action({ ...args.args, type: args.name }))}`;
+      }
+      case "pause": return "something, with the game stopped";
+      default: return "how the game goes on";
+    }
+  }
+
   /** What a call did, for the log. */
-  type Done = { words: string; reply?: Record<string, unknown> };
+  type Done = { words: string; reply?: Record<string, unknown>; who?: Who };
 
   const tools: Record<ToolName, (args: Args, who: Who) => Done | Promise<Done>> = {
     observe: () => ({ words: "", reply: observe() }),
@@ -431,6 +469,17 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       openNote = null;
       return { words: `Point at ${lower(studio.thing(state, id)!.name)}`, reply: describe(id)! };
     },
+    answer_agent: async ({ look }) => {
+      if (!asked) throw new Refusal("not-found", "No agent asks to show anything");
+      const { name, args, words } = asked;
+      asked = null;
+      news.push({ note: null, what: look ? "the person looks at what you wanted to show" : "the person does not want to look now", words });
+      wake?.();
+      if (!look) return { words: `Do not look at ${words}` };
+      const { words: did, reply } = await tools[name](args, "agent");
+      log.push({ who: "person", tool: "answer_agent", words: `Look at ${words}` });
+      return { words: did, reply, who: "agent" };
+    },
     write_note: async ({ words }, who) => {
       const { line, world } = current();
       const about = pointed === null ? { thing: null, name: "This moment", state: [current().studio.say.state(world.state)], last: null } : describe(pointed)!;
@@ -440,9 +489,11 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       };
       const file = await change(note);
       tell(who, note, `a new note on ${lower(about.name)}`, words);
-      mode = "stopped";
-      pointed = null;
-      openNote = note.id;
+      if (who === "person" || !hasPerson) {
+        mode = "stopped";
+        pointed = null;
+        openNote = note.id;
+      }
       return { words: `Write a note on ${lower(about.name)}: “${words}”`, reply: { note: note.id, file } };
     },
     capture_frame: async () => {
@@ -450,8 +501,11 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       if (!picture) throw new Refusal("unsupported", "There is no picture without a page");
       return { words: "", reply: { picture } };
     },
-    read_notes: ({ note: id }) => id === undefined ? { words: "", reply: { notes: [...notes.values()].map(brief) } }
-      : { words: "", reply: { ...brief(noteOf(id)), diff: noteOf(id).answer?.diff ?? null } },
+    read_notes: ({ note: id }, who) => {
+      // What an agent has read is not news any more
+      if (who === "agent") news = news.filter(({ note }) => note === null || (id !== undefined && note !== id));
+      return { words: "", reply: id === undefined ? { notes: [...notes.values()].map(brief) } : { ...brief(noteOf(id)), diff: noteOf(id).answer?.diff ?? null } };
+    },
     wait_for_news: () => { throw new Error("It does not stand in line with the others"); },
     open_note: ({ note: id }) => {
       const note = noteOf(id);
@@ -469,7 +523,7 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       const { version, ...made } = await project.offer(note, offer as Offer);
       versions.set(version.id, version);
       momentWorld(note, await load(version.id)); // Refuses rules that cannot go on from there
-      const look = firstLook(note, await load(version.id));
+      const look = firstLook(note, await load(version.id), made.files);
       await change({ ...note, answer: { words: offer.words, ...made, version: version.id, base: now, decided: null } });
       // Who plays or looks at something goes on with it. The note says that it has an answer
       if (mode === "stopped" && pointed === null && !trial) openNote ??= id;
@@ -567,7 +621,7 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       mode, line: line.id, tick: shown.tick, last: lastOf(line), revision: studio.game.revision, state: studio.say.state(state), events: lastWords(),
       things: Object.fromEntries(studio.things(state).map((id) => [id, studio.thing(state, id)!.words])),
       pointed: pointed === null ? null : describe(pointed),
-      open: openNote,
+      open: openNote, asked: asked && asked.words,
       trial: trial && names && { note: trial.note, blind: trial.blind, from: trial.tick, showing: nameOf(trial.showing), difference: renamed(difference(), names) },
       notes: [...notes.values()].map((note) => ({ note: note.id, name: note.about.name, tick: note.moment.tick, status: status(note) })),
       lines: [...lines.values()].map(({ id, version, parent, worlds }) => ({
@@ -609,7 +663,7 @@ export async function createSession(project: Project, { saved }: { saved?: strin
     addLine(now, null, createRecorder<AnyGame>(games.get(now)!.game, { seed: 1 }), 1);
   }
 
-  /** Tools that move what the person sees. */
+  /** Tools that change what the page shows. */
   const MOVING: readonly string[] = TOOLS.filter(({ moves }) => moves).map(({ name }) => name);
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -632,11 +686,16 @@ export async function createSession(project: Project, { saved }: { saved?: strin
     try {
       const problem = problemWith(name, args);
       if (problem) throw new Refusal("bad-request", problem);
-      if (who === "agent" && isHeld && MOVING.includes(name)) throw new Refusal("busy", "The person is using the page. Try again in a moment");
-      const { words, reply: more } = await tools[name as ToolName](args, who);
+      if (who === "agent" && hasPerson && name === "keep_version") throw new Refusal("not-yours", "The person decides what is kept. wait_for_news tells you");
+      if (who === "agent" && hasPerson && name === "answer_agent") throw new Refusal("not-yours", "Only the person can answer you");
+      const isAsking = who === "agent" && hasPerson && MOVING.includes(name);
+      if (isAsking) asked = { name: name as ToolName, args, words: askingWords(name as ToolName, args) };
+      const { words, reply: more, who: doer = who }: Done = isAsking
+        ? { words: `Ask to show ${asked!.words}`, reply: { asked: true, hint: "The page belongs to the person, so they see a button. wait_for_news says whether they looked. simulate_action works at once, on your side only" } }
+        : await tools[name as ToolName](args, who);
       // A drag over the timeline is one thing that someone did
       if (name === "go_to" && log.at(-1)?.tool === "go_to" && log.at(-1)!.who === who) log.pop();
-      if (words) log.push({ who, tool: name as ToolName, words });
+      if (words) log.push({ who: doer, tool: name as ToolName, words });
       reply = { ok: true, ...(words ? { did: words } : {}), ...(words && name !== "point" ? { tick: shown.tick, line: shown.line, mode } : {}), ...more };
     } catch (error) {
       reply = { ok: false, code: error instanceof Refusal ? error.code : "error", error: error instanceof Error ? error.message : String(error) };
@@ -657,9 +716,6 @@ export async function createSession(project: Project, { saved }: { saved?: strin
     observe,
     save,
     onCall: (listener: (call: Call) => void): void => void listeners.add(listener),
-    hold(held: boolean): void {
-      isHeld = held;
-    },
     pictureWith(take: typeof takePicture): void {
       takePicture = take;
     },

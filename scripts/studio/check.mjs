@@ -7,7 +7,6 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { findChrome, launch, serve, SOFTWARE_GPU } from "../browser/chrome.mjs";
 import { buildStudio, preparedAnswers } from "./build.mjs";
@@ -169,14 +168,25 @@ async function share(name, screen) {
     assert.equal(serverInfo.name, "arcane-studio");
     assert.deepEqual((await agent.send("tools/list", {})).tools.map(({ name }) => name), MCP_TOOLS.map(({ name }) => name));
     await tab.until("document.querySelector('#agent').textContent === 'check.mjs has joined'");
-    for (const place of [["ground", 0, 3], ["ground", 0, 2]]) assert.ok((await agent.use("execute_action", walk(...place))).ok);
-    const pointing = agent.use("point", { thing: "guard" });
+    for (let i = 0; i < 2; i++) await hands.thing("upper(4,0)");
+    // The page belongs to the person: an agent asks, and nothing moves
+    const place = () => tab.evaluate("(({ mode, tick, line, pointed, open }) => JSON.stringify([mode, tick, line, pointed, open]))(__studio.session.observe())");
+    const mine = await place();
+    assert.equal((await agent.use("go_to", { tick: 0 })).asked, true);
+    assert.equal((await agent.use("point", { thing: "guard" })).asked, true);
+    assert.equal((await agent.use("keep_version", { version: "new" })).code, "not-yours");
+    assert.equal(await place(), mine);
+    assert.equal(await tab.evaluate("document.querySelector('#ask span').textContent"), "The agent would like to show you the guard");
+    await shoot("agent-asks");
+    assert.deepEqual(await notTools(tab), []);
+    // The person looks, and sees the cursor of the agent go there
+    const looking = hands.button("Look");
     await tab.until("document.querySelector('#cursor.press')", "the cursor of the agent");
-    assert.ok((await pointing).ok);
-    // The cursor is on what it clicked
+    await looking;
     await tab.until(`(() => { const { left, top } = document.querySelector("#cursor").getBoundingClientRect(); const { x, y } = __studio.at("guard"); return Math.hypot(left - x, top - y) < 3; })()`, "the cursor at the guard");
     assert.equal(await tab.evaluate("document.querySelector('#agent').textContent"), "Agent: point at the guard");
     assert.equal(await tab.evaluate("document.querySelector('#panel h2').textContent"), "The guard");
+    assert.deepEqual((await agent.use("wait_for_news", {})).news, [{ note: null, what: "the person looks at what you wanted to show", words: "the guard" }]);
     await shoot("agent-points");
     const { picture } = await agent.use("capture_frame", {});
     assert.ok(Buffer.from(picture, "base64").subarray(1, 4).toString() === "PNG");
@@ -212,24 +222,24 @@ async function share(name, screen) {
     await hands.button("Play on");
     await hands.button("Take the shield");
     assert.deepEqual((await agent.use("observe", {})).log.at(-1), { who: "person", tool: "execute_action", words: "Take the shield" });
-    // While the person writes, nobody else moves the page. Looking is fine
+    // What an agent asks for does not disturb a sentence, and "Not now" is an answer
     await hands.button("Stop and point at something");
     await hands.write("Half a sen");
     const waiting = agent.use("wait_for_news", {});
-    const refused = await agent.use("go_to", { tick: 1 });
-    assert.deepEqual([refused.ok, refused.code], [false, "busy"]);
-    assert.ok((await agent.use("observe", {})).ok);
+    await tab.evaluate("void (window.paper = document.querySelector('textarea'))");
+    await agent.use("go_to", { tick: 1 });
+    assert.ok(await tab.evaluate("document.activeElement === paper"), "The person can go on writing");
     await hands.write("tence");
     await hands.button("Save the note");
     assert.deepEqual((await waiting).news, [{ note: 2, what: "a new note on this moment", words: "Half a sentence" }]);
-    assert.equal((await agent.use("go_to", { tick: 1 })).code, "busy", "The person has just clicked");
-    await sleep(3200);
-    assert.ok((await agent.use("go_to", { tick: 1 })).ok);
+    await hands.button("Not now");
+    assert.deepEqual((await agent.use("wait_for_news", {})).news, [{ note: null, what: "the person does not want to look now", words: "turn 1" }]);
+    assert.equal(await tab.evaluate("document.querySelector('#ask').textContent"), "");
     const { notes } = await agent.use("read_notes", {});
     assert.deepEqual([notes[1].words, notes[1].about.name], ["Half a sentence", "This moment"]);
     assert.deepEqual(await notTools(tab), []);
     await quiet(tab);
-    console.log(`ok    ${name}: an agent works in the page of a person, with its cursor, and waits while the person writes`);
+    console.log(`ok    ${name}: an agent works in the page of a person, asks before it moves anything, and sees its own change on the side`);
   } finally {
     await server.close();
     box.remove();

@@ -139,7 +139,7 @@ async function tryBoth(id, name, taps) {
 }
 const decide = async (id, isKept) => {
   await firmly(() => hands.button(isKept ? "Keep the change" : "Drop it"));
-  say(`person  ${isKept ? "keeps" : "drops"} the change for note ${id}. ${await tab.evaluate("document.querySelector('#panel > p')?.textContent ?? ''")}`);
+  say(`person  ${isKept ? "keeps" : "drops"} the change for note ${id}. ${await tab.evaluate("document.querySelector('#body > p')?.textContent ?? ''")}`);
   await shoot(isKept ? `kept-${id}` : `dropped-${id}`);
 };
 const spotOf = (words) => /column (\d), row (\d)/.exec(words.join(" "))?.slice(1).map(Number);

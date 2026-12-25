@@ -8,6 +8,7 @@ import { routes } from "../../demos/two-storey-encounter/routes.ts";
 import { preparedAnswers } from "./build.mjs";
 import { studioGame } from "./gatehouse.ts";
 import { createHeadlessSession, projectForNode } from "./headless.mjs";
+import { createSession } from "./session.ts";
 import { findMoment } from "./notes.ts";
 import { GAME, openProject } from "./project.mjs";
 import { makeSandbox } from "./sandbox.mjs";
@@ -109,7 +110,7 @@ describe("a session", () => {
   });
 
   it("goes on after it was saved and loaded", async () => {
-    const again = await (await import("./session.ts")).createSession(projectForNode(one.files), { saved: one.session.save() });
+    const again = await createSession(projectForNode(one.files), { saved: one.session.save() });
     assert.equal(again.save(), one.session.save());
   });
 });
@@ -201,6 +202,16 @@ describe("an offered change", () => {
       assert.match(await look(1, two.diffOf("const GUARD_DAMAGE = 2;", "const GUARD_DAMAGE = 1;")),
         /^Looked for other moves\. After .*: They part in turn \d+\. As it is: The hero loses 1 HP\. Changed: that does not happen$/);
       // Now with moves of the person, who stands still
+      // A change of the drawing is not measured by the rules
+      const drawn = (file) => { // One more line at the end of it
+        appendFileSync(join(two.box.folder, GAME, file), "// More\n");
+        const diff = two.box.git("diff");
+        two.box.git("checkout", "-q", "--", GAME);
+        return diff;
+      };
+      assert.equal(await look(1, drawn("art.ts")), "The rules are the same, so nothing was played. Look at the picture with simulate_action.");
+      assert.equal(await look(1, drawn("encounter-visual.ts")),
+        "The rules are the same, so nothing was played. Look at the picture with simulate_action. encounter-visual.ts is not used by this page, so nobody can see what changed there.");
       await two.use("resume");
       await two.play({ type: "wait" }, { type: "wait" }, { type: "wait" });
       assert.match(await look(1, two.diffOf("const GUARD_DAMAGE = 2;", "const GUARD_DAMAGE = 1;")),
@@ -225,6 +236,10 @@ describe("an offered change", () => {
       await person("keep_version", { version: "old" });
       assert.deepEqual((await two.use("wait_for_news")).news, [{ note: 1, what: "your change was dropped", words: "Aim first" }]);
       assert.deepEqual((await two.use("wait_for_news", { seconds: 0 })).news, []);
+      await person("write_note", { words: "And this" });
+      await person("write_note", { words: "And that" });
+      await two.use("read_notes", { note: 2 });
+      assert.deepEqual((await two.use("wait_for_news", { seconds: 0 })).news.map(({ note }) => note), [3], "What was read is no news");
       const [{ status: dropped }] = (await two.use("read_notes")).notes;
       assert.equal(dropped, "dropped");
       await two.use("offer_change", { note: 1, words: "Softer", diff: answers.bat.diff });
@@ -266,6 +281,41 @@ describe("an offered change", () => {
       assert.equal(two.session.note(1).answer.decided.blind, true);
     } finally {
       two.box.remove();
+    }
+  });
+});
+
+describe("the page of a person", () => {
+  it("is not moved by an agent, which can only ask, and not decided by it", async () => {
+    const box = makeSandbox();
+    try {
+      const session = await createSession(projectForNode(openProject({ folder: box.folder })), { hasPerson: true });
+      const agent = (name, args) => session.call(name, args, "agent");
+      await session.call("execute_action", { name: "wait" });
+      await session.call("write_note", { words: "Hm" });
+      await agent("offer_change", { note: 1, words: "Aim first", diff: answers.guard.diff });
+      const seen = () => { const { log, asked, ...rest } = session.observe(); return JSON.stringify(rest); };
+      const before = seen();
+      for (const [name, args, words] of [
+        ["pause", {}, "something, with the game stopped"], ["resume", {}, "how the game goes on"], ["go_to", { tick: 0 }, "turn 0"], ["point", { thing: "bat" }, "the bat"],
+        ["open_note", { note: 1 }, "note 1"], ["execute_action", { name: "equip", args: { item: "shield" } }, "a move: take the shield"], ["try_change", { note: 1 }, "its change for note 1"],
+      ]) {
+        assert.equal((await agent(name, args)).asked, true, name);
+        assert.equal(session.observe().asked, words);
+        assert.equal(seen(), before, name);
+      }
+      // A question that cannot be answered is refused at once
+      assert.equal((await agent("go_to", { tick: 9 })).code, "outside");
+      assert.equal((await agent("point", { thing: "dragon" })).code, "not-found");
+      assert.equal((await agent("answer_agent", { look: true })).code, "not-yours");
+
+      assert.ok((await session.call("answer_agent", { look: true })).ok);
+      assert.deepEqual([session.observe().trial.note, session.observe().asked], [1, null]);
+      assert.equal((await agent("keep_version", { version: "new" })).code, "not-yours");
+      assert.deepEqual(session.observe().log.slice(-2).map(({ who, words }) => [who, words]), [["person", "Look at its change for note 1"], ["agent", "Try the changed version from turn 1"]]);
+      assert.equal(box.git("diff"), "");
+    } finally {
+      box.remove();
     }
   });
 });

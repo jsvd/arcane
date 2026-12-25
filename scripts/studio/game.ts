@@ -36,6 +36,8 @@ type Shape<Game, State, Action, Event> = Readonly<{
   buttons(state: State): readonly Action[];
   /** `isLit`: with the light of the game. It is slow without a graphics card. */
   draw(state: State, marked: string | null, isLit: boolean): void;
+  /** Names of files that rules never use: what draws the page, and what the page does not use at all. */
+  files: Readonly<{ drawing: readonly string[]; elsewhere: readonly string[] }>;
   /** What the picture has to show, in pixels of the world. */
   bounds: Readonly<{ left: number; top: number; right: number; bottom: number }>;
   background: Readonly<{ r: number; g: number; b: number }>;
