@@ -10,7 +10,7 @@ import { brief, proposed, rooms } from "../demos/roguelike/experiments/run/playt
 import { createPlaytest } from "../demos/roguelike/experiments/run/playtest.ts";
 import { DEFAULT_ENEMY_RULES } from "../demos/roguelike/roguelike.ts";
 import { buildBrowser } from "../runtime/browser/build.mjs";
-import { findChrome, launch, serve, SOFTWARE_GPU } from "./browser/chrome.mjs";
+import { findChrome, launch, serve, SOFTWARE_GPU } from "../runtime/browser/chrome.mjs";
 import { buildPage } from "./tune-enemy.mjs";
 
 if (!findChrome()) {

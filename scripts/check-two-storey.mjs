@@ -17,7 +17,7 @@ import { createMemoryStorage } from "../runtime/persistence/index.ts";
 import { encodeRecording, seek } from "../runtime/sim/index.ts";
 import { playFrame } from "../runtime/testing/index.ts";
 import { openWindow, root } from "./agent/window.mjs";
-import { findChrome, launch, serve, SOFTWARE_GPU } from "./browser/chrome.mjs";
+import { findChrome, launch, serve, SOFTWARE_GPU } from "../runtime/browser/chrome.mjs";
 import { buildBrowser } from "../runtime/browser/build.mjs";
 
 const { values: options } = parseArgs({ options: {

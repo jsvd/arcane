@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildBrowser } from "../../runtime/browser/build.mjs";
-import { launch, serve, SOFTWARE_GPU } from "../browser/chrome.mjs";
+import { launch, serve, SOFTWARE_GPU } from "../../runtime/browser/chrome.mjs";
 import { openWindow, root, sleep } from "../agent/window.mjs";
 
 const folder = process.argv[2];
