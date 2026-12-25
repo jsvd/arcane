@@ -22,6 +22,8 @@ arcane test src/game.test.ts                # one file
 arcane test src/game.test.ts --name reduces   # only the tests with this in their name, or in that of their describe
 ```
 
+`console.log(state)` in a test prints before the line of its file.
+
 ## What a Pass Shows
 
 | Check | A pass means | It does not mean |
