@@ -476,11 +476,11 @@ mod tests {
         slots[6] = f32::from_bits(5);
         for (first, want) in [(0, None), (1, Some(100)), (8, Some(107))] {
             slots[7] = f32::from_bits(first);
-            slots[17] = f32::from_bits((1 << 31) + 128 * ((1 << 24) - 1) + 16 + 4);
+            slots[17] = f32::from_bits((1 << 31) + 64 * ((1 << 25) - 1) + 16 + 4);
             let c = parse_sprite(&slots, 100);
             assert_eq!(c.mesh, Some(MeshUse { id: 5, first_vertex: want }));
             assert_eq!([c.uv_x, c.uv_y, c.uv_w, c.uv_h], [0.0, 0.0, 1.0, 1.0]);
-            assert_eq!((c.material_id, c.blend_mode, c.depth, c.flip_x), ((1 << 24) - 1, 1, Some(19.0), false));
+            assert_eq!((c.material_id, c.blend_mode, c.depth, c.flip_x), ((1 << 25) - 1, 1, Some(19.0), false));
         }
     }
 

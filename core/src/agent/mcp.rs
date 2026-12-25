@@ -503,10 +503,12 @@ mod tests {
         let text = describe_tools();
         assert!(text.contains("  execute_action {name, args?, "), "{text}");
         assert!(text.contains("\n  rewind\n      Reset game state"), "{text}");
+        // Each has a line that begins with its name, or it is in the last line
+        let (lines, last) = text.split_once("Only in arcane dev: ").unwrap();
         for tool in MCP_TOOLS {
-            assert_eq!(text.matches(&format!("\n  {}", tool.name)).count() + text.starts_with(&format!("  {} ", tool.name)) as usize,
-                !NEEDS_WINDOW.contains(&tool.name) as usize, "{}", tool.name);
-            assert!(text.contains(tool.name));
+            let own = lines.lines().filter(|line| line.split(' ').nth(2) == Some(tool.name)).count();
+            let named = last.trim().split(", ").filter(|name| *name == tool.name).count();
+            assert_eq!((own, named), if NEEDS_WINDOW.contains(&tool.name) { (0, 1) } else { (1, 0) }, "{}", tool.name);
         }
     }
 

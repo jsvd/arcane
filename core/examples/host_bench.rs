@@ -289,8 +289,8 @@ impl App {
         assert!(passes.iter().all(|p| p.shapes.is_empty() && p.sdf.is_empty() && p.target.is_none()));
         let whole = Instant::now();
         let start = Instant::now();
-        let output = r.gpu.surface.get_current_texture().unwrap();
-        let view = output.texture.create_view(&Default::default());
+        let (texture, output) = r.gpu.next_texture().unwrap();
+        let view = texture.create_view(&Default::default());
         samples.add("acquire", start);
 
         let start = Instant::now();
@@ -321,7 +321,7 @@ impl App {
         samples.add("gpu_wait", start);
 
         let start = Instant::now();
-        output.present();
+        output.expect("the bench has a window").present();
         samples.add("present", start);
         samples.add("split_total", whole);
     }
