@@ -1,11 +1,12 @@
 use anyhow::Result;
 
 use super::load_headless;
+use super::start::StartOptions;
 
 /// Run the `arcane describe` command: load a game entry file headless and
 /// call its agent describe function.
-pub fn run(entry: String, verbosity: Option<String>) -> Result<()> {
-    let mut runtime = load_headless(&entry)?;
+pub fn run(entry: String, options: &StartOptions, verbosity: Option<String>) -> Result<()> {
+    let mut runtime = load_headless(&entry, options)?;
 
     let verbosity_arg = verbosity
         .map(|v| serde_json::Value::from(v).to_string())

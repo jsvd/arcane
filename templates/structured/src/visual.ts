@@ -5,7 +5,7 @@
  * events. A key and an agent use the same `step` and the same `commit`.
  */
 
-import { createGame } from "@arcane/runtime/game";
+import { createGame, startOptions } from "@arcane/runtime/game";
 import { registerAgent } from "@arcane/runtime/agent";
 import { isKeyPressed } from "@arcane/runtime/rendering";
 import { checked, createRecorder, step } from "@arcane/runtime/sim";
@@ -17,11 +17,12 @@ import { eventText, renderHud, renderWorld } from "./render.ts";
 /** Every step also checks the invariants. A broken one stops the step with an error. Use `rules` for players. */
 const game = checked(rules);
 
-const SEED = 42;
+/** Another game for testing: `arcane dev --set seed=7`. Add a level here when there are several. */
+const { seed } = startOptions({ seed: 42 });
 const app = createGame({ background: { r: 0.06, g: 0.09, b: 0.13 } });
 
 /** Holds the live world, and how it got there. */
-let recorder = createRecorder(game, { seed: SEED });
+let recorder = createRecorder(game, { seed });
 let log = ["Something moves in the cellar."];
 const flash = { hero: 0, enemy: 0 };
 
@@ -49,7 +50,7 @@ app.onFrame(({ dt, vpW, vpH }) => {
     if (isKeyPressed(`${i + 1}`)) act({ type: "equip", item });
   });
   if (isKeyPressed("r")) {
-    recorder = createRecorder(game, { seed: SEED });
+    recorder = createRecorder(game, { seed });
     log = [];
   }
   flash.hero -= dt;

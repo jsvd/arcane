@@ -64,6 +64,21 @@ type_check "$PROJECT"
 rm "$PROJECT/src/print.test.ts"
 echo "  OK"
 
+# What `arcane check` finds without the types of Node
+mkdir -p "$PROJECT/tools"
+cat > "$PROJECT/tools/pot.ts" <<'POT'
+import { writeFileSync } from "node:fs";
+import { encodePng } from "../runtime/assets/png.mjs";
+const picture = { width: 1, height: 1, data: new Uint8Array(4) };
+writeFileSync(new URL("../src/assets/pot.png", import.meta.url), encodePng(picture));
+if (process.argv.length > 9) console.log(Buffer.from("many"));
+POT
+check() { (cd "$PROJECT" && npx -y -p typescript@5.9.3 "$ARCANE" check 2>&1); }
+check || { echo "  FAIL: arcane check refuses a script in tools/ that is right"; exit 1; }
+echo 'const wrong: string = picture.width;' >> "$PROJECT/tools/pot.ts"
+{ check || true; } | grep "TS2322" > /dev/null || { echo "  FAIL: arcane check finds no mistake in tools/"; exit 1; }
+rm "$PROJECT/tools/pot.ts"
+
 # 5. Run describe (headless agent protocol)
 echo "[5/7] Running arcane describe and building for browsers..."
 DESCRIBE_OUT=$(cd "$PROJECT" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" describe src/visual.ts 2>&1)

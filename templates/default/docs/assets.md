@@ -78,6 +78,8 @@ playSound(jumpSfx, { volume: 0.8 });
 playMusic("assets/music/theme.ogg", 0.5);
 ```
 
+`arcane check` starts the game without a window, plays one frame, and says which images and sounds do not exist among those that it asked for by then. So load what you can at the start. Then a wrong name shows at once, also one that your code puts together.
+
 ## Building a Sheet from Sources
 
 For a character with several animations, let the build make the sheet. It checks the art before the game sees it. It needs Node 24, no packages and no network:
@@ -177,7 +179,7 @@ writeFileSync(new URL("../src/assets/pot.png", import.meta.url), encodePng({ wid
 ```
 
 - Commit the script and the picture. `arcane dev` does not run it, and shows a new picture after a restart.
-- `arcane check` checks the types in `tools/` after `npm install --save-dev @types/node`. `arcane test` and `arcane dev` leave the folder alone.
+- `arcane check` checks the types in `tools/` too. What comes from Node may be anything there, until you run `npm install --save-dev @types/node`. `arcane test` and `arcane dev` leave the folder alone.
 - A script can import files of the game, such as `../src/level.ts`. If they need `@arcane/runtime`, start it with `node --import ./runtime/node.mjs tools/pot.ts`, because Node does not know that name.
 - For a sheet with several frames, write the frames and let [the build](#building-a-sheet-from-sources) put them together.
 

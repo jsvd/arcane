@@ -35,7 +35,7 @@ describe("scripts/check-guides.mjs", () => {
     finds(ENGINE, "`arcane dev --inspector on`", /needs a number, not on/, /number/);
     finds(ENGINE, "`arcane assets list`", /no command "assets"/, /Known commands: .*catalog/);
     finds(ENGINE, "```bash\narcane inspect game.ts\n```", /arcane inspect needs <path>/, /arcane help inspect/, 1);
-    finds(ENGINE, "```bash\ncargo run -- describe game.ts --verbose\n```", /no option --verbose/, /Known options of arcane describe: help, verbosity/, 1);
+    finds(ENGINE, "```bash\ncargo run -- describe game.ts --verbose\n```", /no option --verbose/, /Known options of arcane describe: help, set, verbosity/, 1);
     finds(ENGINE, "```bash\narcane call game.ts list_action\n```", /no MCP tool "list_action"/, /Did you mean list_actions\?/, 1);
     finds(ENGINE, "```bash\nnpx arcane test\n```", /not an npm package/, /Write arcane test/, 1);
     finds(ENGINE, "```bash\nnode scripts/verify.mjs headles\n```", /no check "headles"/, /Did you mean headless\?/, 1);

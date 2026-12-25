@@ -48,7 +48,7 @@ impl FrameErrors {
 }
 
 /// Run the dev server: open a window, load TS entry file, run game loop.
-pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) -> Result<()> {
+pub fn run(entry: String, options: Vec<(String, String)>, inspector_port: Option<u16>, mcp_port: Option<u16>) -> Result<()> {
     let entry_path = super::entry_path(&entry)?;
 
     // Resolve asset paths relative to the entry script's directory
@@ -70,7 +70,7 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
         height: 600,
     };
 
-    let mut session = Session::start(entry_path.clone(), !type_check::should_skip_type_check())?;
+    let mut session = Session::start(entry_path.clone(), options, !type_check::should_skip_type_check())?;
 
     println!("Entry file loaded. Opening window...");
 
