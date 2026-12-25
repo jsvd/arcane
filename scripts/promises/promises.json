@@ -1013,6 +1013,12 @@
         "demos/card-battler/card-battler.test.ts > hold in random play, with every action used"
       ]
     },
+    "echo-in-the-window-only": {
+      "breaks": "A page plays a sound without its echo",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > come back as an echo, which stops with them"
+      ]
+    },
     "editable-state": {
       "breaks": "Rules can edit the state they are given",
       "caughtBy": [
@@ -1578,6 +1584,12 @@
         "runtime/rendering/material.test.ts > loads normals as values and emission as colors"
       ]
     },
+    "notes-out-of-time": {
+      "breaks": "Each sound of a frame counts its delay from another moment",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > start when they should, counted from the same moment for a whole frame"
+      ]
+    },
     "old-mask-area": {
       "breaks": "The area of a mask keeps what an earlier frame drew into it",
       "caughtBy": [
@@ -1891,6 +1903,18 @@
         "runtime/sim/seek-physics.test.ts > cannot seek or fork while a physics world exists, and nothing changes"
       ]
     },
+    "shader-params-for-all": {
+      "breaks": "What is set last for a shader counts for all sprites of the frame",
+      "caughtBy": [
+        "runtime/host/host.test.ts > are for the sprites that are drawn after them, and stay"
+      ]
+    },
+    "shader-without-blending": {
+      "breaks": "A page forgets the blend mode of a sprite with a shader of its own",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > have a batch for each blend mode, also with a custom shader"
+      ]
+    },
     "shared-edge": {
       "breaks": "The edge between two floors belongs to both",
       "caughtBy": [
@@ -2013,6 +2037,18 @@
       "breaks": "A page cuts the soft edges of a sprite with a depth",
       "caughtBy": [
         "runtime/browser/browser.test.ts > draw sprites with a depth over those without one, first those that are cut out"
+      ]
+    },
+    "sound-from-afar": {
+      "breaks": "playSoundAt() takes maxDistance and does nothing with it",
+      "caughtBy": [
+        "runtime/rendering/audio.test.ts > play a sound at a place with all that it asks for"
+      ]
+    },
+    "sound-that-stays-behind": {
+      "breaks": "A sound at a place keeps its volume and its side when the listener moves",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > are heard from where they are"
       ]
     },
     "sprite-turns-around-its-corner": {
