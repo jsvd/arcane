@@ -1,7 +1,7 @@
 // Node 24. Draw one color with every call that takes a color, and read each back from the native window and from Chromium.
 // ARCANE_BIN=target/debug/arcane node scripts/check-colors.mjs [folder for the pictures]
 //
-// Needs xvfb-run and a Vulkan driver, like smoke-demos.sh, and Chromium, like check-browser.mjs. The scene is
+// Needs a GPU or a software driver, and xvfb-run on Linux, like smoke-demos.mjs, and Chromium, like check-browser.mjs. The scene is
 // scripts/browser/scenes/colors.ts. check-browser.mjs --native compares whole pictures. This one says what they have to show.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";

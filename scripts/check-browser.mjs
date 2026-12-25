@@ -32,6 +32,7 @@ if (!findChrome()) {
 
 const GATEHOUSE = "demos/two-storey-encounter/encounter-visual.ts";
 const HUNT = "demos/two-storey-ruin/hunt-visual.ts";
+const slashes = (path) => path.replaceAll("\\", "/"); // Windows
 /** The files of a build, made when a page first asks for one. */
 function build(entry, options) {
   let files;
@@ -139,10 +140,11 @@ const played = {
       writeFileSync(join(project, "src/visual.ts"), `import { drawSprite, loadTexture } from "@arcane/runtime/rendering";
 const soft = loadTexture("assets/soft.png");
 ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft, x: 0, y: 0, w: 64, h: 64, layer: 1000, screenSpace: true });")}`);
-      const built = spawnSync("npm", ["run", "--silent", "web", "--", "--debug"], { cwd: project, encoding: "utf8" });
+      const built = spawnSync("npm", ["run", "--silent", "web", "--", "--debug"],
+        { cwd: project, encoding: "utf8", shell: process.platform === "win32" }); // There npm is a batch file
       assert.equal(built.status, 0, built.stderr);
       const out = join(project, "dist/web");
-      const paths = globSync("**/*", { cwd: out }).filter((path) => statSync(join(out, path)).isFile());
+      const paths = globSync("**/*", { cwd: out }).map(slashes).filter((path) => statSync(join(out, path)).isFile());
       builds["/project/"] = new Map(paths.map((path) => [path, readFileSync(join(out, path))]));
       const page = await open("/project/");
       await page.frames(10);
@@ -337,6 +339,8 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     const bare = await launch();
     try {
       const page = await bare.open();
+      // A computer with a GPU has WebGPU also without switches
+      await page.call("Page.addScriptToEvaluateOnNewDocument", { source: "GPU.prototype.requestAdapter = async () => null;" });
       await page.go(`${server.url}/games/hunt/`);
       const text = await page.until("!document.querySelector('#message').hidden && document.querySelector('#message').innerText");
       assert.match(text, /needs WebGPU/);
@@ -420,25 +424,31 @@ for (const name of SCENES) native[`${name} looks like in the native window`] = a
   }
 };
 native["the gatehouse in its light looks like in the native window"] = async () => {
+  const LIGHTS = ["off", "rays", "floors"];
+  const keysFor = (light) => light === "off" ? [] : ["t"];
+  /** Without the texts, whose edges alone would be more than the tolerance. */
+  const building = [125, 485];
+  // One after the other: both draw on the CPU, and the window did not get enough of it beside this page.
   // The mouse is in a corner in both, because the way to it is drawn
   const page = await open("/tools/gatehouse/");
   await page.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+  const shots = {};
+  for (const light of LIGHTS) {
+    for (const key of keysFor(light)) await page.key(key);
+    await page.frames(3);
+    shots[light] = await page.screenshot();
+  }
+  await closeClean(page);
   const window = await openWindow(join(root, GATEHOUSE));
   const notes = [];
-  /** Without the texts, whose edges alone would be more than the tolerance. */
-  const building = [125, 485];
   try {
-    for (const light of ["off", "rays", "floors"]) {
-      const keys = light === "off" ? [] : ["t"];
-      if (keys.length) await page.key("t");
-      await page.frames(3);
-      const { image } = await window.call("play_frames", { steps: [{ keys, frames: 1, mouse: { x: 1, y: 1 } }, { frames: 1 }], capture: true });
-      notes.push(`${light}: ${compare(`gatehouse-${light}`, await page.screenshot(), Buffer.from(image, "base64"), building)}`);
+    for (const light of LIGHTS) {
+      const { image } = await window.call("play_frames", { steps: [{ keys: keysFor(light), frames: 1, mouse: { x: 1, y: 1 } }, { frames: 1 }], capture: true });
+      notes.push(`${light}: ${compare(`gatehouse-${light}`, shots[light], Buffer.from(image, "base64"), building)}`);
     }
   } finally {
     window.close();
   }
-  await closeClean(page);
   return notes.join("\n      ");
 };
 
@@ -448,8 +458,8 @@ const NOT_BUILT = {
   "demos/roguelike/encounter-visual.ts": /--debug/,
 };
 const demos = {};
-// As scripts/smoke-demos.sh finds them
-const entries = globSync("demos/**/*.ts", { cwd: root }).filter((path) => !path.endsWith(".test.ts")
+// As scripts/smoke-demos.mjs finds them
+const entries = globSync("demos/**/*.ts", { cwd: root }).map(slashes).filter((path) => !path.endsWith(".test.ts")
   && /^\s*(\w+\.)?(onFrame|startSceneManager)\(/m.test(readFileSync(join(root, path), "utf8"))).sort();
 for (const entry of entries) demos[entry] = async () => {
   const refused = NOT_BUILT[entry];

@@ -269,7 +269,7 @@ const breakoutRun = trace(breakout, { seed: 1, options: { width: 800, height: 60
   ...(rng.int(1, 20) === 1 ? [{ type: "launch" } as const] : []),
 ]);
 
-/** Not a game: what may differ in a browser. Node and embedded V8 give the same, and games there may have come to rely on it. */
+/** Not a game: what may differ in a browser, and on other systems than Linux x64. There Node and embedded V8 give the same, and games may have come to rely on it. */
 export const LOOSE_NUMBERS = "loose numbers";
 
 export const traces: Record<string, Trace> = {

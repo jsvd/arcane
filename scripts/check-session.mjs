@@ -2,7 +2,7 @@
 // other rules, play on in one of them, and get the original back.
 // ARCANE_BIN=target/debug/arcane node scripts/check-session.mjs
 //
-// Needs xvfb-run and a Vulkan driver, like smoke-demos.sh. check-reload.mjs and check-branches.mjs try each part in more
+// Needs a GPU or a software driver, and xvfb-run on Linux, like smoke-demos.mjs. check-reload.mjs and check-branches.mjs try each part in more
 // ways. This one shows that they work after each other. The numbers are those of demos/roguelike/README.md.
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

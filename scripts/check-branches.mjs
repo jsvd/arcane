@@ -2,7 +2,7 @@
 // go back, in a real window of the roguelike encounter.
 // ARCANE_BIN=target/debug/arcane node scripts/check-branches.mjs [folder for the pictures]
 //
-// Needs xvfb-run and a Vulkan driver, like smoke-demos.sh. It runs in a copy, whose viewer also has a key that saves.
+// Needs a GPU or a software driver, and xvfb-run on Linux, like smoke-demos.mjs. It runs in a copy, whose viewer also has a key that saves.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

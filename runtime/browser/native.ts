@@ -260,7 +260,8 @@ fn material_vertex(vertex: VertexInput, instance: InstanceInput) -> MaterialVert
 // flat. A texel that does not face the viewer is not a normal, such as black padding. It counts as flat.
 fn decode_normal(texel: vec3<f32>) -> vec3<f32> {
     let n = (texel * 255.0 - 128.0) / 127.0;
-    if n.z <= 0.0 {
+    // Half of the smallest step, because Apple's chips do not get exactly zero for 128
+    if n.z < 0.5 / 127.0 {
         return vec3<f32>(0.0, 0.0, 1.0);
     }
     return normalize(n);
@@ -945,11 +946,21 @@ fn casters_of(low: vec3<f32>, high: vec3<f32>, upright: bool) -> Casters {
         for (var b = 0u; b < space.counts.y; b = b + 1u) {
             if can_shade(b, lamp.xyz, low, high, upright) {
                 let word = first + b / 32u;
-                found.boxes[word / 4u][word % 4u] |= 1u << (b % 32u);
+                let bit = 1u << (b % 32u);
+                found.boxes[0] |= in_vector(0u, word, bit);
+                found.boxes[1] |= in_vector(1u, word, bit);
+                found.boxes[2] |= in_vector(2u, word, bit);
+                found.boxes[3] |= in_vector(3u, word, bit);
             }
         }
     }
     return found;
+}
+
+/// The words of one of the vectors, with this bit if the word is among them. \`boxes[word / 4u][word % 4u] |= bit\` says the
+/// same, but DirectX cannot write to a place that it does not know in advance. It then unrolls the loops, and gives up.
+fn in_vector(vector: u32, word: u32, bit: u32) -> vec4<u32> {
+    return select(vec4<u32>(0u), vec4<u32>(bit), vec4<u32>(word) == vector * 4u + vec4<u32>(0u, 1u, 2u, 3u));
 }
 
 /// Whether \`blocked\` could say yes for a pixel of the sprite. It may be wrong in one direction only.

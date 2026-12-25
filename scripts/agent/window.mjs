@@ -1,5 +1,6 @@
-// Opens a game in a real window under Xvfb and talks to it over HTTP and MCP, for the checks beside this folder.
-import { spawn } from "node:child_process";
+// Opens a game in a real window and talks to it over HTTP and MCP, for the checks beside this folder. On Linux the
+// window is under Xvfb, elsewhere on the screen.
+import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -39,15 +40,20 @@ export function shownTick(base64) {
 
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
+const SCREEN = process.platform === "linux" ? ["xvfb-run", "-a", "-s", "-screen 0 1280x800x24"] : [];
+const WINDOWS = process.platform === "win32";
+
 /** Start `arcane dev`. The caller has to `close()` it. */
 export async function openWindow(entry) {
-  const window = spawn("xvfb-run", ["-a", "-s", "-screen 0 1280x800x24", binary, "dev", entry, "--inspector", "0", "--mcp-port", "0"], {
+  const [command, ...args] = [...SCREEN, binary, "dev", entry, "--inspector", "0", "--mcp-port", "0"];
+  const window = spawn(command, args, {
     cwd: mkdtempSync(join(tmpdir(), "arcane-agent-")), // It writes its port into the current folder
-    env: { ...process.env, ARCANE_SKIP_TYPE_CHECK: "1" }, detached: true, stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, ARCANE_SKIP_TYPE_CHECK: "1" }, detached: !WINDOWS, stdio: ["ignore", "pipe", "pipe"],
   });
   let log = ""; // Some versions of xvfb-run join the two streams, others do not
   for (const stream of [window.stdout, window.stderr]) stream.on("data", (text) => { log += text; });
-  const close = () => { process.kill(-window.pid); };
+  // With its group, which xvfb-run and the game are in. Windows has no groups
+  const close = () => { WINDOWS ? window.kill() : process.kill(-window.pid); };
 
   async function port(name) {
     for (let i = 0; i < 300 && window.exitCode === null; i++) {
@@ -61,9 +67,20 @@ export async function openWindow(entry) {
   const http = `http://127.0.0.1:${await port("Inspector")}`;
   const mcp = `http://127.0.0.1:${await port("MCP server")}`;
 
-  return {
-    http, close, group: window.pid,
+  const game = {
+    http, close,
     get log() { return log; },
+    /** The memory that the game takes now, in MiB. */
+    memory() {
+      if (WINDOWS) {
+        const [row] = execFileSync("tasklist", ["/FI", `PID eq ${window.pid}`, "/FO", "CSV", "/NH"], { encoding: "utf8" }).trim().split("\n");
+        return Math.round(Number(row.split('","').at(-1).replace(/\D/g, "")) / 1024);
+      }
+      const processes = execFileSync("ps", ["-A", "-o", "pgid=,rss=,args="], { encoding: "utf8" });
+      const [, , kilobytes] = [...processes.matchAll(/^ *(\d+) +(\d+) (.*)$/gm)]
+        .find(([, group, , program]) => Number(group) === window.pid && program.startsWith(`${binary} dev`));
+      return Math.round(Number(kilobytes) / 1024);
+    },
     get: async (path) => (await fetch(http + path)).json(),
     async post(path, body) {
       const response = await fetch(http + path, { method: "POST", body: JSON.stringify(body) });
@@ -76,4 +93,7 @@ export async function openWindow(entry) {
       return { isError: result.isError, body: JSON.parse(text), image: result.content.find(({ type }) => type === "image")?.data };
     },
   };
+  // Its first frame can take longer than it has for an answer, if a driver is slow to compile the shaders
+  for (let i = 0; i < 6 && (await game.call("get_frame_stats")).isError; i++);
+  return game;
 }

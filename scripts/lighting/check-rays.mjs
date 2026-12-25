@@ -2,7 +2,7 @@
 // and measures it like the methods of the study.
 // ARCANE_BIN=target/debug/arcane node scripts/lighting/check-rays.mjs [folder for pictures]
 //
-// Needs xvfb-run and a Vulkan driver, like smoke-demos.sh, and the references, about five minutes on two cores the first time.
+// Needs a GPU or a software driver, and xvfb-run on Linux, like smoke-demos.mjs, and the references, about five minutes on two cores the first time.
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

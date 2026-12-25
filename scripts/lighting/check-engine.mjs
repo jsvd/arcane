@@ -1,7 +1,7 @@
 // Node 24. Checks that methods.ts and engine-gi.ts give the light that the engine draws, pixel by pixel.
 // ARCANE_BIN=target/debug/arcane node scripts/lighting/check-engine.mjs
 //
-// Needs xvfb-run and a Vulkan driver, like smoke-demos.sh.
+// Needs a GPU or a software driver, and xvfb-run on Linux, like smoke-demos.mjs.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { decodePng, openWindow, root } from "../agent/window.mjs";

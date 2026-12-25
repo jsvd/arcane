@@ -15,7 +15,8 @@ const fs = (globalThis as any).process?.getBuiltinModule("node:fs");
 describe("the host boundary", () => {
   if (fs) {
     it("is the only place that knows the native engine", () => {
-      const files: string[] = fs.globSync("runtime/**/*.ts").filter((path: string) => !path.endsWith(".test.ts"));
+      const files: string[] = fs.globSync("runtime/**/*.ts").map((path: string) => path.replaceAll("\\", "/"))
+        .filter((path: string) => !path.endsWith(".test.ts"));
       assert.ok(files.length > 100);
       const offenders = files.filter((path) => /\bDeno\??\.|\bops\??\.op_/.test(fs.readFileSync(path, "utf8")));
       assert.deepEqual(offenders.sort(), [

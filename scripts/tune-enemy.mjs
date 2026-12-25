@@ -50,7 +50,7 @@ export function openLog(file) {
  * file of the game, and one for each of the other folders.
  */
 export function hashFiles(folder = root) {
-  const files = (pattern) => globSync(pattern, { cwd: folder }).filter((path) => statSync(join(folder, path)).isFile() && !path.startsWith(`${RUN}/`)).sort();
+  const files = (pattern) => globSync(pattern, { cwd: folder }).map((path) => path.replaceAll("\\", "/")).filter((path) => statSync(join(folder, path)).isFile() && !path.startsWith(`${RUN}/`)).sort();
   const hash = (paths) => paths.reduce((all, path) => all.update(`${path}\0`).update(readFileSync(join(folder, path))), createHash("sha256")).digest("hex").slice(0, 16);
   return {
     ...Object.fromEntries(files("demos/roguelike/**/*").map((path) => [path, hash([path])])),
