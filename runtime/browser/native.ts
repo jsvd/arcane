@@ -260,7 +260,8 @@ fn material_vertex(vertex: VertexInput, instance: InstanceInput) -> MaterialVert
 // flat. A texel that does not face the viewer is not a normal, such as black padding. It counts as flat.
 fn decode_normal(texel: vec3<f32>) -> vec3<f32> {
     let n = (texel * 255.0 - 128.0) / 127.0;
-    if n.z <= 0.0 {
+    // Half of the smallest step, because Apple's chips do not get exactly zero for 128
+    if n.z < 0.5 / 127.0 {
         return vec3<f32>(0.0, 0.0, 1.0);
     }
     return normalize(n);
