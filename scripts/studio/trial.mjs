@@ -116,7 +116,9 @@ async function answerTo(id) {
 /** Play the same taps in both versions, the new one first. Returns how each ends. */
 async function tryBoth(id, name, taps) {
   await firmly(async () => {
-    if ((await look()).open !== id) {
+    const { trial, open } = await look();
+    if (trial?.note === id) return hands.button("Changed"); // The agent has begun already
+    if (open !== id) {
       await play();
       await hands.button(`${id}. ${name}: an answer!`);
     }

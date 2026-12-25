@@ -109,7 +109,7 @@ export async function createSession(project: Project, { saved }: { saved?: strin
   /** The person is dragging or writing, so nobody else moves the page. */
   let isHeld = false;
   /** Of what the page shows, or of another version and state that nobody sees. */
-  let takePicture: (other?: Readonly<{ studio: StudioGame; state: any }>) => Promise<string | null> = async () => null;
+  let takePicture: (asked?: Readonly<{ studio: StudioGame; state: any }>) => Promise<string | null> = async () => null;
 
   async function load(version: string): Promise<StudioGame> {
     if (!games.has(version)) games.set(version, await project.load(version));

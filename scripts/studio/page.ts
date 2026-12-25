@@ -7,7 +7,7 @@ import type { Storage } from "./prepared.ts";
 import { createSession } from "./session.ts";
 import type { Call, Project, Reply } from "./session.ts";
 
-const { document, window, fetch, EventSource, ResizeObserver, sessionStorage, location, URLSearchParams, setTimeout, clearTimeout, requestAnimationFrame } = globalThis as any;
+const { document, window, fetch, EventSource, ResizeObserver, sessionStorage, location, URLSearchParams, setTimeout, clearTimeout } = globalThis as any;
 const find = (selector: string): any => document.querySelector(selector);
 const hasServer = document.body.dataset.kind === "server";
 const options = new URLSearchParams(location.search);
@@ -107,14 +107,18 @@ window.__studio = studioPage;
 const WORDS = 28;
 /** Milliseconds that an agent's cursor takes to a button, so that a person can follow. Checks set 0, and nothing moves slowly then. */
 const PACE = Number(options.get("pace") ?? 420);
-let zoom = 1;
+/** 0 before the first frame. */
+let zoom = 0;
 let middle: Point = { x: 0, y: 0 };
-let wanted: ((picture: string | null) => void) | null = null;
 /** A version and a state that an agent wants a picture of. */
 let other: { studio: StudioGame; state: any } | null = null;
 const canvas = find("canvas");
 /** Around what is pointed at, here and in the picture of a note. */
 const ring = find("#ring");
+/** The cursor of an agent, and the thing that it points at. */
+const cursor = find("#cursor");
+let cursorOn: string | null = null;
+const moveCursor = ({ x, y }: Point) => { cursor.style.transform = `translate(${x}px, ${y}px)`; };
 const RING = 34;
 
 onFrame(() => {
@@ -123,7 +127,7 @@ onFrame(() => {
   const { left, right, top, bottom } = studio.bounds;
   const goal = Math.min(width / (right - left), (height - WORDS) / (bottom - top), 3);
   // The room for the picture changes with the panel. The building grows into it instead of jumping
-  zoom = Math.abs(goal - zoom) < .005 || !PACE ? goal : zoom + (goal - zoom) * .3;
+  zoom = zoom === 0 || Math.abs(goal - zoom) < .005 || !PACE ? goal : zoom + (goal - zoom) * .3;
   middle = { x: (left + right) / 2, y: (top + bottom) / 2 + WORDS / 2 / zoom };
   // A tenth of a pixel beside the grid: where an edge of a tile meets the middle of a pixel, the ground shows through
   const pixel = 1 / (zoom * window.devicePixelRatio);
@@ -132,17 +136,13 @@ onFrame(() => {
   setBackgroundColor(studio.background);
   studio.draw(state, pointed, studioPage.isLit);
   if (!other) ring.hidden = pointed === null;
+  // The building may move while an agent points at something in it
+  if (!other && cursorOn !== null && cursorOn === pointed) moveCursor(onScreen(studio.placeOf(state, cursorOn)));
   if (pointed !== null) {
     const { x, y } = onScreen(studio.placeOf(state, pointed));
     ring.style.transform = `translate(${x}px, ${y}px)`;
   }
   if (isMouseButtonPressed(0)) tap(getMouseWorldPosition());
-  if (wanted) {
-    const done = wanted;
-    wanted = null;
-    // After the frame was sent to the GPU, and before the browser takes it away
-    void Promise.resolve().then(() => done(copyPicture()));
-  }
 });
 
 function tap(point: Point): void {
@@ -164,8 +164,8 @@ const onScreen = ({ x, y }: Point): Point => {
   return { x: left + width / 2 + (x - middle.x) * zoom, y: top + height / 2 + (y - middle.y) * zoom };
 };
 
-/** The picture as PNG, with a ring around what is pointed at. At most 640 pixels wide, so that a note stays small. */
-function copyPicture(): string | null {
+/** What was just drawn as PNG, with a ring around what is pointed at. At most 640 pixels wide, so that a note stays small. */
+function copyPicture(): string {
   const scale = Math.min(1, 640 / canvas.width);
   const copy = document.createElement("canvas");
   [copy.width, copy.height] = [Math.round(canvas.width * scale), Math.round(canvas.height * scale)];
@@ -184,19 +184,16 @@ function copyPicture(): string | null {
   }
   return copy.toDataURL("image/png");
 }
-session.pictureWith((asked) => new Promise((done) => {
-  setTimeout(() => done(null), 5000); // A page in the background draws nothing
-  if (!asked) wanted = done;
-  // Two frames before the browser shows one, so the person sees nothing of the first
-  else requestAnimationFrame(() => {
-    other = asked;
-    window.__frameCallback();
-    const picture = copyPicture();
-    other = null;
-    window.__frameCallback();
-    done(picture);
-  });
-}));
+// Drawn at once and not with the next frame, because a page in the background has none. The browser shows only what was
+// drawn last, so the person sees nothing of another version
+session.pictureWith(async (asked) => {
+  other = asked ?? null;
+  window.__frameCallback();
+  const picture = copyPicture();
+  other = null;
+  if (asked) window.__frameCallback();
+  return picture;
+});
 
 // The timeline
 
@@ -364,6 +361,8 @@ function trialPanel() {
       ? h("div", {}, h("p", { class: "soft" }, `Your ${difference.moves === 1 ? "move" : `${difference.moves} moves`} in both. Turn ${difference.first.tick} differs:`),
         h("dl", { class: "versus" }, names.flatMap((name) => [h("dt", { style: `--line:${COLORS[name]}` }, labelOf(name)), h("dd", {}, words(difference, name), h("br"), h("span", { class: "soft" }, difference.end[name]))])))
       : h("p", { class: "soft" }, `Your ${difference.moves === 1 ? "move goes" : `${difference.moves} moves go`} the same way in both so far.`)),
+    // Whoever did not start this, because an agent did, has to see what it is about
+    !difference && !blind && answerPaper(session.note(note)!.answer!),
     !difference && h("p", { class: "soft" }, `Both start at turn ${from}. Play some turns, then look at the other one.`),
     h("div", { class: "last" },
       h("div", { class: "row" }, view.tick > from && button("try_change", `Again from turn ${from}`, { note, version: showing, blind, again: true }), view.mode === "playing" ? button("pause", "Stop") : play()),
@@ -411,7 +410,6 @@ function render(): void {
 
 // The agent: its calls come over the server, and its cursor shows where it clicks
 
-const cursor = find("#cursor");
 cursor.querySelector("span").textContent = AGENT;
 let hideCursor = 0;
 /** Where a person would click for this call. */
@@ -441,7 +439,8 @@ async function useAsAgent(name: string, args: Record<string, any>) {
     clearTimeout(hideCursor);
     cursor.hidden = false;
     cursor.classList.remove("away", "press");
-    cursor.style.transform = `translate(${target.x}px, ${target.y}px)`;
+    cursorOn = name === "point" ? args.thing : null;
+    moveCursor(target);
     if (PACE) await pause(PACE);
     cursor.classList.add("press");
     hideCursor = setTimeout(() => cursor.classList.add("away"), 6000);

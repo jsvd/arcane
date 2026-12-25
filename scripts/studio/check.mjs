@@ -199,6 +199,12 @@ async function share(name, screen) {
     if (pictures) writeFileSync(join(pictures, `${name}-on-the-side.png`), Buffer.from(aside.picture, "base64"));
     const here = await agent.use("capture_frame", {});
     assert.notEqual(aside.picture, here.picture);
+    // A page in the background gets no frames, and an agent still gets its picture
+    await tab.evaluate("void (window.next = requestAnimationFrame, window.held = [], window.requestAnimationFrame = (run) => held.push(run))");
+    await tab.until("held.length > 0", "the loop of the game to stand still");
+    const hidden = await agent.use("simulate_action", { note: 1, diff: answers.guard.diff, actions, picture: true });
+    assert.equal(hidden.picture, aside.picture);
+    await tab.evaluate("void (window.requestAnimationFrame = next, held.forEach((run) => next(run)))");
     // Empty copies are frames that were not drawn yet
     const seen = await tab.evaluate("[...shown].filter((data) => /[1-9]/.test(data)).length");
     assert.equal(seen, 1, "The person saw another picture");
