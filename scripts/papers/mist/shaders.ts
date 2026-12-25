@@ -125,14 +125,14 @@ fn pressure_at(c: vec2i, own: f32) -> f32 {
 export const pictureShader = `
 const FLOOR = 320.0;
 const HEIGHT = 52.0;            // units, of the highest billows. A hero is 96
-const SLICES = 7;
+const SLICES = array(7, 18);     // with large dots, and smooth
 
 struct Lamp { at: vec4f, color: vec4f };
 struct Block { low: vec4f, high: vec4f };
 struct Cover { place: vec4f, image: vec4f };   // left, top, dots to a texel, x + y in space; place and size in the atlas
 struct Look {
   origin: vec2f, dot: f32, flows: f32,         // the pixel of the art at the first dot, and its size
-  parts: vec2f, time: f32, pad: f32,           // how much each memory counts
+  parts: vec2f, time: f32, soft: f32,          // how much each memory counts, and 1 without steps of opacity
   ambient: vec4f,
   counts: vec4u,                               // lamps, boxes that stop light, blocks that hide mist, covers
   lamps: array<Lamp, ${MAX_LAMPS}>,
@@ -230,20 +230,26 @@ fn height_at(p: vec2f) -> f32 {
 
   var through = 1.0;
   var color = vec3f(0.0);
-  let step = HEIGHT / f32(SLICES);
-  for (var i = 0; i < SLICES; i++) {
+  let slices = select(SLICES[0], SLICES[1], look.soft > 0.5);
+  let step = HEIGHT / f32(slices);
+  for (var i = 0; i < slices; i++) {
     let z = HEIGHT - (f32(i) + 0.5) * step;
-    if z < end || through < 0.04 { break; }
+    // The slice in which the line of sight ends counts in part, or its edge would show as a line on the floor and on walls
+    let part = mix(f32(z >= end), saturate((z - end) / step + 0.5), look.soft);
+    if part <= 0.0 || through < 0.04 { break; }
     let p = start + z;
     let depth = height_at(p) - z;
     if depth <= 0.0 { continue; }
-    let hides = 1.0 - exp(-min(depth, 24.0) * step * 0.0078);
+    // Smooth mist begins thin, so that the slices do not show as lines on its slopes
+    let thick = mix(min(depth, 24.0), 26.0 * smoothstep(0.0, 30.0, depth), look.soft);
+    let hides = 1.0 - exp(-thick * step * part * 0.0078);
     // The top of a billow is brighter than its inside
     color += light(vec3f(p, z)) * mix(1.0, 0.62, clamp(depth / 34.0, 0.0, 1.0)) * through * hides;
     through *= 1.0 - hides;
   }
-  // Steps of opacity with a pattern between them, as an artist would do with few colors
   let hidden = 1.0 - through;
+  if look.soft > 0.5 { return vec4f(color * vec3f(0.86, 0.9, 1.0), hidden) * most; }
+  // Steps of opacity with a pattern between them, as an artist would do with few colors
   if hidden < 0.02 { return vec4f(0.0); }
   let d = vec2u(dots + 4096.0) % 4u;
   let x = d.x ^ d.y;
@@ -254,17 +260,21 @@ fn height_at(p: vec2f) -> f32 {
 `;
 
 export const overlayShader = `
-struct Look { origin: vec2f, dot: f32, scale: f32 };  // the pixel of the art at the corner of the screen, relative to the first dot
+struct Look { origin: vec2f, dot: f32, scale: f32, soft: vec4f };  // the pixel of the art at the corner of the screen, relative to the first dot
 @group(0) @binding(0) var<uniform> look: Look;
 @group(0) @binding(1) var scene: texture_2d<f32>;
 @group(0) @binding(2) var mist: texture_2d<f32>;
+@group(0) @binding(3) var linear: sampler;
 
 @vertex fn whole(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
   return vec4f(f32(i & 1u) * 4.0 - 1.0, f32(i >> 1u) * 4.0 - 1.0, 0.0, 1.0);
 }
 @fragment fn both(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let below = textureLoad(scene, vec2i(at.xy), 0);
-  let over = textureLoad(mist, vec2i((look.origin + at.xy / look.scale) / look.dot), 0);
+  let dot = (look.origin + at.xy / look.scale) / look.dot;
+  let size = vec2f(textureDimensions(mist));
+  var over = textureLoad(mist, vec2i(dot), 0);
+  if look.soft.x > 0.5 && all(dot >= vec2f(0.0)) && all(dot < size) { over = textureSampleLevel(mist, linear, dot / size, 0.0); }
   return vec4f(below.rgb * (1.0 - over.a) + over.rgb, 1.0);
 }
 `;

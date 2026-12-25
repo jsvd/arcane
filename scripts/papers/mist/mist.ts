@@ -10,7 +10,9 @@ export type Kind = "flows" | "plain" | "none";
 export type Image = { width: number; height: number; rgba: Uint8Array };
 /** A gust of air: how far it reaches, and how much air comes out for each unit of floor and second. */
 export type Gust = Point & { reach: number; power: number };
-export type Options = { cells?: number; rounds?: number; dot?: number };
+/** `soft` is smooth between its dots. `pixels` shows them, with few steps of opacity and a pattern. */
+export type Look = "soft" | "pixels";
+export type Options = { cells?: number; rounds?: number; dot?: number; look?: Look };
 
 /** Seconds of one step. */
 export const STEP = 1 / 60;
@@ -38,7 +40,7 @@ function waves(seed: number, size: number, cells: number): Float32Array {
   });
 }
 
-export function createMist(device: Gpu, images: ReadonlyMap<string, Image>, format: string, fail: (message: string) => void, { cells = CELLS, rounds = ROUNDS, dot = 2 }: Options = {}) {
+export function createMist(device: Gpu, images: ReadonlyMap<string, Image>, format: string, fail: (message: string) => void, { cells = CELLS, rounds = ROUNDS, look: firstLook = "soft", dot = 2 }: Options = {}) {
   const compile = (code: string) => {
     const module = device.createShaderModule({ code });
     module.getCompilationInfo().then(({ messages }: Gpu) => {
@@ -79,7 +81,7 @@ export function createMist(device: Gpu, images: ReadonlyMap<string, Image>, form
   const uniform = (floats: number) => ({ data: new Float32Array(floats), buffer: device.createBuffer({ size: floats * 4, usage: UNIFORM | WRITTEN }) });
   const now = uniform(12 + MAX_BODIES * 8);
   const look = uniform(16 + MAX_LAMPS * 8 + (MAX_BOXES + MAX_BLOCKS + MAX_COVERS) * 8);
-  const overlay = uniform(4);
+  const overlay = uniform(8);
 
   /** A pass, and its resources by the numbers in the shader. */
   const bindings = (pipeline: Gpu, resources: Record<number, Gpu>) => device.createBindGroup({
@@ -107,6 +109,7 @@ export function createMist(device: Gpu, images: ReadonlyMap<string, Image>, form
   const both = drawing(overlayShader, "both", format);
   const dots = [Math.ceil(PICTURE.w / dot), Math.ceil(PICTURE.h / dot)];
   const drawn = texture("rgba16float", TARGET, dots[0], dots[1]);
+  let soft = firstLook === "soft" ? 1 : 0;
 
   // The room is full of mist when the demo begins
   device.queue.writeTexture({ texture: flow[0] }, Uint16Array.from({ length: cells * cells * 4 }, (_, i) => i % 4 === 2 ? ONE : 0), { bytesPerRow: cells * 8 }, [cells, cells]);
@@ -147,6 +150,7 @@ export function createMist(device: Gpu, images: ReadonlyMap<string, Image>, form
 
   return {
     run, paint, flow: flow[0], drawn, cells,
+    setLook(look: Look) { soft = look === "soft" ? 1 : 0; },
     get steps() { return steps; },
     /** One sixtieth of a second. Each step needs a submit of its own, because the numbers change. */
     step(bodies: readonly Body[], gust: Gust | null) {
@@ -178,7 +182,7 @@ export function createMist(device: Gpu, images: ReadonlyMap<string, Image>, form
       const lit = Array.from({ length: space.boxes.length / 6 }, (_, i) => [...space.boxes.slice(i * 6, i * 6 + 3), 0, ...space.boxes.slice(i * 6 + 3, i * 6 + 6), 0]).flat();
       write(look, [
         [0, [PICTURE.x, PICTURE.y, dot, kind === "flows" ? 1 : 0]],
-        [4, kind === "flows" ? [part(0), part(MEMORY / 2), time] : [0.5, 0.5, time]],
+        [4, [...(kind === "flows" ? [part(0), part(MEMORY / 2)] : [0.5, 0.5]), time, soft]],
         [8, [space.ambient.r, space.ambient.g, space.ambient.b]],
         [lampsAt, space.lights.flatMap(({ x, y, z, radius, r, g, b, intensity }) => [x, y, z, radius, r, g, b, intensity])],
         [boxesAt, lit], [blocksAt, boxes(BLOCKS)], [coversAt, known],
@@ -186,13 +190,13 @@ export function createMist(device: Gpu, images: ReadonlyMap<string, Image>, form
     },
     /** Lay the mist over a picture of the scene. `camera` is the pixel of the art at the corner of the screen. */
     show(encoder: Gpu, scene: Gpu, target: Gpu, camera: Point, scale: number, kind: Kind) {
-      overlay.data.set([camera.x - PICTURE.x, camera.y - PICTURE.y, dot, scale]);
+      overlay.data.set([camera.x - PICTURE.x, camera.y - PICTURE.y, dot, scale, soft]);
       device.queue.writeBuffer(overlay.buffer, 0, overlay.data);
       if (kind !== "none") paint(encoder);
       else encoder.beginRenderPass({ colorAttachments: [{ view: drawn.createView(), loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 0] }] }).end();
       const render = encoder.beginRenderPass({ colorAttachments: [{ view: target, loadOp: "clear", storeOp: "store" }] });
       render.setPipeline(both);
-      render.setBindGroup(0, bindings(both, { 0: { buffer: overlay.buffer }, 1: scene, 2: drawn }));
+      render.setBindGroup(0, bindings(both, { 0: { buffer: overlay.buffer }, 1: scene, 2: drawn, 3: linear }));
       render.draw(3);
       render.end();
     },

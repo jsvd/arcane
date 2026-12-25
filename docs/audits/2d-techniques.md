@@ -2,10 +2,15 @@
 
 For [#178](https://github.com/jsvd/arcane/issues/178), 25 December 2026. What would a player notice, and can an agent make it from code and text? **Nothing here is in the engine.** The maintainer decides.
 
+**First impressions.** The maintainer tried both demos on his iPhone on 25 December:
+
+- **Mist:** "interesting may be worth keeping, it is very pixelated". It is smooth since then, with a button for the first look. No decision yet, and nobody has timed it on a phone.
+- **Stretch and lag:** "weird looking, not sure if it's the demo that doesn't help convey it". A wooden puppet does not bend, so the demo is a poor one for this. **The advice below to plan an issue for it is withdrawn** until somebody wants it for a figure that is soft.
+
 ## Recommendation
 
 1. **Mist that makes way for people changes a scene most.** Open the [demo](../../scripts/papers/README.md#mist-that-makes-way) on a phone, compare its three buttons and press "Time it". Plan it for the engine if "Makes way" looks clearly better than "Ignores you", which costs less than half, and if it takes at most 2 ms. That limit is a proposal, half of the one for [light](lighting-elevation.md#before-any-result).
-2. **Stretch and lag from speed is the cheapest.** The [demo](../../scripts/papers/README.md#stretch-and-lag) needs no shader, only a figure with a rig. A small issue for `runtime/rig` would do.
+2. **Stretch and lag from speed is the cheapest.** The [demo](../../scripts/papers/README.md#stretch-and-lag) needs no shader, only a figure with a rig. A small issue for `runtime/rig` would do. Withdrawn, see above.
 3. **Flat sprites that take light wait** until someone has looked at a patent.
 
 ## The shortlist
@@ -39,4 +44,4 @@ A jump and a hit of the marionette, above as it is animated, below with stretch 
 
 ![A jump and a hit](2d-techniques/lag.png)
 
-**No real graphics chip was timed.** In software rendering the mist added 12% to the frame of the lit gatehouse on the screen of a phone. Stretch and lag double the script for the vertices of a figure, from 0.15 to 0.28 ms. The [page of the demos](../../scripts/papers/README.md) has how they work, how they differ from their sources, what was measured, commands and limits. No person has seen them move yet.
+**No real graphics chip was timed.** In software rendering the mist added 12% to the frame of the lit gatehouse on the screen of a phone. Stretch and lag double the script for the vertices of a figure, from 0.15 to 0.28 ms. The [page of the demos](../../scripts/papers/README.md) has how they work, how they differ from their sources, what was measured, commands and limits. A person has seen them move since, see the first impressions.

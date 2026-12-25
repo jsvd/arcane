@@ -5,11 +5,12 @@ import { host } from "../../../runtime/host/index.ts";
 import type { FrameInput, FrameOutput } from "../../../runtime/host/types.ts";
 import { _finishFrame } from "../../../runtime/rendering/loop.ts";
 import { createMist, STEP } from "./mist.ts";
-import type { Gust, Image, Kind, Mist } from "./mist.ts";
+import type { Gust, Image, Kind, Look, Mist } from "./mist.ts";
 import { createScene, PICTURE } from "./scene.ts";
 import type { Cover, Point } from "./scene.ts";
 
 const KINDS: [Kind, string][] = [["flows", "Makes way"], ["plain", "Ignores you"], ["none", "No mist"]];
+const LOOKS: [Look, string][] = [["soft", "Smooth"], ["pixels", "Pixel art"]];
 
 const STYLE = `
 #mist { position: fixed; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: #15161f; font: 400 15px/1.35 system-ui, sans-serif; color: #f4efe2;
@@ -170,6 +171,10 @@ async function run(stage: any, note: any, fail: (error: unknown) => void): Promi
     kind = name;
     buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(KINDS[i][0] === name)));
   };
+  const looks = LOOKS.map(([name, text], i) => make("button", { "aria-pressed": String(i === 0), onclick: () => {
+    mist.setLook(name);
+    looks.forEach((button, k) => button.setAttribute("aria-pressed", String(k === i)));
+  } }, text));
   let timing = false;
   const measure = make("button", { onclick: async () => {
     timing = measure.disabled = true;
@@ -184,6 +189,7 @@ async function run(stage: any, note: any, fail: (error: unknown) => void): Promi
   document.querySelector("body").append(make("section", { id: "mist" }, stage, make("div", { class: "panel" },
     make("p", {}, "Drag to walk: the mist opens before you, closes behind you and flows around walls."),
     make("div", { class: "row", role: "group", "aria-label": "Mist" }, ...buttons),
+    make("div", { class: "row", role: "group", "aria-label": "Look of the mist" }, ...looks),
     make("div", { class: "row" }, make("button", { onclick: swing }, "Swing the sword"), measure), note)));
   resize();
 
