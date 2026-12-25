@@ -34,10 +34,13 @@ const FERN = ["#..#..#", ".#.#.#.", "..###..", "#..#..#", ".#.#.#.", "..###..", 
 const fern = uploadRgbaTexture("gatehouse fern", 7, 7,
   new Uint8Array(FERN.flatMap((row) => [...row].flatMap((dot) => [255, 255, 255, dot === "#" ? 255 : 0]))));
 
-/** One lamp hangs upstairs beside the guard's post, one downstairs beside the gate. */
+/**
+ * One lamp hangs upstairs beside the guard's post, one downstairs beside the gate. That one is close under the ceiling:
+ * right over the head of the hero it would put the whole floor into his shadow.
+ */
 const LAMPS: readonly SpaceLight[] = [
   { x: 40, y: 168, z: 300, radius: 640, r: 1, g: 0.75, b: 0.5, intensity: 2.6 },
-  { x: 224, y: 300, z: 112, radius: 480, r: 0.6, g: 0.78, b: 1, intensity: 2.4 },
+  { x: 224, y: 300, z: 168, radius: 480, r: 0.6, g: 0.78, b: 1, intensity: 4.4 },
 ];
 const AMBIENT = { r: 0.16, g: 0.17, b: 0.24 };
 

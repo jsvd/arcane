@@ -133,7 +133,9 @@ game.onFrame(({ vpW, vpH }) => {
   hud.text(`Guard ${state.guard.hp}/${GUARD_HP}${state.guard.dazed ? "  dazed" : state.guard.seen ? "  sees you" : ""}`, 108, 68, { scale: 1.5 });
   hud.bar(16, 90, state.bat.hp / BAT_HP, { fillColor: rgb(150, 120, 214) });
   hud.text(`Bat ${state.bat.hp}/${BAT_HP}${state.bat.rest ? "  rests" : ""}`, 108, 90, { scale: 1.5 });
-  hud.text(`T Light: ${lit?.shadows ?? "off"}   M Mist: ${mist ? "on" : "off"}`, 16, 112, { scale: 1.25, tint: GRAY });
+  // One below the other, because the key of the guard hangs beside them on a narrow screen
+  hud.text(`T Light: ${lit?.shadows ?? "off"}`, 16, 112, { scale: 1.25, tint: GRAY });
+  hud.text(`M Mist: ${mist ? "on" : "off"}`, 16, 128, { scale: 1.25, tint: GRAY });
   // At the lower edge, whatever the shape of the window
   const hasHelp = vpW >= 760; // On a narrow screen the lines would be cut off, and the buttons say the same
   const bottom = hasHelp ? vpH : vpH + 44;
