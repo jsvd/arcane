@@ -3,7 +3,7 @@ import { recordFrame } from "../../../runtime/testing/index.ts";
 import { costOf, MAX_ROUNDS, measure, median, MIN_ROUNDS, quantile, slowdown } from "./measure.ts";
 import type { Job, Meter, Run } from "./measure.ts";
 import { formatMs, nameOf, reportText, ROWS, sentence, warnings } from "./report.ts";
-import { LIGHTS, loadScene, NO_LIGHT, TYPICAL } from "./scene.ts";
+import { darkOf, levelOf, LIGHTS, loadScene, NO_LIGHT, sameLight, TYPICAL } from "./scene.ts";
 import type { Light } from "./scene.ts";
 
 const VIEW = { width: 800, height: 600 };
@@ -34,7 +34,7 @@ function pretend({ overhead = 0, slower = 0, scale = 1 } = {}) {
 describe("the light benchmark", () => {
   it("draws every pixel once, with all lamps and boxes", () => {
     const draw = loadScene();
-    for (const light of LIGHTS) {
+    for (const light of LIGHTS.filter(({ kind }) => kind !== "level")) {
       const { sprites, lighting } = recordFrame(() => draw(light, VIEW));
       assert.equal(sprites.length, 1);
       const { x, y, w, h } = sprites[0];
@@ -48,10 +48,54 @@ describe("the light benchmark", () => {
     assert.equal(recordFrame(() => draw(NO_LIGHT, VIEW, 3)).sprites.length, 3);
   });
 
-  it("has every kind of light in the table once", () => {
-    const shown = [NO_LIGHT, ...ROWS.flatMap(({ lights }) => lights)].map(nameOf);
-    assert.deepEqual([...shown].sort(), LIGHTS.map(nameOf).sort());
-    assert.equal(new Set(shown).size, 32);
+  it("draws a level tile by tile, with the same boxes and pictures in any light", () => {
+    const draw = loadScene();
+    for (const view of [VIEW, { width: 800, height: 1460 }, { width: 1280, height: 720 }]) {
+      for (const boxes of [16, 64]) {
+        const solids = levelOf(boxes, view);
+        assert.equal(solids.length, boxes);
+        const places = ({ sprites }: ReturnType<typeof recordFrame>) => sprites.map(({ x, y, w, h, depth, textureId }) => ({ x, y, w, h, depth, textureId }));
+        const dark = recordFrame(() => draw({ kind: "level", lamps: 0, boxes }, view));
+        assert.equal(dark.lighting.space, undefined);
+        // Ground everywhere: the middle of a tile of 128 by 64 pixels belongs to every place
+        const ground = dark.sprites.filter(({ w, h }) => w === 128 && h === 80);
+        for (let i = 0; i < 400; i++) {
+          const [x, y] = [(i % 20 + 0.5) / 20 * view.width, (Math.floor(i / 20) + 0.5) / 20 * view.height];
+          assert.ok(ground.some((s) => Math.abs(x - s.x - 64) / 64 + Math.abs(y - s.y - 32) / 32 <= 1), `nothing at ${x}, ${y}`);
+        }
+        for (const lamps of [1, 4, 8]) {
+          const lit = recordFrame(() => draw({ kind: "level", lamps, boxes }, view));
+          assert.deepEqual(places(lit), places(dark));
+          assert.ok(lit.sprites.every(({ inSpace, materialId }) => inSpace && materialId));
+          const { lights } = lit.lighting.space!;
+          assert.equal(lights.length, lamps);
+          const inside = lights.filter(({ x, y, z }) => solids.some(({ area, bottom, top }) =>
+            x > area.x0 && x < area.x1 && y > area.y0 && y < area.y1 && z > bottom && z < top));
+          assert.deepEqual(inside, [], "a lamp in a box lights nothing");
+        }
+      }
+    }
+  });
+
+  it("has every kind of light in the table once, besides what they are compared with", () => {
+    const shown = ROWS.flatMap(({ lights }) => lights);
+    const dark = LIGHTS.filter((light) => sameLight(light, darkOf(light)));
+    assert.deepEqual(dark.map(nameOf), ["No light", "Level, 16 boxes", "Level, 64 boxes"]);
+    assert.deepEqual([...dark, ...shown].map(nameOf).sort(), LIGHTS.map(nameOf).sort());
+    assert.equal(new Set(LIGHTS.map(nameOf)).size, 40);
+  });
+
+  it("keeps the kinds of version 1, so that results can be compared", () => {
+    assert.equal(LIGHTS.findIndex(({ kind }) => kind === "level"), 32);
+    const { sprites, lighting } = recordFrame(() => loadScene()(TYPICAL, VIEW));
+    // As written down from version 1
+    assert.deepEqual([sprites.length, lighting.space!.lights[1].x, lighting.space!.boxes[0], lighting.space!.lights[0].intensity], [1, 675, 195, 4]);
+  });
+
+  it("compares a level with the same level in the dark", () => {
+    const level = (lamps: number): Light => ({ kind: "level", lamps, boxes: 16 });
+    const run: Run = { jobs: jobsOf(NO_LIGHT, level(0), level(4)), rounds: [[1, 3, 5], [1, 3, 5], [1, 3, 5]], growth: 1, seconds: 1 };
+    assert.deepEqual([0, 1, 2].map((job) => costOf(run, job).ms), [1, 3, 2]);
   });
 
   for (const overhead of [0, 9]) {
@@ -72,8 +116,8 @@ describe("the light benchmark", () => {
     const jobs = jobsOf(...LIGHTS);
     const { rounds } = await measure(jobs, meter, options);
     assert.ok(rounds.length >= MIN_ROUNDS && rounds.length <= MAX_ROUNDS);
-    const orders = rounds.map((_, r) => log.slice(log.length - (r + 1) * 32, log.length - r * 32));
-    for (const order of orders) assert.equal(new Set(order).size, 32);
+    const orders = rounds.map((_, r) => log.slice(log.length - (r + 1) * 40, log.length - r * 40));
+    for (const order of orders) assert.equal(new Set(order).size, 40);
     assert.equal(new Set(orders.map((order) => order.join())).size, rounds.length);
   });
 
@@ -132,7 +176,7 @@ describe("the light benchmark", () => {
     const text = reportText(run, { device: "Phone", gpu: "chip", browser: "Browser 1", method: "Timed.", stopped: false, interruptions: 0, sizes });
     assert.match(text, /This screen: 1080x2092 pixels, the game sees 800x1550\nnone 0\.50±0\.00\n/);
     assert.match(text, /\nrays 16 boxes: -  2\.1±0\.10  -\n/);
-    assert.match(text, /\nrays 256 boxes: -  -  -$/);
+    assert.match(text, /\nrays 256 boxes: -  -  -\nlevel 16 boxes: -  -  -\nlevel 64 boxes: -  -  -$/);
     assert.match(text, /3 rounds in 55 s\. Three times the pictures took 2\.97 times as long/);
     assert.equal(sentence({ ...run, rounds: [[0.5, 30, NaN]] }, 0), "Rays with 16 boxes and 4 lamps cost 29.5 ms. That is more than the 16.7 ms that a frame has.");
     assert.match(sentence({ ...run, rounds: [[0.5, NaN, NaN]] }, 0), /were not timed/);

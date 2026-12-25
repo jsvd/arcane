@@ -90,7 +90,7 @@ Save a change to reload the game. A game on `step` goes on at the same tick, and
 
 ## Features
 
-**Rendering**: Sprites, shapes, tilemaps, parallax, MSDF text, post-processing (bloom, CRT), custom WGSL shaders, 2D global illumination, masks, normal maps and glow. Optional [light for stacked floors](docs/spatial.md#light) with shadows, not timed on a real graphics card yet
+**Rendering**: Sprites, shapes, tilemaps, parallax, MSDF text, post-processing (bloom, CRT), custom WGSL shaders, 2D global illumination, masks, normal maps and glow. Optional [light for stacked floors](docs/spatial.md#light) with shadows, too slow for the full screen of a phone in the worst case
 
 **Animation**: Sprite sheets, state machines, transitions, blending, frame events, meshes and characters with bones
 

@@ -16,7 +16,7 @@ import { createWebStorage } from "./storage.ts";
 import { STRANGE_GAMEPAD } from "./unsupported.ts";
 import type { Unsupported } from "./unsupported.ts";
 
-type Layout = Pick<FrameOutput, "touchControls" | "minViewport">;
+type Layout = Pick<FrameOutput, "touchControls" | "minViewport" | "maxPixelRatio">;
 
 export type Game = {
   /** Load the entry module of the game. */
@@ -103,10 +103,10 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
     audio.unlock();
     input.hold(finger, keys);
   });
-  let { minViewport } = layout;
+  let { minViewport, maxPixelRatio } = layout;
   const arrange = (next: Layout) => {
     controls.show(next.touchControls);
-    ({ minViewport } = next);
+    ({ minViewport, maxPixelRatio } = next);
   };
   arrange(layout);
 
@@ -114,14 +114,12 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
   /** CSS pixels for each logical pixel of the game. */
   let pictureScale = 1;
   const readInput = (): FrameInput => {
-    const ratio = window.devicePixelRatio;
     // A hidden page can have no size, which no GPU texture can
     const width = Math.max(canvas.clientWidth, 1);
     const height = Math.max(canvas.clientHeight, 1);
-    const [w, h] = [Math.round(width * ratio), Math.round(height * ratio)];
-    if (canvas.width !== w) canvas.width = w;
-    if (canvas.height !== h) canvas.height = h;
-    const { viewport, scale } = fitViewport({ width, height }, minViewport, ratio);
+    const { viewport, scale, picture } = fitViewport({ width, height }, minViewport, window.devicePixelRatio, maxPixelRatio);
+    if (canvas.width !== picture.width) canvas.width = picture.width;
+    if (canvas.height !== picture.height) canvas.height = picture.height;
     pictureScale = scale;
     const gamepad = gamepads.read(connectedPads());
     if (gamepad.pressed.length) audio.unlock();

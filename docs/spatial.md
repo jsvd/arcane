@@ -308,11 +308,23 @@ drawSprite({ ...heroSprite, inSpace: { ...body(hero), upright: true } }); // a f
 
 - **It is off** until a frame calls it, and lasts for that frame. Only sprites with `inSpace` are lit by it. The others look as before.
 - **`inSpace` is the box that a sprite shows**, the same one that `drawOrder` gets. With that box each pixel is a point on the top or on one of the two sides. The image has to be where `spaceToPixels` puts the box. A figure is `upright`: a flat picture on the middle of its box, lit from all sides.
-- **`shadows: "rays"`** tests the line from each pixel to each lamp against every box. **`"floors"`** only tests whether that line crosses a floor, so there are fewer boxes. Light then goes through walls and actors. The result repeats which one is used, so that the game can show it.
+- **`shadows: "rays"`** tests the line from each pixel to each lamp against every box. **`"floors"`** only tests whether that line crosses a floor. Light then goes through walls and actors. It saves only the boxes that it leaves out: with the same boxes it was 16% faster on a phone. The result repeats which one is used, so that the game can show it.
 - **A frame takes 8 lamps and 256 boxes.** A solid with openings is several boxes, and one that no lamp reaches is none. What does not fit is left out, counted in `leftOut` and named once in the console.
 - **Give it the whole level**, not the solids of a cutaway. A roof that was taken out of the picture still keeps the light off, and the light does not jump when the view opens.
 - **Each pixel of the image is lit as one place**, so shadows have the pixels of the art at any zoom.
 - A lamp inside a solid lights nothing. An intensity of 1 is full light at a distance of one tile.
+
+**What a phone can take.** The time goes with the pixels, times the tests for each: one for every lamp that reaches a sprite and every box that can stand between the two. The others are skipped, without a change in the picture.
+
+| | Tests for a pixel | 4 ms on an iPhone allow |
+| --- | --- | --- |
+| Ground drawn as one large sprite | *lamps × boxes*. Everything is over it | 16 on its whole screen: 1 lamp and 16 boxes, or 4 and 4 with floors. 64 at 1280 × 720 |
+| A level drawn tile by tile, a sprite for each of `tileParts` | About 2 with 16 boxes and 4 lamps that reach 8 tiles, 3 with 64 boxes, 1 in the gatehouse | **Not timed yet.** By the numbers above it should fit |
+
+- **Draw floors and walls in tiles** and give lamps a radius that ends. A sprite is one unit: a box that can shade a corner of it is tested for all of it.
+- **Let the player switch it off**, and start without it on phones. One iPhone was timed, and no computer.
+- `setMaxPixelRatio(1)` lets a page draw 2 to 9 times fewer pixels on a phone, with softer edges. See [Phones](browser.md#phones).
+- The [audit](audits/lighting-elevation.md#the-first-device-an-iphone) has all numbers, and a page to time another device.
 
 **Light decides nothing.** It is a picture, rounded, and not there in a test without a window. Whether a guard sees the hero is for [`checkLine`](#lines-for-sight-and-projectiles) to say. `lightSpace` throws in a rule. The [gatehouse](../demos/two-storey-encounter/README.md) uses it, with T to change or switch it off. How it works and what it was compared with is in [Architecture](architecture.md#light-in-space).
 

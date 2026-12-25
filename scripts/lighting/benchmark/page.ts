@@ -86,7 +86,7 @@ export function showPage(): void {
 
   const showStart = () => show("start",
     make("h1", {}, "What does light cost this device?"),
-    make("p", {}, `Arcane draws stone ground in ${LIGHTS.length} kinds of light and times the graphics chip. This takes about a minute.`),
+    make("p", {}, `Arcane draws ground and rooms in ${LIGHTS.length} kinds of light and times the graphics chip. This takes about a minute.`),
     make("p", {}, "Keep the page in front, and do not charge the phone. It may get warm."),
     make("button", { class: "main", onclick: () => void run() }, "Start"),
     make("p", { class: "small" }, "Nothing is sent anywhere. At the end you can copy the result."));

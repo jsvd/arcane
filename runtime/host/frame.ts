@@ -299,6 +299,7 @@ export const draft: {
   audio: AudioCommand[];
   touchControls: TouchControls;
   minViewport: { width: number; height: number };
+  maxPixelRatio: number | null;
 } = {
   background: { r: 0.35, g: 0.35, b: 0.425 },
   lighting: {
@@ -312,6 +313,7 @@ export const draft: {
   touchControls: { buttons: [], directions: {}, diagonals: false },
   // The size of a new native window
   minViewport: { width: 800, height: 600 },
+  maxPixelRatio: null,
 };
 
 /**

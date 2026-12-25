@@ -440,6 +440,21 @@ describe("the input of a page", () => {
     assert.deepEqual(seen(844, 300, [800, 600]), [1688, 600, 1, 0.5]);
   });
 
+  it("draws fewer pixels where a game sets a limit, and never changes a screen that has no more than that", () => {
+    const seen = (width: number, height: number, pixelRatio: number, most: number | null) => {
+      const { viewport, scale, picture } = fitViewport({ width, height }, { width: 800, height: 600 }, pixelRatio, most);
+      return [viewport.width, viewport.height, +viewport.scale.toFixed(4), scale, picture.width, picture.height];
+    };
+    // An iPhone: 1290 by 2355 pixels of the screen for 800 by 1460 of the game
+    assert.deepEqual(seen(430, 785, 3, null), [800, 1460, 1.6125, 0.5375, 1290, 2355]);
+    assert.deepEqual(seen(430, 785, 3, 1), [800, 1460, 1, 0.5375, 800, 1460]);
+    assert.deepEqual(seen(430, 785, 3, 1.5), [800, 1460, 1.5, 0.5375, 1200, 2191]);
+    for (const most of [1, 2, null]) {
+      assert.deepEqual(seen(1000, 700, 1, most), [1000, 700, 1, 1, 1000, 700]);
+      assert.deepEqual(seen(400, 700, 1, most), [800, 1400, 0.5, 0.5, 400, 700]);
+    }
+  });
+
   it("cannot tell a button on the screen from a key", () => {
     const frames = (down: (input: PageInput, key: string, code: string) => void, up: (input: PageInput, code: string) => void) => {
       const input = new PageInput();

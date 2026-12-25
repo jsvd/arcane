@@ -289,6 +289,22 @@ export function setMinViewport(width: number, height: number): void {
 }
 
 /**
+ * Limit how many pixels of the screen one logical pixel gets along a side. A phone has 1.5 to 3, so it draws two to nine
+ * times as many pixels as the game has, and light and effects cost that much more. With 1 the page draws the picture in the
+ * size of the game and the browser makes it larger, with softer edges for text too. Screens that do not have more pixels
+ * than the game show the same as before. A native window does not do this.
+ *
+ * @param most - 1 or more. `Infinity`, the default, is as sharp as the screen allows.
+ *
+ * @example
+ * setMaxPixelRatio(shadows ? 1 : Infinity); // A quality setting of the player
+ */
+export function setMaxPixelRatio(most: number): void {
+  if (!(most >= 1)) throw new Error(`setMaxPixelRatio(): ${most} is not 1 or more`);
+  draft.maxPixelRatio = most === Infinity ? null : most;
+}
+
+/**
  * Get the display scale factor (e.g. 2.0 on Retina/HiDPI, 1.0 on standard displays).
  */
 export function getScaleFactor(): number {
