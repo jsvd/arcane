@@ -131,7 +131,7 @@ The second `sed` makes the links absolute, because the page of a release has no 
 ## 9. Playable demos
 
 <a id="playable-demos"></a>
-`node scripts/build-pages.mjs` builds five games and a page that lists them into `dist/pages`. Look at it first, also as narrow as a phone. It needs a web server, because browsers load no modules from files:
+`node scripts/build-pages.mjs` builds six games and a page that lists them into `dist/pages`. Look at it first, also as narrow as a phone. It needs a web server, because browsers load no modules from files:
 
 ```bash
 node scripts/build-pages.mjs

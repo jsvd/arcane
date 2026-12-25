@@ -136,9 +136,12 @@ arcane explain player.hp --writers     # Which rules write a field. Also: arcane
 
 ## Demo Projects
 
-Platformer, Roguelike, Breakout, Tower Defense, Card Battler, Sokoban, Asteroids, Physics Playground, Isometric Dungeon, Hex Strategy, and more.
+[The Museum Cat](demos/museum-cat/README.md) is a finished game: five rooms, menus, saves, sounds and controls for a phone.
+
+Also: Platformer, Roguelike, Breakout, Tower Defense, Card Battler, Sokoban, Asteroids, Physics Playground, Isometric Dungeon, Hex Strategy, and more.
 
 ```bash
+arcane dev demos/museum-cat/src/visual.ts
 arcane dev demos/platformer/platformer-visual.ts
 arcane dev demos/roguelike/roguelike-visual.ts
 ```

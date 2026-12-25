@@ -45,6 +45,7 @@ const builds = {
   "/tools/breakout/": build("demos/breakout/breakout-visual.ts", { debug: true }),
   "/tools/sprites/": build("demos/sprite-demo/sprite-demo.ts", { debug: true }),
   "/tools/platformer/": build("demos/gamepad-platformer/gamepad-platformer.ts", { debug: true, title: "Pad", icon: join(root, "scripts/browser/scenes/disk.png") }),
+  "/tools/cat/": build("demos/museum-cat/src/visual.ts", { debug: true }),
   "/tools/gatehouse/": build(GATEHOUSE, { debug: true }),
   "/tools/unknown/": build("scripts/browser/unknown.ts", { debug: true, allow: ['the effect "glitter"'] }),
   "/tools/device/": build("scripts/browser/device.ts", { debug: true }),
@@ -134,6 +135,25 @@ const played = {
     await page.close();
   },
 
+  // A whole room takes minutes on the CPU: demos/museum-cat/tools/night.ts
+  async "the museum cat begins its first room on a phone, and follows the thumb"() {
+    const { menuLayout, touchLayout } = await import("../demos/museum-cat/src/layout.ts");
+    const size = { width: 390, height: 844 };
+    const page = await open("/tools/cat/", { ...size, touch: true });
+    const [play] = menuLayout("title", 3, size).items;
+    await page.tap(Math.round(play.x + play.w / 2), Math.round(play.y + play.h / 2));
+    await page.until(agent("inspect('clock')"), "the first tick of the room", 90);
+    const start = await page.evaluate(agent("inspect('cat')"));
+    const { stick } = touchLayout(size);
+    const thumb = (x) => ({ id: 1, x: Math.round(x), y: Math.round(stick.y) });
+    await page.touches("touchStart", [thumb(stick.x)]);
+    await page.touches("touchMove", [thumb(stick.x + stick.r)]);
+    await page.until(agent(`inspect('cat').x > ${start.x + 20}`), "a cat that walks to the right", 90);
+    await page.touches("touchEnd", []);
+    assert.equal(await page.evaluate(agent("inspect('level')")), "first-vase");
+    if (pictures) writeFileSync(join(pictures, "museum-cat.png"), await page.screenshot());
+    await closeClean(page);
+  },
   async "a new project is built with its own files and played"() {
     const folder = mkdtempSync(join(tmpdir(), "arcane-project-"));
     try {
