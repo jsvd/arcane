@@ -21,7 +21,14 @@ export function handsOf(tab, { touch }) {
     },
     /** Tap a thing in the picture. */
     async thing(id) {
-      const { x, y } = await tab.evaluate(`__studio.at(${JSON.stringify(id)})`);
+      // The building may still grow into its room
+      let at;
+      for (let last = null; JSON.stringify(at) !== last || !at;) {
+        last = JSON.stringify(at);
+        at = await tab.evaluate(`__studio.at(${JSON.stringify(id)})`);
+        await tab.frames(2);
+      }
+      const { x, y } = at;
       await press(x, y);
       await settled();
     },

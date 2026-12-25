@@ -1,7 +1,7 @@
 // Node 24. Play one whole session twice: once with fingers or a mouse on the page in Chromium, and once with the tools
 // of the MCP server and no page. After every step both have to show the same.
 //
-//   node scripts/studio/check.mjs [--pictures <folder>]
+//   node scripts/studio/check.mjs [--pictures <folder>] [--only twice|shared|static]
 //
 // Then an agent and a person share one page. The agent is a script here, not a model. Both work on copies of the project.
 import assert from "node:assert/strict";
@@ -17,7 +17,7 @@ import { makeSandbox } from "./sandbox.mjs";
 import { serveStudio } from "./serve.mjs";
 import { MCP_TOOLS } from "./tools.ts";
 
-const { values: { pictures } } = parseArgs({ options: { pictures: { type: "string" } } });
+const { values: { pictures, only } } = parseArgs({ options: { pictures: { type: "string" }, only: { type: "string" } } });
 if (!findChrome()) {
   console.error("There is no Chromium. Install one, or set CHROME_PATH");
   process.exit(77);
@@ -212,6 +212,8 @@ async function prepared(name, screen) {
   const server = await serve({ "/some/path/": buildStudio() });
   try {
     const { tab, hands } = await openPage(`${server.url}/some/path/?light=off`, screen);
+    // From downstairs the upper floor is cut open, and the cracked tile is not in the picture
+    for (let i = 0; i < 8; i++) await hands.thing("upper(4,0)");
     for (const [i, thing] of ["crack", "bat", "guard"].entries()) {
       await hands.button("Stop and point at something");
       await hands.thing(thing);
@@ -238,11 +240,12 @@ async function prepared(name, screen) {
 try {
   const phone = { width: 390, height: 844, touch: true };
   const desk = { width: 1280, height: 800, touch: false };
-  await playTwice("phone", phone);
-  await playTwice("desk", desk);
-  await share("shared-phone", phone);
-  await share("shared-desk", desk);
-  await prepared("static-phone", phone);
+  const parts = {
+    twice: async () => { await playTwice("phone", phone); await playTwice("desk", desk); },
+    shared: async () => { await share("shared-phone", phone); await share("shared-desk", desk); },
+    static: () => prepared("static-phone", phone),
+  };
+  for (const [part, run] of Object.entries(parts)) if (!only || only === part) await run();
   console.log(`      ${chrome.version}, software rendering`);
 } finally {
   await chrome.close();

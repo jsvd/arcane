@@ -436,7 +436,7 @@ async function useAsAgent(name: string, args: Record<string, any>) {
     hideCursor = setTimeout(() => cursor.classList.add("away"), 6000);
   }
   const reply = await session.call(name, args, "agent");
-  if (reply.ok) hear(reply);
+  if (reply.ok && reply.where) hear(reply);
   render();
   if (target && PACE) await pause(PACE / 2);
   return reply;

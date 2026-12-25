@@ -62,6 +62,7 @@ const look = () => tab.evaluate("__studio.session.observe()");
 /** Write down what the person did since the last time. */
 async function note() {
   for (const { at, ...call } of await tab.evaluate("window.calls.splice(0)")) {
+    if (call.tool === "observe") continue; // How these hands wait for the page
     appendFileSync(join(out, "calls.jsonl"), `${JSON.stringify({ at: time(at), who: "person", ...call })}\n`);
   }
 }
