@@ -110,6 +110,13 @@ describe("frame input", () => {
     assert.deepEqual(seen, [false, true]);
   });
 
+  it("says in which frame the player leaves", () => {
+    const seen: boolean[] = [];
+    R.onFrame(() => { seen.push(R.isLeaving()); });
+    for (const leaving of [undefined, true, undefined]) playFrame({ leaving });
+    assert.deepEqual(seen, [false, true, false]);
+  });
+
   it("presses an action once when a stick is pushed, until it has come back", () => {
     const map = createInputMap(WASD_ARROWS);
     const seen: string[] = [];

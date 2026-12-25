@@ -46,6 +46,7 @@ const builds = {
   "/tools/gatehouse/": build(GATEHOUSE, { debug: true }),
   "/tools/unknown/": build("scripts/browser/unknown.ts", { debug: true, allow: ['the effect "glitter"'] }),
   "/tools/device/": build("scripts/browser/device.ts", { debug: true }),
+  "/tools/leaving/": build("scripts/browser/leaving.ts", { debug: true }),
   "/tools/replay/": build("scripts/browser/replay.ts", { debug: true }),
 };
 /** Still pictures. Each is compared with the native window. */
@@ -306,6 +307,29 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     await laptop.until(`${seen}.length === 2`, "the first touch");
     assert.deepEqual(await laptop.evaluate(seen), ["touch false, reduced motion false", "touch true, reduced motion false"]);
     await closeClean(laptop);
+  },
+
+  async "a game gets one last frame when the page is hidden or closed, and can still save in it"() {
+    const page = await open("/tools/leaving/");
+    const saved = () => page.evaluate(`JSON.parse(localStorage.getItem("arcane:/tools/leaving/:left"))`);
+    await page.call("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", text: "a" });
+    await page.frames(3);
+    assert.equal(await saved(), null);
+    // Another tab in front of this one. It hides a page, and that page gets no more frames
+    const other = await browser.open();
+    await other.call("Page.bringToFront");
+    await page.until("document.hidden", "the page to be hidden");
+    assert.deepEqual(await saved(), { left: 1, dt: 0, held: false });
+    await page.evaluate("void window.dispatchEvent(new Event('pagehide'))");
+    assert.equal((await saved()).left, 1, "a page that is hidden and then closed has left once");
+    await page.call("Page.bringToFront");
+    await page.until("!document.hidden", "the page to come back");
+    await page.frames(3);
+    // To another page. It has the same storage
+    await page.go(`${server.url}/tools/hunt/`);
+    assert.equal((await saved()).left, 2);
+    await other.close();
+    await page.close();
   },
 
   async "a gamepad plays"() {

@@ -295,6 +295,7 @@ fn frame_input(state: &RenderState, gamepads: Option<&mut GamepadManager>) -> Fr
         gamepad: gamepads.map(read_gamepad).unwrap_or_default(),
         touches: state.touch.points().map(|TouchPoint { id, x, y }| Touch { id, x, y }).collect(),
         touch_device: state.touch.was_used(),
+        leaving: state.closing,
         sounds_ended: Vec::new(),
     }
 }

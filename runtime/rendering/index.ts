@@ -107,7 +107,7 @@ export type { PlaceholderShape, PlaceholderOptions } from "./placeholder.ts";
 export { placeholder, quickPlaceholder, PLACEHOLDER_COLORS } from "./placeholder.ts";
 
 // Game loop
-export { onFrame, getDeltaTime } from "./loop.ts";
+export { onFrame, getDeltaTime, isLeaving } from "./loop.ts";
 
 // Tilemap
 export type { TilemapId, TilemapOptions } from "./types.ts";

@@ -33,6 +33,8 @@ pub struct FrameInput {
     pub gamepad: Gamepad,
     pub touches: Vec<Touch>,
     pub touch_device: bool,
+    /// The window closes after this frame.
+    pub leaving: bool,
     /// Instances of sounds. Rarely any, so it is left out when empty.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sounds_ended: Vec<f64>,
@@ -88,6 +90,7 @@ impl Default for FrameInput {
             gamepad: Gamepad::default(),
             touches: Vec::new(),
             touch_device: false,
+            leaving: false,
             sounds_ended: Vec::new(),
         }
     }

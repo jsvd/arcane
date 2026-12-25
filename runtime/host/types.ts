@@ -55,6 +55,8 @@ export type FrameInput = {
   touchDevice?: boolean;
   /** The player asked the system for less motion. Hosts that cannot tell leave it out. */
   reducedMotion?: boolean;
+  /** The player goes away now: the page is hidden or closed, or the window closes. It may be the last frame, and takes no time. */
+  leaving?: boolean;
   /** Instances of sounds that ended on their own since the previous frame. Hosts that cannot tell leave it out. */
   soundsEnded?: readonly number[];
 };

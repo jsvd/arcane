@@ -121,6 +121,8 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
   arrange(layout);
 
   let dt = 0;
+  /** The frame that runs now is the one in which the player leaves. */
+  let leaving = false;
   /** CSS pixels for each logical pixel of the game. */
   let pictureScale = 1;
   const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -135,7 +137,7 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
     const gamepad = gamepads.read(connectedPads());
     if (gamepad.pressed.length) audio.unlock();
     const touchDevice = document.body.classList.contains("touch");
-    return { ...input.read(dt, viewport, gamepad), touchDevice, reducedMotion: lessMotion.matches };
+    return { ...input.read(dt, viewport, gamepad), touchDevice, reducedMotion: lessMotion.matches, leaving };
   };
 
   const audio = createAudioPlayer(new AudioContext(), fail);
@@ -167,17 +169,34 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
   let firstFrame = 0;
   const scriptTimes: number[] = [];
   let last: number | null = null;
-  const frame = (now: number) => {
-    if (stopped) return;
-    dt = last === null ? 0 : Math.min((now - last) / 1000, MAX_FRAME);
-    last = now;
-    const before = performance.now();
+  const play = () => {
     try {
       window.__frameCallback?.();
     } catch (error) {
       console.error(error);
-      return stop(`The game stopped. ${error}`);
+      stop(`The game stopped. ${error}`);
     }
+  };
+  // Browsers say the one, the other, or both. A hidden page gets no frames, so this one runs at once
+  let away = false;
+  const leave = () => {
+    if (away || stopped || last === null) return;
+    away = leaving = true;
+    dt = 0;
+    release();
+    play();
+    leaving = false;
+  };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) leave(); });
+  window.addEventListener("pagehide", leave);
+  const frame = (now: number) => {
+    if (stopped) return;
+    away = false;
+    dt = last === null ? 0 : Math.min((now - last) / 1000, MAX_FRAME);
+    last = now;
+    const before = performance.now();
+    play();
+    if (stopped) return;
     if (!firstFrame) {
       firstFrame = performance.now();
       performance.mark("arcane:first-frame");
