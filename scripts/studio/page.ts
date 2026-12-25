@@ -1,4 +1,5 @@
 /** The shared page: draws what the session shows, and turns clicks into its tools. It has no state of the game itself. */
+import { startOptions } from "../../runtime/game/start.ts";
 import { getMouseWorldPosition, getViewportSize, isMouseButtonPressed, onFrame, setBackgroundColor, setCamera, setMinViewport } from "../../runtime/rendering/index.ts";
 import type { Point, StudioGame } from "./game.ts";
 import type { Answer, Note } from "./notes.ts";
@@ -11,6 +12,8 @@ const { document, window, fetch, EventSource, ResizeObserver, sessionStorage, lo
 const find = (selector: string): any => document.querySelector(selector);
 const hasServer = document.body.dataset.kind === "server";
 const options = new URLSearchParams(location.search);
+// A page for testing refuses options that nobody asks for
+startOptions({ new: "", light: "", pace: "", reload: "" });
 
 type Child = string | null | false | undefined | any | readonly Child[];
 /** Make an element. `tool` and `args`: what a click calls. */

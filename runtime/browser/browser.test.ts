@@ -13,7 +13,7 @@ import type { PageParts } from "./host.ts";
 import { crossKeys, stickPush } from "./controls.ts";
 import { PageGamepads } from "./gamepad.ts";
 import type { PagePad } from "./gamepad.ts";
-import { fitViewport, keyNames, NO_GAMEPAD, PageInput } from "./input.ts";
+import { fitViewport, keyNames, NO_GAMEPAD, PageInput, takesText } from "./input.ts";
 import * as noAgent from "./no-agent.ts";
 import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, lightNumbers, PLACE_FLOATS, planPass, planReach, viewMatrix } from "./plan.ts";
 import type { Batch, Step } from "./plan.ts";
@@ -491,6 +491,13 @@ describe("the input of a page", () => {
       ["!", "Digit1", ["!", "1"]], ["+", "Equal", ["+", "="]], ["4", "Numpad4", ["4"]], ["q", "KeyA", ["q"]], ["é", "Digit2", ["é"]],
     ];
     for (const [key, code, expected] of names) assert.deepEqual(keyNames({ key, code }), expected);
+  });
+
+  it("leaves the keys to whoever writes into a field of the page", () => {
+    const fields = [{ tagName: "TEXTAREA" }, { tagName: "INPUT", type: "text" }, { tagName: "INPUT", type: "search" }, { tagName: "DIV", isContentEditable: true }];
+    const others = [{ tagName: "BODY" }, { tagName: "CANVAS" }, { tagName: "BUTTON" }, { tagName: "INPUT", type: "range" }, {}, undefined];
+    assert.deepEqual(fields.map(takesText), [true, true, true, true]);
+    assert.deepEqual(others.map(takesText), [false, false, false, false, false, false]);
   });
 
   it("types text, but not shortcuts, and leaves those to the page", () => {
