@@ -448,7 +448,7 @@ function joinPanel(): Child[] {
       copy.textContent = "Selected. Copy it now";
     }
   } } }, "Copy the command");
-  return [h("p", {}, "Paste this into another terminal. It starts Claude Code, which reads your notes and answers them here. It can only offer changes. You decide."), command, h("div", { class: "row" }, copy),
+  return [h("p", {}, "Paste this into another terminal. It starts Claude Code, which reads your notes and answers them here. It can only offer changes. You decide."), h("div", { class: "row" }, copy), command,
     h("p", { class: "soft" }, "Other agents use the MCP server at ", h("code", {}, join!.url))];
 }
 
@@ -488,6 +488,8 @@ function trialPanel() {
   const words = ({ first }: NonNullable<typeof difference>, name: string) => first!.words[name].join(". ") || "That does not happen";
   return [
     h("div", { class: "pair" }, names.map((name) => h("button", { tool: "try_change", args: { note, version: name, blind }, "aria-pressed": String(showing === name), style: `--line:${COLORS[name]}` }, blind ? `Version ${name}` : labelOf(name)))),
+    !difference && h("p", {}, again !== null
+      ? `Do the same again: “${again}”. Then look at the other version. Both start one turn before your note, because they part there.` : `Both start at turn ${from}. Play, then look at the other version.`),
     view.mode === "playing" && actionButtons(),
     difference && (difference.first
       ? h("div", {}, h("p", { class: "soft" }, `Your ${difference.moves === 1 ? "move" : `${difference.moves} moves`} in both. Turn ${difference.first.tick} differs:`),
@@ -495,8 +497,6 @@ function trialPanel() {
       : h("p", { class: "soft" }, `Your ${difference.moves === 1 ? "move goes" : `${difference.moves} moves go`} the same way in both so far.`)),
     // Whoever did not start this, because an agent did, has to see what it is about
     !difference && !blind && answerPaper(session.note(note)!.answer!),
-    !difference && h("p", { class: "soft" }, again !== null
-      ? `Both start one turn before your note, because that turn goes another way now. Do the same again: “${again}”. Then look at the other version.` : `Both start at turn ${from}. Play, then look at the other.`),
     h("div", { class: "last" },
       h("div", { class: "row" }, view.tick > from && button("try_change", `Again from turn ${from}`, { note, version: showing, blind, again: true }), view.mode === "playing" ? button("pause", "Stop") : play()),
       h("div", { class: "row" }, blind ? names.map((name) => button("keep_version", `Take ${name}`, { version: name }, "main")) : [button("keep_version", "Keep the change", { version: "new" }, "main"), button("keep_version", "Drop it", { version: "old" })])),
