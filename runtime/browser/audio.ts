@@ -1,10 +1,7 @@
-/** Plays the sound commands of a frame with Web Audio. */
+/** Plays the sound commands of a frame with Web Audio, as core/src/audio/voice.rs does it for a window. */
 import type { AudioBusName, AudioCommand } from "../host/types.ts";
 
-/** Pixels to the units that distances fall off in, as SPATIAL_SCALE in core/src/audio. */
-const SCALE = 0.01;
-
-type Sound = { loop: boolean; volume: number; bus: AudioBusName; gain: any; source: any; panner?: any };
+type Sound = { volume: number; bus: AudioBusName; gain: any; source: any; panner: any };
 
 export type AudioPlayer = {
   /** Decode the bytes of a sound file. */
@@ -26,19 +23,16 @@ export function createAudioPlayer(context: any, fail: (message: string) => void)
   const buses: Record<AudioBusName, number> = { sfx: 1, music: 1, ambient: 1, voice: 1 };
   const master = context.createGain();
   master.connect(context.destination);
-  let listener = { x: 0, y: 0 };
 
   const setVolume = ({ gain, volume, bus }: Sound) => { gain.gain.value = volume * buses[bus]; };
-  const place = (panner: any, x: number, y: number) => {
-    panner.positionX.value = (x - listener.x) * SCALE;
-    panner.positionY.value = (y - listener.y) * SCALE;
-  };
   const stop = (instance: number) => {
-    sounds.get(instance)?.source.stop();
+    const sound = sounds.get(instance);
+    sound?.source.stop();
+    sound?.gain.disconnect(); // The echo too
     sounds.delete(instance);
   };
 
-  const start = (c: AudioCommand & { type: "play" | "playAt" }) => {
+  const start = (c: AudioCommand & { type: "play" }, now: number) => {
     // Before the first click a loop waits for it. A short sound would come too late
     if (context.state !== "running" && !c.loop) {
       ended.push(c.instance);
@@ -48,24 +42,23 @@ export function createAudioPlayer(context: any, fail: (message: string) => void)
     source.loop = c.loop;
     source.playbackRate.value = c.pitch;
     const gain = context.createGain();
-    const sound: Sound = { loop: c.loop, volume: c.volume, bus: c.bus, gain, source };
-    let out;
-    if (c.type === "playAt") {
-      listener = { x: c.listenerX, y: c.listenerY };
-      out = sound.panner = context.createPanner(); // Inverse distance, equal power
-      place(out, c.x, c.y);
-    } else {
-      out = context.createStereoPanner();
-      out.pan.value = c.pan;
-    }
-    if (c.type === "play" && c.lowPassFreq > 0) {
+    const panner = context.createStereoPanner();
+    panner.pan.value = c.pan;
+    const sound: Sound = { volume: c.volume, bus: c.bus, gain, source, panner };
+    let out = source;
+    if (c.lowPassFreq > 0) {
       const filter = context.createBiquadFilter();
       filter.frequency.value = c.lowPassFreq;
-      source.connect(filter).connect(gain);
-    } else {
-      source.connect(gain);
+      out = out.connect(filter);
     }
-    gain.connect(out).connect(master);
+    if (c.echo > 0) {
+      const behind = context.createDelay();
+      behind.delayTime.value = c.echoDelay / 1000;
+      const quiet = context.createGain();
+      quiet.gain.value = c.echo;
+      out.connect(behind).connect(quiet).connect(gain);
+    }
+    out.connect(gain).connect(panner).connect(master);
     setVolume(sound);
     sounds.set(c.instance, sound);
     source.onended = () => {
@@ -74,11 +67,11 @@ export function createAudioPlayer(context: any, fail: (message: string) => void)
       ended.push(c.instance);
     };
     source.buffer = buffers.get(c.sound);
-    source.start();
+    source.start(now + c.delay / 1000);
   };
 
   /** Loops that the game started before their file was there, by instance. */
-  const waiting = new Map<number, AudioCommand & { type: "play" | "playAt" }>();
+  const waiting = new Map<number, AudioCommand & { type: "play" }>();
 
   return {
     add(sound, bytes, path) {
@@ -87,24 +80,26 @@ export function createAudioPlayer(context: any, fail: (message: string) => void)
         for (const [instance, command] of waiting) {
           if (command.sound !== sound) continue;
           waiting.delete(instance);
-          start(command);
+          start(command, context.currentTime);
         }
       }).catch((error: unknown) => fail(`The sound "${path}" cannot be played. ${error}`));
     },
     run(commands) {
+      const now = context.currentTime; // The same for all, so that they keep time with each other
       for (const c of commands) {
         switch (c.type) {
           case "play":
-          case "playAt":
-            if (buffers.has(c.sound)) start(c);
+            if (buffers.has(c.sound)) start(c, now);
             else if (c.loop) waiting.set(c.instance, c);
             else ended.push(c.instance);
             break;
-          case "move":
-            listener = { x: c.listenerX, y: c.listenerY };
-            for (const { instance, x, y } of c.instances) {
-              const panner = sounds.get(instance)?.panner;
-              if (panner) place(panner, x, y);
+          case "place":
+            for (const { instance, volume, pan } of c.sounds) {
+              const sound = sounds.get(instance);
+              if (!sound) continue;
+              sound.volume = volume;
+              sound.panner.pan.value = pan;
+              setVolume(sound);
             }
             break;
           case "stop":

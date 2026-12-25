@@ -10,6 +10,10 @@ import { drawCircle, drawLine, drawRect, rgb } from "../../../runtime/ui/index.t
 const corners = uploadRgbaTexture("corners", 2, 2, new Uint8Array([
   255, 60, 60, 255, 60, 255, 60, 255, 60, 60, 255, 255, 255, 255, 60, 128,
 ]));
+/** The same pixels, blended. */
+const blended = uploadRgbaTexture("corners", 2, 2, new Uint8Array([
+  255, 60, 60, 255, 60, 255, 60, 255, 60, 60, 255, 255, 255, 255, 60, 128,
+]), { filtering: "linear" });
 const soft = loadTexture("soft.png", { filtering: "linear" });
 /** Its edge fades over three pixels. */
 const disk = loadTexture("disk.png");
@@ -50,6 +54,11 @@ onFrame(() => {
 
   setShaderParam(stripes, 1, 0, 4);
   drawSprite({ color: rgb(255, 255, 255), x: 20, y: 260, w: 120, h: 40, shaderId: stripes, tint: { r: 0.2, g: 0.9, b: 0.9, a: 1 } });
+  // The same shader with other numbers, one of them on the grey floor
+  setShaderParam(stripes, 1, 0, 7);
+  drawSprite({ color: rgb(255, 255, 255), x: 160, y: 260, w: 120, h: 40, shaderId: stripes, tint: { r: 0.9, g: 0.2, b: 0.4, a: 1 } });
+  setShaderParam(stripes, 1, 0, 2);
+  drawSprite({ color: rgb(255, 255, 255), x: 340, y: 180, w: 30, h: 50, shaderId: stripes, blendMode: "additive", tint: { r: 0.3, g: 0.3, b: 0.9, a: 1 } });
 
   // Screen space is not lit and ignores the camera
   drawRect(20, 420, 300, 120, { color: { r: 0.1, g: 0.1, b: 0.2, a: 0.8 }, layer: 10, screenSpace: true });
@@ -60,4 +69,11 @@ onFrame(() => {
   });
   drawText("Bitmap font 0123", 30, 480, { font: getDefaultFont(), scale: 2, layer: 11, screenSpace: true });
   drawText("small text, 8 pixels", 30, 515, { layer: 11, screenSpace: true });
+
+  drawSprite({ textureId: blended, x: 500, y: 430, w: 90, h: 90, layer: 12, screenSpace: true });
+
+  // On one layer the last call is on top. Sorted by texture and shader, the text would be, and then the disk
+  drawSprite({ textureId: disk, x: 360, y: 420, w: 64, h: 64, layer: 12, screenSpace: true });
+  drawText("covered", 366, 440, { scale: 2, layer: 12, screenSpace: true });
+  drawSprite({ textureId: corners, x: 400, y: 440, w: 60, h: 60, layer: 12, screenSpace: true });
 });

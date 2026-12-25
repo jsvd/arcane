@@ -11,7 +11,7 @@ const ITS_LIGHT: [u8; 4] = [202, 26, 5, 255];
 #[ignore] // requires GPU
 fn every_kind_of_draw_shows_the_same_color() {
     let whole = [0.0, 0.0, 64.0, 64.0];
-    let sprite = |shader_id| SpriteCommand { shader_id, ..quad(false, whole, COLOR_PICKED, 0) };
+    let sprite = |shader_use| SpriteCommand { shader_use, ..quad(false, whole, COLOR_PICKED, 0) };
     let line = GeoCommand::LineSeg {
         x1: CAMERA[0], y1: CAMERA[1] + 4.0, x2: CAMERA[0] + 32.0, y2: CAMERA[1] + 4.0, thickness: 6.0,
         r: COLOR_PICKED[0], g: COLOR_PICKED[1], b: COLOR_PICKED[2], a: 1.0, layer: 0, mask: 0,
@@ -50,4 +50,38 @@ fn a_gradient_goes_through_colors_and_not_through_light() {
     let fill = SdfFill::Gradient { from: black, to: COLOR_PICKED, angle: 0.0, scale: 0.0 };
     let shot = shoot(vec![pass(false, vec![], vec![], vec![SdfCommand { fill, ..sdf(black, 0) }])], &LightingState::default(), None);
     shot.check("halfway", 40, 8, [44, 7, 2, 255]);
+}
+
+/// Letters, their outline and their shadow in one color, on that color, are that color everywhere.
+#[test]
+#[ignore] // requires GPU
+fn text_has_no_seam_between_letter_and_outline() {
+    const EDGE: u32 = 63;
+    let mut stage = Stage::new();
+    // The distance to the edge of a letter grows by one pixel for each pixel to the right, and is 0 in the middle
+    let distances: Vec<[u8; 4]> = (0..64).map(|x| [x * 4, x * 4, x * 4, 255]).collect();
+    stage.texture(EDGE, [64, 1], &distances, Sampling { smooth: true, srgb: false }).unwrap();
+    let [r, g, b, a] = COLOR_PICKED;
+    let look = |stage: &mut Stage, outline: f32, shadow: f32, tint| {
+        let gpu = &stage.gpu;
+        stage.shaders.create(&gpu.device, MSDF_SHADER, "msdf", arcane_core::renderer::msdf::MSDF_FRAGMENT_SOURCE);
+        use_shaders(gpu, &mut stage.shaders, &[&[
+            [4.0, 8.0, 64.0, 0.0], [outline, r, g, b], [a, 0.0, 0.0, 0.0], [0.0, 0.0, 4.0, 0.0], [r, g, b, shadow],
+        ]]);
+        SpriteCommand { texture_id: EDGE, shader_use: MSDF_SHADER, ..rect(WHOLE, tint, 0, None) }
+    };
+    let behind = SpriteCommand { texture_id: STONE, ..rect(WHOLE, COLOR_PICKED, 0, None) };
+    for (outline, shadow) in [(0.0, 0.0), (8.0, 0.0), (8.0, 1.0), (8.0, 0.5)] {
+        let letter = look(&mut stage, outline, shadow, COLOR_PICKED);
+        let shot = stage.draw(&[behind.clone(), letter], &LightingState::default(), None);
+        for x in 0..64 {
+            shot.check(&format!("outline {outline}, shadow {shadow}, at {x}"), x, 32, ITS_LIGHT);
+        }
+    }
+    // A letter that fades does not show its outline through itself. The target is black
+    let faded = look(&mut stage, 8.0, 0.0, [r, g, b, 0.5]);
+    let shot = stage.draw(&[faded], &LightingState::default(), None);
+    shot.check("in a faded letter", 60, 32, [101, 13, 3, 255]);
+    shot.check("in its outline", 28, 32, ITS_LIGHT);
+    shot.check("beside both", 10, 32, [0, 0, 0, 255]);
 }

@@ -37,8 +37,10 @@ import {
   isGamepadButtonPressed,
   getGamepadAxis,
   isTouchActive,
-  getTouchPosition,
+  getTouches,
+  _isKeyName,
 } from "../rendering/input.ts";
+import { previousInput } from "../host/frame.ts";
 
 // --- Polling functions (injected for testability) ---
 
@@ -51,8 +53,11 @@ export interface InputPoller {
   isGamepadButtonDown(button: GamepadButton): boolean;
   isGamepadButtonPressed(button: GamepadButton): boolean;
   getGamepadAxis(axis: GamepadAxis): number;
+  /** Where the axis was in the frame before. */
+  getPreviousGamepadAxis(axis: GamepadAxis): number;
   isTouchActive(): boolean;
-  getTouchPosition(): { x: number; y: number } | null;
+  /** Whether a finger came down in this frame. */
+  isTouchPressed(): boolean;
 }
 
 /** What the engine read this frame. An InputOverride replaces its keys and mouse. */
@@ -64,14 +69,15 @@ const defaultPoller: InputPoller = {
   isGamepadButtonDown,
   isGamepadButtonPressed,
   getGamepadAxis,
+  getPreviousGamepadAxis: (axis) => previousInput().gamepad.axes[axis] ?? 0,
   isTouchActive,
-  getTouchPosition: () => isTouchActive() ? getTouchPosition() : null,
+  isTouchPressed: () => getTouches().some(({ phase }) => phase === "start"),
 };
 
 // --- Binding parsing ---
 
 /** Well-known gamepad button shorthand strings. */
-const GAMEPAD_BUTTON_SHORTHANDS: Record<string, GamepadButton> = {
+const GAMEPAD_BUTTON_SHORTHANDS: Record<string, GamepadButton> & Record<Extract<InputBinding, `Gamepad${string}`>, GamepadButton> = {
   GamepadA: "A",
   GamepadB: "B",
   GamepadX: "X",
@@ -92,17 +98,18 @@ const GAMEPAD_BUTTON_SHORTHANDS: Record<string, GamepadButton> = {
 };
 
 /** Well-known mouse button shorthand strings. */
-const MOUSE_BUTTON_SHORTHANDS: Record<string, number> = {
+const MOUSE_BUTTON_SHORTHANDS: Record<string, number> & Record<Extract<InputBinding, `Mouse${string}`>, number> = {
   MouseLeft: 0,
   MouseRight: 1,
   MouseMiddle: 2,
 };
 
 /**
- * Parse a string or InputSource binding into a resolved InputSource.
+ * Parse a string or InputSource binding into a resolved InputSource. Throws for a name that nothing has.
  */
 export function parseBinding(binding: InputBinding): InputSource {
   if (typeof binding !== "string") {
+    if (binding.type === "key") checkKey(binding.key);
     return binding;
   }
 
@@ -116,8 +123,16 @@ export function parseBinding(binding: InputBinding): InputSource {
     return { type: "mouseButton", button: MOUSE_BUTTON_SHORTHANDS[binding] };
   }
 
-  // Default: keyboard key
+  checkKey(binding);
   return { type: "key", key: binding };
+}
+
+function checkKey(name: string): void {
+  if (_isKeyName(name)) return;
+  const known = /^gamepad/i.test(name) ? Object.keys(GAMEPAD_BUTTON_SHORTHANDS)
+    : /^mouse/i.test(name) ? Object.keys(MOUSE_BUTTON_SHORTHANDS)
+    : ["a single character", "ArrowLeft", "F1", "Space", "Enter", "Escape", "Tab", "Shift", "Control", "Alt", "Backspace", "Delete", "Home", "End", "PageUp", "PageDown"];
+  throw new Error(`An action cannot be bound to ${JSON.stringify(name)}, which does not exist. Such names are ${known.join(", ")}`);
 }
 
 /**
@@ -136,9 +151,7 @@ export function createInputMap(def: InputMapDef): InputMap {
   const actions = new Map<string, ResolvedAction>();
 
   for (const [name, value] of Object.entries(def)) {
-    const isActionDef = !Array.isArray(value);
-    const bindings = isActionDef ? value.bindings : value;
-    const analog = isActionDef ? (value.analog ?? false) : false;
+    const { bindings, analog = false } = "bindings" in value ? value : { bindings: value };
 
     const sources: InputSource[] = bindings.map(parseBinding);
     actions.set(name, { sources, analog });
@@ -157,7 +170,7 @@ export function createInputMap(def: InputMapDef): InputMap {
 export function setActionBindings(
   map: InputMap,
   action: string,
-  bindings: InputBinding[],
+  bindings: readonly InputBinding[],
 ): void {
   const existing = map.actions.get(action);
   const analog = existing?.analog ?? false;
@@ -232,6 +245,7 @@ export function isActionDown(
 
 /**
  * Check if an action was pressed this frame (any bound input transitioned to down).
+ * A stick is pressed once, when it is pushed as far as the `threshold` of its binding, and again after it came back.
  *
  * @param action - Action name.
  * @param map - Input map.
@@ -251,13 +265,16 @@ export function isActionPressed(
 }
 
 /**
- * Get the analog value of an action (0-1 for digital, -1 to 1 for analog).
- * Returns the maximum absolute value across all bindings.
+ * Get how far an action is pushed, from 0 to 1. A key or a button gives 0 or 1. A stick gives how far it is
+ * pushed in the direction of the binding, also if that is to the left or up. Of several bindings, the strongest counts.
  *
  * @param action - Action name.
  * @param map - Input map.
  * @param poller - Optional custom input poller.
- * @returns Analog value. 0 if no binding is active.
+ * @returns A value from 0 to 1. 0 if no binding is active.
+ *
+ * @example
+ * const moveX = getActionValue("right", map) - getActionValue("left", map); // -1 to 1
  */
 export function getActionValue(
   action: string,
@@ -268,18 +285,7 @@ export function getActionValue(
   const resolved = map.actions.get(action);
   if (!resolved) return 0;
 
-  let maxAbsValue = 0;
-  let result = 0;
-
-  for (const source of resolved.sources) {
-    const val = getSourceValue(source, p);
-    if (Math.abs(val) > maxAbsValue) {
-      maxAbsValue = Math.abs(val);
-      result = val;
-    }
-  }
-
-  return result;
+  return Math.max(0, ...resolved.sources.map((source) => getSourceValue(source, p)));
 }
 
 // --- Input buffering ---
@@ -406,14 +412,15 @@ function isSourceDown(source: InputSource, p: InputPoller): boolean {
       return p.isMouseButtonDown(source.button);
     case "gamepadButton":
       return p.isGamepadButtonDown(source.button);
-    case "gamepadAxis": {
-      const val = p.getGamepadAxis(source.axis);
-      const threshold = source.threshold ?? 0.5;
-      return source.direction > 0 ? val >= threshold : val <= -threshold;
-    }
+    case "gamepadAxis":
+      return isPushed(source, p.getGamepadAxis(source.axis));
     case "touch":
       return p.isTouchActive();
   }
+}
+
+function isPushed({ direction, threshold = 0.5 }: InputSource & { type: "gamepadAxis" }, value: number): boolean {
+  return value * direction >= threshold;
 }
 
 function isSourcePressed(source: InputSource, p: InputPoller): boolean {
@@ -424,14 +431,10 @@ function isSourcePressed(source: InputSource, p: InputPoller): boolean {
       return p.isMouseButtonPressed(source.button);
     case "gamepadButton":
       return p.isGamepadButtonPressed(source.button);
-    case "gamepadAxis": {
-      // Axis doesn't have a "pressed" concept — treat as "down"
-      const val = p.getGamepadAxis(source.axis);
-      const threshold = source.threshold ?? 0.5;
-      return source.direction > 0 ? val >= threshold : val <= -threshold;
-    }
+    case "gamepadAxis":
+      return isPushed(source, p.getGamepadAxis(source.axis)) && !isPushed(source, p.getPreviousGamepadAxis(source.axis));
     case "touch":
-      return p.isTouchActive();
+      return p.isTouchPressed();
   }
 }
 
@@ -443,10 +446,8 @@ function getSourceValue(source: InputSource, p: InputPoller): number {
       return p.isMouseButtonDown(source.button) ? 1 : 0;
     case "gamepadButton":
       return p.isGamepadButtonDown(source.button) ? 1 : 0;
-    case "gamepadAxis": {
-      const val = p.getGamepadAxis(source.axis);
-      return source.direction > 0 ? Math.max(0, val) : Math.min(0, val);
-    }
+    case "gamepadAxis":
+      return Math.max(0, p.getGamepadAxis(source.axis) * source.direction);
     case "touch":
       return p.isTouchActive() ? 1 : 0;
   }

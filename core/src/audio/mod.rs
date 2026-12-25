@@ -1,10 +1,13 @@
+mod voice;
+
 use std::collections::HashMap;
 use std::io::Cursor;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rodio::Source;
+use voice::{Effects, Pan, Voice};
 
 /// Audio bus for grouping sounds. Each bus has independent volume control.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,8 +38,7 @@ pub enum AudioCommand {
     Reset,
     SetMasterVolume { volume: f32 },
 
-    // Phase 20: New instance-based commands
-    PlaySoundEx {
+    PlaySound {
         sound_id: u32,
         instance_id: u64,
         volume: f32,
@@ -44,30 +46,15 @@ pub enum AudioCommand {
         bus: AudioBus,
         pan: f32,
         pitch: f32,
-        low_pass_freq: u32,
-        reverb_mix: f32,
-        reverb_delay_ms: u32,
-    },
-    PlaySoundSpatial {
-        sound_id: u32,
-        instance_id: u64,
-        volume: f32,
-        looping: bool,
-        bus: AudioBus,
-        pitch: f32,
-        source_x: f32,
-        source_y: f32,
-        listener_x: f32,
-        listener_y: f32,
+        low_pass_freq: f32,
+        echo: f32,
+        echo_delay: Duration,
+        start: Instant,
     },
     StopInstance { instance_id: u64 },
     SetInstanceVolume { instance_id: u64, volume: f32 },
-    SetInstancePitch { instance_id: u64, pitch: f32 },
-    UpdateSpatialPositions {
-        updates: Vec<(u64, f32, f32)>, // (instance_id, source_x, source_y)
-        listener_x: f32,
-        listener_y: f32,
-    },
+    /// Instance, volume and pan of sounds that have a place in the world.
+    PlaceSounds(Vec<(u64, f32, f32)>),
     SetBusVolume { bus: AudioBus, volume: f32 },
 
     Shutdown,
@@ -81,18 +68,28 @@ pub fn audio_channel() -> (AudioSender, AudioReceiver) {
     mpsc::channel()
 }
 
-/// Instance metadata for tracking per-instance state.
-struct InstanceMetadata {
+/// A sound that was started and has not ended.
+struct Playing {
+    sink: rodio::Sink,
     bus: AudioBus,
-    base_volume: f32,
-    is_spatial: bool,
+    /// Before the volume of its bus and of everything.
+    volume: f32,
+    pan: Pan,
 }
 
-/// Scale factor to convert game pixel coordinates to audio-space coordinates.
-/// rodio's SpatialSink uses inverse-distance attenuation, so game distances
-/// of 100s of pixels would produce near-zero volume without scaling.
-/// With SPATIAL_SCALE = 0.01, 100 game pixels = 1.0 audio unit.
-const SPATIAL_SCALE: f32 = 0.01;
+struct Volumes {
+    master: f32,
+    /// Sfx, music, ambient and voice.
+    buses: [f32; 4],
+}
+
+impl Volumes {
+    const FULL: Self = Self { master: 1.0, buses: [1.0; 4] };
+
+    fn apply(&self, playing: &Playing) {
+        playing.sink.set_volume(playing.volume * self.buses[playing.bus as usize] * self.master);
+    }
+}
 
 /// How often the thread looks for sounds that ended while no command comes.
 const ENDED_INTERVAL: Duration = Duration::from_millis(50);
@@ -113,8 +110,7 @@ pub fn start_audio_thread(rx: AudioReceiver, ended: mpsc::Sender<u64>) -> std::t
                 // Drain commands without playing
                 while let Ok(cmd) = rx.recv() {
                     match cmd {
-                        AudioCommand::PlaySoundEx { instance_id, looping: false, .. }
-                        | AudioCommand::PlaySoundSpatial { instance_id, looping: false, .. } => {
+                        AudioCommand::PlaySound { instance_id, looping: false, .. } => {
                             let _ = ended.send(instance_id);
                         }
                         AudioCommand::Shutdown => break,
@@ -128,22 +124,16 @@ pub fn start_audio_thread(rx: AudioReceiver, ended: mpsc::Sender<u64>) -> std::t
         // Sound data storage (Arc for sharing across concurrent plays)
         let mut sounds: HashMap<u32, Arc<Vec<u8>>> = HashMap::new();
 
-        // Instance-based sinks (Phase 20+ architecture)
-        let mut sinks: HashMap<u64, rodio::Sink> = HashMap::new();
-        let mut spatial_sinks: HashMap<u64, rodio::SpatialSink> = HashMap::new();
-        let mut instance_metadata: HashMap<u64, InstanceMetadata> = HashMap::new();
-
-        // Volume state
-        let mut master_volume: f32 = 1.0;
-        let mut bus_volumes: [f32; 4] = [1.0, 1.0, 1.0, 1.0]; // Sfx, Music, Ambient, Voice
+        let mut playing: HashMap<u64, Playing> = HashMap::new();
+        let mut volumes = Volumes::FULL;
 
         loop {
-            let silent = sinks.is_empty() && spatial_sinks.is_empty();
-            let next = if silent { rx.recv().map_err(RecvTimeoutError::from) } else { rx.recv_timeout(ENDED_INTERVAL) };
+            let next =
+                if playing.is_empty() { rx.recv().map_err(RecvTimeoutError::from) } else { rx.recv_timeout(ENDED_INTERVAL) };
             let cmd = match next {
                 Ok(cmd) => cmd,
                 Err(RecvTimeoutError::Timeout) => {
-                    report_ended(&mut sinks, &mut spatial_sinks, &mut instance_metadata, &ended);
+                    report_ended(&mut playing, &ended);
                     continue;
                 }
                 Err(RecvTimeoutError::Disconnected) => break,
@@ -154,301 +144,126 @@ pub fn start_audio_thread(rx: AudioReceiver, ended: mpsc::Sender<u64>) -> std::t
                     sounds.insert(id, Arc::new(data));
                 }
 
-                command @ (AudioCommand::StopAll | AudioCommand::Reset) => {
-                    if matches!(command, AudioCommand::Reset) {
-                        sounds.clear();
-                        master_volume = 1.0;
-                        bus_volumes = [1.0; 4];
-                    }
-                    for (_, sink) in sinks.drain() {
-                        sink.stop();
-                    }
-                    for (_, sink) in spatial_sinks.drain() {
-                        sink.stop();
-                    }
-                    instance_metadata.clear();
+                AudioCommand::StopAll => playing.clear(),
+
+                AudioCommand::Reset => {
+                    playing.clear();
+                    sounds.clear();
+                    volumes = Volumes::FULL;
                 }
 
                 AudioCommand::SetMasterVolume { volume } => {
-                    master_volume = volume;
-                    update_all_volumes(&sinks, &spatial_sinks, &instance_metadata, &bus_volumes, master_volume);
+                    volumes.master = volume;
+                    playing.values().for_each(|sound| volumes.apply(sound));
                 }
 
-                // Phase 20: New instance-based commands
-                AudioCommand::PlaySoundEx {
-                    sound_id,
-                    instance_id,
-                    volume,
-                    looping,
-                    bus,
-                    pan,
-                    pitch,
-                    low_pass_freq,
-                    reverb_mix: _,
-                    reverb_delay_ms: _,
-                } => {
-                    if let Some(data) = sounds.get(&sound_id) {
-                        match rodio::Sink::try_new(&stream_handle) {
-                            Ok(sink) => {
-                                let cursor = Cursor::new((**data).clone());
-                                match rodio::Decoder::new(cursor) {
-                                    Ok(source) => {
-                                        // Convert to f32 samples for effects
-                                        let source = source.convert_samples::<f32>();
-
-                                        // Apply low-pass filter if requested
-                                        let source = if low_pass_freq > 0 {
-                                            rodio::source::Source::low_pass(source, low_pass_freq)
-                                        } else {
-                                            rodio::source::Source::low_pass(source, 20000) // No filtering
-                                        };
-
-                                        // Note: rodio's reverb requires Clone, which BltFilter doesn't implement.
-                                        // For simplicity, skip reverb implementation for now (or use buffered source).
-                                        // In production, we'd buffer the source first.
-
-                                        // Apply looping
-                                        if looping {
-                                            sink.append(rodio::source::Source::repeat_infinite(source));
-                                        } else {
-                                            sink.append(source);
-                                        }
-
-                                        // Apply pan by adjusting left/right channel volumes
-                                        // Pan range: -1.0 (left) to +1.0 (right)
-                                        // Note: rodio doesn't expose direct channel volume control,
-                                        // so pan is computed but not applied. Store for future reference.
-                                        let (_left, _right) = pan_to_volumes(pan);
-
-                                        sink.set_volume(volume * bus_volumes[bus as usize] * master_volume);
-
-                                        // Apply pitch
-                                        sink.set_speed(pitch);
-
-                                        sink.play();
-
-                                        // Store metadata
-                                        instance_metadata.insert(instance_id, InstanceMetadata {
-                                            bus,
-                                            base_volume: volume,
-                                            is_spatial: false,
-                                        });
-
-                                        sinks.insert(instance_id, sink);
-                                    }
-                                    Err(e) => {
-                                        eprintln!("[audio] Failed to decode sound {sound_id} for instance {instance_id}: {e}");
-                                    }
-                                }
-                            }
-                            Err(e) => {
-                                eprintln!("[audio] Failed to create sink for sound {sound_id}: {e}");
-                            }
-                        }
-                    }
-                    if !sinks.contains_key(&instance_id) {
-                        let _ = ended.send(instance_id);
-                    }
+                AudioCommand::SetBusVolume { bus, volume } => {
+                    volumes.buses[bus as usize] = volume;
+                    playing.values().for_each(|sound| volumes.apply(sound));
                 }
 
-                AudioCommand::PlaySoundSpatial {
-                    sound_id,
-                    instance_id,
-                    volume,
-                    looping,
-                    bus,
-                    pitch,
-                    source_x,
-                    source_y,
-                    listener_x,
-                    listener_y,
+                AudioCommand::PlaySound {
+                    sound_id, instance_id, volume, looping, bus, pan, pitch, low_pass_freq, echo, echo_delay, start,
                 } => {
-                    if let Some(data) = sounds.get(&sound_id) {
-                        // Scale game pixel coords to audio-space coords
-                        let sx = source_x * SPATIAL_SCALE;
-                        let sy = source_y * SPATIAL_SCALE;
-                        let lx = listener_x * SPATIAL_SCALE;
-                        let ly = listener_y * SPATIAL_SCALE;
-
-                        // SpatialSink constructor: try_new(handle, emitter_pos, left_ear, right_ear)
-                        match rodio::SpatialSink::try_new(
-                            &stream_handle,
-                            [sx, sy, 0.0],
-                            [lx - 0.1, ly, 0.0], // Left ear
-                            [lx + 0.1, ly, 0.0], // Right ear
-                        ) {
-                            Ok(sink) => {
-                                let cursor = Cursor::new((**data).clone());
-                                match rodio::Decoder::new(cursor) {
-                                    Ok(source) => {
-                                        if looping {
-                                            sink.append(rodio::source::Source::repeat_infinite(source));
-                                        } else {
-                                            sink.append(source);
-                                        }
-
-                                        sink.set_volume(volume * bus_volumes[bus as usize] * master_volume);
-                                        sink.set_speed(pitch);
-                                        sink.play();
-
-                                        instance_metadata.insert(instance_id, InstanceMetadata {
-                                            bus,
-                                            base_volume: volume,
-                                            is_spatial: true,
-                                        });
-
-                                        spatial_sinks.insert(instance_id, sink);
-                                    }
-                                    Err(e) => {
-                                        eprintln!("[audio] Failed to decode sound {sound_id} for spatial instance {instance_id}: {e}");
-                                    }
-                                }
-                            }
-                            Err(e) => {
-                                eprintln!("[audio] Failed to create spatial sink for sound {sound_id}: {e}");
-                            }
+                    let pan = Pan::new(pan);
+                    let effects = Effects { start, low_pass_freq, echo, echo_delay, pan: pan.clone() };
+                    let started = match sounds.get(&sound_id) {
+                        Some(data) => voice(data, looping, pitch, effects),
+                        None => Err("it was not loaded".into()),
+                    }.and_then(|voice| {
+                        // It joins the output with its voice in it. An empty one would play a moment of silence first
+                        let (sink, output) = rodio::Sink::new_idle();
+                        let sound = Playing { sink, bus, volume, pan };
+                        volumes.apply(&sound);
+                        sound.sink.append(voice);
+                        stream_handle.play_raw(output)?;
+                        Ok(sound)
+                    });
+                    match started {
+                        Ok(sound) => {
+                            playing.insert(instance_id, sound);
                         }
-                    }
-                    if !spatial_sinks.contains_key(&instance_id) {
-                        let _ = ended.send(instance_id);
+                        Err(e) => {
+                            eprintln!("[audio] Cannot play sound {sound_id}: {e}");
+                            let _ = ended.send(instance_id);
+                        }
                     }
                 }
 
                 AudioCommand::StopInstance { instance_id } => {
-                    if let Some(sink) = sinks.remove(&instance_id) {
-                        sink.stop();
-                        instance_metadata.remove(&instance_id);
-                    } else if let Some(sink) = spatial_sinks.remove(&instance_id) {
-                        sink.stop();
-                        instance_metadata.remove(&instance_id);
-                    }
+                    playing.remove(&instance_id);
                 }
 
                 AudioCommand::SetInstanceVolume { instance_id, volume } => {
-                    if let Some(metadata) = instance_metadata.get_mut(&instance_id) {
-                        metadata.base_volume = volume;
-                        let final_volume = volume * bus_volumes[metadata.bus as usize] * master_volume;
-
-                        if metadata.is_spatial {
-                            if let Some(sink) = spatial_sinks.get(&instance_id) {
-                                sink.set_volume(final_volume);
-                            }
-                        } else {
-                            if let Some(sink) = sinks.get(&instance_id) {
-                                sink.set_volume(final_volume);
-                            }
-                        }
+                    if let Some(sound) = playing.get_mut(&instance_id) {
+                        sound.volume = volume;
+                        volumes.apply(sound);
                     }
                 }
 
-                AudioCommand::SetInstancePitch { instance_id, pitch } => {
-                    if let Some(metadata) = instance_metadata.get(&instance_id) {
-                        if metadata.is_spatial {
-                            if let Some(sink) = spatial_sinks.get(&instance_id) {
-                                sink.set_speed(pitch);
-                            }
-                        } else {
-                            if let Some(sink) = sinks.get(&instance_id) {
-                                sink.set_speed(pitch);
-                            }
+                AudioCommand::PlaceSounds(places) => {
+                    for (instance_id, volume, pan) in places {
+                        if let Some(sound) = playing.get_mut(&instance_id) {
+                            sound.volume = volume;
+                            sound.pan.set(pan);
+                            volumes.apply(sound);
                         }
                     }
-                }
-
-                AudioCommand::UpdateSpatialPositions { updates, listener_x, listener_y } => {
-                    let lx = listener_x * SPATIAL_SCALE;
-                    let ly = listener_y * SPATIAL_SCALE;
-                    for (instance_id, source_x, source_y) in updates {
-                        if let Some(sink) = spatial_sinks.get(&instance_id) {
-                            sink.set_emitter_position([source_x * SPATIAL_SCALE, source_y * SPATIAL_SCALE, 0.0]);
-                            sink.set_left_ear_position([lx - 0.1, ly, 0.0]);
-                            sink.set_right_ear_position([lx + 0.1, ly, 0.0]);
-                        }
-                    }
-                }
-
-                AudioCommand::SetBusVolume { bus, volume } => {
-                    bus_volumes[bus as usize] = volume;
-                    update_all_volumes(&sinks, &spatial_sinks, &instance_metadata, &bus_volumes, master_volume);
                 }
 
                 AudioCommand::Shutdown => break,
             }
 
-            report_ended(&mut sinks, &mut spatial_sinks, &mut instance_metadata, &ended);
+            report_ended(&mut playing, &ended);
         }
     })
 }
 
+type AnySource = Box<dyn Source<Item = f32> + Send>;
+
+fn voice(data: &[u8], looping: bool, pitch: f32, effects: Effects) -> Result<Voice<AnySource>, Box<dyn std::error::Error>> {
+    // The pitch comes first, so that it changes neither the wait nor the echo nor the filter
+    let sound = rodio::Decoder::new(Cursor::new(data.to_vec()))?.convert_samples().speed(pitch);
+    Ok(Voice::new(if looping { Box::new(sound.repeat_infinite()) } else { Box::new(sound) }, effects))
+}
+
 /// Forget the sounds that ended, and say which they were.
-fn report_ended(
-    sinks: &mut HashMap<u64, rodio::Sink>,
-    spatial_sinks: &mut HashMap<u64, rodio::SpatialSink>,
-    metadata: &mut HashMap<u64, InstanceMetadata>,
-    ended: &mpsc::Sender<u64>,
-) {
-    let mut report = |id: &u64, empty: bool| {
-        if empty {
-            metadata.remove(id);
+fn report_ended(playing: &mut HashMap<u64, Playing>, ended: &mpsc::Sender<u64>) {
+    playing.retain(|id, Playing { sink, .. }| {
+        if sink.empty() {
             let _ = ended.send(*id);
         }
-        !empty
-    };
-    sinks.retain(|id, sink| report(id, sink.empty()));
-    spatial_sinks.retain(|id, sink| report(id, sink.empty()));
-}
-
-/// Convert pan value (-1.0 to +1.0) to left/right channel volumes.
-/// Pan -1.0 = full left (1.0, 0.0), 0.0 = center (0.707, 0.707), +1.0 = full right (0.0, 1.0)
-fn pan_to_volumes(pan: f32) -> (f32, f32) {
-    let pan_clamped = pan.clamp(-1.0, 1.0);
-    // Equal power panning: use sqrt for smooth volume curve
-    let left = ((1.0 - pan_clamped) / 2.0).sqrt();
-    let right = ((1.0 + pan_clamped) / 2.0).sqrt();
-    (left, right)
-}
-
-/// Update volumes for all active instances based on bus volumes and master volume.
-fn update_all_volumes(
-    sinks: &HashMap<u64, rodio::Sink>,
-    spatial_sinks: &HashMap<u64, rodio::SpatialSink>,
-    metadata: &HashMap<u64, InstanceMetadata>,
-    bus_volumes: &[f32; 4],
-    master_volume: f32,
-) {
-    for (id, sink) in sinks {
-        if let Some(meta) = metadata.get(id) {
-            let final_volume = meta.base_volume * bus_volumes[meta.bus as usize] * master_volume;
-            sink.set_volume(final_volume);
-        }
-    }
-
-    for (id, sink) in spatial_sinks {
-        if let Some(meta) = metadata.get(id) {
-            let final_volume = meta.base_volume * bus_volumes[meta.bus as usize] * master_volume;
-            sink.set_volume(final_volume);
-        }
-    }
+        !sink.empty()
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn sound(sink: rodio::Sink) -> Playing {
+        Playing { sink, bus: AudioBus::Voice, volume: 0.8, pan: Pan::new(0.0) }
+    }
+
     #[test]
     fn only_a_sound_that_ended_is_reported_and_forgotten() {
-        let (playing, _playing_output) = rodio::Sink::new_idle();
-        playing.append(rodio::source::Zero::<f32>::new(1, 44_100));
-        let (done, _done_output) = rodio::Sink::new_idle();
-        let mut sinks = HashMap::from([(1, playing), (2, done)]);
-        let mut metadata: HashMap<u64, InstanceMetadata> = [1, 2]
-            .map(|id| (id, InstanceMetadata { bus: AudioBus::Sfx, base_volume: 1.0, is_spatial: false }))
-            .into();
+        let (going, _output) = rodio::Sink::new_idle();
+        going.append(rodio::source::Zero::<f32>::new(1, 44_100));
+        let (done, _output) = rodio::Sink::new_idle();
+        let mut playing = HashMap::from([(1, sound(going)), (2, sound(done))]);
         let (ended_tx, ended) = mpsc::channel();
         for _ in 0..2 {
-            report_ended(&mut sinks, &mut HashMap::new(), &mut metadata, &ended_tx);
+            report_ended(&mut playing, &ended_tx);
         }
         assert_eq!(ended.try_iter().collect::<Vec<_>>(), [2]);
-        assert_eq!((sinks.keys().collect::<Vec<_>>(), metadata.keys().collect::<Vec<_>>()), (vec![&1], vec![&1]));
+        assert_eq!(playing.into_keys().collect::<Vec<_>>(), [1]);
+    }
+
+    #[test]
+    fn a_sound_has_its_volume_that_of_its_bus_and_that_of_everything() {
+        let (sink, _output) = rodio::Sink::new_idle();
+        let sound = sound(sink);
+        Volumes { master: 0.5, buses: [1.0, 1.0, 1.0, 0.25] }.apply(&sound);
+        assert!((sound.sink.volume() - 0.1).abs() < 1e-6);
     }
 }

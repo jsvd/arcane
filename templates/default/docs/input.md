@@ -14,7 +14,7 @@ if (isKeyPressed("Space")) jump();
 
 A key keeps its name while Shift is held, so `"a"` works for both a and A. For text entry, read `getTypedText()`: it returns what was typed this frame, such as `"A"` or `"!"`.
 
-Key names use the `KeyName` type: `"ArrowLeft"`, `"ArrowRight"`, `"ArrowUp"`, `"ArrowDown"`, `"Space"`, `"Enter"`, `"Escape"`, `"Shift"`, `"Control"`, `"Alt"`, `"a"` through `"z"`, `"Digit0"` through `"Digit9"`.
+Key names use the `KeyName` type: `"ArrowLeft"`, `"ArrowRight"`, `"ArrowUp"`, `"ArrowDown"`, `"Space"`, `"Enter"`, `"Escape"`, `"Shift"`, `"Control"`, `"Alt"`, `"a"` through `"z"`, `"0"` through `"9"`.
 
 ## Gamepad
 
@@ -49,21 +49,25 @@ See `types/input.d.ts` for the full `GamepadButton` and `GamepadAxis` type defin
 ## Touch
 
 ```typescript
-import { isTouchActive, getTouchPosition, getTouchWorldPosition, getTouchCount } from "@arcane/runtime/rendering";
+import { getTouches, getViewportSize } from "@arcane/runtime/rendering";
 
-if (isTouchActive()) {
-  const screenPos = getTouchPosition(0);      // screen pixels
-  const worldPos = getTouchWorldPosition(0);   // world coordinates (camera-aware)
-  if (worldPos) moveToward(player, worldPos.x, worldPos.y, speed * dt);
-}
+let thumb: { id: number; x: number; y: number } | null = null; // where it came down
+let push = { x: 0, y: 0 }; // -1 to 1, like a stick
 
-// Multi-touch
-if (getTouchCount() >= 2) {
-  const pos1 = getTouchPosition(0);
-  const pos2 = getTouchPosition(1);
-  // pinch-to-zoom, two-finger gestures, etc.
+// In onFrame. A finger is "start" in its first frame, then "hold", and "end" once after it was lifted
+for (const { id, x, y, phase } of getTouches()) {
+  if (phase === "start" && !thumb && x < getViewportSize().width / 2) thumb = { id, x, y };
+  if (id !== thumb?.id) continue;
+  const [right, down] = [(x - thumb.x) / 48, (y - thumb.y) / 48]; // 48 pixels are a full push
+  const far = Math.max(1, Math.hypot(right, down));
+  push = phase === "end" ? { x: 0, y: 0 } : { x: right / far, y: down / far };
+  if (phase === "end") thumb = null;
 }
 ```
+
+Follow a finger by its `id`, not by its place in the list, or the second finger takes over when the first is lifted. No two fingers ever get the same `id`. `isTouchActive()` says whether there is any. `x` and `y` are screen pixels, and `screenToWorld(x, y)` gives the place in the world.
+
+`isTouchDevice()` is true on a phone from the start, and elsewhere from the first touch on. Ask it before you write "Press Space".
 
 ## Buttons on a Touch Screen
 
@@ -79,7 +83,7 @@ setMinViewport(480, 320); // optional: how much of the game has to fit. Default:
 setMaxPixelRatio(1); // optional: draw no more pixels than the game has. Faster on phones, with softer edges
 ```
 
-They stand beside or below the picture and show only where the screen is touched. A native window has none.
+They stand beside or below the picture and show only where the screen is touched. Add `lit: ["jump"]` to light up what can be done now, and `{}` hides them all, for example in a menu. A native window has none.
 
 ## Input Actions
 
@@ -108,10 +112,10 @@ const input = createInputMap({
 });
 
 // In onFrame:
-if (isActionPressed("jump", input)) player.vy = -300;
+if (isActionPressed("jump", input)) player.vy = -300; // In one frame for each press, also of a stick
 if (isActionDown("attack", input)) swingSword();
 
-// Analog value: 0/1 for digital, -1 to 1 for analog
+// From 0 to 1, whatever the action is bound to. A stick that is pushed half way gives 0.5
 const moveX = getActionValue("moveRight", input) - getActionValue("moveLeft", input);
 player.x += moveX * speed * dt;
 
@@ -119,7 +123,7 @@ player.x += moveX * speed * dt;
 setActionBindings(input, "jump", ["w", "GamepadB"]);
 ```
 
-String shorthands: `"Space"`, `"a"`-`"z"`, `"ArrowLeft"`, `"GamepadA"`, `"GamepadDPadUp"`, `"MouseLeft"`. Or use full `InputSource` objects for analog axes. See `types/input.d.ts` for all bindings.
+String shorthands: `"Space"`, `"a"`-`"z"`, `"ArrowLeft"`, `"GamepadA"`, `"GamepadDPadUp"`, `"MouseLeft"`. Use an `InputSource` object for a stick, and for keys that are not in `KeyName`: `{ type: "key", key: "ç" }`. `InputBinding` in `types/input.d.ts` has all names. Any other name is an error.
 
 ## Input Buffering & Combos
 

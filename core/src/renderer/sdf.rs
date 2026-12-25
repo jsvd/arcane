@@ -47,6 +47,7 @@ use wgpu::util::DeviceExt;
 
 use super::depth_stencil::Stencil;
 use super::gpu::GpuContext;
+use super::scene::Cost;
 use super::sprite::Phase;
 
 // ---------------------------------------------------------------------------
@@ -1019,9 +1020,9 @@ impl SdfPipelineStore {
         target: &wgpu::TextureView,
         commands: &[SdfCommand],
         clear_color: Option<wgpu::Color>,
-    ) {
+    ) -> Cost {
         if commands.is_empty() {
-            return;
+            return Cost::default();
         }
 
         let load_op = match clear_color {
@@ -1044,17 +1045,17 @@ impl SdfPipelineStore {
             occlusion_query_set: None,
         });
 
-        self.draw(device, &mut render_pass, commands, Stencil::Absent);
+        Cost { render_passes: 1, draws: self.draw(device, &mut render_pass, commands, Stencil::Absent) }
     }
 
-    /// Draw shapes in a render pass whose attachment they use as `stencil` says.
+    /// Draw shapes in a render pass whose attachment they use as `stencil` says. Returns the draw calls.
     pub(super) fn draw(
         &mut self,
         device: &wgpu::Device,
         render_pass: &mut wgpu::RenderPass<'_>,
         commands: &[SdfCommand],
         stencil: Stencil,
-    ) {
+    ) -> u32 {
         // Ensure all pipelines are compiled
         for cmd in commands {
             self.ensure_pipeline(device, &cmd.sdf_expr, &cmd.fill, stencil);
@@ -1067,6 +1068,7 @@ impl SdfPipelineStore {
 
         // Batch commands by pipeline key (commands are pre-sorted by layer;
         // within the same key, gather all instances for one draw call).
+        let mut draws = 0;
         let mut i = 0;
         while i < commands.len() {
             let key = compute_pipeline_key(&commands[i].sdf_expr, &commands[i].fill);
@@ -1111,7 +1113,9 @@ impl SdfPipelineStore {
             render_pass.set_pipeline(pipeline);
             render_pass.set_vertex_buffer(1, instance_buffer.slice(..));
             render_pass.draw_indexed(0..6, 0, 0..instances.len() as u32);
+            draws += 1;
         }
+        draws
     }
 
     /// Number of cached pipelines (useful for diagnostics).

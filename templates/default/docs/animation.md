@@ -117,7 +117,7 @@ weapons.draw(hero.weapon, { ...placeSocket(bones, "hand", at), layer: 1, depth: 
 ```
 
 - `flipX` mirrors around the origin of the character, and what it holds with it.
-- Parts of one character with the same texture, layer and depth cover each other in the order of drawing. With other textures in between, give each part a slightly greater `depth`.
+- Parts of one character with the same layer and depth cover each other in the order of drawing.
 - With a `depth`, pixels are opaque or left out, as for [sprites](rendering.md#depth-within-a-layer).
 - `placeSocket()` and all other functions of `rig` work in rules and tests. Two poses can be compared with `assert.deepEqual`.
 - For a loop, end each list of keys with the value it begins with.

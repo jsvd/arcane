@@ -16,7 +16,7 @@ import { createWebStorage } from "./storage.ts";
 import { STRANGE_GAMEPAD } from "./unsupported.ts";
 import type { Unsupported } from "./unsupported.ts";
 
-type Layout = Pick<FrameOutput, "touchControls" | "minViewport" | "maxPixelRatio">;
+type Layout = Pick<FrameOutput, "touchControls" | "minViewport" | "maxPixelRatio" | "background">;
 
 export type Game = {
   /** Load the entry module of the game. */
@@ -117,12 +117,18 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
   const arrange = (next: Layout) => {
     controls.show(next.touchControls);
     ({ minViewport, maxPixelRatio } = next);
+    const { r, g, b } = next.background;
+    // Around the picture: beside the notch, and behind the buttons
+    document.documentElement.style.background = `rgb(${r * 255} ${g * 255} ${b * 255})`;
   };
   arrange(layout);
 
   let dt = 0;
+  /** The frame that runs now is the one in which the player leaves. */
+  let leaving = false;
   /** CSS pixels for each logical pixel of the game. */
   let pictureScale = 1;
+  const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const readInput = (): FrameInput => {
     // A hidden page can have no size, which no GPU texture can
     const width = Math.max(canvas.clientWidth, 1);
@@ -133,7 +139,8 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
     pictureScale = scale;
     const gamepad = gamepads.read(connectedPads());
     if (gamepad.pressed.length) audio.unlock();
-    return input.read(dt, viewport, gamepad);
+    const touchDevice = document.body.classList.contains("touch");
+    return { ...input.read(dt, viewport, gamepad), touchDevice, reducedMotion: lessMotion.matches, leaving };
   };
 
   const audio = createAudioPlayer(new AudioContext(), fail);
@@ -165,17 +172,34 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
   let firstFrame = 0;
   const scriptTimes: number[] = [];
   let last: number | null = null;
-  const frame = (now: number) => {
-    if (stopped) return;
-    dt = last === null ? 0 : Math.min((now - last) / 1000, MAX_FRAME);
-    last = now;
-    const before = performance.now();
+  const play = () => {
     try {
       window.__frameCallback?.();
     } catch (error) {
       console.error(error);
-      return stop(`The game stopped. ${error}`);
+      stop(`The game stopped. ${error}`);
     }
+  };
+  // Browsers say the one, the other, or both. A hidden page gets no frames, so this one runs at once
+  let away = false;
+  const leave = () => {
+    if (away || stopped || last === null) return;
+    away = leaving = true;
+    dt = 0;
+    release();
+    play();
+    leaving = false;
+  };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) leave(); });
+  window.addEventListener("pagehide", leave);
+  const frame = (now: number) => {
+    if (stopped) return;
+    away = false;
+    dt = last === null ? 0 : Math.min((now - last) / 1000, MAX_FRAME);
+    last = now;
+    const before = performance.now();
+    play();
+    if (stopped) return;
     if (!firstFrame) {
       firstFrame = performance.now();
       performance.mark("arcane:first-frame");

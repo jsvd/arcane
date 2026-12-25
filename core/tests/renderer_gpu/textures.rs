@@ -30,13 +30,14 @@ fn a_tiled_sprite_repeats_its_texture() {
     game.stage.texture(FOUR, [2, 2], &FOUR_TEXELS, COLOR).unwrap();
     game.stage.material(1, 0, 0, 0.0);
     game.stage.shaders.create(
-        &game.stage.gpu.device, 9, "sample",
+        &game.stage.gpu.device, 1, "sample",
         "@fragment fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> { return textureSample(t_diffuse, s_diffuse, in.tex_coords); }",
     );
+    use_shaders(&game.stage.gpu, &mut game.stage.shaders, &[&[]]);
     for (name, sprite) in [
         ("plain", tiled()),
         ("material", SpriteCommand { material_id: 1, ..tiled() }),
-        ("custom shader", SpriteCommand { shader_id: 9, ..tiled() }),
+        ("custom shader", SpriteCommand { shader_use: 1, ..tiled() }),
         ("cutout", SpriteCommand { depth: Some(1.0), ..tiled() }),
     ] {
         check_tiles(name, &game.draw(&[world(vec![sprite], vec![])]));

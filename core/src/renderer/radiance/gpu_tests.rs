@@ -617,7 +617,7 @@ fn render_lit_view(
         uv_x: 0.0, uv_y: 0.0, uv_w: 1.0, uv_h: 1.0, repeat: false,
         tint_r: 1.0, tint_g: 1.0, tint_b: 1.0, tint_a: 1.0,
         rotation: 0.0, origin_x: 0.5, origin_y: 0.5,
-        flip_x: false, flip_y: false, opacity: 1.0, blend_mode: 0, shader_id: 0, material_id: 0,
+        flip_x: false, flip_y: false, opacity: 1.0, blend_mode: 0, shader_use: 0, material_id: 0,
         depth: None, soft: false, mask: 0, mesh: None, place: None,
     };
     // GI multiplies what is already drawn, so sprites need some ambient light first.

@@ -2,13 +2,14 @@
  * The frame that the game is building. Drawing functions add to it, and {@link submitFrame} hands it
  * to the host. Draws made before the first frame or between frames belong to the next one.
  */
-import type { AudioCommand, Draws, FrameInput, Lighting, Mask, Pass, Rgb, SdfShape, TextRun, TouchControls } from "./types.ts";
+import type { AudioCommand, Draws, FrameInput, Lighting, Mask, Pass, Rgb, SdfShape, ShaderUse, TextRun, TouchControls } from "./types.ts";
 import { host } from "./index.ts";
 import { PLACE_STRIDE, SHAPE_STRIDE, SPRITE_STRIDE } from "./layout.ts";
 
 // --- Input ---
 
 let input: FrameInput = host.readFrame();
+let before: FrameInput = input;
 let frames = 0;
 let soundsEnded: number[] = [];
 let lastHeld: { frame: number; keys: readonly string[] } | null = null;
@@ -16,6 +17,11 @@ let lastHeld: { frame: number; keys: readonly string[] } | null = null;
 /** What the current frame reads. The same value until the next frame starts. */
 export function frameInput(): FrameInput {
   return input;
+}
+
+/** What the frame before read. The difference tells what began in this frame, for every host and in tests. */
+export function previousInput(): FrameInput {
+  return before;
 }
 
 /** Frames begun since the game loaded. The first one is 1. */
@@ -37,6 +43,7 @@ export function takeSoundsEnded(): readonly number[] {
 
 /** Read the input of the next frame. `scripted` replaces what the host would give it. */
 export function beginFrame(scripted?: FrameInput): void {
+  before = input;
   input = scripted ?? host.readFrame();
   frames++;
   if (input.soundsEnded) soundsEnded.push(...input.soundsEnded);
@@ -208,6 +215,12 @@ export function drawPass(screenSpace: boolean): PassDraft {
   return screenSpace ? current.screen : current.world;
 }
 
+/** The layer of a draw, or an error. Every host sorts by it, and one with a fraction would be rounded without a word. */
+export function checkLayer(layer: number): number {
+  if (Number.isInteger(layer)) return layer;
+  throw new Error(`A layer has to be a whole number, not ${layer}. On one layer, what is drawn later is on top, and the depth of a sprite can be any number`);
+}
+
 /** Send the following draws to a render target. It is cleared first, but only once per frame. */
 export function beginTarget(id: number): void {
   let next = targets.get(id);
@@ -294,7 +307,7 @@ type Writable<T> = { -readonly [K in keyof T]: T[K] extends readonly (infer Item
 export const draft: {
   background: Rgb;
   lighting: Writable<Lighting>;
-  shaderParams: number[];
+  shaderUses: ShaderUse[];
   effectParams: number[];
   audio: AudioCommand[];
   touchControls: TouchControls;
@@ -307,7 +320,7 @@ export const draft: {
     gi: { enabled: false, intensity: 1, probeSpacing: 8, interval: 4, cascadeCount: 4 },
     pointLights: [], directionalLights: [], spotLights: [], emissives: [], occluders: [],
   },
-  shaderParams: [],
+  shaderUses: [],
   effectParams: [],
   audio: [],
   touchControls: { buttons: [], directions: {}, diagonals: false },
@@ -316,13 +329,49 @@ export const draft: {
   maxPixelRatio: null,
 };
 
+// --- Custom shaders ---
+
+/** Slots of a custom shader, of four numbers each. As in core/src/renderer/shader.rs. */
+const SHADER_SLOTS = 14;
+
+/** What each shader reads. `use` is its place in `draft.shaderUses`, counted from 1, until something else is set. */
+const shaders = new Map<number, { values: Float32Array; use: number }>();
+
+function shaderState(shader: number) {
+  let state = shaders.get(shader);
+  if (!state) shaders.set(shader, state = { values: new Float32Array(SHADER_SLOTS * 4), use: 0 });
+  return state;
+}
+
+/** Set a slot of a shader for what is drawn with it from now on. */
+export function setShaderSlot(shader: number, slot: number, ...value: [number, number, number, number]): void {
+  if (!(slot >= 0 && slot < SHADER_SLOTS)) throw new Error(`A shader has the slots 0 to ${SHADER_SLOTS - 1}, and not ${slot}`);
+  const state = shaderState(shader);
+  if (value.every((number, i) => state.values[slot * 4 + i] === Math.fround(number))) return;
+  state.values.set(value, slot * 4);
+  state.use = 0;
+}
+
+/** What a sprite says about its shader. Sprites that read the same numbers get the same. */
+export function useShader(shader: number | undefined): number {
+  if (!shader) return 0;
+  const state = shaderState(shader);
+  return state.use ||= draft.shaderUses.push({ shader, values: state.values.slice() });
+}
+
+function startShaders(): void {
+  draft.shaderUses = [];
+  for (const state of shaders.values()) state.use = 0;
+}
+
 /**
  * End a frame without showing it, for frames that are played faster than a window can draw. What lasts
- * longer than the frame goes with the next one: render targets, parameters of shaders and effects, and sound.
+ * longer than the frame goes with the next one: render targets, parameters of effects, and sound.
  */
 export function skipFrame(): void {
   mainSurface.clear();
   for (const target of begun) target.kept = true;
+  if (!begun.length) startShaders(); // What was drawn into a target still needs them
   endTarget();
   startLighting();
 }
@@ -351,7 +400,7 @@ export function submitFrame(camera: { x: number; y: number; zoom: number }): voi
     begun = [];
     endTarget();
     // New lists, so that a host can keep the ones it was given
-    draft.shaderParams = [];
+    startShaders();
     draft.effectParams = [];
     draft.audio = [];
     startLighting();

@@ -24,7 +24,7 @@ export type PageParts = {
   fetchFile(path: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer>; blob(): Promise<unknown> }>;
   decodeImage(blob: unknown): Promise<{ width: number; height: number }>;
   /** Put these around the picture, and draw it so that this much fits. Said for every frame. */
-  arrange(layout: Pick<FrameOutput, "touchControls" | "minViewport" | "maxPixelRatio">): void;
+  arrange(layout: Pick<FrameOutput, "touchControls" | "minViewport" | "maxPixelRatio" | "background">): void;
   /** Called once for each thing that the game uses and this host cannot do. */
   unsupported(what: Unsupported): void;
   /** Something of the game is broken, such as a missing file. The game goes on. */
@@ -63,7 +63,7 @@ export function createPageHost(page: PageParts): Host {
       case "color":
         return renderer.addPixels(id, { width: 1, height: 1, rgba: new Uint8Array([asset.r, asset.g, asset.b, asset.a]) }, crisp);
       case "pixels":
-        return renderer.addPixels(id, { ...asset, rgba: asset.rgba.slice() }, { smooth: false, srgb: !asset.raw });
+        return renderer.addPixels(id, { ...asset, rgba: asset.rgba.slice() }, { smooth: asset.filtering === "linear", srgb: !asset.raw });
       case "bitmap-font": return renderer.addPixels(id, bitmapFont(page.glyphs), crisp);
       case "msdf-atlas":
         if (asset.path === undefined) return renderer.addPixels(id, distanceFont(page.glyphs), distances);

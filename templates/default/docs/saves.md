@@ -38,7 +38,15 @@ const autoSave = createAutoSave({
 // Each frame. Returns undefined when no save was due.
 const result = autoSave.update(dt);
 if (result && !result.ok) showMessage(result.message);
+
+// The page is hidden or closed, or the window is closed. This may be the last frame
+if (isLeaving()) {
+  saves.save(gameState, { slot: "auto" });
+  paused = true; // A page in the background gets no frames. The next one is when the player is back
+}
 ```
+
+`isLeaving()` comes from `@arcane/runtime/rendering`. It is true in one frame, so there is no need to save every second. A crash gives no such frame. In a test, `playFrame({ leaving: true })` is that frame.
 
 ## Change the state of a released game
 

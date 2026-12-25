@@ -115,8 +115,9 @@ export function createControls({ root, cross, buttons }: Elements, hold: Hold) {
         // In columns of at most five where they stand beside the picture
         buttons.style.setProperty("--columns", Math.ceil(next.buttons.length / 5));
       }
-      next.buttons.forEach(({ label }, i) => {
+      next.buttons.forEach(({ label, lit }, i) => {
         const button = buttons.children[i];
+        button.classList.toggle("lit", lit);
         if (button.textContent !== label) button.textContent = label;
         button.setAttribute("aria-label", label);
       });

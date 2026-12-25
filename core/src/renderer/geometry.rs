@@ -11,6 +11,7 @@ use wgpu::util::DeviceExt;
 use super::depth_stencil::Stencil;
 use super::frame::GeoCommand;
 use super::gpu::GpuContext;
+use super::scene::Cost;
 use super::sprite::Phase;
 
 /// Per-vertex data for the geometry pipeline: position + RGBA color.
@@ -258,9 +259,9 @@ impl GeometryBatch {
         camera_bind_group: &wgpu::BindGroup,
         commands: &[GeoCommand],
         clear_color: Option<wgpu::Color>,
-    ) {
+    ) -> Cost {
         if commands.is_empty() {
-            return;
+            return Cost::default();
         }
 
         let load_op = match clear_color {
@@ -281,10 +282,10 @@ impl GeometryBatch {
             timestamp_writes: None,
             occlusion_query_set: None,
         });
-        self.draw(device, &mut pass, camera_bind_group, commands, Stencil::Absent);
+        Cost { render_passes: 1, draws: self.draw(device, &mut pass, camera_bind_group, commands, Stencil::Absent) }
     }
 
-    /// Draw shapes in a render pass whose attachment they use as `stencil` says.
+    /// Draw shapes in a render pass whose attachment they use as `stencil` says. Returns the draw calls.
     pub(super) fn draw(
         &mut self,
         device: &wgpu::Device,
@@ -292,7 +293,7 @@ impl GeometryBatch {
         camera_bind_group: &wgpu::BindGroup,
         commands: &[GeoCommand],
         stencil: Stencil,
-    ) {
+    ) -> u32 {
         // Convert GeoCommands to vertices
         let mut verts: Vec<GeoVertex> = Vec::new();
         for cmd in commands {
@@ -333,7 +334,7 @@ impl GeometryBatch {
         }
 
         if verts.is_empty() {
-            return;
+            return 0;
         }
 
         let vertex_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -348,6 +349,7 @@ impl GeometryBatch {
         pass.set_bind_group(0, camera_bind_group, &[]);
         pass.set_vertex_buffer(0, vertex_buffer.slice(..));
         pass.draw(0..verts.len() as u32, 0..1);
+        1
     }
 
     /// Discard all queued vertices without rendering.

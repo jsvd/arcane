@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use deno_core::OpState;
 use deno_error::JsErrorBox;
@@ -41,8 +42,6 @@ pub struct RenderBridgeState {
     pub frame_interval_ms: f64,
     /// Milliseconds the last frame spent in the game's script.
     pub script_time_ms: f64,
-    /// Sprites in the last frame.
-    pub draw_call_count: usize,
 }
 
 /// Hands out IDs from 1. An asset with a key keeps its ID.
@@ -91,7 +90,6 @@ impl RenderBridgeState {
             elapsed_time: 0.0,
             frame_interval_ms: 0.0,
             script_time_ms: 0.0,
-            draw_call_count: 0,
         }
     }
 
@@ -196,13 +194,14 @@ fn op_create_solid_texture(state: &mut OpState, #[string] name: &str, r: u32, g:
     })
 }
 
-/// Create a texture from RGBA pixels. `raw` as in `op_load_texture`.
+/// Create a texture from RGBA pixels. `smooth` and `raw` as in `op_load_texture`.
 #[deno_core::op2(fast)]
 fn op_upload_rgba_texture(
-    state: &mut OpState, #[string] name: &str, width: u32, height: u32, #[buffer] pixels: &[u8], raw: bool,
+    state: &mut OpState, #[string] name: &str, width: u32, height: u32, #[buffer] pixels: &[u8],
+    smooth: bool, raw: bool,
 ) -> u32 {
-    let sampling = Sampling { smooth: false, srgb: !raw };
-    bridge(state).texture(format!("pixels:{raw}:{name}"), sampling, |_| TextureSource::Pixels {
+    let sampling = Sampling { smooth, srgb: !raw };
+    bridge(state).texture(format!("pixels:{smooth}:{raw}:{name}"), sampling, |_| TextureSource::Pixels {
         width,
         height,
         rgba: pixels.to_vec(),
@@ -318,8 +317,13 @@ fn audio_bus(bus: u32) -> AudioBus {
     AudioBus::from_u32(bus).unwrap_or(AudioBus::Sfx)
 }
 
+/// Milliseconds from a game. None is longer than 71 minutes, and nothing is shorter than 0.
+fn milliseconds(ms: f64) -> Duration {
+    Duration::from_micros((ms * 1000.0) as u32 as u64)
+}
+
 #[deno_core::op2(fast)]
-fn op_play_sound_ex(
+fn op_play_sound(
     state: &mut OpState,
     sound_id: u32,
     instance_id: f64,
@@ -328,11 +332,12 @@ fn op_play_sound_ex(
     bus: u32,
     pan: f64,
     pitch: f64,
-    low_pass_freq: u32,
-    reverb_mix: f64,
-    reverb_delay_ms: u32,
+    low_pass_freq: f64,
+    echo: f64,
+    echo_delay: f64,
+    delay: f64,
 ) {
-    bridge(state).audio.push(AudioCommand::PlaySoundEx {
+    bridge(state).audio.push(AudioCommand::PlaySound {
         sound_id,
         instance_id: instance_id as u64,
         volume: volume as f32,
@@ -340,51 +345,18 @@ fn op_play_sound_ex(
         bus: audio_bus(bus),
         pan: pan as f32,
         pitch: pitch as f32,
-        low_pass_freq,
-        reverb_mix: reverb_mix as f32,
-        reverb_delay_ms,
+        low_pass_freq: low_pass_freq as f32,
+        echo: echo as f32,
+        echo_delay: milliseconds(echo_delay),
+        start: Instant::now() + milliseconds(delay),
     });
 }
 
-/// Play a sound at a place in the world.
-#[deno_core::op2(fast)]
-fn op_play_sound_spatial(
-    state: &mut OpState,
-    sound_id: u32,
-    instance_id: f64,
-    volume: f64,
-    looping: bool,
-    bus: u32,
-    pitch: f64,
-    source_x: f64,
-    source_y: f64,
-    listener_x: f64,
-    listener_y: f64,
-) {
-    bridge(state).audio.push(AudioCommand::PlaySoundSpatial {
-        sound_id,
-        instance_id: instance_id as u64,
-        volume: volume as f32,
-        looping,
-        bus: audio_bus(bus),
-        pitch: pitch as f32,
-        source_x: source_x as f32,
-        source_y: source_y as f32,
-        listener_x: listener_x as f32,
-        listener_y: listener_y as f32,
-    });
-}
-
-/// Move sounds. `sources` holds an instance ID, x and y for each.
+/// An instance ID, a volume and a pan for each sound.
 #[deno_core::op2]
-fn op_update_spatial_positions(
-    state: &mut OpState, #[serde] sources: Vec<f64>, listener_x: f64, listener_y: f64,
-) {
-    bridge(state).audio.push(AudioCommand::UpdateSpatialPositions {
-        updates: sources.chunks_exact(3).map(|s| (s[0] as u64, s[1] as f32, s[2] as f32)).collect(),
-        listener_x: listener_x as f32,
-        listener_y: listener_y as f32,
-    });
+fn op_place_sounds(state: &mut OpState, #[serde] places: Vec<f64>) {
+    let places = places.chunks_exact(3).map(|p| (p[0] as u64, p[1] as f32, p[2] as f32)).collect();
+    bridge(state).audio.push(AudioCommand::PlaceSounds(places));
 }
 
 #[deno_core::op2(fast)]
@@ -488,9 +460,8 @@ deno_core::extension!(
         op_create_render_target,
         op_destroy_render_target,
         op_load_sound,
-        op_play_sound_ex,
-        op_play_sound_spatial,
-        op_update_spatial_positions,
+        op_play_sound,
+        op_place_sounds,
         op_stop_instance,
         op_stop_all_sounds,
         op_set_instance_volume,

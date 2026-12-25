@@ -35,7 +35,7 @@ const press = (...keys) => call("play_frames", { steps: keys.flatMap((key) => [{
 const units = ["game.player.hp", "game.player.pos.x", "game.entities.enemy_0.hp", "game.entities.enemy_0.pos.x"];
 const look = async () => Object.values((await call("observe", { paths: units })).view);
 /** The map without the text around it, in the window of 800 by 600. */
-const MAP = { regionX: 30, regionY: 115, regionWidth: 450, regionHeight: 260 };
+const MAP = { region: { x: 30, y: 115, w: 450, h: 260 } };
 
 try {
   window = await openWindow(VIEWER);

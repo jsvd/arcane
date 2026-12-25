@@ -17,7 +17,7 @@ export type Phase = "flat" | "cutout" | "translucent";
  */
 export type Stencil = "absent" | "ignore" | "inside" | "add" | "remove";
 
-/** What sprites need to be in one draw call. IDs are 0 for none. */
+/** What sprites need to be in one draw call. IDs are 0 for none, and `shader` counts the uses of shaders in the frame from 1. */
 type SpriteState = {
   texture: number; repeat: boolean; shader: number; blend: number; phase: Phase; material: number; mesh: number;
   /** Where the vertices of a deformed mesh begin in the frame, or -1 for those of the mesh itself. */
@@ -88,7 +88,7 @@ export class FrameNumbers {
 
 /** The stencil starts at 1. A mask adds 1 inside, and an inverted one puts 0 there, which no reference is. */
 export const STENCIL_START = 1;
-/** Distinct depths in one pass. Each of them has a value of its own in 24 bits. */
+/** Sprites with a depth in one pass. Each of them has a value of its own in 24 bits. */
 const DEPTH_STEPS = 2 ** 23;
 const PHASE_ORDER: Record<Phase, number> = { flat: 0, cutout: 1, translucent: 2 };
 
@@ -151,9 +151,12 @@ type Item = {
 const NOTHING: ReadonlySet<number> = new Set();
 const NO_DATA = { data: new Float32Array(0), ints: new Int32Array(0), at: 0 };
 
-/** The order of the native renderer: layers, in each of them sprites, then shapes, then SDF shapes. */
+/**
+ * The order of the native renderer: layers, in each of them sprites, then shapes, then SDF shapes. Draws of one kind and
+ * one depth keep the order of the calls. The depth buffer orders cutouts, so they can be sorted to share draw calls.
+ */
 function sortDraws(all: readonly Draws[], numbers: FrameNumbers, soft: ReadonlySet<number>): Item[] {
-  const sprites: (Item & { state: SpriteState })[] = [];
+  const sprites: SpriteItem[] = [];
   const shapes: Item[] = [];
   const sdf: Item[] = [];
   all.forEach((draws, mask) => {
@@ -177,14 +180,19 @@ function sortDraws(all: readonly Draws[], numbers: FrameNumbers, soft: ReadonlyS
     || PHASE_ORDER[a.state.phase] - PHASE_ORDER[b.state.phase]
     || (a.state.phase === "translucent" ? a.depth - b.depth : 0)
     || a.mask - b.mask
-    || a.state.shader - b.state.shader
-    || a.state.blend - b.state.blend
-    || a.state.texture - b.state.texture
-    || a.state.material - b.state.material
-    || Number(a.state.repeat) - Number(b.state.repeat)
-    || Number(a.place !== undefined) - Number(b.place !== undefined));
+    || (a.state.phase === "cutout" ? byState(a, b) : 0));
   for (const list of [shapes, sdf]) list.sort((a, b) => a.layer - b.layer || a.mask - b.mask);
   return merge(merge(sprites, shapes), sdf);
+}
+
+type SpriteItem = Item & { state: SpriteState };
+
+/** Nothing with another shader or blend mode is a cutout. */
+function byState(a: SpriteItem, b: SpriteItem): number {
+  return a.state.texture - b.state.texture
+    || a.state.material - b.state.material
+    || Number(a.state.repeat) - Number(b.state.repeat)
+    || Number(a.place !== undefined) - Number(b.place !== undefined);
 }
 
 /** Two sorted lists in the order of their layers. In a layer, the first list comes first. */
@@ -213,16 +221,13 @@ function spriteState(data: Float32Array, ints: Int32Array, at: number, vertices:
   };
 }
 
-/** Give each layer and depth a value of its own for the depth buffer. A higher layer is in front of all lower ones. */
+/**
+ * Give each sprite a value of its own for the depth buffer. A higher layer is in front of all lower ones, and of equal
+ * depths, the one that was drawn later.
+ */
 function rankDepths(sprites: Item[]): void {
   const depthOf = ({ data, at }: Item) => data[at + 19];
-  let rank = 0;
-  let last: Item | undefined;
-  for (const item of [...sprites].sort((a, b) => a.layer - b.layer || depthOf(a) - depthOf(b))) {
-    if (!last || last.layer !== item.layer || depthOf(last) !== depthOf(item)) rank++;
-    item.depth = rank / DEPTH_STEPS;
-    last = item;
-  }
+  [...sprites].sort((a, b) => a.layer - b.layer || depthOf(a) - depthOf(b)).forEach((item, i) => { item.depth = (i + 1) / DEPTH_STEPS; });
 }
 
 const sameState = (a: SpriteState, b: SpriteState) =>
@@ -251,7 +256,7 @@ function addDraw(batches: Batch[], item: Item, place: Place, { instances, corner
   }
   let state = item.state!;
   if (stencil === "add" || stencil === "remove") state = { ...state, shader: 0, blend: 0, phase: "flat", material: 0 };
-  else if (state.shader) state = { ...state, blend: 0, material: 0 }; // A custom shader decides the look
+  else if (state.shader) state = { ...state, material: 0 }; // A custom shader decides the look
   // A mesh and a custom shader are lit as without a place, and nothing in screen space has one
   else if (lightsSpace && item.place && !state.mesh) state = { ...state, inSpace: true };
   if (follows && last.kind === "sprites" && sameState(last, state)) last.count++;

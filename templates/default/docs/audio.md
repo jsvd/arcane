@@ -26,21 +26,39 @@ playMusic("forest-theme.ogg", 0.8);  // path, volume (0.0-1.0)
 crossfadeMusic("dungeon-theme.ogg", 2000, 0.8);  // 2s fade, 80% volume
 ```
 
-## Spatial Audio
+## Echo, and Sounds That Start Later
 
-Stereo panning based on position relative to the listener:
+```typescript
+playSound(sfx, { echo: 0.3, echoDelay: 180 });  // comes back once, 0.18 s later, at 30% of its volume
+playSound(sfx, { lowPassFreq: 800 });           // as if behind a door
+
+// Four notes in time with each other, whatever the frame rate is
+[1, 1.25, 1.5, 2].forEach((pitch, i) => playSound(note, { pitch, delay: i * 400 }));
+```
+
+A note that waits for its frame is late by up to a frame. So play a bar at once, and the next bar shortly before this one ends. `stopInstance(id)` also stops a note that has not started.
+
+## Sounds at a Place
+
+A sound gets quieter with its distance from the listener, and comes from the side on which it is:
 
 ```typescript
 import { loadSound, playSoundAt, setListenerPosition, updateSpatialAudio } from "@arcane/runtime/rendering";
 
 const ambientSound = loadSound("torch.ogg");
 const torch1 = playSoundAt(ambientSound, { x: 200, y: 100, loop: true, volume: 0.8 });
-const torch2 = playSoundAt(ambientSound, { x: 600, y: 300, loop: true, volume: 0.8 });
+const torch2 = playSoundAt(ambientSound, { x: 600, y: 300, loop: true, volume: 0.8, maxDistance: 300 });
 
 // In onFrame:
 setListenerPosition(playerX, playerY);
-updateSpatialAudio();  // call every frame
+updateSpatialAudio();  // for the sounds that play already
 ```
+
+It has its full volume up to `refDistance`, none from `maxDistance` on, and gets evenly quieter between them. `maxDistance` is 500 world units and `refDistance` a tenth of it if you do not say them. All of `playSound()` works here too, except `pan`.
+
+One listener is for both, distance and side. In a view from above you may want ears on the player, and left and right on the screen. Then work out `volume` and `pan` yourself and give them to `playSound()`.
+
+To test this, look at `recordFrame(draw).audio`: each `play` has the `volume` and the `pan` that the player gets.
 
 ## Bus Mixing
 

@@ -62,11 +62,15 @@ declare module "@arcane/runtime/rendering" {
       tileW?: number;
       /** Height of one tile. The whole texture repeats `h / tileH` times vertically, and `uv` is ignored. */
       tileH?: number;
-      /** Draw order layer. Lower values are drawn first (behind). Default: 0. Use 100+ for HUD elements. */
+      /**
+       * A whole number. Lower ones are behind. Default: 0. Use 100+ for HUD elements. Sprites, text, tiles and meshes of one layer are
+       * drawn in the order of the calls, so the last one is on top. Shapes are above them.
+       */
       layer?: number;
       /**
        * Order within the layer: greater is nearer. Any finite numbers work, such as the y of the feet. Sprites
-       * with a depth cover those without one, and it does not matter which is drawn first. Shapes are always on top.
+       * with a depth cover those without one. Of two with the same depth, the one that is drawn later is on top.
+       * Shapes are always on top.
        *
        * Holes and soft edges of a texture show what is behind them.
        * Default: none, which keeps the order of drawing. Not used for the `shadow`.
@@ -182,6 +186,19 @@ declare module "@arcane/runtime/rendering" {
       x: number;
       /** Y position in pixels (screen) or world units (world). */
       y: number;
+  };
+  /** A finger on the screen. */
+  export type TouchPoint = {
+      /** No other finger ever has the same one, also when this one is gone. */
+      id: number;
+      /** Position in screen pixels, as that of the mouse. */
+      x: number;
+      y: number;
+      /**
+       * `start` in the frame in which the finger came down, and `hold` as long as it stays. `end` in one frame after it was
+       * lifted, at its last position. So a short tap has two frames, and nothing gets lost.
+       */
+      phase: "start" | "hold" | "end";
   };
   /**
    * Opaque handle to a tilemap. Returned by {@link createTilemap}.
@@ -828,7 +845,7 @@ declare module "@arcane/runtime/rendering" {
       loop?: boolean;
       /** Audio bus to route this sound through. Default: "sfx". */
       bus?: AudioBus;
-      /** Stereo panning: -1.0 (left) to 1.0 (right). Default: 0.0 (center). */
+      /** From -1 (left) to 1 (right). Default: 0. {@link playSoundAt} works it out from the place. */
       pan?: number;
       /** Playback pitch multiplier. 1.0 = normal, 2.0 = double speed. Default: 1.0. */
       pitch?: number;
@@ -836,20 +853,25 @@ declare module "@arcane/runtime/rendering" {
       pitchVariation?: number;
       /** Low-pass filter cutoff frequency in Hz. 0 = disabled. Default: 0. */
       lowPassFreq?: number;
-      /** Reverb mix amount, 0.0 (dry) to 1.0 (fully wet). Default: 0.0. */
-      reverb?: number;
-      /** Reverb delay in milliseconds. Default: 50. */
-      reverbDelay?: number;
+      /** How loud the sound comes back once, compared with the sound itself. 0 = no echo. Default: 0. */
+      echo?: number;
+      /** Milliseconds until the echo, at most 1000. Default: 150. */
+      echoDelay?: number;
+      /**
+       * Milliseconds until the sound starts. Default: 0. Sounds of one frame keep time with each other, so play a
+       * whole bar at once instead of each note in its frame. {@link stopInstance} also stops one that has not started.
+       */
+      delay?: number;
   };
-  /** Options for {@link playSoundAt} spatial audio. */
-  export type SpatialOptions = PlayOptions & {
-      /** World X coordinate of sound source. */
+  /** Options for {@link playSoundAt}. Distances are in world units. */
+  export type SpatialOptions = Omit<PlayOptions, "pan"> & {
+      /** World X coordinate of the sound. */
       x: number;
-      /** World Y coordinate of sound source. */
+      /** World Y coordinate of the sound. */
       y: number;
-      /** Maximum audible distance from listener. Default: 500. */
+      /** From here on the sound is silent. Default: 500. */
       maxDistance?: number;
-      /** Reference distance for volume falloff. Default: 50. */
+      /** Up to here the sound has its full volume. From here to `maxDistance` it gets evenly quieter. Default: a tenth of it. */
       refDistance?: number;
   };
   /** Pool configuration for limiting concurrent instances of a sound. */
@@ -895,12 +917,15 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function setVolume(volume: number): void;
   /**
-   * Play a sound at a specific world position with spatial audio.
-   * Volume automatically attenuates based on distance from listener.
+   * Play a sound at a place in the world. Its volume falls with the distance from the listener, and it comes from the
+   * side on which it is: at `maxDistance` beside the listener, all from there.
+   *
+   * Call {@link updateSpatialAudio} in each frame if the listener moves while sounds play. For other rules, such as ears
+   * on the player and left and right on the screen, work out `volume` and `pan` yourself and use {@link playSound}.
    *
    * @param id - Sound handle from loadSound().
-   * @param options - Spatial position, volume, loop, and other settings.
-   * @returns Unique instance ID for controlling this sound instance.
+   * @param options - Place, distances, and what playSound() takes.
+   * @returns Unique instance ID for controlling this sound instance, or 0 if a full pool rejected it.
    */
   export declare function playSoundAt(id: SoundId, options: SpatialOptions): InstanceId;
   /**
@@ -935,16 +960,15 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function getBusVolume(bus: AudioBus): number;
   /**
-   * Set the listener position for spatial audio calculations.
-   * Typically this should match the camera position or player position.
+   * Set where {@link playSoundAt} is heard from: usually the player, or the camera.
+   * Sounds that play already change with the next {@link updateSpatialAudio}.
    *
    * @param x - Listener X position in world coordinates.
    * @param y - Listener Y position in world coordinates.
    */
   export declare function setListenerPosition(x: number, y: number): void;
   /**
-   * Update spatial audio for all active spatial instances.
-   * Should be called once per frame (typically in onFrame callback) if using spatial audio.
+   * Work out again how the sounds of {@link playSoundAt} are heard. Call it once in each frame in which the listener moves.
    */
   export declare function updateSpatialAudio(): void;
   /**
@@ -958,7 +982,7 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function setPoolConfig(id: SoundId, config: PoolConfig): void;
   /**
-   * Set the volume of a specific sound instance.
+   * Set the volume of a specific sound instance. For one of playSoundAt() this is its volume near the listener.
    *
    * @param instanceId - Instance ID from playSound() or playSoundAt().
    * @param volume - Volume level, 0.0 (mute) to 1.0 (full).
@@ -2081,7 +2105,7 @@ declare module "@arcane/runtime/rendering" {
   export declare function getScaleFactor(): number;
   /**
    * Set the background/clear color for the render pass.
-   * Default is blue-gray (0.35, 0.35, 0.425).
+   * Default is blue-gray (0.35, 0.35, 0.425). A page has it around the picture too.
    *
    * Accepts any object with r, g, b properties (0.0-1.0 floats), including
    * the Color type returned by `rgb()`. Alpha is ignored.
@@ -2159,28 +2183,32 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function getGamepadAxis(axis: string): number;
   /**
-   * Get the number of active touch points.
+   * Check if the player uses fingers: on a phone or tablet from the start, elsewhere from the first touch on.
+   * That is when a page shows the buttons of `setTouchControls()`. Use it to name buttons and not keys, and to make
+   * things large enough for a finger.
    */
-  export declare function getTouchCount(): number;
+  export declare function isTouchDevice(): boolean;
   /**
-   * Check if any touch input is currently active.
+   * Check if the player asked the system for less motion. Leave out what shakes, flashes and slides then.
+   * A page knows it. A native window does not, and says no, so offer a setting in the game too.
+   */
+  export declare function prefersReducedMotion(): boolean;
+  /**
+   * Check if a finger is on the screen.
    */
   export declare function isTouchActive(): boolean;
   /**
-   * Get the screen position of a touch point by index.
+   * Get the fingers on the screen, oldest first, and after them those that were just lifted.
+   * Use {@link screenToWorld} for their place in the world.
    *
-   * @param index - Touch point index (0 for primary touch).
-   * @returns Touch position in screen pixels.
+   * @example
+   * // A thumb keeps moving the player while other fingers come and go
+   * for (const { id, x, phase } of getTouches()) {
+   *   if (phase === "start" && x < width / 2) thumb = id;
+   *   if (phase === "end" && id === thumb) thumb = null;
+   * }
    */
-  export declare function getTouchPosition(index?: number): MousePosition;
-  /**
-   * Get the world position of a touch point (accounting for camera transform).
-   * Convenience function combining {@link getTouchPosition} and {@link screenToWorld}.
-   *
-   * @param index - Touch point index (0 for primary touch).
-   * @returns Touch position in world units.
-   */
-  export declare function getTouchWorldPosition(index?: number): MousePosition;
+  export declare function getTouches(): readonly TouchPoint[];
 
   /**
    * Isometric tilemap renderer.
@@ -2919,6 +2947,19 @@ declare module "@arcane/runtime/rendering" {
    * @returns Delta time in seconds (fractional).
    */
   export declare function getDeltaTime(): number;
+  /**
+   * Check if the player goes away in this frame: the page is hidden or closed, or the window is closed. It may be the
+   * last frame, so save in it. If the player comes back, the next frame goes on, so pause in it too.
+   *
+   * It is true in one frame, which takes no time. A window that is minimized or behind another one goes on as before.
+   *
+   * @example
+   * if (isLeaving()) {
+   *   saves.save(world, { slot: "auto" });
+   *   paused = true;
+   * }
+   */
+  export declare function isLeaving(): boolean;
 
   /**
    * Limit what `draw` draws to an area.
@@ -3013,7 +3054,7 @@ declare module "@arcane/runtime/rendering" {
   };
   /**
    * Draw textured triangles this frame. They take part in layers, depth, masks, lights and materials like a sprite, and
-   * draws with the same texture, material and layer keep their order.
+   * are drawn in the order of the calls with the sprites of their layer.
    *
    * The first draw uploads the mesh, and it stays loaded. So make each mesh once and draw the same object every frame.
    *
@@ -4109,6 +4150,9 @@ declare module "@arcane/runtime/rendering" {
    * Set a vec4 parameter slot on a custom shader.
    * Values are accessible in the shader as `shader_params.values[index]`.
    *
+   * It counts for the sprites that are drawn after it, in this frame and in later ones, until it is set again. So one
+   * shader can draw many sprites in a frame, each with its own numbers.
+   *
    * @param shaderId - Shader handle from {@link createShaderFromSource}.
    * @param index - Slot index (0-13).
    * @param x - First component (or the only value for scalar params).
@@ -4137,6 +4181,7 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Set a named uniform on a custom shader.
    * The uniform name must match one declared in {@link createShader}'s `uniforms` parameter.
+   * Like {@link setShaderParam}, it counts for the sprites that are drawn after it.
    *
    * @param id - Shader handle from {@link createShader}.
    * @param name - Uniform name.
@@ -4313,21 +4358,13 @@ declare module "@arcane/runtime/rendering" {
    * Descriptor for an MSDF (signed distance field) font.
    *
    * MSDF fonts render text as resolution-independent signed distance fields,
-   * supporting outline and shadow effects. Each font owns a pool of shader
-   * instances so that multiple `drawText()` calls in the same frame can use
-   * different outline/shadow parameters without overwriting each other.
+   * supporting outline and shadow effects.
    */
   export type MSDFFont = MSDFMetrics & {
       /** Texture handle for the MSDF atlas. */
       textureId: TextureId;
-      /** First shader of the pool. */
+      /** The shader that draws the text. All fonts have the same. */
       shaderId: number;
-      /**
-       * Shaders with the same code and separate parameters.
-       * Each distinct outline, shadow and scale in a frame takes one, starting over every frame.
-       * Beyond 8, they are shared and the last parameters win.
-       */
-      shaderPool: number[];
   };
   /** Options for {@link drawText} and {@link measureText}. */
   export type TextOptions = {
@@ -4412,8 +4449,7 @@ declare module "@arcane/runtime/rendering" {
    *
    * @param atlasPath - Path to the MSDF atlas PNG image.
    * @param metrics - The metrics JSON that msdf-bmfont or msdf-atlas-gen wrote, or the path of that file.
-   * @returns MSDFFont descriptor for use with drawText(). Includes a `shaderPool` for
-   *   per-draw-call outline/shadow parameters.
+   * @returns MSDFFont descriptor for use with drawText().
    *
    * @example
    * const font = loadMSDFFont("fonts/roboto-msdf.png", "fonts/roboto-msdf.json");
@@ -4552,16 +4588,20 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function createSolidTexture(name: string, color: Color): TextureId;
   /**
-   * Upload a raw RGBA pixel buffer as a texture. Cached by name --
-   * uploading the same name twice returns the existing handle.
+   * Upload a raw RGBA pixel buffer as a texture. Cached by name and filtering --
+   * uploading the same one twice returns the existing handle.
    *
    * @param name - Unique name for caching (e.g. "__circle_64").
    * @param w - Texture width in pixels.
    * @param h - Texture height in pixels.
    * @param pixels - RGBA pixel data (Uint8Array of length w * h * 4).
+   * @param options - Optional, as for {@link loadTexture}.
+   * @param options.filtering - `"nearest"` (default) keeps pixels crisp. `"linear"` is for round things that are drawn at another size.
    * @returns Texture handle for use with drawSprite().
    */
-  export declare function uploadRgbaTexture(name: string, w: number, h: number, pixels: Uint8Array): TextureId;
+  export declare function uploadRgbaTexture(name: string, w: number, h: number, pixels: Uint8Array, options?: {
+      filtering?: "nearest" | "linear";
+  }): TextureId;
   /**
    * Preload multiple texture assets. Calls loadTexture() for each path and
    * tracks progress. The API is async for forward compatibility with a

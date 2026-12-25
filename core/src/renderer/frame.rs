@@ -1,6 +1,7 @@
 use super::lighting::LightingState;
 use super::radiance::RadianceState;
 use super::sdf::SdfCommand;
+use super::shader::SHADER_SLOTS;
 use super::sprite::SpriteCommand;
 
 /// Everything the renderer draws for one frame, as the game submitted it.
@@ -15,8 +16,7 @@ pub struct Frame {
     pub clear_color: [f32; 4],
     pub lighting: LightingState,
     pub radiance: RadianceState,
-    /// Shader ID, slot and value of each write.
-    pub shader_params: Vec<(u32, u32, [f32; 4])>,
+    pub shader_uses: Vec<ShaderUse>,
     /// Effect ID, slot and value of each write.
     pub effect_params: Vec<(u32, u32, [f32; 4])>,
     /// In drawing order. The passes of a render target follow each other.
@@ -32,7 +32,7 @@ impl Default for Frame {
             clear_color: [0.35, 0.35, 0.425, 1.0],
             lighting: LightingState::default(),
             radiance: RadianceState::default(),
-            shader_params: Vec::new(),
+            shader_uses: Vec::new(),
             effect_params: Vec::new(),
             passes: Vec::new(),
         }
@@ -46,6 +46,13 @@ impl Frame {
         let to_linear = |c: f64| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
         wgpu::Color { r: to_linear(r), g: to_linear(g), b: to_linear(b), a }
     }
+}
+
+/// A custom shader with what it reads. Sprites say which of these they are drawn with.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShaderUse {
+    pub shader: u32,
+    pub values: [[f32; 4]; SHADER_SLOTS],
 }
 
 /// Things drawn together. Their layers order them, and a later pass covers an earlier one.

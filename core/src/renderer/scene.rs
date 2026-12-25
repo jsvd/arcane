@@ -7,7 +7,7 @@ use super::radiance::RadiancePipeline;
 use super::rendertarget::RenderTargetStore;
 use super::sdf::{SdfCommand, SdfPipelineStore};
 use super::shader::ShaderStore;
-use super::sprite::{sort_sprites, sort_sprites_by_depth, SpriteCommand, SpritePipeline};
+use super::sprite::{sort_sprites, sort_sprites_by_depth, SpriteCommand, SpritePipeline, SpriteStats};
 use super::texture::TextureStore;
 
 /// The pipelines that draw the passes of a frame.
@@ -32,6 +32,20 @@ pub struct Surface<'a> {
     pub attachment: &'a mut Attachment,
 }
 
+/// What it took to draw something.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Cost {
+    pub render_passes: u32,
+    pub draws: u32,
+}
+
+impl std::ops::AddAssign for Cost {
+    fn add_assign(&mut self, other: Self) {
+        self.render_passes += other.render_passes;
+        self.draws += other.draws;
+    }
+}
+
 impl Scene<'_> {
     /// Point the camera and set the lights for the next [`render`](Self::render). This writes to
     /// buffers that all pending work shares, so submit the encoder of the last one first.
@@ -42,7 +56,8 @@ impl Scene<'_> {
 
     /// Draw the passes that go into render targets. Each target starts out transparent and shows
     /// its whole area from the corner, whatever the window's camera does.
-    pub fn render_targets(&mut self, targets: &mut RenderTargetStore, passes: &mut [Pass], lighting: &LightingUniform) {
+    pub fn render_targets(&mut self, targets: &mut RenderTargetStore, passes: &mut [Pass], lighting: &LightingUniform) -> Cost {
+        let mut cost = Cost::default();
         for passes in passes.chunk_by_mut(|a, b| a.target == b.target) {
             let Some(id) = passes[0].target else { continue };
             let Some(target) = targets.targets.get_mut(&id) else { continue };
@@ -52,9 +67,10 @@ impl Scene<'_> {
                 &wgpu::CommandEncoderDescriptor { label: Some("render_target_encoder") },
             );
             let surface = Surface { color: &target.view, size: [width, height], attachment: &mut target.attachment };
-            self.render(passes, &mut encoder, surface, wgpu::Color::TRANSPARENT, None);
+            cost += self.render(passes, &mut encoder, surface, wgpu::Color::TRANSPARENT, None);
             self.queue.submit([encoder.finish()]);
         }
+        cost
     }
 
     /// Clear a surface and draw its passes in order. Global illumination is added to the world,
@@ -66,11 +82,13 @@ impl Scene<'_> {
         mut surface: Surface<'_>,
         clear_color: wgpu::Color,
         mut gi: Option<&RadiancePipeline>,
-    ) {
+    ) -> Cost {
+        // What GI is composed with is one draw in a pass of its own
+        let mut cost = if gi.is_some() { Cost { render_passes: 1, draws: 1 } } else { Cost::default() };
         let mut clear_color = Some(clear_color);
         if passes.first().is_none_or(|pass| pass.screen_space) {
             // Without a world the surface still needs its clear, also for GI to light it.
-            self.render_pass(&mut Pass::default(), encoder, &mut surface, &mut clear_color, None);
+            cost += self.render_pass(&mut Pass::default(), encoder, &mut surface, &mut clear_color, None);
         }
         for pass in passes {
             if pass.screen_space {
@@ -78,11 +96,12 @@ impl Scene<'_> {
                     gi.compose(encoder, surface.color);
                 }
             }
-            self.render_pass(pass, encoder, &mut surface, &mut clear_color, gi);
+            cost += self.render_pass(pass, encoder, &mut surface, &mut clear_color, gi);
         }
         if let Some(gi) = gi {
             gi.compose(encoder, surface.color);
         }
+        cost
     }
 
     /// Draw one pass in layer order. `gi` is what will be composed over it afterwards.
@@ -93,7 +112,7 @@ impl Scene<'_> {
         surface: &mut Surface<'_>,
         clear_color: &mut Option<wgpu::Color>,
         gi: Option<&RadiancePipeline>,
-    ) {
+    ) -> Cost {
         let has_depth = pass.has_depth();
         let attached = self.depth_stencil && (has_depth || !pass.masks.is_empty());
         if !self.depth_stencil && !pass.masks.is_empty() {
@@ -121,15 +140,17 @@ impl Scene<'_> {
         if attached {
             return self.render_attached(pass, &schedule, encoder, surface, clear_color, gi);
         }
+        let mut cost = Cost::default();
         for op in schedule {
             let clear = clear_color.take();
-            match op {
+            cost += match op {
                 RenderOp::Sprites { start, end } => {
-                    self.sprites.render(
+                    let SpriteStats { draws, .. } = self.sprites.render(
                         self.device, self.queue, self.textures, self.shaders,
                         &pass.sprites[start..end], &pass.vertices, pass.screen_space, surface.color, encoder, clear,
                         gi.and_then(RadiancePipeline::light),
                     );
+                    Cost { render_passes: 1, draws }
                 }
                 RenderOp::Geometry { start, end } => self.geometry.flush_commands(
                     self.device, encoder, surface.color,
@@ -138,8 +159,9 @@ impl Scene<'_> {
                 RenderOp::Sdf { start, end } => {
                     self.sdf.render(self.device, encoder, surface.color, &pass.sdf[start..end], clear)
                 }
-            }
+            };
         }
+        cost
     }
 
     /// Draw a sorted pass that has masks or depth. The depth buffer lasts for the pass. The stencil
@@ -152,7 +174,8 @@ impl Scene<'_> {
         surface: &mut Surface<'_>,
         clear_color: &mut Option<wgpu::Color>,
         gi: Option<&RadiancePipeline>,
-    ) {
+    ) -> Cost {
+        let mut cost = Cost::default();
         for mask in &mut pass.masks {
             sort_sprites(&mut mask.world.sprites);
             sort_sprites(&mut mask.screen.sprites);
@@ -182,15 +205,16 @@ impl Scene<'_> {
                 occlusion_query_set: None,
             });
             depth = wgpu::LoadOp::Load;
-            self.draw_mask(&mut render_pass, &pass.masks, mask);
+            cost += Cost { render_passes: 1, draws: self.draw_mask(&mut render_pass, &pass.masks, mask) };
             for (mask, op) in steps {
                 let stencil = if *mask == 0 { Stencil::Ignore } else { Stencil::Inside };
-                match *op {
+                cost.draws += match *op {
                     RenderOp::Sprites { start, end } => {
-                        self.sprites.draw(
+                        let stats = self.sprites.draw(
                             self.device, self.textures, self.shaders, &pass.sprites[start..end], &pass.vertices,
                             pass.screen_space, &mut render_pass, stencil, gi.and_then(RadiancePipeline::light),
                         );
+                        stats.draws
                     }
                     RenderOp::Geometry { start, end } => self.geometry.draw(
                         self.device, &mut render_pass, self.sprites.camera_bind_group(pass.screen_space),
@@ -199,13 +223,16 @@ impl Scene<'_> {
                     RenderOp::Sdf { start, end } => {
                         self.sdf.draw(self.device, &mut render_pass, &pass.sdf[start..end], stencil)
                     }
-                }
+                };
             }
         }
+        cost
     }
 
     /// Put a mask and those around it into a fresh stencil, and set the reference of a pixel inside.
-    fn draw_mask(&mut self, render_pass: &mut wgpu::RenderPass<'_>, masks: &[Mask], id: u32) {
+    /// Returns the draw calls.
+    fn draw_mask(&mut self, render_pass: &mut wgpu::RenderPass<'_>, masks: &[Mask], id: u32) -> u32 {
+        let mut draws = 0;
         let mut nested = Vec::new();
         let mut at = id;
         while at != 0 {
@@ -218,18 +245,19 @@ impl Scene<'_> {
             render_pass.set_stencil_reference(reference);
             let stencil = if mask.inverted { Stencil::Remove } else { Stencil::Add };
             for (screen_space, area) in [(false, &mask.world), (true, &mask.screen)] {
-                self.sprites.draw(
+                draws += self.sprites.draw(
                     self.device, self.textures, self.shaders, &area.sprites, &area.vertices, screen_space, render_pass,
                     stencil, None,
-                );
+                ).draws;
                 let camera = self.sprites.camera_bind_group(screen_space);
-                self.geometry.draw(self.device, render_pass, camera, &area.shapes, stencil);
+                draws += self.geometry.draw(self.device, render_pass, camera, &area.shapes, stencil);
             }
             if !mask.inverted {
                 reference += 1;
             }
         }
         render_pass.set_stencil_reference(reference);
+        draws
     }
 }
 
@@ -359,7 +387,7 @@ mod tests {
             tint_r: 1.0, tint_g: 1.0, tint_b: 1.0, tint_a: 1.0,
             rotation: 0.0, origin_x: 0.5, origin_y: 0.5,
             flip_x: false, flip_y: false, opacity: 1.0,
-            blend_mode: 0, shader_id: 0, material_id: 0, depth: None, soft: false, mask: 0, mesh: None, place: None,
+            blend_mode: 0, shader_use: 0, material_id: 0, depth: None, soft: false, mask: 0, mesh: None, place: None,
         }
     }
 

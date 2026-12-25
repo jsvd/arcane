@@ -26,6 +26,8 @@ pub struct RenderState {
     pub frame: Frame,
     /// Seconds since the previous frame, at most 0.25, for the game.
     pub delta_time: f64,
+    /// The window closes after this frame.
+    pub closing: bool,
     /// Seconds since the previous frame, as measured.
     pub frame_interval: f64,
     /// The capture that the next rendered frame answers.
@@ -40,6 +42,7 @@ impl RenderState {
             touch: TouchState::default(),
             frame: Frame::default(),
             delta_time: 0.0,
+            closing: false,
             frame_interval: 0.0,
             pending_capture: None,
         }
@@ -111,6 +114,15 @@ impl ApplicationHandler for AppState {
     ) {
         match event {
             WindowEvent::CloseRequested => {
+                // The game gets one more frame, to save in it
+                let mut state = self.render_state.borrow_mut();
+                state.input.release_all();
+                state.delta_time = 0.0;
+                state.closing = true;
+                if let Err(e) = (self.frame_callback)(&mut state) {
+                    eprintln!("Frame callback error: {e}");
+                }
+                state.closing = false; // A redraw can still follow
                 event_loop.exit();
             }
 
@@ -196,9 +208,7 @@ impl ApplicationHandler for AppState {
                     winit::event::TouchPhase::Ended => TouchPhase::End,
                     winit::event::TouchPhase::Cancelled => TouchPhase::Cancel,
                 };
-                let now = self.last_frame.elapsed().as_secs_f64();
-                let mut state = self.render_state.borrow_mut();
-                state.touch.touch_event(touch.id, logical_x, logical_y, phase, now);
+                self.render_state.borrow_mut().touch.touch_event(touch.id, logical_x, logical_y, phase);
             }
 
             WindowEvent::RedrawRequested => {

@@ -68,7 +68,7 @@ import { playSoundAt, setListenerPosition, updateSpatialAudio } from "@arcane/ru
 
 setListenerPosition(player.x, player.y);
 updateSpatialAudio(); // call every frame
-playSoundAt(sfx, { x: enemy.x, y: enemy.y, maxDistance: 500 });
+playSoundAt(sfx, { x: enemy.x, y: enemy.y, maxDistance: 500 }); // silent from there on
 ```
 
 **Music crossfade:**

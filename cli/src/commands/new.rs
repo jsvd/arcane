@@ -3,7 +3,7 @@ use include_dir::{include_dir, Dir};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub(crate) static TEMPLATE_DIR: Dir<'static> =
+static TEMPLATE_DIR: Dir<'static> =
     include_dir!("$OUT_DIR/templates/default");
 
 /// Files that replace the src/ of the default template with `--structured`.
@@ -27,22 +27,7 @@ pub fn run(path: &str, structured: bool) -> Result<()> {
     }
 
     println!("Creating new Arcane project: {}", name);
-
-    // Try filesystem first (dev-from-repo), fall back to embedded templates
-    match find_template_dir() {
-        Some(template_dir) => copy_template_fs(&template_dir, &project_dir, name)?,
-        None => copy_template_embedded(&TEMPLATE_DIR, &project_dir, name)?,
-    }
-    if structured {
-        use_structured_src(&project_dir, name)?;
-    }
-
-    // Copy runtime into project
-    let runtime_dst = project_dir.join("runtime");
-    match find_runtime_dir() {
-        Some(runtime_src) => copy_runtime_fs(&runtime_src, &runtime_dst)?,
-        None => copy_embedded_raw(&RUNTIME_DIR, &runtime_dst)?,
-    }
+    create(&project_dir, name, structured)?;
 
     println!("✓ Created {}", project_dir.display());
     println!();
@@ -61,9 +46,28 @@ pub fn run(path: &str, structured: bool) -> Result<()> {
     Ok(())
 }
 
+/// Write all files of a new project into a folder that has none of them.
+pub(crate) fn create(project_dir: &Path, name: &str, structured: bool) -> Result<()> {
+    // Try filesystem first (dev-from-repo), fall back to embedded templates
+    match find_template_dir() {
+        Some(template_dir) => copy_template_fs(&template_dir, project_dir, name)?,
+        None => copy_template_embedded(&TEMPLATE_DIR, project_dir, name)?,
+    }
+    if structured {
+        use_structured_src(project_dir, name)?;
+    }
+
+    // Copy runtime into project
+    let runtime_dst = project_dir.join("runtime");
+    match find_runtime_dir() {
+        Some(runtime_src) => copy_runtime_fs(&runtime_src, &runtime_dst),
+        None => copy_embedded_raw(&RUNTIME_DIR, &runtime_dst),
+    }
+}
+
 /// Try to find the template directory on the filesystem (for dev-from-repo).
 /// Returns None when running from a standalone install.
-pub(crate) fn find_template_dir() -> Option<PathBuf> {
+fn find_template_dir() -> Option<PathBuf> {
     // Walk up from executable location
     if let Ok(exe) = std::env::current_exe() {
         let mut dir = exe.parent().map(|p| p.to_path_buf());
@@ -86,7 +90,7 @@ pub(crate) fn find_template_dir() -> Option<PathBuf> {
 }
 
 /// Replace the src/ that was just created with the structured example.
-pub(crate) fn use_structured_src(project_dir: &Path, project_name: &str) -> Result<()> {
+fn use_structured_src(project_dir: &Path, project_name: &str) -> Result<()> {
     fs::remove_dir_all(project_dir.join("src"))?;
     match find_template_dir() {
         Some(default) => {
@@ -131,7 +135,7 @@ fn copy_template_fs(src: &Path, dst: &Path, project_name: &str) -> Result<()> {
 
 /// Copy template from embedded data (standalone install path).
 /// Recursively writes all files from the embedded directory, replacing {{PROJECT_NAME}}.
-pub(crate) fn copy_template_embedded(
+fn copy_template_embedded(
     dir: &Dir<'_>,
     dst: &Path,
     project_name: &str,
@@ -168,7 +172,7 @@ pub(crate) fn copy_template_embedded(
 
 /// The `runtime/` of the engine's repository, if this program or the current directory is in it.
 /// A game has a `runtime/` too, which may be of another version. The templates tell them apart.
-pub(crate) fn find_runtime_dir() -> Option<PathBuf> {
+fn find_runtime_dir() -> Option<PathBuf> {
     [std::env::current_exe(), std::env::current_dir()].into_iter().flatten().find_map(|start| {
         let root = start.ancestors().find(|d| d.join("runtime/state").exists() && d.join("templates/default").exists())?;
         Some(root.join("runtime"))
@@ -176,7 +180,7 @@ pub(crate) fn find_runtime_dir() -> Option<PathBuf> {
 }
 
 /// Copy runtime from filesystem, skipping test files.
-pub(crate) fn copy_runtime_fs(src: &Path, dst: &Path) -> Result<()> {
+fn copy_runtime_fs(src: &Path, dst: &Path) -> Result<()> {
     fs::create_dir_all(dst)?;
     for entry in fs::read_dir(src)? {
         let entry = entry?;
@@ -200,7 +204,7 @@ pub(crate) fn copy_runtime_fs(src: &Path, dst: &Path) -> Result<()> {
 }
 
 /// Copy embedded directory to filesystem without template substitution.
-pub(crate) fn copy_embedded_raw(dir: &Dir<'_>, dst: &Path) -> Result<()> {
+fn copy_embedded_raw(dir: &Dir<'_>, dst: &Path) -> Result<()> {
     fs::create_dir_all(dst)?;
     for file in dir.files() {
         let dst_path = dst.join(file.path());

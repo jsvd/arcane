@@ -12,11 +12,11 @@ export const STRANGE_GAMEPAD: Unsupported = {
 const unknown = (feature: string): Unsupported => ({ feature, effect: "The browser host does not know it, so it is left out" });
 
 /** Everything that the renderer looks at. */
-const FRAME_FIELDS = ["camera", "background", "lighting", "passes", "shaderParams", "effectParams", "audio", "touchControls", "minViewport", "maxPixelRatio"];
+const FRAME_FIELDS = ["camera", "background", "lighting", "passes", "shaderUses", "effectParams", "audio", "touchControls", "minViewport", "maxPixelRatio"];
 const LIGHTING_FIELDS = ["ambient", "pointLights", "directionalLights", "spotLights", "emissives", "occluders", "gi", "space"];
 const PASS_FIELDS = ["target", "space", "masks", "sprites", "vertices", "places", "shapes", "sdf", "texts"];
 const SOUND_COMMANDS: AudioCommand["type"][] = [
-  "play", "playAt", "move", "stop", "stopAll", "instanceVolume", "busVolume", "masterVolume",
+  "play", "place", "stop", "stopAll", "instanceVolume", "busVolume", "masterVolume",
 ];
 
 /** What of an asset a browser cannot show, or null. */

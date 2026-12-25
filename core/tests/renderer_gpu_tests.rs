@@ -456,6 +456,18 @@ fn test_multiple_render_targets() {
 // ShaderStore tests
 // ═══════════════════════════════════════════════════════════════════════════
 
+/// Use 1 is of shader 1, use 2 of shader 2 and so on. Each comes with its first slots.
+fn use_shaders(gpu: &TestGpu, shaders: &mut ShaderStore, slots: &[&[[f32; 4]]]) {
+    let uses: Vec<ShaderUse> = (1..).zip(slots).map(|(shader, slots)| shader_use(shader, slots)).collect();
+    shaders.prepare(&gpu.device, &gpu.queue, &uses, 0.0, 0.0, [64.0, 64.0], [0.0, 0.0]);
+}
+
+fn shader_use(shader: u32, slots: &[[f32; 4]]) -> ShaderUse {
+    let mut values = [[0.0; 4]; 14];
+    values[..slots.len()].copy_from_slice(slots);
+    ShaderUse { shader, values }
+}
+
 #[test]
 #[ignore] // requires GPU
 fn test_shader_store_creation() {
@@ -482,32 +494,6 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     shaders.create(&gpu.device, 1, "passthrough", source);
 
     assert!(shaders.contains(1));
-    assert!(shaders.get_bind_group(1).is_some());
-}
-
-#[test]
-#[ignore] // requires GPU
-fn test_shader_set_param() {
-    let gpu = TestGpu::new().expect("Failed to create GPU context");
-    let mut shaders = gpu.create_shader_store();
-
-    let source = r#"
-@fragment
-fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
-    let tint = shader_params.values[0];
-    let color = textureSample(t_diffuse, s_diffuse, in.tex_coords);
-    return color * tint;
-}
-"#;
-
-    shaders.create(&gpu.device, 1, "tint", source);
-    shaders.set_param(1, 0, 1.0, 0.5, 0.5, 1.0); // Red tint
-
-    // Flush to GPU with built-in uniform values
-    shaders.flush(&gpu.queue, 0.0, 0.016, [800.0, 600.0], [0.0, 0.0]);
-
-    // If we got here without panicking, param setting works
-    assert!(shaders.contains(1));
 }
 
 #[test]
@@ -517,7 +503,7 @@ fn test_shader_missing_returns_none() {
     let shaders = gpu.create_shader_store();
 
     assert!(!shaders.contains(9999));
-    assert!(shaders.get_bind_group(9999).is_none());
+    assert!(shaders.params(9999).is_none());
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -909,7 +895,7 @@ fn make_sprite(tex_id: u32, x: f32, y: f32, w: f32, h: f32, layer: i32) -> arcan
         tint_r: 1.0, tint_g: 1.0, tint_b: 1.0, tint_a: 1.0,
         rotation: 0.0, origin_x: 0.5, origin_y: 0.5,
         flip_x: false, flip_y: false, opacity: 1.0,
-        blend_mode: 0, shader_id: 0, material_id: 0, depth: None, soft: false, mask: 0, mesh: None, place: None,
+        blend_mode: 0, shader_use: 0, material_id: 0, depth: None, soft: false, mask: 0, mesh: None, place: None,
     }
 }
 
@@ -1130,58 +1116,6 @@ fn test_sprite_rotation() {
 
 #[test]
 #[ignore] // requires GPU
-fn test_shader_multiple_params() {
-    let gpu = TestGpu::new().expect("Failed to create GPU context");
-    let mut shaders = gpu.create_shader_store();
-
-    let source = r#"
-@fragment
-fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
-    let tint = shader_params.values[0];
-    let color = textureSample(t_diffuse, s_diffuse, in.tex_coords);
-    return color * tint;
-}
-"#;
-
-    shaders.create(&gpu.device, 1, "multi_param", source);
-
-    // Set all 14 user slots
-    for i in 0..14u32 {
-        shaders.set_param(1, i, i as f32, 0.0, 0.0, 1.0);
-    }
-
-    // Flush with built-ins
-    shaders.flush(&gpu.queue, 1.0, 0.016, [800.0, 600.0], [100.0, 200.0]);
-
-    // No panic = success
-    assert!(shaders.contains(1));
-}
-
-#[test]
-#[ignore] // requires GPU
-fn test_shader_builtin_injection() {
-    let gpu = TestGpu::new().expect("Failed to create GPU context");
-    let mut shaders = gpu.create_shader_store();
-
-    // Shader that uses built-in time value
-    let source = r#"
-@fragment
-fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
-    let t = shader_params.time;
-    let color = textureSample(t_diffuse, s_diffuse, in.tex_coords);
-    return color * vec4<f32>(t, t, t, 1.0);
-}
-"#;
-
-    shaders.create(&gpu.device, 1, "time_test", source);
-    shaders.flush(&gpu.queue, 2.5, 0.016, [1024.0, 768.0], [50.0, 75.0]);
-
-    // If we got here without panicking, built-in injection works
-    assert!(shaders.contains(1));
-}
-
-#[test]
-#[ignore] // requires GPU
 fn test_shader_multiple_shaders() {
     let gpu = TestGpu::new().expect("Failed to create GPU context");
     let mut shaders = gpu.create_shader_store();
@@ -1205,10 +1139,11 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     assert!(shaders.contains(1));
     assert!(shaders.contains(2));
-    assert!(shaders.get_bind_group(1).is_some());
-    assert!(shaders.get_bind_group(2).is_some());
 
-    shaders.flush(&gpu.queue, 0.0, 0.016, [800.0, 600.0], [0.0, 0.0]);
+    use_shaders(&gpu, &mut shaders, &[&[], &[]]);
+    assert!(shaders.params(1).is_some());
+    assert!(shaders.params(2).is_some());
+    assert!(shaders.params(3).is_none());
 }
 
 // NOTE: PostProcess render tests (bloom, vignette, CRT) require &GpuContext
@@ -1278,7 +1213,7 @@ fn test_texture_overwrite() {
 
 use arcane_core::renderer::{
     Attachment, EmissiveSurface, LightingState, Material, Pass, PointLight, RadianceState, Sampling, Scene,
-    ShaderStore, SpriteCommand, SpritePipeline, SpriteStats, Surface, TextureStore, sort_sprites,
+    ShaderStore, ShaderUse, SpriteCommand, SpritePipeline, SpriteStats, Surface, TextureStore, sort_sprites,
 };
 
 /// 0.4 of the light. A sprite takes the color that shows it, and the target of these tests holds the light: see `color_of`.
@@ -1393,14 +1328,13 @@ fn shoot_with(
     let mut shaders = gpu.create_shader_store();
     // On a white texture every texel is deep inside the glyph, so text is a solid tint.
     shaders.create(&gpu.device, MSDF_SHADER, "msdf", arcane_core::renderer::msdf::MSDF_FRAGMENT_SOURCE);
-    shaders.set_param(MSDF_SHADER, 0, 4.0, 8.0, 8.0, 0.0);
     shaders.create(
         &gpu.device, TINT_SHADER, "lit_tint",
         "@fragment fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
             return vec4<f32>(in.tint.rgb * lighting.ambient, in.tint.a);
         }",
     );
-    shaders.flush(&gpu.queue, 0.0, 0.0, [64.0, 64.0], [0.0, 0.0]);
+    use_shaders(&gpu, &mut shaders, &[&[[4.0, 8.0, 8.0, 0.0]], &[]]);
 
     let [x, y, zoom] = CAMERA;
     let camera = Camera2D { x, y, zoom, viewport_size: [64.0, 64.0], ..Default::default() };
@@ -1436,9 +1370,9 @@ fn shoot_with(
 /// Their centres are at x = 8, 24 and 40.
 fn hud_and_world() -> Vec<Pass> {
     [(false, 0.0), (true, 32.0)].map(|(screen_space, y)| {
-        let items = [0, MSDF_SHADER, TINT_SHADER].into_iter().enumerate().map(|(i, shader_id)| {
+        let items = [0, MSDF_SHADER, TINT_SHADER].into_iter().enumerate().map(|(i, shader_use)| {
             let mut cmd = quad(screen_space, [16.0 * i as f32, y, 16.0, 32.0], GRAY, 90);
-            cmd.shader_id = shader_id;
+            cmd.shader_use = shader_use;
             cmd
         });
         pass(screen_space, items.collect(), vec![], vec![])
@@ -1523,6 +1457,22 @@ fn screen_space_covers_the_world_at_any_layer() {
         let shot = shoot(vec![world, screen], &LightingState::default(), None);
         shot.check(&format!("screen sprite over world {name}"), 16, 4, RED_PX);
         shot.check(&format!("world {name} beside it"), 48, 4, BLUE_PX);
+    }
+}
+
+#[test]
+#[ignore] // requires GPU
+fn sprites_of_one_layer_are_drawn_in_the_order_of_the_calls() {
+    let all = [0.0, 0.0, 64.0, 64.0];
+    let red = quad(false, all, RED, 0);
+    // Another shader, another blend mode and another way to read the texture. Each has the same look here
+    let with_shader = SpriteCommand { shader_use: MSDF_SHADER, ..quad(false, all, BLUE, 0) };
+    let tiled = SpriteCommand { repeat: true, ..quad(false, all, BLUE, 0) };
+    for other in [with_shader, tiled] {
+        for (first, second, want) in [(&red, &other, BLUE_PX), (&other, &red, RED_PX)] {
+            let shot = shoot(vec![pass(false, vec![first.clone(), second.clone()], vec![], vec![])], &LightingState::default(), None);
+            shot.check(&format!("shader {}", other.shader_use), 32, 32, want);
+        }
     }
 }
 
@@ -1989,6 +1939,36 @@ fn emission_is_hidden_like_any_color() {
     shot.check("screen space", 32, 32, [102, 128, 0, 255]);
 }
 
+/// One shader, three sprites, other numbers for each. The time and the last slot are there too.
+#[test]
+#[ignore] // requires GPU
+fn a_shader_reads_what_was_set_for_each_sprite() {
+    let mut stage = Stage::new();
+    stage.shaders.create(
+        &stage.gpu.device, 7, "params",
+        "@fragment fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
+            return vec4<f32>(shader_params.values[0].x, shader_params.values[13].w, shader_params.time, 1.0);
+        }",
+    );
+    let sprites = [1, 2, 3].map(|shader_use| {
+        SpriteCommand { shader_use, ..make_sprite(STONE, 16.0 * shader_use as f32, 0.0, 16.0, 64.0, 0) }
+    });
+    // More uses than the first buffer had room for
+    for (reds, last) in [([0.0, 1.0, 0.0], 0.0), ([1.0, 0.0, 1.0], 1.0)] {
+        let uses: Vec<_> = (0..if last > 0.0 { 50 } else { 3 }).map(|i| {
+            let mut each = shader_use(7, &[[reds[i % 3], 0.0, 0.0, 0.0]]);
+            each.values[13][3] = last;
+            each
+        }).collect();
+        let Stage { gpu, shaders, .. } = &mut stage;
+        shaders.prepare(&gpu.device, &gpu.queue, &uses, 0.2, 0.0, [64.0, 64.0], [0.0, 0.0]);
+        let shot = stage.draw(&sprites, &LightingState::default(), None);
+        for (red, x) in reds.into_iter().zip([24, 40, 56]) {
+            shot.check(&format!("{reds:?} at {x}"), x, 32, [red, last, 0.2, 1.0].map(|c: f32| (c * 255.0) as u8));
+        }
+    }
+}
+
 /// Every kind of sprite in one pass gets its own bindings back, in any order.
 #[test]
 #[ignore] // requires GPU
@@ -2003,8 +1983,7 @@ fn materials_mix_with_plain_sprites_and_shaders() {
             return vec4<f32>(shader_params.values[0].rgb * lighting.ambient, 1.0);
         }",
     );
-    stage.shaders.set_param(1, 0, 0.0, 0.0, 1.0, 0.0);
-    stage.shaders.flush(&stage.gpu.queue, 0.0, 0.0, [64.0, 64.0], [0.0, 0.0]);
+    use_shaders(&stage.gpu, &mut stage.shaders, &[&[[0.0, 0.0, 1.0, 0.0]]]);
     let half = LightingState { ambient: [0.5; 3], ..Default::default() };
     // Kinds: plain, glowing, flat material, shader, shader that is given a material, missing shader
     let kinds = [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (1, 9)];
@@ -2016,7 +1995,7 @@ fn materials_mix_with_plain_sprites_and_shaders() {
             let sprites: Vec<_> = order.iter().zip(0..).map(|(&kind, i)| {
                 let (material, shader) = kinds[kind];
                 let mut c = with_material(material, [16.0 * i as f32, 0.0, 16.0, 64.0]);
-                (c.shader_id, c.layer) = (shader, i);
+                (c.shader_use, c.layer) = (shader, i);
                 c
             }).collect();
             let shot = stage.draw(&sprites, &half, None);
@@ -2056,8 +2035,10 @@ fn a_thousand_sprites_stay_in_one_batch_per_material() {
     for (name, sprites, want) in [
         ("no material", scene(&|_| 0), SpriteStats { draws: 1, pipelines: 1, bind_groups: 3, vertex_bytes: 0 }),
         ("one material", scene(&|_| 1), SpriteStats { draws: 1, pipelines: 1, bind_groups: 5, vertex_bytes: 0 }),
-        ("every second", scene(&|i| i % 2), SpriteStats { draws: 2, pipelines: 2, bind_groups: 6, vertex_bytes: 0 }),
-        ("four materials", scene(&|i| 1 + i % 4), SpriteStats { draws: 4, pipelines: 1, bind_groups: 11, vertex_bytes: 0 }),
+        ("half and half", scene(&|i| i / 500), SpriteStats { draws: 2, pipelines: 2, bind_groups: 6, vertex_bytes: 0 }),
+        ("four materials", scene(&|i| 1 + i / 250), SpriteStats { draws: 4, pipelines: 1, bind_groups: 11, vertex_bytes: 0 }),
+        // The order of the calls counts, so sprites that are drawn in turn cannot share anything
+        ("two materials in turn", scene(&|i| 1 + i % 2), SpriteStats { draws: 1000, pipelines: 1, bind_groups: 2003, vertex_bytes: 0 }),
     ] {
         let (mut record, mut total) = (Vec::new(), Vec::new());
         for _ in 0..120 {

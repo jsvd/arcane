@@ -46,8 +46,17 @@ export type FrameInput = {
     pressed: readonly string[];
     axes: Readonly<Record<string, number>>;
   };
-  /** Active touches in viewport pixels, oldest first. */
-  touches: readonly { x: number; y: number }[];
+  /**
+   * Fingers on the screen in viewport pixels, oldest first. The host counts them, so that no two ever have the same
+   * `id`. One that came and went between two frames is in the later one.
+   */
+  touches: readonly { id: number; x: number; y: number }[];
+  /** The player uses fingers: on a phone from the start, elsewhere from the first touch on. */
+  touchDevice?: boolean;
+  /** The player asked the system for less motion. Hosts that cannot tell leave it out. */
+  reducedMotion?: boolean;
+  /** The player goes away now: the page is hidden or closed, or the window closes. It may be the last frame, and takes no time. */
+  leaving?: boolean;
   /** Instances of sounds that ended on their own since the previous frame. Hosts that cannot tell leave it out. */
   soundsEnded?: readonly number[];
 };
@@ -60,9 +69,9 @@ export type FrameOutput = {
   lighting: Lighting;
   /** Drawn in this order. */
   passes: readonly Pass[];
-  /** Shader parameters written since the previous frame: shader, slot, x, y, z, w for each. */
-  shaderParams: readonly number[];
-  /** Effect parameters written since the previous frame, in the same form. */
+  /** Custom shaders with what they read. A sprite says which of these it is drawn with, counted from 1. */
+  shaderUses: readonly ShaderUse[];
+  /** Effect parameters written since the previous frame: effect, slot, x, y, z, w for each. */
   effectParams: readonly number[];
   audio: readonly AudioCommand[];
   /** For a page on a touch screen. Other hosts have no use for it. */
@@ -73,9 +82,12 @@ export type FrameOutput = {
   maxPixelRatio: number | null;
 };
 
+/** `values` has four numbers for each of the 14 slots of a shader. */
+export type ShaderUse = { shader: number; values: Float32Array };
+
 /** Buttons that press keys, by the names in `KeyName`. */
 export type TouchControls = {
-  buttons: readonly { label: string; key: string }[];
+  buttons: readonly { label: string; key: string; lit: boolean }[];
   /** A cross with these keys. */
   directions: { readonly left?: string; readonly right?: string; readonly up?: string; readonly down?: string };
   /** Whether the cross holds two keys between two directions. */
@@ -87,8 +99,7 @@ export type Rgb = { r: number; g: number; b: number };
 
 /**
  * Things drawn together. Within a pass the layer decides the order, then the depth of sprites that have
- * one, then submission order among sprites that share a mask, shader, blend mode, texture and material.
- * A later pass covers an earlier one.
+ * one, then the mask, and then the order of the calls. A later pass covers an earlier one.
  */
 export type Pass = Draws & {
   /** The render target to draw into, or null for the window. */
@@ -186,7 +197,7 @@ export type Asset =
   | { type: "image"; path: string; filtering: "nearest" | "linear"; raw?: boolean }
   /** Channels from 0 to 255. */
   | { type: "color"; name: string; r: number; g: number; b: number; a: number }
-  | { type: "pixels"; name: string; width: number; height: number; rgba: Uint8Array; raw?: boolean }
+  | { type: "pixels"; name: string; width: number; height: number; rgba: Uint8Array; filtering: "nearest" | "linear"; raw?: boolean }
   | MaterialAsset
   | MeshAsset
   /** The built-in 8x8 bitmap font. */
@@ -209,19 +220,13 @@ export type MeshAsset = { type: "mesh"; positions: Float32Array; uvs: Float32Arr
 export type AudioBusName = "sfx" | "music" | "ambient" | "voice";
 
 export type AudioCommand =
+  /** Times are in milliseconds, and the pan is from -1 for left to 1 for right. */
   | {
     type: "play"; sound: number; instance: number; volume: number; loop: boolean; bus: AudioBusName;
-    pan: number; pitch: number; lowPassFreq: number; reverb: number; reverbDelay: number;
+    pan: number; pitch: number; lowPassFreq: number; echo: number; echoDelay: number; delay: number;
   }
-  | {
-    type: "playAt"; sound: number; instance: number; volume: number; loop: boolean; bus: AudioBusName;
-    pitch: number; x: number; y: number; listenerX: number; listenerY: number;
-  }
-  /** New places of sounds that `playAt` started. */
-  | {
-    type: "move"; instances: readonly { instance: number; x: number; y: number }[];
-    listenerX: number; listenerY: number;
-  }
+  /** How sounds that have a place in the world are heard from now on. */
+  | { type: "place"; sounds: readonly { instance: number; volume: number; pan: number }[] }
   | { type: "stop"; instance: number }
   | { type: "stopAll" }
   | { type: "instanceVolume"; instance: number; volume: number }

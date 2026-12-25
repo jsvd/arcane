@@ -18,7 +18,7 @@ import {
   getGamepadName,
   getGamepadAxis,
   isTouchActive,
-  getTouchPosition,
+  getTouches,
   setMinViewport,
 } from "../../runtime/rendering/index.ts";
 
@@ -98,13 +98,13 @@ game.onFrame(({ dt, elapsed, vpW, vpH }) => {
   flash = Math.max(0, flash - dt);
 
   // The sides of a touch screen walk and the middle jumps. The stick wins over the keys, and touch over both
-  const touchX = isTouchActive() ? getTouchPosition(0).x / vpW : null;
+  const touches = getTouches().filter(({ phase }) => phase !== "end").map(({ x, phase }) => ({ at: x / vpW, isNew: phase === "start" }));
   const stickX = getGamepadAxis("LeftStickX");
   let direction: "left" | "right" | null = isActionDown("moveRight", inputMap) ? "right" : isActionDown("moveLeft", inputMap) ? "left" : null;
   if (Math.abs(stickX) > 0.3) direction = stickX > 0 ? "right" : "left";
-  if (touchX !== null && touchX < 1 / 3) direction = "left";
-  if (touchX !== null && touchX > 2 / 3) direction = "right";
-  if (isActionPressed("jump", inputMap) || (touchX !== null && touchX >= 1 / 3 && touchX <= 2 / 3)) ticker.queue({ type: "jump" });
+  if (touches.some(({ at }) => at < 1 / 3)) direction = "left";
+  if (touches.some(({ at }) => at > 2 / 3)) direction = "right";
+  if (isActionPressed("jump", inputMap) || touches.some(({ at, isNew }) => isNew && at >= 1 / 3 && at <= 2 / 3)) ticker.queue({ type: "jump" });
   ticker.advance(dt, (once) =>
     commit(step(gamepadPlatformer, world, [...once, ...(direction ? [{ type: "move", direction } as const] : [])])));
 

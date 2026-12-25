@@ -20,10 +20,17 @@ describe("setTouchControls", () => {
 
   it("gives each button the first key of its action, until it is set again", () => {
     setTouchControls(map, { directions: { left: "left", right: undefined }, buttons: { jump: "Jump", dash: "Dash!" }, diagonals: true });
-    const expected = { directions: { left: "ArrowLeft" }, buttons: [{ label: "Jump", key: "Space" }, { label: "Dash!", key: "x" }], diagonals: true };
+    const expected = { directions: { left: "ArrowLeft" }, buttons: [{ label: "Jump", key: "Space", lit: false }, { label: "Dash!", key: "x", lit: false }], diagonals: true };
     assert.deepEqual([told().touchControls, told().touchControls], [expected, expected]);
     setTouchControls(map, {});
     assert.deepEqual(told().touchControls, { buttons: [], directions: {}, diagonals: false });
+  });
+
+  it("lights up the buttons that a game names", () => {
+    setTouchControls(map, { buttons: { jump: "Jump", dash: "Dash" }, lit: ["dash"] });
+    assert.deepEqual(told().touchControls.buttons.map(({ key, lit }) => [key, lit]), [["Space", false], ["x", true]]);
+    assert.throws(() => setTouchControls(map, { buttons: { jump: "Jump" }, lit: ["dash"] }), /"dash" has no button that could light up/);
+    setTouchControls(map, {});
   });
 
   it("refuses an action that it cannot press, and says why", () => {

@@ -13,7 +13,8 @@ export function createNativeHost(ops: Ops, physics: Physics): Host {
       switch (asset.type) {
         case "image": return ops.op_load_texture(asset.path, asset.filtering === "linear", !!asset.raw);
         case "color": return ops.op_create_solid_texture(asset.name, asset.r, asset.g, asset.b, asset.a);
-        case "pixels": return ops.op_upload_rgba_texture(asset.name, asset.width, asset.height, asset.rgba, !!asset.raw);
+        case "pixels":
+          return ops.op_upload_rgba_texture(asset.name, asset.width, asset.height, asset.rgba, asset.filtering === "linear", !!asset.raw);
         case "material": return ops.op_create_material(asset.normal, asset.emissive, asset.emissiveIntensity);
         case "mesh": return ops.op_create_mesh(bytes(asset.positions), bytes(asset.uvs), bytes(asset.indices));
         case "bitmap-font": return ops.op_create_font_texture();
@@ -52,7 +53,7 @@ function named<T>(call: () => T): T {
 }
 
 function submitFrame(ops: Ops, frame: FrameOutput): void {
-  const { camera, background, shaderParams, effectParams } = frame;
+  const { camera, background, shaderUses, effectParams } = frame;
   ops.op_set_camera(camera.x, camera.y, camera.zoom);
   ops.op_set_background_color(background.r, background.g, background.b);
 
@@ -70,10 +71,7 @@ function submitFrame(ops: Ops, frame: FrameOutput): void {
     for (const l of space.lights) ops.op_add_space_light(l.x, l.y, l.z, l.radius, l.r, l.g, l.b, l.intensity);
   }
 
-  for (let i = 0; i < shaderParams.length; i += 6) {
-    ops.op_set_shader_param(shaderParams[i], shaderParams[i + 1], shaderParams[i + 2],
-      shaderParams[i + 3], shaderParams[i + 4], shaderParams[i + 5]);
-  }
+  for (const { shader, values } of shaderUses) ops.op_use_shader(shader, bytes(values));
   for (let i = 0; i < effectParams.length; i += 6) {
     ops.op_set_effect_param(effectParams[i], effectParams[i + 1], effectParams[i + 2],
       effectParams[i + 3], effectParams[i + 4], effectParams[i + 5]);
@@ -121,14 +119,10 @@ function packSdf(s: SdfShape): Float32Array {
 function submitAudio(ops: Ops, c: AudioCommand): void {
   switch (c.type) {
     case "play":
-      return ops.op_play_sound_ex(c.sound, c.instance, c.volume, c.loop, BUSES[c.bus], c.pan, c.pitch,
-        c.lowPassFreq, c.reverb, c.reverbDelay);
-    case "playAt":
-      return ops.op_play_sound_spatial(c.sound, c.instance, c.volume, c.loop, BUSES[c.bus], c.pitch,
-        c.x, c.y, c.listenerX, c.listenerY);
-    case "move":
-      return ops.op_update_spatial_positions(
-        c.instances.flatMap(({ instance, x, y }) => [instance, x, y]), c.listenerX, c.listenerY);
+      return ops.op_play_sound(c.sound, c.instance, c.volume, c.loop, BUSES[c.bus], c.pan, c.pitch,
+        c.lowPassFreq, c.echo, c.echoDelay, c.delay);
+    case "place":
+      return ops.op_place_sounds(c.sounds.flatMap(({ instance, volume, pan }) => [instance, volume, pan]));
     case "stop": return ops.op_stop_instance(c.instance);
     case "stopAll": return ops.op_stop_all_sounds();
     case "instanceVolume": return ops.op_set_instance_volume(c.instance, c.volume);

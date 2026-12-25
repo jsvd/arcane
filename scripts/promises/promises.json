@@ -840,6 +840,12 @@
         "runtime/browser/browser.test.ts > says once what it cannot do, and goes on"
       ]
     },
+    "browser-order-of-calls-lost": {
+      "breaks": "An image that was loaded later covers what the game draws on it",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > follow layers, then the order in which the game draws, and put shapes on top of their layer"
+      ]
+    },
     "browser-places-shifted": {
       "breaks": "A browser lights sprites as if they were where another one is",
       "caughtBy": [
@@ -880,6 +886,12 @@
       "breaks": "Taps and clicks land beside their target where the picture is made smaller",
       "caughtBy": [
         "runtime/browser/browser.test.ts > counts in the units of the game where the picture is made smaller"
+      ]
+    },
+    "browser-tap-lost": {
+      "breaks": "A tap that ends before the next frame does nothing in a browser",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > sees a tap that ended before the frame, and never gives two fingers one name"
       ]
     },
     "browser-unsupported-built": {
@@ -1001,6 +1013,12 @@
         "demos/card-battler/card-battler.test.ts > hold in random play, with every action used"
       ]
     },
+    "echo-in-the-window-only": {
+      "breaks": "A page plays a sound without its echo",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > come back as an echo, which stops with them"
+      ]
+    },
     "editable-state": {
       "breaks": "Rules can edit the state they are given",
       "caughtBy": [
@@ -1067,6 +1085,12 @@
       "breaks": "A narrowed impact looks like the whole one",
       "caughtBy": [
         "runtime/agent/ask.test.ts > follows only the chosen fields, and says so"
+      ]
+    },
+    "finger-takes-the-place-of-another": {
+      "breaks": "A new finger gets the name of one that was lifted, so a stick on the screen jumps to a button",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > sees a tap that ended before the frame, and never gives two fingers one name"
       ]
     },
     "first-way-seen": {
@@ -1335,6 +1359,12 @@
         "runtime/rendering/tilemap-draw.test.ts > draws each visible layer with its opacity, in the order of zOrder"
       ]
     },
+    "layer-rounded": {
+      "breaks": "Layers such as 160.01 and 160.02 are the same one, without a word",
+      "caughtBy": [
+        "runtime/host/host.test.ts > is a whole number for everything that is drawn, and nothing of a refused draw is left"
+      ]
+    },
     "leftover-draws": {
       "breaks": "What a frame drew before it threw is drawn again in the next one, as before #81",
       "caughtBy": [
@@ -1552,6 +1582,12 @@
       "breaks": "Normal maps are converted from sRGB, which bends every normal",
       "caughtBy": [
         "runtime/rendering/material.test.ts > loads normals as values and emission as colors"
+      ]
+    },
+    "notes-out-of-time": {
+      "breaks": "Each sound of a frame counts its delay from another moment",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > start when they should, counted from the same moment for a whole frame"
       ]
     },
     "old-mask-area": {
@@ -1867,6 +1903,18 @@
         "runtime/sim/seek-physics.test.ts > cannot seek or fork while a physics world exists, and nothing changes"
       ]
     },
+    "shader-params-for-all": {
+      "breaks": "What is set last for a shader counts for all sprites of the frame",
+      "caughtBy": [
+        "runtime/host/host.test.ts > are for the sprites that are drawn after them, and stay"
+      ]
+    },
+    "shader-without-blending": {
+      "breaks": "A page forgets the blend mode of a sprite with a shader of its own",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > have a batch for each blend mode, also with a custom shader"
+      ]
+    },
     "shared-edge": {
       "breaks": "The edge between two floors belongs to both",
       "caughtBy": [
@@ -1991,6 +2039,18 @@
         "runtime/browser/browser.test.ts > draw sprites with a depth over those without one, first those that are cut out"
       ]
     },
+    "sound-from-afar": {
+      "breaks": "playSoundAt() takes maxDistance and does nothing with it",
+      "caughtBy": [
+        "runtime/rendering/audio.test.ts > play a sound at a place with all that it asks for"
+      ]
+    },
+    "sound-that-stays-behind": {
+      "breaks": "A sound at a place keeps its volume and its side when the listener moves",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > are heard from where they are"
+      ]
+    },
     "sprite-turns-around-its-corner": {
       "breaks": "A sprite of a turned scene node is placed as if it turned around its corner",
       "caughtBy": [
@@ -2057,6 +2117,18 @@
       "breaks": "A saved world that differs is not reported",
       "caughtBy": [
         "runtime/testing/failure.test.ts > gives a different error for changed content, a stale world, a missing action and a refused one"
+      ]
+    },
+    "stick-pressed-in-every-frame": {
+      "breaks": "A stick that is held moves the mark of a menu in every frame",
+      "caughtBy": [
+        "runtime/host/host.test.ts > presses an action once when a stick is pushed, until it has come back"
+      ]
+    },
+    "stick-to-the-left-goes-right": {
+      "breaks": "A stick that is pushed to the left moves the player to the right",
+      "caughtBy": [
+        "runtime/input/actions.test.ts > is from 0 to 1, whichever way a stick is pushed"
       ]
     },
     "stopped-search-says-no": {
@@ -2207,6 +2279,12 @@
       "breaks": "The hash of a world leaves out the random cursor",
       "caughtBy": [
         "runtime/sim/recording.test.ts > finds the first field that differs and gives different hashes"
+      ]
+    },
+    "unknown-binding-is-a-key": {
+      "breaks": "A misspelled button in an input map is taken for a key that nobody can press",
+      "caughtBy": [
+        "runtime/input/actions.test.ts > refuses a name that no key or button has, and says which there are"
       ]
     },
     "unknown-field-unwritten": {

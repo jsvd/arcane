@@ -3,7 +3,9 @@
 
 use super::*;
 use arcane_core::renderer::postprocess::EffectType;
-use arcane_core::renderer::{Area, Mask, PostProcessPipeline, RadiancePipeline, RenderTargetStore, SdfPipelineStore};
+use arcane_core::renderer::{
+    Area, Frame, Mask, PostProcessPipeline, RadiancePipeline, Renderer, RenderTargetStore, Request, SdfPipelineStore, TextureSource,
+};
 
 const GREEN: [f32; 4] = [0.0, 1.0, 0.0, 1.0];
 /// Eight columns of 4 by 4 texels. The odd ones are holes.
@@ -33,6 +35,7 @@ impl Game {
             &stage.gpu.device, TINT_SHADER, "tint",
             "@fragment fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> { return in.tint; }",
         );
+        use_shaders(&stage.gpu, &mut stage.shaders, &[&[], &[]]);
         Self {
             sdf: stage.gpu.create_sdf_pipeline(),
             radiance: stage.gpu.create_radiance_pipeline(),
@@ -175,7 +178,7 @@ fn nested_masks_limit_every_kind_of_draw() {
     let draws: [(&str, &dyn Fn(u32) -> Pass); 6] = [
         ("sprite", &|id| world(vec![blue(id)], vec![])),
         ("material", &|id| world(vec![SpriteCommand { material_id: 1, ..blue(id) }], vec![])),
-        ("custom shader", &|id| world(vec![SpriteCommand { shader_id: TINT_SHADER, ..blue(id) }], vec![])),
+        ("custom shader", &|id| world(vec![SpriteCommand { shader_use: TINT_SHADER, ..blue(id) }], vec![])),
         ("depth", &|id| world(vec![SpriteCommand { depth: Some(3.0), ..blue(id) }], vec![])),
         ("shape", &|id| pass(false, vec![], vec![shape(id)], vec![])),
         ("SDF", &|id| pass(false, vec![], vec![], vec![sdf(id)])),
@@ -338,10 +341,10 @@ fn random_scenes_look_as_if_painted_from_far_to_near() {
     assert!(masked > 500 && hidden > 40, "{masked} masked sprites, {hidden} scenes where masks matter");
 }
 
-/// Equal depths are decided in one way, with and without the attachment.
+/// Of equal depths the later one is in front, with and without the attachment.
 #[test]
 #[ignore] // requires GPU
-fn equal_depths_have_one_winner() {
+fn the_later_of_equal_depths_is_in_front() {
     let mut game = Game::new();
     let all = [0.0, 0.0, 64.0, 64.0];
     let red = rect(all, RED, 0, 1.0);
@@ -349,10 +352,12 @@ fn equal_depths_have_one_winner() {
     let faint = rect(all, [1.0, 1.0, 1.0, 0.5], 0, 1.0);
     for depth_stencil in [true, false] {
         game.depth_stencil = depth_stencil;
-        for sprites in [[&red, &blue, &faint], [&faint, &blue, &red]] {
+        for (sprites, want) in [
+            ([&red, &blue, &faint], [128, 128, 255, 255]), ([&blue, &red, &faint], [255, 128, 128, 255]),
+            ([&faint, &blue, &red], RED_PX), ([&red, &faint, &blue], BLUE_PX),
+        ] {
             let shot = game.draw(&[world(sprites.map(Clone::clone).to_vec(), vec![])]);
-            // The greater texture ID, and what is translucent over it
-            shot.check(&format!("depth buffer {depth_stencil}"), 32, 32, [128, 128, 255, 255]);
+            shot.check(&format!("depth buffer {depth_stencil}"), 32, 32, want);
         }
     }
 }
@@ -505,7 +510,7 @@ fn crowd(screen_space: bool) -> Pass {
         let color = [0.2 + (i % 4) as f32 * 0.2, 0.9 - (i % 3) as f32 * 0.3, (i % 7) as f32 / 7.0, 0.35 + (i % 3) as f32 * 0.3];
         SpriteCommand {
             texture_id: [WHITE_TEX, BARS][(i % 2) as usize], rotation: i as f32 * 0.37, blend_mode: (i % 4) as u8,
-            flip_x: i % 2 == 0, shader_id: if i % 5 == 0 { TINT_SHADER } else { 0 }, material_id: i % 3 % 2,
+            flip_x: i % 2 == 0, shader_use: if i % 5 == 0 { TINT_SHADER } else { 0 }, material_id: i % 3 % 2,
             ..rect(at, color, (i % 6) as i32, None)
         }
     });
@@ -569,6 +574,36 @@ fn cutouts_keep_light_and_material() {
 
 // ── A device without the format ────────────────────────────────────────────
 
+/// Counted by hand. Shapes that follow each other are one draw call, until a sprite or another mask comes between.
+#[test]
+#[ignore] // requires GPU
+fn a_renderer_says_what_a_frame_took() {
+    let mut renderer = Renderer::without_window(64, 64).unwrap();
+    let white = TextureSource::Pixels { width: 1, height: 1, rgba: vec![255; 4] };
+    renderer.handle(Request::Texture { id: WHITE_TEX, source: white, sampling: COLOR });
+    let mut cost = |passes: Vec<Pass>, enabled| {
+        let mut frame = Frame { passes, radiance: RadianceState { enabled, ..Default::default() }, ..Default::default() };
+        renderer.take_picture(&mut frame, Default::default()).unwrap();
+        (renderer.cost.render_passes, renderer.cost.draws)
+    };
+    let line = |layer, mask| GeoCommand::LineSeg {
+        x1: 0.0, y1: 8.0, x2: 64.0, y2: 8.0, thickness: 4.0, r: 1.0, g: 1.0, b: 1.0, a: 1.0, layer, mask,
+    };
+    let area = |within| Mask {
+        within, inverted: false, world: Area { shapes: vec![line(0, 0)], ..Default::default() }, screen: Area::default(),
+    };
+    let plain = |lines: &[i32]| pass(false, vec![], lines.iter().map(|layer| line(*layer, 0)).collect(), vec![]);
+    let sprite = rect([0.0, 0.0, 8.0, 8.0], RED, 1, None);
+    assert_eq!(cost(vec![], false), (1, 0), "the background");
+    assert_eq!(cost(vec![plain(&[0, 1, 2]), pass(true, vec![], vec![line(0, 0)], vec![])], false), (2, 2), "the world and the HUD");
+    assert_eq!(cost(vec![Pass { sprites: vec![sprite], ..plain(&[0, 2]) }], false), (3, 3), "a sprite between two lines");
+    // Mask 1, 2, 1 and 3, which lies in 1. Each pass draws the areas of its mask first
+    let masked = [(0, 1), (1, 2), (2, 1), (3, 3)].map(|(layer, mask)| line(layer, mask)).to_vec();
+    let masks = vec![area(0), area(0), area(1)];
+    assert_eq!(cost(vec![Pass { masks, ..pass(false, vec![], masked, vec![]) }], false), (4, 4 + 3 + 2), "masks");
+    assert_eq!(cost(vec![plain(&[0])], true), (2, 2), "GI is put over the world");
+}
+
 #[test]
 #[ignore] // requires GPU
 fn without_a_stencil_buffer_masked_draws_are_shown_whole() {
@@ -602,12 +637,17 @@ fn the_cost_of_masks_and_depth() {
             SpriteCommand { texture_id: 80 + i % 8, mask: mask(i), ..rect(at, [1.0; 4], 0, depth.then_some(at[1])) }
         }).collect()
     };
+    let by_texture = |mut sprites: Vec<SpriteCommand>| {
+        sprites.sort_by_key(|sprite| sprite.texture_id);
+        sprites
+    };
     let areas = |count: u32| (0..count).map(|i| mask(0, false, &[[80.0 * i as f32, 0.0, 80.0, 480.0]])).collect();
     for (name, depth_stencil, sprites, masks) in [
-        ("layers only", true, sprites(false, &|_| 0), vec![]),
+        ("layers only", true, by_texture(sprites(false, &|_| 0)), vec![]),
+        ("layers only, eight textures in turn", true, sprites(false, &|_| 0), vec![]),
         ("depth", true, sprites(true, &|_| 0), vec![]),
         ("depth without the attachment", false, sprites(true, &|_| 0), vec![]),
-        ("one mask", true, sprites(false, &|_| 1), areas(1)),
+        ("one mask", true, by_texture(sprites(false, &|_| 1)), areas(1)),
         ("eight masks", true, sprites(false, &|i| 1 + i % 8), areas(8)),
     ] {
         game.depth_stencil = depth_stencil;

@@ -48,11 +48,15 @@ export type SpriteOptions = {
   tileW?: number;
   /** Height of one tile. The whole texture repeats `h / tileH` times vertically, and `uv` is ignored. */
   tileH?: number;
-  /** Draw order layer. Lower values are drawn first (behind). Default: 0. Use 100+ for HUD elements. */
+  /**
+   * A whole number. Lower ones are behind. Default: 0. Use 100+ for HUD elements. Sprites, text, tiles and meshes of one layer are
+   * drawn in the order of the calls, so the last one is on top. Shapes are above them.
+   */
   layer?: number;
   /**
    * Order within the layer: greater is nearer. Any finite numbers work, such as the y of the feet. Sprites
-   * with a depth cover those without one, and it does not matter which is drawn first. Shapes are always on top.
+   * with a depth cover those without one. Of two with the same depth, the one that is drawn later is on top.
+   * Shapes are always on top.
    *
    * Holes and soft edges of a texture show what is behind them.
    * Default: none, which keeps the order of drawing. Not used for the `shadow`.
@@ -167,6 +171,20 @@ export type MousePosition = {
   x: number;
   /** Y position in pixels (screen) or world units (world). */
   y: number;
+};
+
+/** A finger on the screen. */
+export type TouchPoint = {
+  /** No other finger ever has the same one, also when this one is gone. */
+  id: number;
+  /** Position in screen pixels, as that of the mouse. */
+  x: number;
+  y: number;
+  /**
+   * `start` in the frame in which the finger came down, and `hold` as long as it stays. `end` in one frame after it was
+   * lifted, at its last position. So a short tap has two frames, and nothing gets lost.
+   */
+  phase: "start" | "hold" | "end";
 };
 
 /**

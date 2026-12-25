@@ -423,34 +423,15 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     // --- Fill pass with adaptive AA (fwidth-based) ---
     let fill_alpha = smoothstep(-aa_width, aa_width, dist);
 
-    // Composite: shadow behind outline behind fill
-    var color = vec4<f32>(0.0);
+    // How much of the pixel each part covers: the outline only where the letter is not, and the shadow where neither is.
+    // The color is their mean. One that starts from black would darken every soft edge.
+    let fill = fill_alpha * in.tint.a;
+    let outline = outline_alpha * (1.0 - fill_alpha);
+    let shadow = shadow_alpha * (1.0 - fill - outline);
+    let alpha = fill + outline + shadow;
+    let color = in.tint.rgb * fill + to_linear(outline_rgb) * outline + to_linear(shadow_color.rgb) * shadow;
 
-    // Shadow layer
-    if (shadow_alpha > 0.0) {
-        color = vec4<f32>(to_linear(shadow_color.rgb), shadow_alpha);
-    }
-
-    // Outline layer (over shadow)
-    if (outline_alpha > 0.0) {
-        let oa = outline_alpha * (1.0 - fill_alpha); // Only show outline where fill isn't
-        color = vec4<f32>(
-            mix(color.rgb, to_linear(outline_rgb), oa),
-            max(color.a, oa),
-        );
-    }
-
-    // Fill layer (over outline and shadow)
-    let fill_color = in.tint;
-    if (fill_alpha > 0.0) {
-        let fa = fill_alpha * fill_color.a;
-        color = vec4<f32>(
-            mix(color.rgb, fill_color.rgb, fa),
-            max(color.a, fa),
-        );
-    }
-
-    return vec4<f32>(color.rgb * light_at(in.world_position), color.a);
+    return vec4<f32>(color / max(alpha, 0.0001) * light_at(in.world_position), alpha);
 }
 `,
   radiance: `// Radiance Cascades 2D Global Illumination — Compute Shader

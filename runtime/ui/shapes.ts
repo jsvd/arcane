@@ -18,7 +18,7 @@
 import type { Color, ShapeOptions, LineOptions, ArcOptions, SectorOptions, EllipseOptions, RingOptions, CapsuleOptions, PolygonOptions } from "./types.ts";
 import { _warnColor } from "./colors.ts";
 import { resolveScreenSpace } from "../rendering/context.ts";
-import { drawPass } from "../host/frame.ts";
+import { checkLayer, drawPass } from "../host/frame.ts";
 
 const WHITE: Color = { r: 1, g: 1, b: 1, a: 1 };
 
@@ -48,6 +48,7 @@ function pushShape(
   kind: number, p0: number, p1: number, p2: number, p3: number, p4: number, p5: number,
   r: number, g: number, b: number, a: number, layer: number, screenSpace: boolean,
 ): void {
+  checkLayer(layer);
   const { shapes } = drawPass(screenSpace);
   const i = shapes.add();
   const { floats } = shapes;

@@ -46,6 +46,8 @@ const builds = {
   "/tools/platformer/": build("demos/gamepad-platformer/gamepad-platformer.ts", { debug: true }),
   "/tools/gatehouse/": build(GATEHOUSE, { debug: true }),
   "/tools/unknown/": build("scripts/browser/unknown.ts", { debug: true, allow: ['the effect "glitter"'] }),
+  "/tools/device/": build("scripts/browser/device.ts", { debug: true }),
+  "/tools/leaving/": build("scripts/browser/leaving.ts", { debug: true }),
   "/tools/replay/": build("scripts/browser/replay.ts", { debug: true }),
 };
 /** Still pictures. Each is compared with the native window. */
@@ -194,9 +196,9 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     const plain = await open("/tools/sprites/", { touch: true });
     const touches = "__arcanePage.host.readFrame().touches";
     await plain.touches("touchStart", [{ x: 100, y: 200, id: 1 }, { x: 300, y: 50, id: 2 }]);
-    assert.deepEqual(await plain.evaluate(touches), [{ x: 100, y: 200 }, { x: 300, y: 50 }]);
+    assert.deepEqual(await plain.evaluate(touches), [{ id: 1, x: 100, y: 200 }, { id: 2, x: 300, y: 50 }]);
     await plain.touches("touchMove", [{ x: 110, y: 210, id: 1 }, { x: 300, y: 50, id: 2 }]);
-    assert.deepEqual(await plain.evaluate(touches), [{ x: 110, y: 210 }, { x: 300, y: 50 }]);
+    assert.deepEqual(await plain.evaluate(touches), [{ id: 1, x: 110, y: 210 }, { id: 2, x: 300, y: 50 }]);
     await plain.touches("touchEnd", []);
     assert.deepEqual(await plain.evaluate(touches), []);
     await closeClean(plain);
@@ -290,6 +292,51 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     const plain = await open("/tools/sprites/", { width: 390, height: 844, touch: true });
     assert.deepEqual(await plain.evaluate("[document.querySelectorAll('nav button').length, document.querySelector('canvas').clientHeight]"), [0, 844]);
     await closeClean(plain);
+  },
+
+  async "a game knows a phone while it loads, a touch screen from the first touch on, and whether to move less"() {
+    const seen = "window.seen";
+    const phone = await open("/tools/device/", { width: 390, height: 844, touch: true });
+    assert.deepEqual(await phone.evaluate(seen), ["touch true, reduced motion false"]);
+    // What is beside the picture has the color of the game too
+    const around = "getComputedStyle(document.documentElement).backgroundColor";
+    const lit = "[...document.querySelectorAll('nav button.lit')].map((button) => button.textContent)";
+    assert.deepEqual([await phone.evaluate(around), await phone.evaluate(lit)], ["rgb(200, 100, 50)", []]);
+    // A setting of the system, which can change while the game runs
+    await phone.call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await phone.until(`${seen}.length === 2`, "less motion");
+    assert.equal((await phone.evaluate(seen))[1], "touch true, reduced motion true");
+    assert.deepEqual([await phone.evaluate(around), await phone.evaluate(lit)], ["rgb(10, 20, 30)", ["Paw"]]);
+    await closeClean(phone);
+
+    const laptop = await open("/tools/device/");
+    await laptop.evaluate("void document.querySelector('canvas').dispatchEvent(new TouchEvent('touchstart', { bubbles: true }))");
+    await laptop.until(`${seen}.length === 2`, "the first touch");
+    assert.deepEqual(await laptop.evaluate(seen), ["touch false, reduced motion false", "touch true, reduced motion false"]);
+    await closeClean(laptop);
+  },
+
+  async "a game gets one last frame when the page is hidden or closed, and can still save in it"() {
+    const page = await open("/tools/leaving/");
+    const saved = () => page.evaluate(`JSON.parse(localStorage.getItem("arcane:/tools/leaving/:left"))`);
+    await page.call("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", text: "a" });
+    await page.frames(3);
+    assert.equal(await saved(), null);
+    // Another tab in front of this one. It hides a page, and that page gets no more frames
+    const other = await browser.open();
+    await other.call("Page.bringToFront");
+    await page.until("document.hidden", "the page to be hidden");
+    assert.deepEqual(await saved(), { left: 1, dt: 0, held: false });
+    await page.evaluate("void window.dispatchEvent(new Event('pagehide'))");
+    assert.equal((await saved()).left, 1, "a page that is hidden and then closed has left once");
+    await page.call("Page.bringToFront");
+    await page.until("!document.hidden", "the page to come back");
+    await page.frames(3);
+    // To another page. It has the same storage
+    await page.go(`${server.url}/tools/hunt/`);
+    assert.equal((await saved()).left, 2);
+    await other.close();
+    await page.close();
   },
 
   async "a gamepad plays"() {

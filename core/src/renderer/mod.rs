@@ -29,18 +29,18 @@ pub mod sdf;
 pub mod test_harness;
 
 pub use depth_stencil::Attachment;
-pub use frame::{Area, Frame, GeoCommand, Mask, Pass};
+pub use frame::{Area, Frame, GeoCommand, Mask, Pass, ShaderUse};
 pub use gpu::GpuContext;
 pub use material::Material;
 pub use mesh::{MeshData, MeshUse};
 pub use requests::{Request, TextureSource};
-pub use scene::{Scene, Surface};
+pub use scene::{Cost, Scene, Surface};
 pub use sprite::{sort_sprites, Phase, SpriteCommand, SpritePipeline, SpriteStats};
 pub use texture::{Sampling, TextureId, TextureStore};
 pub use camera::Camera2D;
 pub use lighting::{DirectionalLight, LightingState, LightingUniform, PointLight, SpotLight, LightData, MAX_LIGHTS};
 pub use space_light::{SpaceBox, SpaceLight, SpaceLighting, SpritePlace, MAX_SPACE_BOXES, MAX_SPACE_LIGHTS};
-pub use shader::ShaderStore;
+pub use shader::{ShaderStore, SHADER_SLOTS};
 pub use postprocess::PostProcessPipeline;
 pub use radiance::{RadiancePipeline, RadianceState, EmissiveSurface, Occluder};
 pub use geometry::GeometryBatch;
@@ -73,6 +73,8 @@ pub struct Renderer {
     pub delta_time: f32,
     /// Mouse position in screen pixels (for shader built-ins).
     pub mouse_pos: [f32; 2],
+    /// What the last frame took. The compute work of GI is not in it.
+    pub cost: Cost,
     /// When true, the next render_frame() will capture the surface to a PNG.
     pub capture_pending: bool,
     /// Options for the pending frame capture (scale, region, etc.).
@@ -124,10 +126,18 @@ impl Renderer {
             elapsed_time: 0.0,
             delta_time: 0.0,
             mouse_pos: [0.0, 0.0],
+            cost: Cost::default(),
             capture_pending: false,
             capture_options: crate::agent::CaptureFrameOptions::default(),
             capture_result: None,
         }
+    }
+
+    /// Why there can be no such picture.
+    pub fn problem_with(&self, options: &crate::agent::CaptureFrameOptions) -> Option<String> {
+        let (x, y, ..) = options.region?;
+        let (width, height) = (self.gpu.config.width, self.gpu.config.height);
+        (x >= width || y >= height).then(|| format!("The region begins at {x}, {y}, but the picture is {width} by {height} pixels"))
     }
 
     /// Draw a frame and return it as a PNG.
@@ -147,15 +157,13 @@ impl Renderer {
         self.camera.x = frame.camera_x;
         self.camera.y = frame.camera_y;
         self.camera.zoom = frame.camera_zoom;
-        for &(id, slot, [x, y, z, w]) in &frame.shader_params {
-            self.shaders.set_param(id, slot, x, y, z, w);
-        }
         for &(id, slot, [x, y, z, w]) in &frame.effect_params {
             self.postprocess.set_param(id, slot, x, y, z, w);
         }
-        // Flush custom shader uniforms with auto-injected built-ins
-        self.shaders.flush(
+        self.shaders.prepare(
+            &self.gpu.device,
             &self.gpu.queue,
+            &frame.shader_uses,
             self.elapsed_time,
             self.delta_time,
             self.camera.viewport_size,
@@ -177,7 +185,7 @@ impl Renderer {
         };
         let window_start = frame.passes.partition_point(|pass| pass.target.is_some());
         let (target_passes, window_passes) = frame.passes.split_at_mut(window_start);
-        scene.render_targets(&mut self.render_targets, target_passes, &lighting_uniform);
+        self.cost = scene.render_targets(&mut self.render_targets, target_passes, &lighting_uniform);
 
         let mut encoder = self.gpu.device.create_command_encoder(
             &wgpu::CommandEncoderDescriptor { label: Some("frame_encoder") },
@@ -197,12 +205,13 @@ impl Renderer {
         let has_effects = self.postprocess.has_effects();
         let size = [self.gpu.config.width, self.gpu.config.height];
         let target = if has_effects { self.postprocess.sprite_target(&self.gpu.device, size) } else { &view };
-        scene.render(
+        self.cost += scene.render(
             window_passes, &mut encoder, Surface { color: target, size, attachment: &mut self.attachment },
             clear, gi_active.then_some(&self.radiance),
         );
         if has_effects {
-            self.postprocess.apply(&self.gpu.queue, size, &mut encoder, &view);
+            let effects = self.postprocess.apply(&self.gpu.queue, size, &mut encoder, &view);
+            self.cost += Cost { render_passes: effects, draws: effects };
         }
 
         self.gpu.queue.submit(std::iter::once(encoder.finish()));
@@ -259,7 +268,7 @@ impl Renderer {
         let final_scale = if estimated > max_size_bytes {
             // Scale factor to fit within limit: new_size ≈ old_size * scale²
             let ratio = max_size_bytes as f32 / estimated as f32;
-            let auto_scale = (ratio.sqrt() * opts.scale).clamp(0.1, 1.0);
+            let auto_scale = (ratio.sqrt() * opts.scale).clamp(0.1, opts.scale);
             eprintln!("[capture] Frame would be {:.1}MB, auto-downscaling from {:.1}x to {:.1}x",
                       estimated as f32 / 1_000_000.0, opts.scale, auto_scale);
             auto_scale
@@ -347,7 +356,9 @@ impl Renderer {
             if scaled_w == 0 || scaled_h == 0 {
                 return None;
             }
-            let scaled = image::imageops::resize(&img, scaled_w, scaled_h, image::imageops::FilterType::Gaussian);
+            // Larger to see each pixel, smaller to see the whole
+            let filter = if final_scale > 1.0 { image::imageops::FilterType::Nearest } else { image::imageops::FilterType::Gaussian };
+            let scaled = image::imageops::resize(&img, scaled_w, scaled_h, filter);
             let scaled_pixels = scaled.into_raw();
             (scaled_pixels, scaled_w, scaled_h)
         } else {

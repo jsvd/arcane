@@ -9,8 +9,9 @@ use anyhow::Result;
 use arcane_core::agent::{dispatch, InspectorRequest, InspectorResponse, PendingCapture, ReloadParams, ResponseSender};
 use arcane_core::audio;
 use arcane_core::platform::window::{DevConfig, RenderState};
+use arcane_core::platform::touch::TouchPoint;
 use arcane_core::platform::{GamepadAxis, GamepadButton, GamepadManager};
-use arcane_core::scripting::frame_ops::{FrameInput, Gamepad, Mouse, Point, Viewport};
+use arcane_core::scripting::frame_ops::{FrameInput, Gamepad, Mouse, Touch, Viewport};
 use serde_json::{json, Value};
 
 use super::reload::Session;
@@ -210,7 +211,6 @@ pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) ->
             let mut bridge = session.bridge.borrow_mut();
             bridge.frame_interval_ms = state.frame_interval * 1000.0;
             bridge.script_time_ms = frame_elapsed_ms;
-            bridge.draw_call_count = bridge.frame.passes.iter().map(|pass| pass.sprites.len()).sum();
         }
 
         // Warn on slow frames (>32ms = below 30fps)
@@ -291,7 +291,9 @@ fn frame_input(state: &RenderState, gamepads: Option<&mut GamepadManager>) -> Fr
             pressed: sorted(input.mouse_buttons_pressed.iter().copied()),
         },
         gamepad: gamepads.map(read_gamepad).unwrap_or_default(),
-        touches: state.touch.points.iter().map(|touch| Point { x: touch.x, y: touch.y }).collect(),
+        touches: state.touch.points().map(|TouchPoint { id, x, y }| Touch { id, x, y }).collect(),
+        touch_device: state.touch.was_used(),
+        leaving: state.closing,
         sounds_ended: Vec::new(),
     }
 }
@@ -332,6 +334,15 @@ fn answer(
     session: &mut Session, req: InspectorRequest, sender: ResponseSender, state: &mut RenderState, pause: &mut Pause,
 ) -> bool {
     let mut played = false;
+    let picture = match &req {
+        InspectorRequest::CaptureFrame { options } => Some(options),
+        InspectorRequest::PlayFrames { capture, .. } => capture.as_ref(),
+        _ => None,
+    };
+    if let Some(problem) = picture.and_then(|options| state.renderer.as_ref()?.problem_with(options)) {
+        let _ = sender.send(InspectorResponse::bad_request(&problem));
+        return played;
+    }
     let (response, capture) = match req {
         InspectorRequest::CaptureFrame { options } => (None, Some(options)),
         InspectorRequest::PlayFrames { params, capture } => {
@@ -351,8 +362,12 @@ fn answer(
         }
         InspectorRequest::GetFrameStats => {
             let b = session.bridge.borrow();
-            let mut stats = frame_stats(b.frame_interval_ms, b.script_time_ms, b.draw_call_count);
-            stats["textures"] = state.renderer.as_ref().map_or(0, |renderer| renderer.textures.count()).into();
+            let mut stats = frame_stats(b.frame_interval_ms, b.script_time_ms);
+            if let Some(renderer) = &state.renderer {
+                stats["draw_calls"] = renderer.cost.draws.into();
+                stats["render_passes"] = renderer.cost.render_passes.into();
+                stats["textures"] = renderer.textures.count().into();
+            }
             stats["revision"] = session.revision.into();
             stats["paused"] = (*pause != Pause::No).into();
             (Some(InspectorResponse::json(stats.to_string())), None)
@@ -400,13 +415,10 @@ fn describe_pause(session: &mut Session, paused: bool) -> InspectorResponse {
 
 /// The interval covers everything between frames: script, rendering and waiting for
 /// the display. Only it gives the frame rate.
-fn frame_stats(interval_ms: f64, script_ms: f64, draw_calls: usize) -> Value {
+fn frame_stats(interval_ms: f64, script_ms: f64) -> Value {
     let round = |value: f64, unit: f64| (value * unit).round() / unit;
     let fps = if interval_ms > 0.0 { 1000.0 / interval_ms } else { 0.0 };
-    json!({
-        "fps": round(fps, 10.0), "frame_ms": round(interval_ms, 100.0), "script_ms": round(script_ms, 100.0),
-        "draw_calls": draw_calls,
-    })
+    json!({ "fps": round(fps, 10.0), "frame_ms": round(interval_ms, 100.0), "script_ms": round(script_ms, 100.0) })
 }
 
 /// Write an error snapshot to .arcane/snapshots/<timestamp>.json
@@ -533,10 +545,10 @@ mod tests {
     #[test]
     fn frame_rate_comes_from_the_interval_and_not_from_script_time() {
         assert_eq!(
-            frame_stats(20.0, 1.25, 7),
-            json!({ "fps": 50.0, "frame_ms": 20.0, "script_ms": 1.25, "draw_calls": 7 })
+            frame_stats(20.0, 1.25),
+            json!({ "fps": 50.0, "frame_ms": 20.0, "script_ms": 1.25 })
         );
-        assert_eq!(frame_stats(0.0, 0.0, 0)["fps"], 0.0);
+        assert_eq!(frame_stats(0.0, 0.0)["fps"], 0.0);
     }
 
     #[test]

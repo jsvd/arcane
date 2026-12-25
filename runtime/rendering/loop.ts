@@ -1,7 +1,6 @@
 import { beginFrame, endFrame, frameInput, skipFrame, submitFrame } from "../host/frame.ts";
 import type { FrameInput } from "../host/types.ts";
 import { getCamera } from "./camera.ts";
-import { _resetTextShaders } from "./text.ts";
 import { _leaveStoppedRule, _refuseDeviceInRule } from "../sim/rule-scope.ts";
 
 /**
@@ -38,7 +37,6 @@ export function onFrame(callback: () => void): void {
 export function _finishFrame(hidden = false): void {
   if (hidden) skipFrame();
   else submitFrame(getCamera());
-  _resetTextShaders();
 }
 
 /**
@@ -50,4 +48,21 @@ export function _finishFrame(hidden = false): void {
 export function getDeltaTime(): number {
   _refuseDeviceInRule("getDeltaTime");
   return frameInput().dt;
+}
+
+/**
+ * Check if the player goes away in this frame: the page is hidden or closed, or the window is closed. It may be the
+ * last frame, so save in it. If the player comes back, the next frame goes on, so pause in it too.
+ *
+ * It is true in one frame, which takes no time. A window that is minimized or behind another one goes on as before.
+ *
+ * @example
+ * if (isLeaving()) {
+ *   saves.save(world, { slot: "auto" });
+ *   paused = true;
+ * }
+ */
+export function isLeaving(): boolean {
+  _refuseDeviceInRule("isLeaving");
+  return frameInput().leaving ?? false;
 }

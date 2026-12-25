@@ -21,7 +21,7 @@ const loaded = new WeakMap<MeshGeometry, number>();
 
 /**
  * Draw textured triangles this frame. They take part in layers, depth, masks, lights and materials like a sprite, and
- * draws with the same texture, material and layer keep their order.
+ * are drawn in the order of the calls with the sprites of their layer.
  *
  * The first draw uploads the mesh, and it stays loaded. So make each mesh once and draw the same object every frame.
  *

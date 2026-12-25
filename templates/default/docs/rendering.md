@@ -142,7 +142,7 @@ The engine cannot know which parameters of your own [shaders](shaders.md#colors-
 
 ## Depth Within a Layer
 
-Give things that walk around each other the same `layer`, and the y of their feet as `depth`. Greater is nearer. The order in which you draw them does not matter.
+Give things that walk around each other the same `layer`, and the y of their feet as `depth`. Greater is nearer. The order in which you draw them matters only for equal depths, where the last one is on top.
 
 ```typescript
 drawSprite({ textureId: hero, x, y, w: 32, h: 48, layer: 1, depth: y + 48 });
@@ -398,4 +398,4 @@ import { setDayNightCycle } from "@arcane/runtime/rendering";
 setDayNightCycle({ timeOfDay: (totalTime % 60) / 60 });
 ```
 
-Layer ordering: lower numbers draw behind higher ones. Screen-space elements always draw on top of the world, whatever their layer. Use the `LAYERS` constants (`BACKGROUND=0`, `GROUND=10`, `ENTITIES=20`, `FOREGROUND=30`, `UI=40`) or custom numbers. If something is invisible, check it isn't behind a higher-layer or screen-space element.
+Layer ordering: lower numbers draw behind higher ones, and on one layer the last call is on top. A layer is a whole number. To sort by any number, such as the y of the feet, use [`depth`](#depth-within-a-layer). Things with the same texture that are drawn one after the other share a draw call, so draw all floors before all walls, not tile by tile. Screen-space elements always draw on top of the world, whatever their layer. Use the `LAYERS` constants (`BACKGROUND=0`, `GROUND=10`, `ENTITIES=20`, `FOREGROUND=30`, `UI=40`) or custom numbers. If something is invisible, check it isn't behind a higher-layer or screen-space element.

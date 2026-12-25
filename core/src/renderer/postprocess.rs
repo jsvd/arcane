@@ -359,17 +359,17 @@ impl PostProcessPipeline {
     }
 
     /// Apply all effects and output to the surface.
-    /// Call after sprites have been rendered to sprite_target().
+    /// Call after sprites have been rendered to sprite_target(). Returns the render passes, with one draw call in each.
     pub fn apply(
         &mut self,
         queue: &wgpu::Queue,
         size: [u32; 2],
         encoder: &mut wgpu::CommandEncoder,
         surface_view: &wgpu::TextureView,
-    ) {
+    ) -> u32 {
         let n = self.effects.len();
         if n == 0 {
-            return;
+            return 0;
         }
 
         let resolution = size.map(|n| n as f32);
@@ -430,6 +430,7 @@ impl PostProcessPipeline {
             pass.set_bind_group(1, &entry.param_bind_group, &[]);
             pass.draw(0..3, 0..1); // fullscreen triangle
         }
+        n as u32
     }
 }
 

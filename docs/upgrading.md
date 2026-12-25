@@ -46,8 +46,11 @@ Start with the errors that name something missing. Many others, such as `Paramet
 | `Cannot find module '@arcane/runtime/systems'` | The same |
 | `"@arcane/runtime/persistence" has no exported member 'saveGame'`, `'loadGame'`, `'enableAutoSave'` … | [Saves](#saves) |
 | `"@arcane/runtime/testing" has no exported member …`, or `'textureId' does not exist in type 'RecordedFrame'` | [Tests](#tests) |
+| `'reverb' does not exist in type 'PlayOptions'` | `echo` and `echoDelay`. The old ones were never heard |
 | `… no exported member 'stopSound'` | `stopInstance(id)`, with the ID that `playSound()` returned, or `stopAll()`. The old one did nothing |
 | `… no exported member 'easingLinear'` | `linear` |
+| `… no exported member 'getTouchPosition'`, `'getTouchCount'`, `'getTouchWorldPosition'` | `getTouches()`. Follow a finger by its `id` |
+| `Type '"…"' is not assignable to type 'InputBinding'` | No key or button has this name. A key that is only known when the game runs is `{ type: "key", key }` |
 | `'skipBounds' does not exist in type …` | Leave it out. `getCamera()` now returns the camera that is shown, held within its bounds |
 | `'SpriteDirection' only refers to a type, but is being used as a namespace here` | `typeof SpriteDirection.N` as a type. The values are the same |
 
@@ -189,16 +192,21 @@ To put things in place for a test, change the state of a world: `{ ...world, sta
 | --- | --- |
 | **Shapes, tinted sprites, text, particles and the background are darker** | They were too bright: `rgb(100, 100, 100)` showed 168. Now a color looks as in a color picker. Choose lighter colors, or keep the old look with `fromLinear(color)` from `@arcane/runtime/ui`. `drawRect()`, `drawPanel()`, `drawBar()`, `drawSprite({ color })` and textures were right before. [Colors](../templates/default/docs/rendering.md#colors) |
 | The HUD is brighter in dark scenes | Lights no longer reach what is drawn with `screenSpace: true`. Remove what you did against it |
+| A sprite or a text is hidden by something on its layer | One layer is drawn in the order of the calls. It was sorted by texture, with text on top. Draw it later, or on a higher layer |
+| `A layer has to be a whole number` | It was rounded. To sort by the feet, use `depth: y` |
 | Something with `screenSpace: true` hides the world | It is now above everything in the world, whatever its layer. For a background behind the world, use `setBackgroundColor()` or a sprite with `parallax: 0` |
 | Things pushed with `applyForce()` fly away | A force acted for a quarter of the time. Divide yours by four |
 | Bodies bounce more, or settle a little differently | Bounces lost speed. Lower a `restitution` that you raised against it |
 | Sprites beside their scene node, images too dark, lights in the wrong place | `applyToSprite()`, `loadTexture(…, { filtering: "linear" })` and global illumination were wrong. Remove your corrections |
 | A spot light no longer glows in global illumination | It now lights its cone directly. For the old round glow, `addPointLight()` or `addEmissive()` |
+| An action that is bound to a stick goes the wrong way | `getActionValue()` was below 0 for `direction: -1`. It is now from 0 to 1. Subtract left from right |
+| A sprite with a shader shows the numbers of the frame before | `setShaderParam()` and `set()` of an effect count for what is drawn after them. Set them before you draw |
+| A sound of `playSoundAt()` is louder or quieter than before, and `pan` is heard in a window | It fell off in one way in a window and in another on a page, and `maxDistance` did nothing. Now it is silent from `maxDistance` on, which is 500 world units if you do not say it |
 | Up and down are swapped on a gamepad | `LeftStickY` was 1 for up. It is now -1, as documented. Remove your minus |
 | `stepPhysics() needs a physics world. Call createPhysicsWorld() first`, or an error for an unknown tilemap or render target | These calls did nothing, and now throw |
 
 ### 4. Tools that you wrote yourself
 
 - `execute_action` and `simulate_action` return `status`, `tick`, `events` and `changes`, not the whole state. Name the parts that you want in `paths`. `list_actions` returns `{ tick, world, actions }`. See [Agent tooling](agent-tooling.md).
-- `get_frame_stats` returns `{ fps, frame_ms, script_ms, draw_calls }`. `script_ms` was `frame_time_ms`.
+- `get_frame_stats` returns `{ fps, frame_ms, script_ms, draw_calls, render_passes }`. `script_ms` was `frame_time_ms`, and `draw_calls` was the number of sprites.
 - The MCP server and the inspector answer only programs on the same computer, and no web pages.

@@ -5,6 +5,7 @@ export type {
   SpriteOptions,
   CameraState,
   MousePosition,
+  TouchPoint,
   KeyName,
 } from "./types.ts";
 
@@ -59,10 +60,12 @@ export {
   isGamepadButtonPressed,
   getGamepadAxis,
   // Touch
-  getTouchCount,
   isTouchActive,
-  getTouchPosition,
-  getTouchWorldPosition,
+  getTouches,
+  isTouchDevice,
+
+  // What the player asked the system for
+  prefersReducedMotion,
 } from "./input.ts";
 
 // Screen-space context
@@ -104,7 +107,7 @@ export type { PlaceholderShape, PlaceholderOptions } from "./placeholder.ts";
 export { placeholder, quickPlaceholder, PLACEHOLDER_COLORS } from "./placeholder.ts";
 
 // Game loop
-export { onFrame, getDeltaTime } from "./loop.ts";
+export { onFrame, getDeltaTime, isLeaving } from "./loop.ts";
 
 // Tilemap
 export type { TilemapId, TilemapOptions } from "./types.ts";

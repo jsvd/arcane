@@ -23,7 +23,7 @@ All engine operations are available as CLI commands:
 | Command | Description |
 |---|---|
 | `arcane new <name>` | Create a new Arcane project from template. `--structured` starts from a small turn-based game on [`step`](simulation.md) |
-| `arcane init` | Initialize an Arcane project in the current directory. Also takes `--structured` |
+| `arcane init` | Initialize an Arcane project in the current directory. Files that are there stay as they are, and it lists them. Also takes `--structured` |
 | `arcane dev [entry.ts]` | Run game with window, hot-reload. MCP on by default (auto-port), `--mcp-port <port>` to specify, `--no-mcp` to disable, `--inspector <port>` for HTTP inspector |
 | `arcane test [path]` | Discover and run `*.test.ts` files headless in V8. `--name <text>` runs only the tests with this in their name |
 | `arcane mcp [entry.ts]` | Stdio MCP bridge (JSON-RPC over stdin/stdout). Auto-launches `arcane dev` if needed |
@@ -72,7 +72,7 @@ Check `tools/list` against the [server definitions](../core/src/agent/mcp.rs) fo
 | `simulate_action` | Preview an action. The game does not change | `{ name, args?, tick?, world?, paths? }` |
 | `execute_action` | Run an action, by the rules that a player's input follows | `{ name, args?, tick?, world?, paths? }` |
 | `observe` | The last frame: tick, input, last held keys, probes, and the parts of the state you name | `{ paths?, probes? }` |
-| `play_frames` | Run frames now with the given keys and mouse, and return each one | `{ steps, capture?, scale?, tick?, world?, paths?, probes? }` |
+| `play_frames` | Run frames now with the given keys and mouse, and return each one | `{ steps, capture?, scale?, region?, tick?, world?, paths?, probes? }` |
 | `understand` | [Outline the rules](#questions-about-the-rules) | `{ paths?, limit?, text? }` |
 | `explain` | Why a field changed in a tick, with the frames that ended with it. Or its known writers | `{ field, tick?, run?, writers?, paths?, limit?, text? }` |
 | `impact` | What a change can reach, and which tests to run first | `{ target, paths?, limit?, text? }` |
@@ -83,8 +83,8 @@ Check `tools/list` against the [server definitions](../core/src/agent/mcp.rs) fo
 | `capture_snapshot` | Capture a snapshot of registered game state | *none* |
 | `rewind` | Restore the snapshot taken at agent registration | *none* |
 | `run_tests` | Run the game tests | *none* |
-| `get_frame_stats` | Last frame: `fps`, `frame_ms` between frames, `script_ms` in the game script, `draw_calls`. Also `textures` on the GPU, the `revision` of the code and `paused` | *none* |
-| `capture_frame` | Capture a PNG, optionally scaled or cropped, and the observation of the frame it shows | `{ scale?, regionX?, regionY?, regionWidth?, regionHeight? }` |
+| `get_frame_stats` | [What the last frame cost](#what-does-a-frame-cost): `script_ms` in the game script, `draw_calls`, `render_passes`, and the `textures` on the GPU. In a window also `fps`, `frame_ms` between frames, the `revision` of the code and `paused` | *none* |
+| `capture_frame` | Capture a PNG of the window or a part of it, and the observation of the frame it shows | `{ scale?, region? }` |
 | `hot_reload` | Load the changed code now, and wait for the result. See [Hot Reload](testing-hot-reload.md) | `{ revision?, state?: "keep" \| "reset" }` |
 | `pause`, `resume` | Stop calling the game's frames, and go on. See [Pause](testing-hot-reload.md#pause) | *none* |
 
@@ -202,9 +202,26 @@ arcane call src/visual.ts \
   get_state
 ```
 
+`region` cuts out a part, in pixels of the whole picture, and `scale` makes it up to 8 times larger, so that a detail of a few pixels can be seen: `"region":{"x":380,"y":200,"w":60,"h":40},"scale":8`. `capture_frame` of a window takes both too.
+
 Such an answer leaves out `frames`, and still has the tick, the probes and the `paths` of the last one. The game finds no saves, and what it saves is forgotten.
 
 It stops with exit code 1 at the first tool that fails. No frame runs unless `play_frames` asks for it. `capture_frame`, and `play_frames` with `"capture": true`, answer with the code `unsupported` before anything runs.
+
+### What does a frame cost?
+
+Ask after some played frames, before and after a change:
+
+```bash
+arcane call src/visual.ts play_frames '{"steps":[{"frames":600}],"paths":[]}' get_frame_stats | tail -1
+# {"draw_calls":24,"render_passes":2,"script_ms":0.33,"textures":7}
+```
+
+- `draw_calls` and `render_passes` are those of the last frame. They are the same on every computer. What GI computes is not in them.
+- `script_ms` is the average of the played frames, with the little that the answer takes. It says something about this computer only. Play a few hundred frames, because the first ones are slower.
+- How long the graphics card draws is not known. A software driver would say nothing about it.
+
+`arcane dev` answers the same tool for the last frame in its window.
 
 ### Questions about the rules
 
@@ -357,7 +374,7 @@ Other codes are `refused`, for a comparison or branch that cannot be, `unsupport
 | `GET /actions` | |
 | `GET /snapshot` | |
 | `GET /frame_stats` | |
-| `GET /capture?scale=0.5` | |
+| `GET /capture?scale=0.5&x=0&y=0&w=400&h=300` | |
 | `GET /health` | |
 | `GET /observe` | |
 | `POST /observe`, `POST /action`, `POST /simulate`, `POST /play` | The input of the tool, as above |

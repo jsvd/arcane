@@ -16,6 +16,10 @@ arcane call src/visual.ts \
 
 60 frames are one second. Each picture shows the last frame of its tool, and the next tool goes on from there. In a game made with `defineGame`, `execute_action '{"name":"attack"}'` can stand between them. A missing texture is pink.
 
+For a detail, cut it out and enlarge it: `"capture":".arcane/eyes.png","region":{"x":380,"y":200,"w":60,"h":40},"scale":8`.
+
+Add `get_frame_stats` to see what the last frame cost: draw calls, render passes and the milliseconds of your code. Each change of a mask costs a render pass.
+
 The page that `npm run web` makes is another program. [Look at it too](https://github.com/jsvd/arcane/blob/main/docs/browser.md) before you publish: the guide has the flags for Chromium without a graphics card.
 
 ## What Should I Draw?
@@ -75,6 +79,8 @@ Layer 250:    Screen transitions — startScreenTransition
 **Drawing the HUD in world space.** Use `hud.*` or `screenSpace: true` for health bars, scores and menus. World-space text moves with the camera and goes dark with the lighting.
 
 **Color ranges.** `rgb(r, g, b)` takes integers from 0 to 255 and returns a `Color`. All other functions (`setBackgroundColor`, `flashScreen`, particle colors, `createSolidTexture`) take a `Color` with floats from 0.0 to 1.0. Always convert with `rgb()`. A color looks the same in every call. Lights are amounts of light instead: see [Colors](rendering.md#colors).
+
+**Shadows that nobody sees.** Opacity takes away light, so a black shadow with 0.5 turns `rgb(40, 40, 40)` only into 26. On a dark ground it needs about 0.8, which gives 13. To find a shadow that seems to be missing, paint it green.
 
 **Calling `rgb()` inside `onFrame`** makes garbage and freezes. Make colors once at module scope: `const WHITE = rgb(255, 255, 255);`
 

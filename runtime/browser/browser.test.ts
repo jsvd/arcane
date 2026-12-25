@@ -54,17 +54,19 @@ const at = (x: number, more: Partial<Parameters<typeof R.drawSprite>[0]> = {}) =
   R.drawSprite({ textureId: white, x, y: 0, w: 8, h: 8, ...more });
 
 describe("the draw calls of a browser", () => {
-  it("follow layers, then textures, and put shapes on top of their layer", () => {
+  it("follow layers, then the order in which the game draws, and put shapes on top of their layer", () => {
     const planned = plan(() => {
       drawCircle(0, 0, 5, { layer: 1 });
       at(1, { layer: 2 });
-      at(2, { layer: 1 });
-      at(3, { layer: 1, textureId: black });
+      at(2, { layer: 1, textureId: black });
+      at(3, { layer: 1 });
       at(4, { layer: 1 });
+      at(5, { layer: 1, textureId: black });
     });
-    assert.deepEqual(order(planned), [2, 4, 3, 1]);
+    assert.deepEqual(order(planned), [2, 3, 4, 5, 1]);
+    // Neighbours with the same texture share a draw call
     assert.deepEqual(planned.batches.map(({ kind, first, count }) => [kind, first, count]), [
-      ["sprites", 0, 2], ["sprites", 2, 1], ["shapes", 0, 64 * 3], ["sprites", 3, 1],
+      ["sprites", 0, 1], ["sprites", 1, 2], ["sprites", 3, 1], ["shapes", 0, 64 * 3], ["sprites", 4, 1],
     ]);
   });
 
@@ -86,7 +88,19 @@ describe("the draw calls of a browser", () => {
     assert.deepEqual(planned.steps.map(({ attached, fresh }) => [attached, fresh]), [[true, true]]);
     // Greater is nearer, and a higher layer is in front of all of a lower one
     const depths = Array.from({ length: 7 }, (_, i) => planned.instances.data[i * INSTANCE_FLOATS + 15] * 2 ** 23);
-    assert.deepEqual(depths, [1, 0, 4, 5, 2, 3, 4]);
+    assert.deepEqual(depths, [1, 0, 4, 6, 2, 3, 5]);
+  });
+
+  it("put the later of two sprites with one depth in front, whatever they are drawn with", () => {
+    const planned = plan(() => {
+      at(1, { depth: 5, textureId: black });
+      at(2, { depth: 5, opacity: 0.5 });
+      at(3, { depth: 5 });
+      at(4, { depth: 5, textureId: black });
+    });
+    const depths = order(planned).map((x, i) => [x, planned.instances.data[i * INSTANCE_FLOATS + 15] * 2 ** 23]);
+    assert.deepEqual(depths, [[3, 3], [1, 1], [4, 4], [2, 2]]);
+    assert.equal(planned.batches.length, 3, "the depth buffer orders the opaque ones, so they still share draw calls");
   });
 
   it("are soft if a sample of the texture can be partly transparent", () => {
@@ -98,27 +112,38 @@ describe("the draw calls of a browser", () => {
     }
   });
 
-  it("have a batch for each blend mode, and none but alpha for a custom shader", () => {
+  it("have a batch for each blend mode, also with a custom shader", () => {
     const shaderId = R.createShaderFromSource("plan", "");
     const { batches } = plan(() => {
-      at(1, { blendMode: "screen" });
-      at(2, { blendMode: "additive" });
+      at(1, { blendMode: "additive" });
+      at(2, { blendMode: "screen" });
       at(3, { blendMode: "multiply", shaderId });
     });
-    assert.deepEqual(spriteBatches(batches).map(({ blend, shader }) => [blend, shader]), [[1, 0], [3, 0], [0, shaderId]]);
+    assert.deepEqual(spriteBatches(batches).map(({ blend, shader }) => [blend, shader]), [[1, 0], [3, 0], [2, 1]]);
   });
 
   it("have a batch for each material, and none for a custom shader", () => {
     const materialId = R.createMaterial({ emissiveIntensity: 7 });
     const shaderId = R.createShaderFromSource("plan", "");
     const { batches } = plan(() => {
-      at(1, { materialId });
-      at(2);
+      at(1);
+      at(2, { materialId });
       at(3, { materialId });
       at(4, { materialId, shaderId });
     });
     assert.deepEqual(spriteBatches(batches).map(({ material, shader, count }) => [material, shader, count]),
-      [[0, 0, 1], [materialId, 0, 2], [0, shaderId, 1]]);
+      [[0, 0, 1], [materialId, 0, 2], [0, 1, 1]]);
+  });
+
+  it("have a batch for each set of parameters of a custom shader", () => {
+    const shaderId = R.createShaderFromSource("plan", "");
+    const { batches, frame } = plan(() => {
+      for (const value of [4, 4, 5]) {
+        R.setShaderParam(shaderId, 2, value);
+        at(value, { shaderId });
+      }
+    });
+    assert.deepEqual(spriteBatches(batches).map(({ shader, count }) => [frame.shaderUses[shader - 1].values[8], count]), [[4, 2], [5, 1]]);
   });
 
   it("carry flips in the UVs and opacity in the tint", () => {
@@ -132,8 +157,8 @@ describe("the draw calls of a browser", () => {
 
   it("repeat the texture of tiled sprites and their shadows, and of no others", () => {
     const { batches, instances } = plan(() => {
-      at(1, { tileW: 4, tileH: 2, shadow: {} });
       at(2);
+      at(1, { tileW: 4, tileH: 2, shadow: {} });
       at(3, { tileH: 8 });
     });
     assert.deepEqual(spriteBatches(batches).map(({ repeat, count }) => [repeat, count]), [[true, 1], [false, 1], [true, 2]]);
@@ -239,8 +264,8 @@ describe("the draw calls of a browser", () => {
     const area = (x0: number) => ({ x0, y0: 1, x1: x0 + 8, y1: 9 });
     const draw = (lit: boolean) => () => {
       const materialId = R.createMaterial({ emissiveIntensity: 9 });
-      at(1, { inSpace: { area: area(100), bottom: 2, top: 3 } });
       at(2);
+      at(1, { inSpace: { area: area(100), bottom: 2, top: 3 } });
       at(3, { inSpace: { area: area(300), bottom: 4, top: 5, upright: true } });
       R.withMask(() => at(9, { inSpace: { area: area(900), bottom: 0, top: 1 } }), () => {
         at(4);
@@ -438,7 +463,7 @@ describe("the input of a page", () => {
     input.mouseMove({ clientX: 210, clientY: 120 }, { left: 10, top: 20, scale });
     input.touch([{ identifier: 1, clientX: 110, clientY: 20 }], { left: 10, top: 20, scale });
     const { mouse, touches } = read(input);
-    assert.deepEqual([mouse.x, mouse.y, touches], [400, 200, [{ x: 200, y: 0 }]]);
+    assert.deepEqual([mouse.x, mouse.y, touches], [400, 200, [{ id: 1, x: 200, y: 0 }]]);
   });
 
   it("does not change a picture that has room, or a game that takes any size", () => {
@@ -500,9 +525,24 @@ describe("the input of a page", () => {
     const [one, two] = [{ identifier: 7, clientX: 10, clientY: 20 }, { identifier: 3, clientX: 11, clientY: 22 }];
     input.touch([one], box);
     input.touch([two, one], box);
-    assert.deepEqual(read(input).touches, [{ x: 0, y: 0 }, { x: 1, y: 2 }]);
+    assert.deepEqual(read(input).touches, [{ id: 1, x: 0, y: 0 }, { id: 2, x: 1, y: 2 }]);
     input.touch([two], box);
-    assert.deepEqual(read(input).touches, [{ x: 1, y: 2 }]);
+    assert.deepEqual(read(input).touches, [{ id: 2, x: 1, y: 2 }]);
+  });
+
+  it("sees a tap that ended before the frame, and never gives two fingers one name", () => {
+    const input = new PageInput();
+    // Browsers use the identifier of a finger that was lifted again
+    const at = (clientX: number) => [{ identifier: 0, clientX, clientY: 20 }];
+    input.touch(at(10), box);
+    input.touch([], box);
+    input.touch(at(110), box);
+    assert.deepEqual(read(input).touches, [{ id: 1, x: 0, y: 0 }, { id: 2, x: 100, y: 0 }]);
+    input.touch([], box);
+    input.touch(at(60), box);
+    assert.deepEqual(read(input).touches, [{ id: 3, x: 50, y: 0 }]);
+    input.touch([], box);
+    assert.deepEqual(read(input).touches, []);
   });
 
   it("releases everything when the page loses focus", () => {
@@ -600,32 +640,73 @@ describe("saves of a page", () => {
 });
 
 describe("sounds in a page", () => {
-  it("report each one that ended or was not played, but none that was stopped", async () => {
-    const sources: { onended?: () => void }[] = [];
-    const node = () => {
-      const made: any = { connect: (next: unknown) => next, start() {}, stop() {} };
-      for (const name of ["gain", "pan", "playbackRate", "positionX", "positionY"]) made[name] = { value: 0 };
-      return made;
+  /** Has the nodes that were made, with their parameters, what they are connected to and when they start. */
+  async function createPlayer(state = "running") {
+    const nodes: any[] = [];
+    const make = (kind: string) => () => {
+      const node: any = {
+        kind, to: [], connect(next: unknown) { node.to.push(next); return next; }, disconnect() { node.to = []; },
+        start(at: number) { node.startsAt = at; }, stop() { node.stopped = true; },
+      };
+      for (const name of ["gain", "pan", "playbackRate", "frequency", "delayTime"]) node[name] = { value: 0 };
+      nodes.push(node);
+      return node;
     };
     const context = {
-      state: "suspended", destination: node(), createGain: node, createStereoPanner: node, createPanner: node,
-      createBufferSource() { const made = node(); sources.push(made); return made; },
-      decodeAudioData: async () => ({}),
+      state, currentTime: 2, destination: make("speakers")(), createGain: make("gain"), createStereoPanner: make("panner"),
+      createBiquadFilter: make("filter"), createDelay: make("delay"), createBufferSource: make("source"), decodeAudioData: async () => ({}),
     };
     const player = createAudioPlayer(context, (message) => { throw new Error(message); });
     player.add(1, Promise.resolve(new ArrayBuffer(0)), "a.wav");
     for (let i = 0; i < 10; i++) await null; // Until it is decoded
-    const play = (instance: number, sound = 1): AudioCommand => ({
-      type: "play", sound, instance, volume: 1, loop: false, bus: "sfx", pan: 0, pitch: 1, lowPassFreq: 0, reverb: 0, reverbDelay: 0,
-    });
+    return { player, context, sources: () => nodes.filter(({ kind }) => kind === "source") };
+  }
+  const play = (instance: number, more = {}): AudioCommand => ({
+    type: "play", sound: 1, instance, volume: 1, loop: false, bus: "sfx", pan: 0, pitch: 1, lowPassFreq: 0, echo: 0, echoDelay: 0, delay: 0, ...more,
+  });
+
+  it("report each one that ended or was not played, but none that was stopped", async () => {
+    const { player, context, sources } = await createPlayer("suspended");
     player.run([play(1)]); // No click yet
     assert.deepEqual(player.takeEnded(), [1]);
     context.state = "running";
-    player.run([play(2, 99), play(3), play(4), play(5), { type: "stop", instance: 4 }]); // 99 has no file yet
-    for (const { onended } of sources.slice(0, 2)) onended!(); // Browsers also call it for 4, after stop()
+    player.run([play(2, { sound: 99 }), play(3), play(4), play(5), { type: "stop", instance: 4 }]); // 99 has no file yet
+    for (const { onended } of sources().slice(0, 2)) onended(); // Browsers also call it for 4, after stop()
     assert.deepEqual(player.takeEnded(), [2, 3]);
     assert.deepEqual(player.takeEnded(), []);
     assert.equal(player.playing, 1);
+  });
+
+  it("come back as an echo, which stops with them", async () => {
+    const { player, sources } = await createPlayer();
+    player.run([play(1, { lowPassFreq: 800, echo: 0.3, echoDelay: 250, volume: 0.5 })]);
+    const [filter] = sources()[0].to;
+    assert.deepEqual([filter.kind, filter.frequency.value], ["filter", 800]);
+    const [behind, loudness] = filter.to;
+    assert.deepEqual([behind.kind, behind.delayTime.value, behind.to[0].gain.value], ["delay", 0.25, 0.3]);
+    assert.equal(behind.to[0].to[0], loudness);
+    assert.deepEqual([loudness.gain.value, loudness.to[0].kind], [0.5, "panner"]);
+    player.run([{ type: "stop", instance: 1 }]);
+    assert.deepEqual(loudness.to, []);
+  });
+
+  it("start when they should, counted from the same moment for a whole frame", async () => {
+    const { player, context, sources } = await createPlayer();
+    let now = 2;
+    Object.defineProperty(context, "currentTime", { get: () => now += 0.01 }); // Time goes on while the frame is worked on
+    player.run([play(1), play(2, { delay: 500 }), play(3, { delay: 750 })]);
+    const [first, second, third] = sources().map(({ startsAt }) => startsAt);
+    assert.deepEqual([second - first, third - first], [0.5, 0.75]);
+  });
+
+  it("are heard from where they are", async () => {
+    const { player, sources } = await createPlayer();
+    player.run([play(1, { volume: 0.8, pan: 0.5 }), play(2), { type: "busVolume", bus: "sfx", volume: 0.5 }]);
+    const [volume, other] = sources().map(({ to }) => to[0]);
+    assert.deepEqual([volume.gain.value, volume.to[0].pan.value], [0.4, 0.5]);
+    player.run([{ type: "place", sounds: [{ instance: 1, volume: 0.2, pan: -0.25 }, { instance: 9, volume: 1, pan: 0 }] }]);
+    assert.deepEqual([volume.gain.value, volume.to[0].pan.value], [0.1, -0.25]);
+    assert.deepEqual([other.gain.value, other.to[0].pan.value], [0.5, 0]);
   });
 });
 
@@ -688,6 +769,18 @@ describe("the host of a page", () => {
     host.load({ type: "image", path: "a.png", filtering: "linear" });
     host.load({ type: "image", path: "a.png", filtering: "linear", raw: true });
     for (let i = 0; i < 10; i++) await null; // Until the files have arrived
+    assert.deepEqual(got, [{ smooth: false, srgb: true }, { smooth: true, srgb: true }, { smooth: true, srgb: false }]);
+  });
+
+  it("takes smooth pixels from code, apart from crisp ones with the same name", () => {
+    const got: unknown[] = [];
+    const { host } = createPage({
+      renderer: { ...createPage().page.renderer, addPixels: (id, _, sampling) => { got[id - 1] = sampling; } },
+    });
+    const pixels = { type: "pixels", name: "disk", width: 1, height: 1, rgba: new Uint8Array(4) } as const;
+    host.load({ ...pixels, filtering: "nearest" });
+    host.load({ ...pixels, filtering: "linear" });
+    host.load({ ...pixels, filtering: "linear", raw: true });
     assert.deepEqual(got, [{ smooth: false, srgb: true }, { smooth: true, srgb: true }, { smooth: true, srgb: false }]);
   });
 

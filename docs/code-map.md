@@ -122,7 +122,7 @@ arcane/
 │   │   │   ├── window.rs          — winit ApplicationHandler + event loop
 │   │   │   ├── input.rs           — Keyboard/mouse state tracking
 │   │   │   ├── gamepad.rs         — Gamepad buttons and axes, connecting and leaving
-│   │   │   └── touch.rs           — Touch points and gestures
+│   │   │   └── touch.rs           — Fingers on the screen, by a name that no other finger gets
 │   │   └── agent/                 — [feature = "renderer"]
 │   │       ├── mod.rs             — InspectorRequest/Response types, channel types
 │   │       ├── inspector.rs       — tiny_http HTTP server on background thread
@@ -130,7 +130,8 @@ arcane/
 │   │   │   ├── dispatch.rs        — Answers agent requests by evaluating them in the game's V8
 │   │       └── local_http.rs      — Loopback-only listener shared by inspector, MCP and catalog
 │   │   └── audio/                 — [feature = "renderer"]
-│   │       └── mod.rs             — AudioCommand, audio_channel(), start_audio_thread() (rodio)
+│   │       ├── mod.rs             — AudioCommand, audio_channel(), start_audio_thread() (rodio)
+│   │       └── voice.rs           — Start, low-pass filter, echo and pan of one sound, as Web Audio has them
 │   └── tests/                     — Rust integration tests
 ├── catalog/                       — Asset catalog data + browser UI
 │   ├── catalog.json               — Pack metadata (id, tileSize, spacing, tags, downloadUrl)

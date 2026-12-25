@@ -1,6 +1,7 @@
-import type { MousePosition, KeyName } from "./types.ts";
+import type { MousePosition, KeyName, TouchPoint } from "./types.ts";
 import { getCamera } from "./camera.ts";
-import { draft, frameInput } from "../host/frame.ts";
+import { draft, frameInput, previousInput } from "../host/frame.ts";
+import type { FrameInput } from "../host/types.ts";
 import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
 
 // --- Input Override Layer ---
@@ -58,6 +59,24 @@ export function getInputOverride(): InputOverride | null {
   return _inputOverride;
 }
 
+/** The keys with a name of their own, apart from arrows and F-keys. By that name in lower case, and the character. */
+const SPECIAL_KEYS: Record<string, KeyName> = {
+  " ": "Space",
+  "space": "Space",
+  "enter": "Enter",
+  "tab": "Tab",
+  "escape": "Escape",
+  "shift": "Shift",
+  "control": "Control",
+  "alt": "Alt",
+  "backspace": "Backspace",
+  "delete": "Delete",
+  "home": "Home",
+  "end": "End",
+  "pageup": "PageUp",
+  "pagedown": "PageDown",
+};
+
 /**
  * Normalize key name to canonical format.
  * Accepts:
@@ -91,30 +110,18 @@ export function normalizeKeyName(key: string): KeyName {
     return lower.toUpperCase() as KeyName;
   }
 
-  // Special keys - normalize to title case
-  const specialKeys: Record<string, KeyName> = {
-    " ": "Space",
-    "space": "Space",
-    "enter": "Enter",
-    "tab": "Tab",
-    "escape": "Escape",
-    "shift": "Shift",
-    "control": "Control",
-    "alt": "Alt",
-    "backspace": "Backspace",
-    "delete": "Delete",
-    "home": "Home",
-    "end": "End",
-    "pageup": "PageUp",
-    "pagedown": "PageDown",
-  };
-
-  if (lower in specialKeys) {
-    return specialKeys[lower];
+  if (lower in SPECIAL_KEYS) {
+    return SPECIAL_KEYS[lower];
   }
 
   // Default: lowercase single characters (a-z, 0-9)
   return lower as KeyName;
+}
+
+/** @internal Whether a key can have this name. */
+export function _isKeyName(key: string): boolean {
+  const name = normalizeKeyName(key);
+  return [...name].length === 1 || /^(Arrow(Up|Down|Left|Right)|F\d+)$/.test(name) || Object.values(SPECIAL_KEYS).includes(name);
 }
 
 /**
@@ -314,7 +321,7 @@ export function getScaleFactor(): number {
 
 /**
  * Set the background/clear color for the render pass.
- * Default is blue-gray (0.35, 0.35, 0.425).
+ * Default is blue-gray (0.35, 0.35, 0.425). A page has it around the picture too.
  *
  * Accepts any object with r, g, b properties (0.0-1.0 floats), including
  * the Color type returned by `rgb()`. Alpha is ignored.
@@ -428,15 +435,26 @@ export function getGamepadAxis(axis: string): number {
 // --- Touch API ---
 
 /**
- * Get the number of active touch points.
+ * Check if the player uses fingers: on a phone or tablet from the start, elsewhere from the first touch on.
+ * That is when a page shows the buttons of `setTouchControls()`. Use it to name buttons and not keys, and to make
+ * things large enough for a finger.
  */
-export function getTouchCount(): number {
-  _refuseDeviceInRule("getTouchCount");
-  return frameInput().touches.length;
+export function isTouchDevice(): boolean {
+  _refuseDeviceInRule("isTouchDevice");
+  return frameInput().touchDevice ?? false;
 }
 
 /**
- * Check if any touch input is currently active.
+ * Check if the player asked the system for less motion. Leave out what shakes, flashes and slides then.
+ * A page knows it. A native window does not, and says no, so offer a setting in the game too.
+ */
+export function prefersReducedMotion(): boolean {
+  _refuseDeviceInRule("prefersReducedMotion");
+  return frameInput().reducedMotion ?? false;
+}
+
+/**
+ * Check if a finger is on the screen.
  */
 export function isTouchActive(): boolean {
   _refuseDeviceInRule("isTouchActive");
@@ -444,25 +462,23 @@ export function isTouchActive(): boolean {
 }
 
 /**
- * Get the screen position of a touch point by index.
+ * Get the fingers on the screen, oldest first, and after them those that were just lifted.
+ * Use {@link screenToWorld} for their place in the world.
  *
- * @param index - Touch point index (0 for primary touch).
- * @returns Touch position in screen pixels.
+ * @example
+ * // A thumb keeps moving the player while other fingers come and go
+ * for (const { id, x, phase } of getTouches()) {
+ *   if (phase === "start" && x < width / 2) thumb = id;
+ *   if (phase === "end" && id === thumb) thumb = null;
+ * }
  */
-export function getTouchPosition(index: number = 0): MousePosition {
-  _refuseDeviceInRule("getTouchPosition");
-  const { x, y } = frameInput().touches[index] ?? { x: 0, y: 0 };
-  return { x, y };
-}
-
-/**
- * Get the world position of a touch point (accounting for camera transform).
- * Convenience function combining {@link getTouchPosition} and {@link screenToWorld}.
- *
- * @param index - Touch point index (0 for primary touch).
- * @returns Touch position in world units.
- */
-export function getTouchWorldPosition(index: number = 0): MousePosition {
-  const screenPos = getTouchPosition(index);
-  return screenToWorld(screenPos.x, screenPos.y);
+export function getTouches(): readonly TouchPoint[] {
+  _refuseDeviceInRule("getTouches");
+  const now = frameInput().touches;
+  const before = previousInput().touches;
+  const isIn = (list: FrameInput["touches"], id: number) => list.some((touch) => touch.id === id);
+  return [
+    ...now.map((touch): TouchPoint => ({ ...touch, phase: isIn(before, touch.id) ? "hold" : "start" })),
+    ...before.filter(({ id }) => !isIn(now, id)).map((touch): TouchPoint => ({ ...touch, phase: "end" })),
+  ];
 }

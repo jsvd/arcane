@@ -56,13 +56,15 @@ export function createSolidTexture(
 }
 
 /**
- * Upload a raw RGBA pixel buffer as a texture. Cached by name --
- * uploading the same name twice returns the existing handle.
+ * Upload a raw RGBA pixel buffer as a texture. Cached by name and filtering --
+ * uploading the same one twice returns the existing handle.
  *
  * @param name - Unique name for caching (e.g. "__circle_64").
  * @param w - Texture width in pixels.
  * @param h - Texture height in pixels.
  * @param pixels - RGBA pixel data (Uint8Array of length w * h * 4).
+ * @param options - Optional, as for {@link loadTexture}.
+ * @param options.filtering - `"nearest"` (default) keeps pixels crisp. `"linear"` is for round things that are drawn at another size.
  * @returns Texture handle for use with drawSprite().
  */
 export function uploadRgbaTexture(
@@ -70,8 +72,9 @@ export function uploadRgbaTexture(
   w: number,
   h: number,
   pixels: Uint8Array,
+  options?: { filtering?: "nearest" | "linear" },
 ): TextureId {
-  return host.load({ type: "pixels", name, width: w, height: h, rgba: pixels });
+  return host.load({ type: "pixels", name, width: w, height: h, rgba: pixels, filtering: options?.filtering ?? "nearest" });
 }
 
 // --- Async preloading ---

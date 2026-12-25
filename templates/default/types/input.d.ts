@@ -5,6 +5,7 @@
 // Import from: @arcane/runtime/input
 
 declare module "@arcane/runtime/input" {
+  import type { KeyName } from "@arcane/runtime/rendering";
   /**
    * Input system types for action mapping, gamepad, and touch.
    */
@@ -18,26 +19,32 @@ declare module "@arcane/runtime/input" {
   } | {
       type: "gamepadButton";
       button: GamepadButton;
-  } | {
+  }
+  /** `threshold`: how far it has to be pushed to count as down, from 0 to 1. Default: 0.5. */
+   | {
       type: "gamepadAxis";
       axis: GamepadAxis;
       direction: 1 | -1;
       threshold?: number;
-  } | {
+  }
+  /** Any finger on the screen. */
+   | {
       type: "touch";
-      region?: TouchRegion;
   };
-  /** Shorthand binding: a string like "Space", "GamepadA", "MouseLeft", or an InputSource object. */
-  export type InputBinding = string | InputSource;
+  /**
+   * A key, a button by its short name, or an InputSource. Only that can name a stick, a trigger as an axis, or a key
+   * that is not in `KeyName`, such as "ç".
+   */
+  export type InputBinding = KeyName | "MouseLeft" | "MouseRight" | "MouseMiddle" | "GamepadA" | "GamepadB" | "GamepadX" | "GamepadY" | "GamepadLB" | "GamepadRB" | "GamepadLT" | "GamepadRT" | "GamepadLS" | "GamepadRS" | "GamepadDPadUp" | "GamepadDPadDown" | "GamepadDPadLeft" | "GamepadDPadRight" | "GamepadSelect" | "GamepadStart" | "GamepadGuide" | InputSource;
   /** Named action mapped to one or more physical inputs. */
   export interface ActionDef {
       /** Physical inputs that trigger this action. */
-      bindings: InputBinding[];
+      bindings: readonly InputBinding[];
       /** If true, this action is analog (returns a float value, not boolean). */
       analog?: boolean;
   }
   /** Input map: action name -> definition. */
-  export type InputMapDef = Record<string, InputBinding[] | ActionDef>;
+  export type InputMapDef = Record<string, readonly InputBinding[] | ActionDef>;
   /** Resolved input map (normalized). */
   export interface InputMap {
       actions: Map<string, ResolvedAction>;
@@ -51,13 +58,6 @@ declare module "@arcane/runtime/input" {
   export type GamepadButton = "A" | "B" | "X" | "Y" | "LeftBumper" | "RightBumper" | "LeftTrigger" | "RightTrigger" | "Select" | "Start" | "LeftStick" | "RightStick" | "DPadUp" | "DPadDown" | "DPadLeft" | "DPadRight" | "Guide";
   /** Standard gamepad axes. */
   export type GamepadAxis = "LeftStickX" | "LeftStickY" | "RightStickX" | "RightStickY" | "LeftTrigger" | "RightTrigger";
-  /** Touch region definition (screen-space rectangle, 0-1 normalized). */
-  export interface TouchRegion {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-  }
   /** Input buffer entry for combo detection. */
   export interface BufferEntry {
       action: string;
@@ -75,13 +75,6 @@ declare module "@arcane/runtime/input" {
       id: number;
       name: string;
       connected: boolean;
-  }
-  /** Touch point info. */
-  export interface TouchPoint {
-      id: number;
-      x: number;
-      y: number;
-      phase: "start" | "move" | "end" | "cancel";
   }
   /** Swipe gesture result. */
   export interface SwipeGesture {
@@ -126,14 +119,14 @@ declare module "@arcane/runtime/input" {
       isGamepadButtonDown(button: GamepadButton): boolean;
       isGamepadButtonPressed(button: GamepadButton): boolean;
       getGamepadAxis(axis: GamepadAxis): number;
+      /** Where the axis was in the frame before. */
+      getPreviousGamepadAxis(axis: GamepadAxis): number;
       isTouchActive(): boolean;
-      getTouchPosition(): {
-          x: number;
-          y: number;
-      } | null;
+      /** Whether a finger came down in this frame. */
+      isTouchPressed(): boolean;
   }
   /**
-   * Parse a string or InputSource binding into a resolved InputSource.
+   * Parse a string or InputSource binding into a resolved InputSource. Throws for a name that nothing has.
    */
   export declare function parseBinding(binding: InputBinding): InputSource;
   /**
@@ -156,7 +149,7 @@ declare module "@arcane/runtime/input" {
    * @param action - Action name.
    * @param bindings - New bindings to set.
    */
-  export declare function setActionBindings(map: InputMap, action: string, bindings: InputBinding[]): void;
+  export declare function setActionBindings(map: InputMap, action: string, bindings: readonly InputBinding[]): void;
   /**
    * Remove a specific binding from an action.
    *
@@ -185,6 +178,7 @@ declare module "@arcane/runtime/input" {
   export declare function isActionDown(action: string, map: InputMap, poller?: InputPoller): boolean;
   /**
    * Check if an action was pressed this frame (any bound input transitioned to down).
+   * A stick is pressed once, when it is pushed as far as the `threshold` of its binding, and again after it came back.
    *
    * @param action - Action name.
    * @param map - Input map.
@@ -193,13 +187,16 @@ declare module "@arcane/runtime/input" {
    */
   export declare function isActionPressed(action: string, map: InputMap, poller?: InputPoller): boolean;
   /**
-   * Get the analog value of an action (0-1 for digital, -1 to 1 for analog).
-   * Returns the maximum absolute value across all bindings.
+   * Get how far an action is pushed, from 0 to 1. A key or a button gives 0 or 1. A stick gives how far it is
+   * pushed in the direction of the binding, also if that is to the left or up. Of several bindings, the strongest counts.
    *
    * @param action - Action name.
    * @param map - Input map.
    * @param poller - Optional custom input poller.
-   * @returns Analog value. 0 if no binding is active.
+   * @returns A value from 0 to 1. 0 if no binding is active.
+   *
+   * @example
+   * const moveX = getActionValue("right", map) - getActionValue("left", map); // -1 to 1
    */
   export declare function getActionValue(action: string, map: InputMap, poller?: InputPoller): number;
   /** Buffered input state. */
@@ -380,6 +377,8 @@ declare module "@arcane/runtime/input" {
   export interface TouchControlsDef {
       /** The text on the button of each action, in the order to show them. */
       buttons?: Record<string, string>;
+      /** Actions whose buttons light up now, for example because there is something to pick up. Default: none. */
+      lit?: readonly string[];
       /** Actions of a cross for the thumb. Leave out directions that the game does not use. */
       directions?: {
           left?: string;
@@ -395,7 +394,7 @@ declare module "@arcane/runtime/input" {
    * used, and never over it. In a native window they do nothing.
    *
    * A button presses the first key of its action. So everything that reads the key or the action works without a change,
-   * and a recording does not tell a button from a key. They stay until they are set again, for example with another text.
+   * and a recording does not tell a button from a key. They stay until they are set again. It can be called in every frame.
    *
    * @param map - From `createInputMap()`. Each action needs a key among its bindings.
    * @param controls - What to show. `{}` shows nothing.

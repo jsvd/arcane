@@ -53,7 +53,7 @@ The folder `build-<hash>` is named after its contents, so a browser never mixes 
 | Mouse | DOM events | |
 | Touch | All fingers. A tap is also a click, so a game for the mouse can be tapped. [Buttons](#phones) for the rest | A window gives no clicks for touches, and shows no buttons |
 | Gamepads | The first one, if the browser knows its layout | Sticks are not cleaned near the middle. Otherwise [the same](#gamepads) |
-| Sound | Web Audio | It starts with the first click, touch or key, as browsers demand. Short sounds before that are lost, often with that of the first key itself. Loops wait. Panning works, which the native player ignores. How loud distant sounds are was not compared |
+| Sound | Web Audio | It starts with the first click, touch or key, as browsers demand. Short sounds before that are lost, often with that of the first key itself. Loops wait. Volume, sides, filter and echo are computed as in a window |
 | Saves | `localStorage`, apart for each path on a site | A browser can delete them, and holds about 5 MB for a site |
 | Images | Decoded by the browser | They appear when they have arrived. Nothing waits for them |
 
@@ -72,10 +72,12 @@ setMaxPixelRatio(1);        // optional, for games that are too slow otherwise
 
 - Each button is at least 48 pixels large. Several fingers can hold several of them.
 - A button is released when the finger slides off it, and when the page loses focus. On the cross for directions a finger can slide from one to the other. It holds one direction at a time, unless the game sets `diagonals`.
-- `setTouchControls()` can be called again, for example for another text.
+- `setTouchControls()` can be called again, for example for another text, or in every frame. `lit: ["jump"]` lights a button up.
+- There is no stick, so a push is never soft. [A game can draw one](../templates/default/docs/input.md#touch).
+- `isTouchDevice()` tells the game when the page shows them, on a phone from the start.
 - **The whole picture fits.** Every game gets room for at least 800 by 600 pixels of its own, the size of a new native window. On a smaller screen everything is drawn smaller, as sharp as the screen allows, and the mouse and fingers are counted in the units of the game. `setMinViewport()` changes the least size. A game that lays itself out for any size can set 0.
 - **Fewer pixels.** A phone has many more pixels than the game. On an iPhone it is 1.6 along each side with the usual 800 by 600, so it draws 2.6 times as many. `setMaxPixelRatio(1)` draws as many as the game has, and the browser makes the picture larger. Light, effects and everything else cost that much less, and edges and text get softer. It can change at any time, for example with a setting for the light. Nothing changes on a screen that has no more pixels than the game, or in a native window.
-- The page keeps out of the notch and the corners, and follows the address bar when it comes and goes.
+- The page keeps out of the notch and the corners, and follows the address bar when it comes and goes. What is left around the picture has the color of `setBackgroundColor()`.
 
 A game that is played with taps, or not on phones, needs none of this.
 

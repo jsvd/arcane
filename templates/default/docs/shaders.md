@@ -98,6 +98,23 @@ setShaderParam(fx, 0, 1.0, 0.5, 0.0, 1.0); // slot 0, vec4
 
 14 user vec4 slots: `shader_params.values[0]` through `shader_params.values[13]`.
 
+## One Shader, Many Sprites
+
+A parameter counts for the sprites that are drawn after it, until you set it again. That is so for `fx.set()`, `setShaderUniform()` and `setShaderParam()`. So one shader is enough for all lamps of a room:
+
+```typescript
+for (const lamp of lamps) {
+  setShaderParam(fx, 0, lamp.x, lamp.y, lamp.radius);
+  drawSprite({ textureId: floor, x: 0, y: 0, w: 800, h: 600, shaderId: fx });
+}
+```
+
+Sprites that follow each other with the same numbers are one draw call. In a test, each recorded sprite has its `shaderId` and its `shaderParams`.
+
+## Opacity and Blend Modes
+
+`shaderId` says which colors a sprite has, and `blendMode` how they go onto what is there, as for every sprite. So a light that adds up is a shader with `blendMode: "additive"`: it returns the light, and as alpha how much of it. A shader leaves out materials, and `inSpace`.
+
 ## Colors in a Shader
 
 A shader works with light and returns light. Textures and `in.tint` are already converted. A parameter is what you gave it, so convert a [color](rendering.md#colors) with `to_linear()`, as in the example with named uniforms. Leave out the conversion for numbers that are not colors.
