@@ -2,7 +2,7 @@ import { createRng } from "../../runtime/state/index.ts";
 import type { Rng } from "../../runtime/state/index.ts";
 import type { DungeonMap, Room } from "./dungeon.ts";
 import { generateDungeon, isWalkable, FLOOR, STAIRS_DOWN } from "./dungeon.ts";
-import type { VisibilityMap } from "./fov.ts";
+import type { Look, VisibilityMap } from "./fov.ts";
 import { computeFOV } from "./fov.ts";
 
 export type Vec2 = { x: number; y: number };
@@ -64,7 +64,8 @@ const ENEMY_STATS: Record<string, { hp: number; attack: number; glyph: string }>
   skeleton: { hp: 10, attack: 4, glyph: "s" },
 };
 
-export function createRoguelikeGame(gameSeed: number): RoguelikeState {
+/** `look` says what the hero sees. The generated game of the demo has another one than the encounter. */
+export function createRoguelikeGame(gameSeed: number, look: Look = computeFOV): RoguelikeState {
   const rng = createRng(gameSeed);
 
   const dungeon = generateDungeon(rng, 50, 40);
@@ -86,7 +87,7 @@ export function createRoguelikeGame(gameSeed: number): RoguelikeState {
 
   const entities = spawnEnemies(rng, dungeon, playerPos);
 
-  const fov = computeFOV(dungeon, playerPos.x, playerPos.y, 8);
+  const fov = look(dungeon, playerPos.x, playerPos.y, 8);
 
   return {
     dungeon,
@@ -162,9 +163,10 @@ export function movePlayer<S extends Level>(
   state: S,
   direction: Direction,
   rules: EnemyRules = DEFAULT_ENEMY_RULES,
+  look: Look = computeFOV,
 ): S {
   const acted = heroTurn(state, direction);
-  return acted === state || acted.phase !== "playing" ? acted : enemyTurn(acted, rules);
+  return acted === state || acted.phase !== "playing" ? acted : enemyTurn(acted, rules, allOfIt, look);
 }
 
 /** The hero moves, waits or hits. Returns the given state if the game is over or the way is blocked. */
@@ -223,10 +225,12 @@ export function heroTurn<S extends Level>(
 }
 
 /** Every visible enemy chases or hits the hero, then the hero looks around. */
-export function enemyTurn<S extends Level>(state: S, rules: EnemyRules = DEFAULT_ENEMY_RULES, landing: Landing = allOfIt): S {
+export function enemyTurn<S extends Level>(
+  state: S, rules: EnemyRules = DEFAULT_ENEMY_RULES, landing: Landing = allOfIt, look: Look = computeFOV,
+): S {
   const newState = moveEnemies(state, rules, landing);
   const { x, y } = newState.player.pos;
-  return { ...newState, fov: computeFOV(newState.dungeon, x, y, 8, newState.fov) };
+  return { ...newState, fov: look(newState.dungeon, x, y, 8, newState.fov) };
 }
 
 function moveEnemies<S extends Level>(state: S, rules: EnemyRules, landing: Landing): S {

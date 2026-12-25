@@ -7,7 +7,7 @@
     "module": "demos/roguelike/hp-policy.ts",
     "export": "generatedWithHpPolicy",
     "id": "generated-roguelike",
-    "revision": 1
+    "revision": 2
   },
   "engine": {"version":"0.26.1"},
   "invariant": {"id":"hp-in-range","revision":1,"code":"player-below-zero"},
@@ -28,7 +28,7 @@
       [{"type":"move","direction":"wait"}],
       [{"type":"move","direction":"wait"}]
     ],
-    "hashes": ["11e94aa2a543d8","10d776687e0616","092a158c8cfedc","00a9e6122985a3","0fb48c191331ee","01a550a1c8b548","0d4fe948ad00d5","08c4a672060924","0a912c91cdccfe","10adc99742daa6","16befa5c307f6d","16c62164d96fbb","10dccd17eaafd0"]
+    "hashes": ["11764c2be8c37e","1396483cff43a0","0f7ceda9b041de","15570d2d2d1ebb","1f034abbb1fb75","1a154557a1a995","1154233d4c05dd","07a8380d2ebf1f","07651eeab05483","1926cf7078e6af","194b9328cdb218","05e2c9e9d92f09","00d511911659ad"]
   },
   "shortened": {
     "reason": "Hero has -1 HP",
@@ -46,6 +46,6 @@
       [{"type":"move","direction":"wait"}],
       [{"type":"move","direction":"wait"}]
     ],
-    "hashes": ["11e94aa2a543d8","10d776687e0616","092a158c8cfedc","00a9e6122985a3","0fb48c191331ee","01a550a1c8b548","0d4fe948ad00d5","08c4a672060924","0a912c91cdccfe","10adc99742daa6","16befa5c307f6d","16c62164d96fbb","10dccd17eaafd0"]
+    "hashes": ["11764c2be8c37e","1396483cff43a0","0f7ceda9b041de","15570d2d2d1ebb","1f034abbb1fb75","1a154557a1a995","1154233d4c05dd","07a8380d2ebf1f","07651eeab05483","1926cf7078e6af","194b9328cdb218","05e2c9e9d92f09","00d511911659ad"]
   }
 }

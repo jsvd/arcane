@@ -251,4 +251,34 @@ declare module "@arcane/runtime/pathfinding" {
    */
   export declare function findPlacePath<Place>(start: Place, { key, isGoal, steps, maxIterations }: PlacePathOptions<Place>): SearchResult<Place>;
 
+  /** What {@link fieldOfView} has to know about a map. */
+  export type ViewGrid = Readonly<{
+      /** Size in tiles. Nothing is seen outside. */
+      width: number;
+      height: number;
+      /** Whether nobody can see through this tile. Asked only about tiles of the grid. */
+      blocksSight(x: number, y: number): boolean;
+  }>;
+  /** What can be seen from one tile. */
+  export type FieldOfView = Readonly<{
+      /** Whether this tile is seen. */
+      has(x: number, y: number): boolean;
+      /** Every tile that is seen, by rows. For what a game remembers as explored. */
+      tiles: readonly Vec2[];
+  }>;
+  /**
+   * What a figure sees from its tile, as far as the radius reaches. If one of two free tiles sees the other, it is seen
+   * from there too, so nobody can be shot from a place that they cannot see. Walls are seen when any part of them is in
+   * view, so that rooms look complete. Everything is worked out in whole numbers, and is the same on every computer.
+   *
+   * It throws if the figure stands on a tile that blocks sight, where nothing of this could be promised.
+   *
+   * @param radius - How many tiles far, as a circle around the middle of the tile. The edge counts.
+   *
+   * @example
+   * const seen = fieldOfView({ width, height, blocksSight: (x, y) => map[y][x] === WALL }, hero, 8);
+   * if (seen.has(goblin.x, goblin.y)) { } // The goblin sees the hero as well
+   */
+  export declare function fieldOfView({ width, height, blocksSight }: ViewGrid, from: Vec2, radius: number): FieldOfView;
+
 }

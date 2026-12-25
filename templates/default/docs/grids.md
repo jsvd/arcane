@@ -371,6 +371,23 @@ function wayOut({ cells, exit }: State): DistanceField {
 - **Fleeing** is the other way around: of the neighbors that can be entered, take the one with the largest number of a field around the hunter.
 - **It takes** 0.8 ms for 128 × 128 with 4 directions and 1.3 ms with 8, and with tile costs 2 and 3.3 ms, measured on one computer with Node 24.
 
+## What a figure sees
+
+```typescript
+import { fieldOfView } from "@arcane/runtime/pathfinding";
+
+const grid = { width: 40, height: 30, blocksSight: (x: number, y: number) => isWall(x, y) };
+const seen = fieldOfView(grid, hero, 8);       // 8 tiles far, as a circle
+if (seen.has(goblin.x, goblin.y)) { }          // draw it. The goblin sees the hero as well
+for (const { x, y } of seen.tiles) explored.add(`${x},${y}`);   // what was explored is up to your game
+```
+
+- **Two free tiles see each other, or neither does.** So nobody is shot from a place that they cannot see, and one view answers for both sides: if the hero has 8 tiles of sight and the goblin too, `seen` is all that the goblin's turn needs.
+- **Walls are seen when any part of them is in view,** so that rooms look complete. The promise is not about them. On a tile that blocks sight nobody can look around, and the call throws. For a torch on a wall, take the free tile before it.
+- **It costs little:** 0.01 ms for a radius of 8 on one computer, so every figure can look around in every turn. It says the same on every computer and in recordings.
+
+Take `fieldOfView` for everything that a figure sees on a flat map, in tiles. Take [`checkLine`](#height-and-stacked-floors) for one line between two points, on stacked floors, over low walls or through glass, and when a player wants to know what is in the way. The two do not agree about every tile, so do not decide the same question once with one and once with the other.
+
 ## Hex Pathfinding
 
 ```typescript

@@ -201,7 +201,7 @@ cargo build -p arcane-engine
 node scripts/check-parity.mjs     # ARCANE_BIN names another binary
 ```
 
-The [runs](../scripts/parity/traces.ts) cover the encounter, card battler, sokoban, the generated roguelike, breakout, a walker, the hunt, the two-storey encounter, tower defense, random lines of sight in the [two-storey ruin](spatial.md#the-two-storey-ruin), paths and distance fields on random maps, and a stress test for numbers. A control with one number changed in its last bit must be reported with its tick, field and actions. CI runs it in the V8 job.
+The [runs](../scripts/parity/traces.ts) cover the encounter, card battler, sokoban, the generated roguelike, breakout, a walker, the hunt, the two-storey encounter, tower defense, random lines of sight in the [two-storey ruin](spatial.md#the-two-storey-ruin), paths, distance fields and views on random maps, and a stress test for numbers. A control with one number changed in its last bit must be reported with its tick, field and actions. CI runs it in the V8 job.
 
 ### Numbers
 
@@ -359,8 +359,8 @@ These invariants do not hold in the demos. They are recorded as tests and the ru
 
 ```ts
 const plan = balancePlan(seedsFrom(1, 40));             // seeds, policies, step budget, when a game is won
-const before = playCorpus(generatedRoguelike, plan);    // revision 1
-const after = playCorpus(sharperDagger, plan);          // revision 2: the hero hits for 6 instead of 5
+const before = playCorpus(generatedRoguelike, plan);    // revision 2
+const after = playCorpus(sharperDagger, plan);          // revision 3: the hero hits for 6 instead of 5
 console.log(comparisonText(compareCorpora(before, after)));
 ```
 
@@ -417,13 +417,13 @@ node scripts/compare-policies.mjs --replay /tmp/corpus/<file>.json  # play a rec
 
 | Policy | Won, attack 5 | Won, attack 6 | Change, 400 pairs | Change in damage |
 | --- | --- | --- | --- | --- |
-| `stairs-first` v1 | 15.3% (12.1 to 19.1) | 35% (30.5 to 39.8) | +19.8 points (16 to 23.8) | −2.0 (−2.4 to −1.7) |
+| `stairs-first` v1 | 14% (10.9 to 17.7) | 34.5% (30 to 39.3) | +20.5 points (16.5 to 24.5) | −2.0 (−2.4 to −1.7) |
 | `cautious` v1 | 9.5% (7 to 12.8) | 39.5% (34.8 to 44.4) | +30 points (25.5 to 34.5) | −3.1 (−3.5 to −2.7) |
-| `random-legal` v1 | 0% (0 to 1) | 0% (0 to 1) | 0 | −2.1 (−2.5 to −1.6) |
+| `random-legal` v1 | 0% (0 to 1) | 0% (0 to 1) | 0 | −1.9 (−2.4 to −1.4) |
 
-Nothing crashed or got stuck. Random play ran out of its 400 steps in 199 and 250 games. Of the collapsed dungeons, 172 of 400 were blocked. With up to four levels per seed, 155 were replaced and 17 stayed blocked.
+Nothing crashed or got stuck. Random play ran out of its 400 steps in 214 and 258 games. Of the collapsed dungeons, 172 of 400 were blocked. With up to four levels per seed, 155 were replaced and 17 stayed blocked.
 
-These 2,400 games with 356,310 steps took 190 s on two workers, with Node 24 on a shared two-core machine with a load near 8. Most of a step is spent on the dungeon's view, which is computed and frozen again each turn.
+These 2,400 games with 360,113 steps took 56 s on two workers, with Node 24 on a shared two-core machine. Most of a step is spent on the dungeon's view, which is computed and frozen again each turn.
 
 ## Two sets of rules from one tick
 

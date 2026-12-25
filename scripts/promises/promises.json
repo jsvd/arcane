@@ -537,7 +537,7 @@
     },
     "generated-dungeon-random-play": {
       "game": "generated-roguelike",
-      "revision": 1,
+      "revision": 2,
       "method": "random-testing",
       "tool": "arcane.random-play",
       "module": "demos/roguelike/generated.ts",
@@ -1682,6 +1682,13 @@
         "runtime/rendering/material.test.ts > does not mix up the values and the colors of one image"
       ]
     },
+    "one-sided-view": {
+      "breaks": "A free tile is seen when any part of it is in view, so that one figure sees another and is not seen",
+      "caughtBy": [
+        "runtime/pathfinding/view.test.ts > never lets one of two free tiles see the other alone, on 200 random maps",
+        "demos/roguelike/view.test.ts > is the same in both directions for all floor tiles of 20 dungeons"
+      ]
+    },
     "one-tile-not-allowed-again": {
       "breaks": "When level generation goes back, the first tile that a choice ruled out stays ruled out",
       "caughtBy": [
@@ -2439,6 +2446,13 @@
       "caughtBy": [
         "runtime/testing/random-play.test.ts > does not let a vacuous invariant pass",
         "runtime/testing/report.test.ts > never treat zero applicable cases as good news, not even in a proof"
+      ]
+    },
+    "view-through-corners": {
+      "breaks": "Walls hide only what is behind their middle, the same in both directions",
+      "caughtBy": [
+        "runtime/pathfinding/view.test.ts > agrees with rays that decide every tile on its own",
+        "runtime/pathfinding/view.test.ts > sees a room through a door, and the walls beside it"
       ]
     },
     "wrong-rules-replayed": {

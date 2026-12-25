@@ -18,7 +18,15 @@ export function createVisibilityMap(width: number, height: number): VisibilityMa
   return { width, height, visible, explored };
 }
 
-/** What is visible from (ox, oy). Tiles explored in `existing` stay explored. It is not changed. */
+/** Says what is visible from a tile, and keeps what was explored. */
+export type Look = typeof computeFOV;
+
+/**
+ * What is visible from (ox, oy). Tiles explored in `existing` stay explored. It is not changed.
+ *
+ * It is one-sided: of two floor tiles, one may see the other and not be seen. The six-turn encounter keeps it, because
+ * other measurements are compared with its recordings. For a game take `fieldOfView`, as in `view.ts`.
+ */
 export function computeFOV(
   map: DungeonMap,
   ox: number, oy: number,
