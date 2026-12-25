@@ -26,6 +26,8 @@ export type Answer = Readonly<{
   /** The version of the code with the change, and the one it was made for. */
   version: string;
   base: string;
+  /** The turn before the moment, if the change makes that last turn go another way. A person then plays it again. */
+  from?: number;
   /** Written before anyone wrote the note. Only a page without an agent has such answers. */
   prepared?: true;
   /** What was decided, or null. `blind`: without knowing which version was the changed one. `why`: what was wrong with it. */

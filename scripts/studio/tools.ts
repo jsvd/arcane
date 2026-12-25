@@ -29,6 +29,7 @@ const tools = [
       note: { ...NOTE, description: "Number of the note" }, actions: { type: "array", description: 'What to play, such as [{"name":"wait"},{"name":"attack","args":{"target":"guard"}}]. Default: nothing' },
       version: { type: "string", enum: ["old", "new"], description: "The code as it is, or with the change that was offered. Default: new" },
       branch: { type: "string", description: "Or a change that was not offered yet, as a branch" }, diff: { type: "string", description: "The same, as git diff writes it" },
+      earlier: { type: "boolean", description: "Start one turn before the note, to play the turn again that the person writes about" },
       picture: { type: "boolean", description: "Also return a PNG of the end. It needs an open page" },
     }, required: ["note"],
   },

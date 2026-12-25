@@ -485,7 +485,8 @@ function trialPanel() {
       : h("p", { class: "soft" }, `Your ${difference.moves === 1 ? "move goes" : `${difference.moves} moves go`} the same way in both so far.`)),
     // Whoever did not start this, because an agent did, has to see what it is about
     !difference && !blind && answerPaper(session.note(note)!.answer!),
-    !difference && h("p", { class: "soft" }, `Both start at turn ${from}. Play, then look at the other.`),
+    !difference && h("p", { class: "soft" }, from < session.note(note)!.moment.tick
+      ? `Both start at turn ${from}, one before your note, because that turn goes another way now. Play it again, then look at the other.` : `Both start at turn ${from}. Play, then look at the other.`),
     h("div", { class: "last" },
       h("div", { class: "row" }, view.tick > from && button("try_change", `Again from turn ${from}`, { note, version: showing, blind, again: true }), view.mode === "playing" ? button("pause", "Stop") : play()),
       h("div", { class: "row" }, blind ? names.map((name) => button("keep_version", `Take ${name}`, { version: name }, "main")) : [button("keep_version", "Keep the change", { version: "new" }, "main"), button("keep_version", "Drop it", { version: "old" })])),
