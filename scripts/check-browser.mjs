@@ -178,7 +178,7 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
   },
 
   async "keys, fingers and the window size reach the game"() {
-    const page = await open("/tools/breakout/", { touch: true });
+    const page = await open("/tools/breakout/");
     const paddle = agent("inspect('paddleX')");
     const start = await page.evaluate(paddle);
     await page.key("ArrowLeft", { frames: 10 });
@@ -188,13 +188,16 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     await page.frames(5);
     assert.equal(await page.evaluate(paddle), left, "the key is still down");
 
+    // On a game without buttons, whose picture fills the page
+    const plain = await open("/tools/sprites/", { touch: true });
     const touches = "__arcanePage.host.readFrame().touches";
-    await page.touches("touchStart", [{ x: 100, y: 200, id: 1 }, { x: 300, y: 50, id: 2 }]);
-    assert.deepEqual(await page.evaluate(touches), [{ x: 100, y: 200 }, { x: 300, y: 50 }]);
-    await page.touches("touchMove", [{ x: 110, y: 210, id: 1 }, { x: 300, y: 50, id: 2 }]);
-    assert.deepEqual(await page.evaluate(touches), [{ x: 110, y: 210 }, { x: 300, y: 50 }]);
-    await page.touches("touchEnd", []);
-    assert.deepEqual(await page.evaluate(touches), []);
+    await plain.touches("touchStart", [{ x: 100, y: 200, id: 1 }, { x: 300, y: 50, id: 2 }]);
+    assert.deepEqual(await plain.evaluate(touches), [{ x: 100, y: 200 }, { x: 300, y: 50 }]);
+    await plain.touches("touchMove", [{ x: 110, y: 210, id: 1 }, { x: 300, y: 50, id: 2 }]);
+    assert.deepEqual(await plain.evaluate(touches), [{ x: 110, y: 210 }, { x: 300, y: 50 }]);
+    await plain.touches("touchEnd", []);
+    assert.deepEqual(await plain.evaluate(touches), []);
+    await closeClean(plain);
 
     await page.resize(500, 700, 2);
     await page.frames(3);
@@ -282,7 +285,7 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     const visible = "[...document.querySelectorAll('nav button')].filter((e) => e.checkVisibility()).length";
     assert.equal(await desk.evaluate(visible), 0);
     await closeClean(desk);
-    const plain = await open("/tools/breakout/", { width: 390, height: 844, touch: true });
+    const plain = await open("/tools/sprites/", { width: 390, height: 844, touch: true });
     assert.deepEqual(await plain.evaluate("[document.querySelectorAll('nav button').length, document.querySelector('canvas').clientHeight]"), [0, 844]);
     await closeClean(plain);
   },

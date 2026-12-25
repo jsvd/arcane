@@ -188,7 +188,7 @@ Public is what games and their tools can name: the declarations in [`templates/d
 |---|---|---|
 | Review | An RFC with measurements, alternatives, what breaks and a condition for stopping. The maintainer decides. The decision goes into the [log](technical-decisions.md) | [RFC 1](rfcs/0001-one-step.md), [#46](https://github.com/jsvd/arcane/issues/46) and [ADR-020](technical-decisions.md#adr-020-one-step-for-every-game-rule) |
 | Migrate | Port real games while the old form still works. Stop if they get worse | [#84](https://github.com/jsvd/arcane/pull/84) ported three games |
-| Remove | A pull request of its own, with a table from old to new | #88, and the table in the [changelog](../CHANGELOG.md) |
+| Remove | A pull request of its own, with a table from old to new | #88, and [the table for upgrading](upgrading.md#from-the-store-and-systems-to-step) |
 | Roll back | The RFC says what to undo, and until when that is cheap | [If this is wrong](rfcs/0001-one-step.md#if-this-is-wrong) |
 
 What shipped and what was decided are two things. #88 landed on `main` on 24 December 2026 and is in no release up to 0.26.1. The maintainer accepted RFC 1 later that day, so the decision no longer waits for a review. Open is only whether separate modules may extend a game's rules, in [#122](https://github.com/jsvd/arcane/issues/122). Until that is decided, do not describe it as part of the engine.

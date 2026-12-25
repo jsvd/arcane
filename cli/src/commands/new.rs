@@ -163,33 +163,13 @@ pub(crate) fn copy_template_embedded(
     Ok(())
 }
 
-/// Try to find the runtime directory on the filesystem (for dev-from-repo).
+/// The `runtime/` of the engine's repository, if this program or the current directory is in it.
+/// A game has a `runtime/` too, which may be of another version. The templates tell them apart.
 pub(crate) fn find_runtime_dir() -> Option<PathBuf> {
-    // Walk up from executable location
-    if let Ok(exe) = std::env::current_exe() {
-        let mut dir = exe.parent().map(|p| p.to_path_buf());
-        while let Some(d) = dir {
-            let candidate = d.join("runtime");
-            if candidate.exists() && candidate.join("state").exists() {
-                return Some(candidate);
-            }
-            dir = d.parent().map(|p| p.to_path_buf());
-        }
-    }
-
-    // Try CWD parents
-    if let Ok(cwd) = std::env::current_dir() {
-        let mut dir = Some(cwd);
-        while let Some(d) = dir {
-            let candidate = d.join("runtime");
-            if candidate.exists() && candidate.join("state").exists() {
-                return Some(candidate);
-            }
-            dir = d.parent().map(|p| p.to_path_buf());
-        }
-    }
-
-    None
+    [std::env::current_exe(), std::env::current_dir()].into_iter().flatten().find_map(|start| {
+        let root = start.ancestors().find(|d| d.join("runtime/state").exists() && d.join("templates/default").exists())?;
+        Some(root.join("runtime"))
+    })
 }
 
 /// Copy runtime from filesystem, skipping test files.

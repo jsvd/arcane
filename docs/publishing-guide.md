@@ -2,7 +2,7 @@
 
 How a release of Arcane gets to crates.io. The `/release` skill follows these steps.
 
-Steps 1 to 5 only change a branch. **Steps 6 to 8 are public. A published version can never be replaced.** Take them only when a maintainer has approved this version and this revision.
+Steps 1 to 5 only change a branch. **Steps 6 to 9 are public. A published version can never be replaced.** Take them only when a maintainer has approved this version and this revision.
 
 ## Prerequisites
 
@@ -46,7 +46,16 @@ Files in `demos/` that name an older engine version, such as saved failures and 
 
 ## 3. Write the notes
 
-In `CHANGELOG.md`, put `## [X.Y.Z] - YYYY-MM-DD` below `## [Unreleased]`, so that *Unreleased* is empty again and its notes belong to the version. Check them against the log of step 1. They are for people who make games: say what they can do now, and for a breaking change what to use instead.
+In `CHANGELOG.md`, put `## [X.Y.Z] - YYYY-MM-DD` below `## [Unreleased]`, so that *Unreleased* is empty again and its notes belong to the version. Check them against the log of step 1. They are for people who make games: say what they can do now, and for a breaking change what to use instead. If the notes are long, begin with a first screen of what is new and what breaks, and put changes that no type check finds before the others.
+
+If something breaks, [Upgrading a game](upgrading.md) gets a section. Try it on a project that the last version made:
+
+```bash
+cargo install arcane-engine --locked --version <last version> --root /tmp/last
+/tmp/last/bin/arcane new /tmp/old-game
+```
+
+Remove the paragraph of `README.md` that says that the published version is older than the page.
 
 Also read the new guides once more: do [README.md](../README.md) and the [game guide](../templates/default/AGENTS.md) mention what is new, and nothing that is gone?
 
@@ -57,6 +66,7 @@ node scripts/check-version.mjs X.Y.Z   # all places agree, notes exist, the tag 
 node scripts/verify.mjs                # tests, types, headless build, declarations, new projects
 node scripts/verify.mjs gpu windows    # pixels and windows. Needs a GPU or Mesa's software Vulkan
 ./scripts/prepublish.sh                # what the CLI embeds is up to date
+cargo publish --workspace --dry-run --allow-dirty   # packs both crates and builds them from the packages
 ```
 
 Nothing may fail. `types` must not be skipped. If `gpu` or `windows` is skipped here, the same jobs must pass in CI. See [Running Tests](../CONTRIBUTING.md#running-tests).
@@ -102,18 +112,37 @@ cargo publish -p arcane-engine --allow-dirty
 Then try it as a user:
 
 ```bash
-cargo install arcane-engine --version X.Y.Z
+cargo install arcane-engine --version X.Y.Z    # without --locked, as many people type it
 arcane new /tmp/try-arcane && cd /tmp/try-arcane && arcane test
 ```
 
 ## 8. Create the GitHub release
 
 ```bash
-sed -n '/^## \[X.Y.Z\]/,/^## \[/{ /^## \[/d; p; }' CHANGELOG.md > /tmp/notes.md
+sed -n '/^## \[X.Y.Z\]/,/^## \[/{ /^## \[/d; p; }' CHANGELOG.md |
+  sed -E 's#\]\((docs|demos|templates)/#](https://github.com/jsvd/arcane/blob/vX.Y.Z/\1/#g' > /tmp/notes.md
 gh release create vX.Y.Z --verify-tag --title "Arcane vX.Y.Z" --notes-file /tmp/notes.md
 ```
 
-Read `/tmp/notes.md` before you use it. Then record the release in [#4](https://github.com/jsvd/arcane/issues/4), with links to the pull request, its CI run and the release.
+The second `sed` makes the links absolute, because the page of a release has no `docs/` beside it. Read `/tmp/notes.md` before you use it. Then record the release in [#4](https://github.com/jsvd/arcane/issues/4), with links to the pull request, its CI run and the release.
+
+## 9. Playable demos
+
+<a id="playable-demos"></a>
+`node scripts/build-pages.mjs` builds five games and a page that lists them into `dist/pages`. Look at it first, also as narrow as a phone. It needs a web server, because browsers load no modules from files:
+
+```bash
+node scripts/build-pages.mjs
+npx http-server dist/pages          # then open the address that it prints, in a browser with WebGPU
+```
+
+To publish it at `https://jsvd.github.io/arcane/`:
+
+1. Once: **Settings > Pages > Build and deployment > Source: GitHub Actions**. Until then the workflow fails, and nothing is public.
+2. **Actions > Demo page > Run workflow** on `main`, or `gh workflow run pages.yml`. Nothing else starts it, so the page stays as it is until the next time.
+3. Open the page and play a game on a computer and on a phone.
+
+To take it down: **Settings > Pages > Unpublish site**.
 
 ## Rehearsal
 
@@ -124,6 +153,22 @@ git clone . /tmp/arcane-rehearsal && cd /tmp/arcane-rehearsal
 git remote remove origin
 ./scripts/bump-version.sh 0.99.0
 ```
+
+Then pack both crates, and install the program from the packages, as a user gets it:
+
+```bash
+./scripts/prepublish.sh
+cargo publish --workspace --dry-run --allow-dirty       # builds each crate from its package
+cargo package --workspace --no-verify --allow-dirty     # keeps the packages in target/package
+mkdir /tmp/packed && for crate in target/package/*-0.99.0.crate; do tar xzf "$crate" -C /tmp/packed; done
+cargo install --path /tmp/packed/arcane-engine-0.99.0 --root /tmp/packed \
+  --config 'patch.crates-io.arcane-core.path="/tmp/packed/arcane-core-0.99.0"'
+/tmp/packed/bin/arcane new /tmp/packed/game && cd /tmp/packed/game && ../bin/arcane test && npm run web
+```
+
+`cargo install` without `--locked` takes the latest versions of all dependencies and not those of `Cargo.lock`. This finds one that no longer compiles: in December 2026 nobody could install 0.26.1 that way. Bound such a version in `core/Cargo.toml`.
+
+`cargo publish --workspace` needs cargo 1.90. Without it, the dry run of `arcane-engine` fails, because crates.io does not have the new core yet.
 
 Do not tag, push or publish from it. Delete it afterwards.
 
