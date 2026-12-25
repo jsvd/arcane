@@ -218,6 +218,19 @@ describe("the draw calls of a browser", () => {
     assert.deepEqual(planned.steps.map(({ fresh }) => fresh), [true, false, false]); // Depths last for the pass
   });
 
+  it("draw shapes into one layer at a time, so a step has one batch of them", () => {
+    const line = (layer: number) => drawLine(0, 0, 9, 0, { layer });
+    const plain = plan(() => { line(0); line(1); at(1, { layer: 2 }); line(3); at(4, { layer: 4 }); });
+    assert.deepEqual(story(plain), [["absent 1 12 corners", "absent 1 at 1"], ["absent 1 6 corners", "absent 1 at 4"]]);
+    // A new step has forgotten the mask, and the area of a mask is no layer
+    const masked = plan(() => R.withMask(() => line(0), () => { at(1); line(0); at(2, { layer: 1 }); line(1); }));
+    assert.deepEqual(story(masked), [
+      ["add 1 6 corners", "inside 2 at 1", "inside 2 6 corners", "inside 2 at 2"], ["add 1 6 corners", "inside 2 6 corners"],
+    ]);
+    const beside = plan(() => { line(0); R.withMask(() => at(9), () => line(0)); });
+    assert.deepEqual(story(beside), [["ignore 1 6 corners"], ["add 1 at 9", "inside 2 6 corners"]]);
+  });
+
   it("know which mesh to draw, and where its vertices are", () => {
     const mesh = { positions: new Float32Array(6), uvs: new Float32Array(6), indices: new Uint16Array([0, 1, 2]) };
     const planned = plan(() => {

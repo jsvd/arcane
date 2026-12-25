@@ -159,10 +159,12 @@ A sprite is translucent if its texture has a pixel that is partly transparent, o
 | | What happens |
 | --- | --- |
 | Create | When a surface first needs it: the window, or a render target. It takes 4 bytes per pixel in most drivers. The window and the texture that effects read share one |
-| Clear | Depth at the start of every pass. The stencil every time another mask is needed. So nothing stays for the next pass, target or frame |
+| Clear | Depth at the start of every pass. The stencil every time another mask is needed, or shapes come again. So nothing stays for the next pass, target or frame |
 | Load | Depth is kept between the render passes of one pass. The stencil never is |
 | Resize | The attachment is made again when its surface has another size |
 | Free | With its render target, or on hot reload |
+
+The layer of [shapes](#rendering-pipeline--pass-order) is made, made again and freed in the same way.
 
 **Without a stencil buffer**: WebGPU requires the format `depth24plus-stencil8`. The engine still asks the driver. If it is missing, sprites are sorted by depth instead, which gives the same picture with more batches. Masked draws are then shown whole, and the log says so once. A game stays playable that way, while leaving them out could hide all of it.
 
@@ -277,6 +279,8 @@ A frame is an ordered list of passes. A pass has a target (a render target or th
 `runtime/host/frame.ts` builds the list and `core/src/renderer/scene.rs` draws it. Today a game fills at most one world and one screen pass per target. The renderer takes any number.
 
 The geometry pipeline (`core/src/renderer/geometry.rs`, `shaders/geom.wgsl`) draws all shape primitives (circles, lines, triangles, arcs, sectors, ellipses, rings, capsules, polygons) as colored triangles via a dedicated `TriangleList` render pipeline. It shares the sprite pipeline's camera bind group. Lines are expanded into quads (2 triangles) on the CPU side.
+
+**Smooth edges.** Shapes that follow each other are drawn together into a layer with four samples per pixel. The layer goes over the surface in one more draw call. A sprite or another mask in between begins a new layer, which costs two render passes in a window. A surface has one layer, made when a shape is first drawn there. It takes 20 bytes per pixel: 16 for the samples and 4 for their mean. Everything else is drawn as without shapes. The area of a mask goes straight into the stencil, which has one sample, so masks keep hard edges. Why, see [ADR-038](technical-decisions.md#adr-038-shapes-have-a-layer-with-four-samples).
 
 ### Physics (`core/src/physics/`)
 - Homebrew 2D rigid body physics (not feature-gated. Runs in `arcane dev`, `arcane test`, `describe` and `inspect`. In Node every physics function throws)

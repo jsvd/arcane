@@ -173,7 +173,8 @@ withMask(() => drawRect(20, 40, 200, 160, { screenSpace: true }), () => drawList
 - The area can be sprites with holes, shapes, tiles, or text with `font: getDefaultFont()`. What counts is an alpha of at least 0.5.
 - Everything can be masked, also text and SDF shapes. Layers work as if there was no mask.
 - Masks inside `draw` are limited to the outer one.
-- A mask has hard edges and lasts for one frame.
+- A mask has hard edges, also one of shapes, and lasts for one frame.
+- Polygons that touch need the same corners there, or have to overlap by a pixel. Otherwise single pixels between them are not covered.
 - Each change of the mask costs a render pass. Draw many things in one `withMask()`, on few layers.
 
 In tests, a recorded sprite has `depth` and `mask`. `mask.shapes` and `mask.sprites` are the area. The headless host does not cut anything out.

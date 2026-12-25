@@ -700,6 +700,12 @@
         "runtime/agent/sim.test.ts > resolves key presses, agent calls and headless steps the same, illegal actions included"
       ]
     },
+    "arc-of-loose-pieces": {
+      "breaks": "The pieces of an arc or a ring overlap, which shows as stripes if it is half-transparent",
+      "caughtBy": [
+        "runtime/ui/shapes.test.ts > have pieces that share their corners, so that nothing shows between them"
+      ]
+    },
     "assumption-is-progress": {
       "breaks": "A new assumption is listed as something that was only added",
       "caughtBy": [
@@ -880,6 +886,12 @@
       "breaks": "A shader of the native renderer changes, and browser builds keep the old one",
       "caughtBy": [
         "scripts/build-browser.test.mjs > is up to date"
+      ]
+    },
+    "browser-shape-layers-mixed": {
+      "breaks": "Shapes under and over a sprite share a layer, so one of them is drawn in the place of the other",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > draw shapes into one layer at a time, so a step has one batch of them"
       ]
     },
     "browser-small-picture-missed": {

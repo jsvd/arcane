@@ -46,6 +46,8 @@ drawTriangle(100, 50, 50, 150, 150, 150, { color: rgb(0, 200, 100), layer: 5 });
 drawCircle(20, 20, 8, { color: rgb(255, 0, 0), screenSpace: true, layer: 100 });
 ```
 
+Edges are smooth at any zoom and on any screen. An edge along the pixels stays sharp if it lies between two of them: a line 1 thick from `x, 10.5` covers one row, and from `x, 10` half of two. Shapes that touch show no seam if they have the same corners there and no sprite is drawn between them. Elsewhere let them overlap by a pixel.
+
 Shapes are made of colored triangles and lines. Tests find them in `recordFrame(...).shapes`, see [Testing](testing.md#testing-what-is-drawn).
 
 > **Complex shapes:** For stars, hearts, rounded shapes, gradients, and glow effects, use SDF shapes instead. See [sdf.md](sdf.md).

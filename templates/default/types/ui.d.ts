@@ -787,8 +787,8 @@ declare module "@arcane/runtime/ui" {
    * Shape drawing primitives: circle, ellipse, ring, line, triangle, arc,
    * sector, capsule, and polygon.
    *
-   * Every shape becomes triangles or thick lines in the frame. A window draws them in the geometry
-   * pipeline.
+   * Every shape becomes triangles or thick lines in the frame. Windows and pages draw them with smooth edges, and
+   * the parts of one shape, or two shapes with the same corners, meet without a seam.
    *
    * @example
    * ```ts
@@ -867,7 +867,7 @@ declare module "@arcane/runtime/ui" {
    */
   export declare function drawTriangle(x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, options?: ShapeOptions): void;
   /**
-   * Draw an arc (partial circle outline) using line segments.
+   * Draw an arc (partial circle outline).
    *
    * Angles are in radians, measured clockwise from the positive X axis.
    *

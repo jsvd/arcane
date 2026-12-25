@@ -51,7 +51,7 @@ const builds = {
   "/tools/replay/": build("scripts/browser/replay.ts", { debug: true }),
 };
 /** Still pictures. Each is compared with the native window. */
-const SCENES = ["basics", "masks", "materials", "meshes", "targets", "effects", "sdf", "gi", "lights", "space-light"];
+const SCENES = ["basics", "masks", "materials", "meshes", "targets", "effects", "sdf", "gi", "lights", "space-light", "shapes"];
 for (const name of SCENES) builds[`/scenes/${name}/`] = build(`scripts/browser/scenes/${name}.ts`, { debug: true });
 const server = await serve(builds);
 const browser = await launch([...SOFTWARE_GPU, "--autoplay-policy=document-user-activation-required"]);
@@ -373,6 +373,40 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     await page.until("__arcanePage.audio.playing === 1", "the jump sound to start");
     await page.until("__arcanePage.audio.playing === 0", "the jump sound to end");
     await closeClean(page);
+  },
+
+  async "shapes have smooth edges and no seams, on screens with one and with two pixels for each one"() {
+    const page = await open("/scenes/shapes/");
+    const notes = [];
+    for (const ratio of [1, 2]) {
+      await page.resize(800, 600, ratio);
+      await page.frames(3);
+      const { at } = picture(await page.screenshot());
+      /** Every color in a part of the picture, from units, with the number of its pixels. */
+      const colors = ([x0, y0, x1, y1], inside = () => true) => {
+        const found = new Map();
+        for (let y = y0 * ratio; y < y1 * ratio; y++) for (let x = x0 * ratio; x < x1 * ratio; x++) {
+          if (inside((x + 0.5) / ratio, (y + 0.5) / ratio)) found.set(at(x, y).join(), (found.get(at(x, y).join()) ?? 0) + 1);
+        }
+        return found;
+      };
+      // Half of the light is 188. Inside, nothing shows where the halves of a disc and the triangles of a line meet
+      const only = (what, found, value) => assert.deepEqual([...found.keys()], [`${value},${value},${value}`], `${what}, ratio ${ratio}`);
+      only("two halves", colors([10, 10, 110, 110], (x, y) => Math.hypot(x - 60, y - 60) < 48), 255);
+      only("two halves with opacity 0.5", colors([130, 10, 230, 110], (x, y) => Math.hypot(x - 180, y - 60) < 48), 188);
+      // It goes along (3, 2) through (320, 60)
+      only("a line with opacity 0.5", colors([290, 30, 350, 90], (x, y) => Math.abs((x - 320) * 2 - (y - 60) * 3) / Math.sqrt(13) < 8), 188);
+      const edge = colors([415, 5, 525, 115]);
+      const between = [...edge].filter(([color]) => color !== "0,0,0" && color !== "255,255,255").reduce((sum, [, count]) => sum + count, 0);
+      // Its sides are 298 units long, and one of them crosses at least so many rows or columns
+      assert.ok(between > 200 * ratio, `${between} pixels of the triangle are between the two colors, ratio ${ratio}`);
+      assert.ok(edge.size >= 5, `${edge.size} colors`);
+      const box = colors([555, 5, 645, 115]);
+      assert.deepEqual([box.size, box.get("255,255,255")], [2, 80 * 100 * ratio ** 2], `the rectangle, ratio ${ratio}`);
+      notes.push(`${between} pixels between the two colors with ratio ${ratio}`);
+    }
+    await closeClean(page);
+    return notes.join(", ");
   },
 
   async "what a browser cannot show is said"() {

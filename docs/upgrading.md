@@ -200,6 +200,7 @@ To put things in place for a test, change the state of a world: `{ ...world, sta
 | Sprites beside their scene node, images too dark, lights in the wrong place | `applyToSprite()`, `loadTexture(…, { filtering: "linear" })` and global illumination were wrong. Remove your corrections |
 | A spot light no longer glows in global illumination | It now lights its cone directly. For the old round glow, `addPointLight()` or `addEmissive()` |
 | An action that is bound to a stick goes the wrong way | `getActionValue()` was below 0 for `direction: -1`. It is now from 0 to 1. Subtract left from right |
+| Lines 1 thick are wider and paler | Edges of shapes are smooth now, and a line on whole numbers lies on two rows of pixels. Add 0.5 to its place. Pictures of discs that stood in for `drawCircle()` can go |
 | A sprite with a shader shows the numbers of the frame before | `setShaderParam()` and `set()` of an effect count for what is drawn after them. Set them before you draw |
 | A sound of `playSoundAt()` is louder or quieter than before, and `pan` is heard in a window | It fell off in one way in a window and in another on a page, and `maxDistance` did nothing. Now it is silent from `maxDistance` on, which is 500 world units if you do not say it |
 | Up and down are swapped on a gamepad | `LeftStickY` was 1 for up. It is now -1, as documented. Remove your minus |

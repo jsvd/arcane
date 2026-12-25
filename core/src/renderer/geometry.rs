@@ -1,5 +1,8 @@
-/// Geometry batch renderer: draws colored triangles and thick lines
-/// without textures, using a single TriangleList pipeline.
+/// Shapes: colored triangles and thick lines without textures.
+///
+/// They are drawn into a layer of their own with four samples per pixel, and the layer goes over the surface. So
+/// edges are smooth, shapes that touch leave no seam, and sprites stay as they are. The area of a mask is drawn
+/// straight into the stencil, which has one sample.
 ///
 /// Lines are expanded into quads (2 triangles) on the CPU side.
 
@@ -22,17 +25,46 @@ pub struct GeoVertex {
     pub color: [f32; 4],
 }
 
-/// Maximum number of vertices per frame before flush.
-/// 65536 vertices = ~21845 triangles, more than enough for shape primitives.
-const MAX_VERTICES: usize = 65536;
+/// Samples per pixel of a layer. WebGPU has four on every device, and no other number.
+const SAMPLES: u32 = 4;
+
+/// The layer of one surface. It is made when a shape is first drawn there, and again when the surface has another size.
+#[derive(Default)]
+pub struct ShapeLayer(Option<Layer>);
+
+struct Layer {
+    size: [u32; 2],
+    samples: wgpu::TextureView,
+    /// The mean of the samples, with colors multiplied by their alpha.
+    mean: wgpu::TextureView,
+    group: wgpu::BindGroup,
+}
 
 pub struct GeometryBatch {
-    layout: wgpu::PipelineLayout,
+    camera_layout: wgpu::BindGroupLayout,
+    layer_layout: wgpu::BindGroupLayout,
     shader: wgpu::ShaderModule,
     format: wgpu::TextureFormat,
-    /// The one without masks is made at once, the others when they are first needed.
+    /// Draws shapes into a layer.
+    shapes: wgpu::RenderPipeline,
+    /// Draw the area of a mask, or put a layer over the surface. Made when they are first needed.
     pipelines: HashMap<Stencil, wgpu::RenderPipeline>,
-    vertices: Vec<GeoVertex>,
+}
+
+const VERTEX_LAYOUT: wgpu::VertexBufferLayout = wgpu::VertexBufferLayout {
+    array_stride: std::mem::size_of::<GeoVertex>() as wgpu::BufferAddress,
+    step_mode: wgpu::VertexStepMode::Vertex,
+    attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4],
+};
+
+/// How a pipeline of this module differs from the others.
+struct Look<'a> {
+    layout: &'a wgpu::BindGroupLayout,
+    entry_points: [&'a str; 2],
+    buffers: &'a [wgpu::VertexBufferLayout<'a>],
+    blend: wgpu::BlendState,
+    stencil: Stencil,
+    samples: u32,
 }
 
 impl GeometryBatch {
@@ -41,252 +73,128 @@ impl GeometryBatch {
         Self::new_internal(device, format)
     }
 
-    /// Create a new geometry batch renderer.
-    ///
-    /// Shares the sprite pipeline's camera bind group at flush time so both pipelines
-    /// use the same view-projection matrix without duplicating the uniform buffer.
+    /// Create a new geometry batch renderer. It is given the camera of the sprites when it draws.
     pub fn new(gpu: &GpuContext) -> Self {
         Self::new_internal(&gpu.device, gpu.config.format)
     }
 
-    fn new_internal(device: &wgpu::Device, surface_format: wgpu::TextureFormat) -> Self {
+    fn new_internal(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("geom_shader"),
             source: wgpu::ShaderSource::Wgsl(wgsl!("geom").into()),
         });
-
-        let camera_bgl =
-            device
-                .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                    label: Some("geom_camera_bind_group_layout"),
-                    entries: &[wgpu::BindGroupLayoutEntry {
-                        binding: 0,
-                        visibility: wgpu::ShaderStages::VERTEX,
-                        ty: wgpu::BindingType::Buffer {
-                            ty: wgpu::BufferBindingType::Uniform,
-                            has_dynamic_offset: false,
-                            min_binding_size: None,
-                        },
-                        count: None,
-                    }],
-                });
-
-        let pipeline_layout =
-            device
-                .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                    label: Some("geom_pipeline_layout"),
-                    bind_group_layouts: &[&camera_bgl],
-                    push_constant_ranges: &[],
-                });
-
-        let mut batch = Self {
-            layout: pipeline_layout,
-            shader,
-            format: surface_format,
-            pipelines: HashMap::new(),
-            vertices: Vec::with_capacity(MAX_VERTICES),
+        let layout = |label, visibility, ty| {
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some(label),
+                entries: &[wgpu::BindGroupLayoutEntry { binding: 0, visibility, ty, count: None }],
+            })
         };
-        batch.pipelines.insert(Stencil::Absent, batch.create_pipeline(device, Stencil::Absent));
-        batch
+        let camera_layout = layout("geom_camera_bind_group_layout", wgpu::ShaderStages::VERTEX, wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Uniform,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        });
+        let layer_layout = layout("shape_layer_bind_group_layout", wgpu::ShaderStages::FRAGMENT, wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        });
+        let shapes = create_pipeline(device, &shader, format, Look {
+            layout: &camera_layout, entry_points: ["vs_main", "fs_main"], buffers: &[VERTEX_LAYOUT],
+            blend: wgpu::BlendState::ALPHA_BLENDING, stencil: Stencil::Absent, samples: SAMPLES,
+        });
+        Self { camera_layout, layer_layout, shader, format, shapes, pipelines: HashMap::new() }
     }
 
-    fn create_pipeline(&self, device: &wgpu::Device, stencil: Stencil) -> wgpu::RenderPipeline {
-        let vertex_layout = wgpu::VertexBufferLayout {
-            array_stride: std::mem::size_of::<GeoVertex>() as wgpu::BufferAddress,
-            step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: &[
-                // position: vec2<f32> at location 0
-                wgpu::VertexAttribute {
-                    offset: 0,
-                    shader_location: 0,
-                    format: wgpu::VertexFormat::Float32x2,
-                },
-                // color: vec4<f32> at location 1
-                wgpu::VertexAttribute {
-                    offset: 8,
-                    shader_location: 1,
-                    format: wgpu::VertexFormat::Float32x4,
-                },
-            ],
-        };
-
-        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("geom_pipeline"),
-            layout: Some(&self.layout),
-            vertex: wgpu::VertexState {
-                module: &self.shader,
-                entry_point: Some("vs_main"),
-                buffers: &[vertex_layout],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &self.shader,
-                entry_point: Some(if stencil.is_area() { "fs_area" } else { "fs_main" }),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: self.format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: stencil.color_writes(),
-                })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleList,
-                strip_index_format: None,
-                front_face: wgpu::FrontFace::Ccw,
-                cull_mode: None,
-                polygon_mode: wgpu::PolygonMode::Fill,
-                unclipped_depth: false,
-                conservative: false,
-            },
-            depth_stencil: stencil.state(Phase::Flat),
-            multisample: wgpu::MultisampleState::default(),
-            multiview: None,
-            cache: None,
+    fn pipeline(&mut self, device: &wgpu::Device, stencil: Stencil) -> &wgpu::RenderPipeline {
+        self.pipelines.entry(stencil).or_insert_with(|| {
+            let look = if stencil.is_area() {
+                Look {
+                    layout: &self.camera_layout, entry_points: ["vs_main", "fs_area"], buffers: &[VERTEX_LAYOUT],
+                    blend: wgpu::BlendState::ALPHA_BLENDING, stencil, samples: 1,
+                }
+            } else {
+                Look {
+                    layout: &self.layer_layout, entry_points: ["vs_layer", "fs_layer"], buffers: &[],
+                    blend: wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING, stencil, samples: 1,
+                }
+            };
+            create_pipeline(device, &self.shader, self.format, look)
         })
     }
 
-    /// Push a single colored triangle (3 vertices).
-    pub fn add_triangle(
-        &mut self,
-        x1: f32, y1: f32,
-        x2: f32, y2: f32,
-        x3: f32, y3: f32,
-        r: f32, g: f32, b: f32, a: f32,
-    ) {
-        if self.vertices.len() + 3 > MAX_VERTICES {
-            return; // silently drop if full
-        }
-        let color = [r, g, b, a];
-        self.vertices.push(GeoVertex { position: [x1, y1], color });
-        self.vertices.push(GeoVertex { position: [x2, y2], color });
-        self.vertices.push(GeoVertex { position: [x3, y3], color });
-    }
-
-    /// Push a thick line segment as two triangles forming a quad.
-    /// The quad extends `thickness/2` on each side of the line.
-    pub fn add_line(
-        &mut self,
-        x1: f32, y1: f32,
-        x2: f32, y2: f32,
-        thickness: f32,
-        r: f32, g: f32, b: f32, a: f32,
-    ) {
-        if self.vertices.len() + 6 > MAX_VERTICES {
-            return;
-        }
-        let dx = x2 - x1;
-        let dy = y2 - y1;
-        let len = (dx * dx + dy * dy).sqrt();
-        if len < 1e-8 {
-            return; // degenerate line
-        }
-        // Perpendicular direction, normalized, scaled by half-thickness
-        let half = thickness * 0.5;
-        let nx = -dy / len * half;
-        let ny = dx / len * half;
-
-        let color = [r, g, b, a];
-        // Quad corners: p1+n, p1-n, p2-n, p2+n
-        let a0 = GeoVertex { position: [x1 + nx, y1 + ny], color };
-        let b0 = GeoVertex { position: [x1 - nx, y1 - ny], color };
-        let c0 = GeoVertex { position: [x2 - nx, y2 - ny], color };
-        let d0 = GeoVertex { position: [x2 + nx, y2 + ny], color };
-
-        // Two triangles: a0-b0-c0, a0-c0-d0
-        self.vertices.push(a0);
-        self.vertices.push(b0);
-        self.vertices.push(c0);
-        self.vertices.push(a0);
-        self.vertices.push(c0);
-        self.vertices.push(d0);
-    }
-
-    /// Upload vertices and draw. Call after all add_triangle/add_line for this frame.
-    /// Does NOT clear the render target (uses LoadOp::Load to layer over sprites).
-    pub fn flush(
-        &mut self,
+    /// Draw shapes into the layer of a surface of this size, in a render pass of its own. What was in it is gone.
+    pub(super) fn draw_layer(
+        &self,
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
-        target: &wgpu::TextureView,
-        camera_bind_group: &wgpu::BindGroup,
-    ) {
-        if self.vertices.is_empty() {
-            return;
-        }
-
-        let vertex_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("geom_vertex_buffer"),
-            contents: bytemuck::cast_slice(&self.vertices),
-            usage: wgpu::BufferUsages::VERTEX,
-        });
-
-        let vertex_count = self.vertices.len() as u32;
-
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("geom_render_pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: target,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Load, // don't clear — overlay on top of sprites
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-            });
-
-            pass.set_pipeline(&self.pipelines[&Stencil::Absent]);
-            pass.set_bind_group(0, camera_bind_group, &[]);
-            pass.set_vertex_buffer(0, vertex_buffer.slice(..));
-            pass.draw(0..vertex_count, 0..1);
-        }
-
-        self.vertices.clear();
-    }
-
-    /// Render a slice of GeoCommands with configurable load op.
-    ///
-    /// `clear_color`: `Some(color)` → `LoadOp::Clear(color)` (first pass),
-    ///                 `None` → `LoadOp::Load` (subsequent passes).
-    pub fn flush_commands(
-        &mut self,
-        device: &wgpu::Device,
-        encoder: &mut wgpu::CommandEncoder,
-        target: &wgpu::TextureView,
         camera_bind_group: &wgpu::BindGroup,
         commands: &[GeoCommand],
-        clear_color: Option<wgpu::Color>,
+        size: [u32; 2],
+        layer: &mut ShapeLayer,
     ) -> Cost {
-        if commands.is_empty() {
-            return Cost::default();
+        if layer.0.as_ref().is_some_and(|layer| layer.size != size) {
+            layer.0 = None; // Free the old one first
         }
-
-        let load_op = match clear_color {
-            Some(color) => wgpu::LoadOp::Clear(color),
-            None => wgpu::LoadOp::Load,
-        };
+        let Layer { samples, mean, .. } = layer.0.get_or_insert_with(|| self.create_layer(device, size));
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("geom_render_pass"),
+            label: Some("shape_layer_pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: target,
-                resolve_target: None,
+                view: samples,
+                resolve_target: Some(mean),
                 ops: wgpu::Operations {
-                    load: load_op,
-                    store: wgpu::StoreOp::Store,
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Discard,
                 },
             })],
             depth_stencil_attachment: None,
             timestamp_writes: None,
             occlusion_query_set: None,
         });
-        Cost { render_passes: 1, draws: self.draw(device, &mut pass, camera_bind_group, commands, Stencil::Absent) }
+        Cost { render_passes: 1, draws: draw(device, &mut pass, &self.shapes, camera_bind_group, commands) }
     }
 
-    /// Draw shapes in a render pass whose attachment they use as `stencil` says. Returns the draw calls.
-    pub(super) fn draw(
+    fn create_layer(&self, device: &wgpu::Device, size: [u32; 2]) -> Layer {
+        let texture = |label, sample_count, usage| {
+            let texture = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count,
+                dimension: wgpu::TextureDimension::D2,
+                format: self.format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | usage,
+                view_formats: &[],
+            });
+            texture.create_view(&Default::default())
+        };
+        let samples = texture("shape_layer_samples", SAMPLES, wgpu::TextureUsages::empty());
+        let mean = texture("shape_layer", 1, wgpu::TextureUsages::TEXTURE_BINDING);
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("shape_layer_bind_group"),
+            layout: &self.layer_layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&mean) }],
+        });
+        Layer { size, samples, mean, group }
+    }
+
+    /// Put a layer over the surface of a render pass, whose attachment is used as `stencil` says. Returns the draw calls.
+    pub(super) fn compose(
+        &mut self,
+        device: &wgpu::Device,
+        pass: &mut wgpu::RenderPass<'_>,
+        layer: &ShapeLayer,
+        stencil: Stencil,
+    ) -> u32 {
+        let Some(Layer { group, .. }) = &layer.0 else { return 0 };
+        pass.set_pipeline(self.pipeline(device, stencil));
+        pass.set_bind_group(0, group, &[]);
+        pass.draw(0..3, 0..1);
+        1
+    }
+
+    /// Draw shapes into the stencil of a render pass, as the area of a mask. Returns the draw calls.
+    pub(super) fn draw_area(
         &mut self,
         device: &wgpu::Device,
         pass: &mut wgpu::RenderPass<'_>,
@@ -294,68 +202,102 @@ impl GeometryBatch {
         commands: &[GeoCommand],
         stencil: Stencil,
     ) -> u32 {
-        // Convert GeoCommands to vertices
-        let mut verts: Vec<GeoVertex> = Vec::new();
-        for cmd in commands {
-            match cmd {
-                GeoCommand::Triangle {
-                    x1, y1, x2, y2, x3, y3, r, g, b, a, ..
-                } => {
-                    let color = [*r, *g, *b, *a];
-                    verts.push(GeoVertex { position: [*x1, *y1], color });
-                    verts.push(GeoVertex { position: [*x2, *y2], color });
-                    verts.push(GeoVertex { position: [*x3, *y3], color });
+        draw(device, pass, self.pipeline(device, stencil), camera_bind_group, commands)
+    }
+}
+
+fn create_pipeline(
+    device: &wgpu::Device, shader: &wgpu::ShaderModule, format: wgpu::TextureFormat, look: Look<'_>,
+) -> wgpu::RenderPipeline {
+    let Look { layout, entry_points: [vertex, fragment], buffers, blend, stencil, samples } = look;
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("geom_pipeline_layout"),
+        bind_group_layouts: &[layout],
+        push_constant_ranges: &[],
+    });
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("geom_pipeline"),
+        layout: Some(&layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some(vertex),
+            buffers,
+            compilation_options: Default::default(),
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: shader,
+            entry_point: Some(fragment),
+            targets: &[Some(wgpu::ColorTargetState { format, blend: Some(blend), write_mask: stencil.color_writes() })],
+            compilation_options: Default::default(),
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: stencil.state(Phase::Flat),
+        multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
+        multiview: None,
+        cache: None,
+    })
+}
+
+/// Draw commands as triangles. Returns the draw calls.
+fn draw(
+    device: &wgpu::Device, pass: &mut wgpu::RenderPass<'_>, pipeline: &wgpu::RenderPipeline,
+    camera_bind_group: &wgpu::BindGroup, commands: &[GeoCommand],
+) -> u32 {
+    let vertices = to_vertices(commands);
+    if vertices.is_empty() {
+        return 0;
+    }
+    let vertex_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("geom_vertex_buffer"),
+        contents: bytemuck::cast_slice(&vertices),
+        usage: wgpu::BufferUsages::VERTEX,
+    });
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(0, camera_bind_group, &[]);
+    pass.set_vertex_buffer(0, vertex_buffer.slice(..));
+    pass.draw(0..vertices.len() as u32, 0..1);
+    1
+}
+
+fn to_vertices(commands: &[GeoCommand]) -> Vec<GeoVertex> {
+    let mut verts: Vec<GeoVertex> = Vec::new();
+    for cmd in commands {
+        match cmd {
+            GeoCommand::Triangle {
+                x1, y1, x2, y2, x3, y3, r, g, b, a, ..
+            } => {
+                let color = [*r, *g, *b, *a];
+                verts.push(GeoVertex { position: [*x1, *y1], color });
+                verts.push(GeoVertex { position: [*x2, *y2], color });
+                verts.push(GeoVertex { position: [*x3, *y3], color });
+            }
+            GeoCommand::LineSeg {
+                x1, y1, x2, y2, thickness, r, g, b, a, ..
+            } => {
+                let dx = x2 - x1;
+                let dy = y2 - y1;
+                let len = (dx * dx + dy * dy).sqrt();
+                if len < 1e-8 {
+                    continue;
                 }
-                GeoCommand::LineSeg {
-                    x1, y1, x2, y2, thickness, r, g, b, a, ..
-                } => {
-                    let dx = x2 - x1;
-                    let dy = y2 - y1;
-                    let len = (dx * dx + dy * dy).sqrt();
-                    if len < 1e-8 {
-                        continue;
-                    }
-                    let half = thickness * 0.5;
-                    let nx = -dy / len * half;
-                    let ny = dx / len * half;
-                    let color = [*r, *g, *b, *a];
-                    let a0 = GeoVertex { position: [x1 + nx, y1 + ny], color };
-                    let b0 = GeoVertex { position: [x1 - nx, y1 - ny], color };
-                    let c0 = GeoVertex { position: [x2 - nx, y2 - ny], color };
-                    let d0 = GeoVertex { position: [x2 + nx, y2 + ny], color };
-                    verts.push(a0);
-                    verts.push(b0);
-                    verts.push(c0);
-                    verts.push(a0);
-                    verts.push(c0);
-                    verts.push(d0);
-                }
+                let half = thickness * 0.5;
+                let nx = -dy / len * half;
+                let ny = dx / len * half;
+                let color = [*r, *g, *b, *a];
+                let a0 = GeoVertex { position: [x1 + nx, y1 + ny], color };
+                let b0 = GeoVertex { position: [x1 - nx, y1 - ny], color };
+                let c0 = GeoVertex { position: [x2 - nx, y2 - ny], color };
+                let d0 = GeoVertex { position: [x2 + nx, y2 + ny], color };
+                verts.push(a0);
+                verts.push(b0);
+                verts.push(c0);
+                verts.push(a0);
+                verts.push(c0);
+                verts.push(d0);
             }
         }
-
-        if verts.is_empty() {
-            return 0;
-        }
-
-        let vertex_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("geom_vertex_buffer"),
-            contents: bytemuck::cast_slice(&verts),
-            usage: wgpu::BufferUsages::VERTEX,
-        });
-        if !self.pipelines.contains_key(&stencil) {
-            self.pipelines.insert(stencil, self.create_pipeline(device, stencil));
-        }
-        pass.set_pipeline(&self.pipelines[&stencil]);
-        pass.set_bind_group(0, camera_bind_group, &[]);
-        pass.set_vertex_buffer(0, vertex_buffer.slice(..));
-        pass.draw(0..verts.len() as u32, 0..1);
-        1
     }
-
-    /// Discard all queued vertices without rendering.
-    pub fn clear(&mut self) {
-        self.vertices.clear();
-    }
+    verts
 }
 
 #[cfg(test)]

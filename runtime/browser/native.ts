@@ -149,7 +149,7 @@ fn to_linear(color: vec3<f32>) -> vec3<f32> {
 // Geometry pipeline shader: colored triangles/lines without textures.
 //
 // Bind groups:
-// @group(0) — Camera uniform (vertex), same layout as sprite.wgsl group 0
+// @group(0) — Camera uniform (vertex), same layout as sprite.wgsl group 0. For vs_layer and fs_layer, the layer
 
 struct CameraUniform {
     view_proj: mat4x4<f32>,
@@ -189,6 +189,21 @@ fn fs_area(in: VertexOutput) -> @location(0) vec4<f32> {
         discard;
     }
     return in.color;
+}
+
+// Shapes that were drawn with four samples per pixel, as their mean. Colors are multiplied by their alpha.
+@group(0) @binding(0)
+var layer: texture_2d<f32>;
+
+// One triangle around the whole surface.
+@vertex
+fn vs_layer(@builtin(vertex_index) corner: u32) -> @builtin(position) vec4<f32> {
+    return vec4<f32>(f32(corner & 1u) * 4.0 - 1.0, f32(corner & 2u) * 2.0 - 1.0, 0.0, 1.0);
+}
+
+@fragment
+fn fs_layer(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+    return textureLoad(layer, vec2<i32>(at.xy), 0);
 }
 `,
   material: `// Sprites with a material. This is compiled together with sprite.wgsl, which declares the camera,

@@ -574,7 +574,8 @@ fn cutouts_keep_light_and_material() {
 
 // ── A device without the format ────────────────────────────────────────────
 
-/// Counted by hand. Shapes that follow each other are one draw call, until a sprite or another mask comes between.
+/// Counted by hand. Shapes that follow each other are drawn into a layer together, until a sprite or another mask
+/// comes between. The layer is one render pass and one draw call, and to put it over the surface is another of each.
 #[test]
 #[ignore] // requires GPU
 fn a_renderer_says_what_a_frame_took() {
@@ -595,13 +596,13 @@ fn a_renderer_says_what_a_frame_took() {
     let plain = |lines: &[i32]| pass(false, vec![], lines.iter().map(|layer| line(*layer, 0)).collect(), vec![]);
     let sprite = rect([0.0, 0.0, 8.0, 8.0], RED, 1, None);
     assert_eq!(cost(vec![], false), (1, 0), "the background");
-    assert_eq!(cost(vec![plain(&[0, 1, 2]), pass(true, vec![], vec![line(0, 0)], vec![])], false), (2, 2), "the world and the HUD");
-    assert_eq!(cost(vec![Pass { sprites: vec![sprite], ..plain(&[0, 2]) }], false), (3, 3), "a sprite between two lines");
-    // Mask 1, 2, 1 and 3, which lies in 1. Each pass draws the areas of its mask first
+    assert_eq!(cost(vec![plain(&[0, 1, 2]), pass(true, vec![], vec![line(0, 0)], vec![])], false), (4, 4), "the world and the HUD");
+    assert_eq!(cost(vec![Pass { sprites: vec![sprite], ..plain(&[0, 2]) }], false), (5, 5), "a sprite between two lines");
+    // Mask 1, 2, 1 and 3, which lies in 1. Each time, the areas of the mask are drawn before the layer goes over
     let masked = [(0, 1), (1, 2), (2, 1), (3, 3)].map(|(layer, mask)| line(layer, mask)).to_vec();
     let masks = vec![area(0), area(0), area(1)];
-    assert_eq!(cost(vec![Pass { masks, ..pass(false, vec![], masked, vec![]) }], false), (4, 4 + 3 + 2), "masks");
-    assert_eq!(cost(vec![plain(&[0])], true), (2, 2), "GI is put over the world");
+    assert_eq!(cost(vec![Pass { masks, ..pass(false, vec![], masked, vec![]) }], false), (2 * 4, 2 * 4 + 3 + 2), "masks");
+    assert_eq!(cost(vec![plain(&[0])], true), (3, 3), "GI is put over the world");
 }
 
 #[test]

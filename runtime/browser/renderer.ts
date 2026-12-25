@@ -27,6 +27,8 @@ type Surface = {
   view: Gpu; width: number; height: number;
   /** For masks and depth. Made when they are first drawn, and again when the size changes. */
   depths?: Gpu;
+  /** For shapes, likewise: four samples per pixel, their mean, and a bind group to read that. */
+  layer?: { samples: Gpu; mean: Gpu; group: Gpu };
 };
 type Buffers = {
   instances: Gpu; corners: Gpu; sdf: Gpu; vertices: Gpu; places: Gpu;
@@ -41,6 +43,8 @@ const PARAMS = 16;
 const BUILT_IN_PARAMS = 2;
 
 const over = { srcFactor: "one", dstFactor: "one-minus-src-alpha" };
+/** For a layer of shapes, whose colors are multiplied by their alpha. */
+const LAYER_BLEND = { color: over, alpha: over };
 /** As `blend_state_for` in sprite.rs: alpha, additive, multiply, screen. */
 const BLENDS = [
   { color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha" }, alpha: over },
@@ -53,6 +57,8 @@ const BLENDS = [
 const NOTHING: Step = { attached: false, fresh: true, batches: [] };
 
 const DEPTH_STENCIL = "depth24plus-stencil8";
+/** Per pixel of the layer of shapes. WebGPU has four on every device, and no other number. */
+const SAMPLES = 4;
 
 const isArea = (stencil: Stencil) => stencil === "add" || stencil === "remove";
 
@@ -161,12 +167,14 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     entries: [{ binding: 0, visibility: FRAGMENT, buffer: { hasDynamicOffset: true, minBindingSize: PARAMS * 16 } }],
   });
   const textureLayout = bindLayout(FRAGMENT, "texture", "sampler");
+  const layerLayout = bindLayout(FRAGMENT, "texture");
   const materialLightingLayout = bindLayout(FRAGMENT, "buffer", "texture", "sampler");
   /** The same, and the lights that have a height. The corners of a sprite find out which of their boxes matter for it. */
   const spaceLightingLayout = bindLayout(VERTEX | FRAGMENT, "buffer", "texture", "sampler", "buffer");
   const materialLayout = bindLayout(FRAGMENT, "texture", "texture", "buffer");
   const layouts = {
     shape: pipelineLayout(cameraLayout),
+    layer: pipelineLayout(layerLayout),
     sdf: pipelineLayout(cameraLayout, paramsLayout),
     sprite: pipelineLayout(cameraLayout, textureLayout, lightingLayout),
     custom: pipelineLayout(cameraLayout, textureLayout, lightingLayout, usesLayout),
@@ -205,14 +213,18 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
 
   // --- Pipelines, made when they are first needed ---
 
-  type Look = { stencil: Stencil; phase?: Phase; blend?: number };
-  const createPipeline = (layout: Gpu, module: Gpu, [vertex, fragment]: string[], buffers: Gpu[], { stencil, phase = "flat", blend = 0 }: Look) =>
+  type Look = { stencil: Stencil; phase?: Phase; blend?: number; samples?: number };
+  const createPipeline = (
+    layout: Gpu, module: Gpu, [vertex, fragment]: string[], buffers: Gpu[], { stencil, phase = "flat", blend = 0, samples = 1 }: Look,
+    blending: Gpu = BLENDS[blend],
+  ) =>
     device.createRenderPipeline({
       layout,
       vertex: { module, entryPoint: vertex, buffers },
-      fragment: { module, entryPoint: fragment, targets: [{ format, blend: BLENDS[blend], writeMask: isArea(stencil) ? 0 : 0xf }] },
+      fragment: { module, entryPoint: fragment, targets: [{ format, blend: blending, writeMask: isArea(stencil) ? 0 : 0xf }] },
       primitive: { topology: "triangle-list" },
       depthStencil: depthStencil(stencil, phase),
+      multisample: { count: samples },
     });
   /** The modules of custom shaders. */
   const custom = new Map<number, Gpu>();
@@ -233,8 +245,11 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   };
   const sdfPipeline = ({ shape, stencil }: Batch & { kind: "sdf" }) =>
     createPipeline(layouts.sdf, compile(`SDF ${shape.expr}`, sdfShader(shape)), ["vs_main", "fs_main"], SDF_BUFFERS, { stencil });
-  const shapePipeline = (stencil: Stencil) =>
-    createPipeline(layouts.shape, shapeModule, ["vs_main", isArea(stencil) ? "fs_area" : "fs_main"], SHAPE_BUFFERS, { stencil });
+  /** Draws the area of a mask, or puts a layer over the surface. */
+  const shapePipeline = (stencil: Stencil) => isArea(stencil)
+    ? createPipeline(layouts.shape, shapeModule, ["vs_main", "fs_area"], SHAPE_BUFFERS, { stencil })
+    : createPipeline(layouts.layer, shapeModule, ["vs_layer", "fs_layer"], [], { stencil }, LAYER_BLEND);
+  const layerPipeline = createPipeline(layouts.shape, shapeModule, ["vs_main", "fs_main"], SHAPE_BUFFERS, { stencil: "absent", samples: SAMPLES });
   const spritePipeline = (batch: Batch & { kind: "sprites" }, hasMaterial: boolean) => {
     const buffers = batch.mesh ? MESH_BUFFERS : SPRITE_BUFFERS;
     if (batch.shader) return createPipeline(layouts.custom, moduleOf(batch.shader), ["vs_main", "fs_main"], buffers, batch);
@@ -373,14 +388,45 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     return surface.depths.createView();
   };
 
-  /** Draw into a surface, which is cleared before if there is a color. Steps without masks and depth share a render pass. */
+  const freeLayer = ({ layer }: Surface) => {
+    layer?.samples.destroy();
+    layer?.mean.destroy();
+  };
+  const layerOf = (surface: Surface) => {
+    const { width, height, layer } = surface;
+    if (layer?.mean.width === width && layer.mean.height === height) return layer;
+    freeLayer(surface);
+    const texture = (sampleCount: number, usage: number) =>
+      device.createTexture({ size: [width, height], format, sampleCount, usage: RENDER_ATTACHMENT | usage });
+    const mean = texture(1, TEXTURE_BINDING);
+    return surface.layer = { samples: texture(SAMPLES, 0), mean, group: bind(layerLayout, mean.createView()) };
+  };
+  /** Draw shapes with four samples per pixel, so that their edges are smooth. As `draw_layer` in geometry.rs. */
+  const drawLayer = (encoder: Gpu, surface: Surface, { space, count, first }: Batch, corners: Gpu) => {
+    const { samples, mean } = layerOf(surface);
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [{ view: samples.createView(), resolveTarget: mean.createView(), clearValue: [0, 0, 0, 0], loadOp: "clear", storeOp: "discard" }],
+    });
+    pass.setPipeline(layerPipeline);
+    pass.setBindGroup(0, spaces[space].camera.group);
+    pass.setVertexBuffer(0, corners);
+    pass.draw(count, 1, first);
+    pass.end();
+  };
+
+  /**
+   * Draw into a surface, which is cleared before if there is a color. Steps without masks and depth share a render pass
+   * until shapes come, whose layer is drawn in between.
+   */
   const drawSteps = (encoder: Gpu, surface: Surface, clearValue: Gpu | undefined, steps: Step[], buffers: Buffers) => {
     let pass: Gpu;
     let hasAttachment = false;
     for (const step of steps.length ? steps : [NOTHING]) {
-      if (!pass || hasAttachment || step.attached) {
+      const shapes = step.batches.find(({ kind, stencil }) => kind === "shapes" && !isArea(stencil));
+      if (!pass || hasAttachment || step.attached || shapes) {
         const loadOp = pass || !clearValue ? "load" : "clear";
         pass?.end();
+        if (shapes) drawLayer(encoder, surface, shapes, buffers.corners);
         hasAttachment = step.attached;
         pass = encoder.beginRenderPass({
           colorAttachments: [{ view: surface.view, clearValue, loadOp, storeOp: "store" }],
@@ -390,18 +436,23 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
           } : undefined,
         });
       }
-      drawStep(pass, step, buffers);
+      drawStep(pass, step, surface, buffers);
     }
     pass.end();
   };
 
-  const drawStep = (pass: Gpu, { attached, batches }: Step, { instances, corners, sdf, vertices, places, gi }: Buffers) => {
+  const drawStep = (pass: Gpu, { attached, batches }: Step, { layer }: Surface, { instances, corners, sdf, vertices, places, gi }: Buffers) => {
     for (const batch of batches) {
       const { camera, lighting, materials: ownLights } = spaces[batch.space];
       if (attached) pass.setStencilReference(batch.reference);
       pass.setBindGroup(0, camera.group);
       if (batch.kind === "shapes") {
         pass.setPipeline(pipelineOf(batch));
+        if (!isArea(batch.stencil)) {
+          pass.setBindGroup(0, layer!.group);
+          pass.draw(3);
+          continue;
+        }
         pass.setVertexBuffer(0, corners);
         pass.draw(batch.count, 1, batch.first);
         continue;
@@ -477,6 +528,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       const target = targets.get(id);
       target?.texture.destroy();
       target?.depths?.destroy();
+      if (target) freeLayer(target);
       targets.delete(id);
       soft.delete(id);
       textures.delete(id);
