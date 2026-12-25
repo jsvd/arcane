@@ -148,7 +148,7 @@ arcane/
 │           ├── reload.rs          — The running game and its code: tries new code, revisions
 │           ├── describe.rs        — `arcane describe` — text description of game state
 │           ├── inspect.rs         — `arcane inspect` — query specific state paths
-│           ├── call.rs            — `arcane call` — MCP tools without a window
+│           ├── call.rs            — `arcane call` — MCP tools and pictures without a window
 │           ├── ask.rs             — `arcane understand`, `explain`, `impact` — questions about the rules
 │           ├── check.rs           — `arcane check` — fast type-check
 │   │   │   ├── type_check.rs      — Runs tsc, or warns that it is not installed

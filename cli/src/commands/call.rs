@@ -56,12 +56,14 @@ fn answer(
         (InspectorRequest::PlayFrames { params, capture }, Some(camera)) if capture.is_some() == file.is_some() => {
             let mut response = dispatch::handle_request(runtime, InspectorRequest::PlayFrames { params, capture: None });
             if response.status < 400 {
+                let mut body: Map<String, Value> = serde_json::from_str(&response.body)?;
+                // Shaders can read the time. A played frame takes a 60th of a second
+                camera.renderer.elapsed_time = body["frame"].as_f64().unwrap_or_default() as f32 / 60.0;
                 // Also without a file: what a frame sets, such as a shader parameter, lasts
                 let png = camera.draw(capture.unwrap_or_default())?;
                 if let Some(file) = file {
                     write(Path::new(&file), &png).with_context(|| format!("Cannot write {file}"))?;
                     // The picture stands for the frames. A line for each of them would be 13 KB for one second
-                    let mut body: Map<String, Value> = serde_json::from_str(&response.body)?;
                     body.remove("frames");
                     body.insert("picture".into(), file.into());
                     response.body = Value::from(body).to_string();
