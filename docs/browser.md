@@ -9,6 +9,8 @@ node runtime/browser/build.mjs demos/two-storey-ruin/hunt-visual.ts --out dist/h
 
 A project from before this has no `web` script and needs a newer `runtime/` folder: take both from a new project.
 
+`node scripts/build-pages.mjs` builds five demos and a page that lists them, for [GitHub Pages](publishing-guide.md#playable-demos).
+
 Put the folder on any web server, under any path. Players need a browser with WebGPU and an `https` address (`localhost` works too). Otherwise the page says so.
 
 | Option | |
