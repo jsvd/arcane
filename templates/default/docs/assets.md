@@ -15,7 +15,7 @@ The skills will:
 1. Launch `arcane catalog` which opens a visual browser UI
 2. Let you download packs, browse, and select sprites/sounds
 3. Generate ready-to-use TypeScript code from your selections
-4. Copy assets from cache to your project's `assets/` directory
+4. Copy assets from cache to your project's `src/assets/` directory
 
 ## Built-in Asset Catalog
 
@@ -161,20 +161,40 @@ The picture stays in `generated/` with a record of the tool, its version, its se
 
 The fix stays when the generator runs again. If the cell below it changes, the build stops until you have compared the two. Do not edit files in `generated/`: a build refuses to overwrite such an edit, and cannot use it either.
 
+## Pictures from Your Own Script
+
+Scripts that make assets go into `tools/`, and what they write into `src/assets/`. They are no part of the game, so they can use all of Node 24:
+
+```javascript
+// tools/pot.ts. Run it with: node tools/pot.ts
+import { writeFileSync } from "node:fs";
+import { encodePng } from "../runtime/assets/png.mjs";
+
+const width = 32, height = 32;
+const data = new Uint8Array(width * height * 4); // red, green, blue and alpha of each pixel
+for (let y = 8; y < height; y++) for (let x = 4; x < 28; x++) data.set([180, 90, 50, 255], (y * width + x) * 4);
+writeFileSync(new URL("../src/assets/pot.png", import.meta.url), encodePng({ width, height, data }));
+```
+
+- Commit the script and the picture. `arcane dev` does not run it, and shows a new picture after a restart.
+- `arcane check` checks the types in `tools/` after `npm install --save-dev @types/node`. `arcane test` and `arcane dev` leave the folder alone.
+- A script can import files of the game that need nothing from `@arcane/runtime`, such as `../src/config.ts`. Node does not know that name.
+- For a sheet with several frames, write the frames and let [the build](#building-a-sheet-from-sources) put them together.
+
 ## Path Resolution
 
-Asset paths are resolved relative to your entry file:
+Paths start at the folder of your entry file:
 
 ```
 my-game/
-├── src/
-│   └── visual.ts      # Entry file
-├── assets/
-│   ├── sprites/
-│   └── sounds/
+└── src/
+    ├── visual.ts      # Entry file
+    └── assets/
+        ├── sprites/player.png    # "assets/sprites/player.png"
+        └── sounds/
 ```
 
-From `src/visual.ts`, use `../assets/sprites/player.png` or use absolute paths.
+A picture that is not there is drawn in pink, and the terminal says where it was looked for. Tests know nothing of this, because they read no pictures.
 
 ## Caching & Preloading
 

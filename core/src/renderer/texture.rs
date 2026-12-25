@@ -11,6 +11,8 @@ struct TextureEntry {
     bindings: Bindings,
     width: u32,
     height: u32,
+    /// Whether a sample can be partly transparent.
+    soft: bool,
 }
 
 /// A texture with a sampler, for each way to read beyond its edges.
@@ -142,7 +144,9 @@ impl TextureStore {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let filter = if sampling.smooth { wgpu::FilterMode::Linear } else { wgpu::FilterMode::Nearest };
         let bindings = Bindings::new(device, bind_group_layout, &format!("texture_bind_group_{id}"), &view, filter);
-        self.textures.insert(id, TextureEntry { view, bindings, width, height });
+        // Runs until the first such pixel. Smooth sampling makes them between a pixel and a hole
+        let soft = pixels.chunks_exact(4).any(|pixel| pixel[3] < 255 && (sampling.smooth || pixel[3] > 0));
+        self.textures.insert(id, TextureEntry { view, bindings, width, height, soft });
         Ok(())
     }
 
@@ -184,6 +188,12 @@ impl TextureStore {
             .map(|e| &e.bindings)
             .or_else(|| self.render_target_bgs.get(&id).map(|(bindings, _, _)| bindings))?;
         Some(if repeat { &bindings.repeated } else { &bindings.clamped })
+    }
+
+    /// Whether a sprite with a depth has to be blended, because leaving pixels out would cut its edges. A render
+    /// target always is, because nobody knows what is in it.
+    pub fn is_soft(&self, id: TextureId) -> bool {
+        self.textures.get(&id).is_some_and(|entry| entry.soft) || self.render_target_bgs.contains_key(&id)
     }
 
     /// Get texture dimensions (regular textures and render targets).

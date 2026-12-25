@@ -29,8 +29,12 @@ fn test(root: &Path, args: &[&str]) -> (Output, Vec<(String, Vec<String>)>) {
 }
 
 fn test_in(root: &Path, folder: &str, args: &[&str]) -> (Output, Vec<(String, Vec<String>)>) {
+    arcane(root, folder, &[&["test"], args].concat())
+}
+
+fn arcane(root: &Path, folder: &str, words: &[&str]) -> (Output, Vec<(String, Vec<String>)>) {
     let output = Command::new(env!("CARGO_BIN_EXE_arcane"))
-        .arg("test").args(args)
+        .args(words)
         .current_dir(root.join(folder))
         .env("PATH", format!("{}:{}", root.join("bin").display(), std::env::var("PATH").unwrap()))
         .env_remove("ARCANE_SKIP_TYPE_CHECK")
@@ -88,4 +92,19 @@ fn an_error_in_any_project_stops_before_the_tests() {
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("Type checking failed"));
     assert!(!String::from_utf8_lossy(&output.stdout).contains("a.test.ts"));
+}
+
+#[test]
+fn check_looks_at_the_scripts_in_tools_too_and_says_when_it_cannot() {
+    let game = ["tsconfig.json", "src/visual.ts", "tools/tsconfig.json"];
+    let starts = |name, more: &[&str]| {
+        let (output, starts) = arcane(&folder(name, &[&game, more].concat()), "", &["check"]);
+        assert!(output.status.success(), "{output:?}");
+        let folders: Vec<String> = starts.into_iter().map(|(folder, _)| folder).collect();
+        (folders, String::from_utf8_lossy(&output.stderr).contains("npm install --save-dev @types/node"))
+    };
+    let of = |folders: &[&str]| folders.iter().map(|folder| folder.to_string()).collect::<Vec<_>>();
+    assert_eq!(starts("no-scripts", &[]), (of(&[""]), false));
+    assert_eq!(starts("no-node-types", &["tools/cat.ts"]), (of(&[""]), true));
+    assert_eq!(starts("scripts", &["tools/cat.ts", "node_modules/@types/node/package.json"]), (of(&["", "tools"]), false));
 }

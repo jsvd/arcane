@@ -4,7 +4,6 @@
  */
 import {
   BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, MAX_LIGHTS, PLACE_STRIDE, REPEAT, SHAPE_STRIDE, SPRITE_STRIDE,
-  TRANSLUCENT,
 } from "../host/layout.ts";
 import type { Draws, Lighting, Pass, SdfShape } from "../host/types.ts";
 import { SDF_FLOATS, sdfInstance, sdfKey } from "./sdf.ts";
@@ -93,10 +92,13 @@ export const STENCIL_START = 1;
 const DEPTH_STEPS = 2 ** 23;
 const PHASE_ORDER: Record<Phase, number> = { flat: 0, cutout: 1, translucent: 2 };
 
-/** Add a pass to the numbers of a frame, and return its draw calls in order. `lightsSpace`: the frame has `Lighting.space`. */
-export function planPass(pass: Pass, numbers: FrameNumbers, lightsSpace = false): Step[] {
+/**
+ * Add a pass to the numbers of a frame, and return its draw calls in order. `soft` are the textures that can be partly
+ * transparent, so that leaving pixels out would cut their edges. `lightsSpace`: the frame has `Lighting.space`.
+ */
+export function planPass(pass: Pass, numbers: FrameNumbers, soft: ReadonlySet<number>, lightsSpace = false): Step[] {
   const { space, masks } = pass;
-  const items = sortDraws([pass, ...masks.map(({ draws }) => draws)], numbers);
+  const items = sortDraws([pass, ...masks.map(({ draws }) => draws)], numbers, soft);
   const attached = masks.length > 0 || items.some(({ depth }) => depth > 0);
   /** Where the draws of each mask go. Those without a mask come first. */
   const places: Place[] = [{ space, stencil: attached ? "ignore" : "absent", reference: STENCIL_START }];
@@ -127,7 +129,7 @@ function planMask(masks: Pass["masks"], id: number, places: Place[], numbers: Fr
   const batches = planMask(masks, outer, places, numbers);
   for (const space of ["world", "screen"] as const) {
     const place: Place = { space, stencil: inverted ? "remove" : "add", reference: places[outer].reference };
-    for (const item of sortDraws([area[space]], numbers)) addDraw(batches, item, place, numbers);
+    for (const item of sortDraws([area[space]], numbers, NOTHING)) addDraw(batches, item, place, numbers);
   }
   return batches;
 }
@@ -145,10 +147,12 @@ type Item = {
   sdf?: SdfShape;
 };
 
+/** An area is where pixels cover it, soft or not. */
+const NOTHING: ReadonlySet<number> = new Set();
 const NO_DATA = { data: new Float32Array(0), ints: new Int32Array(0), at: 0 };
 
 /** The order of the native renderer: layers, in each of them sprites, then shapes, then SDF shapes. */
-function sortDraws(all: readonly Draws[], numbers: FrameNumbers): Item[] {
+function sortDraws(all: readonly Draws[], numbers: FrameNumbers, soft: ReadonlySet<number>): Item[] {
   const sprites: (Item & { state: SpriteState })[] = [];
   const shapes: Item[] = [];
   const sdf: Item[] = [];
@@ -157,7 +161,7 @@ function sortDraws(all: readonly Draws[], numbers: FrameNumbers): Item[] {
     const vertices = numbers.vertices.length / 2;
     const before = sprites.length;
     for (let at = 0; at < ints.length; at += SPRITE_STRIDE) {
-      sprites.push({ kind: "sprites", data: draws.sprites, ints, at, layer: ints[at + 5], mask, depth: 0, state: spriteState(draws.sprites, ints, at, vertices) });
+      sprites.push({ kind: "sprites", data: draws.sprites, ints, at, layer: ints[at + 5], mask, depth: 0, state: spriteState(draws.sprites, ints, at, vertices, soft) });
     }
     const places = new Int32Array(draws.places.buffer, draws.places.byteOffset, draws.places.length);
     for (let at = 0; at < places.length; at += PLACE_STRIDE) sprites[before + places[at]].place = draws.places.subarray(at, at + PLACE_STRIDE);
@@ -195,13 +199,13 @@ function merge(first: Item[], second: Item[]): Item[] {
   return all.concat(second.slice(next));
 }
 
-function spriteState(data: Float32Array, ints: Int32Array, at: number, vertices: number): SpriteState {
+function spriteState(data: Float32Array, ints: Int32Array, at: number, vertices: number, soft: ReadonlySet<number>): SpriteState {
   const flags = ints[at + 17];
   const shader = ints[at + 20];
   const blend = (flags >> BLEND_SHIFT) & 3;
   const isMesh = (flags & HAS_MESH) !== 0;
   const phase = !(flags & HAS_DEPTH) ? "flat"
-    : flags & TRANSLUCENT || blend || shader || data[at + 13] * data[at + 18] < 1 ? "translucent" : "cutout";
+    : soft.has(ints[at]) || blend || shader || data[at + 13] * data[at + 18] < 1 ? "translucent" : "cutout";
   return {
     texture: ints[at], repeat: (flags & REPEAT) !== 0, shader, blend, phase,
     material: (flags & ~HAS_MESH) >>> MATERIAL_SHIFT, mesh: isMesh ? ints[at + 6] : 0,

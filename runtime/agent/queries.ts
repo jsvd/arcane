@@ -180,6 +180,12 @@ export const _isField = (manifest: GameManifest, field: string, state: unknown):
   });
 };
 
+// The field with this name in the entries of a list, as a question. Empty if there is none.
+export function _hintAtList(manifest: GameManifest, field: string): string {
+  const path = manifest.paths.map((entry) => entry.path).find((other) => other !== field && other.replaceAll("[*]", "") === field);
+  return path === undefined ? "" : `. Did you mean ${JSON.stringify(path)}?`;
+}
+
 // Everything that a name can stand for. More than one means that it is ambiguous.
 export function _targetsOf(manifest: GameManifest, text: string, state: unknown): readonly Target[] {
   const refs = [...sourcesOf(manifest).keys()];

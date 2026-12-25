@@ -69,8 +69,8 @@ Copy assets from cache to project and generate code:
 **For sheet packs:**
 
 ```bash
-mkdir -p assets
-cp -r "/Users/you/.cache/arcane/packs/tiny-dungeon" "assets/tiny-dungeon"
+mkdir -p src/assets
+cp -r "/Users/you/.cache/arcane/packs/tiny-dungeon" "src/assets/tiny-dungeon"
 ```
 
 ```typescript

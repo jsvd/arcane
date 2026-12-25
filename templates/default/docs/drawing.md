@@ -4,6 +4,20 @@ Read this before you write drawing code. The functions are in [rendering.md](ren
 
 **This is a game for humans.** Good mechanics with flat visuals feel unfinished. Add particles, glows, layers and variety of shape as you build.
 
+## Look at It
+
+One command plays keys and writes pictures. It needs no window and no display:
+
+```bash
+arcane call src/visual.ts \
+  play_frames '{"steps":[{"keys":["ArrowRight"],"frames":60},{"frames":10}],"capture":".arcane/walks.png"}' \
+  play_frames '{"steps":[{"keys":["Space"],"frames":5}],"capture":".arcane/jumps.png"}'
+```
+
+60 frames are one second. Each picture shows the last frame of its tool, and the next tool goes on from there. In a game made with `defineGame`, `execute_action '{"name":"attack"}'` can stand between them. A missing texture is pink.
+
+The page that `npm run web` makes is another program. [Look at it too](https://github.com/jsvd/arcane/blob/main/docs/browser.md) before you publish: the guide has the flags for Chromium without a graphics card.
+
 ## What Should I Draw?
 
 Pick the right function for what you're rendering:
@@ -19,7 +33,8 @@ Pick the right function for what you're rendering:
 │   ├── Pointed -> drawTriangle() (ships, arrows, crystals)
 │   ├── Irregular -> drawPolygon() (asteroids, terrain, shields)
 │   ├── Rounded -> drawCircle(), drawEllipse(), drawCapsule()
-│   └── Outline -> drawLine(), drawArc(), drawRing()
+│   ├── Outline -> drawLine(), drawArc(), drawRing()
+│   └── Behind some sprites and in front of others -> a render target (visual-composition.md)
 ├── Text
 │   ├── HUD text -> hud.text("Score", 10, 10)
 │   ├── World text -> drawText("Hello", x, y)

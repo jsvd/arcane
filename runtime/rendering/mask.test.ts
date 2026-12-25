@@ -113,12 +113,12 @@ describe("the depth of a sprite", () => {
     const { sprites } = recordFrame(() => {
       sprite(1);
       sprite(1, { depth: 0 });
-      sprite(1, { depth: -2.5, translucent: true, blendMode: "screen", flipY: true, materialId: 5 });
+      sprite(1, { depth: -2.5, blendMode: "screen", flipY: true, materialId: 5 });
     });
-    assert.deepEqual(sprites.map((s) => [s.depth, s.translucent, s.blendMode, s.flipX, s.flipY, s.materialId]), [
-      [undefined, false, "alpha", false, false, 0],
-      [0, false, "alpha", false, false, 0],
-      [-2.5, true, "screen", false, true, 5],
+    assert.deepEqual(sprites.map((s) => [s.depth, s.blendMode, s.flipX, s.flipY, s.materialId]), [
+      [undefined, "alpha", false, false, 0],
+      [0, "alpha", false, false, 0],
+      [-2.5, "screen", false, true, 5],
     ]);
   });
 

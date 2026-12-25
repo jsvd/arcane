@@ -108,6 +108,25 @@ var<uniform> shader_params: ShaderParams;
 ${fragment}`;
 }
 
+/** In place of an image of colors that cannot be loaded, as in core/src/renderer/requests.rs. */
+export const MISSING: Pixels = { width: 1, height: 1, rgba: new Uint8Array([255, 0, 255, 255]) };
+
+/**
+ * Whether a sprite with a depth has to be blended, as in core/src/renderer/texture.rs. Smooth sampling makes pixels that
+ * are partly transparent between one that is there and a hole.
+ */
+export function hasSoftPixels(rgba: ArrayLike<number>, smooth: boolean): boolean {
+  for (let at = 3; at < rgba.length; at += 4) if (rgba[at] < 255 && (smooth || rgba[at] > 0)) return true;
+  return false;
+}
+
+/** The pixels of an ImageBitmap. */
+function readImage(image: { width: number; height: number }): Uint8ClampedArray {
+  const context = new (globalThis as any).OffscreenCanvas(image.width, image.height).getContext("2d", { willReadFrequently: true });
+  context.drawImage(image, 0, 0);
+  return context.getImageData(0, 0, image.width, image.height).data;
+}
+
 export interface Renderer {
   addPixels(id: number, pixels: Pixels, sampling: Sampling): void;
   /** An ImageBitmap that was decoded without changing its colors. */
@@ -254,6 +273,8 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
 
   /** Textures with a bind group that goes on with the pixels at the edge, and one that repeats the texture. */
   const textures = new Map<number, { view: Gpu; clamped: Gpu; repeated: Gpu }>();
+  /** Textures that can be partly transparent. A render target can be anything. */
+  const soft = new Set<number>();
   /** Each of them is a texture too. */
   const targets = new Map<number, Surface & { texture: Gpu }>();
   const meshes = new Map<number, { positions: Gpu; uvs: Gpu; indices: Gpu; count: number }>();
@@ -283,6 +304,15 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   };
   const addColors = (id: number, { width, height }: { width: number; height: number }, { smooth, srgb }: Sampling) =>
     addTexture(id, width, height, srgb ? "rgba8unorm-srgb" : "rgba8unorm", smooth ? "linear" : "nearest");
+
+  const addPixels: Renderer["addPixels"] = (id, { width, height, rgba }, sampling) => {
+    const fits = rgba.length === width * height * 4;
+    if (!fits) fail(`Texture ${id} has ${rgba.length} bytes, not four per pixel for ${width}x${height}`);
+    const texture = fits && addColors(id, { width, height }, sampling);
+    if (texture && hasSoftPixels(rgba, sampling.smooth)) soft.add(id);
+    if (texture) device.queue.writeTexture({ texture }, rgba, { bytesPerRow: width * 4 }, [width, height]);
+    else if (sampling.srgb) addPixels(id, MISSING, sampling);
+  };
 
   // --- What a frame sets ---
 
@@ -407,16 +437,12 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   let radiance: ReturnType<typeof createRadiance> | undefined;
 
   return {
-    addPixels(id, { width, height, rgba }, sampling) {
-      if (rgba.length !== width * height * 4) {
-        return fail(`Texture ${id} has ${rgba.length} bytes, not four per pixel for ${width}x${height}`);
-      }
-      const texture = addColors(id, { width, height }, sampling);
-      if (texture) device.queue.writeTexture({ texture }, rgba, { bytesPerRow: width * 4 }, [width, height]);
-    },
+    addPixels,
     addImage(id, image, sampling) {
       const texture = addColors(id, image, sampling);
+      if (texture && hasSoftPixels(readImage(image), sampling.smooth)) soft.add(id);
       if (texture) device.queue.copyExternalImageToTexture({ source: image }, { texture }, [image.width, image.height]);
+      else if (sampling.srgb) addPixels(id, MISSING, sampling);
     },
     addMaterial(id, material) {
       materials.set(id, { ...material });
@@ -429,6 +455,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     },
     addTarget(id, width, height) {
       const texture = addTexture(id, width, height, format, "linear");
+      if (texture) soft.add(id);
       if (texture) targets.set(id, { texture, view: texture.createView(), width, height });
     },
     removeTarget(id) {
@@ -436,6 +463,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       target?.texture.destroy();
       target?.depths?.destroy();
       targets.delete(id);
+      soft.delete(id);
       textures.delete(id);
     },
     addEffect: effects.add,
@@ -453,7 +481,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       const add = (target: number | null) => surfaces.push({ target, world: [], screen: [] });
       for (const pass of passes) {
         if (surfaces.at(-1)?.target !== pass.target) add(pass.target);
-        surfaces.at(-1)![pass.space].push(...planPass(pass, numbers, lighting.space !== undefined));
+        surfaces.at(-1)![pass.space].push(...planPass(pass, numbers, soft, lighting.space !== undefined));
       }
       if (surfaces.at(-1)?.target !== null) add(null);
       const buffers = {

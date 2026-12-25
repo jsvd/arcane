@@ -14,8 +14,11 @@ struct Cli {
 enum Commands {
     /// Discover and run *.test.ts files in embedded V8
     Test {
-        /// Optional directory or glob pattern (defaults to current directory)
+        /// A folder or one *.test.ts file (defaults to current directory)
         path: Option<String>,
+        /// Only the tests with this text in their name or that of their `describe`
+        #[arg(short = 't', long)]
+        name: Option<String>,
     },
     /// Open a window and run a game with hot-reload
     Dev {
@@ -59,6 +62,10 @@ enum Commands {
     /// Example: arcane call game.ts execute_action '{"name":"hit"}' execute_action '{"name":"rest"}' get_state
     ///
     /// Each action prints its events and what it changed. The whole state is only needed once, at the end.
+    ///
+    /// A picture after a second with a key held, on a computer without a display too:
+    /// arcane call game.ts play_frames '{"steps":[{"keys":["ArrowRight"],"frames":60}],"capture":"walk.png"}'
+    #[command(after_long_help = commands::call::tools_help())]
     Call {
         /// Path to the TypeScript entry file
         entry: String,
@@ -130,7 +137,7 @@ enum Commands {
         #[arg(long)]
         browser: Option<String>,
     },
-    /// Capture a screenshot from the running game window
+    /// Capture a screenshot from the running game window. For one after certain keys, see `arcane call --help`
     Screenshot {
         /// Output file path (e.g. "screenshot.png")
         output: String,
@@ -156,7 +163,7 @@ fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::Test { path } => commands::test::run(path),
+        Commands::Test { path, name } => commands::test::run(path, name),
         Commands::Dev { entry, inspector, mcp_port, no_mcp } => {
             let entry = entry.unwrap_or_else(|| "src/visual.ts".to_string());
             let mcp = if no_mcp { None } else { Some(mcp_port) };

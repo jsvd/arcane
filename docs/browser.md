@@ -13,6 +13,14 @@ A project from before this has no `web` script and needs a newer `runtime/` fold
 
 Put the folder on any web server, under any path. Players need a browser with WebGPU and an `https` address (`localhost` works too). Otherwise the page says so.
 
+**To look at it here**, serve the folder, for example with `python3 -m http.server 8000 -d dist/web`, and open `http://localhost:8000`. On a computer without a graphics card, Chromium draws on the CPU with these flags, also with `--headless=new`:
+
+```
+--enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader --use-angle=swiftshader
+```
+
+Leave none of them out. `--use-webgpu-adapter=swiftshader` in their place loses the device after the first frame. Let the tool that drives the browser wait until the game has drawn, for `performance.getEntriesByName("arcane:first-frame").length`: Chromium's own `--screenshot` comes too early.
+
 | Option | |
 | --- | --- |
 | `--out <folder>` | Where to put it. An old build there is replaced. A folder with other files is refused |
@@ -96,7 +104,7 @@ A recording from Node or `arcane test` plays the same in a browser, tick by tick
 
 ## What was checked
 
-`node scripts/check-browser.mjs` builds games, serves them under a path and plays them. It wins the hunt by taps in the public build and compares the save with that of Node. It builds a new project with nothing but its own files. It checks keys, fingers, buttons on the screen, a gamepad that a script pretends to be, the window size, an image, sound after the first key, a save over a reload and the messages. It replays 29 whole games of 5,079 ticks from Node.
+`node scripts/check-browser.mjs` builds games, serves them under a path and plays them. It wins the hunt by taps in the public build and compares the save with that of Node. It builds a new project with nothing but its own files. It checks keys, fingers, buttons on the screen, a gamepad that a script pretends to be, the window size, an image, sound after the first key, a save over a reload and the messages, also that of a browser that never says whether it has a graphics device. It replays 29 whole games of 5,079 ticks from Node.
 
 `node scripts/check-two-storey.mjs --browser` plays the [gatehouse](../demos/two-storey-encounter/README.md) to each of its ends, once with keys and once on a screen of 390 by 844 pixels with the buttons alone. Every turn is the same as in Node.
 

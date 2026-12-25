@@ -17,8 +17,12 @@ describe("combat", () => {
 
 Run tests:
 ```bash
-arcane test           # discovers and runs all *.test.ts files headlessly
+arcane test                                 # all *.test.ts files
+arcane test src/game.test.ts                # one file
+arcane test src/game.test.ts --name reduces   # only the tests with this in their name, or in that of their describe
 ```
+
+`console.log(state)` in a test prints before the line of its file.
 
 ## What a Pass Shows
 
@@ -97,6 +101,18 @@ describe("invariants", () => {
   });
 });
 ```
+
+**Start in the middle.** Random actions rarely reach the last room. With `world`, every game begins in that world:
+
+```typescript
+import { seek } from "@arcane/runtime/sim";
+import { wayToTheLastRoom } from "./evidence.ts";   // a recording
+
+const lastRoom = seek(game, wayToTheLastRoom, 340);  // the world after 340 ticks of it
+assertPassed(checkRandomPlay(game, { seed: 1, world: lastRoom }));
+```
+
+To begin with another level, give the [start options](simulation.md#start-options) in place of a world: `{ seed: 1, options: { level: "attic" } }`.
 
 A failing game is shortened and printed as a list of actions. It can be [kept as a file](simulation.md#say-what-must-always-hold) that runs with your tests.
 

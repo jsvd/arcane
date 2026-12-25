@@ -133,11 +133,11 @@ Both are opt-in. A pass without them has no depth-stencil attachment and draws a
 **Order within a layer:**
 
 1. Sprites without a depth.
-2. Cutouts: sprites with a depth. A pixel is opaque, or left out if its alpha is below 0.5. They write depth, so their order does not matter and they batch by texture.
-3. Translucent sprites with a depth, from far to near. They are tested against the depth of the cutouts and write none.
+2. Cutouts: sprites with a depth whose texture has only opaque pixels and holes. They write depth, so their order does not matter and they batch by texture.
+3. Translucent sprites with a depth, such as those with soft edges, from far to near. They are tested against the depth of the cutouts and write none.
 4. Shapes, then SDF. They have no depth and are on top.
 
-A sprite is translucent if it says so, or if its opacity or tint alpha is below 1, its blend mode is not `alpha`, or it has a custom shader. With equal depth, translucent sprites are on top. Two cutouts of equal depth are ordered by shader, texture and material, and then by drawing.
+A sprite is translucent if its texture has a pixel that is partly transparent, or a hole and `linear` filtering, which makes such pixels at the edge. The renderer finds out when the texture arrives, so a game does not have to say it. A render target can hold anything and always counts. So does a sprite with an opacity or tint alpha below 1, another blend mode than `alpha`, or a custom shader. Blending all of them instead would look the same and cost up to 58 times the draw calls: see "sorted without a depth buffer" below. That is also what soft pictures cost if each has a texture of its own. Those of one sheet share a draw call. With equal depth, translucent sprites are on top. Two cutouts of equal depth are ordered by shader, texture and material, and then by drawing.
 
 **Any finite depth works, without a range to set up.** The renderer replaces the depths of a pass by their ranks, layer first. So two depths that differ as 32-bit numbers always stay apart, and a higher layer covers all depths of a lower one. A pass can hold 8 million distinct depths. A sprite has one depth for all its pixels. Something long that crosses others has to be cut into pieces.
 
@@ -156,7 +156,7 @@ A sprite is translucent if it says so, or if its opacity or tint alpha is below 
 **Not supported:**
 
 - A depth for shapes, SDF, text and tilemaps. Put them on a layer above or below.
-- Soft edges. Cutouts and masks have hard ones, so a texture with smooth edges needs `translucent: true`.
+- Masks with soft edges.
 - An area made with a `shaderId`, MSDF text or SDF shapes. `withMask()` throws.
 - Masks for lights and GI. They reach masked draws like any others.
 - More than 254 masks inside each other.

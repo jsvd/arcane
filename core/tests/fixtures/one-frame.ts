@@ -50,7 +50,7 @@ onFrame(() => {
   drawLine(1, 2, 3, 4, { thickness: 5, layer: 6, color: { r: 0, g: 1, b: 0, a: 1 } });
   withMask(() => drawSprite({ textureId: red, x: 0, y: 0, w: 9, h: 9 }), () => {
     withMask(() => drawLine(0, 0, 9, 9, { screenSpace: true }), () => {
-      drawSprite({ textureId: image, x: 0, y: 0, w: 2, h: 2, depth: 1.5, translucent: true, inSpace: { area, bottom: 9, top: 10, upright: true } });
+      drawSprite({ textureId: image, x: 0, y: 0, w: 2, h: 2, depth: 1.5, inSpace: { area, bottom: 9, top: 10, upright: true } });
       drawLine(5, 6, 7, 8, { layer: 7 });
       flushSdfEntities();
     }, { invert: true });

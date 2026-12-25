@@ -13,7 +13,7 @@ import type { Explanation } from "../sim/trace.ts";
 import { _errorMessage } from "../sim/values.ts";
 import { step } from "../sim/step.ts";
 import type { StateOf, World } from "../sim/types.ts";
-import { _hasField, _impact, _isField, _targetsOf, _toField, _understand, _writers } from "./queries.ts";
+import { _hasField, _hintAtList, _impact, _isField, _targetsOf, _toField, _understand, _writers } from "./queries.ts";
 import type { QueryOptions } from "./queries.ts";
 import { _explanationText, _impactText, _overviewText, _writersText } from "./query-text.ts";
 import type { AnySimGame, SimAgentConfig } from "./types.ts";
@@ -145,12 +145,22 @@ export function _createAsker<G extends AnySimGame>({ game, world, recording, evi
     return [before, step(game, before, from.ticks[tick - firstOf(from) - 1]).world];
   }
 
+  const endOf = (from: Recording<G>, run: string | undefined): StateOf<G> =>
+    run === undefined ? world().state : seek(game, from, firstOf(from) + from.ticks.length).state;
+
+  /** An empty answer would read as "nobody writes it" or "it never changed". */
+  function mustExist(field: string, state: unknown): void {
+    const { manifest } = learn();
+    if (_isField(manifest, field, state)) return;
+    throw new Refusal(422, "not-found", `The game has no field ${JSON.stringify(field)}, now or in its runs. Use understand to list them${_hintAtList(manifest, field)}`);
+  }
+
   /** Look an ID up where the question is about: in the tick, or else at the end. An entry may be gone after its last tick. */
   function findField(asked: string, from: Recording<G>, tick: number | undefined, run: string | undefined): string {
     const first = firstOf(from);
     const last = first + from.ticks.length;
     const states = tick !== undefined && tick > first && tick <= last ? around(from, tick).reverse().map(({ state }) => state)
-      : [run === undefined ? world().state : seek(game, from, last).state];
+      : [endOf(from, run)];
     const fields = states.map((state) => toField(asked, state));
     return fields.find((field, i) => _hasField(states[i], _parsePath(field))) ?? fields[0];
   }
@@ -162,6 +172,7 @@ export function _createAsker<G extends AnySimGame>({ game, world, recording, evi
       throw new Refusal(400, "bad-request", `${asked} is many fields. Name one entry, by its index or ID, or ask for the writers`);
     }
     const at = tick ?? latestChange(from, field);
+    if (typeof at !== "number") mustExist(field, endOf(from, run));
     const { writes, ...about } = typeof at === "number" ? explainChange(game, from, field, at) : at;
     const unknown = [...about.unknown];
     let frames: ShownFrames | null = null;
@@ -206,7 +217,7 @@ export function _createAsker<G extends AnySimGame>({ game, world, recording, evi
       throw new Refusal(400, "bad-request", _errorMessage(error));
     }
     if (found.length === 0) {
-      throw new Refusal(422, "not-found", `The game has no field, rule or event ${JSON.stringify(target)}. Use understand to list them`);
+      throw new Refusal(422, "not-found", `The game has no field, rule or event ${JSON.stringify(target)}. Use understand to list them${_hintAtList(manifest, toField(target))}`);
     }
     if (found.length > 1) {
       const names = found.map((one) => "field" in one ? one.field : one.ref);
@@ -229,10 +240,7 @@ export function _createAsker<G extends AnySimGame>({ game, world, recording, evi
     if (question.writers) {
       const { manifest } = learn();
       const field = toField(question.field!);
-      // An empty list would read as "nobody writes it"
-      if (!_isField(manifest, field, world().state)) {
-        throw new Refusal(422, "not-found", `The game has no field ${JSON.stringify(field)}, now or in its runs. Use understand to list them`);
-      }
+      mustExist(field, world().state);
       const found = _writers(manifest, field, options);
       return [found, _writersText(found)];
     }

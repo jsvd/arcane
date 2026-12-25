@@ -11,7 +11,8 @@ pub fn run(output: String) -> Result<()> {
     let port_file = Path::new(".arcane/mcp-port");
     if !port_file.exists() {
         return Err(anyhow!(
-            "No running game found. Start with: arcane dev <entry.ts>"
+            "No running game found. Start one with arcane dev, or take a picture without a window:\n  \
+             arcane call src/visual.ts play_frames '{{\"steps\":[{{\"frames\":60}}],\"capture\":\"{output}\"}}'"
         ));
     }
 

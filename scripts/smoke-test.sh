@@ -56,7 +56,12 @@ echo "  OK"
 # 4. Run tests
 echo "[4/7] Running arcane test..."
 (cd "$PROJECT" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" test 2>&1)
+# A test may print, and can run alone
+echo 'import { it } from "@arcane/runtime/testing"; it("prints", () => console.log("printed"));' > "$PROJECT/src/print.test.ts"
 type_check "$PROJECT"
+(cd "$PROJECT" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" test --name prints) | grep "^printed$\|^1 tests, 1 passed" | wc -l | grep 2 > /dev/null \
+  || { echo "  FAIL: one test does not run alone and print"; exit 1; }
+rm "$PROJECT/src/print.test.ts"
 echo "  OK"
 
 # 5. Run describe (headless agent protocol)

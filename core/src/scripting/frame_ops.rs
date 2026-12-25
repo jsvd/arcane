@@ -249,12 +249,11 @@ pub const SPRITE_STRIDE: usize = 21;
 const FLAG_FLIP_X: u32 = 1;
 const FLAG_FLIP_Y: u32 = 2;
 const FLAG_DEPTH: u32 = 4;
-const FLAG_TRANSLUCENT: u32 = 8;
+const FLAG_REPEAT: u32 = 8;
 /// Two bits of blend mode.
 const BLEND_SHIFT: u32 = 4;
-const FLAG_REPEAT: u32 = 64;
 /// The material is above the other bits.
-const MATERIAL_SHIFT: u32 = 7;
+const MATERIAL_SHIFT: u32 = 6;
 /// The top bit, above the material.
 const FLAG_MESH: u32 = 1 << 31;
 
@@ -292,7 +291,7 @@ fn parse_sprite(s: &[f32], vertices: u32) -> SpriteCommand {
         shader_id: s[20].to_bits(),
         material_id: (flags & !FLAG_MESH) >> MATERIAL_SHIFT,
         depth: (flags & FLAG_DEPTH != 0).then_some(s[19]),
-        translucent: flags & FLAG_TRANSLUCENT != 0,
+        soft: false,
         mask: 0,
         mesh,
         place: None,
@@ -449,18 +448,17 @@ mod tests {
         slots[0] = f32::from_bits(7);
         slots[5] = f32::from_bits(-3i32 as u32);
         slots[20] = f32::from_bits(9);
-        // Bits as sprites.ts writes them: 1 flips x, 2 flips y, 4 says that slot 19 is a depth, 8 is
-        // translucent, the blend mode counts in sixteens, 64 repeats the texture and the material counts in 128s.
+        // Bits as sprites.ts writes them: 1 flips x, 2 flips y, 4 says that slot 19 is a depth, 8 repeats
+        // the texture, the blend mode counts in sixteens and the material in 64s.
         for (bits, flags, depth, blend, repeat, material) in [
-            (0, [false; 3], None, 0, false, 0), (1, [true, false, false], None, 0, false, 0),
-            (2, [false, true, false], None, 0, false, 0),
-            (4, [false; 3], Some(19.0), 0, false, 0), (12, [false, false, true], Some(19.0), 0, false, 0),
-            (16 * 3, [false; 3], None, 3, false, 0), (64, [false; 3], None, 0, true, 0), (128, [false; 3], None, 0, false, 1),
-            (128 * 77 + 64 + 16 * 2 + 15, [true; 3], Some(19.0), 2, true, 77),
+            (0, [false; 2], None, 0, false, 0), (1, [true, false], None, 0, false, 0),
+            (2, [false, true], None, 0, false, 0), (4, [false; 2], Some(19.0), 0, false, 0),
+            (16 * 3, [false; 2], None, 3, false, 0), (8, [false; 2], None, 0, true, 0), (64, [false; 2], None, 0, false, 1),
+            (64 * 77 + 16 * 2 + 15, [true; 2], Some(19.0), 2, true, 77),
         ] {
             slots[17] = f32::from_bits(bits);
             let c = parse_sprite(&slots, 100);
-            assert_eq!([c.flip_x, c.flip_y, c.translucent], flags, "flags {bits}");
+            assert_eq!([c.flip_x, c.flip_y], flags, "flags {bits}");
             assert_eq!((c.depth, c.blend_mode, c.repeat, c.material_id), (depth, blend, repeat, material), "flags {bits}");
             assert_eq!((c.texture_id, c.layer, c.shader_id, c.mask), (7, -3, 9, 0));
             assert_eq!(c.mesh, None);
@@ -478,11 +476,11 @@ mod tests {
         slots[6] = f32::from_bits(5);
         for (first, want) in [(0, None), (1, Some(100)), (8, Some(107))] {
             slots[7] = f32::from_bits(first);
-            slots[17] = f32::from_bits((1 << 31) + 128 * ((1 << 24) - 1) + 16 + 4);
+            slots[17] = f32::from_bits((1 << 31) + 64 * ((1 << 25) - 1) + 16 + 4);
             let c = parse_sprite(&slots, 100);
             assert_eq!(c.mesh, Some(MeshUse { id: 5, first_vertex: want }));
             assert_eq!([c.uv_x, c.uv_y, c.uv_w, c.uv_h], [0.0, 0.0, 1.0, 1.0]);
-            assert_eq!((c.material_id, c.blend_mode, c.depth, c.flip_x), ((1 << 24) - 1, 1, Some(19.0), false));
+            assert_eq!((c.material_id, c.blend_mode, c.depth, c.flip_x), ((1 << 25) - 1, 1, Some(19.0), false));
         }
     }
 

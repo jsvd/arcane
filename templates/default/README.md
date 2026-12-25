@@ -27,11 +27,12 @@ arcane test
 │   ├── ui.d.ts           # Buttons, sliders, toggles, text input, layout
 │   ├── input.d.ts        # Action mapping, gamepad, touch
 │   └── ...               # One .d.ts per module
-├── assets/               # Game assets (sprites, sounds) — use /sprite and /sound
 ├── src/                  # The game. Each file begins with what it is for
 │   ├── game.ts           # Pure game logic (state in, state out)
 │   ├── game.test.ts      # Tests for game logic
-│   └── visual.ts         # Rendering and input handling, the entry of `arcane dev`
+│   ├── visual.ts         # Rendering and input handling, the entry of `arcane dev`
+│   └── assets/           # Sprites and sounds — use /sprite and /sound
+├── tools/                # Scripts that make assets, run with Node
 ├── package.json
 ├── tsconfig.json
 └── README.md

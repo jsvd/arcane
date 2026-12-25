@@ -24,7 +24,7 @@ What runs a game and carries out what it asks for: the native host in a window, 
 Running on the headless host: Node, `arcane test`, `arcane describe`, `arcane inspect` and `arcane call`. No window, no GPU, no audio. It keeps IDs, the camera, tiles and the last frame, so tests can read them. Physics needs the Rust engine and throws in Node.
 
 **Hosted Mode**
-Running on the native host inside `arcane dev`, with full rendering and platform access. The "real" game.
+Running on the native host inside `arcane dev`, with full rendering and platform access. `arcane call` uses it for pictures, without a window. The "real" game.
 
 **Pass**
 Things drawn together into the window or a render target, in world or in screen space. A frame is an ordered list of passes. A later pass covers an earlier one.

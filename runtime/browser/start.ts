@@ -41,6 +41,9 @@ export type DebugPage = {
   readonly scriptTimes: readonly number[];
 };
 
+/** Milliseconds until the player is told that the browser does not answer. Some never do, without a graphics card. */
+const PATIENCE = 5000;
+
 /** Longest time that one frame may take for the game, as in the native window. */
 const MAX_FRAME = 0.25;
 
@@ -77,9 +80,16 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
 
   if (!window.isSecureContext) return stop("This game needs WebGPU, which browsers only offer on https pages.");
   if (!navigator.gpu) return stop("This game needs WebGPU, which this browser does not have.");
+  const slow = window.setTimeout(() => {
+    if (stopped) return;
+    message.textContent = "This browser has not said yet whether it has a graphics device, which this game needs. It may have none.";
+    message.hidden = false;
+  }, PATIENCE);
   const adapter = await navigator.gpu.requestAdapter();
-  if (!adapter) return stop("This game needs WebGPU, and this browser found no graphics device for it.");
-  const device = await adapter.requestDevice();
+  const device = await adapter?.requestDevice();
+  window.clearTimeout(slow);
+  message.hidden = !stopped;
+  if (!device) return stop("This game needs WebGPU, and this browser found no graphics device for it.");
   device.lost.then(({ message: text }: any) => stop(`The graphics device was lost. Reload the page to go on. ${text}`));
   device.addEventListener("uncapturederror", ({ error }: any) => fail(error.message));
 

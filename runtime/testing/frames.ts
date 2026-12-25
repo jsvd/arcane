@@ -14,7 +14,7 @@ import { headless } from "../host/index.ts";
 import type { HeadlessHost } from "../host/headless.ts";
 import { IDLE_INPUT } from "../host/headless.ts";
 import {
-  BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, PLACE_STRIDE, SHAPE_STRIDE, SPRITE_STRIDE, TRANSLUCENT,
+  BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, PLACE_STRIDE, SHAPE_STRIDE, SPRITE_STRIDE,
 } from "../host/layout.ts";
 import type { AudioCommand, Draws, FrameInput, FrameOutput, Lighting, Pass, SdfShape } from "../host/types.ts";
 import { _finishFrame } from "../rendering/loop.ts";
@@ -53,7 +53,6 @@ export type DrawnSprite = DrawnIn & {
   layer: number;
   /** Undefined without one. */
   depth?: number;
-  translucent: boolean;
   uv: { x: number; y: number; w: number; h: number };
   tint: { r: number; g: number; b: number; a: number };
   rotation: number;
@@ -271,7 +270,7 @@ function decodeRecords(host: HeadlessHost, draws: Draws, meshes: boolean): Omit<
       tint: { r: floats[i + 10], g: floats[i + 11], b: floats[i + 12], a: floats[i + 13] },
       rotation: floats[i + 14], originX: floats[i + 15], originY: floats[i + 16],
       flipX: (flags & FLIP_X) !== 0, flipY: (flags & FLIP_Y) !== 0,
-      ...(flags & HAS_DEPTH && { depth: floats[i + 19] }), translucent: (flags & TRANSLUCENT) !== 0,
+      ...(flags & HAS_DEPTH && { depth: floats[i + 19] }),
       opacity: floats[i + 18], blendMode: BLEND_MODES[(flags >>> BLEND_SHIFT) & 3], shaderId: ints[i + 20], materialId,
       ...(material && {
         material: {
