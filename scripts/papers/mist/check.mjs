@@ -188,6 +188,19 @@ try {
     await sideways.save("phone-sideways");
     await sideways.close();
   }
+
+  // --- As a player gets it: the clock runs, and the page can time this device ---
+  {
+    const tab = await chrome.open({ width: 390, height: 844 });
+    await tab.go(`${site.url}/mist/`);
+    await tab.until("window.mistDemo?.mist.steps > 20", "the mist to move alone", 120);
+    await tab.evaluate("[...document.querySelectorAll('#mist button')].find(({ textContent }) => textContent === 'Time it').click()");
+    console.log(await tab.until("/^On this device: [\\d.]+ ms .* [\\d.]+ ms/.test(document.querySelector('#mist .small').textContent) && document.querySelector('#mist .small').textContent", "a time", 180));
+    const { steps } = await tab.evaluate("({ steps: mistDemo.mist.steps })");
+    await tab.until(`mistDemo.mist.steps > ${steps}`, "the mist to go on", 60);
+    assert.deepEqual(tab.log.filter((line) => !line.startsWith("warning")), []);
+    await tab.close();
+  }
   console.log("ok", chrome.version);
 } finally {
   await chrome.close();
