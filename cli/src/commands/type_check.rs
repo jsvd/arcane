@@ -5,6 +5,9 @@ use std::process::Command;
 
 use super::new::RUNTIME_DIR;
 
+/// npm installs tsc as a batch file on Windows, which is found only by its whole name.
+const TSC: &str = if cfg!(windows) { "tsc.cmd" } else { "tsc" };
+
 /// The settings of the repository's tsconfig.json, for files without one of their own.
 const DEFAULT_ARGS: &[&str] = &[
     // An empty list. It takes no value when another option follows.
@@ -24,7 +27,7 @@ const DEFAULT_ARGS: &[&str] = &[
 /// A tsconfig names the files of its project, so one run covers every file below it.
 pub fn check_types<P: AsRef<Path>>(files: &[P]) -> Result<()> {
     // First, check if tsc is available
-    let tsc_check = Command::new("tsc").arg("--version").output();
+    let tsc_check = Command::new(TSC).arg("--version").output();
 
     if tsc_check.is_err() {
         eprintln!("[type-check] Warning: tsc not found, skipping type check");
@@ -55,7 +58,7 @@ pub fn check_types<P: AsRef<Path>>(files: &[P]) -> Result<()> {
 fn run_tsc(tsconfig: Option<&Path>, files: &[PathBuf]) -> Result<()> {
     // tsc finds the tsconfig of its directory, and prints paths from there.
     let directory = tsconfig.unwrap_or(&files[0]).parent().with_context(|| "Cannot determine project directory")?;
-    let mut cmd = Command::new("tsc");
+    let mut cmd = Command::new(TSC);
     cmd.arg("--noEmit").arg("--pretty").current_dir(directory);
 
     // Without one, name the files, the settings and the globals that the runtime provides.

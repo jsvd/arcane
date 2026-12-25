@@ -18,6 +18,20 @@ use std::sync::Once;
 use anyhow::{Context, Result};
 use arcane_core::scripting::{ArcaneRuntime, ImportMap, ModuleSpecifier};
 
+/// The full path of an entry file.
+pub fn entry_path(entry: &str) -> Result<PathBuf> {
+    let path = std::fs::canonicalize(entry).with_context(|| format!("Cannot find entry file: {entry}"))?;
+    Ok(without_prefix(path))
+}
+
+/// On Windows a canonical path starts with `\\?\`. Programs such as cmd.exe, and tsc with it, refuse a folder like that.
+fn without_prefix(path: PathBuf) -> PathBuf {
+    match path.to_str().and_then(|path| path.strip_prefix(r"\\?\")) {
+        Some(plain) if !plain.starts_with("UNC") => plain.into(),
+        _ => path,
+    }
+}
+
 /// Type-check an entry file and run it without a window, for commands that then look at the game.
 pub fn load_headless(entry: &str) -> Result<ArcaneRuntime> {
     load(entry, ArcaneRuntime::new_with_import_map)
@@ -25,8 +39,7 @@ pub fn load_headless(entry: &str) -> Result<ArcaneRuntime> {
 
 /// The same in a runtime of another kind. `create` gets the folder of the entry file too.
 pub fn load(entry: &str, create: impl FnOnce(ImportMap, PathBuf) -> ArcaneRuntime) -> Result<ArcaneRuntime> {
-    let entry_path =
-        std::fs::canonicalize(entry).with_context(|| format!("Cannot find entry file: {entry}"))?;
+    let entry_path = entry_path(entry)?;
     if !type_check::should_skip_type_check() {
         type_check::check_types(&[&entry_path])?;
     }
@@ -121,7 +134,7 @@ pub fn create_import_map(base_dir: &Path) -> ImportMap {
 
 #[cfg(test)]
 mod tests {
-    use super::{create_import_map, other_version};
+    use super::{create_import_map, other_version, without_prefix};
 
     #[test]
     fn a_runtime_of_another_version_is_named() {
@@ -137,6 +150,17 @@ mod tests {
         assert!(with("0.1.0").unwrap().contains("is from version 0.1.0."));
         assert_eq!(with(env!("CARGO_PKG_VERSION")), None);
         std::fs::remove_dir_all(&runtime).unwrap();
+    }
+
+    #[test]
+    fn a_path_has_the_form_that_other_programs_know() {
+        for (path, plain) in [
+            (r"\\?\C:\Users\ana\game.ts", r"C:\Users\ana\game.ts"),
+            (r"\\?\UNC\server\share\game.ts", r"\\?\UNC\server\share\game.ts"),
+            ("/home/ana/game.ts", "/home/ana/game.ts"),
+        ] {
+            assert_eq!(without_prefix(path.into()).to_str().unwrap(), plain);
+        }
     }
 
     #[test]

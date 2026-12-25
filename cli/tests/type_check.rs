@@ -1,12 +1,26 @@
 //! How often `arcane test` starts tsc, and for which files. A stand-in for tsc writes down each start.
-#![cfg(unix)]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// A folder with these files, all empty, and a `bin/tsc` that fails if a file `broken` lies next to its tsconfig.
+/// Fails if a file `broken` lies next to the tsconfig.
+#[cfg(unix)]
+fn write_tsc(bin: &Path, log: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let script = format!("#!/bin/sh\n[ \"$1\" = --version ] && exit\necho \"$(pwd) $*\" >> {}\n! [ -e broken ]\n", log.display());
+    fs::write(bin.join("tsc"), script).unwrap();
+    fs::set_permissions(bin.join("tsc"), fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// The same as npm would install it.
+#[cfg(windows)]
+fn write_tsc(bin: &Path, log: &Path) {
+    let script = format!("@if \"%~1\"==\"--version\" exit /b 0\r\n@echo %CD% %*>>\"{}\"\r\n@if exist broken exit /b 1\r\n", log.display());
+    fs::write(bin.join("tsc.cmd"), script).unwrap();
+}
+
+/// A folder with these files, all empty, and a stand-in for tsc in `bin`.
 fn folder(name: &str, files: &[&str]) -> PathBuf {
     let root = std::env::temp_dir().join(format!("arcane-type-check-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
@@ -15,12 +29,8 @@ fn folder(name: &str, files: &[&str]) -> PathBuf {
         fs::write(root.join(file), "").unwrap();
     }
     fs::create_dir_all(root.join("bin")).unwrap();
-    let tsc = root.join("bin/tsc");
-    let log = root.join("log");
-    let script = format!("#!/bin/sh\n[ \"$1\" = --version ] && exit\necho \"$(pwd) $*\" >> {}\n! [ -e broken ]\n", log.display());
-    fs::write(&tsc, script).unwrap();
-    fs::set_permissions(&tsc, fs::Permissions::from_mode(0o755)).unwrap();
-    root.canonicalize().unwrap()
+    write_tsc(&root.join("bin"), &root.join("log"));
+    if cfg!(windows) { root } else { root.canonicalize().unwrap() }
 }
 
 /// Run `arcane test` in a folder of `root`. Returns the folder and the files that each start of tsc got, by folder.
@@ -33,19 +43,24 @@ fn test_in(root: &Path, folder: &str, args: &[&str]) -> (Output, Vec<(String, Ve
 }
 
 fn arcane(root: &Path, folder: &str, words: &[&str]) -> (Output, Vec<(String, Vec<String>)>) {
+    let path = std::env::var_os("PATH").unwrap();
+    let path = std::env::join_paths([root.join("bin")].into_iter().chain(std::env::split_paths(&path))).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_arcane"))
         .args(words)
         .current_dir(root.join(folder))
-        .env("PATH", format!("{}:{}", root.join("bin").display(), std::env::var("PATH").unwrap()))
+        .env("PATH", path)
         .env_remove("ARCANE_SKIP_TYPE_CHECK")
         .output()
         .unwrap();
     let log = fs::read_to_string(root.join("log")).unwrap_or_default();
-    let inside = |path: &str| path.strip_prefix(root.to_str().unwrap()).unwrap_or(path).trim_start_matches('/').to_string();
+    let inside = |path: &str| {
+        let path = path.trim_matches('"');
+        path.strip_prefix(root.to_str().unwrap()).unwrap_or(path).replace('\\', "/").trim_start_matches('/').to_string()
+    };
     let mut starts: Vec<_> = log.lines().map(|line| {
         let mut words = line.split(' ');
         let folder = inside(words.next().unwrap());
-        (folder, words.filter(|word| word.ends_with(".test.ts")).map(inside).collect())
+        (folder, words.filter(|word| word.trim_end_matches('"').ends_with(".test.ts")).map(inside).collect())
     }).collect();
     starts.sort();
     fs::remove_dir_all(root).unwrap();
@@ -65,7 +80,8 @@ fn a_single_file_is_checked_with_its_project() {
     let root = folder("single", &["tsconfig.json", "src/a.test.ts", "src/modules/c.test.ts"]);
     let (output, starts) = test(&root, &["src/modules/c.test.ts"]);
     assert_eq!(starts, [("".to_string(), NONE)]);
-    assert!(String::from_utf8_lossy(&output.stdout).contains("src/modules/c.test.ts ... "));
+    let printed = String::from_utf8_lossy(&output.stdout).replace('\\', "/");
+    assert!(printed.contains("src/modules/c.test.ts ... "), "{printed}");
 }
 
 #[test]
