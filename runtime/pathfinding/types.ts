@@ -19,8 +19,7 @@ export type PathGrid = {
    */
   isWalkable: (x: number, y: number) => boolean;
   /**
-   * Optional movement cost for entering the tile at (x, y).
-   * If omitted, cardinal moves cost 1 and diagonal moves cost sqrt(2).
+   * What it costs to enter the tile at (x, y). Default: 1. A diagonal step costs √2 times as much.
    * @param x - Tile X coordinate.
    * @param y - Tile Y coordinate.
    * @returns Movement cost. Must be >= 1. Lower costs can make the returned path longer than the shortest one.
@@ -34,16 +33,24 @@ export type PathGrid = {
 export type PathOptions = {
   /** Allow diagonal movement (8-directional). Default: false (4-directional). */
   diagonal?: boolean;
+  /**
+   * What a diagonal step may do at walls. It passes two tiles, one on each side.
+   * - `"cut"` — past one blocked tile, but not between two. Default.
+   * - `"around"` — only if both are free. For bodies as wide as a tile, which would get stuck at the corner.
+   * - `"squeeze"` — also between two blocked tiles that touch at their corners.
+   */
+  corners?: "cut" | "around" | "squeeze";
   /** Tiles to explore before giving up. Default: the whole grid. Set it to cap the time spent per call. */
   maxIterations?: number;
   /**
    * Heuristic function for distance estimation.
    * - `"manhattan"` — sum of axis distances. Default for 4-directional movement. Overestimates
    *   diagonal moves, so with `diagonal` it can return a longer path in exchange for speed.
-   * - `"euclidean"` — straight-line distance.
-   * - `"chebyshev"` — max of axis distances. Default with `diagonal`.
+   * - `"octile"` — the exact distance on open ground with diagonal steps. Default with `diagonal`.
+   * - `"euclidean"` — straight-line distance. Looks at more tiles than `"octile"`.
+   * - `"chebyshev"` — max of axis distances. Often looks at twice as many tiles as `"octile"`, or more.
    */
-  heuristic?: "manhattan" | "euclidean" | "chebyshev";
+  heuristic?: "manhattan" | "euclidean" | "chebyshev" | "octile";
 };
 
 /** What a path search found. */
