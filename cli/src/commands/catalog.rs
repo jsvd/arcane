@@ -3,6 +3,7 @@ use arcane_core::agent::local_http;
 use include_dir::{include_dir, Dir};
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -23,7 +24,6 @@ struct CatalogPack {
     id: String,
     name: String,
     source: String,
-    download_url: String,
     #[serde(default)]
     tile_size: Option<u32>,
     #[serde(default)]
@@ -53,8 +53,6 @@ struct PackView {
     downloaded: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     thumbnail_data: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    download_url: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -354,84 +352,54 @@ fn collect_pngs_recursive(root: &Path, dir: &Path, out: &mut Vec<String>) {
 }
 
 // ---------------------------------------------------------------------------
-// Download manager
+// Adding a pack
 // ---------------------------------------------------------------------------
 
-fn scrape_kenney_url(asset_id: &str) -> Option<String> {
-    let url = format!("https://kenney.nl/assets/{}", asset_id);
-    let output = Command::new("curl")
-        .args(["-s", &url])
-        .output()
-        .ok()?;
+/// The site gives packs only to browsers, so a person downloads one and drops the file onto the page.
+const LARGEST_ZIP: u64 = 1 << 30;
 
-    let html = String::from_utf8_lossy(&output.stdout);
-
-    // Look for /media/pages/assets/{id}/{hash}/kenney_{id}.zip
-    let pattern = "/media/pages/assets/";
-    for line in html.lines() {
-        if let Some(start) = line.find(pattern) {
-            let rest = &line[start..];
-            if let Some(end) = rest.find(".zip") {
-                let zip_path = &rest[..end + 4];
-                return Some(format!("https://kenney.nl{}", zip_path));
-            }
-        }
+/// Unpack a zip file into the folder of a pack, which appears only when all of it is there.
+fn add_pack(packs: &Path, pack_id: &str, file: &mut dyn Read) -> Result<(), String> {
+    fs::create_dir_all(packs).map_err(|e| format!("Cannot create {}: {e}", packs.display()))?;
+    let work = tempfile::Builder::new().prefix(".adding-").tempdir_in(packs).map_err(|e| format!("Cannot write to {}: {e}", packs.display()))?;
+    let (zip, unpacked, pack) = (work.path().join("pack.zip"), work.path().join("pack"), packs.join(pack_id));
+    let mut out = fs::File::create(&zip).map_err(|e| format!("Cannot write the file: {e}"))?;
+    let bytes = std::io::copy(&mut file.take(LARGEST_ZIP + 1), &mut out).map_err(|e| format!("Cannot write the file: {e}"))?;
+    drop(out);
+    if bytes > LARGEST_ZIP {
+        return Err("The file is larger than 1 GB".into());
     }
-
-    None
+    let mut start = [0; 4];
+    let read = fs::File::open(&zip).and_then(|mut file| file.read(&mut start)).unwrap_or(0);
+    if read < 4 || start != *b"PK\x03\x04" {
+        return Err("This is not a zip file. Take the one that the Download button of the site gives you".into());
+    }
+    fs::create_dir(&unpacked).map_err(|e| format!("Cannot create a folder: {e}"))?;
+    extract(&zip, &unpacked)?;
+    if pack.exists() {
+        fs::remove_dir_all(&pack).map_err(|e| format!("Cannot replace {}: {e}", pack.display()))?;
+    }
+    fs::rename(&unpacked, &pack).map_err(|e| format!("Cannot create {}: {e}", pack.display()))
 }
 
-fn download_pack(pack_id: &str, packs: &[CatalogPack]) -> Result<(), String> {
-    let pack = packs
-        .iter()
-        .find(|p| p.id == pack_id)
-        .ok_or_else(|| format!("Pack '{}' not found in catalog", pack_id))?;
+/// Id and name of each sound pack.
+fn sound_pack_names() -> Vec<(String, String)> {
+    let index = load_sound_pack_json("_index.json").and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+    let text = |pack: &serde_json::Value, key: &str| pack.get(key).and_then(|v| v.as_str()).map(str::to_string);
+    index.as_ref().and_then(|index| index.get("packs")?.as_array()).into_iter().flatten()
+        .filter_map(|pack| Some((text(pack, "id")?, text(pack, "name")?))).collect()
+}
 
-    let cache = cache_dir();
-    let pack_dir = cache.join(pack_id);
-    let zip_path = cache.join(format!("{}.zip", pack_id));
+/// The name of a pack that the catalog knows, and whether it has sounds.
+fn known_pack(id: &str, packs: &[CatalogPack]) -> Option<(String, bool)> {
+    let sounds = sound_pack_names().into_iter().find(|(sound, _)| sound == id).map(|(_, name)| (name, true));
+    sounds.or_else(|| packs.iter().find(|pack| pack.id == id).map(|pack| (pack.name.clone(), false)))
+}
 
-    fs::create_dir_all(&cache).map_err(|e| format!("Failed to create cache dir: {}", e))?;
-
-    // For Kenney packs, try scraping current URL
-    let url = if pack.source == "kenney" {
-        eprintln!("[catalog] Fetching current download URL for {}...", pack.name);
-        scrape_kenney_url(pack_id).unwrap_or_else(|| {
-            eprintln!("[catalog] Scraping failed, using catalog URL");
-            pack.download_url.clone()
-        })
-    } else {
-        pack.download_url.clone()
-    };
-
-    // Download via curl
-    eprintln!("[catalog] Downloading {}...", pack.name);
-    let status = Command::new("curl")
-        .args(["-L", "-o", zip_path.to_str().unwrap(), &url])
-        .status()
-        .map_err(|e| format!("curl failed: {}", e))?;
-
-    if !status.success() {
-        return Err("curl download failed".into());
-    }
-
-    // Validate ZIP magic bytes
-    let header = fs::read(&zip_path).map_err(|e| format!("Failed to read zip: {}", e))?;
-    if header.len() < 2 || header[0] != 0x50 || header[1] != 0x4B {
-        let _ = fs::remove_file(&zip_path);
-        return Err("Downloaded file is not a valid ZIP (URL may have changed)".into());
-    }
-
-    // Extract
-    eprintln!("[catalog] Extracting {}...", pack.name);
-    fs::create_dir_all(&pack_dir).map_err(|e| format!("Failed to create pack dir: {}", e))?;
-    extract(&zip_path, &pack_dir)?;
-
-    // Clean up zip
-    let _ = fs::remove_file(&zip_path);
-
-    eprintln!("[catalog] {} ready", pack.name);
-    Ok(())
+fn render_add(id: &str, name: &str, sounds: bool) -> String {
+    let (next, back) = if sounds { (format!("/sounds?pack={id}"), "/sounds") } else { (format!("/pack/{id}"), "/") };
+    let pack = serde_json::json!({ "id": id, "name": name, "page": format!("https://kenney.nl/assets/{id}"), "next": next, "back": back });
+    load_html_template("add.html").replace("{{PACK_JSON}}", &pack.to_string())
 }
 
 fn extract(zip: &Path, folder: &Path) -> Result<(), String> {
@@ -505,7 +473,7 @@ fn build_response(
 // Sound data loading
 // ---------------------------------------------------------------------------
 
-fn load_sound_packs(catalog_packs: &[CatalogPack]) -> String {
+fn load_sound_packs() -> String {
     let index_json = match load_sound_pack_json("_index.json") {
         Some(j) => j,
         None => return "[]".to_string(),
@@ -531,18 +499,6 @@ fn load_sound_packs(catalog_packs: &[CatalogPack]) -> String {
                         .as_object_mut()
                         .map(|o| o.insert("downloaded".to_string(), serde_json::Value::Bool(downloaded)));
 
-                    // Find download URL from sprite catalog if not in sound pack
-                    if pack_data.get("downloadUrl").is_none() {
-                        if let Some(cp) = catalog_packs.iter().find(|p| p.id == id) {
-                            pack_data.as_object_mut().map(|o| {
-                                o.insert(
-                                    "downloadUrl".to_string(),
-                                    serde_json::Value::String(cp.download_url.clone()),
-                                )
-                            });
-                        }
-                    }
-
                     sound_packs.push(pack_data);
                 }
             }
@@ -564,16 +520,9 @@ pub fn run(pack_id: Option<String>, sounds: bool, browser: Option<String>) -> Re
     let cache = cache_dir();
     fs::create_dir_all(&cache)?;
 
-    // If a specific pack was requested, download it first if needed
-    if let Some(ref id) = pack_id {
-        if !sounds && !is_pack_downloaded(id) {
-            // Verify pack exists
-            if !catalog.packs.iter().any(|p| p.id == *id) {
-                anyhow::bail!("Pack '{}' not found in catalog", id);
-            }
-            eprintln!("[catalog] Pack '{}' not cached, downloading...", id);
-            download_pack(id, &catalog.packs)
-                .map_err(|e| anyhow::anyhow!("Download failed: {}", e))?;
+    if let Some(id) = &pack_id {
+        if known_pack(id, &catalog.packs).is_none() {
+            anyhow::bail!("Pack '{}' not found in catalog", id);
         }
     }
 
@@ -582,7 +531,11 @@ pub fn run(pack_id: Option<String>, sounds: bool, browser: Option<String>) -> Re
         .map_err(|e| anyhow::anyhow!("Failed to start server: {}", e))?;
 
     // Determine initial URL
-    let url = if sounds {
+    let missing = pack_id.as_ref().filter(|id| !is_pack_downloaded(id));
+    let url = if let Some(id) = missing {
+        eprintln!("[catalog] '{id}' is not on this computer yet. The page says how to get it");
+        format!("http://127.0.0.1:{port}/add/{id}")
+    } else if sounds {
         if let Some(ref id) = pack_id {
             format!("http://127.0.0.1:{}/sounds?pack={}", port, id)
         } else {
@@ -605,7 +558,7 @@ pub fn run(pack_id: Option<String>, sounds: bool, browser: Option<String>) -> Re
         let method = request.method().as_str().to_uppercase();
 
         // Read body for POST
-        let body = if method == "POST" {
+        let body = if method == "POST" && url_str == "/done" {
             let mut buf = String::new();
             let _ = request.as_reader().read_to_string(&mut buf);
             buf
@@ -622,7 +575,7 @@ pub fn run(pack_id: Option<String>, sounds: bool, browser: Option<String>) -> Re
             }
 
             ("GET", "/sounds") => {
-                let html = render_sounds(&catalog.packs);
+                let html = render_sounds();
                 respond_html(&html)
             }
 
@@ -654,14 +607,23 @@ pub fn run(pack_id: Option<String>, sounds: bool, browser: Option<String>) -> Re
                 serve_pack_file(rest)
             }
 
-            ("POST", p) if p.starts_with("/download/") => {
-                let id = p.strip_prefix("/download/").unwrap_or("");
-                match download_pack(id, &catalog.packs) {
+            ("GET", p) if p.starts_with("/add/") => {
+                let id = p.strip_prefix("/add/").unwrap_or("");
+                match known_pack(id, &catalog.packs) {
+                    Some((name, sounds)) => respond_html(&render_add(id, &name, sounds)),
+                    None => respond_404("Pack not found"),
+                }
+            }
+
+            ("POST", p) if p.starts_with("/add/") => {
+                let id = p.strip_prefix("/add/").unwrap_or("");
+                let added = match known_pack(id, &catalog.packs) {
+                    Some(_) => add_pack(&cache_dir(), id, request.as_reader()),
+                    None => Err("The catalog does not know this pack".into()),
+                };
+                match added {
                     Ok(()) => respond_json("{\"success\":true}"),
-                    Err(e) => {
-                        let msg = serde_json::json!({"success": false, "error": e});
-                        respond_json(&msg.to_string())
-                    }
+                    Err(e) => respond_json(&serde_json::json!({"success": false, "error": e}).to_string()),
                 }
             }
 
@@ -711,7 +673,6 @@ fn render_browse(packs: &[CatalogPack]) -> String {
                 tags: p.tags.clone(),
                 downloaded,
                 thumbnail_data,
-                download_url: String::new(),
             }
         })
         .collect();
@@ -765,8 +726,8 @@ fn render_unified(pack_id: &str, packs: &[CatalogPack]) -> String {
 
 
 
-fn render_sounds(packs: &[CatalogPack]) -> String {
-    let sound_packs_json = load_sound_packs(packs);
+fn render_sounds() -> String {
+    let sound_packs_json = load_sound_packs();
 
     let template = load_html_template("sounds.html");
     template.replace("{{SOUND_PACKS_JSON}}", &sound_packs_json)
@@ -950,6 +911,50 @@ mod tests {
         fs::write(&zip, base64::Engine::decode(&base64::engine::general_purpose::STANDARD, ZIP).unwrap()).unwrap();
         extract(&zip, folder.path()).unwrap();
         assert_eq!(fs::read_to_string(folder.path().join("My Tiles/hero.txt")).unwrap(), "hero hero hero hero");
+    }
+
+    fn zip() -> Vec<u8> {
+        base64::Engine::decode(&base64::engine::general_purpose::STANDARD, ZIP).unwrap()
+    }
+
+    #[test]
+    fn a_dropped_file_becomes_a_pack() {
+        let folder = tempfile::tempdir().unwrap();
+        let packs = folder.path().join("packs");
+        let inside = |path: &str| fs::read_to_string(packs.join(path)).ok();
+        add_pack(&packs, "tiles", &mut zip().as_slice()).unwrap();
+        assert_eq!(inside("tiles/My Tiles/hero.txt").as_deref(), Some("hero hero hero hero"));
+        // A second time replaces it, and nothing old stays
+        fs::write(packs.join("tiles/old.txt"), "old").unwrap();
+        add_pack(&packs, "tiles", &mut zip().as_slice()).unwrap();
+        assert_eq!((inside("tiles/old.txt"), inside("tiles/My Tiles/hero.txt").is_some()), (None, true));
+        assert_eq!(fs::read_dir(&packs).unwrap().count(), 1, "nothing is left beside the pack");
+    }
+
+    #[test]
+    fn a_wrong_file_changes_nothing() {
+        let folder = tempfile::tempdir().unwrap();
+        let packs = folder.path();
+        add_pack(packs, "tiles", &mut zip().as_slice()).unwrap();
+        // What the site answers to a program
+        let page = add_pack(packs, "tiles", &mut "<!DOCTYPE HTML><title>403 Forbidden</title>".as_bytes()).unwrap_err();
+        assert!(page.contains("not a zip file"), "{page}");
+        assert!(add_pack(packs, "tiles", &mut &zip()[..60]).is_err(), "half a file");
+        assert!(add_pack(packs, "empty", &mut "".as_bytes()).is_err());
+        assert!(packs.join("tiles/My Tiles/hero.txt").exists());
+        assert_eq!(fs::read_dir(packs).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn only_packs_of_the_catalog_can_be_added() {
+        let catalog: Catalog = serde_json::from_str(&load_catalog_json()).unwrap();
+        assert_eq!(known_pack("tiny-town", &catalog.packs), Some(("Tiny Town".into(), false)));
+        assert_eq!(known_pack("digital-audio", &catalog.packs), Some(("Digital Audio".into(), true)));
+        for id in ["", ".", "..", "../secret", "nothing"] {
+            assert_eq!(known_pack(id, &catalog.packs), None, "{id}");
+        }
+        let page = render_add("tiny-town", "Tiny Town", false);
+        assert!(page.contains("https://kenney.nl/assets/tiny-town") && !page.contains("{{"));
     }
 
     #[test]

@@ -13,13 +13,15 @@ Use the built-in skills to browse and setup game assets:
 
 The skills will:
 1. Launch `arcane catalog` which opens a visual browser UI
-2. Let you download packs, browse, and select sprites/sounds
+2. Let you get packs, browse, and select sprites/sounds
 3. Generate ready-to-use TypeScript code from your selections
 4. Copy assets from cache to your project's `src/assets/` directory
 
 ## Built-in Asset Catalog
 
-Arcane includes a built-in catalog of CC0 (public domain) game assets, primarily from **Kenney.nl**. Assets are downloaded to `~/.cache/arcane/packs/` and then copied to your project.
+Arcane includes a built-in catalog of CC0 (public domain) game assets, primarily from **Kenney.nl**. A pack is kept in `~/.cache/arcane/packs/` and what you choose is copied to your project.
+
+**An agent cannot get a new pack.** The site gives them to browsers only. The catalog shows a person the page of the pack and takes the zip file that they download there. That is needed once for each pack.
 
 All assets are CC0 — use freely in any project.
 

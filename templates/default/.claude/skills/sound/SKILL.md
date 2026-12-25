@@ -19,7 +19,7 @@ arcane catalog --sounds
 ```
 
 **Tell the user:**
-> Opening sound catalog in your browser. Browse packs, download, select sounds, then click "Copy & Close" when done.
+> Opening sound catalog in your browser. Browse packs, select sounds, then click "Copy & Close" when done. For a pack that you do not have yet, the page shows where to download it and takes the zip file.
 
 The command blocks until the user finishes, then outputs JSON to stdout.
 
