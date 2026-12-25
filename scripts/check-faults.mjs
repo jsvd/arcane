@@ -2590,7 +2590,9 @@ const faults = [
 // For check-promises.mjs, which notices when a fault or one of its tests is gone.
 if (process.argv[2] === "--list") {
   const caughtBy = (fault) => fault.caughtBy.map(([file, test]) => `${file} > ${test}`);
-  console.log(JSON.stringify(faults.map((fault) => ({ name: fault.name, breaks: fault.breaks, caughtBy: caughtBy(fault) }))));
+  const list = JSON.stringify(faults.map((fault) => ({ name: fault.name, breaks: fault.breaks, caughtBy: caughtBy(fault) })));
+  // On macOS the end of a long text is lost if the program ends before it is out
+  await new Promise((done) => process.stdout.write(`${list}\n`, done));
   process.exit();
 }
 
