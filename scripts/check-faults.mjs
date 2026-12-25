@@ -1022,8 +1022,8 @@ const faults = [
     name: "smooth-too-bright",
     breaks: "A browser takes the colors of a smooth image for linear light",
     file: "runtime/browser/host.ts",
-    from: 'asset.filtering === "linear", srgb: !asset.raw',
-    to: 'asset.filtering === "linear", srgb: asset.filtering === "nearest" && !asset.raw',
+    from: 'asset.path, { smooth: asset.filtering === "linear", srgb: !asset.raw',
+    to: 'asset.path, { smooth: asset.filtering === "linear", srgb: asset.filtering === "nearest" && !asset.raw',
     caughtBy: [["runtime/browser/browser.test.ts", "takes smooth images as colors, and only raw ones as values", /srgb/]],
   },
   {
@@ -1038,8 +1038,8 @@ const faults = [
     name: "one-image-two-meanings",
     breaks: "An image used for normals and for colors is loaded once, with whichever meaning came first",
     file: "runtime/host/headless.ts",
-    from: "`pixels:${!!asset.raw}:${asset.name}`",
-    to: "`pixels:${asset.name}`",
+    from: "`pixels:${asset.filtering}:${!!asset.raw}:${asset.name}`",
+    to: "`pixels:${asset.filtering}:${asset.name}`",
     caughtBy: [["runtime/rendering/material.test.ts", "does not mix up the values and the colors of one image", /./]],
   },
   {

@@ -130,36 +130,6 @@ describe("frame input", () => {
   });
 });
 
-describe("a layer", () => {
-  it("is a whole number for everything that is drawn, and nothing of a refused draw is left", () => {
-    const box = { x: 0, y: 0, w: 8, h: 8 };
-    const draws: Record<string, (layer: number) => void> = {
-      sprite: (layer) => R.drawSprite({ textureId: 1, ...box, layer }),
-      shadow: (layer) => R.drawSprite({ textureId: 1, ...box, layer, shadow: {} }),
-      text: (layer) => R.drawText("a", 0, 0, { layer }),
-      shape: (layer) => drawCircle(0, 0, 4, { layer }),
-      sdf: (layer) => {
-        sdfEntity({ shape: sdfCircle(4), fill: { type: "solid", color: "#ffffff" }, position: { x: 0, y: 0 }, layer });
-        flushSdfEntities();
-        clearSdfEntities();
-      },
-      tiles: (layer) => {
-        const map = R.createTilemap({ textureId: 1, width: 1, height: 1, tileSize: 8, atlasColumns: 1, atlasRows: 1 });
-        R.setTile(map, 0, 0, 1);
-        R.drawTilemap(map, 0, 0, layer);
-      },
-    };
-    for (const [name, draw] of Object.entries(draws)) {
-      const frame = recordFrame(() => {
-        for (const layer of [160.01, NaN, Infinity]) assert.throws(() => draw(layer), new RegExp(`whole number, not ${layer}`), name);
-      });
-      assert.equal(frame.sprites.length + frame.shapes.length + frame.sdf.length, 0, name);
-      const { sprites, shapes, sdf } = recordFrame(() => draw(-7));
-      assert.ok([...sprites, ...shapes, ...sdf].some(({ layer }) => layer === -7), name);
-    }
-  });
-});
-
 describe("a frame", () => {
   it("carries the camera, background and lights of the moment it ends", () => {
     const frame = recordFrame(() => {
@@ -354,5 +324,35 @@ describe("the native host", () => {
       ["op_begin_pass", 0, true],
       ["op_submit_sprite_batch", 21, 0],
     ]);
+  });
+});
+
+describe("a layer", () => {
+  it("is a whole number for everything that is drawn, and nothing of a refused draw is left", () => {
+    const box = { x: 0, y: 0, w: 8, h: 8 };
+    const draws: Record<string, (layer: number) => void> = {
+      sprite: (layer) => R.drawSprite({ textureId: 1, ...box, layer }),
+      shadow: (layer) => R.drawSprite({ textureId: 1, ...box, layer, shadow: {} }),
+      text: (layer) => R.drawText("a", 0, 0, { layer }),
+      shape: (layer) => drawCircle(0, 0, 4, { layer }),
+      sdf: (layer) => {
+        sdfEntity({ shape: sdfCircle(4), fill: { type: "solid", color: "#ffffff" }, position: { x: 0, y: 0 }, layer });
+        flushSdfEntities();
+        clearSdfEntities();
+      },
+      tiles: (layer) => {
+        const map = R.createTilemap({ textureId: 1, width: 1, height: 1, tileSize: 8, atlasColumns: 1, atlasRows: 1 });
+        R.setTile(map, 0, 0, 1);
+        R.drawTilemap(map, 0, 0, layer);
+      },
+    };
+    for (const [name, draw] of Object.entries(draws)) {
+      const frame = recordFrame(() => {
+        for (const layer of [160.01, NaN, Infinity]) assert.throws(() => draw(layer), new RegExp(`whole number, not ${layer}`), name);
+      });
+      assert.equal(frame.sprites.length + frame.shapes.length + frame.sdf.length, 0, name);
+      const { sprites, shapes, sdf } = recordFrame(() => draw(-7));
+      assert.ok([...sprites, ...shapes, ...sdf].some(({ layer }) => layer === -7), name);
+    }
   });
 });
