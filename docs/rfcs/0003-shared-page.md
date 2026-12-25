@@ -17,7 +17,7 @@ A page with the running game in the middle and its turns below. The code stays t
 
 Everything that reacts to a click is a tool of an MCP server with the same name, such as `point` and `try_change`. What an agent does is a line in the log, where it also reads what the person did.
 
-**The page belongs to the person.** An agent can do everything that a person can, but on its own side: it plays a change from the moment of a note and gets a picture, and nobody else sees that. If it wants to show something, the page says "The agent would like to show you the bat", and nothing moves before the person presses Look. Then its cursor goes there. Only the person decides what is kept. Both trials ended on the other rule, in which an agent could move the page whenever the person was still.
+**The page belongs to the person.** An agent can do everything that a person can, but on its own side: it plays a change from the moment of a note and gets a picture, and nobody else sees that. If it wants to show something, the page says "The agent would like to show you the bat", and nothing moves before the person presses Look. Then its cursor goes there. Only the person decides what is kept. Before, an agent could move the page whenever the person was still, and a trial ended on that.
 
 ```sh
 node scripts/studio/build.mjs --out dist/studio     # static files, for a phone. Three answers are prepared, and the page says so
@@ -44,12 +44,12 @@ Two agents (Sonnet) each got the address and one sentence: a person makes this g
 | --- | --- | --- |
 | First change, after the note | 7.8 minutes | 8.2 minutes |
 | From the moment of the note | No difference, so it was dropped | Works, and was kept |
-| Second change | 1.7 minutes after the drop. Works | Not needed |
+| Second change | 36 seconds after the drop, and a better one a minute later. Works | Not needed |
 | Tokens, minutes in all | 183,000, 15.5 | 175,000, 24.5 |
 
 **In trial 1, 20 seconds of trying both found what 56 passing tests had not:** the change kept the guard from going down the stairs, and in the note it was down already. So an offer is now compared from the moment of the note before the person sees it, and an agent can try a change there first. Given the changes of trial 1 again, the comparison warns about the wrong one, and names the turn in which the others differ. The agent of trial 2 tried its change in this way before it offered it.
 
-**Both runs ended early, on the page.** In trial 1 a long answer had pushed "Try both" under another button. In trial 2 the agent got no picture of its last change, lost about 8 minutes, and then started a trial on the page of the person, who did not know what they were looking at. This led to the rule above.
+**Both runs ended early, on the page.** In trial 1 a long answer had pushed "Try both" under another button. In trial 2 the agent got no picture of its last change, spent ten minutes on that, and then started to try it on the page of the person, who waited for a button that was gone. This led to the rule above.
 
 **The last repairs have not been tried with a real agent:** the rule, pictures from a page that is busy or in the background, and what an offer says about a change of the drawing. Two runs of one model and a scripted person show what can go wrong, not how often, and not whether the help is good.
 
