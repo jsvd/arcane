@@ -1,9 +1,9 @@
 // Node 24. Does lightSpace() leave out only boxes that shade nothing? Draws the same frames in Chromium with the shader as it
 // is and with one that tests every box, and compares all bytes. It also counts the tests of a box for each pixel.
-// node scripts/lighting/check-skips.mjs [--random 200] [--seed 1] [--against <revision>] [--broken]
+// node scripts/lighting/check-skips.mjs [--random 200] [--seed 1] [--against <revision>] [--broken] [--loops]
 //
 // --against compares with the shader of a revision instead. --broken puts faults into the shader, and the random scenes have
-// to notice each. Needs Chromium, as check-browser.mjs. It draws on the CPU, so no GPU is needed. Three to ten minutes.
+// to notice each. --loops also draws with each loop of benchmark/loops.ts, which may change nothing. Needs Chromium, as check-browser.mjs. It draws on the CPU, so no GPU is needed. Three to ten minutes.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -15,7 +15,7 @@ import { launch, serve, SOFTWARE_GPU } from "../../runtime/browser/chrome.mjs";
 import { root } from "../agent/window.mjs";
 
 const { values: options } = parseArgs({ options: {
-  random: { type: "string", default: "200" }, seed: { type: "string", default: "1" }, against: { type: "string" }, broken: { type: "boolean" },
+  random: { type: "string", default: "200" }, seed: { type: "string", default: "1" }, against: { type: "string" }, broken: { type: "boolean" }, loops: { type: "boolean" },
 } });
 
 // --- Frames, with everything that they show ---
@@ -173,6 +173,11 @@ if (options.broken) {
   });
 }
 
+if (options.loops) {
+  const { LOOPS } = await import("./benchmark/loops.ts");
+  for (const { name, change } of LOOPS) if (name !== "now") variants[`loop ${name}`] = change(variants.now);
+}
+
 // --- In the browser ---
 
 const packed = (value) => JSON.stringify(value, (_, item) =>
@@ -286,12 +291,13 @@ for (const [group, list] of groups) {
 console.log("Tests of a box and shaded pixels, for each pixel of the picture. Empty and hidden pixels of sprites count too.");
 console.table(rows);
 const unseen = [];
-for (const name of Object.keys(variants).slice(2)) {
+for (const name of Object.keys(variants).slice(2).filter((name) => !name.startsWith("loop "))) {
   const seen = results.filter(({ found }) => found[name].different > 0);
   console.log(`Fault "${name}": seen in ${seen.length} of ${results.length} pictures, ${seen.reduce((total, { found }) => total + found[name].different, 0)} pixels`);
   if (!seen.length) unseen.push(name);
 }
 assert.deepEqual(unseen, [], "Nothing notices these faults");
-const wrong = results.filter(({ found }) => found.now.different > 0);
-assert.deepEqual(wrong.map(({ group, name, found }) => `${group}, ${name}: ${found.now.different} pixels`), []);
-console.log(`${results.length} pictures are the same in every byte.`);
+const same = Object.keys(variants).filter((name) => name === "now" || name.startsWith("loop "));
+const wrong = results.flatMap(({ group, name, found }) => same.flatMap((variant) => found[variant].different ? [`${group}, ${name}, ${variant}: ${found[variant].different} pixels`] : []));
+assert.deepEqual(wrong, []);
+console.log(`${results.length} pictures are the same in every byte, with ${same.length === 1 ? "the shader as it is" : same.join(", ")}.`);
