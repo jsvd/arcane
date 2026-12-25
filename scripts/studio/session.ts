@@ -554,7 +554,9 @@ export async function createSession(project: Project, { saved, hasPerson = false
       if (trial?.note === id) throw new Refusal("busy", `Someone is trying the change for note ${id} now. wait_for_news says when they have decided`);
       const { version, sameRules, unseen, ...made } = await project.offer(note, offer as Offer);
       versions.set(version.id, version);
-      momentWorld(note, await load(version.id)); // Refuses rules that cannot go on from there
+      // Rules that cannot go on from there are nothing that a person could try
+      const { kind, words: lost } = findMoment(note, await load(version.id));
+      if (kind === "lost") throw new Refusal("lost", `${lost}. So nobody can try this change from there. Let it leave alone what is in the game already, or say with write_note that a new game is needed for it`);
       const look = firstLook(note, await load(version.id), { sameRules, unseen });
       await change({ ...note, answer: { words: offer.words, ...made, version: version.id, base: now, ...(look.from === undefined ? {} : { from: look.from }), decided: null } });
       // Who plays or looks at something goes on with it. The note says that it has an answer

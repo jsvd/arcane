@@ -125,6 +125,19 @@ describe("a structured game with its names", () => {
     assert.equal(one.box.git("branch", "--list", "note-*"), "");
   });
 
+  it("cannot be tried where the state is against the new rules, and the agent hears what to do", async () => {
+    const two = await open();
+    try {
+      await two.use("write_note", { words: "Easier" }, "person");
+      const { branch } = changeAside(two, 1, "src/content.ts", "hp: 6", "hp: 5"); // The goblin of the note has 6
+      const { code, error } = await two.session.call("offer_change", { note: 1, words: "A weaker goblin", branch }, "agent");
+      assert.equal(code, "lost");
+      assert.match(error, /"hp-in-range": hero 30, enemy 6\. So nobody can try this change from there\. /);
+    } finally {
+      two.box.remove();
+    }
+  });
+
   it("tells the agent why a change was dropped, and only the person can say it", async () => {
     await one.use("resume", {}, "person");
     await one.use("write_note", { words: "The goblin is dull" }, "person");
@@ -170,8 +183,8 @@ describe("a game in a folder of a larger repository", () => {
     const one = await open({ inside: "games/cellar" });
     try {
       await one.use("write_note", { words: "Easier" }, "person");
-      const { branch } = changeAside(one, 1, "src/content.ts", "hp: 6", "hp: 5");
-      await one.use("offer_change", { note: 1, words: "A weaker goblin", branch });
+      const { branch } = changeAside(one, 1, "src/content.ts", "attack: 1", "attack: 2");
+      await one.use("offer_change", { note: 1, words: "A better dagger", branch });
       await one.use("try_change", { note: 1, version: "new" }, "person");
       await one.use("keep_version", { version: "new" }, "person");
       assert.equal(one.box.git("diff", "--name-only"), "games/cellar/src/content.ts\n");

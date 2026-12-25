@@ -59,6 +59,7 @@ button:active { filter: brightness(1.15); } button.main:active { filter: brightn
 /* What to do next stays in reach of the thumb, however long the rest is. */
 .last { margin-top: auto; position: sticky; bottom: 0; padding: 4px 0 calc(14px + env(safe-area-inset-bottom, 0)); background: var(--sheet); display: grid; gap: 8px; }
 .row > button { flex: 1 1 0; min-width: 96px; }
+.row.two > button { flex-basis: 40%; }
 .row.small > button { flex: 0 1 auto; min-width: 48px; min-height: 44px; font-weight: 500; }
 .row.small { margin-top: 8px; } .actions { max-height: 34dvh; overflow-y: auto; }
 .line { display: flex; gap: 8px; } .line input { flex: 1; min-width: 0; }

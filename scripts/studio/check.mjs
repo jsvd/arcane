@@ -1,10 +1,11 @@
 // Node 24. Play one whole session twice: once with fingers or a mouse on the page in Chromium, and once with the tools
 // of the MCP server and no page. After every step both have to show the same.
 //
-//   node scripts/studio/check.mjs [--pictures <folder>] [--only twice|shared|static]
+//   node scripts/studio/check.mjs [--pictures <folder>] [--only own|twice|shared|static]
 //
 // Then an agent and a person share one page. The agent is a script here, not a model. Both work on copies of the project.
 import assert from "node:assert/strict";
+import { execSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -12,7 +13,7 @@ import { findChrome, launch, serve, SOFTWARE_GPU } from "../../runtime/browser/c
 import { buildStudio, preparedAnswers } from "./build.mjs";
 import { handsOf } from "./hands.mjs";
 import { GAME } from "./project.mjs";
-import { makeSandbox } from "./sandbox.mjs";
+import { makeGame, makeSandbox } from "./sandbox.mjs";
 import { serveStudio } from "./serve.mjs";
 import { MCP_TOOLS } from "./tools.ts";
 
@@ -99,9 +100,9 @@ const openPage = async (url, screen) => {
   await tab.until("window.__studio && __arcanePage?.firstFrame > 0", "the page", 60);
   return { tab, hands: handsOf(tab, screen) };
 };
-/** Whatever reacts to a click is a tool, or part of one. */
+/** Whatever reacts to a click is a tool, or part of one. Only how an agent joins is a matter of the page, with "data-page". */
 const notTools = (tab) => tab.evaluate(`[...document.querySelectorAll("button, summary, textarea, input, select, a, canvas, [tabindex], [role=slider]")]
-  .filter(({ dataset }) => !dataset.tool || dataset.tool.split(" ").some((name) => !${JSON.stringify(MCP_TOOLS.map(({ name }) => name))}.includes(name)))
+  .filter(({ dataset }) => !dataset.page).filter(({ dataset }) => !dataset.tool || dataset.tool.split(" ").some((name) => !${JSON.stringify(MCP_TOOLS.map(({ name }) => name))}.includes(name)))
   .map(({ outerHTML }) => outerHTML.slice(0, 80))`);
 const quiet = async (tab) => {
   assert.deepEqual(await tab.evaluate("__arcanePage.problems"), []);
@@ -163,7 +164,7 @@ async function share(name, screen) {
     assert.deepEqual([early.ok, early.code], [false, "no-page"]);
     const { tab, hands } = await openPage(`${server.url}?light=off`, screen);
     const shoot = async (picture) => { if (pictures) writeFileSync(join(pictures, `${name}-${picture}.png`), await tab.screenshot()); };
-    await tab.until("document.querySelector('#agent').textContent === 'No agent has joined yet'");
+    await tab.until("document.querySelector('#agent').textContent === 'Let an agent join'");
     const { serverInfo } = await agent.send("initialize", { protocolVersion: "2025-03-26", clientInfo: { name: "check.mjs", version: "1" }, capabilities: {} });
     assert.equal(serverInfo.name, "arcane-studio");
     assert.deepEqual((await agent.send("tools/list", {})).tools.map(({ name }) => name), MCP_TOOLS.map(({ name }) => name));
@@ -246,6 +247,117 @@ async function share(name, screen) {
   }
 }
 
+/** Nothing that a person has to press is hidden or squeezed by something else. */
+const covered = (tab) => tab.evaluate(`[...document.querySelectorAll("#panel button, #panel textarea, #panel input, #panel pre")].filter((one) => one.checkVisibility({ contentVisibilityAuto: true })).flatMap((one) => {
+  one.scrollIntoView({ block: "center" });
+  const { left, top, width, height } = one.getBoundingClientRect();
+  const isThere = [.3, .7].every((at) => { const found = document.elementFromPoint(left + width / 2, top + height * at); return one.contains(found); });
+  return isThere && height >= 44 ? [] : [(one.textContent || one.placeholder).slice(0, 40) + " " + Math.round(height)];
+})`);
+
+/** The game of a new structured project, from the first key to a kept change and a dropped one. */
+async function own(name, screen) {
+  const box = makeGame();
+  const server = await serveStudio({ port: 0, project: box.game });
+  try {
+    const { tab, hands } = await openPage(server.url, screen);
+    let count = 0;
+    const look = async (picture) => {
+      assert.deepEqual(await covered(tab), [], picture);
+      assert.deepEqual(await notTools(tab), [], picture);
+      if (!pictures) return;
+      await tab.evaluate("void (document.querySelector('#panel').scrollTop = 0)");
+      await tab.frames(3);
+      writeFileSync(join(pictures, `${name}-${++count}-${picture}.png`), await tab.screenshot());
+    };
+    const seen = () => tab.evaluate("__studio.session.observe()");
+    const world = () => tab.evaluate("JSON.stringify(__studio.session.shown.world.state)");
+    // The keys of the game and the buttons of the page are the same moves
+    await tab.key(" ", { code: "Space", frames: 2 });
+    await tab.until("__studio.session.observe().tick === 1", "the key of the game");
+    await hands.button("Equip dagger");
+    assert.deepEqual((await seen()).log.map(({ who, words }) => [who, words]), [["person", "Attack"], ["person", "Equip dagger"]]);
+    await look("play");
+    // Its restart is a turn of the page, and loading a save is not
+    const second = await world();
+    await tab.key("r", { code: "KeyR", frames: 2 });
+    await tab.until("__studio.session.observe().tick === 0", "the restart of the game");
+    await hands.button("Stop and point at something");
+    await hands.drag(0, 2);
+    assert.equal(await world(), second);
+    await look("stop");
+    await hands.thing("enemy");
+    assert.equal((await seen()).pointed.name, "The enemy");
+    await hands.thing("hero");
+    await hands.write("It hits me while I change the weapon"); // 1 and Space are keys of the game
+    await look("write");
+    assert.equal(await world(), second);
+    await hands.button("Save the note");
+    assert.ok((await tab.evaluate("document.querySelector('pre.command').textContent")).includes("--mcp-config .arcane/studio/mcp.json"));
+    await look("saved");
+
+    const agent = agentOf(server.url);
+    await agent.send("initialize", { protocolVersion: "2025-03-26", clientInfo: { name: "check.mjs", version: "1" }, capabilities: {} });
+    const { notes: [note], copy } = await agent.use("read_notes", {});
+    assert.deepEqual([note.about.name, note.words], ["The hero", "It hits me while I change the weapon"]);
+    execSync(copy.make, { stdio: "ignore" });
+    const edit = async ({ folder, branch }, file, from, to) => {
+      const path = join(folder, file);
+      const text = readFileSync(path, "utf8");
+      assert.equal(text.split(from).length, 2);
+      writeFileSync(path, text.replace(from, () => to));
+      box.git("-C", folder, "commit", "-qam", "A change");
+      return branch;
+    };
+    const branch = await edit(copy, "src/game.ts", `"playing") return state;`, `"playing" || state.weapon) return state;`);
+    const aside = await agent.use("simulate_action", { note: 1, branch, earlier: true, actions: [{ name: "equip", args: { item: "dagger" } }], picture: true });
+    assert.deepEqual([aside.from, aside.turns[0].events], [1, ["You hold the Dagger. Attack is now 2"]]);
+    assert.ok(aside.picture);
+    assert.ok((await agent.use("offer_change", { note: 1, words: "With a weapon in hand, nobody hits you.", branch })).ok);
+    await look("answer");
+    await hands.button("Try both");
+    await look("try");
+    await hands.button("Equip dagger");
+    await hands.button("As it is");
+    await tab.key("1", { code: "Digit1", frames: 2 });
+    await tab.until("__studio.session.observe().tick === 2", "the key of the game in a trial");
+    await look("both");
+    await hands.button("Keep the change");
+    await look("kept");
+    assert.ok(box.git("diff").includes(`+        if (outcomeOf(state) !== "playing" || state.weapon) return state;`));
+    assert.equal(box.git("diff", "--cached"), "");
+
+    // At a place that nobody has a name for
+    await hands.button("Play on");
+    await hands.button("Stop and point at something");
+    await tab.until("document.body.classList.contains('stopped')");
+    const { x, y } = await tab.evaluate("(({ left, top, width, height }) => ({ x: left + width * .15, y: top + height * .09 }))(document.querySelector('canvas').getBoundingClientRect())");
+    if (screen.touch) await tab.tap(x, y);
+    else for (const type of ["mousePressed", "mouseReleased"]) await tab.call("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    await hands.settled();
+    assert.equal((await seen()).pointed.thing, "place(15,9)");
+    await look("place");
+    await hands.write("Hard to see");
+    await hands.button("Save the note");
+    const next = (await agent.use("read_notes", {})).copy;
+    execSync(next.make, { stdio: "ignore" });
+    await agent.use("offer_change", { note: 2, words: "The bar is twice as wide.", branch: await edit(next, "src/render.ts", "{ width: 200 }", "{ width: 400 }") });
+    await hands.button("Try both");
+    await hands.button("Drop it");
+    await look("why");
+    await agent.use("wait_for_news", {});
+    await hands.button("Not what I meant");
+    assert.deepEqual((await agent.use("wait_for_news", {})).news, [{ note: 2, what: "why your change was dropped", words: "Not what I meant" }]);
+    await look("dropped");
+    await hands.button("Play on");
+    await quiet(tab);
+    console.log(`ok    ${name}: a new structured game with its keys, a kept change of a rule and a dropped one with a reason`);
+  } finally {
+    await server.close();
+    box.remove();
+  }
+}
+
 /** The page without a server: from the first tap to a kept change, for each prepared answer. */
 async function prepared(name, screen) {
   const server = await serve({ "/some/path/": buildStudio() });
@@ -280,6 +392,7 @@ try {
   const phone = { width: 390, height: 844, touch: true };
   const desk = { width: 1280, height: 800, touch: false };
   const parts = {
+    own: async () => { await own("own-phone", phone); await own("own-desk", desk); },
     twice: async () => { await playTwice("phone", phone); await playTwice("desk", desk); },
     shared: async () => { await share("shared-phone", phone); await share("shared-desk", desk); },
     static: () => prepared("static-phone", phone),

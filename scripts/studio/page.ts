@@ -432,7 +432,7 @@ function whyPanel(): Child[] {
   input.value = draft;
   save.hidden = !draft.trim();
   return [h("p", {}, hasServer ? "Dropped. What was wrong with it? The agent reads your answer." : "Dropped. What was wrong with it?"),
-    h("div", { class: "row" }, REASONS.map((words) => button("say_why", words, { words }))), h("div", { class: "line" }, input, save)];
+    h("div", { class: "row two" }, REASONS.map((words) => button("say_why", words, { words }))), h("div", { class: "line" }, input, save)];
 }
 
 const isHere = () => agent.name !== null;
@@ -464,13 +464,14 @@ function openNotePanel(id: number) {
     !answer && h("p", { class: "soft" }, waits),
     !answer && hasServer && !isHere() && joinPanel(),
     answer && answerPaper(answer),
-    kept && h("p", {}, `${kept}.`),
+    kept && !(view.asksWhy && !answer?.decided?.blind) && h("p", {}, `${kept}.`),
     answer?.decided && !kept && h("p", {}, `${answer.decided.kept === "new" ? "Kept" : "Dropped"} by ${answer.decided.by === "person" ? "you" : "the agent"}${answer.decided.blind ? ", without knowing which was which" : ""}.${answer.decided.why ? ` Your reason: ${answer.decided.why}` : ""}`),
     view.asksWhy && whyPanel(),
-    answer && code(answer),
+    status === "dropped" && !view.asksWhy && isHere() && h("p", { class: "soft" }, `${agent.name} can offer another change. You can play on.`),
+    answer && !view.asksWhy && code(answer),
     // Below everything else, because a long answer would push them out of sight
     last(status === "answered" ? [button("try_change", "Try both", { note: id, version: "new", blind: false }, "main"), button("try_change", "Try both blind", { note: id, version: "A", blind: true })]
-      : status === "dropped" ? [button("try_change", "Try it again", { note: id, version: "new", blind: false })] : [], [play()]),
+      : status === "dropped" && !view.asksWhy ? [button("try_change", "Try it again", { note: id, version: "new", blind: false })] : [], [play()]),
   ];
 }
 

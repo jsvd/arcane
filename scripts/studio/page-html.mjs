@@ -20,7 +20,7 @@ ${preload.map((address) => `<link rel="modulepreload" href="${address}">`).join(
 <body data-kind="${kind}" data-texts="${escaped(JSON.stringify(texts))}">
 <header>
   <h1></h1>
-  <button id="agent"></button>
+  <button id="agent" data-page="join"></button>
 </header>
 <main>
   <canvas data-tool="execute_action point" aria-label="The game. While it is stopped, tap a thing to point at it"></canvas>

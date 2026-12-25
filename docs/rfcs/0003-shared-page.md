@@ -2,7 +2,7 @@
 
 For [#177](https://github.com/jsvd/arcane/issues/177). The maintainer asked for a graphical environment to guide an agent while a game is made, which the agent can operate too. The prototype is in [scripts/studio](../../scripts/studio/session.ts).
 
-**Status: Proposed.** The maintainer decides, and [these are the questions](#what-to-decide). Nothing in the engine has changed.
+**Status: accepted on 25 December 2026, for step 1 of the [order of work](#order-of-work).** The maintainer tried the page on his Mac and set one rule: for now, an agent only asks on the page of the person, and never drives it. The page now plays [a game of your own](#a-game-of-your-own), and the next thing is to use it for a week. [What is still to decide](#what-to-decide) comes after that.
 
 ## Proposal
 
@@ -21,8 +21,30 @@ Everything that reacts to a click is a tool of an MCP server with the same name,
 
 ```sh
 node scripts/studio/build.mjs --out dist/studio     # static files, for a phone. Three answers are prepared, and the page says so
-node scripts/studio/serve.mjs                       # a local page, and the MCP server for an agent
+node scripts/studio/serve.mjs                       # the gatehouse as a local page, and the MCP server for an agent
+arcane studio                                       # the same for a game of your own, in its folder
 ```
+
+## A game of your own
+
+A game of `arcane new <name> --structured` works as it is. [Its guide](../../templates/default/docs/studio.md) says how to start and how an agent joins. `arcane studio` is only a door: it starts `scripts/studio` in Node, from the repository or from the copy inside of the program.
+
+| | Lines in the game |
+| --- | --- |
+| **To use it at all** | 0. [One adapter](../../scripts/studio/any-game.ts) of 220 lines serves every game. It takes what the game gives to `registerAgent`: rules with their names, arguments and descriptions, events, state and `draw`. A tap keeps a place of the picture, with the picture and the state |
+| **To tap things by name** | 13 in the template, in `src/studio.ts`: a goal, two things with their place, and the words of the log |
+| The gatehouse, by hand | 160, before there was a common adapter |
+
+**What a game has to do right:** `draw(state)` draws any state that it gets, also an old one, and `turnBased: true` is set. While the game is played, its own code draws and reads its keys. What they do becomes turns of the page. All legal actions are buttons too, so a phone needs no keys.
+
+**What changed, because it hurt in use:**
+
+- **People stop after something has happened.** "It hits me when I only change the weapon" is written when the weapon is changed already, so from that moment both versions are the same. If a change makes the last turn go another way, both now start one turn earlier, and the page says what to do again.
+- **An agent gets a copy of the files with one command,** with all edits that are not committed and also new files. The copy is inside of `.arcane/`, so Claude Code does not ask for another folder. Its branch starts with the edits of the person, and they are not a part of the change.
+- **A dropped change asks why,** with a tap or a line, and the agent hears it.
+- **On a phone, long panels squeezed the buttons of the game** to nothing. A check now looks for anything that is covered or too small.
+
+**Still rough.** A change that is against the state of the note, such as fewer HP for an enemy that has more already, cannot be tried from there, and the agent is told to say so. A changed picture needs a new file name. Loading a save does nothing on the page. The session with an agent was played by a script and by an agent that knew the page. Nobody has used it on a game of their own yet.
 
 ## What the prototype showed
 
@@ -57,7 +79,7 @@ Two agents (Sonnet) each got the address and one sentence: a person makes this g
 
 - **People point at pictures, and rules know things.** The picking of the demo does not know the key over the guard's head. The adapter had to add it.
 - **The page is not the game's own window.** It has the same building without the HUD. The agent changed a text of the HUD that nobody sees on the page.
-- **Open:** a reason for a dropped change is a new note, and so is anything that comes after a kept one, such as its tests. Nothing reminds anyone to raise the `revision` when a change is kept.
+- **Open:** anything that comes after a kept change is a new note. Nothing reminds anyone to raise the `revision` when a change is kept.
 
 ## Options
 
@@ -72,14 +94,14 @@ Two agents (Sonnet) each got the address and one sentence: a person makes this g
 
 ## What it needs from the engine
 
-1. **An adapter for each game:** names, words, picking and drawing, 160 lines here. Things could have a `description` as actions do, and games could export their picking. Then the page could run the game's own window code.
+1. ~~An adapter for each game~~ is one for all now, and the page runs the game's own window code. What is left is where things are drawn.
 2. **Lines of rules in a browser.** `explain` finds them only for files, so the prototype asks Node.
 3. **Loading a second set of rules into a running game.** `fork` and `compareBranches` did the rest as they are.
 4. **For real-time games:** checkpoints instead of every world, and no drawing when nothing changed.
 
 ## Security
 
-The server can change files, so it is stricter than the [inspector](../agent-tooling.md#mcp-server). It listens on 127.0.0.1, refuses a foreign `Host`, and takes an `Origin` only from its own address. Tests send each of these. It writes only in the folder of the game and in `.arcane`, never to a branch or the index of the person. Git keeps the files of each tried version as loose objects until it cleans up. **An offered change is code, and trying it runs it**, as checking out the branch would. There is no login, so a phone needs a tunnel or the static page.
+The server can change files, so it is stricter than the [inspector](../agent-tooling.md#mcp-server). It listens on 127.0.0.1, refuses a foreign `Host`, and takes an `Origin` only from its own address. Tests send each of these. It writes only in the folder of the game and in `.arcane`, never to a branch or the index of the person. Git keeps the files of each tried version as loose objects until it cleans up. **An offered change is code, and trying it runs it**, as checking out the branch would. There is no login, so a phone needs a tunnel or the static page. For a game of your own, the page also gets the pictures, sounds and texts below `src/`, and no file whose name or folder starts with a dot.
 
 ## Watching a person play
 
@@ -95,18 +117,18 @@ Other players than the maintainer are left out on purpose. Other laws apply to t
 
 ## Order of work
 
-1. **Use it for a week** as it is, on the gatehouse and one more game. A few hours for the second adapter.
+1. **Use it for a week** on a game of your own. **This is next.** Nothing of it is in `runtime/agent` or `arcane dev`.
 2. **Move the session** to `runtime/agent`, with its tools in `arcane dev`. About a week.
-3. **A command for any game** with an adapter, and real-time games. About two weeks.
+3. **Real-time games.** About two weeks.
 4. **Watching**, if it is wanted.
 
-The times are guesses. The prototype has 2,200 lines without its checks.
+The times are guesses. The page has about 3,000 lines without its checks.
 
-**Stop after step 1** if notes in a chat with a screenshot do as well, if fewer than half of the answers are tried, or if the page is opened less in the second half of the week. Then `scripts/studio` is deleted, and nothing else has to be undone.
+**Stop after step 1** if notes in a chat with a screenshot do as well, if fewer than half of the answers are tried, or if the page is opened less in the second half of the week. Then `scripts/studio` is deleted, and with it `arcane studio`, `docs/studio.md` and `src/studio.ts` of the templates.
 
 ## What to decide
 
-1. Is this the right way to guide an agent, or is something missing before it is worth a week?
-2. Is it right that an agent only asks on your page, or should you be able to let it drive for a while?
-3. Should notes be committed with the game, or stay on one computer?
+1. ~~Is this the right way to guide an agent?~~ Worth a week.
+2. ~~Should an agent be able to drive for a while?~~ Not for now. It only asks.
+3. Should notes be committed with the game, or stay on one computer? Until this is decided they are in `.arcane/notes`, which git ignores.
 4. Is watching wanted at all?
