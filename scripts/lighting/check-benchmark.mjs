@@ -60,11 +60,11 @@ try {
       }
       GPUCommandEncoder.prototype.beginRenderPass = beginRenderPass;
       const picture = async (kind) => {
-        const pixels = await meter.picture({ size: 1, light: { kind, lamps: kind === "none" ? 0 : 4, boxes: ["rays", "floors"].includes(kind) ? 16 : 0 } });
+        const pixels = await meter.picture({ size: 1, light: { kind, lamps: kind === "none" ? 0 : 4, boxes: ["rays", "floors", "level"].includes(kind) ? 16 : 0 } });
         return pixels.reduce((sum, value) => sum + value, 0) / pixels.length;
       };
       const light = [];
-      for (const kind of ["none", "points", "normals", "gi", "floors", "rays"]) light.push([kind, await picture(kind)]);
+      for (const kind of ["none", "points", "normals", "gi", "floors", "rays", "level"]) light.push([kind, await picture(kind)]);
       const ms = Object.fromEntries(Object.entries(lists).map(([name, list]) => [name, median(list)]));
       // Within a round, because the renderer shares the processor with other programs, which come and go
       const ratio = (a, b, less) => median(lists[a].map((time, i) => less ? (time - lists[less][i]) / (lists[b][i] - lists[less][i]) : time / lists[b][i]));
@@ -81,7 +81,7 @@ try {
     console.log(method, "milliseconds", rounded(ms), "ratios", rounded(found.ratios), "brightness", rounded(Object.fromEntries(found.light)));
     assert.deepEqual([found.method, found.problems], [method, []]);
     assert.ok(found.light.every(([, mean]) => mean > 80), "a picture is black");
-    assert.equal(new Set(found.light.map(([, mean]) => mean.toFixed(2))).size, 6, "two kinds of light look the same");
+    assert.equal(new Set(found.light.map(([, mean]) => mean.toFixed(2))).size, 7, "two kinds of light look the same");
     assert.ok(found.slept >= ROUNDS, "nothing slept");
     // If script counted, the sleep would be in there whole
     assert.ok(ms.sleeping - ms.none < SLEEP / 10, `${ms.sleeping} ms with a script that sleeps, ${ms.none} without`);
@@ -152,7 +152,7 @@ try {
   assert.match(seen, /1280 × 720: 1280x720 pixels/);
   assert.match(seen, /Method: Timed by the graphics chip itself/);
   assert.match(seen, /rays 16 boxes: \d/);
-  assert.match(seen, /rays 256 boxes: -  -  -$/, "a picture that takes seconds was not left out");
+  assert.match(seen, /rays 256 boxes: -  -  -\nlevel 16 boxes: .*\nlevel 64 boxes: .*$/, "a picture that takes seconds was not left out");
 
   // Stop at once
   await tab.evaluate(`[...document.querySelectorAll("#light button")].find(({ textContent }) => textContent === "Again").click()`);

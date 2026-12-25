@@ -252,7 +252,7 @@ Tests of a box and lit pixels, for each pixel of the picture. Hidden pixels of s
 
 | Rays | Lit pixels, before | now | Tests, before | now | |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Gatehouse, turns of two games, 33 pictures | 0.36 | 0.26 | 3.19 | **0.33** | 9.7 times fewer. The building covers a part of the picture |
+| Gatehouse, turns of two games, 33 pictures | 0.36 | 0.26 | 3.19 | **0.33** | 9.7 times fewer. Counted without the 1.8 times larger view of the game, in which all four numbers are about 3 times as large |
 | Balcony of this study, 33 pictures | 1.06 | 0.78 | 3.73 | **1.10** | 3.4 times fewer |
 | Benchmark, 16 boxes and 4 lamps | 1 | 1 | 60.5 | **60.5** | No gain. The ground is one sprite, and everything is over it |
 | Benchmark, level with 16 boxes and 4 lamps | 2.90 | 1.76 | 24.6 | **1.74** | 14 times fewer |
@@ -266,15 +266,17 @@ By the 0.053 ns of the phone, the tests of the level with 16 boxes and 4 lamps w
 
 ### One light for each pixel of the art
 
-Light is worked out for the middle of a pixel of the image, so all screen pixels of it get the same. On the iPhone a pixel of the game covers 1.6 × 1.6 = 2.6 pixels of the screen. The building of the gatehouse has one pixel of its image for each, so 62% of the work is done again for nothing. Its figures have pixels twice as large, which cover 10, so there it is 90%.
+Light is worked out for the middle of a pixel of the image, so all screen pixels of it get the same. On the iPhone a pixel of the gatehouse covers 2.0 × 2.0 pixels of the screen, and the game shows its world 1.8 times larger. So one image pixel of the building covers 13 pixels of the screen and one of a figure 53: **92% and 98% of the work on light is done again for nothing.**
 
 | | Saves on that phone | Costs |
 | --- | --- | --- |
-| **Draw fewer pixels**: a limit in the page | 62% of the light, and of everything else that is drawn | Softer edges, also of text. A number. Nothing changes where the screen has no more pixels than the game |
-| **A picture of the world in the size of the game**, with sharp text over it | 62% of the world | One more pass, about 9 MB with its depth, and a second way through both renderers. The camera has to stand on whole pixels, and the world cannot turn or zoom in between. Only text gains over the limit |
-| **A picture of the light for each sprite**, by the pixels of its image | 62% for the building, 90% for figures, less what is hidden and lit anyway | A place for each sprite in a large picture, chosen again in each frame. The sprites of the level above have 3.9 million image pixels, 31 MB at 8 bytes. Two passes in both renderers |
+| **Draw fewer pixels**: a limit in the page, one for each pixel of the game | 75% of the light, and of everything else that is drawn. 62% in a game with the usual 800 by 600 pixels | Softer edges, also of text. A number. Nothing changes where the screen has no more pixels than the game |
+| **A picture of the world in the size of its art**, made larger under sharp text | 92% of the world | One more pass and a second way through both renderers. The camera has to stand on whole pixels of the art, and nothing can turn, or be drawn in another size than the rest |
+| **A picture of the light for each sprite**, by the pixels of its image | 92% for the building, 98% for figures, less what is hidden and lit anyway | A place for each sprite in a large picture, chosen again in each frame. The sprites of the level above have 3.9 million image pixels, 31 MB at 8 bytes. Two passes in both renderers |
 
-**The limit was built**, as `setMaxPixelRatio()`, because it is small, saves as much for the building, and is off unless a game asks. At 1 the worst case takes 0.38 to 0.39 of the time in Chromium on software rendering, and the picture has 0.385 of the pixels. The phone agrees: 3.3 times the pixels took 3.2 times as long. The other two would need a game with large pixels that is still too slow with the limit.
+**The limit was built**, as `setMaxPixelRatio()`, because it is small and is off unless a game asks. At 1 the worst case takes 0.38 to 0.39 of the time in Chromium on software rendering, and the picture has 0.385 of the pixels. The phone agrees: 3.3 times the pixels took 3.2 times as long. In a picture of the gatehouse with the screen of an iPhone, the edges are a little softer and the shadows the same.
+
+**The picture in the size of the art is the next step**, if a game with large pixels is still too slow with the limit. For the gatehouse it would save another two thirds of what the limit leaves. It was not tried.
 
 ### Before the second run
 
