@@ -429,6 +429,7 @@ arcane/
 │   ├── inbetween/                 — Rejected prototype for middle frames of sprites, and its test character: see docs/audits
 │   ├── kani/                      — Optional: claims about a ball against a polygon in narrowphase.rs, for Kani and for random numbers, and mistakes that break them: see docs/audits
 │   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits. Its scene also checks lightSpace(), check-skips.mjs shows that skipped boxes change no pixel, and benchmark/ times all lights on a graphics chip
+│   ├── papers/                    — Two demos of techniques from papers, outside the engine: mist that makes way for people, and stretch and lag for a rig: see its README and docs/audits
 │   ├── layers/                    — Rejected prototype that splits a picture into layers, meshes from alpha, and its test character: see docs/audits
 │   ├── physics/                   — Prototype of RFC 2: rigid bodies in the state, a game that uses them, and the comparison with Rust
 │   ├── trials/                    — Trials with fresh agents: guide/ asks what the guide and the questions about rules are worth. maintenance/ is the plan and harness for ten changes in three arms
