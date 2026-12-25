@@ -49,7 +49,7 @@ const tools = [
   },
   { name: "write_note", description: "Pin a note to what is pointed at and to this moment, or only to the moment", fields: { words: { type: "string", description: "What to say" } }, required: ["words"] },
   {
-    name: "read_notes", description: "All notes: what they are about, whether they were answered, kept or dropped. With a number, one note and the diff of its answer. The files have more, such as the recording and a picture",
+    name: "read_notes", description: "All notes: what they are about, whether they were answered, kept or dropped. With a number, one note with its picture and the diff of its answer. The files have more, such as the recording",
     fields: { note: { ...NOTE, description: "Number of the note. Default: all" } },
   },
   {

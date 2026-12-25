@@ -43,7 +43,7 @@ async function bodyOf(request) {
 
 /** What an agent has to know before its first call. MCP has a place for it. */
 const instructionsFor = ({ folder, game, hint }) => `A person plays and makes a game on this page, and you help them. Their notes say what they want.
-1. read_notes lists the notes. Each one has the thing or place that they pointed at, its state then, and what changed it last. "open" waits for your answer, and so does "dropped" once they said why.
+1. read_notes lists the notes. Each one has the thing or place that they pointed at, its state then, and what changed it last. With the number of one, you also get its picture, with a ring around that place. "open" waits for your answer, and so does "dropped" once they said why.
 2. Make the change on the side, never in the files of the person, which are in ${folder}, with the game in ${game}. The answer of read_notes has a command that makes a copy for you, with their latest edits, on a branch. Read AGENTS.md and HANDOFF.md there if they exist. Change the code and its tests there, run them, and commit on that branch.
 3. simulate_action plays your branch from the moment of the note, on your side only, and gives a picture. Look at it, because the person tries the change from that moment, not from the start of the game.
 4. offer_change shows them the change. They try old and new, and only they decide what is kept. A kept change is in their files, not committed. Leave the commit to them.
@@ -112,6 +112,12 @@ export async function serveStudio({ port = 4330, project, work, page = true, rec
     return waiting ? { ...files.copyFor(waiting.note), hint: "Run `make` in a shell, work in `folder`, and commit on `branch`. Run `remove` when the person has decided" } : null;
   }
 
+  /** The picture of the note that an agent reads, with a ring around what the person pointed at. */
+  function pictureOf({ name, arguments: { note } = {} }) {
+    const file = join(files.notesFolder, `note-${note}.png`);
+    return name === "read_notes" && Number.isInteger(note) && existsSync(file) ? `data:image/png;base64,${readFileSync(file, "base64")}` : null;
+  }
+
   /** One message of MCP, which is JSON-RPC 2.0, as the server of `arcane dev` answers it. */
   async function rpc({ id, method, params = {} }) {
     const reply = (result) => ({ jsonrpc: "2.0", id, result });
@@ -124,7 +130,7 @@ export async function serveStudio({ port = 4330, project, work, page = true, rec
       case "tools/call": {
         const isWaiting = params.name === "wait_for_news";
         heard({ name: agent.name ?? "An agent", waits: agent.waits + Number(isWaiting) });
-        const { picture, ...result } = await use(params.name, params.arguments ?? {});
+        const { picture = pictureOf(params), ...result } = await use(params.name, params.arguments ?? {});
         heard({ waits: agent.waits - Number(isWaiting) });
         if (params.name === "read_notes" && result.ok) result.copy = copyFor(result);
         return reply({

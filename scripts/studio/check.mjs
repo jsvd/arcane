@@ -339,7 +339,8 @@ async function own(name, screen) {
     await look("place");
     await hands.write("Hard to see");
     await hands.button("Save the note");
-    const next = (await agent.use("read_notes", {})).copy;
+    const { copy: next, picture } = await agent.use("read_notes", { note: 2 });
+    assert.ok(picture, "An agent sees where the person pointed");
     execSync(next.make, { stdio: "ignore" });
     await agent.use("offer_change", { note: 2, words: "The bar is twice as wide.", branch: await edit(next, "src/render.ts", "{ width: 200 }", "{ width: 400 }") });
     await hands.button("Try both");

@@ -29,6 +29,8 @@ arcane studio                                       # the same for a game of you
 
 A game of `arcane new <name> --structured` works as it is. [Its guide](../../templates/default/docs/studio.md) says how to start and how an agent joins. `arcane studio` is only a door: it starts `scripts/studio` in Node, from the repository or from the copy inside of the program.
 
+![A new structured project on a phone: stopped, a saved note with the command for an agent, both versions to try, and the question why a change was dropped](0003-shared-page/own-game.png)
+
 | | Lines in the game |
 | --- | --- |
 | **To use it at all** | 0. [One adapter](../../scripts/studio/any-game.ts) of 220 lines serves every game. It takes what the game gives to `registerAgent`: rules with their names, arguments and descriptions, events, state and `draw`. A tap keeps a place of the picture, with the picture and the state |
