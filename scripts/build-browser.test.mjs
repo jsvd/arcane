@@ -193,7 +193,7 @@ describe("a project of a user", () => {
     assert.deepEqual(unsupported, []);
     const own = [...files].filter(([path]) => /^build-[0-9a-f]{12}\/game\//.test(path));
     assert.deepEqual(own.map(([path]) => posix.basename(path)).sort(),
-      ["browser-meter.js", "index.js", "loops.js", "measure.js", "page.js", "report.js", "scene.js", "window-meter.js"]);
+      ["browser-meter.js", "index.js", "measure.js", "page.js", "report.js", "scene.js", "window-meter.js"]);
     for (const [path, content] of own) assert.doesNotMatch(content.toString(), /fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|\.src\b/, path);
   });
 });

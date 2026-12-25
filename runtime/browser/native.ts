@@ -1321,7 +1321,7 @@ struct SpaceVertex {
 /// What a sprite can be lit and shaded by: a bit for each lamp that reaches it, and one for each box that can stand before
 /// that lamp. Worked out for each corner of a sprite, so that its pixels test nothing else.
 struct Casters {
-    lamps: u32,
+    lamps: u32, // and 8 bits further up one for each lamp that has every box
     boxes: array<vec4<u32>, WORDS / 4u>,
 };
 
@@ -1348,6 +1348,7 @@ fn casters_of(low: vec3<f32>, high: vec3<f32>, upright: bool) -> Casters {
         }
         found.lamps |= 1u << i;
         let first = first_word(i);
+        var every = true;
         for (var b = 0u; b < space.counts.y; b = b + 1u) {
             if can_shade(b, lamp.xyz, low, high, upright) {
                 let word = first + b / 32u;
@@ -1356,8 +1357,11 @@ fn casters_of(low: vec3<f32>, high: vec3<f32>, upright: bool) -> Casters {
                 found.boxes[1] |= in_vector(1u, word, bit);
                 found.boxes[2] |= in_vector(2u, word, bit);
                 found.boxes[3] |= in_vector(3u, word, bit);
+            } else {
+                every = false;
             }
         }
+        found.lamps |= select(0u, 256u << i, every);
     }
     return found;
 }
@@ -1479,14 +1483,32 @@ fn surface_at(in: SpaceVertex) -> Surface {
     return Surface(at, vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), up);
 }
 
+/// One of the words of \`Casters\`, from where the corners left it. Copying them into an array, and an index that is only known
+/// here, cost time on a phone.
+fn word_at(in: ptr<function, SpaceVertex>, at: u32) -> u32 {
+    let low = select((*in).casters_0, (*in).casters_1, (at & 4u) != 0u);
+    let high = select((*in).casters_2, (*in).casters_3, (at & 4u) != 0u);
+    let found = select(vec4<u32>(0u), select(low, high, (at & 8u) != 0u), vec4<u32>(at & 3u) == vec4<u32>(0u, 1u, 2u, 3u));
+    return found.x | found.y | found.z | found.w;
+}
+
 /// Whether one of the boxes of a lamp stops the line from \`at\` along \`way\` before its end. An upright picture stands inside
 /// the box of its own body, so for those a box around \`at\` does not count.
-fn blocked(at: vec3<f32>, way: vec3<f32>, upright: bool, casters: ptr<function, Casters>, lamp: u32) -> bool {
+fn blocked(at: vec3<f32>, way: vec3<f32>, upright: bool, sprite: ptr<function, SpaceVertex>, lamp: u32) -> bool {
     let along = not_zero(way);
+    // Ground that is one large sprite. Counting is faster than looking for the next bit
+    if ((u32((*sprite).high.w) >> (lamp + 8u)) & 1u) == 1u {
+        for (var box = 0u; box < space.counts.y; box = box + 1u) {
+            if stops(box, at, along, upright) {
+                return true;
+            }
+        }
+        return false;
+    }
     let first = first_word(lamp);
     for (var word = 0u; word < words_of_lamp(); word = word + 1u) {
         let at_word = first + word;
-        for (var bits = (*casters).boxes[at_word / 4u][at_word % 4u]; bits != 0u; bits = bits & (bits - 1u)) {
+        for (var bits = word_at(sprite, at_word); bits != 0u; bits = bits & (bits - 1u)) {
             if stops(word * 32u + firstTrailingBit(bits), at, along, upright) {
                 return true;
             }
@@ -1511,7 +1533,8 @@ fn stops(box: u32, at: vec3<f32>, along: vec3<f32>, upright: bool) -> bool {
     return near <= far && far > 0.0 && near < 1.0 && (near > 0.0 || !upright);
 }
 
-fn shade_space(in: SpaceVertex) -> vec4<f32> {
+fn shade_space(given: SpaceVertex) -> vec4<f32> {
+    var in = given; // \`blocked\` can only point to a variable
     let m = MaterialVertex(in.clip_position, in.tex_coords, in.tint, in.world_position, in.axes, in.target_uv);
     let normal = decode_normal(textureSample(normal_map, s_diffuse, in.tex_coords).rgb);
     let slope = normal.x * in.axes.xy + normal.y * in.axes.zw;
@@ -1520,10 +1543,10 @@ fn shade_space(in: SpaceVertex) -> vec4<f32> {
     // The relief as a direction in space. The picture goes down where the surface goes up.
     let relief = slope.x * surface.right - slope.y * surface.up;
 
-    var casters = Casters(u32(in.high.w), array<vec4<u32>, WORDS / 4u>(in.casters_0, in.casters_1, in.casters_2, in.casters_3));
+    let lamps = u32(in.high.w);
     var light_color = space.ambient.rgb;
     for (var i = 0u; i < space.counts.x; i = i + 1u) {
-        if ((casters.lamps >> i) & 1u) == 0u {
+        if ((lamps >> i) & 1u) == 0u {
             continue;
         }
         let light = space.lights[i];
@@ -1534,7 +1557,7 @@ fn shade_space(in: SpaceVertex) -> vec4<f32> {
         // A flat picture has no back. It gets the same light from everywhere, and relief changes that, as in material.wgsl.
         let front = dot(surface.normal, toward);
         let facing = select(dot(relief + normal.z * surface.normal, toward), normal.z + dot(relief, toward), upright);
-        if distance >= light.pos_radius.w || facing <= 0.0 || (front <= 0.0 && !upright) || blocked(start, way, upright, &casters, i) {
+        if distance >= light.pos_radius.w || facing <= 0.0 || (front <= 0.0 && !upright) || blocked(start, way, upright, &in, i) {
             continue;
         }
         let part = distance / light.pos_radius.w;

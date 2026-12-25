@@ -232,40 +232,35 @@ Milliseconds. **Bold** is more than 4 where a rule asks.
 
 ### Which loop is the fastest
 
-**Timed once on the iPhone, and that run does not decide it**, see [below](#the-first-run-of-the-loops). [#200](https://github.com/jsvd/arcane/issues/200) asks why ground that is one large sprite takes 1.23 times as long since boxes are skipped. A second page draws the same pictures with several versions of the loop, mixed in one run, so that heat and other apps count for all of them alike:
-
-```sh
-node runtime/browser/build.mjs scripts/lighting/benchmark/loops-page.ts --out dist/loops --title "Light loops"
-```
+**Decided on 25 December 2026, by the second of two runs.** [#200](https://github.com/jsvd/arcane/issues/200) asked why ground that is one large sprite took 1.23 times as long since boxes are skipped. A page drew the same pictures with several versions of the loop, mixed in one run, so that heat and other apps count for all of them alike. It was taken out after the decision. To run it again, check out [`f08f1d22`](https://github.com/jsvd/arcane/blob/f08f1d227afb1318459edb1dd57408a38db8e09e/scripts/lighting/benchmark/loops.ts).
 
 | Name | What it does |
 | --- | --- |
-| now | The engine as it is: finds the next bit of a mask, which is copied into an array |
+| now | The engine until then: finds the next bit of a mask, which is copied into an array |
 | before | Tests every box for every lamp, as before #170 |
 | full | Counts where all bits of a word are set |
 | read | Reads the bits where the corners left them, without a copy and without an index that is worked out |
 | whole | The corners also say where a lamp has every box. Then a pixel counts and reads no bits |
-| both | whole and read |
+| **both** | whole and read. **This is in the engine** |
 
-All draw the same picture: `check-skips.mjs --loops` compared 182 frames byte for byte. They are [changes to the text](../../scripts/lighting/benchmark/loops.ts) of the shader, so they stop with an error when it changes.
+All draw the same picture: 182 frames were compared byte for byte, and 348 again with the shader as it landed.
 
-**The rule, from before the run.** The fastest loop goes into the engine if rays with 16 boxes and 4 lamps take at most 1.1 times as long as "before", and if no level takes more than 1.05 times as long as "now". If two are as fast within their spread, the shorter one wins. If none is, the loop stays, and #200 says why.
+**The rule, from before the first run.** The fastest loop goes into the engine if rays with 16 boxes and 4 lamps take at most 1.1 times as long as "before", and if no level takes more than 1.05 times as long as "now". If two are as fast within their spread, the shorter one wins.
 
-#### The first run of the loops
+| Parts of "before", or of "now" for levels | now | whole | both | Allowed |
+| --- | ---: | ---: | ---: | ---: |
+| Rays, 16 boxes, 4 lamps | 1.239 | 1.044 | **1.043** | 1.10 |
+| Rays, 16 boxes, 1 lamp | 1.268 | 1.115 | 1.109 | |
+| Floors, 16 boxes, 4 lamps | 1.236 | 1.051 | 1.053 | |
+| Level, 16 boxes, 4 lamps | 1 | 1.036 | **1.000** | 1.05 |
+| Level, 64 boxes, 4 lamps | 1 | 1.051 | **1.034** | 1.05 |
 
-25 December 2026, the same iPhone, six versions and seven pictures: [the text](lighting-elevation/devices/iphone-loops-2026-12-25.txt). The chip got 32% slower during the run, and everything took about 1.5 times as long as in the runs of the benchmark. So the parts count, and the milliseconds do not.
+[The second run](lighting-elevation/devices/iphone-loops-2-2026-12-25.txt) has 20 rounds in 51 s, and the chip got 3% slower. The parts are compared within each round and have a spread of 0.01 to 0.04. In milliseconds, rays took 14.3 before the change, 11.8 before #170, and 12.3 with "both".
 
-| Parts of "before", or of "now" for levels | now | full | read | whole | both | Allowed |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Rays, 16 boxes, 4 lamps | 1.27 | 1.23 | 1.22 | 1.11 | 1.10 | 1.10 |
-| Level, 16 boxes, 4 lamps | 1 | 0.98 | 1.02 | 1.10 | 1.00 | 1.05 |
-| Level, 64 boxes, 4 lamps | 1 | 1.07 | 0.99 | 1.04 | 1.03 | 1.05 |
-
-- **The slowdown is real:** 1.27 here, and 1.23 between the two runs of the benchmark.
-- **"full" and "read" alone win next to nothing.** So neither guess of #200 is the reason.
-- **"both" passes by a hair**, 19.2 against 17.5 ms, and the half of the rounds in the middle vary by 2 ms to each side. A cooler run has to say it.
-
-For that the page now leaves out "full" and "read" and the two heaviest pictures, plays more rounds, and compares within each round, where heat counts for all alike.
+- **Neither guess of #200 was the reason.** In [the first run](lighting-elevation/devices/iphone-loops-2026-12-25.txt) "full" and "read" alone won next to nothing. That run could not decide more, because the chip got 32% slower.
+- **"whole" and "both" are as fast on ground.** "whole" is shorter, but misses the limit for a level of 64 boxes by 0.001, which is less than the spread. So by the rule it is "both", and it is a close call.
+- **The rule did not say how to compare**, within rounds or by the middle values. By the middle values "both" takes 5.1 ms for the level of 64 boxes, and "now" 4.8, which is 1.06. Within rounds was what the page had said before the run.
+- **A lamp costs what it did.** With one lamp there is still a tenth more than before #170.
 
 ### The first device: an iPhone
 
@@ -442,7 +437,6 @@ node --test scripts/lighting/lighting.test.ts                              # 11 
 ARCANE_BIN=target/debug/arcane node scripts/lighting/check-engine.mjs      # the copy against a window
 ARCANE_BIN=target/debug/arcane node scripts/lighting/check-rays.mjs [folder]   # lightSpace() against the same references
 node scripts/lighting/check-skips.mjs [--against <revision>] [--broken]    # skipped boxes change no pixel, and tests for each pixel
-node scripts/lighting/check-skips.mjs --loops --random 40                  # the same for each loop of the comparison
 node scripts/lighting/check-benchmark.mjs [folder]                         # does the benchmark time the right thing? 2 to 5 minutes
 node scripts/lighting/places.mjs                                           # ways to tell where a pixel is, for ADR-031
 node scripts/lighting/fit.mjs > scripts/lighting/fitted.json               # settings of the simple methods

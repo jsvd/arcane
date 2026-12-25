@@ -6,7 +6,7 @@ import { darkOf, sameLight, TYPICAL } from "./scene.ts";
 import type { Light } from "./scene.ts";
 
 /** A picture to time. `size` counts the sizes that are measured. */
-export type Job = { size: number; light: Light; /** Another shader for it, by the name in LOOPS. Without one it is that of the engine. */ loop?: string };
+export type Job = { size: number; light: Light };
 
 export type Meter = {
   /** Milliseconds for drawing the picture of a job this many times. NaN if that is too slow to time. */
@@ -97,9 +97,9 @@ export async function measure(jobs: readonly Job[], meter: Meter, options: Optio
     if (stopped()) break;
     progress((now() - start) / options.seconds, job, 0);
     // What was timed before says how long this will take, because the time goes with lamps times boxes
-    const before = plan.flatMap(({ ms }, i) => jobs[i].size === job.size ? [{ ...jobs[i], ms }] : []);
+    const before = plan.flatMap(({ ms }, i) => jobs[i].size === job.size ? [{ light: jobs[i].light, ms }] : []);
     const dark = before.find(({ light }) => sameLight(light, darkOf(job.light)))?.ms ?? 0;
-    const less = before.filter(({ light, loop }) => light.kind === job.light.kind && loop === job.loop && work(light) > 0 && work(light) < work(job.light)).at(-1);
+    const less = before.filter(({ light }) => light.kind === job.light.kind && work(light) > 0 && work(light) < work(job.light)).at(-1);
     const expected = less ? dark + (less.ms - dark) * work(job.light) / work(less.light) : 0;
     plan.push(expected * least > meter.longest ? { copies: 0, ms: expected } : await copiesFor(job));
   }

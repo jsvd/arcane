@@ -191,22 +191,6 @@ try {
     assert.equal(wide[0], 0, "the table is wider than the page");
     if (name === "upright") assert.equal(wide[1], 0, "the result does not fit one screen");
   }
-  // The other page, which compares loops
-  await tab.resize(360, 640);
-  const tooWide = await tab.evaluate(`(async () => {
-    const [{ loopJobs, loopView }, { LOOPS }] = await Promise.all([import("${module("page")}"), import("${module("loops")}")]);
-    const jobs = loopJobs();
-    const rounds = [0, 1, 2].map(() => jobs.map(({ light, loop }) => 0.4 + light.lamps * light.boxes * (0.42 - 0.01 * LOOPS.findIndex(({ name }) => name === loop))));
-    const about = { device: "made up", gpu: "made up", browser: "made up", stopped: false, interruptions: 0, method: "Nothing was timed.", sizes: [{ name: "", width: 1080, height: 2092, viewport: { width: 800, height: 1550 } }] };
-    const page = document.createElement("div");
-    page.className = "result";
-    page.append(...loopView({ jobs, rounds, growth: 1, seconds: 55 }, about, () => {}));
-    const box = document.querySelector("#light");
-    box.replaceChildren(page);
-    return box.scrollWidth - box.clientWidth;
-  })()`);
-  save("loops-narrow", await tab.screenshot());
-  assert.equal(tooWide, 0, "the table of the loops is wider than the page");
   if (folder) {
     await tab.resize(390, 844);
     await tab.go(`${site.url}/light/`);
