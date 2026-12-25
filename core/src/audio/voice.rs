@@ -1,11 +1,11 @@
-//! What happens to a sound on its way to the speakers: a low-pass filter, an echo, and
+//! What happens to a sound on its way to the speakers: the wait before it starts, a low-pass filter, an echo, and
 //! left and right. A page does the same with the nodes of Web Audio in runtime/browser/audio.ts, with the same numbers.
 
 use std::collections::VecDeque;
 use std::f32::consts::{FRAC_PI_2, TAU};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rodio::Source;
 
@@ -30,6 +30,7 @@ impl Pan {
 }
 
 pub struct Effects {
+    pub start: Instant,
     /// In Hz. 0 is no filter.
     pub low_pass_freq: f32,
     /// How loud the echo is, compared with the sound. 0 is none.
@@ -42,6 +43,9 @@ pub struct Effects {
 pub struct Voice<I> {
     input: I,
     mono: bool,
+    /// Until the first sample is asked for: that is when the wait can be counted in samples.
+    start: Option<Instant>,
+    silent_frames: usize,
     low_pass: Option<LowPass>,
     echo: Option<Echo>,
     pan: Pan,
@@ -59,6 +63,8 @@ impl<I: Source<Item = f32>> Voice<I> {
         Self {
             input,
             mono,
+            start: Some(effects.start),
+            silent_frames: 0,
             low_pass: LowPass::new(effects.low_pass_freq, rate),
             echo: (effects.echo > 0.0).then(|| Echo { volume: effects.echo, behind: VecDeque::from(vec![[0.0; 2]; frames]) }),
             pan: effects.pan,
@@ -117,8 +123,17 @@ impl<I: Source<Item = f32>> Iterator for Voice<I> {
         if let Some(right) = self.right.take() {
             return Some(right);
         }
-        let frame = self.read_with_echo()?;
-        let [left, right] = self.panned(frame);
+        if let Some(start) = self.start.take() {
+            let wait = start.saturating_duration_since(Instant::now()).as_secs_f64();
+            self.silent_frames = (wait * f64::from(self.sample_rate())) as usize;
+        }
+        let [left, right] = if self.silent_frames > 0 {
+            self.silent_frames -= 1;
+            [0.0; 2]
+        } else {
+            let frame = self.read_with_echo()?;
+            self.panned(frame)
+        };
         self.right = Some(right);
         Some(left)
     }
@@ -191,7 +206,7 @@ mod tests {
     const RATE: u32 = 1000;
 
     fn effects() -> Effects {
-        Effects { low_pass_freq: 0.0, echo: 0.0, echo_delay: Duration::ZERO, pan: Pan::new(0.0) }
+        Effects { start: Instant::now(), low_pass_freq: 0.0, echo: 0.0, echo_delay: Duration::ZERO, pan: Pan::new(0.0) }
     }
 
     fn heard(channels: u16, samples: &[f32], effects: Effects) -> Vec<Frame> {
@@ -244,5 +259,15 @@ mod tests {
         let samples: Vec<f32> = (0..400).map(|i| if i % 2 == 0 || i % 4 == 1 { 0.5 } else { -0.5 }).collect();
         let last = |low_pass_freq| *heard(2, &samples, Effects { low_pass_freq, ..effects() }).last().unwrap();
         assert_near(&[last(100.0), last(0.0), last(500.0)], &[[0.5, 0.0], [0.5, -0.5], [0.5, -0.5]]);
+    }
+
+    #[test]
+    fn a_sound_waits_for_its_start() {
+        let late = heard(1, &[0.5], Effects { start: Instant::now() + Duration::from_secs(10), pan: Pan::new(-1.0), ..effects() });
+        let (silence, sound) = late.split_at(late.len() - 1);
+        assert_near(sound, &[[0.5, 0.0]]);
+        assert!(silence.iter().all(|frame| *frame == [0.0; 2]));
+        // 10,000 samples at 1000 Hz, less the time that this computer took to come here
+        assert!((5_000..=10_000).contains(&silence.len()), "{}", silence.len());
     }
 }

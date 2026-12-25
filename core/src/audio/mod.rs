@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::io::Cursor;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rodio::Source;
 use voice::{Effects, Pan, Voice};
@@ -49,6 +49,7 @@ pub enum AudioCommand {
         low_pass_freq: f32,
         echo: f32,
         echo_delay: Duration,
+        start: Instant,
     },
     StopInstance { instance_id: u64 },
     SetInstanceVolume { instance_id: u64, volume: f32 },
@@ -162,14 +163,15 @@ pub fn start_audio_thread(rx: AudioReceiver, ended: mpsc::Sender<u64>) -> std::t
                 }
 
                 AudioCommand::PlaySound {
-                    sound_id, instance_id, volume, looping, bus, pan, pitch, low_pass_freq, echo, echo_delay,
+                    sound_id, instance_id, volume, looping, bus, pan, pitch, low_pass_freq, echo, echo_delay, start,
                 } => {
                     let pan = Pan::new(pan);
-                    let effects = Effects { low_pass_freq, echo, echo_delay, pan: pan.clone() };
+                    let effects = Effects { start, low_pass_freq, echo, echo_delay, pan: pan.clone() };
                     let started = match sounds.get(&sound_id) {
                         Some(data) => voice(data, looping, pitch, effects),
                         None => Err("it was not loaded".into()),
                     }.and_then(|voice| {
+                        // It joins the output with its voice in it. An empty one would play a moment of silence first
                         let (sink, output) = rodio::Sink::new_idle();
                         let sound = Playing { sink, bus, volume, pan };
                         volumes.apply(&sound);
@@ -220,7 +222,7 @@ pub fn start_audio_thread(rx: AudioReceiver, ended: mpsc::Sender<u64>) -> std::t
 type AnySource = Box<dyn Source<Item = f32> + Send>;
 
 fn voice(data: &[u8], looping: bool, pitch: f32, effects: Effects) -> Result<Voice<AnySource>, Box<dyn std::error::Error>> {
-    // The pitch comes first, so that it changes neither the echo nor the filter
+    // The pitch comes first, so that it changes neither the wait nor the echo nor the filter
     let sound = rodio::Decoder::new(Cursor::new(data.to_vec()))?.convert_samples().speed(pitch);
     Ok(Voice::new(if looping { Box::new(sound.repeat_infinite()) } else { Box::new(sound) }, effects))
 }

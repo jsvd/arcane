@@ -348,6 +348,7 @@ declare module "@arcane/runtime/host" {
       lowPassFreq: number;
       echo: number;
       echoDelay: number;
+      delay: number;
   }
   /** How sounds that have a place in the world are heard from now on. */
    | {

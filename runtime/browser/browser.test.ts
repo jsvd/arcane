@@ -629,20 +629,20 @@ describe("saves of a page", () => {
 });
 
 describe("sounds in a page", () => {
-  /** Has the nodes that were made, with their parameters and what they are connected to. */
+  /** Has the nodes that were made, with their parameters, what they are connected to and when they start. */
   async function createPlayer(state = "running") {
     const nodes: any[] = [];
     const make = (kind: string) => () => {
       const node: any = {
         kind, to: [], connect(next: unknown) { node.to.push(next); return next; }, disconnect() { node.to = []; },
-        start() {}, stop() { node.stopped = true; },
+        start(at: number) { node.startsAt = at; }, stop() { node.stopped = true; },
       };
       for (const name of ["gain", "pan", "playbackRate", "frequency", "delayTime"]) node[name] = { value: 0 };
       nodes.push(node);
       return node;
     };
     const context = {
-      state, destination: make("speakers")(), createGain: make("gain"), createStereoPanner: make("panner"),
+      state, currentTime: 2, destination: make("speakers")(), createGain: make("gain"), createStereoPanner: make("panner"),
       createBiquadFilter: make("filter"), createDelay: make("delay"), createBufferSource: make("source"), decodeAudioData: async () => ({}),
     };
     const player = createAudioPlayer(context, (message) => { throw new Error(message); });
@@ -651,7 +651,7 @@ describe("sounds in a page", () => {
     return { player, context, sources: () => nodes.filter(({ kind }) => kind === "source") };
   }
   const play = (instance: number, more = {}): AudioCommand => ({
-    type: "play", sound: 1, instance, volume: 1, loop: false, bus: "sfx", pan: 0, pitch: 1, lowPassFreq: 0, echo: 0, echoDelay: 0, ...more,
+    type: "play", sound: 1, instance, volume: 1, loop: false, bus: "sfx", pan: 0, pitch: 1, lowPassFreq: 0, echo: 0, echoDelay: 0, delay: 0, ...more,
   });
 
   it("report each one that ended or was not played, but none that was stopped", async () => {
@@ -677,6 +677,15 @@ describe("sounds in a page", () => {
     assert.deepEqual([loudness.gain.value, loudness.to[0].kind], [0.5, "panner"]);
     player.run([{ type: "stop", instance: 1 }]);
     assert.deepEqual(loudness.to, []);
+  });
+
+  it("start when they should, counted from the same moment for a whole frame", async () => {
+    const { player, context, sources } = await createPlayer();
+    let now = 2;
+    Object.defineProperty(context, "currentTime", { get: () => now += 0.01 }); // Time goes on while the frame is worked on
+    player.run([play(1), play(2, { delay: 500 }), play(3, { delay: 750 })]);
+    const [first, second, third] = sources().map(({ startsAt }) => startsAt);
+    assert.deepEqual([second - first, third - first], [0.5, 0.75]);
   });
 
   it("are heard from where they are", async () => {

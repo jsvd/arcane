@@ -220,7 +220,7 @@ export type AudioCommand =
   /** Times are in milliseconds, and the pan is from -1 for left to 1 for right. */
   | {
     type: "play"; sound: number; instance: number; volume: number; loop: boolean; bus: AudioBusName;
-    pan: number; pitch: number; lowPassFreq: number; echo: number; echoDelay: number;
+    pan: number; pitch: number; lowPassFreq: number; echo: number; echoDelay: number; delay: number;
   }
   /** How sounds that have a place in the world are heard from now on. */
   | { type: "place"; sounds: readonly { instance: number; volume: number; pan: number }[] }

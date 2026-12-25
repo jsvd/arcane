@@ -32,7 +32,7 @@ export function createAudioPlayer(context: any, fail: (message: string) => void)
     sounds.delete(instance);
   };
 
-  const start = (c: AudioCommand & { type: "play" }) => {
+  const start = (c: AudioCommand & { type: "play" }, now: number) => {
     // Before the first click a loop waits for it. A short sound would come too late
     if (context.state !== "running" && !c.loop) {
       ended.push(c.instance);
@@ -67,7 +67,7 @@ export function createAudioPlayer(context: any, fail: (message: string) => void)
       ended.push(c.instance);
     };
     source.buffer = buffers.get(c.sound);
-    source.start();
+    source.start(now + c.delay / 1000);
   };
 
   /** Loops that the game started before their file was there, by instance. */
@@ -80,15 +80,16 @@ export function createAudioPlayer(context: any, fail: (message: string) => void)
         for (const [instance, command] of waiting) {
           if (command.sound !== sound) continue;
           waiting.delete(instance);
-          start(command);
+          start(command, context.currentTime);
         }
       }).catch((error: unknown) => fail(`The sound "${path}" cannot be played. ${error}`));
     },
     run(commands) {
+      const now = context.currentTime; // The same for all, so that they keep time with each other
       for (const c of commands) {
         switch (c.type) {
           case "play":
-            if (buffers.has(c.sound)) start(c);
+            if (buffers.has(c.sound)) start(c, now);
             else if (c.loop) waiting.set(c.instance, c);
             else ended.push(c.instance);
             break;

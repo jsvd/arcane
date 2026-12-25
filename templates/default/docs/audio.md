@@ -26,12 +26,17 @@ playMusic("forest-theme.ogg", 0.8);  // path, volume (0.0-1.0)
 crossfadeMusic("dungeon-theme.ogg", 2000, 0.8);  // 2s fade, 80% volume
 ```
 
-## Echo and Filter
+## Echo, and Sounds That Start Later
 
 ```typescript
 playSound(sfx, { echo: 0.3, echoDelay: 180 });  // comes back once, 0.18 s later, at 30% of its volume
 playSound(sfx, { lowPassFreq: 800 });           // as if behind a door
+
+// Four notes in time with each other, whatever the frame rate is
+[1, 1.25, 1.5, 2].forEach((pitch, i) => playSound(note, { pitch, delay: i * 400 }));
 ```
+
+A note that waits for its frame is late by up to a frame. So play a bar at once, and the next bar shortly before this one ends. `stopInstance(id)` also stops a note that has not started.
 
 ## Sounds at a Place
 

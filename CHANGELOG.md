@@ -130,6 +130,10 @@ Sprites that use none of this look and cost the same as before, apart from the c
 - **What a page knows about the player** — `isTouchDevice()` is true on a phone from the start, and elsewhere from the first touch on. `prefersReducedMotion()` passes on the setting of the system. A native window does not know it
 - **`getTypedText()`** — the text typed this frame, with Shift, the keyboard layout and key repeat applied. Use it for text entry instead of polling every letter. `InputOverride` has a matching `typedText`
 
+### Added: sound
+
+- **`delay` of a sound** — `playSound(note, { delay: 400 })` starts it 400 milliseconds later. The sounds of one frame keep time with each other, so a tune can be played note by note
+
 ### Changed
 
 - **Nine demos moved to `step`** — asteroids, character controller, gamepad platformer, hex strategy, isometric dungeon, menu flow, platformer, roguelike and tower defense. Real-time ones run on fixed ticks. They play as before, except: the dash of the gamepad platformer now moves the player, a game of menu flow now ends when its time is over and shows the best score of all games, and shots in asteroids leave one tick earlier. Demos that only draw give agents probes. Card battler, sokoban, breakout and the roguelike encounter run on it too, and P pauses breakout. `createBattlerGame()`, `buildMove()` and `stepEncounter()` are gone, and `launchBall()` takes the launch angle instead of drawing it

@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use deno_core::OpState;
 use deno_error::JsErrorBox;
@@ -338,6 +338,7 @@ fn op_play_sound(
     low_pass_freq: f64,
     echo: f64,
     echo_delay: f64,
+    delay: f64,
 ) {
     bridge(state).audio.push(AudioCommand::PlaySound {
         sound_id,
@@ -350,6 +351,7 @@ fn op_play_sound(
         low_pass_freq: low_pass_freq as f32,
         echo: echo as f32,
         echo_delay: milliseconds(echo_delay),
+        start: Instant::now() + milliseconds(delay),
     });
 }
 

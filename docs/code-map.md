@@ -129,7 +129,7 @@ arcane/
 │   │       └── local_http.rs      — Loopback-only listener shared by inspector, MCP and catalog
 │   │   └── audio/                 — [feature = "renderer"]
 │   │       ├── mod.rs             — AudioCommand, audio_channel(), start_audio_thread() (rodio)
-│   │       └── voice.rs           — Low-pass filter, echo and pan of one sound, as Web Audio has them
+│   │       └── voice.rs           — Start, low-pass filter, echo and pan of one sound, as Web Audio has them
 │   └── tests/                     — Rust integration tests
 ├── catalog/                       — Asset catalog data + browser UI
 │   ├── catalog.json               — Pack metadata (id, tileSize, spacing, tags, downloadUrl)

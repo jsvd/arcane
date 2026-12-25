@@ -2352,6 +2352,14 @@ const faults = [
     caughtBy: [[BROWSER, "come back as an echo, which stops with them", /./]],
   },
   {
+    name: "notes-out-of-time",
+    breaks: "Each sound of a frame counts its delay from another moment",
+    file: "runtime/browser/audio.ts",
+    from: "if (buffers.has(c.sound)) start(c, now);",
+    to: "if (buffers.has(c.sound)) start(c, context.currentTime);",
+    caughtBy: [[BROWSER, "start when they should, counted from the same moment for a whole frame", /./]],
+  },
+  {
     name: "cells-bury-the-hit",
     breaks: "Tiles in sight are listed one by one until the list is full, and the lost HP behind them is cut",
     file: "runtime/agent/adapter.ts",

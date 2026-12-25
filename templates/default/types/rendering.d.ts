@@ -857,6 +857,11 @@ declare module "@arcane/runtime/rendering" {
       echo?: number;
       /** Milliseconds until the echo, at most 1000. Default: 150. */
       echoDelay?: number;
+      /**
+       * Milliseconds until the sound starts. Default: 0. Sounds of one frame keep time with each other, so play a
+       * whole bar at once instead of each note in its frame. {@link stopInstance} also stops one that has not started.
+       */
+      delay?: number;
   };
   /** Options for {@link playSoundAt}. Distances are in world units. */
   export type SpatialOptions = Omit<PlayOptions, "pan"> & {
