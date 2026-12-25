@@ -8,14 +8,16 @@ For [#177](https://github.com/jsvd/arcane/issues/177). The maintainer asked for 
 
 A page with the running game in the middle and its turns below. The code stays the source: the page has no format of its own, and nothing to edit values with.
 
-![Four states of the page on a phone: a guard is pointed at, its note has an answer, both versions are tried, and an agent points at the guard](0003-shared-page/session.png)
+![Four states of the page on a phone: a guard is pointed at, its note has an answer, both versions are tried, and an agent asks to show the bat](0003-shared-page/session.png)
 
 1. **Point and say.** Stop the game or drag the timeline back, and tap the guard: its state in words, and the last turn and rule that changed it, from `explain`. Write what should be different.
 2. **An agent answers with code**, as a branch or a diff. The files of the person do not change.
 3. **Try both** from the moment of the note, one after the other, blind if wanted. The page says where the same moves part: "Turn 10 differs. As it is: the hero loses 2 HP. Changed: that does not happen".
 4. **Keep or drop.** A kept change is in the files, not committed, so `git diff` shows it.
 
-Everything that reacts to a click is a tool of an MCP server with the same name, such as `point` and `try_change`. An agent has a cursor on the page, and what it does is a line in the log. It reads there what the person did.
+Everything that reacts to a click is a tool of an MCP server with the same name, such as `point` and `try_change`. What an agent does is a line in the log, where it also reads what the person did.
+
+**The page belongs to the person.** An agent can do everything that a person can, but on its own side: it plays a change from the moment of a note and gets a picture, and nobody else sees that. If it wants to show something, the page says "The agent would like to show you the bat", and nothing moves before the person presses Look. Then its cursor goes there. Only the person decides what is kept. Both trials ended on the other rule, in which an agent could move the page whenever the person was still.
 
 ```sh
 node scripts/studio/build.mjs --out dist/studio     # static files, for a phone. Three answers are prepared, and the page says so
@@ -29,30 +31,33 @@ node scripts/studio/serve.mjs                       # a local page, and the MCP 
 | A click and a tool are the same | `check.mjs` plays a session of 38 steps by hand in Chromium, and again through the MCP server without a page. Both show the same after every step, and leave the same recordings, notes and diff. It also looks for anything that can be clicked and is not a tool |
 | A note survives a change of the rules, or says that it does not | It keeps the recording and the moment itself. If the moves lead elsewhere now, it names the turn and starts from the kept moment. If the rules cannot use that, the words and the picture are left |
 | Changes can be kept one on top of the other | They are merged as git does |
-| A person and an agent can share the page | It belongs to the person for 3 seconds after each click, and while they drag or write. Before that, an agent that pointed at something stopped the game under their hands |
-| It is fast enough for this game | An offer takes about a second. A note has 7 KB, and a picture of 20 KB |
+| An agent cannot disturb the person | Tests call each tool that moves the page as an agent, and nothing but the question appears. In Chromium, the person goes on writing meanwhile, and does not see the pictures that the agent takes |
+| It is fast enough for this game | An offer takes one to three seconds. A note has 7 KB, and a picture of 20 KB |
 
 **Not shown.** No person has used it. One turn-based game of up to 40 turns. No real phone, and pictures from a software renderer.
 
 ### Trials with a real agent
 
-An agent (Sonnet) got the address and one sentence: a person makes this game with you, look at their notes and help. The person was a script with two notes and fixed opinions.
+Two agents (Sonnet) each got the address and one sentence: a person makes this game with you, look at their notes and help. The person was a script with the same two notes and fixed opinions.
 
-**Trial 1.** It read the notes 2 seconds after it joined, and answered "it still comes after me everywhere, I would like to be able to shake it off" 7.5 minutes later, with rules, tests and guides. All 56 tests of the game passed. Then the person played eight moves in both versions, and they were the same: the change kept the guard from going down the stairs, and in the note it was down already. The person dropped it and wrote why. A change that works from that moment came 100 seconds later.
+| "It still comes after me everywhere. I would like to be able to shake it off" | Trial 1 | Trial 2 |
+| --- | --- | --- |
+| First change, after the note | 7.8 minutes | 8.2 minutes |
+| From the moment of the note | No difference, so it was dropped | Works, and was kept |
+| Second change | 1.7 minutes after the drop. Works | Not needed |
+| Tokens, minutes in all | 183,000, 15.5 | 175,000, 24.5 |
 
-**So 20 seconds of trying both found what the tests had not.** The run ended early, because a long answer had pushed "Try both" under another button.
+**In trial 1, 20 seconds of trying both found what 56 passing tests had not:** the change kept the guard from going down the stairs, and in the note it was down already. So an offer is now compared from the moment of the note before the person sees it, and an agent can try a change there first. Given the changes of trial 1 again, the comparison warns about the wrong one, and names the turn in which the others differ. The agent of trial 2 tried its change in this way before it offered it.
 
-The agent used 183,000 tokens in 15.5 minutes and listed what was unclear. Most of it is repaired. An offer is now compared from the moment of the note before the person sees it: given the changes of trial 1 again, it warns about the wrong one, and names the turn in which the others differ. An agent can also wait for news, and look at its own change on the side.
+**Both runs ended early, on the page.** In trial 1 a long answer had pushed "Try both" under another button. In trial 2 the agent got no picture of its last change, lost about 8 minutes, and then started a trial on the page of the person, who did not know what they were looking at. This led to the rule above.
 
-<!-- Trial 2 goes here -->
-
-One model and a scripted person show what can go wrong, not how often, and not whether the help is good.
+**The last repairs have not been tried with a real agent:** the rule, pictures from a page that is busy or in the background, and what an offer says about a change of the drawing. Two runs of one model and a scripted person show what can go wrong, not how often, and not whether the help is good.
 
 ### Found on the way
 
 - **People point at pictures, and rules know things.** The picking of the demo does not know the key over the guard's head. The adapter had to add it.
 - **The page is not the game's own window.** It has the same building without the HUD. The agent changed a text of the HUD that nobody sees on the page.
-- **Open:** a reason for a dropped change is a new note. Nothing reminds anyone to raise the `revision` when a change is kept.
+- **Open:** a reason for a dropped change is a new note, and so is anything that comes after a kept one, such as its tests. Nothing reminds anyone to raise the `revision` when a change is kept.
 
 ## Options
 
@@ -102,6 +107,6 @@ The times are guesses. The prototype has 2,200 lines without its checks.
 ## What to decide
 
 1. Is this the right way to guide an agent, or is something missing before it is worth a week?
-2. May an agent keep a change by itself, as it can now? Recommended: only a person, unless they allow it for a session.
+2. Is it right that an agent only asks on your page, or should you be able to let it drive for a while?
 3. Should notes be committed with the game, or stay on one computer?
 4. Is watching wanted at all?
