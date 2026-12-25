@@ -20,7 +20,7 @@ For a detail, cut it out and enlarge it: `"capture":".arcane/eyes.png","region":
 
 Add `get_frame_stats` to see what the last frame cost: draw calls, render passes and the milliseconds of your code. Each change of a mask costs a render pass. Shapes that come after sprites cost two, on the same layer or on the next, so put them on few layers.
 
-The page that `npm run web` makes is another program. [Look at it too](https://github.com/jsvd/arcane/blob/main/docs/browser.md) before you publish: the guide has the flags for Chromium without a graphics card.
+The page that `npm run web` makes is another program. [Play it as a phone does](testing.md#play-the-page) before you publish.
 
 ## What Should I Draw?
 

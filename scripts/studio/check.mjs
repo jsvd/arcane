@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { findChrome, launch, serve, SOFTWARE_GPU } from "../browser/chrome.mjs";
+import { findChrome, launch, serve, SOFTWARE_GPU } from "../../runtime/browser/chrome.mjs";
 import { buildStudio, preparedAnswers } from "./build.mjs";
 import { handsOf } from "./hands.mjs";
 import { GAME } from "./project.mjs";

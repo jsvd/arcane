@@ -15,7 +15,7 @@ import { cpus, loadavg, tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildBrowser } from "../../runtime/browser/build.mjs";
 import { openWindow, root, sleep } from "../agent/window.mjs";
-import { findChrome, launch, serve, SOFTWARE_GPU } from "../browser/chrome.mjs";
+import { findChrome, launch, serve, SOFTWARE_GPU } from "../../runtime/browser/chrome.mjs";
 import { traces } from "../parity/traces.ts";
 import { createWorld, step } from "../../runtime/sim/index.ts";
 import { playLifts, playMix, playYard } from "./script.ts";
