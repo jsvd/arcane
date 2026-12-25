@@ -36,7 +36,7 @@ Needs Node 24. Run it from the repository root.
 | `guides` | Links, modules, commands and examples of the guides that do not fit the engine, with file and line | Whether a sentence is true |
 | `declarations`, `projects`, `versions` | The API files and templates that games get, and the engine version in all its places | |
 | `promises`, `faults`, `policies` | Whether the tests check what they claim, and whether scripted players always give the same results | |
-| `gpu`, `windows` | Pixels, windows, input and reloads. Need a GPU or Mesa's software Vulkan, and `windows` needs `xvfb-run` | Speed on real hardware, and sound |
+| `gpu`, `windows` | Pixels, windows, input and reloads. Need a GPU or Mesa's software Vulkan, and on Linux `windows` needs `xvfb-run` | Speed on real hardware, and sound |
 
 **The headless check needs `-p arcane-core`.** For the whole workspace the CLI turns the renderer back on, so `cargo check --no-default-features` checks a build that has it.
 

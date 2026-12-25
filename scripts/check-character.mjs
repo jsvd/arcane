@@ -1,7 +1,7 @@
 // Node 24. Compare a lit, animated character behind a wall with openings, in a real window, with reference pictures.
 // ARCANE_BIN=target/debug/arcane node scripts/check-character.mjs [folder for the pictures]
 //
-// Needs xvfb-run and a Vulkan driver, like smoke-demos.sh. The references are painted here, pixel by pixel, from the
+// Needs a GPU or a software driver, and xvfb-run on Linux, like smoke-demos.mjs. The references are painted here, pixel by pixel, from the
 // numbers in agent/character-window.ts and the light formula in docs/architecture.md. They use nothing of the engine.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";

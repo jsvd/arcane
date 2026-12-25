@@ -12,6 +12,7 @@ pub mod render_ops;
 #[cfg(feature = "renderer")]
 pub mod frame_ops;
 
+pub use deno_core::ModuleSpecifier;
 pub use module_loader::{ImportMap, Sources, TsModuleLoader};
 pub use runtime::ArcaneRuntime;
 pub use watchdog::Watchdog;

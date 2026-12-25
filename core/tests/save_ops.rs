@@ -90,7 +90,7 @@ mod host_ops {
     use std::rc::Rc;
 
     use arcane_core::scripting::render_ops::RenderBridgeState;
-    use arcane_core::scripting::ArcaneRuntime;
+    use arcane_core::scripting::{ArcaneRuntime, ModuleSpecifier};
 
     const PRELUDE: &str = r#"
 const ops = (globalThis as any).Deno.core.ops;
@@ -106,8 +106,8 @@ function thrown(run: () => unknown): Error {
         let persistence = Path::new(env!("CARGO_MANIFEST_DIR")).join("../runtime/persistence/index.ts");
         let entry = game.join("entry.ts");
         let import = format!(
-            "import {{ createFileStorage, createSaveStore }} from {:?};\n",
-            persistence.canonicalize().unwrap()
+            "import {{ createFileStorage, createSaveStore }} from \"{}\";\n",
+            ModuleSpecifier::from_file_path(persistence.canonicalize().unwrap()).unwrap()
         );
         fs::write(&entry, format!("{import}{PRELUDE}{script}")).unwrap();
         let bridge = Rc::new(RefCell::new(RenderBridgeState::new(game.to_path_buf())));

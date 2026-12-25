@@ -34,7 +34,9 @@ test("a process that is killed in the middle leaves a log that the next one goes
       play: (...args) => ++played > ${killAt} ? process.kill(process.pid, "SIGKILL") : playSeed(...args) }).tune();
   `], { encoding: "utf8" });
 
-  assert.equal(session(4).signal, "SIGKILL");
+  const killed = session(4);
+  // Windows has no signals, and a killed process ends with 1
+  assert.deepEqual([killed.signal, killed.status], process.platform === "win32" ? [null, 1] : ["SIGKILL", null], killed.stderr);
   appendFileSync(file, '{"event":"seed","seed":10'); // and a line that was half written
   const { status, stderr } = session(Infinity);
   assert.equal(status, 0, stderr);

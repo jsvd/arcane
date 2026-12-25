@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use arcane_core::agent::{dispatch, InspectorRequest, InspectorResponse, PendingCapture, ReloadParams, ResponseSender};
 use arcane_core::audio;
 use arcane_core::platform::window::{DevConfig, RenderState};
@@ -49,8 +49,7 @@ impl FrameErrors {
 
 /// Run the dev server: open a window, load TS entry file, run game loop.
 pub fn run(entry: String, inspector_port: Option<u16>, mcp_port: Option<u16>) -> Result<()> {
-    let entry_path = std::fs::canonicalize(&entry)
-        .with_context(|| format!("Cannot find entry file: {entry}"))?;
+    let entry_path = super::entry_path(&entry)?;
 
     // Resolve asset paths relative to the entry script's directory
     // This allows demos to have their own assets/ directories

@@ -3,6 +3,7 @@ import { appendFileSync, readFileSync, statSync, utimesSync, writeFileSync } fro
 import { request } from "node:http";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { pathToFileURL } from "node:url";
 import { createWorld, step } from "../../runtime/sim/index.ts";
 import { routes } from "../../demos/two-storey-encounter/routes.ts";
 import { preparedAnswers } from "./build.mjs";
@@ -347,7 +348,7 @@ describe("the anchor of a note", () => {
     for (const [from, to] of edits) one.edit(from, to);
     const { id } = one.files.now();
     one.box.git("checkout", "-q", "--", GAME);
-    const { studioGame: changed } = await import(one.files.adapterOf(id));
+    const { studioGame: changed } = await import(pathToFileURL(one.files.adapterOf(id)).href);
     return findMoment(note, changed);
   };
   before(async () => {

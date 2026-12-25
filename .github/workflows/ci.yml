@@ -83,8 +83,9 @@ jobs:
       - name: Install system dependencies (ALSA + udev + Mesa Vulkan + Xvfb)
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev mesa-vulkan-drivers libvulkan1 xvfb xauth libxkbcommon-x11-0
       - run: ./scripts/run-gpu-tests.sh
+      - run: cargo build
       - name: Start every demo and check that it renders
-        run: ./scripts/smoke-demos.sh
+        run: node scripts/smoke-demos.mjs
         env:
           SMOKE_OUT: smoke-out
       - name: Pictures, ticks and input that agents get belong together

@@ -5,7 +5,7 @@
 // Each fault replaces one piece of source text in a temporary copy. A named test must then fail with
 // a named message. Any other failure, such as a syntax error, does not count. The working tree is
 // never edited. A fault whose text no longer matches exactly once is an error: update or replace it.
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { run } from "node:test";
@@ -2363,7 +2363,7 @@ if (process.argv[2] === "--list") {
 }
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const copy = mkdtempSync(join(tmpdir(), "arcane-faults-"));
+const copy = realpathSync(mkdtempSync(join(tmpdir(), "arcane-faults-"))); // On macOS it is behind a link
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
 const folders = [
   "runtime", "scripts", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle",
@@ -2383,7 +2383,7 @@ async function runTests(files) {
     if (type === "test:fail") {
       const { error } = data.details;
       // Failed tests wrap the assertion. A file that cannot load has its own name and no assertion.
-      failures.push({ file: relative(copy, data.file ?? ""), test: data.name, reason: String(error.cause?.message ?? error.message) });
+      failures.push({ file: relative(copy, data.file ?? "").replaceAll("\\", "/"), test: data.name, reason: String(error.cause?.message ?? error.message) });
     }
   }
   return { passed, failures };

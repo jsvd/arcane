@@ -210,15 +210,15 @@ The [runs](../scripts/parity/traces.ts) cover the encounter, card battler, sokob
 | `+ - * / %`, `Math.sqrt`, rounding, comparison | Exact by the language standard. Numbers are 64-bit floats |
 | Whole numbers | Exact up to 2^53. Beyond that they are rounded, the same way everywhere |
 | Bit operations, `Math.imul`, `ctx.rng` | Exact, on 32-bit integers |
-| **`Math.sin`, `Math.cos`** | **They differ.** About 3 in 100 results have another last digit in Node 24 (V8 13.6) than in embedded V8 14.5. Use `sin` and `cos` from `@arcane/runtime/sim`, which use only exact operations |
-| **`Math.tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `log`, `log2`, `log10`, `cbrt`, `sinh`, `cosh`, `tanh`** | **They differ in browsers.** 200,000 calls of each gave the same results in Node and embedded V8. In Chromium 159, from 0.2% (`log2`) to 26% (`sinh`) of the results differ from Node 24. Do not use them in rules |
-| `Math.hypot`, `pow`, `**` | The standard leaves the last digit open. 200,000 calls of each gave the same results in all three. Another engine or a later V8 may differ |
+| **`Math.sin`, `Math.cos`** | **They differ.** About 3 in 100 results have another last digit in Node 24 (V8 13.6) than in embedded V8 14.5, on every system. Use `sin` and `cos` from `@arcane/runtime/sim`, which use only exact operations |
+| **`Math.tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `log`, `log2`, `log10`, `cbrt`, `sinh`, `cosh`, `tanh`** | **They differ in browsers and on Apple silicon.** On Linux x64, 200,000 calls of each gave the same results in Node and embedded V8, and on Windows x64 20,000 did. On macOS up to 1.3% (`asin`) differ between the two, and most differ from Linux. In Chromium 159, from 0.2% (`log2`) to 26% (`sinh`) of the results differ from Node 24. Do not use them in rules |
+| `Math.hypot`, `pow`, `**` | The standard leaves the last digit open. On Linux 200,000 calls of each gave the same results in all three. On macOS and Windows some results of `pow` and `**` are others than on Linux, and on Windows 6 of 10,000 differ between Node and embedded V8. In rules write `x * x` and `Math.sqrt(x)` |
 | `NaN`, `Infinity` | Refused in the state |
 | `toLocaleString`, `localeCompare`, `Intl`, dates | Depend on the machine. Do not use them in rules |
 
 The difference comes from how V8 is built. The embedded build uses another library for these two functions (`v8_use_libm_trig_functions` in its build files).
 
-**Checked** on Linux x64 with Node 24.24, the embedded V8 and Chromium 159, where [`check-browser.mjs`](browser.md#what-was-checked) replays the same runs. **Not checked:** other processors, systems and browsers.
+**Checked** with Node 24.24, the embedded V8 and Chromium 159, where [`check-browser.mjs`](browser.md#what-was-checked) replays the same runs. This was done on Linux x64, macOS on Apple silicon and Windows x64. The recordings of the 38 runs are the same on the three systems, byte for byte. `check-parity.mjs` prints a hash of them, to compare with another system. **Not checked:** other processors, systems and browsers.
 
 ### What a recording cannot cover
 

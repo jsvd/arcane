@@ -23,7 +23,7 @@ Changing the distance at which an enemy attacks should be easy to evaluate. Star
 - Build a game as a web page from the same TypeScript, with buttons for phones. It needs WebGPU, and only Chromium was tried. See [Playing in a Browser](docs/browser.md).
 - Build levels with stacked floors, stairs and bridges. The [gatehouse](demos/two-storey-encounter/README.md) is a small encounter on two floors that uses them.
 
-[Engine guarantees](docs/audits/engine-guarantees.md) lists what is tested and what is not. Not verified so far: physical GPUs, sound, and systems other than Linux x64. That games stay easy to change is the goal, and [the measurement](https://github.com/jsvd/arcane/issues/38) has not been run. Two versions of a game can be [compared on the same seeds](docs/simulation.md#comparing-versions-of-a-game). It also works [in a running game](docs/agent-tooling.md#comparing-rules-in-a-running-game).
+[Engine guarantees](docs/audits/engine-guarantees.md) lists what is tested and what is not. Not verified so far: graphics cards and sound. That games stay easy to change is the goal, and [the measurement](https://github.com/jsvd/arcane/issues/38) has not been run. Two versions of a game can be [compared on the same seeds](docs/simulation.md#comparing-versions-of-a-game). It also works [in a running game](docs/agent-tooling.md#comparing-rules-in-a-running-game).
 
 ## What It Looks Like
 
@@ -80,11 +80,19 @@ describe("combat", () => {
 
 ```bash
 cargo install arcane-engine --locked
-arcane new my-game && cd my-game
+arcane new my-game
+cd my-game
 arcane dev
 ```
 
-**The published version, 0.26.1, is older than this page.** What the [changelog](CHANGELOG.md) lists under *Unreleased* needs a build [from source](#development).
+**The published version, 0.26.1, is older than this page, and cannot run a project on Windows.** What the [changelog](CHANGELOG.md) lists under *Unreleased* needs a build [from source](#development).
+
+| System | Tried with this source, not with the published version |
+| --- | --- |
+| Linux x64 | Every change, on GitHub's computers |
+| macOS 26 on Apple silicon, Windows Server 2025 x64 | The tests, new projects, all demos in a window, reloads and browser builds, [once on GitHub's computers](docs/audits/engine-guarantees.md#runtime-matrix). Nobody has used it there and told us. An Intel Mac, Windows on ARM and Windows 11 were not tried |
+
+If something fails on your computer, please [open an issue](https://github.com/jsvd/arcane/issues).
 
 Is your game from an older version? [Upgrading a game](docs/upgrading.md) says what breaks and what to write instead.
 
@@ -151,6 +159,7 @@ See the [changelog](CHANGELOG.md) for released changes and [issue #4](https://gi
 
 ```bash
 # Prerequisites: Rust stable, Node.js 24+
+# Linux also: libasound2-dev and libudev-dev. Windows also: the C++ build tools of Visual Studio, and Git Bash for scripts
 
 cargo build --release           # Build
 ./scripts/run-tests.sh          # TS tests in Node
