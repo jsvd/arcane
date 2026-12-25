@@ -33,6 +33,9 @@ enum Commands {
         /// Disable the MCP server
         #[arg(long)]
         no_mcp: bool,
+        /// With what the game starts, such as level=3. For what it asks with `startOptions()`. Can be repeated
+        #[arg(long, value_name = "NAME=VALUE", value_parser = commands::start::parse)]
+        set: Vec<(String, String)>,
     },
     /// Stdio bridge for MCP (JSON-RPC over stdin/stdout)
     Mcp {
@@ -49,6 +52,9 @@ enum Commands {
         /// Verbosity: minimal, normal, or detailed
         #[arg(long)]
         verbosity: Option<String>,
+        /// With what the game starts, such as level=3. For what it asks with `startOptions()`. Can be repeated
+        #[arg(long, value_name = "NAME=VALUE", value_parser = commands::start::parse)]
+        set: Vec<(String, String)>,
     },
     /// Inspect game state at a specific path (headless)
     Inspect {
@@ -56,6 +62,9 @@ enum Commands {
         entry: String,
         /// Dot-separated state path (e.g. "player.hp")
         path: String,
+        /// With what the game starts, such as level=3. For what it asks with `startOptions()`. Can be repeated
+        #[arg(long, value_name = "NAME=VALUE", value_parser = commands::start::parse)]
+        set: Vec<(String, String)>,
     },
     /// Send requests to a game without a window, with the tools of the MCP server
     ///
@@ -72,6 +81,9 @@ enum Commands {
         /// Tool names, each followed by its arguments as a JSON object if it needs any
         #[arg(required = true)]
         requests: Vec<String>,
+        /// With what the game starts, such as level=3. For what it asks with `startOptions()`. Can be repeated
+        #[arg(long, value_name = "NAME=VALUE", value_parser = commands::start::parse)]
+        set: Vec<(String, String)>,
     },
     /// Outline a game: actions, systems, events, invariants and who uses each field, with source lines
     ///
@@ -164,18 +176,18 @@ fn main() -> anyhow::Result<()> {
 
     match cli.command {
         Commands::Test { path, name } => commands::test::run(path, name),
-        Commands::Dev { entry, inspector, mcp_port, no_mcp } => {
+        Commands::Dev { entry, inspector, mcp_port, no_mcp, set } => {
             let entry = entry.unwrap_or_else(|| "src/visual.ts".to_string());
             let mcp = if no_mcp { None } else { Some(mcp_port) };
-            commands::dev::run(entry, inspector, mcp)
+            commands::dev::run(entry, set, inspector, mcp)
         },
         Commands::Mcp { entry, port } => {
             let entry = entry.unwrap_or_else(|| "src/visual.ts".to_string());
             commands::mcp_bridge::run(entry, port)
         },
-        Commands::Describe { entry, verbosity } => commands::describe::run(entry, verbosity),
-        Commands::Inspect { entry, path } => commands::inspect::run(entry, path),
-        Commands::Call { entry, requests } => commands::call::run(entry, requests),
+        Commands::Describe { entry, verbosity, set } => commands::describe::run(entry, &set, verbosity),
+        Commands::Inspect { entry, path, set } => commands::inspect::run(entry, &set, path),
+        Commands::Call { entry, requests, set } => commands::call::run(entry, &set, requests),
         Commands::Understand { options } => commands::ask::run("understand", json!({}), options),
         Commands::Explain { field, writers, run, tick, options } => {
             let writers = writers.then_some(true);

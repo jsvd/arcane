@@ -13,7 +13,7 @@ use arcane_core::scripting::render_ops::RenderBridgeState;
 use arcane_core::scripting::{ArcaneRuntime, Sources, Watchdog};
 use serde_json::{json, Value};
 
-use super::{create_import_map, type_check};
+use super::{create_import_map, start, type_check};
 
 pub type Bridge = Rc<RefCell<RenderBridgeState>>;
 
@@ -39,6 +39,8 @@ const HOW_TO_RESET: &str =
 
 pub struct Session {
     entry: PathBuf,
+    /// From the command. New code gets the same.
+    options: Vec<(String, String)>,
     type_check: bool,
     pub limits: Limits,
     pub runtime: ArcaneRuntime,
@@ -79,16 +81,18 @@ fn execute(runtime: &mut ArcaneRuntime, entry: &Path) -> Result<()> {
 
 impl Session {
     /// Load a game for the first time. Without older code to fall back on, an error is returned.
-    pub fn start(entry: PathBuf, type_check: bool) -> Result<Self> {
+    pub fn start(entry: PathBuf, options: Vec<(String, String)>, type_check: bool) -> Result<Self> {
         if type_check {
             type_check::check_types(&[&entry])?;
         }
         let folder = entry.parent().unwrap_or(Path::new(".")).to_path_buf();
         let bridge = Rc::new(RefCell::new(RenderBridgeState::new(folder)));
         let mut runtime = create_runtime(&entry, &bridge);
+        start::give(&mut runtime, &options)?;
         execute(&mut runtime, &entry)?;
+        start::check(&mut runtime, &options)?;
         Ok(Self {
-            entry, type_check, limits: LIMITS, runtime, bridge, watchdog: Watchdog::start(), revision: 1, tried: 1, refused: None,
+            entry, options, type_check, limits: LIMITS, runtime, bridge, watchdog: Watchdog::start(), revision: 1, tried: 1, refused: None,
         })
     }
 
@@ -194,6 +198,7 @@ impl Session {
         let bridge: Bridge = Rc::new(RefCell::new(self.bridge.borrow().trial()));
         let mut runtime = create_runtime(&self.entry, &bridge);
         let (result, stopped) = self.watchdog.run(self.limits.load, &mut runtime, |runtime| {
+            start::give(runtime, &self.options).map_err(|error| format!("{error:#}"))?;
             execute(runtime, &self.entry).map_err(|error| format!("{error:#}"))?;
             if had_frames && !has_frames(runtime) {
                 return Err("The new code never calls onFrame(), so it would show nothing".into());
@@ -338,11 +343,15 @@ registerAgent({{ game, world: () => world, commit }});
 
     impl Game {
         fn start(code: &str) -> Self {
+            Self::start_with(code, vec![])
+        }
+
+        fn start_with(code: &str, options: Vec<(String, String)>) -> Self {
             let folder = tempfile::tempdir().unwrap();
             fs::write(folder.path().join("hit.wav"), "sound").unwrap();
             let entry = folder.path().join("game.ts");
             fs::write(&entry, code).unwrap();
-            let mut session = Session::start(entry, false).unwrap();
+            let mut session = Session::start(entry, options, false).unwrap();
             session.limits.load = Duration::from_secs(60); // Test machines can be slow
             let mut game = Self { session, folder };
             game.frame();
@@ -404,6 +413,19 @@ registerAgent({{ game, world: () => world, commit }});
         assert_eq!(game.hp(), "98");
         game.hit();
         assert_eq!(game.hp(), "88");
+    }
+
+    #[test]
+    fn new_code_gets_what_the_command_gave() {
+        let asks = "__arcaneStart.known.push('level'); globalThis.level = __arcaneStart.given.level;";
+        let mut game = Game::start_with(&code(1, asks), vec![("level".into(), "3".into())]);
+        assert_eq!(game.eval("level"), "3");
+        game.write(&code(2, asks));
+        assert_eq!(game.reload().0, 200);
+        assert_eq!(game.eval("level"), "3");
+        // An edit that no longer asks is no reason to refuse it
+        game.write(&code(3, ""));
+        assert_eq!(game.reload().0, 200);
     }
 
     #[test]

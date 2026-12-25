@@ -2213,6 +2213,12 @@
         "runtime/testing/failure.test.ts > gives a different error for changed content, a stale world, a missing action and a refused one"
       ]
     },
+    "start-option-is-no-number": {
+      "breaks": "`--set level=three` starts a game at level NaN",
+      "caughtBy": [
+        "runtime/game/start.test.ts > refuse what is not of that type, and say what is"
+      ]
+    },
     "stick-pressed-in-every-frame": {
       "breaks": "A stick that is held moves the mark of a menu in every frame",
       "caughtBy": [

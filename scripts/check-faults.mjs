@@ -2207,6 +2207,14 @@ const faults = [
     caughtBy: [[HOST, "is a whole number for everything that is drawn, and nothing of a refused draw is left", /./]],
   },
   {
+    name: "start-option-is-no-number",
+    breaks: "`--set level=three` starts a game at level NaN",
+    file: "runtime/game/start.ts",
+    from: ' && text.trim() !== "" && Number.isFinite(Number(text))',
+    to: "",
+    caughtBy: [["runtime/game/start.test.ts", "refuse what is not of that type, and say what is", /./]],
+  },
+  {
     name: "touch-button-without-key",
     breaks: "A button on the screen takes the first binding of its action, which may be a gamepad",
     file: "runtime/input/touch.ts",
