@@ -131,6 +131,6 @@ Found while making and changing this game. Each entry was worked around here.
 - Touch was played by a script in Chromium, with the buttons alone at 390 by 844 pixels. No real phone and no real gamepad was tried.
 - Native and browser pictures come from software renderers. A native capture and a browser one differ in up to 1.3% of the pixels, most of them the marks of the path to the mouse, which is in the middle of the native window.
 - Random play and the routes show nothing about games that were not played. The shortest ways were searched for once per revision and are not checked again.
-- The [light](../../docs/spatial.md#light) was only timed on [one phone](../../docs/audits/lighting-elevation.md#the-second-run-on-the-same-iphone), with another scene. The game starts without it and without mist. T and M switch them on.
+- The [light](../../docs/spatial.md#light) was only timed on [one phone and one Mac](../../docs/audits/lighting-elevation.md#timing-a-real-graphics-chip), with another scene. The game starts without it and without mist. T and M switch them on.
 - The rules move everybody a whole tile at once. So that the mist has a trail, [ground-mist.ts](ground-mist.ts) lets the hole in it glide after them.
 - No sound.

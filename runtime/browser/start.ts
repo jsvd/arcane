@@ -8,7 +8,7 @@ import type { AudioPlayer } from "./audio.ts";
 import { createControls } from "./controls.ts";
 import { PageGamepads } from "./gamepad.ts";
 import { createPageHost } from "./host.ts";
-import { fitViewport, PageInput } from "./input.ts";
+import { fitViewport, PageInput, takesText } from "./input.ts";
 import type { Box } from "./input.ts";
 import { glyphs } from "./native.ts";
 import { createRenderer } from "./renderer.ts";
@@ -234,7 +234,8 @@ function listen(window: any, canvas: any, input: PageInput, audio: AudioPlayer, 
   const touch = (event: any) => input.touch(event.targetTouches, box());
   window.addEventListener("keydown", (event: any) => {
     audio.unlock();
-    if (input.keyDown(event)) event.preventDefault();
+    // Inside a shadow tree, the window only hears about its host
+    if (!takesText(event.composedPath()[0]) && input.keyDown(event)) event.preventDefault();
   });
   window.addEventListener("keyup", (event: any) => input.keyUp(event));
   window.addEventListener("mousemove", (event: any) => input.mouseMove(event, box()));
