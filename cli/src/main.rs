@@ -121,7 +121,7 @@ enum Commands {
         #[arg(long)]
         structured: bool,
     },
-    /// Type-check the project (fast, no tests). Use after every edit.
+    /// Check types, and that the images and sounds of the game exist (fast, no tests). Use after every edit.
     Check {
         /// Optional directory or entry file
         path: Option<String>,

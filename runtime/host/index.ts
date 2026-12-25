@@ -21,6 +21,9 @@ export const headless: HeadlessHost | null = page || ops?.op_read_frame
   ? null
   : createHeadlessHost({ physics, readText: ops?.op_read_text });
 
+// For `arcane check`, which looks whether they exist
+if (headless) (globalThis as any).__arcaneFiles = headless.files;
+
 export const host: Host = page ?? headless ?? createNativeHost(ops, physics!);
 
 /**

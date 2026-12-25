@@ -111,7 +111,39 @@ fn an_error_in_any_project_stops_before_the_tests() {
 }
 
 #[test]
-fn check_looks_at_the_scripts_in_tools_too_and_says_when_it_cannot() {
+fn check_finds_files_that_the_game_asks_for_and_that_do_not_exist() {
+    let check = |name: &str, code: &str, words: &[&str]| {
+        let root = folder(name, &["src/assets/bell.wav", "src/assets/hero.png"]);
+        assert!(Command::new(env!("CARGO_BIN_EXE_arcane")).args(["new", "game"]).current_dir(&root).output().unwrap().status.success());
+        for file in ["bell.wav", "hero.png"] {
+            fs::rename(root.join("src/assets").join(file), root.join("game/src/assets").join(file)).unwrap();
+        }
+        fs::write(root.join("game/src/visual.ts"), code).unwrap();
+        let (output, _) = arcane(&root, "game", words);
+        (output.status.success(), String::from_utf8_lossy(&output.stderr).replace('\\', "/"))
+    };
+    let game = |sound: &str, image: &str| format!(
+        "import {{ loadSound, loadTexture, onFrame }} from \"@arcane/runtime/rendering\";
+        for (const name of [\"bell\", \"{sound}\"]) loadSound(`assets/${{name}}.wav`);
+        onFrame(() => {{ loadTexture(\"{image}\"); }});"
+    );
+
+    let (ok, said) = check("files-there", &game("bell", "assets/hero.png"), &["check"]);
+    assert!(ok && said.contains("Found all 2 files"), "{said}");
+
+    let (ok, said) = check("files-missing", &game("bel", "art/hero.png"), &["check"]);
+    assert!(!ok && said.contains("assets/bel.wav (its folder has bell.wav, hero.png)"), "{said}");
+    assert!(said.contains("art/hero.png (there is no such folder)") && !said.contains("assets/bell.wav ("), "{said}");
+
+    // A game that needs a window is no mistake, and a single file is not run at all
+    let (ok, said) = check("files-throw", "throw new Error(\"no window\");", &["check"]);
+    assert!(ok && said.contains("Not checked") && said.contains("no window"), "{said}");
+    let (ok, said) = check("files-single", "throw new Error(\"no window\");", &["check", "src/visual.ts"]);
+    assert!(ok && !said.contains("no window"), "{said}");
+}
+
+#[test]
+fn check_looks_at_the_scripts_in_tools_too_and_says_what_it_does_not_know() {
     let game = ["tsconfig.json", "src/visual.ts", "tools/tsconfig.json"];
     let starts = |name, more: &[&str]| {
         let (output, starts) = arcane(&folder(name, &[&game, more].concat()), "", &["check"]);
@@ -121,6 +153,6 @@ fn check_looks_at_the_scripts_in_tools_too_and_says_when_it_cannot() {
     };
     let of = |folders: &[&str]| folders.iter().map(|folder| folder.to_string()).collect::<Vec<_>>();
     assert_eq!(starts("no-scripts", &[]), (of(&[""]), false));
-    assert_eq!(starts("no-node-types", &["tools/cat.ts"]), (of(&[""]), true));
+    assert_eq!(starts("no-node-types", &["tools/cat.ts"]), (of(&["", ".arcane/tools"]), true));
     assert_eq!(starts("scripts", &["tools/cat.ts", "node_modules/@types/node/package.json"]), (of(&["", "tools"]), false));
 }

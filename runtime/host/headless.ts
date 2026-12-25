@@ -15,6 +15,8 @@ export interface HeadlessHost extends Host {
   material(id: number): MaterialAsset | undefined;
   /** What {@link Host.load} was asked for when it returned this mesh. */
   mesh(id: number): MeshAsset | undefined;
+  /** Paths of the images and sounds that the game asked for. Nothing looks whether they exist. */
+  readonly files: ReadonlySet<string>;
   /** Names of the effects that are on, by ID. */
   readonly effects: ReadonlyMap<number, string>;
 }
@@ -40,6 +42,7 @@ export function createHeadlessHost(native: {
   const materials: MaterialAsset[] = [];
   const meshes: MeshAsset[] = [];
   const cached = new Map<string, number>();
+  const files = new Set<string>();
   const effects = new Map<number, string>();
   const counts = { shader: 0, effect: 0, sound: 0 };
 
@@ -60,6 +63,7 @@ export function createHeadlessHost(native: {
     texture: (id) => textures[id - 1],
     material: (id) => materials[id - 1],
     mesh: (id) => meshes[id - 1],
+    files,
     effects,
 
     readFrame() { return this.input; },
@@ -73,6 +77,7 @@ export function createHeadlessHost(native: {
       lastFrame = { ...frame, passes };
     },
     load(asset) {
+      if ("path" in asset && asset.path !== undefined) files.add(asset.path);
       switch (asset.type) {
         case "image": return texture(asset, `image:${asset.filtering}:${!!asset.raw}:${asset.path}`);
         case "color": return texture(asset, `color:${asset.name}`);
