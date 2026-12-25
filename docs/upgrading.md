@@ -251,7 +251,7 @@ A hit is a place to look at, and not a mistake. In a game of 9,600 lines it foun
 | A loop that plays many games with a scripted player | `playCorpus()` |
 | `registerHooks` so that Node finds `@arcane/runtime` | `node --import ./runtime/node.mjs tools/measure.ts` |
 | A hidden window and a client for the MCP server, to take pictures | `arcane call src/visual.ts play_frames '{"steps":[{"frames":60}],"capture":"walk.png"}'` |
-| Code that writes PNG files | `encodePng()` in `runtime/assets/png.mjs` |
+| Code that writes PNG files | [`runtime/assets/png.mjs`](../templates/default/docs/assets.md#pictures-from-your-own-script) |
 | A script that opens the page in a browser, with fingers and a notch | `node runtime/browser/play.mjs dist/web '["title"]'` |
 | `@types/node` only so that `tools/` is checked | `arcane check` looks at `tools/` without it too |
 | An icon or a manifest that you add to the page after the build | `--icon icon.png` of `runtime/browser/build.mjs` |
