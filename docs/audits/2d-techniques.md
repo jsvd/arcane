@@ -23,7 +23,7 @@ For [#178](https://github.com/jsvd/arcane/issues/178), 25 December 2026. What wo
 | 7 | Brush strokes: [Ciallo](https://research.adobe.com/publication/ciallo-gpu-accelerated-rendering-of-vector-brush-strokes) (2024) | A hand-drawn look | **19**: 2, 3, 2, 1, 1 | 6 to 12 |
 | 8 | Bounced light without leaks: [Holographic Radiance Cascades](https://arxiv.org/abs/2505.02041) (2025) | Dark behind thin walls | **16**: 1, 1, 3, 2, 1 | 5 to 10 |
 
-- **Gate 4 is open for the second.** The US patent [9,245,358](https://patents.google.com/patent/US9245358) is about making normal maps for 2D textures. We have no legal opinion. Someone has to look at it before this goes into the engine.
+- **Gate 4 is open for the second.** The US patent 9,245,358 is about making normal maps for 2D textures. We have no legal opinion. Someone has to look at it before this goes into the engine.
 - **First and second are close.** If smoke counts as something for one genre, both have 25.
 - **Against what was measured here:** none replaces [shadow rays](lighting-elevation.md), and the mist uses them. The eighth would close the leak through thin walls that this study found, not light between floors. Networks for [middle frames](sprite-inbetweening.md) and [layers](editable-layers.md) stay deferred.
 

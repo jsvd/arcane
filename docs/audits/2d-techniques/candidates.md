@@ -34,7 +34,7 @@ Everything under "Here", "Can fail" and "Days" is our own judgement. Days are th
 - **Here.** TypeScript when a texture is loaded or built. [Materials](../../architecture.md#materials) already take normal maps, also in `lightSpace`. Light in steps of the palette needs a small change in the shader.
 - **Exact?** The maps can be. The light is a picture.
 - **Gate 1.** Passes, because a script makes the maps. The network of 2025 does not pass on what we know: nobody saw whether trained weights are there, and one light map for each direction would have to be made and stored.
-- **Gate 4 is open.** *Seen in search results:* the US patent [9,245,358](https://patents.google.com/patent/US9245358), "Systems and methods for generating refined, high fidelity normal maps for 2D and 3D textures". Its text speaks of Sprite Kit, which is from Apple. [An application](https://patents.google.com/patent/US20150348285) has the same title. This page has no legal opinion. **The maintainer has to have it looked at before normal maps made from sprites go into the engine.**
+- **Gate 4 is open.** *Seen in search results:* the US patent 9,245,358, "Systems and methods for generating refined, high fidelity normal maps for 2D and 3D textures". Its text speaks of Sprite Kit, which is from Apple. [An application](https://patents.google.com/patent/US20150348285) has the same title. This page has no legal opinion. **The maintainer has to have it looked at before normal maps made from sprites go into the engine.**
 - **Can fail.** Figures look like balloons. The light that is painted into a sprite fights with the lamp. At 12 pixels of width there is little to see.
 - **Days:** 2 to 4, without the question of the patent.
 
@@ -129,7 +129,7 @@ Everything under "Here", "Can fail" and "Days" is our own judgement. Days are th
 ## To read, because it could change the order
 
 1. [Ignitement](https://unity.com/blog/real-time-fluid-simulation-fire-vfx-ignitement-breakdown): size of the grid and milliseconds. If it needs a strong card, candidate 1 loses.
-2. The patent [9,245,358](https://patents.google.com/patent/US9245358), by someone who can judge it. Candidate 2 stands or falls with it.
+2. The patent 9,245,358, by someone who can judge it. Candidate 2 stands or falls with it.
 3. [The comparison of normal maps for pixel art](https://arxiv.org/abs/2212.09692): which way works on figures of 12 pixels.
 4. [Dynamic Skinning](https://arxiv.org/abs/2610.40976): whether it works in the plane and what it costs.
 5. [A list of the SIGGRAPH 2026 papers](https://www.paperdigest.org/2026/07/siggraph-2026-papers-highlights/): we saw only its title, so good work from this year may be missing here.

@@ -1,6 +1,6 @@
 /**
- * Stretch and lag from the speed of the bones, on top of any animation. After the idea of "Dynamic Skinning" (Rohmer and
- * others, arXiv 2610.40976), of which we know only what search results showed: vertices are moved by filtered speeds of
+ * Stretch and lag from the speed of the bones, on top of any animation. After the idea of "Dynamic Skinning"
+ * (arXiv 2610.40976), of which we know only what search results showed: vertices are moved by filtered speeds of
  * the joints, later along a chain of bones, without a simulation. Every formula here is ours.
  *
  * It counts in steps of one sixtieth of a second and uses only numbers that are the same in every host, so a game could
