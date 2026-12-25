@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Once;
 
 use anyhow::{Context, Result};
-use arcane_core::scripting::{ArcaneRuntime, ImportMap};
+use arcane_core::scripting::{ArcaneRuntime, ImportMap, ModuleSpecifier};
 
 /// Type-check an entry file and run it without a window, for commands that then look at the game.
 pub fn load_headless(entry: &str) -> Result<ArcaneRuntime> {
@@ -73,9 +73,11 @@ pub fn create_import_map(base_dir: &Path) -> ImportMap {
     warn_about_other_version(base_dir);
 
     if let Some(runtime_path) = find_runtime(base_dir) {
-        // Convert to absolute path and then to file URL
         let runtime_abs = runtime_path.canonicalize().unwrap_or(runtime_path);
-        let runtime_url = format!("file://{}/", runtime_abs.display());
+        // Not by hand: a folder can hold characters that mean something in a URL, and Windows has other paths
+        let Ok(runtime_url) = ModuleSpecifier::from_directory_path(&runtime_abs).map(String::from) else {
+            return import_map; // A relative path has no URL
+        };
 
         let subpaths = [
             "state",
@@ -119,7 +121,7 @@ pub fn create_import_map(base_dir: &Path) -> ImportMap {
 
 #[cfg(test)]
 mod tests {
-    use super::other_version;
+    use super::{create_import_map, other_version};
 
     #[test]
     fn a_runtime_of_another_version_is_named() {
@@ -135,5 +137,20 @@ mod tests {
         assert!(with("0.1.0").unwrap().contains("is from version 0.1.0."));
         assert_eq!(with(env!("CARGO_PKG_VERSION")), None);
         std::fs::remove_dir_all(&runtime).unwrap();
+    }
+
+    #[test]
+    fn a_project_runs_in_a_folder_of_any_name() {
+        let folder = tempfile::tempdir().unwrap();
+        let project = folder.path().join("50% of my #1 game");
+        let state = project.join("runtime/state");
+        std::fs::create_dir_all(&state).unwrap();
+        std::fs::write(state.join("index.ts"), "export const answer: number = 42;").unwrap();
+        let test = project.join("a.test.ts");
+        std::fs::write(&test, r#"import { answer } from "@arcane/runtime/state";
+import { answer as same } from "@arcane/runtime/state/index.ts";
+(globalThis as any).__runTests = () => (globalThis as any).__reportTest("s", "t", answer + same === 84);"#).unwrap();
+        let summary = arcane_core::scripting::run_test_file_with_import_map(&test, create_import_map(&project)).unwrap();
+        assert_eq!(summary.passed, 1);
     }
 }
