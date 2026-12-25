@@ -31,7 +31,7 @@ describe("audio commands", () => {
     const sound = loadSound("test.wav");
     let first = 0;
     const sent = commands(() => {
-      first = playSound(sound, { volume: 0.5, loop: true, pan: -0.5, pitch: 1.2, lowPassFreq: 900 });
+      first = playSound(sound, { volume: 0.5, loop: true, pan: -0.5, pitch: 1.2, lowPassFreq: 900, echo: 0.3 });
       setInstanceVolume(first, 0.25);
       stopInstance(first);
       setBusVolume("ambient", 0.75);
@@ -41,7 +41,7 @@ describe("audio commands", () => {
     assert.deepEqual(sent, [
       {
         type: "play", sound, instance: first, volume: 0.5, loop: true, bus: "sfx", pan: -0.5, pitch: 1.2,
-        lowPassFreq: 900,
+        lowPassFreq: 900, echo: 0.3, echoDelay: 150,
       },
       { type: "instanceVolume", instance: first, volume: 0.25 },
       { type: "stop", instance: first },
@@ -58,13 +58,13 @@ describe("audio commands", () => {
     let instance = 0;
     const [play] = commands(() => {
       instance = playSoundAt(3, {
-        x: 340, y: 420, volume: 0.5, maxDistance: 600, refDistance: 200, bus: "voice", lowPassFreq: 800,
+        x: 340, y: 420, volume: 0.5, maxDistance: 600, refDistance: 200, bus: "voice", lowPassFreq: 800, echo: 0.25, echoDelay: 90,
       });
     });
     // 240 to the right and 320 down are 400 away: half of the way from 200 to 600
     assert.deepEqual(play, {
       type: "play", sound: 3, instance, volume: 0.25, loop: false, bus: "voice", pan: 0.4, pitch: 1,
-      lowPassFreq: 800,
+      lowPassFreq: 800, echo: 0.25, echoDelay: 90,
     });
     stopInstance(instance);
     setListenerPosition(0, 0);
@@ -155,7 +155,7 @@ describe("audio", () => {
 
   it("playSound with options does not throw", () => {
     playSound(1, { volume: 0.5, loop: true, bus: "sfx", pan: -0.5, pitch: 1.2 });
-    playSound(1, { pitchVariation: 0.1, lowPassFreq: 1000 });
+    playSound(1, { pitchVariation: 0.1, lowPassFreq: 1000, echo: 0.3, echoDelay: 100 });
   });
 
   it("playMusic returns InstanceId", () => {

@@ -53,7 +53,7 @@ The folder `build-<hash>` is named after its contents, so a browser never mixes 
 | Mouse | DOM events | |
 | Touch | All fingers. A tap is also a click, so a game for the mouse can be tapped. [Buttons](#phones) for the rest | A window gives no clicks for touches, and shows no buttons |
 | Gamepads | The first one, if the browser knows its layout | Sticks are not cleaned near the middle. Otherwise [the same](#gamepads) |
-| Sound | Web Audio | It starts with the first click, touch or key, as browsers demand. Short sounds before that are lost, often with that of the first key itself. Loops wait. Volume, sides and filter are computed as in a window |
+| Sound | Web Audio | It starts with the first click, touch or key, as browsers demand. Short sounds before that are lost, often with that of the first key itself. Loops wait. Volume, sides, filter and echo are computed as in a window |
 | Saves | `localStorage`, apart for each path on a site | A browser can delete them, and holds about 5 MB for a site |
 | Images | Decoded by the browser | They appear when they have arrived. Nothing waits for them |
 

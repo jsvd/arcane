@@ -46,7 +46,7 @@ Start with the errors that name something missing. Many others, such as `Paramet
 | `Cannot find module '@arcane/runtime/systems'` | The same |
 | `"@arcane/runtime/persistence" has no exported member 'saveGame'`, `'loadGame'`, `'enableAutoSave'` … | [Saves](#saves) |
 | `"@arcane/runtime/testing" has no exported member …`, or `'textureId' does not exist in type 'RecordedFrame'` | [Tests](#tests) |
-| `'reverb' does not exist in type 'PlayOptions'` | Remove it. It was never heard |
+| `'reverb' does not exist in type 'PlayOptions'` | `echo` and `echoDelay`. The old ones were never heard |
 | `… no exported member 'stopSound'` | `stopInstance(id)`, with the ID that `playSound()` returned, or `stopAll()`. The old one did nothing |
 | `… no exported member 'easingLinear'` | `linear` |
 | `… no exported member 'getTouchPosition'`, `'getTouchCount'`, `'getTouchWorldPosition'` | `getTouches()`. Follow a finger by its `id` |

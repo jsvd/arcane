@@ -26,7 +26,9 @@ export function createAudioPlayer(context: any, fail: (message: string) => void)
 
   const setVolume = ({ gain, volume, bus }: Sound) => { gain.gain.value = volume * buses[bus]; };
   const stop = (instance: number) => {
-    sounds.get(instance)?.source.stop();
+    const sound = sounds.get(instance);
+    sound?.source.stop();
+    sound?.gain.disconnect(); // The echo too
     sounds.delete(instance);
   };
 
@@ -48,6 +50,13 @@ export function createAudioPlayer(context: any, fail: (message: string) => void)
       const filter = context.createBiquadFilter();
       filter.frequency.value = c.lowPassFreq;
       out = out.connect(filter);
+    }
+    if (c.echo > 0) {
+      const behind = context.createDelay();
+      behind.delayTime.value = c.echoDelay / 1000;
+      const quiet = context.createGain();
+      quiet.gain.value = c.echo;
+      out.connect(behind).connect(quiet).connect(gain);
     }
     out.connect(gain).connect(panner).connect(master);
     setVolume(sound);

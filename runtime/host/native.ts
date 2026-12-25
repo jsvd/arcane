@@ -123,7 +123,7 @@ function submitAudio(ops: Ops, c: AudioCommand): void {
   switch (c.type) {
     case "play":
       return ops.op_play_sound(c.sound, c.instance, c.volume, c.loop, BUSES[c.bus], c.pan, c.pitch,
-        c.lowPassFreq);
+        c.lowPassFreq, c.echo, c.echoDelay);
     case "place":
       return ops.op_place_sounds(c.sounds.flatMap(({ instance, volume, pan }) => [instance, volume, pan]));
     case "stop": return ops.op_stop_instance(c.instance);

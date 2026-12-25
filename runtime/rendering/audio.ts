@@ -40,6 +40,10 @@ export type PlayOptions = {
   pitchVariation?: number;
   /** Low-pass filter cutoff frequency in Hz. 0 = disabled. Default: 0. */
   lowPassFreq?: number;
+  /** How loud the sound comes back once, compared with the sound itself. 0 = no echo. Default: 0. */
+  echo?: number;
+  /** Milliseconds until the echo, at most 1000. Default: 150. */
+  echoDelay?: number;
 };
 
 /** Options for {@link playSoundAt}. Distances are in world units. */
@@ -178,7 +182,7 @@ export function playSound(id: SoundId, options?: PlayOptions): InstanceId {
 
   draft.audio.push({
     type: "play", sound: id, instance: instanceId, volume, loop: loop_, bus, pan, pitch,
-    lowPassFreq: options?.lowPassFreq ?? 0,
+    lowPassFreq: options?.lowPassFreq ?? 0, echo: options?.echo ?? 0, echoDelay: Math.min(options?.echoDelay ?? 150, 1000),
   });
 
   return instanceId;

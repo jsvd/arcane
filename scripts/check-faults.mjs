@@ -2344,6 +2344,14 @@ const faults = [
     caughtBy: [[BROWSER, "are heard from where they are", /-0\.25/]],
   },
   {
+    name: "echo-in-the-window-only",
+    breaks: "A page plays a sound without its echo",
+    file: "runtime/browser/audio.ts",
+    from: "if (c.echo > 0) {",
+    to: "if (false) {",
+    caughtBy: [[BROWSER, "come back as an echo, which stops with them", /./]],
+  },
+  {
     name: "cells-bury-the-hit",
     breaks: "Tiles in sight are listed one by one until the list is full, and the lost HP behind them is cut",
     file: "runtime/agent/adapter.ts",

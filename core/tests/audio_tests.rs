@@ -112,7 +112,7 @@ fn a_sound_that_cannot_play_is_reported_as_ended() {
     for instance_id in [1, 2] {
         commands.send(AudioCommand::PlaySound {
             sound_id: 99, instance_id, volume: 1.0, looping: false, bus: AudioBus::Sfx, pan: 0.0, pitch: 1.0,
-            low_pass_freq: 0.0,
+            low_pass_freq: 0.0, echo: 0.0, echo_delay: Duration::ZERO,
         }).unwrap();
     }
     let next = || ended.recv_timeout(Duration::from_secs(10));

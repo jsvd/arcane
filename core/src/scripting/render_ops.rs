@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Duration;
 
 use deno_core::OpState;
 use deno_error::JsErrorBox;
@@ -319,6 +320,11 @@ fn audio_bus(bus: u32) -> AudioBus {
     AudioBus::from_u32(bus).unwrap_or(AudioBus::Sfx)
 }
 
+/// Milliseconds from a game. None is longer than 71 minutes, and nothing is shorter than 0.
+fn milliseconds(ms: f64) -> Duration {
+    Duration::from_micros((ms * 1000.0) as u32 as u64)
+}
+
 #[deno_core::op2(fast)]
 fn op_play_sound(
     state: &mut OpState,
@@ -330,6 +336,8 @@ fn op_play_sound(
     pan: f64,
     pitch: f64,
     low_pass_freq: f64,
+    echo: f64,
+    echo_delay: f64,
 ) {
     bridge(state).audio.push(AudioCommand::PlaySound {
         sound_id,
@@ -340,6 +348,8 @@ fn op_play_sound(
         pan: pan as f32,
         pitch: pitch as f32,
         low_pass_freq: low_pass_freq as f32,
+        echo: echo as f32,
+        echo_delay: milliseconds(echo_delay),
     });
 }
 

@@ -47,6 +47,8 @@ pub enum AudioCommand {
         pan: f32,
         pitch: f32,
         low_pass_freq: f32,
+        echo: f32,
+        echo_delay: Duration,
     },
     StopInstance { instance_id: u64 },
     SetInstanceVolume { instance_id: u64, volume: f32 },
@@ -160,10 +162,10 @@ pub fn start_audio_thread(rx: AudioReceiver, ended: mpsc::Sender<u64>) -> std::t
                 }
 
                 AudioCommand::PlaySound {
-                    sound_id, instance_id, volume, looping, bus, pan, pitch, low_pass_freq,
+                    sound_id, instance_id, volume, looping, bus, pan, pitch, low_pass_freq, echo, echo_delay,
                 } => {
                     let pan = Pan::new(pan);
-                    let effects = Effects { low_pass_freq, pan: pan.clone() };
+                    let effects = Effects { low_pass_freq, echo, echo_delay, pan: pan.clone() };
                     let started = match sounds.get(&sound_id) {
                         Some(data) => voice(data, looping, pitch, effects),
                         None => Err("it was not loaded".into()),
@@ -218,7 +220,7 @@ pub fn start_audio_thread(rx: AudioReceiver, ended: mpsc::Sender<u64>) -> std::t
 type AnySource = Box<dyn Source<Item = f32> + Send>;
 
 fn voice(data: &[u8], looping: bool, pitch: f32, effects: Effects) -> Result<Voice<AnySource>, Box<dyn std::error::Error>> {
-    // The pitch comes first, so that it does not change the filter
+    // The pitch comes first, so that it changes neither the echo nor the filter
     let sound = rodio::Decoder::new(Cursor::new(data.to_vec()))?.convert_samples().speed(pitch);
     Ok(Voice::new(if looping { Box::new(sound.repeat_infinite()) } else { Box::new(sound) }, effects))
 }

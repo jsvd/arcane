@@ -26,6 +26,13 @@ playMusic("forest-theme.ogg", 0.8);  // path, volume (0.0-1.0)
 crossfadeMusic("dungeon-theme.ogg", 2000, 0.8);  // 2s fade, 80% volume
 ```
 
+## Echo and Filter
+
+```typescript
+playSound(sfx, { echo: 0.3, echoDelay: 180 });  // comes back once, 0.18 s later, at 30% of its volume
+playSound(sfx, { lowPassFreq: 800 });           // as if behind a door
+```
+
 ## Sounds at a Place
 
 A sound gets quieter with its distance from the listener, and comes from the side on which it is:

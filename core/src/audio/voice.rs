@@ -1,6 +1,7 @@
-//! What happens to a sound on its way to the speakers: a low-pass filter, and left and right.
-//! A page does the same with the nodes of Web Audio in runtime/browser/audio.ts, with the same numbers.
+//! What happens to a sound on its way to the speakers: a low-pass filter, an echo, and
+//! left and right. A page does the same with the nodes of Web Audio in runtime/browser/audio.ts, with the same numbers.
 
+use std::collections::VecDeque;
 use std::f32::consts::{FRAC_PI_2, TAU};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -31,6 +32,9 @@ impl Pan {
 pub struct Effects {
     /// In Hz. 0 is no filter.
     pub low_pass_freq: f32,
+    /// How loud the echo is, compared with the sound. 0 is none.
+    pub echo: f32,
+    pub echo_delay: Duration,
     pub pan: Pan,
 }
 
@@ -39,6 +43,7 @@ pub struct Voice<I> {
     input: I,
     mono: bool,
     low_pass: Option<LowPass>,
+    echo: Option<Echo>,
     pan: Pan,
     /// The pan that these are for, and the parts of a frame that `panned` takes.
     parts: (f32, Frame),
@@ -49,11 +54,13 @@ impl<I: Source<Item = f32>> Voice<I> {
     pub fn new(input: I, effects: Effects) -> Self {
         let rate = input.sample_rate();
         let mono = input.channels() == 1;
+        let frames = (effects.echo_delay.as_secs_f64() * f64::from(rate)).round() as usize;
         let pan = effects.pan.get();
         Self {
             input,
             mono,
             low_pass: LowPass::new(effects.low_pass_freq, rate),
+            echo: (effects.echo > 0.0).then(|| Echo { volume: effects.echo, behind: VecDeque::from(vec![[0.0; 2]; frames]) }),
             pan: effects.pan,
             parts: (pan, parts(pan, mono)),
             right: None,
@@ -68,6 +75,16 @@ impl<I: Source<Item = f32>> Voice<I> {
         }
         let frame = [left, right];
         Some(self.low_pass.as_mut().map_or(frame, |filter| filter.run(frame)))
+    }
+
+    /// The echo of the end comes after the end.
+    fn read_with_echo(&mut self) -> Option<Frame> {
+        let now = self.read();
+        let Some(echo) = &mut self.echo else { return now };
+        echo.behind.extend(now);
+        let before = echo.behind.pop_front()?;
+        let now = now.unwrap_or_default();
+        Some([0, 1].map(|side| now[side] + echo.volume * before[side]))
     }
 
     fn panned(&mut self, [left, right]: Frame) -> Frame {
@@ -100,7 +117,7 @@ impl<I: Source<Item = f32>> Iterator for Voice<I> {
         if let Some(right) = self.right.take() {
             return Some(right);
         }
-        let frame = self.read()?;
+        let frame = self.read_with_echo()?;
         let [left, right] = self.panned(frame);
         self.right = Some(right);
         Some(left)
@@ -123,6 +140,11 @@ impl<I: Source<Item = f32>> Source for Voice<I> {
     fn total_duration(&self) -> Option<Duration> {
         None
     }
+}
+
+struct Echo {
+    volume: f32,
+    behind: VecDeque<Frame>,
 }
 
 /// A BiquadFilterNode of the type "lowpass" with the Q that it has by itself: 1 dB.
@@ -169,7 +191,7 @@ mod tests {
     const RATE: u32 = 1000;
 
     fn effects() -> Effects {
-        Effects { low_pass_freq: 0.0, pan: Pan::new(0.0) }
+        Effects { low_pass_freq: 0.0, echo: 0.0, echo_delay: Duration::ZERO, pan: Pan::new(0.0) }
     }
 
     fn heard(channels: u16, samples: &[f32], effects: Effects) -> Vec<Frame> {
@@ -207,6 +229,13 @@ mod tests {
         let first = [voice.next().unwrap(), voice.next().unwrap()];
         pan.set(1.0);
         assert_near(&[first, [voice.next().unwrap(), voice.next().unwrap()]], &[[0.5, 0.0], [0.0, 0.5]]);
+    }
+
+    #[test]
+    fn an_echo_repeats_a_sound_once_and_is_heard_to_its_end() {
+        let echo = Effects { echo: 0.5, echo_delay: Duration::from_millis(3), ..effects() };
+        assert_near(&heard(2, &[0.8, 0.4, 0.2, 0.0], echo),
+            &[[0.8, 0.4], [0.2, 0.0], [0.0, 0.0], [0.4, 0.2], [0.1, 0.0]]);
     }
 
     #[test]

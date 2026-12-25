@@ -634,16 +634,16 @@ describe("sounds in a page", () => {
     const nodes: any[] = [];
     const make = (kind: string) => () => {
       const node: any = {
-        kind, to: [], connect(next: unknown) { node.to.push(next); return next; },
+        kind, to: [], connect(next: unknown) { node.to.push(next); return next; }, disconnect() { node.to = []; },
         start() {}, stop() { node.stopped = true; },
       };
-      for (const name of ["gain", "pan", "playbackRate", "frequency"]) node[name] = { value: 0 };
+      for (const name of ["gain", "pan", "playbackRate", "frequency", "delayTime"]) node[name] = { value: 0 };
       nodes.push(node);
       return node;
     };
     const context = {
       state, destination: make("speakers")(), createGain: make("gain"), createStereoPanner: make("panner"),
-      createBiquadFilter: make("filter"), createBufferSource: make("source"), decodeAudioData: async () => ({}),
+      createBiquadFilter: make("filter"), createDelay: make("delay"), createBufferSource: make("source"), decodeAudioData: async () => ({}),
     };
     const player = createAudioPlayer(context, (message) => { throw new Error(message); });
     player.add(1, Promise.resolve(new ArrayBuffer(0)), "a.wav");
@@ -651,7 +651,7 @@ describe("sounds in a page", () => {
     return { player, context, sources: () => nodes.filter(({ kind }) => kind === "source") };
   }
   const play = (instance: number, more = {}): AudioCommand => ({
-    type: "play", sound: 1, instance, volume: 1, loop: false, bus: "sfx", pan: 0, pitch: 1, lowPassFreq: 0, ...more,
+    type: "play", sound: 1, instance, volume: 1, loop: false, bus: "sfx", pan: 0, pitch: 1, lowPassFreq: 0, echo: 0, echoDelay: 0, ...more,
   });
 
   it("report each one that ended or was not played, but none that was stopped", async () => {
@@ -664,6 +664,19 @@ describe("sounds in a page", () => {
     assert.deepEqual(player.takeEnded(), [2, 3]);
     assert.deepEqual(player.takeEnded(), []);
     assert.equal(player.playing, 1);
+  });
+
+  it("come back as an echo, which stops with them", async () => {
+    const { player, sources } = await createPlayer();
+    player.run([play(1, { lowPassFreq: 800, echo: 0.3, echoDelay: 250, volume: 0.5 })]);
+    const [filter] = sources()[0].to;
+    assert.deepEqual([filter.kind, filter.frequency.value], ["filter", 800]);
+    const [behind, loudness] = filter.to;
+    assert.deepEqual([behind.kind, behind.delayTime.value, behind.to[0].gain.value], ["delay", 0.25, 0.3]);
+    assert.equal(behind.to[0].to[0], loudness);
+    assert.deepEqual([loudness.gain.value, loudness.to[0].kind], [0.5, "panner"]);
+    player.run([{ type: "stop", instance: 1 }]);
+    assert.deepEqual(loudness.to, []);
   });
 
   it("are heard from where they are", async () => {
