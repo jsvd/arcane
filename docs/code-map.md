@@ -493,7 +493,11 @@ arcane/
 │   ├── bench-host.mjs             — Measures the two hosts
 │   ├── compare-hosts.mjs          — Every demo on both hosts, frame by frame
 │   ├── bench-modules.mjs          — Step of the encounter with and without modules
+│   ├── bench-fields.mjs           — One distance field against a path for each of 200 figures
+│   ├── bench-levels.mjs           — Time and memory of level generation, also of another checkout
+│   ├── bench-maps.mjs             — Caves, rooms, trees and mazes for the other benchmarks
 │   ├── bench-paths.mjs            — How many paths over caves, rooms, trees and mazes take over 2 ms
+│   ├── bench-views.mjs            — Fields of view: time, and pairs of tiles where only one sees the other
 │   ├── bench-recording.mjs        — Cost of recordings, seek and fork
 │   ├── bench-trace.mjs            — Cost of tracing
 │   ├── measure-enemy-control.mjs  — Baseline of the enemy experiment
