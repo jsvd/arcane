@@ -204,6 +204,10 @@ export {
 export type { SpaceLight, SpaceLightOptions, SpaceLightReport } from "./space-light.ts";
 export { lightSpace, _resetSpaceLightWarning } from "./space-light.ts";
 
+// Mist
+export type { MistGust, MistMover, MistOptions } from "./mist.ts";
+export { drawMist, _resetMist } from "./mist.ts";
+
 // Text
 export type { BitmapFont, TextOptions, TextMeasurement, TextOutline, TextShadow, MSDFFont, MSDFGlyph, TextAlign, TextLayoutOptions } from "./text.ts";
 export { loadFont, getDefaultFont, getDefaultMSDFFont, loadMSDFFont, measureText, drawText, wrapText, drawTextWrapped, drawTextAligned } from "./text.ts";

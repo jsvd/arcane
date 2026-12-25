@@ -10,7 +10,9 @@ use super::depth_stencil::Stencil;
 use super::gpu::GpuContext;
 use super::lighting::LightingUniform;
 use super::material::{Material, Materials};
+use super::frame::Pass;
 use super::mesh::{Mesh, MeshData, MeshUse};
+use super::mist::{MistPipeline, ReachSprites};
 use super::space_light::{PlaceInstance, SpaceLighting, SpaceLights, SpritePlace};
 use super::texture::TextureStore;
 
@@ -19,6 +21,8 @@ pub const BLEND_ALPHA: u8 = 0;
 pub const BLEND_ADDITIVE: u8 = 1;
 pub const BLEND_MULTIPLY: u8 = 2;
 pub const BLEND_SCREEN: u8 = 3;
+/// Keeps the larger number. For [`MistPipeline`], and no sprite can ask for it.
+pub(super) const BLEND_HIGHEST: u8 = 4;
 
 /// A sprite draw command queued from TypeScript.
 /// `x, y, w, h` are in the units of its [`Pass`](super::Pass).
@@ -146,7 +150,7 @@ struct QuadVertex {
 /// Per-instance data for each sprite.
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
-struct SpriteInstance {
+pub(super) struct SpriteInstance {
     world_pos: [f32; 2],
     size: [f32; 2],
     uv_offset: [f32; 2],
@@ -158,7 +162,7 @@ struct SpriteInstance {
 
 impl SpriteInstance {
     /// Without a depth in the area of a mask, which has none.
-    fn new(cmd: &SpriteCommand, has_depth: bool) -> Self {
+    pub fn new(cmd: &SpriteCommand, has_depth: bool) -> Self {
         // A flip negates the UV and shifts the offset
         let (uv_x, uv_w) = if cmd.flip_x { (cmd.uv_x + cmd.uv_w, -cmd.uv_w) } else { (cmd.uv_x, cmd.uv_w) };
         let (uv_y, uv_h) = if cmd.flip_y { (cmd.uv_y + cmd.uv_h, -cmd.uv_h) } else { (cmd.uv_y, cmd.uv_h) };
@@ -232,6 +236,10 @@ fn blend_state_for(mode: u8) -> wgpu::BlendState {
                 operation: BlendOperation::Add,
             },
         },
+        BLEND_HIGHEST => {
+            let highest = BlendComponent { src_factor: BlendFactor::One, dst_factor: BlendFactor::One, operation: BlendOperation::Max };
+            wgpu::BlendState { color: highest, alpha: highest }
+        }
         _ => wgpu::BlendState::ALPHA_BLENDING, // unknown → default to alpha
     }
 }
@@ -280,7 +288,7 @@ impl SpriteShader {
         Self { name, layout, module, functions, mesh_functions, format, places: true, pipelines: RefCell::default() }
     }
 
-    fn pipeline(
+    pub fn pipeline(
         &self, device: &wgpu::Device, blend: u8, phase: Phase, stencil: Stencil, mesh: bool,
     ) -> wgpu::RenderPipeline {
         let mut pipelines = self.pipelines.borrow_mut();
@@ -419,6 +427,7 @@ pub struct SpritePipeline {
     format: wgpu::TextureFormat,
     materials: Option<Materials>,
     space_lights: Option<SpaceLights>,
+    mist: Option<MistPipeline>,
     meshes: HashMap<u32, Mesh>,
 }
 
@@ -599,6 +608,7 @@ impl SpritePipeline {
             format: surface_format,
             materials: None,
             space_lights: None,
+            mist: None,
             meshes: HashMap::new(),
         }
     }
@@ -624,6 +634,7 @@ impl SpritePipeline {
     pub fn clear_materials(&mut self) {
         self.materials = None;
         self.space_lights = None;
+        self.mist = None;
     }
 
     /// Light sprites that have a place with these lights, until the next call. `None` lights them like the others.
@@ -645,6 +656,32 @@ impl SpritePipeline {
         let lights = self.space_lights.as_mut().unwrap();
         lights.on = true;
         lights.write(queue, lighting);
+    }
+
+    /// Let the air in the mist of a pass move, and draw its picture. It is one of the draws of the pass afterwards. It takes
+    /// the light of `space`, or else its ambient light.
+    pub fn move_mist(
+        &mut self, device: &wgpu::Device, queue: &wgpu::Queue, textures: &TextureStore, pass: &Pass, space: Option<&SpaceLighting>,
+    ) {
+        let Some(mist) = &pass.mist else { return };
+        let lighting = space.cloned().unwrap_or(SpaceLighting { rays: true, ambient: mist.ambient, ..Default::default() });
+        let lighting = SpaceLighting { view: mist.view, ..lighting }.to_uniform();
+        self.materials(device, queue);
+        let (materials, camera, texture) = (self.materials.as_ref().unwrap(), &self.camera_bind_group_layout, &self.texture_bind_group_layout);
+        let size = std::mem::size_of_val(&lighting) as u64;
+        let pipeline = self.mist.get_or_insert_with(|| MistPipeline::new(device, self.format, camera, texture, size));
+        queue.write_buffer(&pipeline.space, 0, bytemuck::bytes_of(&lighting));
+        let lights = materials.bind_lighting(device, &pipeline.space_layout, &self.world.lighting_buffer, None, Some(&pipeline.space));
+        pipeline.prepare(device, queue, mist, ReachSprites {
+            textures, sprites: &pass.sprites, lights: &lights, quad: (&self.vertex_buffer, &self.index_buffer),
+        });
+    }
+
+    /// Put the mist over the world in a render pass. Returns the draw calls.
+    pub(super) fn draw_mist(&self, device: &wgpu::Device, render_pass: &mut wgpu::RenderPass<'_>, stencil: Stencil) -> u32 {
+        let Some(mist) = &self.mist else { return 0 };
+        mist.over(device, render_pass, &self.world.camera_bind_group, stencil);
+        1
     }
 
     /// Upload a mesh once. Sprites draw it by its ID.

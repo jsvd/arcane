@@ -11,8 +11,8 @@ use deno_core::OpState;
 
 use super::render_ops::RenderBridgeState;
 use crate::renderer::{
-    Area, DirectionalLight, EmissiveSurface, GeoCommand, Mask, MeshUse, Occluder, Pass, PointLight, SdfCommand, SdfFill,
-    ShaderUse, SpaceBox, SpaceLight, SpaceLighting, SpotLight, SpriteCommand, SpritePlace, SHADER_SLOTS,
+    Area, DirectionalLight, EmissiveSurface, GeoCommand, Mask, MeshUse, Mist, Occluder, Pass, PointLight, SdfCommand, SdfFill,
+    ShaderUse, SpaceBox, SpaceLight, SpaceLighting, SpotLight, SpriteCommand, SpritePlace, LOOK_FLOATS, SHADER_SLOTS, STEP_FLOATS,
 };
 
 type Bridge = Rc<RefCell<RenderBridgeState>>;
@@ -246,6 +246,30 @@ fn with_pass(state: &mut OpState, add: impl FnOnce(&mut Pass)) {
     }
 }
 
+/// Lay mist over the pass that was started last. `sizes` has the layer, 1 for fresh air, the cells and the dots. `steps` has
+/// the numbers of all steps one after the other, and `light` the view and the ambient light.
+#[deno_core::op2(fast)]
+fn op_draw_mist(
+    state: &mut OpState, #[buffer] sizes: &[u8], #[buffer] walls: &[u8], #[buffer] steps: &[u8], #[buffer] look: &[u8], #[buffer] light: &[u8],
+) {
+    let (Some(sizes), Some(light)) = (records(sizes, 6).next(), records(light, 6).next()) else { return };
+    let [layer, fresh, cells_x, cells_y, dots_x, dots_y] = [0, 1, 2, 3, 4, 5].map(|i| sizes[i].to_bits());
+    let look = records(look, LOOK_FLOATS).next().map(<[f32]>::to_vec);
+    with_pass(state, |pass| {
+        pass.mist = look.map(|look| Mist {
+            layer: layer as i32,
+            fresh: fresh == 1,
+            cells: [cells_x, cells_y],
+            walls: walls.to_vec(),
+            steps: records(steps, STEP_FLOATS).map(<[f32]>::to_vec).collect(),
+            dots: [dots_x, dots_y],
+            look,
+            view: [light[0], light[1], light[2]],
+            ambient: [light[3], light[4], light[5]],
+        });
+    });
+}
+
 /// Number of four-byte values per sprite in the batch buffer.
 /// Layout: [texture_id, x, y, w, h, layer, uv_x, uv_y, uv_w, uv_h,
 ///          tint_r, tint_g, tint_b, tint_a, rotation, origin_x, origin_y,
@@ -437,6 +461,7 @@ deno_core::extension!(
         op_add_occluder,
         op_light_space,
         op_add_space_light,
+        op_draw_mist,
         op_use_shader,
         op_set_effect_param,
         op_begin_pass,
