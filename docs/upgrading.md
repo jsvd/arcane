@@ -28,6 +28,7 @@ cargo install arcane-engine --locked
 rm -r runtime types docs
 cp -r /tmp/my-game/runtime /tmp/my-game/types /tmp/my-game/docs .
 cp -r /tmp/my-game/AGENTS.md /tmp/my-game/CLAUDE.md /tmp/my-game/.claude .
+cp -n /tmp/my-game/HANDOFF.md .   # keeps yours, if there is one
 arcane check
 ```
 
