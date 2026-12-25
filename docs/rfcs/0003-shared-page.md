@@ -74,7 +74,7 @@ One model and a scripted person show what can go wrong, not how often, and not w
 
 ## Security
 
-The server can change files, so it is stricter than the [inspector](../agent-tooling.md#mcp-server). It listens on 127.0.0.1, refuses a foreign `Host`, and takes an `Origin` only from its own address. Tests send each of these. It writes only in the folder of the game, never to a branch or the index of the person. **An offered change is code, and trying it runs it**, as checking out the branch would. There is no login, so a phone needs a tunnel or the static page.
+The server can change files, so it is stricter than the [inspector](../agent-tooling.md#mcp-server). It listens on 127.0.0.1, refuses a foreign `Host`, and takes an `Origin` only from its own address. Tests send each of these. It writes only in the folder of the game and in `.arcane`, never to a branch or the index of the person. Git keeps the files of each tried version as loose objects until it cleans up. **An offered change is code, and trying it runs it**, as checking out the branch would. There is no login, so a phone needs a tunnel or the static page.
 
 ## Watching a person play
 
