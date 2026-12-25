@@ -645,11 +645,11 @@ Every pixel tested every box for every lamp. On an iPhone that cost 11.8 ms for 
 ### Rationale
 - Script does the same as before, batches do not change, and frames without `lightSpace()` never load this shader.
 - The pictures are the same byte for byte, see [the numbers](audits/lighting-elevation.md#skipping-boxes-that-cannot-matter).
-- **The cost:** for ground that is one large sprite nothing can be left out, and the masks make the loop longer, 1.3 to 1.5 times on software rendering. **On an iPhone it is 1.23 times**, 14.5 ms instead of 11.8, and the level of the benchmark takes [3.4 ms](audits/lighting-elevation.md#the-second-run-on-the-same-iphone). Corners test every box for every lamp in reach. For 1,000 sprites, 4 lamps and 256 boxes that took under a tenth of what the pixels took before, on software rendering too.
+- **The cost:** for ground that is one large sprite nothing can be left out, and masks that every pixel reads made it 1.24 times as slow on an iPhone. So the corners also say when a lamp has every box, and then a pixel counts through the boxes and reads no mask. With that it is [1.04 times](audits/lighting-elevation.md#which-loop-is-the-fastest), 12.3 ms instead of 11.8, and the level of the benchmark takes 3.5 ms. Corners test every box for every lamp in reach. For 1,000 sprites, 4 lamps and 256 boxes that took under a tenth of what the pixels took before, on software rendering too.
 - Multiplying with one divided by the direction, instead of dividing six times for each box, saved 11 to 15% there. It changed pixels where a lamp hangs in the plane of a side, so it is not done.
 - **Fewer pixels** help as much: `setMaxPixelRatio()` limits what a page draws. It is off, because it makes edges softer.
 
-**This would change it:** a phone on which the level of the benchmark still costs more than 4 ms, or on which the worst case got more than a tenth slower. The second came: [#200](https://github.com/jsvd/arcane/issues/200).
+**This would change it:** a phone on which the level of the benchmark still costs more than 4 ms, or on which the worst case got more than a tenth slower. The second came on the first phone, and [#200](https://github.com/jsvd/arcane/issues/200) corrected it.
 
 ---
 

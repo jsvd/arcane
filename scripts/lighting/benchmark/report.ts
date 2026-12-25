@@ -1,8 +1,7 @@
 /** Turns a run into words, a table and a text to copy. */
-import { LOOP_LIGHTS, LOOPS } from "./loops.ts";
-import { costOf, median, MIN_ROUNDS, quantile, slowdown } from "./measure.ts";
+import { costOf, MIN_ROUNDS, slowdown } from "./measure.ts";
 import type { Cost, Run } from "./measure.ts";
-import { BOXES, darkOf, LAMPS, LEVEL_BOXES, NO_LIGHT, sameLight, TYPICAL } from "./scene.ts";
+import { BOXES, LAMPS, LEVEL_BOXES, NO_LIGHT, sameLight, TYPICAL } from "./scene.ts";
 import type { Light } from "./scene.ts";
 
 /** Milliseconds that a frame has when the display shows 60 in a second. */
@@ -35,8 +34,8 @@ export function nameOf({ kind, lamps, boxes }: Light): string {
   return [KINDS[kind], ...(boxes ? [count(boxes, "box")] : []), ...(lamps ? [count(lamps, "lamp")] : [])].join(", ");
 }
 
-export const costAt = (run: Run, size: number, light: Light, loop?: string): Cost => {
-  const job = run.jobs.findIndex((other) => other.size === size && other.loop === loop && sameLight(other.light, light));
+export const costAt = (run: Run, size: number, light: Light): Cost => {
+  const job = run.jobs.findIndex((other) => other.size === size && sameLight(other.light, light));
   return job < 0 ? { ms: NaN, spread: NaN } : costOf(run, job);
 };
 
@@ -74,11 +73,15 @@ export function warnings(run: Run, { stopped, interruptions }: Pick<About, "stop
   ];
 }
 
-const cell = ({ ms, spread }: Cost) => Number.isNaN(ms) ? "-" : `${formatMs(ms)}±${formatMs(spread)}`;
-
 export function reportText(run: Run, about: About): string {
+  const cell = ({ ms, spread }: Cost) => Number.isNaN(ms) ? "-" : `${formatMs(ms)}±${formatMs(spread)}`;
   return [
-    "Arcane light benchmark, version 2", ...headOf(run, about),
+    "Arcane light benchmark, version 2",
+    `Device: ${about.device}`, `Graphics: ${about.gpu}`, `Browser: ${about.browser}`,
+    `Method: ${about.method}`,
+    `${count(run.rounds.length, "round")} in ${Math.round(run.seconds)} s. Three times the pictures took ${(run.growth * 3).toFixed(2)} times as long. ` +
+      `At the end the same work took ${slowdown(run).toFixed(2)} times as long as at first.`,
+    ...warnings(run, about).map((text) => `Warning: ${text}`),
     `Milliseconds for one frame, median ± half the middle half. Columns: ${LAMPS.join(", ")} lamps. All but "none" are what the light adds to it.`,
     ...about.sizes.flatMap(({ name, width, height, viewport }, size) => [
       "", `${name}: ${width}x${height} pixels, the game sees ${viewport.width}x${viewport.height}`,
@@ -87,50 +90,4 @@ export function reportText(run: Run, about: About): string {
         `${title.toLowerCase().replace(/, (\d+)/, " $1 boxes")}${lights.length === 1 ? ` with ${lights[0].lamps} lamps` : ""}: ${lights.map((light) => cell(costAt(run, size, light))).join("  ")}`),
     ]),
   ].join("\n");
-}
-
-const headOf = (run: Run, about: About): string[] => [
-  `Device: ${about.device}`, `Graphics: ${about.gpu}`, `Browser: ${about.browser}`,
-  `Method: ${about.method}`,
-  `${count(run.rounds.length, "round")} in ${Math.round(run.seconds)} s. Three times the pictures took ${(run.growth * 3).toFixed(2)} times as long. ` +
-    `At the end the same work took ${slowdown(run).toFixed(2)} times as long as at first.`,
-  ...warnings(run, about).map((text) => `Warning: ${text}`),
-];
-
-// --- The loops over boxes ---
-
-/** For a narrow table. */
-export const shortName = ({ kind, lamps, boxes }: Light): string => `${KINDS[kind]} ${boxes}×${lamps}`;
-
-/** The fastest loop in the worst case, against that of today and that of before #170. */
-export function loopSentence(run: Run): string {
-  const costs = LOOPS.map(({ name }) => ({ name, ms: costAt(run, 0, LOOP_LIGHTS[0], name).ms })).filter(({ ms }) => !Number.isNaN(ms));
-  const of = (name: string) => formatMs(costs.find((cost) => cost.name === name)?.ms ?? NaN);
-  if (!costs.length) return `${nameOf(LOOP_LIGHTS[0])} were not timed.`;
-  const best = costs.reduce((a, b) => b.ms < a.ms ? b : a);
-  return `${nameOf(LOOP_LIGHTS[0])}: "${best.name}" is the fastest with ${formatMs(best.ms)} ms. The engine takes ${of("now")}, and took ${of("before")} before.`;
-}
-
-export function loopText(run: Run, about: About): string {
-  const [{ width, height, viewport }] = about.sizes;
-  return [
-    "Arcane light loops, version 2", ...headOf(run, about),
-    `${width}x${height} pixels, the game sees ${viewport.width}x${viewport.height}. Milliseconds that light adds to a frame, median ± half the middle half.`,
-    ...LOOPS.map(({ name, what }) => `${name}: ${what}`),
-    "", `boxes×lamps: ${LOOPS.map(({ name }) => name).join("  ")}`,
-    ...LOOP_LIGHTS.map((light) => `${shortName(light).toLowerCase()}: ${LOOPS.map(({ name }) => cell(costAt(run, 0, light, name))).join("  ")}`),
-    "", `Compared within each round, so that heat counts less. Ground as parts of "before", levels as parts of "now":`,
-    ...LOOP_LIGHTS.map((light) => `${shortName(light).toLowerCase()}: ${LOOPS.map(({ name }) => {
-      const { ms, spread } = partOf(run, light, name, light.kind === "level" ? "now" : "before");
-      return Number.isNaN(ms) ? "-" : `${ms.toFixed(3)}±${spread.toFixed(3)}`;
-    }).join("  ")}`),
-  ].join("\n");
-}
-
-/** What a loop costs, divided by the cost of another one in the same round. */
-export function partOf(run: Run, light: Light, loop: string, other: string): Cost {
-  const at = (light: Light, loop?: string) => run.jobs.findIndex((job) => job.loop === loop && sameLight(job.light, light));
-  const [dark, one, two] = [at(darkOf(light)), at(light, loop), at(light, other)];
-  const parts = run.rounds.map((times) => (times[one] - times[dark]) / (times[two] - times[dark]));
-  return { ms: median(parts), spread: (quantile(parts, 0.75) - quantile(parts, 0.25)) / 2 };
 }

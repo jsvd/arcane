@@ -1,9 +1,9 @@
 // Node 24. Does lightSpace() leave out only boxes that shade nothing? Draws the same frames in Chromium with the shader as it
 // is and with one that tests every box, and compares all bytes. It also counts the tests of a box for each pixel.
-// node scripts/lighting/check-skips.mjs [--random 200] [--seed 1] [--against <revision>] [--broken] [--loops]
+// node scripts/lighting/check-skips.mjs [--random 200] [--seed 1] [--against <revision>] [--broken]
 //
 // --against compares with the shader of a revision instead. --broken puts faults into the shader, and the random scenes have
-// to notice each. --loops also draws with each loop of benchmark/loops.ts, which may change nothing. Needs Chromium, as check-browser.mjs. It draws on the CPU, so no GPU is needed. Three to ten minutes.
+// to notice each. Needs Chromium, as check-browser.mjs. It draws on the CPU, so no GPU is needed. Three to ten minutes.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -15,7 +15,7 @@ import { launch, serve, SOFTWARE_GPU } from "../../runtime/browser/chrome.mjs";
 import { root } from "../agent/window.mjs";
 
 const { values: options } = parseArgs({ options: {
-  random: { type: "string", default: "200" }, seed: { type: "string", default: "1" }, against: { type: "string" }, broken: { type: "boolean" }, loops: { type: "boolean" },
+  random: { type: "string", default: "200" }, seed: { type: "string", default: "1" }, against: { type: "string" }, broken: { type: "boolean" },
 } });
 
 // --- Frames, with everything that they show ---
@@ -135,6 +135,25 @@ function randomScene(seed) {
   });
   keep(seed % 2 ? "random, on a grid" : "random", String(seed), 800, 600);
 }
+
+/** Ground that is one sprite, under a few plates and lamps. Each lamp then has every box, which the random scenes hardly have. */
+for (const shadows of ["rays", "floors"]) {
+  for (const count of [1, 5, 33]) {
+    recordFrame(() => {
+      setBackgroundColor({ r: 0, g: 0, b: 0 });
+      setAmbientLight(1, 1, 1);
+      setCamera(0, 0);
+      const view = { tileW: 64, tileH: 32, tileZ: 32 };
+      const plate = (i) => ({ id: `plate ${i}`, area: { x0: 300 + i % 6 * 90, y0: 250 + Math.floor(i / 6) * 90, x1: 340 + i % 6 * 90, y1: 290 + Math.floor(i / 6) * 90 }, bottom: 24, top: 40 });
+      drawSprite({ color: { r: 1, g: 1, b: 1, a: 1 }, x: 0, y: 0, w: 800, h: 600, inSpace: { area: { x0: -1e5, y0: -1e5, x1: 1e5, y1: 1e5 }, bottom: -16, top: 0 } });
+      lightSpace({
+        solids: Array.from({ length: count }, (_, i) => plate(i)), view, ambient: { r: 0, g: 0, b: 0 }, shadows,
+        lights: [[500, 300], [700, 600], [350, 700]].map(([x, y]) => ({ x, y, z: 200, radius: 1e5, intensity: 1.2 })),
+      });
+    });
+    keep(`ground under plates, ${shadows}`, String(count), 800, 600);
+  }
+}
 const { warn } = console;
 console.warn = () => {}; // Some have more boxes than fit
 for (let i = 0; i < Number(options.random); i++) randomScene(Number(options.seed) + i);
@@ -152,7 +171,7 @@ function replaced(code, ...changes) {
 }
 /** Count tests in tally[0] and pixels in tally[1], hidden and empty ones included. */
 const counting = (code) => replaced(code,
-  ["fn shade_space(in: SpaceVertex) -> vec4<f32> {", "fn shade_space(in: SpaceVertex) -> vec4<f32> {\n    atomicAdd(&tally[1], 1u);"],
+  ...["in", "given"].map((name) => `fn shade_space(${name}: SpaceVertex) -> vec4<f32> {`).filter((start) => code.includes(start)).map((start) => [start, `${start}\n    atomicAdd(&tally[1], 1u);`]),
   code.includes("fn stops(")
     ? ["    let low = space.boxes[box].low.xyz;\n    let high = space.boxes[box].high.xyz;\n    if space.counts.z == 0u {\n        // Floors", "    atomicAdd(&tally[0], 1u);\n    let low = space.boxes[box].low.xyz;\n    let high = space.boxes[box].high.xyz;\n    if space.counts.z == 0u {\n        // Floors"]
     : ["        let low = space.boxes[i].low.xyz;", "        atomicAdd(&tally[0], 1u);\n        let low = space.boxes[i].low.xyz;"],
@@ -169,13 +188,10 @@ if (options.broken) {
     "only the top of a box counts": replaced(variants.now, ["(lamp.x > high.x && ", "(false && "]),
     "figures are not shaded by what they stand in partly": replaced(variants.now, ["all(box_low <= low) && all(high <= box_high)", "all(box_low < high) && all(low < box_high)"]),
     "lamps end too early": replaced(variants.now, [">= lamp.w + SLACK", ">= lamp.w * 0.95"]),
-    "lamps with shared words take turns": replaced(variants.now, ["return (lamp & ((WORDS >> shift) - 1u)) << shift;", "return min(lamp << shift, WORDS - (1u << shift));"], ["found.boxes[word / 4u][word % 4u] |= 1u << (b % 32u);", "found.boxes[word / 4u][word % 4u] = 1u << (b % 32u);"]),
+    "lamps with shared words take turns": replaced(variants.now, ["return (lamp & ((WORDS >> shift) - 1u)) << shift;", "return min(lamp << shift, WORDS - (1u << shift));"], ["found.boxes[0] |= in_vector", "found.boxes[0] = in_vector"]),
+    "a lamp that has every box forgets the last one": replaced(variants.now, ["for (var box = 0u; box < space.counts.y; box", "for (var box = 0u; box + 1u < space.counts.y; box"]),
+    "a lamp claims every box though one is left out": replaced(replaced(variants.now, ["                every = false;", ""]), ["box < space.counts.y; box = box + 1u", "box < space.counts.y / 2u; box = box + 1u"]),
   });
-}
-
-if (options.loops) {
-  const { ALL_LOOPS } = await import("./benchmark/loops.ts");
-  for (const { name, change } of ALL_LOOPS) if (name !== "now") variants[`loop ${name}`] = change(variants.now);
 }
 
 // --- In the browser ---
@@ -291,13 +307,12 @@ for (const [group, list] of groups) {
 console.log("Tests of a box and shaded pixels, for each pixel of the picture. Empty and hidden pixels of sprites count too.");
 console.table(rows);
 const unseen = [];
-for (const name of Object.keys(variants).slice(2).filter((name) => !name.startsWith("loop "))) {
+for (const name of Object.keys(variants).slice(2)) {
   const seen = results.filter(({ found }) => found[name].different > 0);
   console.log(`Fault "${name}": seen in ${seen.length} of ${results.length} pictures, ${seen.reduce((total, { found }) => total + found[name].different, 0)} pixels`);
   if (!seen.length) unseen.push(name);
 }
 assert.deepEqual(unseen, [], "Nothing notices these faults");
-const same = Object.keys(variants).filter((name) => name === "now" || name.startsWith("loop "));
-const wrong = results.flatMap(({ group, name, found }) => same.flatMap((variant) => found[variant].different ? [`${group}, ${name}, ${variant}: ${found[variant].different} pixels`] : []));
-assert.deepEqual(wrong, []);
-console.log(`${results.length} pictures are the same in every byte, with ${same.length === 1 ? "the shader as it is" : same.join(", ")}.`);
+const wrong = results.filter(({ found }) => found.now.different > 0);
+assert.deepEqual(wrong.map(({ group, name, found }) => `${group}, ${name}: ${found.now.different} pixels`), []);
+console.log(`${results.length} pictures are the same in every byte.`);

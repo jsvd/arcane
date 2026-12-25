@@ -70,6 +70,8 @@ Optional Rust verification study — [#19](https://github.com/jsvd/arcane/issues
 
 For each study, link a reproducible prototype, a quality comparison against a baseline and measured costs in [#4](https://github.com/jsvd/arcane/issues/4). Record a decision to adopt, reject or defer. Give a condition for revisiting any deferral. Production adoption is optional.
 
+**Cost of a change** — The maintainer added this on 25 December 2026, after [the first measurement](scripts/trials/maintenance/README.md#the-pilot). The exit does not wait for it. [An agent changes a game made with Arcane](https://github.com/jsvd/arcane/issues/228) for at most 1.2 times the tokens of plain TypeScript with a page of conventions, and every change is still right. It took 1.43 times as many.
+
 **Speed and algorithms** — The maintainer added these on 25 December 2026. The exit does not wait for them. Each shows its gain with a benchmark in the repository, on maps and scenes as our games have them.
 
 - [Level generation](https://github.com/jsvd/arcane/issues/205) makes a level of 64 × 64 tiles without its memory growing with every tile that it places.

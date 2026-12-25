@@ -1,0 +1,25 @@
+Arcane light loops, version 2
+Device: not told, see the browser
+Graphics: apple apple apple apple
+Browser: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Claude/1.261221.51
+Method: Timed from outside, as the extra time for extra pictures (timestamps say 0% of the time that passes).
+20 rounds in 51 s. Three times the pictures took 3.04 times as long. At the end the same work took 1.03 times as long as at first.
+1290x2355 pixels, the game sees 800x1460. Milliseconds that light adds to a frame, median ± half the middle half.
+now: the engine as it is
+before: every box for every lamp, as before #170
+whole: counts where a lamp has every box
+both: whole and read
+
+boxes×lamps: now  before  whole  both
+rays 16×4: 14.3±0.13  11.8±0.13  12.1±0.16  12.3±0.13
+rays 16×1: 4.1±0.12  3.2±0.05  3.6±0.06  3.6±0.10
+floors 16×4: 12.0±0.53  9.8±0.25  10.3±0.37  10.3±0.29
+level 16×4: 3.5±0.14  5.4±0.08  3.5±0.11  3.5±0.12
+level 64×4: 4.8±0.09  17.5±0.56  5.0±0.10  5.1±0.10
+
+Compared within each round, so that heat counts less. Ground as parts of "before", levels as parts of "now":
+rays 16×4: 1.239±0.014  1.000±0.000  1.044±0.014  1.043±0.013
+rays 16×1: 1.268±0.044  1.000±0.000  1.115±0.020  1.109±0.039
+floors 16×4: 1.236±0.019  1.000±0.000  1.051±0.023  1.053±0.012
+level 16×4: 1.000±0.000  1.577±0.060  1.036±0.037  1.000±0.037
+level 64×4: 1.000±0.000  3.514±0.122  1.051±0.035  1.034±0.023
