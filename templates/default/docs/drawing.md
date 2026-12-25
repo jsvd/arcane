@@ -16,6 +16,8 @@ arcane call src/visual.ts \
 
 60 frames are one second. Each picture shows the last frame of its tool, and the next tool goes on from there. In a game made with `defineGame`, `execute_action '{"name":"attack"}'` can stand between them. A missing texture is pink.
 
+The page that `npm run web` makes is another program. [Look at it too](https://github.com/jsvd/arcane/blob/main/docs/browser.md) before you publish: the guide has the flags for Chromium without a graphics card.
+
 ## What Should I Draw?
 
 Pick the right function for what you're rendering:

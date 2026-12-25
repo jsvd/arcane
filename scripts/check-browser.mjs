@@ -345,6 +345,22 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     }
   },
 
+  async "a browser that does not answer whether it has a graphics device leaves no blank page"() {
+    // As a Chromium without a graphics card does. This one answers after a while
+    const page = await browser.open();
+    await page.call("Page.addScriptToEvaluateOnNewDocument", { source: `
+      const ask = GPU.prototype.requestAdapter;
+      GPU.prototype.requestAdapter = async function () { await new Promise((done) => { window.answer = done; }); return ask.call(this); };` });
+    await page.go(`${server.url}/tools/hunt/`);
+    const hidden = "document.querySelector('#message').hidden";
+    const text = await page.until(`!${hidden} && document.querySelector('#message').innerText`, "the page to say what it waits for", 15);
+    assert.match(text, /not said yet whether it has a graphics device/);
+    await page.evaluate("answer()");
+    await page.until(READY, "the first frame after a late answer");
+    assert.equal(await page.evaluate(hidden), true);
+    await closeClean(page);
+  },
+
   async "whole games are the same as in Node, tick by tick"() {
     const page = await open("/tools/replay/");
     const replay = (name, text) => page.evaluate(`__replay(${JSON.stringify(name)}, ${JSON.stringify(text)})`);
