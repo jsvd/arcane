@@ -15,7 +15,7 @@ import { PageGamepads } from "./gamepad.ts";
 import type { PagePad } from "./gamepad.ts";
 import { fitViewport, keyNames, PageInput } from "./input.ts";
 import * as noAgent from "./no-agent.ts";
-import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, lightNumbers, planPass, viewMatrix } from "./plan.ts";
+import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, lightNumbers, PLACE_FLOATS, planPass, planReach, viewMatrix } from "./plan.ts";
 import type { Batch, Step } from "./plan.ts";
 import { cascadeSize, fillScene } from "./radiance.ts";
 import { SDF_FLOATS, sdfInstance, sdfKey, sdfShader } from "./sdf.ts";
@@ -271,6 +271,50 @@ describe("the draw calls of a browser", () => {
     const placed = planned.batches.map((batch) => batch.kind !== "sdf" ? batch.kind
       : `${batch.stencil} ${Array.from({ length: batch.count }, (_, i) => planned.sdf.data[(batch.first + i) * SDF_FLOATS])}`);
     assert.deepEqual(placed, ["sprites", "inside 3", "sprites", "shapes", "ignore 5", "inside 1", "inside 2,4"]);
+  });
+
+  it("put mist over all kinds of draws on its layer, without a step of its own", () => {
+    const mist = (layer: number) => R.drawMist({ view: { tileW: 64, tileH: 32, tileZ: 32 }, area: { x0: 0, y0: 0, x1: 128, y1: 128 }, layer });
+    const kinds = ({ batches }: ReturnType<typeof plan>) => batches.map(({ kind }) => kind);
+    const draw = (layer: number) => () => {
+      mist(layer);
+      for (const each of [0, 1, 2]) {
+        at(each, { layer: each });
+        drawLine(0, 0, 9, 9, { layer: each });
+      }
+    };
+    assert.deepEqual(kinds(plan(draw(1))), ["sprites", "shapes", "sprites", "shapes", "mist", "sprites", "shapes"]);
+    assert.deepEqual(kinds(plan(draw(-1))).slice(0, 2), ["mist", "sprites"]);
+    assert.equal(kinds(plan(draw(9))).at(-1), "mist");
+    // In a pass with depth the draws of a step share an attachment, so that of the mist needs one too
+    const deep = plan(() => { mist(0); at(1, { depth: 1 }); });
+    assert.deepEqual(deep.batches.map(({ kind, stencil }) => [kind, stencil]), [["sprites", "ignore"], ["mist", "ignore"]]);
+    // Out of sight there is no picture to show
+    const away = plan(() => { R.setCamera(5000, 5000, 1); mist(0); at(1); });
+    R.setCamera(0, 0, 1);
+    assert.deepEqual(kinds(away), ["sprites"]);
+  });
+
+  it("know which sprites hide mist: those in space that it goes over, by their textures", () => {
+    const box = (x0: number, upright = false) => ({ area: { x0, y0: 1, x1: x0 + 8, y1: 9 }, bottom: 2, top: 3, upright });
+    const { frame } = plan(() => {
+      R.drawMist({ view: { tileW: 64, tileH: 32, tileZ: 32 }, area: { x0: 0, y0: 0, x1: 128, y1: 128 }, layer: 1 });
+      at(1, { inSpace: box(10) });
+      at(2);
+      at(3, { inSpace: box(30), textureId: black });
+      at(4, { inSpace: box(40, true), layer: 1 });
+      at(5, { inSpace: box(50), layer: 2 });
+      at(6, { inSpace: box(60), blendMode: "additive" });
+      R.withMask(() => at(7), () => at(8, { inSpace: box(80) }));
+    });
+    const numbers = new FrameNumbers();
+    // `plan` keeps the frame, and nothing was drawn since
+    const batches = planReach(frame.passes[0], numbers);
+    assert.deepEqual(batches, [
+      { texture: white, repeat: false, first: 0, place: 0, count: 2 }, { texture: black, repeat: false, first: 2, place: 2, count: 1 },
+    ]);
+    assert.deepEqual([0, 1, 2].map((i) => numbers.instances.data[i * INSTANCE_FLOATS]), [1, 4, 3]);
+    assert.deepEqual([0, 1, 2].map((i) => [numbers.places.data[i * PLACE_FLOATS], numbers.places.data[i * PLACE_FLOATS + 3]]), [[10, 0], [40, 1], [30, 0]]);
   });
 
   it("light sprites in space apart from the others, each with its place", () => {

@@ -1,15 +1,16 @@
-// The generated dungeon of the demo as a game for `step`. The rules are `movePlayer`, unchanged.
+// The generated dungeon of the demo as a game for `step`. The rules are `movePlayer`, with the view of the engine.
 import { defineGame } from "../../runtime/sim/index.ts";
-import { createRoguelikeGame, heroTurn, movePlayer } from "./roguelike.ts";
+import { createRoguelikeGame, DEFAULT_ENEMY_RULES, heroTurn, movePlayer } from "./roguelike.ts";
 import type { Level } from "./roguelike.ts";
+import { lookAround } from "./view.ts";
 
 export const generatedRoguelike = defineGame({
   id: "generated-roguelike",
-  revision: 1,
+  revision: 2,
   turnBased: true,
   /** `dungeon` is the seed of the level. Turns draw nothing, so the world's seed has no effect. */
   setup: (_rng, { dungeon }: { dungeon: number }): Level => {
-    const { rng: _, ...level } = createRoguelikeGame(dungeon);
+    const { rng: _, ...level } = createRoguelikeGame(dungeon, lookAround);
     return level;
   },
   actions: {
@@ -17,7 +18,7 @@ export const generatedRoguelike = defineGame({
       description: "Move, hit or wait",
       args: { direction: ["up", "down", "left", "right", "wait"] },
       available: (level, { direction }) => heroTurn(level, direction) !== level || "The way is blocked",
-      run: (level, { direction }) => movePlayer(level, direction),
+      run: (level, { direction }) => movePlayer(level, direction, DEFAULT_ENEMY_RULES, lookAround),
     },
   },
   invariants: [

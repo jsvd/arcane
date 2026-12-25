@@ -115,7 +115,7 @@ A tileset declares which tiles can be neighbors in each direction. The `TileSet`
 - `weights`: Map of tile ID to selection weight (optional, defaults to 1)
 
 ```typescript
-import { generate, reachability, exactCount, border } from "@arcane/runtime/procgen";
+import { generate, reachability, minCount, maxCount } from "@arcane/runtime/procgen";
 import type { TileSet } from "@arcane/runtime/procgen";
 
 const FLOOR = 0, WALL = 1, DOOR = 2, WATER = 3;
@@ -128,7 +128,7 @@ const tileset: TileSet = {
     [WATER]: { north: [FLOOR, WATER], east: [FLOOR, WATER], south: [FLOOR, WATER], west: [FLOOR, WATER] },
   },
   weights: {
-    [FLOOR]: 10,  // More common
+    [FLOOR]: 20,  // More common
     [WALL]: 3,
     [DOOR]: 1,    // Rare
     [WATER]: 2,
@@ -148,8 +148,8 @@ const result = generate({
   seed: 42,             // Deterministic via PRNG seed
   constraints: [
     reachability((id) => id === FLOOR || id === DOOR),  // Walkable tiles must be connected
-    exactCount(DOOR, 2),                                 // Exactly 2 door tiles
-    border(WALL),                                        // Walls around the border
+    minCount(DOOR, 2),                                   // At least 2 door tiles
+    maxCount(WATER, 20),                                 // Not too much water
   ],
   maxRetries: 100,      // Retry on contradiction or constraint failure (default: 100)
   maxBacktracks: 1000,  // Max backtrack steps per WFC run (default: 1000)
@@ -168,7 +168,7 @@ if (result.success && result.grid) {
 
 ### Constraints
 
-Constraints validate a generated grid and reject invalid ones:
+Constraints validate a generated grid and reject invalid ones. They do not steer the generator, so a constraint that hardly any level meets by chance, such as `border()` with tiles that also fit elsewhere, uses up all retries and gives no level. Put a wall around the finished level yourself instead:
 
 | Constraint | Description |
 |---|---|

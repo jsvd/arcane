@@ -19,6 +19,7 @@ import { platformer } from "../../demos/platformer/platformer.ts";
 import { towerDefense } from "../../demos/tower-defense/tower-defense.ts";
 import { cos, createRecorder, decodeRecording, defineGame, encodeRecording, fork, legalActions, replay, sin, step } from "../../runtime/sim/index.ts";
 import type { ActionOf, NewWorld, ReplayResult, SimGame, StateOf } from "../../runtime/sim/index.ts";
+import { distanceField, fieldOfView, findPath } from "../../runtime/pathfinding/index.ts";
 import { deformMesh } from "../../runtime/rig/index.ts";
 import { played, yard } from "../physics/yard.ts";
 import { createRng } from "../../runtime/state/rng.ts";
@@ -222,6 +223,35 @@ const poses = defineGame({
   }],
 });
 
+/** A random map each tick, with walls and swamps: how far every tile is from two exits, where to go next, a path, and a view. */
+const maps = defineGame({
+  id: "maps",
+  revision: 1,
+  setup: () => ({ distances: [] as number[], nexts: [] as string[], path: null as unknown, seen: "" }),
+  actions: {},
+  systems: [{
+    id: "search",
+    run(_, { rng }) {
+      const [width, height] = [13, 9];
+      const tiles = Array.from({ length: width * height }, () => rng.pick([1, 1, 1, 2, 3.7, 0]));
+      const grid = { width, height, isWalkable: (x: number, y: number) => tiles[y * width + x] > 0, cost: (x: number, y: number) => tiles[y * width + x] };
+      const somewhere = () => ({ x: rng.int(0, width - 1), y: rng.int(0, height - 1) });
+      const options = { diagonal: rng.int(0, 3) > 0, corners: rng.pick(["cut", "around", "squeeze"] as const) };
+      const from = somewhere();
+      tiles[from.y * width + from.x] = 1; // Nobody can look out of a wall
+      const view = fieldOfView({ width, height, blocksSight: (x, y) => tiles[y * width + x] === 0 }, from, rng.float() * 10);
+      const field = distanceField(grid, [somewhere(), { ...somewhere(), cost: rng.float() * 5 }], options);
+      const all = tiles.map((_, i) => ({ x: i % width, y: Math.floor(i / width) }));
+      return {
+        distances: all.map(({ x, y }) => Math.min(field.at(x, y), 999)), // A state cannot hold Infinity
+        nexts: all.map((tile) => { const to = field.next(tile); return to ? `${to.x},${to.y}` : "-"; }),
+        path: findPath(grid, somewhere(), somewhere(), options),
+        seen: view.tiles.map(({ x, y }) => `${x},${y}`).join(" "),
+      };
+    },
+  }],
+});
+
 type Trace = Readonly<{
   /** Play it here and return the recording as text. */
   record(): string;
@@ -295,6 +325,7 @@ export const traces: Record<string, Trace> = {
   "breakout": breakoutRun,
   "breakout, forked at tick 700": branch(breakout, breakoutRun, 700, 300, (rng) =>
     [{ type: "move", direction: rng.pick(["left", "right"] as const) } as const]),
+  "maps": trace(maps, { seed: 3 }, 400, () => []),
   "heights": trace(heights, { seed: 9 }, 600, (rng) => [
     { type: "step", dx: rng.int(-40, 40), dy: rng.int(-40, 40) } as const,
     ...(rng.int(1, 30) === 1 ? [{ type: "smash", x: rng.int(0, 300), y: rng.int(0, 300) } as const] : []),

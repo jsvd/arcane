@@ -81,7 +81,7 @@ describe("the gatehouse in a window", () => {
     const { buttons, directions } = headless!.lastFrame!.touchControls;
     const keys = [...buttons.map((button) => button.key), ...Object.values(directions)];
     const needed = Object.values(routes).flat().filter(({ type }) => type !== "walk").map((action) => keyFor(action, { gx: 0, gy: 0 }));
-    for (const key of [...needed, "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Tab", "s", "l", "r", "t"]) assert.ok(keys.includes(key), key);
+    for (const key of [...needed, "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Tab", "s", "l", "r", "t", "m"]) assert.ok(keys.includes(key), key);
   });
 
   it("opens the floor before the guard and the bat, but not under the hero", () => {
@@ -110,6 +110,26 @@ describe("the gatehouse in a window", () => {
       assert.deepEqual(building(sprites), building(frames[0].sprites));
       assert.ok(building(sprites).every(({ inSpace }) => inSpace), "a sprite would stay bright in the dark");
     }
+  });
+
+  it("plays the same in mist, which follows whoever is on the ground from tile to tile", () => {
+    key("r");
+    assert.equal(playFrame({}).mist, undefined);
+    key("m");
+    assert.deepEqual(lines(routes.trick, byKey), traceOf(routes.trick));
+    const start = key("r").mist!;
+    /** Position and speed of the first mover, which is the hero. */
+    const hero = () => [...playFrame({}).mist!.steps[0].subarray(12, 16)].map(Math.round);
+    assert.ok(start.steps.length === 1 && start.walls.includes(255));
+    for (let i = 0; i < 20; i++) playFrame({});
+    assert.deepEqual(hero(), [32, 288, 0, 0]);
+    key("ArrowRight");
+    const [x, , speed] = hero();
+    assert.ok(x > 32 && x < 96 && speed === 420, `${x} at ${speed}`);
+    for (let i = 0; i < 20; i++) playFrame({});
+    assert.deepEqual(hero(), [96, 288, 0, 0]);
+    assertTextDrawn(playFrame({}), "M Mist: on", { screenSpace: true });
+    key("m");
   });
 
   it("says how it ended", () => {

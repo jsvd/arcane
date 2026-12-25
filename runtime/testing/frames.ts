@@ -16,7 +16,7 @@ import { IDLE_INPUT } from "../host/headless.ts";
 import {
   BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, PLACE_STRIDE, SHAPE_STRIDE, SPRITE_STRIDE,
 } from "../host/layout.ts";
-import type { AudioCommand, Draws, FrameInput, FrameOutput, Lighting, Pass, SdfShape } from "../host/types.ts";
+import type { AudioCommand, Draws, FrameInput, FrameOutput, Lighting, Mist, Pass, SdfShape } from "../host/types.ts";
 import { _finishFrame } from "../rendering/loop.ts";
 import type { Box } from "../spatial/types.ts";
 
@@ -124,6 +124,8 @@ export type RecordedFrame = {
   /** Writes to post-processing effects, in order. */
   effectParams: DrawnParam[];
   audio: readonly AudioCommand[];
+  /** What `drawMist()` asked for, packed for the shaders. Undefined without mist. */
+  mist?: Mist;
 };
 
 /** One parameter write. `id` is the effect. */
@@ -176,6 +178,7 @@ export function playFrame(input: Partial<FrameInput> = {}): RecordedFrame {
 
 function decode(host: HeadlessHost, frame: FrameOutput): RecordedFrame {
   const { camera, background, lighting, audio } = frame;
+  const mist = frame.passes.find((pass) => pass.mist)?.mist;
   const uses = decodeShaders(frame.shaderUses);
   const groups = frame.passes.flatMap((pass) => decodeMasks(host, pass, uses));
   const all = <T>(read: (draws: Draws) => T[]) =>
@@ -186,7 +189,7 @@ function decode(host: HeadlessHost, frame: FrameOutput): RecordedFrame {
       return { id, slot, values };
     });
   return {
-    camera, background, lighting, audio,
+    camera, background, lighting, audio, ...(mist && { mist }),
     effectParams: params(frame.effectParams),
     sprites: all((draws) => decodeSprites(host, draws, uses)),
     meshes: all((draws) => decodeMeshes(host, draws, uses)),

@@ -121,6 +121,16 @@ lit      = texture * tint * clamp(ambient + sum(lamp color * light), 0, 1)
 
 `a_thousand_sprites_in_space_stay_in_one_batch` prints these, here from Mesa's software Vulkan with 2 cores. **They say nothing about real hardware.** They show that the time grows with the boxes that are tested, and that `"floors"` saves little with the same number of them. **On an iPhone** the light of the worst case, 16 boxes and 4 lamps, takes 14.5 ms on its whole screen, and floors 11.8 ms. Before boxes were skipped it was 11.8 and 9.9 ms. A level that is drawn tile by tile, with the same boxes and lamps, takes 3.4 ms. See [the table](audits/lighting-elevation.md#timing-a-real-graphics-chip).
 
+#### Mist
+
+`drawMist()` in `runtime/rendering/mist.ts` packs what the shaders read, and `core/src/renderer/mist.rs` and `runtime/browser/mist.ts` run them. Before the frame is drawn:
+
+1. **The air moves.** For each sixtieth of a second, 19 compute passes of `shaders/mist_air.wgsl` go over a grid that lies on the floor. It holds the speed of the air, how much mist lies there, and two ways back to where the air came from. The pattern of the mist is read there, so it stays sharp on a coarse grid.
+2. **Lines of sight end.** The sprites in space are drawn small, and write how high above the floor each dot ends.
+3. **The picture.** For each dot, up to 18 slices from the top of the mist down to that height, lit as in [Light in space](#light-in-space).
+
+Then the picture is one draw on its layer. [ADR-039](technical-decisions.md#adr-039-mist-is-a-picture-on-a-layer-and-sprites-say-what-hides-it) says why, and [Mist](spatial.md#mist) how to use it.
+
 #### Masks and Depth
 
 Both are opt-in. A pass without them has no depth-stencil attachment and draws as before, in layer order. The code is in `core/src/renderer/depth_stencil.rs` and `scene.rs`. The [guide for game authors](../templates/default/docs/rendering.md#depth-within-a-layer) shows how to use them.
@@ -425,7 +435,7 @@ samplePose(clip, time) → blendPoses(a, b, amount) → placeBones(skeleton, pos
 See the [guide for game authors](../templates/default/docs/animation.md#characters-with-bones).
 
 ### Procedural Generation (`runtime/procgen/`)
-- Wave Function Collapse (WFC) algorithm for tile-based level generation
+- Wave Function Collapse (WFC) algorithm for tile-based level generation. To go back, a run keeps one list of the tiles that it ruled out, not a copy of the grid for each choice, so its memory grows with the cells
 - Configurable adjacency rules per tile (north/east/south/west neighbor lists)
 - Constraint system: `reachability()`, `exactCount()`, `minCount()`, `maxCount()`, `border()`, `custom()`
 - `validateLevel()` — run constraints against a generated grid

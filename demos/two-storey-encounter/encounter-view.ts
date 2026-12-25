@@ -13,6 +13,7 @@ import { drawFigure } from "./art.ts";
 import type { Figure } from "./art.ts";
 import { MOVERS } from "./encounter.ts";
 import type { Actor, Encounter } from "./encounter.ts";
+import { drawGroundMist } from "./ground-mist.ts";
 import { gatehouse } from "./level.ts";
 
 export { VIEW };
@@ -33,10 +34,13 @@ const FERN = ["#..#..#", ".#.#.#.", "..###..", "#..#..#", ".#.#.#.", "..###..", 
 const fern = uploadRgbaTexture("gatehouse fern", 7, 7,
   new Uint8Array(FERN.flatMap((row) => [...row].flatMap((dot) => [255, 255, 255, dot === "#" ? 255 : 0]))));
 
-/** One lamp hangs upstairs beside the guard's post, one downstairs beside the gate. */
+/**
+ * One lamp hangs upstairs beside the guard's post, one downstairs beside the gate. That one is close under the ceiling:
+ * right over the head of the hero it would put the whole floor into his shadow.
+ */
 const LAMPS: readonly SpaceLight[] = [
   { x: 40, y: 168, z: 300, radius: 640, r: 1, g: 0.75, b: 0.5, intensity: 2.6 },
-  { x: 224, y: 300, z: 112, radius: 480, r: 0.6, g: 0.78, b: 1, intensity: 2.4 },
+  { x: 224, y: 300, z: 168, radius: 480, r: 0.6, g: 0.78, b: 1, intensity: 4.4 },
 ];
 const AMBIENT = { r: 0.16, g: 0.17, b: 0.24 };
 
@@ -98,7 +102,7 @@ const stone = ({ area }: Box): Color => {
 
 /** Draw the encounter. The answer says what the light uses, or is null without any. */
 export function drawEncounter(
-  state: Encounter, { floor = "auto", path = [], light = "off" }: { floor?: Floor; path?: readonly Spot[]; light?: Light } = {},
+  state: Encounter, { floor = "auto", path = [], light = "off", mist = false }: { floor?: Floor; path?: readonly Spot[]; light?: Light; mist?: boolean } = {},
 ): SpaceLightReport | null {
   const { places, decoration } = gatehouse;
   const open = openView(state, floor);
@@ -162,8 +166,10 @@ export function drawEncounter(
   }
   drawOrder(pieces, VIEW).forEach((depth, i) => pieces[i].draw(depth));
 
+  const bodies = alive(state).map((who) => drawnBody(state, who));
+  if (mist) drawGroundMist(state, bodies, LAYER);
   // The whole building, not what is left of it in the picture. A roof that was taken out still keeps the light off.
   return light === "off" ? null : lightSpace({
-    solids: [...state.space.solids, ...alive(state).map((who) => drawnBody(state, who))], view: VIEW, lights: LAMPS, ambient: AMBIENT, shadows: light,
+    solids: [...state.space.solids, ...bodies], view: VIEW, lights: LAMPS, ambient: AMBIENT, shadows: light,
   });
 }

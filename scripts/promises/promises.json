@@ -537,7 +537,7 @@
     },
     "generated-dungeon-random-play": {
       "game": "generated-roguelike",
-      "revision": 1,
+      "revision": 2,
       "method": "random-testing",
       "tool": "arcane.random-play",
       "module": "demos/roguelike/generated.ts",
@@ -712,6 +712,12 @@
         "scripts/promises/inventory.test.ts > shows assumptions that came and went"
       ]
     },
+    "between-two-walls": {
+      "breaks": "A diagonal step goes between two walls that touch at their corners, as before #206",
+      "caughtBy": [
+        "runtime/pathfinding/guarantees.test.ts > returns a cheapest path, diagonal cut, weighted false"
+      ]
+    },
     "blend-keeps-old-pose": {
       "breaks": "A bone that only the old motion moves stays there after the blend",
       "caughtBy": [
@@ -832,6 +838,12 @@
       "breaks": "A mesh is drawn with its ID as a texture coordinate",
       "caughtBy": [
         "runtime/browser/browser.test.ts > know which mesh to draw, and where its vertices are"
+      ]
+    },
+    "browser-mist-over-everything": {
+      "breaks": "A browser draws mist over the layers above it",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > put mist over all kinds of draws on its layer, without a step of its own"
       ]
     },
     "browser-new-draw-silent": {
@@ -1007,6 +1019,13 @@
         "runtime/spatial/level.test.ts > finds a block in a room that does not exist"
       ]
     },
+    "diagonal-has-two-prices": {
+      "breaks": "With tile costs, a diagonal step costs as much as a straight one, as before #206",
+      "caughtBy": [
+        "runtime/pathfinding/guarantees.test.ts > charges the same for a diagonal step, whether tiles have costs or not",
+        "runtime/pathfinding/guarantees.test.ts > returns a cheapest path, diagonal cut, weighted true"
+      ]
+    },
     "difference-reported-late": {
       "breaks": "The first tick that differs is passed over",
       "caughtBy": [
@@ -1084,6 +1103,13 @@
       "breaks": "A generated frame whose feet leave the ground looks as good as the hand-made one",
       "caughtBy": [
         "runtime/assets/compare.test.ts > counts lost, added and recolored pixels, and feet that slide and lift"
+      ]
+    },
+    "field-charges-wrong-tile": {
+      "breaks": "A distance field charges for the tile that a figure leaves, and not for the one that it enters",
+      "caughtBy": [
+        "runtime/pathfinding/field.test.ts > charges for the tile that is entered, not for the one that is left",
+        "runtime/pathfinding/field.test.ts > knows for every tile what findPath finds, {\"diagonal\":true}, weighted true"
       ]
     },
     "filled-dents": {
@@ -1353,10 +1379,22 @@
         "runtime/spatial/movement-reference.test.ts > /random levels/"
       ]
     },
+    "last-digits-choose-the-way": {
+      "breaks": "Between equal ways, a distance field takes the one whose sum was rounded down",
+      "caughtBy": [
+        "runtime/pathfinding/field.test.ts > decides between equal ways in the order right, down, left, up, and then diagonal"
+      ]
+    },
     "last-key-forgotten": {
       "breaks": "After a release nobody can tell which key was held last",
       "caughtBy": [
         "demos/isometric-dungeon/camera-stop.test.ts > drifts only while the last step ends, in the direction of the last held key, and then stays"
+      ]
+    },
+    "last-way-closed": {
+      "breaks": "Tower defense asks only whether the entrance still has a way out, and walls in those who already walk",
+      "caughtBy": [
+        "demos/tower-defense/tower-defense.test.ts > does not build on somebody, nor wall anybody in"
       ]
     },
     "late-reactions": {
@@ -1387,6 +1425,12 @@
       "breaks": "Tests accept save keys that the engine refuses, as before #81",
       "caughtBy": [
         "runtime/persistence/storage.test.ts > refuses the keys that a file on disk cannot have"
+      ]
+    },
+    "level-copied-for-every-choice": {
+      "breaks": "Level generation keeps a copy of the grid for every choice, as before #205",
+      "caughtBy": [
+        "runtime/procgen/collapse.test.ts > grows with the cells and not with cells times choices"
       ]
     },
     "light-in-a-rule": {
@@ -1540,6 +1584,24 @@
         "demos/roguelike/modules/game.test.ts > a module that joins needs a migration, and without one the first rule that misses its part says so"
       ]
     },
+    "mist-in-frames": {
+      "breaks": "Mist moves faster on a display with more frames",
+      "caughtBy": [
+        "runtime/rendering/mist.test.ts > moves the air in steps of a sixtieth of a second, whatever a frame takes"
+      ]
+    },
+    "mist-through-closed-doors": {
+      "breaks": "Air keeps the walls of the first frame",
+      "caughtBy": [
+        "runtime/rendering/mist.test.ts > keeps the same walls while none moves, so that a host can tell"
+      ]
+    },
+    "mist-torn-by-a-jump": {
+      "breaks": "Somebody who is put elsewhere tears the mist on the way",
+      "caughtBy": [
+        "runtime/rendering/mist.test.ts > finds out how fast somebody goes, and where they were in each step"
+      ]
+    },
     "mixed-branches": {
       "breaks": "Going back to a world keeps the ticks of the branch that was left",
       "caughtBy": [
@@ -1618,6 +1680,20 @@
       "breaks": "An image used for normals and for colors is loaded once, with whichever meaning came first",
       "caughtBy": [
         "runtime/rendering/material.test.ts > does not mix up the values and the colors of one image"
+      ]
+    },
+    "one-sided-view": {
+      "breaks": "A free tile is seen when any part of it is in view, so that one figure sees another and is not seen",
+      "caughtBy": [
+        "runtime/pathfinding/view.test.ts > never lets one of two free tiles see the other alone, on 200 random maps",
+        "demos/roguelike/view.test.ts > is the same in both directions for all floor tiles of 20 dungeons"
+      ]
+    },
+    "one-tile-not-allowed-again": {
+      "breaks": "When level generation goes back, the first tile that a choice ruled out stays ruled out",
+      "caughtBy": [
+        "runtime/procgen/collapse.test.ts > allows again exactly what was ruled out since the choice",
+        "runtime/procgen/collapse.test.ts > gives the same 200 levels as the code that copied the grid"
       ]
     },
     "one-way-both-ways": {
@@ -1909,6 +1985,12 @@
         "runtime/testing/explore.test.ts > keeps states apart that differ only in the random cursor of the world"
       ]
     },
+    "searches-share-arrays": {
+      "breaks": "A search that runs inside another one writes into its arrays",
+      "caughtBy": [
+        "runtime/pathfinding/guarantees.test.ts > does not disturb a search that runs inside another"
+      ]
+    },
     "seek-past-physics": {
       "breaks": "A game beside native physics goes back while its bodies stay",
       "caughtBy": [
@@ -2196,6 +2278,12 @@
         "runtime/spatial/spatial.test.ts > draws the middle of each tile where drawIsoTilemap does"
       ]
     },
+    "tiles-seen-by-another-search": {
+      "breaks": "When the numbers of the searches start again, tiles that an old search saw count as looked at",
+      "caughtBy": [
+        "runtime/pathfinding/guarantees.test.ts > does not take what an earlier search saw for its own, also when the numbers of the searches start again"
+      ]
+    },
     "tiles-stretch": {
       "breaks": "The host is not told to repeat the texture of a tiled sprite, so its edge pixels go on instead",
       "caughtBy": [
@@ -2358,6 +2446,13 @@
       "caughtBy": [
         "runtime/testing/random-play.test.ts > does not let a vacuous invariant pass",
         "runtime/testing/report.test.ts > never treat zero applicable cases as good news, not even in a proof"
+      ]
+    },
+    "view-through-corners": {
+      "breaks": "Walls hide only what is behind their middle, the same in both directions",
+      "caughtBy": [
+        "runtime/pathfinding/view.test.ts > agrees with rays that decide every tile on its own",
+        "runtime/pathfinding/view.test.ts > sees a room through a door, and the walls beside it"
       ]
     },
     "wrong-rules-replayed": {

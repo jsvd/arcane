@@ -59,7 +59,7 @@ impl From<SpritePlace> for PlaceInstance {
 /// `SpaceLighting` of the shader, in bytes.
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
-struct Uniform {
+pub(super) struct Uniform {
     view: [f32; 4],
     ambient: [f32; 4],
     counts: [u32; 4],
@@ -72,7 +72,7 @@ fn with([x, y, z]: [f32; 3], w: f32) -> [f32; 4] {
 }
 
 impl SpaceLighting {
-    fn to_uniform(&self) -> Uniform {
+    pub(super) fn to_uniform(&self) -> Uniform {
         let mut uniform = Uniform {
             view: with(self.view, 0.0),
             ambient: with(self.ambient, 0.0),

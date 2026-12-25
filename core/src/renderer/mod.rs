@@ -10,6 +10,7 @@ mod frame;
 mod gpu;
 mod material;
 mod mesh;
+mod mist;
 mod requests;
 mod scene;
 mod space_light;
@@ -33,6 +34,7 @@ pub use frame::{Area, Frame, GeoCommand, Mask, Pass, ShaderUse};
 pub use gpu::GpuContext;
 pub use material::Material;
 pub use mesh::{MeshData, MeshUse};
+pub use mist::{Mist, LOOK_FLOATS, STEP_FLOATS};
 pub use requests::{Request, TextureSource};
 pub use scene::{Cost, Scene, Surface};
 pub use sprite::{sort_sprites, Phase, SpriteCommand, SpritePipeline, SpriteStats};
@@ -173,6 +175,10 @@ impl Renderer {
         let clear = frame.clear_light();
         let lighting_uniform = frame.lighting.to_uniform();
         self.sprites.light_space(&self.gpu.device, &self.gpu.queue, frame.lighting.space.as_ref());
+        let misty = frame.passes.iter().find(|pass| pass.mist.is_some());
+        if let Some(pass) = misty {
+            self.sprites.move_mist(&self.gpu.device, &self.gpu.queue, &self.textures, pass, frame.lighting.space.as_ref());
+        }
         let mut scene = Scene {
             device: &self.gpu.device,
             queue: &self.gpu.queue,

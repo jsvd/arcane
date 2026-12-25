@@ -312,6 +312,7 @@ drawSprite({ ...heroSprite, inSpace: { ...body(hero), upright: true } }); // a f
 - **A frame takes 8 lamps and 256 boxes.** A solid with openings is several boxes, and one that no lamp reaches is none. What does not fit is left out, counted in `leftOut` and named once in the console.
 - **Give it the whole level**, not the solids of a cutaway. A roof that was taken out of the picture still keeps the light off, and the light does not jump when the view opens.
 - **Each pixel of the image is lit as one place**, so shadows have the pixels of the art at any zoom.
+- **Hang lamps well above heads.** Whoever stands right under a low one throws a shadow over the whole room.
 - A lamp inside a solid lights nothing. An intensity of 1 is full light at a distance of one tile.
 
 **What a phone can take.** The time goes with the pixels, times the tests for each: one for every lamp that reaches a sprite and every box that can stand between the two. The others are skipped, without a change in the picture.
@@ -327,6 +328,28 @@ drawSprite({ ...heroSprite, inSpace: { ...body(hero), upright: true } }); // a f
 - The [audit](audits/lighting-elevation.md#the-second-run-on-the-same-iphone) has all numbers, and a page to time another device.
 
 **Light decides nothing.** It is a picture, rounded, and not there in a test without a window. Whether a guard sees the hero is for [`checkLine`](#lines-for-sight-and-projectiles) to say. `lightSpace` throws in a rule. The [gatehouse](../demos/two-storey-encounter/README.md) uses it, with T to change or switch it off. How it works and what it was compared with is in [Architecture](architecture.md#light-in-space).
+
+### Mist
+
+`drawMist()` lays mist over a part of a floor. It opens before whoever walks through it, closes behind them within a few seconds, and flows around walls.
+
+```ts
+drawMist({
+  view: VIEW, area: tileArea(0, 0, 5, 5), solids: level.solids, layer: 0,
+  movers: heroes.map(({ id, x, y }) => ({ id, x, y })),       // where they are drawn in this frame
+  gusts: strike ? [{ x: strike.x, y: strike.y }] : [],        // blows as long as it is in the list
+});
+```
+
+- **What hides it comes from the sprites.** Those that say where they are with [`inSpace`](#light) do, floor, wall or figure, pixel by pixel. Sprites without it do not, and neither do those in `withMask()`. Mist in front of an `upright` figure is half as thick, so that nobody gets lost in it.
+- **It is a draw on a `layer`**, over all kinds of draws there and below. Bubbles over heads go on a higher one.
+- **It finds out the speed** of a mover by its `id`, from where it was a frame before. So give it the position that you draw, with the way between two tiles. A figure that is put on the next tile at once leaves no trail. [The gatehouse](../demos/two-storey-encounter/ground-mist.ts) has rules that do that, and lets the mist glide after them.
+- **It takes the light of `lightSpace()`** with its shadows, and without that the ambient light. More lamps and boxes make it more expensive.
+- **It decides nothing**, and `drawMist` throws in a rule. It follows the time that frames take, so it is another one in each run. For a guard who does not see through mist, count tiles.
+- **One for each frame, in the window.** Its air is worked out for the whole `area`, seen or not. There are at most 256 cells along a side. Up to 10 tiles a cell has 2⅔ units, as in the demo, and above that they get larger and the trails coarser. So lay it in a room, and not over a world.
+- **Another `area` or `floor` starts it again**, full of mist. So leave them alone while it is in the picture. Walls can come and go.
+
+**On an iPhone** the demo that it came from took 0.10 ms to move the air of 5 by 5 tiles and 0.16 ms to draw them, with 2 lamps and 14 boxes. The air costs four times as much for twice the side, up to 10 tiles. The picture goes with the part of the screen that the mist covers. The gatehouse with rays and mist ran there at 59 to 60 frames a second, with 3 to 6 slow ones in five seconds. A page counts no more than 60, and nobody has looked how many are slow without mist.
 
 ### Cost of drawing
 
@@ -368,7 +391,7 @@ Drawing order, cutaway and picking are compared with [lines of sight in small st
 - Actors are at most one tile wide and stand in the middle of tiles.
 - A tile that two floors share by halves carries nobody.
 - Lines are straight and have no width. A thrown arc is several lines. A thick projectile needs more than one line too.
-- There is no field of view for a whole level. [fov.ts](../demos/roguelike/fov.ts) in the roguelike demo does that for a flat grid, by its own rules.
+- There is no field of view for a whole level. For a flat grid there is [`fieldOfView`](../templates/default/docs/grids.md#what-a-figure-sees), by its own rules: walls fill their tile up to the middle, and everything is as high as everything else.
 - Only the diamond isometric view has a projection.
 - One depth for a sprite means that an image wider than its box can cover a neighbor wrongly.
 - Neighboring sprites can show hairlines when a pixel of the window falls exactly on the edge between two pixels of the image. That depends on the zoom: the ruin has some at 1.7 and none at 1.8. A whole zoom with the camera at whole numbers has none.

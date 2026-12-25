@@ -92,6 +92,7 @@ arcane/
 │   │   │   ├── depth_stencil.rs   — Masks and depth: attachments of a surface, stencil states, ranks of depths
 │   │   │   ├── sprite.rs          — SpritePipeline: instanced quad rendering + lighting
 │   │   │   ├── material.rs        — Materials: pipelines and bindings of sprites with normal and emissive maps
+│   │   │   ├── mist.rs            — Moves the air of drawMist() and draws its picture
 │   │   │   ├── space_light.rs     — SpaceLighting, SpritePlace: lamps with a height, and the boxes that stop their light
 │   │   │   ├── mesh.rs            — MeshData, MeshUse: textured triangles that a sprite has instead of its quad
 │   │   │   ├── texture.rs         — TextureStore: handle-based texture loading + raw upload
@@ -111,6 +112,8 @@ arcane/
 │   │   │       ├── color.wgsl     — to_linear(): the one place that turns a color into light
 │   │   │       ├── sprite.wgsl    — Instanced sprite shader with lighting (3 bind groups)
 │   │   │       ├── material.wgsl  — The same with normal maps and emission (4 bind groups)
+│   │   │       ├── mist.wgsl      — Where lines of sight end, the mist before that, and its picture over the world
+│   │   │       ├── mist_air.wgsl  — A grid of air that is pushed, flows around walls and takes mist along
 │   │   │       ├── space_light.wgsl — Which boxes can shade a sprite, the place of a pixel in space, and lines from it to lamps
 │   │   │       ├── radiance.wgsl    — GI compute shader (3-pass)
 │   │   │       ├── geom.wgsl        — Colored triangles, and the layer of shapes over a surface
@@ -182,6 +185,7 @@ arcane/
 │   │   ├── renderer.ts            — Draws a frame with WebGPU and the native WGSL
 │   │   ├── plan.ts                — Order of draws, masks, depths and numbers for the GPU, as in the native renderer
 │   │   ├── effects.ts             — Post-processing effects
+│   │   ├── mist.ts                — Moves the air of a mist and draws its picture
 │   │   ├── sdf.ts                 — The shader of an SDF shape
 │   │   ├── radiance.ts            — Global illumination
 │   │   ├── gpu.ts                 — Short forms for WebGPU
@@ -217,7 +221,8 @@ arcane/
 │   │   └── index.ts               — Testing barrel export
 │   ├── procgen/
 │   │   ├── types.ts               — TileId, WFCOptions, Constraint, WFCResult
-│   │   ├── wfc.ts                 — Wave Function Collapse algorithm
+│   │   ├── wfc.ts                 — generate(): attempts, retries and constraints
+│   │   ├── collapse.ts            — One attempt of Wave Function Collapse, with one list to go back
 │   │   ├── constraints.ts         — reachability, exactCount, minCount, maxCount, border
 │   │   ├── validate.ts            — validateLevel, generateAndTest
 │   │   ├── regenerate.ts          — regenerate(): replace a bad level within a limit, for any generator
@@ -273,6 +278,7 @@ arcane/
 │   │   ├── tilemap.ts             — createTilemap(), setTile(), getTile(), drawTilemap()
 │   │   ├── lighting.ts            — setAmbientLight(), addPointLight(), clearLights()
 │   │   ├── texture.ts             — loadTexture(), createSolidTexture(), preloadAssets(), isTextureLoaded(), getLoadingProgress()
+│   │   ├── mist.ts                — drawMist(): mist on a floor that makes way for whoever walks
 │   │   ├── space-light.ts         — lightSpace(): lamps with a height for levels with several floors
 │   │   ├── material.ts            — createMaterial(): normal and emissive maps for sprites
 │   │   ├── mesh.ts                — drawMesh(): textured triangles, with vertices that may move
@@ -351,10 +357,12 @@ arcane/
 │   │   └── index.ts               — Barrel export
 │   ├── pathfinding/
 │   │   ├── types.ts               — PathGrid, PathOptions, PathResult, SearchResult
-│   │   ├── astar.ts               — findPath() on square grids
+│   │   ├── astar.ts               — findPath() on square grids: directions, corners and estimates
+│   │   ├── field.ts               — distanceField(): one search from the goal for everybody who wants to go there
 │   │   ├── hex.ts                 — findHexPath(), hexReachable()
 │   │   ├── place.ts               — findPlacePath() over places of any kind
 │   │   ├── search.ts              — The A* search that all paths share
+│   │   ├── view.ts                — fieldOfView(): what a figure sees, and from where it is seen
 │   │   └── index.ts               — Barrel export
 │   ├── scenes/
 │   │   ├── types.ts               — SceneContext, SceneDef, SceneInstance, TransitionConfig
@@ -422,7 +430,7 @@ arcane/
 │   ├── sokoban/                   — Phase 1 demo: grid puzzle + Phase 2a visual demo
 │   ├── sprite-demo/               — Phase 5.5 demo: asset loading validation with sprite sheet + sound
 │   ├── tilemap-showcase/          — Phase 14 demo: layers, auto-tiling, animated tiles
-│   ├── tower-defense/             — Phase 5 demo: tower placement, enemy waves, pathfinding
+│   ├── tower-defense/             — Phase 5 demo: enemy waves that walk around towers, with one distance field for all
 │   ├── two-storey-encounter/      — Acceptance game of the roadmap on two floors, with the saves and recordings of its old revisions
 │   ├── two-storey-ruin/           — Shared test level for height, navigation, sight, authoring and stacked rendering, and a small game on it
 │   ├── ui-showcase/               — Phase 16 demo: interactive UI widgets
@@ -485,6 +493,7 @@ arcane/
 │   ├── bench-host.mjs             — Measures the two hosts
 │   ├── compare-hosts.mjs          — Every demo on both hosts, frame by frame
 │   ├── bench-modules.mjs          — Step of the encounter with and without modules
+│   ├── bench-paths.mjs            — How many paths over caves, rooms, trees and mazes take over 2 ms
 │   ├── bench-recording.mjs        — Cost of recordings, seek and fork
 │   ├── bench-trace.mjs            — Cost of tracing
 │   ├── measure-enemy-control.mjs  — Baseline of the enemy experiment

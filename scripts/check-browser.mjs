@@ -51,7 +51,7 @@ const builds = {
   "/tools/replay/": build("scripts/browser/replay.ts", { debug: true }),
 };
 /** Still pictures. Each is compared with the native window. */
-const SCENES = ["basics", "masks", "materials", "meshes", "targets", "effects", "sdf", "gi", "lights", "space-light", "shapes"];
+const SCENES = ["basics", "masks", "materials", "meshes", "targets", "effects", "sdf", "gi", "lights", "space-light", "mist", "shapes"];
 for (const name of SCENES) builds[`/scenes/${name}/`] = build(`scripts/browser/scenes/${name}.ts`, { debug: true });
 const server = await serve(builds);
 const browser = await launch([...SOFTWARE_GPU, "--autoplay-policy=document-user-activation-required"]);
@@ -494,12 +494,16 @@ function compare(name, shot, expected, rows = [0, 600]) {
 }
 for (const name of SCENES) native[`${name} looks like in the native window`] = async () => {
   const page = await open(`/scenes/${name}/`);
-  await page.frames(10); // Its images have to arrive
+  await page.frames(16); // Its images have to arrive, and mist moves for 12 frames
   const shot = await page.screenshot();
   await closeClean(page);
   const window = await openWindow(join(root, `scripts/browser/scenes/${name}.ts`));
   try {
-    return compare(name, shot, Buffer.from((await window.call("capture_frame")).image, "base64"));
+    // Until nothing changes any more, for the same reasons
+    let image = "", before;
+    do [before, image] = [image, (await window.call("capture_frame")).image];
+    while (image !== before);
+    return compare(name, shot, Buffer.from(image, "base64"));
   } finally {
     window.close();
   }

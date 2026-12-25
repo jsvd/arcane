@@ -1193,7 +1193,7 @@ impl Shot {
 }
 
 fn pass(screen_space: bool, sprites: Vec<SpriteCommand>, shapes: Vec<GeoCommand>, sdf: Vec<SdfCommand>) -> Pass {
-    Pass { target: None, screen_space, sprites, shapes, sdf, masks: vec![], vertices: vec![] }
+    Pass { target: None, screen_space, sprites, shapes, sdf, masks: vec![], vertices: vec![], mist: None }
 }
 
 /// Draw a 64×64 frame the way `Renderer::render_frame` does.
@@ -1960,6 +1960,8 @@ mod lights;
 mod masks;
 #[path = "renderer_gpu/meshes.rs"]
 mod meshes;
+#[path = "renderer_gpu/mist.rs"]
+mod mist;
 #[path = "renderer_gpu/shapes.rs"]
 mod shapes;
 #[path = "renderer_gpu/space_light.rs"]

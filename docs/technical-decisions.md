@@ -716,3 +716,39 @@ A pixel belonged to a triangle or not, so every slanted or round edge had steps.
 - The layer keeps 8 bits, so half-transparent shapes can differ by 2 of 255 from before.
 
 **This would change it:** a timing on a phone that shows the layers to be too slow for a game with up to five runs of shapes. Then the third option is next, with sprites that keep their hard edges in the shader.
+
+---
+
+## ADR-039: Mist Is a Picture on a Layer, and Sprites Say What Hides It
+
+For [#203](https://github.com/jsvd/arcane/issues/203), out of the [study of papers](audits/2d-techniques.md). The study asked for two things before this: that mist which makes way looks clearly better than mist which does not, and that it takes at most 2 ms on a phone. On the iPhone of the maintainer the demo took 0.26 ms, and he found it "very clean and fluid".
+
+### Context
+The demo had one room, and a list of the blocks and figures that hide its mist, with their pictures. A game would have to keep such a list next to its sprites, and it would be wrong with the first change.
+
+### Options
+For what hides the mist:
+
+1. **A list from the game**, as in the demo.
+2. **The depth buffer.** Only passes with depths have one, its numbers are ranks and not places, and a sprite that is partly transparent is not in it.
+3. **The boxes of `inSpace`.** Sprites have said where they are since [ADR-031](#adr-031-a-box-for-each-sprite-tells-light-where-it-is). From that the shader of `lightSpace()` already finds the point in space of each pixel.
+
+For the place in the frame: after the world, as global illumination, or as a draw on a layer.
+
+### Decision
+- **Option 3.** The sprites in space are drawn once more, small, into a picture that holds how high above the floor each line of sight ends. The higher end is the nearer one, so the pipeline keeps the larger number, and their order does not matter. The last bit says that it is a figure, before which mist is thinner.
+- **A draw on a layer.** Its picture is ready before the frame begins, so it takes one draw, and none of the steps of a pass changes. What belongs over the mist goes on a higher layer.
+- **The numbers of the shaders are packed in TypeScript**, once for both hosts. A host moves textures and starts passes, and has no idea what a mover is.
+- **The engine works out speeds.** A game knows where it draws somebody, and seldom how fast that is.
+- **Steps of a sixtieth of a second**, at most three in a frame. A slow device gets slow mist, and not a slower one still.
+
+### Rationale
+- Nothing new has to be said about a level that `lightSpace()` can light.
+- Mist without anybody in it, or drawn without this, costs nothing: no shader is compiled before the first call.
+- **What it costs elsewhere:** a frame with mist compiles the shader of `lightSpace()` a second time, with mist after it. Sprites in masks cannot hide mist, because a mask is known only to the stencil.
+- The dots of the mist are about 3 pixels of the game wide. At the edge of a wall or figure that leaves a line of half a dot with too little mist. Smaller dots would cost four times as much.
+
+### Limits
+One mist in a frame, in one area with one grid. A world that scrolls would need a grid that follows the camera and forgets what leaves it. Two floors with mist would need two grids and two pictures. Both can come without a change of the call.
+
+**This would change it:** a game that needs either of these, or a phone on which the gatehouse pays more than 2 ms for its mist.

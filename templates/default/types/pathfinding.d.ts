@@ -26,8 +26,7 @@ declare module "@arcane/runtime/pathfinding" {
        */
       isWalkable: (x: number, y: number) => boolean;
       /**
-       * Optional movement cost for entering the tile at (x, y).
-       * If omitted, cardinal moves cost 1 and diagonal moves cost sqrt(2).
+       * What it costs to enter the tile at (x, y). Default: 1. A diagonal step costs √2 times as much.
        * @param x - Tile X coordinate.
        * @param y - Tile Y coordinate.
        * @returns Movement cost. Must be >= 1. Lower costs can make the returned path longer than the shortest one.
@@ -40,16 +39,24 @@ declare module "@arcane/runtime/pathfinding" {
   export type PathOptions = {
       /** Allow diagonal movement (8-directional). Default: false (4-directional). */
       diagonal?: boolean;
+      /**
+       * What a diagonal step may do at walls. It passes two tiles, one on each side.
+       * - `"cut"` — past one blocked tile, but not between two. Default.
+       * - `"around"` — only if both are free. For bodies as wide as a tile, which would get stuck at the corner.
+       * - `"squeeze"` — also between two blocked tiles that touch at their corners.
+       */
+      corners?: "cut" | "around" | "squeeze";
       /** Tiles to explore before giving up. Default: the whole grid. Set it to cap the time spent per call. */
       maxIterations?: number;
       /**
        * Heuristic function for distance estimation.
        * - `"manhattan"` — sum of axis distances. Default for 4-directional movement. Overestimates
        *   diagonal moves, so with `diagonal` it can return a longer path in exchange for speed.
-       * - `"euclidean"` — straight-line distance.
-       * - `"chebyshev"` — max of axis distances. Default with `diagonal`.
+       * - `"octile"` — the exact distance on open ground with diagonal steps. Default with `diagonal`.
+       * - `"euclidean"` — straight-line distance. Looks at more tiles than `"octile"`.
+       * - `"chebyshev"` — max of axis distances. Often looks at twice as many tiles as `"octile"`, or more.
        */
-      heuristic?: "manhattan" | "euclidean" | "chebyshev";
+      heuristic?: "manhattan" | "euclidean" | "chebyshev" | "octile";
   };
   /** What a path search found. */
   export type SearchResult<Place> = {
@@ -78,7 +85,7 @@ declare module "@arcane/runtime/pathfinding" {
    * @param grid - The pathfinding grid with dimensions, walkability, and optional cost function.
    * @param start - Starting tile position (integer coordinates).
    * @param goal - Goal tile position (integer coordinates).
-   * @param options - Optional search parameters: diagonal movement, max iterations, heuristic.
+   * @param options - Optional search parameters: diagonal movement, corners, max iterations, heuristic.
    * @returns A {@link PathResult} with `found`, `truncated`, `path`, `cost`, and `explored` count.
    *
    * @example
@@ -96,6 +103,40 @@ declare module "@arcane/runtime/pathfinding" {
    * ```
    */
   export declare function findPath(grid: PathGrid, start: Vec2, goal: Vec2, options?: PathOptions): PathResult;
+
+  /** A tile to go to. With a `cost` it counts as that much further away than it is, so others may be preferred. */
+  export type FieldGoal = Readonly<{
+      x: number;
+      y: number;
+      cost?: number;
+  }>;
+  /** Options for {@link distanceField}. `diagonal` and `corners` are those of `findPath`. */
+  export type FieldOptions = Readonly<Pick<PathOptions, "diagonal" | "corners"> & {
+      /** Leave out tiles from which the way costs more. Default: no limit. With a small limit, a large map costs little. */
+      maxCost?: number;
+  }>;
+  /** What {@link distanceField} returns: the way to the nearest goal from every tile. */
+  export type DistanceField = Readonly<{
+      /** What the way from a tile to the nearest goal costs, as `findPath` says it. Infinity if there is none. */
+      at(x: number, y: number): number;
+      /** The next tile on a cheapest way from here. Null at a goal, and where there is no way. */
+      next(from: Vec2): Vec2 | null;
+  }>;
+  /**
+   * Search once for everybody who wants to reach the same place. `findPath` finds the way of one figure, and this the
+   * way from every tile, with the same steps, corners and prices.
+   *
+   * It is worked out from the level, so make it from there and do not put it into the state of a game. It does not
+   * notice changes: when a tile is blocked or freed, make a new one.
+   *
+   * @param goals - Where to go. Tiles outside of the grid or blocked are left out.
+   *
+   * @example
+   * const toExit = distanceField(grid, [exit], { diagonal: true });
+   * const steps = enemies.map(({ tile }) => toExit.next(tile));   // One search for all of them
+   * const closed = toExit.at(entrance.x, entrance.y) === Infinity; // Nobody can leave
+   */
+  export declare function distanceField(grid: PathGrid, goals: readonly FieldGoal[], options?: FieldOptions): DistanceField;
 
   /**
    * Hex pathfinding — A* and flood-fill reachability on hex grids.
@@ -210,5 +251,34 @@ declare module "@arcane/runtime/pathfinding" {
    */
   export declare function findPlacePath<Place>(start: Place, { key, isGoal, steps, maxIterations }: PlacePathOptions<Place>): SearchResult<Place>;
 
+  /** What {@link fieldOfView} has to know about a map. */
+  export type ViewGrid = Readonly<{
+      /** Size in tiles. Nothing is seen outside. */
+      width: number;
+      height: number;
+      /** Whether nobody can see through this tile. Asked only about tiles of the grid. */
+      blocksSight(x: number, y: number): boolean;
+  }>;
+  /** What can be seen from one tile. */
+  export type FieldOfView = Readonly<{
+      /** Whether this tile is seen. */
+      has(x: number, y: number): boolean;
+      /** Every tile that is seen, by rows. For what a game remembers as explored. */
+      tiles: readonly Vec2[];
+  }>;
+  /**
+   * What a figure sees from its tile, as far as the radius reaches. If one of two free tiles sees the other, it is seen
+   * from there too, so nobody can be shot from a place that they cannot see. Walls are seen when any part of them is in
+   * view, so that rooms look complete. Everything is worked out in whole numbers, and is the same on every computer.
+   *
+   * It throws if the figure stands on a tile that blocks sight, where nothing of this could be promised.
+   *
+   * @param radius - How many tiles far, as a circle around the middle of the tile. The edge counts.
+   *
+   * @example
+   * const seen = fieldOfView({ width, height, blocksSight: (x, y) => map[y][x] === WALL }, hero, 8);
+   * if (seen.has(goblin.x, goblin.y)) { } // The goblin sees the hero as well
+   */
+  export declare function fieldOfView({ width, height, blocksSight }: ViewGrid, from: Vec2, radius: number): FieldOfView;
 
 }

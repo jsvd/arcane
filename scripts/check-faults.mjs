@@ -34,6 +34,7 @@ const EXPLORE = "runtime/testing/explore.test.ts";
 const CORPUS = "runtime/testing/corpus.test.ts";
 const ESTIMATE = "runtime/testing/estimate.test.ts";
 const REGENERATE = "runtime/procgen/regenerate.test.ts";
+const COLLAPSE = "runtime/procgen/collapse.test.ts";
 const BALANCE = "demos/roguelike/balance.test.ts";
 const PUZZLE_SAVED = "demos/key-puzzle/failures.test.ts";
 const PUZZLE = "demos/key-puzzle/key-puzzle.test.ts";
@@ -47,6 +48,9 @@ const MOVEMENT = "runtime/spatial/movement.test.ts";
 const PUSHED_CUBES = "runtime/spatial/movement-reference.test.ts";
 const PATHS = "runtime/pathfinding/guarantees.test.ts";
 const PLACES = "runtime/pathfinding/place.test.ts";
+const FIELD = "runtime/pathfinding/field.test.ts";
+const TOWERS = "demos/tower-defense/tower-defense.test.ts";
+const VIEW = "runtime/pathfinding/view.test.ts";
 const TRACE = "runtime/spatial/trace.test.ts";
 const POINTS = "runtime/spatial/trace-reference.test.ts";
 const SIGHT = "demos/two-storey-ruin/sight.test.ts";
@@ -60,6 +64,7 @@ const ATLAS = "runtime/rendering/atlas.test.ts";
 const MASK = "runtime/rendering/mask.test.ts";
 const SHAPES = "runtime/ui/shapes.test.ts";
 const SPACE_LIGHT = "runtime/rendering/space-light.test.ts";
+const MIST = "runtime/rendering/mist.test.ts";
 const KNIGHT = "demos/knight/knight.test.ts";
 const RIG = "runtime/rig/rig.test.ts";
 const MESH = "runtime/rendering/mesh.test.ts";
@@ -323,12 +328,47 @@ const faults = [
     name: "greedy-search",
     breaks: "The search follows the shortest guess and returns the first path it finds",
     file: "runtime/pathfinding/search.ts",
-    from: "f: total + estimate(next)",
-    to: "f: estimate(next)",
+    from: "heapPush(heap, next, total + estimate(next))",
+    to: "heapPush(heap, next, estimate(next))",
     caughtBy: [
       [PATHS, "returns a cheapest path, diagonal false, weighted true", /cheapest/],
       [PUSHED_CUBES, /random levels/, /cost/],
     ],
+  },
+  {
+    name: "between-two-walls",
+    breaks: "A diagonal step goes between two walls that touch at their corners, as before #206",
+    file: "runtime/pathfinding/astar.ts",
+    from: "cut: 1,",
+    to: "cut: 0,",
+    caughtBy: [[PATHS, "returns a cheapest path, diagonal cut, weighted false", /map \d+/]],
+  },
+  {
+    name: "diagonal-has-two-prices",
+    breaks: "With tile costs, a diagonal step costs as much as a straight one, as before #206",
+    file: "runtime/pathfinding/astar.ts",
+    from: "SQRT2 * getCost(nx, ny)",
+    to: "getCost(nx, ny)",
+    caughtBy: [
+      [PATHS, "charges the same for a diagonal step, whether tiles have costs or not", /8\.0000/],
+      [PATHS, "returns a cheapest path, diagonal cut, weighted true", /cheapest/],
+    ],
+  },
+  {
+    name: "searches-share-arrays",
+    breaks: "A search that runs inside another one writes into its arrays",
+    file: "runtime/pathfinding/search.ts",
+    from: "_kept.pop()",
+    to: "_kept.at(-1)",
+    caughtBy: [[PATHS, "does not disturb a search that runs inside another", /\+   explored: 4,/]],
+  },
+  {
+    name: "tiles-seen-by-another-search",
+    breaks: "When the numbers of the searches start again, tiles that an old search saw count as looked at",
+    file: "runtime/pathfinding/search.ts",
+    from: "    arrays.seen.fill(0);\n",
+    to: "",
+    caughtBy: [[PATHS, "does not take what an earlier search saw for its own, also when the numbers of the searches start again", /0,0 0,1 0,2/]],
   },
   {
     name: "stopped-search-says-no",
@@ -340,6 +380,58 @@ const faults = [
       [PATHS, "separates a blocked route from a stopped search", /false !== true/],
       [PATHS, "does the same on a hex grid", /false !== true/],
       [NAVIGATION, "gives the same path for any order of the data, and says when it stopped early", /truncated/],
+    ],
+  },
+  {
+    name: "field-charges-wrong-tile",
+    breaks: "A distance field charges for the tile that a figure leaves, and not for the one that it enters",
+    file: "runtime/pathfinding/field.ts",
+    from: `      const total = d < 4 ? straight : across;
+`,
+    to: `      const wrong = cost && ground[from] !== BLOCKED ? cost(x + _DX[d], y + _DY[d]) : 1;
+      const total = distance[tile] + (d < 4 ? wrong : Math.SQRT2 * wrong);
+`,
+    caughtBy: [
+      [FIELD, "charges for the tile that is entered, not for the one that is left", /\+   9,\n/],
+      [FIELD, 'knows for every tile what findPath finds, {"diagonal":true}, weighted true', /and findPath/],
+    ],
+  },
+  {
+    name: "last-digits-choose-the-way",
+    breaks: "Between equal ways, a distance field takes the one whose sum was rounded down",
+    file: "runtime/pathfinding/field.ts",
+    from: "total < lowest - 1e-9",
+    to: "total < lowest",
+    caughtBy: [[FIELD, "decides between equal ways in the order right, down, left, up, and then diagonal", /from \d+, \d+/]],
+  },
+  {
+    name: "last-way-closed",
+    breaks: "Tower defense asks only whether the entrance still has a way out, and walls in those who already walk",
+    file: "demos/tower-defense/tower-defense.ts",
+    from: "[state.startPos, ...walking.map(({ to }) => to!)]",
+    to: "[state.startPos]",
+    caughtBy: [[TOWERS, "does not build on somebody, nor wall anybody in", /would close the last way/]],
+  },
+  {
+    name: "one-sided-view",
+    breaks: "A free tile is seen when any part of it is in view, so that one figure sees another and is not seen",
+    file: "runtime/pathfinding/view.ts",
+    from: "(isWall || isMiddleSeen)",
+    to: "(isWall || !isWall)",
+    caughtBy: [
+      [VIEW, "never lets one of two free tiles see the other alone, on 200 random maps", /but not the other way around/],
+      ["demos/roguelike/view.test.ts", "is the same in both directions for all floor tiles of 20 dungeons", /!== 0/],
+    ],
+  },
+  {
+    name: "view-through-corners",
+    breaks: "Walls hide only what is behind their middle, the same in both directions",
+    file: "runtime/pathfinding/view.ts",
+    from: "end: edgeBefore(column, depth) }",
+    to: "end: [column, depth] }",
+    caughtBy: [
+      [VIEW, "agrees with rays that decide every tile on its own", /map \d+: from/],
+      [VIEW, "sees a room through a door, and the walls beside it", /./],
     ],
   },
   {
@@ -862,6 +954,25 @@ const faults = [
     caughtBy: [[REGENERATE, "does not hand out the level of a neighbouring seed", /101 !== 200/]],
   },
   {
+    name: "one-tile-not-allowed-again",
+    breaks: "When level generation goes back, the first tile that a choice ruled out stays ruled out",
+    file: "runtime/procgen/collapse.ts",
+    from: "while (run.ruledOut.length > choice.ruledOut) {",
+    to: "while (run.ruledOut.length > choice.ruledOut + 1) {",
+    caughtBy: [
+      [COLLAPSE, "allows again exactly what was ruled out since the choice", /the tile that failed and nothing else, but 2 are missing/],
+      [COLLAPSE, "gives the same 200 levels as the code that copied the grid", /-?\ 3128560297/],
+    ],
+  },
+  {
+    name: "level-copied-for-every-choice",
+    breaks: "Level generation keeps a copy of the grid for every choice, as before #205",
+    file: "runtime/procgen/collapse.ts",
+    from: "run.choices.push({ cell,",
+    to: "run.choices.push({ before: run.possible.slice(), cell,",
+    caughtBy: [[COLLAPSE, "grows with the cells and not with cells times choices", /entries for each cell of 16×16/]],
+  },
+  {
     name: "forgotten-camera",
     breaks: "Without a window, the camera reads as the origin whatever was set, as before #81",
     file: "runtime/rendering/camera.ts",
@@ -978,6 +1089,38 @@ const faults = [
     from: '  _refuseEffectInRule("lightSpace");',
     to: "",
     caughtBy: [[SPACE_LIGHT, "is refused in a rule, because light decides nothing", /./]],
+  },
+  {
+    name: "mist-in-frames",
+    breaks: "Mist moves faster on a display with more frames",
+    file: "runtime/rendering/mist.ts",
+    from: "const count = Math.floor(time / STEP);",
+    to: "const count = 1;",
+    caughtBy: [[MIST, "moves the air in steps of a sixtieth of a second, whatever a frame takes", /./]],
+  },
+  {
+    name: "mist-torn-by-a-jump",
+    breaks: "Somebody who is put elsewhere tears the mist on the way",
+    file: "runtime/rendering/mist.ts",
+    from: "from: jumped ? { x, y } : before",
+    to: "from: before",
+    caughtBy: [[MIST, "finds out how fast somebody goes, and where they were in each step", /./]],
+  },
+  {
+    name: "mist-through-closed-doors",
+    breaks: "Air keeps the walls of the first frame",
+    file: "runtime/rendering/mist.ts",
+    from: "if (used.wallsKey !== wallsKey)",
+    to: "if (fresh)",
+    caughtBy: [[MIST, "keeps the same walls while none moves, so that a host can tell", /./]],
+  },
+  {
+    name: "browser-mist-over-everything",
+    breaks: "A browser draws mist over the layers above it",
+    file: "runtime/browser/plan.ts",
+    from: "return next < 0 ? items.length : next;",
+    to: "return items.length;",
+    caughtBy: [["runtime/browser/browser.test.ts", "put mist over all kinds of draws on its layer, without a step of its own", /./]],
   },
   {
     name: "browser-places-shifted",
@@ -2432,7 +2575,7 @@ const copy = realpathSync(mkdtempSync(join(tmpdir(), "arcane-faults-"))); // On 
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
 const folders = [
   "runtime", "scripts", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle",
-  "demos/two-storey-ruin", "demos/two-storey-encounter", "demos/verified-transfer", "demos/knight", "templates",
+  "demos/two-storey-ruin", "demos/two-storey-encounter", "demos/verified-transfer", "demos/knight", "demos/tower-defense", "templates",
   "core/src/renderer", // Shaders and the font, which a browser build takes from there
 ];
 for (const dir of folders) cpSync(join(root, dir), join(copy, dir), { recursive: true });

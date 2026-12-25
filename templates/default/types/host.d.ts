@@ -151,6 +151,34 @@ declare module "@arcane/runtime/host" {
       space: "world" | "screen";
       /** Draws that are limited to an area. Layers order them together with the draws of the pass itself. */
       masks: readonly Mask[];
+      /** Over what is on its layer and those below. Only the world of the window has one. */
+      mist?: Mist;
+  };
+  /**
+   * Mist on a floor. The host keeps the air between frames, and draws with shaders/mist_air.wgsl and shaders/mist.wgsl.
+   * Their numbers come packed, because they are the same for every host.
+   */
+  export type Mist = {
+      layer: number;
+      /** The air starts again: still, and full of mist. Also where the host has none yet. */
+      fresh: boolean;
+      /** Cells of the air along x and y, and 255 for each one in a wall, row by row. The same array while no wall changes. */
+      cells: readonly [number, number];
+      walls: Uint8Array;
+      /** `AirStep` for each sixtieth of a second that passed since the last frame. */
+      steps: readonly Float32Array[];
+      /** Size of the picture, or 0 where the camera does not see it. */
+      dots: readonly [number, number];
+      /** `MistLook`. */
+      look: Float32Array;
+      /** How space is drawn, as in `IsoView`. */
+      view: {
+          tileW: number;
+          tileH: number;
+          tileZ: number;
+      };
+      /** Its light in a frame without `Lighting.space`. */
+      ambient: Rgb;
   };
   export type Mask = {
       /** The mask that this one lies in: its position in `Pass.masks`, or null. It comes before this one. */

@@ -7,11 +7,11 @@
     "module": "demos/roguelike/generated.ts",
     "export": "generatedRoguelike",
     "id": "generated-roguelike",
-    "revision": 1
+    "revision": 2
   },
   "engine": {"version":"0.26.1"},
   "invariant": {"id":"units-apart","revision":1,"code":"shared-tile"},
   "start": {"seed":1,"options":{"dungeon":2}},
-  "original": {"reason":"two units share (33,36)","steps":[],"hashes":["0c13b43ce54ce7"]},
-  "shortened": {"reason":"two units share (33,36)","steps":[],"hashes":["0c13b43ce54ce7"]}
+  "original": {"reason":"two units share (33,36)","steps":[],"hashes":["0f29a34c8263ec"]},
+  "shortened": {"reason":"two units share (33,36)","steps":[],"hashes":["0f29a34c8263ec"]}
 }

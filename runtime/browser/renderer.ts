@@ -2,7 +2,7 @@
  * Draws frames with WebGPU and the WGSL of the native renderer. The order of draws comes from plan.ts.
  */
 import { MAX_SPACE_BOXES, MAX_SPACE_LIGHTS } from "../host/layout.ts";
-import type { FrameInput, FrameOutput, MaterialAsset, MeshAsset, SpaceLighting } from "../host/types.ts";
+import type { FrameInput, FrameOutput, MaterialAsset, MeshAsset, Mist, SpaceLighting } from "../host/types.ts";
 import { toLinear } from "../ui/colors.ts";
 import { createEffects } from "./effects.ts";
 import type { EffectName } from "./effects.ts";
@@ -11,11 +11,13 @@ import {
   COPY_DST, createTools, FRAGMENT, INDEX_BUFFER, RENDER_ATTACHMENT, TEXTURE_BINDING, TEXTURE_COPY_DST, UNIFORM, VERTEX, VERTEX_BUFFER,
 } from "./gpu.ts";
 import type { Gpu } from "./gpu.ts";
+import { createMist, REACH_FORMAT } from "./mist.ts";
+import type { MistRenderer } from "./mist.ts";
 import { shaders } from "./native.ts";
 import {
-  CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, lightNumbers, LIGHTS_FLOATS, PLACE_FLOATS, planPass, STENCIL_START, viewMatrix,
+  CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, lightNumbers, LIGHTS_FLOATS, PLACE_FLOATS, planPass, planReach, STENCIL_START, viewMatrix,
 } from "./plan.ts";
-import type { Batch, Floats, Lights, Phase, Stencil, Step } from "./plan.ts";
+import type { Batch, Floats, Lights, Phase, ReachBatch, Stencil, Step } from "./plan.ts";
 import { createRadiance } from "./radiance.ts";
 import { SDF_FLOATS, sdfShader } from "./sdf.ts";
 
@@ -234,11 +236,11 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   const pipelines = new Map<string, Gpu>();
   const pipelineOf = (batch: Batch, hasMaterial = false) => {
     const { stencil } = batch;
-    const key = batch.kind === "shapes" ? `shapes ${stencil}` : batch.kind === "sdf" ? `sdf ${stencil} ${batch.key}`
+    const key = batch.kind === "shapes" || batch.kind === "mist" ? `${batch.kind} ${stencil}` : batch.kind === "sdf" ? `sdf ${stencil} ${batch.key}`
       : `${batch.inSpace ? "space" : hasMaterial || (batch.shader && uses[batch.shader - 1].shader)} ${batch.blend} ${batch.phase} ${stencil} ${batch.mesh > 0}`;
     let found = pipelines.get(key);
     if (!found) {
-      found = batch.kind === "shapes" ? shapePipeline(stencil) : batch.kind === "sdf" ? sdfPipeline(batch) : spritePipeline(batch, hasMaterial);
+      found = batch.kind === "shapes" ? shapePipeline(stencil) : batch.kind === "mist" ? mistPipeline(stencil) : batch.kind === "sdf" ? sdfPipeline(batch) : spritePipeline(batch, hasMaterial);
       pipelines.set(key, found);
     }
     return found;
@@ -340,7 +342,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   const setLights = (target: Gpu, lighting: Lights) => device.queue.writeBuffer(target, 0, lightNumbers(lighting));
   setLights(spaces.screen.lighting.buffer, { ambient: { r: 1, g: 1, b: 1 }, directionalLights: [], pointLights: [], spotLights: [] });
 
-  const setSpaceLights = ({ shadows, view, ambient, lights, boxes }: SpaceLighting) => {
+  const setSpaceLights = (target: Gpu, { shadows, view, ambient, lights, boxes }: SpaceLighting) => {
     spaceNumbers.fill(0);
     spaceNumbers.set([view.tileW, view.tileH, view.tileZ, 0, ambient.r, ambient.g, ambient.b, 0]);
     const count = Math.min(boxes.length / 6, MAX_SPACE_BOXES);
@@ -352,7 +354,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       spaceNumbers.set(boxes.subarray(i * 6, i * 6 + 3), at);
       spaceNumbers.set(boxes.subarray(i * 6 + 3, i * 6 + 6), at + 4);
     }
-    device.queue.writeBuffer(spaceLights, 0, spaceNumbers);
+    device.queue.writeBuffer(target, 0, spaceNumbers);
   };
 
   let time = 0;
@@ -457,6 +459,11 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
         pass.draw(batch.count, 1, batch.first);
         continue;
       }
+      if (batch.kind === "mist") {
+        pass.setPipeline(pipelineOf(batch));
+        mist!.renderer.over(pass);
+        continue;
+      }
       if (batch.kind === "sdf") {
         pass.setPipeline(pipelineOf(batch));
         pass.setBindGroup(1, sdfTime.group);
@@ -495,6 +502,51 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       pass.setIndexBuffer(mesh.indices, "uint16");
       pass.drawIndexed(mesh.count, batch.count, 0, 0, batch.first);
     }
+  };
+
+  // --- Mist ---
+
+  /** Made for the first mist. Its lights are apart from those of the sprites, because a frame can have mist without `lightSpace()`. */
+  let mist: { renderer: MistRenderer; lights: Gpu; space: Gpu; reach: Gpu; module: Gpu; over: Gpu } | undefined;
+  const createMistRenderer = () => {
+    const module = compile("mist", shaders.sprite + shaders.material + shaders.space_light + shaders.mist);
+    const lights = device.createBuffer({ size: spaceNumbers.byteLength, usage: UNIFORM | COPY_DST });
+    const renderer = createMist(tools, module, cameraLayout, spaceLightingLayout);
+    const highest = { operation: "max", srcFactor: "one", dstFactor: "one" };
+    return {
+      renderer, lights, module,
+      space: bind(spaceLightingLayout, { buffer: spaces.world.lighting.buffer }, black, smoothSampler, { buffer: lights }),
+      reach: device.createRenderPipeline({
+        layout: pipelineLayout(cameraLayout, textureLayout, spaceLightingLayout, renderer.lookLayout),
+        vertex: { module, entryPoint: "vs_reach", buffers: PLACE_BUFFERS },
+        fragment: { module, entryPoint: "fs_reach", targets: [{ format: REACH_FORMAT, blend: { color: highest, alpha: highest } }] },
+      }),
+      over: pipelineLayout(cameraLayout, ...renderer.overLayouts),
+    };
+  };
+  const mistPipeline = (stencil: Stencil) => createPipeline(mist!.over, mist!.module, ["vs_over", "fs_over"], [], { stencil }, LAYER_BLEND);
+  /** Before the frame is drawn, because the picture is one of its draws. */
+  const prepareMist = (shown: Mist, lighting: FrameOutput["lighting"], batches: readonly ReachBatch[], { instances, places }: Buffers) => {
+    const { renderer, lights, space, reach } = mist!;
+    const nothing = { shadows: "rays", lights: [], boxes: new Float32Array(0), ambient: shown.ambient } as const;
+    setSpaceLights(lights, { ...(lighting.space ?? nothing), view: shown.view });
+    const encoder = device.createCommandEncoder();
+    renderer.prepare(encoder, shown, space, (pass, camera, look) => {
+      pass.setPipeline(reach);
+      pass.setBindGroup(0, camera);
+      pass.setBindGroup(2, space);
+      pass.setBindGroup(3, look);
+      pass.setVertexBuffer(0, quad);
+      for (const { texture: id, repeat, first, place, count } of batches) {
+        const texture = textures.get(id);
+        if (!texture) continue; // Not loaded yet
+        pass.setBindGroup(1, repeat ? texture.repeated : texture.clamped);
+        pass.setVertexBuffer(1, instances, first * INSTANCE_FLOATS * 4);
+        pass.setVertexBuffer(2, places, place * PLACE_FLOATS * 4);
+        pass.draw(6, count);
+      }
+    });
+    device.queue.submit([encoder.finish()]);
   };
 
   const window: Surface = { view: null, width: 0, height: 0 };
@@ -551,12 +603,18 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
         surfaces.at(-1)![pass.space].push(...planPass(pass, numbers, soft, lighting.space !== undefined));
       }
       if (surfaces.at(-1)?.target !== null) add(null);
+      const misty = passes.find((pass) => pass.mist);
+      const reach = misty ? planReach(misty, numbers) : [];
       const buffers = {
         instances: uploadInstances(numbers.instances), corners: uploadCorners(numbers.corners),
         sdf: uploadSdf(numbers.sdf), vertices: uploadVertices(numbers.vertices), places: uploadPlaces(numbers.places),
       };
       setLights(spaces.world.lighting.buffer, lighting);
-      if (lighting.space) setSpaceLights(lighting.space);
+      if (lighting.space) setSpaceLights(spaceLights, lighting.space);
+      if (misty) {
+        mist ??= createMistRenderer();
+        prepareMist(misty.mist!, lighting, reach, buffers);
+      }
       setUses(shaderUses, input);
       effects.setParams(effectParams);
 

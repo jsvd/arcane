@@ -80,7 +80,7 @@ export const glyphs = ${source(glyphs())};
 export const shaders = ${source({
     // As `wgsl!` in mod.rs puts it first
     ...Object.fromEntries(["sprite", "geom"].map((name) => [name, wgsl("color") + wgsl(name)])),
-    ...Object.fromEntries(["material", "msdf", "radiance", "space_light"].map((name) => [name, wgsl(name)])),
+    ...Object.fromEntries(["material", "mist", "mist_air", "msdf", "radiance", "space_light"].map((name) => [name, wgsl(name)])),
     compose: constant("radiance.rs", "COMPOSE_WGSL"),
   })};
 
