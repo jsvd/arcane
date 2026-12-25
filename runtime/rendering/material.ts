@@ -82,5 +82,5 @@ function load(channel: string, image: MaterialImage | undefined, raw: boolean): 
     throw new Error(`createMaterial(): ${channel} "${name}" has ${pixels.length} bytes. ` +
       `${width}x${height} pixels of RGBA take ${width * height * 4}`);
   }
-  return host.load({ type: "pixels", name, width, height, rgba: pixels, raw });
+  return host.load({ type: "pixels", name, width, height, rgba: pixels, filtering: "nearest", raw });
 }

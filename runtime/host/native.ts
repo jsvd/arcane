@@ -13,7 +13,8 @@ export function createNativeHost(ops: Ops, physics: Physics): Host {
       switch (asset.type) {
         case "image": return ops.op_load_texture(asset.path, asset.filtering === "linear", !!asset.raw);
         case "color": return ops.op_create_solid_texture(asset.name, asset.r, asset.g, asset.b, asset.a);
-        case "pixels": return ops.op_upload_rgba_texture(asset.name, asset.width, asset.height, asset.rgba, !!asset.raw);
+        case "pixels":
+          return ops.op_upload_rgba_texture(asset.name, asset.width, asset.height, asset.rgba, asset.filtering === "linear", !!asset.raw);
         case "material": return ops.op_create_material(asset.normal, asset.emissive, asset.emissiveIntensity);
         case "mesh": return ops.op_create_mesh(bytes(asset.positions), bytes(asset.uvs), bytes(asset.indices));
         case "bitmap-font": return ops.op_create_font_texture();

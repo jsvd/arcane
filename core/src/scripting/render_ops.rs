@@ -196,13 +196,14 @@ fn op_create_solid_texture(state: &mut OpState, #[string] name: &str, r: u32, g:
     })
 }
 
-/// Create a texture from RGBA pixels. `raw` as in `op_load_texture`.
+/// Create a texture from RGBA pixels. `smooth` and `raw` as in `op_load_texture`.
 #[deno_core::op2(fast)]
 fn op_upload_rgba_texture(
-    state: &mut OpState, #[string] name: &str, width: u32, height: u32, #[buffer] pixels: &[u8], raw: bool,
+    state: &mut OpState, #[string] name: &str, width: u32, height: u32, #[buffer] pixels: &[u8],
+    smooth: bool, raw: bool,
 ) -> u32 {
-    let sampling = Sampling { smooth: false, srgb: !raw };
-    bridge(state).texture(format!("pixels:{raw}:{name}"), sampling, |_| TextureSource::Pixels {
+    let sampling = Sampling { smooth, srgb: !raw };
+    bridge(state).texture(format!("pixels:{smooth}:{raw}:{name}"), sampling, |_| TextureSource::Pixels {
         width,
         height,
         rgba: pixels.to_vec(),

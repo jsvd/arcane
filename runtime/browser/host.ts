@@ -63,7 +63,7 @@ export function createPageHost(page: PageParts): Host {
       case "color":
         return renderer.addPixels(id, { width: 1, height: 1, rgba: new Uint8Array([asset.r, asset.g, asset.b, asset.a]) }, crisp);
       case "pixels":
-        return renderer.addPixels(id, { ...asset, rgba: asset.rgba.slice() }, { smooth: false, srgb: !asset.raw });
+        return renderer.addPixels(id, { ...asset, rgba: asset.rgba.slice() }, { smooth: asset.filtering === "linear", srgb: !asset.raw });
       case "bitmap-font": return renderer.addPixels(id, bitmapFont(page.glyphs), crisp);
       case "msdf-atlas":
         if (asset.path === undefined) return renderer.addPixels(id, distanceFont(page.glyphs), distances);

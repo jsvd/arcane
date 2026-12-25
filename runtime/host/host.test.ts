@@ -313,6 +313,19 @@ describe("the native host", () => {
     return { log, native: createNativeHost(ops, {} as Physics) };
   }
 
+  it("passes on whether a texture is smooth and whether it has colors, in the order of the ops", () => {
+    const { log, native } = recorder();
+    const rgba = new Uint8Array(8);
+    native.load({ type: "image", path: "a.png", filtering: "linear" });
+    native.load({ type: "pixels", name: "a", width: 2, height: 1, rgba, filtering: "linear" });
+    native.load({ type: "pixels", name: "a", width: 2, height: 1, rgba, filtering: "nearest", raw: true });
+    assert.deepEqual(log, [
+      ["op_load_texture", "a.png", true, false],
+      ["op_upload_rgba_texture", "a", 2, 1, rgba, true, false],
+      ["op_upload_rgba_texture", "a", 2, 1, rgba, false, true],
+    ]);
+  });
+
   it("submits passes in order, each with its own draws", () => {
     const target = R.createRenderTarget(8, 8);
     clearSdfEntities();

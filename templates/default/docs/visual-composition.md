@@ -114,7 +114,7 @@ drawSprite({ textureId: table, x: 300, y: 200, w: 64, h: 48, layer: 1, depth: 24
 
 - Draw at whole pixels, or the picture gets blurred.
 - One target for each pose, or draw into it again in every frame in which the pose changes. It is empty at each `beginRenderTarget`.
-- For a picture that you work out pixel by pixel, give RGBA bytes to `uploadRgbaTexture(name, width, height, pixels)` once.
+- For a picture that you work out pixel by pixel, give RGBA bytes to `uploadRgbaTexture(name, width, height, pixels)` once. With `{ filtering: "linear" }` behind them, it stays smooth when it is drawn larger.
 - For painted figures with many frames, write PNG files with [a script of your own](assets.md#pictures-from-your-own-script).
 
 ## Shape Selection Guide

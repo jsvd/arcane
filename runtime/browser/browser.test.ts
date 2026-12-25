@@ -720,6 +720,18 @@ describe("the host of a page", () => {
     assert.deepEqual(got, [{ smooth: false, srgb: true }, { smooth: true, srgb: true }, { smooth: true, srgb: false }]);
   });
 
+  it("takes smooth pixels from code, apart from crisp ones with the same name", () => {
+    const got: unknown[] = [];
+    const { host } = createPage({
+      renderer: { ...createPage().page.renderer, addPixels: (id, _, sampling) => { got[id - 1] = sampling; } },
+    });
+    const pixels = { type: "pixels", name: "disk", width: 1, height: 1, rgba: new Uint8Array(4) } as const;
+    host.load({ ...pixels, filtering: "nearest" });
+    host.load({ ...pixels, filtering: "linear" });
+    host.load({ ...pixels, filtering: "linear", raw: true });
+    assert.deepEqual(got, [{ smooth: false, srgb: true }, { smooth: true, srgb: true }, { smooth: true, srgb: false }]);
+  });
+
   it("shows a missing image in pink, and a missing normal map not at all", async () => {
     const failed: string[] = [];
     const shown: unknown[] = [];

@@ -194,7 +194,7 @@ export type Asset =
   | { type: "image"; path: string; filtering: "nearest" | "linear"; raw?: boolean }
   /** Channels from 0 to 255. */
   | { type: "color"; name: string; r: number; g: number; b: number; a: number }
-  | { type: "pixels"; name: string; width: number; height: number; rgba: Uint8Array; raw?: boolean }
+  | { type: "pixels"; name: string; width: number; height: number; rgba: Uint8Array; filtering: "nearest" | "linear"; raw?: boolean }
   | MaterialAsset
   | MeshAsset
   /** The built-in 8x8 bitmap font. */

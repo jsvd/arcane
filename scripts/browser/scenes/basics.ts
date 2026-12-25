@@ -10,6 +10,10 @@ import { drawCircle, drawLine, drawRect, rgb } from "../../../runtime/ui/index.t
 const corners = uploadRgbaTexture("corners", 2, 2, new Uint8Array([
   255, 60, 60, 255, 60, 255, 60, 255, 60, 60, 255, 255, 255, 255, 60, 128,
 ]));
+/** The same pixels, blended. */
+const blended = uploadRgbaTexture("corners", 2, 2, new Uint8Array([
+  255, 60, 60, 255, 60, 255, 60, 255, 60, 60, 255, 255, 255, 255, 60, 128,
+]), { filtering: "linear" });
 const soft = loadTexture("soft.png", { filtering: "linear" });
 /** Its edge fades over three pixels. */
 const disk = loadTexture("disk.png");
@@ -60,6 +64,8 @@ onFrame(() => {
   });
   drawText("Bitmap font 0123", 30, 480, { font: getDefaultFont(), scale: 2, layer: 11, screenSpace: true });
   drawText("small text, 8 pixels", 30, 515, { layer: 11, screenSpace: true });
+
+  drawSprite({ textureId: blended, x: 500, y: 430, w: 90, h: 90, layer: 12, screenSpace: true });
 
   // On one layer the last call is on top. Sorted by texture and shader, the text would be, and then the disk
   drawSprite({ textureId: disk, x: 360, y: 420, w: 64, h: 64, layer: 12, screenSpace: true });
