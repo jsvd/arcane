@@ -10,10 +10,10 @@ import { drawCircle, drawLine, drawTriangle } from "../ui/shapes.ts";
 import { createAudioPlayer } from "./audio.ts";
 import { createPageHost } from "./host.ts";
 import type { PageParts } from "./host.ts";
-import { crossKeys } from "./controls.ts";
+import { crossKeys, stickPush } from "./controls.ts";
 import { PageGamepads } from "./gamepad.ts";
 import type { PagePad } from "./gamepad.ts";
-import { fitViewport, keyNames, PageInput } from "./input.ts";
+import { fitViewport, keyNames, NO_GAMEPAD, PageInput } from "./input.ts";
 import * as noAgent from "./no-agent.ts";
 import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, lightNumbers, PLACE_FLOATS, planPass, planReach, viewMatrix } from "./plan.ts";
 import type { Batch, Step } from "./plan.ts";
@@ -616,7 +616,7 @@ describe("the input of a page", () => {
 describe("the cross for a thumb", () => {
   const all = { left: "a", right: "d", up: "w", down: "s" };
   const at = (x: number, y: number, directions: TouchControls["directions"] = all, diagonals = false) =>
-    crossKeys({ buttons: [], directions, diagonals }, x, y).join("");
+    crossKeys({ buttons: [], directions, diagonals, stick: null }, x, y).join("");
 
   it("holds the nearest direction, and nothing in the middle or outside", () => {
     assert.deepEqual([at(-0.9, 0.1), at(0.5, 0.4), at(0.1, -0.8), at(0.3, 0.5)], ["a", "d", "w", "s"]);
@@ -632,6 +632,38 @@ describe("the cross for a thumb", () => {
     const sides = { left: "a", right: "d" };
     assert.deepEqual([at(-0.3, 0.9, sides), at(0.3, -0.9, sides)], ["a", "d"]);
     assert.deepEqual([at(0.1, 0.8, { ...sides, up: "w" }), at(0.1, -0.8, { ...sides, up: "w" })], ["", "w"]);
+  });
+});
+
+describe("the stick for a thumb", () => {
+  const from = { x: 80, y: 100 };
+  const to = (x: number, y: number) => stickPush(from, { x: from.x + x, y: from.y + y }, 50);
+
+  it("stands where the thumb came down, and is pushed as far as the thumb moves", () => {
+    assert.deepEqual(to(0, 0), { base: from, push: { x: 0, y: 0 } });
+    assert.deepEqual(to(20, -10), { base: from, push: { x: 0.4, y: -0.2 } });
+  });
+
+  it("is never pushed further than its edge, in every direction", () => {
+    assert.deepEqual(to(60, 0), { base: from, push: { x: 1, y: 0 } });
+    assert.deepEqual(to(-36, -48), { base: from, push: { x: -0.6, y: -0.8 } });
+  });
+
+  it("follows a thumb that slides away, so that the way back is short", () => {
+    const { base, push } = to(0, 165); // 65 from the thumb is as far as it stays
+    assert.deepEqual(push, { x: 0, y: 1 });
+    assert.ok(Math.abs(base.y - 200) < 1e-9 && base.x === 80, JSON.stringify(base));
+  });
+
+  it("is the stick of a gamepad for the game, and the stronger of two sticks counts", () => {
+    const input = new PageInput();
+    const pad = { count: 1, name: "Pad", down: ["A"], pressed: [], axes: { LeftStickX: 0.5, LeftStickY: -0.2 } };
+    const viewport = { width: 1, height: 1, scale: 1 };
+    input.push({ LeftStickX: -0.3, LeftStickY: 0.6 });
+    assert.deepEqual(input.read(0, viewport).gamepad, { ...NO_GAMEPAD, axes: { LeftStickX: -0.3, LeftStickY: 0.6 } });
+    assert.deepEqual(input.read(0, viewport, pad).gamepad, { ...pad, axes: { LeftStickX: 0.5, LeftStickY: 0.6 } });
+    input.releaseAll();
+    assert.deepEqual(input.read(0, viewport, pad).gamepad, pad);
   });
 });
 

@@ -26,12 +26,31 @@ export function crossKeys({ directions, diagonals }: TouchControls, x: number, y
   return keys;
 }
 
-/** The elements of index.html: `root` is around both, `cross` for directions, `buttons` for the rest. */
-type Elements = { root: any; cross: any; buttons: any };
+type Point = { x: number; y: number };
+/** Once a thumb is further away than this, the stick follows it. In parts of the way from its middle to its edge. */
+const FOLLOW = 1.3;
 
-export function createControls({ root, cross, buttons }: Elements, hold: Hold) {
+/**
+ * Where a stick stands and how far it is pushed, from -1 to 1. It stands where the finger came down, and follows one
+ * that slides away, but only so far that the way back stays short. `radius` is a full push.
+ */
+export function stickPush(from: Point, finger: Point, radius: number): { base: Point; push: Point } {
+  const far = Math.hypot(finger.x - from.x, finger.y - from.y);
+  const pull = far > radius * FOLLOW ? 1 - radius * FOLLOW / far : 0;
+  const base = { x: from.x + (finger.x - from.x) * pull, y: from.y + (finger.y - from.y) * pull };
+  const [x, y] = [(finger.x - base.x) / radius, (finger.y - base.y) / radius];
+  const most = Math.max(1, Math.hypot(x, y));
+  // Steps of 1/1000 are finer than a finger, and make shorter recordings
+  return { base, push: { x: Math.round(x / most * 1000) / 1000, y: Math.round(y / most * 1000) / 1000 } };
+}
+
+/** The elements of index.html: `root` is around all, `cross` and `stick` for directions, `buttons` for the rest. */
+type Elements = { root: any; cross: any; stick: any; buttons: any };
+
+/** `push` gets how far the axes of the stick are pushed. */
+export function createControls({ root, cross, stick, buttons }: Elements, hold: Hold, push: (axes: Record<string, number>) => void) {
   const { document } = globalThis as any;
-  let shown: TouchControls = { buttons: [], directions: {}, diagonals: false };
+  let shown: TouchControls = { buttons: [], directions: {}, diagonals: false, stick: null };
   /** Fingers that are down, with the element that each began on. */
   const fingers = new Map<number, any>();
 
@@ -66,7 +85,39 @@ export function createControls({ root, cross, buttons }: Elements, hold: Hold) {
     return button;
   };
 
+  /** The finger on the stick, and where the stick stands: where it came down, until it slid away. */
+  let thumb: { id: number; from: Point } | null = null;
+  const placeOf = ({ clientX, clientY }: any): Point => {
+    const { left, top } = stick.getBoundingClientRect();
+    return { x: clientX - left, y: clientY - top };
+  };
+  const moveStick = (event: any) => {
+    const { x, y } = shown.stick!;
+    const { from } = thumb!;
+    const at = placeOf(event);
+    // Along an axis that the game does not read it does not move, or a part of the push would be lost on it
+    const { base, push: pushed } = stickPush(from, { x: x === null ? from.x : at.x, y: y === null ? from.y : at.y }, stick.firstElementChild.offsetWidth / 2);
+    thumb!.from = base;
+    for (const [name, value] of Object.entries({ x: `${base.x}px`, y: `${base.y}px`, right: pushed.x, down: pushed.y })) stick.style.setProperty(`--${name}`, value);
+    push({ ...(x !== null && { [x]: pushed.x }), ...(y !== null && { [y]: pushed.y }) });
+  };
+  const releaseStick = () => {
+    if (!thumb) return;
+    thumb = null;
+    stick.removeAttribute("style"); // back to its place
+    push({});
+  };
+
   root.addEventListener("pointerdown", (event: any) => {
+    if (stick.contains(event.target)) {
+      event.preventDefault();
+      if (thumb) return; // A second finger on it does nothing
+      root.setPointerCapture(event.pointerId);
+      thumb = { id: event.pointerId, from: placeOf(event) };
+      hold(`finger ${event.pointerId}`, []); // Sound may start now
+      moveStick(event);
+      return;
+    }
     const element = cross.contains(event.target) ? cross : event.target.closest?.("button");
     if (!element) return;
     // Without this, a browser also makes a mouse of the finger, and the game would see it move and click there
@@ -76,6 +127,7 @@ export function createControls({ root, cross, buttons }: Elements, hold: Hold) {
     set(event.pointerId, keysAt(element, event));
   });
   root.addEventListener("pointermove", (event: any) => {
+    if (event.pointerId === thumb?.id) return moveStick(event);
     const element = fingers.get(event.pointerId);
     if (!element) return;
     const keys = keysAt(element, event);
@@ -84,6 +136,7 @@ export function createControls({ root, cross, buttons }: Elements, hold: Hold) {
     if (!keys.length && element !== cross) fingers.delete(event.pointerId);
   });
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) root.addEventListener(type, (event: any) => {
+    if (event.pointerId === thumb?.id) releaseStick();
     if (fingers.delete(event.pointerId)) set(event.pointerId, []);
   });
   // From a screen reader or another tool without a finger
@@ -99,7 +152,7 @@ export function createControls({ root, cross, buttons }: Elements, hold: Hold) {
     /** Show these from now on. Most frames say the same again. */
     show(next: TouchControls): void {
       if (next === shown) return;
-      const layout = ({ buttons, directions }: TouchControls) => JSON.stringify([buttons.map(({ key }) => key), directions]);
+      const layout = ({ buttons, directions, stick }: TouchControls) => JSON.stringify([buttons.map(({ key }) => key), directions, stick]);
       if (layout(next) !== layout(shown)) {
         this.release();
         cross.replaceChildren(...SIDES.filter((side) => next.directions[side] !== undefined).map((side) => {
@@ -111,6 +164,7 @@ export function createControls({ root, cross, buttons }: Elements, hold: Hold) {
         cross.dataset.axes = `${left ?? right ? "x" : ""}${up ?? down ? "y" : ""}`;
         buttons.replaceChildren(...next.buttons.map(({ key, label }) => makeButton(key, label)));
         cross.hidden = !cross.childElementCount;
+        stick.hidden = !next.stick;
         buttons.hidden = !next.buttons.length;
         // In columns of at most five where they stand beside the picture
         buttons.style.setProperty("--columns", Math.ceil(next.buttons.length / 5));
@@ -125,6 +179,7 @@ export function createControls({ root, cross, buttons }: Elements, hold: Hold) {
     },
     /** Forget all fingers, for a page that will not hear about them. */
     release(): void {
+      releaseStick();
       for (const id of fingers.keys()) set(id, []);
       fingers.clear();
     },
