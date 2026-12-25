@@ -184,7 +184,7 @@ Tokens are without the 57,387 of an empty session. Lines are of code, without te
 
 ## The look after the cuts
 
-The plan for [#232](https://github.com/jsvd/arcane/issues/232), **written before any run. No agent has run yet.**
+The plan for [#232](https://github.com/jsvd/arcane/issues/232) was written before any run, in commit `2df49a18`. The [result](#the-result-of-the-look) is below it.
 
 [#229](https://github.com/jsvd/arcane/issues/229), [#230](https://github.com/jsvd/arcane/issues/230) and [#231](https://github.com/jsvd/arcane/issues/231) were meant to make a change with Arcane cheaper. Did they? And how far apart are two runs of the same arm? The runs are `arcane-2`, `arcane-3` and `guided-2`, steps 0 to 3 from a new project: 12 agents with the model `sonnet`.
 
@@ -207,6 +207,40 @@ The plan for [#232](https://github.com/jsvd/arcane/issues/232), **written before
 - The agents are not asked which documents they opened. That is only recorded if a log of the system shows it.
 
 **Tried without a model:** `fake-agent.mjs` played both arms to step 10, and the harness found each planted mistake. The code of the pilot after steps 0 to 3, with the engine imported by its name, passed every hidden test in the changed harness, as before. In a new project `bin/arcane` answered `test`, `check`, `call`, `understand`, `explain` and `impact`.
+
+### The result of the look
+
+25 December 2026, engine `b4acedd7`, model `sonnet`. **The goal is missed, by one of the two runs, and the cuts are not shown to have helped.** Every step of every run was complete: all 132 hidden tests that were asked for, no regression, and all 90 old saves load.
+
+Tokens without those of an empty session, which took 53,504 this time and 57,387 in the pilot:
+
+| Step | `arcane-2` | `arcane-3` | `guided-2` | Pilot, `arcane-1` | Pilot, `guided-1` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 The game | 85,230 | 79,495 | 27,116 | 80,476 | 24,115 |
+| 1 Equipment | 36,449 | 37,756 | 29,991 | 38,159 | 28,850 |
+| 2 Poison | 42,690 | 36,564 | 32,785 | 40,850 | 30,838 |
+| 3 A chest | 44,722 | 42,100 | 38,452 | 45,152 | 32,529 |
+| **1 to 3** | **123,861** | **116,420** | **101,228** | **124,161** | **92,217** |
+| Of `guided` | **1.22** | **1.15** | | 1.35 | |
+
+- **The goal asked for 1.2 in each run.** One has 1.15 and one 1.22.
+- **`guided` still costs less** than both.
+- **Most of the smaller ratio is not ours.** Arcane took 3% fewer tokens than in the pilot, on average. `guided` took 10% more, and nothing of it had changed.
+- **Two runs of one arm differ by 6%** here, and those of `guided` by 10% between the days. So a gain of 3% cannot be told from chance.
+
+| After step 3 | `arcane-2` | `arcane-3` | `guided-2` | `arcane-1` | `guided-1` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Changed lines of code in steps 1 to 3 | 314 | 313 | 203 | 408 | 262 |
+| Characters of `HANDOFF.md` | 1,599 | 870 | 1,634 | 3,984 | 1,952 |
+| Tool calls in steps 1 to 3 | 32 | 29 | 19 | 27 | 19 |
+
+- **An agent writes less for a change with Arcane:** 23% fewer lines than in the pilot. But `guided` fell by as much, so this may also be chance.
+- **The handoff is short now**, 870 and 1,599 characters in place of 3,984. It still grew in each step, by 13 to 264 characters.
+- **Building the game costs three times as much** as in `guided`, as before.
+
+**What went wrong:** the agent of step 0 in `arcane-3` also wrote scratch files outside of its folder, in `/tmp`, and said so. Which documents the agents opened is not known. Other work ran on the same two cores, so the seconds mean nothing, among them the 721 of step 0 in `arcane-2`.
+
+**What it means:** shorter guides and less upkeep made games and handoffs smaller, but hardly the bill. A guess, not measured: most of the difference is what an agent reads to understand code that uses an engine, and not what it writes. Whoever goes on should first record what is read. Steps 8 and 10, which cost `arcane` most in the pilot, were not part of this look.
 
 ## What would count against Arcane
 
