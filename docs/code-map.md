@@ -33,6 +33,8 @@ arcane/
 │   ├── architecture.md            — Two-layer design (Rust + TypeScript)
 │   ├── rfcs/0001-one-step.md      — RFC 1: why rules run in one step, the migration and how to undo it
 │   ├── rfcs/0002-physics-in-the-world.md — RFC 2, proposed: rigid bodies as part of a game's state
+│   ├── rfcs/0003-shared-page.md   — RFC 3, proposed: a page where a person and an agent work on the same running game
+│   ├── rfcs/0003-shared-page/     — Its picture
 │   ├── simulation.md              — defineGame() and step(): guarantees, order, limits
 │   ├── spatial.md                 — Height, stacked surfaces, intervals, ties, movement, projection
 │   ├── browser.md                 — Building a game for browsers: what works, what does not, what was checked
@@ -431,6 +433,7 @@ arcane/
 │   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits. Its scene also checks lightSpace(), and benchmark/ times all lights on a graphics chip
 │   ├── layers/                    — Rejected prototype that splits a picture into layers, meshes from alpha, and its test character: see docs/audits
 │   ├── physics/                   — Prototype of RFC 2: rigid bodies in the state, a game that uses them, and the comparison with Rust
+│   ├── studio/                    — Prototype of RFC 3: a page to play, point, write notes and try changes, and the same as tools of an MCP server
 │   ├── trials/                    — Trials with fresh agents: guide/ asks what the guide and the questions about rules are worth. maintenance/ is the plan and harness for ten changes in three arms
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
 │   ├── prove-transfer.mjs         — Optional: proves the rule in demos/verified-transfer with a pinned Z3

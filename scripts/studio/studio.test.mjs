@@ -224,7 +224,7 @@ describe("the anchor of a note", () => {
   it("is data in a file of the project", () => {
     const { words, about, moment, picture } = note;
     assert.deepEqual([words, about.thing, about.state[0], moment.tick, moment.revision, picture], ["Here", "guard", "2 of 6 HP", 10, 4, null]);
-    assert.equal(moment.recording.format, "arcane.snapshot");
+    assert.equal(JSON.parse(moment.recording).format, "arcane.snapshot");
   });
 
   it("holds while the same moves lead there, also with another revision and other lines", async () => {

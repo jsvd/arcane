@@ -39,8 +39,8 @@ export type Note = Readonly<{
   words: string;
   /** What was pointed at, and how it was then. Without a thing, the note is about the moment. */
   about: Readonly<{ thing: string | null; name: string; state: readonly string[]; last: LastChange | null }>;
-  /** The anchor. `recording` plays to the moment, with the rules of then. `world` is the moment itself. */
-  moment: Readonly<{ game: string; revision: number; code: string; tick: number; hash: string; recording: unknown; world: unknown }>;
+  /** The anchor. `recording` plays to the moment, with the rules of then, and `world` is the moment itself. Both as the engine writes them. */
+  moment: Readonly<{ game: string; revision: number; code: string; tick: number; hash: string; recording: string; world: string }>;
   /** A file beside the note, or null if no page was open to take it. */
   picture: string | null;
   answer: Answer | null;
@@ -50,7 +50,7 @@ export type Note = Readonly<{
 export function momentOf(recording: Recording, world: World<unknown>, code: string): Note["moment"] {
   return {
     game: recording.game, revision: recording.revision, code, tick: world.tick, hash: _hashWorld(world),
-    recording: JSON.parse(encodeRecording(recording)), world: JSON.parse(encodeSnapshot(world)),
+    recording: encodeRecording(recording), world: encodeSnapshot(world),
   };
 }
 
@@ -69,7 +69,7 @@ export function findMoment({ moment, about }: Pick<Note, "moment" | "about">, { 
   const lost = (why: string): Found => ({ kind: "lost", words: `The moment of this note does not fit the rules of now. ${why}` });
   if (moment.game !== game.id) return lost(`It is from the game "${moment.game}"`);
   // On purpose with the revision of now: the question is whether it still plays the same
-  const recording: Recording<AnyGame> = { ...decodeRecording(JSON.stringify(moment.recording)), revision: game.revision };
+  const recording: Recording<AnyGame> = { ...decodeRecording(moment.recording), revision: game.revision };
   let reason: string;
   try {
     const { divergence } = replay(game, recording);
@@ -83,7 +83,7 @@ export function findMoment({ moment, about }: Pick<Note, "moment" | "about">, { 
     reason = "the moves of then do not run any more";
   }
   try {
-    const world = decodeSnapshot<World<any>>(JSON.stringify(moment.world));
+    const world = decodeSnapshot<World<any>>(moment.world);
     assertState(game, world.state);
     if (about.thing !== null && !thing(world.state, about.thing)) return lost(`${about.name} is not in the game any more`);
     const [action] = legalActions(game, world.state);

@@ -419,7 +419,11 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       openNote = note.id;
       mode = "stopped";
       const outcome = choice === "new" ? "Keep the change" : "Drop the change";
-      return { words: blind ? `Take ${words}. ${choice === "new" ? "It was the change" : "It was the game as it is"}` : outcome, reply: { kept: choice, where } };
+      if (blind) {
+        const told = `It was ${choice === "new" ? "the change" : "the game as it is"}`;
+        return { words: `Take ${words}. ${told}`, reply: { kept: choice, where: `You took ${words}. ${told}. ${where}` } };
+      }
+      return { words: outcome, reply: { kept: choice, where } };
     },
   };
 
