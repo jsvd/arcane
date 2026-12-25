@@ -208,7 +208,7 @@ So what this page says about shadow rays still holds: walls stop light, the boun
 
 ## Timing a real graphics chip
 
-**One phone was timed twice, no computer yet.** The [benchmark](../../scripts/lighting/benchmark/index.ts) is a page with one button. It takes about a minute, shows a table and copies a text. It sends nothing.
+**One phone was timed twice, and one Mac.** The [benchmark](../../scripts/lighting/benchmark/index.ts) is a page with one button. It takes about a minute, shows a table and copies a text. It sends nothing.
 
 ```sh
 node runtime/browser/build.mjs scripts/lighting/benchmark/index.ts --out dist/light --title "Light benchmark"
@@ -227,8 +227,10 @@ Without a cable a phone needs an `https` address, as for [every build](../browse
 | The same | 1280 × 720 | Slope | 0.08 | 3.7 | 3.0 | 51.2 | 0.20 | 0.29 | **7.9** | Within the limit, except global illumination |
 | [The same iPhone](lighting-elevation/devices/iphone-2026-12-25.txt), one day later. Version 2, boxes are skipped | 1290 × 2355 | Slope | 0.23 | **14.5** | **11.8** | - | 0.71 | 0.94 | **11.0** | [A level in tiles may have light](#the-second-run-on-the-same-iphone) |
 | The same | 1280 × 720 | Slope | 0.09 | **4.4** | 3.5 | 59.4 | 0.20 | 0.29 | **7.7** | The same |
+| [A Mac](lighting-elevation/devices/mac-2026-12-25.txt), Apple, macOS 15.3, the Claude app (Chrome 156). Version 2, after #200 | 1622 × 1594 | The chip's own clock | 0.04 | 3.0 | 2.3 | **41.6** | 0.12 | 0.19 | 1.1 | [Light in space with rays](#the-first-computer-a-mac) |
+| The same | 1280 × 720 | The same | 0.04 | 1.1 | 0.88 | **16.4** | 0.02 | 0.05 | 1.6 | The same |
 
-Milliseconds. **Bold** is more than 4 where a rule asks.
+Milliseconds. **Bold** is more than a rule allows: 4, and 8 for 256 boxes on a computer.
 
 ### Which loop is the fastest
 
@@ -276,7 +278,7 @@ By the [rules from before the result](#before-any-result), on its own screen:
 
 One test of one box costs 0.053 ns for a pixel at both sizes, from the difference between 16 and 64 boxes. So the time goes with *pixels × tests*, and there are two ways to save: [fewer tests](#skipping-boxes-that-cannot-matter) and [fewer pixels](#one-light-for-each-pixel-of-the-art).
 
-This is one phone, and it says nothing about others. A computer is still missing.
+This is one phone, and it says nothing about others.
 
 ### The second run, on the same iPhone
 
@@ -298,6 +300,31 @@ By the [rules from before this run](#before-the-second-run):
 - **The worst case got too slow:** 14.5 ms where 13.0 were allowed, 1.23 times the first run. Floors with the same boxes went from 9.9 to 11.8. Light without boxes, which uses other shaders, changed by up to 9% between the two days, so a part of it can be the phone. [#200](https://github.com/jsvd/arcane/issues/200) looks at the loop again.
 
 The calculation from before the run was too kind. It expected 0.3 ms for the tests and up to 2 ms for each layer of sprites, and did not say what a level costs together.
+
+### The first computer, a Mac
+
+Reported by the maintainer on 25 December 2026, with version 2 and the loop of #200. 20 rounds in 38 s and no warning, so the run counts. Three times the pictures took 3.00 times as long, and the same work took as long at the end as at the start. The page does not say which chip it is.
+
+What light adds, with 4 lamps, in milliseconds:
+
+| | 1622 × 1594 | 1280 × 720 |
+| --- | ---: | ---: |
+| Level in tiles, 16 boxes | 1.3 | 0.46 |
+| Level in tiles, 64 boxes | 1.8 | 0.66 |
+| Ground as one sprite, rays, 16 boxes | 3.0 | 1.1 |
+| Ground as one sprite, rays, 64 boxes | 10.7 | 4.1 |
+| Ground as one sprite, rays, 256 boxes | 41.6 | 16.4 |
+
+By the [rules from before any result](#before-any-result):
+
+- **Rays are recommended**, also for ground that is one large sprite: 3.0 ms, and 4 were allowed.
+- **Everything in the table fits for a level in tiles**, up to 8 lamps and 64 boxes with 3.0 ms.
+- **For ground as one sprite** the largest *lamps × boxes* is 64 on this screen, and 256 at 1280 × 720.
+- **Floors save 23% with the same boxes**, less than the 30% of the rule. As on the phone, only the smaller number of boxes helps.
+- **256 boxes and 4 lamps are too slow** in one large sprite, 41.6 ms where 8 were allowed. [#243](https://github.com/jsvd/arcane/issues/243) asks about it, and first how long a level in tiles takes with so many.
+- **Global illumination is fine** here, with 1.1 ms.
+
+A test of one box costs 0.016 ns for a pixel, where the phone needs 0.053. This is one Mac in one browser. A native window, Windows, Linux and chips of other makers were not timed.
 
 ### Skipping boxes that cannot matter
 
