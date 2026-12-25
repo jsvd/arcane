@@ -6,12 +6,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "../runtime/testing/harness.ts";
 
-const script = fileURLToPath(new URL("./verify.mjs", import.meta.url));
+const module = new URL("./verify.mjs", import.meta.url);
+const script = fileURLToPath(module);
 
 /** Run made-up checks in a process of their own. */
 function verify(fixtures, options = {}) {
   const logs = mkdtempSync(join(tmpdir(), "arcane-verify-"));
-  const code = `import { verify } from ${JSON.stringify(script)};
+  const code = `import { verify } from ${JSON.stringify(module.href)};
     process.exitCode = verify(${JSON.stringify(fixtures)}, ${JSON.stringify({ ...options, logs })});`;
   const { status, stdout } = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8" });
   rmSync(logs, { recursive: true });

@@ -1,0 +1,2 @@
+# The same bytes on every computer. Git for Windows would write other line ends, and asset builds compare bytes.
+* text=auto eol=lf

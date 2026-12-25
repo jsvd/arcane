@@ -217,6 +217,17 @@ Sprites that use none of this look and cost the same as before, apart from the c
 - **Agents** — `simulate_action` over MCP always answered `Unknown action`. A thrown error is reported with its message instead of `Agent eval failed` alone. Error bodies and error snapshots are valid JSON. Quotes, braces and newlines in names, arguments, paths and request ids are no longer cut off or cause syntax errors. `--inspector` no longer writes its port to `.arcane/mcp-port`
 - **Commands in a pipe** — `arcane test | head` and every other command that prints crashed when the reader closed the pipe. They now end quietly
 
+**macOS and Windows**
+
+Both were [tried](docs/audits/engine-guarantees.md#macos-and-windows) for the first time, on GitHub's computers.
+
+- **Projects on Windows** — every import from `@arcane/runtime` failed there, so no command could run a project. The same happened on every system in a folder with `#` in its name. 0.26.1 still has this
+- **Type checks on Windows** — `tsc` was never found, so `arcane check`, `test` and `dev` skipped them with a warning
+- **Names of new projects** — `arcane new games/hunt` wrote the whole path as the name into `package.json`, the MCP settings and the title. With the backslashes of Windows those files were not JSON. The project is now called `hunt`
+- **Asset catalog on Windows** — packs were kept in `\tmp`, could not be extracted, and pictures in subfolders were not found
+- **Gray texels of normal maps on Apple's chips** — `rgb(128, 128, 128)` stands for no direction and counts as flat. The chip does not get exactly zero for it, so such texels leaned to a side
+- **Line ends in new projects** — a `.gitattributes` keeps Git for Windows from changing them, because `runtime/assets/build.mjs` compares bytes
+
 **Demos**
 
 - **Coins out of reach** — the platformer could not be won, because the platform with the fourth coin was out of reach, and with it the coins at the top and on the left ledge. It hangs 40 lower now. In the gamepad platformer no coin could be reached: a jump was 74 high and the first platform hangs 100 up. The jump is as strong as in the platformer now, and the last platform hangs 100 nearer
@@ -231,6 +242,7 @@ Sprites that use none of this look and cost the same as before, apart from the c
 - **How APIs change** — until 1.0 a change may break an API, with a **Breaking** line here that names the replacement. The old promise of a deprecation phase was not kept by any recent change. See [API design](docs/api-design.md#changing-a-public-api)
 - **One host interface** — all engine code reaches Rust through `runtime/host/`. See [Architecture](docs/architecture.md#hosts-runtimehost). 40 internal Rust operations are gone: camera, tilemap, font and per-shape calls that a frame now carries as data, and physics snapshots, which no game could call and whose format lost joints, sleep and rotation. So is the Rust particle simulation, which only `spawnBurst()` used. The burst now runs in TypeScript, the same way in a window and in tests
 - **Checks** — `node scripts/verify.mjs` runs the checks of CI, says what was skipped, and fails if one of them does. `node scripts/check-parity.mjs` plays whole games in Node and in embedded V8 and compares every tick. CI compares the invariants, the inputs, limits, assumptions and results of the required checks with a reviewed copy. Anything removed, narrowed or stale is a warning on the pull request, and a required check that times out fails. See [Reviewing promises](docs/reviewing-promises.md) and [What a check shows](docs/verification.md), which says which evidence supports which claim
+- **Checks on macOS and Windows** — `node scripts/verify.mjs` works there too, and a workflow runs it on both when Rust code changes. `smoke-demos.sh` is `smoke-demos.mjs` now
 - **Guides** — `scripts/check-guides.mjs` type-checks their examples and compares links, modules, commands and options with the engine. About 170 lines did not fit it and are corrected, most of them for SDF shapes, which take points as `{ x, y }` and a glow with `spread`. Others were gamepads, the mouse in UI widgets, hex tilemaps, polygon bodies, particle gravity, scene transitions and a camera whose origin is the center. [Coordinates](templates/default/docs/coordinates.md#where-a-world-point-lands) says where a world point lands on screen, and `node scripts/check-camera-window.mjs` checks it in the pixels of a window. Guides that promised more than was tested are corrected too. Among them: fast bodies in rigid body physics can pass through thin walls
 - **Releases** — `scripts/bump-version.sh` works on Linux and also updates the declarations. `node scripts/check-version.mjs` compares the version in both crates, their dependency, `Cargo.lock`, the runtime and the declarations, and before a release looks for the notes and the tag. `node scripts/build-pages.mjs` builds a page with playable demos
 - **Headless check** — `cargo check --no-default-features` checked a build with the renderer, because the CLI turns it on. The guides now use `cargo check -p arcane-core --no-default-features`

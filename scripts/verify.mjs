@@ -65,8 +65,8 @@ export const checks = [
   { name: "gpu", what: "Renderer tests that read pixels", gpu: true, run: "./scripts/run-gpu-tests.sh", detail: passed(/^test result: .*? (\d+) passed/gm) },
   {
     name: "windows", what: "Demos, pictures, camera and reloads in real windows", gpu: true,
-    run: `command -v xvfb-run > /dev/null || { echo "xvfb-run is not installed"; exit 77; }
-      ${build}./scripts/smoke-demos.sh && node scripts/check-agent-window.mjs &&
+    run: `[ "$(uname)" != Linux ] || command -v xvfb-run > /dev/null || { echo "xvfb-run is not installed"; exit 77; }
+      ${build}node scripts/smoke-demos.mjs && node scripts/check-agent-window.mjs &&
       node scripts/check-camera-window.mjs && node scripts/check-stacked-floors.mjs && node scripts/check-character.mjs && node scripts/check-colors.mjs &&
       node scripts/check-reload.mjs && node scripts/check-branches.mjs && node scripts/check-session.mjs &&
       node scripts/check-two-storey.mjs --window &&

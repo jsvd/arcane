@@ -2,7 +2,7 @@
 // off by half a viewport, which a test without a window can only calculate.
 // ARCANE_BIN=target/debug/arcane node scripts/check-camera-window.mjs
 //
-// Needs xvfb-run and a Vulkan driver, like smoke-demos.sh.
+// Needs a GPU or a software driver, and xvfb-run on Linux, like smoke-demos.mjs.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { decodePng, openWindow, root } from "./agent/window.mjs";

@@ -299,7 +299,8 @@ mod tests {
 
     /// A turn-based game with an edited rule, a texture, a sound, a save and whatever `extra` adds.
     fn code(power: u32, extra: &str) -> String {
-        let runtime = concat!(env!("CARGO_MANIFEST_DIR"), "/../runtime");
+        let runtime = Path::new(env!("CARGO_MANIFEST_DIR")).join("../runtime").canonicalize().unwrap();
+        let runtime = arcane_core::scripting::ModuleSpecifier::from_file_path(runtime).unwrap();
         format!(
             r#"
 import {{ registerAgent }} from "{runtime}/agent/index.ts";

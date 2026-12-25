@@ -3,7 +3,7 @@
 // node scripts/lighting/check-benchmark.mjs [folder for pictures]
 //
 // Its times say nothing about a real graphics chip. Needs Chromium, as check-browser.mjs. Two to five minutes on two cores.
-// ARCANE_BIN=target/debug/arcane adds the native window, which needs xvfb-run and a Vulkan driver, as smoke-demos.sh.
+// ARCANE_BIN=target/debug/arcane adds the native window. It needs what smoke-demos.mjs needs.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

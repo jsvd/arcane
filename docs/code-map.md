@@ -20,7 +20,9 @@ arcane/
 ├── package-lock.json              — Their exact versions
 ├── tsconfig.json                  — Strict types of runtime, demos and structured template
 ├── tsconfig.declarations.json     — Settings for generate-declarations.sh
+├── .gitattributes                 — The same line ends on every system
 ├── .github/workflows/ci.yml      — CI: Node tests, Rust tests, GPU tests, V8 tests
+├── .github/workflows/platforms.yml — Builds, tests and plays on macOS and Windows
 ├── .github/workflows/kani.yml    — Optional: runs scripts/kani when the file that it checks changes
 ├── .github/workflows/pages.yml   — Publishes the playable demos, only when a maintainer starts it
 ├── .github/ISSUE_TEMPLATE/       — Forms for new issues
@@ -457,7 +459,7 @@ arcane/
 │   ├── check-session.mjs          — One session with a running encounter: pause, go back, fork, reload, compare, restore
 │   ├── compare-branches.mjs       — Roguelike encounter with two sets of rules from one turn, and its manifests
 │   ├── check-reload.mjs           — Edits a running game in a window: 100 times, and in every bad way
-│   ├── smoke-demos.sh             — Starts every visual demo under Xvfb and checks that it renders
+│   ├── smoke-demos.mjs            — Starts every visual demo in a window and checks that it renders
 │   ├── run-coverage.sh            — Node TS tests with V8 coverage
 │   ├── run-coverage-rust.sh       — Rust tests with cargo-llvm-cov coverage
 │   ├── check-faults.mjs           — Breaks a copy of the engine and checks that the tests notice

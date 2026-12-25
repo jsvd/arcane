@@ -9,10 +9,10 @@
 //
 // It cannot tell whether a sentence is true. docs/documentation-refresh.md lists what a person has to read.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, normalize } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { checks } from "./verify.mjs";
 
 const root = join(import.meta.dirname, "..");
@@ -289,7 +289,7 @@ function checkLink(repo, page, pages, target, fail) {
   let [path, anchor] = target.split("#");
   const online = path.match(/^https:\/\/github\.com\/jsvd\/arcane\/(?:blob|tree)\/main\/(.*)/);
   if (/^[a-z]+:/.test(target) && !online) return; // Other sites are not visited
-  const file = online ? online[1] : path ? normalize(join(dirname(page), decodeURI(path))) : page;
+  const file = online ? online[1] : path ? posix.join(dirname(page), decodeURI(path)) : page;
   if (!repo.has(file)) return fail(`The link ${target} leads nowhere`, suggestFile(repo, file));
   if (!online && page.startsWith(TEMPLATE) && !file.startsWith(TEMPLATE)) return fail(`The link ${target} leaves the project. A game does not have this file`, "Link to it on GitHub, or say it here");
   if (anchor && file.endsWith(".md")) {
@@ -496,7 +496,8 @@ const errorsOf = (output) => [...output.matchAll(/^(\S+?)\((\d+),\d+\): error (T
 /** Type-check both templates and every example against the generated declarations. Loads the examples that are complete. */
 export function checkExamples(repo, { log = () => {}, intended = INTENDED.filter((entry) => entry.example) } = {}) {
   const problems = [];
-  const folder = mkdtempSync(join(tmpdir(), "arcane-guides-"));
+  // tsc prints paths from the real folder. On macOS the temporary one is behind a link
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "arcane-guides-")));
   try {
     const write = (file, text) => { mkdirSync(dirname(join(folder, file)), { recursive: true }); writeFileSync(join(folder, file), text); };
     for (const file of repo.files) if (file.startsWith(TYPES)) write(file.slice(TEMPLATE.length), repo.read(file));
@@ -515,7 +516,8 @@ export function checkExamples(repo, { log = () => {}, intended = INTENDED.filter
     list.forEach(({ code }, i) => write(`examples/${i}.ts`, `${code}\nexport {};\n`));
 
     const tsc = () => {
-      const { status, stdout, error } = run("npx", [...TSC, "--pretty", "false", "-p", folder], { cwd: folder });
+      // On Windows npx is a batch file, which needs a shell
+      const { status, stdout, error } = run("npx", [...TSC, "--pretty", "false", "-p", "."], { cwd: folder, shell: process.platform === "win32" });
       if (error || (status !== 0 && !/error TS/.test(stdout))) return null;
       return errorsOf(stdout);
     };

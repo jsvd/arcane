@@ -44,7 +44,7 @@ export function openProject({ folder = resolve(dirname(fileURLToPath(import.meta
       rmSync(next, { recursive: true, force: true });
       mkdirSync(next, { recursive: true });
       const tar = execFileSync("git", ["archive", tree, ...NEEDS], { cwd: folder, maxBuffer: 1 << 28 });
-      execFileSync("tar", ["-x", "-C", next], { input: tar });
+      execFileSync("tar", ["-xf", "-"], { cwd: next, input: tar }); // Not -C: some tars take C: for the name of a computer
       symlinkSync(join(folder, "runtime"), join(next, "runtime"));
       renameSync(next, target);
     }

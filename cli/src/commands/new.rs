@@ -15,21 +15,24 @@ pub(crate) static RUNTIME_DIR: Dir<'static> = include_dir!("$OUT_DIR/runtime");
 const _TEMPLATE_STAMP: &str = include_str!(concat!(env!("OUT_DIR"), "/template_stamp.txt"));
 
 /// Create a new Arcane project from template
-pub fn run(name: &str, structured: bool) -> Result<()> {
-    let project_dir = PathBuf::from(name);
+pub fn run(path: &str, structured: bool) -> Result<()> {
+    let project_dir = PathBuf::from(path);
+    // The files get the name of the folder. The path to it is not one, and its backslashes would end up in JSON
+    let name = std::path::absolute(&project_dir)?;
+    let name = name.file_name().and_then(|name| name.to_str()).with_context(|| format!("'{path}' is not a name for a folder"))?;
 
     // Check if directory already exists
     if project_dir.exists() {
-        anyhow::bail!("Directory '{}' already exists", name);
+        anyhow::bail!("Directory '{path}' already exists");
     }
 
     println!("Creating new Arcane project: {}", name);
     create(&project_dir, name, structured)?;
 
-    println!("✓ Created {}/", name);
+    println!("✓ Created {}", project_dir.display());
     println!();
     println!("Next steps:");
-    println!("  cd {}", name);
+    println!("  cd {}", project_dir.display());
     println!("  arcane dev");
     println!();
     println!("MCP auto-configured for Claude Code, Cursor, and VS Code.");
@@ -214,4 +217,21 @@ fn copy_embedded_raw(dir: &Dir<'_>, dst: &Path) -> Result<()> {
         copy_embedded_raw(subdir, dst)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_project_in_another_folder_is_named_after_its_own() {
+        let folder = tempfile::tempdir().unwrap();
+        for (path, structured) in [("plain", false), ("structured", true)] {
+            let project = folder.path().join("games").join(path);
+            super::run(project.to_str().unwrap(), structured).unwrap();
+            let package = std::fs::read_to_string(project.join("package.json")).unwrap();
+            assert_eq!(serde_json::from_str::<serde_json::Value>(&package).unwrap()["name"], path);
+            let mcp = std::fs::read_to_string(project.join(".mcp.json")).unwrap();
+            let mcp: serde_json::Value = serde_json::from_str(&mcp).unwrap();
+            assert_eq!(mcp["mcpServers"][path]["command"], "arcane");
+        }
+    }
 }

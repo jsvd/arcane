@@ -17,7 +17,7 @@ Run everything from the repository root with Node 24.
 | Bounded exploration | `checkReachableStates` | Verdict | With `frontier 0`: it holds in every state from this start, with the dice of this seed | Anything about other starts, seeds or moves that were not listed |
 | Goal search | `session.findActions` | `found`, `not-within-ticks`, `incomplete` | A shortest way, or none up to `maxTicks` | "Impossible", after `incomplete` |
 | Scripted players | `compareCorpora` | Rates with 95% intervals | What a change does to these policies | That people find it fair or fun |
-| Host parity | `node scripts/check-parity.mjs` | Same, or the first tick that differs | These runs are equal in Node and embedded V8 on this machine | Equality on other systems |
+| Host parity | `node scripts/check-parity.mjs` | Same, or the first tick that differs | These runs are equal in Node and embedded V8 on this machine | Equality on systems [where it was not compared](audits/engine-guarantees.md#runtime-matrix) |
 | The same games in a browser | `node scripts/check-browser.mjs` | Same as Node, or the first tick that differs | These runs are equal in the browser that it names | Equality in other browsers, or in [functions whose last digit is open](simulation.md#numbers) |
 | Machine-checked proof | `node scripts/prove-transfer.mjs` | `proved`, `failed`, `unknown` | It holds in every case of the model, under the listed assumptions | Anything about code that the model does not describe |
 | Model checking of Rust, optional | [`scripts/kani/check.sh`](audits/rust-model-checking.md) | `SUCCESSFUL`, `FAILED`, or it did not end | It holds for every number in the stated range and this number of corners | Anything about code that was replaced, or about a check that did not end |

@@ -1,0 +1,3 @@
+# The same bytes everywhere. Git for Windows would write CRLF into shell scripts, and into files that the engine embeds,
+# hashes and compares.
+* text=auto eol=lf

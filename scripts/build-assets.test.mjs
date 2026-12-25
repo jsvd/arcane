@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -140,7 +140,7 @@ describe("the command", () => {
 describe("the game", () => {
   it("never loads the asset build", () => {
     const files = readdirSync(root, { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.name.endsWith(".ts") && /^(runtime|demos|templates)$/.test(entry.parentPath.slice(root.length + 1).split("/")[0]))
+      .filter((entry) => entry.name.endsWith(".ts") && /^(runtime|demos|templates)$/.test(entry.parentPath.slice(root.length + 1).split(sep)[0]))
       .map((entry) => join(entry.parentPath, entry.name))
       .filter((path) => !path.startsWith(join(root, "runtime/assets/")));
     assert.ok(files.length > 200);

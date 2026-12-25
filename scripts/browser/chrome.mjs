@@ -39,7 +39,8 @@ export async function serve(builds) {
 /** The Chromium to use: CHROME_PATH, or one in the usual places. */
 export function findChrome() {
   const places = [process.env.CHROME_PATH, "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"];
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    ...[process.env.ProgramFiles, process.env["ProgramFiles(x86)"]].map((folder) => folder && join(folder, "Google/Chrome/Application/chrome.exe"))];
   return places.find((path) => path && existsSync(path));
 }
 
@@ -149,9 +150,12 @@ export async function launch(flags = []) {
       };
     },
     async close() {
-      const ended = new Promise((done) => child.on("exit", done));
-      await send("Browser.close").catch(() => child.kill());
+      const ended = new Promise((done) => (child.exitCode ?? child.signalCode) === null ? child.on("exit", done) : done());
+      // Not awaited: on Windows a browser that closes can be gone before it answers
+      send("Browser.close").catch(() => {});
+      const timer = setTimeout(() => child.kill(), 10_000);
       await ended;
+      clearTimeout(timer);
       socket.close();
       rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
     },
