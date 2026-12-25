@@ -58,6 +58,9 @@ export {
 // Game bootstrap
 export { createGame } from "./game.ts";
 
+// What a command starts the game with
+export { startOptions } from "./start.ts";
+
 // Transform hierarchy
 export type { SceneNodeId, SceneNode, WorldTransform } from "./transform.ts";
 export {

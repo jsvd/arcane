@@ -226,6 +226,28 @@ node --import ./runtime/node.mjs tools/measure.ts
 
 Tests run there too: put `--test src/game.test.ts` in place of the script. Drawing calls do nothing there that anyone can see, and [physics](#physics) throws. `arcane check` [checks the types](assets.md#pictures-from-your-own-script) of `tools/`.
 
+## Start at a Level
+
+To look at level 7, nobody should have to play the six before it. Ask in `src/visual.ts` for what the game starts with:
+
+```typescript
+import { startOptions } from "@arcane/runtime/game";
+
+const { level, seed } = startOptions({ level: 1, seed: 42 }); // what a player gets
+let world = createWorld(game, { seed, options: { level } });
+```
+
+```
+arcane dev --set level=7                                   # a window
+arcane call src/visual.ts --set level=7 describe_state     # without one, and pictures too
+```
+
+- A default is a number, a text, or true or false, and the value has to be of the same kind.
+- A name that no part of the game asks for is an error, so a typo does not start another level.
+- In a browser build with `--debug`, write `index.html?level=7`. In the build for players it does nothing.
+- An edit while `arcane dev` runs keeps the world, not the options: the game goes on in the level where it is.
+- In tests all values are the defaults. Give the options to `createWorld` there.
+
 ## Testing What Is Drawn
 
 Drawing works in tests, without a window or GPU. `recordFrame()` runs your drawing code and returns the frame it makes.

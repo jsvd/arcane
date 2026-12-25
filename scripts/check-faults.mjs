@@ -2207,6 +2207,14 @@ const faults = [
     caughtBy: [[HOST, "is a whole number for everything that is drawn, and nothing of a refused draw is left", /./]],
   },
   {
+    name: "start-option-is-no-number",
+    breaks: "`--set level=three` starts a game at level NaN",
+    file: "runtime/game/start.ts",
+    from: ' && text.trim() !== "" && Number.isFinite(Number(text))',
+    to: "",
+    caughtBy: [["runtime/game/start.test.ts", "refuse what is not of that type, and say what is", /./]],
+  },
+  {
     name: "stick-past-its-edge",
     breaks: "A thumb that slides past the edge of the stick on the screen pushes further than a gamepad can",
     file: "runtime/browser/controls.ts",
@@ -2582,7 +2590,9 @@ const faults = [
 // For check-promises.mjs, which notices when a fault or one of its tests is gone.
 if (process.argv[2] === "--list") {
   const caughtBy = (fault) => fault.caughtBy.map(([file, test]) => `${file} > ${test}`);
-  console.log(JSON.stringify(faults.map((fault) => ({ name: fault.name, breaks: fault.breaks, caughtBy: caughtBy(fault) }))));
+  const list = JSON.stringify(faults.map((fault) => ({ name: fault.name, breaks: fault.breaks, caughtBy: caughtBy(fault) })));
+  // On macOS the end of a long text is lost if the program ends before it is out
+  await new Promise((done) => process.stdout.write(`${list}\n`, done));
   process.exit();
 }
 

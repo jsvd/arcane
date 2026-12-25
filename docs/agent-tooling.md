@@ -33,6 +33,7 @@ All engine operations are available as CLI commands:
 | `arcane explain <field>` | Which rules changed a field in a tick, and why. `--writers` lists all that were seen to write it |
 | `arcane impact <target>` | What a change of a field, rule or event can reach, and which tests to run first |
 | `arcane call <entry.ts> <tool> [json] ...` | Send [MCP tools](#the-same-without-a-window) to a game without a window, in one process |
+| `--set <name>=<value>` | For `dev`, `call`, `describe` and `inspect`: with what the game starts, such as `--set level=3`. For what the game asks with [`startOptions()`](../templates/default/docs/testing.md#start-at-a-level) |
 | `arcane screenshot <file>` | A picture of the running window. `arcane call` takes one [at an exact moment](#the-same-without-a-window), also without a display |
 | `arcane catalog [pack-id]` | Browse and select CC0 sprites/sounds in a visual browser UI. Persistent cross-pack cart. `--sounds` for sound packs, `--browser <app>` to choose browser |
 

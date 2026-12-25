@@ -128,7 +128,7 @@ Save a change to reload the game. A game on `step` goes on at the same tick, and
 arcane new <name>        # Create project from template (--structured for a rule-based example)
 arcane dev [entry.ts]    # Run with hot-reload + MCP server
 arcane test              # Run all *.test.ts files
-arcane check             # Type-check project
+arcane check             # Types, and whether images and sounds exist
 npm run web              # In a project: build it for browsers into dist/web
 arcane call <entry.ts> list_actions observe   # Use the MCP tools without a window
 arcane explain player.hp --writers     # Which rules write a field. Also: arcane understand, arcane impact

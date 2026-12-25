@@ -147,7 +147,7 @@ arcane/
 │   ├── tests/other_version.rs    — What a project of an older version is told
 │   ├── tests/test_names.rs       — `arcane test --name` runs one test
 │   ├── tests/test_files.rs       — `arcane test` runs files side by side and prints them in order
-│   ├── tests/type_check.rs       — Which projects `arcane test` hands to tsc, and how often
+│   ├── tests/type_check.rs       — Which projects `arcane test` and `check` hand to tsc, and files that do not exist
 │   └── src/
 │       ├── main.rs                — clap CLI entrypoint
 │       └── commands/
@@ -155,11 +155,13 @@ arcane/
 │           ├── test.rs            — `arcane test` — discovers & runs *.test.ts in V8
 │           ├── dev.rs             — `arcane dev` — window + game loop + inspector + audio
 │           ├── reload.rs          — The running game and its code: tries new code, revisions
+│           ├── start.rs           — `--set level=3`, for startOptions() of a game
 │           ├── describe.rs        — `arcane describe` — text description of game state
 │           ├── inspect.rs         — `arcane inspect` — query specific state paths
 │           ├── call.rs            — `arcane call` — MCP tools and pictures without a window
 │           ├── ask.rs             — `arcane understand`, `explain`, `impact` — questions about the rules
-│           ├── check.rs           — `arcane check` — fast type-check
+│           ├── check.rs           — `arcane check` — types, scripts in tools/, and files that do not exist
+│           ├── node.d.ts         — Everything of Node may be anything, for scripts without its types
 │   │   │   ├── type_check.rs      — Runs tsc, or warns that it is not installed
 │   │   │   ├── new.rs             — `arcane new` — a project from a template
 │   │   │   ├── init.rs            — `arcane init` — the same in the current folder
@@ -398,6 +400,7 @@ arcane/
 │       ├── collision.ts           — Collision event registry + callbacks
 │       ├── entity.ts              — Lightweight entity handles (sprite+physics)
 │       ├── game.ts                — createGame() bootstrap
+│       ├── start.ts               — startOptions(): a level or seed from `arcane dev --set level=3`
 │       ├── transform.ts           — Scene node hierarchy: createNode(), setNodeTransform(), getWorldTransform(), applyToSprite()
 │   │   ├── platformer.ts          — Platformer movement: jump buffer, coyote time, collision
 │   │   ├── sprite-group.ts        — Several sprites drawn as one

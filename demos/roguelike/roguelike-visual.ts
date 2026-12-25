@@ -9,7 +9,7 @@ import {
 import { Colors } from "../../runtime/ui/index.ts";
 import { rgb } from "../../runtime/ui/types.ts";
 import { registerAgent } from "../../runtime/agent/index.ts";
-import { createGame, hud } from "../../runtime/game/index.ts";
+import { createGame, hud, startOptions } from "../../runtime/game/index.ts";
 import { createWorld, step } from "../../runtime/sim/index.ts";
 import type { StepResult } from "../../runtime/sim/index.ts";
 
@@ -19,7 +19,8 @@ const TEXT_LIGHT_GRAY = rgb(231, 231, 231);
 const TEXT_LOSE = rgb(255, 124, 124);
 
 const TILE_SIZE = 16;
-const DUNGEON = 12345;
+/** Another one with `arcane dev demos/roguelike/roguelike-visual.ts --set dungeon=7`. */
+const { dungeon } = startOptions({ dungeon: 12345 });
 
 // Colors for tiles
 const COL_WALL = rgb(60, 60, 80);
@@ -30,7 +31,7 @@ const COL_PLAYER = rgb(60, 180, 255);
 const COL_ENEMY = rgb(255, 60, 60);
 const COL_EXPLORED = rgb(40, 40, 55);
 
-let world = createWorld(generatedRoguelike, { seed: 1, options: { dungeon: DUNGEON } });
+let world = createWorld(generatedRoguelike, { seed: 1, options: { dungeon } });
 
 /** The only place where the live world changes, for keys and agents. */
 function commit(result: StepResult<typeof generatedRoguelike>): void {

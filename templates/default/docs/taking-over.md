@@ -120,7 +120,7 @@ The skills in `.claude/` are shortcuts. These do the same:
 
 | Skill | Command |
 | --- | --- |
-| `/check` | `arcane test`, or `arcane check` for types only |
+| `/check` | `arcane test`, or `arcane check` for types and missing files |
 | `/start` | `arcane dev` |
 | `/api createSaveStore` | `grep -B12 "function createSaveStore" types/persistence.d.ts` |
 | `@arcane-api` | The guides in `docs/` |
