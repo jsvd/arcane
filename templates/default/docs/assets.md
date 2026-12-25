@@ -161,6 +161,26 @@ The picture stays in `generated/` with a record of the tool, its version, its se
 
 The fix stays when the generator runs again. If the cell below it changes, the build stops until you have compared the two. Do not edit files in `generated/`: a build refuses to overwrite such an edit, and cannot use it either.
 
+## Pictures from Your Own Script
+
+Scripts that make assets go into `tools/`, and what they write into `src/assets/`. They are no part of the game, so they can use all of Node 24:
+
+```javascript
+// tools/pot.ts. Run it with: node tools/pot.ts
+import { writeFileSync } from "node:fs";
+import { encodePng } from "../runtime/assets/png.mjs";
+
+const width = 32, height = 32;
+const data = new Uint8Array(width * height * 4); // red, green, blue and alpha of each pixel
+for (let y = 8; y < height; y++) for (let x = 4; x < 28; x++) data.set([180, 90, 50, 255], (y * width + x) * 4);
+writeFileSync(new URL("../src/assets/pot.png", import.meta.url), encodePng({ width, height, data }));
+```
+
+- Commit the script and the picture. `arcane dev` does not run it, and shows a new picture after a restart.
+- `arcane check` checks the types in `tools/` after `npm install --save-dev @types/node`. `arcane test` and `arcane dev` leave the folder alone.
+- A script can import files of the game that need nothing from `@arcane/runtime`, such as `../src/config.ts`. Node does not know that name.
+- For a sheet with several frames, write the frames and let [the build](#building-a-sheet-from-sources) put them together.
+
 ## Path Resolution
 
 Paths start at the folder of your entry file:
