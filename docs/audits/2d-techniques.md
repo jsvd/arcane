@@ -25,12 +25,12 @@ The highest sum wins. If two are equal, the one with fewer days does. The points
 
 ## The shortlist
 
-**Only titles and addresses were read.** The search showed no text, and no page could be opened. What the papers claim is marked as seen or as remembered in the [full sheet](2d-techniques/candidates.md), with the idea, the author's work, patents, failures and what to read. The costs that authors state were not seen for any of them.
+**No paper was read**, only titles, addresses and some text in search results. The [full sheet](2d-techniques/candidates.md) says for each statement whether it was seen or is remembered. It also has the idea, the author's work, patents, failures and what to read. The costs that authors state were not seen for any of them.
 
 | | Technique and source | A player notices | It needs | Points: seen, new, author, games, engine | Sum | Days |
 | ---: | --- | --- | --- | --- | ---: | ---: |
 | 1 | Smoke and mist that react: [Ignitement](https://unity.com/blog/real-time-fluid-simulation-fire-vfx-ignitement-breakdown), [Leapfrog Flow Maps](https://yuchen-sun-cg.github.io/projects/lfm) (2025) | Mist opens before the hero and closes behind | 10 to 20 small compute passes, one to draw | 3, 3, 2, 3, 2 | **27** | 5 to 10 |
-| 2 | Flat sprites that take light: [Light the Sprite](https://diglib.eg.org/items/7d0ad13f-1371-4eff-979e-2e372e36f65b) (2025), [normal maps for pixel art](https://arxiv.org/abs/2212.09692) | The side of a figure that faces the torch is bright | Script when a texture loads | 2, 2, 3, 3, 3 | **25** | 2 to 4 |
+| 2 | Flat sprites that take light: [normal maps for pixel art](https://arxiv.org/abs/2212.09692) (2022), by script and not by the network of [Light the Sprite](https://diglib.eg.org/handle/10.2312/egs20251032) (2025) | The side of a figure that faces the torch is bright | Script when a texture loads | 2, 2, 3, 3, 3 | **25** | 2 to 4 |
 | 3 | Dots that stick to the world: [Surface-Stable Fractal Dithering](https://runevision.com/tech/dither3d) (2025) | A print look that does not swim | A shader that knows the brightness | 3, 2, 3, 1, 2 | **23** | 2 to 4 |
 | 4 | Ground that never repeats: [hex-tiling](https://jcgt.org/published/0011/03/05/paper.pdf) (2022), [Laplacian blending](https://arxiv.org/abs/2502.13945) (2025) | No grid in grass and stone | A custom shader | 2, 2, 3, 2, 3 | **23** | 1 to 3 |
 | 5 | Capes, hair, ropes: [Augmented Vertex Block Descent](https://graphics.cs.utah.edu/research/projects/avbd/) (2025) | A cape trails and falls | Script and meshes | 3, 2, 1, 2, 3 | **22** | 3 to 6 |
@@ -38,4 +38,4 @@ The highest sum wins. If two are equal, the one with fewer days does. The points
 | 7 | Brush strokes: [Ciallo](https://research.adobe.com/publication/ciallo-gpu-accelerated-rendering-of-vector-brush-strokes) (2024) | A hand-drawn look | A new pipeline | 2, 3, 2, 1, 1 | **19** | 6 to 12 |
 | 8 | Bounced light without leaks: [Holographic Radiance Cascades](https://arxiv.org/abs/2505.02041) (2025) | Dark behind thin walls | A new GI pass | 1, 1, 3, 2, 1 | **16** | 5 to 10 |
 
-All eight pass the gates as far as we saw. **First and second are close**: if smoke counts as something for one genre, both have 25, and the sprites win with fewer days.
+**Gate 4 is open for the second.** The US patent [9,245,358](https://patents.google.com/patent/US9245358) is about making normal maps for 2D textures. We have no legal opinion. Someone has to look at it before this goes into the engine. The others pass as far as we saw. First and second are close: if smoke counts as something for one genre, both have 25 points. Until the patent is judged, smoke stays first in any case.

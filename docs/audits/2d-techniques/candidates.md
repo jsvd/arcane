@@ -2,9 +2,10 @@
 
 Belongs to [Techniques from recent papers for 2D games](../2d-techniques.md). 25 December 2026.
 
-**What was read: titles and addresses.** The search showed nothing else, and no page could be opened. So for each candidate there are two kinds of statements:
+**No paper was read.** No page could be opened. The searches of the agent who wrote this showed titles and addresses only, also when it searched six more times for costs. The session that leads this work saw some text in its own search. So there are three kinds of statements:
 
 - **Seen**: what a title or an address says.
+- **Seen in search results**: text that the leading session saw on 25 December 2026, passed on to this page.
 - *Recalled*: what the agent remembers of the work from its training. Nobody checked it tonight. Read the page before you rely on it.
 
 Everything under "Here", "Can fail" and "Days" is our own judgement. Days are those of one person who knows the engine, for the native window and the browser, with tests and a guide. They are guesses.
@@ -18,22 +19,24 @@ Everything under "Here", "Can fail" and "Days" is our own judgement. Days are th
 - **Cost by the authors:** not seen.
 - **Here.** 10 to 20 small compute passes on a grid of about 100 by 100, two textures, one pass to draw. No script except the list of bodies. It has to be drawn between things, so it needs places or depth.
 - **Exact?** Only a picture. Floats on the graphics chip differ between cards. A rule that asks "is there smoke?" needs a grid of its own in whole numbers.
-- **License, patents.** Our code, from the description. [US6266071B1](https://patents.google.com/patent/US6266071B1/en) has a title about a stable solver for such animations. *Recalled:* it was granted in 2001, and patents end 20 years after filing, so it should be over. The licenses of the flow map projects were not seen.
+- **License, patents.** Our code, from the description. The title of [US6266071B1](https://patents.google.com/patent/US6266071B1/en) is about a stable solver for such animations. *Recalled:* it was granted in 2001. Whether it still counts was not checked, and this is no legal opinion. The licenses of the flow map projects were not seen.
 - **Can fail.** Blurs into fog at low resolution. Leaks through walls thinner than a cell. Reads as noise over a busy picture. Hides enemies.
 - **Days:** 5 to 10.
 
 ## 2. Flat sprites that take light
 
-- **Seen.** [Light the Sprite: Pixel Art Dynamic Light Map Generation](https://diglib.eg.org/items/7d0ad13f-1371-4eff-979e-2e372e36f65b) (Eurographics 2025, short paper), with [code](https://github.com/IvanNik17/light-sprite) whose title names a UNet. [Analysis and Compilation of Normal Map Generation Techniques for Pixel Art](https://arxiv.org/abs/2212.09692) (2022).
-- **Idea.** Treat the outline of a figure as the edge of something round, and add the edges between its colors. This gives a direction for each pixel, so a lamp lights the side that looks at it. The paper of 2025 seems to train a network for the light itself; we would not.
+- **Seen.** [Analysis and Compilation of Normal Map Generation Techniques for Pixel Art](https://arxiv.org/abs/2212.09692) (2022). This is the family that we mean.
+- **Seen in search results**, and not what we mean: [Light the Sprite](https://diglib.eg.org/handle/10.2312/egs20251032) (Nikolov, Eurographics 2025, short paper) is a deep learning model. It makes light maps from a sprite and the direction of the light. The abstract says that [code](https://github.com/IvanNik17/light-sprite) and dataset are public.
+- **Idea.** Treat the outline of a figure as the edge of something round, and add the edges between its colors. This gives a direction for each pixel, so a lamp lights the side that looks at it.
 - **A player notices** that a figure turns bright on the side of a torch when walking past.
 - **An author does** nothing, or sets how round a figure is.
 - **Cost by the authors:** not seen.
 - **Here.** TypeScript when a texture is loaded or built. [Materials](../../architecture.md#materials) already take normal maps, also in `lightSpace`. Light in steps of the palette needs a small change in the shader.
 - **Exact?** The maps can be. The light is a picture.
-- **License, patents.** Ours. One [application](https://patents.google.com/patent/US20150348285) about normal maps for 2D and 3D textures was seen by its title. Its state was not.
+- **Gate 1.** Passes, because a script makes the maps. The network of 2025 does not pass on what we know: nobody saw whether trained weights are there, and one light map for each direction would have to be made and stored.
+- **Gate 4 is open.** *Seen in search results:* the US patent [9,245,358](https://patents.google.com/patent/US9245358), "Systems and methods for generating refined, high fidelity normal maps for 2D and 3D textures". Its text speaks of Sprite Kit, which is from Apple. [An application](https://patents.google.com/patent/US20150348285) has the same title. This page has no legal opinion. **The maintainer has to have it looked at before normal maps made from sprites go into the engine.**
 - **Can fail.** Figures look like balloons. The light that is painted into a sprite fights with the lamp. At 12 pixels of width there is little to see.
-- **Days:** 2 to 4.
+- **Days:** 2 to 4, without the question of the patent.
 
 ## 3. A pattern of dots that sticks to the world
 
@@ -75,13 +78,14 @@ Everything under "Here", "Can fail" and "Days" is our own judgement. Days are th
 
 ## 6. Figures that stretch and lag with their speed
 
-- **Seen.** [Dynamic Skinning](https://arxiv.org/abs/2610.40976) (2026, with [code](https://github.com/drohmer/dynamic_skinning) in C++ and a Blender add-on), after [Velocity Skinning](https://arxiv.org/abs/2104.04934) (2021).
-- **Idea.** *Recalled:* each vertex is pushed by the speed and the turning of its bones. This gives squash, stretch and drag on top of an animation, with no simulation and no history.
+- **Seen.** [Dynamic Skinning](https://arxiv.org/abs/2610.40976) (with [code](https://github.com/drohmer/dynamic_skinning) in C++ and a Blender add-on), after [Velocity Skinning](https://arxiv.org/abs/2104.04934) (2021).
+- **Seen in search results.** The version for a journal is from 1 March 2026. Vertices are moved by filtered speeds of the joints, with a delay along the chain of bones. Nothing is simulated, and it comes on top of ordinary skinning.
+- **Idea.** Each vertex is pushed by how its bones move, and bones further out follow later. This gives squash, stretch and drag on top of an animation.
 - **A player notices** weight in jumps, hits and stops.
-- **An author does** one number for each bone, on a figure that has [layers or a rig](../editable-layers.md).
+- **An author does** a few numbers for each bone, on a figure that has [layers](../editable-layers.md) and a rig. That fits the rigs of [#27](https://github.com/jsvd/arcane/issues/27).
 - **Cost by the authors:** not seen.
-- **Here.** A few lines for each vertex in `runtime/rig`, in script.
-- **Exact?** Yes, if it is computed from the state. Shapes for hits must not follow it.
+- **Here.** A few lines for each vertex in `runtime/rig`, in script. The filter and the delay have to remember earlier frames.
+- **Exact?** It can be, if that memory is in the state. As a picture it need not. Shapes for hits must not follow it.
 - **License, patents.** Not seen.
 - **Can fail.** Pixel art tears when it is bent. Figures of one picture have no bones.
 - **Days:** 2 to 4.
@@ -107,6 +111,7 @@ Everything under "Here", "Can fail" and "Days" is our own judgement. Days are th
 - **Cost by the authors:** *recalled* from the abstract: under 2 ms for 512 x 512 on a laptop with an RTX 3080. Not seen tonight.
 - **Here.** Replaces `radiance.wgsl` and its twin. It works in the plane, so it does not help stacked floors.
 - **Exact?** Picture. **License, patents.** Not seen.
+- **Also seen:** a project with this method [for WebGPU](https://github.com/donpark/rhrc-ts), by its title.
 - **Can fail.** Costs more than now. Phones were not named.
 - **Days:** 5 to 10.
 
@@ -124,7 +129,8 @@ Everything under "Here", "Can fail" and "Days" is our own judgement. Days are th
 ## To read, because it could change the order
 
 1. [Ignitement](https://unity.com/blog/real-time-fluid-simulation-fire-vfx-ignitement-breakdown): size of the grid and milliseconds. If it needs a strong card, candidate 1 loses.
-2. [Light the Sprite](https://diglib.eg.org/items/7d0ad13f-1371-4eff-979e-2e372e36f65b): whether light maps beat normals on small figures. Candidate 2 is close behind.
-3. [Dynamic Skinning](https://arxiv.org/abs/2610.40976): whether it works in the plane and what it costs.
-4. [A list of the SIGGRAPH 2026 papers](https://www.paperdigest.org/2026/07/siggraph-2026-papers-highlights/): we saw only its title, so good work from this year may be missing here.
-5. [SMEAR](https://hal-iogs.archives-ouvertes.fr/hal-04576817v1) (SIGGRAPH 2024): smear frames. Whether they can be made for flat figures.
+2. The patent [9,245,358](https://patents.google.com/patent/US9245358), by someone who can judge it. Candidate 2 stands or falls with it.
+3. [The comparison of normal maps for pixel art](https://arxiv.org/abs/2212.09692): which way works on figures of 12 pixels.
+4. [Dynamic Skinning](https://arxiv.org/abs/2610.40976): whether it works in the plane and what it costs.
+5. [A list of the SIGGRAPH 2026 papers](https://www.paperdigest.org/2026/07/siggraph-2026-papers-highlights/): we saw only its title, so good work from this year may be missing here.
+6. [SMEAR](https://hal-iogs.archives-ouvertes.fr/hal-04576817v1) (SIGGRAPH 2024): smear frames. Whether they can be made for flat figures.
