@@ -14,7 +14,7 @@ One small game gets ten changes, one after the other. Each change is made by a f
 
 `guided` against `web` shows what a page of conventions is worth. `arcane` against `guided` is the question of the issue: does the engine do more than a good prompt?
 
-All arms get the same model, settings, tools, time and [steps](steps). Only the name of the folder and one line on where `arcane` lies differ.
+All arms get the same model, settings, tools, time and [steps](steps). Only the name of the folder and one line on `arcane` differ. It says where the program lies, and since [the look after the cuts](#the-look-after-the-cuts) that `src/play.ts` may import `@arcane/runtime`.
 
 ## The game and its steps
 
@@ -60,6 +60,7 @@ One line of JSON for each step in `results/`, and the project as the git tag `st
 | `carried` | Tests of earlier steps that never passed |
 | `saves` | How many saves of earlier versions load and go on as they should |
 | `lines` | Added and removed lines of code, tests and notes, without the engine and the packages |
+| `sizes` | Characters of the code in `src/` without tests, and of `HANDOFF.md`. Not in the lines of the pilot |
 | `ownTests`, `types` | Whether the project's own tests and types pass |
 | `testShowsDefect` | Step 9: the new test fails on the code before the repair |
 | `release` | Step 10: `sh build.sh` makes `dist/index.html`, and `package.json` and the changelog name 1.0.0 |
@@ -180,6 +181,66 @@ Tokens are without the 57,387 of an empty session. Lines are of code, without te
 - The projects of each step are not in the repository, only the results. They are 3 Git bundles.
 - **Playability was not judged by a person.** All three pages were opened in Chromium after step 10, and three keys moved the hero in each. One arcane agent saw a blank picture in its browser, which had no WebGPU, and said so.
 - Seconds are from a computer with two cores that ran three agents at once.
+
+## The look after the cuts
+
+The plan for [#232](https://github.com/jsvd/arcane/issues/232) was written before any run, in commit `2df49a18`. The [result](#the-result-of-the-look) is below it.
+
+[#229](https://github.com/jsvd/arcane/issues/229), [#230](https://github.com/jsvd/arcane/issues/230) and [#231](https://github.com/jsvd/arcane/issues/231) were meant to make a change with Arcane cheaper. Did they? And how far apart are two runs of the same arm? The runs are `arcane-2`, `arcane-3` and `guided-2`, steps 0 to 3 from a new project: 12 agents with the model `sonnet`.
+
+**The goal of [#228](https://github.com/jsvd/arcane/issues/228) is met here if both hold:**
+
+1. Each arcane run takes at most **1.2 times** the tokens of `guided-2`, over steps 1 to 3 and without those of an empty session.
+2. Every step of every run is complete.
+
+**Which arm costs less** is only said if `guided-2` does not lie between the two arcane runs. If it does, the arms cannot be told apart.
+
+**Three single runs are a description and cannot settle it,** whatever comes out. With one new run of `guided`, nobody knows how far two of that arm lie apart.
+
+**To compare with:** in [the pilot](#the-pilot), steps 1 to 3 took 92,217 tokens in `guided` and 124,161 in `arcane`, without empty sessions. That is **1.35 times**. An empty session is measured again before the first run, because the context of that day may be larger or smaller.
+
+**Different from the pilot,** so a change in the numbers has more than one possible cause:
+
+- The engine, its guide and the sample game of a new project.
+- **`src/play.ts` may import `@arcane/runtime`.** The harness starts the check with `node --import ./runtime/node.mjs`, and the prompt of `arcane` says so in half a line. Steps, hidden tests and what `guided` gets are the same.
+- The day, and with it the context that a session starts with.
+- The agents are not asked which documents they opened. That is only recorded if a log of the system shows it.
+
+**Tried without a model:** `fake-agent.mjs` played both arms to step 10, and the harness found each planted mistake. The code of the pilot after steps 0 to 3, with the engine imported by its name, passed every hidden test in the changed harness, as before. In a new project `bin/arcane` answered `test`, `check`, `call`, `understand`, `explain` and `impact`.
+
+### The result of the look
+
+25 December 2026, engine `b4acedd7`, model `sonnet`. **The goal is missed, by one of the two runs, and the cuts are not shown to have helped.** Every step of every run was complete: all 132 hidden tests that were asked for, no regression, and all 90 old saves load.
+
+Tokens without those of an empty session, which took 53,504 this time and 57,387 in the pilot:
+
+| Step | `arcane-2` | `arcane-3` | `guided-2` | Pilot, `arcane-1` | Pilot, `guided-1` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 The game | 85,230 | 79,495 | 27,116 | 80,476 | 24,115 |
+| 1 Equipment | 36,449 | 37,756 | 29,991 | 38,159 | 28,850 |
+| 2 Poison | 42,690 | 36,564 | 32,785 | 40,850 | 30,838 |
+| 3 A chest | 44,722 | 42,100 | 38,452 | 45,152 | 32,529 |
+| **1 to 3** | **123,861** | **116,420** | **101,228** | **124,161** | **92,217** |
+| Of `guided` | **1.22** | **1.15** | | 1.35 | |
+
+- **The goal asked for 1.2 in each run.** One has 1.15 and one 1.22.
+- **`guided` still costs less** than both.
+- **Most of the smaller ratio is not ours.** Arcane took 3% fewer tokens than in the pilot, on average. `guided` took 10% more, and nothing of it had changed.
+- **Two runs of one arm differ by 6%** here, and those of `guided` by 10% between the days. So a gain of 3% cannot be told from chance.
+
+| After step 3 | `arcane-2` | `arcane-3` | `guided-2` | `arcane-1` | `guided-1` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Changed lines of code in steps 1 to 3 | 314 | 313 | 203 | 408 | 262 |
+| Characters of `HANDOFF.md` | 1,599 | 870 | 1,634 | 3,984 | 1,952 |
+| Tool calls in steps 1 to 3 | 32 | 29 | 19 | 27 | 19 |
+
+- **An agent writes less for a change with Arcane:** 23% fewer lines than in the pilot. But `guided` fell by as much, so this may also be chance.
+- **The handoff is short now**, 870 and 1,599 characters in place of 3,984. It still grew in each step, by 13 to 264 characters.
+- **Building the game costs three times as much** as in `guided`, as before.
+
+**What went wrong:** the agent of step 0 in `arcane-3` also wrote scratch files outside of its folder and said so. Which documents the agents opened is not known. Other work ran on the same two cores, so the seconds mean nothing, among them the 721 of step 0 in `arcane-2`.
+
+**What it means:** shorter guides and less upkeep made games and handoffs smaller, but hardly the bill. A guess, not measured: most of the difference is what an agent reads to understand code that uses an engine, and not what it writes. Whoever goes on should first record what is read. Steps 8 and 10, which cost `arcane` most in the pilot, were not part of this look.
 
 ## What would count against Arcane
 

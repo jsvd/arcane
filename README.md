@@ -9,6 +9,8 @@
 
 Arcane combines a Rust runtime with TypeScript game logic. Its goal is to keep an existing game easy for people and coding agents to change across many development sessions.
 
+**[Play the demos in your browser](https://jsvd.github.io/arcane/)**, also on a phone. The first one, [The Museum Cat](demos/museum-cat/README.md), was made by agents: rules, pictures, sounds and music.
+
 **Developing the engine?** Read [AGENTS.md](AGENTS.md) and check [the current task](https://github.com/jsvd/arcane/issues/4). The [roadmap](ROADMAP.md) explains the milestones.
 
 ## Why Arcane
@@ -20,10 +22,10 @@ Changing the distance at which an enemy attacks should be easy to evaluate. Star
 - Define scenes and rules in TypeScript. Run pure gameplay tests without a window or GPU.
 - Register game state and actions for inspection through the CLI and MCP. Games that run on [`step`](docs/simulation.md) give agents their own actions. Other demos show what they measure, and agents press their keys.
 - Record inputs, check properties and sample frame data. Combine these measurements with visual checks for rendering changes.
-- Build a game as a web page from the same TypeScript, with buttons for phones. It needs WebGPU, and only Chromium was tried. See [Playing in a Browser](docs/browser.md).
+- Build a game as a web page from the same TypeScript, with buttons for phones. It needs WebGPU. Checks run in Chromium, and people have played on one iPhone and one Mac. See [Playing in a Browser](docs/browser.md).
 - Build levels with stacked floors, stairs and bridges. The [gatehouse](demos/two-storey-encounter/README.md) is a small encounter on two floors that uses them.
 
-[Engine guarantees](docs/audits/engine-guarantees.md) lists what is tested and what is not. Not verified so far: graphics cards and sound. That games stay easy to change is the goal, and no result: in [the first measurement](scripts/trials/maintenance/README.md#the-pilot), with a small game, plain TypeScript needed fewer tokens and made no mistakes either. Two versions of a game can be [compared on the same seeds](docs/simulation.md#comparing-versions-of-a-game). It also works [in a running game](docs/agent-tooling.md#comparing-rules-in-a-running-game).
+[Engine guarantees](docs/audits/engine-guarantees.md) lists what is tested and what is not. Graphics cards and sound have only been tried by one person, on one Mac and one iPhone. That games stay easy to change is the goal, and no result: in [the first measurement](scripts/trials/maintenance/README.md#the-pilot), with a small game, plain TypeScript needed fewer tokens and made no mistakes either. Two versions of a game can be [compared on the same seeds](docs/simulation.md#comparing-versions-of-a-game). It also works [in a running game](docs/agent-tooling.md#comparing-rules-in-a-running-game).
 
 ## What It Looks Like
 
@@ -136,9 +138,12 @@ arcane explain player.hp --writers     # Which rules write a field. Also: arcane
 
 ## Demo Projects
 
-Platformer, Roguelike, Breakout, Tower Defense, Card Battler, Sokoban, Asteroids, Physics Playground, Isometric Dungeon, Hex Strategy, and more.
+[The Museum Cat](demos/museum-cat/README.md) is a finished game: five rooms, menus, saves, sounds and controls for a phone.
+
+Also: Platformer, Roguelike, Breakout, Tower Defense, Card Battler, Sokoban, Asteroids, Physics Playground, Isometric Dungeon, Hex Strategy, and more.
 
 ```bash
+arcane dev demos/museum-cat/src/visual.ts
 arcane dev demos/platformer/platformer-visual.ts
 arcane dev demos/roguelike/roguelike-visual.ts
 ```

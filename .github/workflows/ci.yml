@@ -26,7 +26,7 @@ jobs:
       - name: Scripted players give the same results on one worker and on two
         run: node scripts/compare-policies.mjs --seeds 12 --workers 2 --check
       - name: Type-check runtime and demos
-        run: npx -y -p typescript@5.9.3 tsc -p tsconfig.json
+        run: npx -y -p typescript@5.9.3 tsc -p tsconfig.json && npx -y -p typescript@5.9.3 tsc -p demos/museum-cat/tools
 
   fault-check:
     name: Tests catch injected faults
