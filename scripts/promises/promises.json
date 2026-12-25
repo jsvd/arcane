@@ -1354,6 +1354,12 @@
         "runtime/spatial/trace-reference.test.ts > /random worlds/"
       ]
     },
+    "list-field-without-a-hint": {
+      "breaks": "A question about guards.notice does not say that the field is guards[*].notice",
+      "caughtBy": [
+        "runtime/agent/ask.test.ts > with a mistake is refused, with what is wrong"
+      ]
+    },
     "listed-as-legal": {
       "breaks": "The list of actions leaves out the game's guard, so an illegal action looks legal",
       "caughtBy": [
@@ -1446,6 +1452,18 @@
       "breaks": "A child in a mirrored scene node turns the same way as outside of the mirror",
       "caughtBy": [
         "runtime/game/transform.test.ts > turn their children the other way"
+      ]
+    },
+    "missing-field-never-changed": {
+      "breaks": "explain answers for a misspelled field that it never changed",
+      "caughtBy": [
+        "runtime/agent/ask.test.ts > with a mistake is refused, with what is wrong"
+      ]
+    },
+    "missing-image-is-invisible": {
+      "breaks": "A page shows nothing where an image could not be loaded",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > shows a missing image in pink, and a missing normal map not at all"
       ]
     },
     "missing-part-unnoticed": {
@@ -1930,10 +1948,22 @@
         "runtime/sim/sim.test.ts > run in declared order for any registration order, and name what they answer"
       ]
     },
+    "smooth-holes-are-hard": {
+      "breaks": "A page forgets that smooth sampling makes soft pixels at the edge of a hole",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > are soft if a sample of the texture can be partly transparent"
+      ]
+    },
     "smooth-too-bright": {
       "breaks": "A browser takes the colors of a smooth image for linear light",
       "caughtBy": [
         "runtime/browser/browser.test.ts > takes smooth images as colors, and only raw ones as values"
+      ]
+    },
+    "soft-edges-cut": {
+      "breaks": "A page cuts the soft edges of a sprite with a depth",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > draw sprites with a depth over those without one, first those that are cut out"
       ]
     },
     "sprite-turns-around-its-corner": {
