@@ -48,6 +48,8 @@ const MOVEMENT = "runtime/spatial/movement.test.ts";
 const PUSHED_CUBES = "runtime/spatial/movement-reference.test.ts";
 const PATHS = "runtime/pathfinding/guarantees.test.ts";
 const PLACES = "runtime/pathfinding/place.test.ts";
+const FIELD = "runtime/pathfinding/field.test.ts";
+const TOWERS = "demos/tower-defense/tower-defense.test.ts";
 const TRACE = "runtime/spatial/trace.test.ts";
 const POINTS = "runtime/spatial/trace-reference.test.ts";
 const SIGHT = "demos/two-storey-ruin/sight.test.ts";
@@ -336,8 +338,8 @@ const faults = [
     name: "between-two-walls",
     breaks: "A diagonal step goes between two walls that touch at their corners, as before #206",
     file: "runtime/pathfinding/astar.ts",
-    from: 'corners === "cut" ? 1 : 2',
-    to: 'corners === "cut" ? 0 : 2',
+    from: "cut: 1,",
+    to: "cut: 0,",
     caughtBy: [[PATHS, "returns a cheapest path, diagonal cut, weighted false", /map \d+/]],
   },
   {
@@ -378,6 +380,36 @@ const faults = [
       [PATHS, "does the same on a hex grid", /false !== true/],
       [NAVIGATION, "gives the same path for any order of the data, and says when it stopped early", /truncated/],
     ],
+  },
+  {
+    name: "field-charges-wrong-tile",
+    breaks: "A distance field charges for the tile that a figure leaves, and not for the one that it enters",
+    file: "runtime/pathfinding/field.ts",
+    from: `      const total = d < 4 ? straight : across;
+`,
+    to: `      const wrong = cost && ground[from] !== BLOCKED ? cost(x + _DX[d], y + _DY[d]) : 1;
+      const total = distance[tile] + (d < 4 ? wrong : Math.SQRT2 * wrong);
+`,
+    caughtBy: [
+      [FIELD, "charges for the tile that is entered, not for the one that is left", /\+   9,\n/],
+      [FIELD, 'knows for every tile what findPath finds, {"diagonal":true}, weighted true', /and findPath/],
+    ],
+  },
+  {
+    name: "last-digits-choose-the-way",
+    breaks: "Between equal ways, a distance field takes the one whose sum was rounded down",
+    file: "runtime/pathfinding/field.ts",
+    from: "total < lowest - 1e-9",
+    to: "total < lowest",
+    caughtBy: [[FIELD, "decides between equal ways in the order right, down, left, up, and then diagonal", /from \d+, \d+/]],
+  },
+  {
+    name: "last-way-closed",
+    breaks: "Tower defense asks only whether the entrance still has a way out, and walls in those who already walk",
+    file: "demos/tower-defense/tower-defense.ts",
+    from: "[state.startPos, ...walking.map(({ to }) => to!)]",
+    to: "[state.startPos]",
+    caughtBy: [[TOWERS, "does not build on somebody, nor wall anybody in", /would close the last way/]],
   },
   {
     name: "first-way-seen",
@@ -2520,7 +2552,7 @@ const copy = realpathSync(mkdtempSync(join(tmpdir(), "arcane-faults-"))); // On 
 process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
 const folders = [
   "runtime", "scripts", "demos/roguelike", "demos/card-battler", "demos/isometric-dungeon", "demos/key-puzzle",
-  "demos/two-storey-ruin", "demos/two-storey-encounter", "demos/verified-transfer", "demos/knight", "templates",
+  "demos/two-storey-ruin", "demos/two-storey-encounter", "demos/verified-transfer", "demos/knight", "demos/tower-defense", "templates",
   "core/src/renderer", // Shaders and the font, which a browser build takes from there
 ];
 for (const dir of folders) cpSync(join(root, dir), join(copy, dir), { recursive: true });

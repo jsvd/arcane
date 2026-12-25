@@ -104,6 +104,40 @@ declare module "@arcane/runtime/pathfinding" {
    */
   export declare function findPath(grid: PathGrid, start: Vec2, goal: Vec2, options?: PathOptions): PathResult;
 
+  /** A tile to go to. With a `cost` it counts as that much further away than it is, so others may be preferred. */
+  export type FieldGoal = Readonly<{
+      x: number;
+      y: number;
+      cost?: number;
+  }>;
+  /** Options for {@link distanceField}. `diagonal` and `corners` are those of `findPath`. */
+  export type FieldOptions = Readonly<Pick<PathOptions, "diagonal" | "corners"> & {
+      /** Leave out tiles from which the way costs more. Default: no limit. With a small limit, a large map costs little. */
+      maxCost?: number;
+  }>;
+  /** What {@link distanceField} returns: the way to the nearest goal from every tile. */
+  export type DistanceField = Readonly<{
+      /** What the way from a tile to the nearest goal costs, as `findPath` says it. Infinity if there is none. */
+      at(x: number, y: number): number;
+      /** The next tile on a cheapest way from here. Null at a goal, and where there is no way. */
+      next(from: Vec2): Vec2 | null;
+  }>;
+  /**
+   * Search once for everybody who wants to reach the same place. `findPath` finds the way of one figure, and this the
+   * way from every tile, with the same steps, corners and prices.
+   *
+   * It is worked out from the level, so make it from there and do not put it into the state of a game. It does not
+   * notice changes: when a tile is blocked or freed, make a new one.
+   *
+   * @param goals - Where to go. Tiles outside of the grid or blocked are left out.
+   *
+   * @example
+   * const toExit = distanceField(grid, [exit], { diagonal: true });
+   * const steps = enemies.map(({ tile }) => toExit.next(tile));   // One search for all of them
+   * const closed = toExit.at(entrance.x, entrance.y) === Infinity; // Nobody can leave
+   */
+  export declare function distanceField(grid: PathGrid, goals: readonly FieldGoal[], options?: FieldOptions): DistanceField;
+
   /**
    * Hex pathfinding — A* and flood-fill reachability on hex grids.
    *

@@ -201,7 +201,7 @@ cargo build -p arcane-engine
 node scripts/check-parity.mjs     # ARCANE_BIN names another binary
 ```
 
-The [runs](../scripts/parity/traces.ts) cover the encounter, card battler, sokoban, the generated roguelike, breakout, a walker, the hunt, the two-storey encounter and random lines of sight in the [two-storey ruin](spatial.md#the-two-storey-ruin) and a stress test for numbers. A control with one number changed in its last bit must be reported with its tick, field and actions. CI runs it in the V8 job.
+The [runs](../scripts/parity/traces.ts) cover the encounter, card battler, sokoban, the generated roguelike, breakout, a walker, the hunt, the two-storey encounter, tower defense, random lines of sight in the [two-storey ruin](spatial.md#the-two-storey-ruin), paths and distance fields on random maps, and a stress test for numbers. A control with one number changed in its last bit must be reported with its tick, field and actions. CI runs it in the V8 job.
 
 ### Numbers
 

@@ -1,5 +1,5 @@
-import { findPath } from "../../runtime/pathfinding/index.ts";
-import type { PathGrid } from "../../runtime/pathfinding/index.ts";
+import { distanceField } from "../../runtime/pathfinding/index.ts";
+import type { DistanceField } from "../../runtime/pathfinding/index.ts";
 import { defineGame } from "../../runtime/sim/index.ts";
 import type { Vec2 } from "../../runtime/state/index.ts";
 
@@ -17,6 +17,8 @@ export type Tower = {
   range: number;
   cooldown: number;
   cooldownTimer: number;
+  /** What was here before: road or grass. */
+  ground: number;
 };
 
 export type Enemy = {
@@ -26,7 +28,8 @@ export type Enemy = {
   hp: number;
   maxHp: number;
   speed: number;
-  pathIndex: number;
+  /** The tile it walks to, or null once it has left through the exit. */
+  to: Vec2 | null;
   alive: boolean;
   reward: number;
   slowed: number;
@@ -36,11 +39,13 @@ export type Wave = {
   enemies: { type: EnemyType; count: number }[];
 };
 
+/** ROAD, GRASS or TOWER for each tile, by row. */
+export type Cells = readonly (readonly number[])[];
+
 export type TDState = {
   mapWidth: number;
   mapHeight: number;
-  cells: readonly (readonly number[])[];
-  path: readonly Vec2[];
+  cells: Cells;
   startPos: Vec2;
   endPos: Vec2;
   towers: readonly Tower[];
@@ -58,6 +63,12 @@ export type TDState = {
 };
 
 // --- Constants ---
+
+export const ROAD = 0;
+export const GRASS = 1;
+export const TOWER = 2;
+/** What it costs enemies to enter road and grass. The road has long bends, and with 12 they still follow all of them. */
+const WALK_COST = [1, 12];
 
 export const TOWER_COSTS: Record<TowerType, number> = {
   arrow: 50,
@@ -77,46 +88,74 @@ export const ENEMY_STATS: Record<EnemyType, { hp: number; speed: number; reward:
   tank: { hp: 80, speed: 1, reward: 25 },
 };
 
-// --- Path grid adapter ---
+// --- The way to the exit ---
 
-function createPathGridForTD(state: TDState): PathGrid {
-  return {
-    width: state.mapWidth,
-    height: state.mapHeight,
-    isWalkable: (x, y) => {
-      if (x < 0 || x >= state.mapWidth || y < 0 || y >= state.mapHeight) return false;
-      return state.cells[y][x] === 0;
-    },
-  };
+/** Belongs to a map and not to the state: whoever has the same map gets the same field. */
+const fields = new WeakMap<Cells, DistanceField>();
+
+/** How far every tile is from the exit, and where to go next. One search for all enemies, until the map changes. */
+export function wayOut({ cells, mapWidth, mapHeight, endPos }: TDState): DistanceField {
+  let field = fields.get(cells);
+  if (!field) {
+    field = distanceField({
+      width: mapWidth,
+      height: mapHeight,
+      isWalkable: (x, y) => cells[y][x] !== TOWER,
+      cost: (x, y) => WALK_COST[cells[y][x]],
+    }, [endPos]);
+    fields.set(cells, field);
+  }
+  return field;
+}
+
+/** The tiles from the entrance to the exit. */
+export function routeOf(state: TDState): Vec2[] {
+  const route = [];
+  for (let at: Vec2 | null = state.startPos; at; at = wayOut(state).next(at)) route.push(at);
+  return route;
+}
+
+const replaced = (cells: Cells, x: number, y: number, by: number): Cells =>
+  cells.map((row, ry) => ry === y ? row.map((cell, cx) => cx === x ? by : cell) : row);
+
+const plans = new WeakMap<Cells, Map<string, Cells>>();
+
+/** The map with a tower. Asking twice gives the same map, so that its field is worked out only once. */
+function withTower(cells: Cells, x: number, y: number): Cells {
+  const plan = plans.get(cells) ?? new Map<string, Cells>();
+  plans.set(cells, plan);
+  const name = `${x},${y}`;
+  const planned = plan.get(name) ?? replaced(cells, x, y, TOWER);
+  plan.set(name, planned);
+  return planned;
 }
 
 // --- Map generation ---
 
 function buildMap(mapWidth: number, mapHeight: number): { cells: number[][]; startPos: Vec2; endPos: Vec2 } {
-  // Initialize all cells as buildable (1)
   const cells: number[][] = [];
   for (let y = 0; y < mapHeight; y++) {
-    cells.push(new Array(mapWidth).fill(1));
+    cells.push(new Array(mapWidth).fill(GRASS));
   }
 
-  // Carve an S-curve path from left to right
+  // An S-curved road from left to right
   const startPos: Vec2 = { x: 0, y: 1 };
   const endPos: Vec2 = { x: mapWidth - 1, y: mapHeight - 2 };
 
   // Horizontal segment 1: row 1, x=0..12
-  for (let x = 0; x <= 12; x++) cells[1][x] = 0;
+  for (let x = 0; x <= 12; x++) cells[1][x] = ROAD;
   // Vertical segment 1: col 12, y=1..4
-  for (let y = 1; y <= 4; y++) cells[y][12] = 0;
+  for (let y = 1; y <= 4; y++) cells[y][12] = ROAD;
   // Horizontal segment 2: row 4, x=2..12
-  for (let x = 2; x <= 12; x++) cells[4][x] = 0;
+  for (let x = 2; x <= 12; x++) cells[4][x] = ROAD;
   // Vertical segment 2: col 2, y=4..7
-  for (let y = 4; y <= 7; y++) cells[y][2] = 0;
+  for (let y = 4; y <= 7; y++) cells[y][2] = ROAD;
   // Horizontal segment 3: row 7, x=2..12
-  for (let x = 2; x <= 12; x++) cells[7][x] = 0;
+  for (let x = 2; x <= 12; x++) cells[7][x] = ROAD;
   // Vertical segment 3: col 12, y=7..8
-  for (let y = 7; y <= 8; y++) cells[y][12] = 0;
+  for (let y = 7; y <= 8; y++) cells[y][12] = ROAD;
   // Horizontal segment 4: row 8, x=12..14
-  for (let x = 12; x <= 14; x++) cells[8][x] = 0;
+  for (let x = 12; x <= 14; x++) cells[8][x] = ROAD;
 
   return { cells, startPos, endPos };
 }
@@ -146,29 +185,28 @@ export function createTDGame(): TDState {
   const mapHeight = 10;
   const { cells, startPos, endPos } = buildMap(mapWidth, mapHeight);
 
-  // Build a temporary state to compute the path
-  const tmpState: TDState = {
-    mapWidth, mapHeight, cells, path: [], startPos, endPos,
+  return {
+    mapWidth, mapHeight, cells, startPos, endPos,
     towers: [], enemies: [], waves: WAVES, currentWave: 0,
     spawnTimer: 0, spawnedThisWave: 0, totalToSpawnThisWave: 0,
     gold: 200, lives: 10, score: 0, phase: "build",
     nextId: 1,
   };
-
-  const grid = createPathGridForTD(tmpState);
-  const result = findPath(grid, startPos, endPos);
-  if (!result.found) {
-    throw new Error("Failed to compute enemy path on map");
-  }
-
-  return { ...tmpState, path: result.path };
 }
 
 // --- Place tower ---
 
 function canPlace(state: TDState, x: number, y: number, type: TowerType): true | string {
-  if (state.cells[y]?.[x] !== 1) return `Nothing can be built at ${x}, ${y}`;
-  return state.gold >= TOWER_COSTS[type] || `This costs ${TOWER_COSTS[type]} gold, and there is ${state.gold}`;
+  const is = (tile: Vec2 | null) => tile?.x === x && tile.y === y;
+  if ((state.cells[y]?.[x] ?? TOWER) === TOWER || is(state.startPos) || is(state.endPos)) return `Nothing can be built at ${x}, ${y}`;
+  if (state.gold < TOWER_COSTS[type]) return `This costs ${TOWER_COSTS[type]} gold, and there is ${state.gold}`;
+
+  const walking = state.enemies.filter(({ alive }) => alive);
+  if (walking.some(({ pos, to }) => is(to) || is({ x: Math.round(pos.x), y: Math.round(pos.y) }))) return `Somebody is at ${x}, ${y}`;
+  // Everybody needs a way out: those who are here, and those who will come in.
+  const way = wayOut({ ...state, cells: withTower(state.cells, x, y) });
+  const isOpen = [state.startPos, ...walking.map(({ to }) => to!)].every((tile) => way.at(tile.x, tile.y) < Infinity);
+  return isOpen || `A tower at ${x}, ${y} would close the last way to the exit`;
 }
 
 export function placeTower(state: TDState, x: number, y: number, type: TowerType): TDState {
@@ -183,17 +221,13 @@ export function placeTower(state: TDState, x: number, y: number, type: TowerType
     range: stats.range,
     cooldown: stats.cooldown,
     cooldownTimer: 0,
+    ground: state.cells[y][x],
   };
-
-  // Update cells: mark as blocked (2)
-  const newCells = state.cells.map((row, ry) =>
-    ry === y ? row.map((c, cx) => (cx === x ? 2 : c)) : row
-  );
 
   return {
     ...state,
     towers: [...state.towers, tower],
-    cells: newCells,
+    cells: withTower(state.cells, x, y),
     gold: state.gold - TOWER_COSTS[type],
     nextId: state.nextId + 1,
   };
@@ -207,15 +241,10 @@ export function sellTower(state: TDState, towerId: string): TDState {
 
   const refund = Math.floor(TOWER_COSTS[tower.type] / 2);
 
-  // Restore cell to buildable (1)
-  const newCells = state.cells.map((row, ry) =>
-    ry === tower.pos.y ? row.map((c, cx) => (cx === tower.pos.x ? 1 : c)) : row
-  );
-
   return {
     ...state,
     towers: state.towers.filter((t) => t.id !== towerId),
-    cells: newCells,
+    cells: replaced(state.cells, tower.pos.x, tower.pos.y, tower.ground),
     gold: state.gold + refund,
   };
 }
@@ -236,27 +265,24 @@ export function startWave(state: TDState): TDState {
   };
 }
 
-// --- Move single enemy along path ---
+// --- Move single enemy to the exit ---
 
-export function moveSingleEnemy(enemy: Enemy, path: readonly Vec2[], dt: number): Enemy {
+export function moveSingleEnemy(enemy: Enemy, way: DistanceField, dt: number): Enemy {
   if (!enemy.alive) return enemy;
-  if (enemy.pathIndex >= path.length) return enemy;
 
   const speed = enemy.slowed > 0 ? enemy.speed * 0.5 : enemy.speed;
   let remaining = speed * dt;
-  let { pathIndex } = enemy;
-  let pos = enemy.pos;
+  let { pos, to } = enemy;
 
-  while (remaining > 0 && pathIndex < path.length) {
-    const target = path[pathIndex];
-    const dx = target.x - pos.x;
-    const dy = target.y - pos.y;
+  while (remaining > 0 && to) {
+    const dx = to.x - pos.x;
+    const dy = to.y - pos.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
 
     if (dist <= remaining) {
-      pos = target;
+      pos = to;
       remaining -= dist;
-      pathIndex++;
+      to = way.next(to);
     } else {
       const ratio = remaining / dist;
       pos = { x: pos.x + dx * ratio, y: pos.y + dy * ratio };
@@ -265,7 +291,7 @@ export function moveSingleEnemy(enemy: Enemy, path: readonly Vec2[], dt: number)
   }
 
   const newSlowed = Math.max(0, enemy.slowed - dt);
-  return { ...enemy, pos, pathIndex, slowed: newSlowed };
+  return { ...enemy, pos, to, slowed: newSlowed };
 }
 
 // --- Get next enemy type to spawn from wave ---
@@ -311,7 +337,7 @@ export function stepWave(state: TDState, dt: number): TDState {
         hp: stats.hp,
         maxHp: stats.hp,
         speed: stats.speed,
-        pathIndex: 0,
+        to: s.startPos,
         alive: true,
         reward: stats.reward,
         slowed: 0,
@@ -331,7 +357,8 @@ export function stepWave(state: TDState, dt: number): TDState {
   }
 
   // 2. Move enemies
-  const movedEnemies = s.enemies.map((e) => moveSingleEnemy(e, s.path, dt));
+  const way = wayOut(s);
+  const movedEnemies = s.enemies.map((e) => moveSingleEnemy(e, way, dt));
 
   // 3. Tower shooting
   let enemies = [...movedEnemies];
@@ -339,16 +366,17 @@ export function stepWave(state: TDState, dt: number): TDState {
     let t = { ...tower, cooldownTimer: tower.cooldownTimer - dt };
     if (t.cooldownTimer > 0) return t;
 
-    // Find closest alive enemy in range, prioritize enemies closest to exit (highest pathIndex)
-    let bestTarget: number = -1;
-    let bestPathIndex = -1;
+    // Of the enemies in range, the one that is closest to the exit
+    let bestTarget = -1;
+    let shortest = Infinity;
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (!e.alive) continue;
       const d = dist(t.pos, e.pos);
       if (d <= t.range) {
-        if (e.pathIndex > bestPathIndex) {
-          bestPathIndex = e.pathIndex;
+        const left = e.to ? way.at(e.to.x, e.to.y) : -1;
+        if (left < shortest) {
+          shortest = left;
           bestTarget = i;
         }
       }
@@ -391,10 +419,10 @@ export function stepWave(state: TDState, dt: number): TDState {
     return e;
   });
 
-  // 5. Check escape — enemies that reached end of path
+  // 5. Check escape — enemies that went through the exit
   let lives = s.lives;
   enemies = enemies.map((e) => {
-    if (e.alive && e.pathIndex >= s.path.length) {
+    if (e.alive && !e.to) {
       lives--;
       return { ...e, alive: false };
     }
@@ -426,34 +454,35 @@ export function stepWave(state: TDState, dt: number): TDState {
 const TICK_RATE = 60;
 const TOWER_TYPES = Object.keys(TOWER_COSTS) as TowerType[];
 
-export const canBuild = ({ phase }: TDState): boolean => phase === "build" || phase === "between-waves";
-const building = (state: TDState) => canBuild(state) || "Only between the waves";
+export const isOver = ({ phase }: TDState): boolean => phase === "won" || phase === "lost";
+export const isBetweenWaves = ({ phase }: TDState): boolean => phase === "build" || phase === "between-waves";
+const betweenWaves = (state: TDState) => isBetweenWaves(state) || "Only between the waves";
 const towerAt = ({ towers }: TDState, x: number, y: number) => towers.find(({ pos }) => pos.x === x && pos.y === y);
 
 export const towerDefense = defineGame({
   id: "tower-defense",
-  revision: 1,
+  revision: 2,
   tickRate: TICK_RATE,
   setup: createTDGame,
   actions: {
     placeTower: {
-      description: "Build a tower on a free tile",
+      description: "Build a tower on road or grass, also during a wave. Enemies walk around it, and the last way stays open",
       args: { x: "int", y: "int", tower: TOWER_TYPES },
-      choices: ({ cells }) => cells.flatMap((row, y) => row.flatMap((cell, x) => cell === 1 ? TOWER_TYPES.map((tower) => ({ x, y, tower })) : [])),
-      available: (state, { x, y, tower }) => canBuild(state) ? canPlace(state, x, y, tower) : building(state),
+      choices: ({ cells }) => cells.flatMap((row, y) => row.flatMap((cell, x) => cell !== TOWER ? TOWER_TYPES.map((tower) => ({ x, y, tower })) : [])),
+      available: (state, { x, y, tower }) => isOver(state) ? "The game is over" : canPlace(state, x, y, tower),
       run: (state, { x, y, tower }) => placeTower(state, x, y, tower),
     },
     sellTower: {
       description: "Sell a tower for half its price",
       args: { x: "int", y: "int" },
       choices: ({ towers }) => towers.map(({ pos }) => pos),
-      available: (state, { x, y }) => towerAt(state, x, y) ? building(state) : `There is no tower at ${x}, ${y}`,
+      available: (state, { x, y }) => towerAt(state, x, y) ? betweenWaves(state) : `There is no tower at ${x}, ${y}`,
       run: (state, { x, y }) => sellTower(state, towerAt(state, x, y)!.id),
     },
-    startWave: { description: "Let the next wave in", available: building, run: startWave },
+    startWave: { description: "Let the next wave in", available: betweenWaves, run: startWave },
     restart: {
       description: "Play again after the end",
-      available: ({ phase }) => phase === "won" || phase === "lost" || "The game is not over",
+      available: (state) => isOver(state) || "The game is not over",
       run: createTDGame,
     },
   },

@@ -336,6 +336,41 @@ if (result.found) {
 - **No path is the most expensive answer,** because the search has to look at every tile that can be reached. If a click on an island is common, look first whether both tiles belong to the same part of the map. `maxIterations` limits the time, and then `truncated` says that a path may still exist.
 - **How long it takes:** on maps of 128 × 128 with caves, rooms, trees or a maze, 98 of 100 paths took less than 2 ms on one computer with Node 24. On 256 × 256 a third took longer, and up to 12 ms. `node scripts/bench-paths.mjs` in the repository of the engine measures it.
 
+### Many figures, one goal
+
+When everybody walks to the same place, search once from there. A field knows the way from every tile:
+
+```typescript
+import { distanceField } from "@arcane/runtime/pathfinding";
+
+const toExit = distanceField(grid, [exit], { diagonal: true });
+toExit.at(enemy.x, enemy.y);  // what the way costs, the same as findPath. Infinity if there is none
+toExit.next(enemy);           // the tile to go to, or null at the exit and without a way
+```
+
+| Take | When |
+| --- | --- |
+| `findPath` | One or a few figures, or everybody goes somewhere else |
+| `distanceField` | From about 20 figures with one goal on. For 200 on 128 × 128 it took 2 ms in place of 18. Also for questions about the whole map: which tile is furthest from the hero, is every room connected, would this wall close the way? |
+
+- **Several goals** are fine, and everybody goes to the nearest: `[exit, { ...stairs, cost: 5 }]`. One with a `cost` counts as that much further away.
+- **`maxCost` keeps it small.** `distanceField(grid, [hero], { maxCost: 8 })` looks only at the tiles around the hero, whatever the size of the map.
+- **It does not notice changes,** so make a new one when a door closes. Do not put it into the state of a game, which cannot hold `Infinity` anyway. Rules can work it out again whenever they need it, or keep it with the map it belongs to:
+
+```typescript
+const fields = new WeakMap<Cells, DistanceField>(); // The same map gives the same field
+function wayOut({ cells, exit }: State): DistanceField {
+  const field = fields.get(cells) ?? distanceField(gridOf(cells), [exit]);
+  fields.set(cells, field);
+  return field;
+}
+```
+
+- **Would a tower here close the way?** Make a field of the map with the tower, and look whether `at` is still a number at the entrance and for everybody who is on the way. `demos/tower-defense` in the repository of the engine does it, and refuses the tower with the reason.
+- **They walk in one line and stand on each other,** because each looks only at the map. Who may enter a tile is a rule of your game.
+- **Fleeing** is the other way around: of the neighbors that can be entered, take the one with the largest number of a field around the hunter.
+- **It takes** 0.8 ms for 128 × 128 with 4 directions and 1.3 ms with 8, and with tile costs 2 and 3.3 ms, measured on one computer with Node 24.
+
 ## Hex Pathfinding
 
 ```typescript
