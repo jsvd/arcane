@@ -14,7 +14,7 @@ One small game gets ten changes, one after the other. Each change is made by a f
 
 `guided` against `web` shows what a page of conventions is worth. `arcane` against `guided` is the question of the issue: does the engine do more than a good prompt?
 
-All arms get the same model, settings, tools, time and [steps](steps). Only the name of the folder and one line on where `arcane` lies differ.
+All arms get the same model, settings, tools, time and [steps](steps). Only the name of the folder and one line on `arcane` differ. It says where the program lies, and since [the look after the cuts](#the-look-after-the-cuts) that `src/play.ts` may import `@arcane/runtime`.
 
 ## The game and its steps
 
@@ -60,6 +60,7 @@ One line of JSON for each step in `results/`, and the project as the git tag `st
 | `carried` | Tests of earlier steps that never passed |
 | `saves` | How many saves of earlier versions load and go on as they should |
 | `lines` | Added and removed lines of code, tests and notes, without the engine and the packages |
+| `sizes` | Characters of the code in `src/` without tests, and of `HANDOFF.md`. Not in the lines of the pilot |
 | `ownTests`, `types` | Whether the project's own tests and types pass |
 | `testShowsDefect` | Step 9: the new test fails on the code before the repair |
 | `release` | Step 10: `sh build.sh` makes `dist/index.html`, and `package.json` and the changelog name 1.0.0 |
@@ -180,6 +181,31 @@ Tokens are without the 57,387 of an empty session. Lines are of code, without te
 - The projects of each step are not in the repository, only the results. They are 3 Git bundles.
 - **Playability was not judged by a person.** All three pages were opened in Chromium after step 10, and three keys moved the hero in each. One arcane agent saw a blank picture in its browser, which had no WebGPU, and said so.
 - Seconds are from a computer with two cores that ran three agents at once.
+
+## The look after the cuts
+
+The plan for [#232](https://github.com/jsvd/arcane/issues/232), **written before any run. No agent has run yet.**
+
+[#229](https://github.com/jsvd/arcane/issues/229), [#230](https://github.com/jsvd/arcane/issues/230) and [#231](https://github.com/jsvd/arcane/issues/231) were meant to make a change with Arcane cheaper. Did they? And how far apart are two runs of the same arm? The runs are `arcane-2`, `arcane-3` and `guided-2`, steps 0 to 3 from a new project: 12 agents with the model `sonnet`.
+
+**Better means all three:**
+
+1. Each arcane run takes at most **1.2 times** the tokens of `guided-2`, over steps 1 to 3 and without those of an empty session.
+2. Every step of every run is complete.
+3. The runs of the two arms do not overlap: `guided-2` does not lie between the two arcane runs. If it does, the arms cannot be told apart, and the result says that and not "better".
+
+**Three single runs are a description and cannot settle it,** whatever comes out. With one new run of `guided`, nobody knows how far two of that arm lie apart.
+
+**To compare with:** in [the pilot](#the-pilot), steps 1 to 3 took 92,217 tokens in `guided` and 124,161 in `arcane`, without empty sessions. That is **1.35 times**. An empty session is measured again before the first run, because the context of that day may be larger or smaller.
+
+**Different from the pilot,** so a change in the numbers has more than one possible cause:
+
+- The engine, its guide and the sample game of a new project.
+- **`src/play.ts` may import `@arcane/runtime`.** The harness starts the check with `node --import ./runtime/node.mjs`, and the prompt of `arcane` says so in half a line. Steps, hidden tests and what `guided` gets are the same.
+- The day, and with it the context that a session starts with.
+- The agents are not asked which documents they opened. That is only recorded if a log of the system shows it.
+
+**Tried without a model:** `fake-agent.mjs` played both arms to step 10, and the harness found each planted mistake. The code of the pilot after steps 0 to 3, with the engine imported by its name, passed every hidden test in the changed harness, as before. In a new project `bin/arcane` answered `test`, `check`, `call`, `understand`, `explain` and `impact`.
 
 ## What would count against Arcane
 
