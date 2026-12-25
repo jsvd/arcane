@@ -36,7 +36,10 @@ export type Batch = Place & { first: number; count: number }
     /** `shape` is the first of them. The others have the same key, which means the same shader. */
     | { kind: "sdf"; key: string; shape: SdfShape });
 
-/** Draws that share a depth-stencil attachment, if they have one. The stencil holds one mask at most. */
+/**
+ * Draws that share a depth-stencil attachment, if they have one. The stencil holds one mask at most, and one batch at
+ * most shows shapes, because they are drawn into a layer before the step begins.
+ */
 export type Step = {
   attached: boolean;
   /** The first of a pass. Its depths are forgotten before. */
@@ -107,14 +110,19 @@ export function planPass(pass: Pass, numbers: FrameNumbers, soft: ReadonlySet<nu
     places.push({ space, stencil: "inside", reference });
   }
 
-  const steps: (Step & { mask: number })[] = [];
+  const steps: (Step & { mask: number; hasShapes: boolean })[] = [];
+  let before: Item | undefined;
   for (const item of items) {
     let step = steps.at(-1);
-    // A step has room for one mask, wherever in it the mask is first used
-    if (!step || (item.mask && step.mask && item.mask !== step.mask)) {
-      steps.push(step = { attached, fresh: !step, batches: [], mask: 0 });
+    const isShape = item.kind === "shapes";
+    const isNextShape = isShape && before?.kind === "shapes" && before.mask === item.mask;
+    // A step has room for one mask, wherever in it the mask is first used, and for one layer of shapes
+    if (!step || (item.mask && step.mask && item.mask !== step.mask) || (isShape && step.hasShapes && !isNextShape)) {
+      steps.push(step = { attached, fresh: !step, batches: [], mask: 0, hasShapes: false });
     }
     step.mask ||= item.mask;
+    step.hasShapes ||= isShape;
+    before = item;
     addDraw(step.batches, item, places[item.mask], numbers, lightsSpace);
   }
   for (const step of steps) step.batches.unshift(...planMask(masks, step.mask, places, numbers));

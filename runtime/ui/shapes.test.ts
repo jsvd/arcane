@@ -61,13 +61,45 @@ describe("shapes", () => {
     assert.deepEqual([triangle.type, triangle.points], ["triangle", [[50, 10], [10, 90], [90, 90]]]);
   });
 
-  it("drawArc follows the angles with lines, 2 thick by default", () => {
+  it("drawArc covers a band around the angles, 2 thick by default", () => {
     const shapes = shapesOf(() => drawArc(100, 200, 30, 0, Math.PI));
-    assert.deepEqual(bounds(shapes), [70, 200, 130, 230]); // Angles run clockwise, because y points down
-    assert.ok(shapes.every((s) => s.type === "line" && s.thickness === 2));
-    const length = shapes.reduce((sum, { points: [[ax, ay], [bx, by]] }) => sum + Math.hypot(bx - ax, by - ay), 0);
-    closeTo(length, Math.PI * 30);
-    assert.equal(shapesOf(() => drawArc(0, 0, 20, 0, 1, { thickness: 5 }))[0].thickness, 5);
+    assert.deepEqual(bounds(shapes), [69, 200, 131, 231]); // Angles run clockwise, because y points down
+    closeTo(area(shapes), Math.PI * (31 * 31 - 29 * 29) / 2);
+    closeTo(area(shapesOf(() => drawArc(0, 0, 20, 1, 0, { thickness: 5 }))), (22.5 * 22.5 - 17.5 * 17.5) / 2);
+    // Thicker than there is room for, it is a slice
+    closeTo(area(shapesOf(() => drawArc(0, 0, 20, 0, 1, { thickness: 60 }))), 50 * 50 / 2);
+  });
+
+  it("have pieces that share their corners, so that nothing shows between them", () => {
+    /** Sides that only one triangle has, which are the edge of the whole. */
+    const edge = (shapes: DrawnShape[]) => {
+      const sides = new Map<string, number>();
+      // A window draws whole 256ths of a pixel
+      const name = ([x, y]: readonly number[]) => `${Math.round(x * 256)},${Math.round(y * 256)}`;
+      for (const { points } of shapes) points.forEach((p, i) => {
+        const side = [name(p), name(points[(i + 1) % points.length])].sort().join(" ");
+        sides.set(side, (sides.get(side) ?? 0) + 1);
+      });
+      assert.ok([...sides.values()].every((count) => count <= 2), "three triangles have one side");
+      return [...sides].filter(([, count]) => count === 1).length;
+    };
+    const turn = Math.PI * 2;
+    assert.equal(edge(shapesOf(() => drawCircle(10, 20, 30))), 64);
+    assert.equal(edge(shapesOf(() => drawRing(10, 20, 30, 40))), 2 * 64);
+    assert.equal(edge(shapesOf(() => drawCapsule(10, 20, 50, 37, 15))), 64 + 2);
+    assert.equal(edge(shapesOf(() => drawArc(10, 20, 15, 0.1, 0.1 + turn / 4, { thickness: 4 }))), 2 * 16 + 2);
+    assert.equal(edge(shapesOf(() => { drawSector(10, 20, 30, 0.3, 0.3 + turn / 2); drawSector(10, 20, 30, 0.3 + turn / 2, 0.3 + turn); })), 2 * 48);
+  });
+
+  it("have a round edge at any size", () => {
+    /** How far the middle of a straight piece is from the round edge. */
+    const flat = (radius: number, shapes: DrawnShape[]) => Math.max(...shapes.map(({ points: [, [ax, ay], [bx, by]] }) =>
+      radius - Math.hypot((ax + bx) / 2, (ay + by) / 2)));
+    for (const radius of [3, 100, 700, 5000]) {
+      assert.ok(flat(radius, shapesOf(() => drawCircle(0, 0, radius))) < 0.13, `circle ${radius}`);
+      assert.ok(flat(radius, shapesOf(() => drawSector(0, 0, radius, 1, 2))) < 0.13, `sector ${radius}`);
+    }
+    assert.equal(shapesOf(() => drawCircle(0, 0, Infinity)).length, 1024);
   });
 
   it("drawSector covers the slice", () => {

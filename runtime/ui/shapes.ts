@@ -2,8 +2,8 @@
  * Shape drawing primitives: circle, ellipse, ring, line, triangle, arc,
  * sector, capsule, and polygon.
  *
- * Every shape becomes triangles or thick lines in the frame. A window draws them in the geometry
- * pipeline.
+ * Every shape becomes triangles or thick lines in the frame. Windows and pages draw them with smooth edges, and
+ * the parts of one shape, or two shapes with the same corners, meet without a seam.
  *
  * @example
  * ```ts
@@ -22,8 +22,16 @@ import { checkLayer, drawPass } from "../host/frame.ts";
 
 const WHITE: Color = { r: 1, g: 1, b: 1, a: 1 };
 
-// Number of segments for circle approximation (64 gives smooth circles)
+/** Straight pieces of a whole turn, at least. */
 const CIRCLE_SEGMENTS = 64;
+
+/** Straight pieces of a circle. They stay within an eighth of a unit of the round edge, up to a radius of 26,000. */
+const circleSegments = (radius: number): number =>
+  Math.min(1024, Math.max(CIRCLE_SEGMENTS, Math.ceil(Math.PI * 2 * Math.sqrt(Math.abs(radius)))));
+
+/** Straight pieces of a part of a circle: as many as a small circle has there, or one for two units. */
+const arcSegments = (radius: number, sweep: number): number =>
+  Math.max(8, Math.ceil(Math.abs(sweep) * Math.max(radius * 0.5, CIRCLE_SEGMENTS / (Math.PI * 2))));
 
 // Layout of a shape, which op_submit_shapes in geometry_ops.rs reads:
 // kind, layer, r, g, b, a, then the corners of a triangle or the ends and thickness of a line.
@@ -93,9 +101,10 @@ export function drawCircle(
   const g = color.g;
   const b = color.b;
   const a = color.a ?? 1;
-  const step = (Math.PI * 2) / CIRCLE_SEGMENTS;
+  const segments = circleSegments(radius);
+  const step = (Math.PI * 2) / segments;
 
-  for (let i = 0; i < CIRCLE_SEGMENTS; i++) {
+  for (let i = 0; i < segments; i++) {
     const a0 = step * i;
     const a1 = step * (i + 1);
     pushTriangle(
@@ -136,9 +145,10 @@ export function drawEllipse(
   const g = color.g;
   const b = color.b;
   const a = color.a ?? 1;
-  const step = (Math.PI * 2) / CIRCLE_SEGMENTS;
+  const segments = circleSegments(Math.max(Math.abs(rx), Math.abs(ry)));
+  const step = (Math.PI * 2) / segments;
 
-  for (let i = 0; i < CIRCLE_SEGMENTS; i++) {
+  for (let i = 0; i < segments; i++) {
     const a0 = step * i;
     const a1 = step * (i + 1);
     pushTriangle(
@@ -148,6 +158,22 @@ export function drawEllipse(
       r, g, b, a,
       layer, ss,
     );
+  }
+}
+
+/** Fill the area between two arcs. Pieces that are next to each other have the same corners, so they neither overlap nor part. */
+function band(
+  cx: number, cy: number, inner: number, outer: number, startAngle: number, step: number, segments: number,
+  r: number, g: number, b: number, a: number, layer: number, screenSpace: boolean,
+): void {
+  for (let i = 0; i < segments; i++) {
+    const a0 = startAngle + step * i;
+    const a1 = startAngle + step * (i + 1);
+    const [cos0, sin0, cos1, sin1] = [Math.cos(a0), Math.sin(a0), Math.cos(a1), Math.sin(a1)];
+    const [ox1, oy1] = [cx + cos1 * outer, cy + sin1 * outer];
+    const [ix0, iy0] = [cx + cos0 * inner, cy + sin0 * inner];
+    pushTriangle(cx + cos0 * outer, cy + sin0 * outer, ox1, oy1, ix0, iy0, r, g, b, a, layer, screenSpace);
+    pushTriangle(ix0, iy0, ox1, oy1, cx + cos1 * inner, cy + sin1 * inner, r, g, b, a, layer, screenSpace);
   }
 }
 
@@ -180,30 +206,10 @@ export function drawRing(
   const g = color.g;
   const b = color.b;
   const a = color.a ?? 1;
-  const step = (Math.PI * 2) / CIRCLE_SEGMENTS;
+  const segments = circleSegments(outerRadius);
+  const step = (Math.PI * 2) / segments;
 
-  // Each segment of the ring is a quad (2 triangles) between inner and outer arcs
-  for (let i = 0; i < CIRCLE_SEGMENTS; i++) {
-    const a0 = step * i;
-    const a1 = step * (i + 1);
-    const cos0 = Math.cos(a0);
-    const sin0 = Math.sin(a0);
-    const cos1 = Math.cos(a1);
-    const sin1 = Math.sin(a1);
-
-    const ox0 = cx + cos0 * outerRadius;
-    const oy0 = cy + sin0 * outerRadius;
-    const ox1 = cx + cos1 * outerRadius;
-    const oy1 = cy + sin1 * outerRadius;
-    const ix0 = cx + cos0 * innerRadius;
-    const iy0 = cy + sin0 * innerRadius;
-    const ix1 = cx + cos1 * innerRadius;
-    const iy1 = cy + sin1 * innerRadius;
-
-    // Two triangles per segment: (outer0, outer1, inner0) and (inner0, outer1, inner1)
-    pushTriangle(ox0, oy0, ox1, oy1, ix0, iy0, r, g, b, a, layer, ss);
-    pushTriangle(ix0, iy0, ox1, oy1, ix1, iy1, r, g, b, a, layer, ss);
-  }
+  band(cx, cy, innerRadius, outerRadius, 0, step, segments, r, g, b, a, layer, ss);
 }
 
 /**
@@ -276,7 +282,7 @@ export function drawTriangle(
 }
 
 /**
- * Draw an arc (partial circle outline) using line segments.
+ * Draw an arc (partial circle outline).
  *
  * Angles are in radians, measured clockwise from the positive X axis.
  *
@@ -311,23 +317,10 @@ export function drawArc(
   const b = color.b;
   const a = color.a ?? 1;
 
-  const sweep = Math.abs(endAngle - startAngle);
-  const segments = Math.max(8, Math.ceil(sweep * radius * 0.5));
+  const segments = arcSegments(radius, endAngle - startAngle);
   const step = (endAngle - startAngle) / segments;
 
-  let prevX = cx + Math.cos(startAngle) * radius;
-  let prevY = cy + Math.sin(startAngle) * radius;
-
-  for (let i = 1; i <= segments; i++) {
-    const angle = startAngle + step * i;
-    const nextX = cx + Math.cos(angle) * radius;
-    const nextY = cy + Math.sin(angle) * radius;
-
-    pushLine(prevX, prevY, nextX, nextY, thickness, r, g, b, a, layer, ss);
-
-    prevX = nextX;
-    prevY = nextY;
-  }
+  band(cx, cy, Math.max(0, radius - thickness / 2), radius + thickness / 2, startAngle, step, segments, r, g, b, a, layer, ss);
 }
 
 /**
@@ -365,8 +358,7 @@ export function drawSector(
   const b = color.b;
   const a = color.a ?? 1;
 
-  const sweep = Math.abs(endAngle - startAngle);
-  const segments = Math.max(8, Math.ceil(sweep * radius * 0.5));
+  const segments = arcSegments(radius, endAngle - startAngle);
   const step = (endAngle - startAngle) / segments;
 
   for (let i = 0; i < segments; i++) {
@@ -415,71 +407,20 @@ export function drawCapsule(
   const b = color.b;
   const a = color.a ?? 1;
 
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len = Math.sqrt(dx * dx + dy * dy);
-
-  // Perpendicular direction
-  let nx: number, ny: number;
-  if (len < 1e-8) {
-    // Degenerate case: just draw a circle
-    const step = (Math.PI * 2) / CIRCLE_SEGMENTS;
-    for (let i = 0; i < CIRCLE_SEGMENTS; i++) {
-      const a0 = step * i;
-      const a1 = step * (i + 1);
-      pushTriangle(
-        x1, y1,
-        x1 + Math.cos(a0) * radius, y1 + Math.sin(a0) * radius,
-        x1 + Math.cos(a1) * radius, y1 + Math.sin(a1) * radius,
-        r, g, b, a, layer, ss,
-      );
-    }
-    return;
-  }
-
-  nx = -dy / len;
-  ny = dx / len;
-
-  // Rectangle body (2 triangles)
-  const rx1 = x1 + nx * radius;
-  const ry1 = y1 + ny * radius;
-  const rx2 = x1 - nx * radius;
-  const ry2 = y1 - ny * radius;
-  const rx3 = x2 - nx * radius;
-  const ry3 = y2 - ny * radius;
-  const rx4 = x2 + nx * radius;
-  const ry4 = y2 + ny * radius;
-
-  pushTriangle(rx1, ry1, rx2, ry2, rx3, ry3, r, g, b, a, layer, ss);
-  pushTriangle(rx1, ry1, rx3, ry3, rx4, ry4, r, g, b, a, layer, ss);
-
-  // Half-circle cap at (x1, y1): faces away from (x2, y2)
-  const halfSegs = CIRCLE_SEGMENTS / 2;
-  const baseAngle = Math.atan2(ny, nx); // angle of perpendicular
-  const capStep = Math.PI / halfSegs;
-
-  // Cap at start: semicircle from baseAngle to baseAngle + PI
-  for (let i = 0; i < halfSegs; i++) {
-    const a0 = baseAngle + capStep * i;
-    const a1 = baseAngle + capStep * (i + 1);
-    pushTriangle(
-      x1, y1,
-      x1 + Math.cos(a0) * radius, y1 + Math.sin(a0) * radius,
-      x1 + Math.cos(a1) * radius, y1 + Math.sin(a1) * radius,
-      r, g, b, a, layer, ss,
-    );
-  }
-
-  // Cap at end: semicircle from baseAngle + PI to baseAngle + 2*PI
-  for (let i = 0; i < halfSegs; i++) {
-    const a0 = baseAngle + Math.PI + capStep * i;
-    const a1 = baseAngle + Math.PI + capStep * (i + 1);
-    pushTriangle(
-      x2, y2,
-      x2 + Math.cos(a0) * radius, y2 + Math.sin(a0) * radius,
-      x2 + Math.cos(a1) * radius, y2 + Math.sin(a1) * radius,
-      r, g, b, a, layer, ss,
-    );
+  // Half a circle around each end, from one side of the way between them to the other. Without a way, any side will do
+  const side = Math.atan2(y2 - y1, x2 - x1) + Math.PI / 2;
+  const half = Math.ceil(circleSegments(radius) / 2);
+  const corner = (i: number): Corner => {
+    const [x, y, angle] = i <= half ? [x1, y1, side + (Math.PI / half) * i] : [x2, y2, side + (Math.PI / half) * (i - 1)];
+    return [x + Math.cos(angle) * radius, y + Math.sin(angle) * radius];
+  };
+  // It has no dents, so triangles from one corner fill it
+  const [px, py] = corner(0);
+  let [qx, qy] = corner(1);
+  for (let i = 2; i <= half * 2 + 1; i++) {
+    const [x, y] = corner(i);
+    pushTriangle(px, py, qx, qy, x, y, r, g, b, a, layer, ss);
+    [qx, qy] = [x, y];
   }
 }
 
