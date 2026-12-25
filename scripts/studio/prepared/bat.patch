@@ -1,0 +1,23 @@
+diff --git a/demos/two-storey-encounter/encounter.ts b/demos/two-storey-encounter/encounter.ts
+index 7296ca1..e705a1b 100644
+--- a/demos/two-storey-encounter/encounter.ts
++++ b/demos/two-storey-encounter/encounter.ts
+@@ -29,6 +29,8 @@ const GUARD_DAMAGE = 2;
+ const BAT_DAMAGE = 1;
+ /** Turns that the bat stays away after a bite. */
+ const BAT_REST = 4;
++/** How near the hero has to be for the bat to notice it, in tiles. */
++const BAT_NOTICES = 3;
+ /** Turns that the guard needs to get up after a fall. */
+ const DAZED = 8;
+ 
+@@ -250,7 +252,8 @@ export const encounter = defineGame({
+         if (state.phase !== "playing" || bat.hp === 0) return state;
+         const awake = bat.rest === 0;
+         if (awake && beside(state, "bat")) return strikeHero({ ...state, bat: { ...bat, rest: BAT_REST } }, ctx, BAT_DAMAGE);
+-        const hunts = awake && sightOf(state, "bat").blocker === null;
++        const isNear = Math.abs(bat.at.gx - hero.at.gx) + Math.abs(bat.at.gy - hero.at.gy) <= BAT_NOTICES;
++        const hunts = awake && isNear && sightOf(state, "bat").blocker === null;
+         const obstacles = hunts ? others(state, "bat", "hero") : others(state, "bat");
+         const { path } = findSpacePath(state.space, MOVERS.bat, bat.at, hunts ? hero.at : places.bat, { obstacles });
+         return { ...state, bat: { ...bat, at: path[1] ?? bat.at, rest: Math.max(0, bat.rest - 1) } };

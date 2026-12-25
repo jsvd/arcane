@@ -45,7 +45,8 @@
     "scripts/parity/**/*.ts",
     "scripts/physics/**/*.ts",
     "scripts/browser/**/*.ts",
-    "scripts/promises/**/*.ts"
+    "scripts/promises/**/*.ts",
+    "scripts/studio/**/*.ts"
   ],
   "exclude": [
     "node_modules",

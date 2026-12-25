@@ -1,0 +1,107 @@
+/* The page has the color of the picture, so the building stands on it without a frame.
+   What people write is on paper: yellow for the person, green for the agent. Everything else keeps quiet. */
+:root {
+  --ground: rgb(69, 85, 101); --sheet: #2b3641; --raised: #3d4b58; --edge: #51616f;
+  --ink: #f4f6f7; --soft: #b9c5cf; --paper: #ffedb0; --paper-ink: #33290a; --mint: #a9efe4; --mint-ink: #0d332d;
+  --old: #d9e0e6; --new: #ffcf70; --a: #ffb48a; --b: #9ccbff;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { height: 100%; background: var(--sheet); -webkit-text-size-adjust: 100%; }
+body {
+  height: 100%; height: 100dvh; margin: 0; overflow: hidden; overscroll-behavior: none; color: var(--ink); background: var(--ground);
+  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  display: grid; grid-template: "head" 40px "picture" minmax(0, 1fr) "time" 76px "panel" auto / minmax(0, 1fr);
+  padding-top: env(safe-area-inset-top, 0);
+}
+h1, h2, p, ul, ol { margin: 0; padding: 0; }
+h1 { font-size: 16px; font-weight: 600; white-space: nowrap; }
+h2 { font-size: 18px; font-weight: 650; line-height: 1.25; }
+header { grid-area: head; display: flex; justify-content: space-between; align-items: center; gap: 16px; height: 40px; padding: 0 16px; }
+#agent { font-size: 14px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#agent.here::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--mint); }
+
+main { grid-area: picture; position: relative; min-height: 0; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: manipulation; user-select: none; -webkit-user-select: none; outline: none; }
+.stopped canvas { cursor: crosshair; }
+#events { position: absolute; inset: auto 16px 4px; text-align: center; font-size: 15px; font-weight: 550; text-shadow: 0 1px 2px #0008; pointer-events: none; }
+
+#time { grid-area: time; display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; padding: 0 4px; }
+#time button { height: 56px; padding: 0; background: none; color: var(--soft); font-size: 15px; }
+#time button:disabled { opacity: .3; }
+#track { position: relative; height: 76px; touch-action: none; cursor: ew-resize; user-select: none; -webkit-user-select: none; border-radius: 8px; }
+#track svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#track path { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+#track text { fill: var(--ink); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#track .name { fill: var(--soft); font-size: 12px; }
+
+#panel {
+  /* The picture gets what it can use: the whole width, and a line of text below. A long panel takes a little of it */
+  min-height: calc(100dvh - 116px - 93.6vw - 28px); max-height: max(290px, calc(100dvh - 116px - 76vw - 28px));
+  grid-area: panel; background: var(--sheet); border-radius: 16px 16px 0 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-bottom: 140px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent;
+  padding: 14px 16px 0; display: flex; flex-direction: column; gap: 10px;
+}
+button {
+  min-height: 48px; padding: 8px 14px; border: 0; border-radius: 10px; font: inherit; font-weight: 600; line-height: 1.2; color: var(--ink); background: var(--raised);
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+button.main { background: var(--ink); color: #1d262e; }
+button:active { filter: brightness(1.15); } button.main:active { filter: brightness(.9); }
+:focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+/* What to do next stays in reach of the thumb, however long the rest is. */
+.last { margin-top: auto; position: sticky; bottom: 0; padding: 4px 0 calc(14px + env(safe-area-inset-bottom, 0)); background: var(--sheet); display: grid; gap: 8px; }
+.row > button { flex: 1 1 0; min-width: 96px; }
+.soft { color: var(--soft); font-size: 15px; }
+.facts li { display: inline; }
+.facts li + li::before { content: " · "; color: var(--soft); }
+.cause b { font-weight: 600; } .cause code { font-size: 13px; color: var(--soft); }
+.head { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.head button { min-height: 44px; min-width: 44px; margin: -10px -8px -10px 0; padding: 0; background: none; color: var(--soft); font-size: 20px; }
+
+.paper { background: var(--paper); color: var(--paper-ink); border-radius: 4px 14px 4px 4px; padding: 8px 12px; overflow-wrap: anywhere; }
+.paper.agent { background: var(--mint); color: var(--mint-ink); }
+.paper small { display: block; font-size: 13px; opacity: .75; }
+#body { display: contents; }
+#ask:empty { display: none; }
+#ask { display: flex; align-items: center; gap: 8px; padding-right: 4px; } #ask span { flex: 1; font-weight: 550; }
+#ask button { background: #0d332d; color: var(--mint); } #ask button:last-child { background: none; color: var(--mint-ink); min-width: 44px; padding: 0; }
+textarea.paper { display: block; width: 100%; min-height: 60px; border: 0; font: inherit; resize: none; }
+textarea.paper::placeholder { color: #6d5f30; opacity: 1; }
+
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 13px; background: #1f2830; }
+.pair button { background: none; border-bottom: 3px solid transparent; }
+.pair button[aria-pressed="true"] { background: var(--raised); border-bottom-color: var(--line); }
+.versus { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 15px; }
+.versus dt { font-weight: 600; } .versus dd { margin: 0; } .versus dt::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%; background: var(--line); }
+details summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; cursor: pointer; list-style: none; }
+details summary::before { content: "▸"; width: 18px; color: var(--soft); } details[open] summary::before { content: "▾"; }
+pre { margin: 0; padding: 10px 12px; overflow-x: auto; border-radius: 8px; background: #1b232a; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; tab-size: 2; }
+pre ins { text-decoration: none; color: #a7ecb9; } pre del { text-decoration: none; color: #ffb3a9; }
+
+.log { list-style: none; font-size: 14px; color: var(--soft); display: flex; flex-direction: column; justify-content: end; gap: 3px; overflow: hidden; }
+.log li { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .log b { color: var(--paper); font-weight: 600; } .log .agent b { color: var(--mint); }
+#panel .log { flex: 1 1 0; min-height: 0; } body > .log { display: none; }
+#ring { position: fixed; left: -34px; top: -34px; width: 68px; height: 68px; border: 3px solid var(--paper); border-radius: 50%; pointer-events: none; }
+#cursor { position: fixed; z-index: 3; left: 0; top: 0; pointer-events: none; transition: transform .35s ease-in-out, opacity .4s; }
+#cursor path { fill: var(--mint); stroke: #0d332d; stroke-width: 1.5; stroke-linejoin: round; }
+#cursor span { position: absolute; left: 18px; top: 18px; padding: 1px 8px; border-radius: 9px; background: var(--mint); color: var(--mint-ink); font-size: 13px; font-weight: 650; white-space: nowrap; }
+#cursor.away { opacity: 0; }
+#cursor.press::before { content: ""; position: absolute; left: -16px; top: -16px; width: 36px; height: 36px; border-radius: 50%; border: 3px solid var(--mint); animation: press .45s ease-out forwards; }
+@keyframes press { from { transform: scale(.3); } to { transform: scale(1.2); opacity: 0; } }
+#message { position: fixed; inset: 0; z-index: 4; display: grid; place-content: center; padding: 2em; text-align: center; font-size: 18px; background: var(--ground); }
+
+@media (min-width: 900px) {
+  body { grid-template: "head panel" auto "picture panel" minmax(0, 1fr) "time panel" auto / minmax(0, 1fr) 400px; }
+  body { grid-template-rows: auto minmax(0, 1fr) auto; }
+  #panel { border-radius: 0; min-height: 0; max-height: none; padding: 20px; gap: 16px; margin-bottom: 200px; } .last { margin-top: 0; }
+  #time { padding: 0 12px 12px; } #track { height: 96px; }
+  body > .log { display: flex; position: fixed; right: 0; bottom: 0; width: 400px; height: 200px; padding: 14px 20px; background: var(--sheet); border-top: 1px solid var(--edge); }
+  #panel .log { display: none; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  body { grid-template: "head panel" 32px "picture panel" minmax(0, 1fr) "time panel" 64px / minmax(0, 1fr) 340px; }
+  #panel { border-radius: 0; min-height: 0; max-height: none; margin: 0; padding: 10px 14px 0; } #track { height: 60px; }
+  .last { margin-top: auto; } body > .log { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { #cursor { transition: none; } #cursor.press::before { animation: none; opacity: 0; } }
