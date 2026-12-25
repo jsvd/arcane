@@ -200,6 +200,9 @@ arcane/
 │   │   ├── unsupported.ts         — What a browser cannot show, and what the player gets instead
 │   │   ├── no-agent.ts            — Takes the place of agent/ in public builds
 │   │   ├── build.mjs              — Builds a game as static files, in a project too
+│   │   ├── play.mjs               — Plays a build as a phone does: fingers, a notch, pictures, frame by frame
+│   │   ├── chrome.mjs             — Drives a real Chromium, with nothing but Node
+│   │   ├── icon.mjs               — Icons for the home screen of a phone from one picture
 │   │   ├── probe.mjs              — Plays the first frames of a game for build.mjs, to see what it uses
 │   │   └── index.html             — The page around a game
 │   ├── testing/
@@ -477,7 +480,7 @@ arcane/
 │   ├── check-parity.mjs           — Plays the same games in Node and in embedded V8
 │   ├── generate-native.mjs        — Copies the native shaders and font into runtime/browser/native.ts
 │   ├── check-browser.mjs          — Plays browser builds in Chromium and compares them with Node and the native window
-│   ├── browser/                   — Chromium driver, test pages and the scenes that are compared
+│   ├── browser/                   — Test pages and the scenes that are compared
 │   ├── check-encounter.mjs        — Prints the frames and forks of the reference encounter
 │   ├── check-two-storey.mjs       — Plays the two-storey encounter headless, in a window and in Chromium, and keeps its history
 │   ├── check-stacked-floors.mjs   — Compares stacked floors in a window with reference frames, and clicks on them

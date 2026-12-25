@@ -299,6 +299,33 @@ assertNothingDrawnAt(frame, 500, 500);                  // no sprite, tile or le
 
 The camera, tilemaps and lights also answer in tests: `getCamera()` returns what `setCamera()` set, within the bounds. A test does not see pixels, so check shaders and lighting in `arcane dev`.
 
+## Play the Page
+
+A phone gets the page of `npm run web`, which is another program than the window. This opens it in Chromium with the size, the notch and the fingers of a phone. No graphics card is needed:
+
+```
+npm run web
+node runtime/browser/play.mjs dist/web '["title", {"tap":[195,500]}, {"wait":1}, {"hold":[[330,780]],"for":1,"picture":"jump"}]'
+```
+
+It writes `.arcane/page/title.png` and `jump.png`, prints what the page complains about, and ends with code 1 if there was an error. `--size sideways` turns the phone, and `desk` is a computer. The head of the file lists all steps: keys, waiting, reloading to see whether a save survives, and printing a value.
+
+- **On a slow computer, start with `{"frames": 1}`.** It stops the clock of the page, and time only passes in the steps. Nothing is lost while it takes a picture.
+- **A whole game** needs a script, such as `tools/page.ts`. Play the game in Node with [`playFrame`](#testing-what-is-drawn), give the same fingers to the page, and compare the end:
+
+```typescript
+import { openPage } from "../runtime/browser/play.mjs";
+
+const page = await openPage("dist/web");
+await page.stopClock();
+for (const { touches, frames } of presses) await page.play({ touches, frames }); // fingers as { id, x, y }
+const saved = await page.evaluate("Object.values(localStorage)"); // the same as the save in Node?
+await page.close();
+if (page.problems.length) throw new Error(page.problems.join("\n"));
+```
+
+It needs Chromium or Chrome: in a usual place, or in `CHROME_PATH`. It says nothing about the speed of a phone.
+
 ## Physics
 
 [Rigid body physics](physics.md) runs in `arcane test`. Node does not have it, and every physics function throws there.

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { decodePng } from "../runtime/assets/png.mjs";
 import { buildBrowser } from "../runtime/browser/build.mjs";
 import { openWindow, root } from "./agent/window.mjs";
-import { findChrome, launch, serve, SOFTWARE_GPU } from "./browser/chrome.mjs";
+import { findChrome, launch, serve, SOFTWARE_GPU } from "../runtime/browser/chrome.mjs";
 import { CALLS, CELL, cellAt, COLORS } from "./browser/scenes/colors.ts";
 
 const SCENE = join(root, "scripts/browser/scenes/colors.ts");

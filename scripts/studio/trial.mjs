@@ -12,7 +12,7 @@ import { appendFileSync, cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import { launch, SOFTWARE_GPU } from "../browser/chrome.mjs";
+import { launch, SOFTWARE_GPU } from "../../runtime/browser/chrome.mjs";
 import { handsOf } from "./hands.mjs";
 import { GAME } from "./project.mjs";
 import { makeSandbox } from "./sandbox.mjs";

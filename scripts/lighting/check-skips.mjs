@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { buildBrowser } from "../../runtime/browser/build.mjs";
 import { headless, host } from "../../runtime/host/index.ts";
-import { launch, serve, SOFTWARE_GPU } from "../browser/chrome.mjs";
+import { launch, serve, SOFTWARE_GPU } from "../../runtime/browser/chrome.mjs";
 import { root } from "../agent/window.mjs";
 
 const { values: options } = parseArgs({ options: {
