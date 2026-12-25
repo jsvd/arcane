@@ -18,7 +18,8 @@ import { targets } from "../../demos/menu-flow/targets.ts";
 import { platformer } from "../../demos/platformer/platformer.ts";
 import { towerDefense } from "../../demos/tower-defense/tower-defense.ts";
 import { cos, createRecorder, decodeRecording, defineGame, encodeRecording, fork, legalActions, replay, sin, step } from "../../runtime/sim/index.ts";
-import type { ActionOf, NewWorld, ReplayResult, SimGame, StateOf } from "../../runtime/sim/index.ts";
+import type { ActionOf, NewWorld, ReplayResult, StateOf } from "../../runtime/sim/index.ts";
+import type { AnyGame } from "../../runtime/sim/types.ts";
 import { distanceField, fieldOfView, findPath } from "../../runtime/pathfinding/index.ts";
 import { deformMesh } from "../../runtime/rig/index.ts";
 import { played, yard } from "../physics/yard.ts";
@@ -260,7 +261,7 @@ type Trace = Readonly<{
 }>;
 
 /** Play `length` steps with actions drawn from `choose`. Some are refused, which must also be the same. */
-function trace<G extends SimGame<any, any, any>>(
+function trace<G extends AnyGame>(
   game: G, start: NewWorld<G>, length: number, choose: (rng: Rng, i: number, state: StateOf<G>) => ActionOf<G>[],
 ): Trace {
   return {
@@ -275,7 +276,7 @@ function trace<G extends SimGame<any, any, any>>(
 }
 
 /** A branch of another trace, taken where it has no checkpoint and played on from there. */
-function branch<G extends SimGame<any, any, any>>(
+function branch<G extends AnyGame>(
   game: G, parent: Trace, tick: number, length: number, choose: (rng: Rng, i: number) => ActionOf<G>[],
 ): Trace {
   return {

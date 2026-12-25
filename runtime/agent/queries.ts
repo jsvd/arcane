@@ -391,7 +391,8 @@ export function _impact(manifest: GameManifest, target: Target, { paths, limit }
     ? [{ about: name, reason: "No rule, view or invariant was seen to read it on its own. That does not mean that none does" }] : [];
   const outside: Unknown = name.startsWith("event:")
     ? [{ about: name, reason: "Code outside the rules may use it too, such as the screen, sounds and tests. Search for its name" }] : [];
-  const untested = manifest.runs.filter(({ test }) => test === null).map(({ id }) => ({ about: `run:${id}`, reason: "It names no test" }));
+  // Random games have no names of their own, and none of them has a test
+  const untested = manifest.runs.filter(({ id, test }) => test === null && !/^random-\d+$/.test(id)).map(({ id }) => ({ about: `run:${id}`, reason: "It names no test" }));
   const narrowed = paths ? [{ about: name, reason: `Changes of fields outside ${paths.join(", ")} were not followed` }] : [];
   return {
     ...headOf("arcane.impact", manifest),

@@ -54,7 +54,7 @@ export type Counterexample = BrokenRun & Readonly<{
 
 /** What a backend found out about one property. The verdict follows from it. */
 export type Finding = Readonly<{
-  property: Readonly<{ id: string; revision: number; description: string }>;
+  property: Readonly<{ id: string; revision?: number; description: string }>;
   /** Cases looked at. */
   cases: number;
   /** Cases in which the property applied. A proof needs one too: a case that satisfies its conditions. */
@@ -108,13 +108,14 @@ function conclude(method: VerificationMethod, finding: Finding): VerificationRes
  * cannot claim a pass for a check that never applied or never finished.
  */
 export function createReport(
-  parts: Omit<VerificationReport, "format" | "version" | "engine" | "results"> & Readonly<{ findings: readonly Finding[] }>,
+  parts: Omit<VerificationReport, "format" | "version" | "engine" | "results" | "game">
+    & Readonly<{ game: Readonly<{ id: string; revision?: number }>; findings: readonly Finding[] }>,
 ): VerificationReport {
   const { game, findings, ...rest } = parts;
   return {
     format: "arcane.verification",
     version: 1,
-    game: { id: game.id, revision: game.revision },
+    game: { id: game.id, revision: game.revision ?? 1 },
     engine: { version: ENGINE_VERSION },
     ...rest,
     results: findings.map((finding) => conclude(rest.method, finding)),
@@ -167,7 +168,7 @@ export function reportText(report: VerificationReport): string {
     `Limits: ${numbers(limits)}. Explored: ${numbers(explored)}.`,
     ...(never.length ? [`Actions that never ran: ${never.join(", ")}`] : []),
     ...results.flatMap(({ property, verdict, reason, cases, applicable, counterexample, witness }) => [
-      `${verdictText[verdict]}: ${property.id} (revision ${property.revision}, ${applicable} of ${cases} cases). ${reason ?? property.description}`,
+      `${verdictText[verdict]}: ${property.id} (revision ${property.revision ?? 1}, ${applicable} of ${cases} cases). ${reason ?? property.description}`,
       ...(counterexample ? counterexampleText(counterexample) : []),
       ...(witness ? [`  A shortest game that does it has ${witness.ticks.length} steps.`] : []),
     ]),

@@ -65,16 +65,16 @@ For the balance of a whole game, [compare two versions](testing.md#compare-two-v
 
 ## 4. Saves, recordings and the running game
 
-**The game has no save store?** Then no player has a save, and the column for old saves does not apply. Do not add one for your change. Still raise `revision` as the table says, and write "Saves: none" in the handoff. A hot reload still needs a migration when the state changes its shape, or start a new game with `{"state":"reset"}`.
+**The game has no save store?** Then no player has a save, and the column for old saves does not apply. Do not add one for your change, and write "Saves: none" in the handoff. A hot reload still needs a migration when the state changes its shape, or start a new game with `{"state":"reset"}`.
 
 | You changed | Old saves | Old recordings |
 | --- | --- | --- |
 | Drawing, text, sounds | Fine | Fine |
-| How a game goes, but nothing that is saved, such as the damage of a sword | Fine | Raise `revision` in `defineGame`. They need the old game |
+| How a game goes, but nothing that is saved, such as the damage of a sword | Fine | They need the old game |
 | A number that saves contain, such as the HP an enemy starts with | Raise the save `version` and [migrate](saves.md#change-the-state-of-a-released-game) | The same |
 | A field: added, renamed, moved, another meaning | The same | The same |
 
-- **Recordings are never migrated.** `replay` refuses another `revision`. To look at an old one, check out the commit that made it. A test that keeps its inputs as a list of actions works with any revision, and shows what changed.
+- **Recordings are never migrated.** Are there some in files? Then raise `revision` in `defineGame`, and `replay` refuses the old ones. To look at an old one, check out the commit that made it. A test that keeps its inputs as a list of actions works with any revision, and shows what changed.
 - **Load an old save in a test, then play a turn** with `step(checked(game), …)`. [`createWorldSaves`](saves.md#a-game-on-step) also checks the invariants. A `createSaveStore` does so only with `assertState` in its `validate`. Without it, an ogre saved with 13 HP loads into a game where 12 is the maximum, and no one is told.
 
 What survives when you save a file while `arcane dev` runs:
@@ -102,7 +102,7 @@ If the state changed its shape, or breaks an invariant of the new code, the relo
 Commit the change with its test, and replace `HANDOFF.md`. Short is fine:
 
 ```markdown
-Revision:  the commit of this file. Rules revision 3, save version 2
+Revision:  the commit of this file. Save version 2
 Changed:   the ogre has 12 HP instead of 15 (content.ts)
 Check:     arcane test: 14 passed. Baseline: arcane call src/visual.ts … get_state
 Expected:  ogre fights are shorter. The goblin fight is the same

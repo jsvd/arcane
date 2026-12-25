@@ -221,6 +221,7 @@ arcane/
 │   │   ├── branches-text.ts       — A comparison as short text
 │   │   ├── estimate.ts            — Rates and means with 95% intervals
 │   │   ├── random-play.ts         — checkRandomPlay(), checkExample(): invariants in random games, shrinking
+│   │   ├── sample.ts              — sampleGame(): random games that go on from what is new, for questions about the rules
 │   │   ├── report.ts              — Verification reports and verdicts, assertPassed()
 │   │   ├── version.ts             — ENGINE_VERSION, for reports
 │   │   └── index.ts               — Testing barrel export
@@ -387,7 +388,7 @@ arcane/
 │   │   ├── sim.ts                 — Agent adapter for games that run on step()
 │   │   ├── reload.ts              — Keeps the world of such a game over a reload
 │   │   ├── adapter.ts, request.ts, view.ts — Adapter interface, request checks and results, selected state
-│   │   ├── ask.ts                 — Answers understand, explain and impact: evidence, recording, frames
+│   │   ├── ask.ts                 — Answers understand, explain and impact: runs or random games, recording, frames
 │   │   ├── queries.ts, query-text.ts — The same questions on a manifest, and the answers as text
 │   │   ├── branches.ts            — createBranchSession(): compare rules with the live game, play on in a branch, go back
 │   │   ├── describe.ts            — Default text description renderer (minimal/normal/detailed)

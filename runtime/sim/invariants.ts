@@ -69,7 +69,7 @@ function fromGame(invariant: Invariant<any, any, any>): Check {
     if (typeof code === "string" && code && typeof reason === "string" && reason) return { code, reason };
     throw new Error(`it returned ${_show(outcome)}. Return true, or the reason why it does not hold`);
   }
-  const { id, revision, description } = invariant;
+  const { id, revision = 1, description } = invariant;
   return {
     id, revision, description,
     run(_game, { world, step }) {

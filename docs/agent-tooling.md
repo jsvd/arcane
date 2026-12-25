@@ -261,17 +261,22 @@ Text is the default of the commands. `--json` gives what the MCP tools give: pla
 | `arcane.writers` | `explain` with `writers` | Rules, their lines, runs and tests, and what each one read |
 | `arcane.impact` | `impact` | `producers`, `consumers`, `invariants`, `events`, `fields`, `possible`, `cycles` and `tests` |
 
-**Give the game something to answer from.** Without `recording`, nothing is known about the live game. Without `evidence`, who reads and writes a field is unknown. Both are functions, called when somebody asks.
+**What the answers come from.** `recording` is the live game. `draw` shows a state as a frame does, so that an answer knows which fields reach the screen, and what it draws is thrown away. Who reads and writes a field is seen in random games. They are played for the first question, up to 6,000 steps or five seconds, go on from wherever something new happened, and are the same every time.
 
 ```typescript
 registerAgent({
   game, world: () => recorder.world, commit,
   recording: () => recorder.recording(),      // the live game so far
+  draw: (state) => renderWorld(state, 800, 600),
+});
+```
+
+**Random games miss what needs a trick.** They found every reader and writer that the runs by hand show in a structured project and in the [roguelike encounter](../demos/roguelike/README.md), and in the game of the [maintenance trial](../scripts/trials/maintenance/README.md) after ten changes. In the [gatehouse](../demos/two-storey-encounter/README.md) they never steal the key from the dazed guard. `unknown` names such rules. For them, give runs of your own, which replace the random ones:
+
+```typescript
   evidence: () => ({                          // the same as the options of describeGame()
     runs: { win: { recording: winningRun(), test: "src/game.test.ts" } },
-    views: { status: statusText },
   }),
-});
 ```
 
 **Names.** A field is written as for `inspect`, `enemies.goblin.hp`, or as in a manifest, `state.enemies[0].hp`. One that starts with `state` is always read the second way. A target of `impact` is a field, or a rule, event or value such as `system:enemies`, `event:damage` or `modifiable:damage`. The part before the colon can be left out if only one thing has the name. Otherwise the answer is the code `ambiguous`, with the choices.

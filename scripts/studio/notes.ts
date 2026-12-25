@@ -71,7 +71,7 @@ export function findMoment({ moment, about }: Pick<Note, "moment" | "about">, { 
   const lost = (why: string): Found => ({ kind: "lost", words: `The moment of this note does not fit the rules of now. ${why}` });
   if (moment.game !== game.id) return lost(`It is from the game "${moment.game}"`);
   // On purpose with the revision of now: the question is whether it still plays the same
-  const recording: Recording<AnyGame> = { ...decodeRecording(moment.recording), revision: game.revision };
+  const recording: Recording<AnyGame> = { ...decodeRecording(moment.recording), revision: game.revision ?? 1 };
   let reason: string;
   try {
     const { divergence } = replay(game, recording);

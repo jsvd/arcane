@@ -2575,6 +2575,22 @@ const faults = [
     caughtBy: [[REQUESTS, "counts the cells of a list, so that tiles in sight do not hide what else changed", /120|seen/]],
   },
   {
+    name: "sample-forgets-news",
+    breaks: "Random games for questions always begin at the start, so what needs two steps in a row is rarely seen",
+    file: "runtime/testing/sample.ts",
+    from: "if (news.length > 0 || isNew) camps.push",
+    to: "if (false) camps.push",
+    caughtBy: [["runtime/testing/sample.test.ts", "goes on from what is new, so it opens a chest at the end of a way there and back", /action:open|action:take/]],
+  },
+  {
+    name: "drawing-for-a-question-is-shown",
+    breaks: "What a game draws to answer a question appears in the next frame",
+    file: "runtime/agent/ask.ts",
+    from: "    _finishFrame(true);\n",
+    to: "",
+    caughtBy: [["runtime/agent/ask.test.ts", "sees what is drawn, and throws the drawing away", /./]],
+  },
+  {
     name: "world-saves-unchecked",
     breaks: "A save that breaks an invariant of its game is written and loaded",
     file: "runtime/persistence/world-saves.ts",

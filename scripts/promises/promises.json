@@ -1032,6 +1032,12 @@
         "demos/roguelike/branches.test.ts > shows that a skeleton with short sight does not follow at turn 3"
       ]
     },
+    "drawing-for-a-question-is-shown": {
+      "breaks": "What a game draws to answer a question appears in the next frame",
+      "caughtBy": [
+        "runtime/agent/ask.test.ts > sees what is drawn, and throws the drawing away"
+      ]
+    },
     "dropped-means-unchanged": {
       "breaks": "A tick that the trace no longer has is explained as one without changes",
       "caughtBy": [
@@ -1945,6 +1951,12 @@
       "caughtBy": [
         "runtime/spatial/movement.test.ts > treats two names for one place as one place, and answers with the smaller ID",
         "runtime/spatial/movement-reference.test.ts > /random levels/"
+      ]
+    },
+    "sample-forgets-news": {
+      "breaks": "Random games for questions always begin at the start, so what needs two steps in a row is rarely seen",
+      "caughtBy": [
+        "runtime/testing/sample.test.ts > goes on from what is new, so it opens a chest at the end of a way there and back"
       ]
     },
     "saved-failure-any-error": {

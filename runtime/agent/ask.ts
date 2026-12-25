@@ -1,18 +1,21 @@
 // Answers questions about a game that runs on `step`: `understand`, `explain` and `impact`. The answers come
-// from its manifest, its recording and the frames that ended. Nothing here steps the live world, draws or commits.
+// from its manifest, its recording and the frames that ended. Nothing here steps the live world or commits.
 import { onFrameEnd } from "../host/frame.ts";
+import { _finishFrame } from "../rendering/loop.ts";
 import { _hashWorld, _worldDifference } from "../sim/compare.ts";
 import { describeGame } from "../sim/manifest.ts";
-import type { GameManifest } from "../sim/manifest.ts";
+import type { GameManifest, ManifestOptions } from "../sim/manifest.ts";
 import { _startWorld } from "../sim/recording.ts";
-import type { Recording } from "../sim/recording.ts";
-import { _asRule } from "../sim/rule-scope.ts";
+import type { Recording, StartOf } from "../sim/recording.ts";
+import { _asRule, _outsideRules } from "../sim/rule-scope.ts";
 import { seek } from "../sim/seek.ts";
 import { createTracer, explainChange, _parsePath } from "../sim/trace.ts";
 import type { Explanation } from "../sim/trace.ts";
+import { _writtenAs } from "../sim/source.ts";
 import { _errorMessage } from "../sim/values.ts";
 import { step } from "../sim/step.ts";
-import type { StateOf, World } from "../sim/types.ts";
+import type { AnyGame, StateOf, World } from "../sim/types.ts";
+import { sampleGame } from "../testing/sample.ts";
 import { _hasField, _hintAtList, _impact, _isField, _targetsOf, _toField, _understand, _writers } from "./queries.ts";
 import type { QueryOptions } from "./queries.ts";
 import { _explanationText, _impactText, _overviewText, _writersText } from "./query-text.ts";
@@ -95,17 +98,42 @@ function logFrames(world: () => World<unknown>) {
   };
 }
 
+/** Two more seeds, for games whose start is random. */
+const startsOf = (start: StartOf<AnyGame>): StartOf<AnyGame>[] =>
+  "world" in start ? [start] : [start, ...[1, 2].map((more) => ({ ...start, seed: start.seed + more }))];
+
+/** A view that calls code for drawing. Between two frames nothing else is waiting to be shown. */
+const thrownAway = <S>(draw: (state: S) => void) => _writtenAs((state: S): void => _outsideRules(() => {
+  try {
+    draw(state);
+  } finally {
+    _finishFrame(true);
+  }
+}), draw);
+
 // Make the part of an agent that answers questions about its game.
-export function _createAsker<G extends AnySimGame>({ game, world, recording, evidence }: SimAgentConfig<G>): (method: string, question: Question) => Reply {
+export function _createAsker<G extends AnySimGame>({ game, world, recording, evidence, draw }: SimAgentConfig<G>): (method: string, question: Question) => Reply {
   const framesOf = logFrames(world);
-  let known: { runs: NonNullable<ReturnType<NonNullable<typeof evidence>>["runs"]>; manifest: GameManifest } | null = null;
+  type Runs = NonNullable<ManifestOptions<G>["runs"]>;
+  let known: { runs: Runs; manifest: GameManifest } | null = null;
 
   /** What the rules were seen to do. The rules do not change while this module is loaded, so once is enough. */
   function learn(): NonNullable<typeof known> {
     // As a rule, so that a view or a run that draws, plays a sound or reads the clock is refused
     return known ??= _asRule(() => {
-      const found = evidence?.() ?? {};
-      return { runs: found.runs ?? {}, manifest: describeGame<G>(game, found) };
+      const { runs: given = {}, views } = evidence?.() ?? {};
+      const sample = Object.keys(given).length === 0 ? sampleGame(game, startsOf(recording?.().start ?? { world: world() })) : null;
+      const runs = (sample?.runs ?? given) as Runs;
+      const { unknown, ...manifest } = describeGame<G>(game, { runs, views: { ...views, ...(draw && { screen: thrownAway(draw) }) } });
+      const about = `game:${game.id}`;
+      return { runs, manifest: { ...manifest, unknown: [
+        ...(sample ? [
+          { about, reason: `The rules were only seen in ${sample.steps} steps of random games. They may read, write and emit more. One that did not run is unknown, and not unused` },
+          ...unknown.filter((entry) => entry.about !== about),
+        ] : unknown),
+        ...(sample?.gaps ?? []).map((reason) => ({ about, reason })),
+        ...(draw || views ? [] : [{ about, reason: "What the screen shows is unknown. Give registerAgent a draw(state)" }]),
+      ] } };
     });
   }
 
@@ -119,10 +147,10 @@ export function _createAsker<G extends AnySimGame>({ game, world, recording, evi
   }
 
   function source(run: string | undefined): Recording<G> {
-    const names = evidence ? Object.keys(learn().runs) : [];
+    if (run === undefined && recording) return recording();
+    const names = Object.keys(learn().runs);
     const runs = names.length > 0 ? `Name one of its runs with "run": ${names.join(", ")}` : "It has no recorded runs either";
     if (run === undefined) {
-      if (recording) return recording();
       throw new Refusal(501, "unsupported", `This game gives no recording of the live game, so its past is unknown. ` +
         `Give registerAgent a "recording". ${runs}`);
     }
@@ -186,7 +214,7 @@ export function _createAsker<G extends AnySimGame>({ game, world, recording, evi
       if (typeof found === "string") unknown.push(found);
       else frames = found;
     }
-    if (run === undefined && from.ticks.length === 0 && evidence) {
+    if (run === undefined && from.ticks.length === 0) {
       unknown.push(`The live game has not been played yet. Recorded runs: ${Object.keys(learn().runs).join(", ") || "none"}`);
     }
     const hash = from.hashes?.at(-1);

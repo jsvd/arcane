@@ -262,7 +262,7 @@ function record(game: AnyGame, failure: Failure): Failure {
   const invariant = _checksOf(game).find(({ id }) => id === failure.invariant.id);
   const current: Failure = {
     ...failure,
-    game: { ...failure.game, revision: game.revision, tickRate: game.tickRate },
+    game: { ...failure.game, revision: game.revision ?? 1, tickRate: game.tickRate },
     engine: { version: ENGINE_VERSION },
     invariant: { ...failure.invariant, revision: invariant?.revision ?? failure.invariant.revision },
   };
@@ -340,9 +340,9 @@ export function createFailure(
     version: VERSION,
     expect: "fails",
     note,
-    game: { module, export: name, id: game.id, revision: game.revision },
+    game: { module, export: name, id: game.id, revision: game.revision ?? 1 },
     engine: { version: ENGINE_VERSION },
-    invariant: { id, revision, ...(code === undefined ? {} : { code }) },
+    invariant: { id, revision: revision ?? 1, ...(code === undefined ? {} : { code }) },
     start: counterexample.recording.start,
     original,
     shortened,

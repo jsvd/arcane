@@ -249,6 +249,8 @@ A hit is a place to look at, and not a mistake. In a game of 9,600 lines it foun
 | A search of your own for bodies that jump or move freely | `findPlacePath()` |
 | An action or a variable that opens the game at a level | `startOptions({ level: 1 })`, then `arcane dev --set level=3`, and `?level=3` in a page with `--debug` |
 | **Tools** | |
+| Played runs in `evidence` for `arcane explain`, and lists of drawn fields | Random games and `draw: (state) => …` in `registerAgent()`. Keep runs for what the answers call unknown |
+| A `revision` that you raise with every rule, and no recording in a file | Leave it out |
 | A loop that plays many games with a scripted player | `playCorpus()` |
 | `registerHooks` so that Node finds `@arcane/runtime` | `node --import ./runtime/node.mjs tools/measure.ts` |
 | A hidden window and a client for the MCP server, to take pictures | `arcane call src/visual.ts play_frames '{"steps":[{"frames":60}],"capture":"walk.png"}'` |

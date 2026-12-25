@@ -11,9 +11,9 @@ import { createFileStorage } from "@arcane/runtime/persistence";
 import { isKeyPressed } from "@arcane/runtime/rendering";
 import { checked, createRecorder, step } from "@arcane/runtime/sim";
 import type { ActionOf, StepResult } from "@arcane/runtime/sim";
-import { evidence } from "./evidence.ts";
 import { game as rules } from "./game.ts";
 import { eventText, renderHud, renderWorld } from "./render.ts";
+import type { State } from "./rules.ts";
 import { saves } from "./saves.ts";
 
 /** Every step also checks the invariants. A broken one stops the step with an error. Use `rules` for players. */
@@ -39,10 +39,16 @@ function commit(result: StepResult<typeof game>): void {
   }
 }
 
+/** Agents call it too, to see which fields reach the screen. */
+function draw(state: State, vpW = 800, vpH = 600): void {
+  renderWorld(state, flash, vpW, vpH);
+  renderHud(state, log, vpW, vpH);
+}
+
 const act = (action: ActionOf<typeof game>): void => commit(step(game, recorder.world, [action]));
 
 registerAgent({
-  game, world: () => recorder.world, commit, recording: () => recorder.recording(), evidence, saves,
+  game, world: () => recorder.world, commit, recording: () => recorder.recording(), draw, saves,
   // After an edit the game goes on where it was. The recording starts again from there.
   restore: (world) => { recorder = createRecorder(game, { world }); },
 });
@@ -68,7 +74,5 @@ app.onFrame(({ dt, vpW, vpH }) => {
   flash.hero -= dt;
   flash.enemy -= dt;
 
-  const { state } = recorder.world;
-  renderWorld(state, flash, vpW, vpH);
-  renderHud(state, log, vpW, vpH);
+  draw(recorder.world.state, vpW, vpH);
 });

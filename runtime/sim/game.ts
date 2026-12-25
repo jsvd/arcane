@@ -89,7 +89,6 @@ function checkFields(owner: string, fields: Fields, reserved: readonly string[],
  * @example
  * const skirmish = defineGame({
  *   id: "skirmish",
- *   revision: 1,
  *   turnBased: true,
  *   events: { damage: { target: ["hero", "goblin"], amount: "int" } },
  *   setup: () => ({ hero: { hp: 10 }, goblin: { hp: 6 } }),
@@ -161,7 +160,7 @@ export function _define<S, A, E, O, V>(
   const reactions = order("Reaction", game.reactions ?? [], problems, see);
   const modifiers = order("Modifier", game.modifiers ?? [], problems, see);
   if (problems.length > 0) throw new Error(`Game "${game.id}" has problems:\n- ${problems.join("\n- ")}`);
-  return Object.freeze({ ...game, systems, reactions, modifiers, [_DEFINED_AT]: definedAt });
+  return Object.freeze({ ...game, revision: game.revision ?? 1, systems, reactions, modifiers, [_DEFINED_AT]: definedAt });
 }
 
 /**

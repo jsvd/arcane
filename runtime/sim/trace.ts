@@ -251,7 +251,7 @@ function trace<G extends AnyGame>(game: G, { fields = ["state"], keep: limit = 1
   function explain(field: string, tick?: number): Explanation {
     const path = _parsePath(field);
     if (path.includes(null)) throw new Error(`${field} is many fields. Name one entry, as in ${field.replace("[*]", "[0]")}`);
-    const about = { game: game.id, revision: game.revision, field };
+    const about = { game: game.id, revision: game.revision ?? 1, field };
     const nothing = (reason: string, at: number | null = tick ?? null): Explanation =>
       ({ ...about, tick: at, attribution: "unknown", from: undefined, to: undefined, writes: [], unknown: [reason] });
 
