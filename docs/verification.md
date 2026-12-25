@@ -132,7 +132,7 @@ The [engineering philosophy](engineering-philosophy.md#can-the-next-person-chang
 
 The measurement is [#38](https://github.com/jsvd/arcane/issues/38): ten changes to one game, each in a fresh session, with acceptance tests that the session does not see. Its result is the tenth change compared with the first, and with the same game made without Arcane: time, tokens, changed lines, regressions, old saves that still load, and time to reproduce a defect. Setup is counted apart, and unfinished tasks count.
 
-**It has not been run.** The [plan, tests and harness](../scripts/trials/maintenance/README.md) are ready. Until then, "easy to change" is the engine's goal and not a result. The only numbers are those of [two small edits](../demos/roguelike/README.md#two-isolated-edits).
+**It has been run once, and Arcane did not win.** All [three versions of the game](../scripts/trials/maintenance/README.md#the-pilot) came through ten changes without a mistake, and the one with Arcane took 1.43 times the tokens of plain TypeScript with a page of conventions. One run of each is a description and no proof, and the game was too small for any of them to fail. So "easy to change" is still the engine's goal and not a result.
 
 ## Reporting
 
