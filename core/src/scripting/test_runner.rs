@@ -1,6 +1,8 @@
 use std::cell::RefCell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::{Arc, Mutex};
 
 use anyhow::Context;
 use deno_core::JsRuntime;
@@ -41,16 +43,42 @@ pub fn run_test_file(path: &Path) -> anyhow::Result<TestSummary> {
 
 /// Run a single `.test.ts` file in V8 with import map support.
 pub fn run_test_file_with_import_map(path: &Path, import_map: ImportMap) -> anyhow::Result<TestSummary> {
-    run_named_tests(path, import_map, None)
+    run(path, import_map, None, None)
 }
 
-/// The same for the tests with `name` in their name or that of their suite. Without one, all of them.
-pub fn run_named_tests(path: &Path, import_map: ImportMap, name: Option<&str>) -> anyhow::Result<TestSummary> {
+/// What a test file does, as it happens.
+pub enum TestProgress {
+    Printed { text: String, is_error: bool },
+    Done(anyhow::Result<TestSummary>),
+}
+
+/// Run test files, as many at once as there are processors. Returns the progress of each, in the order of `files`.
+/// With a `name`, only the tests that have it in their name or that of their suite.
+pub fn run_test_files(files: &[PathBuf], import_map: &ImportMap, name: Option<&str>) -> Vec<Receiver<TestProgress>> {
+    // V8 wants to be started by a thread that the others descend from
+    JsRuntime::init_platform(None);
+    let (senders, progress): (Vec<_>, Vec<_>) = files.iter().map(|_| channel()).unzip();
+    let queue = Arc::new(Mutex::new(files.to_vec().into_iter().zip(senders)));
+    let workers = std::thread::available_parallelism().map_or(1, |cores| cores.get()).min(files.len());
+    for _ in 0..workers {
+        let (queue, import_map, name) = (queue.clone(), import_map.clone(), name.map(String::from));
+        let work = move || loop {
+            let Some((file, sender)) = queue.lock().unwrap().next() else { break };
+            let result = run(&file, import_map.clone(), name.as_deref(), Some(sender.clone()));
+            let _ = sender.send(TestProgress::Done(result));
+        };
+        // As much stack as a main thread has, for the compiler of TypeScript
+        std::thread::Builder::new().stack_size(8 << 20).spawn(work).expect("cannot start a thread for tests");
+    }
+    progress
+}
+
+fn run(path: &Path, import_map: ImportMap, name: Option<&str>, listener: Option<Sender<TestProgress>>) -> anyhow::Result<TestSummary> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
 
-    rt.block_on(run_test_file_async(path, import_map, name))
+    rt.block_on(run_test_file_async(path, import_map, name, listener))
 }
 
 #[deno_core::op2(fast)]
@@ -88,7 +116,23 @@ deno_core::extension!(
     ops = [op_report_test],
 );
 
-async fn run_test_file_async(path: &Path, import_map: ImportMap, name: Option<&str>) -> anyhow::Result<TestSummary> {
+/// What `console.log` calls, for a listener who prints it when the turn of this file comes.
+#[deno_core::op2(fast)]
+fn op_print_later(state: &mut OpState, #[string] text: &str, is_error: bool) {
+    let _ = state.borrow::<Sender<TestProgress>>().send(TestProgress::Printed { text: text.into(), is_error });
+}
+
+deno_core::extension!(
+    print_later_ext,
+    middleware = |op| match op.name {
+        "op_print" => op.with_implementation_from(&op_print_later()),
+        _ => op,
+    },
+);
+
+async fn run_test_file_async(
+    path: &Path, import_map: ImportMap, name: Option<&str>, listener: Option<Sender<TestProgress>>,
+) -> anyhow::Result<TestSummary> {
     let state = Rc::new(RefCell::new(TestRunnerState {
         summary: TestSummary::default(),
         results: Vec::new(),
@@ -97,6 +141,9 @@ async fn run_test_file_async(path: &Path, import_map: ImportMap, name: Option<&s
     // The same runtime as `arcane describe`, with physics but without a window.
     let mut extensions = base_extensions();
     extensions.push(test_runner_ext::init());
+    if listener.is_some() {
+        extensions.push(print_later_ext::init());
+    }
     let mut runtime = JsRuntime::new(RuntimeOptions {
         module_loader: Some(Rc::new(TsModuleLoader::with_import_map(import_map))),
         extensions,
@@ -108,6 +155,9 @@ async fn run_test_file_async(path: &Path, import_map: ImportMap, name: Option<&s
     {
         let op_state = runtime.op_state();
         op_state.borrow_mut().put(state.clone());
+        if let Some(listener) = listener {
+            op_state.borrow_mut().put(listener);
+        }
     }
 
     // Install the test reporter

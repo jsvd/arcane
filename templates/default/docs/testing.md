@@ -22,7 +22,9 @@ arcane test src/game.test.ts                # one file
 arcane test src/game.test.ts --name reduces   # only the tests with this in their name, or in that of their describe
 ```
 
-`console.log(state)` in a test prints before the line of its file.
+`console.log(state)` in a test prints before the result of its file.
+
+Files run side by side, one for each processor, so the longest one decides how long you wait. Split a file that plays thousands of drawn frames, or play its rules with `step` and draw only the frames that it looks at.
 
 ## What a Pass Shows
 

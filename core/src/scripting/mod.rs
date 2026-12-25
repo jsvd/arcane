@@ -15,4 +15,4 @@ pub mod frame_ops;
 pub use module_loader::{ImportMap, Sources, TsModuleLoader};
 pub use runtime::ArcaneRuntime;
 pub use watchdog::Watchdog;
-pub use test_runner::{TestResult, TestSummary, run_named_tests, run_test_file, run_test_file_with_import_map};
+pub use test_runner::{TestProgress, TestResult, TestSummary, run_test_file, run_test_file_with_import_map, run_test_files};

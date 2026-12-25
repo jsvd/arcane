@@ -78,6 +78,7 @@ The largest change so far. **Rules, saves and tests are written in a new way, an
 - **Verification reports and saved failures** — results as versioned JSON and short text. A check that never applied, timed out or met something unsupported is never reported as passed, and only a proof is reported as proved. `createFailure()` writes a failed check as a small JSON file with the original and the shortened run. `replayFailure()` and `node scripts/replay-failure.mjs <file>` play it again. A file expects a known defect or a fixed one, and `--update` changes which. Changed content, stale worlds, missing actions and damaged files each have their own message. See [Saved failures](docs/simulation.md#saved-failures)
 - **Recorded frames in tests** — `recordFrame(draw)` returns everything that a function draws: sprites, text, shapes, SDF, camera, lights, shader parameters and sounds. `playFrame(input)` runs the game's `onFrame` callback once with the keys, mouse and time you give it. Both work in Node and `arcane test`. See [Testing](templates/default/docs/testing.md)
 - **`arcane test --name "a sword"`**, or `-t` — runs only the tests with this text in their name or in that of their `describe`
+- **`arcane test` runs files side by side** — one for each processor. Results and `console.log` still come file by file, in the same order
 
 ### Added: agents and questions about a game
 
