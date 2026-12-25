@@ -49,6 +49,8 @@
     "scripts/studio/**/*.ts"
   ],
   "exclude": [
+    // These run in Node, and have settings of their own
+    "demos/museum-cat/tools",
     "node_modules",
     "target",
     ".arcane",

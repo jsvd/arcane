@@ -29,7 +29,7 @@ export const checks = [
     // Node and embedded V8 remove types without looking at them
     run: `if [ -n "\${ARCANE_SKIP_TYPE_CHECK+set}" ]; then echo "ARCANE_SKIP_TYPE_CHECK is set"; exit 77; fi
       ${TSC} --version > /dev/null || { echo "tsc is not installed and could not be downloaded"; exit 77; }
-      ${TSC} -p tsconfig.json`,
+      ${TSC} -p tsconfig.json && ${TSC} -p demos/museum-cat/tools`,
   },
   { name: "versions", what: "The version is the same in crates, lock file, runtime and declarations", run: "node scripts/check-version.mjs" },
   { name: "guides", what: "Links, modules, commands and examples in the guides, and the code map", run: "node scripts/check-guides.mjs" },
