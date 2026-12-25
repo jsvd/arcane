@@ -680,6 +680,22 @@ describe("the host of a page", () => {
     assert.deepEqual(got, [{ smooth: false, srgb: true }, { smooth: true, srgb: true }, { smooth: true, srgb: false }]);
   });
 
+  it("shows a missing image in pink, and a missing normal map not at all", async () => {
+    const failed: string[] = [];
+    const shown: unknown[] = [];
+    const { host } = createPage({
+      fetchFile: async (path) => { throw new Error(`404 for "${path}"`); },
+      renderer: { ...createPage().page.renderer, addPixels: (id, pixels) => { shown.push([id, pixels]); } },
+      fail: (message) => { failed.push(message); },
+    });
+    host.load({ type: "image", path: "a.png", filtering: "linear" });
+    host.load({ type: "image", path: "b.png", filtering: "linear", raw: true });
+    for (let i = 0; i < 10; i++) await null; // Until the answers have arrived
+    assert.deepEqual(shown, [[1, { width: 1, height: 1, rgba: new Uint8Array([255, 0, 255, 255]) }]]);
+    assert.equal(failed.length, 2);
+    assert.match(failed[0], /"a\.png" cannot be shown.* 404/);
+  });
+
   it("tells the game which sounds ended", () => {
     assert.deepEqual(createPage().host.readFrame(), { ...IDLE_INPUT, soundsEnded: [7] });
   });

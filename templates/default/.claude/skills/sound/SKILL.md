@@ -30,8 +30,8 @@ The catalog outputs JSON describing the selected sounds. Parse it and generate T
 **Step 3: Copy assets** from cache to project:
 
 ```bash
-mkdir -p assets
-cp -r "/Users/you/.cache/arcane/packs/impact-sounds" "assets/impact-sounds"
+mkdir -p src/assets
+cp -r "/Users/you/.cache/arcane/packs/impact-sounds" "src/assets/impact-sounds"
 ```
 
 **Step 4: Generate TypeScript:**
@@ -90,7 +90,7 @@ playSound(sfx, { bus: "sfx" });
 
 ## Notes
 
-- Sounds are cached in `~/.cache/arcane/packs/`, copy to `assets/` for bundling
+- Sounds are cached in `~/.cache/arcane/packs/`, copy to `src/assets/` for bundling
 - `loadSound()` caches by path
 - `playMusic()` and `crossfadeMusic()` take path strings, not SoundId
 - Supported: `.wav`, `.ogg`, `.mp3`, `.flac`

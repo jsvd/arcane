@@ -133,11 +133,11 @@ const played = {
     try {
       // As a user would: with an image in assets/, and the command of the project. --debug lets us look inside
       const project = newProject(join(folder, "game"));
-      cpSync(join(root, "scripts/browser/scenes/soft.png"), join(project, "assets/soft.png"));
+      cpSync(join(root, "scripts/browser/scenes/soft.png"), join(project, "src/assets/soft.png"));
       const source = readFileSync(join(project, "src/visual.ts"), "utf8");
       assert.match(source, /game\.onFrame\(\(ctx\) => \{/);
       writeFileSync(join(project, "src/visual.ts"), `import { drawSprite, loadTexture } from "@arcane/runtime/rendering";
-const soft = loadTexture("../assets/soft.png");
+const soft = loadTexture("assets/soft.png");
 ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft, x: 0, y: 0, w: 64, h: 64, layer: 1000, screenSpace: true });")}`);
       const built = spawnSync("npm", ["run", "--silent", "web", "--", "--debug"], { cwd: project, encoding: "utf8" });
       assert.equal(built.status, 0, built.stderr);

@@ -108,6 +108,9 @@ var<uniform> shader_params: ShaderParams;
 ${fragment}`;
 }
 
+/** In place of an image of colors that cannot be loaded, as in core/src/renderer/requests.rs. */
+export const MISSING: Pixels = { width: 1, height: 1, rgba: new Uint8Array([255, 0, 255, 255]) };
+
 export interface Renderer {
   addPixels(id: number, pixels: Pixels, sampling: Sampling): void;
   /** An ImageBitmap that was decoded without changing its colors. */
@@ -284,6 +287,14 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   const addColors = (id: number, { width, height }: { width: number; height: number }, { smooth, srgb }: Sampling) =>
     addTexture(id, width, height, srgb ? "rgba8unorm-srgb" : "rgba8unorm", smooth ? "linear" : "nearest");
 
+  const addPixels: Renderer["addPixels"] = (id, { width, height, rgba }, sampling) => {
+    const fits = rgba.length === width * height * 4;
+    if (!fits) fail(`Texture ${id} has ${rgba.length} bytes, not four per pixel for ${width}x${height}`);
+    const texture = fits && addColors(id, { width, height }, sampling);
+    if (texture) device.queue.writeTexture({ texture }, rgba, { bytesPerRow: width * 4 }, [width, height]);
+    else if (sampling.srgb) addPixels(id, MISSING, sampling);
+  };
+
   // --- What a frame sets ---
 
   const setLights = (target: Gpu, lighting: Lights) => device.queue.writeBuffer(target, 0, lightNumbers(lighting));
@@ -407,16 +418,11 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   let radiance: ReturnType<typeof createRadiance> | undefined;
 
   return {
-    addPixels(id, { width, height, rgba }, sampling) {
-      if (rgba.length !== width * height * 4) {
-        return fail(`Texture ${id} has ${rgba.length} bytes, not four per pixel for ${width}x${height}`);
-      }
-      const texture = addColors(id, { width, height }, sampling);
-      if (texture) device.queue.writeTexture({ texture }, rgba, { bytesPerRow: width * 4 }, [width, height]);
-    },
+    addPixels,
     addImage(id, image, sampling) {
       const texture = addColors(id, image, sampling);
       if (texture) device.queue.copyExternalImageToTexture({ source: image }, { texture }, [image.width, image.height]);
+      else if (sampling.srgb) addPixels(id, MISSING, sampling);
     },
     addMaterial(id, material) {
       materials.set(id, { ...material });

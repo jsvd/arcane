@@ -4,6 +4,7 @@ import type { StorageBackend } from "../persistence/types.ts";
 import type { AudioPlayer } from "./audio.ts";
 import { isEffect } from "./effects.ts";
 import { bitmapFont, distanceFont } from "./font.ts";
+import { MISSING } from "./renderer.ts";
 import type { Renderer } from "./renderer.ts";
 import { unsupportedAsset, unsupportedInFrame } from "./unsupported.ts";
 import type { Unsupported } from "./unsupported.ts";
@@ -47,7 +48,11 @@ export function createPageHost(page: PageParts): Host {
   const loadImage = (id: number, path: string, sampling: { smooth: boolean; srgb: boolean }) => {
     page.fetchFile(path).then((file) => file.blob()).then(page.decodeImage)
       .then((image) => renderer.addImage(id, image, sampling))
-      .catch((error: unknown) => fail(`The image "${path}" cannot be shown. ${error}`));
+      .catch((error: unknown) => {
+        fail(`The image "${path}" cannot be shown. ${error}`);
+        // Distances and normals have no color that would be loud
+        if (sampling.srgb) renderer.addPixels(id, MISSING, sampling);
+      });
   };
 
   function start(id: number, asset: Asset): void {

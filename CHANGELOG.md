@@ -247,6 +247,8 @@ All notable changes to Arcane are documented here.
 - **Breaking: save and load results** — `save()` returns a result to check. Failures have a `reason` and a `message` instead of `error`. `metadata.version` is the version stored in the file, also after a migration. Missing migrations and saves from a newer game version now fail instead of loading unchanged
 - **Breaking: auto-save** — `createAutoSave({ store, getState, interval, options })` returns a timer with `update(dt)`. It replaces `enableAutoSave()`, `disableAutoSave()`, `updateAutoSave()`, `triggerAutoSave()` and `isAutoSaveEnabled()`
 - **Breaking: screen space draws on top of the world** — anything with `screenSpace: true`, including `hud.*`, now covers all world content. Layers order items within world space and within screen space, not between them. For a fixed background behind the world, use `setBackgroundColor()` or a world sprite with `parallax: 0`
+- **A missing image is pink** — in a window and in a browser, instead of nothing on the screen. The terminal says where it was looked for and where paths start. Tests read no images, so nothing changes there (#185)
+- **New projects have `src/assets/`** in place of `assets/`, because paths start at the folder of the entry file. So `loadTexture("assets/hero.png")`, as in every example, finds the file. Old projects go on as they are (#185)
 
 ### Fixed
 - **Dark HUDs** — scene lighting and global illumination no longer affect screen-space text, bars, panels, sprites and shapes. HUD text was nearly black in dark scenes. Post-processing still applies to the whole frame

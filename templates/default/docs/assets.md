@@ -15,7 +15,7 @@ The skills will:
 1. Launch `arcane catalog` which opens a visual browser UI
 2. Let you download packs, browse, and select sprites/sounds
 3. Generate ready-to-use TypeScript code from your selections
-4. Copy assets from cache to your project's `assets/` directory
+4. Copy assets from cache to your project's `src/assets/` directory
 
 ## Built-in Asset Catalog
 
@@ -163,18 +163,18 @@ The fix stays when the generator runs again. If the cell below it changes, the b
 
 ## Path Resolution
 
-Asset paths are resolved relative to your entry file:
+Paths start at the folder of your entry file:
 
 ```
 my-game/
-├── src/
-│   └── visual.ts      # Entry file
-├── assets/
-│   ├── sprites/
-│   └── sounds/
+└── src/
+    ├── visual.ts      # Entry file
+    └── assets/
+        ├── sprites/player.png    # "assets/sprites/player.png"
+        └── sounds/
 ```
 
-From `src/visual.ts`, use `../assets/sprites/player.png` or use absolute paths.
+A picture that is not there is drawn in pink, and the terminal says where it was looked for. Tests know nothing of this, because they read no pictures.
 
 ## Caching & Preloading
 

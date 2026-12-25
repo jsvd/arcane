@@ -1469,6 +1469,14 @@ const faults = [
     caughtBy: [[QUESTIONS, "with a mistake is refused, with what is wrong", /200 !== 422/]],
   },
   {
+    name: "missing-image-is-invisible",
+    breaks: "A page shows nothing where an image could not be loaded",
+    file: "runtime/browser/host.ts",
+    from: "if (sampling.srgb) renderer.addPixels(id, MISSING, sampling);",
+    to: "",
+    caughtBy: [[BROWSER, "shows a missing image in pink, and a missing normal map not at all", /./]],
+  },
+  {
     name: "copied-means-unused",
     breaks: "A rule that copied the object around a field is not mentioned",
     file: "runtime/agent/queries.ts",

@@ -28,12 +28,16 @@ pub enum TextureSource {
     Pixels { width: u32, height: u32, rgba: Vec<u8> },
 }
 
+/// A pixel in place of an image that cannot be loaded, so that a sprite does not vanish without a sign.
+/// runtime/browser/renderer.ts has it too.
+const MISSING: [u8; 4] = [255, 0, 255, 255];
+
 impl TextureSource {
     fn read(self) -> Result<(u32, u32, Vec<u8>), String> {
         match self {
             TextureSource::Pixels { width, height, rgba } => Ok((width, height, rgba)),
             TextureSource::File(path) => {
-                let data = std::fs::read(&path).map_err(|e| format!("Failed to read texture {path}: {e}"))?;
+                let data = std::fs::read(&path).map_err(|e| format!("Failed to read texture {path}: {e}. Paths start at the folder of the entry file"))?;
                 let image = image::load_from_memory(&data)
                     .map_err(|e| format!("Failed to decode texture {path}: {e}"))?
                     .to_rgba8();
@@ -44,18 +48,21 @@ impl TextureSource {
 }
 
 impl Renderer {
-    /// Carry out a request. An asset that cannot be loaded is reported and stays missing.
+    /// Carry out a request. An asset that cannot be loaded is reported. In place of an image, [`MISSING`] is shown.
     pub fn handle(&mut self, request: Request) {
         match request {
             Request::Texture { id, source, sampling } => {
-                let loaded = source.read().and_then(|(width, height, rgba)| {
-                    let layout = &self.sprites.texture_bind_group_layout;
-                    self.textures.upload(
-                        &self.gpu.device, &self.gpu.queue, layout, id, &rgba, [width, height], sampling,
-                    )
-                });
+                let layout = &self.sprites.texture_bind_group_layout;
+                let mut upload = |rgba: &[u8], size| {
+                    self.textures.upload(&self.gpu.device, &self.gpu.queue, layout, id, rgba, size, sampling)
+                };
+                let loaded = source.read().and_then(|(width, height, rgba)| upload(&rgba, [width, height]));
                 if let Err(message) = loaded {
-                    eprintln!("{message}");
+                    // Distances and normals have no color that would be loud
+                    eprintln!("{message}{}", if sampling.srgb { ". It is shown in pink" } else { "" });
+                    if sampling.srgb {
+                        upload(&MISSING, [1, 1]).expect("one pixel fits on every GPU");
+                    }
                 }
             }
             Request::Material { id, material } => {

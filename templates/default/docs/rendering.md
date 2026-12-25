@@ -362,7 +362,7 @@ drawSprite({ textureId: wall, materialId: stone, x: 0, y: 0, w: 128, h: 128 });
 - Point, spot and directional lights show relief. Without one, a normal map changes nothing.
 - Glow shows on the sprite and does not light its surroundings. Add `addPointLight()` or, with GI, `addEmissive()`.
 - A sprite with a `shaderId` ignores its material.
-- If an image is missing, the log says so and the sprite is drawn without that channel.
+- If an image is missing, the log says so. A missing glow is pink, and a missing normal map changes nothing.
 
 In tests, a recorded sprite has `materialId` and `material` with the channels.
 
