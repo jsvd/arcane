@@ -136,7 +136,7 @@ arcane explain player.hp --writers     # Which rules write a field. Also: arcane
 
 ## Demo Projects
 
-Platformer, Roguelike, Breakout, Tower Defense, Card Battler, Sokoban, Asteroids, Physics Playground, Isometric Dungeon, Hex Strategy, and more.
+Platformer, Roguelike, Breakout, Tower Defense, Card Battler, Sokoban, Asteroids, Physics Playground, Isometric Dungeon, Hex Strategy, and more. [Five looks](demos/five-looks/README.md) is one small game that looks like five.
 
 ```bash
 arcane dev demos/platformer/platformer-visual.ts

@@ -51,6 +51,8 @@
   "exclude": [
     "node_modules",
     "target",
-    ".arcane"
+    ".arcane",
+    // Scripts for Node, whose types are not installed
+    "demos/five-looks/tools"
   ]
 }

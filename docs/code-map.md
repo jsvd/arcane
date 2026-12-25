@@ -414,6 +414,7 @@ arcane/
 │   ├── breakout/                  — Phase 2b demo: real-time arcade on fixed ticks (paddle, ball, bricks)
 │   ├── card-battler/              — Phase 1 demo: card game
 │   ├── character-controller/      — Phase 15 demo: animation state machine + blending
+│   ├── five-looks/                — One turn-based game in five looks, changed while it goes on. game.ts has the rules, looks/ one file for each look, tools/ makes pictures and sounds: see its README
 │   ├── gamepad-platformer/        — Phase 24 demo: gamepad/touch input, action mapping
 │   ├── hello-world/               — Minimal starter: sprite + text
 │   ├── hex-strategy/              — Phase 23 demo: hex grid strategy, terrain, pathfinding
