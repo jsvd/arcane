@@ -160,6 +160,7 @@ All notable changes to Arcane are documented here.
 - **Edits in a structured project** — the template gave `registerAgent` no `restore`, so from the second turn on every hot reload was refused. The game now goes on at the same turn
 - **The platformer demo could not be won** — the platform with the fourth coin was out of reach, and with it the coins at the top and on the left ledge. It hangs 40 lower now
 - **No coin of the gamepad platformer could be reached** — a jump was 74 high and the first platform hangs 100 up. The jump is as strong as in the platformer demo now, and the last platform hangs 100 nearer
+- **`arcane explain guards.notice`** — asks whether you mean `state.guards[*].notice`. Without `--writers`, a field that does not exist is refused, and no longer reported as one that never changed (#185)
 
 ### Removed
 - **Breaking: `easingLinear`** — use `linear`. `@arcane/runtime/tweening` had two equal functions of that name, and its declarations named one twice

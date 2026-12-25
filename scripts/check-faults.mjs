@@ -1453,6 +1453,22 @@ const faults = [
     caughtBy: [[QUESTIONS, "still warns about tests when it knows none", /run all of them/]],
   },
   {
+    name: "list-field-without-a-hint",
+    breaks: "A question about guards.notice does not say that the field is guards[*].notice",
+    file: "runtime/agent/queries.ts",
+    from: 'other.replaceAll("[*]", "") === field',
+    to: "false",
+    caughtBy: [[QUESTIONS, "with a mistake is refused, with what is wrong", /Did you mean/]],
+  },
+  {
+    name: "missing-field-never-changed",
+    breaks: "explain answers for a misspelled field that it never changed",
+    file: "runtime/agent/ask.ts",
+    from: 'if (typeof at !== "number") mustExist(field, endOf(from, run));',
+    to: "",
+    caughtBy: [[QUESTIONS, "with a mistake is refused, with what is wrong", /200 !== 422/]],
+  },
+  {
     name: "copied-means-unused",
     breaks: "A rule that copied the object around a field is not mentioned",
     file: "runtime/agent/queries.ts",
