@@ -4,7 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{title}}</title>
-<link rel="icon" href="data:,">
+{{links}}
+<!-- An iPhone opens the game from the home screen without the bars of the browser, and draws under the clock -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="{{title}}">
 <style>
 html { height: 100%; background: {{background}}; }
 /* dvh follows the address bar of a phone. The insets are the notch and the rounded corners. */

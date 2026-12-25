@@ -43,7 +43,7 @@ const builds = {
   "/tools/hunt/": build(HUNT, { debug: true }),
   "/tools/breakout/": build("demos/breakout/breakout-visual.ts", { debug: true }),
   "/tools/sprites/": build("demos/sprite-demo/sprite-demo.ts", { debug: true }),
-  "/tools/platformer/": build("demos/gamepad-platformer/gamepad-platformer.ts", { debug: true }),
+  "/tools/platformer/": build("demos/gamepad-platformer/gamepad-platformer.ts", { debug: true, title: "Pad", icon: join(root, "scripts/browser/scenes/disk.png") }),
   "/tools/gatehouse/": build(GATEHOUSE, { debug: true }),
   "/tools/unknown/": build("scripts/browser/unknown.ts", { debug: true, allow: ['the effect "glitter"'] }),
   "/tools/device/": build("scripts/browser/device.ts", { debug: true }),
@@ -337,6 +337,17 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     assert.equal((await saved()).left, 2);
     await other.close();
     await page.close();
+  },
+
+  async "a game can be installed on a home screen"() {
+    const page = await open("/tools/platformer/");
+    const { errors, url, data } = await page.call("Page.getAppManifest");
+    assert.deepEqual(errors, []);
+    const { name, start_url } = JSON.parse(data);
+    assert.deepEqual([name, new URL(start_url, url).pathname], ["Pad", "/tools/platformer/"]);
+    // Every reason that Chromium has against it
+    assert.deepEqual((await page.call("Page.getInstallabilityErrors")).installabilityErrors, []);
+    await closeClean(page);
   },
 
   async "a gamepad plays"() {

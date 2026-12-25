@@ -25,6 +25,7 @@ Leave none of them out. `--use-webgpu-adapter=swiftshader` in their place loses 
 | --- | --- |
 | `--out <folder>` | Where to put it. An old build there is replaced. A folder with other files is refused |
 | `--title <text>` | The title of the page |
+| `--icon <file.png>` | A square picture for the [home screen](#on-the-home-screen) of a phone |
 | `--include <path>` | A file or folder that the game loads after its first two seconds, relative to the entry. Repeat it for more |
 | `--allow <feature>` | Build although a browser cannot show this feature |
 | `--debug` | Keep the agent protocol, for tests. Do not publish this: anyone can change the game with it |
@@ -80,6 +81,16 @@ setMaxPixelRatio(1);        // optional, for games that are too slow otherwise
 - The page keeps out of the notch and the corners, and follows the address bar when it comes and goes. What is left around the picture has the color of `setBackgroundColor()`.
 
 A game that is played with taps, or not on phones, needs none of this.
+
+### On the home screen
+
+A player can put a game on the home screen of a phone, where it opens without the bars of the browser. Every build has a name for that from `--title`. `--icon art/icon.png` adds the picture: a square PNG of any size, from which the build makes those that phones want. A small one is enlarged in whole pixels, so pixel art stays sharp. Holes get the color of `setBackgroundColor()`.
+
+- On an iPhone: Share, then *Add to Home Screen*. On Android the browser offers it in its menu.
+- The game still comes from the server each time, so without a network it does not start.
+- An iPhone is said to keep the saves of a game on the home screen apart from those in Safari.
+
+**Checked** in Chromium, which finds nothing against installing it. **Not checked** on a phone.
 
 ### Gamepads
 
