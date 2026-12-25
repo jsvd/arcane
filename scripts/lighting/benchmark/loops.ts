@@ -93,7 +93,7 @@ const WHOLE = wholeLamps("(*casters).lamps");
 const WHOLE_NO_COPY = [...wholeLamps("u32((*casters).high.w)"), ...NO_COPY];
 
 const loop = (name: string, what: string, changes: readonly Change[]): Loop => ({ name, what, change: (code) => replaced(code, changes) });
-export const LOOPS: readonly Loop[] = [
+const ALL: readonly Loop[] = [
   loop("now", "the engine as it is", []),
   loop("before", "every box for every lamp, as before #170", BEFORE),
   loop("full", "counts where all bits of a word are set", FULL_WORDS),
@@ -102,9 +102,16 @@ export const LOOPS: readonly Loop[] = [
   loop("both", "whole and read", WHOLE_NO_COPY),
 ];
 
-/** Ground that is one sprite, where nothing can be left out, and levels, where most can. */
+/** "full" and "read" alone gave nothing on an iPhone. So the page leaves them out, and the others get more rounds. */
+export const LOOPS: readonly Loop[] = ALL.filter(({ name }) => name !== "full" && name !== "read");
+/** For check-skips.mjs. */
+export const ALL_LOOPS = ALL;
+
+/**
+ * Ground that is one sprite, where nothing can be left out, and levels, where most can. More lamps or boxes on such ground
+ * keep the chip so busy that it gets hot and slow.
+ */
 export const LOOP_LIGHTS: readonly Light[] = [
-  { kind: "rays", lamps: 4, boxes: 16 }, { kind: "rays", lamps: 1, boxes: 16 }, { kind: "rays", lamps: 8, boxes: 16 },
-  { kind: "rays", lamps: 4, boxes: 64 }, { kind: "floors", lamps: 4, boxes: 16 },
+  { kind: "rays", lamps: 4, boxes: 16 }, { kind: "rays", lamps: 1, boxes: 16 }, { kind: "floors", lamps: 4, boxes: 16 },
   { kind: "level", lamps: 4, boxes: 16 }, { kind: "level", lamps: 4, boxes: 64 },
 ];

@@ -174,8 +174,8 @@ if (options.broken) {
 }
 
 if (options.loops) {
-  const { LOOPS } = await import("./benchmark/loops.ts");
-  for (const { name, change } of LOOPS) if (name !== "now") variants[`loop ${name}`] = change(variants.now);
+  const { ALL_LOOPS } = await import("./benchmark/loops.ts");
+  for (const { name, change } of ALL_LOOPS) if (name !== "now") variants[`loop ${name}`] = change(variants.now);
 }
 
 // --- In the browser ---
