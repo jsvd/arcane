@@ -20,9 +20,10 @@ import { encodeSnapshot } from "../runtime/state/index.ts";
 import { playFrame } from "../runtime/testing/index.ts";
 import { decodePng } from "../runtime/assets/png.mjs";
 import { openWindow, root } from "./agent/window.mjs";
-import { findChrome, launch, serve, SOFTWARE_GPU } from "./browser/chrome.mjs";
+import { findChrome, launch, serve, SOFTWARE_GPU } from "../runtime/browser/chrome.mjs";
 import { newProject } from "./browser/project.mjs";
 import { buildBrowser } from "../runtime/browser/build.mjs";
+import { FRAME, openPage, playSteps } from "../runtime/browser/play.mjs";
 import { LOOSE_NUMBERS, traces } from "./parity/traces.ts";
 
 if (!findChrome()) {
@@ -388,6 +389,37 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     assert.equal((await saved()).left, 2);
     await other.close();
     await page.close();
+  },
+
+  async "play.mjs plays a build frame by frame, with the same result as in Node"() {
+    await import("../demos/gamepad-platformer/gamepad-platformer.ts");
+    const node = globalThis.__arcaneAgent;
+    // Which keys are held for how many frames: land, run, jump on, turn around
+    const game = [[[], 60], [["d"], 25], [["d", "Space"], 20], [["d"], 40], [[], 5], [["a"], 30], [["Space"], 3], [[], 60]];
+    const page = await openPage(builds["/tools/platformer/"], { size: "upright" });
+    const buttons = await page.evaluate(`Object.fromEntries([...document.querySelectorAll("nav button")].map((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect(); return [button.dataset.key, { x: x + width / 2, y: y + height / 2 }]; }))`);
+    await page.stopClock();
+    const state = () => page.evaluate(agent("inspect('player')"));
+    // The page has played some frames before its clock stopped. From here on both start again
+    await page.evaluate("void __arcaneAgent.rewind()");
+    node.rewind();
+    const places = new Set();
+    for (const [keys, frames] of game) {
+      await page.play({ touches: keys.map((key) => ({ id: key.charCodeAt(0), ...buttons[key] })), frames });
+      for (let i = 0; i < frames; i++) playFrame({ dt: FRAME / 1000, keysDown: keys, keysPressed: i === 0 ? keys : [] });
+      assert.deepEqual(await state(), node.inspect("player"), `after ${frames} frames with ${keys.join(" and ") || "nothing"}`);
+      places.add(JSON.stringify(await state()));
+    }
+    assert.ok(places.size > 5, "it moved");
+    const pictures = [];
+    const printed = [];
+    await playSteps(page, ["here", { frames: 2 }, { key: "a", for: 0.5 }, { print: "document.title" }, { reload: true }, "again"],
+      { take: (name, png) => pictures.push([name, decodePng(png).width]), print: (value) => printed.push(value) });
+    assert.deepEqual([pictures, printed], [[["here", 780], ["again", 780]], ["Pad"]]);
+    await assert.rejects(playSteps(page, [{ jump: 1 }], {}), /Nobody knows the step \{"jump":1\}\. There are tap, hold/);
+    await page.close();
+    assert.deepEqual(page.problems, []);
   },
 
   async "a game can be installed on a home screen"() {

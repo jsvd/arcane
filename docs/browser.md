@@ -13,7 +13,9 @@ A project from before this has no `web` script and needs a newer `runtime/` fold
 
 Put the folder on any web server, under any path. Players need a browser with WebGPU and an `https` address (`localhost` works too). Otherwise the page says so.
 
-**To look at it here**, serve the folder, for example with `python3 -m http.server 8000 -d dist/web`, and open `http://localhost:8000`. On a computer without a graphics card, Chromium draws on the CPU with these flags, also with `--headless=new`:
+**To play it here as a phone does**, with fingers, a notch and pictures, use [`runtime/browser/play.mjs`](../templates/default/docs/testing.md#play-the-page).
+
+**To look at it yourself**, serve the folder, for example with `python3 -m http.server 8000 -d dist/web`, and open `http://localhost:8000`. On a computer without a graphics card, Chromium draws on the CPU with these flags, also with `--headless=new`:
 
 ```
 --enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader --use-angle=swiftshader

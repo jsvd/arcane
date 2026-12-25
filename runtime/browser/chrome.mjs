@@ -52,6 +52,7 @@ export const SOFTWARE_GPU = ["--enable-unsafe-webgpu", "--enable-features=Vulkan
 
 /** Start a browser with a profile of its own. */
 export async function launch(flags = []) {
+  if (!findChrome()) throw new Error("There is no Chromium. Install one, or set CHROME_PATH");
   const profile = mkdtempSync(join(tmpdir(), "arcane-chrome-"));
   const child = spawn(findChrome(), [
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run",
@@ -103,7 +104,7 @@ export async function launch(flags = []) {
       const motion = call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
       await Promise.all([call("Page.enable"), call("Runtime.enable"), resize(width, height, scale), motion]);
       if (touch) {
-        await call("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+        await call("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
       }
 
       const evaluate = async (expression) => {
