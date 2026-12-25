@@ -351,7 +351,7 @@ toExit.next(enemy);           // the tile to go to, or null at the exit and with
 | Take | When |
 | --- | --- |
 | `findPath` | One or a few figures, or everybody goes somewhere else |
-| `distanceField` | From about 20 figures with one goal on. For 200 on 128 × 128 it took 2 ms in place of 18. Also for questions about the whole map: which tile is furthest from the hero, is every room connected, would this wall close the way? |
+| `distanceField` | Many figures have one goal. It paid from 2 to 19 figures on, depending on the map: soonest in mazes and rooms, latest in caves. For 200 on 128 × 128 it took about 1 ms in place of 18 to 200. Also for questions about the whole map: which tile is furthest from the hero, is every room connected, would this wall close the way? |
 
 - **Several goals** are fine, and everybody goes to the nearest: `[exit, { ...stairs, cost: 5 }]`. One with a `cost` counts as that much further away.
 - **`maxCost` keeps it small.** `distanceField(grid, [hero], { maxCost: 8 })` looks only at the tiles around the hero, whatever the size of the map.
