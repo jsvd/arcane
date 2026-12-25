@@ -108,7 +108,7 @@ const input = createInputMap({
 });
 
 // In onFrame:
-if (isActionPressed("jump", input)) player.vy = -300;
+if (isActionPressed("jump", input)) player.vy = -300; // In one frame for each press, also of a stick
 if (isActionDown("attack", input)) swingSword();
 
 // From 0 to 1, whatever the action is bound to. A stick that is pushed half way gives 0.5

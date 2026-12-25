@@ -2059,6 +2059,12 @@
         "runtime/testing/failure.test.ts > gives a different error for changed content, a stale world, a missing action and a refused one"
       ]
     },
+    "stick-pressed-in-every-frame": {
+      "breaks": "A stick that is held moves the mark of a menu in every frame",
+      "caughtBy": [
+        "runtime/host/host.test.ts > presses an action once when a stick is pushed, until it has come back"
+      ]
+    },
     "stick-to-the-left-goes-right": {
       "breaks": "A stick that is pushed to the left moves the player to the right",
       "caughtBy": [

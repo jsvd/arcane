@@ -7,6 +7,7 @@ export type InputSource =
   | { type: "key"; key: string }
   | { type: "mouseButton"; button: number }
   | { type: "gamepadButton"; button: GamepadButton }
+  /** `threshold`: how far it has to be pushed to count as down, from 0 to 1. Default: 0.5. */
   | { type: "gamepadAxis"; axis: GamepadAxis; direction: 1 | -1; threshold?: number }
   | { type: "touch"; region?: TouchRegion };
 

@@ -2007,6 +2007,14 @@ const faults = [
     caughtBy: [["runtime/input/actions.test.ts", "is from 0 to 1, whichever way a stick is pushed", /./]],
   },
   {
+    name: "stick-pressed-in-every-frame",
+    breaks: "A stick that is held moves the mark of a menu in every frame",
+    file: "runtime/host/frame.ts",
+    from: "  before = input;\n",
+    to: "",
+    caughtBy: [[HOST, "presses an action once when a stick is pushed, until it has come back", /./]],
+  },
+  {
     name: "touch-button-without-key",
     breaks: "A button on the screen takes the first binding of its action, which may be a gamepad",
     file: "runtime/input/touch.ts",

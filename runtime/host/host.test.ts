@@ -8,6 +8,7 @@ import * as R from "../rendering/index.ts";
 import { drawCircle, drawLine } from "../ui/shapes.ts";
 import { clearSdfEntities, flushSdfEntities, sdfCircle, sdfEntity } from "../rendering/sdf.ts";
 import { createInputMap, getActionValue, isActionDown, isActionPressed } from "../input/actions.ts";
+import { WASD_ARROWS } from "../input/presets.ts";
 
 /** Node only: `arcane test` cannot list files. */
 const fs = (globalThis as any).process?.getBuiltinModule("node:fs");
@@ -80,6 +81,17 @@ describe("frame input", () => {
     assert.deepEqual(seen, [true, true, true, 0.75]);
     playFrame();
     assert.deepEqual(seen, [false, false, false, 0]);
+  });
+
+  it("presses an action once when a stick is pushed, until it has come back", () => {
+    const map = createInputMap(WASD_ARROWS);
+    const seen: string[] = [];
+    R.onFrame(() => { seen.push(["left", "right"].filter((action) => isActionPressed(action, map)).join() || "-"); });
+    const push = (x: number) => playFrame({ gamepad: { count: 1, name: "", down: [], pressed: [], axes: { LeftStickX: x } } });
+    for (const x of [-0.4, -0.5, -1, -0.6, -0.2, -0.8, 1, 1]) push(x);
+    playFrame(); // At rest an axis is left out
+    push(0.9);
+    assert.deepEqual(seen, ["-", "left", "-", "-", "-", "left", "right", "-", "-", "right"]);
   });
 });
 

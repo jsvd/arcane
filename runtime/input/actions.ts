@@ -39,6 +39,7 @@ import {
   isTouchActive,
   getTouchPosition,
 } from "../rendering/input.ts";
+import { previousInput } from "../host/frame.ts";
 
 // --- Polling functions (injected for testability) ---
 
@@ -51,6 +52,8 @@ export interface InputPoller {
   isGamepadButtonDown(button: GamepadButton): boolean;
   isGamepadButtonPressed(button: GamepadButton): boolean;
   getGamepadAxis(axis: GamepadAxis): number;
+  /** Where the axis was in the frame before. */
+  getPreviousGamepadAxis(axis: GamepadAxis): number;
   isTouchActive(): boolean;
   getTouchPosition(): { x: number; y: number } | null;
 }
@@ -64,6 +67,7 @@ const defaultPoller: InputPoller = {
   isGamepadButtonDown,
   isGamepadButtonPressed,
   getGamepadAxis,
+  getPreviousGamepadAxis: (axis) => previousInput().gamepad.axes[axis] ?? 0,
   isTouchActive,
   getTouchPosition: () => isTouchActive() ? getTouchPosition() : null,
 };
@@ -232,6 +236,7 @@ export function isActionDown(
 
 /**
  * Check if an action was pressed this frame (any bound input transitioned to down).
+ * A stick is pressed once, when it is pushed as far as the `threshold` of its binding, and again after it came back.
  *
  * @param action - Action name.
  * @param map - Input map.
@@ -398,14 +403,15 @@ function isSourceDown(source: InputSource, p: InputPoller): boolean {
       return p.isMouseButtonDown(source.button);
     case "gamepadButton":
       return p.isGamepadButtonDown(source.button);
-    case "gamepadAxis": {
-      const val = p.getGamepadAxis(source.axis);
-      const threshold = source.threshold ?? 0.5;
-      return source.direction > 0 ? val >= threshold : val <= -threshold;
-    }
+    case "gamepadAxis":
+      return isPushed(source, p.getGamepadAxis(source.axis));
     case "touch":
       return p.isTouchActive();
   }
+}
+
+function isPushed({ direction, threshold = 0.5 }: InputSource & { type: "gamepadAxis" }, value: number): boolean {
+  return value * direction >= threshold;
 }
 
 function isSourcePressed(source: InputSource, p: InputPoller): boolean {
@@ -416,12 +422,8 @@ function isSourcePressed(source: InputSource, p: InputPoller): boolean {
       return p.isMouseButtonPressed(source.button);
     case "gamepadButton":
       return p.isGamepadButtonPressed(source.button);
-    case "gamepadAxis": {
-      // Axis doesn't have a "pressed" concept — treat as "down"
-      const val = p.getGamepadAxis(source.axis);
-      const threshold = source.threshold ?? 0.5;
-      return source.direction > 0 ? val >= threshold : val <= -threshold;
-    }
+    case "gamepadAxis":
+      return isPushed(source, p.getGamepadAxis(source.axis)) && !isPushed(source, p.getPreviousGamepadAxis(source.axis));
     case "touch":
       return p.isTouchActive();
   }

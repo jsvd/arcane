@@ -9,6 +9,7 @@ import { PLACE_STRIDE, SHAPE_STRIDE, SPRITE_STRIDE } from "./layout.ts";
 // --- Input ---
 
 let input: FrameInput = host.readFrame();
+let before: FrameInput = input;
 let frames = 0;
 let soundsEnded: number[] = [];
 let lastHeld: { frame: number; keys: readonly string[] } | null = null;
@@ -16,6 +17,11 @@ let lastHeld: { frame: number; keys: readonly string[] } | null = null;
 /** What the current frame reads. The same value until the next frame starts. */
 export function frameInput(): FrameInput {
   return input;
+}
+
+/** What the frame before read. The difference tells what began in this frame, for every host and in tests. */
+export function previousInput(): FrameInput {
+  return before;
 }
 
 /** Frames begun since the game loaded. The first one is 1. */
@@ -37,6 +43,7 @@ export function takeSoundsEnded(): readonly number[] {
 
 /** Read the input of the next frame. `scripted` replaces what the host would give it. */
 export function beginFrame(scripted?: FrameInput): void {
+  before = input;
   input = scripted ?? host.readFrame();
   frames++;
   if (input.soundsEnded) soundsEnded.push(...input.soundsEnded);

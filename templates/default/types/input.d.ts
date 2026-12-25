@@ -18,7 +18,9 @@ declare module "@arcane/runtime/input" {
   } | {
       type: "gamepadButton";
       button: GamepadButton;
-  } | {
+  }
+  /** `threshold`: how far it has to be pushed to count as down, from 0 to 1. Default: 0.5. */
+   | {
       type: "gamepadAxis";
       axis: GamepadAxis;
       direction: 1 | -1;
@@ -126,6 +128,8 @@ declare module "@arcane/runtime/input" {
       isGamepadButtonDown(button: GamepadButton): boolean;
       isGamepadButtonPressed(button: GamepadButton): boolean;
       getGamepadAxis(axis: GamepadAxis): number;
+      /** Where the axis was in the frame before. */
+      getPreviousGamepadAxis(axis: GamepadAxis): number;
       isTouchActive(): boolean;
       getTouchPosition(): {
           x: number;
@@ -185,6 +189,7 @@ declare module "@arcane/runtime/input" {
   export declare function isActionDown(action: string, map: InputMap, poller?: InputPoller): boolean;
   /**
    * Check if an action was pressed this frame (any bound input transitioned to down).
+   * A stick is pressed once, when it is pushed as far as the `threshold` of its binding, and again after it came back.
    *
    * @param action - Action name.
    * @param map - Input map.
