@@ -186,6 +186,7 @@ dependencies = [
  "deno_error",
  "env_logger",
  "gilrs",
+ "icu_calendar",
  "image",
  "log",
  "naga",

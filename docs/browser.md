@@ -9,6 +9,8 @@ node runtime/browser/build.mjs demos/two-storey-ruin/hunt-visual.ts --out dist/h
 
 A project from before this has no `web` script and needs a newer `runtime/` folder: take both from a new project.
 
+`node scripts/build-pages.mjs` builds five demos and a page that lists them, for [GitHub Pages](publishing-guide.md#playable-demos).
+
 Put the folder on any web server, under any path. Players need a browser with WebGPU and an `https` address (`localhost` works too). Otherwise the page says so.
 
 | Option | |
@@ -122,9 +124,9 @@ What differs lies at edges of glyphs, circles and turned sprites. Two drivers dr
 
 | Public build | Files | Size | Sent with gzip |
 | --- | ---: | ---: | ---: |
-| Hunt | 135 | 1007 KB | 290 KB |
-| Breakout | 119 | 929 KB | 264 KB |
-| Sprite demo, with an image and a sound | 97 | 794 KB | 245 KB |
+| Hunt | 135 | 1020 KB | 295 KB |
+| Breakout | 124 | 966 KB | 275 KB |
+| Sprite demo, with an image and a sound | 97 | 808 KB | 250 KB |
 | New project | 111 | 819 KB | 231 KB |
 
 More than a small game needs, because comments, all shaders and all modules behind the barrel files are in it.
