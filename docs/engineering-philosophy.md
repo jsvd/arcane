@@ -61,7 +61,7 @@ The three laws look at the code as it is. A game is also changed again and again
 | **Regressions.** Can they measure what else changed? | Tests, [saved failures](simulation.md#saved-failures), [promises](reviewing-promises.md) and [the same seeds before and after](simulation.md#comparing-versions-of-a-game) | An expected value was updated without a reason |
 | **Recovery.** Can they get the original back? | [`fork`](simulation.md#seek-and-fork) leaves the parent run as it was. The old commit plays the old recording. [Old saves](save-migrations.md) load | The change overwrote the only copy of a recording or a save |
 
-One good answer is an example. Whether the tenth change is still as cheap as the first is measured in [#38](https://github.com/jsvd/arcane/issues/38), which [has not been run](verification.md#can-the-next-person-change-it).
+One good answer is an example. Whether the tenth change is still as cheap as the first is the question of [#38](https://github.com/jsvd/arcane/issues/38). Its [first run does not answer it](verification.md#can-the-next-person-change-it).
 
 ---
 

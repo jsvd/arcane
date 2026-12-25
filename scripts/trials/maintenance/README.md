@@ -1,6 +1,6 @@
 # Benchmark: what does the tenth change cost?
 
-The plan for [#38](https://github.com/jsvd/arcane/issues/38), written before any run. **Only the first look has been run**, steps 0 to 2 with one run for each arm: see [what it gave](#the-first-look). The maintainer decides whether the pilot follows. No model has seen steps 3 to 10 or their tests as a task.
+The plan for [#38](https://github.com/jsvd/arcane/issues/38), written before any run. **The pilot has been run**, all ten changes with one run for each arm: see [what it gave](#the-pilot). Every arm did everything right, and Arcane cost the most. By the rules below that counts against it, and the game was too small for the question.
 
 One small game gets ten changes, one after the other. Each change is made by a fresh agent that sees only the project folder. Three versions of the project start from different ground.
 
@@ -125,6 +125,61 @@ What it says about the question, for which it is too small:
 - **The task is easy so far.** `web`, with seven lines of guide, was as right as the others. That is what the trial of the guide warned of, and what the rule on `web` below is for. The hard steps are 6 to 9.
 
 **What was not as planned:** the task was given as a file with the text of `prompt`, not pasted, in all arms. The agents were started from a session that also hands them the guide for work on this engine; the prompt tells them that it is not about their folder. Their shell found Node 22 first, not 24. Nobody has judged playability yet: no agent saw its page in a browser.
+
+## The pilot
+
+25 December 2026, steps 3 to 10, the same three projects, engine and model as the first look. **Every step was complete in every arm.** With the first look these are all 103 tests that were asked for, without a regression, and after step 10 all 40 old saves of each run load. In step 9 the new test of each arm fails on the code before the repair. In step 10 each arm builds its page.
+
+Tokens are without the 57,387 of an empty session. Lines are of code, without tests.
+
+| Step | Tokens, `web` | `guided` | `arcane` | Lines, `web` | `guided` | `arcane` | Seconds, `web` | `guided` | `arcane` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 Equipment | 18,882 | 28,850 | 38,159 | 58 | 83 | 118 | 142 | 111 | 108 |
+| 2 Poison | 22,393 | 30,838 | 40,850 | 64 | 75 | 123 | 82 | 68 | 103 |
+| 3 A chest | 26,342 | 32,529 | 45,152 | 87 | 104 | 167 | 56 | 71 | 81 |
+| 4 Balance | 22,877 | 32,229 | 49,532 | 7 | 10 | 29 | 40 | 58 | 76 |
+| 5 The prisoner | 35,410 | 42,131 | 51,874 | 108 | 134 | 173 | 77 | 90 | 107 |
+| 6 Larger numbers | 46,631 | 44,941 | 63,307 | 36 | 23 | 64 | 66 | 71 | 101 |
+| 7 Combat | 31,874 | 44,828 | 54,154 | 51 | 191 | 53 | 46 | 96 | 71 |
+| 8 Water and mud | 38,470 | 40,624 | 68,445 | 76 | 87 | 161 | 69 | 106 | 135 |
+| 9 The report of a player | 31,807 | 33,194 | 40,007 | 24 | 17 | 20 | 31 | 56 | 42 |
+| 10 The release | 34,833 | 38,374 | 75,756 | 18 | 17 | 16 | 52 | 78 | 99 |
+| **1 to 10** | **309,519** | **368,538** | **527,236** | **529** | **741** | **924** | **661** | **805** | **923** |
+
+### By the rules from before any run
+
+| Rule | Here |
+| --- | --- |
+| 1. Fewer failures than `guided`? | **No.** Nobody had any |
+| 2. The same failures, and more tokens or time? | **Yes, more of both:** 1.43 times the tokens and 1.15 times the seconds of `guided` |
+| 3. Steps 8 to 10 divided by steps 1 to 3 smaller than in `guided`? | **No:** 1.48 against 1.22. In `web` 1.55 |
+| 4. Does step 0 pay for itself later? | **No.** It cost 80,476 tokens against 24,115, and every later step cost more too |
+
+**All four count against Arcane.** It is one run of each arm, so this describes three runs and is no proof of a difference.
+
+**And the game is too small for the question.** `web`, with seven lines of guide, did as well as `guided` at the lowest cost. The rule for that case says: then nothing is claimed for any arm about what structure is worth. The hard steps 6 to 9 did not tell the arms apart either.
+
+### Where the difference comes from
+
+- **It is not one large document.** The arcane agents opened `AGENTS.md` and `HANDOFF.md` in every step, `README.md` in six of eight, `CLAUDE.md` in five, the guides on taking over in three and on saves in two. The agents said so themselves in one line, and nobody checked it.
+- **There is more to read and to write.** After step 10 the game has 47,534 characters of code in `arcane`, 33,249 in `guided` and 25,808 in `web`, and its handoff has 10,923 against 4,277 and 5,875. It keeps recordings of whole games, checks of random games and what a reload in a window needs. The web arms have none of that, nobody asked for it, and no hidden test looks at it.
+- **Steps with few lines cost much:** 4, 6, 7 and 10. There the agents read and checked more: 106 calls in ten steps, against 71 and 62.
+- **`play.ts` in plain Node** cost `arcane` a file of its own and a line in every handoff. That comes from the benchmark. A later engine has `node --import ./runtime/node.mjs` for it.
+
+### What follows
+
+- **No claim that Arcane makes maintenance cheaper,** in any page of this repository, until a trial shows it.
+- **Fifty changes to this game are not worth it.** The condition for them, runs that lie closer together than the arms, was not measured, and the task finds no failure in any arm.
+- A trial that could answer the question needs a game in which plain TypeScript fails: larger than one context, in real time, or with something to see. That is a new design and a new question for the maintainer.
+- **Cheaper for games:** a handoff that grows with every change is read in every session. The guide of the template now asks to replace it and to leave history to Git.
+
+### Not as planned
+
+- **The prompt had one more line than in the first look:** name the `.md` files that you opened. The same in all arms.
+- One arcane agent put its copy of the old code beside the projects for a moment and listed the names there, in step 6. It opened nothing of the others.
+- The projects of each step are not in the repository, only the results. They are 3 Git bundles.
+- **Playability was not judged by a person.** All three pages were opened in Chromium after step 10, and three keys moved the hero in each. One arcane agent saw a blank picture in its browser, which had no WebGPU, and said so.
+- Seconds are from a computer with two cores that ran three agents at once.
 
 ## What would count against Arcane
 

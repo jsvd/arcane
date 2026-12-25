@@ -23,7 +23,7 @@ Changing the distance at which an enemy attacks should be easy to evaluate. Star
 - Build a game as a web page from the same TypeScript, with buttons for phones. It needs WebGPU, and only Chromium was tried. See [Playing in a Browser](docs/browser.md).
 - Build levels with stacked floors, stairs and bridges. The [gatehouse](demos/two-storey-encounter/README.md) is a small encounter on two floors that uses them.
 
-[Engine guarantees](docs/audits/engine-guarantees.md) lists what is tested and what is not. Not verified so far: graphics cards and sound. That games stay easy to change is the goal, and [the measurement](https://github.com/jsvd/arcane/issues/38) has not been run. Two versions of a game can be [compared on the same seeds](docs/simulation.md#comparing-versions-of-a-game). It also works [in a running game](docs/agent-tooling.md#comparing-rules-in-a-running-game).
+[Engine guarantees](docs/audits/engine-guarantees.md) lists what is tested and what is not. Not verified so far: graphics cards and sound. That games stay easy to change is the goal, and no result: in [the first measurement](scripts/trials/maintenance/README.md#the-pilot), with a small game, plain TypeScript needed fewer tokens and made no mistakes either. Two versions of a game can be [compared on the same seeds](docs/simulation.md#comparing-versions-of-a-game). It also works [in a running game](docs/agent-tooling.md#comparing-rules-in-a-running-game).
 
 ## What It Looks Like
 
