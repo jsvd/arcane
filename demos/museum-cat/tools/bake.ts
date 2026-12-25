@@ -34,7 +34,7 @@ const camera = cameraOf({ from: "slanted", tileW: VIEW.tileW * RES, tileH: VIEW.
 const CAT_FRAME = { x: -130, y: -120, w: 260, h: 185 };
 const DOG_FRAME = { x: -155, y: -155, w: 310, h: 240 };
 const TALL_FRAME = { x: -225, y: -260, w: 450, h: 385 };
-const outline = { color: [38, 22, 34], width: 0.9 } as const;
+const outline = { color: [38, 22, 34], width: 0.9 * camera.scale } as const;
 
 function figure(sheet: string, name: string, parts: () => Part[], turn = 0): Job {
   const frame = sheet === "cat" ? CAT_FRAME : sheet === "dog" ? DOG_FRAME : TALL_FRAME;

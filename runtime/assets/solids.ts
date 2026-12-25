@@ -120,6 +120,10 @@ function around(solids: readonly Solid[]): Pick<Solid, "c" | "r"> {
  * @example clay(6, ball([0, 0, 12], 11), ball([4, 0, 28], 8))
  */
 export function clay(soft: number, ...solids: Solid[]): Solid {
+  // Where all surfaces meet, each one swells the body a little more
+  let swollen = 0;
+  for (let i = 1; i < solids.length; i++) { const h = 1 - swollen / soft; swollen += (h * h * soft) / 4; }
+  const { c, r } = around(solids);
   return {
     d(x, y, z) {
       let d = solids[0].d(x, y, z);
@@ -130,7 +134,7 @@ export function clay(soft: number, ...solids: Solid[]): Solid {
       }
       return d;
     },
-    ...around(solids),
+    c, r: r + swollen,
   };
 }
 

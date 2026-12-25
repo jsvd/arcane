@@ -1,6 +1,6 @@
 /**
- * Looks at solids and paints what it sees. `sculpture.ts` makes the sheets of a game with it. A script that needs a light
- * of its own can call `paint` itself, as the rooms of demos/museum-cat do.
+ * Looks at solids and paints what it sees. `sculpt()` makes the sheets of a game with it. A script that needs a light of
+ * its own can call `paint` itself, as the rooms of demos/museum-cat do.
  *
  * Only operations that are exact on every computer are used here, so that a picture has the same bytes everywhere.
  */
@@ -136,6 +136,9 @@ export function studio(camera: Camera): Light {
 /** For a game that lights its sprites itself: the paint, and only corners are darker. */
 export const plain: Light = ({ color: [r, g, b], open }) => { const k = 0.6 + 0.4 * open; return [r * k, g * k, b * k]; };
 
+/** A line around everything. `width` is in pixels, by default 1. With hard edges it is always 1. */
+export type Outline = Readonly<{ color: Color; width?: number }>;
+
 export type Shot = Readonly<{
   parts: readonly Part[];
   /** Not seen, but they cast shadows. */
@@ -149,8 +152,7 @@ export type Shot = Readonly<{
   light?: Light;
   /** Hard pixels are there or not, and have few shades. Smooth ones are mixed at the edges. */
   edges?: "smooth" | "hard";
-  /** A line around everything. `width` is in units for smooth edges, and always one pixel for hard ones. */
-  outline?: Readonly<{ color: Color; width: number }>;
+  outline?: Outline;
   /** Also paint where surfaces face, and what shines by itself. */
   maps?: boolean;
   /** Nothing is higher than this. Saves time in a room with large walls. */
@@ -178,7 +180,7 @@ export function paint({ parts, ghosts = [], camera, turn = 0, frame, light = stu
   const [vx, vy, vz] = turned(camera.viewer);
   const { x: left, y: upper, w, h } = frame;
   const all = [...parts, ...ghosts];
-  const line = outline?.width ?? 0;
+  const line = outline ? (outline.width ?? 1) / camera.scale : 0;
   const lineColor: Vec = outline ? [toLight(outline.color[0]), toLight(outline.color[1]), toLight(outline.color[2])] : [0, 0, 0];
   let hit = 0;
 
@@ -363,7 +365,7 @@ export function paint({ parts, ghosts = [], camera, turn = 0, frame, light = stu
       if (sum[3] > 0) put(i, j, sum, Math.round((sum[3] / count) * 255));
     }
   }
-  return { color: result.color, ...(maps && { normal: result.normal }), ...(glows && { glow: result.glow }) };
+  return { color: result.color, ...(maps && { normal: result.normal }), glow: glows ? result.glow : undefined };
 
   /** The paint in one of a few shades, cooler where it is dark and warmer where it is bright. */
   function inShades(seen: Vec, one: Part, x: number, y: number, z: number): Vec {
