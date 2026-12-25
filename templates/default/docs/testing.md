@@ -224,7 +224,7 @@ for (const level of ["hall", "attic"]) console.log(level, corpusText(playCorpus(
 node --import ./runtime/node.mjs tools/measure.ts
 ```
 
-Drawing calls do nothing there that anyone can see, and [physics](#physics) throws. `arcane check` [checks the types](assets.md#pictures-from-your-own-script) of `tools/`.
+Tests run there too: put `--test src/game.test.ts` in place of the script. Drawing calls do nothing there that anyone can see, and [physics](#physics) throws. `arcane check` [checks the types](assets.md#pictures-from-your-own-script) of `tools/`.
 
 ## Testing What Is Drawn
 

@@ -87,6 +87,7 @@ arcane dev                        # Window with src/visual.ts. Loads saved files
 arcane describe src/visual.ts     # The state as text, without a window
 arcane call src/visual.ts <tool>  # Play and look without a window. --help lists the tools
 arcane understand                 # Outline a game made with defineGame: rules, events, invariants, fields
+node --import ./runtime/node.mjs tools/measure.ts   # A script of yours that imports the game, see docs/testing.md
 ```
 
 `arcane` is a native program. **Never** use `npx arcane`, `node arcane` or `npm run arcane`.
