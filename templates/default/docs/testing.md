@@ -171,9 +171,52 @@ console.log(comparisonText(compareCorpora(playCorpus(game, plan), playCorpus(str
 - **Look at one game:** `recordGame(game, plan, "heads-on", 7).recording` is a [recording](recordings.md#record-and-replay) of seed 7. The comparison names the seed that changed most.
 - **Scripts are not players.** A win rate says how a script fares. It does not say whether the game is fun or fair. Let people play it.
 
+## How Hard Is a Level?
+
+In a game in real time, random keys get nowhere, and a search over ticks is too large. Write a player that knows a little: a function from the state to the keys that it holds. `playCorpus` lets it play each level many times.
+
+```typescript
+// tools/measure.ts
+import { corpusText, playCorpus } from "@arcane/runtime/testing";
+import type { CorpusPlan, Policy } from "@arcane/runtime/testing";
+import { actionsFor, game } from "../src/game.ts";
+
+/** Runs, and jumps when a spike is near. It sees each one up to a fifth of a second late. */
+const hasty: Policy<typeof game> = {
+  id: "hasty",
+  version: 1,
+  play(rng) {
+    let wait = rng.int(0, 12);                    // what it remembers, for one game
+    return (state) => {
+      const near = state.spikes.some((x) => x > state.x && x < state.x + 40);
+      if (near && wait-- > 0) return actionsFor(["ArrowRight"], state);
+      if (near) wait = rng.int(0, 12);
+      return actionsFor(near ? ["ArrowRight", "Space"] : ["ArrowRight"], state);
+    };
+  },
+};
+
+const plan = (level: string): CorpusPlan<typeof game> => ({
+  seeds: Array.from({ length: 24 }, (_, i) => i + 1),
+  policies: [hasty],
+  maxSteps: 120 * 60,                             // ticks, here two minutes
+  start: (seed) => ({ seed, options: { level } }),
+  ended: ({ phase }) => (phase === "won" ? "won" : phase === "caught" ? "lost" : null),
+  measure: (states) => ({ seconds: states.length / 60 }),
+});
+
+for (const level of ["hall", "attic"]) console.log(level, corpusText(playCorpus(game, plan(level))));
+```
+
+- **`actionsFor` is yours.** It makes actions from the keys that are down. Use the same function for the real keys in your frame loop.
+- **Two players say more than one:** one that knows the way and is careless, and one that knows nothing and is careful. A player that gets stuck often shows a fault in the rules.
+- `measure` sees every state and no events. To count noises or catches, keep the count in the state. `report.games` has the outcome and steps of each game.
+- To see what a change of the rules does to a level, give both reports to `compareCorpora`, as above.
+- Several workers can share the seeds. `mergeCorpora(parts)` gives the report that one of them would have made.
+
 ## Rules in Node
 
-`arcane test` gives a test no arguments, files or workers. For a script that needs them, use `tools/` and Node 24. `runtime/node.mjs` tells Node where `@arcane/runtime` is, also in the workers that the script starts:
+`arcane test` gives a test no arguments, files or workers. For a script that needs them, such as the one above, use `tools/` and Node 24. `runtime/node.mjs` tells Node where `@arcane/runtime` is, also in the workers that the script starts:
 
 ```bash
 node --import ./runtime/node.mjs tools/measure.ts
