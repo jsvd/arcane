@@ -112,14 +112,14 @@ describe("the draw calls of a browser", () => {
     }
   });
 
-  it("have a batch for each blend mode, and none but alpha for a custom shader", () => {
+  it("have a batch for each blend mode, also with a custom shader", () => {
     const shaderId = R.createShaderFromSource("plan", "");
     const { batches } = plan(() => {
       at(1, { blendMode: "additive" });
       at(2, { blendMode: "screen" });
       at(3, { blendMode: "multiply", shaderId });
     });
-    assert.deepEqual(spriteBatches(batches).map(({ blend, shader }) => [blend, shader]), [[1, 0], [3, 0], [0, shaderId]]);
+    assert.deepEqual(spriteBatches(batches).map(({ blend, shader }) => [blend, shader]), [[1, 0], [3, 0], [2, shaderId]]);
   });
 
   it("have a batch for each material, and none for a custom shader", () => {

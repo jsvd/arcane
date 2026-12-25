@@ -161,6 +161,7 @@ Sprites that use none of this look and cost the same as before, apart from the c
 - **Scene nodes** — `applyToSprite()` drew sprites beside their rotated node, unless `originX` and `originY` were 0. If you moved sprites by hand to make up for it, stop doing so. Below a node with one negative scale, children and sprites turn the other way, as a mirror does. What hung from a rotated child ended up in the wrong place
 - **Smooth images were too bright** — `loadTexture(path, { filtering: "linear" })` took the sRGB colors of the image for linear light, so a gray of 188 came out as 223. If you darkened an image to make up for this, use the original. Loading one image with `"nearest"` and with `"linear"` gives two textures. The second call used to return the first
 - **Images that a GPU cannot hold** — a texture with a side of 0 or above 8192 pixels, or with the wrong number of bytes, is reported and left out. It used to end the game
+- **`blendMode` with a `shaderId`** — did nothing. If you gave both to a sprite, it now looks different
 - **Atlases from a loaded texture** — `createAtlasBuilder()` ignored its `textureId` and drew from an image that does not exist
 - **Trails** — a trail without a texture was colored twice, so `rgb(100, 100, 100)` came out as 64
 - **`spawnBurst()`** — emits exactly `count` particles. It used to lose some, or all when `duration` was shorter than a frame. Without a `textureId` it draws white particles. In tests it now has gravity and records its sprites

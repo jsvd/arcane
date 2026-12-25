@@ -798,7 +798,7 @@ impl SpritePipeline {
                 (0, _) if in_space => (Shader::Space, blend, phase, has_mesh),
                 (0, None) => (Shader::Plain, blend, phase, has_mesh),
                 (0, Some(_)) => (Shader::Material, blend, phase, has_mesh),
-                _ => (Shader::Custom(shader), BLEND_ALPHA, phase, has_mesh), // It has no other blend mode
+                _ => (Shader::Custom(shader), blend, phase, has_mesh),
             };
             if current != Some(wanted) {
                 let source = match wanted.0 {

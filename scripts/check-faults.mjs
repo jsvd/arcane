@@ -2360,6 +2360,14 @@ const faults = [
     caughtBy: [[BROWSER, "start when they should, counted from the same moment for a whole frame", /./]],
   },
   {
+    name: "shader-without-blending",
+    breaks: "A page forgets the blend mode of a sprite with a shader of its own",
+    file: "runtime/browser/plan.ts",
+    from: "else if (state.shader) state = { ...state, material: 0 };",
+    to: "else if (state.shader) state = { ...state, blend: 0, material: 0 };",
+    caughtBy: [[BROWSER, "have a batch for each blend mode, also with a custom shader", /./]],
+  },
+  {
     name: "cells-bury-the-hit",
     breaks: "Tiles in sight are listed one by one until the list is full, and the lost HP behind them is cut",
     file: "runtime/agent/adapter.ts",

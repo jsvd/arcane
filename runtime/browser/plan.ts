@@ -256,7 +256,7 @@ function addDraw(batches: Batch[], item: Item, place: Place, { instances, corner
   }
   let state = item.state!;
   if (stencil === "add" || stencil === "remove") state = { ...state, shader: 0, blend: 0, phase: "flat", material: 0 };
-  else if (state.shader) state = { ...state, blend: 0, material: 0 }; // A custom shader decides the look
+  else if (state.shader) state = { ...state, material: 0 }; // A custom shader decides the look
   // A mesh and a custom shader are lit as without a place, and nothing in screen space has one
   else if (lightsSpace && item.place && !state.mesh) state = { ...state, inSpace: true };
   if (follows && last.kind === "sprites" && sameState(last, state)) last.count++;

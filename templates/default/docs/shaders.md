@@ -98,6 +98,10 @@ setShaderParam(fx, 0, 1.0, 0.5, 0.0, 1.0); // slot 0, vec4
 
 14 user vec4 slots: `shader_params.values[0]` through `shader_params.values[13]`.
 
+## Opacity and Blend Modes
+
+`shaderId` says which colors a sprite has, and `blendMode` how they go onto what is there, as for every sprite. So a light that adds up is a shader with `blendMode: "additive"`: it returns the light, and as alpha how much of it. A shader leaves out materials, and `inSpace`.
+
 ## Colors in a Shader
 
 A shader works with light and returns light. Textures and `in.tint` are already converted. A parameter is what you gave it, so convert a [color](rendering.md#colors) with `to_linear()`, as in the example with named uniforms. Leave out the conversion for numbers that are not colors.
