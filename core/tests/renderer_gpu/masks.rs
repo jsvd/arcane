@@ -357,6 +357,45 @@ fn equal_depths_have_one_winner() {
     }
 }
 
+/// Soft pixels are blended, over cutouts and other soft textures alike. That takes no word from the game.
+#[test]
+#[ignore] // requires GPU
+fn a_texture_with_soft_edges_is_blended_in_the_order_of_depth() {
+    const SOFT: u32 = 61;
+    const HARD: u32 = 62;
+    let mut game = Game::new();
+    let white = |alpha: [u8; 4]| alpha.map(|a| [255, 255, 255, a]);
+    game.stage.texture(SOFT, [4, 1], &white([255, 153, 51, 0]), COLOR).unwrap();
+    game.stage.texture(HARD, [4, 1], &white([255, 0, 255, 0]), COLOR).unwrap();
+    game.target(70, 64);
+    let row = |texture_id, y: f32, color, depth: f32| SpriteCommand { texture_id, ..rect([0.0, y, 64.0, 16.0], color, 0, depth) };
+    let half = |y: f32, color, depth: f32| rect([0.0, y, 64.0, 8.0], color, 0, depth);
+    let pass = world(vec![
+        row(SOFT, 0.0, RED, 5.0), half(0.0, BLUE, 1.0), half(8.0, GREEN, 9.0),
+        // The nearer one is drawn first
+        row(SOFT, 16.0, RED, 5.0), row(SOFT, 16.0, GREEN, 3.0),
+        row(HARD, 32.0, RED, 5.0), half(32.0, BLUE, 1.0),
+        // A render target can hold anything. This one is red with half of its light let through
+        row(70, 48.0, [1.0; 4], 5.0), half(48.0, BLUE, 1.0),
+    ], vec![]);
+    let half_red = Pass { target: Some(70), ..world(vec![rect([0.0, 0.0, 64.0, 64.0], [1.0, 0.0, 0.0, 0.6], 0, None)], vec![]) };
+    let shot = game.draw(&[half_red, pass]);
+    for (name, y, want) in [
+        // An alpha of 0.6 and of 0.2, from 0 to 255
+        ("over a cutout", 4, [RED_PX, [153, 0, 102, 255], [51, 0, 204, 255], BLUE_PX]),
+        ("behind a cutout", 12, [[0, 255, 0, 255]; 4]),
+        // 0.6 of red over 0.6 of green over black, and the same with 0.2
+        ("over another", 20, [RED_PX, [153, 61, 0, 255], [51, 41, 0, 255], [0, 0, 0, 255]]),
+        ("holes", 36, [RED_PX, BLUE_PX, RED_PX, BLUE_PX]),
+    ] {
+        for (x, want) in [8, 24, 40, 56].into_iter().zip(want) {
+            shot.check(&format!("{name} at {x}"), x, y, want);
+        }
+    }
+    let [red, _, blue, _] = shot.target.get_pixel(&shot.pixels, 32, 52);
+    assert!(red > 60 && blue > 60, "a render target hides what is behind it: {red} {blue}");
+}
+
 // ── Nothing leaks ──────────────────────────────────────────────────────────
 
 /// Passes where every pixel says which mask and depth it saw: a hole in the world, one in the HUD, and

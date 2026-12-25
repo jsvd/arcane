@@ -19,12 +19,13 @@ import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, lightNumbers, planPass, v
 import type { Batch, Step } from "./plan.ts";
 import { cascadeSize, fillScene } from "./radiance.ts";
 import { SDF_FLOATS, sdfInstance, sdfKey, sdfShader } from "./sdf.ts";
+import { hasSoftPixels } from "./renderer.ts";
 import { createWebStorage } from "./storage.ts";
 import type { WebStorage } from "./storage.ts";
 import { unsupportedInFrame } from "./unsupported.ts";
 
-/** What the renderer makes of something that is drawn. */
-function plan(draw: () => void) {
+/** What the renderer makes of something that is drawn. `soft` are the textures with pixels that are partly transparent. */
+function plan(draw: () => void, soft: readonly number[] = []) {
   const { submitFrame } = host;
   const numbers = new FrameNumbers();
   let steps: Step[] = [];
@@ -33,7 +34,7 @@ function plan(draw: () => void) {
   host.submitFrame = (given) => {
     submitFrame.call(host, given);
     frame = given;
-    steps = given.passes.flatMap((pass) => planPass(pass, numbers, given.lighting.space !== undefined));
+    steps = given.passes.flatMap((pass) => planPass(pass, numbers, new Set(soft), given.lighting.space !== undefined));
   };
   try {
     recordFrame(draw);
@@ -68,23 +69,33 @@ describe("the draw calls of a browser", () => {
   });
 
   it("draw sprites with a depth over those without one, first those that are cut out", () => {
+    const glass = R.createSolidTexture("plan glass", { r: 0, g: 0, b: 1, a: 0.5 });
     const planned = plan(() => {
       at(1, { depth: 5 });
       at(2, { depth: -1, textureId: black });
       at(3, { depth: 5, opacity: 0.5 });
       at(4);
       at(5, { depth: 7 });
-      at(6, { depth: 0, translucent: true });
+      at(6, { depth: 0, textureId: glass });
       at(7, { depth: 1e9, layer: -1 });
-    });
-    // The depth buffer hides what is behind a cutout. What is translucent goes from far to near
+    }, [glass]);
+    // The depth buffer hides what is behind a cutout. What can be seen through goes from far to near
     assert.deepEqual(order(planned), [7, 4, 1, 5, 2, 6, 3]);
     assert.deepEqual(spriteBatches(planned.batches).map(({ phase, count }) => [phase, count]),
-      [["cutout", 1], ["flat", 1], ["cutout", 2], ["cutout", 1], ["translucent", 2]]);
+      [["cutout", 1], ["flat", 1], ["cutout", 2], ["cutout", 1], ["translucent", 1], ["translucent", 1]]);
     assert.deepEqual(planned.steps.map(({ attached, fresh }) => [attached, fresh]), [[true, true]]);
     // Greater is nearer, and a higher layer is in front of all of a lower one
     const depths = Array.from({ length: 7 }, (_, i) => planned.instances.data[i * INSTANCE_FLOATS + 15] * 2 ** 23);
     assert.deepEqual(depths, [1, 0, 4, 5, 2, 3, 4]);
+  });
+
+  it("are soft if a sample of the texture can be partly transparent", () => {
+    const texture = (...alphas: number[]) => alphas.flatMap((alpha) => [9, 9, 9, alpha]);
+    for (const [alphas, crisp, smooth] of [
+      [[255, 255], false, false], [[255, 0], false, true], [[0, 0], false, true], [[255, 254], true, true], [[0, 1], true, true],
+    ] as const) {
+      assert.deepEqual([hasSoftPixels(texture(...alphas), false), hasSoftPixels(texture(...alphas), true)], [crisp, smooth], `${alphas}`);
+    }
   });
 
   it("have a batch for each blend mode, and none but alpha for a custom shader", () => {

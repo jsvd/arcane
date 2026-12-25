@@ -108,8 +108,6 @@ export type AtlasSpriteOptions = {
   materialId?: MaterialId;
   /** Order within the layer, as in drawSprite(). Greater is nearer. */
   depth?: number;
-  /** With a `depth`: the sheet has pixels to look through. */
-  translucent?: boolean;
   /** For animated sprites: frame index (0-based). */
   frame?: number;
 };
@@ -368,7 +366,6 @@ function createAtlas(def: Omit<PackDefinition, "primarySheet">, textureId: Textu
       if (opts.screenSpace !== undefined) result.screenSpace = opts.screenSpace;
       if (opts.materialId !== undefined) result.materialId = opts.materialId;
       if (opts.depth !== undefined) result.depth = opts.depth;
-      if (opts.translucent !== undefined) result.translucent = opts.translucent;
 
       return result;
     },

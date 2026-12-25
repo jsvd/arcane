@@ -1477,6 +1477,22 @@ const faults = [
     caughtBy: [[BROWSER, "shows a missing image in pink, and a missing normal map not at all", /./]],
   },
   {
+    name: "soft-edges-cut",
+    breaks: "A page cuts the soft edges of a sprite with a depth",
+    file: "runtime/browser/plan.ts",
+    from: "soft.has(ints[at]) || blend",
+    to: "blend",
+    caughtBy: [[BROWSER, "draw sprites with a depth over those without one, first those that are cut out", /./]],
+  },
+  {
+    name: "smooth-holes-are-hard",
+    breaks: "A page forgets that smooth sampling makes soft pixels at the edge of a hole",
+    file: "runtime/browser/renderer.ts",
+    from: "(smooth || rgba[at] > 0)",
+    to: "rgba[at] > 0",
+    caughtBy: [[BROWSER, "are soft if a sample of the texture can be partly transparent", /./]],
+  },
+  {
     name: "copied-means-unused",
     breaks: "A rule that copied the object around a field is not mentioned",
     file: "runtime/agent/queries.ts",

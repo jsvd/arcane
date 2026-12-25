@@ -147,11 +147,10 @@ Give things that walk around each other the same `layer`, and the y of their fee
 ```typescript
 drawSprite({ textureId: hero, x, y, w: 32, h: 48, layer: 1, depth: y + 48 });
 drawSprite({ textureId: wallWithWindows, x: 200, y: 100, w: 128, h: 128, layer: 1, depth: 228 });
-drawSprite({ textureId: smoke, x: 220, y: 90, w: 64, h: 64, layer: 1, depth: 240, translucent: true });
+drawSprite({ textureId: smoke, x: 220, y: 90, w: 64, h: 64, layer: 1, depth: 240 });
 ```
 
-- Holes in a texture show what is behind. A pixel is left out if its alpha is below 0.5, and opaque otherwise.
-- Set `translucent: true` for textures to look through, such as glass, smoke and soft edges. An `opacity` below 1 does it too.
+- Holes, soft edges and glass show what is behind them.
 - Any finite numbers work. The layer still comes first.
 - Within a layer, sprites without a depth are behind the others. Shapes, text and tilemaps have no depth. Put them on another layer.
 - `atlas.draw()` and `drawAnimatedSprite()` take a `depth` too.
