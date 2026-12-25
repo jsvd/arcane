@@ -1,0 +1,84 @@
+name: Platforms
+
+# macOS and Windows. The rest of CI runs on Linux. See docs/audits/engine-guarantees.md#runtime-matrix
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - core/**
+      - cli/**
+      - Cargo.*
+      - .gitattributes
+      - .github/workflows/platforms.yml
+
+concurrency:
+  group: platforms-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Nobody debugs here, and it halves what is built
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # One job for each system. GitHub has few macOS computers, and cancelled jobs that waited for 15 minutes
+  checks:
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: dtolnay/rust-toolchain@stable
+      # No cache: it saves two minutes and takes 700 MB of the space for the caches of other jobs
+      - run: cargo build --workspace
+      - name: Put the binary where no repository is around it, as after an install
+        run: |
+          folder=$(node -p 'require("node:path").join(process.env.RUNNER_TEMP, "bin").replaceAll("\\", "/")')
+          mkdir "$folder"
+          cp target/debug/arcane* "$folder"
+          echo "$folder" >> "$GITHUB_PATH"
+          echo "ARCANE_BIN=$folder/$(cd "$folder"; ls arcane arcane.exe 2> /dev/null | tail -1)" >> "$GITHUB_ENV"
+      - name: Rules, scripts and browser builds
+        run: node scripts/verify.mjs types versions guides node declarations promises policies browser
+      - name: Engine
+        if: ${{ !cancelled() }}
+        run: node scripts/verify.mjs rust v8 parity projects gpu
+      - name: A new project in PowerShell, as a person makes it
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm install -g typescript@5.9.3
+          cd $HOME
+          arcane new games\my-game
+          cd games\my-game
+          arcane test
+          arcane check
+          arcane describe src\visual.ts
+          npm run web
+          $PSNativeCommandUseErrorActionPreference = $false
+          Add-Content src\game.ts "export const wrong: number = 'text';"
+          arcane check
+          if ($LASTEXITCODE -ne 1) { throw "arcane check does not find a type error" }
+          exit 0
+      - name: Windows of games
+        if: ${{ !cancelled() }}
+        run: node scripts/verify.mjs windows
+        env:
+          SMOKE_OUT: target/verify/demos
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: ${{ matrix.system }}
+          path: target/verify
