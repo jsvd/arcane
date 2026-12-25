@@ -1,0 +1,13 @@
+diff --git a/core/src/physics/narrowphase.rs b/core/src/physics/narrowphase.rs
+index 7a0f0190..46e0c457 100644
+--- a/core/src/physics/narrowphase.rs
++++ b/core/src/physics/narrowphase.rs
+@@ -1338,7 +1338,7 @@ fn circle_vs_polygon_speculative(
+     let separation = dist - radius;
+ 
+     // Only speculative if separated but within margin
+-    if separation < 0.0 || separation > margin {
++    if separation <= 0.0 || separation > margin {
+         return None;
+     }
+ 
