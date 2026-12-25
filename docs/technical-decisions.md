@@ -679,7 +679,7 @@ A pixel belonged to a triangle or not, so every slanted or round edge had steps.
 
 ### Rationale
 - It is the only one that is right in every case above without touching sprites. What a game packs into a frame stays the same.
-- The window and the page do the same with the same WGSL, in about 60 lines each.
+- The window and the page do the same with the same WGSL.
 
 ### What it costs
 300 discs and 300 lines, 59,400 vertices before and after, at 800 by 600 on lavapipe in a debug build. **Software rendering says nothing about a real chip**: there each sample is work for the processor.
