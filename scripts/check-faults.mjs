@@ -2207,6 +2207,22 @@ const faults = [
     caughtBy: [[HOST, "is a whole number for everything that is drawn, and nothing of a refused draw is left", /./]],
   },
   {
+    name: "stick-past-its-edge",
+    breaks: "A thumb that slides past the edge of the stick on the screen pushes further than a gamepad can",
+    file: "runtime/browser/controls.ts",
+    from: "const most = Math.max(1, Math.hypot(x, y));",
+    to: "const most = 1;",
+    caughtBy: [["runtime/browser/browser.test.ts", "is never pushed further than its edge, in every direction", /1\.2/]],
+  },
+  {
+    name: "stick-stays-pushed",
+    breaks: "When the page loses focus, the stick on the screen stays pushed",
+    file: "runtime/browser/input.ts",
+    from: "    this.#axes = {};\n",
+    to: "",
+    caughtBy: [["runtime/browser/browser.test.ts", "is the stick of a gamepad for the game, and the stronger of two sticks counts", /0\.6/]],
+  },
+  {
     name: "touch-button-without-key",
     breaks: "A button on the screen takes the first binding of its action, which may be a gamepad",
     file: "runtime/input/touch.ts",

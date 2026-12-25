@@ -65,6 +65,8 @@ export class PageInput {
   /** Oldest first. A browser gives the identifier of a lifted finger to the next one, so each gets an `id` of its own. */
   #touches: { identifier: number; id: number; x: number; y: number; seen: boolean; lifted: boolean }[] = [];
   #fingers = 0;
+  /** Axes that a stick on the page pushes, by the names of a gamepad. */
+  #axes: Readonly<Record<string, number>> = {};
 
   /** Returns whether the page must not handle the key too. */
   keyDown(event: KeyEvent): boolean {
@@ -91,6 +93,11 @@ export class PageInput {
     const codes = keys.map((key) => `${source}: ${key}`);
     for (const code of [...this.#held.keys()]) if (code.startsWith(`${source}: `) && !codes.includes(code)) this.#held.delete(code);
     keys.forEach((key, i) => { if (!this.#held.has(codes[i])) this.keyDown({ key: key === "Space" ? " " : key, code: codes[i] }); });
+  }
+
+  /** How far a stick on the page is pushed now. A frame cannot tell it from the stick of a gamepad. */
+  push(axes: Readonly<Record<string, number>>): void {
+    this.#axes = axes;
   }
 
   mouseMove({ clientX, clientY }: Point, { left, top, scale }: Box): void {
@@ -127,6 +134,7 @@ export class PageInput {
     this.#held.clear();
     this.#buttons.clear();
     this.#touches = [];
+    this.#axes = {};
   }
 
   /** The input of a frame. What was pressed and typed is gone after it. */
@@ -135,7 +143,7 @@ export class PageInput {
       dt, viewport,
       keysDown: [...this.#down()], keysPressed: [...this.#pressed], typedText: this.#typed,
       mouse: { ...this.#mouse, down: [...this.#buttons], pressed: [...this.#buttonsPressed] },
-      gamepad,
+      gamepad: this.#pushed(gamepad),
       touches: this.#touches.map(({ id, x, y }) => ({ id, x, y })),
     };
     this.#touches = this.#touches.filter(({ lifted }) => !lifted);
@@ -144,6 +152,12 @@ export class PageInput {
     this.#buttonsPressed.clear();
     this.#typed = "";
     return input;
+  }
+
+  /** If a gamepad is there too, the stronger push counts. */
+  #pushed(gamepad: FrameInput["gamepad"]): FrameInput["gamepad"] {
+    const pushed = Object.entries(this.#axes).filter(([name, value]) => Math.abs(value) > Math.abs(gamepad.axes[name] ?? 0));
+    return pushed.length ? { ...gamepad, axes: { ...gamepad.axes, ...Object.fromEntries(pushed) } } : gamepad;
   }
 
   #down(): Set<string> {

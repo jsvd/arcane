@@ -47,6 +47,7 @@ const builds = {
   "/tools/gatehouse/": build(GATEHOUSE, { debug: true }),
   "/tools/unknown/": build("scripts/browser/unknown.ts", { debug: true, allow: ['the effect "glitter"'] }),
   "/tools/device/": build("scripts/browser/device.ts", { debug: true }),
+  "/tools/stick/": build("scripts/browser/stick.ts", { debug: true }),
   "/tools/leaving/": build("scripts/browser/leaving.ts", { debug: true }),
   "/tools/replay/": build("scripts/browser/replay.ts", { debug: true }),
 };
@@ -292,6 +293,56 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     const plain = await open("/tools/sprites/", { width: 390, height: 844, touch: true });
     assert.deepEqual(await plain.evaluate("[document.querySelectorAll('nav button').length, document.querySelector('canvas').clientHeight]"), [0, 844]);
     await closeClean(plain);
+  },
+
+  async "a stick on the screen comes to the thumb, and is pushed gently or all the way"() {
+    const page = await open("/tools/stick/", { width: 390, height: 844, touch: true });
+    const area = () => page.evaluate("document.querySelector('#stick').getBoundingClientRect().toJSON()");
+    const seen = async () => { await page.frames(3); return page.evaluate("({ ...seen })"); };
+    for (const [width, height] of [[844, 390], [320, 568], [390, 844]]) {
+      await page.resize(width, height);
+      await page.frames(2);
+      const box = await area();
+      const others = await page.evaluate("[document.querySelector('canvas'), ...document.querySelectorAll('#buttons button')].map((e) => e.getBoundingClientRect().toJSON())");
+      assert.ok(box.left >= 0 && box.right <= width && box.bottom <= height && box.width >= 112 && box.height >= 168, JSON.stringify(box));
+      for (const other of others) assert.ok(other.left >= box.right || other.right <= box.left || other.bottom <= box.top || other.top >= box.bottom, `over something on ${width} x ${height}`);
+    }
+    const { left, top } = await area();
+    const at = (x, y, id = 1) => ({ x: left + x, y: top + y, id });
+    const rest = { right: 0, down: 0, isRight: false, jumps: false, pad: false };
+    const slide = async (...points) => { await page.touches("touchMove", points); return seen(); };
+
+    // Not in the middle, and nothing happens until the thumb moves
+    await page.touches("touchStart", [at(70, 90)]);
+    assert.deepEqual(await seen(), rest);
+    const near = (is, right, down) => assert.ok(Math.abs(is.right - right) < 0.03 && Math.abs(is.down - down) < 0.03, JSON.stringify(is));
+    const gentle = await slide(at(84, 90));
+    near(gentle, 0.25, 0);
+    assert.equal(gentle.isRight, false);
+    assert.equal((await slide(at(126, 90))).right, 1);
+    // A second finger on it changes nothing, and one on a button counts beside it
+    await page.touches("touchStart", [at(126, 90), at(20, 20, 2)]);
+    assert.equal((await seen()).right, 1);
+    await page.touches("touchEnd", []);
+    await page.touches("touchStart", [at(70, 90)]);
+    await slide(at(126, 90));
+    const button = await page.evaluate(`document.querySelector('#buttons button[data-key="j"]').getBoundingClientRect().toJSON()`);
+    const jump = { x: button.x + button.width / 2, y: button.y + button.height / 2, id: 3 };
+    await page.touches("touchStart", [at(126, 90), jump]);
+    const both = await seen();
+    assert.deepEqual([both.right, both.isRight, both.jumps], [1, true, true]);
+    // Out of its area it still holds, and turns around at once
+    near(await slide(at(70, -300), jump), 0, -1);
+    near(await slide(at(70, -200), jump), 0, 0.49);
+    await page.touches("touchEnd", []);
+    assert.deepEqual(await seen(), rest);
+    // A page that is no longer in front would never hear of the release
+    await page.touches("touchStart", [at(60, 90)]);
+    assert.equal((await slide(at(10, 90))).right, -0.893);
+    await page.evaluate("void window.dispatchEvent(new Event('blur'))");
+    assert.deepEqual(await slide(at(5, 90)), rest);
+    await page.touches("touchEnd", []);
+    await closeClean(page);
   },
 
   async "a game knows a phone while it loads, a touch screen from the first touch on, and whether to move less"() {

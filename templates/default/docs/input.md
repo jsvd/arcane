@@ -85,6 +85,25 @@ setMaxPixelRatio(1); // optional: draw no more pixels than the game has. Faster 
 
 They stand beside or below the picture and show only where the screen is touched. Add `lit: ["jump"]` to light up what can be done now, and `{}` hides them all, for example in a menu. A native window has none.
 
+### A Stick
+
+A cross knows eight directions at most, and holds a key or does not. A stick also knows how far it is pushed:
+
+```typescript
+import { createInputMap, getActionValue, setTouchControls, WASD_ARROWS } from "@arcane/runtime/input";
+
+const input = createInputMap({ ...WASD_ARROWS, jump: ["Space", "GamepadA"] });
+setTouchControls(input, { stick: "left", buttons: { jump: "Jump" } }); // in place of `directions`
+
+const right = getActionValue("right", input) - getActionValue("left", input); // -1 to 1. A key is all or nothing
+const down = getActionValue("down", input) - getActionValue("up", input);
+const push = Math.sqrt(right * right + down * down); // under 0.6, say, the hero sneaks
+```
+
+- **For the game it is the stick of a gamepad.** Bind the actions to `LeftStickX` and `LeftStickY`, as `WASD_ARROWS` does, and keys, gamepad and thumb all work. An action that is not bound to it does not move with it.
+- **It stands where the thumb comes down,** in the whole corner, and follows a thumb that slides away.
+- **`isActionDown()` starts at half of the way.** Set a `threshold` in the binding for another point. A keyboard has no gentle push, so give sneaking a key too.
+
 ## Input Actions
 
 Higher-level abstraction over raw input. Map named actions to physical inputs:

@@ -388,20 +388,31 @@ declare module "@arcane/runtime/input" {
       };
       /** Between two directions of the cross, both are held. Default: false, so that only the nearer one is. */
       diagonals?: boolean;
+      /**
+       * A stick for the thumb in place of the cross. It is the left or right stick of a gamepad for the game, so a gentle
+       * push is a small number of `getActionValue()`. It stands where the thumb comes down.
+       */
+      stick?: "left" | "right";
   }
   /**
    * Show buttons on a touch screen that do what keys do. A page shows them beside or below the picture where touch is
    * used, and never over it. In a native window they do nothing.
    *
-   * A button presses the first key of its action. So everything that reads the key or the action works without a change,
-   * and a recording does not tell a button from a key. They stay until they are set again. It can be called in every frame.
+   * A button presses the first key of its action, and the stick pushes the stick of a gamepad. So everything that reads
+   * the key, the gamepad or the action works without a change, and a recording does not tell a button from a key. They stay until they are set again. It can be called in every frame.
    *
-   * @param map - From `createInputMap()`. Each action needs a key among its bindings.
+   * @param map - From `createInputMap()`. Each action of a button or the cross needs a key among its bindings. For a
+   * stick, some action has to be bound to it, as those of `WASD_ARROWS` are.
    * @param controls - What to show. `{}` shows nothing.
    *
    * @example
    * const input = createInputMap({ left: ["ArrowLeft"], right: ["ArrowRight"], jump: ["Space", "GamepadA"] });
    * setTouchControls(input, { directions: { left: "left", right: "right" }, buttons: { jump: "Jump" } });
+   *
+   * @example
+   * const input = createInputMap(WASD_ARROWS);
+   * setTouchControls(input, { stick: "left", buttons: { action: "Open" } });
+   * const right = getActionValue("right", input) - getActionValue("left", input); // -1 to 1, also in between
    */
   export declare function setTouchControls(map: InputMap, controls: TouchControlsDef): void;
 

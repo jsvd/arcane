@@ -85,13 +85,15 @@ export type FrameOutput = {
 /** `values` has four numbers for each of the 14 slots of a shader. */
 export type ShaderUse = { shader: number; values: Float32Array };
 
-/** Buttons that press keys, by the names in `KeyName`. */
+/** Buttons that press keys, by the names in `KeyName`, and a stick that pushes that of a gamepad. */
 export type TouchControls = {
   buttons: readonly { label: string; key: string; lit: boolean }[];
   /** A cross with these keys. */
   directions: { readonly left?: string; readonly right?: string; readonly up?: string; readonly down?: string };
   /** Whether the cross holds two keys between two directions. */
   diagonals: boolean;
+  /** The gamepad axes of a stick for the thumb. Null for an axis that the game does not read. */
+  stick: { readonly x: string | null; readonly y: string | null } | null;
 };
 
 /** As the game gave it. A color is sRGB, and the host converts it to light. The channels of a light are light already. */
