@@ -76,6 +76,10 @@ declare module "@arcane/runtime/host" {
           x: number;
           y: number;
       }[];
+      /** The player uses fingers: on a phone from the start, elsewhere from the first touch on. */
+      touchDevice?: boolean;
+      /** The player asked the system for less motion. Hosts that cannot tell leave it out. */
+      reducedMotion?: boolean;
       /** Instances of sounds that ended on their own since the previous frame. Hosts that cannot tell leave it out. */
       soundsEnded?: readonly number[];
   };

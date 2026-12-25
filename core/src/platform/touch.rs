@@ -37,6 +37,11 @@ impl TouchState {
         self.fingers.iter().map(|finger| finger.point)
     }
 
+    /// Whether there was ever a finger.
+    pub fn was_used(&self) -> bool {
+        self.count > 0
+    }
+
     /// Call after a frame has read the fingers.
     pub fn begin_frame(&mut self) {
         self.fingers.retain(|finger| !finger.lifted);
@@ -91,5 +96,6 @@ mod tests {
         assert_eq!(points(&state), [(1, 2.0, 2.0), (2, 9.0, 9.0)]);
         state.begin_frame();
         assert_eq!(points(&state), [(2, 9.0, 9.0)]);
+        assert!(state.was_used() && !TouchState::default().was_used());
     }
 }

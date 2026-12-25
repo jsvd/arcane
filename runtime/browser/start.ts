@@ -123,6 +123,7 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
   let dt = 0;
   /** CSS pixels for each logical pixel of the game. */
   let pictureScale = 1;
+  const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const readInput = (): FrameInput => {
     // A hidden page can have no size, which no GPU texture can
     const width = Math.max(canvas.clientWidth, 1);
@@ -133,7 +134,8 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
     pictureScale = scale;
     const gamepad = gamepads.read(connectedPads());
     if (gamepad.pressed.length) audio.unlock();
-    return input.read(dt, viewport, gamepad);
+    const touchDevice = document.body.classList.contains("touch");
+    return { ...input.read(dt, viewport, gamepad), touchDevice, reducedMotion: lessMotion.matches };
   };
 
   const audio = createAudioPlayer(new AudioContext(), fail);

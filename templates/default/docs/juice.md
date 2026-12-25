@@ -2,6 +2,8 @@
 
 High-level APIs that orchestrate multiple subsystems (camera shake, screen flash, particles, audio, hitstop) in a single call. These are the "one call, big payoff" functions that make a game feel good.
 
+Some players get sick from motion and say so in the settings of their system. `prefersReducedMotion()` from `@arcane/runtime/rendering` passes it on. Leave out shakes and flashes then. A native window does not know the setting, so have one in the game too.
+
 ## Impact Combinator
 
 One call triggers shake + hitstop + flash + particles:

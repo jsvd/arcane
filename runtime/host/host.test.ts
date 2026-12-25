@@ -99,6 +99,17 @@ describe("frame input", () => {
     assert.deepEqual(touch(), [false, false]);
   });
 
+  it("says whether the player uses fingers and wants less motion, and no where the host cannot tell", () => {
+    let seen: boolean[] = [];
+    R.onFrame(() => { seen = [R.isTouchDevice(), R.prefersReducedMotion()]; });
+    playFrame();
+    assert.deepEqual(seen, [false, false]);
+    playFrame({ touchDevice: true });
+    assert.deepEqual(seen, [true, false]);
+    playFrame({ reducedMotion: true });
+    assert.deepEqual(seen, [false, true]);
+  });
+
   it("presses an action once when a stick is pushed, until it has come back", () => {
     const map = createInputMap(WASD_ARROWS);
     const seen: string[] = [];

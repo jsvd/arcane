@@ -2176,6 +2176,17 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function getGamepadAxis(axis: string): number;
   /**
+   * Check if the player uses fingers: on a phone or tablet from the start, elsewhere from the first touch on.
+   * That is when a page shows the buttons of `setTouchControls()`. Use it to name buttons and not keys, and to make
+   * things large enough for a finger.
+   */
+  export declare function isTouchDevice(): boolean;
+  /**
+   * Check if the player asked the system for less motion. Leave out what shakes, flashes and slides then.
+   * A page knows it. A native window does not, and says no, so offer a setting in the game too.
+   */
+  export declare function prefersReducedMotion(): boolean;
+  /**
    * Check if a finger is on the screen.
    */
   export declare function isTouchActive(): boolean;

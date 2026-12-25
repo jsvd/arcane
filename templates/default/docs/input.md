@@ -63,6 +63,8 @@ for (const { id, x, y, phase } of getTouches()) {
 
 Follow a finger by its `id`, not by its place in the list, or the second finger takes over when the first is lifted. No two fingers ever get the same `id`. `isTouchActive()` says whether there is any.
 
+`isTouchDevice()` is true on a phone from the start, and elsewhere from the first touch on. Ask it before you write "Press Space".
+
 ## Buttons on a Touch Screen
 
 In a [browser build](https://github.com/jsvd/arcane/blob/main/docs/browser.md), a phone can show buttons for the actions of an input map. Each presses the first key of its action, so the game needs no other change:

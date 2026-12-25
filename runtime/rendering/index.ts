@@ -62,6 +62,10 @@ export {
   // Touch
   isTouchActive,
   getTouches,
+  isTouchDevice,
+
+  // What the player asked the system for
+  prefersReducedMotion,
 } from "./input.ts";
 
 // Screen-space context

@@ -45,6 +45,7 @@ const builds = {
   "/tools/platformer/": build("demos/gamepad-platformer/gamepad-platformer.ts", { debug: true }),
   "/tools/gatehouse/": build(GATEHOUSE, { debug: true }),
   "/tools/unknown/": build("scripts/browser/unknown.ts", { debug: true, allow: ['the effect "glitter"'] }),
+  "/tools/device/": build("scripts/browser/device.ts", { debug: true }),
   "/tools/replay/": build("scripts/browser/replay.ts", { debug: true }),
 };
 /** Still pictures. Each is compared with the native window. */
@@ -288,6 +289,23 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     const plain = await open("/tools/sprites/", { width: 390, height: 844, touch: true });
     assert.deepEqual(await plain.evaluate("[document.querySelectorAll('nav button').length, document.querySelector('canvas').clientHeight]"), [0, 844]);
     await closeClean(plain);
+  },
+
+  async "a game knows a phone while it loads, a touch screen from the first touch on, and whether to move less"() {
+    const seen = "window.seen";
+    const phone = await open("/tools/device/", { width: 390, height: 844, touch: true });
+    assert.deepEqual(await phone.evaluate(seen), ["touch true, reduced motion false"]);
+    // A setting of the system, which can change while the game runs
+    await phone.call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await phone.until(`${seen}.length === 2`, "less motion");
+    assert.equal((await phone.evaluate(seen))[1], "touch true, reduced motion true");
+    await closeClean(phone);
+
+    const laptop = await open("/tools/device/");
+    await laptop.evaluate("void document.querySelector('canvas').dispatchEvent(new TouchEvent('touchstart', { bubbles: true }))");
+    await laptop.until(`${seen}.length === 2`, "the first touch");
+    assert.deepEqual(await laptop.evaluate(seen), ["touch false, reduced motion false", "touch true, reduced motion false"]);
+    await closeClean(laptop);
   },
 
   async "a gamepad plays"() {

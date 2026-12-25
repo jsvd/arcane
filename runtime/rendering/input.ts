@@ -435,6 +435,25 @@ export function getGamepadAxis(axis: string): number {
 // --- Touch API ---
 
 /**
+ * Check if the player uses fingers: on a phone or tablet from the start, elsewhere from the first touch on.
+ * That is when a page shows the buttons of `setTouchControls()`. Use it to name buttons and not keys, and to make
+ * things large enough for a finger.
+ */
+export function isTouchDevice(): boolean {
+  _refuseDeviceInRule("isTouchDevice");
+  return frameInput().touchDevice ?? false;
+}
+
+/**
+ * Check if the player asked the system for less motion. Leave out what shakes, flashes and slides then.
+ * A page knows it. A native window does not, and says no, so offer a setting in the game too.
+ */
+export function prefersReducedMotion(): boolean {
+  _refuseDeviceInRule("prefersReducedMotion");
+  return frameInput().reducedMotion ?? false;
+}
+
+/**
  * Check if a finger is on the screen.
  */
 export function isTouchActive(): boolean {
