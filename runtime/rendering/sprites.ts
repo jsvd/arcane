@@ -3,7 +3,7 @@ import { getCamera } from "./camera.ts";
 import { createSolidTexture } from "./texture.ts";
 import { _warnColor } from "../ui/colors.ts";
 import { resolveScreenSpace } from "./context.ts";
-import { clearWindowSprites, drawPass } from "../host/frame.ts";
+import { clearWindowSprites, checkLayer, drawPass } from "../host/frame.ts";
 import { BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, MATERIAL_SHIFT, REPEAT, SPRITE_STRIDE } from "../host/layout.ts";
 
 // --- Color texture cache (moved from game/color-sprite.ts) ---
@@ -86,6 +86,8 @@ export function drawSprite(opts: SpriteOptions): void {
     resolvedUV = { x: 0, y: 0, w: opts.w / tw, h: opts.h / th };
   }
 
+  const layer = checkLayer(opts.layer ?? 0);
+
   // Draw shadow first (behind the main sprite) if requested
   if (opts.shadow) {
     const s = opts.shadow;
@@ -93,7 +95,7 @@ export function drawSprite(opts: SpriteOptions): void {
     const shadowOffsetY = s.offsetY ?? 4;
     const shadowColor = s.color ?? { r: 0, g: 0, b: 0, a: 0.3 };
     const shadowScaleY = s.scaleY ?? 0.5;
-    const shadowLayer = (opts.layer ?? 0) - 1;
+    const shadowLayer = layer - 1;
     const shadowH = opts.h * shadowScaleY;
     const shadowY = opts.y + opts.h - shadowH + shadowOffsetY;
 
@@ -148,7 +150,7 @@ export function drawSprite(opts: SpriteOptions): void {
   floats[base + 2] = y;
   floats[base + 3] = opts.w;
   floats[base + 4] = opts.h;
-  ints[base + 5] = opts.layer ?? 0;
+  ints[base + 5] = layer;
   floats[base + 6] = uv.x;
   floats[base + 7] = uv.y;
   floats[base + 8] = uv.w;
@@ -181,6 +183,7 @@ export function _drawTile(
   textureId: number, x: number, y: number, size: number, layer: number,
   uvX: number, uvY: number, uvW: number, uvH: number, opacity: number, materialId: number,
 ): void {
+  checkLayer(layer);
   const { sprites } = drawPass(false);
   const base = sprites.add();
   const { floats, ints } = sprites;

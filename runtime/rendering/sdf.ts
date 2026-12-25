@@ -51,7 +51,7 @@
  * ```
  */
 
-import { drawPass } from "../host/frame.ts";
+import { checkLayer, drawPass } from "../host/frame.ts";
 
 // -------------------------------------------------------------------------
 // Vec2 shorthand
@@ -1550,7 +1550,7 @@ export function sdfEntity(config: {
 
   const id = `sdf_${nextSdfEntityId++}`;
   const position = config.position ?? { x: 0, y: 0 };
-  const layer = config.layer ?? 0;
+  const layer = checkLayer(config.layer ?? 0);
 
   // Smart bounds calculation based on fill type
   let bounds: number;

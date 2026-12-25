@@ -49,7 +49,7 @@ export type SpriteOptions = {
   /** Height of one tile. The whole texture repeats `h / tileH` times vertically, and `uv` is ignored. */
   tileH?: number;
   /**
-   * Lower values are behind. Default: 0. Use 100+ for HUD elements. Sprites, text, tiles and meshes of one layer are
+   * A whole number. Lower ones are behind. Default: 0. Use 100+ for HUD elements. Sprites, text, tiles and meshes of one layer are
    * drawn in the order of the calls, so the last one is on top. Shapes are above them.
    */
   layer?: number;

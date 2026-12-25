@@ -215,6 +215,12 @@ export function drawPass(screenSpace: boolean): PassDraft {
   return screenSpace ? current.screen : current.world;
 }
 
+/** The layer of a draw, or an error. Every host sorts by it, and one with a fraction would be rounded without a word. */
+export function checkLayer(layer: number): number {
+  if (Number.isInteger(layer)) return layer;
+  throw new Error(`A layer has to be a whole number, not ${layer}. On one layer, what is drawn later is on top, and the depth of a sprite can be any number`);
+}
+
 /** Send the following draws to a render target. It is cleared first, but only once per frame. */
 export function beginTarget(id: number): void {
   let next = targets.get(id);

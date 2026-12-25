@@ -2047,6 +2047,14 @@ const faults = [
     caughtBy: [[BROWSER, "follow layers, then the order in which the game draws, and put shapes on top of their layer", /./]],
   },
   {
+    name: "layer-rounded",
+    breaks: "Layers such as 160.01 and 160.02 are the same one, without a word",
+    file: "runtime/host/frame.ts",
+    from: "if (Number.isInteger(layer)) return layer;",
+    to: "return layer;",
+    caughtBy: [[HOST, "is a whole number for everything that is drawn, and nothing of a refused draw is left", /./]],
+  },
+  {
     name: "touch-button-without-key",
     breaks: "A button on the screen takes the first binding of its action, which may be a gamepad",
     file: "runtime/input/touch.ts",

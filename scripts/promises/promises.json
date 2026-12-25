@@ -1353,6 +1353,12 @@
         "runtime/rendering/tilemap-draw.test.ts > draws each visible layer with its opacity, in the order of zOrder"
       ]
     },
+    "layer-rounded": {
+      "breaks": "Layers such as 160.01 and 160.02 are the same one, without a word",
+      "caughtBy": [
+        "runtime/host/host.test.ts > is a whole number for everything that is drawn, and nothing of a refused draw is left"
+      ]
+    },
     "leftover-draws": {
       "breaks": "What a frame drew before it threw is drawn again in the next one, as before #81",
       "caughtBy": [
