@@ -4,11 +4,13 @@
  * the first and last pass of it can carry a timestamp.
  */
 import { fitViewport } from "../../../runtime/browser/input.ts";
+import { shaders } from "../../../runtime/browser/native.ts";
 import { createRenderer } from "../../../runtime/browser/renderer.ts";
 import type { Renderer } from "../../../runtime/browser/renderer.ts";
 import { host } from "../../../runtime/host/index.ts";
 import type { Asset, FrameInput, FrameOutput, Pass } from "../../../runtime/host/types.ts";
 import { _finishFrame } from "../../../runtime/rendering/loop.ts";
+import type { Loop } from "./loops.ts";
 import type { Job, Meter } from "./measure.ts";
 import { median, timeOne } from "./measure.ts";
 import { loadScene, TYPICAL } from "./scene.ts";
@@ -65,8 +67,13 @@ function record(draw: () => void): FrameOutput {
   return frame!;
 }
 
-/** `wanted` decides the method. Without it, timestamps are used if they are there and make sense. */
-export async function createBrowserMeter(sizes: readonly Size[], fail: (message: string) => void, wanted?: Method): Promise<BrowserMeter> {
+/**
+ * `wanted` decides the method. Without it, timestamps are used if they are there and make sense. A job may name one of
+ * `loops`, which has a renderer of its own.
+ */
+export async function createBrowserMeter(
+  sizes: readonly Size[], fail: (message: string) => void, wanted?: Method, loops: readonly Loop[] = [],
+): Promise<BrowserMeter> {
   const { navigator, performance, document } = globalThis as any;
   // Asked for in the same way as for a game, so it is the same chip
   const adapter = await navigator.gpu.requestAdapter();
@@ -115,20 +122,24 @@ export async function createBrowserMeter(sizes: readonly Size[], fail: (message:
     return encoder;
   };
 
-  // --- One renderer for each size, with everything that the scene loads ---
+  // --- One renderer for each size and loop, with everything that the scene loads ---
 
   const format = navigator.gpu.getPreferredCanvasFormat();
   const makeTexture = ({ width, height }: Size, usage: number) =>
     device.createTexture({ size: [width, height], format, usage, viewFormats: [`${format}-srgb`] });
   /** Stands for the canvas. A real one would wait for the display. */
   const surfaces = sizes.map((size) => ({ size, texture: makeTexture(size, RENDER_ATTACHMENT) }));
-  const renderers: Renderer[] = surfaces.map((surface) => createRenderer(navigator.gpu, device, {
-    width: surface.size.width, height: surface.size.height,
-    getContext: () => ({ configure() {}, getCurrentTexture: () => surface.texture }),
-  }, fail));
+  const spaceLight = shaders.space_light;
+  const renderers = surfaces.flatMap((surface, size) => [undefined, ...loops].map((loop) => ({
+    size, loop: loop?.name, code: loop ? loop.change(spaceLight) : spaceLight,
+    renderer: createRenderer(navigator.gpu, device, {
+      width: surface.size.width, height: surface.size.height,
+      getContext: () => ({ configure() {}, getCurrentTexture: () => surface.texture }),
+    }, fail) as Renderer,
+  })));
   const { load } = host;
   const add = (id: number, asset: Asset) => {
-    for (const renderer of renderers) {
+    for (const { renderer } of renderers) {
       if (asset.type === "pixels") renderer.addPixels(id, asset, { smooth: false, srgb: !asset.raw });
       else if (asset.type === "material") renderer.addMaterial(id, asset);
       else throw new Error(`The benchmark cannot load a ${asset.type}`);
@@ -162,13 +173,16 @@ export async function createBrowserMeter(sizes: readonly Size[], fail: (message:
     collected = [];
     passes = 0;
     const frame = frameOf(job);
+    const { renderer, code } = renderers.find(({ size, loop }) => size === job.size && loop === job.loop)!;
+    shaders.space_light = code; // Compiled with the first frame that needs it
     try {
       for (let copy = 0; copy < copies; copy++) {
         repeating = copy > 0;
-        renderers[job.size].render(frame, { ...input, viewport: sizes[job.size].viewport });
+        renderer.render(frame, { ...input, viewport: sizes[job.size].viewport });
       }
     } finally {
       repeating = false;
+      shaders.space_light = spaceLight;
     }
     return collected;
   };

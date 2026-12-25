@@ -1,11 +1,13 @@
 /** The benchmark in a browser: one tap, a minute, a table to copy. Nothing leaves the page. */
 import { createBrowserMeter, sizesOf } from "./browser-meter.ts";
-import type { BrowserMeter, Method } from "./browser-meter.ts";
+import type { BrowserMeter, Method, Size } from "./browser-meter.ts";
+import { LOOP_LIGHTS, LOOPS } from "./loops.ts";
+import type { Loop } from "./loops.ts";
 import { measure } from "./measure.ts";
 import type { Job, Run } from "./measure.ts";
-import { ALLOWED, costAt, formatMs, nameOf, reportText, ROWS, sentence, warnings } from "./report.ts";
+import { ALLOWED, costAt, formatMs, loopSentence, loopText, nameOf, reportText, ROWS, sentence, shortName, warnings } from "./report.ts";
 import type { About } from "./report.ts";
-import { LAMPS, LIGHTS, NO_LIGHT, TYPICAL } from "./scene.ts";
+import { darkOf, LAMPS, LIGHTS, NO_LIGHT, sameLight, TYPICAL } from "./scene.ts";
 
 const SECONDS = 55;
 
@@ -68,8 +70,39 @@ async function deviceName(): Promise<string> {
   }
 }
 
+/** What a page measures, and how it shows it. */
+type Test = {
+  question: string;
+  about: string;
+  loops: readonly Loop[];
+  sizes(all: Size[]): Size[];
+  jobs(sizes: readonly Size[]): Job[];
+  result(run: Run, about: About, again: () => void): any[];
+};
+
+/** What light costs, in all its kinds. */
+export const showPage = (): void => show({
+  question: "What does light cost this device?",
+  about: `Arcane draws ground and rooms in ${LIGHTS.length} kinds of light and times the graphics chip. This takes about a minute.`,
+  loops: [], sizes: (all) => all, jobs: (sizes) => sizes.flatMap((_, size) => LIGHTS.map((light): Job => ({ size, light }))),
+  result: resultView,
+});
+
+/** Which loop over boxes is the fastest. On one size, because there are many to compare. */
+export const showLoops = (): void => show({
+  question: "Which way to write the light is the fastest?",
+  about: `Arcane draws the same ${LOOP_LIGHTS.length} pictures with ${LOOPS.length} versions of its light and times the graphics chip. This takes about a minute.`,
+  loops: LOOPS, sizes: (all) => all.slice(0, 1), jobs: () => loopJobs(), result: loopView,
+});
+
+/** Each light with each loop, and what they are compared with once. */
+export function loopJobs(): Job[] {
+  const dark = LOOP_LIGHTS.map(darkOf).filter((light, i, all) => all.findIndex((other) => sameLight(light, other)) === i);
+  return [...dark.map((light): Job => ({ size: 0, light })), ...LOOP_LIGHTS.flatMap((light) => LOOPS.map(({ name }): Job => ({ size: 0, light, loop: name })))];
+}
+
 /** `?method=slope` or `?method=timestamps` forces a way to take the time, and `?seconds=20` a shorter test. */
-export function showPage(): void {
+function show(test: Test): void {
   const query = new URLSearchParams(location.search);
   const asked = query.get("method");
   const wanted: Method | undefined = asked === "slope" || asked === "timestamps" ? asked : undefined;
@@ -79,19 +112,19 @@ export function showPage(): void {
   document.head.append(make("style", {}, STYLE));
   // The canvas stays below, because its size is what a game gets
   document.body.append(box);
-  const show = (kind: string, ...children: any[]) => {
+  const view = (kind: string, ...children: any[]) => {
     box.replaceChildren(make("div", { class: kind }, ...children));
     box.scrollTop = 0;
   };
 
-  const showStart = () => show("start",
-    make("h1", {}, "What does light cost this device?"),
-    make("p", {}, `Arcane draws ground and rooms in ${LIGHTS.length} kinds of light and times the graphics chip. This takes about a minute.`),
+  const showStart = () => view("start",
+    make("h1", {}, test.question),
+    make("p", {}, test.about),
     make("p", {}, "Keep the page in front, and do not charge the phone. It may get warm."),
     make("button", { class: "main", onclick: () => void run() }, "Start"),
     make("p", { class: "small" }, "Nothing is sent anywhere. At the end you can copy the result."));
 
-  const showError = (error: unknown) => show("error",
+  const showError = (error: unknown) => view("error",
     make("h1", {}, "It did not work"), make("p", { class: "warning" }, error instanceof Error ? error.message : String(error)),
     make("p", { class: "small" }, navigator.userAgent), make("button", { onclick: showStart }, "Back"));
 
@@ -100,32 +133,32 @@ export function showPage(): void {
     const failures: string[] = [];
     const bar = make("progress", { max: 1, value: 0, "aria-label": "Progress" });
     const doing = make("p", { class: "small", "aria-live": "off" }, "Getting ready");
-    show("running", make("h1", {}, "Timing the light"), bar, doing, make("button", { onclick: () => { stopped = true; } }, "Stop"));
+    view("running", make("h1", {}, "Timing the light"), bar, doing, make("button", { onclick: () => { stopped = true; } }, "Stop"));
     // Without this a phone may switch its screen off, which pauses the page
     const awake = await navigator.wakeLock?.request("screen").catch(() => null);
     let meter: BrowserMeter | undefined;
     try {
       const { width, height } = document.querySelector("canvas").getBoundingClientRect();
-      const sizes = sizesOf({ width, height }, window.devicePixelRatio);
-      meter = await createBrowserMeter(sizes, (message) => failures.push(message), wanted);
-      const jobs = sizes.flatMap((_, size) => LIGHTS.map((light): Job => ({ size, light })));
+      const sizes = test.sizes(sizesOf({ width, height }, window.devicePixelRatio));
+      meter = await createBrowserMeter(sizes, (message) => failures.push(message), wanted, test.loops);
+      const jobs = test.jobs(sizes);
       if ((await meter.picture({ size: 0, light: TYPICAL })).every((value, i) => i % 4 === 3 || value < 20)) {
         throw new Error("The picture stayed black, so there is nothing to time.");
       }
       let shown = 0;
       const result = await measure(jobs, meter, {
         seconds, now: () => performance.now() / 1000, random: Math.random, stopped: () => stopped || failures.length > 0,
-        progress(part, { light }, round) {
+        progress(part, { light, loop }, round) {
           // Drawing the page takes the same chip, so not too often
           if (performance.now() - shown < 500) return;
           shown = performance.now();
           bar.value = Math.min(part, 0.99);
-          doing.textContent = `${round ? `Round ${round}` : "Warming up"}: ${nameOf(light)}`;
+          doing.textContent = `${round ? `Round ${round}` : "Warming up"}: ${nameOf(light)}${loop ? `, "${loop}"` : ""}`;
         },
       });
       if (failures.length) throw new Error(failures[0]);
       if (!result.rounds.length) return showStart();
-      show("result", ...resultView(result, {
+      view("result", ...test.result(result, {
         device: await deviceName(), gpu: meter.gpu, browser: navigator.userAgent, sizes, method: methodOf(meter), stopped,
         interruptions: meter.interruptions,
       }, () => void run()));
@@ -151,9 +184,29 @@ export function resultView(result: Run, about: About, again: () => void): any[] 
     numbers.replaceChildren(tableOf(result, size));
   };
   choose(0);
+  return [answer, ...(about.sizes.length > 1 ? [sizes] : []), numbers,
+    make("p", { class: "small" }, `Milliseconds that light adds to a frame, and how much they vary. Orange: more than ${ALLOWED} ms.`),
+    ...foot(result, about, reportText(result, about), again)];
+}
+
+/** What a run of the loops found. */
+export function loopView(result: Run, about: About, again: () => void): any[] {
+  const table = make("table", {},
+    make("thead", {}, make("tr", {}, make("th", {}, "Light"), ...LOOPS.map(({ name }) => make("th", { scope: "col" }, name)))),
+    make("tbody", {}, ...LOOP_LIGHTS.map((light) => {
+      const costs = LOOPS.map(({ name }) => costAt(result, 0, light, name).ms);
+      return make("tr", {}, make("th", { scope: "row" }, shortName(light)),
+        ...costs.map((ms) => make("td", { class: ms === Math.min(...costs.filter((ms) => !Number.isNaN(ms))) ? "much" : "" }, formatMs(ms))));
+    })));
+  return [make("h1", {}, loopSentence(result)), make("div", { class: "numbers" }, table),
+    make("p", { class: "small" }, "Milliseconds that light adds to a frame. Orange: the fastest of its row."),
+    ...foot(result, about, loopText(result, about), again)];
+}
+
+/** What one has to know, and a button that copies the text. */
+function foot(result: Run, about: About, text: string, again: () => void): any[] {
   const copy = make("button", { class: "main" }, "Copy result");
   copy.onclick = async () => {
-    const text = reportText(result, about);
     try {
       await navigator.clipboard.writeText(text);
       copy.textContent = "Copied";
@@ -164,9 +217,7 @@ export function resultView(result: Run, about: About, again: () => void): any[] 
       area.select();
     }
   };
-  return [answer, ...(about.sizes.length > 1 ? [sizes] : []), numbers,
-    make("p", { class: "small" }, `Milliseconds that light adds to a frame, and how much they vary. Orange: more than ${ALLOWED} ms.`),
-    ...warnings(result, about).map((text) => make("p", { class: "small warning" }, text)),
+  return [...warnings(result, about).map((text) => make("p", { class: "small warning" }, text)),
     make("p", { class: "small" }, about.method),
     make("div", { class: "row" }, copy, make("button", { onclick: again }, "Again"))];
 }

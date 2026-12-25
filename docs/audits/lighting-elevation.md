@@ -230,6 +230,27 @@ Without a cable a phone needs an `https` address, as for [every build](../browse
 
 Milliseconds. **Bold** is more than 4 where a rule asks.
 
+### Which loop is the fastest
+
+**Not timed on a phone yet.** [#200](https://github.com/jsvd/arcane/issues/200) asks why ground that is one large sprite takes 1.23 times as long since boxes are skipped. A second page draws the same seven pictures with six versions of the loop, mixed in one run, so that heat and other apps count for all of them alike:
+
+```sh
+node runtime/browser/build.mjs scripts/lighting/benchmark/loops-page.ts --out dist/loops --title "Light loops"
+```
+
+| Name | What it does |
+| --- | --- |
+| now | The engine as it is: finds the next bit of a mask, which is copied into an array |
+| before | Tests every box for every lamp, as before #170 |
+| full | Counts where all bits of a word are set |
+| read | Reads the bits where the corners left them, without a copy and without an index that is worked out |
+| whole | The corners also say where a lamp has every box. Then a pixel counts and reads no bits |
+| both | whole and read |
+
+All draw the same picture: `check-skips.mjs --loops` compared 182 frames byte for byte. They are [changes to the text](../../scripts/lighting/benchmark/loops.ts) of the shader, so they stop with an error when it changes.
+
+**The rule, from before the run.** The fastest loop goes into the engine if rays with 16 boxes and 4 lamps take at most 1.1 times as long as "before", and if no level takes more than 1.05 times as long as "now". If two are as fast within their spread, the shorter one wins. If none is, the loop stays, and #200 says why.
+
 ### The first device: an iPhone
 
 Reported by the maintainer on 24 December 2026, with version 1 and the shader of that day, in which every pixel tested every box. 4 rounds in 48 s and no warning, so the run counts. Three times the pictures took 3.02 times as long, and the same work took 1.03 times as long at the end.
@@ -405,6 +426,7 @@ node --test scripts/lighting/lighting.test.ts                              # 11 
 ARCANE_BIN=target/debug/arcane node scripts/lighting/check-engine.mjs      # the copy against a window
 ARCANE_BIN=target/debug/arcane node scripts/lighting/check-rays.mjs [folder]   # lightSpace() against the same references
 node scripts/lighting/check-skips.mjs [--against <revision>] [--broken]    # skipped boxes change no pixel, and tests for each pixel
+node scripts/lighting/check-skips.mjs --loops --random 40                  # the same for each loop of the comparison
 node scripts/lighting/check-benchmark.mjs [folder]                         # does the benchmark time the right thing? 2 to 5 minutes
 node scripts/lighting/places.mjs                                           # ways to tell where a pixel is, for ADR-031
 node scripts/lighting/fit.mjs > scripts/lighting/fitted.json               # settings of the simple methods

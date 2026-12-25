@@ -1,8 +1,10 @@
 import { describe, it, assert } from "../../../runtime/testing/harness.ts";
 import { recordFrame } from "../../../runtime/testing/index.ts";
 import { costOf, MAX_ROUNDS, measure, median, MIN_ROUNDS, quantile, slowdown } from "./measure.ts";
+import { LOOP_LIGHTS, LOOPS } from "./loops.ts";
 import type { Job, Meter, Run } from "./measure.ts";
-import { formatMs, nameOf, reportText, ROWS, sentence, warnings } from "./report.ts";
+import { shaders } from "../../../runtime/browser/native.ts";
+import { formatMs, loopSentence, loopText, nameOf, reportText, ROWS, sentence, warnings } from "./report.ts";
 import { darkOf, levelOf, LIGHTS, loadScene, NO_LIGHT, sameLight, TYPICAL } from "./scene.ts";
 import type { Light } from "./scene.ts";
 
@@ -181,6 +183,22 @@ describe("the light benchmark", () => {
     assert.equal(sentence({ ...run, rounds: [[0.5, 30, NaN]] }, 0), "Rays with 16 boxes and 4 lamps cost 29.5 ms. That is more than the 16.7 ms that a frame has.");
     assert.match(sentence({ ...run, rounds: [[0.5, NaN, NaN]] }, 0), /were not timed/);
     assert.deepEqual([0.004, -0.001, 0.996, 9.96, 123.4, NaN].map(formatMs), ["0.00", "0.00", "1.0", "10.0", "123", "–"]);
+  });
+
+  it("compares loops within one run, each with the same picture without light", () => {
+    // Each fits the shader of today, and only the first one is that shader
+    const codes = LOOPS.map(({ change }) => change(shaders.space_light));
+    assert.equal(codes[0], shaders.space_light);
+    assert.equal(new Set(codes).size, LOOPS.length);
+    assert.throws(() => LOOPS[1].change(codes[1]), /has to have this once/);
+
+    const jobs: Job[] = [{ size: 0, light: NO_LIGHT }, ...LOOPS.map(({ name }) => ({ size: 0, light: LOOP_LIGHTS[0], loop: name }))];
+    const run: Run = { jobs, rounds: [0, 0, 0].map(() => [0.5, 15, 12.3, 14, 13, 12.5, 12]), growth: 1, seconds: 55 };
+    assert.equal(loopSentence(run), 'Rays, 16 boxes, 4 lamps: "both" is the fastest with 11.5 ms. The engine takes 14.5, and took 11.8 before.');
+    const sizes = [{ name: "This screen", width: 1290, height: 2355, viewport: { width: 800, height: 1460 } }];
+    const text = loopText(run, { device: "Phone", gpu: "chip", browser: "Browser 1", method: "Timed.", stopped: false, interruptions: 0, sizes });
+    assert.match(text, /\nboxes×lamps: now  before  full  read  whole  both\nrays 16×4: 14\.5±0\.00  11\.8±0\.00  13\.5±0\.00  12\.5±0\.00  12\.0±0\.00  11\.5±0\.00\n/);
+    assert.match(text, /\nlevel 64×4: -  -  -  -  -  -$/);
   });
 
   it("takes the middle of a list", () => {
