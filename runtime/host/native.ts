@@ -53,7 +53,7 @@ function named<T>(call: () => T): T {
 }
 
 function submitFrame(ops: Ops, frame: FrameOutput): void {
-  const { camera, background, shaderParams, effectParams } = frame;
+  const { camera, background, shaderUses, effectParams } = frame;
   ops.op_set_camera(camera.x, camera.y, camera.zoom);
   ops.op_set_background_color(background.r, background.g, background.b);
 
@@ -71,10 +71,7 @@ function submitFrame(ops: Ops, frame: FrameOutput): void {
     for (const l of space.lights) ops.op_add_space_light(l.x, l.y, l.z, l.radius, l.r, l.g, l.b, l.intensity);
   }
 
-  for (let i = 0; i < shaderParams.length; i += 6) {
-    ops.op_set_shader_param(shaderParams[i], shaderParams[i + 1], shaderParams[i + 2],
-      shaderParams[i + 3], shaderParams[i + 4], shaderParams[i + 5]);
-  }
+  for (const { shader, values } of shaderUses) ops.op_use_shader(shader, bytes(values));
   for (let i = 0; i < effectParams.length; i += 6) {
     ops.op_set_effect_param(effectParams[i], effectParams[i + 1], effectParams[i + 2],
       effectParams[i + 3], effectParams[i + 4], effectParams[i + 5]);

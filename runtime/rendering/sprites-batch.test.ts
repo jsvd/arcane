@@ -35,8 +35,9 @@ describe("packed sprites", () => {
       texture: 4_000_000_000, rect: [1.5, -2, 3, 4], layer: -7, uv: [0.25, 0.5, 0.125, 0.75],
       tint: [0.5, 0.25, 0.125, 1], rotation: [1.25], origin: [0, 1],
       flags: 1 + 4 + 3 * 16, // flipX, a depth and the blend mode
-      opacity: [0.5], depth: [2.5], shader: 9,
+      opacity: [0.5], depth: [2.5], shader: 1, // The first use of a shader in the frame
     });
+    assert.deepEqual(headless!.lastFrame!.shaderUses, [{ shader: 9, values: new Float32Array(56) }]);
     assert.equal(headless!.lastFrame!.passes[0].space, "screen");
   });
 

@@ -64,7 +64,7 @@ fn a_mesh_of_a_quad_looks_like_the_sprite() {
         ("plain", &|_| {}),
         ("mirrored", &|c| (c.x, c.w) = (52.0, -40.0)),
         ("material", &|c| c.material_id = 1),
-        ("custom shader", &|c| c.shader_id = TINT_SHADER),
+        ("custom shader", &|c| c.shader_use = TINT_SHADER),
         ("additive", &|c| c.blend_mode = 1),
         ("cutout", &|c| c.depth = Some(5.0)),
         ("cutout with a material", &|c| (c.depth, c.material_id) = (Some(5.0), 1)),

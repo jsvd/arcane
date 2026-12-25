@@ -71,21 +71,13 @@ export type MSDFGlyph = {
  * Descriptor for an MSDF (signed distance field) font.
  *
  * MSDF fonts render text as resolution-independent signed distance fields,
- * supporting outline and shadow effects. Each font owns a pool of shader
- * instances so that multiple `drawText()` calls in the same frame can use
- * different outline/shadow parameters without overwriting each other.
+ * supporting outline and shadow effects.
  */
 export type MSDFFont = MSDFMetrics & {
   /** Texture handle for the MSDF atlas. */
   textureId: TextureId;
-  /** First shader of the pool. */
+  /** The shader that draws the text. All fonts have the same. */
   shaderId: number;
-  /**
-   * Shaders with the same code and separate parameters.
-   * Each distinct outline, shadow and scale in a frame takes one, starting over every frame.
-   * Beyond 8, they are shared and the last parameters win.
-   */
-  shaderPool: number[];
 };
 
 /** Options for {@link drawText} and {@link measureText}. */
@@ -133,48 +125,8 @@ export type TextMeasurement = {
 
 let defaultFont: BitmapFont | null = null;
 let defaultMsdfFont: MSDFFont | null = null;
-
-// --- MSDF shader pool state ---
-
-const SHADER_POOL_SIZE = 8;
-
-/** The same shader several times, shared by all fonts. Created with the first font. */
-let msdfShaderPool: number[] = [];
-
-/** Per-frame allocation counter into the pool. */
-let msdfNextPoolSlot = 0;
-
-/** Per-frame cache: param key → pool index. */
-const msdfParamCache: Map<string, number> = new Map();
-
-/** Build a cache key from MSDF shader params (2 decimal precision). */
-function msdfParamKey(
-  screenPxRange: number,
-  outline: TextOutline | undefined,
-  shadow: TextShadow | undefined,
-): string {
-  const spr = screenPxRange.toFixed(2);
-  if (!outline && !shadow) return spr;
-  const ow = outline ? outline.width.toFixed(2) : "0";
-  const or = outline ? outline.color.r.toFixed(2) : "0";
-  const og = outline ? outline.color.g.toFixed(2) : "0";
-  const ob = outline ? outline.color.b.toFixed(2) : "0";
-  const oa = outline ? outline.color.a.toFixed(2) : "0";
-  const sx = shadow ? shadow.offsetX.toFixed(2) : "0";
-  const sy = shadow ? shadow.offsetY.toFixed(2) : "0";
-  const ss = shadow ? (shadow.softness ?? 1).toFixed(2) : "0";
-  const sr = shadow ? shadow.color.r.toFixed(2) : "0";
-  const sg = shadow ? shadow.color.g.toFixed(2) : "0";
-  const sb = shadow ? shadow.color.b.toFixed(2) : "0";
-  const sa = shadow ? shadow.color.a.toFixed(2) : "0";
-  return `${spr}|${ow},${or},${og},${ob},${oa}|${sx},${sy},${ss},${sr},${sg},${sb},${sa}`;
-}
-
-/** @internal Free the pool slots for the next frame. */
-export function _resetTextShaders(): void {
-  msdfParamCache.clear();
-  msdfNextPoolSlot = 0;
-}
+/** Created with the first font. */
+let textShader = 0;
 
 // --- Bitmap font functions ---
 
@@ -238,10 +190,8 @@ export function getDefaultMSDFFont(): MSDFFont {
 }
 
 function createMSDFFont(textureId: TextureId, metrics: MSDFMetrics): MSDFFont {
-  if (msdfShaderPool.length === 0) {
-    msdfShaderPool = Array.from({ length: SHADER_POOL_SIZE }, () => host.load({ type: "msdf-shader" }));
-  }
-  return { ...metrics, textureId, shaderId: msdfShaderPool[0], shaderPool: msdfShaderPool };
+  textShader ||= host.load({ type: "msdf-shader" });
+  return { ...metrics, textureId, shaderId: textShader };
 }
 
 /**
@@ -253,8 +203,7 @@ function createMSDFFont(textureId: TextureId, metrics: MSDFMetrics): MSDFFont {
  *
  * @param atlasPath - Path to the MSDF atlas PNG image.
  * @param metrics - The metrics JSON that msdf-bmfont or msdf-atlas-gen wrote, or the path of that file.
- * @returns MSDFFont descriptor for use with drawText(). Includes a `shaderPool` for
- *   per-draw-call outline/shadow parameters.
+ * @returns MSDFFont descriptor for use with drawText().
  *
  * @example
  * const font = loadMSDFFont("fonts/roboto-msdf.png", "fonts/roboto-msdf.json");
@@ -439,7 +388,7 @@ function noteText(content: string, x: number, y: number, scale: number, layer: n
 
 /**
  * Internal: draw text using MSDF rendering.
- * Allocates a shader from the pool based on param combo, sets uniforms, emits sprites.
+ * Sets what the shader reads, and draws a sprite for each glyph.
  */
 function drawMSDFTextInternal(
   text: string,
@@ -462,21 +411,11 @@ function drawMSDFTextInternal(
   // Therefore screenPxRange = 2 * distanceRange * scale
   const screenPxRange = 2 * msdfFont.distanceRange * scale;
 
-  // Resolve which shader to use from the pool
-  const pool = msdfFont.shaderPool.length > 0 ? msdfFont.shaderPool : [msdfFont.shaderId];
-  const key = msdfParamKey(screenPxRange, outline, shadow);
-  let poolIndex = msdfParamCache.get(key);
-  if (poolIndex === undefined) {
-    poolIndex = msdfNextPoolSlot++ % pool.length;
-    msdfParamCache.set(key, poolIndex);
-    setTextShaderParams(pool[poolIndex], msdfFont, screenPxRange, outline, shadow);
-  }
-  const sid = pool[poolIndex];
+  setTextShaderParams(msdfFont, screenPxRange, outline, shadow);
 
   // Get glyph metrics
   const glyphs = getMSDFGlyphs(msdfFont, text);
 
-  // Draw each glyph as a sprite with the allocated MSDF shader
   let cursorX = x;
 
   // For uniform-cell fonts (built-in): use fontSize * cellScale
@@ -519,7 +458,7 @@ function drawMSDFTextInternal(
       layer,
       uv: { x: g.uv[0], y: g.uv[1], w: g.uv[2], h: g.uv[3] },
       tint,
-      shaderId: sid,
+      shaderId: msdfFont.shaderId,
       screenSpace,
     });
 
@@ -530,7 +469,6 @@ function drawMSDFTextInternal(
 
 /** The slots that shaders/msdf.wgsl reads. A width or color of 0 turns an effect off. */
 function setTextShaderParams(
-  shader: number,
   font: MSDFFont,
   screenPxRange: number,
   outline: TextOutline | undefined,
@@ -539,11 +477,11 @@ function setTextShaderParams(
   const off: Color = { r: 0, g: 0, b: 0, a: 0 };
   const o = outline ?? { width: 0, color: off };
   const s = shadow ?? { offsetX: 0, offsetY: 0, softness: 0, color: off };
-  setShaderParam(shader, 0, font.distanceRange, font.fontSize, Math.max(screenPxRange, 1));
-  setShaderParam(shader, 1, o.width, o.color.r, o.color.g, o.color.b);
-  setShaderParam(shader, 2, o.color.a);
-  setShaderParam(shader, 3, s.offsetX, s.offsetY, s.softness ?? 1);
-  setShaderParam(shader, 4, s.color.r, s.color.g, s.color.b, s.color.a);
+  setShaderParam(font.shaderId, 0, font.distanceRange, font.fontSize, Math.max(screenPxRange, 1));
+  setShaderParam(font.shaderId, 1, o.width, o.color.r, o.color.g, o.color.b);
+  setShaderParam(font.shaderId, 2, o.color.a);
+  setShaderParam(font.shaderId, 3, s.offsetX, s.offsetY, s.softness ?? 1);
+  setShaderParam(font.shaderId, 4, s.color.r, s.color.g, s.color.b, s.color.a);
 }
 
 // --- Text layout ---

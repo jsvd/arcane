@@ -33,6 +33,7 @@ impl Game {
             &stage.gpu.device, TINT_SHADER, "tint",
             "@fragment fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> { return in.tint; }",
         );
+        use_shaders(&stage.gpu, &mut stage.shaders, &[&[], &[]]);
         Self {
             sdf: stage.gpu.create_sdf_pipeline(),
             radiance: stage.gpu.create_radiance_pipeline(),
@@ -175,7 +176,7 @@ fn nested_masks_limit_every_kind_of_draw() {
     let draws: [(&str, &dyn Fn(u32) -> Pass); 6] = [
         ("sprite", &|id| world(vec![blue(id)], vec![])),
         ("material", &|id| world(vec![SpriteCommand { material_id: 1, ..blue(id) }], vec![])),
-        ("custom shader", &|id| world(vec![SpriteCommand { shader_id: TINT_SHADER, ..blue(id) }], vec![])),
+        ("custom shader", &|id| world(vec![SpriteCommand { shader_use: TINT_SHADER, ..blue(id) }], vec![])),
         ("depth", &|id| world(vec![SpriteCommand { depth: Some(3.0), ..blue(id) }], vec![])),
         ("shape", &|id| pass(false, vec![], vec![shape(id)], vec![])),
         ("SDF", &|id| pass(false, vec![], vec![], vec![sdf(id)])),
@@ -507,7 +508,7 @@ fn crowd(screen_space: bool) -> Pass {
         let color = [0.2 + (i % 4) as f32 * 0.2, 0.9 - (i % 3) as f32 * 0.3, (i % 7) as f32 / 7.0, 0.35 + (i % 3) as f32 * 0.3];
         SpriteCommand {
             texture_id: [WHITE_TEX, BARS][(i % 2) as usize], rotation: i as f32 * 0.37, blend_mode: (i % 4) as u8,
-            flip_x: i % 2 == 0, shader_id: if i % 5 == 0 { TINT_SHADER } else { 0 }, material_id: i % 3 % 2,
+            flip_x: i % 2 == 0, shader_use: if i % 5 == 0 { TINT_SHADER } else { 0 }, material_id: i % 3 % 2,
             ..rect(at, color, (i % 6) as i32, None)
         }
     });

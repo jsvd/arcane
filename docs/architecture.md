@@ -253,11 +253,13 @@ TS controls:
 
 #### MSDF Text Pipeline
 
-MSDF (Multi-channel Signed Distance Field) text uses a custom fragment shader for resolution-independent rendering. Each MSDF font gets a pool of 8 shader instances (same WGSL, separate uniform buffers) so different `drawText()` calls in the same frame can have distinct outline/shadow parameters without overwriting each other. The pool is keyed per unique param combo and reset every frame.
+MSDF (Multi-channel Signed Distance Field) text uses a custom fragment shader for resolution-independent rendering. All fonts share one shader, and each `drawText()` sets what it reads.
+
+**Parameters of custom shaders** belong to a draw. A frame lists its uses of shaders (`FrameOutput.shaderUses`): a shader with its 14 slots as they were when something was drawn. A sprite names a use, and sprites with the same numbers share one. A renderer writes all uses into one uniform buffer, 256 bytes each, and binds it with an offset for each use.
 
 - **Builtin font**: CP437 bitmap converted to SDF via `generate_builtin_msdf_font()`
 - **External fonts**: Loaded via `loadMSDFFont(atlasPath, metricsJson)`, atlas uploaded with linear (not sRGB) texture format
-- **Shader params** (per uniform buffer): slot 0 = SDF metrics, slots 1-2 = outline, slots 3-4 = shadow
+- **Shader params**: slot 0 = SDF metrics, slots 1-2 = outline, slots 3-4 = shadow
 
 #### Rendering Pipeline — Pass Order
 

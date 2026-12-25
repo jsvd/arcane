@@ -17,7 +17,7 @@ export type Phase = "flat" | "cutout" | "translucent";
  */
 export type Stencil = "absent" | "ignore" | "inside" | "add" | "remove";
 
-/** What sprites need to be in one draw call. IDs are 0 for none. */
+/** What sprites need to be in one draw call. IDs are 0 for none, and `shader` counts the uses of shaders in the frame from 1. */
 type SpriteState = {
   texture: number; repeat: boolean; shader: number; blend: number; phase: Phase; material: number; mesh: number;
   /** Where the vertices of a deformed mesh begin in the frame, or -1 for those of the mesh itself. */

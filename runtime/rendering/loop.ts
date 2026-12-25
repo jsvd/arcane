@@ -1,7 +1,6 @@
 import { beginFrame, endFrame, frameInput, skipFrame, submitFrame } from "../host/frame.ts";
 import type { FrameInput } from "../host/types.ts";
 import { getCamera } from "./camera.ts";
-import { _resetTextShaders } from "./text.ts";
 import { _leaveStoppedRule, _refuseDeviceInRule } from "../sim/rule-scope.ts";
 
 /**
@@ -38,7 +37,6 @@ export function onFrame(callback: () => void): void {
 export function _finishFrame(hidden = false): void {
   if (hidden) skipFrame();
   else submitFrame(getCamera());
-  _resetTextShaders();
 }
 
 /**

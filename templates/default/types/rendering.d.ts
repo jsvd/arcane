@@ -4150,6 +4150,9 @@ declare module "@arcane/runtime/rendering" {
    * Set a vec4 parameter slot on a custom shader.
    * Values are accessible in the shader as `shader_params.values[index]`.
    *
+   * It counts for the sprites that are drawn after it, in this frame and in later ones, until it is set again. So one
+   * shader can draw many sprites in a frame, each with its own numbers.
+   *
    * @param shaderId - Shader handle from {@link createShaderFromSource}.
    * @param index - Slot index (0-13).
    * @param x - First component (or the only value for scalar params).
@@ -4178,6 +4181,7 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Set a named uniform on a custom shader.
    * The uniform name must match one declared in {@link createShader}'s `uniforms` parameter.
+   * Like {@link setShaderParam}, it counts for the sprites that are drawn after it.
    *
    * @param id - Shader handle from {@link createShader}.
    * @param name - Uniform name.
@@ -4354,21 +4358,13 @@ declare module "@arcane/runtime/rendering" {
    * Descriptor for an MSDF (signed distance field) font.
    *
    * MSDF fonts render text as resolution-independent signed distance fields,
-   * supporting outline and shadow effects. Each font owns a pool of shader
-   * instances so that multiple `drawText()` calls in the same frame can use
-   * different outline/shadow parameters without overwriting each other.
+   * supporting outline and shadow effects.
    */
   export type MSDFFont = MSDFMetrics & {
       /** Texture handle for the MSDF atlas. */
       textureId: TextureId;
-      /** First shader of the pool. */
+      /** The shader that draws the text. All fonts have the same. */
       shaderId: number;
-      /**
-       * Shaders with the same code and separate parameters.
-       * Each distinct outline, shadow and scale in a frame takes one, starting over every frame.
-       * Beyond 8, they are shared and the last parameters win.
-       */
-      shaderPool: number[];
   };
   /** Options for {@link drawText} and {@link measureText}. */
   export type TextOptions = {
@@ -4453,8 +4449,7 @@ declare module "@arcane/runtime/rendering" {
    *
    * @param atlasPath - Path to the MSDF atlas PNG image.
    * @param metrics - The metrics JSON that msdf-bmfont or msdf-atlas-gen wrote, or the path of that file.
-   * @returns MSDFFont descriptor for use with drawText(). Includes a `shaderPool` for
-   *   per-draw-call outline/shadow parameters.
+   * @returns MSDFFont descriptor for use with drawText().
    *
    * @example
    * const font = loadMSDFFont("fonts/roboto-msdf.png", "fonts/roboto-msdf.json");

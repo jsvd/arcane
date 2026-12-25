@@ -340,21 +340,8 @@ describe("msdf text", () => {
     assert.equal(shadow.softness, undefined);
   });
 
-  it("MSDFFont.shaderPool is an array with length > 0", () => {
-    const font = getDefaultMSDFFont();
-    assert.ok(Array.isArray(font.shaderPool), "shaderPool should be an array");
-    assert.ok(font.shaderPool.length > 0, "shaderPool should have at least one entry");
-  });
-
-  it("MSDFFont.shaderId equals shaderPool[0]", () => {
-    const font = getDefaultMSDFFont();
-    assert.equal(font.shaderId, font.shaderPool[0]);
-  });
-
-  it("all fonts share one pool of 8 shaders", () => {
-    const font = loadMSDFFont("atlas.png", FONT_JSON);
-    assert.equal(font.shaderPool.length, 8);
-    assert.deepEqual(font.shaderPool, getDefaultMSDFFont().shaderPool);
+  it("all fonts share one shader", () => {
+    assert.equal(loadMSDFFont("atlas.png", FONT_JSON).shaderId, getDefaultMSDFFont().shaderId);
   });
 
   it("multiple drawText calls with different outline params don't throw", () => {

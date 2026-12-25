@@ -12,7 +12,7 @@ use deno_core::OpState;
 use super::render_ops::RenderBridgeState;
 use crate::renderer::{
     Area, DirectionalLight, EmissiveSurface, GeoCommand, Mask, MeshUse, Occluder, Pass, PointLight, SdfCommand, SdfFill,
-    SpaceBox, SpaceLight, SpaceLighting, SpotLight, SpriteCommand, SpritePlace,
+    ShaderUse, SpaceBox, SpaceLight, SpaceLighting, SpotLight, SpriteCommand, SpritePlace, SHADER_SLOTS,
 };
 
 type Bridge = Rc<RefCell<RenderBridgeState>>;
@@ -210,11 +210,14 @@ fn op_add_space_light(
     }
 }
 
-/// Set a vec4 slot of a custom shader.
+/// Sprites say which of these they are drawn with, counted from 1.
 #[deno_core::op2(fast)]
-fn op_set_shader_param(state: &mut OpState, shader_id: u32, slot: u32, x: f64, y: f64, z: f64, w: f64) {
-    let value = [x as f32, y as f32, z as f32, w as f32];
-    state.borrow::<Bridge>().borrow_mut().frame.shader_params.push((shader_id, slot, value));
+fn op_use_shader(state: &mut OpState, shader: u32, #[buffer] values: &[u8]) {
+    let mut slots = [[0.0; 4]; SHADER_SLOTS];
+    for (slot, value) in slots.iter_mut().zip(records(values, 4)) {
+        slot.copy_from_slice(value);
+    }
+    state.borrow::<Bridge>().borrow_mut().frame.shader_uses.push(ShaderUse { shader, values: slots });
 }
 
 /// Set a vec4 slot of a post-process effect. Slots 0 to 3.
@@ -246,7 +249,7 @@ fn with_pass(state: &mut OpState, add: impl FnOnce(&mut Pass)) {
 /// Number of four-byte values per sprite in the batch buffer.
 /// Layout: [texture_id, x, y, w, h, layer, uv_x, uv_y, uv_w, uv_h,
 ///          tint_r, tint_g, tint_b, tint_a, rotation, origin_x, origin_y,
-///          flags, opacity, depth, shader_id]
+///          flags, opacity, depth, shader_use]
 /// With a mesh, uv_x is its ID, uv_y says where its vertices begin, from 1, or is 0 for its own, and the
 /// other two are not used.
 pub const SPRITE_STRIDE: usize = 21;
@@ -294,7 +297,7 @@ fn parse_sprite(s: &[f32], vertices: u32) -> SpriteCommand {
         flip_y: flags & FLAG_FLIP_Y != 0,
         opacity: s[18],
         blend_mode: (flags >> BLEND_SHIFT & 3) as u8,
-        shader_id: s[20].to_bits(),
+        shader_use: s[20].to_bits(),
         material_id: (flags & !FLAG_MESH) >> MATERIAL_SHIFT,
         depth: (flags & FLAG_DEPTH != 0).then_some(s[19]),
         soft: false,
@@ -434,7 +437,7 @@ deno_core::extension!(
         op_add_occluder,
         op_light_space,
         op_add_space_light,
-        op_set_shader_param,
+        op_use_shader,
         op_set_effect_param,
         op_begin_pass,
         op_submit_sprite_batch,
@@ -466,7 +469,7 @@ mod tests {
             let c = parse_sprite(&slots, 100);
             assert_eq!([c.flip_x, c.flip_y], flags, "flags {bits}");
             assert_eq!((c.depth, c.blend_mode, c.repeat, c.material_id), (depth, blend, repeat, material), "flags {bits}");
-            assert_eq!((c.texture_id, c.layer, c.shader_id, c.mask), (7, -3, 9, 0));
+            assert_eq!((c.texture_id, c.layer, c.shader_use, c.mask), (7, -3, 9, 0));
             assert_eq!(c.mesh, None);
             assert_eq!([c.x, c.y, c.w, c.h], [1.0, 2.0, 3.0, 4.0]);
             assert_eq!([c.uv_x, c.uv_y, c.uv_w, c.uv_h], [6.0, 7.0, 8.0, 9.0]);

@@ -2368,6 +2368,14 @@ const faults = [
     caughtBy: [[BROWSER, "have a batch for each blend mode, also with a custom shader", /./]],
   },
   {
+    name: "shader-params-for-all",
+    breaks: "What is set last for a shader counts for all sprites of the frame",
+    file: "runtime/host/frame.ts",
+    from: "draft.shaderUses.push({ shader, values: state.values.slice() })",
+    to: "draft.shaderUses.push({ shader, values: state.values })",
+    caughtBy: [[HOST, "are for the sprites that are drawn after them, and stay", /./]],
+  },
+  {
     name: "cells-bury-the-hit",
     breaks: "Tiles in sight are listed one by one until the list is full, and the lost HP behind them is cut",
     file: "runtime/agent/adapter.ts",

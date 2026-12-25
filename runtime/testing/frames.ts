@@ -63,6 +63,8 @@ export type DrawnSprite = DrawnIn & {
   opacity: number;
   blendMode: "alpha" | "additive" | "multiply" | "screen";
   shaderId: number;
+  /** What the shader reads in this sprite, four numbers for each slot. Undefined without a shader. */
+  shaderParams?: readonly (readonly number[])[];
   /** 0 without a material. */
   materialId: number;
   /** The channels of the material, as texture IDs or 0. Undefined without a material. */
@@ -119,13 +121,12 @@ export type RecordedFrame = {
   camera: { x: number; y: number; zoom: number };
   background: { r: number; g: number; b: number };
   lighting: Lighting;
-  /** Writes to shaders and post-processing effects, in order. */
-  shaderParams: DrawnParam[];
+  /** Writes to post-processing effects, in order. */
   effectParams: DrawnParam[];
   audio: readonly AudioCommand[];
 };
 
-/** One parameter write. `id` is the shader or the effect. */
+/** One parameter write. `id` is the effect. */
 export type DrawnParam = { id: number; slot: number; values: number[] };
 
 const BLEND_MODES = ["alpha", "additive", "multiply", "screen"] as const;
@@ -175,7 +176,8 @@ export function playFrame(input: Partial<FrameInput> = {}): RecordedFrame {
 
 function decode(host: HeadlessHost, frame: FrameOutput): RecordedFrame {
   const { camera, background, lighting, audio } = frame;
-  const groups = frame.passes.flatMap((pass) => decodeMasks(host, pass));
+  const uses = decodeShaders(frame.shaderUses);
+  const groups = frame.passes.flatMap((pass) => decodeMasks(host, pass, uses));
   const all = <T>(read: (draws: Draws) => T[]) =>
     groups.flatMap(({ draws, ...drawnIn }) => read(draws).map((item) => ({ ...item, ...drawnIn })));
   const params = (flat: readonly number[]) =>
@@ -185,18 +187,26 @@ function decode(host: HeadlessHost, frame: FrameOutput): RecordedFrame {
     });
   return {
     camera, background, lighting, audio,
-    shaderParams: params(frame.shaderParams),
     effectParams: params(frame.effectParams),
-    sprites: all((draws) => decodeSprites(host, draws)),
-    meshes: all((draws) => decodeMeshes(host, draws)),
+    sprites: all((draws) => decodeSprites(host, draws, uses)),
+    meshes: all((draws) => decodeMeshes(host, draws, uses)),
     shapes: all((draws) => decodeShapes(draws.shapes)),
     texts: all((draws) => [...draws.texts]),
     sdf: all((draws) => [...draws.sdf]),
   };
 }
 
+type DrawnShader = Pick<DrawnSprite, "shaderId" | "shaderParams">;
+
+/** The first is for sprites without a shader of their own. */
+function decodeShaders(uses: FrameOutput["shaderUses"]): DrawnShader[] {
+  return [{ shaderId: 0 }, ...uses.map(({ shader, values }) => ({
+    shaderId: shader, shaderParams: Array.from({ length: values.length / 4 }, (_, slot) => [...values.subarray(slot * 4, slot * 4 + 4)]),
+  }))];
+}
+
 /** The draws of a pass without a mask, and then those of each mask. */
-function decodeMasks(host: HeadlessHost, pass: Pass): (DrawnIn & { draws: Draws })[] {
+function decodeMasks(host: HeadlessHost, pass: Pass, uses: DrawnShader[]): (DrawnIn & { draws: Draws })[] {
   const { target } = pass;
   const masks: DrawnMask[] = [];
   for (const { inverted, within, area } of pass.masks) {
@@ -204,9 +214,9 @@ function decodeMasks(host: HeadlessHost, pass: Pass): (DrawnIn & { draws: Draws 
     masks.push({
       inverted,
       sprites: spaces.flatMap(({ draws, screenSpace }) =>
-        decodeSprites(host, draws).map((sprite) => ({ ...sprite, screenSpace, target }))),
+        decodeSprites(host, draws, uses).map((sprite) => ({ ...sprite, screenSpace, target }))),
       meshes: spaces.flatMap(({ draws, screenSpace }) =>
-        decodeMeshes(host, draws).map((mesh) => ({ ...mesh, screenSpace, target }))),
+        decodeMeshes(host, draws, uses).map((mesh) => ({ ...mesh, screenSpace, target }))),
       shapes: spaces.flatMap(({ draws, screenSpace }) =>
         decodeShapes(draws.shapes).map((shape) => ({ ...shape, screenSpace, target }))),
       ...(within !== null && { within: masks[within] }),
@@ -227,9 +237,9 @@ function recordsOf({ sprites: floats }: Draws, meshes: boolean) {
   return { floats, ints, starts };
 }
 
-function decodeMeshes(host: HeadlessHost, draws: Draws): Omit<DrawnMesh, keyof DrawnIn>[] {
+function decodeMeshes(host: HeadlessHost, draws: Draws, uses: DrawnShader[]): Omit<DrawnMesh, keyof DrawnIn>[] {
   const { ints, starts } = recordsOf(draws, true);
-  return decodeRecords(host, draws, true).map(({ w, h, uv, originX, originY, flipX, flipY, ...mesh }, n) => {
+  return decodeRecords(host, draws, uses, true).map(({ w, h, uv, originX, originY, flipX, flipY, ...mesh }, n) => {
     const [meshId, first] = ints.subarray(starts[n] + 6);
     const { positions, indices } = host.mesh(meshId)!;
     const local = first === 0 ? positions : draws.vertices.subarray((first - 1) * 2, (first - 1) * 2 + positions.length);
@@ -246,11 +256,11 @@ function decodeMeshes(host: HeadlessHost, draws: Draws): Omit<DrawnMesh, keyof D
   });
 }
 
-function decodeSprites(host: HeadlessHost, draws: Draws): Omit<DrawnSprite, keyof DrawnIn>[] {
-  return decodeRecords(host, draws, false);
+function decodeSprites(host: HeadlessHost, draws: Draws, uses: DrawnShader[]): Omit<DrawnSprite, keyof DrawnIn>[] {
+  return decodeRecords(host, draws, uses, false);
 }
 
-function decodeRecords(host: HeadlessHost, draws: Draws, meshes: boolean): Omit<DrawnSprite, keyof DrawnIn>[] {
+function decodeRecords(host: HeadlessHost, draws: Draws, uses: DrawnShader[], meshes: boolean): Omit<DrawnSprite, keyof DrawnIn>[] {
   const { floats, ints, starts } = recordsOf(draws, meshes);
   const places = decodePlaces(draws.places);
   return starts.map((i) => {
@@ -271,7 +281,7 @@ function decodeRecords(host: HeadlessHost, draws: Draws, meshes: boolean): Omit<
       rotation: floats[i + 14], originX: floats[i + 15], originY: floats[i + 16],
       flipX: (flags & FLIP_X) !== 0, flipY: (flags & FLIP_Y) !== 0,
       ...(flags & HAS_DEPTH && { depth: floats[i + 19] }),
-      opacity: floats[i + 18], blendMode: BLEND_MODES[(flags >>> BLEND_SHIFT) & 3], shaderId: ints[i + 20], materialId,
+      opacity: floats[i + 18], blendMode: BLEND_MODES[(flags >>> BLEND_SHIFT) & 3], ...uses[ints[i + 20]], materialId,
       ...(material && {
         material: {
           normal: material.normal, emissive: material.emissive, emissiveIntensity: material.emissiveIntensity,

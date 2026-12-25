@@ -744,6 +744,8 @@ declare module "@arcane/runtime/testing" {
       opacity: number;
       blendMode: "alpha" | "additive" | "multiply" | "screen";
       shaderId: number;
+      /** What the shader reads in this sprite, four numbers for each slot. Undefined without a shader. */
+      shaderParams?: readonly (readonly number[])[];
       /** 0 without a material. */
       materialId: number;
       /** The channels of the material, as texture IDs or 0. Undefined without a material. */
@@ -815,12 +817,11 @@ declare module "@arcane/runtime/testing" {
           b: number;
       };
       lighting: Lighting;
-      /** Writes to shaders and post-processing effects, in order. */
-      shaderParams: DrawnParam[];
+      /** Writes to post-processing effects, in order. */
       effectParams: DrawnParam[];
       audio: readonly AudioCommand[];
   };
-  /** One parameter write. `id` is the shader or the effect. */
+  /** One parameter write. `id` is the effect. */
   export type DrawnParam = {
       id: number;
       slot: number;

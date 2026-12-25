@@ -119,7 +119,7 @@ describe("the draw calls of a browser", () => {
       at(2, { blendMode: "screen" });
       at(3, { blendMode: "multiply", shaderId });
     });
-    assert.deepEqual(spriteBatches(batches).map(({ blend, shader }) => [blend, shader]), [[1, 0], [3, 0], [2, shaderId]]);
+    assert.deepEqual(spriteBatches(batches).map(({ blend, shader }) => [blend, shader]), [[1, 0], [3, 0], [2, 1]]);
   });
 
   it("have a batch for each material, and none for a custom shader", () => {
@@ -132,7 +132,18 @@ describe("the draw calls of a browser", () => {
       at(4, { materialId, shaderId });
     });
     assert.deepEqual(spriteBatches(batches).map(({ material, shader, count }) => [material, shader, count]),
-      [[0, 0, 1], [materialId, 0, 2], [0, shaderId, 1]]);
+      [[0, 0, 1], [materialId, 0, 2], [0, 1, 1]]);
+  });
+
+  it("have a batch for each set of parameters of a custom shader", () => {
+    const shaderId = R.createShaderFromSource("plan", "");
+    const { batches, frame } = plan(() => {
+      for (const value of [4, 4, 5]) {
+        R.setShaderParam(shaderId, 2, value);
+        at(value, { shaderId });
+      }
+    });
+    assert.deepEqual(spriteBatches(batches).map(({ shader, count }) => [frame.shaderUses[shader - 1].values[8], count]), [[4, 2], [5, 1]]);
   });
 
   it("carry flips in the UVs and opacity in the tint", () => {

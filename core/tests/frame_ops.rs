@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use arcane_core::audio::{AudioBus, AudioCommand};
 use arcane_core::renderer::{
-    GeoCommand, Material, MeshData, MeshUse, Request, Sampling, SdfFill, SpaceBox, SpaceLight, SpaceLighting, SpritePlace, TextureSource,
+    GeoCommand, Material, MeshData, MeshUse, Request, Sampling, SdfFill, ShaderUse, SpaceBox, SpaceLight, SpaceLighting, SpritePlace, TextureSource,
 };
 use arcane_core::scripting::frame_ops::{Gamepad, Mouse, Touch, Viewport};
 use arcane_core::scripting::render_ops::RenderBridgeState;
@@ -60,7 +60,9 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
     assert_eq!([e.x, e.y, e.width, e.height, e.r, e.g, e.b, e.intensity], [1.0, 2.0, 3.0, 4.0, 1.0, 1.0, 0.5, 7.0]);
     let o = &gi.occluders[0];
     assert_eq!([o.x, o.y, o.width, o.height], [5.0, 6.0, 7.0, 8.0]);
-    assert_eq!(frame.shader_params, [(1, 3, [1.0, 2.0, 3.0, 4.0])]);
+    let mut values = [[0.0; 4]; 14];
+    values[3] = [1.0, 2.0, 3.0, 4.0];
+    assert_eq!(frame.shader_uses, [ShaderUse { shader: 1, values }]);
     assert_eq!(frame.effect_params, [(1, 1, [0.5, 0.0, 0.0, 0.0])]);
 
     // The color is texture 1, the image 2 and the target 3.
@@ -70,7 +72,7 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
     assert_eq!((world.target, world.screen_space), (None, false));
     let [sprite, with_material, masked] = &world.sprites[..] else { panic!() };
     assert_eq!([sprite.x, sprite.y, sprite.w, sprite.h], [5.0, 6.0, 7.0, 8.0]);
-    assert_eq!((sprite.texture_id, sprite.shader_id, sprite.blend_mode, sprite.flip_y), (2, 1, 1, false));
+    assert_eq!((sprite.texture_id, sprite.shader_use, sprite.blend_mode, sprite.flip_y), (2, 1, 1, false));
     assert_eq!((sprite.material_id, with_material.material_id, with_material.flip_x), (0, 1, true));
     assert_eq!((sprite.repeat, with_material.repeat, with_material.uv_w, with_material.uv_h), (false, true, 2.0, 1.0));
     // The place is that of the right sprite, also behind a mask

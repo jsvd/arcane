@@ -3,7 +3,7 @@ import { getCamera } from "./camera.ts";
 import { createSolidTexture } from "./texture.ts";
 import { _warnColor } from "../ui/colors.ts";
 import { resolveScreenSpace } from "./context.ts";
-import { clearWindowSprites, checkLayer, drawPass } from "../host/frame.ts";
+import { clearWindowSprites, checkLayer, drawPass, useShader } from "../host/frame.ts";
 import { BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, MATERIAL_SHIFT, REPEAT, SPRITE_STRIDE } from "../host/layout.ts";
 
 // --- Color texture cache (moved from game/color-sprite.ts) ---
@@ -168,7 +168,7 @@ export function drawSprite(opts: SpriteOptions): void {
     | (tiled ? REPEAT : 0) | (blend << BLEND_SHIFT) | (materialId << MATERIAL_SHIFT);
   floats[base + 18] = opts.opacity ?? 1;
   floats[base + 19] = opts.depth ?? 0;
-  ints[base + 20] = opts.shaderId ?? 0;
+  ints[base + 20] = useShader(opts.shaderId);
 
   if (!opts.inSpace || ss || opts.shaderId) return;
   const { area, bottom, top, upright } = opts.inSpace;

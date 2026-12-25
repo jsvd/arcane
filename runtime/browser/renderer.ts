@@ -10,7 +10,7 @@ import type { Pixels } from "./font.ts";
 import {
   COPY_DST, createTools, FRAGMENT, INDEX_BUFFER, RENDER_ATTACHMENT, TEXTURE_BINDING, TEXTURE_COPY_DST, UNIFORM, VERTEX, VERTEX_BUFFER,
 } from "./gpu.ts";
-import type { Gpu, Uniform } from "./gpu.ts";
+import type { Gpu } from "./gpu.ts";
 import { shaders } from "./native.ts";
 import {
   CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, lightNumbers, LIGHTS_FLOATS, PLACE_FLOATS, planPass, STENCIL_START, viewMatrix,
@@ -156,6 +156,10 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   const cameraLayout = bindLayout(VERTEX, "buffer");
   const lightingLayout = bindLayout(FRAGMENT, "buffer");
   const paramsLayout = bindLayout(FRAGMENT, "buffer");
+  /** One buffer has what each use of a shader reads in the frame. */
+  const usesLayout = device.createBindGroupLayout({
+    entries: [{ binding: 0, visibility: FRAGMENT, buffer: { hasDynamicOffset: true, minBindingSize: PARAMS * 16 } }],
+  });
   const textureLayout = bindLayout(FRAGMENT, "texture", "sampler");
   const materialLightingLayout = bindLayout(FRAGMENT, "buffer", "texture", "sampler");
   /** The same, and the lights that have a height. The corners of a sprite find out which of their boxes matter for it. */
@@ -165,7 +169,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     shape: pipelineLayout(cameraLayout),
     sdf: pipelineLayout(cameraLayout, paramsLayout),
     sprite: pipelineLayout(cameraLayout, textureLayout, lightingLayout),
-    custom: pipelineLayout(cameraLayout, textureLayout, lightingLayout, paramsLayout),
+    custom: pipelineLayout(cameraLayout, textureLayout, lightingLayout, usesLayout),
     material: pipelineLayout(cameraLayout, textureLayout, materialLightingLayout, materialLayout),
     space: pipelineLayout(cameraLayout, textureLayout, spaceLightingLayout, materialLayout),
   };
@@ -210,14 +214,16 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       primitive: { topology: "triangle-list" },
       depthStencil: depthStencil(stencil, phase),
     });
-  type Shader = { module: Gpu; params: Float32Array; uniform: Uniform };
-  const custom = new Map<number, Shader>();
+  /** The modules of custom shaders. */
+  const custom = new Map<number, Gpu>();
+  let uses: FrameOutput["shaderUses"] = [];
+  const moduleOf = (use: number) => custom.get(uses[use - 1].shader);
   const modules = new Map<string, Gpu>();
   const pipelines = new Map<string, Gpu>();
   const pipelineOf = (batch: Batch, hasMaterial = false) => {
     const { stencil } = batch;
     const key = batch.kind === "shapes" ? `shapes ${stencil}` : batch.kind === "sdf" ? `sdf ${stencil} ${batch.key}`
-      : `${batch.inSpace ? "space" : hasMaterial || batch.shader} ${batch.blend} ${batch.phase} ${stencil} ${batch.mesh > 0}`;
+      : `${batch.inSpace ? "space" : hasMaterial || (batch.shader && uses[batch.shader - 1].shader)} ${batch.blend} ${batch.phase} ${stencil} ${batch.mesh > 0}`;
     let found = pipelines.get(key);
     if (!found) {
       found = batch.kind === "shapes" ? shapePipeline(stencil) : batch.kind === "sdf" ? sdfPipeline(batch) : spritePipeline(batch, hasMaterial);
@@ -231,7 +237,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     createPipeline(layouts.shape, shapeModule, ["vs_main", isArea(stencil) ? "fs_area" : "fs_main"], SHAPE_BUFFERS, { stencil });
   const spritePipeline = (batch: Batch & { kind: "sprites" }, hasMaterial: boolean) => {
     const buffers = batch.mesh ? MESH_BUFFERS : SPRITE_BUFFERS;
-    if (batch.shader) return createPipeline(layouts.custom, custom.get(batch.shader)!.module, ["vs_main", "fs_main"], buffers, batch);
+    if (batch.shader) return createPipeline(layouts.custom, moduleOf(batch.shader), ["vs_main", "fs_main"], buffers, batch);
     const isCutout = batch.phase === "cutout" || isArea(batch.stencil);
     if (batch.inSpace) {
       spaceModule ??= compile("space light", shaders.sprite + shaders.material + shaders.space_light);
@@ -335,16 +341,25 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   };
 
   let time = 0;
-  const setParams = (list: readonly number[], { dt, viewport, mouse }: FrameInput) => {
-    for (let i = 0; i < list.length; i += 6) {
-      const slot = Math.min(list[i + 1] + BUILT_IN_PARAMS, PARAMS - 1);
-      custom.get(list[i])?.params.set(list.slice(i + 2, i + 6), slot * 4);
-    }
+  /** The parameters of all uses, and the bind group that shows one of them. */
+  let useBuffer: Gpu;
+  let useParams: Gpu;
+  const setUses = (list: FrameOutput["shaderUses"], { dt, viewport, mouse }: FrameInput) => {
+    uses = list;
     time += dt;
-    for (const { params, uniform: { buffer } } of custom.values()) {
-      params.set([time, dt, viewport.width, viewport.height, mouse.x, mouse.y]);
-      device.queue.writeBuffer(buffer, 0, params);
+    if (!list.length) return;
+    // A use has 256 bytes, which is as far apart as any GPU wants the offsets to be
+    const params = new Float32Array(list.length * PARAMS * 4);
+    list.forEach(({ values }, i) => {
+      params.set([time, dt, viewport.width, viewport.height, mouse.x, mouse.y], i * PARAMS * 4);
+      params.set(values, (i * PARAMS + BUILT_IN_PARAMS) * 4);
+    });
+    if (!useBuffer || useBuffer.size < params.byteLength) {
+      useBuffer?.destroy();
+      useBuffer = device.createBuffer({ size: params.byteLength * 2, usage: UNIFORM | COPY_DST });
+      useParams = bind(usesLayout, { buffer: useBuffer, size: PARAMS * 16 });
     }
+    device.queue.writeBuffer(useBuffer, 0, params);
   };
 
   // --- Drawing ---
@@ -401,13 +416,13 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       }
       const texture = textures.get(batch.texture);
       const mesh = meshes.get(batch.mesh);
-      if (!texture || (batch.shader && !custom.has(batch.shader))) continue; // Not loaded yet
+      if (!texture || (batch.shader && !moduleOf(batch.shader))) continue; // Not loaded yet
       const material = materials.get(batch.material) ?? (batch.inSpace ? noMaterial : undefined);
       const lights = batch.space === "world" && gi || ownLights;
       pass.setPipeline(pipelineOf(batch, material !== undefined));
       pass.setBindGroup(1, batch.repeat ? texture.repeated : texture.clamped);
       pass.setBindGroup(2, batch.inSpace ? lights.space : material ? lights.material : lighting.group);
-      if (batch.shader) pass.setBindGroup(3, custom.get(batch.shader)!.uniform.group);
+      if (batch.shader) pass.setBindGroup(3, useParams, [(batch.shader - 1) * PARAMS * 16]);
       else if (material) pass.setBindGroup(3, bindMaterial(material));
       if (batch.inSpace) {
         // Their places are apart, so both begin where this batch does
@@ -471,10 +486,10 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     addShader(id, name, source = shaders.msdf) {
       let module = modules.get(source);
       if (!module) modules.set(source, module = compile(name, customShader(shaders.sprite, source)));
-      custom.set(id, { module, params: new Float32Array(PARAMS * 4), uniform: uniform(PARAMS * 4, paramsLayout) });
+      custom.set(id, module);
     },
 
-    render({ camera, background, lighting, passes, shaderParams, effectParams }, input) {
+    render({ camera, background, lighting, passes, shaderUses, effectParams }, input) {
       numbers.clear();
       // The passes of a render target follow each other, and those of the window come last
       const surfaces: { target: number | null; world: Step[]; screen: Step[] }[] = [];
@@ -490,7 +505,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       };
       setLights(spaces.world.lighting.buffer, lighting);
       if (lighting.space) setSpaceLights(lighting.space);
-      setParams(shaderParams, input);
+      setUses(shaderUses, input);
       effects.setParams(effectParams);
 
       const { width, height } = canvas;

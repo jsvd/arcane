@@ -54,6 +54,11 @@ onFrame(() => {
 
   setShaderParam(stripes, 1, 0, 4);
   drawSprite({ color: rgb(255, 255, 255), x: 20, y: 260, w: 120, h: 40, shaderId: stripes, tint: { r: 0.2, g: 0.9, b: 0.9, a: 1 } });
+  // The same shader with other numbers, one of them on the grey floor
+  setShaderParam(stripes, 1, 0, 7);
+  drawSprite({ color: rgb(255, 255, 255), x: 160, y: 260, w: 120, h: 40, shaderId: stripes, tint: { r: 0.9, g: 0.2, b: 0.4, a: 1 } });
+  setShaderParam(stripes, 1, 0, 2);
+  drawSprite({ color: rgb(255, 255, 255), x: 340, y: 180, w: 30, h: 50, shaderId: stripes, blendMode: "additive", tint: { r: 0.3, g: 0.3, b: 0.9, a: 1 } });
 
   // Screen space is not lit and ignores the camera
   drawRect(20, 420, 300, 120, { color: { r: 0.1, g: 0.1, b: 0.2, a: 0.8 }, layer: 10, screenSpace: true });

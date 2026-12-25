@@ -69,9 +69,9 @@ export type FrameOutput = {
   lighting: Lighting;
   /** Drawn in this order. */
   passes: readonly Pass[];
-  /** Shader parameters written since the previous frame: shader, slot, x, y, z, w for each. */
-  shaderParams: readonly number[];
-  /** Effect parameters written since the previous frame, in the same form. */
+  /** Custom shaders with what they read. A sprite says which of these it is drawn with, counted from 1. */
+  shaderUses: readonly ShaderUse[];
+  /** Effect parameters written since the previous frame: effect, slot, x, y, z, w for each. */
   effectParams: readonly number[];
   audio: readonly AudioCommand[];
   /** For a page on a touch screen. Other hosts have no use for it. */
@@ -81,6 +81,9 @@ export type FrameOutput = {
   /** Device pixels of a page for each logical pixel along a side, at most. Null for as many as the screen has. */
   maxPixelRatio: number | null;
 };
+
+/** `values` has four numbers for each of the 14 slots of a shader. */
+export type ShaderUse = { shader: number; values: Float32Array };
 
 /** Buttons that press keys, by the names in `KeyName`. */
 export type TouchControls = {

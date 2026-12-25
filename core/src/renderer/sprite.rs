@@ -47,7 +47,8 @@ pub struct SpriteCommand {
     pub flip_y: bool,
     pub opacity: f32,
     pub blend_mode: u8,
-    pub shader_id: u32,
+    /// Which of the frame's `shader_uses` it is drawn with, from 1. 0 for none.
+    pub shader_use: u32,
     /// 0 for none. A sprite with a custom shader ignores it.
     pub material_id: u32,
     /// Orders sprites within the layer. Greater is nearer.
@@ -78,7 +79,7 @@ impl SpriteCommand {
     pub fn phase(&self) -> Phase {
         if self.depth.is_none() {
             Phase::Flat
-        } else if self.soft || self.blend_mode != BLEND_ALPHA || self.shader_id != 0
+        } else if self.soft || self.blend_mode != BLEND_ALPHA || self.shader_use != 0
             || self.tint_a * self.opacity < 1.0
         {
             Phase::Translucent
@@ -427,6 +428,7 @@ enum Shader {
     Plain,
     Material,
     Space,
+    /// With the parameters of one of the frame's `shader_uses`.
     Custom(u32),
 }
 
@@ -759,8 +761,8 @@ impl SpritePipeline {
             if stencil.is_area() {
                 return (0, BLEND_ALPHA, c.texture_id, c.repeat, 0, Phase::Flat, c.mesh, false);
             }
-            let in_space = space_lights.is_some() && c.place.is_some() && c.shader_id == 0 && c.mesh.is_none();
-            (c.shader_id, c.blend_mode.min(3), c.texture_id, c.repeat, c.material_id, c.phase(), c.mesh, in_space)
+            let in_space = space_lights.is_some() && c.place.is_some() && c.shader_use == 0 && c.mesh.is_none();
+            (c.shader_use, c.blend_mode.min(3), c.texture_id, c.repeat, c.material_id, c.phase(), c.mesh, in_space)
         };
         let mut current: Option<(Shader, u8, Phase, bool)> = None;
         let mut quad_is_set = true;
@@ -832,8 +834,8 @@ impl SpritePipeline {
                     render_pass.set_bind_group(2, lighting, &[]);
                     stats.bind_groups += 1;
                 }
-                if let Some(params) = shaders.get_bind_group(shader) {
-                    render_pass.set_bind_group(3, params, &[]);
+                if let Some((params, offset)) = shaders.params(shader) {
+                    render_pass.set_bind_group(3, params, &[offset]);
                     stats.bind_groups += 1;
                 }
                 current = Some(wanted);

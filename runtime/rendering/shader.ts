@@ -32,7 +32,7 @@
  * setShaderParam(crt, 0, 800.0);
  */
 
-import { draft } from "../host/frame.ts";
+import { setShaderSlot } from "../host/frame.ts";
 import { host } from "../host/index.ts";
 
 /** Opaque handle to a custom shader. Returned by {@link createShaderFromSource}. */
@@ -83,6 +83,9 @@ export function createShaderFromSource(
  * Set a vec4 parameter slot on a custom shader.
  * Values are accessible in the shader as `shader_params.values[index]`.
  *
+ * It counts for the sprites that are drawn after it, in this frame and in later ones, until it is set again. So one
+ * shader can draw many sprites in a frame, each with its own numbers.
+ *
  * @param shaderId - Shader handle from {@link createShaderFromSource}.
  * @param index - Slot index (0-13).
  * @param x - First component (or the only value for scalar params).
@@ -98,7 +101,7 @@ export function setShaderParam(
   z: number = 0,
   w: number = 0,
 ): void {
-  draft.shaderParams.push(shaderId, index, x, y, z, w);
+  setShaderSlot(shaderId, index, x, y, z, w);
 }
 
 /**
@@ -139,6 +142,7 @@ export function createShader(
 /**
  * Set a named uniform on a custom shader.
  * The uniform name must match one declared in {@link createShader}'s `uniforms` parameter.
+ * Like {@link setShaderParam}, it counts for the sprites that are drawn after it.
  *
  * @param id - Shader handle from {@link createShader}.
  * @param name - Uniform name.

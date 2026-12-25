@@ -217,17 +217,17 @@ describe("a frame", () => {
   it("after hidden ones has their render targets, parameters and sounds, but only its own draws", () => {
     const [minimap, map] = [R.createRenderTarget(8, 8), R.createRenderTarget(8, 8)];
     const shader = R.createShaderFromSource("hidden", "");
-    const square = (x: number) => R.drawSprite({ textureId: 1, x, y: 0, w: 1, h: 1 });
+    const square = (x: number) => R.drawSprite({ textureId: 1, x, y: 0, w: 1, h: 1, shaderId: shader });
     let n = 0;
     R.onFrame(() => {
       n++;
+      if (n < 3) R.setShaderParam(shader, 0, n);
       R.addPointLight(n, 0, 1);
       square(n);
       if (n === 1) {
         R.beginRenderTarget(map); // Drawn once, as for a level that does not change
         square(100);
         R.endRenderTarget();
-        R.setShaderParam(shader, 0, 5, 0, 0, 0);
         R.stopAll();
       }
       R.beginRenderTarget(minimap);
@@ -240,7 +240,7 @@ describe("a frame", () => {
     const frame = playFrame();
     assert.deepEqual(frame.sprites.map((s) => [s.target, s.x]), [[map, 100], [minimap, 13], [null, 3]]);
     assert.deepEqual(frame.lighting.pointLights.map(({ x }) => x), [3]);
-    assert.deepEqual(frame.shaderParams.map(({ id, values }) => [id, values[0]]), [[shader, 5]]);
+    assert.deepEqual(frame.sprites.map((s) => s.shaderParams![0][0]), [1, 2, 2]);
     assert.deepEqual(frame.audio.map(({ type }) => type), ["stopAll"]);
     assert.deepEqual(playFrame().sprites.map((s) => [s.target, s.x]), [[minimap, 14], [null, 4]]);
   });
@@ -265,20 +265,44 @@ describe("a frame", () => {
     assert.deepEqual(texts.map((t) => t.content), ["5  3", "ab"]);
   });
 
-  it("sets the parameters of the text shader once for each look", () => {
+  it("draws each text with what its look needs", () => {
     const outline = { width: 1, color: { r: 1, g: 0, b: 0, a: 1 } };
-    const frame = recordFrame(() => {
+    const { sprites } = recordFrame(() => {
       R.drawText("a", 0, 0);
-      R.drawText("b", 0, 0, { outline });
-      R.drawText("c", 0, 0);
+      R.drawText("bb", 0, 0, { outline });
+      for (let scale = 1; scale <= 20; scale++) R.drawText("c", 0, 0, { scale });
     });
-    const [plain, outlined, again] = frame.sprites.map((s) => s.shaderId);
-    assert.ok(plain === again && plain !== outlined);
-    assert.equal(frame.shaderParams.length, 10); // Five slots each
-    const slots = (id: number) => frame.shaderParams.filter((p) => p.id === id).map((p) => p.values);
     // Distance range 4 at font size 8 covers 8 pixels at scale 1
-    assert.deepEqual(slots(plain), [[4, 8, 8, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
-    assert.deepEqual(slots(outlined), [[4, 8, 8, 0], [1, 1, 0, 0], [1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+    const plain = [[4, 8, 8, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+    const outlined = [[4, 8, 8, 0], [1, 1, 0, 0], [1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+    assert.deepEqual(sprites.slice(0, 4).map((s) => s.shaderParams!.slice(0, 5)), [plain, outlined, outlined, plain]);
+    assert.deepEqual(sprites.slice(3).map((s) => s.shaderParams![0][2]), Array.from({ length: 20 }, (_, i) => 8 * (i + 1)));
+  });
+});
+
+describe("the parameters of a shader", () => {
+  const glow = R.createShaderFromSource("glow", "");
+  const draw = () => R.drawSprite({ textureId: 1, x: 0, y: 0, w: 1, h: 1, shaderId: glow });
+
+  it("are for the sprites that are drawn after them, and stay", () => {
+    R.setShaderParam(glow, 13, 7);
+    const { sprites } = recordFrame(() => {
+      draw();
+      R.setShaderParam(glow, 0, 0.5, 0.25);
+      draw();
+      R.setShaderParam(glow, 0, 0.5, 0.25);
+      draw();
+      R.setShaderParam(glow, 0, 1);
+    });
+    assert.deepEqual(sprites.map((s) => [s.shaderId, s.shaderParams![0], s.shaderParams![13]]), [
+      [glow, [0, 0, 0, 0], [7, 0, 0, 0]], [glow, [0.5, 0.25, 0, 0], [7, 0, 0, 0]], [glow, [0.5, 0.25, 0, 0], [7, 0, 0, 0]],
+    ]);
+    assert.ok(sprites[1].shaderParams === sprites[2].shaderParams, "what reads the same can be one draw call");
+    assert.deepEqual(recordFrame(draw).sprites.map((s) => s.shaderParams![0]), [[1, 0, 0, 0]]);
+  });
+
+  it("have 14 slots", () => {
+    assert.throws(() => R.setShaderParam(glow, 14, 1), /slots 0 to 13, and not 14/);
   });
 });
 

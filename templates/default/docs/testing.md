@@ -265,7 +265,7 @@ assertTextDrawn(playFrame({ dt: 0.5 }), "Level 1");
 | `shapes` | The triangles and lines that circles and other shapes are made of |
 | `sdf` | SDF shapes |
 | `camera`, `background`, `lighting` | As they were at the end of the frame |
-| `shaderParams`, `effectParams`, `audio` | Writes and sound commands of this frame, in order |
+| `effectParams`, `audio` | Writes and sound commands of this frame, in order |
 
 Every sprite, mesh, text and shape says whether it is in `screenSpace` and which render `target` it went to (`null` for the window). Lists are in drawing order. These are plain arrays, so use `filter`, `length` and `find`.
 

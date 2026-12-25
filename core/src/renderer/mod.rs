@@ -29,7 +29,7 @@ pub mod sdf;
 pub mod test_harness;
 
 pub use depth_stencil::Attachment;
-pub use frame::{Area, Frame, GeoCommand, Mask, Pass};
+pub use frame::{Area, Frame, GeoCommand, Mask, Pass, ShaderUse};
 pub use gpu::GpuContext;
 pub use material::Material;
 pub use mesh::{MeshData, MeshUse};
@@ -40,7 +40,7 @@ pub use texture::{Sampling, TextureId, TextureStore};
 pub use camera::Camera2D;
 pub use lighting::{DirectionalLight, LightingState, LightingUniform, PointLight, SpotLight, LightData, MAX_LIGHTS};
 pub use space_light::{SpaceBox, SpaceLight, SpaceLighting, SpritePlace, MAX_SPACE_BOXES, MAX_SPACE_LIGHTS};
-pub use shader::ShaderStore;
+pub use shader::{ShaderStore, SHADER_SLOTS};
 pub use postprocess::PostProcessPipeline;
 pub use radiance::{RadiancePipeline, RadianceState, EmissiveSurface, Occluder};
 pub use geometry::GeometryBatch;
@@ -147,15 +147,13 @@ impl Renderer {
         self.camera.x = frame.camera_x;
         self.camera.y = frame.camera_y;
         self.camera.zoom = frame.camera_zoom;
-        for &(id, slot, [x, y, z, w]) in &frame.shader_params {
-            self.shaders.set_param(id, slot, x, y, z, w);
-        }
         for &(id, slot, [x, y, z, w]) in &frame.effect_params {
             self.postprocess.set_param(id, slot, x, y, z, w);
         }
-        // Flush custom shader uniforms with auto-injected built-ins
-        self.shaders.flush(
+        self.shaders.prepare(
+            &self.gpu.device,
             &self.gpu.queue,
+            &frame.shader_uses,
             self.elapsed_time,
             self.delta_time,
             self.camera.viewport_size,

@@ -11,7 +11,7 @@ const ITS_LIGHT: [u8; 4] = [202, 26, 5, 255];
 #[ignore] // requires GPU
 fn every_kind_of_draw_shows_the_same_color() {
     let whole = [0.0, 0.0, 64.0, 64.0];
-    let sprite = |shader_id| SpriteCommand { shader_id, ..quad(false, whole, COLOR_PICKED, 0) };
+    let sprite = |shader_use| SpriteCommand { shader_use, ..quad(false, whole, COLOR_PICKED, 0) };
     let line = GeoCommand::LineSeg {
         x1: CAMERA[0], y1: CAMERA[1] + 4.0, x2: CAMERA[0] + 32.0, y2: CAMERA[1] + 4.0, thickness: 6.0,
         r: COLOR_PICKED[0], g: COLOR_PICKED[1], b: COLOR_PICKED[2], a: 1.0, layer: 0, mask: 0,
@@ -65,13 +65,10 @@ fn text_has_no_seam_between_letter_and_outline() {
     let look = |stage: &mut Stage, outline: f32, shadow: f32, tint| {
         let gpu = &stage.gpu;
         stage.shaders.create(&gpu.device, MSDF_SHADER, "msdf", arcane_core::renderer::msdf::MSDF_FRAGMENT_SOURCE);
-        stage.shaders.set_param(MSDF_SHADER, 0, 4.0, 8.0, 64.0, 0.0);
-        stage.shaders.set_param(MSDF_SHADER, 1, outline, r, g, b);
-        stage.shaders.set_param(MSDF_SHADER, 2, a, 0.0, 0.0, 0.0);
-        stage.shaders.set_param(MSDF_SHADER, 3, 0.0, 0.0, 4.0, 0.0);
-        stage.shaders.set_param(MSDF_SHADER, 4, r, g, b, shadow);
-        stage.shaders.flush(&gpu.queue, 0.0, 0.0, [64.0, 64.0], [0.0, 0.0]);
-        SpriteCommand { texture_id: EDGE, shader_id: MSDF_SHADER, ..rect(WHOLE, tint, 0, None) }
+        use_shaders(gpu, &mut stage.shaders, &[&[
+            [4.0, 8.0, 64.0, 0.0], [outline, r, g, b], [a, 0.0, 0.0, 0.0], [0.0, 0.0, 4.0, 0.0], [r, g, b, shadow],
+        ]]);
+        SpriteCommand { texture_id: EDGE, shader_use: MSDF_SHADER, ..rect(WHOLE, tint, 0, None) }
     };
     let behind = SpriteCommand { texture_id: STONE, ..rect(WHOLE, COLOR_PICKED, 0, None) };
     for (outline, shadow) in [(0.0, 0.0), (8.0, 0.0), (8.0, 1.0), (8.0, 0.5)] {

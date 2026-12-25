@@ -100,7 +100,8 @@ fn custom_shaders_ask_for_the_light_at_a_place() {
     let source = "@fragment
         fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> { return vec4<f32>(light_at(in.world_position), 1.0); }";
     stage.shaders.create(&stage.gpu.device, 1, "lit", source);
-    let shot = stage.draw(&[SpriteCommand { shader_id: 1, ..plain() }], &spot(0.0, 32.0, 0.0), None);
+    use_shaders(&stage.gpu, &mut stage.shaders, &[&[]]);
+    let shot = stage.draw(&[SpriteCommand { shader_use: 1, ..plain() }], &spot(0.0, 32.0, 0.0), None);
     shot.check_gray("in the cone", [32, 32], 192);
     shot.check_gray("beside it", [32, 63], 0);
 }
@@ -111,9 +112,10 @@ fn a_custom_shader_is_blended_as_its_sprite_says() {
     let mut stage = Stage::new();
     let source = "@fragment fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> { return vec4<f32>(0.25, 0.25, 0.25, 0.75); }";
     stage.shaders.create(&stage.gpu.device, 1, "quarter", source);
+    use_shaders(&stage.gpu, &mut stage.shaders, &[&[]]);
     let half = LightingState { ambient: [0.5; 3], ..dark() };
     for (blend_mode, name, light) in [(0, "alpha", 0.3125), (1, "additive", 0.6875), (2, "multiply", 0.25), (3, "screen", 0.625)] {
-        let shot = stage.draw(&[plain(), SpriteCommand { shader_id: 1, blend_mode, ..plain() }], &half, None);
+        let shot = stage.draw(&[plain(), SpriteCommand { shader_use: 1, blend_mode, ..plain() }], &half, None);
         shot.check_gray(name, [32, 32], (light * 255.0) as u8);
     }
 }
