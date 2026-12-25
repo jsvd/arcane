@@ -85,6 +85,10 @@ for entry in "${MODULES[@]}"; do
       if [ "$bn" = "index.d.ts" ] || [ "$bn" = "types.d.ts" ]; then
         continue
       fi
+      # A file whose first comment has @internal is for the engine alone
+      if awk '/@internal/ { found = 1 } /\*\// { exit } END { exit !found }' "$f"; then
+        continue
+      fi
       # Games see the host only through types that other modules mention
       if [ "$dir" = "host" ] && [ "$bn" != "physics.d.ts" ]; then
         continue

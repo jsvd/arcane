@@ -54,7 +54,7 @@ declare module "@arcane/runtime/pathfinding" {
        *   diagonal moves, so with `diagonal` it can return a longer path in exchange for speed.
        * - `"octile"` — the exact distance on open ground with diagonal steps. Default with `diagonal`.
        * - `"euclidean"` — straight-line distance. Looks at more tiles than `"octile"`.
-       * - `"chebyshev"` — max of axis distances. Looks at two to five times as many tiles as `"octile"`.
+       * - `"chebyshev"` — max of axis distances. Often looks at twice as many tiles as `"octile"`, or more.
        */
       heuristic?: "manhattan" | "euclidean" | "chebyshev" | "octile";
   };
@@ -216,20 +216,5 @@ declare module "@arcane/runtime/pathfinding" {
    * });
    */
   export declare function findPlacePath<Place>(start: Place, { key, isGoal, steps, maxIterations }: PlacePathOptions<Place>): SearchResult<Place>;
-
-  /**
-   * What a search knows about each place. Making and clearing these for a large map took longer than a short
-   * path, so they are kept, and every search has a number that says which entries are its own.
-   */
-  type Arrays = {
-      /** Cost of the cheapest way so far, and the place before it. */
-      cost: Float64Array;
-      parent: Int32Array;
-      /** Twice the number of the search that saw the place last, and 1 more once its cheapest way is certain. */
-      seen: Int32Array;
-      search: number;
-  };
-  /** Arrays that no search uses now. A search that runs inside another, say in `isWalkable`, takes other ones. */
-  export {};
 
 }

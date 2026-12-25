@@ -168,7 +168,7 @@ GPU effects applied after the scene renders: bloom, blur, vignette, CRT scanline
 ## Procedural Generation
 
 **Wave Function Collapse (WFC)**
-A constraint-based procedural generation algorithm. Starts with every tile in superposition (all options possible), then iteratively collapses tiles to single values while propagating adjacency constraints. Used for dungeon/level generation. See `runtime/procgen/wfc.ts`.
+A constraint-based procedural generation algorithm. Starts with every tile in superposition (all options possible), then iteratively collapses tiles to single values while propagating adjacency constraints. Used for dungeon/level generation. See `runtime/procgen/collapse.ts`.
 
 **Constraint** (in WFC context)
 A rule that the generated output must satisfy. Built-in constraints: `reachability` (all floor tiles connected), `exactCount` / `minCount` / `maxCount` (tile frequency), `border` (forced edge tiles). See `runtime/procgen/constraints.ts`.

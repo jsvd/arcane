@@ -6,30 +6,32 @@ Generate tile-based levels with adjacency and structural constraints.
 
 ```typescript
 import { generate } from "@arcane/runtime/procgen";
-import { reachability, border, minCount, maxCount, exactCount } from "@arcane/runtime/procgen";
+import { reachability, minCount, maxCount } from "@arcane/runtime/procgen";
 
 // Tile IDs (numeric)
 const FLOOR = 0, WALL = 1, DOOR = 2, CHEST = 3;
+const ANY = [FLOOR, WALL, DOOR, CHEST];
 
 const result = generate({
   tileset: {
     tiles: {
-      [FLOOR]: { north: [FLOOR, DOOR, WALL, CHEST], east: [FLOOR, DOOR, WALL, CHEST], south: [FLOOR, DOOR, WALL, CHEST], west: [FLOOR, DOOR, WALL, CHEST] },
-      [WALL]:  { north: [WALL, FLOOR, DOOR], east: [WALL, FLOOR, DOOR], south: [WALL, FLOOR, DOOR], west: [WALL, FLOOR, DOOR] },
-      [DOOR]:  { north: [FLOOR], east: [FLOOR], south: [FLOOR], west: [FLOOR] },
-      [CHEST]: { north: [FLOOR, WALL], east: [FLOOR, WALL], south: [FLOOR, WALL], west: [FLOOR, WALL] },
+      // For each side: which tiles may be there
+      [FLOOR]: { north: ANY, east: ANY, south: ANY, west: ANY },
+      [WALL]:  { north: [FLOOR, WALL, DOOR], east: [FLOOR, WALL, DOOR], south: [FLOOR, WALL, DOOR], west: [FLOOR, WALL, DOOR] },
+      [DOOR]:  { north: [FLOOR], east: [WALL], south: [FLOOR], west: [WALL] }, // a gap in a wall
+      [CHEST]: { north: [FLOOR], east: [FLOOR], south: [FLOOR], west: [FLOOR] },
     },
+    weights: { [FLOOR]: 60, [WALL]: 15, [DOOR]: 6, [CHEST]: 1 }, // how often each is chosen, 1 if left out
   },
   width: 30,
   height: 20,
   constraints: [
-    border(WALL),
     reachability((tileId) => tileId !== WALL),  // all non-wall tiles must be connected
     minCount(DOOR, 2),
     maxCount(CHEST, 5),
   ],
   seed: 42,
-  maxRetries: 100,
+  maxRetries: 100, // levels to throw away before it gives up. These rules take about 7
 });
 
 if (result.success && result.grid) {
@@ -41,9 +43,23 @@ if (result.success && result.grid) {
 }
 ```
 
+### How large a level can be
+
+A level is made in one call, so the game stands still until it is done. These are times on one computer with Node 24, for tiles where nearly always one fits:
+
+| Cells | 4 kinds of tiles | 16 kinds | 60 kinds |
+| --- | --- | --- | --- |
+| 64×64 | 5 ms | 10 ms | 0.14 s |
+| 128×128 | 26 ms | 48 ms | 0.35 s |
+| 256×256 | 0.19 s | 0.3 s | 1.5 s |
+
+- **Anything above a few milliseconds belongs behind a loading screen** or at the start of a level, not into a turn.
+- **Every retry costs a whole level.** A constraint is checked when the level is complete, and a level that fails is thrown away. `result.retries` says how often that happened. Constraints that hardly any level meets by chance, such as `border(WALL)` or exactly two doors where ten are usual, use up `maxRetries` and give no level. Change the weights, or do it yourself afterwards: put the level inside a frame of walls.
+- **Tiles that rarely fit together get worse with size.** When no tile is left for a cell, the generator takes back its last choices, at most `maxBacktracks` times (1000). With 24 random kinds of tiles and five kinds of edges, 32×32 mostly worked and 64×64 never did. Add tiles that join the others, or make several small levels and put them side by side.
+
 ## Constraints
 
-- `border(tile)` -- edges are always the given tile
+- `border(tile)` -- throws away levels where an edge is another tile. It does not set the edges, so nearly no level passes if other tiles can be there
 - `reachability(walkableFn)` -- all cells matching predicate must be connected via flood fill
 - `minCount(tile, n)` -- at least n instances
 - `maxCount(tile, n)` -- at most n instances
