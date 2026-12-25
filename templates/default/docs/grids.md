@@ -88,7 +88,7 @@ const level: Space = {
 };
 ```
 
-A tile is 64 units wide and height uses the same unit. `x` runs like `gx`, `y` like `gy` and `z` up. Use whole numbers. Keep `level` in the state of a `defineGame` game if it can change.
+A tile is 64 units wide and height uses the same unit. `x` runs like `gx`, `y` like `gy` and `z` up. Use whole numbers. The point `0, 0, 0` is the north corner of the first tile, but the pixel `0, 0` is the middle of that tile, so `spaceToPixels(0, 0, 0, VIEW)` is `{ x: 0, y: -16 }`. Keep `level` in the state of a `defineGame` game if it can change.
 
 ```typescript
 const onTile = (id: string, gx: number, gy: number, feet: number, height: number): Volume =>
@@ -131,7 +131,7 @@ const onGround = spots.find(({ surface }) => surface === "yard");  // If the pla
 ```
 
 - The box of an actor stands on its feet and is as high as its sprite. For a tall prop it is the same.
-- Holes in an image show what is behind. An image with smooth edges needs `translucent: true`.
+- Holes and soft edges in an image show what is behind.
 - To show others besides the hero, use `cutaway(solids, [hero, guard], VIEW, [hero])`. The last list keeps the floor under the hero, also if the guard is behind it.
 - Clicks go through what `cutaway` took out, because `pickSpots` gets the solids that are left.
 - The camera has no effect on the order. The HUD in screen space is always above.
@@ -196,6 +196,7 @@ places.ghoul;                                               // { surface: "galle
 ```
 
 - Keep `space` in the state of the game. Start actors at `places`. Every `at` counts from the upper left corner of the map of its room.
+- **The walls of a room are one solid.** Its `area` is the whole room, and the floor is its `holes`. Take `tileParts(solid)` before you look at an `area`.
 - Draw `decoration` and keep it out of the state. Each piece has a point `x, y, z` for `spaceToPixels`. Its density can change at any time without an effect on rules or dice.
 - `levelProblems(source)` gives the problems as a list, for a test or an editor.
 

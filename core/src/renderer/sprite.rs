@@ -52,8 +52,8 @@ pub struct SpriteCommand {
     pub material_id: u32,
     /// Orders sprites within the layer. Greater is nearer.
     pub depth: Option<f32>,
-    /// With a depth, blend instead of cutting out.
-    pub translucent: bool,
+    /// With a depth, blend instead of cutting out. [`Scene`](super::Scene) fills it in from the texture.
+    pub soft: bool,
     /// Index into the masks of the [`Pass`](super::Pass), from 1. 0 for none.
     pub mask: u32,
     /// Draw this instead of a quad. `x` and `y` are where its origin is, `w` and `h` scale it, and the UVs,
@@ -78,7 +78,7 @@ impl SpriteCommand {
     pub fn phase(&self) -> Phase {
         if self.depth.is_none() {
             Phase::Flat
-        } else if self.translucent || self.blend_mode != BLEND_ALPHA || self.shader_id != 0
+        } else if self.soft || self.blend_mode != BLEND_ALPHA || self.shader_id != 0
             || self.tint_a * self.opacity < 1.0
         {
             Phase::Translucent

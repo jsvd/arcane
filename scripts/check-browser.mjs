@@ -133,11 +133,11 @@ const played = {
     try {
       // As a user would: with an image in assets/, and the command of the project. --debug lets us look inside
       const project = newProject(join(folder, "game"));
-      cpSync(join(root, "scripts/browser/scenes/soft.png"), join(project, "assets/soft.png"));
+      cpSync(join(root, "scripts/browser/scenes/soft.png"), join(project, "src/assets/soft.png"));
       const source = readFileSync(join(project, "src/visual.ts"), "utf8");
       assert.match(source, /game\.onFrame\(\(ctx\) => \{/);
       writeFileSync(join(project, "src/visual.ts"), `import { drawSprite, loadTexture } from "@arcane/runtime/rendering";
-const soft = loadTexture("../assets/soft.png");
+const soft = loadTexture("assets/soft.png");
 ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft, x: 0, y: 0, w: 64, h: 64, layer: 1000, screenSpace: true });")}`);
       const built = spawnSync("npm", ["run", "--silent", "web", "--", "--debug"], { cwd: project, encoding: "utf8" });
       assert.equal(built.status, 0, built.stderr);
@@ -343,6 +343,22 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     } finally {
       await bare.close();
     }
+  },
+
+  async "a browser that does not answer whether it has a graphics device leaves no blank page"() {
+    // As a Chromium without a graphics card does. This one answers after a while
+    const page = await browser.open();
+    await page.call("Page.addScriptToEvaluateOnNewDocument", { source: `
+      const ask = GPU.prototype.requestAdapter;
+      GPU.prototype.requestAdapter = async function () { await new Promise((done) => { window.answer = done; }); return ask.call(this); };` });
+    await page.go(`${server.url}/tools/hunt/`);
+    const hidden = "document.querySelector('#message').hidden";
+    const text = await page.until(`!${hidden} && document.querySelector('#message').innerText`, "the page to say what it waits for", 15);
+    assert.match(text, /not said yet whether it has a graphics device/);
+    await page.evaluate("answer()");
+    await page.until(READY, "the first frame after a late answer");
+    assert.equal(await page.evaluate(hidden), true);
+    await closeClean(page);
   },
 
   async "whole games are the same as in Node, tick by tick"() {

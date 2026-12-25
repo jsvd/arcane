@@ -11,6 +11,8 @@ const corners = uploadRgbaTexture("corners", 2, 2, new Uint8Array([
   255, 60, 60, 255, 60, 255, 60, 255, 60, 60, 255, 255, 255, 255, 60, 128,
 ]));
 const soft = loadTexture("soft.png", { filtering: "linear" });
+/** Its edge fades over three pixels. */
+const disk = loadTexture("disk.png");
 const stripes = createShaderFromSource("stripes", `
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
@@ -35,7 +37,8 @@ onFrame(() => {
   (["alpha", "additive", "multiply", "screen"] as const).forEach((blendMode, i) =>
     drawSprite({ color: { r: 0.8, g: 0.4, b: 0.2, a: 1 }, x: 20 + i * 80, y: 110, w: 60, h: 60, blendMode, opacity: 0.7 }));
 
-  // Depth goes against the order of drawing. The cutout has no edge pixels, the translucent one blends
+  // Depth goes against the order of drawing. A texture with soft pixels blends, like an opacity
+  drawSprite({ textureId: disk, x: 372, y: 66, w: 57.6, h: 57.6, layer: 2, depth: 3.5 });
   drawSprite({ color: rgb(80, 200, 120), x: 380, y: 40, w: 60, h: 60, layer: 2, depth: 3 });
   drawSprite({ textureId: corners, x: 400, y: 60, w: 60, h: 60, layer: 2, depth: 2 });
   drawSprite({ color: rgb(230, 80, 200), x: 420, y: 30, w: 60, h: 60, layer: 2, depth: 4, opacity: 0.5 });

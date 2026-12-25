@@ -9,7 +9,7 @@ import { drawSprite } from "./sprites.ts";
 /** How to draw a mesh. What is not explained here works as in `drawSprite()`. */
 export type MeshOptions = Placement & Pick<
   SpriteOptions,
-  "layer" | "depth" | "translucent" | "tint" | "opacity" | "blendMode" | "screenSpace" | "shaderId" | "materialId"
+  "layer" | "depth" | "tint" | "opacity" | "blendMode" | "screenSpace" | "shaderId" | "materialId"
 > & {
   textureId: TextureId;
   /** Where the vertices are now, for example from `deformMesh()`. Default: at rest, which uploads nothing. */

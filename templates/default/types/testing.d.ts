@@ -724,7 +724,6 @@ declare module "@arcane/runtime/testing" {
       layer: number;
       /** Undefined without one. */
       depth?: number;
-      translucent: boolean;
       uv: {
           x: number;
           y: number;

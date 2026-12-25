@@ -47,7 +47,7 @@ pub use geometry::GeometryBatch;
 pub use rendertarget::RenderTargetStore;
 pub use sdf::{SdfPipelineStore, SdfCommand, SdfFill};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 /// Top-level renderer that owns the GPU context, sprite pipeline, and textures.
 pub struct Renderer {
@@ -85,7 +85,15 @@ impl Renderer {
     /// Create a new renderer attached to a winit window.
     pub fn new(window: std::sync::Arc<winit::window::Window>) -> Result<Self> {
         let scale_factor = window.scale_factor() as f32;
-        let gpu = GpuContext::new(window)?;
+        Ok(Self::on(GpuContext::new(window)?, scale_factor))
+    }
+
+    /// Create a renderer that only takes [pictures](Self::take_picture). It needs no display.
+    pub fn without_window(width: u32, height: u32) -> Result<Self> {
+        Ok(Self::on(GpuContext::without_window(width, height)?, 1.0))
+    }
+
+    fn on(gpu: GpuContext, scale_factor: f32) -> Self {
         let sprites = SpritePipeline::new(&gpu);
         let geometry = GeometryBatch::new(&gpu);
         let shaders = ShaderStore::new(&gpu);
@@ -100,7 +108,7 @@ impl Renderer {
             viewport_size: [logical_w, logical_h],
             ..Camera2D::default()
         };
-        Ok(Self {
+        Self {
             gpu,
             sprites,
             geometry,
@@ -119,14 +127,22 @@ impl Renderer {
             capture_pending: false,
             capture_options: crate::agent::CaptureFrameOptions::default(),
             capture_result: None,
-        })
+        }
+    }
+
+    /// Draw a frame and return it as a PNG.
+    pub fn take_picture(&mut self, frame: &mut Frame, options: crate::agent::CaptureFrameOptions) -> Result<Vec<u8>> {
+        self.capture_options = options;
+        self.capture_pending = true;
+        self.render_frame(frame)?;
+        self.capture_result.take().context("The picture could not be read from the GPU")
     }
 
     /// Draw a frame (see [`Scene`]), apply post-processing and present it. The frame is only sorted, so it
     /// can be drawn again.
     pub fn render_frame(&mut self, frame: &mut Frame) -> Result<()> {
-        let output = self.gpu.surface.get_current_texture()?;
-        let view = output.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let (texture, output) = self.gpu.next_texture()?;
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
 
         self.camera.x = frame.camera_x;
         self.camera.y = frame.camera_y;
@@ -195,10 +211,12 @@ impl Renderer {
         if self.capture_pending {
             self.capture_pending = false;
             let opts = self.capture_options.clone();
-            self.capture_result = self.capture_surface(&output.texture, &opts);
+            self.capture_result = self.capture_surface(&texture, &opts);
         }
 
-        output.present();
+        if let Some(output) = output {
+            output.present();
+        }
         Ok(())
     }
 
@@ -207,9 +225,7 @@ impl Renderer {
     pub fn resize(&mut self, physical_width: u32, physical_height: u32, scale_factor: f32) {
         if physical_width > 0 && physical_height > 0 {
             self.scale_factor = scale_factor;
-            self.gpu.config.width = physical_width;
-            self.gpu.config.height = physical_height;
-            self.gpu.surface.configure(&self.gpu.device, &self.gpu.config);
+            self.gpu.resize(physical_width, physical_height);
             // Camera uses logical pixels so 1 world unit ≈ 1 logical pixel at zoom 1
             self.camera.viewport_size = [
                 physical_width as f32 / scale_factor,

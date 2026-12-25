@@ -2,6 +2,7 @@
 
 use super::masks::{rect, world, Game};
 use super::*;
+use arcane_core::renderer::{Frame, Material, Renderer, Request, TextureSource};
 
 /// Two by two texels: red and green over blue and white.
 const FOUR: u32 = 70;
@@ -86,4 +87,29 @@ fn a_smooth_color_is_as_bright_as_a_crisp_one() {
         let got = shot.target.get_pixel(&shot.pixels, 32, 32)[0];
         assert!(got.abs_diff(want) <= 1, "smooth {smooth}, srgb {srgb}: {got}, want {want}");
     }
+}
+
+#[test]
+#[ignore] // requires GPU
+fn a_missing_image_is_pink_and_a_missing_normal_map_changes_nothing() {
+    let mut renderer = Renderer::without_window(64, 64).unwrap();
+    let missing = || TextureSource::File("no/such/hero.png".into());
+    let white = TextureSource::Pixels { width: 1, height: 1, rgba: vec![255; 4] };
+    renderer.handle(Request::Texture { id: 1, source: missing(), sampling: COLOR });
+    renderer.handle(Request::Texture { id: 2, source: white, sampling: COLOR });
+    renderer.handle(Request::Texture { id: 3, source: missing(), sampling: Sampling { smooth: true, srgb: false } });
+    // Refused by the store, not by the disk
+    renderer.handle(Request::Texture { id: 4, source: TextureSource::Pixels { width: 0, height: 0, rgba: vec![] }, sampling: COLOR });
+    renderer.handle(Request::Material { id: 1, material: Material { normal: 3, emissive: 0, emissive_intensity: 0.0 } });
+    let sprite = |texture_id, x, material_id| SpriteCommand { texture_id, material_id, ..rect([x, 0.0, 16.0, 64.0], [1.0; 4], 0, None) };
+    // A frame of an atlas is pink too, wherever it is in its sheet
+    let part = SpriteCommand { uv_x: 0.4, uv_y: 0.3, uv_w: 0.05, uv_h: 0.05, ..sprite(1, 0.0, 0) };
+    let mut frame = Frame {
+        passes: vec![world(vec![part, sprite(2, 16.0, 1), sprite(4, 32.0, 0)], vec![])], ..Default::default()
+    };
+    let png = renderer.take_picture(&mut frame, Default::default()).unwrap();
+    let picture = image::load_from_memory(&png).unwrap().to_rgba8();
+    let row: Vec<_> = [8, 24, 40, 56].map(|x| picture.get_pixel(x, 32).0).to_vec();
+    assert_eq!(row[..3], [[255, 0, 255, 255], [255; 4], [255, 0, 255, 255]]);
+    assert_ne!(row[3], [255, 0, 255, 255]);
 }

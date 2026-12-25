@@ -20,6 +20,11 @@ use arcane_core::scripting::{ArcaneRuntime, ImportMap};
 
 /// Type-check an entry file and run it without a window, for commands that then look at the game.
 pub fn load_headless(entry: &str) -> Result<ArcaneRuntime> {
+    load(entry, ArcaneRuntime::new_with_import_map)
+}
+
+/// The same in a runtime of another kind. `create` gets the folder of the entry file too.
+pub fn load(entry: &str, create: impl FnOnce(ImportMap, PathBuf) -> ArcaneRuntime) -> Result<ArcaneRuntime> {
     let entry_path =
         std::fs::canonicalize(entry).with_context(|| format!("Cannot find entry file: {entry}"))?;
     if !type_check::should_skip_type_check() {
@@ -27,7 +32,7 @@ pub fn load_headless(entry: &str) -> Result<ArcaneRuntime> {
     }
     let working_dir = std::env::current_dir().unwrap_or_else(|_| Path::new(".").to_path_buf());
     let base_dir = entry_path.parent().unwrap_or(Path::new(".")).to_path_buf();
-    let mut runtime = ArcaneRuntime::new_with_import_map(create_import_map(&working_dir), base_dir);
+    let mut runtime = create(create_import_map(&working_dir), base_dir);
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?

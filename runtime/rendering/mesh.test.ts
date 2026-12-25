@@ -32,14 +32,14 @@ describe("drawMesh", () => {
     const [plain, all] = recordFrame(() => {
       drawMesh(mesh, { textureId: 1, x: 0, y: 0 });
       drawMesh(mesh, {
-        textureId: 1, x: 0, y: 0, layer: -3, depth: 7.5, translucent: true, opacity: 0.5, blendMode: "screen",
+        textureId: 1, x: 0, y: 0, layer: -3, depth: 7.5, opacity: 0.5, blendMode: "screen",
         tint: { r: 0.25, g: 0.5, b: 0.75, a: 1 }, materialId, screenSpace: true,
       });
     }).meshes;
     assert.deepEqual([plain.layer, plain.depth, plain.materialId, plain.blendMode, plain.screenSpace], [0, undefined, 0, "alpha", false]);
     assert.deepEqual(
-      [all.layer, all.depth, all.translucent, all.opacity, all.blendMode, all.tint, all.materialId, all.screenSpace],
-      [-3, 7.5, true, 0.5, "screen", { r: 0.25, g: 0.5, b: 0.75, a: 1 }, materialId, true],
+      [all.layer, all.depth, all.opacity, all.blendMode, all.tint, all.materialId, all.screenSpace],
+      [-3, 7.5, 0.5, "screen", { r: 0.25, g: 0.5, b: 0.75, a: 1 }, materialId, true],
     );
   });
 

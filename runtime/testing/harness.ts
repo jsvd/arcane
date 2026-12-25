@@ -287,7 +287,8 @@ declare const __reportTest: (
   error?: string,
 ) => void;
 
-(globalThis as any).__runTests = async () => {
+// Run the tests with `name` in their full name, or all of them
+(globalThis as any).__runTests = async (name = "") => {
   let total = 0;
   let passed = 0;
   let failed = 0;
@@ -296,6 +297,7 @@ declare const __reportTest: (
 
   for (const suite of suites) {
     for (const test of suite.tests) {
+      if (!`${suite.name} > ${test.name}`.includes(name)) continue;
       total++;
       try {
         const result = test.fn();

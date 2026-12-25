@@ -68,14 +68,10 @@ declare module "@arcane/runtime/rendering" {
        * Order within the layer: greater is nearer. Any finite numbers work, such as the y of the feet. Sprites
        * with a depth cover those without one, and it does not matter which is drawn first. Shapes are always on top.
        *
-       * Pixels with an alpha below 0.5 are left out and the others are opaque, so holes in a texture show what is
-       * behind them. A sprite with an opacity or tint alpha below 1, another blend mode or a `shaderId` is
-       * blended instead, over everything that is further away. So is one that is `translucent`.
+       * Holes and soft edges of a texture show what is behind them.
        * Default: none, which keeps the order of drawing. Not used for the `shadow`.
        */
       depth?: number;
-      /** With a `depth`: the texture has pixels to look through, such as glass or smoke. Default: false. */
-      translucent?: boolean;
       /**
        * UV sub-rectangle for atlas/sprite-sheet textures.
        * All values are normalized 0.0-1.0 (fraction of full texture).
@@ -686,8 +682,6 @@ declare module "@arcane/runtime/rendering" {
       materialId?: MaterialId;
       /** Order within the layer, as in drawSprite(). Greater is nearer. */
       depth?: number;
-      /** With a `depth`: the sheet has pixels to look through. */
-      translucent?: boolean;
       /** For animated sprites: frame index (0-based). */
       frame?: number;
   };
@@ -3012,7 +3006,7 @@ declare module "@arcane/runtime/rendering" {
   export declare function createMaterial(options: MaterialOptions): MaterialId;
 
   /** How to draw a mesh. What is not explained here works as in `drawSprite()`. */
-  export type MeshOptions = Placement & Pick<SpriteOptions, "layer" | "depth" | "translucent" | "tint" | "opacity" | "blendMode" | "screenSpace" | "shaderId" | "materialId"> & {
+  export type MeshOptions = Placement & Pick<SpriteOptions, "layer" | "depth" | "tint" | "opacity" | "blendMode" | "screenSpace" | "shaderId" | "materialId"> & {
       textureId: TextureId;
       /** Where the vertices are now, for example from `deformMesh()`. Default: at rest, which uploads nothing. */
       vertices?: Float32Array;
@@ -4523,7 +4517,8 @@ declare module "@arcane/runtime/rendering" {
    * Load a texture from a PNG file path. Returns an opaque texture handle.
    * Caches by path and filtering -- loading the same one twice returns the same handle.
    *
-   * @param path - File path to a PNG image (relative to project root).
+   * @param path - A PNG file, relative to the folder of the entry file: from `src/visual.ts`, "assets/hero.png" is
+   *   `src/assets/hero.png`. If it cannot be read, the terminal says why and everything drawn with it is pink.
    * @param options - Optional texture loading options.
    * @param options.filtering - Texture filtering mode. Default: "nearest" (crisp pixels).
    * @returns Texture handle for use with drawSprite(), createTilemap(), etc.

@@ -88,8 +88,8 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
     assert_eq!((world.sdf[0].x, world.sdf[0].y, world.sdf[0].layer, world.sdf[0].mask), (1.0, 2.0, 9, 2));
 
     // Masks count from 1. The second lies within the first.
-    assert_eq!((sprite.mask, sprite.depth, sprite.translucent), (0, None, false));
-    assert_eq!((masked.mask, masked.depth, masked.translucent, masked.w), (2, Some(1.5), true, 2.0));
+    assert_eq!((sprite.mask, sprite.depth), (0, None));
+    assert_eq!((masked.mask, masked.depth, masked.w), (2, Some(1.5), 2.0));
     let [outer, inner] = &world.masks[..] else { panic!("{:?}", world.masks) };
     assert_eq!((outer.within, outer.inverted, inner.within, inner.inverted), (0, false, 1, true));
     assert_eq!((outer.world.sprites[0].w, outer.world.shapes.len(), outer.screen.sprites.len()), (9.0, 0, 0));

@@ -41,11 +41,16 @@ pub fn run_test_file(path: &Path) -> anyhow::Result<TestSummary> {
 
 /// Run a single `.test.ts` file in V8 with import map support.
 pub fn run_test_file_with_import_map(path: &Path, import_map: ImportMap) -> anyhow::Result<TestSummary> {
+    run_named_tests(path, import_map, None)
+}
+
+/// The same for the tests with `name` in their name or that of their suite. Without one, all of them.
+pub fn run_named_tests(path: &Path, import_map: ImportMap, name: Option<&str>) -> anyhow::Result<TestSummary> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
 
-    rt.block_on(run_test_file_async(path, import_map))
+    rt.block_on(run_test_file_async(path, import_map, name))
 }
 
 #[deno_core::op2(fast)]
@@ -83,7 +88,7 @@ deno_core::extension!(
     ops = [op_report_test],
 );
 
-async fn run_test_file_async(path: &Path, import_map: ImportMap) -> anyhow::Result<TestSummary> {
+async fn run_test_file_async(path: &Path, import_map: ImportMap, name: Option<&str>) -> anyhow::Result<TestSummary> {
     let state = Rc::new(RefCell::new(TestRunnerState {
         summary: TestSummary::default(),
         results: Vec::new(),
@@ -139,9 +144,10 @@ async fn run_test_file_async(path: &Path, import_map: ImportMap) -> anyhow::Resu
         .map_err(|e| anyhow::anyhow!("{e}"))?;
 
     // Run the collected tests
+    let name = name.map_or("undefined".into(), |name| deno_core::serde_json::Value::from(name).to_string());
     let promise = runtime.execute_script(
         "<run_tests>",
-        "(async () => { await globalThis.__runTests(); })()",
+        format!("(async () => {{ await globalThis.__runTests({name}); }})()"),
     ).map_err(|e| anyhow::anyhow!("{e}"))?;
 
     let resolve = runtime.resolve(promise);
