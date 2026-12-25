@@ -213,3 +213,47 @@ To put things in place for a test, change the state of a world: `{ ...world, sta
 - `execute_action` and `simulate_action` return `status`, `tick`, `events` and `changes`, not the whole state. Name the parts that you want in `paths`. `list_actions` returns `{ tick, world, actions }`. See [Agent tooling](agent-tooling.md).
 - `get_frame_stats` returns `{ fps, frame_ms, script_ms, draw_calls, render_passes }`. `script_ms` was `frame_time_ms`, and `draw_calls` was the number of sprites.
 - The MCP server and the inspector answer only programs on the same computer, and no web pages.
+
+### 5. Delete what the engine does now
+
+The type check finds what is broken. It does not find code of yours that still works and is no longer needed. This prints where a game may have some:
+
+```bash
+grep -rnE "matchMedia|visibilitychange|Date\.now|setInterval|requestAnimationFrame|registerHooks|zlib|deflate|process\.env|tools/list\b|new WebSocket|Math\.abs\(getActionValue|@types/node" src tools package.json
+```
+
+A hit is a place to look at, and not a mistake. In a game of 9,600 lines it found six of the thirteen things that its author took out later. The table has the rest. Take one thing out at a time, and run the tests after each.
+
+| If your game has | The engine has |
+| --- | --- |
+| **Fingers and pads** | |
+| Code that guesses which finger is which, by distance | `getTouches()`. Each finger keeps its `id` until one frame after it was lifted, then with `phase: "end"` |
+| A stick for the thumb that you draw and follow | `setTouchControls(input, { stick: "left", buttons })`. The game reads it as the stick of a gamepad |
+| A second set of actions for menus, or a timer against a stick that flies past | `isActionPressed()` is true once when a stick is pushed |
+| `Math.abs()` or a sum around the values of a stick | `getActionValue()` is from 0 to 1 in each direction |
+| `matchMedia` for fingers, or for less motion | `isTouchDevice()` and `prefersReducedMotion()` |
+| **Leaving and saving** | |
+| A clock that notices that the player was away, or a save every second | `isLeaving()` is true in the last frame before the page is hidden or the window closes |
+| **Drawing** | |
+| Pictures of discs, rings or lines because shapes had steps | Edges of shapes are smooth |
+| A second font for bold text | An outline in the color of the letters has no seam. It does not move the letters apart |
+| Layers that only keep sprites in order | Sprites of one layer are drawn in the order of the calls |
+| A texture written to a file only to smooth it | `uploadRgbaTexture(…, { filtering: "linear" })` |
+| Copies of a shader because all sprites shared its numbers | `setShaderParam()` counts for the sprites that are drawn after it |
+| **Sound** | |
+| Timers or a long file for notes that follow each other | `playSound(note, { delay: 400 })`, in milliseconds |
+| Volume and side of a sound at a place, worked out by hand | `playSoundAt()` with `maxDistance` and `refDistance` |
+| A script that compares names of sounds with a folder | `arcane check` says which images and sounds do not exist |
+| **Ways and levels** | |
+| A search of your own for bodies that jump or move freely | `findPlacePath()` |
+| An action or a variable that opens the game at a level | `startOptions({ level: 1 })`, then `arcane dev --set level=3`, and `?level=3` in a page with `--debug` |
+| **Tools** | |
+| A loop that plays many games with a scripted player | `playCorpus()` |
+| `registerHooks` so that Node finds `@arcane/runtime` | `node --import ./runtime/node.mjs tools/measure.ts` |
+| A hidden window and a client for the MCP server, to take pictures | `arcane call src/visual.ts play_frames '{"steps":[{"frames":60}],"capture":"walk.png"}'` |
+| Code that writes PNG files | `encodePng()` in `runtime/assets/png.mjs` |
+| A script that opens the page in a browser, with fingers and a notch | `node runtime/browser/play.mjs dist/web '["title"]'` |
+| `@types/node` only so that `tools/` is checked | `arcane check` looks at `tools/` without it too |
+| An icon or a manifest that you add to the page after the build | `--icon icon.png` of `runtime/browser/build.mjs` |
+
+[Corrections of old mistakes](#3-look-at-the-game), such as images that you made darker or a minus for a gamepad, are in step 3, because they do harm now.
