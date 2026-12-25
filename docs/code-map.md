@@ -272,6 +272,13 @@ arcane/
 │   │   ├── query.ts               — queryAABB(), raycast(), getContacts()
 │   │   └── index.ts               — Barrel export (aabb helpers + physics engine API)
 │   ├── assets/                    — Build time only: *.assets.json into checked sheets and a module. Games never import it
+│   │   ├── build.ts, build.mjs    — buildAssets(), and the command with files: --check, --page, --generate
+│   │   ├── manifest.ts, sheet.ts, generators.ts, compare.ts, image.ts, png.mjs — Its parts
+│   │   ├── page.ts                — All sprites on one picture, to look at
+│   │   ├── sculpt.ts              — sculpt(), and all that a script in tools/ needs for figures and things
+│   │   ├── solids.ts              — ball(), limb(), box(), lathe(), clay(), and ways to place them
+│   │   ├── painter.ts             — paint(): the three views, light, edges, outline, normal and glow maps
+│   │   └── sculpture.ts, workshop.mjs — Frames and manifest of a sculpture, and its files and workers
 │   ├── rendering/
 │   │   ├── types.ts               — TextureId, SpriteOptions, CameraState, TilemapId
 │   │   ├── atlas.ts               — SpriteAtlas: loadAtlasFromDef(), UV normalization, tag queries

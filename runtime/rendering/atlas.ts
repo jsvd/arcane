@@ -70,6 +70,8 @@ export type PackDefinition = {
 export type LoadAtlasOptions = {
   /** Base path to prepend to sheet paths. */
   basePath?: string;
+  /** As in `loadTexture()`. Default: "nearest", crisp pixels. "linear" is for smooth pictures that are drawn at another size. */
+  filtering?: "nearest" | "linear";
 };
 
 /** Options for drawing a sprite from an atlas. */
@@ -258,7 +260,7 @@ export function loadAtlasFromDef(
   def: PackDefinition,
   options: LoadAtlasOptions = {}
 ): SpriteAtlas {
-  return createAtlas(def, loadTexture((options.basePath ?? "") + def.primarySheet));
+  return createAtlas(def, loadTexture((options.basePath ?? "") + def.primarySheet, { filtering: options.filtering }));
 }
 
 function createAtlas(def: Omit<PackDefinition, "primarySheet">, textureId: TextureId): SpriteAtlas {

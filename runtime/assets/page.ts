@@ -3,8 +3,8 @@ import type { FrameDef, PackDefinition } from "../rendering/atlas.ts";
 import { createImage, crop, visibleBounds } from "./image.ts";
 import type { Image, Rect } from "./image.ts";
 
-/** One line of the page: a name, and the frames of a sprite in their order. */
-export type Shown = Readonly<{ name: string; pictures: readonly Image[] }>;
+/** A sprite of a sheet, and its frames in their order. */
+export type Shown = Readonly<{ sheet: string; name: string; pictures: readonly Image[] }>;
 
 /** Letters of 3 x 5 pixels. Each has five rows as octal digits, from the top: 4 is the left pixel, 2 the middle, 1 the right. */
 const LETTERS: Readonly<Record<string, string>> = {
@@ -14,11 +14,8 @@ const LETTERS: Readonly<Record<string, string>> = {
 };
 const BACKDROP = [96, 100, 110, 255], INK = [255, 255, 255, 255];
 const WIDTH = 1400, GAP = 10, LINE = 14;
-/** Small frames are drawn about as high as this, by a whole number, with the original size below. */
-const ENLARGED = 96;
-
-const blockWidth = ({ name, pictures }: Shown): number => Math.max(name.length * 8, pictures.reduce((sum, { width }) => sum + width * scaleOf(pictures) + 2, 0));
-const scaleOf = (pictures: readonly Image[]): number => Math.max(1, Math.min(6, Math.floor(ENLARGED / Math.max(...pictures.map(({ height }) => height)))));
+/** Sheets with small sprites are enlarged by a whole number, up to about this height, with the original size below. */
+const ENLARGED = 110;
 
 /** Put a picture over the page, each of its pixels `scale` pixels wide. */
 function stamp(page: Image, { width, height, data }: Image, x: number, y: number, scale: number): void {
@@ -44,30 +41,32 @@ function write(page: Image, text: string, x: number, y: number): void {
 
 /** Sprites one after the other, as text in a book. A long animation goes on in the next line. */
 export function pageOf(sprites: readonly Shown[]): Image {
-  const blocks = sprites.flatMap((sprite): Shown[] => {
-    const all: Image[][] = [[]];
-    for (const picture of sprite.pictures) {
-      const last = all[all.length - 1];
-      if (last.length > 0 && blockWidth({ name: "", pictures: [...last, picture] }) > WIDTH - 2 * GAP) all.push([picture]);
-      else last.push(picture);
-    }
-    return all.map((pictures) => ({ name: sprite.name, pictures }));
-  });
+  const tallest: Record<string, number> = {};
+  for (const { sheet, pictures } of sprites) tallest[sheet] = Math.max(tallest[sheet] ?? 1, ...pictures.map(({ height }) => height));
+  const places: { text: string; pictures: Image[]; scale: number; x: number; y: number; high: number }[] = [];
   let [x, y, row] = [GAP, GAP, 0];
-  const places = blocks.map((block) => {
-    const { pictures } = block;
-    const scale = scaleOf(pictures), high = Math.max(...pictures.map(({ height }) => height));
-    const width = blockWidth(block);
-    if (x > GAP && x + width > WIDTH - GAP) { x = GAP; y += row + GAP; row = 0; }
-    const at = { ...block, x, y, scale, high };
-    x += width + 2 * GAP;
-    row = Math.max(row, LINE + high * scale + (scale > 1 ? high + 4 : 0));
-    return at;
-  });
+  for (const { sheet, name, pictures } of sprites) {
+    const scale = Math.max(1, Math.min(6, Math.floor(ENLARGED / tallest[sheet])));
+    const text = `${sheet} ${name}`;
+    const widthOf = (some: readonly Image[]): number => Math.max(text.length * 8, some.reduce((sum, { width }) => sum + width * scale + 2, 0));
+    const lines: Image[][] = [[]];
+    for (const picture of pictures) {
+      const line = lines[lines.length - 1];
+      if (line.length > 0 && widthOf([...line, picture]) > WIDTH - 2 * GAP) lines.push([picture]);
+      else line.push(picture);
+    }
+    for (const line of lines) {
+      const width = widthOf(line), high = Math.max(...line.map(({ height }) => height));
+      if (x > GAP && x + width > WIDTH - GAP) { x = GAP; y += row + GAP; row = 0; }
+      places.push({ text, pictures: line, scale, x, y, high });
+      x += width + 2 * GAP;
+      row = Math.max(row, LINE + high * scale + (scale > 1 ? high + 4 : 0));
+    }
+  }
   const page = createImage(WIDTH, y + row + GAP);
   for (let i = 0; i < page.data.length; i += 4) page.data.set(BACKDROP, i);
-  for (const { name, pictures, x, y, scale, high } of places) {
-    write(page, name, x, y);
+  for (const { text, pictures, scale, x, y, high } of places) {
+    write(page, text, x, y);
     pictures.reduce((at, picture) => { stamp(page, picture, at, y + LINE, scale); return at + picture.width * scale + 2; }, x);
     if (scale > 1) pictures.reduce((at, picture) => { stamp(page, picture, at, y + LINE + high * scale + 4, 1); return at + picture.width + 2; }, x);
   }
@@ -89,6 +88,6 @@ export function picturesOf({ id, primarySheet, channels = {}, sprites }: PackDef
     const [left, top] = [Math.min(...seen.map(({ x }) => x)), Math.min(...seen.map(({ y }) => y))];
     const part = { w: Math.max(...seen.map(({ x, w }) => x + w)) - left, h: Math.max(...seen.map(({ y, h }) => y + h)) - top };
     const cut = (sheet: Image, { x, y }: Rect): Image => crop(sheet, { x: x + left, y: y + top, ...part });
-    return { name: `${id} ${name}`, pictures: [...frames.map((rect) => cut(color, rect)), ...others.map((sheet) => cut(sheet, frames[0]))] };
+    return { sheet: id, name, pictures: [...frames.map((rect) => cut(color, rect)), ...others.map((sheet) => cut(sheet, frames[0]))] };
   });
 }

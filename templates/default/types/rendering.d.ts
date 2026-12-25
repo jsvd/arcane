@@ -664,6 +664,8 @@ declare module "@arcane/runtime/rendering" {
   export type LoadAtlasOptions = {
       /** Base path to prepend to sheet paths. */
       basePath?: string;
+      /** As in `loadTexture()`. Default: "nearest", crisp pixels. "linear" is for smooth pictures that are drawn at another size. */
+      filtering?: "nearest" | "linear";
   };
   /** Options for drawing a sprite from an atlas. */
   export type AtlasSpriteOptions = {
