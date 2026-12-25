@@ -749,7 +749,7 @@ export async function createSession(project: Project, { saved, hasPerson = false
       const { words, reply: more, who: doer = who }: Done = isAsking
         ? { words: `Ask to show ${asked!.words}`, reply: { asked: true, hint: "The page belongs to the person, so they see a button. wait_for_news says whether they looked. simulate_action works at once, on your side only" } }
         : await tools[name as ToolName](args, who);
-      if (words && who === "person" && !["keep_version", "say_why"].includes(name)) isAskedWhy = false;
+      if (words && (who === "person" || !hasPerson) && !["keep_version", "say_why", "offer_change"].includes(name)) isAskedWhy = false;
       // A drag over the timeline is one thing that someone did
       if (name === "go_to" && log.at(-1)?.tool === "go_to" && log.at(-1)!.who === who) log.pop();
       if (words) log.push({ who: doer, tool: name as ToolName, words });
