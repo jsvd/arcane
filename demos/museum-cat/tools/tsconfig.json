@@ -1,0 +1,6 @@
+{
+  "extends": "../../../tsconfig.json",
+  // Without the types of Node: whatever comes from there may be anything, as in `arcane check`
+  "include": ["*.ts", "../../../cli/src/commands/node.d.ts"],
+  "exclude": []
+}

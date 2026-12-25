@@ -425,6 +425,7 @@ arcane/
 │   ├── lighting-showcase/         — Phase 19 demo: point/directional/spot lights, GI, day/night
 │   ├── menu-flow/                 — Phase 10 demo: scene management, save/load, menu flow
 │   ├── msdf-text-showcase/        — MSDF text rendering: outlines, shadows, crisp scaling
+│   ├── museum-cat/                — A finished game: five rooms, menus, saves, sounds, a phone. src/ is the game, tools/ makes its pictures and sounds and plays it in Chromium, assets/ is what they made
 │   ├── parallax-scroller/         — Phase 13 demo: parallax scrolling + camera features
 │   ├── physics-playground/        — Phase 11 demo: rigid body physics sandbox
 │   ├── platformer/                — Phase 4 demo: gravity, platforms, coins, text HUD, UI bars

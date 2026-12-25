@@ -14,6 +14,11 @@ const root = join(import.meta.dirname, "..");
 /** Each has to work with keys and on a touch screen. */
 export const GAMES = [
   {
+    folder: "museum-cat", title: "The Museum Cat", entry: "demos/museum-cat/src/visual.ts",
+    shows: "You are a cat in a museum at night. Push the vases from their stands, and be asleep on your cushion before a guard is sure of what he saw. Five rooms, with high shelves, lamps to switch off and a dog that hears you.",
+    play: "On a phone, the left thumb walks, and gently pushed it sneaks. Jump, Paw and Meow are on the right. With keys: arrows, Shift, Space, E and M. A gamepad works too.",
+  },
+  {
     folder: "gatehouse", title: "The Gatehouse", entry: "demos/two-storey-encounter/encounter-visual.ts",
     shows: "A building with two floors, a guard with a key, a bat and a floor that breaks. Turns, lamps that light only what they see, and saved games.",
     play: "Click or tap to walk and act. The arrow keys walk too, and the line below the picture names the other keys.",
@@ -72,7 +77,7 @@ li .soft { margin-top: .35rem; }
 <ul>
 ${GAMES.map(({ folder, title, shows, play }) => `<li><a href="${folder}/"><h2>${title}</h2><p>${shows}</p><p class="soft">${play}</p></a></li>`).join("\n")}
 </ul>
-<p class="soft">The games need a browser with WebGPU. They were tried only in Chromium on Linux, without a real graphics card. Firefox, Safari and real phones were not tried. Sound starts with the first click, touch or key. Saved games stay in this browser.</p>
+<p class="soft">The games need a browser with WebGPU. They were tried only in Chromium on Linux, without a real graphics card, and an earlier version of The Museum Cat on one iPhone. Firefox and other phones were not tried. Sound starts with the first click, touch or key. Saved games stay in this browser.</p>
 <p class="soft"><a href="${source}/tree/${revision}/demos">Source of the games</a>, revision ${revision.slice(0, 8)}. <a href="${source}/blob/${revision}/docs/browser.md">How a game is built for a browser</a>.</p>
 <script type="module">
 if (!await navigator.gpu?.requestAdapter()) document.querySelector("#missing").hidden = false;
