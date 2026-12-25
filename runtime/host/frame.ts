@@ -383,10 +383,10 @@ function startShaders(): void {
  */
 export function skipFrame(): void {
   mainSurface.clear();
-  mist = null;
   for (const target of begun) target.kept = true;
   if (!begun.length) startShaders(); // What was drawn into a target still needs them
   endTarget();
+  mist = null;
   startLighting();
 }
 
