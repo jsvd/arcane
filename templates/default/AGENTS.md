@@ -67,7 +67,7 @@ renderWorld(state, ctx.viewport.width, ctx.viewport.height);
 1. **Read** [docs/drawing.md](docs/drawing.md) and the [guides for your kind of game](docs/game-patterns.md#recommended-reading-by-genre).
 2. **Write a small change** and a test for it.
 3. **Check it:** `arcane test` checks types and runs the tests. `/check` does the same. With a type error the window goes on with the old code, so do this after every edit.
-4. **Look at it:** `arcane dev`, or `/start`, which never opens a second window. Saved files load by themselves.
+4. **Look at it:** `arcane dev`, or `/start`, which never opens a second window. Saved files load by themselves. [Pictures after certain keys](docs/drawing.md#look-at-it) need no screen.
 5. **Commit,** and go on.
 
 Assets: `/sprite player spaceship` and `/sound explosion laser` find free packs and write the code. See [docs/assets.md](docs/assets.md).
@@ -85,7 +85,7 @@ arcane test [path]                # Types once, then all *.test.ts files, or tho
 arcane check                      # Types only
 arcane dev                        # Window with src/visual.ts. Loads saved files
 arcane describe src/visual.ts     # The state as text, without a window
-arcane call src/visual.ts <tool>  # Play and look without a window
+arcane call src/visual.ts <tool>  # Play and look without a window. --help lists the tools
 arcane understand                 # Outline a game made with defineGame: rules, events, invariants, fields
 ```
 

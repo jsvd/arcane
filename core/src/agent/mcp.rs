@@ -142,7 +142,7 @@ pub fn describe_tools() -> String {
         let parameters = if parameters.is_empty() { String::new() } else { format!(" {{{}}}", parameters.join(", ")) };
         format!("  {}{parameters}\n      {}\n", tool.name, tool.description)
     });
-    lines.collect::<String>() + &format!("  Only in arcane dev: {}\n", NEEDS_WINDOW.join(", "))
+    format!("{}  Only in arcane dev: {}\n", lines.collect::<String>(), NEEDS_WINDOW.join(", "))
 }
 
 fn unknown_tool(name: &str) -> String {

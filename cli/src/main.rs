@@ -59,6 +59,9 @@ enum Commands {
     /// Example: arcane call game.ts execute_action '{"name":"hit"}' execute_action '{"name":"rest"}' get_state
     ///
     /// Each action prints its events and what it changed. The whole state is only needed once, at the end.
+    ///
+    /// A picture after a second with a key held, on a computer without a display too:
+    /// arcane call game.ts play_frames '{"steps":[{"keys":["ArrowRight"],"frames":60}],"capture":"walk.png"}'
     #[command(after_long_help = commands::call::tools_help())]
     Call {
         /// Path to the TypeScript entry file
@@ -131,7 +134,7 @@ enum Commands {
         #[arg(long)]
         browser: Option<String>,
     },
-    /// Capture a screenshot from the running game window
+    /// Capture a screenshot from the running game window. For one after certain keys, see `arcane call --help`
     Screenshot {
         /// Output file path (e.g. "screenshot.png")
         output: String,

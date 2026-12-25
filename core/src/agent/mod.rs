@@ -110,8 +110,8 @@ impl InspectorResponse {
 
     /// There is no window or GPU to take a picture of.
     pub fn no_picture() -> Self {
-        let error = "Cannot capture a picture: this game runs without a window. Nothing was done. \
-                     Use arcane dev, or leave out the capture";
+        let error = "Cannot capture a picture: this game runs without a window. Nothing was done. Use arcane dev, or name \
+                     a file in arcane call: play_frames '{\"steps\":[{\"keys\":[\"d\"],\"frames\":60}],\"capture\":\"walk.png\"}'";
         Self { status: 501, ..Self::json(json!({ "code": "unsupported", "error": error }).to_string()) }
     }
 

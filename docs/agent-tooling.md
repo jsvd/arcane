@@ -33,6 +33,7 @@ All engine operations are available as CLI commands:
 | `arcane explain <field>` | Which rules changed a field in a tick, and why. `--writers` lists all that were seen to write it |
 | `arcane impact <target>` | What a change of a field, rule or event can reach, and which tests to run first |
 | `arcane call <entry.ts> <tool> [json] ...` | Send [MCP tools](#the-same-without-a-window) to a game without a window, in one process |
+| `arcane screenshot <file>` | A picture of the running window. `arcane call` takes one [at an exact moment](#the-same-without-a-window), also without a display |
 | `arcane catalog [pack-id]` | Browse and select CC0 sprites/sounds in a visual browser UI. Persistent cross-pack cart. `--sounds` for sound packs, `--browser <app>` to choose browser |
 
 ## MCP Server
@@ -192,7 +193,18 @@ arcane call demos/roguelike/encounter-visual.ts \
 
 **One `get_state` at the end is enough.** Each `execute_action` already prints its events and what it changed. A whole state after every action costs several times as much to read.
 
-It stops with exit code 1 at the first tool that fails. No frame runs unless `play_frames` asks for it. There is no picture: `capture_frame`, and `play_frames` with `capture`, answer with the code `unsupported` before anything runs.
+**Pictures.** `play_frames` with the name of a file as `capture` writes a picture of its last frame, 800 by 600 pixels. It needs no display, only a graphics device or a Vulkan driver for the CPU (Ubuntu: `mesa-vulkan-drivers`):
+
+```bash
+arcane call src/visual.ts \
+  play_frames '{"steps":[{"keys":["ArrowRight"],"frames":60}],"capture":"look/walks.png"}' \
+  play_frames '{"steps":[{"frames":30}],"capture":"look/stands.png"}' \
+  get_state
+```
+
+Such an answer leaves out `frames`, and still has the tick, the probes and the `paths` of the last one. The game finds no saves, and what it saves is forgotten.
+
+It stops with exit code 1 at the first tool that fails. No frame runs unless `play_frames` asks for it. `capture_frame`, and `play_frames` with `"capture": true`, answer with the code `unsupported` before anything runs.
 
 ### Questions about the rules
 

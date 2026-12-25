@@ -4,8 +4,31 @@
 // Needs xvfb-run and a Vulkan driver, like smoke-demos.sh. The game in scripts/agent/clock.ts shows its
 // tick in every frame, so the pictures are compared with something that the protocol does not know.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openWindow, root, shownTick, sleep } from "./agent/window.mjs";
+import { binary, openWindow, root, shownTick, sleep } from "./agent/window.mjs";
+
+{
+  // Without a window and without a display
+  const folder = mkdtempSync(join(tmpdir(), "arcane-pictures-"));
+  const { DISPLAY, WAYLAND_DISPLAY, ...env } = process.env;
+  const call = (...words) => spawnSync(binary, ["call", join(root, "scripts/agent/clock.ts"), ...words], {
+    cwd: folder, encoding: "utf8", env: { ...env, ARCANE_SKIP_TYPE_CHECK: "1" },
+  });
+  const play = (frames, capture) => ["play_frames", JSON.stringify({ steps: [{ keys: ["d"], frames }], capture, paths: ["walked"] })];
+  const { status, stdout, stderr } = call(...play(30, "look/a.png"), "execute_action", '{"name":"walk"}', ...play(5, "b.png"));
+  assert.equal(status, 0, stderr);
+  const answers = stdout.trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(answers.map(({ tick }) => tick), [30, 31, 36]);
+  assert.deepEqual([answers[0].picture, answers[2].picture, answers[2].view, answers[2].frames], ["look/a.png", "b.png", { walked: 36 }, undefined]);
+  assert.deepEqual(["look/a.png", "b.png"].map((file) => shownTick(readFileSync(join(folder, file), "base64"))), [30, 36]);
+  const refused = call(...play(1, "c.gif"));
+  assert.ok(refused.status !== 0 && /name of a \.png file/.test(refused.stdout) && !existsSync(join(folder, "c.gif")), refused.stdout);
+  rmSync(folder, { recursive: true });
+  console.log("ok    arcane call writes pictures of the frames that it says, without a display");
+}
 
 const window = await openWindow(join(root, "scripts/agent/clock.ts"));
 const { http, get, post, call } = window;

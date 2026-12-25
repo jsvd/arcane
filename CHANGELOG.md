@@ -72,6 +72,7 @@ All notable changes to Arcane are documented here.
 - **A floor to stand on in `cutaway()`** — a last argument names who needs the floor under their feet, such as the hero. It stays, also if someone is behind it
 - **`toLinear()` and `fromLinear()`** in `@arcane/runtime/ui` — a color as amounts of light, and back. For lights and parameters of your own shaders, where `to_linear()` does the same in WGSL
 - **`arcane call --help` lists the tools** with their arguments, and an unknown tool is answered with the names of the known ones (#185)
+- **Pictures from `arcane call`** — `play_frames` with a file name as `capture` plays keys and writes a picture of the last frame. It needs no window and no display, only a graphics device or a Vulkan driver for the CPU: `arcane call src/visual.ts play_frames '{"steps":[{"keys":["d"],"frames":60}],"capture":"walk.png"}'` (#185)
 
 ### Documentation
 - **Examples in the guides are type-checked** — by the new `scripts/check-guides.mjs`, which also compares links, modules, commands and options with the engine. About 170 lines did not fit it and are corrected, most of them for SDF shapes, which take points as `{ x, y }` and a glow with `spread`. Others were gamepads, the mouse in UI widgets, hex tilemaps, polygon bodies, particle gravity and scene transitions

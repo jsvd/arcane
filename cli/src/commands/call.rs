@@ -1,20 +1,31 @@
-use anyhow::{bail, Result};
-use arcane_core::agent::{dispatch, mcp};
-use serde_json::Value;
+use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
 
-use super::load_headless;
+use anyhow::{bail, Context, Result};
+use arcane_core::agent::{dispatch, mcp, CaptureFrameOptions, InspectorRequest, InspectorResponse};
+use arcane_core::renderer::Renderer;
+use arcane_core::scripting::frame_ops::{FrameInput, Viewport};
+use arcane_core::scripting::render_ops::RenderBridgeState;
+use arcane_core::scripting::ArcaneRuntime;
+use serde_json::{Map, Value};
+
+use super::{load, load_headless};
 
 /// Run the `arcane call` command: load a game without a window and send it the requests of MCP tools,
 /// in order. Prints one line of JSON per request. Stops at the first one that fails, because the later
 /// ones were meant for a game where it worked.
 pub fn run(entry: String, requests: Vec<String>) -> Result<()> {
     let requests = parse(&requests)?;
-    let mut runtime = load_headless(&entry)?;
+    // Only pictures need a graphics device
+    let (mut runtime, mut camera) = if requests.iter().any(|(_, arguments)| arguments["capture"].is_string()) {
+        let (runtime, camera) = Camera::open(&entry)?;
+        (runtime, Some(camera))
+    } else {
+        (load_headless(&entry)?, None)
+    };
     for (tool, arguments) in requests {
-        let response = match mcp::tool_request(tool, &arguments) {
-            Ok(request) => dispatch::handle_request(&mut runtime, request),
-            Err(response) => response,
-        };
+        let response = answer(&mut runtime, camera.as_mut(), tool, arguments)?;
         // Some tools answer with indented JSON
         match serde_json::from_str::<Value>(&response.body) {
             Ok(body) => println!("{body}"),
@@ -25,6 +36,75 @@ pub fn run(entry: String, requests: Vec<String>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn answer(
+    runtime: &mut ArcaneRuntime, camera: Option<&mut Camera>, tool: &str, mut arguments: Value,
+) -> Result<InspectorResponse> {
+    let file = arguments["capture"].as_str().map(str::to_string);
+    if let Some(file) = &file {
+        if !file.ends_with(".png") {
+            return Ok(InspectorResponse::bad_request("\"capture\" must be the name of a .png file"));
+        }
+        arguments["capture"] = true.into();
+    }
+    let request = match mcp::tool_request(tool, &arguments) {
+        Ok(request) => request,
+        Err(response) => return Ok(response),
+    };
+    match (request, camera) {
+        (InspectorRequest::PlayFrames { params, capture }, Some(camera)) if capture.is_some() == file.is_some() => {
+            let mut response = dispatch::handle_request(runtime, InspectorRequest::PlayFrames { params, capture: None });
+            if response.status < 400 {
+                // Also without a file: what a frame sets, such as a shader parameter, lasts
+                let png = camera.draw(capture.unwrap_or_default())?;
+                if let Some(file) = file {
+                    write(Path::new(&file), &png).with_context(|| format!("Cannot write {file}"))?;
+                    // The picture stands for the frames. A line for each of them would be 13 KB for one second
+                    let mut body: Map<String, Value> = serde_json::from_str(&response.body)?;
+                    body.remove("frames");
+                    body.insert("picture".into(), file.into());
+                    response.body = Value::from(body).to_string();
+                }
+            }
+            Ok(response)
+        }
+        (request, _) => Ok(dispatch::handle_request(runtime, request)),
+    }
+}
+
+fn write(file: &Path, content: &[u8]) -> std::io::Result<()> {
+    std::fs::create_dir_all(file.parent().unwrap_or(Path::new("")))?;
+    std::fs::write(file, content)
+}
+
+/// Draws what a game shows, without a window.
+struct Camera {
+    renderer: Renderer,
+    bridge: Rc<RefCell<RenderBridgeState>>,
+}
+
+impl Camera {
+    /// Load a game that can be pictured.
+    fn open(entry: &str) -> Result<(ArcaneRuntime, Self)> {
+        let Viewport { width, height, .. } = FrameInput::default().viewport;
+        let renderer = Renderer::without_window(width as u32, height as u32)?;
+        let mut bridge = None;
+        let runtime = load(entry, |import_map, folder| {
+            let bridge = bridge.insert(Rc::new(RefCell::new(RenderBridgeState::without_saves(folder))));
+            ArcaneRuntime::new_with_render_bridge_and_import_map(bridge.clone(), import_map)
+        })?;
+        Ok((runtime, Self { renderer, bridge: bridge.context("The game was not loaded")? }))
+    }
+
+    /// Draw the last frame that was played.
+    fn draw(&mut self, options: CaptureFrameOptions) -> Result<Vec<u8>> {
+        let mut bridge = self.bridge.borrow_mut();
+        for request in bridge.requests.drain(..) {
+            self.renderer.handle(request);
+        }
+        self.renderer.take_picture(&mut std::mem::take(&mut bridge.frame), options)
+    }
 }
 
 /// For `arcane call --help`.

@@ -95,6 +95,14 @@ impl RenderBridgeState {
         }
     }
 
+    /// A bridge for a game that nobody plays. It finds no saves, and what it saves is forgotten.
+    pub fn without_saves(base_dir: PathBuf) -> Self {
+        let mut bridge = Self::new(base_dir);
+        bridge.save_dir.push("none"); // Has no files, because a key names no folder
+        bridge.held_saves = Some(BTreeMap::new());
+        bridge
+    }
+
     /// A bridge to try new code of the same game with. The old code goes on with this one unless the new
     /// code is accepted. It starts everything over, except textures from files, which are slow to load and
     /// rarely change. Sounds are small, so they are loaded again.
