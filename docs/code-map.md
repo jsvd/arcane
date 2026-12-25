@@ -362,6 +362,7 @@ arcane/
 │   │   ├── hex.ts                 — findHexPath(), hexReachable()
 │   │   ├── place.ts               — findPlacePath() over places of any kind
 │   │   ├── search.ts              — The A* search that all paths share
+│   │   ├── view.ts                — fieldOfView(): what a figure sees, and from where it is seen
 │   │   └── index.ts               — Barrel export
 │   ├── scenes/
 │   │   ├── types.ts               — SceneContext, SceneDef, SceneInstance, TransitionConfig

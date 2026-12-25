@@ -120,6 +120,7 @@ The largest change so far. **Rules, saves and tests are written in a new way, an
 ### Added: paths
 
 - **`distanceField()`** in `@arcane/runtime/pathfinding` — one search for everybody who wants to reach the same place. `at(x, y)` says how far a tile is, and `next(tile)` where to go, with the steps, corners and prices of `findPath()`. Several goals and a limit are possible. See [Many figures, one goal](templates/default/docs/grids.md#many-figures-one-goal)
+- **`fieldOfView()`** in `@arcane/runtime/pathfinding` — what a figure sees on a flat map. Two free tiles see each other or neither does. In the generated dungeon of the roguelike demo, 9% of the pairs were one-sided. It now uses the new view, so some of its fights go differently. See [What a figure sees](templates/default/docs/grids.md#what-a-figure-sees)
 - **Tower defense: towers in the way** — towers can stand on the road, also during a wave. Everybody walks around them, over the grass if that is cheaper, and a tower that would close the last way is refused with the reason. The window shows the way as it is and as it would be
 
 ### Added: drawing

@@ -50,6 +50,7 @@ const PATHS = "runtime/pathfinding/guarantees.test.ts";
 const PLACES = "runtime/pathfinding/place.test.ts";
 const FIELD = "runtime/pathfinding/field.test.ts";
 const TOWERS = "demos/tower-defense/tower-defense.test.ts";
+const VIEW = "runtime/pathfinding/view.test.ts";
 const TRACE = "runtime/spatial/trace.test.ts";
 const POINTS = "runtime/spatial/trace-reference.test.ts";
 const SIGHT = "demos/two-storey-ruin/sight.test.ts";
@@ -410,6 +411,28 @@ const faults = [
     from: "[state.startPos, ...walking.map(({ to }) => to!)]",
     to: "[state.startPos]",
     caughtBy: [[TOWERS, "does not build on somebody, nor wall anybody in", /would close the last way/]],
+  },
+  {
+    name: "one-sided-view",
+    breaks: "A free tile is seen when any part of it is in view, so that one figure sees another and is not seen",
+    file: "runtime/pathfinding/view.ts",
+    from: "(isWall || isMiddleSeen)",
+    to: "(isWall || !isWall)",
+    caughtBy: [
+      [VIEW, "never lets one of two free tiles see the other alone, on 200 random maps", /but not the other way around/],
+      ["demos/roguelike/view.test.ts", "is the same in both directions for all floor tiles of 20 dungeons", /!== 0/],
+    ],
+  },
+  {
+    name: "view-through-corners",
+    breaks: "Walls hide only what is behind their middle, the same in both directions",
+    file: "runtime/pathfinding/view.ts",
+    from: "end: edgeBefore(column, depth) }",
+    to: "end: [column, depth] }",
+    caughtBy: [
+      [VIEW, "agrees with rays that decide every tile on its own", /map \d+: from/],
+      [VIEW, "sees a room through a door, and the walls beside it", /./],
+    ],
   },
   {
     name: "first-way-seen",

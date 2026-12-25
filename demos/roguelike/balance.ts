@@ -5,9 +5,9 @@ import { regenerate } from "../../runtime/procgen/index.ts";
 import { randomLegal } from "../../runtime/testing/corpus.ts";
 import type { CorpusPlan, Policy } from "../../runtime/testing/corpus.ts";
 import { CORRIDOR, isWalkable, STAIRS_DOWN, WALL } from "./dungeon.ts";
-import { computeFOV } from "./fov.ts";
 import { generatedRoguelike } from "./generated.ts";
 import type { Direction, Entity, Level, Vec2 } from "./roguelike.ts";
+import { lookAround } from "./view.ts";
 
 type Options = Readonly<{
   /** Seed of the level. */
@@ -125,14 +125,14 @@ export const sharperDagger = defineGame({
 export const collapsedRoguelike = defineGame({
   ...generatedRoguelike,
   id: "collapsed-roguelike",
-  revision: 1,
+  revision: 2,
   setup(rng, { dungeon, caveIns = 0 }: Options): Level {
     const level = generatedRoguelike.setup(rng, { dungeon });
     const corridors = level.dungeon.tiles.flatMap((row, y) => row.flatMap((tile, x) => (tile === CORRIDOR ? [`${x},${y}`] : [])));
     const closed = new Set(rng.shuffle(corridors).slice(0, caveIns));
     const tiles = level.dungeon.tiles.map((row, y) => row.map((tile, x) => (closed.has(`${x},${y}`) ? WALL : tile)));
     const map = { ...level.dungeon, tiles };
-    return { ...level, dungeon: map, fov: computeFOV(map, level.player.pos.x, level.player.pos.y, 8) };
+    return { ...level, dungeon: map, fov: lookAround(map, level.player.pos.x, level.player.pos.y, 8) };
   },
 });
 

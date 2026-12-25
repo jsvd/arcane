@@ -10,3 +10,7 @@ export { findHexPath, hexReachable, reachableToArray } from "./hex.ts";
 // Places of any kind
 export type { PlacePathOptions, PlaceStep } from "./place.ts";
 export { findPlacePath } from "./place.ts";
+
+// What can be seen
+export type { FieldOfView, ViewGrid } from "./view.ts";
+export { fieldOfView } from "./view.ts";

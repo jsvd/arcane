@@ -33,7 +33,7 @@ describe("Scripted players in the generated roguelike", () => {
   it("play the recorded games", () => {
     const row = (report: typeof before, id: string) => report.games.filter(({ policy }) => policy === id)
       .map(({ outcome, steps, measures }) => `${outcome[0]}${steps}/${measures.damage}`).join(" ");
-    assert.equal(row(before, "stairs-first"), "w84/15 l67/23 l65/21 l23/20 l42/20 l55/20 l69/20 l12/22 l63/21 l47/23 l65/22 l61/22");
+    assert.equal(row(before, "stairs-first"), "w84/15 l67/23 l65/21 l23/20 l42/20 l55/20 l69/20 l12/22 l62/22 l47/23 l65/22 l61/22");
     assert.equal(row(after, "stairs-first"), "w83/12 w77/17 w78/17 l23/20 l49/25 w84/13 w83/18 l20/20 w76/19 w79/17 l65/22 l81/20");
     assert.equal(row(before, "cautious"), "o120/18 l79/20 l95/20 l59/23 l77/22 l62/22 l95/20 l58/22 l84/21 l80/20 l98/23 o120/19");
     assert.equal(row(before, "random-legal"), "l49/21 o120/0 o120/0 o120/0 o120/0 o120/0 o120/0 o120/12 o120/6 o120/1 l37/20 o120/16");

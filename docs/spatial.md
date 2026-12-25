@@ -391,7 +391,7 @@ Drawing order, cutaway and picking are compared with [lines of sight in small st
 - Actors are at most one tile wide and stand in the middle of tiles.
 - A tile that two floors share by halves carries nobody.
 - Lines are straight and have no width. A thrown arc is several lines. A thick projectile needs more than one line too.
-- There is no field of view for a whole level. [fov.ts](../demos/roguelike/fov.ts) in the roguelike demo does that for a flat grid, by its own rules.
+- There is no field of view for a whole level. For a flat grid there is [`fieldOfView`](../templates/default/docs/grids.md#what-a-figure-sees), by its own rules: walls fill their tile up to the middle, and everything is as high as everything else.
 - Only the diamond isometric view has a projection.
 - One depth for a sprite means that an image wider than its box can cover a neighbor wrongly.
 - Neighboring sprites can show hairlines when a pixel of the window falls exactly on the edge between two pixels of the image. That depends on the zoom: the ruin has some at 1.7 and none at 1.8. A whole zoom with the camera at whole numbers has none.
