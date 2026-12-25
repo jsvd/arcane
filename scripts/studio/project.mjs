@@ -70,6 +70,10 @@ export function openProject({ folder = ARCANE, work } = {}) {
   mkdirSync(versions, { recursive: true });
 
   const git = (args, options = {}) => execFileSync("git", args, { cwd: folder, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "pipe"], ...options });
+  /** From the root of the repository to the game, such as "games/cellar/". Empty if that is the same folder. */
+  const prefix = git(["rev-parse", "--show-prefix"]).trim();
+  // git takes the paths of a change from the root, whatever folder it runs in
+  const under = prefix ? [`--directory=${prefix}`] : [];
   /** Whatever the person has set, a change is written so that git can read it again. Paths start at the folder of the game. */
   const diffOf = (...args) => git(["-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", "diff", "--no-ext-diff", "--no-color", "--relative", ...args]);
   /** Runs git with an index of our own, so that what the person has staged stays as it is. */
@@ -141,7 +145,7 @@ export function openProject({ folder = ARCANE, work } = {}) {
     aside(["read-tree", base]);
     for (const diff of diffs) {
       try {
-        aside(["apply", "--cached", "--3way", "--whitespace=nowarn", "-"], diff);
+        aside(["apply", "--cached", "--3way", "--whitespace=nowarn", ...under, "-"], diff);
       } catch (error) {
         throw new Refused(`The change does not fit the code as it is now. ${error.stderr.trim()}`);
       }
@@ -164,13 +168,12 @@ export function openProject({ folder = ARCANE, work } = {}) {
      */
     copyFor(note) {
       const start = git(["-c", "user.name=Arcane", "-c", "user.email=arcane@localhost", "commit-tree", snapshot(), "-p", "HEAD", "-m", START]).trim();
-      const inRepository = git(["rev-parse", "--show-prefix"]).trim();
       let name = `note-${note}`;
       for (let i = 2; existsSync(join(copies, name)) || isKnown(["--verify", "--quiet", `refs/heads/${name}`]); i++) name = `note-${note}-${i}`;
       const place = join(copies, name);
       const run = `git -C ${quoted(folder)}`;
       return {
-        branch: name, folder: join(place, inRepository), make: `${run} worktree add -b ${name} ${quoted(place)} ${start.slice(0, 12)}`,
+        branch: name, folder: join(place, prefix), make: `${run} worktree add -b ${name} ${quoted(place)} ${start.slice(0, 12)}`,
         remove: `${run} worktree remove --force ${quoted(place)} && ${run} branch -D ${name}`,
       };
     },
@@ -206,7 +209,7 @@ export function openProject({ folder = ARCANE, work } = {}) {
     keep({ diff, version: wanted }) {
       const base = snapshot();
       // The files may have been edited since the offer. So merge aside first, and then write what that changed
-      git(["apply", "--whitespace=nowarn", "-"], { input: diffOf("--binary", base, apply(base, [diff])) });
+      git(["apply", "--whitespace=nowarn", ...under, "-"], { input: diffOf("--binary", base, apply(base, [diff])) });
       const version = now();
       return { version, exact: version.id === wanted };
     },

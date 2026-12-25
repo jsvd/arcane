@@ -73,6 +73,8 @@ button:active { filter: brightness(1.15); } button.main:active { filter: brightn
 .paper.agent { background: var(--mint); color: var(--mint-ink); }
 .paper small { display: block; font-size: 13px; opacity: .75; }
 #body { display: contents; }
+/* What scrolls by itself, such as the buttons of a game with many actions, would give up its height first. */
+#body > :not(.log) { flex: none; }
 #ask:empty { display: none; }
 #ask { display: flex; align-items: center; gap: 8px; padding-right: 4px; } #ask span { flex: 1; font-weight: 550; }
 #ask button { background: #0d332d; color: var(--mint); } #ask button:last-child { background: none; color: var(--mint-ink); min-width: 44px; padding: 0; }
