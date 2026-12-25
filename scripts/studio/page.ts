@@ -1,5 +1,5 @@
 /** The shared page: draws what the session shows, and turns clicks into its tools. It has no state of the game itself. */
-import { followTarget, getMouseWorldPosition, getViewportSize, isMouseButtonPressed, onFrame, setBackgroundColor, setMinViewport } from "../../runtime/rendering/index.ts";
+import { getMouseWorldPosition, getViewportSize, isMouseButtonPressed, onFrame, setBackgroundColor, setCamera, setMinViewport } from "../../runtime/rendering/index.ts";
 import type { Point } from "./game.ts";
 import type { Answer, Note } from "./notes.ts";
 import { openPreparedProject } from "./prepared.ts";
@@ -91,20 +91,39 @@ async function use(name: string, args: Record<string, unknown> = {}): Promise<vo
 // The picture
 
 setMinViewport(0, 0);
+/** The light of the game takes half a second for a frame without a graphics card, so checks turn it off. */
+const isLit = options.get("light") !== "off";
+/** Pixels at the lower edge for what happened in the turn. */
+const WORDS = 28;
+/** Milliseconds that an agent's cursor takes to a button, so that a person can follow. Checks set 0, and nothing moves slowly then. */
+const PACE = Number(options.get("pace") ?? 420);
 let zoom = 1;
 let middle: Point = { x: 0, y: 0 };
 let wanted: ((picture: string | null) => void) | null = null;
 const canvas = find("canvas");
+/** Around what is pointed at, here and in the picture of a note. */
+const ring = find("#ring");
+const RING = 34;
 
 onFrame(() => {
   const { studio, state, pointed, mode } = session.shown;
   const { width, height } = getViewportSize();
   const { left, right, top, bottom } = studio.bounds;
-  zoom = Math.min(width / (right - left), height / (bottom - top), 3);
-  middle = { x: (left + right) / 2, y: (top + bottom) / 2 };
+  const goal = Math.min(width / (right - left), (height - WORDS) / (bottom - top), 3);
+  // The room for the picture changes with the panel. The building grows into it instead of jumping
+  zoom = Math.abs(goal - zoom) < .005 || !PACE ? goal : zoom + (goal - zoom) * .3;
+  middle = { x: (left + right) / 2, y: (top + bottom) / 2 + WORDS / 2 / zoom };
+  // A tenth of a pixel beside the grid: where an edge of a tile meets the middle of a pixel, the ground shows through
+  const pixel = 1 / (zoom * window.devicePixelRatio);
+  const beside = (at: number): number => (Math.round(at / pixel) + .1) * pixel;
+  setCamera(beside(middle.x - width / 2 / zoom), beside(middle.y - height / 2 / zoom), zoom, { disableRounding: true });
   setBackgroundColor(studio.background);
-  followTarget(middle.x, middle.y, zoom);
-  studio.draw(state, pointed);
+  studio.draw(state, pointed, isLit);
+  ring.hidden = pointed === null;
+  if (pointed !== null) {
+    const { x, y } = onScreen(studio.placeOf(state, pointed));
+    ring.style.transform = `translate(${x}px, ${y}px)`;
+  }
   if (isMouseButtonPressed(0)) tap(getMouseWorldPosition(), mode);
   if (wanted) {
     const done = wanted;
@@ -143,7 +162,7 @@ function copyPicture(): string | null {
     const { x, y } = onScreen(studio.placeOf(state, pointed));
     const ratio = copy.width / width;
     pen.beginPath();
-    pen.arc((x - left) * ratio, (y - top) * ratio, 34 * ratio, 0, 7);
+    pen.arc((x - left) * ratio, (y - top) * ratio, RING * ratio, 0, 7);
     pen.strokeStyle = "#ffedb0";
     pen.lineWidth = 3 * ratio;
     pen.stroke();
@@ -268,8 +287,8 @@ const lower = (name: string): string => name[0].toLowerCase() + name.slice(1);
 const paper = (note: Note) => h("div", { class: `paper ${note.by}` }, h("small", {}, `${note.by === "person" ? "Your note" : "A note of the agent"} on ${lower(note.about.name)}, turn ${note.moment.tick}`), note.words);
 const answerPaper = (answer: Answer) => h("div", { class: "paper agent" }, h("small", {}, answer.prepared ? "Prepared answer. It was written before your note" : "The agent offers a change"), answer.words);
 
-/** Rows of buttons at the lower end of the panel. */
-const last = (...rows: any[]) => h("div", { class: "last" }, h("div", { class: "row" }, rows));
+/** Buttons at the lower end of the panel, and what was done before them where there is room. A wide page has a place for that. */
+const last = (...buttons: Child[]) => [h("ol", { class: "log" }), h("div", { class: "last" }, h("div", { class: "row" }, buttons))];
 /** Paper to write on, and the row with what can be done then. */
 function field(): Child[] {
   const save = button("write_note", "Save the note", () => ({ words: draft.trim() }), "main");
@@ -362,7 +381,7 @@ function render(): void {
   const latest = log.at(-1);
   find("#agent").classList.toggle("here", agent !== null);
   find("#agent").textContent = latest?.who === "agent" ? `${AGENT}: ${lower(latest.words)}` : agent ?? (hasServer ? "No agent has joined yet" : "Prepared answers, no agent");
-  find("#log").replaceChildren(...log.map(({ who, words }) => h("li", { class: who }, h("b", {}, who === "person" ? "You " : `${AGENT} `), words)));
+  for (const list of document.querySelectorAll(".log")) list.replaceChildren(...log.map(({ who, words }) => h("li", { class: who }, h("b", {}, who === "person" ? "You " : `${AGENT} `), words)));
   storage.set("session", session.save());
 }
 
@@ -390,8 +409,6 @@ function targetOf(name: string, args: Record<string, any>): Point | null {
   const { left, top, width, height } = element.getBoundingClientRect();
   return { x: left + width / 2, y: Math.min(top + height / 2, window.innerHeight - 20) };
 }
-/** Slow enough for a person to follow. Tests turn it off. */
-const PACE = options.has("pace") ? Number(options.get("pace")) : 420;
 const pause = (time: number) => new Promise((done) => setTimeout(done, time));
 
 async function useAsAgent(name: string, args: Record<string, any>) {

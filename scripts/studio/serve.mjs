@@ -13,7 +13,7 @@ import { parseArgs } from "node:util";
 import { createHeadlessSession, keptText } from "./headless.mjs";
 import { moduleAt } from "./modules.mjs";
 import { pageHtml } from "./page-html.mjs";
-import { openProject, Refused } from "./project.mjs";
+import { GAME, openProject, Refused } from "./project.mjs";
 import { MCP_TOOLS } from "./tools.ts";
 
 /** As in core/src/agent/local_http.rs. A page whose domain was pointed at 127.0.0.1 still sends that domain as Host. */
@@ -40,8 +40,15 @@ async function bodyOf(request) {
   return JSON.parse(Buffer.concat(chunks).toString() || "{}");
 }
 
-/** Start the server. Returns its address and a way to stop it. */
-export async function serveStudio({ port = 4330, project, work, page = true } = {}) {
+/** What an agent has to know before its first call. MCP has a place for it. */
+const instructionsFor = (folder) => `A person makes a game on this page, and you share it with them. observe says what they see and do, and read_notes what they want.
+The code is in ${folder}. The rules and the drawing of the game are in ${GAME}.
+Answer a note with offer_change: put the change on a branch of its own, for example in another worktree, or send it as a diff. Do not edit the files of the person.
+They play the old and the new version from the moment of the note, and keep or drop yours. When you move the page, it moves for them too.
+Nothing tells you about a new note, so look again from time to time.`;
+
+/** Start the server. Returns its address and a way to stop it. `record` gets every message of an agent with its answer. */
+export async function serveStudio({ port = 4330, project, work, page = true, record = () => {} } = {}) {
   const files = openProject({ folder: project, work });
   let now = files.now();
   const own = page ? null : await createHeadlessSession(files);
@@ -70,11 +77,13 @@ export async function serveStudio({ port = 4330, project, work, page = true } = 
     switch (method) {
       case "initialize":
         tell({ type: "agent", name: params.clientInfo?.name ?? "An agent" });
-        return reply({ protocolVersion: params.protocolVersion ?? "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "arcane-studio", version: "0" } });
+        return reply({ protocolVersion: params.protocolVersion ?? "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "arcane-studio", version: "0" }, instructions: instructionsFor(files.folder) });
       case "ping": return reply({});
       case "tools/list": return reply({ tools: MCP_TOOLS });
       case "tools/call": {
         const { picture, ...result } = await use(params.name, params.arguments ?? {});
+        // For agents that did not read the instructions
+        if (params.name === "read_notes" && result.ok) result.code = { folder: files.folder, game: GAME };
         return reply({
           content: [{ type: "text", text: JSON.stringify(result) }, ...(picture ? [{ type: "image", data: picture.split(",")[1], mimeType: "image/png" }] : [])],
           isError: !result.ok,
@@ -107,7 +116,10 @@ export async function serveStudio({ port = 4330, project, work, page = true } = 
       } catch {
         return { jsonrpc: "2.0", id: null, error: { code: -32700, message: "The message is not JSON" } };
       }
-      return rpc(message);
+      const at = Date.now();
+      const answer = await rpc(message);
+      record({ at, ms: Date.now() - at, message, answer });
+      return answer;
     },
   };
 

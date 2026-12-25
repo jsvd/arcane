@@ -34,7 +34,8 @@ type Shape<Game, State, Action, Event> = Readonly<{
   tap(state: State, id: string): Action | null;
   /** Actions that a tap does not reach. */
   buttons(state: State): readonly Action[];
-  draw(state: State, marked: string | null): void;
+  /** `isLit`: with the light of the game. It is slow without a graphics card. */
+  draw(state: State, marked: string | null, isLit: boolean): void;
   /** What the picture has to show, in pixels of the world. */
   bounds: Readonly<{ left: number; top: number; right: number; bottom: number }>;
   background: Readonly<{ r: number; g: number; b: number }>;

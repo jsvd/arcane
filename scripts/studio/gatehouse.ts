@@ -111,9 +111,9 @@ export const studioGame: StudioGameOf<typeof encounter> = {
     return step ? { type: "walk", ...step } : null;
   },
   buttons: (state) => legalActions(encounter, state).filter(({ type }) => type !== "walk") as Action[],
-  draw(state, marked) {
+  draw(state, marked, isLit) {
     const spot = marked === null ? null : spotOf(state, marked);
-    drawEncounter(state, { path: spot ? [spot] : [] });
+    drawEncounter(state, { path: spot ? [spot] : [], light: isLit ? "rays" : "off" });
   },
   bounds: { left: corners[2].x - 6, right: corners[1].x + 6, top: corners[0].y - 10, bottom: corners[3].y + 4 },
   background: rgb(69, 85, 101),

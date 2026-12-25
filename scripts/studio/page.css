@@ -11,7 +11,7 @@ html { height: 100%; background: var(--sheet); -webkit-text-size-adjust: 100%; }
 body {
   height: 100%; height: 100dvh; margin: 0; overflow: hidden; overscroll-behavior: none; color: var(--ink); background: var(--ground);
   font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  display: grid; grid-template: "head" 40px "picture" minmax(0, 38dvh) "time" 76px "panel" minmax(0, 1fr) / minmax(0, 1fr); /* The picture never moves */
+  display: grid; grid-template: "head" 40px "picture" minmax(0, 1fr) "time" 76px "panel" auto / minmax(0, 1fr);
   padding-top: env(safe-area-inset-top, 0);
 }
 h1, h2, p, ul, ol { margin: 0; padding: 0; }
@@ -36,6 +36,8 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 #track .name { fill: var(--soft); font-size: 12px; }
 
 #panel {
+  /* The picture gets what it can use: the whole width, and a line of text below. A long panel takes a little of it */
+  min-height: calc(100dvh - 116px - 93.6vw - 28px); max-height: max(200px, calc(100dvh - 116px - 80vw - 28px));
   grid-area: panel; background: var(--sheet); border-radius: 16px 16px 0 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) transparent;
   padding: 14px 16px 0; display: flex; flex-direction: column; gap: 10px;
 }
@@ -73,7 +75,10 @@ details summary::before { content: "▸"; width: 18px; color: var(--soft); } det
 pre { margin: 0; padding: 10px 12px; overflow-x: auto; border-radius: 8px; background: #1b232a; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; tab-size: 2; }
 pre ins { text-decoration: none; color: #a7ecb9; } pre del { text-decoration: none; color: #ffb3a9; }
 
-#log { display: none; }
+.log { list-style: none; font-size: 14px; color: var(--soft); display: flex; flex-direction: column; justify-content: end; gap: 3px; overflow: hidden; }
+.log li { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .log b { color: var(--paper); font-weight: 600; } .log .agent b { color: var(--mint); }
+#panel .log { flex: 1 1 0; min-height: 0; } body > .log { display: none; }
+#ring { position: fixed; left: -34px; top: -34px; width: 68px; height: 68px; border: 3px solid var(--paper); border-radius: 50%; pointer-events: none; }
 #cursor { position: fixed; z-index: 3; left: 0; top: 0; pointer-events: none; transition: transform .35s ease-in-out, opacity .4s; }
 #cursor path { fill: var(--mint); stroke: #0d332d; stroke-width: 1.5; stroke-linejoin: round; }
 #cursor span { position: absolute; left: 18px; top: 18px; padding: 1px 8px; border-radius: 9px; background: var(--mint); color: var(--mint-ink); font-size: 13px; font-weight: 650; white-space: nowrap; }
@@ -85,16 +90,15 @@ pre ins { text-decoration: none; color: #a7ecb9; } pre del { text-decoration: no
 @media (min-width: 900px) {
   body { grid-template: "head panel" auto "picture panel" minmax(0, 1fr) "time panel" auto / minmax(0, 1fr) 400px; }
   body { grid-template-rows: auto minmax(0, 1fr) auto; }
-  #panel { border-radius: 0; padding: 20px; gap: 16px; margin-bottom: 200px; } .last { margin-top: 0; }
+  #panel { border-radius: 0; min-height: 0; max-height: none; padding: 20px; gap: 16px; margin-bottom: 200px; } .last { margin-top: 0; }
   #time { padding: 0 12px 12px; } #track { height: 96px; }
-  #log {
-    display: flex; flex-direction: column; justify-content: end; gap: 4px; list-style: none; position: fixed; right: 0; bottom: 0; width: 400px; height: 200px; overflow: hidden;
-    padding: 14px 20px; font-size: 14px; color: var(--soft); background: var(--sheet); border-top: 1px solid var(--edge);
-  }
-  #log li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; } #log b { color: var(--paper); font-weight: 600; } #log .agent b { color: var(--mint); }
+  body > .log { display: flex; position: fixed; right: 0; bottom: 0; width: 400px; height: 200px; padding: 14px 20px; background: var(--sheet); border-top: 1px solid var(--edge); }
+  #panel .log { display: none; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   body { grid-template: "head panel" 32px "picture panel" minmax(0, 1fr) "time panel" auto / minmax(0, 1fr) 320px; }
-  #panel { border-radius: 0; } #track { height: 60px; } #log { display: none; }
+  #panel { border-radius: 0; } #track { height: 60px; } .log { list-style: none; font-size: 14px; color: var(--soft); display: flex; flex-direction: column; justify-content: end; gap: 3px; overflow: hidden; }
+.log li { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .log b { color: var(--paper); font-weight: 600; } .log .agent b { color: var(--mint); }
+#panel .log { flex: 1 1 0; min-height: 0; } body > .log { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { #cursor { transition: none; } #cursor.press::before { animation: none; opacity: 0; } }

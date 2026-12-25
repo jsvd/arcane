@@ -29,8 +29,9 @@ ${preload.map((address) => `<link rel="modulepreload" href="${address}">`).join(
   <button id="forward" data-tool="go_to" aria-label="One turn forward">▶</button>
 </section>
 <section id="panel"></section>
-<ol id="log" aria-label="What was done"></ol>
+<ol id="log" class="log" aria-label="What was done"></ol>
 <div id="cursor" aria-hidden="true" hidden><svg width="22" height="26" viewBox="0 0 22 26"><path d="M2 2v19l5.5-4.6 3.4 7.6 3.6-1.6-3.4-7.4H18z"/></svg><span>Agent</span></div>
+<div id="ring" aria-hidden="true" hidden></div>
 <nav hidden><div id="cross" hidden></div><div id="buttons" hidden></div></nav>
 <p id="message" role="alert" hidden></p>
 <noscript><p id="message">This page needs JavaScript.</p></noscript>

@@ -114,7 +114,7 @@ async function playTwice(name, screen) {
   try {
     const agent = agentOf(alone.url);
     const beside = agentOf(server.url);
-    const { tab, hands } = await openPage(`${server.url}?pace=0`, screen);
+    const { tab, hands } = await openPage(`${server.url}?pace=0&light=off`, screen);
     const small = await tab.evaluate(`[...document.querySelectorAll("button")].map((one) => one.getBoundingClientRect()).filter(({ width, height }) => width && (width < 44 || height < 44)).length`);
     assert.equal(small, 0, "A button is smaller than a finger");
     for (const [i, [[tool, args], byHand, picture, before]] of SESSION.entries()) {
@@ -140,7 +140,7 @@ async function playTwice(name, screen) {
     const { lines } = JSON.parse(alone.session.save());
     // A reload of the page goes on where it was
     const before = await tab.evaluate("JSON.stringify(__studio.session.observe().lines)");
-    await tab.go(`${server.url}?pace=0&reload`);
+    await tab.go(`${server.url}?pace=0&light=off&reload`);
     await tab.until("window.__studio", "the page again", 60);
     assert.equal(await tab.evaluate("JSON.stringify(__studio.session.observe().lines)"), before);
     await quiet(tab);
@@ -161,7 +161,7 @@ async function share(name, screen) {
     const agent = agentOf(server.url);
     const early = await agent.use("observe", {});
     assert.deepEqual([early.ok, early.code], [false, "no-page"]);
-    const { tab, hands } = await openPage(server.url, screen);
+    const { tab, hands } = await openPage(`${server.url}?light=off`, screen);
     const shoot = async (picture) => { if (pictures) writeFileSync(join(pictures, `${name}-${picture}.png`), await tab.screenshot()); };
     await tab.until("document.querySelector('#agent').textContent === 'No agent has joined yet'");
     const { serverInfo } = await agent.send("initialize", { protocolVersion: "2025-03-26", clientInfo: { name: "check.mjs", version: "1" }, capabilities: {} });
@@ -208,7 +208,7 @@ async function share(name, screen) {
 async function prepared(name, screen) {
   const server = await serve({ "/some/path/": buildStudio() });
   try {
-    const { tab, hands } = await openPage(`${server.url}/some/path/`, screen);
+    const { tab, hands } = await openPage(`${server.url}/some/path/?light=off`, screen);
     for (const [i, thing] of ["crack", "bat", "guard"].entries()) {
       await hands.button("Stop and point at something");
       await hands.thing(thing);
