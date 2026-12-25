@@ -339,6 +339,26 @@ const { leftOut } = lightSpace({
 - In a browser, `setMaxPixelRatio(1)` draws 2 to 9 times fewer pixels on a phone. Everything has softer edges then.
 - It decides nothing. Use `checkLine()` in a rule for who sees whom.
 
+## Mist
+
+`drawMist()` lays mist on the floor of an [isometric level](grids.md). It opens for whoever walks, closes behind them and flows around walls. One call for each frame:
+
+```typescript
+import { drawMist } from "@arcane/runtime/rendering";
+
+drawMist({
+  view: VIEW, area: { x0: 0, y0: 0, x1: 320, y1: 320 }, solids: level.solids, layer: 0,
+  movers: [{ id: "hero", x: hero.x, y: hero.y }, { id: "bat", x: bat.x, y: bat.y, radius: 13, push: 0.5 }],
+});
+```
+
+- `area`, `x`, `y`, `floor` and `height` are units of space, 64 to a tile.
+- Sprites with [`inSpace`](#light-on-several-floors) hide the mist behind them. Give it to floors, walls and figures, or the mist lies over all of them.
+- It goes over everything on its `layer` and those below. Draw names and health bars on a higher one.
+- `movers` need the position that you draw, not the tile. The mist finds their speed out by their `id`.
+- It is a picture. A rule cannot call it, and has to say itself who sees whom.
+- One in a frame, for a room of up to about 10 by 10 tiles. With `lightSpace()` it is lit by the lamps.
+
 ## Materials: Normal Maps and Glow
 
 A material gives a sprite relief under point lights, and pixels that glow in the dark. Many sprites can share one.

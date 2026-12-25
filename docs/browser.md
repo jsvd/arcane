@@ -48,12 +48,12 @@ The folder `build-<hash>` is named after its contents, so a browser never mixes 
 | Masks, materials, meshes, render targets | The same | |
 | Post-processing effects | The same | |
 | SDF shapes | The same | |
-| Lights, [light for stacked floors](spatial.md#light) and global illumination | The same | |
+| Lights, [light for stacked floors](spatial.md#light), [mist](spatial.md#mist) and global illumination | The same | |
 | Keyboard | DOM events | The name of a key without Shift is known for US symbols and digits only |
 | Mouse | DOM events | |
 | Touch | All fingers. A tap is also a click, so a game for the mouse can be tapped. [Buttons](#phones) for the rest | A window gives no clicks for touches, and shows no buttons |
 | Gamepads | The first one, if the browser knows its layout | Sticks are not cleaned near the middle. Otherwise [the same](#gamepads) |
-| Sound | Web Audio | It starts with the first click, touch or key, as browsers demand. Short sounds before that are lost, often with that of the first key itself. Loops wait. Volume, sides, filter and echo are computed as in a window |
+| Sound | Web Audio | It starts with the first click, touch or key, as browsers demand. Short sounds before that are lost, often with that of the first key itself. Loops wait. **An iPhone in silent mode plays none of it**, as for other sound from pages. Volume, sides, filter and echo are computed as in a window |
 | Saves | `localStorage`, apart for each path on a site | A browser can delete them, and holds about 5 MB for a site |
 | Images | Decoded by the browser | They appear when they have arrived. Nothing waits for them |
 
@@ -125,6 +125,7 @@ A recording from Node or `arcane test` plays the same in a browser, tick by tick
 | `sdf`, with each fill | 135 | 6,609, without rotation |
 | `gi`, with a box lit in space | 18 | 411,551, without its light |
 | `space-light`: light for stacked floors | 0 | 28,709, if nothing stops the light |
+| `mist`, with somebody who walks through it, 36 steps after it began | 36 to 70 | 20,053, if no sprite hides it |
 | `shapes`: their edges, alone, in a mask and in a render target | 401 | 4,958, if the page takes one sample for each pixel |
 
 The gatehouse is compared too, without its light and with both kinds. Only the building counts there, because the texts of its HUD have more edges than the tolerance allows. 59 of 288,000 pixels differ in each.

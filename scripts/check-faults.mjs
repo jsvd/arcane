@@ -60,6 +60,7 @@ const ATLAS = "runtime/rendering/atlas.test.ts";
 const MASK = "runtime/rendering/mask.test.ts";
 const SHAPES = "runtime/ui/shapes.test.ts";
 const SPACE_LIGHT = "runtime/rendering/space-light.test.ts";
+const MIST = "runtime/rendering/mist.test.ts";
 const KNIGHT = "demos/knight/knight.test.ts";
 const RIG = "runtime/rig/rig.test.ts";
 const MESH = "runtime/rendering/mesh.test.ts";
@@ -978,6 +979,38 @@ const faults = [
     from: '  _refuseEffectInRule("lightSpace");',
     to: "",
     caughtBy: [[SPACE_LIGHT, "is refused in a rule, because light decides nothing", /./]],
+  },
+  {
+    name: "mist-in-frames",
+    breaks: "Mist moves faster on a display with more frames",
+    file: "runtime/rendering/mist.ts",
+    from: "const count = Math.floor(time / STEP);",
+    to: "const count = 1;",
+    caughtBy: [[MIST, "moves the air in steps of a sixtieth of a second, whatever a frame takes", /./]],
+  },
+  {
+    name: "mist-torn-by-a-jump",
+    breaks: "Somebody who is put elsewhere tears the mist on the way",
+    file: "runtime/rendering/mist.ts",
+    from: "from: jumped ? { x, y } : before",
+    to: "from: before",
+    caughtBy: [[MIST, "finds out how fast somebody goes, and where they were in each step", /./]],
+  },
+  {
+    name: "mist-through-closed-doors",
+    breaks: "Air keeps the walls of the first frame",
+    file: "runtime/rendering/mist.ts",
+    from: "if (used.wallsKey !== wallsKey)",
+    to: "if (fresh)",
+    caughtBy: [[MIST, "keeps the same walls while none moves, so that a host can tell", /./]],
+  },
+  {
+    name: "browser-mist-over-everything",
+    breaks: "A browser draws mist over the layers above it",
+    file: "runtime/browser/plan.ts",
+    from: "return next < 0 ? items.length : next;",
+    to: "return items.length;",
+    caughtBy: [["runtime/browser/browser.test.ts", "put mist over all kinds of draws on its layer, without a step of its own", /./]],
   },
   {
     name: "browser-places-shifted",

@@ -5,11 +5,13 @@
 // Import from: @arcane/runtime/rendering
 
 declare module "@arcane/runtime/rendering" {
+  import type { Area } from "@arcane/runtime/spatial";
   import type { Box } from "@arcane/runtime/spatial";
   import type { IsoView } from "@arcane/runtime/spatial";
   import type { MeshGeometry } from "@arcane/runtime/rig";
   import type { Placement } from "@arcane/runtime/rig";
   import type { Point3 } from "@arcane/runtime/spatial";
+  import type { Rgb } from "@arcane/runtime/host";
   import type { Volume } from "@arcane/runtime/spatial";
   /**
    * Opaque handle to a loaded texture. Returned by {@link loadTexture} or {@link createSolidTexture}.
@@ -3066,6 +3068,66 @@ declare module "@arcane/runtime/rendering" {
    * drawMesh(arm, { textureId: skin, x: hero.x, y: hero.y, flipX: hero.facesLeft, vertices: deformMesh(arm, bones) });
    */
   export declare function drawMesh(mesh: MeshGeometry, opts: MeshOptions): void;
+
+  /** Somebody who walks through mist. */
+  export type MistMover = Readonly<{
+      /** The same in every frame. The mist finds out from it how fast someone goes. */
+      id: string;
+      /** Where they are drawn, in units of space. */
+      x: number;
+      y: number;
+      /** Units around them in which the mist opens. Default: 21, for a figure on one tile. */
+      radius?: number;
+      /** How much of the air goes along, from 0 to 1. Less for what is small, or flies. Default: 1. */
+      push?: number;
+  }>;
+  /** Air that comes out of the floor and blows the mist away, for as long as it is in the list. */
+  export type MistGust = Readonly<{
+      x: number;
+      y: number; /** Default: 34 units. */
+      radius?: number; /** Default: 16. */
+      power?: number;
+  }>;
+  /** Settings of {@link drawMist}. */
+  export type MistOptions = Readonly<{
+      /** How the space is drawn. */
+      view: IsoView;
+      /** Where the mist lies, in units of space. It gets thinner towards the edges. */
+      area: Area;
+      /** The height that it lies on. Default: 0. */
+      floor?: number;
+      /** How high the highest billows are, in units. Default: 52, about half of a figure. */
+      height?: number;
+      /** What air flows around: the solids of a space. Only those that stand on the floor of the mist count. Default: none. */
+      solids?: readonly Volume[];
+      movers?: readonly MistMover[];
+      gusts?: readonly MistGust[];
+      /** It goes over what is drawn on this layer and those below. Default: 0. */
+      layer?: number;
+      /** How much it hides. 0 is nothing. Default: 1. */
+      thickness?: number;
+      /** Light that it gives back, not a color of a picture. Default: a cool white. */
+      color?: Rgb;
+  }>;
+  /**
+   * Lay mist over a part of the floor in this frame. It opens before whoever walks through it, closes behind them within a
+   * few seconds and flows around walls. Without this call nothing is paid.
+   *
+   * Sprites that say where they are with `inSpace` hide the mist behind them, wall or figure, by their pixels. Other
+   * sprites do not, and neither do those in `withMask()`. Mist in front of an upright figure is half as thick, so that
+   * it stays visible. It takes the light of `lightSpace()` with its shadows, or else the ambient light.
+   *
+   * This is only a picture, and not the same in every run, because it follows the time that frames take. Whether a guard
+   * sees the hero through it is for a rule to say.
+   *
+   * A frame has one mist, in the window. It takes 32 movers and 4 gusts, and more are left out, which the console says once.
+   * The air is worked out for the whole area, seen or not, so give it a room and not a world. Up to 10 tiles along a side it
+   * is as fine as it gets.
+   *
+   * @example
+   * drawMist({ view, area: tileArea(1, 1, 8, 6), solids: space.solids, movers: [{ id: "hero", x: hero.x, y: hero.y }] });
+   */
+  export declare function drawMist(options: MistOptions): void;
 
   /** What a font needs besides its atlas. Sizes are in pixels at `fontSize`. */
   export type MSDFMetrics = {

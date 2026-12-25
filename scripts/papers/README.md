@@ -15,6 +15,8 @@ A phone needs an `https` address or a cable, as for [the light benchmark](../../
 
 ## Mist that makes way
 
+**The engine has it since [#203](https://github.com/jsvd/arcane/issues/203)**, as [`drawMist()`](../../docs/spatial.md#mist). This demo stays as it was timed.
+
 Drag or use the arrow keys to walk. The room, its figures and lights are drawn by the engine. The [mist](mist/mist.ts) is laid over the finished picture.
 
 - **How.** A grid of 120 by 120 cells on the floor holds the speed of the air and the mist. Bodies push it, walls stop it, and 16 rounds spread the pressure. The picture looks through up to 18 slices of mist for each dot, two pixels of the art wide, with the lamps and boxes of `lightSpace()`.
@@ -29,7 +31,7 @@ Drag or use the arrow keys to walk. The room, its figures and lights are drawn b
 | Drawing | One pass over 162 x 110 dots, whatever the screen. Up to 18 slices with 2 lamps against 14 boxes, and 7 as pixel art |
 | Memory | 0.9 MB |
 
-**Cost.** No real graphics chip was timed. The check counts processor time of software rendering, where only proportions mean something: four times the cells cost 3.9 times as much, twice the rounds 1.7 times, because three passes stay the same, and four times the dots 3.6 times. By hand, with the 7 slices of pixel art, on a simulated screen of 390 x 844 at three pixels each, a frame took 677 ms without mist, 708 with mist that ignores everybody and 757 with mist that makes way. All three include one copy over the whole screen that only the demo needs. **An estimate for a phone:** a pixel paid 0.053 ns for one test of one box on [the iPhone that was timed](../../docs/audits/lighting-elevation.md#the-first-device-an-iphone). Here at most 9 million tests are made, 3.5 million as pixel art, so about 0.5 ms. That leaves out the noise and all of the moving air. The lit room below costs more than that, whatever the mist does. "Time it" on the page times the chip of the device, with the slope of the [light benchmark](../lighting/benchmark/browser-meter.ts).
+**Cost.** On the iPhone of the maintainer "Time it" said **0.10 ms to move the air and 0.16 ms to draw the mist**, on 25 December 2026. The check counts processor time of software rendering, where only proportions mean something: four times the cells cost 3.9 times as much, twice the rounds 1.7 times, because three passes stay the same, and four times the dots 3.6 times. By hand, with the 7 slices of pixel art, on a simulated screen of 390 x 844 at three pixels each, a frame took 677 ms without mist, 708 with mist that ignores everybody and 757 with mist that makes way. All three include one copy over the whole screen that only the demo needs. **An estimate for a phone:** a pixel paid 0.053 ns for one test of one box on [the iPhone that was timed](../../docs/audits/lighting-elevation.md#the-first-device-an-iphone). Here at most 9 million tests are made, 3.5 million as pixel art, so about 0.5 ms. That leaves out the noise and all of the moving air. The lit room below costs more than that, whatever the mist does. "Time it" on the page times the chip of the device, with the slope of the [light benchmark](../lighting/benchmark/browser-meter.ts).
 
 **It reacts, in numbers.** 1 is full mist. Right behind someone who walks there is 0.16, and 0.81 after 8 more seconds. Behind a body that is told not to push it stays 1.00. A gust behind the low wall has 4% of the speed that it has in the open.
 
