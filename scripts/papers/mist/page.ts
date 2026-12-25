@@ -5,7 +5,7 @@ import { host } from "../../../runtime/host/index.ts";
 import type { FrameInput, FrameOutput } from "../../../runtime/host/types.ts";
 import { _finishFrame } from "../../../runtime/rendering/loop.ts";
 import { createMist, STEP } from "./mist.ts";
-import type { Gust, Image, Kind } from "./mist.ts";
+import type { Gust, Image, Kind, Mist } from "./mist.ts";
 import { createScene, PICTURE } from "./scene.ts";
 import type { Cover, Point } from "./scene.ts";
 
@@ -103,7 +103,7 @@ async function run(stage: any, note: any, fail: (error: unknown) => void): Promi
     Object.assign(surface, { width: w, height: h, texture });
     context.configure({ device, format, viewFormats: [seen], alphaMode: "opaque", usage: 16 });
     // Whole numbers of pixels for each pixel of the art, or it gets uneven
-    scale = Math.max(1, Math.floor(Math.min(w / PICTURE.w, h / PICTURE.h)));
+    scale = Math.max(1, Math.floor(Math.min(w / PICTURE.w, h / PICTURE.h) + 0.1));
     camera = { x: Math.round(PICTURE.x - (w / scale - PICTURE.w) / 2), y: Math.round(PICTURE.y - (h / scale - PICTURE.h) / 2) };
   };
   resize();
@@ -175,8 +175,8 @@ async function run(stage: any, note: any, fail: (error: unknown) => void): Promi
     timing = measure.disabled = true;
     note.textContent = "Timing the graphics chip";
     try {
-      const { flow, picture } = await time(["flow", "picture"]);
-      note.textContent = `On this device: ${flow.toFixed(2)} ms to move the air, ${picture.toFixed(2)} ms to draw the mist`;
+      const [air, picture] = [await time(mist.run), await time(mist.paint)];
+      note.textContent = `On this device: ${air.toFixed(2)} ms to move the air, ${picture.toFixed(2)} ms to draw the mist`;
     } finally {
       timing = measure.disabled = false;
     }
@@ -189,11 +189,14 @@ async function run(stage: any, note: any, fail: (error: unknown) => void): Promi
 
   // --- What it costs ---
 
-  /** Milliseconds of the graphics chip for one of each, without the time that every submit takes. */
-  async function time(parts: readonly ("flow" | "picture")[], repeats = 7): Promise<Record<string, number>> {
-    const once = async (part: "flow" | "picture", copies: number) => {
+  /**
+   * Milliseconds of the graphics chip for one piece of work. Three times as many cost more by twice as many, so the
+   * time that every submit takes does not count.
+   */
+  async function time(work: (encoder: any) => void, repeats = 7): Promise<number> {
+    const once = async (copies: number) => {
       const encoder = device.createCommandEncoder();
-      for (let i = 0; i < copies; i++) (part === "flow" ? mist.run : mist.paint)(encoder);
+      for (let i = 0; i < copies; i++) work(encoder);
       const commands = encoder.finish();
       await device.queue.onSubmittedWorkDone();
       const start = performance.now();
@@ -201,18 +204,14 @@ async function run(stage: any, note: any, fail: (error: unknown) => void): Promi
       await device.queue.onSubmittedWorkDone();
       return performance.now() - start;
     };
-    const result: Record<string, number> = {};
-    for (const part of parts) {
-      let copies = 1;
-      while (copies < 256 && await once(part, copies) < 12) copies *= 2;
-      const slopes: number[] = [];
-      for (let i = 0; i < repeats; i++) {
-        const few = await once(part, copies);
-        slopes.push((await once(part, copies * 3) - few) / (copies * 2));
-      }
-      result[part] = slopes.sort((a, b) => a - b)[Math.floor(repeats / 2)];
+    let copies = 1;
+    while (copies < 256 && await once(copies) < 12) copies *= 2;
+    const costs: number[] = [];
+    for (let i = 0; i < repeats; i++) {
+      const few = await once(copies);
+      costs.push((await once(copies * 3) - few) / (copies * 2));
     }
-    return result;
+    return costs.sort((a, b) => a - b)[Math.floor(repeats / 2)];
   }
 
   // --- The loop: steps of the same length, whatever the display does ---
@@ -230,12 +229,16 @@ async function run(stage: any, note: any, fail: (error: unknown) => void): Promi
   };
   window.requestAnimationFrame(loop);
 
-  /** For check.mjs: play by hand, look at the grid, and try other sizes. */
+  /** For check.mjs: play by hand, read the grid, and try other sizes. */
   window.mistDemo = {
     scene, mist, device, time, choose, swing,
     byHand() { byHand = true; },
     play(steps: number) { for (let i = 0; i < steps; i++) step(); show(); },
     createMist: (options: object) => createMist(device, outlines, seen, fail, options),
-    prepare(other: any) { const covers = drawScene(); other.set("flows", frame!.lighting, covers); },
+    prepare(other: Mist) {
+      other.step(scene.bodies, null);
+      other.set("flows", frame!.lighting, drawScene());
+      return other;
+    },
   };
 }

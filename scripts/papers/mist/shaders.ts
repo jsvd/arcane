@@ -76,10 +76,12 @@ fn turning(c: vec2i) -> f32 {
 
   for (var i = 0u; i < now.counts.x; i++) {
     let body = now.bodies[i];
-    let inside = smoothstep(body.radius + 4.0, body.radius - 5.0, distance(p, body.at)) * body.push;
-    v = mix(v, body.speed, inside);
+    let far = distance(p, body.at);
+    // Only the middle takes the air along. A wider one would pull its own hole behind it, and leave no trail
+    v = mix(v, body.speed, smoothstep(body.radius * 0.6, body.radius * 0.3, far) * body.push);
     // Whoever walks lifts the mist away. Whoever stands is surrounded by it
-    mist *= 1.0 - inside * min(length(body.speed) / 90.0, 1.0) * min(now.dt * 22.0, 1.0);
+    let inside = smoothstep(body.radius + 5.0, body.radius - 5.0, far);
+    mist *= 1.0 - inside * min(body.push * 3.0, 1.0) * min(length(body.speed) / 90.0, 1.0) * min(now.dt * 22.0, 1.0);
   }
   let blown = exp(-dot(p - now.gust.xy, p - now.gust.xy) / (now.gust.z * now.gust.z + 0.01)) * now.gust.w;
   mist *= exp(-blown * 0.6 * now.dt);
