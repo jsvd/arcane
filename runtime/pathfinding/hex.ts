@@ -89,9 +89,10 @@ export function findHexPath(
   }
 
   const cells = _numbered((cell: HexCoord) => hexKey(cell.q, cell.r));
+  const [first, last] = [cells.numberOf(start), cells.numberOf(goal)];
   return _search({
-    start: cells.numberOf(start),
-    goal: cells.numberOf(goal),
+    start: first,
+    isGoal: (n) => n === last,
     maxIterations,
     estimate: (n) => hexDistance(cells.at(n), goal),
     expand(n, reach) {

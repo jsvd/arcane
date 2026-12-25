@@ -935,10 +935,9 @@ declare module "@arcane/runtime/ui" {
    */
   export declare function drawRectangle(x: number, y: number, w: number, h: number, options?: ShapeOptions): void;
   /**
-   * Draw a filled convex polygon via triangle fan.
+   * Draw a filled polygon. It may have dents, but its edges must not cross.
    *
-   * Vertices should be in order (CW or CCW). The polygon is triangulated
-   * as a fan from the first vertex.
+   * Vertices should be in order (CW or CCW).
    *
    * @param vertices - Array of [x, y] pairs.
    * @param options - Color, layer, screenSpace.

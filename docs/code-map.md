@@ -66,7 +66,7 @@ arcane/
 │   │   │   ├── module_loader.rs   — TsModuleLoader: TS transpilation via deno_ast
 │   │   │   ├── runtime.rs         — ArcaneRuntime: V8 + module loader + crypto polyfill
 │   │   │   ├── watchdog.rs        — Stops scripts that run too long
-│   │   │   ├── test_runner.rs     — V8 test runner with #[op2] result reporting
+│   │   │   ├── test_runner.rs     — Runs test files in V8, side by side, with #[op2] result reporting
 │   │   │   ├── frame_ops.rs       — #[op2] ops: frame input, camera, lights, passes of packed draws
 │   │   │   ├── render_ops.rs      — #[op2] ops: assets, audio, save files. The bridge to the renderer
 │   │   │   ├── save_files.rs    — Save files behind the op_*_file ops: key check, atomic write
@@ -140,6 +140,7 @@ arcane/
 │   ├── tests/ask.rs              — Tests of understand, explain and impact
 │   ├── tests/other_version.rs    — What a project of an older version is told
 │   ├── tests/test_names.rs       — `arcane test --name` runs one test
+│   ├── tests/test_files.rs       — `arcane test` runs files side by side and prints them in order
 │   ├── tests/type_check.rs       — Which projects `arcane test` hands to tsc, and how often
 │   └── src/
 │       ├── main.rs                — clap CLI entrypoint
@@ -162,6 +163,7 @@ arcane/
 ├── runtime/
 │   ├── index.ts                   — Everything in one import
 │   ├── env.d.ts                   — Globals that both Node and embedded V8 have
+│   ├── node.mjs                   — Tells Node where @arcane/runtime is, for scripts in the tools/ of a game
 │   ├── host/                      — The only code that talks to Rust: see docs/architecture.md
 │   │   ├── types.ts               — Host, FrameInput, FrameOutput, Pass, Asset
 │   │   ├── index.ts               — host: native, headless or a page, chosen when the engine loads. requirePhysics()
@@ -348,6 +350,7 @@ arcane/
 │   │   ├── types.ts               — PathGrid, PathOptions, PathResult, SearchResult
 │   │   ├── astar.ts               — findPath() on square grids
 │   │   ├── hex.ts                 — findHexPath(), hexReachable()
+│   │   ├── place.ts               — findPlacePath() over places of any kind
 │   │   ├── search.ts              — The A* search that all paths share
 │   │   └── index.ts               — Barrel export
 │   ├── scenes/

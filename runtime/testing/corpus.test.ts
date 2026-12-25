@@ -260,8 +260,10 @@ describe("A real-time game", () => {
     const idle: Policy<Game> = { id: "idle", version: 1, play: () => () => [] };
     const { games } = playCorpus(live, { ...plan, seeds: [1, 7], policies: [idle, randomLegal] });
     assert.deepEqual(games.map(({ policy, outcome }) => `${policy} ${outcome}`).slice(0, 2), ["idle out-of-budget", "idle out-of-budget"]);
-console.log(games);
     assert.ok(games.slice(2).some(({ measures }) => measures.damage! > 0));
+    // It walks on every other tick, so 3 of its 6 steps hurt. In the way of seed 2 each of them costs 2 HP.
+    const strolled = playCorpus(live, { ...plan, seeds: [1, 2], policies: [stroller] }).games;
+    assert.deepEqual(strolled.map(({ outcome, steps, measures }) => [outcome, steps, measures.damage]), [["won", 6, 3], ["lost", 6, 6]]);
     assert.equal(step(live, createWorld(live, { seed: 1, options: WAYS[1] }), []).world.tick, 1);
   });
 });

@@ -99,7 +99,7 @@ export function findPath(
 
   return _search({
     start: sy * width + sx,
-    goal: gy * width + gx,
+    isGoal: (tile) => tile === gy * width + gx,
     size: width * height,
     maxIterations,
     estimate: (tile) => heuristic(gx - tile % width, gy - ((tile / width) | 0)),

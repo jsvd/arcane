@@ -366,7 +366,7 @@
       "revision": 1,
       "description": "A refused action changes nothing, spends no random draws and emits no events",
       "when": null,
-      "holds": "function rejectionIsAtomic(game , { step } ) { if (!step || step.result.rejected.length === 0) return null; const { before, actions, result } = step; const refused = new Set(result.rejected.map(({ index }) => index)); const kept = actions.map((_, index) => index).filter((index) => !refused.has(index)); // Written out, because a step that wrongly lets time pass would do so without the actions too. const expected = game.turnBased && kept.length === 0 ? { world: before, events: [] } : _runStep(game, before, kept.map((index) => actions[index])); const events = expected.events.map((event) => \"action\" in event.cause ? { ...event, cause: { ...event.cause, index: kept[event.cause.index] } } : event); const parts = { state: [result.world.state, expected.world.state], \"random cursor\": [result.world.rng, expected.world.rng], tick: [result.world.tick, expected.world.tick], \"list of events\": [result.events, events], }; const changed = Object.entries(parts).find(([, [a, b]]) => a !== b && encodeSnapshot(a) !== encodeSnapshot(b)); if (!changed) return true; const names = result.rejected.map(({ action }) => _show((action ).type)).join(\", \"); return `the ${changed[0]} is not the same as without the refused ${names}`; }"
+      "holds": "function rejectionIsAtomic(game , { step } ) { if (!step || step.result.rejected.length === 0) return null; const { before, actions, result } = step; const refused = new Set(result.rejected.map(({ index }) => index)); const kept = actions.map((_, index) => index).filter((index) => !refused.has(index)); // Written out, because a step that wrongly lets time pass would do so without the actions too. const expected = game.turnBased && kept.length === 0 ? { world: before, events: [] } : _runStep(game, before, kept.map((index) => actions[index])); const events = expected.events.map((event) => \"action\" in event.cause ? { ...event, cause: { ...event.cause, index: kept[event.cause.index] } } : event); const parts = { state: [result.world.state, expected.world.state], \"random cursor\": [result.world.rng, expected.world.rng], tick: [result.world.tick, expected.world.tick], \"list of events\": [result.events, events], }; const changed = Object.entries(parts).find(([, [a, b]]) => _difference(a, b, \"\") !== null); if (!changed) return true; const names = result.rejected.map(({ action }) => _show((action ).type)).join(\", \"); return `the ${changed[0]} is not the same as without the refused ${names}`; }"
     },
     "engine.steps-complete": {
       "revision": 1,
@@ -712,6 +712,12 @@
         "runtime/rig/rig.test.ts > goes from the attack to idling, and to rest where idling says nothing"
       ]
     },
+    "blind-to-refusals": {
+      "breaks": "The check of refused actions finds no difference, whatever they did",
+      "caughtBy": [
+        "runtime/sim/invariants.test.ts > still notices an event that changed, is missing or has another cause"
+      ]
+    },
     "blocked-left-out": {
       "breaks": "The completion rate leaves out blocked levels and crashes",
       "caughtBy": [
@@ -932,6 +938,12 @@
         "runtime/agent/ask.test.ts > follows armor over the hit to HP and everything behind it, nearest first"
       ]
     },
+    "copies-are-changes": {
+      "breaks": "The check of refused actions takes two equal events for different ones, and reports a fault that is not there",
+      "caughtBy": [
+        "runtime/sim/invariants.test.ts > holds when another action of the same step is refused"
+      ]
+    },
     "copy-taken-for-read": {
       "breaks": "A spread counts as reading every field, so every rule seems to use everything",
       "caughtBy": [
@@ -1044,10 +1056,23 @@
         "runtime/assets/compare.test.ts > counts lost, added and recolored pixels, and feet that slide and lift"
       ]
     },
+    "filled-dents": {
+      "breaks": "drawPolygon fills every shape as if it had no dents",
+      "caughtBy": [
+        "runtime/ui/shapes.test.ts > covers a room with a corner left out once, from any corner and in both directions",
+        "runtime/ui/shapes.test.ts > covers every point of combs and jagged rocks once, and none outside"
+      ]
+    },
     "filter-in-silence": {
       "breaks": "A narrowed impact looks like the whole one",
       "caughtBy": [
         "runtime/agent/ask.test.ts > follows only the chosen fields, and says so"
+      ]
+    },
+    "first-way-seen": {
+      "breaks": "A place of a path says how it was seen first, not how the cheapest way gets there",
+      "caughtBy": [
+        "runtime/pathfinding/place.test.ts > keeps what a place says about the cheapest way to it, not about the first one seen"
       ]
     },
     "flipped-off-the-pivot": {

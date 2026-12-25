@@ -1,6 +1,7 @@
+use std::io::Write;
 use std::path::PathBuf;
 
-use arcane_core::scripting::{run_named_tests, TestResult, TestSummary};
+use arcane_core::scripting::{run_test_files, TestProgress, TestResult, TestSummary};
 
 use super::{create_import_map, type_check};
 
@@ -35,14 +36,23 @@ pub fn run(path: Option<String>, name: Option<String>) -> anyhow::Result<()> {
     let mut any_failure = false;
     let mut all_failures: Vec<TestResult> = Vec::new();
 
-    for file in &test_files {
+    let running = run_test_files(&test_files, &import_map, name.as_deref());
+    for (file, progress) in test_files.iter().zip(running) {
         // A single file is its own root, and nothing would be left of its name
         let inside = file.strip_prefix(&root).ok().filter(|path| !path.as_os_str().is_empty());
         let display = inside.unwrap_or(file).display();
         if name.is_none() {
             print!("{display} ... ");
+            std::io::stdout().flush()?; // It may take a while
         }
-        let result = run_named_tests(file, import_map.clone(), name.as_deref());
+        let result = loop {
+            match progress.recv() {
+                Ok(TestProgress::Printed { text, is_error: true }) => eprint!("{text}"),
+                Ok(TestProgress::Printed { text, .. }) => print!("{text}"),
+                Ok(TestProgress::Done(result)) => break result,
+                Err(_) => break Err(anyhow::anyhow!("Its thread ended before the tests did")),
+            }
+        };
         if name.is_some() {
             if result.as_ref().is_ok_and(|summary| summary.total == 0) {
                 continue; // It has other tests, which nobody asked for

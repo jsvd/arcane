@@ -93,6 +93,16 @@ type_check "$STRUCTURED"
   || { echo "  FAIL: describe does not show the inventory"; exit 1; }
 (cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" explain hero.hp --writers) | grep "system:enemyTurn .* tests src/game.test.ts" > /dev/null \
   || { echo "  FAIL: explain does not name the rule that hurts the hero"; exit 1; }
+# A script in tools/ plays the rules in Node, also from a worker
+cat > "$STRUCTURED/tools/play.ts" <<'EOF'
+import { Worker, isMainThread, parentPort } from "node:worker_threads";
+import { createWorld } from "@arcane/runtime/sim";
+import { game } from "../src/game.ts";
+if (isMainThread) new Worker(new URL(import.meta.url)).on("message", console.log);
+else parentPort!.postMessage(`tick ${createWorld(game, { seed: 1 }).tick}`);
+EOF
+(cd "$STRUCTURED" && node --no-warnings --import ./runtime/node.mjs tools/play.ts) | grep "^tick 0$" > /dev/null \
+  || { echo "  FAIL: a script in tools/ cannot import the game"; exit 1; }
 echo "  OK"
 
 # 7. The guides are checked against the source of the CLI. Is this binary the same?

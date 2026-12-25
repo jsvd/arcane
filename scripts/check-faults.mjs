@@ -46,6 +46,7 @@ const NAVIGATION = "demos/two-storey-ruin/navigation.test.ts";
 const MOVEMENT = "runtime/spatial/movement.test.ts";
 const PUSHED_CUBES = "runtime/spatial/movement-reference.test.ts";
 const PATHS = "runtime/pathfinding/guarantees.test.ts";
+const PLACES = "runtime/pathfinding/place.test.ts";
 const TRACE = "runtime/spatial/trace.test.ts";
 const POINTS = "runtime/spatial/trace-reference.test.ts";
 const SIGHT = "demos/two-storey-ruin/sight.test.ts";
@@ -57,6 +58,7 @@ const ASSETS = "runtime/assets/build.test.ts";
 const COMPARE = "runtime/assets/compare.test.ts";
 const ATLAS = "runtime/rendering/atlas.test.ts";
 const MASK = "runtime/rendering/mask.test.ts";
+const SHAPES = "runtime/ui/shapes.test.ts";
 const SPACE_LIGHT = "runtime/rendering/space-light.test.ts";
 const KNIGHT = "demos/knight/knight.test.ts";
 const RIG = "runtime/rig/rig.test.ts";
@@ -340,6 +342,25 @@ const faults = [
     ],
   },
   {
+    name: "first-way-seen",
+    breaks: "A place of a path says how it was seen first, not how the cheapest way gets there",
+    file: "runtime/pathfinding/place.ts",
+    from: "if (reach(next, cost)) places.replace(next, to);",
+    to: "reach(next, cost);",
+    caughtBy: [[PLACES, "keeps what a place says about the cheapest way to it, not about the first one seen", /./]],
+  },
+  {
+    name: "filled-dents",
+    breaks: "drawPolygon fills every shape as if it had no dents",
+    file: "runtime/ui/shapes.ts",
+    from: "least < 0 && most > 0",
+    to: "false",
+    caughtBy: [
+      [SHAPES, "covers a room with a corner left out once, from any corner and in both directions", /from corner 1/],
+      [SHAPES, "covers every point of combs and jagged rocks once, and none outside", /./],
+    ],
+  },
+  {
     name: "stacked-spawns",
     breaks: "Enemies can spawn on a taken tile, as before #21",
     file: "demos/roguelike/roguelike.ts",
@@ -431,6 +452,22 @@ const faults = [
       [INVARIANTS, "throws on the step that breaks an invariant and names it with its revision", /none/],
       [RANDOM_PLAY, "reports the same thing as a live step on the same actions", /./],
     ],
+  },
+  {
+    name: "copies-are-changes",
+    breaks: "The check of refused actions takes two equal events for different ones, and reports a fault that is not there",
+    file: "runtime/sim/invariants.ts",
+    from: '_difference(a, b, "") !== null',
+    to: "a !== b",
+    caughtBy: [[INVARIANTS, "holds when another action of the same step is refused", /is not the same as without the refused "paw"/]],
+  },
+  {
+    name: "blind-to-refusals",
+    breaks: "The check of refused actions finds no difference, whatever they did",
+    file: "runtime/sim/invariants.ts",
+    from: '_difference(a, b, "") !== null',
+    to: "false",
+    caughtBy: [[INVARIANTS, "still notices an event that changed, is missing or has another cause", /none/]],
   },
   {
     name: "vacuous-pass",

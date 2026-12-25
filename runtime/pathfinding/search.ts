@@ -46,17 +46,20 @@ function heapPop(heap: HeapEntry[]): HeapEntry | undefined {
 export const _notFound = (): SearchResult<never> => ({ found: false, truncated: false, path: [], cost: 0, explored: 0 });
 
 // Find a cheapest path. `toPlace` turns the numbers of the path into what the caller returns.
-export function _search<Place>({ start, goal, size = 256, maxIterations, estimate, expand }: {
+export function _search<Place>({ start, isGoal, size = 256, maxIterations, estimate, expand }: {
   start: number;
-  goal: number;
+  isGoal(place: number): boolean;
   /** One more than the highest number, if it is known. It saves time. */
   size?: number;
   /** Places to look at before giving up. */
   maxIterations: number;
   /** Distance left to the goal. Too high a guess can give a longer path. */
   estimate(place: number): number;
-  /** Call `reach` for every place that can be entered from here. The order decides between equal paths. */
-  expand(place: number, reach: (next: number, cost: number) => void): void;
+  /**
+   * Call `reach` for every place that can be entered from here. The order decides between equal paths.
+   * It says whether this is the cheapest way there so far.
+   */
+  expand(place: number, reach: (next: number, cost: number) => boolean): void;
 }, toPlace: (place: number) => Place): SearchResult<Place> {
   let cost = new Float64Array(size).fill(Infinity);
   let parent = new Int32Array(size);
@@ -65,13 +68,14 @@ export function _search<Place>({ start, goal, size = 256, maxIterations, estimat
   let explored = 0;
   let from = -1;
 
-  function reach(next: number, stepCost: number): void {
+  function reach(next: number, stepCost: number): boolean {
     if (next >= cost.length) grow(next + 1);
     const total = from < 0 ? 0 : cost[from] + stepCost;
-    if (closed[next] || total >= cost[next]) return;
+    if (closed[next] || total >= cost[next]) return false;
     cost[next] = total;
     parent[next] = from;
     heapPush(heap, { place: next, f: total + estimate(next) });
+    return true;
   }
 
   function grow(needed: number): void {
@@ -89,10 +93,10 @@ export function _search<Place>({ start, goal, size = 256, maxIterations, estimat
     if (explored >= maxIterations) return { ..._notFound(), truncated: true, explored };
     closed[from] = 1;
     explored++;
-    if (from === goal) {
+    if (isGoal(from)) {
       const path: Place[] = [];
-      for (let at = goal; at >= 0; at = parent[at]) path.push(toPlace(at));
-      return { found: true, truncated: false, path: path.reverse(), cost: cost[goal], explored };
+      for (let at = from; at >= 0; at = parent[at]) path.push(toPlace(at));
+      return { found: true, truncated: false, path: path.reverse(), cost: cost[from], explored };
     }
     expand(from, reach);
   }
@@ -100,11 +104,15 @@ export function _search<Place>({ start, goal, size = 256, maxIterations, estimat
 }
 
 // Give places numbers in the order they are first seen. Places with the same key are one place.
-export function _numbered<Place>(key: (place: Place) => string) {
-  const numbers = new Map<string, number>();
+export function _numbered<Place>(key: (place: Place) => string | number) {
+  const numbers = new Map<string | number, number>();
   const places: Place[] = [];
   return {
     at: (n: number): Place => places[n],
+    /** Keep another place of the same key. */
+    replace(n: number, place: Place): void {
+      places[n] = place;
+    },
     numberOf(place: Place): number {
       const name = key(place);
       const known = numbers.get(name);

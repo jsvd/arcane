@@ -158,6 +158,44 @@ describe("rejection is atomic", () => {
   }
 });
 
+describe("rejection is atomic for an action with two events", () => {
+  // The events of one action share their `cause`. The check makes one for each, which is no difference.
+  const shelf = defineGame({
+    id: "shelf",
+    revision: 1,
+    events: { noise: { loud: "int" }, fell: { what: "string" } },
+    setup: () => ({ vases: 1 }),
+    actions: {
+      paw: {
+        description: "Push a vase off the shelf",
+        available: ({ vases }) => vases > 0 || "There is no vase left",
+        run({ vases }, _args, ctx) {
+          ctx.emit("fell", { what: "vase" });
+          ctx.emit("noise", { loud: 3 });
+          return { vases: vases - 1 };
+        },
+      },
+    },
+  });
+  const paw = { type: "paw" } as const;
+  const world = createWorld(shelf, { seed: 1 });
+
+  it("holds when another action of the same step is refused", () => {
+    const { rejected, events } = step(checked(shelf), world, [paw, paw]);
+    assert.equal(rejected.length, 1);
+    assert.deepEqual(events.map(({ type }) => type), ["fell", "noise"]);
+  });
+
+  it("still notices an event that changed, is missing or has another cause", () => {
+    const result: StepResult = step(shelf, world, [paw, paw]);
+    const [fell, noise] = result.events as readonly any[];
+    for (const events of [[fell, { ...noise, loud: 4 }], [fell], [fell, { ...noise, cause: { action: "paw", index: 1 } }]]) {
+      assert.match(messageOf(() => checked(shelf).check!(shelf, world, [paw, paw], { ...result, events } as StepResult)),
+        /the list of events is not the same as without the refused "paw"/);
+    }
+  });
+});
+
 describe("defineGame", () => {
   it("rejects a repeated invariant ID and the engine's prefix", () => {
     const problems = messageOf(() => tavern([hpLimit, hpLimit, { ...hpLimit, id: "engine.hp" }]));

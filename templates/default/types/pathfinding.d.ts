@@ -176,5 +176,39 @@ declare module "@arcane/runtime/pathfinding" {
    */
   export declare function reachableToArray(reachable: Map<string, number>): HexCoord[];
 
+  /** One step of {@link findPlacePath}. */
+  export type PlaceStep<Place> = Readonly<{
+      to: Place;
+      /** 0 or more. A step that costs Infinity is never taken. */
+      cost: number;
+  }>;
+  /** What {@link findPlacePath} has to know about the places. */
+  export type PlacePathOptions<Place> = Readonly<{
+      /** The name of a place. Two places with the same name are one, whatever else they say. */
+      key(place: Place): string | number;
+      isGoal(place: Place): boolean;
+      /** Every step that can be made from a place. Their order decides between equally cheap paths. */
+      steps(place: Place): Iterable<PlaceStep<Place>>;
+      /** Places to look at before giving up. Default: no limit, so set it if there is no end of places. */
+      maxIterations?: number;
+  }>;
+  /**
+   * Find a cheapest path over places of any kind: spots where a body that jumps can stand, rooms, states of a puzzle.
+   * On a grid, `findPath` is faster: it knows which way the goal is.
+   *
+   * A place may say more than its name, such as how or when it was reached. The path has what the cheapest way says.
+   *
+   * @example
+   * const { found, path } = findPlacePath<Perch>({ ...cat, jump: false }, {
+   *   key: ({ x, y, z }) => `${x},${y},${z}`,
+   *   isGoal: ({ z }) => z === SHELF,
+   *   steps: (from) => [
+   *     ...walksFrom(from).map((to) => ({ to: { ...to, jump: false }, cost: 1 })),
+   *     ...landingsFrom(from).map((to) => ({ to: { ...to, jump: true }, cost: 3 })),
+   *   ],
+   * });
+   */
+  export declare function findPlacePath<Place>(start: Place, { key, isGoal, steps, maxIterations }: PlacePathOptions<Place>): SearchResult<Place>;
+
 
 }
