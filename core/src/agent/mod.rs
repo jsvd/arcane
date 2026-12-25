@@ -8,12 +8,12 @@ use std::time::Duration;
 
 use deno_core::serde_json::{Value, json};
 
-/// Options for frame capture to control file size.
-#[derive(Debug, Clone)]
+/// Which part of a frame a picture shows, and how large.
+#[derive(Debug, Clone, PartialEq)]
 pub struct CaptureFrameOptions {
-    /// Scale factor: 0.5 = 50% resolution. Default: 1.0.
+    /// Below 1 for a smaller file, and up to 8 to see small things. Default: 1.0.
     pub scale: f32,
-    /// Region to capture: (x, y, width, height). If None, captures full frame.
+    /// Region to capture in pixels: (x, y, width, height). If None, captures full frame.
     pub region: Option<(u32, u32, u32, u32)>,
 }
 
@@ -27,6 +27,23 @@ impl Default for CaptureFrameOptions {
 }
 
 impl CaptureFrameOptions {
+    pub const SCALES: std::ops::RangeInclusive<f64> = 0.1..=8.0;
+
+    /// Read `scale` and `region` of a tool. The error is for whoever called it.
+    fn parse(scale: &Value, region: &Value) -> Result<Self, InspectorResponse> {
+        let bad = |message| Err(InspectorResponse::bad_request(message));
+        let scale = if scale.is_null() { Some(1.0) } else { scale.as_f64().filter(|scale| Self::SCALES.contains(scale)) };
+        let Some(scale) = scale else { return bad("\"scale\" must be a number from 0.1 to 8") };
+        if region.is_null() {
+            return Ok(Self { scale: scale as f32, region: None });
+        }
+        let [x, y, w, h] = ["x", "y", "w", "h"].map(|key| region[key].as_u64().and_then(|n| u32::try_from(n).ok()));
+        match (x, y, w, h) {
+            (Some(x), Some(y), Some(w @ 1..), Some(h @ 1..)) => Ok(Self { scale: scale as f32, region: Some((x, y, w, h)) }),
+            _ => bad("\"region\" must be {x, y, w, h} in whole pixels of the picture"),
+        }
+    }
+
     /// Estimate PNG size in bytes (rough heuristic: 1-2 bytes per pixel after compression).
     pub fn estimate_size(&self, base_width: u32, base_height: u32) -> usize {
         let (w, h) = if let Some((_, _, rw, rh)) = self.region {
@@ -164,22 +181,18 @@ pub struct PendingCapture {
     pub response: Option<InspectorResponse>,
 }
 
-/// Read `play_frames` parameters. `capture` and `scale` are for the window, the rest is for the game.
+/// Read `play_frames` parameters. `capture`, `scale` and `region` are for the window, the rest is for the game.
 fn parse_play(mut params: Value) -> Result<InspectorRequest, InspectorResponse> {
     let bad = |message: &str| Err(InspectorResponse::bad_request(message));
     let mut capture = None;
     if let Some(object) = params.as_object_mut() {
-        let scale = object.remove("scale");
+        let [scale, region] = ["scale", "region"].map(|key| object.remove(key).unwrap_or_default());
         match object.remove("capture") {
-            None | Some(Value::Bool(false)) if scale.is_some() => return bad("\"scale\" needs \"capture\": true"),
-            None | Some(Value::Bool(false)) => {}
-            Some(Value::Bool(true)) => {
-                let scale = scale.unwrap_or(json!(1.0));
-                match scale.as_f64().filter(|scale| (0.1..=1.0).contains(scale)) {
-                    Some(scale) => capture = Some(CaptureFrameOptions { scale: scale as f32, region: None }),
-                    None => return bad("\"scale\" must be a number from 0.1 to 1"),
-                }
+            None | Some(Value::Bool(false)) if !scale.is_null() || !region.is_null() => {
+                return bad("\"scale\" and \"region\" need \"capture\": true")
             }
+            None | Some(Value::Bool(false)) => {}
+            Some(Value::Bool(true)) => capture = Some(CaptureFrameOptions::parse(&scale, &region)?),
             Some(_) => return bad("\"capture\" must be true or false"),
         }
     }

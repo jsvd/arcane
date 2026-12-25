@@ -335,6 +335,15 @@ fn answer(
     session: &mut Session, req: InspectorRequest, sender: ResponseSender, state: &mut RenderState, pause: &mut Pause,
 ) -> bool {
     let mut played = false;
+    let picture = match &req {
+        InspectorRequest::CaptureFrame { options } => Some(options),
+        InspectorRequest::PlayFrames { capture, .. } => capture.as_ref(),
+        _ => None,
+    };
+    if let Some(problem) = picture.and_then(|options| state.renderer.as_ref()?.problem_with(options)) {
+        let _ = sender.send(InspectorResponse::bad_request(&problem));
+        return played;
+    }
     let (response, capture) = match req {
         InspectorRequest::CaptureFrame { options } => (None, Some(options)),
         InspectorRequest::PlayFrames { params, capture } => {

@@ -72,7 +72,7 @@ Check `tools/list` against the [server definitions](../core/src/agent/mcp.rs) fo
 | `simulate_action` | Preview an action. The game does not change | `{ name, args?, tick?, world?, paths? }` |
 | `execute_action` | Run an action, by the rules that a player's input follows | `{ name, args?, tick?, world?, paths? }` |
 | `observe` | The last frame: tick, input, last held keys, probes, and the parts of the state you name | `{ paths?, probes? }` |
-| `play_frames` | Run frames now with the given keys and mouse, and return each one | `{ steps, capture?, scale?, tick?, world?, paths?, probes? }` |
+| `play_frames` | Run frames now with the given keys and mouse, and return each one | `{ steps, capture?, scale?, region?, tick?, world?, paths?, probes? }` |
 | `understand` | [Outline the rules](#questions-about-the-rules) | `{ paths?, limit?, text? }` |
 | `explain` | Why a field changed in a tick, with the frames that ended with it. Or its known writers | `{ field, tick?, run?, writers?, paths?, limit?, text? }` |
 | `impact` | What a change can reach, and which tests to run first | `{ target, paths?, limit?, text? }` |
@@ -84,7 +84,7 @@ Check `tools/list` against the [server definitions](../core/src/agent/mcp.rs) fo
 | `rewind` | Restore the snapshot taken at agent registration | *none* |
 | `run_tests` | Run the game tests | *none* |
 | `get_frame_stats` | [What the last frame cost](#what-does-a-frame-cost): `script_ms` in the game script, `draw_calls`, `render_passes`, and the `textures` on the GPU. In a window also `fps`, `frame_ms` between frames, the `revision` of the code and `paused` | *none* |
-| `capture_frame` | Capture a PNG, optionally scaled or cropped, and the observation of the frame it shows | `{ scale?, regionX?, regionY?, regionWidth?, regionHeight? }` |
+| `capture_frame` | Capture a PNG of the window or a part of it, and the observation of the frame it shows | `{ scale?, region? }` |
 | `hot_reload` | Load the changed code now, and wait for the result. See [Hot Reload](testing-hot-reload.md) | `{ revision?, state?: "keep" \| "reset" }` |
 | `pause`, `resume` | Stop calling the game's frames, and go on. See [Pause](testing-hot-reload.md#pause) | *none* |
 
@@ -201,6 +201,8 @@ arcane call src/visual.ts \
   play_frames '{"steps":[{"frames":30}],"capture":"look/stands.png"}' \
   get_state
 ```
+
+`region` cuts out a part, in pixels of the whole picture, and `scale` makes it up to 8 times larger, so that a detail of a few pixels can be seen: `"region":{"x":380,"y":200,"w":60,"h":40},"scale":8`. `capture_frame` of a window takes both too.
 
 Such an answer leaves out `frames`, and still has the tick, the probes and the `paths` of the last one. The game finds no saves, and what it saves is forgotten.
 
@@ -372,7 +374,7 @@ Other codes are `refused`, for a comparison or branch that cannot be, `unsupport
 | `GET /actions` | |
 | `GET /snapshot` | |
 | `GET /frame_stats` | |
-| `GET /capture?scale=0.5` | |
+| `GET /capture?scale=0.5&x=0&y=0&w=400&h=300` | |
 | `GET /health` | |
 | `GET /observe` | |
 | `POST /observe`, `POST /action`, `POST /simulate`, `POST /play` | The input of the tool, as above |

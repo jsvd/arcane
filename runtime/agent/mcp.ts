@@ -28,6 +28,16 @@ export type McpToolDef = Readonly<{
   inputSchema: Record<string, unknown>;
 }>;
 
+const PICTURE = {
+  scale: { type: "number", description: "Scale of the PNG, from 0.1 for a small file to 8 to see each pixel. Default 1" },
+  region: {
+    type: "object",
+    description: "Show only this part, in pixels of the whole picture",
+    properties: { x: { type: "integer" }, y: { type: "integer" }, w: { type: "integer" }, h: { type: "integer" } },
+    required: ["x", "y", "w", "h"],
+  },
+};
+
 /** The tools of the Arcane MCP server, as in `core/src/agent/mcp.rs`. A Rust test compares the two. */
 export const MCP_TOOLS: readonly McpToolDef[] = [
   {
@@ -191,7 +201,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
           },
         },
         capture: { type: "boolean", description: "Also return a PNG of the last frame. Needs a window" },
-        scale: { type: "number", description: "Scale of the PNG (0.1-1.0)" },
+        ...PICTURE,
         tick: { type: "integer", description: "Reject the request as stale if the game is not at this tick" },
         world: { type: "string", description: "The same for the world that observe returned" },
         paths: {
@@ -320,15 +330,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
     inputSchema: {
       type: "object",
       properties: {
-        scale: {
-          type: "number",
-          description: "Scale factor (0.1-1.0). Default 1.0. Use 0.5 to reduce file size to ~25%.",
-          default: 1,
-        },
-        regionX: { type: "integer", description: "Region crop X coordinate (optional)" },
-        regionY: { type: "integer", description: "Region crop Y coordinate (optional)" },
-        regionWidth: { type: "integer", description: "Region crop width (optional)" },
-        regionHeight: { type: "integer", description: "Region crop height (optional)" },
+        ...PICTURE,
       },
     },
   },

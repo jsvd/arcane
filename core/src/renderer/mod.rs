@@ -133,6 +133,13 @@ impl Renderer {
         }
     }
 
+    /// Why there can be no such picture.
+    pub fn problem_with(&self, options: &crate::agent::CaptureFrameOptions) -> Option<String> {
+        let (x, y, ..) = options.region?;
+        let (width, height) = (self.gpu.config.width, self.gpu.config.height);
+        (x >= width || y >= height).then(|| format!("The region begins at {x}, {y}, but the picture is {width} by {height} pixels"))
+    }
+
     /// Draw a frame and return it as a PNG.
     pub fn take_picture(&mut self, frame: &mut Frame, options: crate::agent::CaptureFrameOptions) -> Result<Vec<u8>> {
         self.capture_options = options;
@@ -261,7 +268,7 @@ impl Renderer {
         let final_scale = if estimated > max_size_bytes {
             // Scale factor to fit within limit: new_size ≈ old_size * scale²
             let ratio = max_size_bytes as f32 / estimated as f32;
-            let auto_scale = (ratio.sqrt() * opts.scale).clamp(0.1, 1.0);
+            let auto_scale = (ratio.sqrt() * opts.scale).clamp(0.1, opts.scale);
             eprintln!("[capture] Frame would be {:.1}MB, auto-downscaling from {:.1}x to {:.1}x",
                       estimated as f32 / 1_000_000.0, opts.scale, auto_scale);
             auto_scale
@@ -349,7 +356,9 @@ impl Renderer {
             if scaled_w == 0 || scaled_h == 0 {
                 return None;
             }
-            let scaled = image::imageops::resize(&img, scaled_w, scaled_h, image::imageops::FilterType::Gaussian);
+            // Larger to see each pixel, smaller to see the whole
+            let filter = if final_scale > 1.0 { image::imageops::FilterType::Nearest } else { image::imageops::FilterType::Gaussian };
+            let scaled = image::imageops::resize(&img, scaled_w, scaled_h, filter);
             let scaled_pixels = scaled.into_raw();
             (scaled_pixels, scaled_w, scaled_h)
         } else {

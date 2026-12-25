@@ -3,7 +3,7 @@ use std::thread::{self, JoinHandle};
 
 use deno_core::serde_json::{self, Value};
 
-use super::{local_http, InspectorRequest, InspectorResponse, RequestSender};
+use super::{local_http, CaptureFrameOptions, InspectorRequest, InspectorResponse, RequestSender};
 
 /// Start the HTTP inspector server on a background thread.
 /// Returns a join handle and the actual port the server bound to (useful when port=0).
@@ -109,27 +109,13 @@ fn parse_route(
         ("GET", "/snapshot") => InspectorRequest::CaptureSnapshot,
         ("GET", "/frame_stats") => InspectorRequest::GetFrameStats,
         ("GET", "/capture") => {
-            // Parse optional query parameters: ?scale=0.5&regionX=0&regionY=0&regionWidth=400&regionHeight=300
-            let scale = (url
-                .split('?')
-                .nth(1)
-                .and_then(|qs| extract_query_number(qs, "scale"))
-                .unwrap_or(1.0) as f32)
-                .clamp(0.1, 1.0);
-
-            let region_x = url.split('?').nth(1).and_then(|qs| extract_query_number(qs, "regionX")).and_then(|n| Some(n as u32));
-            let region_y = url.split('?').nth(1).and_then(|qs| extract_query_number(qs, "regionY")).and_then(|n| Some(n as u32));
-            let region_w = url.split('?').nth(1).and_then(|qs| extract_query_number(qs, "regionWidth")).and_then(|n| Some(n as u32));
-            let region_h = url.split('?').nth(1).and_then(|qs| extract_query_number(qs, "regionHeight")).and_then(|n| Some(n as u32));
-
-            let region = match (region_x, region_y, region_w, region_h) {
-                (Some(x), Some(y), Some(w), Some(h)) if w > 0 && h > 0 => Some((x, y, w, h)),
-                _ => None,
-            };
-
-            InspectorRequest::CaptureFrame {
-                options: crate::agent::CaptureFrameOptions { scale, region },
-            }
+            // ?scale=2&x=0&y=0&w=400&h=300
+            let query: Value = url.split_once('?').map_or("", |(_, query)| query).split('&').filter_map(|pair| {
+                let (key, value) = pair.split_once('=')?;
+                Some((key, value.parse::<serde_json::Number>().ok()?))
+            }).collect();
+            let region = if ["x", "y", "w", "h"].iter().any(|key| !query[key].is_null()) { &query } else { &Value::Null };
+            InspectorRequest::CaptureFrame { options: CaptureFrameOptions::parse(&query["scale"], region)? }
         }
         // The game checks the parameters.
         ("POST", "/action") => InspectorRequest::Agent { method: "execute_action", params: body.into() },
@@ -159,14 +145,6 @@ fn parse_route(
         }
     };
     Ok(request)
-}
-
-fn extract_query_number(query_string: &str, param_name: &str) -> Option<f64> {
-    let pattern = format!("{}=", param_name);
-    let start = query_string.find(&pattern)?;
-    let rest = &query_string[start + pattern.len()..];
-    let end = rest.find(|c: char| c == '&').unwrap_or(rest.len());
-    rest[..end].parse::<f64>().ok()
 }
 
 /// `/capture` answers with the picture alone. Headers say which frame it shows.
@@ -268,15 +246,30 @@ mod tests {
         match parse_route("POST", "/play", r#"{"steps":[],"capture":true,"scale":0.5}"#).unwrap() {
             InspectorRequest::PlayFrames { params, capture } => {
                 assert_eq!(params, r#"{"steps":[]}"#);
-                assert_eq!(capture.unwrap().scale, 0.5);
+                assert_eq!(capture.unwrap(), CaptureFrameOptions { scale: 0.5, region: None });
             }
             _ => panic!("Expected PlayFrames"),
         }
         for body in [
-            "{", r#"{"capture":1}"#, r#"{"scale":0.5}"#, r#"{"capture":true,"scale":3}"#, r#"{"capture":true,"scale":"1"}"#,
+            "{", r#"{"capture":1}"#, r#"{"scale":0.5}"#, r#"{"capture":true,"scale":9}"#, r#"{"capture":true,"scale":"1"}"#,
+            r#"{"region":{"x":1,"y":2,"w":3,"h":4}}"#, r#"{"capture":true,"region":[1,2,3,4]}"#,
+            r#"{"capture":true,"region":{"x":1,"y":2,"w":0,"h":4}}"#, r#"{"capture":true,"region":{"x":-1,"y":2,"w":3,"h":4}}"#,
         ] {
             assert_eq!(parse_route("POST", "/play", body).unwrap_err().status, 400, "{body}");
         }
+    }
+
+    #[test]
+    fn a_picture_can_show_a_part_and_larger() {
+        let arguments = r#"{"steps":[],"capture":true,"scale":4,"region":{"x":1,"y":2,"w":3,"h":4}}"#;
+        let wanted = CaptureFrameOptions { scale: 4.0, region: Some((1, 2, 3, 4)) };
+        let played = parse_route("POST", "/play", arguments).unwrap();
+        assert!(matches!(played, InspectorRequest::PlayFrames { capture: Some(options), .. } if options == wanted));
+        let now = crate::agent::mcp::tool_request("capture_frame", &serde_json::from_str(arguments).unwrap()).unwrap();
+        assert!(matches!(now, InspectorRequest::CaptureFrame { options } if options == wanted));
+        let from_http = parse_route("GET", "/capture?scale=4&x=1&y=2&w=3&h=4", "").unwrap();
+        assert!(matches!(from_http, InspectorRequest::CaptureFrame { options } if options == wanted));
+        assert_eq!(parse_route("GET", "/capture?x=1&y=2", "").unwrap_err().status, 400);
     }
 
     #[test]

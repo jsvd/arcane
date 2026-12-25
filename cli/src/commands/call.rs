@@ -56,6 +56,9 @@ fn answer(
     };
     match (request, camera) {
         (InspectorRequest::PlayFrames { params, capture }, Some(camera)) if capture.is_some() == file.is_some() => {
+            if let Some(problem) = capture.as_ref().and_then(|options| camera.renderer.problem_with(options)) {
+                return Ok(InspectorResponse::bad_request(&problem));
+            }
             let start = Instant::now();
             let mut response = dispatch::handle_request(runtime, InspectorRequest::PlayFrames { params, capture: None });
             let took = start.elapsed().as_secs_f64() * 1000.0;

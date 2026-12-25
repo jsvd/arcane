@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { binary, openWindow, root, shownTick, sleep } from "./agent/window.mjs";
+import { binary, decodePng, openWindow, root, shownTick, sleep } from "./agent/window.mjs";
 
 {
   // Without a window and without a display
@@ -24,10 +24,19 @@ import { binary, openWindow, root, shownTick, sleep } from "./agent/window.mjs";
   assert.deepEqual(answers.map(({ tick }) => tick), [30, 31, 36]);
   assert.deepEqual([answers[0].picture, answers[2].picture, answers[2].view, answers[2].frames], ["look/a.png", "b.png", { walked: 36 }, undefined]);
   assert.deepEqual(["look/a.png", "b.png"].map((file) => shownTick(readFileSync(join(folder, file), "base64"))), [30, 36]);
+  // At tick 2 only the second block is white, from 20 to 40. Enlarged, its edge stays sharp
+  const part = (region) => call("play_frames", JSON.stringify({ steps: [{ frames: 2 }], capture: "part.png", scale: 3, region }), "get_frame_stats");
+  const cut = part({ x: 15, y: 0, w: 10, h: 2 });
+  assert.equal(cut.status, 0, cut.stderr);
+  const { width, height, at } = decodePng(readFileSync(join(folder, "part.png"), "base64"));
+  assert.deepEqual([width, height, ...[0, 14, 15, 29].map((x) => at(x, 5)[0])], [30, 6, 0, 0, 255, 255]);
+  const cost = JSON.parse(cut.stdout.trim().split("\n")[1]);
+  assert.ok(cost.script_ms > 0 && cost.draw_calls > 0 && cost.render_passes > 0, cut.stdout);
+  assert.match(part({ x: 800, y: 0, w: 1, h: 1 }).stdout, /begins at 800, 0, but the picture is 800 by 600/);
   const refused = call(...play(1, "c.gif"));
   assert.ok(refused.status !== 0 && /name of a \.png file/.test(refused.stdout) && !existsSync(join(folder, "c.gif")), refused.stdout);
   rmSync(folder, { recursive: true });
-  console.log("ok    arcane call writes pictures of the frames that it says, without a display");
+  console.log("ok    arcane call writes pictures of the frames that it says, whole or a part, without a display");
 }
 
 const window = await openWindow(join(root, "scripts/agent/clock.ts"));
@@ -56,6 +65,13 @@ try {
     assert.equal(shownTick(image), body.tick, "after an action: the picture is from another tick than it says");
   }
   console.log("ok    also right after an action");
+
+  const strip = await call("capture_frame", { scale: 2, region: { x: 0, y: 0, w: 320, h: 20 } });
+  const { width, height, at } = decodePng(strip.image);
+  assert.deepEqual([width, height], [640, 40]);
+  const bits = Array.from({ length: 16 }, (_, bit) => (at(bit * 40 + 20, 20)[0] > 127 ? 1 << bit : 0));
+  assert.equal(bits.reduce((a, b) => a + b), strip.body.tick);
+  console.log("ok    a part of the window, twice as large");
 
   const steps = [{ keys: ["d"], frames: 30 }, { frames: 10 }];
   for (const played of [
