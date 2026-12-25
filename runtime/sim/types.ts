@@ -131,8 +131,8 @@ export type Broken = Readonly<{ code: string; reason: string }>;
 export type Invariant<S, A, E> = Readonly<{
   /** Stable name. Reports and saved failures refer to it. */
   id: string;
-  /** Raise it when the meaning changes, so that older results are not taken for this one. */
-  revision: number;
+  /** Raise it when the meaning changes and you keep results or failures in files, so that older ones are not taken for this one. Default: 1. */
+  revision?: number;
   /** The promise, in one sentence. */
   description: string;
 }> & (
@@ -161,8 +161,11 @@ export type Invariant<S, A, E> = Readonly<{
  */
 export type SimGame<S, A, E, O = any, V = any> = Readonly<{
   id: string;
-  /** Raise it when a rule change makes old recordings play differently. */
-  revision: number;
+  /**
+   * Raise it when a rule change makes old recordings play differently and you keep some in files. They are then refused
+   * by name. Default: 1. A recording that plays differently is noticed without it too, by its hashes.
+   */
+  revision?: number;
   /** Events the rules can emit, with their fields. */
   events?: E;
   /** Values that modifiers can change, for rules that ask with `ctx.modify`. */

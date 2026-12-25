@@ -1082,7 +1082,7 @@ declare module "@arcane/runtime/testing" {
   export type Finding = Readonly<{
       property: Readonly<{
           id: string;
-          revision: number;
+          revision?: number;
           description: string;
       }>;
       /** Cases looked at. */
@@ -1135,7 +1135,11 @@ declare module "@arcane/runtime/testing" {
    * Turn the findings of a backend into a report. The verdicts are worked out here, so a backend
    * cannot claim a pass for a check that never applied or never finished.
    */
-  export declare function createReport(parts: Omit<VerificationReport, "format" | "version" | "engine" | "results"> & Readonly<{
+  export declare function createReport(parts: Omit<VerificationReport, "format" | "version" | "engine" | "results" | "game"> & Readonly<{
+      game: Readonly<{
+          id: string;
+          revision?: number;
+      }>;
       findings: readonly Finding[];
   }>): VerificationReport;
   /** A report as short text. */

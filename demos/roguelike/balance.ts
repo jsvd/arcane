@@ -114,7 +114,7 @@ export const balancePlan = (seeds: readonly number[]): CorpusPlan<typeof generat
 /** The experiment: the hero hits for 6 instead of 5, so a goblin falls to one hit. */
 export const sharperDagger = defineGame({
   ...generatedRoguelike,
-  revision: generatedRoguelike.revision + 1,
+  revision: generatedRoguelike.revision! + 1,
   setup(rng, options: { dungeon: number }): Level {
     const level = generatedRoguelike.setup(rng, options);
     return { ...level, player: { ...level.player, attack: 6 } };

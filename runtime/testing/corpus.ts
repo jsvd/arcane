@@ -220,7 +220,7 @@ export function playCorpus<G extends AnyGame>(game: G, plan: CorpusPlan<G>): Cor
 
   const starts = seeds.map((seed) => ({ seed, start: startOf(plan, seed) }));
   return sorted({
-    game: { id: game.id, revision: game.revision },
+    game: { id: game.id, revision: game.revision ?? 1 },
     policies: policies.map(({ id, version }) => ({ id, version })),
     maxSteps, starts,
     games: starts.flatMap(({ seed, start }) => playSeed(seed, start)),

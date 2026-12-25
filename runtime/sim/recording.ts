@@ -228,7 +228,7 @@ export function createRecorder<G extends AnyGame>(
         format: FORMAT,
         version: VERSION,
         game: game.id,
-        revision: game.revision,
+        revision: game.revision ?? 1,
         ...(game.tickRate === undefined ? {} : { tickRate: game.tickRate }),
         start: partial
           ? { world: path[0].world!, ...("lineage" in begin ? { lineage: begin.lineage } : {}) }

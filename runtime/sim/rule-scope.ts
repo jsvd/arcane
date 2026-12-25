@@ -14,6 +14,17 @@ export function _asRule<T>(run: () => T): T {
   }
 }
 
+// Drawing is no rule. This is for a function that draws and is called to see what it reads.
+export function _outsideRules<T>(run: () => T): T {
+  const nested = _ruleScope.active;
+  _ruleScope.active = false;
+  try {
+    return run();
+  } finally {
+    _ruleScope.active = nested;
+  }
+}
+
 // A script that `arcane dev` stopped because it hung may have been in a rule. Its `finally` blocks did not run.
 // Call this where the host calls into the game, which never happens inside a rule.
 export function _leaveStoppedRule(): void {

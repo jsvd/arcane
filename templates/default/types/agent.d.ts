@@ -17,7 +17,6 @@ declare module "@arcane/runtime/agent" {
   import type { Recorder } from "@arcane/runtime/sim";
   import type { Recording } from "@arcane/runtime/sim";
   import type { RuleOptions } from "@arcane/runtime/testing";
-  import type { SimGame } from "@arcane/runtime/sim";
   import type { StateOf } from "@arcane/runtime/sim";
   import type { StepResult } from "@arcane/runtime/sim";
   import type { World } from "@arcane/runtime/sim";
@@ -223,7 +222,7 @@ declare module "@arcane/runtime/agent" {
       /** What agents can see, such as `player: () => player` or `camera: getCamera`. They must not change anything. */
       probes: Probes;
   }>;
-  export type AnySimGame = SimGame<any, any, any>;
+  export type AnySimGame = AnyGame;
   /**
    * Configuration of {@link registerAgent} for a game that runs on `step`. The agent gets the
    * game's actions, with their arguments, availability and descriptions.
@@ -252,8 +251,14 @@ declare module "@arcane/runtime/agent" {
       /** The live game so far, such as `() => recorder.recording()`. Without it, `explain` knows nothing about the live game. */
       recording?: () => Recording<G>;
       /**
-       * Recorded runs and views that show what the rules do, as for `describeGame`. `understand`, `impact` and
-       * `explain` answer from them. Called once, at the first question. Without it, who reads and writes what is unknown.
+       * Draw a state, with the same function as in a frame. `impact` and `understand` call it to see which fields reach the
+       * screen. What it draws and plays then is thrown away.
+       */
+      draw?: (state: StateOf<G>) => void;
+      /**
+       * Recorded runs and views that show what the rules do, as for `describeGame`. `understand`, `impact` and `explain`
+       * answer from them. Called once, at the first question. Without runs, random games are played for the answer. They
+       * reach most rules of a small game. Give runs for what they miss.
        */
       evidence?: () => ManifestOptions<G>;
       /** Other rules to compare the live game with. Create it once with `createBranchSession`, and give the same one each time. */

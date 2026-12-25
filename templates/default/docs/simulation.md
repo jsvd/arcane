@@ -17,7 +17,6 @@ const attackOf = ({ weapon }: State) => (weapon === "sword" ? 4 : 1);
 
 const skirmish = defineGame({
   id: "skirmish",
-  revision: 1,
   turnBased: true,
   events: { equipped: { item: ["sword"] }, damage: { target: ["hero", "goblin"], amount: "int" } },
   setup: (): State => ({ hero: { hp: 10 }, goblin: { hp: 6 }, weapon: "fists" }),
@@ -240,7 +239,7 @@ invariants: [
 | --- | --- |
 | `state(state)` or `step({ before, actions, after, events, applied, rejected })` | Return `true`, or the reason why it does not hold, alone or as `{ code, reason }` |
 | `when` | Where it applies. Leave it out if that is everywhere |
-| `id`, `revision` | Its name in reports. Raise `revision` when you change what it means |
+| `id` | Its name in reports. With failures saved in files, also give a `revision` and raise it when you change what it means |
 
 **In tests:** play 100 random games. The engine also checks that refused actions change nothing and that no rule throws.
 
@@ -414,7 +413,7 @@ createWorld(game, { seed: 7 }).state.amulet.charges; // 2
 | `Reaction "b" is after "a", which does not exist` | Fix the ID in `after` |
 | `the state has no "armor", the part of that module` | An old save needs a migration, or a rule of the game returned a state without `...state` |
 | `getDeltaTime() cannot be used in a rule` | Read it outside, and pass the value in as an action or a start option |
-| `Tick 12: … was refused` in a replay | The rules changed since the recording. Raise `revision` and record again |
+| `Tick 12: … was refused` in a replay | The rules changed since the recording. Record again |
 | `Type 'boolean' is not assignable to type 'string \| true'` | `available` needs a reason: `hp > 0 \|\| "It is dead"` |
 | `Type 'string' is not assignable to type '"fists" \| "sword"'` | Write the return type of `run` |
 | `Spread types may only be created from object types` | Move `setup` above the rules |

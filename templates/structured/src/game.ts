@@ -15,7 +15,6 @@ const playing = (state: State) => outcomeOf(state) === "playing" || "The game is
 
 export const game = defineGame({
   id: "{{PROJECT_NAME}}",
-  revision: 1,
   turnBased: true,
   events,
   setup: newGame,
@@ -71,7 +70,6 @@ export const game = defineGame({
   invariants: [
     {
       id: "one-owner",
-      revision: 1,
       description: "An item never has two owners",
       state(state) {
         const shared = ITEM_IDS.find((item) => ownersOf(state, item).length > 1);
@@ -80,7 +78,6 @@ export const game = defineGame({
     },
     {
       id: "items-are-kept",
-      revision: 1,
       description: "An item that someone owns is never lost",
       step({ before, after }) {
         const lost = ITEM_IDS.find((item) => ownersOf(before, item).length > 0 && ownersOf(after, item).length === 0);
@@ -89,14 +86,12 @@ export const game = defineGame({
     },
     {
       id: "weapon-is-owned",
-      revision: 1,
       description: "The weapon in hand is in the inventory",
       when: ({ weapon }) => weapon !== null,
       state: ({ weapon, inventory }) => inventory.includes(weapon!) || `the ${weapon} is not in the inventory`,
     },
     {
       id: "hp-in-range",
-      revision: 1,
       description: "HP stays between zero and its maximum",
       state: ({ hero, enemy }) =>
         (hero.hp >= 0 && hero.hp <= hero.maxHp && enemy.hp >= 0 && enemy.hp <= ENEMIES[enemy.id].hp)

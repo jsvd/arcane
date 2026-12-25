@@ -22,16 +22,16 @@ Does the game already work? Then follow this before your first edit.
    grep -rnw --include='*.ts' --exclude='*.test.ts' weapon src   # every place that names it
    arcane explain weapon --writers                               # the rules that wrote it, with lines
    ```
-3. **See what it can reach:** `arcane impact weapon` lists rules, invariants and events behind it, and the tests to run first.
+3. **See what it can reach:** `arcane impact weapon` lists rules, invariants, events and the parts of the screen behind it.
 4. **Keep a baseline.** Write down what should change and what must not. Play the same inputs before and after the edit:
    ```bash
    arcane call src/visual.ts execute_action '{"name":"attack"}' execute_action '{"name":"attack"}' get_state
    ```
    Each action prints its events and what it changed, so one `get_state` at the end is enough. If players have saves, keep one.
-5. **Change one thing.** Then run the tests that `impact` named, `arcane test src/game.test.ts`, and all of them, `arcane test`. Explain every difference. Leave a test behind.
+5. **Change one thing.** Then run its tests, `arcane test src/game.test.ts`, and all of them, `arcane test`. Explain every difference. Leave a test behind.
 6. **Hand over:** commit, and replace `HANDOFF.md` with the revision, commands, results, risks and next step. Keep it short, because everyone reads it. History is in `git log`.
 
-**The search or the commands?** `explain` and `impact` need a game made with `defineGame`. They answer from the recorded runs in `src/evidence.ts`, so a rule that no run reached is missing. The search finds every place that names the field, but does not say when that code runs. While it prints fewer than about 40 lines, it costs less to read than both answers: use it alone. Above that, ask the commands first.
+**The search or the commands?** `explain` and `impact` need a game made with `defineGame`. They answer from random games that they play for it, so a rule that none of these reached is unknown. The search finds every place that names the field, but does not say when that code runs. While it prints fewer than about 40 lines, it costs less to read than both answers: use it alone. Above that, ask the commands first.
 
 [docs/taking-over.md](docs/taking-over.md) has the rest: baselines for games that read keys, [when an old save or recording needs a migration](docs/taking-over.md#4-saves-recordings-and-the-running-game), failed edits, and a form for the handoff.
 

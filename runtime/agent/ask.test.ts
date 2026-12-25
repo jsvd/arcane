@@ -7,7 +7,7 @@ import { isKeyPressed } from "../rendering/input.ts";
 import { playFrame } from "../testing/frames.ts";
 import { headless } from "../host/index.ts";
 import { registerAgent } from "./protocol.ts";
-import type { AgentProtocol } from "./types.ts";
+import type { AgentProtocol, SimAgentConfig } from "./types.ts";
 
 type State = {
   hero: { hp: number; armor: number };
@@ -92,7 +92,7 @@ const sender = (agent: AgentProtocol<any>) => (method: string, params: unknown =
 };
 
 /** A live game with everything registered. */
-function session(options: { evidence?: () => ManifestOptions<Pit>; recording?: () => Recording<Pit> } = { evidence }) {
+function session(options: Partial<Pick<SimAgentConfig<Pit>, "evidence" | "recording" | "draw">> = { evidence }) {
   const recorder = createRecorder(pit, { seed: 1 });
   let commits = 0;
   const agent = registerAgent({
@@ -164,7 +164,8 @@ describe("the writers of a field", () => {
   it("are unknown, not absent, without a run", () => {
     const { body, status } = session({}).send("explain", { field: "hero.hp", writers: true });
     assert.deepEqual([status, body.writers], [200, []]);
-    assert.match(reasons(body), /Nothing was played/);
+    assert.match(reasons(body), /steps of random games.*unknown, and not unused/);
+    assert.match(reasons(body), /strike was not played: declare `choices` for amount/);
     assert.match(reasons(body), /That does not mean that none can/);
   });
 });
@@ -258,7 +259,7 @@ describe("impact", () => {
     // Registration and the text of the rules are enough for these two.
     assert.deepEqual([body.producers, body.consumers].map((list) => list.map(({ by, basis }: any) => [by, basis])),
       [[["reaction:wound", "inferred"]], [["reaction:rage", "registered"], ["reaction:wound", "registered"]]]);
-    assert.match(reasons(body), /Nothing was played/);
+    assert.match(reasons(body), /steps of random games/);
   });
 
   it("starts from what a rule writes and emits", () => {
@@ -284,7 +285,8 @@ describe("impact", () => {
     const { body: score } = session().send("impact", { target: "score" });
     // `score` is a field and a system
     assert.equal(score.code, "ambiguous");
-    const { body: only } = session({}).send("impact", { target: "state.score" });
+    // Nobody can say which foe to stab, so random games never do
+    const { body: only } = session({}).send("impact", { target: "state.foes[*].hp" });
     assert.deepEqual(only.consumers, []);
     assert.match(reasons(only), /was seen to read it on its own. That does not mean that none does/);
   });
@@ -458,6 +460,22 @@ describe("a question", () => {
     const { send } = session({ evidence: () => ({ ...evidence(), views: { clock: () => isKeyPressed("s") } }) });
     const { body } = send("understand");
     assert.match(reasons(body), /isKeyPressed\(\) cannot be used in a rule/);
+  });
+
+  it("sees what is drawn, and throws the drawing away", () => {
+    let drawn = 0;
+    const draw = ({ hero }: { hero: { hp: number } }) => {
+      drawn++;
+      drawSprite({ color: { r: 1, g: 0, b: 0, a: 1 }, x: 0, y: 0, w: hero.hp, h: 8 });
+    };
+    const { send } = session({ evidence, draw });
+    const { body } = send("impact", { target: "hero.hp" });
+    assert.ok(body.consumers.some(({ by }: any) => by === "view:screen"));
+    assert.ok(!send("impact", { target: "hero.armor" }).body.consumers.some(({ by, distance }: any) => by === "view:screen" && distance === 1));
+    assert.ok(drawn > 0);
+    onFrame(() => {});
+    assert.deepEqual(playFrame().sprites, []);
+    assert.match(reasons(session({}).send("understand").body), /What the screen shows is unknown/);
   });
 
   it("answers in short text that keeps every warning", () => {

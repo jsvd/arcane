@@ -199,7 +199,7 @@ export function describeGame<G extends AnyGame>(game: G, options: ManifestOption
     format: "arcane.manifest",
     version: 1,
     game: game.id,
-    revision: game.revision,
+    revision: game.revision ?? 1,
     turnBased: game.turnBased ?? false,
     tickRate: game.tickRate ?? null,
     source: places.source,
@@ -222,7 +222,7 @@ export function describeGame<G extends AnyGame>(game: G, options: ManifestOption
       emitters: callers("emit", id, emits.filter(({ event }) => event === id)),
       reactions: reactions.filter(({ on }) => on === id).map((rule) => rule.id),
     })),
-    invariants: invariants.map(({ id, revision, description }) => ({ id, revision, description, ...called(`invariant:${id}`) })),
+    invariants: invariants.map(({ id, revision = 1, description }) => ({ id, revision, description, ...called(`invariant:${id}`) })),
     views: views.map(([id]) => ({ id, ...called(`view:${id}`) })),
     paths: sorted(new Set([...reads, ...writes, ...declared].map(({ path }) => path)), (path) => path).map((path) => ({
       path,

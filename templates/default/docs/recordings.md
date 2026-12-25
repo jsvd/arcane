@@ -30,7 +30,7 @@ it("replays the bug report", () => {
 });
 ```
 
-- **Raise `revision`** when a rule change makes old recordings play differently. `replay` refuses another revision instead of guessing.
+- **Do you keep recordings in files?** Then give the game a `revision` in `defineGame`, and raise it when a rule change makes them play differently. `replay` refuses another revision. Without one, a recording that plays differently is noticed at the first tick that does.
 - **`divergence`** names the first tick that differs and its actions. Record with `{ checkpointEvery: 1 }` to also get the field and both values.
 - `replay(game, recording, { to: 40 })` stops at tick 40, to look at the world there.
 - **A recorder keeps the last 36,000 ticks,** ten minutes at 60 per second. After that a recording starts from a later world, and `missing` says which ticks are gone. Use `{ keep: "all" }` for a whole run, or a smaller number. `recorder.clear()` drops everything before now.
@@ -98,23 +98,29 @@ manifest.unknown;    // rules that never ran, and rules that could not be follow
 
 ```bash
 arcane explain goblin.hp --writers
-arcane impact goblin.hp            # who depends on it, and which tests to run first
+arcane impact goblin.hp            # who depends on it
 ```
 
-This needs `evidence`, the same runs and views as for [`describeGame`](#describe-a-game):
+Give `registerAgent` what the answers come from:
 
 ```typescript
 registerAgent({
   game: skirmish, world: () => recorder.world, commit,
   recording: () => recorder.recording(),   // for "why did it change?" in the live game
   restore: (world) => { recorder = createRecorder(skirmish, { world }); },   // after an edit. Declare it with `let`
-  evidence: () => ({ runs: { win: { recording: winningRun(), test: "src/game.test.ts" } } }),
+  draw: (state) => renderWorld(state, 800, 600),   // the function of your frame. Shows which fields reach the screen
 });
 ```
 
-Add a run for each new action or effect. What no run reaches is reported as unknown. `arcane explain` and the MCP tools `understand`, `explain` and `impact` answer the same in a running game.
+The rules are seen at work in random games, which are played for the first question and take a second or two. An action whose arguments are open, such as `"int"`, needs `choices` for that. What the games do not reach is reported as unknown. If that is something important, such as a lock that needs a trick, give runs of your own instead:
 
-The answers cover only the runs you give. To find every place, also those that no run reached, [search](simulation.md#change-a-rule).
+```typescript
+  evidence: () => ({ runs: { win: { recording: winningRun(), test: "src/game.test.ts" } } }),
+```
+
+They are the runs and views of [`describeGame`](#describe-a-game). `impact` then also names their tests. `arcane explain` and the MCP tools `understand`, `explain` and `impact` answer the same in a running game.
+
+The answers cover only what was played. To find every place, also those that no run reached, [search](simulation.md#change-a-rule).
 
 ## Find out why a field changed
 

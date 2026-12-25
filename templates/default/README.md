@@ -38,7 +38,7 @@ arcane test
 └── README.md
 ```
 
-A project made with `arcane new --structured` splits the game further. `src/` then also has `content.ts` (items, enemies and other numbers), `rules.ts` (the state and every rule that changes it), `render.ts` (drawing and texts) and `evidence.ts` (played runs for `arcane explain`), and `game.ts` lists actions, events and invariants.
+A project made with `arcane new --structured` splits the game further. `src/` then also has `content.ts` (items, enemies and other numbers), `rules.ts` (the state and every rule that changes it), `render.ts` (drawing and texts) and `saves.ts` (how the game is saved), and `game.ts` lists actions, events and invariants.
 
 ## Development
 

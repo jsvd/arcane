@@ -67,7 +67,7 @@ A [recording](../runtime/sim/recording.ts) is plain data: the game's ID and revi
 
 - **Refused actions are left out.** They change nothing and spend no draws. So a replay in which the rules refuse a recorded action has left the recording, and says so.
 - **Checks are optional.** By default the recorder keeps a hash of each world. A hash tells which tick differs. With `checkpointEvery: 1` the recording has every world, and the replay names the field and both values.
-- **A recording fits one revision.** `replay` refuses another game, revision or tick rate. Raise `revision` when a rule change makes old recordings play differently. To compare two versions of the rules on purpose, change `revision` in a copy of the recording, which is plain data.
+- **A recording fits one revision,** which is 1 if the game does not say. `replay` refuses another game, revision or tick rate. Raise `revision` when a rule change makes old recordings play differently. To compare two versions of the rules on purpose, change `revision` in a copy of the recording, which is plain data.
 
 ```
 Tick 4: state.gold is 57, but the recording has 58. Actions of this tick: [{"type":"double"},{"type":"find"}]
@@ -230,7 +230,7 @@ The difference comes from how V8 is built. The embedded build uses another libra
 
 ## Invariants
 
-An invariant is a promise with a stable `id`, a `revision` and a description. It looks at one state (`state`) or at what a step did (`step`), and `when` limits where it applies. Declare it in `defineGame`, beside the rules.
+An invariant is a promise with a stable `id`, a description and, if results are kept in files, a `revision`. It looks at one state (`state`) or at what a step did (`step`), and `when` limits where it applies. Declare it in `defineGame`, beside the rules.
 
 | Where | What happens when it breaks |
 | --- | --- |

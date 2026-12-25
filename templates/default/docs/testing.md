@@ -108,7 +108,7 @@ describe("invariants", () => {
 
 ```typescript
 import { seek } from "@arcane/runtime/sim";
-import { wayToTheLastRoom } from "./evidence.ts";   // a recording
+import { wayToTheLastRoom } from "./runs.ts";   // a recording
 
 const lastRoom = seek(game, wayToTheLastRoom, 340);  // the world after 340 ticks of it
 assertPassed(checkRandomPlay(game, { seed: 1, world: lastRoom }));

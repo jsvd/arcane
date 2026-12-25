@@ -3,7 +3,7 @@ import type { BranchSession } from "./branches.ts";
 import type { SaveRules } from "./reload.ts";
 import type { ManifestOptions } from "../sim/manifest.ts";
 import type { Recording } from "../sim/recording.ts";
-import type { SimGame, StateOf, StepResult, World } from "../sim/types.ts";
+import type { AnyGame, StateOf, StepResult, World } from "../sim/types.ts";
 
 /**
  * Verbosity levels for the describe() output.
@@ -213,7 +213,7 @@ export type ProbeAgentConfig = Readonly<{
   probes: Probes;
 }>;
 
-export type AnySimGame = SimGame<any, any, any>;
+export type AnySimGame = AnyGame;
 
 /**
  * Configuration of {@link registerAgent} for a game that runs on `step`. The agent gets the
@@ -243,8 +243,14 @@ export type SimAgentConfig<G extends AnySimGame> = {
   /** The live game so far, such as `() => recorder.recording()`. Without it, `explain` knows nothing about the live game. */
   recording?: () => Recording<G>;
   /**
-   * Recorded runs and views that show what the rules do, as for `describeGame`. `understand`, `impact` and
-   * `explain` answer from them. Called once, at the first question. Without it, who reads and writes what is unknown.
+   * Draw a state, with the same function as in a frame. `impact` and `understand` call it to see which fields reach the
+   * screen. What it draws and plays then is thrown away.
+   */
+  draw?: (state: StateOf<G>) => void;
+  /**
+   * Recorded runs and views that show what the rules do, as for `describeGame`. `understand`, `impact` and `explain`
+   * answer from them. Called once, at the first question. Without runs, random games are played for the answer. They
+   * reach most rules of a small game. Give runs for what they miss.
    */
   evidence?: () => ManifestOptions<G>;
   /** Other rules to compare the live game with. Create it once with `createBranchSession`, and give the same one each time. */

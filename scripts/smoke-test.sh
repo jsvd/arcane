@@ -106,8 +106,10 @@ type_check "$STRUCTURED"
 # Not grep -q: it closes the pipe early, and describe then fails on the closed output
 (cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" describe src/visual.ts 2>&1) | grep inventory > /dev/null \
   || { echo "  FAIL: describe does not show the inventory"; exit 1; }
-(cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" explain hero.hp --writers) | grep "system:enemyTurn .* tests src/game.test.ts" > /dev/null \
+(cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" explain hero.hp --writers) | grep "system:enemyTurn .* runs random-1" > /dev/null \
   || { echo "  FAIL: explain does not name the rule that hurts the hero"; exit 1; }
+(cd "$STRUCTURED" && ARCANE_SKIP_TYPE_CHECK=1 "$ARCANE" impact weapon) | grep "view:screen .* src/visual.ts" > /dev/null \
+  || { echo "  FAIL: impact does not say that the weapon is on the screen"; exit 1; }
 # A script in tools/ plays the rules in Node, also from a worker
 cat > "$STRUCTURED/tools/play.ts" <<'EOF'
 import { Worker, isMainThread, parentPort } from "node:worker_threads";

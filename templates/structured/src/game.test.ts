@@ -5,10 +5,9 @@
  */
 
 import { registerAgent } from "@arcane/runtime/agent";
-import { checked, createWorld, defineGame, describeGame, step } from "@arcane/runtime/sim";
+import { checked, createWorld, defineGame, step } from "@arcane/runtime/sim";
 import type { ActionOf, EventOf } from "@arcane/runtime/sim";
 import { assert, assertPassed, checkRandomPlay, describe, it } from "@arcane/runtime/testing";
-import { evidence, winningRun } from "./evidence.ts";
 import { game } from "./game.ts";
 import { attackOf, outcomeOf, take } from "./rules.ts";
 import type { State } from "./rules.ts";
@@ -37,6 +36,10 @@ function play(actions: readonly Action[], world = start()) {
 }
 
 const attack: Action = { type: "attack" };
+/** Clears the cellar with seed 1. */
+const winningRun: readonly Action[] = [
+  { type: "equip", item: "dagger" }, attack, attack, attack, { type: "equip", item: "sword" }, attack, attack, attack,
+];
 /** Written by `saves.encode` in version 1, after one attack. Players have such saves, so never change it. */
 const SAVE_V1 = '{"format":"arcane.save","metadata":{"slot":"default","timestamp":1798230180492,"version":1},"state":{"format":"arcane.snapshot","version":1,"data":["record",[["tick",1],["rng",["record",[["__brand","PRNGState"],["seed",1],["s0",-38683364],["s1",318956447],["s2",2025406479],["s3",-1977369768]]]],["state",["record",[["hero",["record",[["hp",28],["maxHp",30]]]],["inventory",["array",["dagger"]]],["weapon",null],["enemy",["record",[["id","goblin"],["hp",5]]]],["room",0]]]]]]}}';
 const weakGoblin: State["enemy"] = { ...start().state.enemy, hp: 1 };
@@ -129,11 +132,5 @@ describe("{{PROJECT_NAME}}", () => {
     // A new field that is missing here needs a migration in saves.ts
     assert.deepEqual(loaded.state, play([attack]).world);
     assert.deepEqual(play([attack], loaded.state).world, play([attack, attack]).world);
-  });
-
-  it("shows agents every rule at work", () => {
-    const { actions, reactions, systems, problems } = describeGame(game, evidence());
-    const unseen = [...actions, ...systems, ...reactions].filter(({ calls }) => Object.keys(calls).length === 0).map(({ id }) => id);
-    assert.deepEqual([unseen, problems], [[], []]);
   });
 });
