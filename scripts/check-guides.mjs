@@ -240,7 +240,7 @@ const all = (text, pattern) => [...text.matchAll(pattern)].map((match) => match[
 /** Places that list every public module, by hand. */
 const MODULE_LISTS = [
   ["scripts/generate-declarations.sh", (text) => all(text, /^ {2}"(\w+):/gm)],
-  [`${TEMPLATE}AGENTS.md`, (text) => all(between(text, "Imports use `@arcane/runtime/{module}`:", "How the Game Changes"), /`(\w+)`/g)],
+  [`${TEMPLATE}docs/building.md`, (text) => all(between(text, "Imports use `@arcane/runtime/{module}`:", "How the Game Changes"), /`(\w+)`/g)],
   [`${TEMPLATE}.claude/skills/api/SKILL.md`, (text) => between(text, "## Available Modules\n\n", "\n").split(", ")],
   [`${TEMPLATE}.claude/agents/arcane-api.md`, (text) => all(text, /^\| \w+ \| `types\/(\w+)/gm)],
   [".claude/agents/ts-runtime.md", (text) => all(between(text, "## Your domain", "## From an action"), /`runtime\/(\w+)\/`/g).filter((name) => name !== "assets")],

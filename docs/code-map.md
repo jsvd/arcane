@@ -446,7 +446,7 @@ arcane/
 │   ├── visual-polish/             — Phase 21 demo: transitions, nine-slice, trails, floating text
 │   └── wfc-dungeon/               — Phase 18 demo: WFC procedural dungeon generation
 ├── templates/
-│   ├── default/                   — Scaffolded project template (AGENTS.md, docs/, types/)
+│   ├── default/                   — Scaffolded project template: AGENTS.md is all that a change of a game needs, HANDOFF.md the form for notes, and docs/ has the rest
 │   └── structured/                — src/ of `arcane new --structured`: actions, rules, content, saves, tests
 ├── scripts/
 │   ├── evaluate-interpolation.mjs — Two plain in-betweening algorithms against hand-made frames

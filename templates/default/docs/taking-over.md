@@ -6,11 +6,11 @@ For a game that already works, made by someone else or by you last month. Change
 
 | Question | Where to look |
 | --- | --- |
-| What was going on? | `HANDOFF.md` if there is one, `git log --oneline -10` |
+| What was going on? | `HANDOFF.md`, `git log --oneline -10` |
 | Is there unfinished work? | `git status` and `git diff`. Edits that you did not make belong to someone. Ask, or commit them on their own. Never discard them |
 | Does it work now? | `arcane test` checks types and tests. Write down what already fails |
 | What are the numbers? | `src/config.ts`, or `src/content.ts` in a structured game |
-| Which rule owns a field? | Search `src/` for its name. With `defineGame` also `arcane explain weapon --writers`. [Which one when](../AGENTS.md#taking-over-a-game) |
+| Which rule owns a field? | Search `src/` for its name. With `defineGame` also `arcane explain weapon --writers`. [Which one when](../AGENTS.md#change-a-game-that-works) |
 | What must stay true? | `arcane understand` lists the invariants. The tests have the rest |
 | Do players have saves? | `src/saves.ts`, or `grep -rnE "create(Save\|World)" src`. If nothing saves, there are none, see [below](#4-saves-recordings-and-the-running-game) |
 
@@ -99,17 +99,16 @@ If the state changed its shape, or breaks an invariant of the new code, the relo
 
 ## 6. Hand over
 
-Commit the change with its test, and replace `HANDOFF.md`. Short is fine:
+Commit the change with its test, and correct `HANDOFF.md`. It says what is true now, what must stay true and what is open, in about twenty lines. Every session reads it, so a list of past changes costs all that come after. That belongs into the message of the commit. What one rule has to keep in mind is a comment next to that rule.
 
-```markdown
-Revision:  the commit of this file. Save version 2
-Changed:   the ogre has 12 HP instead of 15 (content.ts)
-Check:     arcane test: 14 passed. Baseline: arcane call src/visual.ts … get_state
-Expected:  ogre fights are shorter. The goblin fight is the same
-Saves:     version 1 loads, an ogre above 12 HP is set to 12 (saves.test.ts)
-Not done:  nobody played it in a window
-Risk:      the ogre may be too easy with the sword
-Next:      try 3 attack for the ogre
+A message can look like this:
+
+```
+The ogre has 12 HP instead of 15 (content.ts)
+
+14 tests passed. Ogre fights are shorter, the goblin fight is the same.
+Saves of version 1 load, and an ogre above 12 HP is set to 12.
+Not done: nobody played it in a window. Risk: the ogre may be too easy with the sword.
 ```
 
 ## Without the skills
