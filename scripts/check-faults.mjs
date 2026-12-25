@@ -34,6 +34,7 @@ const EXPLORE = "runtime/testing/explore.test.ts";
 const CORPUS = "runtime/testing/corpus.test.ts";
 const ESTIMATE = "runtime/testing/estimate.test.ts";
 const REGENERATE = "runtime/procgen/regenerate.test.ts";
+const COLLAPSE = "runtime/procgen/collapse.test.ts";
 const BALANCE = "demos/roguelike/balance.test.ts";
 const PUZZLE_SAVED = "demos/key-puzzle/failures.test.ts";
 const PUZZLE = "demos/key-puzzle/key-puzzle.test.ts";
@@ -861,6 +862,25 @@ const faults = [
     from: "next = seeds.int(0, 2 ** 31 - 1)",
     to: "next = next + 1",
     caughtBy: [[REGENERATE, "does not hand out the level of a neighbouring seed", /101 !== 200/]],
+  },
+  {
+    name: "one-tile-not-allowed-again",
+    breaks: "When level generation goes back, the first tile that a choice ruled out stays ruled out",
+    file: "runtime/procgen/collapse.ts",
+    from: "while (run.ruledOut.length > choice.ruledOut) {",
+    to: "while (run.ruledOut.length > choice.ruledOut + 1) {",
+    caughtBy: [
+      [COLLAPSE, "allows again exactly what was ruled out since the choice", /the tile that failed and nothing else, but 2 are missing/],
+      [COLLAPSE, "gives the same 200 levels as the code that copied the grid", /-?\ 3128560297/],
+    ],
+  },
+  {
+    name: "level-copied-for-every-choice",
+    breaks: "Level generation keeps a copy of the grid for every choice, as before #205",
+    file: "runtime/procgen/collapse.ts",
+    from: "run.choices.push({ cell,",
+    to: "run.choices.push({ before: run.possible.slice(), cell,",
+    caughtBy: [[COLLAPSE, "grows with the cells and not with cells times choices", /entries for each cell of 16×16/]],
   },
   {
     name: "forgotten-camera",

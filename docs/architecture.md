@@ -435,7 +435,7 @@ samplePose(clip, time) → blendPoses(a, b, amount) → placeBones(skeleton, pos
 See the [guide for game authors](../templates/default/docs/animation.md#characters-with-bones).
 
 ### Procedural Generation (`runtime/procgen/`)
-- Wave Function Collapse (WFC) algorithm for tile-based level generation
+- Wave Function Collapse (WFC) algorithm for tile-based level generation. To go back, a run keeps one list of the tiles that it ruled out, not a copy of the grid for each choice, so its memory grows with the cells
 - Configurable adjacency rules per tile (north/east/south/west neighbor lists)
 - Constraint system: `reachability()`, `exactCount()`, `minCount()`, `maxCount()`, `border()`, `custom()`
 - `validateLevel()` — run constraints against a generated grid

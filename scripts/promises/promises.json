@@ -1395,6 +1395,12 @@
         "runtime/persistence/storage.test.ts > refuses the keys that a file on disk cannot have"
       ]
     },
+    "level-copied-for-every-choice": {
+      "breaks": "Level generation keeps a copy of the grid for every choice, as before #205",
+      "caughtBy": [
+        "runtime/procgen/collapse.test.ts > grows with the cells and not with cells times choices"
+      ]
+    },
     "light-in-a-rule": {
       "breaks": "A rule can light the scene, as if light decided something",
       "caughtBy": [
@@ -1642,6 +1648,13 @@
       "breaks": "An image used for normals and for colors is loaded once, with whichever meaning came first",
       "caughtBy": [
         "runtime/rendering/material.test.ts > does not mix up the values and the colors of one image"
+      ]
+    },
+    "one-tile-not-allowed-again": {
+      "breaks": "When level generation goes back, the first tile that a choice ruled out stays ruled out",
+      "caughtBy": [
+        "runtime/procgen/collapse.test.ts > allows again exactly what was ruled out since the choice",
+        "runtime/procgen/collapse.test.ts > gives the same 200 levels as the code that copied the grid"
       ]
     },
     "one-way-both-ways": {

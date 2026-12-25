@@ -1068,3 +1068,55 @@ describe("WFC + constraints integration", () => {
     assert.ok(true);
   });
 });
+
+describe("the examples of the guides", () => {
+  const FLOOR = 0, WALL = 1, DOOR = 2;
+
+  function levels(config: Omit<WFCConfig, "seed">): number {
+    let found = 0;
+    for (let seed = 1; seed <= 20; seed++) if (generate({ ...config, seed: seed * 1000 }).success) found++;
+    return found;
+  }
+
+  it("find a level for every seed: templates/default/docs/procgen.md", () => {
+    const CHEST = 3;
+    const ANY = [FLOOR, WALL, DOOR, CHEST];
+    const found = levels({
+      tileset: {
+        tiles: {
+          [FLOOR]: { north: ANY, east: ANY, south: ANY, west: ANY },
+          [WALL]: { north: [FLOOR, WALL, DOOR], east: [FLOOR, WALL, DOOR], south: [FLOOR, WALL, DOOR], west: [FLOOR, WALL, DOOR] },
+          [DOOR]: { north: [FLOOR], east: [WALL], south: [FLOOR], west: [WALL] },
+          [CHEST]: { north: [FLOOR], east: [FLOOR], south: [FLOOR], west: [FLOOR] },
+        },
+        weights: { [FLOOR]: 60, [WALL]: 15, [DOOR]: 6, [CHEST]: 1 },
+      },
+      width: 30,
+      height: 20,
+      constraints: [reachability((tileId) => tileId !== WALL), minCount(DOOR, 2), maxCount(CHEST, 5)],
+      maxRetries: 100,
+    });
+    assert.equal(found, 20);
+  });
+
+  it("find a level for every seed: docs/world-authoring.md", () => {
+    const WATER = 3;
+    const found = levels({
+      tileset: {
+        tiles: {
+          [FLOOR]: { north: [FLOOR, WALL, DOOR], east: [FLOOR, WALL, DOOR], south: [FLOOR, WALL, DOOR], west: [FLOOR, WALL, DOOR] },
+          [WALL]: { north: [FLOOR, WALL, WATER], east: [FLOOR, WALL, WATER], south: [FLOOR, WALL, WATER], west: [FLOOR, WALL, WATER] },
+          [DOOR]: { north: [FLOOR], east: [FLOOR], south: [FLOOR], west: [FLOOR] },
+          [WATER]: { north: [FLOOR, WATER], east: [FLOOR, WATER], south: [FLOOR, WATER], west: [FLOOR, WATER] },
+        },
+        weights: { [FLOOR]: 20, [WALL]: 3, [DOOR]: 1, [WATER]: 2 },
+      },
+      width: 20,
+      height: 15,
+      constraints: [reachability((id) => id === FLOOR || id === DOOR), minCount(DOOR, 2), maxCount(WATER, 20)],
+      maxRetries: 100,
+      maxBacktracks: 1000,
+    });
+    assert.equal(found, 20);
+  });
+});

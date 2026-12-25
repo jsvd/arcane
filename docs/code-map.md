@@ -221,7 +221,8 @@ arcane/
 │   │   └── index.ts               — Testing barrel export
 │   ├── procgen/
 │   │   ├── types.ts               — TileId, WFCOptions, Constraint, WFCResult
-│   │   ├── wfc.ts                 — Wave Function Collapse algorithm
+│   │   ├── wfc.ts                 — generate(): attempts, retries and constraints
+│   │   ├── collapse.ts            — One attempt of Wave Function Collapse, with one list to go back
 │   │   ├── constraints.ts         — reachability, exactCount, minCount, maxCount, border
 │   │   ├── validate.ts            — validateLevel, generateAndTest
 │   │   ├── regenerate.ts          — regenerate(): replace a bad level within a limit, for any generator
