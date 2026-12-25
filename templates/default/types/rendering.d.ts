@@ -2098,7 +2098,7 @@ declare module "@arcane/runtime/rendering" {
   export declare function getScaleFactor(): number;
   /**
    * Set the background/clear color for the render pass.
-   * Default is blue-gray (0.35, 0.35, 0.425).
+   * Default is blue-gray (0.35, 0.35, 0.425). A page has it around the picture too.
    *
    * Accepts any object with r, g, b properties (0.0-1.0 floats), including
    * the Color type returned by `rgb()`. Alpha is ignored.
@@ -4586,16 +4586,20 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function createSolidTexture(name: string, color: Color): TextureId;
   /**
-   * Upload a raw RGBA pixel buffer as a texture. Cached by name --
-   * uploading the same name twice returns the existing handle.
+   * Upload a raw RGBA pixel buffer as a texture. Cached by name and filtering --
+   * uploading the same one twice returns the existing handle.
    *
    * @param name - Unique name for caching (e.g. "__circle_64").
    * @param w - Texture width in pixels.
    * @param h - Texture height in pixels.
    * @param pixels - RGBA pixel data (Uint8Array of length w * h * 4).
+   * @param options - Optional, as for {@link loadTexture}.
+   * @param options.filtering - `"nearest"` (default) keeps pixels crisp. `"linear"` is for round things that are drawn at another size.
    * @returns Texture handle for use with drawSprite().
    */
-  export declare function uploadRgbaTexture(name: string, w: number, h: number, pixels: Uint8Array): TextureId;
+  export declare function uploadRgbaTexture(name: string, w: number, h: number, pixels: Uint8Array, options?: {
+      filtering?: "nearest" | "linear";
+  }): TextureId;
   /**
    * Preload multiple texture assets. Calls loadTexture() for each path and
    * tracks progress. The API is async for forward compatibility with a

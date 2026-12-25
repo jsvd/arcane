@@ -60,6 +60,11 @@ describe("a browser build", () => {
     assert.doesNotMatch([...files.values()].join(""), /__arcanePage/);
   });
 
+  it("has the color of the game around the picture before anything is drawn", () => {
+    const entry = game(drawing("R.setBackgroundColor({ r: 1, g: 0.5, b: 0 });"));
+    assert.match(buildBrowser({ entry }).files.get("index.html").toString(), /^html \{.* background: rgb\(255, 128, 0\); \}$/m);
+  });
+
   it("is the same every time, and has another folder after any change", () => {
     const again = buildBrowser({ entry: hunt, title: "Hunt & <relic>" }).files;
     assert.deepEqual([...again], [...files]);

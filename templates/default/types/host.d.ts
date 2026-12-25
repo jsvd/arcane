@@ -288,6 +288,7 @@ declare module "@arcane/runtime/host" {
       width: number;
       height: number;
       rgba: Uint8Array;
+      filtering: "nearest" | "linear";
       raw?: boolean;
   } | MaterialAsset | MeshAsset
   /** The built-in 8x8 bitmap font. */

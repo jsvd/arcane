@@ -5,6 +5,6 @@ const { document, window } = globalThis as any;
 void start({
   load: () => import("./page.ts"),
   files: document.baseURI, texts: [],
-  layout: { touchControls: { buttons: [], directions: {}, diagonals: false }, minViewport: { width: 0, height: 0 }, maxPixelRatio: null },
+  layout: { touchControls: { buttons: [], directions: {}, diagonals: false }, minViewport: { width: 0, height: 0 }, maxPixelRatio: null, background: { r: 0.1, g: 0.1, b: 0.16 } },
   debug: (page) => { window.__arcanePage = page; },
 });

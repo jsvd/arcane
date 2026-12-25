@@ -16,7 +16,7 @@ import { createWebStorage } from "./storage.ts";
 import { STRANGE_GAMEPAD } from "./unsupported.ts";
 import type { Unsupported } from "./unsupported.ts";
 
-type Layout = Pick<FrameOutput, "touchControls" | "minViewport" | "maxPixelRatio">;
+type Layout = Pick<FrameOutput, "touchControls" | "minViewport" | "maxPixelRatio" | "background">;
 
 export type Game = {
   /** Load the entry module of the game. */
@@ -117,6 +117,9 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
   const arrange = (next: Layout) => {
     controls.show(next.touchControls);
     ({ minViewport, maxPixelRatio } = next);
+    const { r, g, b } = next.background;
+    // Around the picture: beside the notch, and behind the buttons
+    document.documentElement.style.background = `rgb(${r * 255} ${g * 255} ${b * 255})`;
   };
   arrange(layout);
 

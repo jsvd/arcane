@@ -126,7 +126,9 @@ start({
   // Without the list, the browser would find the modules one import after the other
   const preload = sorted.filter(([path]) => path.endsWith(".js") && !path.startsWith("files/"))
     .map(([path]) => `<link rel="modulepreload" href="${version}/${path}">`).join("\n");
+  const { r, g, b } = layout.background;
   const page = readFileSync(join(here, "index.html"), "utf8")
+    .replace("{{background}}", `rgb(${[r, g, b].map((channel) => Math.round(channel * 255)).join(", ")})`)
     .replace("{{title}}", () => escapeHtml(title)).replace("{{preload}}", () => preload).replace("{{main}}", `${version}/main.js`);
   built.set("index.html", Buffer.from(page));
   return { files: built, unsupported };

@@ -296,10 +296,14 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     const seen = "window.seen";
     const phone = await open("/tools/device/", { width: 390, height: 844, touch: true });
     assert.deepEqual(await phone.evaluate(seen), ["touch true, reduced motion false"]);
+    // What is beside the picture has the color of the game too
+    const around = "getComputedStyle(document.documentElement).backgroundColor";
+    assert.equal(await phone.evaluate(around), "rgb(200, 100, 50)");
     // A setting of the system, which can change while the game runs
     await phone.call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     await phone.until(`${seen}.length === 2`, "less motion");
     assert.equal((await phone.evaluate(seen))[1], "touch true, reduced motion true");
+    assert.equal(await phone.evaluate(around), "rgb(10, 20, 30)");
     await closeClean(phone);
 
     const laptop = await open("/tools/device/");
