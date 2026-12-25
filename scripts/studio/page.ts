@@ -1,13 +1,13 @@
 /** The shared page: draws what the session shows, and turns clicks into its tools. It has no state of the game itself. */
 import { getMouseWorldPosition, getViewportSize, isMouseButtonPressed, onFrame, setBackgroundColor, setCamera, setMinViewport } from "../../runtime/rendering/index.ts";
-import type { Point } from "./game.ts";
+import type { Point, StudioGame } from "./game.ts";
 import type { Answer, Note } from "./notes.ts";
 import { openPreparedProject } from "./prepared.ts";
 import type { Storage } from "./prepared.ts";
 import { createSession } from "./session.ts";
 import type { Call, Project, Reply } from "./session.ts";
 
-const { document, window, fetch, EventSource, ResizeObserver, sessionStorage, location, URLSearchParams, setTimeout, clearTimeout } = globalThis as any;
+const { document, window, fetch, EventSource, ResizeObserver, sessionStorage, location, URLSearchParams, setTimeout, clearTimeout, requestAnimationFrame } = globalThis as any;
 const find = (selector: string): any => document.querySelector(selector);
 const hasServer = document.body.dataset.kind === "server";
 const options = new URLSearchParams(location.search);
@@ -110,13 +110,15 @@ const PACE = Number(options.get("pace") ?? 420);
 let zoom = 1;
 let middle: Point = { x: 0, y: 0 };
 let wanted: ((picture: string | null) => void) | null = null;
+/** A version and a state that an agent wants a picture of. */
+let other: { studio: StudioGame; state: any } | null = null;
 const canvas = find("canvas");
 /** Around what is pointed at, here and in the picture of a note. */
 const ring = find("#ring");
 const RING = 34;
 
 onFrame(() => {
-  const { studio, state, pointed, mode } = session.shown;
+  const { studio, state, pointed } = other ? { ...other, pointed: null } : session.shown;
   const { width, height } = getViewportSize();
   const { left, right, top, bottom } = studio.bounds;
   const goal = Math.min(width / (right - left), (height - WORDS) / (bottom - top), 3);
@@ -129,12 +131,12 @@ onFrame(() => {
   setCamera(beside(middle.x - width / 2 / zoom), beside(middle.y - height / 2 / zoom), zoom, { disableRounding: true });
   setBackgroundColor(studio.background);
   studio.draw(state, pointed, studioPage.isLit);
-  ring.hidden = pointed === null;
+  if (!other) ring.hidden = pointed === null;
   if (pointed !== null) {
     const { x, y } = onScreen(studio.placeOf(state, pointed));
     ring.style.transform = `translate(${x}px, ${y}px)`;
   }
-  if (isMouseButtonPressed(0)) tap(getMouseWorldPosition(), mode);
+  if (isMouseButtonPressed(0)) tap(getMouseWorldPosition());
   if (wanted) {
     const done = wanted;
     wanted = null;
@@ -143,8 +145,8 @@ onFrame(() => {
   }
 });
 
-function tap(point: Point, mode: string): void {
-  const { studio, state } = session.shown;
+function tap(point: Point): void {
+  const { studio, state, mode } = session.shown;
   const thing = studio.pick(state, point);
   if (mode === "stopped") return void use("point", { thing });
   const action = thing === null ? null : studio.tap(state, thing);
@@ -170,7 +172,7 @@ function copyPicture(): string | null {
   const pen = copy.getContext("2d");
   pen.drawImage(canvas, 0, 0, copy.width, copy.height);
   const { studio, state, pointed } = session.shown;
-  if (pointed !== null) {
+  if (pointed !== null && !other) {
     const { left, top, width } = canvas.getBoundingClientRect();
     const { x, y } = onScreen(studio.placeOf(state, pointed));
     const ratio = copy.width / width;
@@ -182,9 +184,18 @@ function copyPicture(): string | null {
   }
   return copy.toDataURL("image/png");
 }
-session.pictureWith(() => new Promise((done) => {
-  wanted = done;
-  setTimeout(() => { if (wanted === done) { wanted = null; done(null); } }, 5000); // A page in the background draws nothing
+session.pictureWith((asked) => new Promise((done) => {
+  setTimeout(() => done(null), 5000); // A page in the background draws nothing
+  if (!asked) wanted = done;
+  // Two frames before the browser shows one, so the person sees nothing of the first
+  else requestAnimationFrame(() => {
+    other = asked;
+    window.__frameCallback();
+    const picture = copyPicture();
+    other = null;
+    window.__frameCallback();
+    done(picture);
+  });
 }));
 
 // The timeline
@@ -195,7 +206,7 @@ const LANE = 13;
 const TOP = 27;
 const COLORS: Record<string, string> = { old: "var(--old)", new: "var(--new)", A: "var(--a)", B: "var(--b)" };
 type Lines = ReturnType<typeof session.observe>["lines"];
-const colorOf = ({ name, code }: Lines[number]): string => name ? COLORS[name] : code === "offered" ? "var(--new)" : "var(--old)";
+const colorOf = ({ name, rules }: Lines[number]): string => name ? COLORS[name] : rules === "with an offered change" ? "var(--new)" : "var(--old)";
 const labelOf = (name: string): string => ({ old: "As it is", new: "Changed" })[name] ?? name;
 
 /** The lines that fit: the one that is shown, those of a trial, and then the newest. */
@@ -300,8 +311,8 @@ const lower = (name: string): string => name[0].toLowerCase() + name.slice(1);
 const paper = (note: Note) => h("div", { class: `paper ${note.by}` }, h("small", {}, `${note.by === "person" ? "Your note" : "A note of the agent"} on ${lower(note.about.name)}, turn ${note.moment.tick}`), note.words);
 const answerPaper = (answer: Answer) => h("div", { class: "paper agent" }, h("small", {}, answer.prepared ? "Prepared answer. It was written before your note" : "The agent offers a change"), answer.words);
 
-/** Buttons at the lower end of the panel, and what was done before them where there is room. A wide page has a place for that. */
-const last = (...buttons: Child[]) => [h("ol", { class: "log" }), h("div", { class: "last" }, h("div", { class: "row" }, buttons))];
+/** Rows of buttons at the lower end of the panel, and what was done before them where there is room. A wide page has a place for that. */
+const last = (...rows: Child[][]) => [h("ol", { class: "log" }), h("div", { class: "last" }, rows.filter((row) => row.length > 0).map((row) => h("div", { class: "row" }, row)))];
 /** Paper to write on, and the row with what can be done then. */
 function field(): Child[] {
   const save = button("write_note", "Save the note", () => ({ words: draft.trim() }), "main");
@@ -311,7 +322,7 @@ function field(): Child[] {
   });
   input.value = draft;
   save.hidden = !draft.trim();
-  return [input, last(save, play())];
+  return [input, last([save, play()])];
 }
 
 function cause() {
@@ -322,7 +333,7 @@ function cause() {
 
 const play = (look = "") => button("resume", view.tick < view.last ? `Play from turn ${view.tick}` : "Play on", undefined, look);
 const noteButtons = () => view.notes.length > 0 && h("div", { class: "row" }, view.notes.slice(-4).map(({ note, name, status }) =>
-  button("open_note", `${name}: ${({ open: "no answer yet", answered: "an answer!", kept: "kept", dropped: "dropped" })[status]}`, { note })));
+  button("open_note", `${note}. ${name}: ${({ open: "no answer yet", answered: "an answer!", kept: "kept", dropped: "dropped" })[status]}`, { note })));
 
 function openNotePanel(id: number) {
   const note = session.note(id)!;
@@ -333,12 +344,12 @@ function openNotePanel(id: number) {
     paper(note),
     !answer && h("p", { class: "soft" }, waits),
     answer && answerPaper(answer),
-    status === "answered" && h("div", { class: "row" }, button("try_change", "Try both", { note: id, version: "new", blind: false }, "main"), button("try_change", "Try both blind", { note: id, version: "A", blind: true })),
     kept && h("p", {}, `${kept}.`),
     answer?.decided && !kept && h("p", {}, `${answer.decided.kept === "new" ? "Kept" : "Dropped"} by ${answer.decided.by === "person" ? "you" : "the agent"}${answer.decided.blind ? ", without knowing which was which" : ""}.`),
-    status === "dropped" && h("div", { class: "row" }, button("try_change", "Try it again", { note: id, version: "new", blind: false })),
     answer && code(answer),
-    last(play()),
+    // Below everything else, because a long answer would push them out of sight
+    last(status === "answered" ? [button("try_change", "Try both", { note: id, version: "new", blind: false }, "main"), button("try_change", "Try both blind", { note: id, version: "A", blind: true })]
+      : status === "dropped" ? [button("try_change", "Try it again", { note: id, version: "new", blind: false })] : [], [play()]),
   ];
 }
 
@@ -367,7 +378,7 @@ function panel(): Child[] {
   if (view.mode === "playing") {
     const over = studio.over(state);
     const words = over ? `${over} Go back on the timeline to try something else.` : view.tick === 0 ? studio.goal : view.state;
-    return [h("p", { class: "soft" }, words), actionButtons(), noteButtons(), last(button("pause", "Stop and point at something", undefined, "main"))];
+    return [h("p", { class: "soft" }, words), actionButtons(), noteButtons(), last([button("pause", "Stop and point at something", undefined, "main")])];
   }
   if (!view.pointed) return [h("p", {}, "Tap something in the picture, or drag the timeline."), noteButtons(), field()];
   return [
@@ -425,7 +436,7 @@ function targetOf(name: string, args: Record<string, any>): Point | null {
 const pause = (time: number) => new Promise((done) => setTimeout(done, time));
 
 async function useAsAgent(name: string, args: Record<string, any>) {
-  const target = ["observe", "list_actions", "read_notes", "capture_frame", "offer_change"].includes(name) ? null : targetOf(name, args);
+  const target = ["observe", "list_actions", "read_notes", "capture_frame", "simulate_action", "wait_for_news", "offer_change"].includes(name) ? null : targetOf(name, args);
   if (target) {
     clearTimeout(hideCursor);
     cursor.hidden = false;

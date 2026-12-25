@@ -2,7 +2,7 @@
 // diff of the code. It is tried in a folder of its own, and the code of the person changes only when it is kept.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -27,8 +27,9 @@ export function openProject({ folder = resolve(dirname(fileURLToPath(import.meta
 
   /** The code as it is now, with everything that is not committed, as a tree of git. */
   function snapshot() {
-    const own = resolve(folder, git(["rev-parse", "--git-path", "index"]).trim());
-    copyFileSync(own, index);
+    // From the commit and not from the index of the person: git would then trust its times, and miss an edit within a second that keeps the size
+    rmSync(index, { force: true });
+    aside(["read-tree", "HEAD"]);
     aside(["add", "-A", "--", ...NEEDS]);
     return aside(["write-tree"]).trim();
   }

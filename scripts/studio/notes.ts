@@ -44,6 +44,8 @@ export type Note = Readonly<{
   /** A file beside the note, or null if no page was open to take it. */
   picture: string | null;
   answer: Answer | null;
+  /** What earlier offers said that the person dropped. */
+  dropped: readonly string[];
 }>;
 
 /** The moment for a note: the end of a recording. */

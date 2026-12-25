@@ -118,7 +118,7 @@ async function tryBoth(id, name, taps) {
   await firmly(async () => {
     if ((await look()).open !== id) {
       await play();
-      await hands.button(`${name}: an answer!`);
+      await hands.button(`${id}. ${name}: an answer!`);
     }
     await shoot(`answer-${id}`);
     await hands.button("Try both");

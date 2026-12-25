@@ -43,9 +43,12 @@ async function bodyOf(request) {
 /** What an agent has to know before its first call. MCP has a place for it. */
 const instructionsFor = (folder) => `A person makes a game on this page, and you share it with them. observe says what they see and do, and read_notes what they want.
 The code is in ${folder}. The rules and the drawing of the game are in ${GAME}.
+The page draws with encounter-view.ts of that folder, through ${folder}/scripts/studio/gatehouse.ts. It does not run encounter-visual.ts, which is the window with its HUD. So texts that you change there cannot be seen here.
 Answer a note with offer_change: put the change on a branch of its own, for example in another worktree, or send it as a diff. Do not edit the files of the person.
-They play the old and the new version from the moment of the note, and keep or drop yours. When you move the page, it moves for them too.
-Nothing tells you about a new note, so look again from time to time.`;
+They try it from the moment of the note, not from the start of the game. So try it from there first: simulate_action plays your branch on the side and gives a picture, and nobody sees it.
+In the file of a note, moment.world is that moment. moment.recording leads there, but it can start in the middle of a game, from its own start.world.
+They play the old and the new version, and keep or drop yours. If they drop it, a new note may say why. When you move the page, it moves for them too.
+wait_for_news tells you about new notes and decisions.`;
 
 /** Start the server. Returns its address and a way to stop it. `record` gets every message of an agent with its answer. */
 export async function serveStudio({ port = 4330, project, work, page = true, record = () => {} } = {}) {
@@ -159,13 +162,22 @@ export async function serveStudio({ port = 4330, project, work, page = true, rec
   });
   await new Promise((ready, failed) => server.once("error", failed).listen(port, "127.0.0.1", ready));
   const address = () => `http://127.0.0.1:${server.address().port}/`;
-  return { url: address(), files, session: own, close: () => new Promise((done) => { open?.end(); server.closeAllConnections(); server.close(done); }) };
+  return { url: address(), files, session: own, async close() {
+      for (const finish of [...waiting.values()]) finish({ ok: false, code: "closed", error: "The studio was closed. Nothing more will come" });
+      await new Promise((sent) => setTimeout(sent, 50));
+      open?.end();
+      const closed = new Promise((done) => server.close(done));
+      server.closeAllConnections();
+      await closed;
+    },
+  };
 }
 
 if (import.meta.main) {
   const { values } = parseArgs({ options: { port: { type: "string" }, project: { type: "string" }, "no-page": { type: "boolean" } } });
   try {
-    const { url } = await serveStudio({ port: Number(values.port ?? 4330), project: values.project, page: !values["no-page"] });
+    const { url, close } = await serveStudio({ port: Number(values.port ?? 4330), project: values.project, page: !values["no-page"] });
+    process.once("SIGINT", () => void close().then(() => process.exit()));
     console.log(values["no-page"] ? `An agent can work alone, over MCP at ${url}mcp` : `Open ${url}\nAn agent joins over MCP at ${url}mcp, for example: claude mcp add --transport http studio ${url}mcp`);
   } catch (error) {
     console.error(error.code === "EADDRINUSE" ? `Port ${values.port ?? 4330} is in use. Choose another with --port` : error.message);

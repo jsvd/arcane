@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -167,6 +167,66 @@ describe("an offered change", () => {
     assert.equal(one.box.git("branch", "--show-current"), "main\n");
   });
 
+  it("can be tried on the side, before and after it is offered, and the page stays as it is", async () => {
+    const seen = JSON.stringify(one.session.observe());
+    const actions = [{ name: "attack", args: { target: "guard" } }, { name: "leave" }];
+    const base = await one.use("simulate_action", { note: 1, version: "old", actions });
+    // The softer guard of the test before is in the files now: 6 HP less 1, and 6 less 2
+    assert.deepEqual(base.turns, [
+      { tick: 9, did: "Hit the guard", events: ["The guard loses 2 HP", "The hero loses 1 HP"] }, { refused: "The gate is somewhere else" },
+    ]);
+    const { state, from, noPicture } = await one.use("simulate_action", { note: 1, diff: answers.bat.diff, actions, picture: true });
+    assert.deepEqual([state, from, noPicture], ["Hero 5/6 · Guard 4/6 · Bat 1/1", 8, "There is no picture without a page"]);
+    assert.equal(JSON.stringify(one.session.observe()), seen);
+  });
+
+  it("is compared from the moment of the note before the person sees it, and says what was tried", async () => {
+    const two = await open();
+    try {
+      const look = async (thing, diff) => (await two.use("offer_change", { note: thing, words: "Look", diff })).firstLook;
+      // The guard has followed the hero to the ground floor, and nobody has moved since
+      await two.play(...routes.trick.slice(0, 16));
+      await two.use("point", { thing: "guard" });
+      await two.use("write_note", { words: "I cannot shake it off" });
+      // A fall of the guard needs the hero upstairs, which is further than the search goes
+      assert.match(await look(1, answers.crack.diff), /^WARNING: no difference was found from the moment of the note, in 400 states of up to \d+ turns\. Only these were tried\./);
+      // The shield takes 1 off a hit of 2, and a hit of 1 is nothing then
+      assert.match(await look(1, two.diffOf("const GUARD_DAMAGE = 2;", "const GUARD_DAMAGE = 1;")),
+        /^Looked for other moves\. After .*: They part in turn \d+\. As it is: The hero loses 1 HP\. Changed: that does not happen$/);
+      // Now with moves of the person, who stands still
+      await two.use("resume");
+      await two.play({ type: "wait" }, { type: "wait" }, { type: "wait" });
+      assert.match(await look(1, two.diffOf("const GUARD_DAMAGE = 2;", "const GUARD_DAMAGE = 1;")),
+        /^Played the 3 moves that the person made after the note in both versions\. They part in turn \d+\. As it is: The hero loses 1 HP\. Changed: that does not happen$/);
+      assert.match(await look(1, answers.crack.diff), /^From the moment of the note, old and new play the same for the 3 moves that the person made after the note\. WARNING/);
+    } finally {
+      two.box.remove();
+    }
+  });
+
+  it("is news for the agent when the person decides, and the note remembers what was dropped", async () => {
+    const two = await open();
+    try {
+      const person = (name, args) => two.session.call(name, args, "person");
+      const waiting = two.session.call("wait_for_news", {}, "agent");
+      await person("write_note", { words: "Too hard" });
+      assert.deepEqual((await waiting).news, [{ note: 1, what: "a new note on this moment", words: "Too hard" }]);
+      await two.use("offer_change", { note: 1, words: "Aim first", diff: answers.guard.diff });
+      await person("try_change", { version: "new" });
+      await person("keep_version", { version: "old" });
+      assert.deepEqual((await two.use("wait_for_news")).news, [{ note: 1, what: "your change was dropped", words: "Aim first" }]);
+      assert.deepEqual((await two.use("wait_for_news", { seconds: 0 })).news, []);
+      const [{ status: dropped }] = (await two.use("read_notes")).notes;
+      assert.equal(dropped, "dropped");
+      await two.use("offer_change", { note: 1, words: "Softer", diff: answers.bat.diff });
+      const [{ status: again, dropped: earlier, answer }] = (await two.use("read_notes")).notes;
+      assert.deepEqual([again, earlier, answer], ["answered", ["Aim first"], { words: "Softer", files: [RULES] }]);
+      assert.equal((await two.use("read_notes", { note: 1 })).diff, two.files.notes()[0].answer.diff);
+    } finally {
+      two.box.remove();
+    }
+  });
+
   it("is made again on top of what was kept since", async () => {
     await one.use("write_note", { words: "And the bat?" });
     await one.use("offer_change", { note: 2, words: "The bat", diff: answers.bat.diff });
@@ -191,12 +251,31 @@ describe("an offered change", () => {
       await two.play({ type: "attack", target: "guard" }, { type: "attack", target: "guard" });
       const { trial, lines } = two.session.observe();
       assert.deepEqual(Object.keys(trial.difference.end), ["A", "B"]);
-      assert.deepEqual(lines.filter(({ name }) => name).map(({ name, code }) => [name, code]).sort(), [["A", "hidden"], ["B", "hidden"]]);
+      assert.deepEqual(lines.filter(({ name }) => name).map(({ name, rules }) => [name, rules]).sort(), [["A", "hidden"], ["B", "hidden"]]);
       const { did, kept } = await two.use("keep_version", { version: "A" });
       assert.equal(did, kept === "new" ? "Take version A. It was the change" : "Take version A. It was the game as it is");
       assert.equal(two.session.note(1).answer.decided.blind, true);
     } finally {
       two.box.remove();
+    }
+  });
+});
+
+describe("a version", () => {
+  it("has every edit, also one that git takes for no edit", () => {
+    const box = makeSandbox();
+    try {
+      const files = openProject({ folder: box.folder });
+      const path = join(box.folder, RULES);
+      const { atime, mtime } = statSync(path);
+      const before = files.now();
+      writeFileSync(path, readFileSync(path, "utf8").replace("const GUARD_DAMAGE = 2;", "const GUARD_DAMAGE = 3;"));
+      utimesSync(path, atime, mtime); // The same size and time, as after two edits within a second
+      const after = files.now();
+      assert.notEqual(after.id, before.id);
+      assert.ok(readFileSync(join(files.versions, after.id, RULES), "utf8").includes("const GUARD_DAMAGE = 3;"));
+    } finally {
+      box.remove();
     }
   });
 });

@@ -81,7 +81,7 @@ const SESSION = [
   [["try_change", { version: "B" }], (hands) => hands.button("Version B")],
   [wait, (hands) => hands.button("Wait"), "blind-tried"],
   [["keep_version", { version: "A" }], (hands) => hands.button("Take A"), "blind-kept"],
-  [["open_note", { note: 1 }], async (hands) => { await hands.button("Play on"); await hands.button("The guard: kept"); }, "opened", ["resume", {}]],
+  [["open_note", { note: 1 }], async (hands) => { await hands.button("Play on"); await hands.button("1. The guard: kept"); }, "opened", ["resume", {}]],
 ];
 
 /** What both have to agree on. Who did it is the one thing that differs. */
@@ -181,6 +181,27 @@ async function share(name, screen) {
     const { picture } = await agent.use("capture_frame", {});
     assert.ok(Buffer.from(picture, "base64").subarray(1, 4).toString() === "PNG");
     if (pictures) writeFileSync(join(pictures, `${name}-what-the-agent-sees.png`), Buffer.from(picture, "base64"));
+    // The agent looks at a change that nobody has seen, and the page of the person does not even blink
+    const { file } = await agent.use("write_note", { words: "It stands there all day" });
+    assert.equal(file, `${GAME}/notes/note-1.json`);
+    const before = await tab.evaluate("JSON.stringify(__studio.session.observe())");
+    await tab.evaluate(`void (window.shown = new Set(), window.stopLooking = false, (function look() {
+      const copy = new OffscreenCanvas(39, 39);
+      copy.getContext("2d").drawImage(document.querySelector("canvas"), 0, 0, 39, 39);
+      shown.add([...copy.getContext("2d").getImageData(0, 0, 39, 39).data].join());
+      if (!stopLooking) requestAnimationFrame(look); })())`);
+    const actions = [["ground", 0, 1], ["ground", 0, 0], ["stairs.1", 1, 0], ["stairs.2", 2, 0], ["stairs.3", 3, 0], ["upper", 4, 0]].map((place) => walk(...place));
+    const aside = await agent.use("simulate_action", { note: 1, diff: answers.guard.diff, actions, picture: true });
+    await tab.frames(5);
+    await tab.evaluate("void (stopLooking = true)");
+    assert.equal(aside.things.guard[1], "on the upper floor, column 5, row 2");
+    assert.equal(await tab.evaluate("JSON.stringify(__studio.session.observe())"), before);
+    if (pictures) writeFileSync(join(pictures, `${name}-on-the-side.png`), Buffer.from(aside.picture, "base64"));
+    const here = await agent.use("capture_frame", {});
+    assert.notEqual(aside.picture, here.picture);
+    // Empty copies are frames that were not drawn yet
+    const seen = await tab.evaluate("[...shown].filter((data) => /[1-9]/.test(data)).length");
+    assert.equal(seen, 1, "The person saw another picture");
     // The agent sees what the person does
     await hands.button("Play on");
     await hands.button("Take the shield");
@@ -188,16 +209,18 @@ async function share(name, screen) {
     // While the person writes, nobody else moves the page. Looking is fine
     await hands.button("Stop and point at something");
     await hands.write("Half a sen");
+    const waiting = agent.use("wait_for_news", {});
     const refused = await agent.use("go_to", { tick: 1 });
     assert.deepEqual([refused.ok, refused.code], [false, "busy"]);
     assert.ok((await agent.use("observe", {})).ok);
     await hands.write("tence");
     await hands.button("Save the note");
+    assert.deepEqual((await waiting).news, [{ note: 2, what: "a new note on this moment", words: "Half a sentence" }]);
     assert.equal((await agent.use("go_to", { tick: 1 })).code, "busy", "The person has just clicked");
     await sleep(3200);
     assert.ok((await agent.use("go_to", { tick: 1 })).ok);
     const { notes } = await agent.use("read_notes", {});
-    assert.deepEqual([notes[0].words, notes[0].about.name], ["Half a sentence", "This moment"]);
+    assert.deepEqual([notes[1].words, notes[1].about.name], ["Half a sentence", "This moment"]);
     assert.deepEqual(await notTools(tab), []);
     await quiet(tab);
     console.log(`ok    ${name}: an agent works in the page of a person, with its cursor, and waits while the person writes`);

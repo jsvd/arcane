@@ -5,7 +5,7 @@
  * Every run of the game is a line. Going back and playing on starts a new line, and nothing is lost.
  */
 import { _hashWorld } from "../../runtime/sim/compare.ts";
-import { createRecorder, decodeRecording, encodeRecording, explainChange, step } from "../../runtime/sim/index.ts";
+import { createRecorder, decodeRecording, encodeRecording, explainChange, legalActions, step } from "../../runtime/sim/index.ts";
 import type { Recorder, Recording, StepResult, World } from "../../runtime/sim/index.ts";
 import type { AnyGame } from "../../runtime/sim/types.ts";
 import { compareBranches } from "../../runtime/testing/index.ts";
@@ -59,6 +59,8 @@ export type Call = Readonly<{ who: Who; name: ToolName; args: Args; reply: Reply
 type Args = Readonly<Record<string, any>>;
 export type Reply = Readonly<{ ok: boolean; code?: string; error?: string; [key: string]: unknown }>;
 
+const { setTimeout, clearTimeout } = globalThis as any;
+
 class Refusal extends Error {
   readonly code: string;
   constructor(code: string, message: string) {
@@ -75,6 +77,11 @@ type Saved = Readonly<{
   lines: readonly Readonly<{ id: number; version: string; parent: Line["parent"]; recording: string }>[];
 }>;
 
+/** Seconds that a call may wait. Less than the time after which a server gives up on a page. */
+const LONGEST = 50;
+/** States that are looked at for a difference between two versions. */
+const SEARCHED = 400;
+
 /** Keys of a trial as people see them: which one is A follows from the note, so a test and a reload see the same. */
 const isSwapped = ({ moment: { hash }, id }: Note): boolean => (parseInt(hash.at(-1)!, 16) + id) % 2 === 1;
 
@@ -84,6 +91,14 @@ export async function createSession(project: Project, { saved }: { saved?: strin
   const notes = new Map<number, Note>(project.notes.map((note) => [note.id, note]));
   const lines = new Map<number, Line>();
   const log: LogEntry[] = [];
+  /** What an agent was not told yet: notes of the person, and what they decided. */
+  let news: Readonly<{ note: number; what: string; words: string }>[] = [];
+  let wake: (() => void) | null = null;
+  const tell = (who: Who, note: Note, what: string, words: string): void => {
+    if (who !== "person") return;
+    news.push({ note: note.id, what, words });
+    wake?.();
+  };
   const listeners = new Set<(call: Call) => void>();
   let now = project.now.id;
   let mode: "playing" | "stopped" = "playing";
@@ -93,7 +108,8 @@ export async function createSession(project: Project, { saved }: { saved?: strin
   let trial: Trial | null = null;
   /** The person is dragging or writing, so nobody else moves the page. */
   let isHeld = false;
-  let takePicture: () => Promise<string | null> = async () => null;
+  /** Of what the page shows, or of another version and state that nobody sees. */
+  let takePicture: (other?: Readonly<{ studio: StudioGame; state: any }>) => Promise<string | null> = async () => null;
 
   async function load(version: string): Promise<StudioGame> {
     if (!games.has(version)) games.set(version, await project.load(version));
@@ -193,10 +209,14 @@ export async function createSession(project: Project, { saved }: { saved?: strin
     const { lines: { old, new: changed }, tick } = trial;
     const tries = [movesFrom(lineOf(old), tick), movesFrom(lineOf(changed), tick)];
     const moves = tries[0].length >= tries[1].length ? tries[0] : tries[1];
-    if (moves.length === 0) return null;
-    const note = notes.get(trial.note)!;
     const [a, b] = [gameOf(lineOf(old)), gameOf(lineOf(changed))];
-    const start = createRecorder<AnyGame>(a.game, { world: momentWorld(note, a) });
+    return moves.length === 0 ? null : compare(a, b, momentWorld(notes.get(trial.note)!, a), moves);
+  }
+
+  /** Play the same moves from the same world in two versions. */
+  function compare(a: StudioGame, b: StudioGame, world: World<any>, moves: readonly (readonly any[])[]): Difference {
+    const { tick } = world;
+    const start = createRecorder<AnyGame>(a.game, { world });
     const { branches, first } = compareBranches<AnyGame>(a.game, start.recording(), {
       tick, branches: [{ name: "old", game: a.game }, { name: "new", game: b.game }], play: { inputs: moves, refused: "skip" },
     });
@@ -231,6 +251,56 @@ export async function createSession(project: Project, { saved }: { saved?: strin
     };
   }
 
+  /** What a person already did after this moment, on the line where they went furthest. */
+  function movesAfter({ moment: { tick, hash } }: Note): readonly (readonly any[])[] {
+    const from = [...lines.values()].filter((line) => tick >= firstOf(line) && tick <= lastOf(line) && _hashWorld(worldAt(line, tick)) === hash);
+    // Lines that were forked off later begin with the moves of the line they came from
+    const isAfter = (line: Line): boolean => from.includes(line) || (line.parent !== null && line.parent.tick >= tick && isAfter(lineOf(line.parent.line)));
+    return [...lines.values()].filter(isAfter).map((line) => movesFrom(line, tick)).reduce((longest, moves) => moves.length > longest.length ? moves : longest, []);
+  }
+
+  /** Look for the shortest way on which two versions part. Only so far, because an offer should not take long. */
+  function search(a: StudioGame, b: StudioGame, world: World<any>): Readonly<{ moves: readonly (readonly any[])[] | null; states: number; turns: number }> {
+    const seen = new Set([_hashWorld(world)]);
+    let turns = 0;
+    let row: Readonly<{ world: World<any>; moves: readonly (readonly any[])[] }>[] = [{ world, moves: [] }];
+    while (row.length > 0) {
+      turns++;
+      const next: typeof row = [];
+      for (const { world: from, moves } of row) {
+        for (const action of legalActions(a.game, from.state)) {
+          if (seen.size >= SEARCHED) return { moves: null, states: seen.size, turns };
+          const [one, other] = [a, b].map(({ game }) => step(game, from, [action]));
+          const hash = _hashWorld(one.world);
+          const path = [...moves, [action]];
+          if (hash !== _hashWorld(other.world)) return { moves: path, states: seen.size, turns };
+          if (!seen.has(hash)) next.push({ world: one.world, moves: path });
+          seen.add(hash);
+        }
+      }
+      row = next;
+    }
+    return { moves: null, states: seen.size, turns };
+  }
+
+  /** Before a person sees a change: does it make any difference from the moment of their note? In a sentence for the agent. */
+  function firstLook(note: Note, changed: StudioGame): string {
+    const old = games.get(now)!;
+    const world = momentWorld(note, old);
+    const told = ({ first }: Difference): string | null => first && `They part in turn ${first.tick}. ` +
+      `As it is: ${first.old.join(", ") || "that does not happen"}. Changed: ${first.new.join(", ") || "that does not happen"}`;
+    const moves = movesAfter(note);
+    const theirs = moves.length === 0 ? null : told(compare(old, changed, world, moves));
+    const tried = `the ${moves.length} moves that the person made after the note`;
+    if (theirs) return `Played ${tried} in both versions. ${theirs}`;
+    const { moves: way, states, turns } = search(old, changed, world);
+    const found = way && `After ${way.map(([action]) => `"${old.say.action(action)}"`).join(", ")}: ${told(compare(old, changed, world, way)) ?? "they part in something that has no words"}`;
+    const same = moves.length === 0 ? "" : `From the moment of the note, old and new play the same for ${tried}. `;
+    return found ? `${same}Looked for other moves. ${found}`
+      : `${same}WARNING: no difference was found from the moment of the note, in ${states} states of up to ${turns} turns. Only these were tried. ` +
+        "If your change is in the rules, it may not do what the person asked for from there. If it is only in the picture, look at it with simulate_action";
+  }
+
   function momentWorld(note: Note, studio: StudioGame): World<any> {
     const found = findMoment(note, studio);
     if (found.kind === "lost") throw new Refusal("lost", found.words);
@@ -259,6 +329,33 @@ export async function createSession(project: Project, { saved }: { saved?: strin
   function show(line: Line, tick = lastOf(line)): void {
     shown = { line: line.id, tick };
     pointed = null;
+  }
+
+  /** Play some actions in a version from the moment of a note. Nothing of the page changes. */
+  async function simulate({ note: id, version = "new", actions = [], picture = false, branch, diff }: Args) {
+    const note = noteOf(id);
+    let code = now;
+    if (branch !== undefined || diff !== undefined) code = (await project.offer(note, { words: "", branch, diff })).version.id;
+    else if (version === "new") {
+      if (!note.answer) throw new Refusal("not-found", `Note ${id} has no answer yet. Give a branch or a diff`);
+      code = note.answer.version;
+    }
+    const studio = await load(code);
+    let world = momentWorld(note, studio);
+    const turns = [];
+    for (const { name, args = {} } of actions) {
+      if (!Object.hasOwn(studio.game.actions, name)) throw new Refusal("unknown-action", `There is no action "${name}"`);
+      const result = step(studio.game, world, [{ ...args, type: name }]);
+      turns.push(result.rejected.length > 0 ? { refused: result.rejected[0].reason }
+        : { tick: result.world.tick, did: studio.say.action({ ...args, type: name }), events: result.events.map((event: any) => studio.say.event(event)) });
+      world = result.world;
+    }
+    const shot = picture ? await takePicture({ studio, state: world.state }) : null;
+    return {
+      from: note.moment.tick, turns, state: studio.say.state(world.state),
+      things: Object.fromEntries(studio.things(world.state).map((one) => [one, studio.thing(world.state, one)!.words])),
+      ...(shot ? { picture: shot } : picture ? { noPicture: "There is no picture without a page" } : {}),
+    };
   }
 
   /** What a call did, for the log. */
@@ -292,6 +389,7 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       shown = { line: target.id, tick: lastOf(target) };
       return { words: studio.say.action(action), reply: { events: result.events.map((event: any) => studio.say.event(event)) } };
     },
+    simulate_action: async (args) => ({ words: "", reply: await simulate(args) }),
     pause: () => {
       mode = "stopped";
       return { words: "Stop" };
@@ -329,9 +427,10 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       const about = pointed === null ? { thing: null, name: "This moment", state: [current().studio.say.state(world.state)], last: null } : describe(pointed)!;
       const note: Note = {
         format: "arcane.note", version: 1, id: Math.max(0, ...notes.keys()) + 1, by: who, words, about,
-        moment: momentOf(recordingTo(line, shown.tick), world, line.version), picture: await takePicture(), answer: null,
+        moment: momentOf(recordingTo(line, shown.tick), world, line.version), picture: await takePicture(), answer: null, dropped: [],
       };
       const file = await change(note);
+      tell(who, note, `a new note on ${lower(about.name)}`, words);
       mode = "stopped";
       pointed = null;
       openNote = note.id;
@@ -342,7 +441,9 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       if (!picture) throw new Refusal("unsupported", "There is no picture without a page");
       return { words: "", reply: { picture } };
     },
-    read_notes: () => ({ words: "", reply: { notes: [...notes.values()].map(brief) } }),
+    read_notes: ({ note: id }) => id === undefined ? { words: "", reply: { notes: [...notes.values()].map(brief) } }
+      : { words: "", reply: { ...brief(noteOf(id)), diff: noteOf(id).answer?.diff ?? null } },
+    wait_for_news: () => { throw new Error("It does not stand in line with the others"); },
     open_note: ({ note: id }) => {
       const note = noteOf(id);
       const found = findMoment(note, games.get(now)!);
@@ -358,11 +459,13 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       if (note.answer?.decided?.kept === "new") throw new Refusal("decided", `The change for note ${id} was kept already. Write a new note`);
       const { version, ...made } = await project.offer(note, offer as Offer);
       versions.set(version.id, version);
-      momentWorld(note, await load(version.id));
+      momentWorld(note, await load(version.id)); // Refuses rules that cannot go on from there
+      const look = firstLook(note, await load(version.id));
       await change({ ...note, answer: { words: offer.words, ...made, version: version.id, base: now, decided: null } });
       if (trial?.note === id) trial = null;
-      openNote ??= id;
-      return { words: `Offer a change for note ${id}: “${offer.words}”`, reply: { version: version.id, files: made.files } };
+      // Who plays or looks at something goes on with it. The note says that it has an answer
+      if (mode === "stopped" && pointed === null && !trial) openNote ??= id;
+      return { words: `Offer a change for note ${id}: “${offer.words}”`, reply: { files: made.files, firstLook: look } };
     },
     try_change: async ({ note: id, version = "new", blind = trial?.blind ?? false, again = false }) => {
       let note = noteOf(id);
@@ -413,7 +516,8 @@ export async function createSession(project: Project, { saved }: { saved?: strin
         await load(kept.version.id);
         now = kept.version.id;
       }
-      await change({ ...note, answer });
+      await change({ ...note, answer, ...(choice === "old" ? { dropped: [...note.dropped, answer.words] } : {}) });
+      tell(who, note, choice === "new" ? "your change was kept" : "your change was dropped", answer.words);
       show(lineOf(trial.lines[choice]), Math.min(shown.tick, lastOf(lineOf(trial.lines[choice]))));
       trial = null;
       openNote = note.id;
@@ -431,11 +535,11 @@ export async function createSession(project: Project, { saved }: { saved?: strin
   const split = ({ type, ...args }: { type: string }) => ({ name: type, args });
   const status = ({ answer }: Note): "open" | "answered" | "kept" | "dropped" =>
     !answer ? "open" : !answer.decided ? "answered" : answer.decided.kept === "new" ? "kept" : "dropped";
-  function brief({ id, by, words, about, moment, picture, answer, ...rest }: Note) {
+  function brief(note: Note) {
+    const { id, by, words, about, moment, answer, dropped } = note;
     return {
-      note: id, by, words, status: status({ id, by, words, about, moment, picture, answer, ...rest }),
-      about: { thing: about.thing, name: about.name, state: about.state, last: about.last }, tick: moment.tick, revision: moment.revision,
-      ...(answer ? { answer: { words: answer.words, files: answer.files, diff: answer.diff } } : {}),
+      note: id, by, words, status: status(note), about: { thing: about.thing, name: about.name, state: about.state, last: about.last }, tick: moment.tick, revision: moment.revision,
+      ...(answer ? { answer: { words: answer.words, files: answer.files } } : {}), ...(dropped.length > 0 ? { dropped } : {}),
     };
   }
 
@@ -459,9 +563,9 @@ export async function createSession(project: Project, { saved }: { saved?: strin
       trial: trial && names && { note: trial.note, blind: trial.blind, from: trial.tick, showing: nameOf(trial.showing), difference: renamed(difference(), names) },
       notes: [...notes.values()].map((note) => ({ note: note.id, name: note.about.name, tick: note.moment.tick, status: status(note) })),
       lines: [...lines.values()].map(({ id, version, parent, worlds }) => ({
-        line: id, from: worlds[0].tick, to: worlds.at(-1)!.tick, parent, code: version === now ? "now" : [...notes.values()].some(({ answer }) => answer?.version === version) ? "offered" : "before",
+        line: id, from: worlds[0].tick, to: worlds.at(-1)!.tick, parent, rules: version === now ? "as in the files" : [...notes.values()].some(({ answer }) => answer?.version === version) ? "with an offered change" : "of before a change was kept",
         ...(trial?.lines.old === id ? { name: nameOf("old") } : trial?.lines.new === id ? { name: nameOf("new") } : {}),
-      })).map((entry) => trial?.blind && entry.name ? { ...entry, code: "hidden" } : entry),
+      })).map((entry) => trial?.blind && entry.name ? { ...entry, rules: "hidden" } : entry),
       log: log.slice(-12),
     };
   }
@@ -501,6 +605,20 @@ export async function createSession(project: Project, { saved }: { saved?: strin
   const MOVING: readonly string[] = TOOLS.filter(({ moves }) => moves).map(({ name }) => name);
   let queue: Promise<unknown> = Promise.resolve();
 
+  /** Wait until the person wrote a note or decided, or until the time is over. */
+  async function waitForNews(seconds: number): Promise<Reply> {
+    if (news.length === 0) {
+      await new Promise<void>((done) => {
+        const timer = setTimeout(done, seconds * 1000);
+        wake = () => { clearTimeout(timer); done(); };
+      });
+      wake = null;
+    }
+    const told = news;
+    news = [];
+    return { ok: true, news: told, ...(told.length === 0 ? { hint: "Nothing new. Call again to go on waiting" } : {}) };
+  }
+
   async function run(name: string, args: Args, who: Who): Promise<Reply> {
     let reply: Reply;
     try {
@@ -522,6 +640,8 @@ export async function createSession(project: Project, { saved }: { saved?: strin
   return {
     /** Use a tool. Calls run one after the other. */
     call(name: string, args: Args = {}, who: Who = "person"): Promise<Reply> {
+      // It would keep all others waiting
+      if (name === "wait_for_news" && !problemWith(name, args)) return waitForNews(Math.min(args.seconds ?? LONGEST, LONGEST));
       const next = queue.then(() => run(name, args, who));
       queue = next;
       return next;
