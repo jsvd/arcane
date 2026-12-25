@@ -7,6 +7,7 @@
 import { breakout, PADDLE_W, PADDLE_H, BALL_RADIUS } from "./breakout.ts";
 import type { BreakoutState } from "./breakout.ts";
 import { registerAgent } from "../../runtime/agent/index.ts";
+import { createInputMap, setTouchControls } from "../../runtime/input/index.ts";
 import {
   isKeyDown, isKeyPressed, drawSprite, getViewportSize,
 } from "../../runtime/rendering/index.ts";
@@ -33,6 +34,10 @@ const BRICK_COLORS = [
   rgb(80, 220, 230),
   rgb(80, 120, 255),
 ];
+
+// Buttons for phones. They press the keys that the loop below reads
+setTouchControls(createInputMap({ left: ["ArrowLeft"], right: ["ArrowRight"], start: ["Space"], pause: ["p"] }),
+  { directions: { left: "left", right: "right" }, buttons: { start: "Start", pause: "Pause" } });
 
 const app = createGame();
 const ticker = createTicker(breakout);
@@ -118,7 +123,7 @@ app.onFrame(({ dt, viewport: { width, height } }) => {
   // Score and lives (top-left, above brick area)
   hud.text(`Score: ${state.score}`, HUDLayout.TOP_LEFT.x, HUDLayout.TOP_LEFT.y);
   hud.bar(
-    HUDLayout.TOP_LEFT.x + 120,
+    HUDLayout.TOP_LEFT.x + 180,
     HUDLayout.TOP_LEFT.y + 4,
     state.lives / 3,
     { width: 60 },

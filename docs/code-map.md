@@ -22,6 +22,7 @@ arcane/
 ├── tsconfig.declarations.json     — Settings for generate-declarations.sh
 ├── .github/workflows/ci.yml      — CI: Node tests, Rust tests, GPU tests, V8 tests
 ├── .github/workflows/kani.yml    — Optional: runs scripts/kani when the file that it checks changes
+├── .github/workflows/pages.yml   — Publishes the playable demos, only when a maintainer starts it
 ├── .github/ISSUE_TEMPLATE/       — Forms for new issues
 ├── .github/PULL_REQUEST_TEMPLATE.md — What a pull request reports
 ├── .claude/                         — Optional helpers for Claude Code: agents/ and skills/. See docs/agent-tooling.md
@@ -45,6 +46,7 @@ arcane/
 │   ├── development-workflow.md    — Parallel dev, model selection, worktrees
 │   ├── roadmap.md                 — Historical phase archive
 │   ├── technical-decisions.md     — ADR-style decision log
+│   ├── upgrading.md               — Moving a game to a newer version of the engine: what breaks, and what to write instead
 │   ├── save-migrations.md         — Save versions, writing a migration, replays and saves
 │   ├── reviewing-promises.md      — What CI flags when a promise gets weaker, and how to accept a change
 │   ├── verification.md            — Which evidence supports which claim, and how to report it
@@ -134,6 +136,7 @@ arcane/
 │   ├── Cargo.toml
 │   ├── build.rs                  — Embeds runtime, templates and catalog in the binary
 │   ├── tests/ask.rs              — Tests of understand, explain and impact
+│   ├── tests/other_version.rs    — What a project of an older version is told
 │   ├── tests/type_check.rs       — Which projects `arcane test` hands to tsc, and how often
 │   └── src/
 │       ├── main.rs                — clap CLI entrypoint
@@ -439,6 +442,7 @@ arcane/
 │   ├── check-agent-window.mjs     — Plays frames in a real window and compares pictures with ticks
 │   ├── verify.mjs                 — Runs the checks of CI here and says what passed, failed or was skipped
 │   ├── bump-version.sh            — Changes the engine version in the working tree, everywhere
+│   ├── build-pages.mjs            — A folder with playable demos and a page that lists them, for GitHub Pages
 │   ├── check-version.mjs          — Checks that all copies of the version agree, and before a release its notes and tag
 │   ├── check-camera-window.mjs    — Checks in a real window where the camera puts the world
 │   ├── check-branches.mjs         — Compares rules in a window, takes pictures of both, plays on in one and goes back
