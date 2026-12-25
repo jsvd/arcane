@@ -227,7 +227,7 @@ Without a cable a phone needs an `https` address, as for [every build](../browse
 | The same | 1280 × 720 | Slope | 0.08 | 3.7 | 3.0 | 51.2 | 0.20 | 0.29 | **7.9** | Within the limit, except global illumination |
 | [The same iPhone](lighting-elevation/devices/iphone-2026-12-25.txt), one day later. Version 2, boxes are skipped | 1290 × 2355 | Slope | 0.23 | **14.5** | **11.8** | - | 0.71 | 0.94 | **11.0** | [A level in tiles may have light](#the-second-run-on-the-same-iphone) |
 | The same | 1280 × 720 | Slope | 0.09 | **4.4** | 3.5 | 59.4 | 0.20 | 0.29 | **7.7** | The same |
-| [A Mac](lighting-elevation/devices/mac-2026-12-25.txt), Apple, macOS 15.3, the Claude app (Chrome 156). Version 2, after #200 | 1622 × 1594 | The chip's own clock | 0.04 | 3.0 | 2.3 | **41.6** | 0.12 | 0.19 | 1.1 | [Light in space with rays](#the-first-computer-a-mac) |
+| [A Mac](lighting-elevation/devices/mac-2026-12-25.txt), M1 Max, macOS 15.3, the Claude app (Chrome 156). Version 2, after #200 | 1622 × 1594 | The chip's own clock | 0.04 | 3.0 | 2.3 | **41.6** | 0.12 | 0.19 | 1.1 | [Light in space with rays](#the-first-computer-a-mac) |
 | The same | 1280 × 720 | The same | 0.04 | 1.1 | 0.88 | **16.4** | 0.02 | 0.05 | 1.6 | The same |
 
 Milliseconds. **Bold** is more than a rule allows: 4, and 8 for 256 boxes on a computer.
@@ -303,7 +303,7 @@ The calculation from before the run was too kind. It expected 0.3 ms for the tes
 
 ### The first computer, a Mac
 
-Reported by the maintainer on 25 December 2026, with version 2 and the loop of #200. 20 rounds in 38 s and no warning, so the run counts. Three times the pictures took 3.00 times as long, and the same work took as long at the end as at the start. The page does not say which chip it is.
+Reported by the maintainer on 25 December 2026, with version 2 and the loop of #200. 20 rounds in 38 s and no warning, so the run counts. Three times the pictures took 3.00 times as long, and the same work took as long at the end as at the start. It is a MacBook Pro of 14 inches from 2021 with an M1 Max and 32 GB, which the page cannot see.
 
 What light adds, with 4 lamps, in milliseconds:
 
