@@ -164,7 +164,7 @@ async function share(name, screen) {
     assert.deepEqual([early.ok, early.code], [false, "no-page"]);
     const { tab, hands } = await openPage(`${server.url}?light=off`, screen);
     const shoot = async (picture) => { if (pictures) writeFileSync(join(pictures, `${name}-${picture}.png`), await tab.screenshot()); };
-    await tab.until("document.querySelector('#agent').textContent === 'Let an agent join'");
+    await tab.until("document.querySelector('#agent').textContent === 'An agent has joined'");
     const { serverInfo } = await agent.send("initialize", { protocolVersion: "2025-03-26", clientInfo: { name: "check.mjs", version: "1" }, capabilities: {} });
     assert.equal(serverInfo.name, "arcane-studio");
     assert.deepEqual((await agent.send("tools/list", {})).tools.map(({ name }) => name), MCP_TOOLS.map(({ name }) => name));
