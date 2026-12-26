@@ -6,8 +6,8 @@
 // node runtime/assets/build.mjs --generate <source> --adapter <file.mjs> <manifest>
 //                                                                run a tool outside the engine and keep its result
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { buildAssets, generateSource } from "./build.ts";
@@ -71,7 +71,10 @@ function findManifests(path) {
 /** Imports of files. A name in a comment that is no file is left out, and one too many does no harm. */
 const IMPORTS = /(?:\bfrom|\bimport)\s*\(?\s*["'](\.[^"']+)["']/g;
 
-/** A hash of a script and of all files that it imports. */
+/** The engine. A new version of it is no reason to make all pictures and sounds of a game again. */
+const ENGINE = realpathSync(join(import.meta.dirname, ".."));
+
+/** A hash of a script and of all files of the game that it imports. */
 export function codeOf(script) {
   const files = [script];
   const hash = createHash("sha256");
@@ -81,7 +84,7 @@ export function codeOf(script) {
     hash.update(text).update("\0");
     for (const [, name] of text.matchAll(IMPORTS)) {
       const other = resolve(file, "..", name);
-      if (existsSync(other) && !files.includes(other)) files.push(other);
+      if (existsSync(other) && !files.includes(other) && !realpathSync(other).startsWith(ENGINE + sep)) files.push(other);
     }
   }
   return hash.digest("hex").slice(0, 12);

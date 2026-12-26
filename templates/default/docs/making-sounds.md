@@ -108,7 +108,8 @@ So `const wind = ring(900, 200)` stands before the `return`, and `wind(air())` a
 | --- | --- |
 | `seconds` | How long the file is |
 | `make(version)` | Returns the function. `version` counts from 1 |
-| `versions` | How many to make. 3 or 4 for steps and hits, which otherwise repeat like a machine |
+| `versions` | How many to make. 3 or 4 for steps and hits, which otherwise repeat like a machine. All are made equally loud |
+| `loop` | `true` for wind, an engine or a fire: its end flows into its beginning, for `play("wind", { loop: true })`. Make it 3 seconds or longer |
 | `loud` | The highest value of the wave, up to 0.95. Default: 0.9. For quiet things, so that `volume` in the game stays simple |
 
 `folder` beside `id` says where the files go, seen from the script. Default: `../src/assets/sounds`.
@@ -127,7 +128,7 @@ So `const wind = ring(900, 200)` stands before the `return`, and `wind(air())` a
 One sound alone says little. This plays ten seconds of the game and mixes what a player hears, left and right:
 
 ```typescript
-// tools/listen.ts. Run it with: node tools/listen.ts
+// tools/listen.ts. Run it with: node --import ./runtime/node.mjs tools/listen.ts
 import { listen } from "../runtime/assets/listen.ts";
 import { playFrame, soundPath } from "../runtime/testing/index.ts";
 
@@ -140,6 +141,6 @@ await listen(import.meta.url, {
 });
 ```
 
-It says when it is loudest, whether anything is cut off, and how often and how loud each file is heard. Then ask the person to open `.arcane/game.wav`. It mixes WAV files with 16 bits, and names the others.
+`playFrame` and `isKeyPressed` see the same keys: `keysPressed: ["Space"]` is one press. It says when it is loudest, whether anything is cut off, and how often and how loud each file is heard. Then ask the person to open `.arcane/game.wav`. It mixes WAV files with 16 bits, and names the others.
 
 To test which sound an event plays, look at `recordFrame(draw).audio`. `soundPath(command.sound)` is the file. More about playing: [audio.md](audio.md).

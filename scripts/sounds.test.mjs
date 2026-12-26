@@ -39,7 +39,7 @@ const PINGS = ["ping-1.wav", "ping-2.wav", "ping.sounds.json", "ping.ts"];
 
 describe("a script that makes sounds", () => {
   it("of the guide: files that nothing is wrong with, and a game that is heard in one file", () => {
-    const game = `import { loadSounds, onFrame, isKeyDown } from "../runtime/rendering/index.ts";
+    const game = `import { loadSounds, onFrame, isKeyDown } from "@arcane/runtime/rendering";
 import { forge } from "./assets/sounds/forge.ts";
 const sound = loadSounds(forge, { basePath: "assets/sounds/" });
 let i = 0;
@@ -51,7 +51,7 @@ onFrame(() => { if (isKeyDown("ArrowRight") && i % 20 === 0) sound.play("step");
     assert.doesNotMatch(made.output, /Look at:/);
     assert.match(made.output, /src\/assets\/sounds: 9 files, \d+ KB\n$/);
     assert.equal(files().length, 11);
-    const heard = run("tools/listen.ts");
+    const heard = run("--import", "./runtime/node.mjs", "tools/listen.ts");
     assert.match(heard.output, /^\.arcane\/game\.wav\n16 sounds\. The loudest moment is at 6\.\d s/);
     for (const [file, times] of [["step-1", 4], ["step-4", 3], ["hammer-1", 1]]) assert.match(heard.output, new RegExp(`assets/sounds/${file}\\.wav +${times} `));
     assert.equal(read(".arcane/game.wav").toString("latin1", 0, 4), "RIFF");

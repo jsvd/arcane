@@ -80,6 +80,20 @@ describe("a recipe", () => {
     assert.deepEqual(make({ versions: 3, make: (version) => (t) => strike(t, 0.05) * sin(700 + version * 20, t) }), made);
   });
 
+  it("makes its versions equally loud, although one has a higher peak", () => {
+    const made = make({ versions: 2, make: (version) => (t) => strike(t, 0.05) * sin(800, t) + (version === 2 ? 3 * strike(t, 0.0005, 0.0001) : 0) });
+    near(made[0].facts.loud, made[1].facts.loud, 0.11);
+  });
+
+  it("that loops has no step from its end to its beginning, and no gap", () => {
+    const [{ bytes, advice }] = make({ seconds: 1, loop: true, make: () => { const air = noise(1), soft = dull(400); return () => soft(air()); } });
+    const values = decodeWav(bytes)!.values, steps = values.slice(1).map((value, i) => Math.abs(value - values[i]));
+    assert.ok(Math.abs(values[0] - values.at(-1)!) <= Math.max(...steps));
+    const parts = loudnessOf(values);
+    assert.ok(Math.min(...parts) > Math.max(...parts) / 3, `${parts}`);
+    assert.deepEqual(advice, []);
+  });
+
   const advised: [string, Partial<Recipe>, RegExp][] = [
     ["is cut off", { make: () => (t) => sin(800, t) }, /it is cut off: 0 dB below/],
     ["is longer than it is heard", { seconds: 2 }, /nothing is heard after 0\.\d+ s\. `seconds: 0\.\d+` is enough/],

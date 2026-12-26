@@ -17,6 +17,8 @@ export type Recipe = Readonly<{
   loud?: number;
   /** For what is heard often: how many versions to make. `make` gets 1, 2, 3 and so on, and the game plays them in turn. Default: 1. */
   versions?: number;
+  /** For wind, an engine, a fire: the end flows into the beginning, so that `loop: true` of `playSound()` has no gap. Default: false. */
+  loop?: boolean;
 }>;
 
 export type SoundBook = Readonly<{
@@ -57,27 +59,35 @@ const filesOf = (name: string, versions = 1): string[] => versions === 1 ? [`${n
 export function makeSounds(book: SoundBook): MadeSound[] {
   const problems = bookProblems(book);
   if (problems.length) throw new AssetError(problems);
-  const made = Object.entries(book.sounds).flatMap(([name, recipe]) => filesOf(name, recipe.versions).map((file, i) => {
-    const { values, advice, problem } = render(recipe, i + 1);
-    if (problem) problems.push(`sounds.${name}${recipe.versions ? ` (version ${i + 1})` : ""}: ${problem}`);
-    return { name, file, bytes: encodeWav([values]), facts: measure(values), advice };
-  }));
+  const made = Object.entries(book.sounds).flatMap(([name, recipe]) => {
+    const versions = filesOf(name, recipe.versions).map((file, i) => ({ file, ...render(recipe, i + 1) }));
+    versions.forEach(({ problem }, i) => { if (problem) problems.push(`sounds.${name}${recipe.versions ? ` (version ${i + 1})` : ""}: ${problem}`); });
+    // One high value more would make a version quieter than its brothers, so all of them become as loud as the quietest
+    const louds = versions.map(({ values }) => Math.max(...loudnessOf(values))), least = Math.min(...louds);
+    return versions.map(({ file, values, advice }, i) => {
+      const even = versions.length > 1 && least > 0 ? values.map((value) => value * (least / louds[i])) : values;
+      return { name, file, bytes: encodeWav([even]), facts: measure(even), advice };
+    });
+  });
   if (problems.length) throw new AssetError(problems);
   return compare(made);
 }
 
 /** The values of one version, from -1 to 1. */
-function render({ seconds, make, loud = 0.9 }: Recipe, version: number): { values: Float64Array; advice: string[]; problem?: string } {
-  const sound = make(version), count = Math.round(seconds * RATE);
-  const raw = Float64Array.from({ length: count }, (_, i) => sound(i / RATE, i));
+function render({ seconds, make, loud = 0.9, loop = false }: Recipe, version: number): { values: Float64Array; advice: string[]; problem?: string } {
+  const sound = make(version), count = Math.round(seconds * RATE), more = loop ? Math.round(count / 4) : 0;
+  const raw = Float64Array.from({ length: count + more }, (_, i) => sound(i / RATE, i));
   const wrong = raw.findIndex((value) => !Number.isFinite(value));
   if (wrong >= 0) return { values: raw.fill(0), advice: [], problem: `make() gave ${sound(wrong / RATE, wrong)} at ${(wrong / RATE).toFixed(3)} s, which is no pressure` };
   // The middle of the wave belongs at 0, and both ends too, or it clicks
-  const middle = raw.reduce((sum, value) => sum + value, 0) / count;
-  const values = raw.map((value, i) => (value - middle) * Math.min(1, i / 16, (count - 1 - i) / 320));
+  const middle = raw.reduce((sum, value) => sum + value, 0) / raw.length;
+  // What would come after the end of a loop fades out over its beginning, which fades in. A hiss keeps its strength so
+  const values = loop
+    ? raw.slice(0, count).map((value, i) => (i < more ? (value - middle) * Math.sin((Math.PI * i) / (2 * more)) + (raw[count + i] - middle) * Math.cos((Math.PI * i) / (2 * more)) : value - middle))
+    : raw.map((value, i) => (value - middle) * Math.min(1, i / 16, (count - 1 - i) / 320));
   const most = values.reduce((high, value) => Math.max(high, Math.abs(value)), 0);
   if (most < 1e-6) return { values, advice: [], problem: "it is silent" };
-  return { values: values.map((value) => (value / most) * loud), advice: shapeAdvice(raw.map((value) => value - middle), seconds) };
+  return { values: values.map((value) => (value / most) * loud), advice: loop ? [] : shapeAdvice(raw.map((value) => value - middle), seconds) };
 }
 
 const QUIET = 0.001;
