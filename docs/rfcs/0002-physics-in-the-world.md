@@ -193,7 +193,7 @@ Both run in Node, in `arcane` and in a browser, and their tests run without a wi
 
 A game never waits for the solver here. Median time of a whole tick in Node, on the shared machine of the study with a load of 10: 0.1 ms for pinball, and 2 ms for the playground with 102 bodies that are awake. On a normal computer it has not been measured, which is what the playground shows at its top.
 
-**The whole move** is on a second branch, `feat/148-only-typescript`, so that its size can be seen. The module took the place of `runtime/physics`, and the Rust physics is gone with its operations, its tests, the comparison and the proofs about it, the collision registry, entities with a body, and every refusal in `seek`, `fork`, reloads and browser builds. The solver was compared with Rust bit by bit one last time before.
+**The whole move** is on a second branch, `feat/148-only-typescript`, so that its size can be seen. The module took the place of `runtime/physics`, and the Rust physics is gone with its operations, its tests, the comparison and the proofs about it, the collision registry, entities with a body, and every refusal in `seek`, `fork`, reloads and browser builds. The solver was compared with Rust bit by bit one last time before. The Rust tests were read, and what they said about behavior and no test said yet is in [behavior.test.ts](../../runtime/physics/behavior.test.ts): momentum, slopes, crowds, sleep, ropes and a seesaw. All of it held without a change of the solver.
 
 ## If this is wrong
 
