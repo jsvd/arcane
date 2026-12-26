@@ -2,7 +2,7 @@
 
 For [#148](https://github.com/jsvd/arcane/issues/148) and [ADR-040](../technical-decisions.md#adr-040-physics-is-part-of-the-state). 26 December 2026. It audits the proofs as they are on `2619f596`, against the solver that is now `runtime/physics`.
 
-**The Rust physics is gone.** [LASTRUST](https://github.com/jsvd/arcane/tree/LASTRUST/) is the last revision that has it, with its tests, the proofs and the comparison with TypeScript.
+**The Rust physics is gone.** [022b1be6](https://github.com/jsvd/arcane/tree/022b1be6/) is the last revision that has it, with its tests, the proofs and the comparison with TypeScript.
 
 **No proof survives.** Kani reads Rust, and nothing reads TypeScript in this way here. Of the nine claims that it proved, one is now checked for every number of the same range, five are tested on samples, and three no longer hold as they were written. [Below](#before-the-removal) is what had to be there before the Rust physics could go.
 
@@ -70,7 +70,7 @@ The last row is the strongest evidence there is that the port behaves like the o
 
 ## Behavior that only Rust tested
 
-From the names of all 161 tests in [physics_tests.rs](https://github.com/jsvd/arcane/blob/LASTRUST/core/tests/physics_tests.rs), compared with the tests in TypeScript. **Each row has a test now**, in [behavior.test.ts](../../runtime/physics/behavior.test.ts), with the scenes and limits of the Rust test:
+From the names of all 161 tests in [physics_tests.rs](https://github.com/jsvd/arcane/blob/022b1be6/core/tests/physics_tests.rs), compared with the tests in TypeScript. **Each row has a test now**, in [behavior.test.ts](../../runtime/physics/behavior.test.ts), with the scenes and limits of the Rust test:
 
 | What | Tested with |
 | --- | --- |
@@ -95,7 +95,7 @@ All five are done.
 2. **The tests of this audit move with the solver**: `narrow.test.ts`, `fast.test.ts` and the four faults. They pass in Node and in embedded V8.
 3. **The motion is frozen. Done:** [motion.test.ts](../../scripts/physics/motion.test.ts) compares the hashes of nine scenes, 2,510,400 numbers. At the last revision with Rust, `study.mjs exact` asks for these hashes right after it compared the same numbers with those of Rust. Later changes of the solver are compared with them.
 4. **The behavior in the table above has tests. Done.**
-5. **A pull request of its own** removed the Rust physics. With it went `scripts/kani`, its workflow, and its row in [What a check shows](../verification.md). It names the last revision with Rust, so that the proofs and the [study](https://github.com/jsvd/arcane/blob/LASTRUST/scripts/physics/study.mjs) can still be run from there.
+5. **A pull request of its own** removed the Rust physics. With it went `scripts/kani`, its workflow, and its row in [What a check shows](../verification.md). It names the last revision with Rust, so that the proofs and the [study](https://github.com/jsvd/arcane/blob/022b1be6/scripts/physics/study.mjs) can still be run from there.
 
 ## If a compiled solver comes back
 

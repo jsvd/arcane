@@ -1,8 +1,8 @@
 # RFC 2: physics inside the world of a game
 
-For [#148](https://github.com/jsvd/arcane/issues/148). It builds on [RFC 1](0001-one-step.md): a game is data plus rules, and `step` applies them. The code behind every number is in [scripts/physics](https://github.com/jsvd/arcane/blob/LASTRUST/scripts/physics/study.mjs).
+For [#148](https://github.com/jsvd/arcane/issues/148). It builds on [RFC 1](0001-one-step.md): a game is data plus rules, and `step` applies them. The code behind every number is in [scripts/physics](https://github.com/jsvd/arcane/blob/022b1be6/scripts/physics/study.mjs).
 
-**Status: Option B is accepted and done, 26 December 2026**, in [ADR-040](../technical-decisions.md#adr-040-physics-is-part-of-the-state). [What was decided](#what-was-decided) has the maintainer's answers, and [Physics](../../templates/default/docs/physics.md) is the guide. The rest of this page is as it was written while the engine still had the physics in Rust. The commands `exact`, `wasm`, `state`, `window` and `browser` of `study.mjs` need [the last revision that has it](https://github.com/jsvd/arcane/tree/LASTRUST/).
+**Status: Option B is accepted and done, 26 December 2026**, in [ADR-040](../technical-decisions.md#adr-040-physics-is-part-of-the-state). [What was decided](#what-was-decided) has the maintainer's answers, and [Physics](../../templates/default/docs/physics.md) is the guide. The rest of this page is as it was written while the engine still had the physics in Rust. The commands `exact`, `wasm`, `state`, `window` and `browser` of `study.mjs` need [the last revision that has it](https://github.com/jsvd/arcane/tree/022b1be6/).
 
 ## Proposal
 
