@@ -16,14 +16,14 @@ use std::rc::Rc;
 #[derive(Debug, Clone, Default)]
 pub struct ImportMap {
     pub imports: HashMap<String, String>,
+    /// The modules are those of `arcane build`: an import that names `a.ts` means the JavaScript in `a.js`.
+    pub built: bool,
 }
 
 impl ImportMap {
     /// Create a new empty import map
     pub fn new() -> Self {
-        Self {
-            imports: HashMap::new(),
-        }
+        Self::default()
     }
 
     /// Add a mapping from a bare specifier to a file path
@@ -131,6 +131,10 @@ impl Sources {
         self.0.insert(path.into(), text.map(hash));
     }
 
+    pub fn paths(&self) -> impl Iterator<Item = &Path> {
+        self.0.keys().map(PathBuf::as_path)
+    }
+
     /// The same files with the text that they have now.
     pub fn read_again(&self) -> Self {
         Self(self.0.keys().map(|path| (path.clone(), std::fs::read_to_string(path).ok().as_deref().map(hash))).collect())
@@ -198,7 +202,7 @@ impl ModuleLoader for TsModuleLoader {
     ) -> ModuleLoadResponse {
         let module_specifier = module_specifier.clone();
 
-        ModuleLoadResponse::Sync(load_module(&module_specifier, &mut self.sources.borrow_mut()))
+        ModuleLoadResponse::Sync(load_module(&module_specifier, self.import_map.built, &mut self.sources.borrow_mut()))
     }
 }
 
@@ -239,15 +243,49 @@ impl TsModuleLoader {
     }
 }
 
+/// Remove the types from TypeScript.
+fn transpile(
+    specifier: &ModuleSpecifier, text: String, options: &deno_ast::EmitOptions,
+) -> Result<String, deno_core::error::ModuleLoaderError> {
+    let parsed = deno_ast::parse_module(ParseParams {
+        specifier: specifier.clone(),
+        text: text.into(),
+        media_type: MediaType::from_specifier(specifier),
+        capture_tokens: false,
+        scope_analysis: false,
+        maybe_syntax: None,
+    })
+    .map_err(|e| JsErrorBox::generic(format!("Parse error: {e}")))?;
+    let transpiled = parsed
+        .transpile(&deno_ast::TranspileOptions::default(), &TranspileModuleOptions::default(), options)
+        .map_err(|e| JsErrorBox::generic(format!("Transpile error: {e}")))?;
+    Ok(transpiled.into_source().text)
+}
+
+/// The JavaScript of a TypeScript file for players: without comments, and without the source that a source map holds.
+pub fn transpile_for_players(path: &Path) -> Result<String, deno_core::error::ModuleLoaderError> {
+    let error = |e: &dyn std::fmt::Display| JsErrorBox::generic(format!("Failed to read {}: {e}", path.display()));
+    let text = std::fs::read_to_string(path).map_err(|e| error(&e))?;
+    let specifier = ModuleSpecifier::from_file_path(path).map_err(|()| error(&"it is no full path"))?;
+    let options = deno_ast::EmitOptions {
+        source_map: deno_ast::SourceMapOption::None, remove_comments: true, ..Default::default()
+    };
+    transpile(&specifier, text, &options)
+}
+
 fn load_module(
     specifier: &ModuleSpecifier,
+    built: bool,
     sources: &mut Sources,
 ) -> Result<deno_core::ModuleSource, deno_core::error::ModuleLoaderError> {
-    let path = specifier.to_file_path().map_err(|_| {
+    let mut path = specifier.to_file_path().map_err(|_| {
         JsErrorBox::generic(format!(
             "Cannot convert module specifier to file path: {specifier}"
         ))
     })?;
+    if built && path.extension().is_some_and(|extension| extension == "ts") {
+        path.set_extension("js");
+    }
 
     let media_type = MediaType::from_path(&path);
 
@@ -285,25 +323,7 @@ fn load_module(
     })?;
 
     let code = if should_transpile {
-        let parsed = deno_ast::parse_module(ParseParams {
-            specifier: specifier.clone(),
-            text: code.into(),
-            media_type,
-            capture_tokens: false,
-            scope_analysis: false,
-            maybe_syntax: None,
-        })
-        .map_err(|e| JsErrorBox::generic(format!("Parse error: {e}")))?;
-
-        let transpiled = parsed
-            .transpile(
-                &deno_ast::TranspileOptions::default(),
-                &TranspileModuleOptions::default(),
-                &deno_ast::EmitOptions::default(),
-            )
-            .map_err(|e| JsErrorBox::generic(format!("Transpile error: {e}")))?;
-
-        transpiled.into_source().text
+        transpile(specifier, code, &deno_ast::EmitOptions::default())?
     } else {
         code
     };

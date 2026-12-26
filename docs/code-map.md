@@ -40,6 +40,7 @@ arcane/
 │   ├── simulation.md              — defineGame() and step(): guarantees, order, limits
 │   ├── spatial.md                 — Height, stacked surfaces, intervals, ties, movement, projection
 │   ├── browser.md                 — Building a game for browsers: what works, what does not, what was checked
+│   ├── desktop.md                 — Building a game as a program: options, what it does, what was checked
 │   ├── world-authoring.md         — Code-defined scenes, levels as data, tilemaps
 │   ├── isometric-games.md         — How to build an isometric game
 │   ├── sdf-shapes.md              — Recipes for shapes made of distance functions
@@ -143,6 +144,7 @@ arcane/
 │           ├── test.rs            — `arcane test` — discovers & runs *.test.ts in V8
 │           ├── dev.rs             — `arcane dev` — window + game loop + inspector + audio
 │           ├── reload.rs          — The running game and its code: tries new code, revisions
+│           ├── stage.rs           — Input, time, sound and picture of a game in a window, for dev.rs and play.rs
 │           ├── start.rs           — `--set level=3`, for startOptions() of a game
 │           ├── describe.rs        — `arcane describe` — text description of game state
 │           ├── inspect.rs         — `arcane inspect` — query specific state paths
@@ -153,6 +155,8 @@ arcane/
 │   │   │   ├── type_check.rs      — Runs tsc, or warns that it is not installed
 │   │   │   ├── new.rs             — `arcane new` — a project from a template
 │   │   │   ├── init.rs            — `arcane init` — the same in the current folder
+│   │   │   ├── build.rs           — `arcane build` — a folder with a program that plays the game
+│   │   │   ├── play.rs            — What that program does: finds the game beside it and plays it. Also where its saves are
 │   │   │   ├── mcp_bridge.rs      — `arcane mcp` — MCP over stdin and stdout
 │   │   │   ├── screenshot.rs      — `arcane screenshot` — a picture of the running game
 │   │   │   ├── studio.rs          — `arcane studio` — starts the shared page of scripts/studio in Node, from the repository or from the copy in the program
@@ -486,6 +490,8 @@ arcane/
 │   ├── check-parity.mjs           — Plays the same games in Node and in embedded V8
 │   ├── generate-native.mjs        — Copies the native shaders and font into runtime/browser/native.ts
 │   ├── check-browser.mjs          — Plays browser builds in Chromium and compares them with Node and the native window
+│   ├── check-desktop.mjs          — Builds a game as a program, deletes the project, and plays it
+│   ├── desktop/                   — The game that it builds: pinball that plays itself
 │   ├── browser/                   — Test pages and the scenes that are compared
 │   ├── check-encounter.mjs        — Prints the frames and forks of the reference encounter
 │   ├── check-two-storey.mjs       — Plays the two-storey encounter headless, in a window and in Chromium, and keeps its history

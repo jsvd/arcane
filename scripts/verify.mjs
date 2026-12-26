@@ -70,6 +70,7 @@ export const checks = [
       node scripts/check-camera-window.mjs && node scripts/check-stacked-floors.mjs && node scripts/check-character.mjs && node scripts/check-colors.mjs &&
       node scripts/check-reload.mjs && node scripts/check-branches.mjs && node scripts/check-session.mjs &&
       node scripts/check-two-storey.mjs --window &&
+      node scripts/check-desktop.mjs &&
       node scripts/check-browser.mjs --native && node scripts/check-browser.mjs --demos`,
   },
 ];

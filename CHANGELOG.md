@@ -10,6 +10,7 @@ All notable changes to Arcane are documented here.
 
 ### Added
 
+- **`arcane build`** — makes a folder with a program that plays your game, for people who have no Arcane. It is the first step: for the system that you build on, without an icon or a signature. See [A game as a program](docs/desktop.md)
 - **Colors for each vertex of a mesh** — `drawMesh(mesh, { colors })` takes red, green, blue and alpha of every vertex. They blend over the triangles and multiply the tint, with materials and shaders too. And `triangles: 40` draws only the first 40, so one mesh with room for a thousand sparks draws as many as there are. See [Animation](templates/default/docs/animation.md#many-small-shapes-in-one-draw)
 - **Crisp render targets** — `createRenderTarget(320, 180, { filtering: "nearest" })` keeps hard pixels when it is drawn larger, for a whole game in pixel art. They were always soft, and still are without the option
 - **`uploadSound(name, samples, { rate })`** — plays numbers that a game worked out itself, without a file. See [Audio](templates/default/docs/audio.md#a-sound-without-a-file)

@@ -1,5 +1,4 @@
 use std::cell::RefCell;
-use std::collections::HashSet;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -7,14 +6,12 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use arcane_core::agent::{dispatch, InspectorRequest, InspectorResponse, PendingCapture, ReloadParams, ResponseSender};
-use arcane_core::audio;
-use arcane_core::platform::window::{DevConfig, RenderState};
-use arcane_core::platform::touch::TouchPoint;
-use arcane_core::platform::{GamepadAxis, GamepadButton, GamepadManager};
-use arcane_core::scripting::frame_ops::{FrameInput, Gamepad, Mouse, Touch, Viewport};
+use arcane_core::platform::window::{WindowConfig, RenderState};
+use arcane_core::scripting::frame_ops::FrameInput;
 use serde_json::{json, Value};
 
 use super::reload::Session;
+use super::stage::{FrameErrors, Stage};
 use super::type_check;
 
 /// Whether the game's frames are called.
@@ -25,26 +22,6 @@ enum Pause {
     Asked,
     /// A frame hung. New code, or an agent, lets it go on.
     Hung,
-}
-
-/// Errors of frames that the running code has already reported. A frame that throws usually throws every time.
-#[derive(Default)]
-struct FrameErrors {
-    last: Option<String>,
-    saved: HashSet<String>,
-}
-
-impl FrameErrors {
-    /// Messages can hold numbers that change, so the number of snapshots needs a limit of its own.
-    const MAX_SNAPSHOTS: usize = 10;
-
-    /// Whether to print an error, and whether to save a snapshot with it.
-    fn report(&mut self, error: &str) -> (bool, bool) {
-        let print = self.last.as_deref() != Some(error);
-        self.last = Some(error.to_string());
-        let save = self.saved.len() < Self::MAX_SNAPSHOTS && self.saved.insert(error.to_string());
-        (print, save)
-    }
 }
 
 /// Run the dev server: open a window, load TS entry file, run game loop.
@@ -63,8 +40,7 @@ pub fn run(entry: String, options: Vec<(String, String)>, inspector_port: Option
         entry_path.file_name().unwrap_or_default().to_string_lossy()
     );
 
-    let config = DevConfig {
-        entry_file: entry_path.clone(),
+    let config = WindowConfig {
         title,
         width: 800,
         height: 600,
@@ -102,15 +78,7 @@ pub fn run(entry: String, options: Vec<(String, String)>, inspector_port: Option
         rx
     });
 
-    // Start audio thread
-    let (audio_tx, audio_rx) = audio::audio_channel();
-    let (ended_tx, ended_rx) = std::sync::mpsc::channel();
-    let _audio_thread = audio::start_audio_thread(audio_rx, ended_tx);
-    // Sounds that ended and that no frame has heard of yet
-    let mut sounds_ended: Vec<f64> = Vec::new();
-
-    // Initialize gamepad manager (gilrs)
-    let mut gamepad_manager = GamepadManager::new();
+    let mut stage = Stage::new();
 
     // Create the render state for the window
     let render_state = Rc::new(RefCell::new(RenderState::new()));
@@ -137,19 +105,7 @@ pub fn run(entry: String, options: Vec<(String, String)>, inspector_port: Option
         if std::mem::take(&mut waited) {
             state.delta_time = state.delta_time.min(1.0 / 60.0);
         }
-        {
-            let mut bridge = session.bridge.borrow_mut();
-            bridge.input = frame_input(state, gamepad_manager.as_mut());
-            if pause == Pause::No {
-                bridge.elapsed_time += state.delta_time;
-            }
-            // Built-in uniforms of custom shaders
-            if let Some(ref mut renderer) = state.renderer {
-                renderer.elapsed_time = bridge.elapsed_time as f32;
-                renderer.delta_time = state.delta_time as f32;
-                renderer.mouse_pos = [state.input.mouse_x, state.input.mouse_y];
-            }
-        }
+        stage.give_input(state, &mut session.bridge.borrow_mut(), pause == Pause::No);
 
         // Answer agents before the frame, so that it shows what they did.
         let mut acted = false;
@@ -172,8 +128,7 @@ pub fn run(entry: String, options: Vec<(String, String)>, inspector_port: Option
             running = session.revision;
             errors = FrameErrors::default();
             // The new code counts its sounds from 1 again
-            ended_rx.try_iter().for_each(drop);
-            sounds_ended.clear();
+            stage.forget_sounds();
             if pause == Pause::Hung {
                 pause = Pause::No;
             }
@@ -187,8 +142,7 @@ pub fn run(entry: String, options: Vec<(String, String)>, inspector_port: Option
                 let mut bridge = session.bridge.borrow_mut();
                 bridge.input = FrameInput { viewport: bridge.input.viewport.clone(), ..Default::default() };
             }
-            sounds_ended.extend(ended_rx.try_iter().map(|id: u64| id as f64));
-            session.bridge.borrow_mut().input.sounds_ended = sounds_ended.clone();
+            stage.give_sounds(&mut session.bridge.borrow_mut());
             let limit = if started { session.limits.frame } else { session.limits.load };
             let (result, hung) = session.play_frame(limit);
             if hung {
@@ -201,7 +155,7 @@ pub fn run(entry: String, options: Vec<(String, String)>, inspector_port: Option
             } else {
                 frame_result = result;
                 played = true;
-                sounds_ended.clear();
+                stage.sounds_were_heard();
             }
         }
         started = true;
@@ -237,17 +191,7 @@ pub fn run(entry: String, options: Vec<(String, String)>, inspector_port: Option
 
         // Take what the game asked for and what it drew
         if played {
-            let mut bridge = session.bridge.borrow_mut();
-            let requests = std::mem::take(&mut bridge.requests);
-            if let Some(ref mut renderer) = state.renderer {
-                for request in requests {
-                    renderer.handle(request);
-                }
-            }
-            for command in bridge.audio.drain(..) {
-                let _ = audio_tx.send(command);
-            }
-            state.frame = std::mem::take(&mut bridge.frame);
+            stage.show(state, &mut session.bridge.borrow_mut());
         }
 
         // Say which frame a picture shows while nothing can change it any more.
@@ -264,68 +208,6 @@ pub fn run(entry: String, options: Vec<(String, String)>, inspector_port: Option
     // Clean up MCP port file on exit
     cleanup_mcp_port_file();
     Ok(())
-}
-
-/// What the next frame reads. Lists are sorted, so that the order of a hash set does not show.
-fn frame_input(state: &RenderState, gamepads: Option<&mut GamepadManager>) -> FrameInput {
-    fn sorted<T: Ord>(items: impl IntoIterator<Item = T>) -> Vec<T> {
-        let mut items: Vec<T> = items.into_iter().collect();
-        items.sort();
-        items
-    }
-    let input = &state.input;
-    FrameInput {
-        dt: state.delta_time,
-        viewport: state.renderer.as_ref().map_or(FrameInput::default().viewport, |renderer| Viewport {
-            width: renderer.camera.viewport_size[0],
-            height: renderer.camera.viewport_size[1],
-            scale: renderer.scale_factor,
-        }),
-        keys_down: sorted(input.keys_down.iter().cloned()),
-        keys_pressed: sorted(input.keys_pressed.iter().cloned()),
-        typed_text: input.typed_text.clone(),
-        mouse: Mouse {
-            x: input.mouse_x,
-            y: input.mouse_y,
-            down: sorted(input.mouse_buttons.iter().copied()),
-            pressed: sorted(input.mouse_buttons_pressed.iter().copied()),
-        },
-        gamepad: gamepads.map(read_gamepad).unwrap_or_default(),
-        touches: state.touch.points().map(|TouchPoint { id, x, y }| Touch { id, x, y }).collect(),
-        touch_device: state.touch.was_used(),
-        leaving: state.closing,
-        sounds_ended: Vec::new(),
-    }
-}
-
-fn read_gamepad(gamepads: &mut GamepadManager) -> Gamepad {
-    gamepads.begin_frame();
-    gamepads.update();
-    let primary = gamepads.primary();
-    let names = |buttons: &HashSet<GamepadButton>| {
-        let mut names: Vec<String> = buttons.iter().map(|button| button.as_str().to_string()).collect();
-        names.sort();
-        names
-    };
-    let axes = [
-        (GamepadAxis::LeftStickX, "LeftStickX"),
-        (GamepadAxis::LeftStickY, "LeftStickY"),
-        (GamepadAxis::RightStickX, "RightStickX"),
-        (GamepadAxis::RightStickY, "RightStickY"),
-        (GamepadAxis::LeftTrigger, "LeftTrigger"),
-        (GamepadAxis::RightTrigger, "RightTrigger"),
-    ];
-    Gamepad {
-        count: gamepads.connected_count,
-        name: primary.name.clone(),
-        down: names(&primary.buttons_down),
-        pressed: names(&primary.buttons_pressed),
-        axes: axes
-            .into_iter()
-            .map(|(axis, name)| (name.to_string(), primary.get_axis(axis)))
-            .filter(|(_, value)| value.abs() > 0.001)
-            .collect(),
-    }
 }
 
 /// Answer one request, or leave a capture for the renderer to answer. Requests that need the window
@@ -530,7 +412,7 @@ fn start_file_watcher(
 
 #[cfg(test)]
 mod tests {
-    use super::{changes_script, frame_stats, FrameErrors};
+    use super::{changes_script, frame_stats};
     use serde_json::json;
     use notify::event::{
         AccessKind, AccessMode, CreateKind, DataChange, Flag, MetadataKind, ModifyKind, RemoveKind,
@@ -549,25 +431,6 @@ mod tests {
             json!({ "fps": 50.0, "frame_ms": 20.0, "script_ms": 1.25 })
         );
         assert_eq!(frame_stats(0.0, 0.0)["fps"], 0.0);
-    }
-
-    #[test]
-    fn an_error_that_repeats_is_reported_once() {
-        let mut errors = FrameErrors::default();
-        assert_eq!(errors.report("no such font"), (true, true));
-        for _ in 0..1000 {
-            assert_eq!(errors.report("no such font"), (false, false));
-        }
-        assert_eq!(errors.report("no such boss"), (true, true));
-        // Seen before, but it is news after another one
-        assert_eq!(errors.report("no such font"), (true, false));
-    }
-
-    #[test]
-    fn errors_that_always_differ_save_a_limited_number_of_snapshots() {
-        let mut errors = FrameErrors::default();
-        let saved = (0..1000).filter(|i| errors.report(&format!("tick {i}")).1).count();
-        assert_eq!(saved, 10);
     }
 
     #[test]

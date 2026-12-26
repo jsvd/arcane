@@ -43,6 +43,7 @@ arcane test
 
 - `arcane dev` — Opens a window with your game. Hot-reloads on save.
 - `npm run web` — Writes the game as a page for browsers into `dist/web`. Needs Node 24. See [Playing in a browser](https://github.com/jsvd/arcane/blob/main/docs/browser.md).
+- `arcane build` — Makes a program that plays the game, for people without Arcane, into `dist/desktop`. See [A game as a program](https://github.com/jsvd/arcane/blob/main/docs/desktop.md)
 - `arcane test` — Discovers and runs `*.test.ts` files headlessly.
 
 ## Game Assets

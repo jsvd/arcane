@@ -1,5 +1,4 @@
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
@@ -49,9 +48,8 @@ impl RenderState {
     }
 }
 
-/// Configuration for the dev window.
-pub struct DevConfig {
-    pub entry_file: PathBuf,
+/// The window of a game when it opens. Width and height are in points.
+pub struct WindowConfig {
     pub title: String,
     pub width: u32,
     pub height: u32,
@@ -62,7 +60,7 @@ pub type FrameCallback = Box<dyn FnMut(&mut RenderState) -> Result<()>>;
 
 struct AppState {
     window: Option<Arc<Window>>,
-    config: DevConfig,
+    config: WindowConfig,
     render_state: Rc<RefCell<RenderState>>,
     frame_callback: FrameCallback,
     last_frame: Instant,
@@ -277,7 +275,7 @@ impl ApplicationHandler for AppState {
 
 /// Run the event loop. This blocks until the window is closed.
 pub fn run_event_loop(
-    config: DevConfig,
+    config: WindowConfig,
     render_state: Rc<RefCell<RenderState>>,
     frame_callback: FrameCallback,
 ) -> Result<()> {

@@ -1,8 +1,10 @@
 pub mod ask;
+pub mod build;
 pub mod call;
 pub mod test;
 pub mod dev;
 mod reload;
+mod stage;
 pub mod start;
 pub mod describe;
 pub mod inspect;
@@ -11,6 +13,7 @@ pub mod check;
 pub mod new;
 pub mod init;
 pub mod mcp_bridge;
+pub mod play;
 pub mod catalog;
 pub mod screenshot;
 pub mod studio;
@@ -99,53 +102,54 @@ fn other_version(runtime: &Path) -> Option<String> {
 /// Create an import map for resolving @arcane/runtime imports to the actual runtime files.
 /// Used by dev, test, describe, and inspect commands.
 pub fn create_import_map(base_dir: &Path) -> ImportMap {
-    let mut import_map = ImportMap::new();
     warn_about_other_version(base_dir);
+    find_runtime(base_dir).map(|runtime| map_imports_to(&runtime)).unwrap_or_default()
+}
 
-    if let Some(runtime_path) = find_runtime(base_dir) {
-        let runtime_abs = runtime_path.canonicalize().unwrap_or(runtime_path);
-        // Not by hand: a folder can hold characters that mean something in a URL, and Windows has other paths
-        let Ok(runtime_url) = ModuleSpecifier::from_directory_path(&runtime_abs).map(String::from) else {
-            return import_map; // A relative path has no URL
-        };
+/// The same for a runtime/ that is known.
+fn map_imports_to(runtime: &Path) -> ImportMap {
+    let mut import_map = ImportMap::new();
+    let runtime_abs = runtime.canonicalize().unwrap_or_else(|_| runtime.to_path_buf());
+    // Not by hand: a folder can hold characters that mean something in a URL, and Windows has other paths
+    let Ok(runtime_url) = ModuleSpecifier::from_directory_path(&runtime_abs).map(String::from) else {
+        return import_map; // A relative path has no URL
+    };
 
-        let subpaths = [
-            "state",
-            "sim",
-            "rendering",
-            "ui",
-            "physics",
-            "spatial",
-            "pathfinding",
-            "rig",
-            "agent",
-            "testing",
-            "tweening",
-            "particles",
-            "scenes",
-            "persistence",
-            "procgen",
-            "input",
-            "game",
-            "host",
-        ];
+    let subpaths = [
+        "state",
+        "sim",
+        "rendering",
+        "ui",
+        "physics",
+        "spatial",
+        "pathfinding",
+        "rig",
+        "agent",
+        "testing",
+        "tweening",
+        "particles",
+        "scenes",
+        "persistence",
+        "procgen",
+        "input",
+        "game",
+        "host",
+    ];
 
-        // Register mappings for arcane, @arcane/runtime, and @arcane-engine/runtime
-        for prefix in ["arcane", "@arcane/runtime", "@arcane-engine/runtime"] {
-            import_map.add(format!("{}/", prefix), runtime_url.clone());
+    // Register mappings for arcane, @arcane/runtime, and @arcane-engine/runtime
+    for prefix in ["arcane", "@arcane/runtime", "@arcane-engine/runtime"] {
+        import_map.add(format!("{}/", prefix), runtime_url.clone());
+        import_map.add(
+            prefix.to_string(),
+            format!("{}index.ts", runtime_url),
+        );
+        for subpath in &subpaths {
             import_map.add(
-                prefix.to_string(),
-                format!("{}index.ts", runtime_url),
+                format!("{}/{}", prefix, subpath),
+                format!("{}{}/index.ts", runtime_url, subpath),
             );
-            for subpath in &subpaths {
-                import_map.add(
-                    format!("{}/{}", prefix, subpath),
-                    format!("{}{}/index.ts", runtime_url, subpath),
-                );
-            }
         }
     }
-
     import_map
 }
 

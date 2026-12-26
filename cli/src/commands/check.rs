@@ -61,7 +61,7 @@ fn check_assets(entry: &Path) -> anyhow::Result<()> {
 }
 
 /// The path, and what is in its folder instead.
-fn describe_missing(folder: &Path, path: &str) -> String {
+pub(super) fn describe_missing(folder: &Path, path: &str) -> String {
     const SHOWN: usize = 12;
     let wanted = folder.join(path);
     let there = wanted.parent().and_then(|parent| std::fs::read_dir(parent).ok());

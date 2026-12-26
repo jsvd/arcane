@@ -40,7 +40,7 @@ export function shownTick(base64) {
 
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-const SCREEN = process.platform === "linux" ? ["xvfb-run", "-a", "-s", "-screen 0 1280x800x24"] : [];
+export const SCREEN = process.platform === "linux" ? ["xvfb-run", "-a", "-s", "-screen 0 1280x800x24"] : [];
 const WINDOWS = process.platform === "win32";
 
 /** Start `arcane dev`. The caller has to `close()` it. */

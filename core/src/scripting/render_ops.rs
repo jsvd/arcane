@@ -2,7 +2,7 @@
 //! The other side of these ops is runtime/host/native.ts.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -25,6 +25,8 @@ pub struct RenderBridgeState {
     pub audio: Vec<AudioCommand>,
     /// Folder of the entry file. Asset paths are relative to it.
     pub base_dir: PathBuf,
+    /// The images and sounds that the game asked for, as it named them.
+    pub files: BTreeSet<String>,
     /// Folder of the save files.
     pub save_dir: PathBuf,
     /// Saves that code on trial wrote or, for `None`, deleted. They reach the folder if the code is accepted.
@@ -81,6 +83,7 @@ impl RenderBridgeState {
             save_dir: base_dir.join(".arcane").join("saves"),
             held_saves: None,
             base_dir,
+            files: BTreeSet::new(),
             textures: Ids::new(),
             materials: Ids::new(),
             sounds: Ids::new(),
@@ -148,6 +151,7 @@ impl RenderBridgeState {
     }
 
     fn texture_file(&mut self, path: &str, sampling: Sampling) -> u32 {
+        self.files.insert(path.to_string());
         let path = self.base_dir.join(path).to_string_lossy().into_owned();
         self.texture(format!("file:{sampling:?}:{path}"), sampling, |_| TextureSource::File(path))
     }
@@ -301,6 +305,7 @@ fn op_destroy_render_target(state: &mut OpState, id: u32) {
 #[deno_core::op2(fast)]
 fn op_load_sound(state: &mut OpState, #[string] path: &str) -> u32 {
     let mut b = bridge(state);
+    b.files.insert(path.to_string());
     let path = b.base_dir.join(path).to_string_lossy().into_owned();
     let (id, new) = b.sounds.get(path.clone());
     if new {
