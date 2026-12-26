@@ -79,7 +79,7 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
   window.addEventListener("unhandledrejection", ({ reason }: any) => stop(`The game stopped. ${reason}`));
 
   if (!window.isSecureContext) return stop("This game needs WebGPU, which browsers only offer on https pages.");
-  if (!navigator.gpu) return stop("This game needs WebGPU, which this browser does not have.");
+  if (!navigator.gpu) return stop("This game needs WebGPU, which this browser does not have. Chrome and Edge have it, and Safari from macOS 26 and iOS 26.");
   const slow = window.setTimeout(() => {
     if (stopped) return;
     message.textContent = "This browser has not said yet whether it has a graphics device, which this game needs. It may have none.";

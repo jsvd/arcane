@@ -178,7 +178,7 @@ fn a_layer_follows_the_size_of_its_surface() {
 #[ignore] // requires GPU
 fn the_cost_of_shapes() {
     use arcane_core::renderer::{Frame, Renderer, Request, TextureSource};
-    let mut renderer = Renderer::without_window(800, 600).unwrap();
+    let mut renderer = Renderer::without_window(800, 600, 1.0).unwrap();
     let white = TextureSource::Pixels { width: 1, height: 1, rgba: vec![255; 4] };
     renderer.handle(Request::Texture { id: WHITE_TEX, source: white, sampling: COLOR });
     let shapes = |layers: u32| -> Vec<GeoCommand> {
