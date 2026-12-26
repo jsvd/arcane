@@ -15,6 +15,8 @@ export interface HeadlessHost extends Host {
   material(id: number): MaterialAsset | undefined;
   /** What {@link Host.load} was asked for when it returned this mesh. */
   mesh(id: number): MeshAsset | undefined;
+  /** The path of a sound that {@link Host.load} returned. */
+  soundPath(id: number): string | undefined;
   /** Paths of the images and sounds that the game asked for. Nothing looks whether they exist. */
   readonly files: ReadonlySet<string>;
   /** Names of the effects that are on, by ID. */
@@ -44,7 +46,8 @@ export function createHeadlessHost(native: {
   const cached = new Map<string, number>();
   const files = new Set<string>();
   const effects = new Map<number, string>();
-  const counts = { shader: 0, effect: 0, sound: 0 };
+  const sounds: string[] = [];
+  const counts = { shader: 0, effect: 0 };
 
   /** The ID of an asset that is loaded once, however often it is asked for. */
   const once = (key: string, create: () => number) => {
@@ -62,6 +65,7 @@ export function createHeadlessHost(native: {
     get lastFrame() { return lastFrame; },
     texture: (id) => textures[id - 1],
     material: (id) => materials[id - 1],
+    soundPath: (id) => sounds[id - 1],
     mesh: (id) => meshes[id - 1],
     files,
     effects,
@@ -93,7 +97,7 @@ export function createHeadlessHost(native: {
         case "effect":
           effects.set(++counts.effect, asset.effect);
           return counts.effect;
-        case "sound": return once(`sound:${asset.path}`, () => ++counts.sound);
+        case "sound": return once(`sound:${asset.path}`, () => sounds.push(asset.path));
       }
     },
     release(kind, id) {

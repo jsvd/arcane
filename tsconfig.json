@@ -45,6 +45,7 @@
     "scripts/parity/**/*.ts",
     "scripts/physics/**/*.ts",
     "scripts/browser/**/*.ts",
+    "scripts/far-states/**/*.ts",
     "scripts/promises/**/*.ts",
     "scripts/studio/**/*.ts"
   ],

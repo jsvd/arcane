@@ -137,8 +137,8 @@ arcane/
 │   │       └── voice.rs           — Start, low-pass filter, echo and pan of one sound, as Web Audio has them
 │   └── tests/                     — Rust integration tests
 ├── catalog/                       — Asset catalog data + browser UI
-│   ├── catalog.json               — Pack metadata (id, tileSize, spacing, tags, downloadUrl)
-│   ├── html/                      — Browser templates (browse, sheet, gallery, sounds)
+│   ├── catalog.json               — Pack metadata (id, tileSize, spacing, tags). The id is also its name on kenney.nl
+│   ├── html/                      — Browser templates (browse, add, sheet, gallery, sounds). add.html takes the zip file of a pack
 │   └── sounds/kenney/             — Sound pack JSON definitions
 ├── cli/                           — arcane-engine bin crate
 │   ├── Cargo.toml
@@ -272,6 +272,19 @@ arcane/
 │   │   ├── query.ts               — queryAABB(), raycast(), getContacts()
 │   │   └── index.ts               — Barrel export (aabb helpers + physics engine API)
 │   ├── assets/                    — Build time only: *.assets.json into checked sheets and a module. Games never import it
+│   │   ├── build.ts, build.mjs    — buildAssets(), and the command with files: --check, --page, --generate
+│   │   ├── manifest.ts, sheet.ts, generators.ts, compare.ts, image.ts, png.mjs — Its parts
+│   │   ├── page.ts                — All sprites on one picture, to look at
+│   │   ├── sculpt.ts              — sculpt(), and all that a script in tools/ needs for figures and things
+│   │   ├── solids.ts              — ball(), limb(), box(), lathe(), clay(), and ways to place them
+│   │   ├── painter.ts             — paint(): the three views, light, edges, outline, normal and glow maps
+│   │   ├── sculpture.ts, workshop.mjs — Frames and manifest of a sculpture, and its files and workers
+│   │   ├── sound.ts               — sounds(), and all that a script in tools/ needs to make sounds
+│   │   ├── wave.ts                — Building blocks: strike(), body(), noise(), tone(), filters, voice(), hall()
+│   │   ├── soundbook.ts, booth.mjs — Recipes into values, what is wrong with a sound, its module, and the files
+│   │   ├── wav.ts                 — Reads and writes WAV files, and measures them as ears would
+│   │   ├── listen.ts              — listen(): what a player hears while a game runs, as one file
+│   │   └── gallery.mjs, gallery-page.mjs, gallery-play.mjs — One page with every asset of a game, its license and whether the game loads it
 │   ├── rendering/
 │   │   ├── types.ts               — TextureId, SpriteOptions, CameraState, TilemapId
 │   │   ├── atlas.ts               — SpriteAtlas: loadAtlasFromDef(), UV normalization, tag queries
@@ -456,6 +469,7 @@ arcane/
 │   ├── check-promises.mjs         — Compares promises, limits and faults with the reviewed copy in promises/
 │   ├── compare-policies.mjs       — Scripted players on two versions of the roguelike, on several workers
 │   ├── replay-failure.mjs         — Play saved failures again, or change what they expect
+│   ├── far-states/                — Rejected prototype of random play that goes back to seldom seen worlds, and its study against checkRandomPlay(): see docs/audits
 │   ├── inbetween/                 — Rejected prototype for middle frames of sprites, and its test character: see docs/audits
 │   ├── kani/                      — Optional: claims about a ball against a polygon in narrowphase.rs, for Kani and for random numbers, and mistakes that break them: see docs/audits
 │   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits. Its scene also checks lightSpace(), check-skips.mjs shows that skipped boxes change no pixel, and benchmark/ times all lights on a graphics chip

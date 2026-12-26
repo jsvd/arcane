@@ -28,7 +28,10 @@ type Play = Readonly<{
 export type RandomPlayOptions<G> = (NewWorld<G> | Readonly<{ seed: number; world: World<StateOf<G>> }>) & Readonly<{
   /** Games to play. Default: 100. */
   runs?: number;
-  /** Longest game, in steps. Default: 50. */
+  /**
+   * Longest game, in steps. Default: 200. What only happens late needs more, and a longer game finds it sooner than more
+   * games do. If the report has as many steps as `runs` times `steps`, no game came to its end.
+   */
   steps?: number;
   /**
    * Stop after this many milliseconds. Properties without a counterexample are then `"unknown"`.
@@ -271,7 +274,7 @@ export function checkRandomPlay<G extends AnyGame>(game: G, options: RandomPlayO
   const { seed, timeLimitMs } = options;
   const world = "world" in options ? options.world : undefined;
   const runs = wholeNumber("runs", options.runs ?? 100);
-  const steps = wholeNumber("steps", options.steps ?? 50);
+  const steps = wholeNumber("steps", options.steps ?? 200);
   const deadline = Date.now() + (timeLimitMs ?? Infinity);
   const seeds = createRng(seed);
 

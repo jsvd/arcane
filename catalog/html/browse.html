@@ -143,10 +143,6 @@
     box-shadow: 0 6px 20px rgba(233, 69, 96, 0.15);
   }
 
-  .card.downloading {
-    pointer-events: none;
-    opacity: 0.7;
-  }
 
   .card-thumb {
     width: 100%;
@@ -213,25 +209,7 @@
     border-radius: 4px;
   }
 
-  .spinner-overlay {
-    position: absolute;
-    inset: 0;
-    background: rgba(17, 24, 39, 0.8);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
 
-  .spinner {
-    width: 32px;
-    height: 32px;
-    border: 3px solid #0f3460;
-    border-top-color: #e94560;
-    border-radius: 50%;
-    animation: spin 0.7s linear infinite;
-  }
-
-  @keyframes spin { to { transform: rotate(360deg); } }
 
   .card-info {
     padding: 10px 12px 12px;
@@ -531,7 +509,6 @@ const ArcaneCart = (function() {
 // ── State ──
 let searchQuery = '';
 let activeTag = null;
-const downloadingSet = new Set();
 
 // ── DOM refs ──
 const searchInput = document.getElementById('searchInput');
@@ -602,7 +579,7 @@ function downloadIconSVG() {
 // ── Card Rendering ──
 function renderCard(pack) {
   const card = document.createElement('div');
-  card.className = 'card' + (downloadingSet.has(pack.id) ? ' downloading' : '');
+  card.className = 'card';
   card.dataset.id = pack.id;
 
   const thumb = document.createElement('div');
@@ -617,7 +594,7 @@ function renderCard(pack) {
   } else if (!pack.downloaded) {
     const icon = document.createElement('div');
     icon.className = 'dl-icon';
-    icon.innerHTML = downloadIconSVG() + '<span>Not downloaded</span>';
+    icon.innerHTML = downloadIconSVG() + '<span>Not on this computer</span>';
     thumb.appendChild(icon);
   } else {
     const icon = document.createElement('div');
@@ -626,20 +603,15 @@ function renderCard(pack) {
     thumb.appendChild(icon);
   }
 
-  if (downloadingSet.has(pack.id)) {
-    const overlay = document.createElement('div');
-    overlay.className = 'spinner-overlay';
-    overlay.innerHTML = '<div class="spinner"></div>';
-    thumb.appendChild(overlay);
-  } else if (!pack.downloaded) {
+  if (!pack.downloaded) {
     const badge = document.createElement('div');
     badge.className = 'dl-badge';
-    badge.textContent = 'Click to download';
+    badge.textContent = 'Click to get it';
     thumb.appendChild(badge);
   } else {
     const badge = document.createElement('div');
     badge.className = 'downloaded-badge';
-    badge.textContent = 'Downloaded';
+    badge.textContent = 'On this computer';
     thumb.appendChild(badge);
   }
 
@@ -700,34 +672,8 @@ function renderGrid() {
 }
 
 // ── Click Handler ──
-async function handleCardClick(pack) {
-  if (downloadingSet.has(pack.id)) return;
-
-  if (pack.downloaded) {
-    window.location.href = '/pack/' + encodeURIComponent(pack.id);
-    return;
-  }
-
-  downloadingSet.add(pack.id);
-  renderGrid();
-  showToast('Downloading ' + pack.name + '...', '');
-
-  try {
-    const resp = await fetch('/download/' + encodeURIComponent(pack.id), { method: 'POST' });
-    if (!resp.ok) {
-      const text = await resp.text();
-      throw new Error(text || ('HTTP ' + resp.status));
-    }
-    pack.downloaded = true;
-    downloadingSet.delete(pack.id);
-    showToast(pack.name + ' downloaded!', 'success');
-    renderGrid();
-    window.location.href = '/pack/' + encodeURIComponent(pack.id);
-  } catch (err) {
-    downloadingSet.delete(pack.id);
-    showToast('Failed: ' + err.message, 'error');
-    renderGrid();
-  }
+function handleCardClick(pack) {
+  window.location.href = (pack.downloaded ? '/pack/' : '/add/') + encodeURIComponent(pack.id);
 }
 
 // ── Search ──

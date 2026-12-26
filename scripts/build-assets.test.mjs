@@ -146,7 +146,7 @@ describe("the game", () => {
       // Scripts of a demo that make its pictures. The game may not load them either
       .filter((path) => !/^demos\/[^/]+\/tools\//.test(path.slice(root.length + 1).split(sep).join("/")));
     assert.ok(files.length > 200);
-    for (const path of files) assert.doesNotMatch(readFileSync(path, "utf8"), /from "[^"]*((runtime|\.\.)\/assets\/(?!built\/)|\.\.\/tools\/)/, path);
+    for (const path of files) assert.doesNotMatch(readFileSync(path, "utf8"), /from "[^"]*((runtime|\.\.)\/assets\/(?!(built|sounds)\/)|\.\.\/tools\/)/, path);
   });
 });
 

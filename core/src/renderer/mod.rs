@@ -93,8 +93,8 @@ impl Renderer {
     }
 
     /// Create a renderer that only takes [pictures](Self::take_picture). It needs no display.
-    pub fn without_window(width: u32, height: u32) -> Result<Self> {
-        Ok(Self::on(GpuContext::without_window(width, height)?, 1.0))
+    pub fn without_window(width: u32, height: u32, scale_factor: f32) -> Result<Self> {
+        Ok(Self::on(GpuContext::without_window(width, height)?, scale_factor))
     }
 
     fn on(gpu: GpuContext, scale_factor: f32) -> Self {

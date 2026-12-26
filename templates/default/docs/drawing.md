@@ -16,6 +16,8 @@ arcane call src/visual.ts \
 
 60 frames are one second. Each picture shows the last frame of its tool, and the next tool goes on from there. In a game made with `defineGame`, `execute_action '{"name":"attack"}'` can stand between them. A missing texture is pink.
 
+The screen has 800 by 600 pixels. For another one, such as an upright phone, write `arcane call --size 390x844 src/visual.ts ...`.
+
 For a detail, cut it out and enlarge it: `"capture":".arcane/eyes.png","region":{"x":380,"y":200,"w":60,"h":40},"scale":8`.
 
 Add `get_frame_stats` to see what the last frame cost: draw calls, render passes and the milliseconds of your code. Each change of a mask costs a render pass. Shapes that come after sprites cost two, on the same layer or on the next, so put them on few layers.
@@ -33,6 +35,7 @@ Pick the right function for what you're rendering:
 │   ├── Game world (layer 0) -> drawRectangle(x, y, w, h, { color })
 │   ├── HUD / UI (layer 90) -> drawRect(x, y, w, h, { color, screenSpace: true })
 │   └── With rotation/blend -> drawSprite({ color, x, y, w, h, rotation })
+├── A figure that turns and walks, or a solid thing -> make its sheet with a script (sculpting.md)
 ├── Shapes (see visual-composition.md for examples)
 │   ├── Pointed -> drawTriangle() (ships, arrows, crystals)
 │   ├── Irregular -> drawPolygon() (asteroids, terrain, shields)

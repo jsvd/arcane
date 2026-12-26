@@ -1,6 +1,7 @@
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
 import {
   loadSound,
+  loadSounds,
   playSound,
   playMusic,
   stopAll,
@@ -15,7 +16,7 @@ import {
   setPoolConfig,
   setInstanceVolume,
 } from "./audio.ts";
-import { playFrame, recordFrame } from "../testing/frames.ts";
+import { playFrame, recordFrame, soundPath } from "../testing/frames.ts";
 import { onFrame } from "./loop.ts";
 
 const commands = (run: () => void) => recordFrame(run).audio;
@@ -322,5 +323,27 @@ describe("audio", () => {
 
     // Should not throw
     updateSpatialAudio();
+  });
+});
+
+describe("loadSounds", () => {
+  const FORGE = { id: "forge", sounds: { hammer: { files: ["hammer-1.wav", "hammer-2.wav"], seconds: 0.7 }, bell: { files: ["bell.wav"], seconds: 1 } } } as const;
+  const played = (draw: () => void) => recordFrame(draw).audio.flatMap((command) => command.type === "play" ? [{ file: soundPath(command.sound), volume: command.volume, pan: command.pan }] : []);
+
+  it("plays by name, and the files of one name take turns", () => {
+    const forge = loadSounds(FORGE, { basePath: "assets/sounds/" });
+    const heard = played(() => { for (let i = 0; i < 3; i++) forge.play("hammer", { volume: 0.5 }); forge.play("bell"); });
+    assert.deepEqual(heard.map(({ file }) => file), [1, 2, 1].map((n) => `assets/sounds/hammer-${n}.wav`).concat("assets/sounds/bell.wav"));
+    assert.deepEqual(heard.map(({ volume }) => volume), [0.5, 0.5, 0.5, 1]);
+  });
+
+  it("plays at a place", () => {
+    setListenerPosition(0, 0);
+    const [{ volume, pan }] = played(() => loadSounds(FORGE).playAt("bell", { x: 250, y: 0, maxDistance: 500, refDistance: 0 }));
+    assert.deepEqual([volume, pan], [0.5, 0.5]);
+  });
+
+  it("names what there is when a name is wrong", () => {
+    assert.throws(() => loadSounds(FORGE).play("anvil" as "bell"), /"forge" has no sound "anvil"\. It has hammer, bell/);
   });
 });

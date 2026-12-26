@@ -1,14 +1,16 @@
 /** Everything in the museum, as solids. Units of space: a tile is 64 wide. Whoever has a face looks along +x. */
-import { ball, both, box, clay, lathe, limb, pitched, placed, tipped, without } from "./sculpt.ts";
-import type { Color, Paint, Part, Solid, Vec } from "./sculpt.ts";
+import { atan2, ball, both, box, clay, cos, lathe, limb, part, placed, sin, without } from "../../../runtime/assets/sculpt.ts";
+import type { Color, Paint, Part, Solid, Vec } from "../../../runtime/assets/sculpt.ts";
 
 const mix = (a: Color, b: Color, t: number): Color => {
   const s = Math.max(0, Math.min(1, t));
   return [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s];
 };
-const part = (solid: Solid, paint: Paint, more: Partial<Part> = {}): Part => ({ solid, paint, ...more });
+// `**` and most of `Math` have another last digit on another computer. Multiplying has not.
+export const square = (x: number): number => x * x;
+export const power = (x: number, times: number): number => { let all = 1; for (let i = 0; i < times; i++) all *= x; return all; };
 /** The same number for the same place, from 0 to 1. */
-export const grain = (x: number, y: number): number => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+export const grain = (x: number, y: number): number => { const s = sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 
 // --- The cat ---
 
@@ -38,7 +40,7 @@ export function catHead([x, y, z]: Vec, { eyes = "open", mouth = false }: CatPos
   const skull = clay(5, ball(at(0, 0, 0), [11.5, 13, 10.6]), ball(at(4, 5, -4), [7, 6, 5]), ball(at(4, -5, -4), [7, 6, 5]));
   const fur: Paint = (px, py, pz) => {
     const [u, v, h] = [px - x, py - y, pz - z];
-    if (u > 6 && h < 0.5 + 1.2 * Math.cos(v * 0.6) && Math.abs(v) < 9) return CREAM;
+    if (u > 6 && h < 0.5 + 1.2 * cos(v * 0.6) && Math.abs(v) < 9) return CREAM;
     if (h > 5 && (Math.abs(v) < 1.3 || Math.abs(Math.abs(v) - 4.6) < 1.1) && u > -5) return STRIPE;
     if (Math.abs(v) > 9.5 && Math.abs(h - 0.5) < 1 && u > -3) return STRIPE;
     return GINGER;
@@ -55,8 +57,8 @@ export function catHead([x, y, z]: Vec, { eyes = "open", mouth = false }: CatPos
       const big = eyes === "wide" ? 1.22 : 1;
       parts.push(part(ball([ex, ey, ez], [3.6, 3.9 * big, 4.6 * big]), (px, py, pz) => {
         const [v, h] = [py - ey, pz - ez];
-        if ((v - 1.1) ** 2 + (h - 1.7) ** 2 < 1.3) return [255, 255, 255];
-        return (v / (eyes === "wide" ? 2.7 : 2)) ** 2 + (h / 3.3) ** 2 < 1 ? [20, 18, 26] : [196, 232, 92];
+        if (square(v - 1.1) + square(h - 1.7) < 1.3) return [255, 255, 255];
+        return square(v / (eyes === "wide" ? 2.7 : 2)) + square(h / 3.3) < 1 ? [20, 18, 26] : [196, 232, 92];
       }, { glow: 0.35 }));
     }
   }
@@ -68,12 +70,12 @@ export function catHead([x, y, z]: Vec, { eyes = "open", mouth = false }: CatPos
 
 const stripes = (from: number) => (x: number, y: number, z: number): Color => {
   if (z < from) return CREAM;
-  return Math.sin(x * 0.72 + Math.abs(y) * 0.16 + 0.6) > 0.5 && z > from + 4.5 ? STRIPE : GINGER;
+  return sin(x * 0.72 + Math.abs(y) * 0.16 + 0.6) > 0.5 && z > from + 4.5 ? STRIPE : GINGER;
 };
 
 const tailOf = (points: readonly Vec[], thick = 3.1): Part =>
   part(clay(2, ...points.slice(1).map((p, i) => limb(points[i], p, thick, i === points.length - 2 ? thick * 0.9 : thick))),
-    (_x, _y, z) => (Math.sin(z * 1.05) > 0.45 ? STRIPE : GINGER));
+    (_x, _y, z) => (sin(z * 1.05) > 0.45 ? STRIPE : GINGER));
 
 /** On four legs. */
 export function cat(pose: CatPose = {}): Part[] {
@@ -87,7 +89,7 @@ export function cat(pose: CatPose = {}): Part[] {
     let foot: Vec = [x + ahead + (i < 2 ? 1 : 0), y, 2.8 + up];
     if (i === 1 && reach > 0) foot = [x + 6 + 14 * reach, y - 3 * reach, 8 + 20 * reach];
     const leg = clay(3, limb([x, y, top], foot, 4.4, 3), ball([foot[0] + 1.4, foot[1], foot[2] - 0.2], [4, 3.3, 2.8]));
-    parts.push(part(leg, (px, py, pz) => ((px - foot[0]) ** 2 + (py - foot[1]) ** 2 + (pz - foot[2]) ** 2 < 30 ? CREAM : GINGER)));
+    parts.push(part(leg, (px, py, pz) => (square(px - foot[0]) + square(py - foot[1]) + square(pz - foot[2]) < 30 ? CREAM : GINGER)));
   });
   const sway = tail * 7;
   parts.push(tailUp > 0.5
@@ -102,7 +104,9 @@ export function jumpingCat(up: boolean): Part[] {
   const pose: CatPose = up
     ? { legs: [[11, 11], [12, 9], [-10, 3], [-9, 5]], tailUp: 0, tail: 0.3, headUp: 1, bob: 1 }
     : { legs: [[8, 0], [9, 2], [-3, 9], [-2, 8]], tail: 0.4, headUp: 2, bob: 1 };
-  return cat(pose).map((part) => pitched(part, up ? 0.42 : -0.3, 15));
+  // Around a point 15 above the floor
+  const tilt = up ? 0.42 : -0.3;
+  return placed(cat(pose), { tilt, at: [15 * sin(tilt), 0, 15 * (1 - cos(tilt))] });
 }
 
 /** On its bottom, with the tail around its paws. */
@@ -126,16 +130,16 @@ export function sleepingCat(breath: number): Part[] {
   const solids: Solid[] = [];
   for (let i = 0; i < 7; i++) {
     const a = 0.9 + i * 0.62;
-    solids.push(ball([Math.cos(a) * 10.5, Math.sin(a) * 10.5, h], [9, 9, i === 3 || i === 4 ? h + 1.6 : h]));
+    solids.push(ball([cos(a) * 10.5, sin(a) * 10.5, h], [9, 9, i === 3 || i === 4 ? h + 1.6 : h]));
   }
   const parts = [part(clay(7, ...solids), (x, y, z) => {
-    const a = Math.atan2(y, x);
-    return z > 8 && Math.sin(a * 9 + 1) > 0.35 ? STRIPE : GINGER;
+    const a = atan2(y, x);
+    return z > 8 && sin(a * 9 + 1) > 0.35 ? STRIPE : GINGER;
   })];
   const tail: Vec[] = [];
-  for (let i = 0; i < 6; i++) { const a = -0.75 - i * 0.33 + 6.28; tail.push([Math.cos(a) * 17.5, Math.sin(a) * 17.5, 5.4]); }
-  parts.push(part(clay(2, ...tail.slice(1).map((p, i) => limb(tail[i], p, 3.6))), (x, y) => (Math.sin(Math.atan2(y, x) * 14) > 0.4 ? STRIPE : GINGER)));
-  parts.push(...catHead([13, 5, 12.5 + breath * 0.5], { eyes: "closed" }).map((p) => placed(p, [0, 0, 0], 0.12)));
+  for (let i = 0; i < 6; i++) { const a = -0.75 - i * 0.33 + 6.28; tail.push([cos(a) * 17.5, sin(a) * 17.5, 5.4]); }
+  parts.push(part(clay(2, ...tail.slice(1).map((p, i) => limb(tail[i], p, 3.6))), (x, y) => (sin(atan2(y, x) * 14) > 0.4 ? STRIPE : GINGER)));
+  parts.push(...placed(catHead([13, 5, 12.5 + breath * 0.5], { eyes: "closed" }), { turn: 0.12 }));
   return parts;
 }
 
@@ -143,7 +147,7 @@ export function sleepingCat(breath: number): Part[] {
 export function hangingCat([x, y, z]: Vec, swing: number): Part[] {
   const at = (ax: number, ay: number, az: number): Vec => [x + ax, y + ay + swing * (-az / 40) * 5, z + az];
   const body = clay(8, ball(at(0, 0, 0), [7.5, 8, 9]), ball(at(0, 0, -14), [7.5, 8, 12]), ball(at(-1, 0, -27), [8.5, 9.4, 9]));
-  const parts = [part(body, (px, py, pz) => (px > x + 3.5 && Math.abs(py - y) < 6 ? CREAM : Math.sin(pz * 0.75) > 0.5 ? STRIPE : GINGER))];
+  const parts = [part(body, (px, py, pz) => (px > x + 3.5 && Math.abs(py - y) < 6 ? CREAM : sin(pz * 0.75) > 0.5 ? STRIPE : GINGER))];
   for (const side of [-1, 1]) {
     parts.push(part(limb(at(2, side * 6, 3), at(11, side * 8.5, 6), 3.3), (px) => (px > x + 8 ? CREAM : GINGER)));
     parts.push(part(limb(at(0, side * 5.5, -31), at(5, side * 6, -41), 3.9, 3.2), (_x, _y, pz) => (pz < z - 38 ? CREAM : GINGER)));
@@ -259,7 +263,7 @@ export function dogHead([x, y, z]: Vec, { mouth = false, eyes = "open" }: DogPos
     parts.push(part(clay(3, limb(at(-2, side * 10, 6), at(-1, side * 15, -3), 4, 5), limb(at(-1, side * 15, -3), at(1 + swing * 3, side * (15.5 + Math.abs(swing) * 3), -13), 5, 5.6)), COCOA));
     const eye = at(9.4, side * 6, 3.4);
     if (eyes === "closed") parts.push(part(limb([eye[0] + 0.6, eye[1] - 2.4, eye[2] - 0.6], [eye[0] + 0.6, eye[1] + 2.4, eye[2] - 0.6], 0.8), [60, 34, 26]));
-    else parts.push(part(ball(eye, [2.6, 2.8, 3.2]), (_px, py, pz) => ((py - eye[1] - 0.8) ** 2 + (pz - eye[2] - 1.1) ** 2 < 0.9 ? [255, 255, 255] : [32, 22, 26]), { glow: 0.2 }));
+    else parts.push(part(ball(eye, [2.6, 2.8, 3.2]), (_px, py, pz) => (square(py - eye[1] - 0.8) + square(pz - eye[2] - 1.1) < 0.9 ? [255, 255, 255] : [32, 22, 26]), { glow: 0.2 }));
     parts.push(part(limb(at(9.4, side * 3.4, 9), at(7.6, side * 8.4, 7.6), 1.3), COCOA));
   }
   parts.push(part(ball(at(21, 0, -1), [3.2, 4, 3]), [34, 26, 32], { shine: 0.8 }));
@@ -267,7 +271,7 @@ export function dogHead([x, y, z]: Vec, { mouth = false, eyes = "open" }: DogPos
   return parts;
 }
 
-const patches: Paint = (x, y, z) => (z < 11 || (x > 9 && z < 21) ? SNOW : Math.sin(x * 0.16 + 1.1) + 0.7 * Math.sin(y * 0.24 + 0.4) > 0.75 ? COCOA : BROWN);
+const patches: Paint = (x, y, z) => (z < 11 || (x > 9 && z < 21) ? SNOW : sin(x * 0.16 + 1.1) + 0.7 * sin(y * 0.24 + 0.4) > 0.75 ? COCOA : BROWN);
 const dogTail = (points: readonly Vec[]): Part => part(clay(2, ...points.slice(1).map((p, i) => limb(points[i], p, 3.4 - i * 0.5, 2.9 - i * 0.5))), (_x, _y, z) => (z > points[points.length - 1][2] - 4 ? SNOW : BROWN));
 
 /** On four short legs. */
@@ -314,14 +318,14 @@ const WHITE: Color = [240, 240, 246];
 const BLUE: Color = [38, 74, 168];
 /** White and blue, with a ring of flowers. */
 const porcelain: Paint = (x, y, z) => {
-  const a = Math.atan2(y, x);
+  const a = atan2(y, x);
   if (Math.abs(z - 3.4) < 0.9 || Math.abs(z - 8) < 0.7 || Math.abs(z - 23.4) < 0.7 || Math.abs(z - 33.2) < 1) return BLUE;
   const petals = 6;
   const u = ((((a / (2 * Math.PI)) * petals) % 1) + 1) % 1 - 0.5, v = (z - 15.6) / 11.5;
-  const far = Math.sqrt((u * 1.25) ** 2 + v * v), angle = Math.atan2(v, u * 1.25);
+  const far = Math.sqrt(square(u * 1.25) + v * v), angle = atan2(v, u * 1.25);
   if (far < 0.09) return [226, 170, 60];
-  if (far < 0.24 + 0.15 * Math.cos(angle * 5)) return BLUE;
-  if (z > 25 && z < 31 && Math.sin(a * 12) > 0.35) return [92, 128, 206];
+  if (far < 0.24 + 0.15 * cos(angle * 5)) return BLUE;
+  if (z > 25 && z < 31 && sin(a * 12) > 0.35) return [92, 128, 206];
   return WHITE;
 };
 export const vase = (): Part[] => [
@@ -343,14 +347,13 @@ export function shards(): Part[] {
   ];
   for (const [middle, size, to, yaw, tip] of cuts) {
     const piece: Part = { ...whole, solid: both(shell, box(middle, size, 0)) };
-    const lying = tipped(placed(piece, [-middle[0], -middle[1], -middle[2]]), tip);
-    const low = Math.abs(Math.sin(tip)) * size[1] * 0.35 + Math.abs(Math.cos(tip)) * size[2] * 0.4 + 0.6;
-    parts.push(placed(lying, [to[0], to[1], low], yaw));
+    const low = Math.abs(sin(tip)) * size[1] * 0.35 + Math.abs(cos(tip)) * size[2] * 0.4 + 0.6;
+    parts.push(...placed(placed([piece], { at: [-middle[0], -middle[1], -middle[2]] }), { tip, turn: yaw, at: [to[0], to[1], low] }));
   }
   return parts;
 }
 
-const MARBLE: Paint = (x, y, z) => mix([226, 220, 212], [176, 172, 180], Math.max(0, Math.sin(x * 0.14 + z * 0.2 + 2.4 * Math.sin(y * 0.11 + z * 0.07)) ** 8));
+const MARBLE: Paint = (x, y, z) => mix([226, 220, 212], [176, 172, 180], Math.max(0, power(sin(x * 0.14 + z * 0.2 + 2.4 * sin(y * 0.11 + z * 0.07)), 8)));
 
 /** Box of a thing in units, with its middle over 0, 0. */
 type Size = readonly [w: number, d: number, h: number];
@@ -383,7 +386,7 @@ export const THINGS: Readonly<Record<string, (size: Size) => Part[]>> = {
   stool: ([w, , h]) => [
     ...[0, 1, 2, 3].map((i): Part => {
       const a = (i * Math.PI) / 2 + Math.PI / 4;
-      return part(limb([Math.cos(a) * w * 0.3, Math.sin(a) * w * 0.3, h - 5], [Math.cos(a) * w * 0.4, Math.sin(a) * w * 0.4, 1.5], 2.2, 1.7), [104, 62, 38]);
+      return part(limb([cos(a) * w * 0.3, sin(a) * w * 0.3, h - 5], [cos(a) * w * 0.4, sin(a) * w * 0.4, 1.5], 2.2, 1.7), [104, 62, 38]);
     }),
     part(lathe([0, 0, h - 9], [[0, w * 0.42], [3, w * 0.44]]), BRASS, { shine: 0.6 }),
     part(clay(3, lathe([0, 0, h - 6], [[0, w * 0.44], [3.4, w * 0.46], [5.4, w * 0.4]]), ball([0, 0, h - 1.6], [w * 0.3, w * 0.3, 1.8])), (x, y) => (Math.sqrt(x * x + y * y) < 2.2 ? BRASS : [186, 52, 66])),
@@ -407,7 +410,7 @@ export const THINGS: Readonly<Record<string, (size: Size) => Part[]>> = {
       // A golden fish, a ball of wool, and a mouse of clockwork.
       part(clay(2, ball([-w * 0.24, 0, floor + 15], [9.5, 3, 6]), limb([-w * 0.24 - 8, 0, floor + 15], [-w * 0.24 - 14, 0, floor + 20], 1.4, 2.2), limb([-w * 0.24 - 8, 0, floor + 15], [-w * 0.24 - 14, 0, floor + 10], 1.4, 2.2)), [250, 204, 92], { shine: 0.8, glow: 0.12 }),
       part(limb([-w * 0.24, 0, floor], [-w * 0.24, 0, floor + 11], 1.3), [70, 44, 36]),
-      part(ball([w * 0.08, 2, floor + 9], 8.2), (x, y, z) => (Math.sin(z * 1.5 + x * 0.8) > 0.5 || Math.sin(y * 1.6 - z * 0.7) > 0.8 ? [150, 60, 130] : [212, 104, 178])),
+      part(ball([w * 0.08, 2, floor + 9], 8.2), (x, y, z) => (sin(z * 1.5 + x * 0.8) > 0.5 || sin(y * 1.6 - z * 0.7) > 0.8 ? [150, 60, 130] : [212, 104, 178])),
       part(clay(2, ball([w * 0.32, 2, floor + 5], [7, 4.4, 4.4]), ball([w * 0.32 + 5, 2, floor + 4.6], [4, 2.8, 2.8])), [176, 180, 196], { shine: 0.5 }),
       ...[-2.4, 2.4].map((side) => part(ball([w * 0.32 + 3, 2 + side, floor + 9], [1, 2.4, 2.4]), [214, 150, 156])),
       // Light on the near panes.
@@ -433,7 +436,7 @@ export const THINGS: Readonly<Record<string, (size: Size) => Part[]>> = {
       part(cabinet, (x, y, z) => {
         const inside = y < deep / 2 - 3 && openings.some(([ox, , oz]) => Math.abs(x - ox) < half[0] + 0.6 && Math.abs(z - oz) < half[2] + 0.6);
         if (inside) return [66, 74, 84];
-        const vein = 0.93 + 0.07 * Math.sin(z * 0.5 + 3 * Math.sin(x * 0.09 + y * 0.12));
+        const vein = 0.93 + 0.07 * sin(z * 0.5 + 3 * sin(x * 0.09 + y * 0.12));
         const panel = x > long / 2 - 2.5 && Math.abs(y) < deep / 2 - 7 && z > 14 && z < h - 16 && Math.abs(z - h / 2) > 3;
         return panel ? [98 * vein, 58 * vein, 42 * vein] : [128 * vein, 78 * vein, 52 * vein];
       }),
@@ -447,12 +450,12 @@ export const THINGS: Readonly<Record<string, (size: Size) => Part[]>> = {
       const at = (dx: number, dz: number): Vec => [x + dx, y, low + dz];
       if (what === 0) parts.push(part(lathe(at(-6, 0), [[0, 5], [6, 9], [13, 8], [18, 4], [22, 5.4]]), (_x, _y, pz) => (Math.abs(pz - low - 9) < 2 ? [40, 34, 48] : [206, 112, 66])), part(lathe(at(11, 0), [[0, 3.6], [5, 5.6], [10, 3.4], [13, 4]]), [92, 146, 150], { shine: 0.5 }));
       else if (what === 1) for (let k = 0; k < 6; k++) parts.push(part(box([x - 14 + k * 5.2, y, low + 9 + (k * 3) % 4], [2.3, 7, 9 + (k * 3) % 4], 0.6), ([[176, 58, 62], [60, 104, 128], [214, 176, 96], [84, 122, 84], [122, 76, 130], [196, 108, 62]] as const)[(k + i) % 6]));
-      else if (what === 2) parts.push(part(ball(at(0, 15), 9.6), (px, py, pz) => (Math.sin(px * 0.55 + Math.sin(pz * 0.5) * 1.6 + py * 0.2) > 0.25 ? [112, 156, 92] : [82, 138, 184]), { shine: 0.4 }), part(lathe(at(0, 0), [[0, 6], [2, 5], [4, 1.6], [6, 2]]), BRASS));
+      else if (what === 2) parts.push(part(ball(at(0, 15), 9.6), (px, py, pz) => (sin(px * 0.55 + sin(pz * 0.5) * 1.6 + py * 0.2) > 0.25 ? [112, 156, 92] : [82, 138, 184]), { shine: 0.4 }), part(lathe(at(0, 0), [[0, 6], [2, 5], [4, 1.6], [6, 2]]), BRASS));
       else if (what === 3) parts.push(part(clay(3, ball(at(0, 7), [6, 6, 8]), ball(at(0, 17), [4.6, 5, 4.4]), limb(at(-3, 20), at(-3.6, 24), 1.6, 0.6), limb(at(3, 20), at(3.6, 24), 1.6, 0.6)), [44, 40, 56], { shine: 0.8 }), part(lathe(at(0, 16), [[0, 0.1], [1, 0.1]]), BRASS));
-      else if (what === 4) parts.push(part(ball(at(-2, 11), [9, 5, 10.5]), (px, _y, pz) => { const u = Math.abs(px - x + 2), v = pz - low; return (u - 3.6) ** 2 + (v - 13) ** 2 < 4 || (u < 3.4 && Math.abs(v - 6) < 1.5) ? [40, 28, 30] : v > 17 ? [70, 128, 124] : [222, 168, 92]; }));
+      else if (what === 4) parts.push(part(ball(at(-2, 11), [9, 5, 10.5]), (px, _y, pz) => { const u = Math.abs(px - x + 2), v = pz - low; return square(u - 3.6) + square(v - 13) < 4 || (u < 3.4 && Math.abs(v - 6) < 1.5) ? [40, 28, 30] : v > 17 ? [70, 128, 124] : [222, 168, 92]; }));
       else parts.push(part(box(at(-5, 5), [8, 6, 5], 1), [112, 66, 46]), part(box(at(-5, 9), [8.4, 6.4, 1.6], 0.8), BRASS, { shine: 0.5 }), part(lathe(at(11, 0), [[0, 4], [2, 1.4], [9, 1.4], [11, 5], [17, 6]]), [232, 196, 104], { shine: 0.8 }));
     });
-    return w >= d ? parts : parts.map((one) => placed(one, [0, 0, 0], -Math.PI / 2));
+    return w >= d ? parts : placed(parts, { turn: -Math.PI / 2 });
   },
   plant: ([w, , h]) => {
     const parts = [
@@ -463,7 +466,7 @@ export const THINGS: Readonly<Record<string, (size: Size) => Part[]>> = {
     for (let i = 0; i < 16; i++) {
       const a = i * 2.4, up = 1 - i / 18;
       const reach = 11 + (1 - up) * 9 + (i % 3) * 1.5;
-      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const [c, s] = [cos(a), sin(a)];
       const high = 58 + up * (h - 60);
       const bend: Vec = [c * reach * 0.7, s * reach * 0.7, high], tip: Vec = [c * reach * 1.65, s * reach * 1.65, high - 9 - (1 - up) * 8];
       parts.push(part(clay(2, limb([0, 0, 60], bend, 1.2, 2.5), limb(bend, tip, 2.5, 0.4)), i % 3 === 0 ? [104, 178, 98] : i % 3 === 1 ? [74, 150, 92] : [52, 120, 84]));
@@ -475,11 +478,11 @@ export const THINGS: Readonly<Record<string, (size: Size) => Part[]>> = {
 /** Little signs in a square of 15: a cat, an eye, a fish, water, the sun. */
 function sign(which: number, a: number, b: number): boolean {
   switch (which) {
-    case 0: return ((a + 1) / 3) ** 2 + ((b + 2.4) / 3.4) ** 2 < 1 || (a - 1.4) ** 2 + (b - 2.6) ** 2 < 4.6 || (Math.abs(a - 1.4) > 0.8 && Math.abs(a - 1.4) < 2 && b > 2.6 && b < 6) || (Math.abs(a + 4.4) < 0.8 && b < 1 && b > -5);
-    case 1: return Math.abs((a / 6) ** 2 + (b / 3) ** 2 - 0.8) < 0.3 || a * a + b * b < 2.6 || (Math.abs(b + 4.2 + a * 0.3) < 0.7 && a > -1);
-    case 2: return ((a - 0.8) / 4.2) ** 2 + (b / 2.4) ** 2 < 1 || (a < -2.6 && a > -6 && Math.abs(b) < (-a - 2) * 0.8);
-    case 3: return [-3, 0, 3].some((r) => Math.abs(b - r - Math.sin(a * 1.3) * 0.9) < 0.75) && Math.abs(a) < 5.6;
-    default: { const f = Math.sqrt(a * a + b * b); return f < 2.6 || (f > 3.8 && f < 6 && Math.cos(Math.atan2(b, a) * 8) > 0.45); }
+    case 0: return square((a + 1) / 3) + square((b + 2.4) / 3.4) < 1 || square(a - 1.4) + square(b - 2.6) < 4.6 || (Math.abs(a - 1.4) > 0.8 && Math.abs(a - 1.4) < 2 && b > 2.6 && b < 6) || (Math.abs(a + 4.4) < 0.8 && b < 1 && b > -5);
+    case 1: return Math.abs(square(a / 6) + square(b / 3) - 0.8) < 0.3 || a * a + b * b < 2.6 || (Math.abs(b + 4.2 + a * 0.3) < 0.7 && a > -1);
+    case 2: return square((a - 0.8) / 4.2) + square(b / 2.4) < 1 || (a < -2.6 && a > -6 && Math.abs(b) < (-a - 2) * 0.8);
+    case 3: return [-3, 0, 3].some((r) => Math.abs(b - r - sin(a * 1.3) * 0.9) < 0.75) && Math.abs(a) < 5.6;
+    default: { const f = Math.sqrt(a * a + b * b); return f < 2.6 || (f > 3.8 && f < 6 && cos(atan2(b, a) * 8) > 0.45); }
   }
 }
 

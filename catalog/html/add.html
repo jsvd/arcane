@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Get a pack - Arcane Catalog</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #1a1a2e; color: #eee;
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, sans-serif; }
+  main { width: 100%; max-width: 560px; }
+  h1 { font-size: 26px; color: #e94560; }
+  p { color: #b9c4d2; }
+  a { color: #4ecca3; }
+  ol { margin: 24px 0; list-style: none; counter-reset: step; display: grid; gap: 16px; }
+  li { counter-increment: step; padding-left: 44px; position: relative; }
+  li::before { content: counter(step); position: absolute; left: 0; top: 4px; width: 28px; height: 28px; border-radius: 50%;
+    background: #0f3460; text-align: center; font-weight: 700; }
+  .button { display: inline-block; padding: 10px 18px; border-radius: 8px; background: #4ecca3; color: #10202a; font-weight: 700; text-decoration: none; }
+  label { display: block; padding: 32px 16px; border: 2px dashed #4b5f86; border-radius: 12px; text-align: center; cursor: pointer; background: #16213e; }
+  label.over { border-color: #4ecca3; background: #1b2c4d; }
+  label:focus-within { outline: 2px solid #4ecca3; outline-offset: 2px; }
+  input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  #message { margin: 16px 0; min-height: 48px; color: #ffb3c0; }
+  #message.busy { color: #b9c4d2; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="name"></h1>
+  <p>This pack is not on your computer yet. The site gives its packs to people with a browser and not to programs, so this takes three steps. After that the pack stays here.</p>
+  <ol>
+    <li><a class="button" id="page" target="_blank" rel="noopener">Open its page</a></li>
+    <li>Press <b>Download</b> there. The pack is free to use in any game (CC0).</li>
+    <li>
+      <label id="drop">Drop the zip file here, or click to choose it<input type="file" id="file" accept=".zip,application/zip"></label>
+    </li>
+  </ol>
+  <div id="message" role="status"></div>
+  <a href="/" id="back">Back to all packs</a>
+</main>
+<script>
+const pack = {{PACK_JSON}};
+const el = (id) => document.getElementById(id);
+el('name').textContent = pack.name;
+el('page').href = pack.page;
+el('back').href = pack.back;
+
+function say(text, busy) {
+  el('message').textContent = text;
+  el('message').className = busy ? 'busy' : '';
+}
+
+async function add(file) {
+  if (!file) return;
+  if (!file.name.toLowerCase().includes(pack.id) && !confirm(`The file is called ${file.name}. Is it ${pack.name}?`)) return;
+  say('Unpacking ' + file.name + ' …', true);
+  try {
+    const reply = await (await fetch('/add/' + encodeURIComponent(pack.id), { method: 'POST', body: file })).json();
+    if (!reply.success) throw new Error(reply.error);
+    location.replace(pack.next);
+  } catch (error) {
+    say(error.message);
+    el('file').value = '';
+  }
+}
+
+el('file').addEventListener('change', (event) => add(event.target.files[0]));
+// The whole window takes the file. Beside the field, a browser would open it and leave this page
+addEventListener('dragover', (event) => { event.preventDefault(); el('drop').classList.add('over'); });
+addEventListener('dragleave', (event) => { if (!event.relatedTarget) el('drop').classList.remove('over'); });
+addEventListener('drop', (event) => { event.preventDefault(); el('drop').classList.remove('over'); add(event.dataTransfer.files[0]); });
+</script>
+</body>
+</html>

@@ -73,11 +73,11 @@ li .soft { margin-top: .35rem; }
 <body>
 <h1>Arcane: playable demos</h1>
 <p>Small games made with <a href="${source}">Arcane</a>, a 2D game engine in Rust and TypeScript. Each one is the TypeScript of the repository, built for a browser.</p>
-<p id="missing" role="alert" hidden>This browser cannot start the games, because it has no WebGPU or no graphics device for it.</p>
+<p id="missing" role="alert" hidden>This browser cannot start the games, because it has no WebGPU or no graphics device for it. Chrome and Edge have WebGPU, and Safari from macOS 26 and iOS 26.</p>
 <ul>
 ${GAMES.map(({ folder, title, shows, play }) => `<li><a href="${folder}/"><h2>${title}</h2><p>${shows}</p><p class="soft">${play}</p></a></li>`).join("\n")}
 </ul>
-<p class="soft">The games need a browser with WebGPU. They were tried only in Chromium on Linux, without a real graphics card, and an earlier version of The Museum Cat on one iPhone. Firefox and other phones were not tried. Sound starts with the first click, touch or key. Saved games stay in this browser.</p>
+<p class="soft">The games need a browser with WebGPU: Chrome, Edge, or Safari from macOS 26 and iOS 26. They were tried in Chrome on a Mac, and two of them on an iPhone. Firefox, Windows and Android were not tried. Sound starts with the first click, touch or key. Saved games stay in this browser.</p>
 <p class="soft"><a href="${source}/tree/${revision}/demos">Source of the games</a>, revision ${revision.slice(0, 8)}. <a href="${source}/blob/${revision}/docs/browser.md">How a game is built for a browser</a>.</p>
 <script type="module">
 if (!await navigator.gpu?.requestAdapter()) document.querySelector("#missing").hidden = false;
