@@ -1269,7 +1269,7 @@ declare module "@arcane/runtime/testing" {
   export declare function createTASSession<G extends AnyGame>(game: G, start: StartOf<G>, options?: RecorderOptions): TASSession<G>;
 
   /** The version of the engine in reports. `scripts/bump-version.sh` changes it with the crates. */
-  export declare const ENGINE_VERSION = "0.26.1";
+  export declare const ENGINE_VERSION = "0.27.0";
 
   export type { InputOverride, } from "@arcane/runtime/rendering";
 }

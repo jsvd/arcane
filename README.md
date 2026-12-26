@@ -87,12 +87,12 @@ cd my-game
 arcane dev
 ```
 
-**The published version, 0.26.1, is older than this page, and cannot run a project on Windows.** What the [changelog](CHANGELOG.md) lists under *Unreleased* needs a build [from source](#development).
+What the [changelog](CHANGELOG.md) lists under *Unreleased* needs a build [from source](#development).
 
-| System | Tried with this source, not with the published version |
+| System | Tried |
 | --- | --- |
 | Linux x64 | Every change, on GitHub's computers |
-| macOS 26 on Apple silicon, Windows Server 2025 x64 | The tests, new projects, all demos in a window, reloads and browser builds, [once on GitHub's computers](docs/audits/engine-guarantees.md#runtime-matrix). Nobody has used it there and told us. An Intel Mac, Windows on ARM and Windows 11 were not tried |
+| macOS 26 on Apple silicon, Windows Server 2025 x64 | The tests, new projects, all demos in a window, reloads and browser builds, [once on GitHub's computers](docs/audits/engine-guarantees.md#runtime-matrix). On macOS 15 with an M1 Max, one person has built it and played. Nobody has told us about Windows. An Intel Mac, Windows on ARM and Windows 11 were not tried |
 
 If something fails on your computer, please [open an issue](https://github.com/jsvd/arcane/issues).
 
