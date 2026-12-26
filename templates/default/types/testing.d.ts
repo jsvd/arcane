@@ -839,6 +839,14 @@ declare module "@arcane/runtime/testing" {
    */
   export declare function recordFrame(draw: () => void): RecordedFrame;
   /**
+   * The file of a sound, as the game loaded it, for the `sound` of a `play` in {@link RecordedFrame.audio}.
+   *
+   * @example
+   * const [played] = recordFrame(() => forgeSounds.play("hammer")).audio;
+   * if (played.type === "play") assert.equal(soundPath(played.sound), "assets/sounds/hammer-1.wav");
+   */
+  export declare function soundPath(id: number): string;
+  /**
    * Run one frame of the game that was registered with `onFrame()`, and return what it draws.
    *
    * @param input - What the frame reads. By default 1/60 s pass and no key is held or pressed.
@@ -1004,7 +1012,10 @@ declare module "@arcane/runtime/testing" {
   }>) & Readonly<{
       /** Games to play. Default: 100. */
       runs?: number;
-      /** Longest game, in steps. Default: 50. */
+      /**
+       * Longest game, in steps. Default: 200. What only happens late needs more, and a longer game finds it sooner than more
+       * games do. If the report has as many steps as `runs` times `steps`, no game came to its end.
+       */
       steps?: number;
       /**
        * Stop after this many milliseconds. Properties without a counterexample are then `"unknown"`.

@@ -247,6 +247,44 @@ export function playSoundAt(id: SoundId, options: SpatialOptions): InstanceId {
   return instanceId;
 }
 
+/** Sounds by name, as `sounds()` of `runtime/assets/sound.ts` writes them. One name may have several files. */
+export type SoundSetDef = Readonly<{ id: string; sounds: Readonly<Record<string, Readonly<{ files: readonly string[]; seconds: number }>>> }>;
+
+/** Loaded by {@link loadSounds}. */
+export type SoundSet<Name extends string = string> = Readonly<{
+  /** Play a sound as {@link playSound} does. If it has several files, they take turns, so that steps do not repeat like a machine. */
+  play(name: Name, options?: PlayOptions): InstanceId;
+  /** The same at a place in the world, as {@link playSoundAt} does. */
+  playAt(name: Name, options: SpatialOptions): InstanceId;
+}>;
+
+/**
+ * Load all sounds of a module that `sounds()` made. A wrong name is a type error.
+ *
+ * @param def - From the module.
+ * @param options - `basePath` is the folder of the files, relative to the game entry file.
+ *
+ * @example
+ * const forgeSounds = loadSounds({
+ *   id: "forge",
+ *   sounds: { hammer: { files: ["hammer-1.wav", "hammer-2.wav"], seconds: 0.7 } },
+ * }, { basePath: "assets/sounds/" });
+ *
+ * forgeSounds.play("hammer", { volume: 0.6 });
+ */
+export function loadSounds<Def extends SoundSetDef>(def: Def, options: { basePath?: string } = {}): SoundSet<keyof Def["sounds"] & string> {
+  const loaded = new Map(Object.entries(def.sounds).map(([name, { files }]) => [name, { turn: 0, ids: files.map((file) => loadSound((options.basePath ?? "") + file)) }]));
+  const next = (name: string): SoundId => {
+    const sound = loaded.get(name);
+    if (!sound) throw new Error(`"${def.id}" has no sound "${name}". It has ${[...loaded.keys()].join(", ")}`);
+    return sound.ids[sound.turn++ % sound.ids.length];
+  };
+  return {
+    play: (name, how) => playSound(next(name), how),
+    playAt: (name, how) => playSoundAt(next(name), how),
+  };
+}
+
 /**
  * Crossfade from current music to a new track.
  * Tweens the old music volume down and new music volume up over the specified duration.

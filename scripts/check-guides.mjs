@@ -27,6 +27,9 @@ export const INTENDED = [
   { file: ".claude/agents/arcane-tester.md", text: "so `cargo check --no-default-features` checks a build that has it", why: "Warns about this command" },
   { file: "docs/agent-tooling.md", text: "New games get their own helpers", why: "Names the skills of the game template" },
   // `example`: found by tsc
+  { file: "templates/default/docs/sculpting.md", text: "await sculpt(import.meta.url, {", why: "A script for Node, where a module has an address. scripts/sculpt.test.mjs runs it", example: true },
+  { file: "templates/default/docs/making-sounds.md", text: "await sounds(import.meta.url, {", why: "A script for Node. scripts/sounds.test.mjs runs it", example: true },
+  { file: "templates/default/docs/making-sounds.md", text: "await listen(import.meta.url, {", why: "The same", example: true },
   { file: "templates/default/docs/simulation.md", text: "enemy: { id: EnemyId; hp: number; poison: number };", why: "One line of a type, to show what to add", example: true },
   { file: "templates/default/docs/testing.md", text: "playCorpus(stronger, plan)", why: "tsc cannot infer the plan, because `game` is in another file and unknown here", example: true },
 ];

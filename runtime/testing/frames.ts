@@ -154,6 +154,19 @@ export function recordFrame(draw: () => void): RecordedFrame {
 }
 
 /**
+ * The file of a sound, as the game loaded it, for the `sound` of a `play` in {@link RecordedFrame.audio}.
+ *
+ * @example
+ * const [played] = recordFrame(() => forgeSounds.play("hammer")).audio;
+ * if (played.type === "play") assert.equal(soundPath(played.sound), "assets/sounds/hammer-1.wav");
+ */
+export function soundPath(id: number): string {
+  const path = requireHeadless().soundPath(id);
+  if (path === undefined) throw new Error(`No sound has the number ${id}`);
+  return path;
+}
+
+/**
  * Run one frame of the game that was registered with `onFrame()`, and return what it draws.
  *
  * @param input - What the frame reads. By default 1/60 s pass and no key is held or pressed.

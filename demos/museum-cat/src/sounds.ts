@@ -2,6 +2,7 @@
  * What is heard: a sound for each event of the rules, the steps and the thoughts of guards and dogs, the notes of the music,
  * and the menus. `tools/sounds.ts` makes the files. The rules do not know that any of this exists.
  */
+import { museumCat } from "../assets/sounds/museum-cat.ts";
 import { loadSound, playSound, setBusVolume, setVolume, stopInstance } from "../../../runtime/rendering/index.ts";
 import type { InstanceId } from "../../../runtime/rendering/index.ts";
 import type { EventOf } from "../../../runtime/sim/index.ts";
@@ -14,14 +15,13 @@ import type { Ground } from "./ground.ts";
 import { lampSpot, levelOf } from "./level.ts";
 import type { Point } from "./level.ts";
 import { SOUND } from "./progress.ts";
-import { SOUND_FACTS } from "./sound-facts.ts";
-import type { SoundName } from "./sound-facts.ts";
 import { distance } from "./state.ts";
 import type { Guard, Noise, State } from "./state.ts";
 
+export type SoundName = keyof typeof museumCat.sounds;
 const ids = new Map<SoundName, number>();
 export function loadSounds(): void {
-  for (const name of Object.keys(SOUND_FACTS) as SoundName[]) ids.set(name, loadSound(`../assets/sounds/${name}.wav`));
+  for (const name of Object.keys(museumCat.sounds) as SoundName[]) ids.set(name, loadSound(`../assets/sounds/${name}.wav`));
 }
 /** For tests and tools: which sound a number stands for. */
 export const nameOfSound = (id: number): SoundName => [...ids].find(([, other]) => other === id)![0];
@@ -57,7 +57,7 @@ function playAt(ears: Ears, at: Point, name: SoundName, loud: number, { vary = 0
   return play(name, loud * (clear ? Math.sqrt(volume) : volume), vary, pan);
 }
 
-/** How loud each sound is at the cat. The files are not equally loud, see `loud` in sound-facts.ts: this evens it out. */
+/** How loud each sound is at the cat. The files are not equally loud, see `loud` in assets/sounds/museum-cat.ts: this evens it out. */
 const LOUD = {
   crash: 1, meow: 0.42, scrape: 0.45, click: 0.6, bark: 0.55, steps: { stone: 0.4, wood: 0.36, soft: 0.34, glass: 0.42 } satisfies Record<Ground, number>,
   falling: 0.16, boot: 0.5, claws: 0.3, thought: 0.5, mumble: 0.34, purr: 0.4, snore: 0.3,
@@ -80,7 +80,7 @@ export const createHearing = (): Hearing => ({ walked: new Map(), says: new Map(
 function say(hearing: Hearing, ears: Ears, guard: Guard, name: SoundName, clock: number, loud: number = LOUD.thought): void {
   const now = hearing.says.get(guard.id);
   if (now && now.until > clock) stopInstance(now.instance);
-  hearing.says.set(guard.id, { instance: playAt(ears, guard, name, loud, { vary: 0.03, clear: true }), until: clock + SOUND_FACTS[name].seconds * TICK_RATE });
+  hearing.says.set(guard.id, { instance: playAt(ears, guard, name, loud, { vary: 0.03, clear: true }), until: clock + museumCat.sounds[name].seconds * TICK_RATE });
 }
 
 /** Way between two steps: of a guard, as in his picture, and of a dog. */

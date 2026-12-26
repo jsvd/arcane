@@ -63,7 +63,7 @@ node demos/museum-cat/tools/listen.ts robTheShelves shelves   # what one would h
 | `sounds.ts`, `music.ts`, `tune.ts` | What is heard for which event, and the waltz, note by note |
 | `pilot.ts`, `keys.ts`, `thumbs.ts` | Ways through the rooms, played with keys or fingers |
 | `players.ts`, `routes.ts`, `measure.ts` | Scripted players that do not know the way |
-| `frames.ts`, `letters.ts`, `sound-facts.ts` | Made by the tools. Do not edit |
+| `frames.ts`, `letters.ts` | Made by the tools. Do not edit |
 
 ## Pictures and sounds
 
@@ -71,11 +71,12 @@ node demos/museum-cat/tools/listen.ts robTheShelves shelves   # what one would h
 
 ```sh
 node demos/museum-cat/tools/bake.ts room-shelves   # one room, after a change of its level. Also: room, cat, dog, guard, things
+node demos/museum-cat/tools/page.ts .arcane/cat.png   # everything that is painted on one page, to look at
 node demos/museum-cat/tools/font.ts                # letters and discs
-node demos/museum-cat/tools/sounds.ts meow-1       # sounds, from the formulas in tools/recipes.ts
+node demos/museum-cat/tools/sounds.ts              # sounds, from the formulas in tools/recipes.ts
 ```
 
-`tools/models.ts` has all figures and things as solids, and `tools/room.ts` the rooms. Run one `bake.ts` at a time, because each writes `src/frames.ts`.
+`tools/models.ts` has all figures and things as solids, and `tools/room.ts` the rooms with their moonlight. The solids and the painter are those of the engine, see [Sculpting](../../templates/default/docs/sculpting.md). Only the packing is of this game, `tools/sheet.ts`: its 900 pictures are cut to their size, and a built sheet has frames of one size. Run one `bake.ts` at a time, because each writes `src/frames.ts`.
 
 ## Decided on purpose
 

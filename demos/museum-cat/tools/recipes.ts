@@ -1,33 +1,12 @@
 /**
- * How each sound is made: formulas and nothing else. `tools/sounds.ts` turns them into files.
- *
- * Each sound is a function of time in seconds that gives the air pressure. It is made as loud as `loud` says afterwards,
- * so only the shape matters here. A name with a number at its end is one of several that `src/sounds.ts` takes in turn.
+ * How each sound is made: formulas and nothing else. `sounds.ts` turns them into files. The blocks are those of the engine,
+ * see [Making sounds](../../../templates/default/docs/making-sounds.md). A name with a number at its end is one of several that `src/sounds.ts` takes in turn.
  */
 
-export const RATE = 32000;
-const TAU = 2 * Math.PI;
-export type Sound = Readonly<{ seconds: number; make: () => (t: number, i: number) => number; loud?: number }>;
+import { dull as smooth, hall, noise, notes as box, RATE, ring, sin, slide, strike, swell as bow, voice } from "../../../runtime/assets/sound.ts";
+import type { Mouth, Recipe } from "../../../runtime/assets/sound.ts";
 
-/** Random numbers that are the same every time, so that the files are too. */
-function noise(seed: number): () => number {
-  let s = seed;
-  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2147483648 - 1; };
-}
-const sin = (f: number, t: number): number => Math.sin(TAU * f * t);
-/** Quick up, and then down to nothing. `fall` is the time to a third. */
-const strike = (t: number, fall: number, rise = 0.003): number => (t < 0 ? 0 : Math.min(1, t / rise) * Math.exp(-t / fall));
-/** Up in `a` seconds, and down in the last `r` of `long`. */
-const bow = (t: number, a: number, long: number, r: number): number => Math.max(0, Math.min(1, t / a, (long - t) / r));
-/** A filter that lets one pitch through. Keeps two numbers. */
-function ring(f: () => number, width: number): (x: number) => number {
-  let a = 0, b = 0;
-  return (x) => { const r = Math.exp((-Math.PI * width) / RATE), y = x * (1 - r) + 2 * r * Math.cos((TAU * f()) / RATE) * a - r * r * b; b = a; a = y; return y; };
-}
-function smooth(f: number): (x: number) => number { let y = 0; const k = 1 - Math.exp((-TAU * f) / RATE); return (x) => (y += (x - y) * k); }
-/** Notes one after the other or together: when, which pitch, how long. A soft music box. */
-const box = (notes: readonly (readonly [at: number, pitch: number, fall: number])[]) => (t: number): number =>
-  notes.reduce((sum, [at, f, fall]) => sum + (t < at ? 0 : strike(t - at, fall) * (sin(f, t - at) + 0.35 * sin(f * 2.76, t - at) * Math.exp(-(t - at) * 9) + 0.2 * sin(f * 2, t - at))), 0);
+const TAU = 2 * Math.PI;
 
 /** Porcelain: the blow, and then pieces, each with a pitch of its own. */
 function porcelain(seed: number, pieces: number, seconds: number): (t: number) => number {
@@ -36,35 +15,6 @@ function porcelain(seed: number, pieces: number, seconds: number): (t: number) =
   const dull = smooth(3400);
   return (t) => 0.9 * strike(t, 0.035, 0.001) * dull(hiss()) + 0.5 * strike(t, 0.05) * sin(190 - t * 300, t)
     + bits.reduce((sum, { at, f, fall, loud }) => sum + (t < at ? 0 : loud * strike(t - at, fall, 0.0008) * (sin(f, t - at) + 0.6 * sin(f * 1.53, t - at))), 0);
-}
-
-/** A throat: a buzzing tone through a mouth that opens and closes. */
-function voice(pitch: (t: number) => number, mouth: (t: number) => readonly [number, number, number], loud: (t: number) => number, breath: number, seed: number, strong: readonly [number, number, number] = [1, 0.8, 0.35]): (t: number) => number {
-  let phase = 0, now = 0;
-  const air = noise(seed);
-  const throats = [0, 1, 2].map((k) => ring(() => mouth(now)[k], [130, 170, 260][k]));
-  return (t) => {
-    now = t;
-    phase = (phase + pitch(t) / RATE) % 1;
-    const buzz = (phase < 0.42 ? Math.sin((Math.PI * phase) / 0.42) : 0) - 0.27 + air() * breath;
-    return loud(t) * throats.reduce((sum, filter, k) => sum + filter(buzz) * strong[k], 0);
-  };
-}
-const slide = (points: readonly (readonly [number, number])[]) => (t: number): number => {
-  const i = points.findIndex(([at]) => at > t);
-  if (i < 0) return points.at(-1)![1];
-  if (i === 0) return points[0][1];
-  const [[t0, a], [t1, b]] = [points[i - 1], points[i]], k = (t - t0) / (t1 - t0);
-  return a + (b - a) * k * k * (3 - 2 * k);
-};
-
-/** A hall with a stone floor: what bounces back from the walls, a little later and duller. Keeps what it was given. */
-function hall(sound: (t: number, i: number) => number, wet = 0.25): (t: number, i: number) => number {
-  const kept: number[] = [], dull = [smooth(1700), smooth(1300), smooth(900)];
-  return (t, i) => {
-    kept[i] = sound(t, i);
-    return kept[i] + wet * [0.031, 0.053, 0.089].reduce((sum, late, k) => sum + dull[k](kept[i - Math.round(late * RATE)] ?? 0) * [1, 0.8, 0.6][k], 0);
-  };
 }
 
 /** A paw or a sole on something: a dull part, and what it makes ring. */
@@ -76,7 +26,7 @@ const GROUNDS: Readonly<Record<"stone" | "wood" | "soft" | "glass", Ground>> = {
   glass: { thud: 240, dull: 1200, soft: 0.5, rings: [[1830, 0.03, 0.35], [2960, 0.02, 0.22]] },
 };
 /** One paw. Two of them, a moment apart, are a step of a cat. */
-function paws(ground: keyof typeof GROUNDS, seed: number): Sound["make"] {
+function paws(ground: keyof typeof GROUNDS, seed: number): Recipe["make"] {
   const { thud, dull, soft, rings } = GROUNDS[ground];
   return () => {
     const air = noise(seed), pad = smooth(dull), random = noise(seed * 7 + 3), off = 1 + random() * 0.07, second = 0.045 + random() * 0.012;
@@ -85,7 +35,7 @@ function paws(ground: keyof typeof GROUNDS, seed: number): Sound["make"] {
   };
 }
 /** A boot on stone: the heel, and then the rest of the sole. */
-function boot(seed: number): Sound["make"] {
+function boot(seed: number): Recipe["make"] {
   return () => {
     const air = noise(seed), sole = smooth(1100), random = noise(seed * 5 + 1), off = 1 + random() * 0.09, roll = 0.075 + random() * 0.01;
     return hall((t) => {
@@ -99,13 +49,13 @@ function boot(seed: number): Sound["make"] {
 // --- The guard speaks: under a moustache, and never a word that one understands ---
 
 /** What his mouth does: three pitches that it lets through. `m` is shut. */
-const MOUTH: Readonly<Record<string, readonly [number, number, number]>> = {
+const MOUTH: Readonly<Record<string, Mouth>> = {
   m: [250, 1050, 2100], n: [280, 1450, 2300], u: [330, 800, 2200], o: [430, 850, 2350], a: [650, 1150, 2400], e: [440, 1650, 2400], ö: [420, 1350, 2200],
 };
 /** One sound after the other: which, for how long, and the pitch at its end. A blank is a short stop. */
 type Talk = readonly (readonly [mouth: string, seconds: number, pitch: number, loud?: number])[];
 const talkSeconds = (talk: Talk): number => talk.reduce((sum, [, seconds]) => sum + seconds, 0);
-function talk(what: Talk, seed: number, from = 108): Sound["make"] {
+function talk(what: Talk, seed: number, from = 108): Recipe["make"] {
   let at = 0;
   const pitch: [number, number][] = [[0, from]], loud: [number, number][] = [[0, 0]];
   const shapes = [0, 1, 2].map((): [number, number][] => []);
@@ -125,15 +75,15 @@ function talk(what: Talk, seed: number, from = 108): Sound["make"] {
     return hall((t) => { const y = throat(t), high = y - chest(y), higher = high - chest2(high); return beard(0.05 * y + higher * 2.2); }, 0.22);
   };
 }
-const says = (what: Talk, seed: number, { loud = 0.8, from = 108 } = {}): Sound => ({ seconds: talkSeconds(what) + 0.16, loud, make: talk(what, seed, from) });
+const says = (what: Talk, seed: number, { loud = 0.8, from = 108 } = {}): Recipe => ({ seconds: talkSeconds(what) + 0.16, loud, make: talk(what, seed, from) });
 
 /** A note for `src/tune.ts`: small steel tongues, as in a music box that somebody has left open. */
-const tongue = (f: number, fall: number): Sound["make"] => () => {
+const tongue = (f: number, fall: number): Recipe["make"] => () => {
   const air = noise(61), pluck = smooth(2600);
   return hall((t) => strike(t, fall, 0.002) * sin(f, t) + (f < 200 ? 0.3 * strike(t, fall * 0.7) * sin(f * 4, t) : 0) + 0.34 * strike(t, fall * 0.42) * sin(f * 2.003, t) + 0.12 * strike(t, fall * 0.12) * sin(f * 5.41, t) + 0.05 * strike(t, 0.006) * pluck(air()), 0.3);
 };
 
-export const SOUNDS: Readonly<Record<string, Sound>> = {
+export const SOUNDS: Readonly<Record<string, Recipe>> = {
   // Menus: wood and brass, quiet.
   move: { seconds: 0.09, loud: 0.5, make: () => (t) => strike(t, 0.014, 0.001) * (sin(920, t) + 0.4 * sin(2350, t)) },
   choose: { seconds: 0.4, loud: 0.6, make: () => box([[0, 660, 0.08], [0.07, 990, 0.11]]) },
