@@ -78,6 +78,7 @@ const LINES_OF_SIGHT = "runtime/spatial/iso-stack-reference.test.ts";
 const BRIDGE = "demos/two-storey-ruin/bridge.test.ts";
 const PULL_REQUEST = "scripts/promises/pull-request.test.ts";
 const BRANCHES = "runtime/testing/branches.test.ts";
+const BALLS = "runtime/bodies/narrow.test.ts";
 const ENCOUNTER_BRANCHES = "demos/roguelike/branches.test.ts";
 const BROWSER = "runtime/browser/browser.test.ts";
 const SOUND = "runtime/rendering/audio.test.ts";
@@ -1311,6 +1312,42 @@ const faults = [
     from: "if (_physicsWorld.exists) {",
     to: "if (false) {",
     caughtBy: [["runtime/sim/seek-physics.test.ts", "cannot seek or fork while a physics world exists, and nothing changes", /./]],
+  },
+  // The four mistakes that Kani had to find in the Rust physics: scripts/kani/mistakes
+  {
+    name: "ball-on-an-edge-divides",
+    breaks: "A ball whose center is exactly on an edge of a polygon has no direction and leaves the world, as before #155",
+    file: "runtime/bodies/narrow.ts",
+    from: "  } else if (distance < radius) {\n    [nx, ny] = distance > 1e-8 ? [dx / distance, dy / distance] : [1, 0];",
+    to: "  } else if (distance < radius) {\n    [nx, ny] = [dx / distance, dy / distance];",
+    caughtBy: [
+      [BALLS, "has a contact when it reaches a block, for every whole number up to 127", /has no contact/],
+      [BALLS, "gives real numbers for any triangle, also without area", /whole numbers, case/],
+    ],
+  },
+  {
+    name: "touching-ball-is-dropped",
+    breaks: "A ball that only just touches a polygon has no contact",
+    file: "runtime/bodies/narrow.ts",
+    from: "  } else {\n    if (!(distance - radius >= 0 &&",
+    to: "  } else {\n    if (!(distance - radius > 0 &&",
+    caughtBy: [[BALLS, "has a contact when it reaches a block, for every whole number up to 127", /has no contact/]],
+  },
+  {
+    name: "edge-without-end",
+    breaks: "A ball meets a side of a polygon beyond its corner",
+    file: "runtime/bodies/narrow.ts",
+    from: "clamp(((x - ax) * ex + (y - ay) * ey) / length, 0, 1)",
+    to: "Math.max(((x - ax) * ex + (y - ay) * ey) / length, 0)",
+    caughtBy: [[BALLS, "meets an edge between its ends", /spread evenly, case/]],
+  },
+  {
+    name: "short-edge-divides",
+    breaks: "A polygon with corners that almost coincide divides by zero",
+    file: "runtime/bodies/narrow.ts",
+    from: "const t = length < 1e-12 ? 0 :",
+    to: "const t = ax === bx && ay === by ? 0 :",
+    caughtBy: [[BALLS, "gives real numbers for any triangle, also without area", /any bits, case/]],
   },
   {
     name: "lost-lineage",

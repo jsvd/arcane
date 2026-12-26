@@ -712,6 +712,13 @@
         "scripts/promises/inventory.test.ts > shows assumptions that came and went"
       ]
     },
+    "ball-on-an-edge-divides": {
+      "breaks": "A ball whose center is exactly on an edge of a polygon has no direction and leaves the world, as before #155",
+      "caughtBy": [
+        "runtime/bodies/narrow.test.ts > has a contact when it reaches a block, for every whole number up to 127",
+        "runtime/bodies/narrow.test.ts > gives real numbers for any triangle, also without area"
+      ]
+    },
     "between-two-walls": {
       "breaks": "A diagonal step goes between two walls that touch at their corners, as before #206",
       "caughtBy": [
@@ -1054,6 +1061,12 @@
       "breaks": "A page plays a sound without its echo",
       "caughtBy": [
         "runtime/browser/browser.test.ts > come back as an echo, which stops with them"
+      ]
+    },
+    "edge-without-end": {
+      "breaks": "A ball meets a side of a polygon beyond its corner",
+      "caughtBy": [
+        "runtime/bodies/narrow.test.ts > meets an edge between its ends"
       ]
     },
     "editable-state": {
@@ -2061,6 +2074,12 @@
         "runtime/assets/build.test.ts > leaves a whole build behind, wherever the disk fails"
       ]
     },
+    "short-edge-divides": {
+      "breaks": "A polygon with corners that almost coincide divides by zero",
+      "caughtBy": [
+        "runtime/bodies/narrow.test.ts > gives real numbers for any triangle, also without area"
+      ]
+    },
     "short-path-search": {
       "breaks": "findPath gives up after 100 tiles and says there is no path",
       "caughtBy": [
@@ -2331,6 +2350,12 @@
       "caughtBy": [
         "runtime/spatial/spatial.test.ts > lets things touch on every side",
         "runtime/spatial/level.test.ts > lets solids touch, and lets a block stand in the hole of a floor"
+      ]
+    },
+    "touching-ball-is-dropped": {
+      "breaks": "A ball that only just touches a polygon has no contact",
+      "caughtBy": [
+        "runtime/bodies/narrow.test.ts > has a contact when it reaches a block, for every whole number up to 127"
       ]
     },
     "traced-game-differs": {
