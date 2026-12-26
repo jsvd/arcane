@@ -250,6 +250,7 @@ Both were [tried](docs/audits/engine-guarantees.md#macos-and-windows) for the fi
 - **Projects on Windows** — every import from `@arcane/runtime` failed there, so no command could run a project. The same happened on every system in a folder with `#` in its name. 0.26.1 still has this
 - **Type checks on Windows** — `tsc` was never found, so `arcane check`, `test` and `dev` skipped them with a warning
 - **Names of new projects** — `arcane new games/hunt` wrote the whole path as the name into `package.json`, the MCP settings and the title. With the backslashes of Windows those files were not JSON. The project is now called `hunt`
+- **Asset catalog: getting a pack** — every download failed with `Downloaded file is not a valid ZIP`, because kenney.nl refuses programs. The catalog now opens the page of the pack in your browser, and you drop the zip file that you download there onto it. Packs that you already have stay
 - **Asset catalog on Windows** — packs were kept in `\tmp`, could not be extracted, and pictures in subfolders were not found
 - **Gray texels of normal maps on Apple's chips** — `rgb(128, 128, 128)` stands for no direction and counts as flat. The chip does not get exactly zero for it, so such texels leaned to a side
 - **Line ends in new projects** — a `.gitattributes` keeps Git for Windows from changing them, because `runtime/assets/build.mjs` compares bytes

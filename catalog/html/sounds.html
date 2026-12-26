@@ -520,7 +520,8 @@ restoreFromCart();
 function init() {
   renderTabs();
   if (soundPacks.length > 0) {
-    const first = soundPacks.find(p => p.downloaded) || soundPacks[0];
+    const asked = new URLSearchParams(location.search).get('pack');
+    const first = soundPacks.find(p => p.id === asked) || soundPacks.find(p => p.downloaded) || soundPacks[0];
     switchTab(first.id);
   }
   searchInput.addEventListener('input', e => {
@@ -566,38 +567,8 @@ function switchTab(packId) {
   renderSoundList();
 }
 
-async function triggerDownload(pack) {
-  const tab = tabBar.querySelector(`.tab[data-pack-id="${pack.id}"]`);
-  if (!tab) return;
-  const origText = tab.textContent;
-  tab.textContent = 'Downloading...';
-  tab.style.pointerEvents = 'none';
-  tab.style.opacity = '0.6';
-
-  try {
-    const resp = await fetch(`/download/${pack.id}`, { method: 'POST' });
-    if (resp.ok) {
-      pack.downloaded = true;
-      const dataResp = await fetch(`/pack-data/${pack.id}`);
-      if (dataResp.ok) {
-        const data = await dataResp.json();
-        pack.sounds = data.sounds || {};
-        pack.tags = data.tags || {};
-      }
-      renderTabs();
-      switchTab(pack.id);
-    } else {
-      showToast('Download failed');
-      tab.textContent = origText;
-      tab.style.pointerEvents = '';
-      tab.style.opacity = '';
-    }
-  } catch (err) {
-    showToast('Download failed: ' + err.message);
-    tab.textContent = origText;
-    tab.style.pointerEvents = '';
-    tab.style.opacity = '';
-  }
+function triggerDownload(pack) {
+  window.location.href = '/add/' + encodeURIComponent(pack.id);
 }
 
 // Sound list rendering
@@ -611,8 +582,8 @@ function renderSoundList() {
   if (!pack.downloaded) {
     soundList.innerHTML = `
       <div class="download-overlay">
-        <p>This sound pack has not been downloaded yet.</p>
-        <button class="download-btn" onclick="triggerDownload(soundPacks.find(p=>p.id==='${pack.id}'))">Download ${pack.name}</button>
+        <p>This sound pack is not on your computer yet.</p>
+        <button class="download-btn" onclick="triggerDownload(soundPacks.find(p=>p.id==='${pack.id}'))">Get ${pack.name}</button>
       </div>`;
     return;
   }
