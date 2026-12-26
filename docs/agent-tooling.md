@@ -35,7 +35,7 @@ All engine operations are available as CLI commands:
 | `arcane call <entry.ts> <tool> [json] ...` | Send [MCP tools](#the-same-without-a-window) to a game without a window, in one process |
 | `--set <name>=<value>` | For `dev`, `call`, `describe` and `inspect`: with what the game starts, such as `--set level=3`. For what the game asks with [`startOptions()`](../templates/default/docs/testing.md#start-at-a-level) |
 | `arcane screenshot <file>` | A picture of the running window. `arcane call` takes one [at an exact moment](#the-same-without-a-window), also without a display |
-| `arcane catalog [pack-id]` | Browse and select CC0 sprites/sounds in a visual browser UI. Persistent cross-pack cart. `--sounds` for sound packs, `--browser <app>` to choose browser |
+| `arcane catalog [pack-id]` | Browse and select CC0 sprites/sounds in a visual browser UI. A person gets a new pack from its page and drops the zip file into the catalog. Persistent cross-pack cart. `--sounds` for sound packs, `--browser <app>` to choose browser |
 
 ## MCP Server
 
