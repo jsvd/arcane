@@ -110,6 +110,8 @@ Save a change to reload the game. A game on `step` goes on at the same tick, and
 
 **Audio**: Spatial audio, crossfade, bus mixing, pooling, pitch variation
 
+**Pictures and sounds from code**: Scripts sculpt figures from solids and make sounds from formulas, one file says how the game looks, and one page shows every asset. See [Assets](templates/default/docs/assets.md)
+
 **UI**: Buttons, sliders, checkboxes, text input, focus management, nine-slice panels
 
 **Input**: Keyboard, mouse, gamepad, multi-touch, action mapping with buffering, buttons on touch screens in browser builds
@@ -134,6 +136,7 @@ arcane check             # Types, and whether images and sounds exist
 npm run web              # In a project: build it for browsers into dist/web
 arcane call <entry.ts> list_actions observe   # Use the MCP tools without a window
 arcane explain player.hp --writers     # Which rules write a field. Also: arcane understand, arcane impact
+arcane studio                          # On trial: a page where you and an agent change a running game
 ```
 
 ## Demo Projects
