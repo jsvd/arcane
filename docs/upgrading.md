@@ -1,5 +1,27 @@
 # Upgrading a Game
 
+## From 0.27
+
+Only rigid bodies changed. A game without `createBody()` or `createPhysicsWorld()` only needs [the new engine files](#1-take-the-new-engine-files).
+
+Bodies are part of the state now, and `stepPhysics` belongs into a system of a game made with `defineGame`. [Physics](../templates/default/docs/physics.md) has a whole game. Helpers such as `aabbOverlap()` are as they were.
+
+| Before | Now |
+| --- | --- |
+| `createPhysicsWorld`, `destroyPhysicsWorld` | `createPhysics({ gravity: { x: 0, y } })` in `setup`. Nothing to destroy |
+| `stepPhysics(dt)` in a frame | `stepPhysics(s.physics, 1 / 60)` in a system, which returns `{ physics, contacts }` |
+| `const id = createBody({ type: "dynamic", … })` | `addBody(physics, { id: "ball", kind: createKind(shape), x, y })`. `static` is `fixed`, and `kinematic` is `moved` |
+| `restitution`, `halfW` and `halfH` of an `aabb` | `bounce`, and a shape of the type `box` |
+| `getBodyState`, `destroyBody` | `getBody(physics, "ball")`, `removeBody(physics, "ball")` |
+| `setBodyVelocity`, `setBodyPosition`, `setBodyAngularVelocity` | `setBody(physics, "ball", { vx, vy })`, with `x`, `y`, `angle` and `spin` |
+| `applyForce` | `stepPhysics(physics, dt, { ball: { x, y } })` |
+| `createDistanceJoint`, `createRevoluteJoint`, and the soft ones | `addJoint` with `hold: { length }`, `addPin`, and a `spring` |
+| `raycast`, `queryAABB` | `castRay`, `bodiesIn`, `bodiesAt` |
+| `getContacts`, `onBodyCollision` and the collision registry | `contacts` of `stepPhysics`, and events of the game |
+| `createEntity(…, { body })`, `syncEntities`, `drawBody(id)` | Draw from the state, for example with `drawBody(body, { w, h, color })` |
+
+A pile falls a little differently than before, because places have 64 bits. Numbers that you tuned by hand need another look.
+
 ## From 0.26.1
 
 Nearly everything around state, saves and tests changed, and the old forms are gone. This page goes in the order in which you meet it. The [changelog](../CHANGELOG.md) has every change.
@@ -182,27 +204,9 @@ autoSave.update(1 / 60); // each frame, with dt
 | `createTASSession(state, update)` with `findInput` | `createTASSession(rules, { seed: 1 })` with `findActions`. [What it returns](../templates/default/docs/testing.md) |
 | `captureWorldSnapshot`, `serializeSnapshot` | `encodeSnapshot(world)` and `decodeSnapshot(text)` in `@arcane/runtime/state` |
 
+Rigid bodies changed once more after 0.27.0. If your game has any, go straight to [the new ones](#from-027).
+
 To put things in place for a test, change the state of a world: `{ ...world, state: { ...world.state, x: 299 } }`.
-
-#### Rigid bodies
-
-Bodies are part of the state now, and `stepPhysics` belongs into a system of a game made with `defineGame`. [Physics](../templates/default/docs/physics.md) has a whole game. Helpers such as `aabbOverlap()` are as they were.
-
-| Before | Now |
-| --- | --- |
-| `createPhysicsWorld`, `destroyPhysicsWorld` | `createPhysics({ gravity: { x: 0, y } })` in `setup`. Nothing to destroy |
-| `stepPhysics(dt)` in a frame | `stepPhysics(s.physics, 1 / 60)` in a system, which returns `{ physics, contacts }` |
-| `const id = createBody({ type: "dynamic", … })` | `addBody(physics, { id: "ball", kind: createKind(shape), x, y })`. `static` is `fixed`, and `kinematic` is `moved` |
-| `restitution`, `halfW` and `halfH` of an `aabb` | `bounce`, and a shape of the type `box` |
-| `getBodyState`, `destroyBody` | `getBody(physics, "ball")`, `removeBody(physics, "ball")` |
-| `setBodyVelocity`, `setBodyPosition`, `setBodyAngularVelocity` | `setBody(physics, "ball", { vx, vy })`, with `x`, `y`, `angle` and `spin` |
-| `applyForce` | `stepPhysics(physics, dt, { ball: { x, y } })` |
-| `createDistanceJoint`, `createRevoluteJoint`, and the soft ones | `addJoint` with `hold: { length }`, `addPin`, and a `spring` |
-| `raycast`, `queryAABB` | `castRay`, `bodiesIn`, `bodiesAt` |
-| `getContacts`, `onBodyCollision` and the collision registry | `contacts` of `stepPhysics`, and events of the game |
-| `createEntity(…, { body })`, `syncEntities`, `drawBody(id)` | Draw from the state, for example with `drawBody(body, { w, h, color })` |
-
-A pile falls a little differently than before, because places have 64 bits. Numbers that you tuned by hand need another look.
 
 ### 3. Look at the game
 
