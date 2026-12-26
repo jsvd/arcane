@@ -3,12 +3,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
-use anyhow::Result;
+use anyhow::{bail, Context, Result};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
-use winit::window::{Window, WindowId};
+use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
+use winit::window::{Fullscreen, Icon, Window, WindowId};
 
 use crate::agent::{InspectorResponse, PendingCapture};
 use crate::renderer::{Frame, Renderer};
@@ -27,6 +28,8 @@ pub struct RenderState {
     pub delta_time: f64,
     /// The window closes after this frame.
     pub closing: bool,
+    /// The window fills the screen, whether the game, the player or the system did it.
+    pub fullscreen: bool,
     /// Seconds since the previous frame, as measured.
     pub frame_interval: f64,
     /// The capture that the next rendered frame answers.
@@ -42,6 +45,7 @@ impl RenderState {
             frame: Frame::default(),
             delta_time: 0.0,
             closing: false,
+            fullscreen: false,
             frame_interval: 0.0,
             pending_capture: None,
         }
@@ -53,6 +57,40 @@ pub struct WindowConfig {
     pub title: String,
     pub width: u32,
     pub height: u32,
+    pub fullscreen: bool,
+    /// A PNG for [`read_icon`]. macOS takes the icon of an app and not of a window.
+    pub icon: Option<Vec<u8>>,
+}
+
+/// The longest side of an icon in a window. Larger ones do not reach every window manager.
+const ICON_SIZE: u32 = 256;
+
+/// Read a square PNG as the icon of a window.
+pub fn read_icon(png: &[u8]) -> Result<Icon> {
+    let image = image::load_from_memory_with_format(png, image::ImageFormat::Png).context("It is no PNG")?;
+    if image.width() != image.height() {
+        bail!("An icon is square, and this has {} by {} pixels", image.width(), image.height());
+    }
+    let size = image.width().min(ICON_SIZE);
+    let image = image.resize(size, size, image::imageops::FilterType::Triangle).into_rgba8();
+    Ok(Icon::from_rgba(image.into_raw(), size, size)?)
+}
+
+/// Whether a key switches between a window and the whole screen, as players know it: F11, Alt+Enter, and on macOS,
+/// where the system has F11 for itself, Control+Command+F.
+fn switches_fullscreen(key: PhysicalKey, held: ModifiersState) -> bool {
+    match key {
+        PhysicalKey::Code(KeyCode::F11) => held.is_empty(),
+        PhysicalKey::Code(KeyCode::Enter) => held == ModifiersState::ALT,
+        PhysicalKey::Code(KeyCode::KeyF) => cfg!(target_os = "macos") && held == ModifiersState::CONTROL | ModifiersState::SUPER,
+        _ => false,
+    }
+}
+
+fn set_fullscreen(window: &Window, on: bool) {
+    if on != window.fullscreen().is_some() {
+        window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
+    }
 }
 
 /// Runs the game for one frame and leaves what it draws in [`RenderState::frame`].
@@ -66,6 +104,23 @@ struct AppState {
     last_frame: Instant,
     /// Display scale factor (e.g. 2.0 on Retina).
     scale_factor: f64,
+    modifiers: ModifiersState,
+    /// Why there is no window or nothing that draws into it.
+    failure: Option<anyhow::Error>,
+}
+
+impl AppState {
+    fn open_window(&self, event_loop: &ActiveEventLoop) -> Result<(Arc<Window>, Renderer)> {
+        let icon = self.config.icon.as_deref().map(read_icon).transpose().context("The icon of the window")?;
+        let attrs = Window::default_attributes()
+            .with_title(&self.config.title)
+            .with_inner_size(winit::dpi::LogicalSize::new(self.config.width, self.config.height))
+            .with_fullscreen(self.config.fullscreen.then_some(Fullscreen::Borderless(None)))
+            .with_window_icon(icon);
+        let window = Arc::new(event_loop.create_window(attrs).context("Failed to create a window")?);
+        let renderer = Renderer::new(window.clone()).context("Failed to initialize the renderer")?;
+        Ok((window, renderer))
+    }
 }
 
 impl ApplicationHandler for AppState {
@@ -74,32 +129,16 @@ impl ApplicationHandler for AppState {
             return;
         }
 
-        let attrs = Window::default_attributes()
-            .with_title(&self.config.title)
-            .with_inner_size(winit::dpi::LogicalSize::new(
-                self.config.width,
-                self.config.height,
-            ));
-
-        let window = Arc::new(
-            event_loop
-                .create_window(attrs)
-                .expect("Failed to create window"),
-        );
-
-        self.scale_factor = window.scale_factor();
-
-        match Renderer::new(window.clone()) {
-            Ok(renderer) => {
-                self.render_state.borrow_mut().renderer = Some(renderer);
-            }
-            Err(e) => {
-                eprintln!("Failed to initialize renderer: {e}");
+        let (window, renderer) = match self.open_window(event_loop) {
+            Ok(opened) => opened,
+            Err(error) => {
+                self.failure = Some(error);
                 event_loop.exit();
                 return;
             }
-        }
-
+        };
+        self.scale_factor = window.scale_factor();
+        self.render_state.borrow_mut().renderer = Some(renderer);
         self.window = Some(window);
         self.last_frame = Instant::now();
     }
@@ -133,6 +172,17 @@ impl ApplicationHandler for AppState {
 
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.scale_factor = scale_factor;
+            }
+
+            WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
+
+            // The game does not hear of this key
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed && switches_fullscreen(event.physical_key, self.modifiers) =>
+            {
+                if let Some(window) = self.window.as_ref().filter(|_| !event.repeat) {
+                    set_fullscreen(window, window.fullscreen().is_none());
+                }
             }
 
             WindowEvent::KeyboardInput { event, is_synthetic, .. } => {
@@ -218,6 +268,7 @@ impl ApplicationHandler for AppState {
                     let mut state = self.render_state.borrow_mut();
                     state.delta_time = interval.min(0.25);
                     state.frame_interval = interval;
+                    state.fullscreen = self.window.as_ref().is_some_and(|window| window.fullscreen().is_some());
                 }
 
                 {
@@ -225,6 +276,10 @@ impl ApplicationHandler for AppState {
                     if let Err(e) = (self.frame_callback)(&mut state) {
                         eprintln!("Frame callback error: {e}");
                     }
+                }
+
+                if let (Some(on), Some(window)) = (self.render_state.borrow_mut().frame.fullscreen.take(), &self.window) {
+                    set_fullscreen(window, on);
                 }
 
                 // Clear per-frame input AFTER the callback has read it
@@ -273,7 +328,7 @@ impl ApplicationHandler for AppState {
     }
 }
 
-/// Run the event loop. This blocks until the window is closed.
+/// Run the event loop. This blocks until the window is closed. Without a window or a graphics device, it is an error.
 pub fn run_event_loop(
     config: WindowConfig,
     render_state: Rc<RefCell<RenderState>>,
@@ -288,8 +343,44 @@ pub fn run_event_loop(
         frame_callback,
         last_frame: Instant::now(),
         scale_factor: 1.0,
+        modifiers: ModifiersState::empty(),
+        failure: None,
     };
 
     event_loop.run_app(&mut app)?;
-    Ok(())
+    app.failure.map_or(Ok(()), Err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn png(width: u32, height: u32) -> Vec<u8> {
+        let mut file = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::new(width, height).write_to(&mut file, image::ImageFormat::Png).unwrap();
+        file.into_inner()
+    }
+
+    #[test]
+    fn an_icon_is_a_square_png_of_any_size() {
+        for size in [16, 256, 1024] {
+            read_icon(&png(size, size)).unwrap();
+        }
+        assert!(read_icon(&png(64, 32)).unwrap_err().to_string().contains("64 by 32"));
+        assert!(read_icon(b"GIF89a").is_err());
+    }
+
+    #[test]
+    fn only_the_keys_that_players_know_switch_to_the_whole_screen() {
+        let of = |code, held| switches_fullscreen(PhysicalKey::Code(code), held);
+        assert!(of(KeyCode::F11, ModifiersState::empty()));
+        assert!(of(KeyCode::Enter, ModifiersState::ALT));
+        assert_eq!(of(KeyCode::KeyF, ModifiersState::CONTROL | ModifiersState::SUPER), cfg!(target_os = "macos"));
+        for (code, held) in [
+            (KeyCode::Enter, ModifiersState::empty()), (KeyCode::Enter, ModifiersState::ALT | ModifiersState::SHIFT),
+            (KeyCode::F11, ModifiersState::SHIFT), (KeyCode::KeyF, ModifiersState::empty()), (KeyCode::KeyF, ModifiersState::CONTROL),
+        ] {
+            assert!(!of(code, held), "{code:?} with {held:?}");
+        }
+    }
 }

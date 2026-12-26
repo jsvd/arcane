@@ -133,6 +133,15 @@ enum Commands {
         /// What players read. Also where their saves are, so keep it. Default: the name in package.json
         #[arg(long)]
         name: Option<String>,
+        /// The version of the game, for its log. Default: the version in package.json
+        #[arg(long)]
+        version: Option<String>,
+        /// A square PNG, best with 1024 by 1024 pixels
+        #[arg(long)]
+        icon: Option<std::path::PathBuf>,
+        /// Start on the whole screen. Players can switch with F11 or Alt+Enter either way
+        #[arg(long)]
+        fullscreen: bool,
         /// A file or folder that the game loads after its first two seconds, relative to the entry. Can be repeated
         #[arg(long)]
         include: Vec<String>,
@@ -197,7 +206,7 @@ fn exit_on_closed_pipe() {
 fn main() -> anyhow::Result<()> {
     // A copy of this program that lies beside a game is that game
     if let Some(game) = commands::play::game_beside_program() {
-        return commands::play::run(&game);
+        commands::play::run(&game);
     }
     exit_on_closed_pipe();
     let cli = Cli::parse();
@@ -222,9 +231,9 @@ fn main() -> anyhow::Result<()> {
             commands::ask::run("explain", json!({ "field": field, "writers": writers, "run": run, "tick": tick }), options)
         },
         Commands::Impact { target, options } => commands::ask::run("impact", json!({ "target": target }), options),
-        Commands::Build { entry, out, name, include } => {
+        Commands::Build { entry, out, name, version, icon, fullscreen, include } => {
             let entry = entry.unwrap_or_else(|| "src/visual.ts".to_string());
-            commands::build::run(commands::build::Options { entry, out, name, include })
+            commands::build::run(commands::build::Options { entry, out, name, version, icon, fullscreen, include })
         },
         Commands::Studio { port } => commands::studio::run(port),
         Commands::New { name, structured } => commands::new::run(&name, structured),

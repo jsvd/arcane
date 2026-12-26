@@ -133,6 +133,7 @@ arcane/
 │   ├── Cargo.toml
 │   ├── build.rs                  — Embeds runtime, templates and catalog in the binary
 │   ├── tests/ask.rs              — Tests of understand, explain and impact
+│   ├── licenses.txt              — What a built game consists of, with all licenses. Written by scripts/licenses.mjs
 │   ├── tests/other_version.rs    — What a project of an older version is told
 │   ├── tests/test_names.rs       — `arcane test --name` runs one test
 │   ├── tests/test_files.rs       — `arcane test` runs files side by side and prints them in order
@@ -157,6 +158,7 @@ arcane/
 │   │   │   ├── init.rs            — `arcane init` — the same in the current folder
 │   │   │   ├── build.rs           — `arcane build` — a folder with a program that plays the game
 │   │   │   ├── play.rs            — What that program does: finds the game beside it and plays it. Also where its saves are
+│   │   │   ├── trouble.rs         — What a player sees when a game cannot go on, and its log
 │   │   │   ├── mcp_bridge.rs      — `arcane mcp` — MCP over stdin and stdout
 │   │   │   ├── screenshot.rs      — `arcane screenshot` — a picture of the running game
 │   │   │   ├── studio.rs          — `arcane studio` — starts the shared page of scripts/studio in Node, from the repository or from the copy in the program
@@ -491,6 +493,8 @@ arcane/
 │   ├── generate-native.mjs        — Copies the native shaders and font into runtime/browser/native.ts
 │   ├── check-browser.mjs          — Plays browser builds in Chromium and compares them with Node and the native window
 │   ├── check-desktop.mjs          — Builds a game as a program, deletes the project, and plays it
+│   ├── licenses.mjs               — Writes the licenses of everything in a built game, to cli/licenses.txt
+│   ├── licenses/                  — License texts that crates do not bring along, and those of V8
 │   ├── desktop/                   — The game that it builds: pinball that plays itself
 │   ├── browser/                   — Test pages and the scenes that are compared
 │   ├── check-encounter.mjs        — Prints the frames and forks of the reference encounter

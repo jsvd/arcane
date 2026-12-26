@@ -1,19 +1,22 @@
 # A Game as a Program
 
-`arcane build` makes a folder with a program that plays your game, for people who have no Arcane. **It is new.** It makes a folder and no app yet: no icon, no installer and no signature. [What comes next](https://github.com/jsvd/arcane/issues/270) is on the roadmap.
+`arcane build` makes a folder with a program that plays your game, for people who have no Arcane. **It is new.** It makes a folder and no app yet: no installer, no signature, and the icon shows only in the window. [What comes next](https://github.com/jsvd/arcane/issues/270) is on the roadmap.
 
 ```sh
 arcane build                                    # in a project: src/visual.ts into dist/desktop
-arcane build demos/museum-cat/src/visual.ts --out dist/cat --name "The Museum Cat"
+arcane build demos/museum-cat/src/visual.ts --out dist/cat --name "The Museum Cat" --version 1.1 --fullscreen
 ```
 
 | Option | |
 | --- | --- |
 | `--out <folder>` | Where to put it. An old build there is replaced. A folder with other files is refused |
 | `--name <text>` | The title of the window, and the name of the program. Default: the name in `package.json`. **The saves are found by it, so keep it once people play** |
+| `--version <text>` | The version of your game, for its log. Default: the one in `package.json`, or 1.0.0 |
+| `--icon <file.png>` | A square picture, best with 1024 by 1024 pixels. The window shows it on Linux and Windows. macOS takes icons only from an app |
+| `--fullscreen` | Start on the whole screen. Players can [switch](../templates/default/docs/input.md#the-whole-screen) either way |
 | `--include <path>` | A file or folder that the game loads after its first two seconds, relative to the entry. Repeat it for more |
 
-Give people the whole folder, for example as a zip file. They start the program in it. It needs the folder `game/` beside it, and nothing else of yours.
+Give people the whole folder, for example as a zip file. They start the program in it. It needs the folder `game/` beside it, and nothing else of yours. `licenses.txt` [has to stay with it](#licenses).
 
 ## What it does
 
@@ -32,8 +35,26 @@ A file outside of the project, which is the folder with `runtime/` in it, cannot
 - **Saves** are in the folder that the system has for them, in one with the name of the game: `~/Library/Application Support` on macOS, `%APPDATA%` on Windows, and `~/.local/share` or `$XDG_DATA_HOME` on Linux. They stay when the program is moved or replaced. In `arcane dev` they are in `.arcane/saves` beside the entry, so the two do not mix.
 - **Warnings.** The program is not signed, so macOS and Windows may warn people who downloaded it.
 - **Linux** needs a Vulkan or OpenGL driver, `libasound` and `libudev`. Desktop systems have them.
-- **It prints to a terminal** what goes wrong, and shows nothing in a window. On Windows a console opens beside the game.
+- **A console** opens beside the game on Windows, and on a Mac a Terminal window. It stays empty.
+
+## When something breaks
+
+A game that cannot start or go on says so in a message, and then ends. It goes on after a frame that failed, and gives up when all of them failed for two seconds. A game that hangs is not noticed.
+
+Everything that the game and the engine print goes into `log.txt`, beside the saves: the version, the system, the graphics device, `console.log()`, each error once, and files that are missing. Every start begins a new one. Ask players for this file.
+
+Lines of an error count in the JavaScript of the build, in `game/`, and not in your TypeScript.
+
+## Licenses
+
+The engine is made from more than 400 other packages, and nearly all of their licenses ask that their text comes with every copy. `licenses.txt` has them. It says nothing about your game: name the licenses of your own pictures, sounds and fonts yourself, for example in a file that you add beside it.
+
+Two kinds ask for a little more than the text, and this is no legal advice. Some packages for sound are under MPL-2.0, and V8 has a few files of glibc under LGPL-2.1. Both ask that people can get the source of these parts. The list names where it is.
+
+`node scripts/licenses.mjs` writes the list for the versions in `Cargo.lock`. What V8 consists of was [collected by hand](../scripts/licenses/v8.txt) and may lack a part.
 
 ## What is checked
 
-`node scripts/check-desktop.mjs` builds a game with physics that plays itself, deletes the project, and starts the program from another folder. After 600 ticks its table has the same hash as in Node and in `arcane dev`. It then moves the program to a folder with a strange name, and looks whether the saves are still there.
+`node scripts/check-desktop.mjs` builds a game with physics that plays itself, deletes the project, and starts the program from another folder. After 600 ticks its table has the same hash as in Node and in `arcane dev`. It then moves the program to a folder with a strange name, and looks whether the saves are still there. Last it breaks the game in two ways and reads the message and the log. On Windows only the log is read, because nobody is there to close the message.
+
+**Tried by hand on Linux**, with a window manager: the whole screen, by the game and by both keys. And a computer without graphics, which gets a message too.

@@ -17,6 +17,7 @@ pub mod play;
 pub mod catalog;
 pub mod screenshot;
 pub mod studio;
+mod trouble;
 use std::path::{Path, PathBuf};
 use std::sync::Once;
 

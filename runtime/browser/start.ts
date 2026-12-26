@@ -16,7 +16,7 @@ import { createWebStorage } from "./storage.ts";
 import { STRANGE_GAMEPAD } from "./unsupported.ts";
 import type { Unsupported } from "./unsupported.ts";
 
-type Layout = Pick<FrameOutput, "touchControls" | "minViewport" | "maxPixelRatio" | "background">;
+type Layout = Pick<FrameOutput, "touchControls" | "minViewport" | "maxPixelRatio" | "background" | "fullscreen">;
 
 export type Game = {
   /** Load the entry module of the game. */
@@ -117,6 +117,9 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
   const arrange = (next: Layout) => {
     controls.show(next.touchControls);
     ({ minViewport, maxPixelRatio } = next);
+    // The frame runs so soon after a key or a tap that the browser still counts it as the wish of the player
+    if (next.fullscreen === true) document.documentElement.requestFullscreen?.().catch(() => {});
+    if (next.fullscreen === false && document.fullscreenElement) document.exitFullscreen().catch(() => {});
     const { r, g, b } = next.background;
     // Around the picture: beside the notch, and behind the buttons
     document.documentElement.style.background = `rgb(${r * 255} ${g * 255} ${b * 255})`;
@@ -128,6 +131,7 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
   let leaving = false;
   /** CSS pixels for each logical pixel of the game. */
   let pictureScale = 1;
+  const wholeScreen = window.matchMedia("(display-mode: fullscreen)");
   const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const readInput = (): FrameInput => {
     // A hidden page can have no size, which no GPU texture can
@@ -140,7 +144,7 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
     const gamepad = gamepads.read(connectedPads());
     if (gamepad.pressed.length) audio.unlock();
     const touchDevice = document.body.classList.contains("touch");
-    return { ...input.read(dt, viewport, gamepad), touchDevice, reducedMotion: lessMotion.matches, leaving };
+    return { ...input.read(dt, viewport, gamepad), touchDevice, reducedMotion: lessMotion.matches, leaving, fullscreen: !!document.fullscreenElement || wholeScreen.matches };
   };
 
   const audio = createAudioPlayer(new AudioContext(), fail);

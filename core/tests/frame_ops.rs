@@ -193,7 +193,7 @@ fn the_game_reads_the_input_of_its_frame() {
             r#"[{"dt":0.25,"viewport":{"width":1000,"height":700,"scale":2},"keysDown":["Shift","a"],"#,
             r#""keysPressed":["a"],"typedText":"é","mouse":{"x":1.5,"y":2.5,"down":[0,2],"pressed":[2]},"#,
             r#""gamepad":{"count":1,"name":"Pad","down":["A"],"pressed":[],"axes":{"LeftStickX":-0.5}},"#,
-            r#""touches":[{"id":1,"x":3,"y":4}],"touchDevice":true,"leaving":false,"soundsEnded":[7]},true]"#,
+            r#""touches":[{"id":1,"x":3,"y":4}],"touchDevice":true,"leaving":false,"fullscreen":false,"soundsEnded":[7]},true]"#,
         )
     );
 }

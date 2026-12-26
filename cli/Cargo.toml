@@ -10,7 +10,7 @@ documentation = "https://docs.rs/arcane-engine"
 keywords = ["game-engine", "2d", "gamedev", "typescript", "v8"]
 categories = ["game-engines", "development-tools", "game-development"]
 readme = "../README.md"
-include = ["src/**/*", "Cargo.toml", "build.rs", "data/**/*"]
+include = ["src/**/*", "Cargo.toml", "build.rs", "data/**/*", "licenses.txt"]
 
 [[bin]]
 name = "arcane"
@@ -30,3 +30,6 @@ tiny_http = "0.12"
 base64 = "0.22"
 reqwest = { version = "0.12", features = ["blocking", "json"] }
 tempfile = "3"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

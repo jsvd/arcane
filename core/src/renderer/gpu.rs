@@ -10,6 +10,8 @@ pub struct GpuContext {
     pub config: wgpu::SurfaceConfiguration,
     /// Whether the driver can give masks and depth what they need.
     pub depth_stencil: bool,
+    /// The graphics device and how it is reached, such as "Apple M1 Max (Metal)".
+    pub name: String,
 }
 
 impl GpuContext {
@@ -33,14 +35,14 @@ impl GpuContext {
         let config = configuration(surface_format, size.width.max(1), size.height.max(1), surface_caps.alpha_modes[0]);
         surface.configure(&device, &config);
 
-        Ok(Self { device, queue, surface: Some(surface), config, depth_stencil: super::depth_stencil::supported(&adapter) })
+        Ok(Self { device, queue, surface: Some(surface), config, depth_stencil: super::depth_stencil::supported(&adapter), name: name_of(&adapter) })
     }
 
     /// For pictures on a computer without a display. A Vulkan driver for the CPU is enough.
     pub fn without_window(width: u32, height: u32) -> Result<Self> {
         let (adapter, device, queue) = connect(&instance(), None)?;
         let config = configuration(wgpu::TextureFormat::Rgba8UnormSrgb, width, height, wgpu::CompositeAlphaMode::Auto);
-        Ok(Self { device, queue, surface: None, config, depth_stencil: super::depth_stencil::supported(&adapter) })
+        Ok(Self { device, queue, surface: None, config, depth_stencil: super::depth_stencil::supported(&adapter), name: name_of(&adapter) })
     }
 
     /// Where the next frame is drawn, and what has to be presented afterwards.
@@ -96,6 +98,11 @@ fn connect(
     ))
     .context("Failed to create GPU device")?;
     Ok((adapter, device, queue))
+}
+
+fn name_of(adapter: &wgpu::Adapter) -> String {
+    let info = adapter.get_info();
+    format!("{} ({})", info.name, info.backend)
 }
 
 fn configuration(

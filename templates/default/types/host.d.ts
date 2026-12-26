@@ -72,6 +72,8 @@ declare module "@arcane/runtime/host" {
       reducedMotion?: boolean;
       /** The player goes away now: the page is hidden or closed, or the window closes. It may be the last frame, and takes no time. */
       leaving?: boolean;
+      /** The game fills the whole screen. Hosts that cannot tell leave it out. */
+      fullscreen?: boolean;
       /** Instances of sounds that ended on their own since the previous frame. Hosts that cannot tell leave it out. */
       soundsEnded?: readonly number[];
   };
@@ -101,6 +103,8 @@ declare module "@arcane/runtime/host" {
       };
       /** Device pixels of a page for each logical pixel along a side, at most. Null for as many as the screen has. */
       maxPixelRatio: number | null;
+      /** The game asked for the whole screen in this frame, or to leave it. Mostly it says nothing, because players switch too. */
+      fullscreen?: boolean;
   };
   /** `values` has four numbers for each of the 14 slots of a shader. */
   export type ShaderUse = {
