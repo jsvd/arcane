@@ -1,696 +1,223 @@
 /**
- * Physics Playground Demo - Phase 26
+ * Physics playground: throw things into a room and watch them fall, stack, swing and spring. Then go back in time.
  *
- * Interactive physics sandbox demonstrating the Rust physics engine
- * with polygon rotation, constraints, kinematic bodies, and contact visualization.
+ * The rules are in playground.ts. The bodies are a part of the state there, so every tick that was shown is kept as it was,
+ * and going back is taking an older one.
  *
- * Controls:
- * - 1: Spawn box (polygon - rotates properly!)
- * - 2: Spawn ball (circle)
- * - 3: Spawn small ball cluster
- * - 4: Spawn seesaw (revolute joint with polygon plank)
- * - 5: Spawn rope (distance joint chain)
- * - 6: Spawn moving platform (kinematic body)
- * - 7: Raycast mode (shoots ray from center toward mouse)
- * - 8: Spawn soft spring (bouncy oscillating spring!)
- * - C: Toggle contact visualization
- * - Space: Launch fast ball upward
- * - R: Reset world
- * - G: Toggle gravity
- * - Click: Spawn current type at mouse position (modes 1-6)
+ * Click or tap to use the chosen tool. Keys: 1 to 8 for things, K kick, T take out, Space a fast ball, G gravity, R empty the room,
+ * C the places where bodies touch, Left and Right (held) through time.
  */
-
 import { registerAgent } from "../../runtime/agent/index.ts";
-import {
-  isKeyPressed,
-  isMouseButtonPressed,
-  getMouseWorldPosition,
-  getViewportSize,
-  drawTextWrapped,
-  drawSprite,
-} from "../../runtime/rendering/index.ts";
-import { Colors, HUDLayout, rgb, drawCircle, drawRing, drawCapsule, drawLine, drawPolygon } from "../../runtime/ui/index.ts";
-import { createGame, hud, drawBody } from "../../runtime/game/index.ts";
-import { createRng } from "../../runtime/state/index.ts";
-import {
-  createPhysicsWorld,
-  stepPhysics,
-  destroyPhysicsWorld,
-  createBody,
-  getBodyState,
-  setBodyVelocity,
-  setKinematicVelocity,
-  createDistanceJoint,
-  createSoftDistanceJoint,
-  createRevoluteJoint,
-  getContacts,
-  getManifolds,
-  raycast,
-  _boxPolygonVertices,
-} from "../../runtime/physics/index.ts";
-import type { RayHit } from "../../runtime/physics/index.ts";
-import type { BodyId, Contact, ContactManifold } from "../../runtime/physics/index.ts";
+import { stepPhysics } from "../../runtime/physics/index.ts";
+import type { Body } from "../../runtime/physics/index.ts";
+import { createGame, hud } from "../../runtime/game/index.ts";
+import { getMousePosition, getViewportSize, isKeyDown, isKeyPressed, isMouseButtonDown, isMouseButtonPressed, setMinViewport } from "../../runtime/rendering/index.ts";
+import { createTicker, createWorld, step } from "../../runtime/sim/index.ts";
+import type { ActionOf, StepResult, World } from "../../runtime/sim/index.ts";
+import { drawCircle, drawLine, drawPolygon, drawRect, drawRing, rgb } from "../../runtime/ui/index.ts";
+import type { Color } from "../../runtime/ui/index.ts";
+import { playground, THINGS, WALLS } from "./playground.ts";
+import type { PlaygroundState } from "./playground.ts";
 
-/** Text in the colors of the palette, but paler. */
-const TEXT_INFO = rgb(170, 231, 243);
-const TEXT_LIGHT_GRAY = rgb(231, 231, 231);
-const TEXT_LOSE = rgb(255, 124, 124);
-const TEXT_SUCCESS = rgb(124, 231, 149);
-const TEXT_WARNING = rgb(255, 218, 0);
+type Action = ActionOf<typeof playground>;
+const TOOLS = [...THINGS, "kick", "take"] as const;
+type Tool = (typeof TOOLS)[number];
 
-// Colors (0-255 via rgb() helper)
-const COL_BOX = rgb(219, 182, 133);
-const COL_BALL = rgb(133, 196, 229);
-const COL_GROUND = rgb(80, 80, 80);
-const COL_WALL = rgb(180, 120, 60);
-const COL_SEESAW = rgb(208, 168, 133);
-const COL_PIVOT = rgb(229, 229, 122);
-const COL_ROPE = rgb(168, 133, 110);
-const COL_ROPE_LINK = rgb(196, 168, 143);
-const COL_SLEEP = rgb(168, 168, 182);
-const COL_BG = rgb(25, 25, 35);
-const COL_JOINT = rgb(239, 229, 152);
-const COL_PLATFORM = rgb(152, 208, 152);
-const COL_CONTACT = rgb(255, 122, 122);
-const COL_CONTACT_NORMAL = rgb(255, 229, 122);
-const COL_RAY = rgb(122, 255, 168);
-const COL_RAY_HIT = rgb(255, 168, 255);
-const COL_SPRING = rgb(168, 239, 255);
-const COL_SPRING_ANCHOR = rgb(229, 219, 255);
-
-// Deterministic PRNG for spawn sizing
-const rng = createRng(42);
-
-// Body tracking
-type TrackedBody = {
-  id: BodyId;
-  kind: "box" | "ball" | "seesaw" | "rope" | "pivot" | "platform" | "spring" | "spring_anchor";
-  halfW: number;
-  halfH: number;
-  radius?: number;
-  vertices?: [number, number][];  // For polygon shapes
-  platformDir?: number;           // For kinematic platforms
-  platformMinX?: number;
-  platformMaxX?: number;
+const BACK = rgb(28, 30, 44), WALL = rgb(58, 62, 86), INK = rgb(24, 24, 36), TEXT = rgb(236, 232, 220), SOFT = rgb(150, 152, 178);
+const PLATE = rgb(46, 49, 70), CHOSEN = rgb(250, 196, 92), ROPE = rgb(196, 180, 150), SPARK = rgb(255, 226, 150), TOUCH = rgb(255, 110, 120);
+const PAINT: Readonly<Record<string, readonly Color[]>> = {
+  box: [rgb(240, 128, 96), rgb(236, 166, 88), rgb(214, 108, 128)],
+  ball: [rgb(104, 184, 232), rgb(120, 212, 180), rgb(150, 150, 236)],
+  brick: [rgb(206, 96, 82), rgb(190, 84, 76)],
+  plank: [rgb(206, 164, 112)],
+  lift: [rgb(126, 200, 130)],
+  weight: [rgb(236, 128, 190)],
+  link: [ROPE],
+  hook: [rgb(232, 224, 150)],
 };
 
-// Joint tracking for visual debug
-type TrackedJoint = {
-  bodyA: BodyId;
-  bodyB: BodyId;
-  kind: "distance" | "revolute" | "soft";
-};
+/** The buttons take two rows below the room, and time a strip above them. */
+const BUTTON = 46, STRIP = 34, BELOW = BUTTON * 2 + STRIP + 18;
+/** Ticks that can be gone back to. A world shares what did not move with the one before it, so this costs little. */
+const KEPT = 900;
 
-let bodies: TrackedBody[] = [];
-let joints: TrackedJoint[] = [];
-let spawnMode = 1;
-let gravityOn = true;
-let showContacts = false;
-let bodyCount = 0;
-let sleepingCount = 0;
-let lastRayHit: RayHit | null = null;
+setMinViewport(480, 560);
+const app = createGame({ background: BACK });
+let ticker = createTicker(playground);
+let history: World<PlaygroundState>[] = [];
+/** How many ticks before the last one is shown. More than 0 while somebody holds the past. */
+let back = 0;
+let tool: Tool = "box";
+let showsTouches = false;
+let sparks: { x: number; y: number; size: number; age: number }[] = [];
+/** Milliseconds for a tick, smoothed. A window has no clock for this, and shows none. */
+let cost: number | null = null;
 
-const { width: VPW, height: VPH } = getViewportSize();
-
-function setupWorld(): void {
-  destroyPhysicsWorld();
-  bodies = [];
-  joints = [];
-  bodyCount = 0;
-  sleepingCount = 0;
-
-  createPhysicsWorld({ gravityX: 0, gravityY: 400 });
-
-  // Ground
-  const groundHW = VPW / 2;
-  const groundHH = 20;
-  const groundId = createBody({
-    type: "static",
-    shape: { type: "aabb", halfW: groundHW, halfH: groundHH },
-    x: VPW / 2,
-    y: VPH - groundHH,
-    material: { restitution: 0.2, friction: 0.8 },
-  });
-  bodies.push({ id: groundId, kind: "box", halfW: groundHW, halfH: groundHH });
-
-  // Left wall
-  const wallHW = 20;
-  const wallHH = VPH / 2;
-  const leftId = createBody({
-    type: "static",
-    shape: { type: "aabb", halfW: wallHW, halfH: wallHH },
-    x: -wallHW,
-    y: VPH / 2,
-  });
-  bodies.push({ id: leftId, kind: "box", halfW: wallHW, halfH: wallHH });
-
-  // Right wall
-  const rightId = createBody({
-    type: "static",
-    shape: { type: "aabb", halfW: wallHW, halfH: wallHH },
-    x: VPW + wallHW,
-    y: VPH / 2,
-  });
-  bodies.push({ id: rightId, kind: "box", halfW: wallHW, halfH: wallHH });
+const world = () => history[history.length - 1];
+function commit(result: StepResult<typeof playground>): void {
+  history.push(result.world);
+  if (history.length > KEPT) history.shift();
+  for (const event of result.events) if (event.type === "hit") sparks.push({ x: event.x, y: event.y, size: Math.min(26, 6 + event.push / 90), age: 0 });
 }
 
-function spawnBox(x: number, y: number): void {
-  const halfW = 15 + rng.float() * 15;
-  const halfH = 15 + rng.float() * 15;
-  const vertices = _boxPolygonVertices(halfW, halfH);
-
-  const id = createBody({
-    type: "dynamic",
-    shape: { type: "polygon", vertices },
-    x,
-    y,
-    mass: halfW * halfH * 0.01,
-    material: { restitution: 0.3, friction: 0.6 },
-  });
-  bodies.push({ id, kind: "box", halfW, halfH, vertices });
-  bodyCount++;
+function start(width: number, height: number): void {
+  history = [createWorld(playground, { seed: 7, options: { width, height } })];
+  [back, sparks] = [0, []];
+  ticker = createTicker(playground);
+  // Something to look at
+  const at = (thing: (typeof THINGS)[number], x: number, y: number): Action => ({ type: "spawn", thing, x: width * x, y: height * y });
+  for (const action of [at("seesaw", 0.24, 0.8), at("tower", 0.72, 0.85), at("rope", 0.4, 0.12), at("lift", 0.5, 0.5), at("marbles", 0.5, 0.36), at("box", 0.16, 0.5), at("spring", 0.86, 0.1)]) ticker.queue(action);
+  registerAgent({ game: playground, world, commit, restore: (kept) => { history = [kept]; back = 0; } });
 }
 
-function spawnBall(x: number, y: number, radius = 10 + rng.float() * 10): BodyId {
-  const id = createBody({
-    type: "dynamic",
-    shape: { type: "circle", radius },
-    x,
-    y,
-    mass: radius * radius * 0.005,
-    material: { restitution: 0.6, friction: 0.3 },
-  });
-  bodies.push({ id, kind: "ball", halfW: radius, halfH: radius, radius });
-  bodyCount++;
-  return id;
+/** Between two ticks, so that it moves smoothly on a fast screen. */
+function between(now: Body, before: Body | undefined, part: number): Body {
+  if (!before || before === now || before.id !== now.id) return now;
+  const mix = (field: "x" | "y" | "angle") => before[field] + (now[field] - before[field]) * part;
+  return { ...now, x: mix("x"), y: mix("y"), angle: mix("angle") };
 }
 
-function spawnCluster(x: number, y: number): void {
-  for (let i = 0; i < 5; i++) {
-    const ox = (rng.float() - 0.5) * 30;
-    const oy = (rng.float() - 0.5) * 30;
-    spawnBall(x + ox, y + oy, 6 + rng.float() * 6);
-  }
-}
-
-function spawnSeesaw(x: number, y: number): void {
-  // Use polygon shape so the plank can rotate properly!
-  const plankHW = 80;
-  const plankHH = 6;
-  const vertices = _boxPolygonVertices(plankHW, plankHH);
-
-  const plankId = createBody({
-    type: "dynamic",
-    shape: { type: "polygon", vertices },
-    x,
-    y,
-    mass: 3.0,
-    material: { restitution: 0.2, friction: 0.7 },
-  });
-  bodies.push({ id: plankId, kind: "seesaw", halfW: plankHW, halfH: plankHH, vertices });
-  bodyCount++;
-
-  // Pivot (static)
-  const pivotY = y + plankHH + 5;
-  const pivotId = createBody({
-    type: "static",
-    shape: { type: "circle", radius: 5 },
-    x,
-    y: pivotY,
-  });
-  bodies.push({ id: pivotId, kind: "pivot", halfW: 5, halfH: 5, radius: 5 });
-
-  // Revolute joint - anchor at pivot position
-  createRevoluteJoint(plankId, pivotId, x, pivotY);
-  joints.push({ bodyA: plankId, bodyB: pivotId, kind: "revolute" });
-}
-
-function spawnRope(x: number, y: number): void {
-  const segCount = 6;
-  const segDist = 20;
-  const segRadius = 4;
-
-  // Anchor (static)
-  const anchorId = createBody({
-    type: "static",
-    shape: { type: "circle", radius: 5 },
-    x,
-    y,
-  });
-  bodies.push({ id: anchorId, kind: "pivot", halfW: 5, halfH: 5, radius: 5 });
-
-  let prevId = anchorId;
-  for (let i = 0; i < segCount; i++) {
-    const segY = y + (i + 1) * segDist;
-    const segId = createBody({
-      type: "dynamic",
-      shape: { type: "circle", radius: segRadius },
-      x,
-      y: segY,
-      mass: 0.5,
-      material: { restitution: 0.1, friction: 0.5 },
-    });
-    bodies.push({ id: segId, kind: "rope", halfW: segRadius, halfH: segRadius, radius: segRadius });
-    bodyCount++;
-
-    createDistanceJoint(prevId, segId, segDist);
-    joints.push({ bodyA: prevId, bodyB: segId, kind: "distance" });
-    prevId = segId;
-  }
-}
-
-function spawnPlatform(x: number, y: number): void {
-  const platHW = 50;
-  const platHH = 8;
-  const vertices = _boxPolygonVertices(platHW, platHH);
-
-  const id = createBody({
-    type: "kinematic",
-    shape: { type: "polygon", vertices },
-    x,
-    y,
-    mass: 1.0,  // Doesn't matter for kinematic
-    material: { restitution: 0.1, friction: 0.9 },
-  });
-
-  const minX = x - 80;
-  const maxX = x + 80;
-
-  bodies.push({
-    id,
-    kind: "platform",
-    halfW: platHW,
-    halfH: platHH,
-    vertices,
-    platformDir: 1,
-    platformMinX: minX,
-    platformMaxX: maxX,
-  });
-  bodyCount++;
-}
-
-function spawnSpring(x: number, y: number): void {
-  // Soft spring: static anchor + dynamic ball connected with soft constraint
-  const restLength = 80;
-  const ballRadius = 12;
-
-  // Anchor (static)
-  const anchorId = createBody({
-    type: "static",
-    shape: { type: "circle", radius: 6 },
-    x,
-    y,
-  });
-  bodies.push({ id: anchorId, kind: "spring_anchor", halfW: 6, halfH: 6, radius: 6 });
-
-  // Bouncing ball
-  const ballId = createBody({
-    type: "dynamic",
-    shape: { type: "circle", radius: ballRadius },
-    x,
-    y: y + restLength,
-    mass: 1.0,
-    material: { restitution: 0.3, friction: 0.5 },
-  });
-  bodies.push({ id: ballId, kind: "spring", halfW: ballRadius, halfH: ballRadius, radius: ballRadius });
-  bodyCount++;
-
-  // Soft distance joint: 2 Hz oscillation, underdamped (0.3 = bouncy!)
-  createSoftDistanceJoint(anchorId, ballId, restLength, {
-    frequencyHz: 2.0,
-    dampingRatio: 0.3,
-  });
-  joints.push({ bodyA: anchorId, bodyB: ballId, kind: "soft" });
-}
-
-// Update kinematic platforms
-function updatePlatforms(): void {
-  const speed = 60;
-  for (const body of bodies) {
-    if (body.kind === "platform" && body.platformDir !== undefined) {
-      const bs = getBodyState(body.id);
-      // Reverse direction at edges
-      if (bs.x >= body.platformMaxX!) {
-        body.platformDir = -1;
-      } else if (bs.x <= body.platformMinX!) {
-        body.platformDir = 1;
-      }
-      setKinematicVelocity(body.id, speed * body.platformDir, 0);
-    }
-  }
-}
-
-// Draw a rotated polygon
-function drawRotatedPolygon(
-  cx: number,
-  cy: number,
-  angle: number,
-  vertices: [number, number][],
-  color: { r: number; g: number; b: number; a: number },
-  layer: number,
-): void {
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  const worldVerts: [number, number][] = vertices.map(([vx, vy]) => [
-    cx + vx * cos - vy * sin,
-    cy + vx * sin + vy * cos,
-  ]);
-  drawPolygon(worldVerts, { color, layer });
-}
-
-// Initialize
-setupWorld();
-
-// Bodies live in the native physics world, which rules cannot use yet. So agents only look, and press the same keys as a player.
-registerAgent({
-  name: "physics-playground",
-  probes: {
-    settings: () => ({ spawnMode, gravityOn, showContacts }),
-    bodyCount: () => bodyCount,
-    contacts: () => getContacts().length,
-  },
-});
-
-const game = createGame();
-
-// Mode names
-const MODE_NAMES = ["", "Box", "Ball", "Cluster", "Seesaw", "Rope", "Platform", "Raycast", "Spring"];
-
-/** Pick the render color for a tracked body, factoring in sleep state. */
-function bodyColor(tracked: TrackedBody, sleeping: boolean): { r: number; g: number; b: number; a: number } {
-  switch (tracked.kind) {
-    case "box": return sleeping ? COL_SLEEP : COL_BOX;
-    case "ball": return sleeping ? COL_SLEEP : COL_BALL;
-    case "seesaw": return COL_SEESAW;
-    case "pivot": return COL_PIVOT;
-    case "rope": return COL_ROPE;
-    case "platform": return COL_PLATFORM;
-    case "spring": return sleeping ? COL_SLEEP : COL_SPRING;
-    case "spring_anchor": return COL_SPRING_ANCHOR;
-    default: return COL_BOX;
-  }
-}
-
-// Draw contact visualization using manifolds (shows all contact points)
-function drawContactsFromManifolds(manifolds: ContactManifold[]): void {
-  for (const m of manifolds) {
-    // Get body states to transform local anchors to world space
-    const stateA = getBodyState(m.bodyA);
-    const stateB = getBodyState(m.bodyB);
-    if (!stateA || !stateB) continue;
-
-    for (const point of m.points) {
-      // Transform local anchor A to world space
-      const cosA = Math.cos(stateA.angle);
-      const sinA = Math.sin(stateA.angle);
-      const worldX = point.localAX * cosA - point.localAY * sinA + stateA.x;
-      const worldY = point.localAX * sinA + point.localAY * cosA + stateA.y;
-
-      // Red dot at contact point
-      drawCircle(worldX, worldY, 4, { color: COL_CONTACT, layer: 10 });
-
-      // Normal direction line
-      const normalLen = 20;
-      drawLine(
-        worldX,
-        worldY,
-        worldX + m.normalX * normalLen,
-        worldY + m.normalY * normalLen,
-        { color: COL_CONTACT_NORMAL, thickness: 2, layer: 10 }
-      );
-    }
-  }
-}
-
-game.onFrame((ctx) => {
-  // Input: mode selection
-  if (isKeyPressed("1")) spawnMode = 1;
-  if (isKeyPressed("2")) spawnMode = 2;
-  if (isKeyPressed("3")) spawnMode = 3;
-  if (isKeyPressed("4")) spawnMode = 4;
-  if (isKeyPressed("5")) spawnMode = 5;
-  if (isKeyPressed("6")) spawnMode = 6;
-  if (isKeyPressed("7")) spawnMode = 7;
-  if (isKeyPressed("8")) spawnMode = 8;
-
-  // Toggle contact visualization
-  if (isKeyPressed("c")) {
-    showContacts = !showContacts;
-  }
-
-  // Reset
-  if (isKeyPressed("r")) {
-    setupWorld();
-  }
-
-  // Toggle gravity
-  if (isKeyPressed("g")) {
-    gravityOn = !gravityOn;
-    destroyPhysicsWorld();
-    bodies = [];
-    joints = [];
-    createPhysicsWorld({ gravityX: 0, gravityY: gravityOn ? 400 : 0 });
-    // Recreating world clears bodies, so reset
-    setupWorld();
-    if (!gravityOn) {
-      destroyPhysicsWorld();
-      createPhysicsWorld({ gravityX: 0, gravityY: 0 });
-      // Re-add ground/walls
-      const groundHW = VPW / 2;
-      const groundHH = 20;
-      const groundId = createBody({
-        type: "static",
-        shape: { type: "aabb", halfW: groundHW, halfH: groundHH },
-        x: VPW / 2,
-        y: VPH - groundHH,
-      });
-      bodies = [{ id: groundId, kind: "box", halfW: groundHW, halfH: groundHH }];
-      joints = [];
-      bodyCount = 0;
-    }
-  }
-
-  // Click to spawn (modes 1-6) or raycast continuously (mode 7)
-  const mouse = getMouseWorldPosition();
-  if (spawnMode === 7) {
-    // Raycast mode: continuously shoot ray from center toward mouse
-    const centerX = VPW / 2;
-    const centerY = VPH / 2;
-    const dirX = mouse.x - centerX;
-    const dirY = mouse.y - centerY;
-    // Normalize and cast
-    const len = Math.sqrt(dirX * dirX + dirY * dirY);
-    if (len > 1) {
-      lastRayHit = raycast(centerX, centerY, dirX / len, dirY / len, 2000);
-    }
-  } else if (isMouseButtonPressed(0)) {
-    const mx = mouse.x;
-    const my = mouse.y;
-    switch (spawnMode) {
-      case 1: spawnBox(mx, my); break;
-      case 2: spawnBall(mx, my); break;
-      case 3: spawnCluster(mx, my); break;
-      case 4: spawnSeesaw(mx, my); break;
-      case 5: spawnRope(mx, my); break;
-      case 6: spawnPlatform(mx, my); break;
-      case 8: spawnSpring(mx, my); break;
-    }
-    lastRayHit = null;
+function drawBody({ id, kind: { type, shape }, x, y, angle, asleep }: Body): void {
+  const [name, number] = id.split("-");
+  if (WALLS.includes(name) && name !== "floor") return;
+  if (shape.type === "box") return drawRect(x - shape.halfW, y - shape.halfH, shape.halfW * 2, shape.halfH * 2, { color: WALL, layer: 0 });
+  const colors = PAINT[name];
+  const bright = colors[Number(number) % colors.length];
+  // What sleeps is dark, because the eyes of a marble are too small to tell
+  const color = type === "free" && asleep ? { r: bright.r * 0.5 + BACK.r * 0.5, g: bright.g * 0.5 + BACK.g * 0.5, b: bright.b * 0.5 + BACK.b * 0.5, a: 1 } : bright;
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  const place = (px: number, py: number): [number, number] => [px * cos - py * sin + x, px * sin + py * cos + y];
+  let size: number;
+  if (shape.type === "circle") {
+    size = shape.radius;
+    drawCircle(x, y, size, { color: INK, layer: 2 });
+    drawCircle(x, y, size - 1.5, { color, layer: 3 });
   } else {
-    lastRayHit = null;
+    const [halfW, halfH] = [Math.abs(shape.points[0][0]), Math.abs(shape.points[0][1])];
+    size = Math.min(halfW, halfH);
+    drawPolygon(shape.points.map(([px, py]) => place(px, py)), { color: INK, layer: 2 });
+    drawPolygon(shape.points.map(([px, py]) => place(px - Math.sign(px) * 1.5, py - Math.sign(py) * 1.5)), { color, layer: 3 });
   }
-
-  // Space: fast ball upward
-  if (isKeyPressed("Space")) {
-    const ballId = spawnBall(VPW / 2, VPH - 60, 8);
-    setBodyVelocity(ballId, (rng.float() - 0.5) * 100, -600);
+  if (type !== "free" || size < 7 || name === "plank" || name === "brick") return;
+  // Eyes, which are shut while the solver leaves the body alone
+  for (const side of [-1, 1]) {
+    const [ex, ey] = place(side * size * 0.34, -size * 0.12);
+    if (asleep) drawLine(...place(side * size * 0.38 - size * 0.24, -size * 0.12), ...place(side * size * 0.38 + size * 0.24, -size * 0.12), { color: INK, thickness: Math.min(2, size * 0.16), layer: 4 });
+    else drawCircle(ex, ey, Math.max(1.5, size * 0.13), { color: INK, layer: 4 });
   }
+}
 
-  // Update kinematic platforms
-  updatePlatforms();
-
-  // Step physics
-  stepPhysics(ctx.dt);
-
-  // Get contacts for display
-  const contacts = getContacts();
-
-  // Render
-
-  // Background
-  drawSprite({ color: COL_BG, x: 0, y: 0, w: VPW, h: VPH, layer: 0 });
-
-  // Draw joint/constraint connections
-  for (const joint of joints) {
-    const stateA = getBodyState(joint.bodyA);
-    const stateB = getBodyState(joint.bodyB);
-
-    if (joint.kind === "distance") {
-      // Rope links: draw capsule between body centers
-      drawCapsule(stateA.x, stateA.y, stateB.x, stateB.y, 2, {
-        color: COL_ROPE_LINK,
-        layer: 1,
-      });
-    } else if (joint.kind === "soft") {
-      // Soft spring: draw zigzag-ish line
-      const dx = stateB.x - stateA.x;
-      const dy = stateB.y - stateA.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const segments = 8;
-      const amplitude = 6;
-      const perpX = -dy / dist;
-      const perpY = dx / dist;
-
-      let lastX = stateA.x;
-      let lastY = stateA.y;
-      for (let i = 1; i <= segments; i++) {
-        const t = i / segments;
-        const baseX = stateA.x + dx * t;
-        const baseY = stateA.y + dy * t;
-        const offset = (i < segments) ? amplitude * (i % 2 === 0 ? 1 : -1) : 0;
-        const nx = baseX + perpX * offset;
-        const ny = baseY + perpY * offset;
-        drawLine(lastX, lastY, nx, ny, {
-          color: COL_SPRING,
-          thickness: 2,
-          layer: 1,
-        });
-        lastX = nx;
-        lastY = ny;
-      }
-    } else {
-      // Revolute joint: draw ring at pivot + connecting lines
-      drawRing(stateB.x, stateB.y, 6, 10, { color: COL_JOINT, layer: 3 });
-      drawLine(stateA.x, stateA.y, stateB.x, stateB.y, {
-        color: COL_JOINT,
-        thickness: 2,
-        layer: 1,
-      });
-    }
-  }
-
-  // Draw all tracked bodies
-  sleepingCount = 0;
-  for (const tracked of bodies) {
-    const bs = getBodyState(tracked.id);
-    if (bs.sleeping) sleepingCount++;
-    const col = bodyColor(tracked, bs.sleeping);
-
-    if (tracked.radius) {
-      // Circle: render via geometry pipeline (efficient triangle fan)
-      drawCircle(bs.x, bs.y, tracked.radius, { color: col, layer: 2 });
-    } else if (tracked.vertices) {
-      // Polygon: draw rotated vertices
-      drawRotatedPolygon(bs.x, bs.y, bs.angle, tracked.vertices, col, 2);
-    } else {
-      // Ground and walls: draw centered on body
-      drawBody(tracked.id, {
-        color: COL_WALL,
-        w: tracked.halfW * 2,
-        h: tracked.halfH * 2,
-        layer: 2,
-      });
-    }
-  }
-
-  // Ground highlight
-  drawSprite({
-    color: COL_GROUND,
-    x: 0,
-    y: VPH - 40,
-    w: VPW,
-    h: 40,
-    layer: 1,
-  });
-
-  // Draw contact points if enabled (uses manifolds to show all 2 points per edge)
-  if (showContacts) {
-    const manifolds = getManifolds();
-    drawContactsFromManifolds(manifolds);
-  }
-
-  // Draw raycast result if in raycast mode
-  if (spawnMode === 7) {
-    const centerX = VPW / 2;
-    const centerY = VPH / 2;
-    // Draw origin marker
-    drawCircle(centerX, centerY, 6, { color: COL_RAY, layer: 10 });
-
-    if (lastRayHit) {
-      // Draw ray line from center to hit point
-      drawLine(centerX, centerY, lastRayHit.hitX, lastRayHit.hitY, {
-        color: COL_RAY,
-        thickness: 2,
-        layer: 10,
-      });
-      // Draw hit point
-      drawCircle(lastRayHit.hitX, lastRayHit.hitY, 8, { color: COL_RAY_HIT, layer: 11 });
-      // Draw small ring around hit body indicator
-      drawRing(lastRayHit.hitX, lastRayHit.hitY, 10, 14, { color: COL_RAY_HIT, layer: 11 });
-    } else {
-      // No hit - draw ray toward mouse position (long line)
-      const dirX = mouse.x - centerX;
-      const dirY = mouse.y - centerY;
-      const len = Math.sqrt(dirX * dirX + dirY * dirY);
-      if (len > 1) {
-        const endX = centerX + (dirX / len) * 2000;
-        const endY = centerY + (dirY / len) * 2000;
-        drawLine(centerX, centerY, endX, endY, {
-          color: COL_RAY,
-          thickness: 2,
-          layer: 10,
-        });
+function drawRoom(state: PlaygroundState, before: PlaygroundState, part: number): void {
+  const bodies = state.physics.bodies.map((body, i) => between(body, before.physics.bodies[i], part));
+  const place = new Map(bodies.map((body) => [body.id, body]));
+  for (const { a, b, hold, spring } of state.physics.joints) {
+    if (!("length" in hold)) continue;
+    const [one, two] = [place.get(a)!, place.get(b)!];
+    if (!spring) drawLine(one.x, one.y, two.x, two.y, { color: ROPE, thickness: 3, layer: 1 });
+    else {
+      // A zigzag that gets longer and shorter
+      const [dx, dy] = [two.x - one.x, two.y - one.y];
+      const length = Math.sqrt(dx * dx + dy * dy) || 1;
+      let [px, py] = [one.x, one.y];
+      for (let i = 1; i <= 10; i++) {
+        const side = i === 10 ? 0 : i % 2 ? 7 : -7;
+        const [qx, qy] = [one.x + dx * i / 10 - dy / length * side, one.y + dy * i / 10 + dx / length * side];
+        drawLine(px, py, qx, qy, { color: SOFT, thickness: 2.5, layer: 1 });
+        [px, py] = [qx, qy];
       }
     }
   }
+  bodies.forEach(drawBody);
+}
 
-  // --- HUD ---
-  const hudX = HUDLayout.TOP_LEFT.x;
-  const hudY = HUDLayout.TOP_LEFT.y;
-  const lh = HUDLayout.LINE_HEIGHT;
-
-  hud.text("Physics Playground", hudX, hudY);
-
-  hud.text(`Mode [1-7]: ${MODE_NAMES[spawnMode]}`, hudX, hudY + lh, {
-    scale: HUDLayout.SMALL_TEXT_SCALE,
-    tint: TEXT_WARNING,
-  });
-
-  hud.text(`Gravity: ${gravityOn ? "ON" : "OFF"} [G]`, hudX, hudY + lh * 2, {
-    scale: HUDLayout.SMALL_TEXT_SCALE,
-    tint: gravityOn ? TEXT_SUCCESS : TEXT_LOSE,
-  });
-
-  hud.text(`Contacts: ${showContacts ? "ON" : "OFF"} [C]`, hudX, hudY + lh * 3, {
-    scale: HUDLayout.SMALL_TEXT_SCALE,
-    tint: showContacts ? TEXT_INFO : TEXT_LIGHT_GRAY,
-  });
-
-  hud.text("[R] Reset  [Space] Launch  [Click] Spawn", hudX, hudY + lh * 4, {
-    scale: HUDLayout.SMALL_TEXT_SCALE,
-    tint: TEXT_LIGHT_GRAY,
-  });
-
-  // Physics info panel (top-right) using drawTextWrapped
-  const infoX = VPW - 200;
-  const infoY = HUDLayout.TOP_LEFT.y;
-  let infoText =
-    `Bodies: ${bodyCount}\n` +
-    `Sleeping: ${sleepingCount}\n` +
-    `Contacts: ${contacts.length}\n` +
-    `Joints: ${joints.length}`;
-  // Add raycast info when in raycast mode
-  if (spawnMode === 7 && lastRayHit) {
-    infoText += `\n\nRay hit:\n` +
-      `  Body: ${lastRayHit.bodyId}\n` +
-      `  Dist: ${lastRayHit.distance.toFixed(1)}\n` +
-      `  Pos: (${lastRayHit.hitX.toFixed(0)}, ${lastRayHit.hitY.toFixed(0)})`;
+/** A tick that is played on the side says where bodies touch. The game does not change. */
+function drawTouches({ physics }: PlaygroundState): void {
+  for (const { at: [x, y], nx, ny } of stepPhysics(physics, 1 / 60).contacts) {
+    drawCircle(x, y, 3.5, { color: TOUCH, layer: 8 });
+    drawLine(x, y, x + nx * 16, y + ny * 16, { color: SPARK, thickness: 2, layer: 8 });
   }
-  drawTextWrapped(infoText, infoX, infoY, {
-    maxWidth: 190,
-    scale: HUDLayout.SMALL_TEXT_SCALE,
-    tint: TEXT_INFO,
-    screenSpace: true,
-    layer: 100,
+}
+
+type Button = { label: string; x: number; y: number; w: number; h: number; lit: boolean; press: () => void };
+function buttons(vpW: number, vpH: number): Button[] {
+  const top = vpH - BUTTON * 2 - 10;
+  const use = (action: Action) => () => { if (back === 0) ticker.queue(action); };
+  const rows: [string, boolean, () => void][][] = [
+    THINGS.map((thing) => [thing, tool === thing, () => { tool = thing; }]),
+    [
+      ["kick", tool === "kick", () => { tool = "kick"; }], ["take", tool === "take", () => { tool = "take"; }],
+      ["shoot", false, use({ type: "launch" })], ["gravity", world().state.physics.gravity.y === 0, use({ type: "gravity" })],
+      ["touches", showsTouches, () => { showsTouches = !showsTouches; }], ["empty", false, use({ type: "clear" })],
+    ],
+  ];
+  return rows.flatMap((row, i) => {
+    const w = (vpW - 8) / row.length;
+    return row.map(([label, lit, press], k) => ({ label, lit, press, x: 4 + k * w + 2, y: top + i * (BUTTON + 4), w: w - 4, h: BUTTON }));
   });
+}
+
+// The size of the window is not known until the first frame
+const first = getViewportSize();
+start(first.width, first.height - BELOW);
+let sized = false;
+let heldTime = false;
+app.onFrame(({ dt, vpW, vpH }) => {
+  const [width, height] = [vpW, vpH - BELOW];
+  if (!sized || (world().tick === 0 && world().state.width !== width)) start(width, height);
+  sized = true;
+
+  const mouse = getMousePosition();
+  const all = buttons(vpW, vpH);
+  const strip = { x: 12, y: height + 4, w: vpW - 24, h: STRIP };
+  if (isMouseButtonPressed(0)) {
+    const hit = all.find(({ x, y, w, h }) => mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h);
+    if (hit) hit.press();
+    else if (mouse.y >= height) heldTime = mouse.y < height + STRIP + 6;
+    else if (tool === "kick" || tool === "take") ticker.queue({ type: tool, x: mouse.x, y: mouse.y });
+    else ticker.queue({ type: "spawn", thing: tool, x: mouse.x, y: mouse.y });
+  }
+  TOOLS.forEach((name, i) => { if (i < 8 && isKeyPressed(`${i + 1}`)) tool = name; });
+  if (isKeyPressed("k")) tool = "kick";
+  if (isKeyPressed("t")) tool = "take";
+  if (isKeyPressed("c")) showsTouches = !showsTouches;
+  if (isKeyPressed("Space")) ticker.queue({ type: "launch" });
+  if (isKeyPressed("g")) ticker.queue({ type: "gravity" });
+  if (isKeyPressed("r")) ticker.queue({ type: "clear" });
+
+  // Time stands still while it is held, and goes on from what is shown
+  const byKey = isKeyDown("ArrowLeft") ? 2 : isKeyDown("ArrowRight") ? -2 : 0;
+  heldTime &&= isMouseButtonDown(0);
+  const last = history.length - 1;
+  if (heldTime) back = Math.round(Math.max(0, Math.min(1, 1 - (mouse.x - strip.x) / strip.w)) * last);
+  else if (byKey !== 0) back = Math.max(0, Math.min(last, back + byKey));
+  else {
+    if (back > 0) [history.length, back] = [history.length - back, 0];
+    ticker.advance(dt, (once) => {
+      const clock = (globalThis as { performance?: { now(): number } }).performance;
+      const began = clock?.now();
+      commit(step(playground, world(), once));
+      if (clock && began !== undefined) cost = (cost ?? 0) * 0.95 + (clock.now() - began) * 0.05;
+    });
+  }
+
+  const shown = history.length - 1 - back;
+  drawRoom(history[shown].state, history[Math.max(0, shown - 1)].state, back > 0 ? 1 : ticker.fraction);
+  if (showsTouches) drawTouches(history[shown].state);
+  sparks = sparks.filter((spark) => (spark.age += dt) < 0.25);
+  for (const { x, y, size, age } of sparks) drawRing(x, y, size * (0.4 + age * 4), size * (0.5 + age * 4), { color: { ...SPARK, a: 1 - age * 4 }, layer: 7 });
+
+  // Below the room
+  drawRect(0, height, vpW, BELOW, { color: INK, layer: 20 });
+  const now = strip.x + strip.w * (last === 0 ? 1 : 1 - back / last);
+  drawRect(strip.x, strip.y + STRIP / 2 - 3, strip.w, 6, { color: PLATE, layer: 21 });
+  drawRect(strip.x, strip.y + STRIP / 2 - 3, now - strip.x, 6, { color: back > 0 ? CHOSEN : SOFT, layer: 21 });
+  drawCircle(now, strip.y + STRIP / 2, 11, { color: back > 0 ? CHOSEN : TEXT, layer: 22 });
+  for (const { label, x, y, w, h, lit } of all) {
+    drawRect(x, y, w, h, { color: lit ? CHOSEN : PLATE, layer: 21 });
+    hud.text(label, x + w / 2, y + h / 2 - 5, { scale: Math.min(1.5, (w - 6) / (label.length * 8)), tint: lit ? INK : TEXT, align: "center", layer: 22 });
+  }
+  const { physics } = history[shown].state;
+  const moving = physics.bodies.filter(({ kind }) => kind.type !== "fixed");
+  const awake = moving.filter(({ asleep }) => !asleep).length;
+  hud.text(back > 0 ? `${(back / 60).toFixed(1)} s ago. Let go to play on from here` : `${moving.length} bodies, ${awake} awake${cost === null ? "" : `, ${cost.toFixed(1)} ms a tick`}`, 12, 12, { scale: 1.5, tint: back > 0 ? CHOSEN : SOFT });
 });

@@ -1,8 +1,10 @@
 # Physics
 
-## AABB Helpers (Simple Collision)
+Two different things: helpers for boxes that never turn, which most games need, and rigid bodies that fall, bounce, stack, swing and turn.
 
-For basic overlap checks without a physics engine:
+## Boxes That Never Turn
+
+For platforms, bullets, pickups and a ball against bricks:
 
 ```typescript
 import { aabbOverlap, circleAABBResolve } from "@arcane/runtime/physics";
@@ -11,160 +13,98 @@ if (aabbOverlap(a, b)) { /* AABB vs AABB overlap */ }
 const normal = circleAABBResolve(cx, cy, radius, box);  // returns {nx, ny} or null
 ```
 
-## Rigid Body Physics
+## Rigid Bodies
 
-For games that need real physics (platformers, breakout, stacking puzzles):
-
-```typescript
-import {
-  createPhysicsWorld, stepPhysics, destroyPhysicsWorld,
-  createBody, destroyBody, getBodyState,
-  setBodyVelocity, applyForce, applyImpulse,
-  createDistanceJoint, createRevoluteJoint,
-  getContacts, queryAABB, raycast,
-} from "@arcane/runtime/physics";
-
-// 1. Create world with gravity (call once at init). Without a world, the calls below throw
-createPhysicsWorld({ gravityX: 0, gravityY: 400 });
-
-// 2. Create bodies
-const ground = createBody({
-  type: "static",
-  shape: { type: "aabb", halfW: 400, halfH: 20 },
-  x: 400, y: 580,  // position = center of body
-  material: { restitution: 0.3, friction: 0.8 },
-});
-const ball = createBody({
-  type: "dynamic",
-  shape: { type: "circle", radius: 10 },
-  x: 400, y: 100,
-  mass: 1.0,
-  material: { restitution: 0.8, friction: 0.3 },
-});
-
-// 3. In onFrame: step, read state, render
-stepPhysics(dt);
-const state = getBodyState(ball);  // { x, y, angle, vx, vy, angularVelocity }
-drawSprite({ textureId: TEX, x: state.x - 10, y: state.y - 10, w: 20, h: 20, layer: 1 });
-```
-
-## Body Types
-
-- `"static"` -- walls, ground. Immovable.
-- `"dynamic"` -- affected by forces and gravity.
-- `"kinematic"` -- moved by code, pushes dynamic bodies.
-
-## Shape Types
-
-- `{ type: "circle", radius }` -- circle centered on body position.
-- `{ type: "aabb", halfW, halfH }` -- axis-aligned box centered on body position.
-- `{ type: "polygon", vertices }` -- convex polygon (max 8 vertices, CCW winding).
+The bodies are plain data in the state of a game made with [`defineGame`](simulation.md). Every function takes the physics and returns new physics. So saves, recordings, going back, previews of agents and tests in Node work with them as with everything else.
 
 ```typescript
-// Convex polygon body (triangle)
-const wedge = createBody({
-  type: "dynamic",
-  shape: {
-    type: "polygon",
-    vertices: [
-      [0, -20],   // top
-      [20, 20],   // bottom-right
-      [-20, 20],  // bottom-left
-    ],
+import { addBody, applyImpulse, createKind, createPhysics, getBody, stepPhysics } from "@arcane/runtime/physics";
+import { defineGame } from "@arcane/runtime/sim";
+
+// What bodies are made of. Once, outside the rules
+const wall = createKind({ type: "box", halfW: 400, halfH: 20 }, { type: "fixed" });
+const ball = createKind({ type: "circle", radius: 10 }, { bounce: 0.6 });
+
+export const bounce = defineGame({
+  id: "bounce", revision: 1, tickRate: 60,
+  events: { knocked: { hard: "number" } },
+  setup() {
+    let physics = createPhysics({ gravity: { x: 0, y: 400 } });  // y goes down
+    physics = addBody(physics, { id: "floor", kind: wall, x: 400, y: 580 });  // position = its middle
+    physics = addBody(physics, { id: "ball", kind: ball, x: 400, y: 100 });
+    return { physics };
   },
-  x: 400, y: 300,
-  mass: 1.0,
+  actions: {
+    kick: { description: "Kick the ball up", run: (s) => ({ ...s, physics: applyImpulse(s.physics, "ball", 0, -300) }) },
+  },
+  systems: [{
+    id: "physics",
+    run(s, ctx) {
+      const { physics, contacts } = stepPhysics(s.physics, 1 / 60);
+      // `push` is how hard. Small for a body that rests
+      for (const { a, b, push } of contacts) if (push > 50 && (a === "ball" || b === "ball")) ctx.emit("knocked", { hard: push });
+      return { ...s, physics };
+    },
+  }],
 });
 ```
 
-## Forces & Impulses
+Draw from the state:
 
 ```typescript
-applyImpulse(ball, 0, -200);    // instant velocity change (jump)
-applyForce(ball, 100, 0);        // push for one stepPhysics(). Call it every frame for wind
-setBodyVelocity(ball, 0, 0);     // directly set velocity
+const { x, y, angle } = getBody(world.state.physics, "ball");
+drawCircle(x, y, 10, { color: rgb(255, 120, 60) });
+for (const body of world.state.physics.bodies) drawBody(body, { color: rgb(90, 90, 110), w: 40, h: 40 });  // from game
 ```
 
-## Constraints (Joints)
+## Kinds and Shapes
+
+| Kind | |
+| --- | --- |
+| `type: "free"` | Falls and is pushed. The default |
+| `type: "fixed"` | Walls and ground. Nothing moves it |
+| `type: "moved"` | Goes as its velocity says, and pushes free bodies: lifts, flippers, doors. Set `vx`, `vy` or `spin` with `setBody` |
+| `mass`, `bounce`, `friction` | Default: 1, 0.3 and 0.5 |
+| `layer`, `mask` | Two bodies collide if each one's `layer` has a bit in common with the other one's `mask`. Default: 1 and 0xffff, which is everything |
+
+| Shape | |
+| --- | --- |
+| `{ type: "circle", radius }` | |
+| `{ type: "box", halfW, halfH }` | Never turns. Good for walls and characters |
+| `createBox(halfW, halfH)` | A box that turns |
+| `{ type: "polygon", points: [[0, -20], [20, 20], [-20, 20]] }` | Convex, from 3 points |
+
+## Changing Bodies
 
 ```typescript
-const joint = createDistanceJoint(bodyA, bodyB, 50);           // fixed distance
-const hinge = createRevoluteJoint(bodyA, bodyB, pivotX, pivotY); // rotation around point
+physics = setBody(physics, "lift", { vy: -40 });                 // place, speed, angle, spin or kind
+physics = applyImpulse(physics, "ball", 0, -200);                // a hit, once
+stepPhysics(physics, 1 / 60, { ball: { x: 100 } });              // wind: a force for this tick, by body
+physics = removeBody(physics, "ball");                           // takes its joints along
 ```
 
-Both bodies must exist. `destroyBody` also removes the joints of the body.
+Give each body a name of its own. For many alike, count in the state: `` id: `crate-${s.made}` ``.
 
-Soft variants (`createSoftDistanceJoint`, `createSoftRevoluteJoint`) use spring-damper dynamics for ropes, bungees, and springy connections — see `types/physics.d.ts` for parameters.
-
-## Collision Queries
+## Joints
 
 ```typescript
-// Contact pairs from last step
-for (const c of getContacts()) {
-  if (c.bodyA === ball || c.bodyB === ball) { /* ball hit something */ }
-}
-
-// Area query
-const bodies = queryAABB(x, y, w, h);
-
-// Raycast
-const hit = raycast(originX, originY, dirX, dirY, maxDist);
+physics = addPin(physics, "hinge", "post", "door", [120, 300]);                             // turn around a point
+physics = addJoint(physics, { id: "rope", a: "hook", b: "lamp", hold: { length: 50 } });    // stay so far apart
+physics = addJoint(physics, { id: "spring", a: "car", b: "wheel", hold: { length: 30 }, spring: { frequency: 5, damping: 0.7 } });
+physics = removeJoint(physics, "rope");
 ```
 
-## Contact Manifolds (Debug/Visualization)
-
-For visualizing physics contacts or building advanced collision response:
+## Asking Where Things Are
 
 ```typescript
-import { getManifolds } from "@arcane/runtime/physics";
-
-// Get all active contact manifolds
-for (const manifold of getManifolds()) {
-  // manifold.bodyA, manifold.bodyB -- the colliding bodies
-  // manifold.normalX, manifold.normalY -- collision normal (A → B)
-  // manifold.points -- array of 1-2 contact points
-
-  for (const point of manifold.points) {
-    // point.localAX, localAY -- contact position in body A's local space
-    // point.localBX, localBY -- contact position in body B's local space
-    // point.penetration -- overlap depth (negative = speculative contact)
-
-    // Example: draw contact point in world space
-    const stateA = getBodyState(manifold.bodyA);
-    const worldX = stateA.x + point.localAX;
-    const worldY = stateA.y + point.localAY;
-    drawCircle(worldX, worldY, 3, { color: rgb(255, 0, 0) });
-  }
-}
+const ground = castRay(s.physics, hero.x, hero.y, 0, 1, 20, { ignore: ["hero"] });  // does the hero stand on something?
+bodiesAt(s.physics, mouse.x, mouse.y);                                              // names of the bodies under a point
+bodiesIn(s.physics, { x: 0, y: 0, w: 200, h: 100 });                                // and in a box
 ```
 
-**Note:** Sleeping bodies don't generate manifolds (performance optimization). Wake a body with `applyImpulse(body, 0, 0)` if needed.
+## Good to Know
 
-## Collision Layers
-
-`layer` = what this body is. `mask` = what it collides with.
-Two bodies collide when `(a.layer & b.mask) != 0 && (b.layer & a.mask) != 0`.
-Default: `layer=0x0001`, `mask=0xFFFF` (collides with everything).
-
-```typescript
-const player = createBody({
-  type: "dynamic",
-  shape: { type: "aabb", halfW: 12, halfH: 16 },
-  x: 100, y: 100,
-  layer: 0x0001,  // player layer
-  mask: 0x0003,   // collides with layers 1 and 2
-});
-const enemy = createBody({
-  type: "dynamic",
-  shape: { type: "circle", radius: 10 },
-  x: 300, y: 100,
-  layer: 0x0002,  // enemy layer
-  mask: 0x0001,   // collides with player layer only
-});
-```
-
-## Solver Architecture
-
-Arcane uses a **Temporal Gauss-Seidel with Soft Constraints** solver. It runs 4 sub-steps per fixed step of 1/60 s, with speculative contacts and warm starting. The engine's tests cover stacks of up to 12 boxes.
-
-**Fast bodies stop at thin walls**, within limits. The engine's tests fly a ball of radius 5, a box and a square polygon of the same size at a static wall 2 units wide. None gets through from 1,500 to 20,000 units per second, from 80 starting distances each. Not covered, and seen to fail in trials: polygons that spin, a long thin one from 1,000 units per second and a square at 6,000, and a resting body next to a wall that is hit by one at 6,000. Make walls thicker or limit the speed there, and test your fastest body.
+- **Fixed ticks.** Always step by the same time, `1 / tickRate`. A recording plays again exactly, in every host.
+- **Cost.** In Node on a slow shared computer, a tick took about 0.1 ms for a pinball table and 1.3 ms for 100 bodies that all move. Bodies that rest fall asleep and cost little. Beyond a few hundred, think again.
+- **Fast bodies stop at thin walls**, within limits. Not covered, and seen to fail in trials: polygons that spin, a long thin one from 1,000 units a second, a square at 6,000, and a resting body next to a wall that is hit by one at 6,000. Make walls thicker or limit the speed there, and test your fastest body.
+- The demos `pinball` and `physics-playground` of the engine are whole games on it.

@@ -1,11 +1,10 @@
 import type { AudioBusName, AudioCommand, Draws, FrameOutput, Host, Mist, SdfShape } from "./types.ts";
-import type { Physics } from "./physics.ts";
 
 /** The operations of core/src/scripting/render_ops.rs, by name. */
 type Ops = Record<string, (...args: any[]) => any>;
 
 /** The host that `arcane dev` provides: a window, a GPU, sound and files, all behind Rust. */
-export function createNativeHost(ops: Ops, physics: Physics): Host {
+export function createNativeHost(ops: Ops): Host {
   return {
     readFrame: () => ops.op_read_frame(),
     submitFrame: (frame) => submitFrame(ops, frame),
@@ -39,7 +38,6 @@ export function createNativeHost(ops: Ops, physics: Physics): Host {
       remove: (key) => { named(() => ops.op_delete_file(key)); },
       list: () => ops.op_list_save_files(),
     },
-    physics,
   };
 }
 

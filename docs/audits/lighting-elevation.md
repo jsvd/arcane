@@ -208,7 +208,7 @@ So what this page says about shadow rays still holds: walls stop light, the boun
 
 ## Timing a real graphics chip
 
-**One phone was timed twice, and one Mac.** The [benchmark](../../scripts/lighting/benchmark/index.ts) is a page with one button. It takes about a minute, shows a table and copies a text. It sends nothing.
+**One phone was timed twice, and one Mac three times.** The [benchmark](../../scripts/lighting/benchmark/index.ts) is a page with one button. It takes about a minute, shows a table and copies a text. It sends nothing.
 
 ```sh
 node runtime/browser/build.mjs scripts/lighting/benchmark/index.ts --out dist/light --title "Light benchmark"
@@ -229,6 +229,8 @@ Without a cable a phone needs an `https` address, as for [every build](../browse
 | The same | 1280 × 720 | Slope | 0.09 | **4.4** | 3.5 | 59.4 | 0.20 | 0.29 | **7.7** | The same |
 | [A Mac](lighting-elevation/devices/mac-2026-12-25.txt), M1 Max, macOS 15.3, the Claude app (Chrome 156). Version 2, after #200 | 1622 × 1594 | The chip's own clock | 0.04 | 3.0 | 2.3 | **41.6** | 0.12 | 0.19 | 1.1 | [Light in space with rays](#the-first-computer-a-mac) |
 | The same | 1280 × 720 | The same | 0.04 | 1.1 | 0.88 | **16.4** | 0.02 | 0.05 | 1.6 | The same |
+| [The same Mac, busy](lighting-elevation/devices/mac-2026-12-26.txt), one day later. Version 3 | 1622 × 1594 | The same | 0.05 | **4.1** | 3.1 | **56.8** | 0.17 | 0.28 | 1.1 | [Other work takes a part](#the-mac-while-it-does-other-things) |
+| [Busier, and on battery](lighting-elevation/devices/mac-2-2026-12-26.txt) | 1622 × 1594 | The same | 0.06 | **5.2** | **4.1** | **73.8** | 0.22 | 0.37 | 1.4 | The same |
 
 Milliseconds. **Bold** is more than a rule allows: 4, and 8 for 256 boxes on a computer.
 
@@ -325,6 +327,21 @@ By the [rules from before any result](#before-any-result):
 - **Global illumination is fine** here, with 1.1 ms.
 
 A test of one box costs 0.016 ns for a pixel, where the phone needs 0.053. This is one Mac in one browser. A native window, Windows, Linux and chips of other makers were not timed.
+
+### The Mac while it does other things
+
+Two runs of version 3 on 26 December, for [#243](https://github.com/jsvd/arcane/issues/243). The first had other pages open. The second ran on battery, with a few other sessions at work. The page gave no warning, because the work was as slow at the end as at the start. What light adds with 4 lamps to a level in tiles, on 1622 × 1594 pixels:
+
+| Boxes | Quiet, 25 December | Busy | Busier, on battery |
+| ---: | ---: | ---: | ---: |
+| 16 | 1.3 | 1.6 | 2.1 |
+| 64 | 1.8 | 2.3 | 2.8 |
+| **256** | not in version 2 | **4.8** | **5.6** |
+
+- **A busy Mac takes 1.3 and 1.7 times as long**, by the middle of the 31 rows that took 0.4 ms or more on the quiet one. The spread within a run grew from below 1 to 5 and 10 percent.
+- **A level with 256 boxes is above the 4 ms of the rule in both.** At 1280 × 720 it takes 2.1 and 2.4 ms.
+- **On a quiet Mac it would take 3.3 to 3.9 ms.** Both runs give this range, by the rows for 16 and 64 boxes and by all rows. It is a calculation, and no quiet run has confirmed it.
+- **For a game, the busy numbers count more.** Players have other things open. So plan with half of what a quiet computer allows.
 
 ### Skipping boxes that cannot matter
 

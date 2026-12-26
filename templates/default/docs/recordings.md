@@ -67,7 +67,7 @@ branches.delete("jump early");                        // forget the branch
 
 - **Seeking is silent.** It returns a world and no events, so no sound plays twice. This works because rules only emit events. A rule that calls `playSound`, `shakeCamera`, `spawnBurst`, `saves.save` or something like them throws.
 - `encodeRecording(live.recording())` of a branch is complete. It holds the world where it began and `start.lineage`, the forks that led to it.
-- Both throw, and change nothing, for a tick that is not in the recording or was dropped, for rules with another `revision` or another result, and while a native physics world exists.
+- Both throw, and change nothing, for a tick that is not in the recording or was dropped, and for rules with another `revision` or another result.
 - Give each branch its own ticker, and register the agent again after a switch if it should `rewind` to the start of that branch.
 
 To try another rule from a tick you already played, use `compareBranches` from `@arcane/runtime/testing`. It plays both versions with the same inputs, or lets a scripted player react to each, and names the first tick and field that differ and the rule that changed it. Give `registerAgent` a `createBranchSession`, and an agent can compare rules in the running game while you take over either branch. Your run waits, and its save files cannot be written meanwhile.

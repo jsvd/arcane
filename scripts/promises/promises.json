@@ -706,10 +706,29 @@
         "runtime/ui/shapes.test.ts > have pieces that share their corners, so that nothing shows between them"
       ]
     },
+    "asleep-in-the-air": {
+      "breaks": "With weak gravity a body stops in the air, because it is slow there",
+      "caughtBy": [
+        "runtime/physics/behavior.test.ts > never comes to a body in the air, also when it is slow at the top of a throw"
+      ]
+    },
+    "asleep-on-a-beam": {
+      "breaks": "A crate goes on sleeping in the air after the beam below it has turned away",
+      "caughtBy": [
+        "runtime/physics/behavior.test.ts > wakes and sinks with a beam that begins to turn, however slowly"
+      ]
+    },
     "assumption-is-progress": {
       "breaks": "A new assumption is listed as something that was only added",
       "caughtBy": [
         "scripts/promises/inventory.test.ts > shows assumptions that came and went"
+      ]
+    },
+    "ball-on-an-edge-divides": {
+      "breaks": "A ball whose center is exactly on an edge of a polygon has no direction and leaves the world, as before #155",
+      "caughtBy": [
+        "runtime/physics/narrow.test.ts > has a contact when it reaches a block, for every whole number up to 127",
+        "runtime/physics/narrow.test.ts > gives real numbers for any triangle, also without area"
       ]
     },
     "between-two-walls": {
@@ -747,6 +766,12 @@
       "breaks": "The order of the data decides which of two volumes at the same distance is hit first",
       "caughtBy": [
         "runtime/spatial/trace.test.ts > sorts by distance, then by ID, for any order of the data"
+      ]
+    },
+    "bodies-pull-through": {
+      "breaks": "Bodies that touch are not pushed apart",
+      "caughtBy": [
+        "scripts/physics/yard.test.ts > moves: the rope falls, the stacks are hit and balls knock on the seesaw"
       ]
     },
     "bones-in-a-circle": {
@@ -1056,6 +1081,12 @@
         "runtime/browser/browser.test.ts > come back as an echo, which stops with them"
       ]
     },
+    "edge-without-end": {
+      "breaks": "A ball meets a side of a polygon beyond its corner",
+      "caughtBy": [
+        "runtime/physics/narrow.test.ts > meets an edge between its ends"
+      ]
+    },
     "editable-state": {
       "breaks": "Rules can edit the state they are given",
       "caughtBy": [
@@ -1319,6 +1350,12 @@
       "breaks": "Actors walk on the heads of other actors",
       "caughtBy": [
         "demos/two-storey-ruin/navigation.test.ts > notices blocked stairs, and says which step of an old path is affected"
+      ]
+    },
+    "heavy-to-turn": {
+      "breaks": "A disc turns as if all its mass were on its rim",
+      "caughtBy": [
+        "runtime/physics/behavior.test.ts > says how hard it is to turn: worked out by hand for a disc and a square, and a box that never turns"
       ]
     },
     "height-out-of-order": {
@@ -1939,10 +1976,9 @@
       ]
     },
     "rules-read-devices": {
-      "breaks": "Rules can read the clock, input and native physics",
+      "breaks": "Rules can read the clock and input",
       "caughtBy": [
-        "runtime/sim/recording.test.ts > native physics is refused, with what to do instead",
-        "runtime/sim/recording.test.ts > so are the clock, input, camera, window size and GPU resources"
+        "runtime/sim/recording.test.ts > the clock, input, camera, window size and GPU resources"
       ]
     },
     "same-name-same-promise": {
@@ -2009,12 +2045,6 @@
         "runtime/pathfinding/guarantees.test.ts > does not disturb a search that runs inside another"
       ]
     },
-    "seek-past-physics": {
-      "breaks": "A game beside native physics goes back while its bodies stay",
-      "caughtBy": [
-        "runtime/sim/seek-physics.test.ts > cannot seek or fork while a physics world exists, and nothing changes"
-      ]
-    },
     "shader-params-for-all": {
       "breaks": "What is set last for a shader counts for all sprites of the frame",
       "caughtBy": [
@@ -2067,6 +2097,12 @@
         "runtime/assets/build.test.ts > leaves a whole build behind, wherever the disk fails"
       ]
     },
+    "short-edge-divides": {
+      "breaks": "A polygon with corners that almost coincide divides by zero",
+      "caughtBy": [
+        "runtime/physics/narrow.test.ts > gives real numbers for any triangle, also without area"
+      ]
+    },
     "short-path-search": {
       "breaks": "findPath gives up after 100 tiles and says there is no path",
       "caughtBy": [
@@ -2115,18 +2151,6 @@
         "runtime/sim/manifest.test.ts > report two reactions to one event that use the same field without a declared order"
       ]
     },
-    "silent-physics": {
-      "breaks": "In Node, physics calls do nothing and return zeros, as before #81",
-      "caughtBy": [
-        "runtime/physics/simulation.test.ts > stepPhysics says that there is none"
-      ]
-    },
-    "silent-without-world": {
-      "breaks": "Physics calls before createPhysicsWorld() do nothing and return an ID that no body has",
-      "caughtBy": [
-        "runtime/physics/simulation.test.ts > needs a world in a host that has physics"
-      ]
-    },
     "single-reaction": {
       "breaks": "Only the first matching reaction hears about an event",
       "caughtBy": [
@@ -2149,6 +2173,12 @@
       "breaks": "A page cuts the soft edges of a sprite with a depth",
       "caughtBy": [
         "runtime/browser/browser.test.ts > draw sprites with a depth over those without one, first those that are cut out"
+      ]
+    },
+    "solver-in-a-hurry": {
+      "breaks": "Bodies move a little differently than when the physics in Rust confirmed them, so old recordings go on differently",
+      "caughtBy": [
+        "scripts/physics/motion.test.ts > is the same to the last bit as when the physics in Rust confirmed it: random mix 1"
       ]
     },
     "sound-from-afar": {
@@ -2337,6 +2367,12 @@
       "caughtBy": [
         "runtime/spatial/spatial.test.ts > lets things touch on every side",
         "runtime/spatial/level.test.ts > lets solids touch, and lets a block stand in the hole of a floor"
+      ]
+    },
+    "touching-ball-is-dropped": {
+      "breaks": "A ball that only just touches a polygon has no contact",
+      "caughtBy": [
+        "runtime/physics/narrow.test.ts > has a contact when it reaches a block, for every whole number up to 127"
       ]
     },
     "traced-game-differs": {

@@ -43,14 +43,10 @@ const retired = {
   "R1 R2 R3 R4 R5 R6 R7": "transaction and the mutation primitives were removed. step is covered by runtime/sim/sim.test.ts",
   "E1 E2 E3 E4 E5": "store observers were removed. Reactions and their order are covered by runtime/sim/sim.test.ts",
   "T1 T2": "the roguelike screen runs on step, so keys and agents make the same step, and nobody can edit its state. runtime/agent/sim.test.ts and demos/roguelike/roguelike-visual.test.ts cover both",
+  "A4": "native physics was removed (RFC 2). Bodies are in the state",
   "H1 H2": "the store history was removed. A recording is now the actions of each step",
 };
 for (const [ids, reason] of Object.entries(retired)) console.log(`retired  ${ids}: ${reason}`);
-
-// --- Adoption (A) ---
-
-claim("A4", "no op captures or restores the physics world",
-  () => matching(sources("core/src/scripting/*.rs"), /op_\w*physics_state/), []);
 
 // --- Owners outside the game state (O) ---
 

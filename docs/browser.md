@@ -102,7 +102,6 @@ Names, the triggers' points of 0.75 and 0.65, and the first gamepad of several a
 
 | Feature | What the player gets | The build says |
 | --- | --- | --- |
-| Rigid body physics | Nothing: the game does not start | An error. `--allow` does not help |
 | Gamepads whose layout the browser does not know | Its name, and no input | Nothing. The console says so when one is connected |
 | Rumble | None, as in the native window | Nothing |
 | Text input on a phone | No keyboard opens | Nothing |
@@ -111,7 +110,7 @@ Names, the triggers' points of 0.75 and 0.65, and the first gamepad of several a
 
 A kind of draw, light, effect, asset or sound command that this host has never heard of is named and left out, and the build stops at it. `--allow` with that name builds anyway. So a new feature of the engine cannot disappear without a word.
 
-Of the 36 demos that open a window, 34 build as they are. `demos/roguelike/encounter-visual.ts` needs `--debug`, because it compares rules with agent tools, and `physics-playground` cannot be built. `node scripts/check-browser.mjs --demos` compares this with the build of each.
+Of the 37 demos that open a window, 36 build as they are. `demos/roguelike/encounter-visual.ts` needs `--debug`, because it compares rules with agent tools. `node scripts/check-browser.mjs --demos` compares this with the build of each.
 
 ## Rules that give the same everywhere
 

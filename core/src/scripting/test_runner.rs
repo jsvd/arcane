@@ -138,7 +138,7 @@ async fn run_test_file_async(
         results: Vec::new(),
     }));
 
-    // The same runtime as `arcane describe`, with physics but without a window.
+    // The same runtime as `arcane describe`, without a window.
     let mut extensions = base_extensions();
     extensions.push(test_runner_ext::init());
     if listener.is_some() {

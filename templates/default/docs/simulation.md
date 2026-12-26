@@ -69,7 +69,7 @@ Arguments and event fields are `"int"`, `"number"`, `"string"`, `"boolean"` or a
 - **Keep the state plain.** Numbers, strings, booleans, arrays and plain objects. A `Map`, a function or `NaN` is refused at once, with its path.
 - **Draw with `ctx.rng`** (`int`, `float`, `pick`, `shuffle`, `roll`), never `Math.random()`. The cursor is in the world, so a saved game continues with the same draws.
 - **Work values out** instead of storing them. `attackOf(state)` cannot be out of date after an equip. A stored `attack` can.
-- **Do not import rendering.** Rules emit events. The screen reads them. Reading keys, frame time, the camera, the window size or physics bodies in a rule throws.
+- **Do not import rendering.** Rules emit events. The screen reads them. Reading keys, frame time, the camera or the window size in a rule throws.
 - **Use `sin` and `cos` from `@arcane/runtime/sim`.** `Math.sin` and `Math.cos` can differ in the last digit between Node and the game window.
 
 ## Order

@@ -1,66 +1,37 @@
 /**
- * Lightweight entity handles binding position + sprite + physics body.
+ * Lightweight entity handles: a position with a sprite.
  */
 
 import type { Entity, EntityOptions, EntitySprite, DrawBodyOptions } from "./types.ts";
-import type { BodyId } from "../physics/types.ts";
-import { createBody, getBodyState, destroyBody } from "../physics/body.ts";
+import type { Body } from "../physics/types.ts";
 import { drawSprite } from "../rendering/sprites.ts";
 
 /**
  * Create a lightweight game entity.
  *
- * Binds a world position to an optional physics body and sprite configuration.
- * If a body definition is provided, a physics body is created at (x, y).
+ * Binds a world position to a sprite configuration. For things that fall and bounce, keep bodies in the state
+ * of a game made with `defineGame`, and draw them with {@link drawBody}.
  *
  * @param x - Initial world X position.
  * @param y - Initial world Y position.
- * @param opts - Optional entity configuration (sprite, body, tag).
+ * @param opts - Optional entity configuration (sprite, tag).
  * @returns A new Entity object.
  *
  * @example
  * const player = createEntity(100, 200, {
  *   sprite: { color: rgb(0, 128, 255), w: 32, h: 32 },
- *   body: { type: "dynamic", shape: { type: "aabb", halfW: 16, halfH: 16 } },
  *   tag: "player",
  * });
  */
 export function createEntity(x: number, y: number, opts?: EntityOptions): Entity {
-  let bodyId: BodyId | null = null;
-  if (opts?.body) {
-    bodyId = createBody({ ...opts.body, x, y } as any);
-  }
   return {
     x,
     y,
     angle: 0,
-    bodyId,
     sprite: opts?.sprite ?? null,
     tag: opts?.tag ?? "",
     active: true,
   };
-}
-
-/**
- * Sync entity positions from their physics bodies.
- * Call once per frame after stepPhysics().
- *
- * Entities without a physics body or that are inactive are skipped.
- *
- * @param entities - Array of entities to synchronize.
- *
- * @example
- * stepPhysics(dt);
- * syncEntities(entities);
- */
-export function syncEntities(entities: Entity[]): void {
-  for (const ent of entities) {
-    if (!ent.active || ent.bodyId === null) continue;
-    const state = getBodyState(ent.bodyId);
-    ent.x = state.x;
-    ent.y = state.y;
-    ent.angle = state.angle;
-  }
 }
 
 /**
@@ -105,34 +76,30 @@ export function drawEntities(entities: Entity[]): void {
 }
 
 /**
- * Draw a sprite centered on a physics body's current position and rotation.
+ * Draw a sprite centered on a body of `physics`, turned as it is.
  *
- * Reads the body's position and angle via getBodyState(), then draws a sprite
- * centered on that position with the body's rotation applied.
- *
- * @param id - The physics body ID to draw.
+ * @param body - From `getBody()` or `physics.bodies`.
  * @param opts - Sprite dimensions and visual options.
  *
  * @example
- * drawBody(boxId, { color: rgb(180, 120, 60), w: 40, h: 30, layer: 2 });
+ * for (const body of state.physics.bodies) drawBody(body, { color: rgb(180, 120, 60), w: 40, h: 30, layer: 2 });
  */
-export function drawBody(id: BodyId, opts: DrawBodyOptions): void {
-  const state = getBodyState(id);
+export function drawBody(body: Pick<Body, "x" | "y" | "angle">, opts: DrawBodyOptions): void {
   drawSprite({
     ...opts,
-    x: state.x - opts.w / 2,
-    y: state.y - opts.h / 2,
-    rotation: state.angle,
+    x: body.x - opts.w / 2,
+    y: body.y - opts.h / 2,
+    rotation: body.angle,
     originX: 0.5,
     originY: 0.5,
   });
 }
 
 /**
- * Destroy an entity: removes its physics body and marks it inactive.
+ * Mark an entity as inactive.
  *
- * After destruction the entity will be skipped by syncEntities() and
- * drawEntities(). Its bodyId is set to null.
+ * After destruction the entity will be skipped by drawEntities()
+ * and by the functions that find entities.
  *
  * @param entity - The entity to destroy.
  *
@@ -140,10 +107,6 @@ export function drawBody(id: BodyId, opts: DrawBodyOptions): void {
  * destroyEntity(bullet);
  */
 export function destroyEntity(entity: Entity): void {
-  if (entity.bodyId !== null) {
-    destroyBody(entity.bodyId);
-    entity.bodyId = null;
-  }
   entity.active = false;
 }
 

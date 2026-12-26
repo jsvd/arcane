@@ -1,63 +1,95 @@
-import type { BodyId, Contact, ContactManifold, RayHit } from "./types.ts";
-import { _requireWorld } from "./world.ts";
+// Questions about where bodies are. They change nothing, so rules, drawing and tests can ask them.
+import { placed } from "./narrow.ts";
+import type { Mover } from "./narrow.ts";
+import { edgesOf, moverOf } from "./solve.ts";
+import type { Physics, RayHit } from "./types.ts";
 
-/**
- * Query all bodies overlapping an axis-aligned bounding box.
- */
-export function queryAABB(minX: number, minY: number, maxX: number, maxY: number): BodyId[] {
-  return _requireWorld("queryAABB").queryAABB(minX, minY, maxX, maxY);
+type Choice = Readonly<{
+  /** Only bodies with a `layer` that has a bit in common with this. All of them by default. */
+  mask?: number;
+  /** Bodies that do not count, such as the one that asks. */
+  ignore?: readonly string[];
+}>;
+
+function chosen({ bodies }: Physics, { mask = -1, ignore = [] }: Choice): Physics["bodies"] {
+  return bodies.filter(({ id, kind }) => (kind.layer & mask) !== 0 && !ignore.includes(id));
 }
 
 /**
- * Cast a ray and return the first hit, or null if nothing hit.
- * Direction does not need to be normalized.
- *
- * @param originX - Ray origin X.
- * @param originY - Ray origin Y.
- * @param dirX - Ray direction X (unnormalized).
- * @param dirY - Ray direction Y (unnormalized).
- * @param maxDistance - Maximum ray distance. Default: 1000.
- */
-export function raycast(originX: number, originY: number, dirX: number, dirY: number, maxDistance?: number): RayHit | null {
-  return _requireWorld("raycast").raycast(originX, originY, dirX, dirY, maxDistance ?? 1000);
-}
-
-/**
- * Get all contacts from the last physics step.
- */
-export function getContacts(): Contact[] {
-  return _requireWorld("getContacts").contacts();
-}
-
-/**
- * Get all contact manifolds from the physics simulation.
- *
- * Contact manifolds provide detailed collision information used by the
- * TGS Soft solver. Each manifold represents a collision between two bodies
- * and can contain 1-2 contact points (2D collisions produce at most 2).
- *
- * Use this for:
- * - Visualizing contact points for debugging
- * - Custom collision response logic
- * - Physics debugging overlays
- *
- * **Note:** Sleeping bodies don't generate manifolds (performance optimization).
- * Wake a body with `applyImpulse(body, 0, 0)` if you need its manifolds.
- *
- * @returns Array of contact manifolds.
+ * The first body that a straight line meets, or null. A body that the line starts in is met at once, with a distance of 0.
  *
  * @example
- * // Draw contact points for debugging
- * for (const m of getManifolds()) {
- *   const stateA = getBodyState(m.bodyA);
- *   for (const pt of m.points) {
- *     // Transform local anchor to world space
- *     const wx = stateA.x + pt.localAX;
- *     const wy = stateA.y + pt.localAY;
- *     drawCircle({ x: wx, y: wy, radius: 3, color: rgb(255, 0, 0) });
- *   }
- * }
+ * // Does the hero stand on something?
+ * const ground = castRay(s.physics, hero.x, hero.y, 0, 1, 20, { ignore: ["hero"] });
  */
-export function getManifolds(): ContactManifold[] {
-  return _requireWorld("getManifolds").manifolds();
+export function castRay(physics: Physics, x: number, y: number, dirX: number, dirY: number, length = Infinity, choice: Choice = {}): RayHit | null {
+  const size = Math.sqrt(dirX * dirX + dirY * dirY);
+  if (!(size > 0)) throw new Error("A ray needs a direction");
+  const [dx, dy] = [dirX / size, dirY / size];
+  let first: RayHit | null = null;
+  for (const body of chosen(physics, choice)) {
+    const found = meet(moverOf(body), x, y, dx, dy);
+    if (!found || found.distance > length || (first && found.distance >= first.distance)) continue;
+    // Without `+ 0` a side that faces straight on has a -0, which is not equal to 0 in a state
+    first = { id: body.id, x: x + dx * found.distance, y: y + dy * found.distance, distance: found.distance, nx: found.nx + 0, ny: found.ny + 0 };
+  }
+  return first;
+}
+
+type Meeting = { distance: number; nx: number; ny: number };
+function meet(m: Mover, x: number, y: number, dx: number, dy: number): Meeting | null {
+  if (contains(m, x, y)) return { distance: 0, nx: -dx, ny: -dy };
+  if (m.kind.shape.type === "circle") {
+    const { radius } = m.kind.shape;
+    const [fx, fy] = [x - m.x, y - m.y];
+    const b = fx * dx + fy * dy;
+    const root = b * b - (fx * fx + fy * fy - radius * radius);
+    if (b >= 0 || root < 0) return null;
+    const distance = -b - Math.sqrt(root);
+    return { distance, nx: (fx + dx * distance) / radius, ny: (fy + dy * distance) / radius };
+  }
+  const corners = placed(m);
+  let best: Meeting | null = null;
+  for (let i = 0; i < corners.length; i += 2) {
+    const next = (i + 2) % corners.length;
+    const [ex, ey] = [corners[next] - corners[i], corners[next + 1] - corners[i + 1]];
+    const across = dx * ey - dy * ex;
+    if (across === 0) continue; // Along the side
+    const [ax, ay] = [corners[i] - x, corners[i + 1] - y];
+    const distance = (ax * ey - ay * ex) / across;
+    const share = (ax * dy - ay * dx) / across;
+    if (distance < 0 || share < 0 || share > 1 || (best && distance >= best.distance)) continue;
+    const side = Math.sqrt(ex * ex + ey * ey);
+    const toRay = ey * dx - ex * dy > 0 ? -1 : 1;
+    best = { distance, nx: ey / side * toRay, ny: -ex / side * toRay };
+  }
+  return best;
+}
+
+function contains(m: Mover, x: number, y: number): boolean {
+  if (m.kind.shape.type === "circle") {
+    const [dx, dy] = [x - m.x, y - m.y];
+    return dx * dx + dy * dy <= m.kind.shape.radius * m.kind.shape.radius;
+  }
+  const corners = placed(m);
+  let inside = false;
+  for (let i = 0; i < corners.length; i += 2) {
+    const next = (i + 2) % corners.length;
+    const [ax, ay, bx, by] = [corners[i], corners[i + 1], corners[next], corners[next + 1]];
+    if (ay > y !== by > y && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
+  }
+  return inside;
+}
+
+/** The bodies under a spot, such as a finger, in their order. */
+export function bodiesAt(physics: Physics, x: number, y: number, choice: Choice = {}): string[] {
+  return chosen(physics, choice).filter((body) => contains(moverOf(body), x, y)).map(({ id }) => id);
+}
+
+/** The bodies whose outer edges reach into a rectangle, in their order. For a turned one, its corner may still be outside. */
+export function bodiesIn(physics: Physics, { x, y, w, h }: Readonly<{ x: number; y: number; w: number; h: number }>, choice: Choice = {}): string[] {
+  return chosen(physics, choice).filter((body) => {
+    const { x0, y0, x1, y1 } = edgesOf(moverOf(body));
+    return x0 <= x + w && x1 >= x && y0 <= y + h && y1 >= y;
+  }).map(({ id }) => id);
 }

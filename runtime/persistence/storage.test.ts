@@ -4,7 +4,6 @@ import { createFileStorage } from "./file-storage.ts";
 import { createSaveStore } from "./save.ts";
 import type { StorageBackend } from "./types.ts";
 import { createNativeHost } from "../host/native.ts";
-import type { Physics } from "../host/physics.ts";
 
 describe("createMemoryStorage", () => {
   it("write then read returns same value", () => {
@@ -102,7 +101,7 @@ describe("the save files of the native host", () => {
       op_delete_file: (key: string) => { files.delete(checked(key)); },
       op_list_save_files: () => [...files.keys()],
     };
-    run(createNativeHost(ops, {} as Physics).storage);
+    run(createNativeHost(ops).storage);
   }
 
   it("tells a missing file from an empty one", () => {

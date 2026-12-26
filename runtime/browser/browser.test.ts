@@ -937,10 +937,9 @@ describe("the host of a page", () => {
     assert.throws(() => host.readText("other.txt"), /--include other\.txt/);
   });
 
-  it("refuses the save keys that a file cannot have, and has no physics", () => {
+  it("refuses the save keys that a file cannot have", () => {
     const { host } = createPage();
     assert.throws(() => host.storage.write("a.b", ""), /invalid save key/);
-    assert.equal(host.physics, undefined);
   });
 });
 

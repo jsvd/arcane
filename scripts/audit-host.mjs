@@ -64,10 +64,9 @@ const groups = [
   ["Textures and fonts", /texture|atlas/, "fetch and createImageBitmap, both asynchronous"],
   ["Audio", /sound|volume|instance|spatial/, "Web Audio, after a user gesture"],
   ["Files", /file|read_text/, "localStorage. IndexedDB would break the synchronous API"],
-  ["Physics", null, "Compile the Rust module to WebAssembly"],
   ["Agent, tests, UUID", /agent|report_test|uuid/, "Built in or trivial"],
 ];
-const groupOf = (op) => groups.find(([, pattern]) => (pattern ? pattern.test(op.name) : op.file === "physics_ops.rs"))?.[0];
+const groupOf = (op) => groups.find(([, pattern]) => pattern.test(op.name))?.[0];
 const members = Map.groupBy(ops.values(), groupOf);
 
 console.log("| Operations | Ops | Called by | `arcane test` | `describe`, `inspect` | `arcane dev` | In a browser |");
@@ -94,66 +93,20 @@ console.log();
 claim("N1", "every op belongs to one group", members.get(undefined)?.map(({ name }) => name) ?? [], []);
 claim("N2", "ops per host", { all: ops.size, test: hosts.test.size, describe: hosts.describe.size, dev: hosts.dev.size },
   { all: 68, test: 27, describe: 26, dev: 67 });
-claim("N3", "fixed: arcane test has the same physics as arcane describe",
-  [hosts.test.has("op_physics_step"), hosts.describe.has("op_physics_step")], [true, true]);
 
 const engineHosts = runtimeFiles.filter((path) => /\bDeno\??\./.test(read(path)));
-claim("N4", "fixed: one module looks for the native engine, by two ops", {
+claim("N4", "fixed: one module looks for the native engine, by one op", {
   engineHosts, looksFor: [...read("runtime/host/index.ts").matchAll(/ops\?\.(op_\w+)\s*\?/g)].map(([, name]) => name),
-}, { engineHosts: ["runtime/host/index.ts"], looksFor: ["op_create_physics_world", "op_read_frame"] });
+}, { engineHosts: ["runtime/host/index.ts"], looksFor: ["op_read_frame"] });
 
 claim("N5", "fixed: every op in arcane dev has a caller. The Rust side of the host uses these two",
   [...hosts.dev].filter((name) => callers(name).length === 0),
   ["op_crypto_random_uuid", "op_agent_store_eval_result"]);
-claim("N7", "the physics module depends only on std and itself",
-  [...new Set(globSync("core/src/physics/*.rs").flatMap((path) => [...read(path).matchAll(/^use (\w+)/gm)].map(([, crate]) => crate)))].sort(),
-  ["std", "super"]);
-
-// --- What a game observes (F) ---
-
-const probe = {};
-await import("./host/fallback-probe.ts");
-probe.node = globalThis.__probe();
-
-const arcane = process.env.ARCANE, bench = process.env.HOST_BENCH;
-const run = (file, args) => {
-  try {
-    return execFileSync(file, args, { encoding: "utf8", env: { ...process.env, ARCANE_SKIP_TYPE_CHECK: "1" }, stdio: ["ignore", "pipe", "ignore"] });
-  } catch (error) {
-    return error.stdout;
-  }
-};
-const entry = "scripts/host/fallback-probe.ts";
-if (arcane) {
-  probe.describe = JSON.parse(run(arcane, ["describe", entry]));
-  // `arcane test` prints only failures, so the probe reports through one.
-  const test = "scripts/host/probe-output.test.ts";
-  writeFileSync(test, `import { it } from "../../runtime/testing/harness.ts";\nimport "./fallback-probe.ts";
-it("probe", () => { throw new Error((globalThis as any).__arcaneAgent.describe()); });\n`);
-  try {
-    probe.test = JSON.parse(run(arcane, ["test", test]).match(/\{.*\}/)[0]);
-  } finally {
-    rmSync(test);
-  }
-}
-if (bench) {
-  probe.dev = JSON.parse(run(bench, ["headless", entry, "--frames", "3", "--warmup", "0"])).report;
-  if (existsSync("scripts/host/.arcane")) rmSync("scripts/host/.arcane", { recursive: true });
-}
-
-const observed = (pick) => Object.fromEntries(Object.entries(probe).map(([host, result]) => [host, pick(result)]));
 const expected = (values) => Object.fromEntries(Object.entries(values).filter(([host]) => host in probe));
 const everywhere = (value) => expected({ node: value, test: value, describe: value, dev: value });
 
 claim("F1", "fixed: a camera that was set reads back, so screenToWorld is right in every host",
   observed(({ camera, corner }) => [camera.x, camera.y, camera.zoom, corner.x]), everywhere([100, 50, 2, 100]));
-const simulated = { bodies: [0, 1], fell: true, x: 50, hit: 0 };
-claim("F2", "fixed: bodies move, or the call says that there is no physics",
-  observed(({ physics }) => physics),
-  expected({
-    node: "There is no physics in Node. It is part of the Arcane engine: use `arcane test` or `arcane dev`.",
-    test: simulated, describe: simulated, dev: simulated,
-  }));
 claim("F3", "fixed: tiles that were set read back", observed(({ tile }) => tile), everywhere(7));
 claim("F4", "fixed: every texture has an ID of its own", observed(({ textures }) => textures), everywhere([1, 2]));
 claim("F5", "fixed: a save key with a dot is rejected in memory as on disk",
@@ -163,11 +116,6 @@ claim("F6", "without a window a frame runs only when something asks for one, suc
   expected({ node: [0, 0], test: [0, 0], describe: [0, 0], dev: [3, 0.0167] }));
 claim("F8", "embedded V8 lacks globals that Node and browsers have", observed(({ globals }) => globals.length),
   expected({ node: 6, test: 0, describe: 0, dev: 0 }));
-
-if (bench) {
-  const tick = Number(run(bench, ["eval", "scripts/host/physics-repeat.ts", "--expr", "__firstDifference()"]));
-  claim("F9", "the same pile of 60 bodies simulated twice in one isolate agrees for 300 ticks", tick, -1);
-}
 
 if (!arcane) console.log("skipped  probes in arcane test and arcane describe: set ARCANE");
 if (!bench) console.log("skipped  probes against the arcane dev ops: set HOST_BENCH");

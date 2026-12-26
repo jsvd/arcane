@@ -5,12 +5,10 @@
 // Import from: @arcane/runtime/game
 
 declare module "@arcane/runtime/game" {
-  import type { BodyDef } from "@arcane/runtime/physics";
-  import type { BodyId } from "@arcane/runtime/physics";
+  import type { Body } from "@arcane/runtime/physics";
   import type { ButtonState } from "@arcane/runtime/ui";
   import type { CheckboxState } from "@arcane/runtime/ui";
   import type { Color } from "@arcane/runtime/ui";
-  import type { Contact } from "@arcane/runtime/physics";
   import type { FocusManagerState } from "@arcane/runtime/ui";
   import type { LayeredTilemap } from "@arcane/runtime/rendering";
   import type { SliderState } from "@arcane/runtime/ui";
@@ -172,13 +170,6 @@ declare module "@arcane/runtime/game" {
       readonly arrowUpPressed: boolean;
       readonly arrowDownPressed: boolean;
   };
-  /** Callback invoked when a collision contact is detected. */
-  export type CollisionCallback = (contact: Contact) => void;
-  /** Collision event registry. Create with createCollisionRegistry(). */
-  export type CollisionRegistry = {
-      /** For the engine only. */ _bodyCallbacks: Map<BodyId, CollisionCallback[]>;
-      /** For the engine only. */ _pairCallbacks: Map<string, CollisionCallback[]>;
-  };
   /** Sprite configuration for an entity. */
   export type EntitySprite = {
       /** Pre-loaded texture ID. If omitted, color must be set. */
@@ -202,29 +193,25 @@ declare module "@arcane/runtime/game" {
       opacity?: number;
       blendMode?: "alpha" | "additive" | "multiply" | "screen";
   };
-  /** A lightweight game entity binding position, sprite, and physics. */
+  /** A lightweight game entity: a position with a sprite. */
   export type Entity = {
-      /** World X position. Auto-synced from physics body if present. */
+      /** World X position. */
       x: number;
-      /** World Y position. Auto-synced from physics body if present. */
+      /** World Y position. */
       y: number;
-      /** Rotation in radians. Auto-synced from physics body if present. */
+      /** Rotation in radians. */
       angle: number;
-      /** Bound physics body, or null. */
-      bodyId: BodyId | null;
       /** Sprite configuration for auto-drawing, or null. */
       sprite: EntitySprite | null;
-      /** User-defined tag for identification (collision filtering, etc.). */
+      /** User-defined tag for identification. */
       tag: string;
-      /** Whether entity is active. Inactive entities are skipped by sync/draw. */
+      /** Whether entity is active. Inactive entities are skipped by drawEntities(). */
       active: boolean;
   };
   /** Options for createEntity(). */
   export type EntityOptions = {
       /** Sprite configuration. */
       sprite?: EntitySprite;
-      /** Physics body definition (x,y are taken from entity position). */
-      body?: Omit<BodyDef, "x" | "y">;
       /** Tag for identification. Default: "". */
       tag?: string;
   };
@@ -253,7 +240,7 @@ declare module "@arcane/runtime/game" {
       /** Maximum delta time in seconds. Clamps ctx.dt to this value. Default: none (250ms Rust cap still applies). */
       maxDeltaTime?: number;
   };
-  /** Options for drawBody(). Draws a sprite centered on a physics body's position. */
+  /** Options for drawBody(). Draws a sprite centered on a body. */
   export type DrawBodyOptions = {
       /** Sprite width in world units. */
       w: number;
@@ -317,68 +304,26 @@ declare module "@arcane/runtime/game" {
   };
 
   /**
-   * Collision event system. Register callbacks for body or pair collisions,
-   * then call processCollisions() each frame after stepPhysics().
-   */
-  /**
-   * Create a collision event registry.
-   * @returns Empty collision registry.
-   */
-  export declare function createCollisionRegistry(): CollisionRegistry;
-  /**
-   * Register a callback for when a specific body collides with anything.
-   */
-  export declare function onBodyCollision(registry: CollisionRegistry, bodyId: BodyId, callback: CollisionCallback): void;
-  /**
-   * Register a callback for when two specific bodies collide.
-   */
-  export declare function onCollision(registry: CollisionRegistry, bodyA: BodyId, bodyB: BodyId, callback: CollisionCallback): void;
-  /**
-   * Remove all collision callbacks involving a body.
-   * Call when destroying an entity/body.
-   */
-  export declare function removeBodyCollisions(registry: CollisionRegistry, bodyId: BodyId): void;
-  /**
-   * Process all contacts from the last physics step and fire registered callbacks.
-   * Call once per frame after stepPhysics().
-   */
-  export declare function processCollisions(registry: CollisionRegistry): void;
-
-  /**
-   * Lightweight entity handles binding position + sprite + physics body.
+   * Lightweight entity handles: a position with a sprite.
    */
   /**
    * Create a lightweight game entity.
    *
-   * Binds a world position to an optional physics body and sprite configuration.
-   * If a body definition is provided, a physics body is created at (x, y).
+   * Binds a world position to a sprite configuration. For things that fall and bounce, keep bodies in the state
+   * of a game made with `defineGame`, and draw them with {@link drawBody}.
    *
    * @param x - Initial world X position.
    * @param y - Initial world Y position.
-   * @param opts - Optional entity configuration (sprite, body, tag).
+   * @param opts - Optional entity configuration (sprite, tag).
    * @returns A new Entity object.
    *
    * @example
    * const player = createEntity(100, 200, {
    *   sprite: { color: rgb(0, 128, 255), w: 32, h: 32 },
-   *   body: { type: "dynamic", shape: { type: "aabb", halfW: 16, halfH: 16 } },
    *   tag: "player",
    * });
    */
   export declare function createEntity(x: number, y: number, opts?: EntityOptions): Entity;
-  /**
-   * Sync entity positions from their physics bodies.
-   * Call once per frame after stepPhysics().
-   *
-   * Entities without a physics body or that are inactive are skipped.
-   *
-   * @param entities - Array of entities to synchronize.
-   *
-   * @example
-   * stepPhysics(dt);
-   * syncEntities(entities);
-   */
-  export declare function syncEntities(entities: Entity[]): void;
   /**
    * Draw all active entities that have sprite configurations.
    * Call once per frame during the render phase.
@@ -394,23 +339,20 @@ declare module "@arcane/runtime/game" {
    */
   export declare function drawEntities(entities: Entity[]): void;
   /**
-   * Draw a sprite centered on a physics body's current position and rotation.
+   * Draw a sprite centered on a body of `physics`, turned as it is.
    *
-   * Reads the body's position and angle via getBodyState(), then draws a sprite
-   * centered on that position with the body's rotation applied.
-   *
-   * @param id - The physics body ID to draw.
+   * @param body - From `getBody()` or `physics.bodies`.
    * @param opts - Sprite dimensions and visual options.
    *
    * @example
-   * drawBody(boxId, { color: rgb(180, 120, 60), w: 40, h: 30, layer: 2 });
+   * for (const body of state.physics.bodies) drawBody(body, { color: rgb(180, 120, 60), w: 40, h: 30, layer: 2 });
    */
-  export declare function drawBody(id: BodyId, opts: DrawBodyOptions): void;
+  export declare function drawBody(body: Pick<Body, "x" | "y" | "angle">, opts: DrawBodyOptions): void;
   /**
-   * Destroy an entity: removes its physics body and marks it inactive.
+   * Mark an entity as inactive.
    *
-   * After destruction the entity will be skipped by syncEntities() and
-   * drawEntities(). Its bodyId is set to null.
+   * After destruction the entity will be skipped by drawEntities()
+   * and by the functions that find entities.
    *
    * @param entity - The entity to destroy.
    *

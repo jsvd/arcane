@@ -3,7 +3,7 @@ import { createSaveStore } from "../persistence/save.ts";
 import type { WorldSaveRules } from "../persistence/world-saves.ts";
 import { _hashWorld, _isObject } from "../sim/compare.ts";
 import { _brokenState } from "../sim/invariants.ts";
-import { _leaveStoppedRule, _physicsWorld } from "../sim/rule-scope.ts";
+import { _leaveStoppedRule } from "../sim/rule-scope.ts";
 import type { AnyGame, World } from "../sim/types.ts";
 import { _seal } from "../sim/values.ts";
 import { BusyError } from "./adapter.ts";
@@ -73,7 +73,6 @@ export function _createReload(config: SimAgentConfig<any>): ReloadHandler {
       _leaveStoppedRule();
       const branch = config.branches?.branch;
       if (branch) throw new BusyError(`The branch "${branch}" is live, and new code would lose the game that it left. Discard the branches first`);
-      if (_physicsWorld.exists) throw new Error("native physics is running, and its bodies are not in the world");
       const { tick, rng, state } = config.world();
       // The new code decides whether the state is good. The fault that an edit repairs may have broken it.
       const writer = createSaveStore<unknown>({ version, storage: createMemoryStorage(), prefix: "" });

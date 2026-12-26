@@ -78,6 +78,8 @@ const LINES_OF_SIGHT = "runtime/spatial/iso-stack-reference.test.ts";
 const BRIDGE = "demos/two-storey-ruin/bridge.test.ts";
 const PULL_REQUEST = "scripts/promises/pull-request.test.ts";
 const BRANCHES = "runtime/testing/branches.test.ts";
+const BALLS = "runtime/physics/narrow.test.ts";
+const BODIES = "runtime/physics/behavior.test.ts";
 const ENCOUNTER_BRANCHES = "demos/roguelike/branches.test.ts";
 const BROWSER = "runtime/browser/browser.test.ts";
 const SOUND = "runtime/rendering/audio.test.ts";
@@ -859,13 +861,12 @@ const faults = [
   },
   {
     name: "rules-read-devices",
-    breaks: "Rules can read the clock, input and native physics",
+    breaks: "Rules can read the clock and input",
     file: "runtime/sim/rule-scope.ts",
     from: "if (_ruleScope.active)",
     to: "if (false)",
     caughtBy: [
-      [RECORDING, "native physics is refused, with what to do instead", /There is no physics in Node/],
-      [RECORDING, "so are the clock, input, camera, window size and GPU resources", /did not fail/],
+      [RECORDING, "the clock, input, camera, window size and GPU resources", /did not fail/],
     ],
   },
   {
@@ -1001,22 +1002,6 @@ const faults = [
     from: "if (input.soundsEnded) soundsEnded.push(...input.soundsEnded);",
     to: "",
     caughtBy: [["runtime/rendering/audio.test.ts", "make room in a pool for each sound that ended", /falsy value/]],
-  },
-  {
-    name: "silent-physics",
-    breaks: "In Node, physics calls do nothing and return zeros, as before #81",
-    file: "runtime/host/index.ts",
-    from: "  if (!host.physics) {",
-    to: "  if (!host.physics) return new Proxy({}, { get: () => () => 0 }) as Physics;\n  if (!host.physics) {",
-    caughtBy: [["runtime/physics/simulation.test.ts", "stepPhysics says that there is none", /Missing expected exception/]],
-  },
-  {
-    name: "silent-without-world",
-    breaks: "Physics calls before createPhysicsWorld() do nothing and return an ID that no body has",
-    file: "runtime/physics/world.ts",
-    from: "if (!_physicsWorld.exists) throw",
-    to: "if (false) throw",
-    caughtBy: [["runtime/physics/simulation.test.ts", "needs a world in a host that has physics", /stepPhysics/]],
   },
   {
     name: "layer-opacity-ignored",
@@ -1305,12 +1290,80 @@ const faults = [
     caughtBy: [[SEEK, "refuses other rules, also when nobody raised the revision", /./]],
   },
   {
-    name: "seek-past-physics",
-    breaks: "A game beside native physics goes back while its bodies stay",
-    file: "runtime/sim/seek.ts",
-    from: "if (_physicsWorld.exists) {",
-    to: "if (false) {",
-    caughtBy: [["runtime/sim/seek-physics.test.ts", "cannot seek or fork while a physics world exists, and nothing changes", /./]],
+    name: "bodies-pull-through",
+    breaks: "Bodies that touch are not pushed apart",
+    file: "runtime/physics/solve.ts",
+    from: "    const jn = Math.max(s.jn + -(vn - Math.min(s.depth, 0) / sub) / s.massN, 0);",
+    to: "    const jn = 0;",
+    caughtBy: [["scripts/physics/yard.test.ts", "moves: the rope falls, the stacks are hit and balls knock on the seesaw", /./]],
+  },
+  // The four mistakes that Kani had to find in the physics in Rust: docs/audits/rust-model-checking.md
+  {
+    name: "ball-on-an-edge-divides",
+    breaks: "A ball whose center is exactly on an edge of a polygon has no direction and leaves the world, as before #155",
+    file: "runtime/physics/narrow.ts",
+    from: "  } else if (distance < radius) {\n    [nx, ny] = distance > 1e-8 ? [dx / distance, dy / distance] : [1, 0];",
+    to: "  } else if (distance < radius) {\n    [nx, ny] = [dx / distance, dy / distance];",
+    caughtBy: [
+      [BALLS, "has a contact when it reaches a block, for every whole number up to 127", /has no contact/],
+      [BALLS, "gives real numbers for any triangle, also without area", /whole numbers, case/],
+    ],
+  },
+  {
+    name: "touching-ball-is-dropped",
+    breaks: "A ball that only just touches a polygon has no contact",
+    file: "runtime/physics/narrow.ts",
+    from: "  } else {\n    if (!(distance - radius >= 0 &&",
+    to: "  } else {\n    if (!(distance - radius > 0 &&",
+    caughtBy: [[BALLS, "has a contact when it reaches a block, for every whole number up to 127", /has no contact/]],
+  },
+  {
+    name: "edge-without-end",
+    breaks: "A ball meets a side of a polygon beyond its corner",
+    file: "runtime/physics/narrow.ts",
+    from: "clamp(((x - ax) * ex + (y - ay) * ey) / length, 0, 1)",
+    to: "Math.max(((x - ax) * ex + (y - ay) * ey) / length, 0)",
+    caughtBy: [[BALLS, "meets an edge between its ends", /spread evenly, case/]],
+  },
+  {
+    name: "short-edge-divides",
+    breaks: "A polygon with corners that almost coincide divides by zero",
+    file: "runtime/physics/narrow.ts",
+    from: "const t = length < 1e-12 ? 0 :",
+    to: "const t = ax === bx && ay === by ? 0 :",
+    caughtBy: [[BALLS, "gives real numbers for any triangle, also without area", /any bits, case/]],
+  },
+  {
+    name: "solver-in-a-hurry",
+    breaks: "Bodies move a little differently than when the physics in Rust confirmed them, so old recordings go on differently",
+    file: "runtime/physics/solve.ts",
+    from: "const ROUNDS = 10;",
+    to: "const ROUNDS = 9;",
+    caughtBy: [["scripts/physics/motion.test.ts", "is the same to the last bit as when the physics in Rust confirmed it: random mix 1", /24ad6a5a4f6bd139/]],
+  },
+  {
+    name: "asleep-in-the-air",
+    breaks: "With weak gravity a body stops in the air, because it is slow there",
+    file: "runtime/physics/solve.ts",
+    from: "const scale = clamp(pull / 40, 0.001, 1);",
+    to: "const scale = 1;",
+    caughtBy: [[BODIES, "never comes to a body in the air, also when it is slow at the top of a throw", /gravity 1, thrown with 0/]],
+  },
+  {
+    name: "asleep-on-a-beam",
+    breaks: "A crate goes on sleeping in the air after the beam below it has turned away",
+    file: "runtime/physics/solve.ts",
+    from: "vx !== 0 || vy !== 0 || spin !== 0;",
+    to: "vx !== 0 || vy !== 0;",
+    caughtBy: [[BODIES, "wakes and sinks with a beam that begins to turn, however slowly", /it is still at/]],
+  },
+  {
+    name: "heavy-to-turn",
+    breaks: "A disc turns as if all its mass were on its rim",
+    file: "runtime/physics/solve.ts",
+    from: "return 0.5 * mass * shape.radius * shape.radius;",
+    to: "return mass * shape.radius * shape.radius;",
+    caughtBy: [[BODIES, "says how hard it is to turn: worked out by hand for a disc and a square, and a box that never turns", /is not within/]],
   },
   {
     name: "lost-lineage",

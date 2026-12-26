@@ -1,51 +1,15 @@
-// Existing pure-TS collision helpers
+/**
+ * Rigid bodies as a part of the state of a game: what falls, bounces, stacks, swings and turns. And small helpers for boxes
+ * that never turn, for games that need no simulation.
+ *
+ * Every function takes the physics and returns new physics, so rules can use it, and recordings, replays, forks, saves,
+ * reloads, tests in Node and browser builds work. See docs/rfcs/0002-physics-in-the-world.md
+ */
+export type { Body, Contact, Force, BodyJoint, Kind, Physics, Point, RayHit, Shape } from "./types.ts";
+export {
+  addBody, addJoint, addPin, applyImpulse, createBox, createKind, createPhysics, getBody, removeBody, removeJoint, setBody, stepPhysics,
+} from "./physics.ts";
+export { bodiesAt, bodiesIn, castRay } from "./query.ts";
+
 export type { AABB } from "./aabb.ts";
 export { aabbOverlap, circleAABBOverlap, circleAABBResolve, sweepCircleAABB } from "./aabb.ts";
-
-// Physics engine types
-export type {
-  BodyId,
-  ConstraintId,
-  BodyType,
-  ShapeDef,
-  MaterialDef,
-  BodyDef,
-  BodyState,
-  Contact,
-  ContactManifold,
-  ManifoldPoint,
-  RayHit,
-  PhysicsWorldOptions,
-} from "./types.ts";
-
-// Physics world lifecycle
-export { createPhysicsWorld, stepPhysics, destroyPhysicsWorld } from "./world.ts";
-
-// Body management
-export {
-  createBody,
-  destroyBody,
-  getBodyState,
-  getAllBodyStates,
-  setBodyVelocity,
-  setBodyAngularVelocity,
-  applyForce,
-  applyImpulse,
-  setBodyPosition,
-  setCollisionLayers,
-  setKinematicVelocity,
-  _boxPolygonVertices,
-} from "./body.ts";
-
-// Constraints / joints
-export type { SoftConstraintParams } from "./constraints.ts";
-export {
-  createDistanceJoint,
-  createSoftDistanceJoint,
-  createRevoluteJoint,
-  createSoftRevoluteJoint,
-  removeConstraint,
-} from "./constraints.ts";
-
-// Spatial queries
-export { queryAABB, raycast, getContacts, getManifolds } from "./query.ts";

@@ -29,7 +29,6 @@ CI runs it for every pull request. It exits with 1 and gives file, line, reason 
 - Commands are read and never run. Other programs, such as `git` and `gh`, are not checked.
 - An example may use names that the text explains, such as `player`. They count as unknown, so a function that is gone and not imported looks like one of the reader's own.
 - A `ts` block that is not valid TypeScript, such as a list of calls with their results.
-- Examples with physics are type-checked but do not run, because Node has none.
 
 **Right on purpose?** A line that warns about a wrong command looks like the mistake. Add it to `INTENDED` in [check-guides.mjs](../scripts/check-guides.mjs) with the reason. An entry that is no longer needed fails the check.
 

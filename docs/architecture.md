@@ -295,13 +295,12 @@ The geometry pipeline (`core/src/renderer/geometry.rs`, `shaders/geom.wgsl`) dra
 
 **Smooth edges.** Shapes that follow each other are drawn together into a layer with four samples per pixel. The layer goes over the surface in one more draw call. A sprite or another mask in between begins a new layer, which costs two render passes in a window. A surface has one layer, made when a shape is first drawn there. It takes 20 bytes per pixel: 16 for the samples and 4 for their mean. Everything else is drawn as without shapes. The area of a mask goes straight into the stencil, which has one sample, so masks keep hard edges. Why, see [ADR-038](technical-decisions.md#adr-038-shapes-have-a-layer-with-four-samples).
 
-### Physics (`core/src/physics/`)
-- Homebrew 2D rigid body physics (not feature-gated. Runs in `arcane dev`, `arcane test`, `describe` and `inspect`. In Node every physics function throws)
-- Shapes: AABB, circle, convex polygon
-- SAT collision detection, sequential impulse solver
-- Distance and revolute joint constraints
-- Sleep system, spatial hash broadphase
-- Raycasts, AABB overlap queries
+### Physics (`runtime/physics/`)
+- Rigid bodies as plain data in the state of a game, in TypeScript, so that every host has them. [RFC 2](rfcs/0002-physics-in-the-world.md) has the reasons and measurements
+- Shapes: box, circle, convex polygon
+- SAT collision detection, sequential impulse solver with four small steps in a tick
+- Distance and pin joints, with or without a spring
+- Sleep, a grid to find pairs, rays and searches
 
 ### Audio (`core/src/audio/`)
 - Sound loading and playback via rodio
@@ -313,7 +312,7 @@ The geometry pipeline (`core/src/renderer/geometry.rs`, `shaders/geom.wgsl`) dra
 - V8 embedding via deno_core
 - Script [hot-reload](testing-hot-reload.md) (tries new code in a second V8 isolate, which takes over only if it works)
 - FFI bridge between TS game logic and Rust systems
-- Op files: `frame_ops.rs` (frame input, frame settings, passes), `render_ops.rs` (loading assets, audio, save files), `physics_ops.rs` (bodies, constraints, queries)
+- Op files: `frame_ops.rs` (frame input, frame settings, passes), `render_ops.rs` (loading assets, audio, save files)
 
 ### Platform (`core/src/platform/`)
 - Windowing (winit)
@@ -340,13 +339,12 @@ host.submitFrame() ←   FrameOutput   camera, lights, passes, shader parameters
 - **State lives in TypeScript.** Camera, bounds, tilemaps, lights and font metrics are ordinary variables that go out with the frame. Reading them back gives the same answer on both hosts.
 - **`load(asset)` answers at once** with an ID. The pixels or samples may arrive later.
 - **The headless host keeps IDs, saves and the last frame.** Tests read that frame with [`recordFrame()` and `playFrame()`](../runtime/testing/frames.ts). It draws and plays nothing.
-- **What a host cannot do is an error**, not a silent zero. Physics in Node and in a browser is the one case. A browser names what it leaves out.
+- **What a host cannot do is an error**, not a silent zero. A browser names what it leaves out.
 
 | | `arcane dev` | `arcane test`, `describe`, `inspect` | Node | [Browser](browser.md) |
 |---|---|---|---|---|
 | Frames | Drawn | Kept for reading | Kept for reading | Drawn, [with gaps](browser.md#what-does-not-work) |
 | Input | Window and devices | Idle, or what the test gives | Idle, or what the test gives | Page events, no gamepads |
-| Physics | Yes | Yes | Throws | Throws |
 | Save files | On disk | In memory | In memory | `localStorage` |
 
 See [ADR-022](technical-decisions.md#adr-022-one-host-interface) for the reasons and the [host audit](audits/host-boundaries.md) for the measurements.
@@ -390,7 +388,7 @@ const roll = left.rng.int(1, 20); // right still has its original cursor
 - Capture rejects cycles, non-finite numbers, accessors and unsupported values with a path such as `$.enemies[1].hp`. Decode validates the envelope, tags, references and RNG words. The generic type argument describes the expected game schema. Validate game-specific fields before replacing live state.
 - For recordings, use `encodeRecording` and `decodeRecording` from [`runtime/sim`](simulation.md#recordings). They also check the shape of the recording. Objects that worlds have in common are written once.
 - For save files, use [`createSaveStore`](../runtime/persistence/save.ts). It wraps the same encoding in a file with a save version, runs migrations and never overwrites data it cannot load. See [Save migrations](save-migrations.md), including [how recordings relate to save versions](save-migrations.md#recordings-and-save-versions).
-- A `World` made by `step` is plain data, so it needs no special case: its random cursor is stored as numbers. Native physics cannot be captured. A [hot reload](testing-hot-reload.md) carries such a world over to the new code. Inspector JSON is for display only.
+- A `World` made by `step` is plain data, so it needs no special case: its random cursor is stored as numbers. A [hot reload](testing-hot-reload.md) carries such a world over to the new code. Inspector JSON is for display only.
 
 
 ### Rendering Bridge (`runtime/rendering/`)
@@ -413,7 +411,7 @@ setCamera(x, y, zoom)       →      frame.camera
 addPointLight(x, y, ...)    →      frame.lighting.pointLights
 ```
 
-The native host makes one call for each kind of draw in a pass, whatever the number of sprites. Physics calls go to Rust one by one, because batching them gained nothing. To read many bodies, use `getAllBodyStates()`.
+The native host makes one call for each kind of draw in a pass, whatever the number of sprites.
 
 ### Bones and Poses (`runtime/rig/`)
 Three kinds of plain data stay apart, so each can be exchanged:

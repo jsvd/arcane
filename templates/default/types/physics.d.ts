@@ -5,89 +5,100 @@
 // Import from: @arcane/runtime/physics
 
 declare module "@arcane/runtime/physics" {
-  import type { Physics } from "@arcane/runtime/host";
-  /** Opaque body identifier returned by createBody(). */
-  export type BodyId = number;
-  /** Opaque constraint identifier returned by joint creation functions. */
-  export type ConstraintId = number;
-  /** Body simulation type. */
-  export type BodyType = "static" | "dynamic" | "kinematic";
-  /** Shape definition (discriminated union). */
-  export type ShapeDef = {
+  export type Point = readonly [x: number, y: number];
+  /** A box never turns. Use `createBox()` for one that does. */
+  export type Shape = Readonly<{
       type: "circle";
       radius: number;
-  } | {
-      type: "aabb";
+  }> | Readonly<{
+      type: "box";
       halfW: number;
       halfH: number;
-  } | {
+  }> | Readonly<{
       type: "polygon";
-      vertices: [number, number][];
-  };
-  /** Physical material properties. */
-  export type MaterialDef = {
-      restitution?: number;
-      friction?: number;
-  };
-  /** Body creation definition. */
-  export type BodyDef = {
-      type: BodyType;
-      shape: ShapeDef;
+      points: readonly Point[];
+  }>;
+  /** What a body is made of. It is shared between ticks, because it does not change when the body moves. */
+  export type Kind = Readonly<{
+      /** `fixed` never moves, `moved` only by its velocity, and `free` by everything. */
+      type: "fixed" | "moved" | "free";
+      shape: Shape;
+      mass: number;
+      bounce: number;
+      friction: number;
+      /** Two bodies collide if each one's `layer` has a bit in common with the other one's `mask`. */
+      layer: number;
+      mask: number;
+  }>;
+  export type Body = Readonly<{
+      id: string;
+      kind: Kind;
       x: number;
       y: number;
-      mass?: number;
-      material?: MaterialDef;
-      layer?: number;
-      mask?: number;
-  };
-  /** Readonly body state snapshot. */
-  export type BodyState = {
-      readonly x: number;
-      readonly y: number;
-      readonly angle: number;
-      readonly vx: number;
-      readonly vy: number;
-      readonly angularVelocity: number;
-      readonly sleeping: boolean;
-  };
-  /** Contact information from collision detection. */
-  export type Contact = {
-      readonly bodyA: BodyId;
-      readonly bodyB: BodyId;
-      readonly normalX: number;
-      readonly normalY: number;
-      readonly penetration: number;
-      readonly contactX: number;
-      readonly contactY: number;
-  };
-  /** A single point within a contact manifold (TGS Soft). */
-  export type ManifoldPoint = {
-      readonly localAX: number;
-      readonly localAY: number;
-      readonly localBX: number;
-      readonly localBY: number;
-      readonly penetration: number;
-  };
-  /** Contact manifold with 1-2 contact points (TGS Soft). */
-  export type ContactManifold = {
-      readonly bodyA: BodyId;
-      readonly bodyB: BodyId;
-      readonly normalX: number;
-      readonly normalY: number;
-      readonly points: ManifoldPoint[];
-  };
-  /** Raycast hit result. */
-  export type RayHit = {
-      readonly bodyId: BodyId;
-      readonly hitX: number;
-      readonly hitY: number;
-      readonly distance: number;
-  };
-  /** Options for createPhysicsWorld(). */
-  export type PhysicsWorldOptions = {
-      gravityX?: number;
-      gravityY?: number;
-  };
+      angle: number;
+      vx: number;
+      vy: number;
+      spin: number;
+      /** Seconds for which it has hardly moved. */
+      still: number;
+      asleep: boolean;
+  }>;
+  /** `length` keeps two centers apart. A pin keeps one spot of each body together, given from its center before it turns. */
+  export type BodyJoint = Readonly<{
+      id: string;
+      a: string;
+      b: string;
+      hold: Readonly<{
+          length: number;
+      }> | Readonly<{
+          pinA: Point;
+          pinB: Point;
+      }>;
+      /** Without this it is rigid. */
+      spring?: Readonly<{
+          frequency: number;
+          damping: number;
+      }>;
+  }>;
+  /** Two bodies that pushed each other, from a to b, and a spot where they met. */
+  export type Contact = Readonly<{
+      a: string;
+      b: string;
+      nx: number;
+      ny: number;
+      at: Point;
+      /** How hard, over the whole tick, as mass times change of speed. Small for a body that rests. */
+      push: number;
+  }>;
+  /** Pulls or turns a body during a whole tick, whatever its mass. A push downwards is a `y` above 0. */
+  export type Force = Readonly<{
+      x?: number;
+      y?: number;
+      turn?: number;
+  }>;
+  /** Where a line met a body, and the direction that its side faces there. */
+  export type RayHit = Readonly<{
+      id: string;
+      x: number;
+      y: number;
+      nx: number;
+      ny: number;
+      distance: number;
+  }>;
+  export type Physics = Readonly<{
+      gravity: Readonly<{
+          x: number;
+          y: number;
+      }>;
+      /** Their order decides who is solved first, so it is part of the state. */
+      bodies: readonly Body[];
+      joints: readonly BodyJoint[];
+      /**
+       * How hard each pair pushed at the end of the last tick: `[a, b, corner, push, rub, …]`. `a` and `b` are places in `bodies`.
+       * The next tick begins with it, which keeps piles still.
+       */
+      pushes: readonly number[];
+  }>;
 
   /**
    * Axis-Aligned Bounding Box for 2D collision detection.
@@ -183,237 +194,63 @@ declare module "@arcane/runtime/physics" {
       hitY: number;
   } | null;
 
+  export declare function createPhysics({ gravity }?: {
+      gravity?: Physics["gravity"];
+  }): Physics;
+  /** A box that can turn. */
+  export declare const createBox: (halfW: number, halfH: number) => Shape;
+  /** What bodies are made of. Make it once, outside the rules, and share it between bodies and ticks. */
+  export declare function createKind(shape: Shape, rest?: Partial<Omit<Kind, "shape">>): Kind;
+  type NewBody = Pick<Body, "id" | "kind" | "x" | "y"> & Partial<Pick<Body, "angle" | "vx" | "vy" | "spin">>;
+  export declare function addBody(physics: Physics, body: NewBody): Physics;
+  export declare function getBody(physics: Physics, id: string): Body;
+  /** Also removes its joints, and wakes what rested on it. */
+  export declare function removeBody(physics: Physics, id: string): Physics;
+  /** Move a body, or give it another speed or kind. This wakes it, and another place or kind also wakes what rested on it. */
+  export declare function setBody(physics: Physics, id: string, change: Partial<Pick<Body, "kind" | "x" | "y" | "angle" | "vx" | "vy" | "spin">>): Physics;
+  /** Hit a body. A light one gets faster than a heavy one. */
+  export declare function applyImpulse(physics: Physics, id: string, x: number, y: number): Physics;
+  export declare function addJoint(physics: Physics, joint: BodyJoint): Physics;
+  /** Wakes what it held. */
+  export declare function removeJoint(physics: Physics, id: string): Physics;
+  /** A joint around a spot of the world. The bodies must not have turned yet. */
+  export declare function addPin(physics: Physics, id: string, a: string, b: string, [x, y]: Point): Physics;
   /**
-   * Generate vertices for a box polygon shape centered at origin.
-   * Use this with createBody() and shape: { type: "polygon", vertices: ... }
-   * to create physics bodies that properly rotate (unlike AABB shapes).
-   *
-   * @param halfW - Half-width of the box.
-   * @param halfH - Half-height of the box.
-   * @returns Array of [x, y] vertices in CCW order.
+   * The bodies one tick later, and every pair that pushed each other. `forces` act during this tick, by the id of a body,
+   * and wake it: an engine, wind, a magnet. Give them again in each tick for as long as they last.
    *
    * @example
-   * const vertices = boxPolygonVertices(30, 10);
-   * const bodyId = createBody({
-   *   type: "dynamic",
-   *   shape: { type: "polygon", vertices },
-   *   x: 400, y: 200,
-   *   mass: 2.0,
-   * });
+   * const { physics, contacts } = stepPhysics(s.physics, 1 / 60, s.burns ? { rocket: { y: -900 } } : {});
    */
-  /**
-   * Create a rigid body in the physics world. Throws for a polygon with fewer than three points.
-   */
-  export declare function createBody(def: BodyDef): BodyId;
-  /**
-   * Destroy a body, removing it from the physics world. Does nothing if it is already gone.
-   * A later body can get the same ID, so forget the ID too.
-   */
-  export declare function destroyBody(id: BodyId): void;
-  /**
-   * Get the current state of a body (position, angle, velocity).
-   * Returns a default state (all zeros) if the body doesn't exist.
-   */
-  export declare function getBodyState(id: BodyId): BodyState;
-  /**
-   * Set a body's linear velocity. Wakes the body if sleeping. A new velocity of a kinematic body also wakes those that
-   * sleep on it.
-   */
-  export declare function setBodyVelocity(id: BodyId, vx: number, vy: number): void;
-  /**
-   * Set a body's angular velocity. Wakes the body if sleeping. A new one of a kinematic body also wakes those that sleep
-   * on it.
-   */
-  export declare function setBodyAngularVelocity(id: BodyId, av: number): void;
-  /**
-   * Push a body for as long as the next stepPhysics() lasts. Forces of one frame add up. Wakes the body.
-   * Call it every frame for a steady push: the speed gained is `force * dt / mass`, at any frame rate.
-   */
-  export declare function applyForce(id: BodyId, fx: number, fy: number): void;
-  /**
-   * Apply an instant impulse to a body (directly modifies velocity). Wakes the body.
-   */
-  export declare function applyImpulse(id: BodyId, ix: number, iy: number): void;
-  /**
-   * Teleport a body to a new position. Wakes the body, and those that sleep on it or hang on it.
-   */
-  export declare function setBodyPosition(id: BodyId, x: number, y: number): void;
-  /**
-   * Set collision filtering layers for a body.
-   * Two bodies collide if (a.layer & b.mask) != 0 AND (b.layer & a.mask) != 0.
-   * Other layers than before wake the body, and those that sleep on it.
-   */
-  export declare function setCollisionLayers(id: BodyId, layer: number, mask: number): void;
-  /**
-   * Set a kinematic body's velocity for physics-driven movement.
-   * Alias for setBodyVelocity, semantically for kinematic bodies.
-   */
-  export declare function setKinematicVelocity(id: BodyId, vx: number, vy: number): void;
-  /**
-   * Get the state of all bodies in the physics world in a single call.
-   * Much more efficient than calling getBodyState() per body when you have many bodies.
-   *
-   * @returns Array of BodyState objects for every active body in the world.
-   */
-  export declare function getAllBodyStates(): (BodyState & {
-      id: BodyId;
-  })[];
+  export declare function stepPhysics(physics: Physics, dt: number, forces?: Readonly<Record<string, Force>>): Readonly<{
+      physics: Physics;
+      contacts: readonly Contact[];
+  }>;
+  export {};
 
+  type Choice = Readonly<{
+      /** Only bodies with a `layer` that has a bit in common with this. All of them by default. */
+      mask?: number;
+      /** Bodies that do not count, such as the one that asks. */
+      ignore?: readonly string[];
+  }>;
   /**
-   * Soft constraint parameters for spring-like behavior.
-   *
-   * These parameters control how "springy" a constraint feels:
-   *
-   * - **frequencyHz**: Natural oscillation frequency in Hz.
-   *   - `0` = rigid constraint (no spring behavior)
-   *   - `1-5 Hz` = soft springs (rope, bungee, suspension)
-   *   - `30+ Hz` = stiff contacts (default for collisions)
-   *
-   * - **dampingRatio**: Controls oscillation decay.
-   *   - `< 1.0` = underdamped (bouncy, oscillates)
-   *   - `= 1.0` = critically damped (returns smoothly, no overshoot)
-   *   - `> 1.0` = overdamped (sluggish return)
+   * The first body that a straight line meets, or null. A body that the line starts in is met at once, with a distance of 0.
    *
    * @example
-   * // Bouncy spring (oscillates ~3 times/sec)
-   * { frequencyHz: 3, dampingRatio: 0.3 }
-   *
-   * // Car suspension (smooth, no bounce)
-   * { frequencyHz: 5, dampingRatio: 1.0 }
+   * // Does the hero stand on something?
+   * const ground = castRay(s.physics, hero.x, hero.y, 0, 1, 20, { ignore: ["hero"] });
    */
-  export interface SoftConstraintParams {
-      frequencyHz: number;
-      dampingRatio: number;
-  }
-  /**
-   * Create a distance joint that maintains a fixed distance between two bodies.
-   * Every joint needs two bodies that exist, and goes when either of them is destroyed.
-   */
-  export declare function createDistanceJoint(bodyA: BodyId, bodyB: BodyId, distance: number): ConstraintId;
-  /**
-   * Create a soft distance joint with spring-like behavior.
-   *
-   * Unlike rigid distance joints, soft joints act like springs that pull
-   * bodies toward the target distance with configurable stiffness and damping.
-   *
-   * @param bodyA First body
-   * @param bodyB Second body
-   * @param distance Target rest distance between body centers
-   * @param params Soft constraint parameters (frequency and damping)
-   * @returns ConstraintId for future reference.
-   *
-   * @example
-   * // Bouncy rope between two bodies
-   * const rope = createSoftDistanceJoint(anchor, ball, 100, {
-   *   frequencyHz: 2,      // Oscillates ~2 times per second
-   *   dampingRatio: 0.3,   // Bouncy (underdamped)
-   * });
-   *
-   * // Stiff suspension spring
-   * const spring = createSoftDistanceJoint(chassis, wheel, 30, {
-   *   frequencyHz: 8,
-   *   dampingRatio: 1.0,   // Critically damped (no bounce)
-   * });
-   */
-  export declare function createSoftDistanceJoint(bodyA: BodyId, bodyB: BodyId, distance: number, params: SoftConstraintParams): ConstraintId;
-  /**
-   * Create a revolute (hinge) joint at a pivot point between two bodies.
-   */
-  export declare function createRevoluteJoint(bodyA: BodyId, bodyB: BodyId, pivotX: number, pivotY: number): ConstraintId;
-  /**
-   * Create a soft revolute (hinge) joint with spring-like behavior.
-   *
-   * Bodies rotate freely around the pivot point, but the pivot connection
-   * itself has spring-like compliance. Useful for shock-absorbing hinges.
-   *
-   * @param bodyA First body
-   * @param bodyB Second body
-   * @param pivotX Pivot X coordinate in world space
-   * @param pivotY Pivot Y coordinate in world space
-   * @param params Soft constraint parameters (frequency and damping)
-   * @returns ConstraintId for future reference.
-   *
-   * @example
-   * // Shock-absorbing car wheel mount
-   * const axle = createSoftRevoluteJoint(chassis, wheel, wheelX, wheelY, {
-   *   frequencyHz: 4,
-   *   dampingRatio: 0.8,
-   * });
-   */
-  export declare function createSoftRevoluteJoint(bodyA: BodyId, bodyB: BodyId, pivotX: number, pivotY: number, params: SoftConstraintParams): ConstraintId;
-  /**
-   * Remove a constraint from the physics world.
-   */
-  export declare function removeConstraint(id: ConstraintId): void;
-
-  /**
-   * Query all bodies overlapping an axis-aligned bounding box.
-   */
-  export declare function queryAABB(minX: number, minY: number, maxX: number, maxY: number): BodyId[];
-  /**
-   * Cast a ray and return the first hit, or null if nothing hit.
-   * Direction does not need to be normalized.
-   *
-   * @param originX - Ray origin X.
-   * @param originY - Ray origin Y.
-   * @param dirX - Ray direction X (unnormalized).
-   * @param dirY - Ray direction Y (unnormalized).
-   * @param maxDistance - Maximum ray distance. Default: 1000.
-   */
-  export declare function raycast(originX: number, originY: number, dirX: number, dirY: number, maxDistance?: number): RayHit | null;
-  /**
-   * Get all contacts from the last physics step.
-   */
-  export declare function getContacts(): Contact[];
-  /**
-   * Get all contact manifolds from the physics simulation.
-   *
-   * Contact manifolds provide detailed collision information used by the
-   * TGS Soft solver. Each manifold represents a collision between two bodies
-   * and can contain 1-2 contact points (2D collisions produce at most 2).
-   *
-   * Use this for:
-   * - Visualizing contact points for debugging
-   * - Custom collision response logic
-   * - Physics debugging overlays
-   *
-   * **Note:** Sleeping bodies don't generate manifolds (performance optimization).
-   * Wake a body with `applyImpulse(body, 0, 0)` if you need its manifolds.
-   *
-   * @returns Array of contact manifolds.
-   *
-   * @example
-   * // Draw contact points for debugging
-   * for (const m of getManifolds()) {
-   *   const stateA = getBodyState(m.bodyA);
-   *   for (const pt of m.points) {
-   *     // Transform local anchor to world space
-   *     const wx = stateA.x + pt.localAX;
-   *     const wy = stateA.y + pt.localAY;
-   *     drawCircle({ x: wx, y: wy, radius: 3, color: rgb(255, 0, 0) });
-   *   }
-   * }
-   */
-  export declare function getManifolds(): ContactManifold[];
-
-  /** The physics for the public function named `call`. Throws if there is no world yet. */
-  /**
-   * Create a physics world with gravity.
-   * Call once before creating bodies. Default gravity is (0, 9.81) -- downward.
-   * All other physics functions throw while there is no world, except destroyPhysicsWorld().
-   *
-   * Physics runs in `arcane dev`, `arcane test`, `describe` and `inspect`. Node has none, and every
-   * physics function throws there.
-   */
-  export declare function createPhysicsWorld(options?: PhysicsWorldOptions): void;
-  /**
-   * Advance the physics simulation by dt seconds.
-   * Uses fixed timestep internally (1/60s) with accumulator.
-   */
-  export declare function stepPhysics(dt: number): void;
-  /**
-   * Destroy the physics world, freeing all bodies and constraints. Does nothing if there is none.
-   */
-  export declare function destroyPhysicsWorld(): void;
+  export declare function castRay(physics: Physics, x: number, y: number, dirX: number, dirY: number, length?: number, choice?: Choice): RayHit | null;
+  /** The bodies under a spot, such as a finger, in their order. */
+  export declare function bodiesAt(physics: Physics, x: number, y: number, choice?: Choice): string[];
+  /** The bodies whose outer edges reach into a rectangle, in their order. For a turned one, its corner may still be outside. */
+  export declare function bodiesIn(physics: Physics, { x, y, w, h }: Readonly<{
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+  }>, choice?: Choice): string[];
+  export {};
 
 }

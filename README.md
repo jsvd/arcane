@@ -106,7 +106,7 @@ Save a change to reload the game. A game on `step` goes on at the same tick, and
 
 **Animation**: Sprite sheets, state machines, transitions, blending, frame events, meshes and characters with bones
 
-**Physics**: Rigid bodies, circle/AABB collision, joints, raycasts, sleep system (Rust-native). Not in Node tests or browser builds, see [the proposal to change that](docs/rfcs/0002-physics-in-the-world.md)
+**Physics**: Rigid bodies, joints, rays and sleep, as part of the state of a game: with saves, replays, tests and browser builds
 
 **Audio**: Spatial audio, crossfade, bus mixing, pooling, pitch variation
 

@@ -79,7 +79,7 @@ For the balance of a whole game, [compare two versions](testing.md#compare-two-v
 
 What survives when you save a file while `arcane dev` runs:
 
-| | Game with `registerAgent({ game, world, commit })` | Any other game, and any with physics |
+| | Game with `registerAgent({ game, world, commit })` | Any other game |
 | --- | --- | --- |
 | State, tick, random numbers | Kept | Starts over |
 | Menus, camera, log and other variables | Start over | Start over |
