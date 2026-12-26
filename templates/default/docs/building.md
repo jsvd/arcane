@@ -6,7 +6,7 @@
 4. **Look at it:** `arcane dev`, or `/start`, which never opens a second window. Saved files load by themselves. [Pictures after certain keys](drawing.md#look-at-it) need no screen.
 5. **Commit,** and go on. Keep [HANDOFF.md](../AGENTS.md#change-a-game-that-works) true.
 
-Assets: `/sprite player spaceship` and `/sound explosion laser` find free packs and write the code. See [assets.md](assets.md). Figures and things of your own come [out of a script](sculpting.md), and so do [sounds](making-sounds.md).
+Assets: `/sprite player spaceship` and `/sound explosion laser` find free packs and write the code. See [assets.md](assets.md). Figures and things of your own come [out of a script](sculpting.md), and so do [sounds](making-sounds.md). `node runtime/assets/gallery.mjs` shows [everything you have](assets.md#see-everything-you-have) on one page.
 
 **Easy to miss:**
 

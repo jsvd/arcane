@@ -84,6 +84,17 @@ playMusic("assets/music/theme.ogg", 0.5);
 
 `arcane check` starts the game without a window, plays one frame, and says which images and sounds do not exist among those that it asked for by then. So load what you can at the start. Then a wrong name shows at once, also one that your code puts together.
 
+## See Everything You Have
+
+```bash
+node runtime/assets/gallery.mjs                  # writes .arcane/assets.html, and says the same in words
+node runtime/assets/gallery.mjs --one-file       # with pictures and sounds in it, to send it to a phone
+```
+
+The page shows every picture, plays every animation of a built sheet and every sound, with its size, loudness, source and license. It plays five seconds of the game and names what is missing, what has no license, and what nobody names in the source. Tap something, write what should change, and copy that for the agent.
+
+A license counts if it is in the `*.assets.json` of a sheet, if a script of the game made the sound, or if a file `LICENSE`, `License.txt` or `CREDITS` lies beside the file or in a folder above it. Files loaded only in a later level count as "named in the source, but not loaded".
+
 ## Building a Sheet from Sources
 
 For a character with several animations, let the build make the sheet. It checks the art before the game sees it. It needs Node 24, no packages and no network:
