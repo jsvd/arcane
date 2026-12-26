@@ -19,8 +19,14 @@ pub struct Options {
     pub entry: String,
     pub out: PathBuf,
     pub name: Option<String>,
+    pub version: Option<String>,
+    pub icon: Option<PathBuf>,
+    pub fullscreen: bool,
     pub include: Vec<String>,
 }
+
+/// Lies beside the program.
+const LICENSES: &str = "licenses.txt";
 
 /// What goes into the build.
 enum Content {
@@ -29,7 +35,7 @@ enum Content {
     File,
 }
 
-pub fn run(Options { entry, out, name, include }: Options) -> Result<()> {
+pub fn run(Options { entry, out, name, version, icon, fullscreen, include }: Options) -> Result<()> {
     let entry = super::entry_path(&entry)?;
     let folder = entry.parent().context("The entry has no folder")?;
     let runtime = super::find_runtime(folder).context("There is no runtime/ folder above the entry. `arcane new` makes a project that has one")?;
@@ -37,7 +43,10 @@ pub fn run(Options { entry, out, name, include }: Options) -> Result<()> {
         bail!(problem);
     }
     let project = runtime.parent().context("runtime/ has no folder")?;
-    let name = name.unwrap_or_else(|| name_of(folder, project));
+    let name = name.or_else(|| in_package(folder, project, "name"))
+        .unwrap_or_else(|| project.file_name().unwrap_or_default().to_string_lossy().into_owned());
+    let version = version.or_else(|| in_package(folder, project, "version")).unwrap_or_else(|| "1.0.0".into());
+    let icon = icon.map(|path| read_icon(&path).with_context(|| format!("--icon {}", path.display()))).transpose()?;
     let program = format!("{}{}", play::file_name(&name)?, std::env::consts::EXE_SUFFIX);
     check_free(&out)?;
     if !super::type_check::should_skip_type_check() {
@@ -73,14 +82,18 @@ pub fn run(Options { entry, out, name, include }: Options) -> Result<()> {
         bytes += write(project, &game, path, content).with_context(|| format!("Cannot build {}", path.display()))?;
     }
     let entry = place(project, &entry)?.components().map(|part| part.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
-    Label { name, entry }.write(&game)?;
+    Label { name, entry, version, fullscreen }.write(&game)?;
+    if let Some(icon) = icon {
+        std::fs::write(game.join(play::ICON), icon)?;
+    }
+    std::fs::write(next.join(LICENSES), include_str!("../../licenses.txt"))?;
     bytes += std::fs::copy(std::env::current_exe()?, next.join(&program)).context("Cannot copy the engine")?;
     if out.exists() {
         std::fs::remove_dir_all(&out)?;
     }
     std::fs::rename(&next, &out)?;
 
-    println!("{}: {} files, {:.0} MB. Start \"{program}\" in it", out.display(), contents.len() + 2, bytes as f64 / 1e6);
+    println!("{}: {} files, {:.0} MB. Start \"{program}\" in it", out.display(), contents.len() + 3, bytes as f64 / 1e6);
     println!("It is for {} on {}. A file that the game loads only later has to be named with --include", std::env::consts::OS, std::env::consts::ARCH);
     if cfg!(debug_assertions) {
         println!("This arcane is a debug build, so the game is large and slow. Build with a release of it for players");
@@ -88,19 +101,25 @@ pub fn run(Options { entry, out, name, include }: Options) -> Result<()> {
     Ok(())
 }
 
-/// The name in the nearest package.json of the project, or that of the folder.
-fn name_of(folder: &Path, project: &Path) -> String {
-    let named = folder.ancestors().take_while(|folder| folder.starts_with(project)).find_map(|folder| {
+/// A field of the nearest package.json of the project that has it.
+fn in_package(folder: &Path, project: &Path, field: &str) -> Option<String> {
+    folder.ancestors().take_while(|folder| folder.starts_with(project)).find_map(|folder| {
         let text = std::fs::read_to_string(folder.join("package.json")).ok()?;
-        serde_json::from_str::<Value>(&text).ok()?["name"].as_str().map(str::to_string)
-    });
-    named.unwrap_or_else(|| project.file_name().unwrap_or_default().to_string_lossy().into_owned())
+        serde_json::from_str::<Value>(&text).ok()?[field].as_str().map(str::to_string)
+    })
 }
 
-/// An old build may be replaced: a game and its program. A folder with anything else may not.
+/// The bytes of a picture that can be an icon.
+fn read_icon(path: &Path) -> Result<Vec<u8>> {
+    let png = std::fs::read(path)?;
+    arcane_core::platform::window::read_icon(&png)?;
+    Ok(png)
+}
+
+/// An old build may be replaced: a game, its program and the licenses. A folder with anything else may not.
 fn check_free(out: &Path) -> Result<()> {
     let Ok(files) = std::fs::read_dir(out) else { return Ok(()) };
-    let others: Vec<_> = files.flatten().filter(|file| file.file_name() != play::FOLDER).collect();
+    let others: Vec<_> = files.flatten().filter(|file| file.file_name() != play::FOLDER && file.file_name() != LICENSES).collect();
     let is_build = play::is_game(&out.join(play::FOLDER)) && others.len() <= 1 && others.iter().all(|file| file.path().is_file());
     if !is_build && (!others.is_empty() || out.join(play::FOLDER).exists()) {
         bail!("{} has other files. Choose an empty folder, or one with nothing but an old build, with --out", out.display());
@@ -237,11 +256,14 @@ mod tests {
     }
 
     #[test]
-    fn the_name_comes_from_the_nearest_package_or_from_the_folder() {
+    fn the_name_comes_from_the_nearest_package_that_has_one() {
         let project = project("");
-        assert_eq!(name_of(&project.path().join("src"), project.path()), "small-game");
-        std::fs::remove_file(project.path().join("package.json")).unwrap();
-        assert_eq!(name_of(&project.path().join("src"), project.path()), project.path().file_name().unwrap().to_string_lossy());
+        let field = |name: &str| in_package(&project.path().join("src"), project.path(), name);
+        assert_eq!((field("name").as_deref(), field("version")), (Some("small-game"), None));
+        std::fs::write(project.path().join("src/package.json"), r#"{ "version": "2.0" }"#).unwrap();
+        assert_eq!((field("name").as_deref(), field("version").as_deref()), (Some("small-game"), Some("2.0")));
+        // Not from above the project
+        assert_eq!(in_package(project.path(), &project.path().join("src"), "name"), None);
     }
 
     #[test]
@@ -254,8 +276,9 @@ mod tests {
         assert!(check_free(out).unwrap_err().to_string().contains("has other files"));
         std::fs::remove_file(out.join("thesis.txt")).unwrap();
         std::fs::create_dir(out.join(play::FOLDER)).unwrap();
-        Label { name: "a".into(), entry: "a.ts".into() }.write(&out.join(play::FOLDER)).unwrap();
+        Label { name: "a".into(), entry: "a.ts".into(), version: "1".into(), fullscreen: false }.write(&out.join(play::FOLDER)).unwrap();
         std::fs::write(out.join("small-game"), "").unwrap();
+        std::fs::write(out.join(LICENSES), "").unwrap();
         check_free(out).unwrap();
         std::fs::write(out.join("thesis.txt"), "").unwrap();
         assert!(check_free(out).is_err());

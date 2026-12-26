@@ -5,9 +5,9 @@
 // GPU or a software driver, and xvfb-run on Linux, like smoke-demos.mjs.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { cpSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { pinball } from "../demos/pinball/pinball.ts";
 import { _hashWorld } from "../runtime/sim/compare.ts";
 import { createWorld, step } from "../runtime/sim/index.ts";
@@ -22,29 +22,49 @@ const [project, home] = [join(folder, "project"), join(folder, "home")];
 mkdirSync(home);
 for (const path of ["runtime", "scripts/desktop", "scripts/browser/scenes", "demos/pinball"]) cpSync(join(root, path), join(project, path), { recursive: true });
 const entry = join(project, "scripts/desktop/scene.ts");
-const env = { ...process.env, ARCANE_SKIP_TYPE_CHECK: "1", HOME: home, APPDATA: home, XDG_DATA_HOME: home };
-const saves = join(home, process.platform === "darwin" ? "Library/Application Support" : "", FILE, "saves");
-const LATE = ["--include", "../browser/scenes/soft.png"];
+// Messages for players would wait for somebody to close them. These programs take their place, except on Windows
+const [bin, shown] = [join(folder, "bin"), join(folder, "shown.txt")];
+mkdirSync(bin);
+for (const name of ["zenity", "osascript"]) writeFileSync(join(bin, name), `#!/bin/sh\nprintf '%s\\n' "$@" > '${shown}'\n`, { mode: 0o755 });
+const env = { ...process.env, ARCANE_SKIP_TYPE_CHECK: "1", HOME: home, APPDATA: home, XDG_DATA_HOME: home, PATH: bin + delimiter + process.env.PATH };
+const data = join(home, process.platform === "darwin" ? "Library/Application Support" : "", FILE);
+const saves = join(data, "saves");
+const log = () => existsSync(join(data, "log.txt")) ? readFileSync(join(data, "log.txt"), "utf8") : "";
+const LATE = ["--include", "../browser/scenes/soft.png", "--version", "1.2.3", "--icon", join(root, "scripts/browser/scenes/disk.png")];
 const build = (out, ...more) => spawnSync(binary, ["build", entry, "--out", out, "--name", NAME, ...more], { encoding: "utf8", env });
 
-/** Play until the game has saved. Returns what it saved and printed. */
-async function run(out) {
-  rmSync(join(saves, "played.json"), { force: true });
+/** Start a built game and wait for something. Returns what `ready` gives. */
+async function start(out, ready) {
+  rmSync(join(data, "log.txt"), { force: true });
   // These would open a port, if they meant anything to a game
   const [command, ...args] = [...SCREEN, join(out, FILE + (WINDOWS ? ".exe" : "")), "dev", entry, "--inspector", "0", "--mcp-port", "0"];
   const game = spawn(command, args, { cwd: home, env, detached: !WINDOWS, stdio: ["ignore", "pipe", "pipe"] });
-  let log = "";
-  for (const stream of [game.stdout, game.stderr]) stream.on("data", (text) => { log += text; });
+  let terminal = "";
+  for (const stream of [game.stdout, game.stderr]) stream.on("data", (text) => { terminal += text; });
   try {
-    for (let i = 0; i < 1200 && game.exitCode === null; i++) {
-      if (existsSync(join(saves, "played.json"))) return { ...JSON.parse(readFileSync(join(saves, "played.json"), "utf8")), log };
+    for (let i = 0; i < 1200; i++) {
+      const found = ready(game);
+      if (found) return found;
+      if (game.exitCode !== null) break;
       await sleep(100);
     }
-    throw new Error(`The game did not save:\n${log}`);
+    throw new Error(`Nothing came of the game:\n${terminal}\n${log()}`);
   } finally {
     if (game.exitCode === null) WINDOWS ? game.kill() : process.kill(-game.pid);
     await sleep(500);
   }
+}
+
+/** Play until the game has saved. */
+function run(out) {
+  rmSync(join(saves, "played.json"), { force: true });
+  return start(out, () => existsSync(join(saves, "played.json")) && JSON.parse(readFileSync(join(saves, "played.json"), "utf8")));
+}
+
+/** Start a game that cannot go on, and wait until it has ended by itself. Returns its message for the player. On Windows nobody closes the message, so there it is what the log has of it. */
+async function complaint(out) {
+  rmSync(shown, { force: true });
+  return start(out, (game) => /\[stopped\]/.test(log()) && (WINDOWS ? log() : game.exitCode === 1 && readFileSync(shown, "utf8")));
 }
 
 try {
@@ -66,6 +86,8 @@ try {
   assert.equal(built.status, 0, built.stdout + built.stderr);
   const inside = globSync("**/*", { cwd: out }).map((path) => path.replaceAll("\\", "/"));
   assert.ok(inside.includes("game/scripts/desktop/scene.js") && inside.includes("game/scripts/browser/scenes/soft.png"));
+  assert.ok(inside.includes("game/icon.png"));
+  assert.match(readFileSync(join(out, "licenses.txt"), "utf8"), /^v8|=== V8 /m);
   assert.deepEqual(inside.filter((path) => /\.ts$|\.test\.|\.arcane\//.test(path)), [], "no sources, tests or saves");
   console.log(`ok: a build of ${inside.length} files and folders, without sources`);
 
@@ -81,7 +103,9 @@ try {
   const first = await run(out);
   assert.equal(first.hash, wanted);
   assert.equal(first.starts, 1);
-  assert.doesNotMatch(first.log, /localhost|Failed to read|\[frame\]/);
+  assert.doesNotMatch(log(), /localhost|Failed to read|\[frame\]/);
+  assert.match(log(), /^Table: 50% Maré 1\.2\.3, made with Arcane /);
+  assert.match(log(), /^Graphics: .+ \(\w+\)$/m);
   console.log("ok: the program plays the same ticks without the project, and opens no port for what it is told");
 
   const moved = join(folder, "a #new & 20% place");
@@ -89,6 +113,19 @@ try {
   renameSync(out, moved);
   assert.deepEqual([(await run(moved)).starts, existsSync(join(moved, "game/scripts/desktop/.arcane"))], [2, false]);
   console.log("ok: saves are outside of the program, and stay when it is moved");
+
+  // What a player sees when a game is broken
+  const scene = join(moved, "game/scripts/desktop/scene.js");
+  const code = readFileSync(scene, "utf8");
+  writeFileSync(scene, code.replace("const files =", "nobodyKnowsThis(); const files ="));
+  const early = await complaint(moved);
+  assert.match(early, /The game has a mistake, or a file of it is missing[^]*log\.txt|\[stopped\]/);
+  assert.match(log(), /nobodyKnowsThis is not defined/);
+  writeFileSync(scene, code.replace("ticker.advance(", "if (world.tick > 60) nobodyKnowsThis(); ticker.advance("));
+  const later = await complaint(moved);
+  assert.match(later, /cannot go on. What you saved is still there/);
+  assert.equal(log().match(/nobodyKnowsThis is not defined/g).length, 1);
+  console.log("ok: a broken game says so in a message, and its log says why");
 } finally {
   rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
 }

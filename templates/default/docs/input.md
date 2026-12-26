@@ -69,6 +69,18 @@ Follow a finger by its `id`, not by its place in the list, or the second finger 
 
 `isTouchDevice()` is true on a phone from the start, and elsewhere from the first touch on. Ask it before you write "Press Space".
 
+## The Whole Screen
+
+Players switch a window to the whole screen and back with F11 or Alt+Enter, and on a Mac with the green button or Control+Command+F. The game never hears of these keys. For an entry in a menu, or another key:
+
+```typescript
+import { isFullscreen, isKeyPressed, setFullscreen } from "@arcane/runtime/rendering";
+
+if (isKeyPressed("f")) setFullscreen(!isFullscreen());
+```
+
+The viewport gets as large as the screen, so ask `getViewportSize()` in every frame. In a browser this only works right after a key, a click or a tap, and on an iPhone not at all.
+
 ## Buttons on a Touch Screen
 
 In a [browser build](https://github.com/jsvd/arcane/blob/main/docs/browser.md), a phone can show buttons for the actions of an input map. Each presses the first key of its action, so the game needs no other change:

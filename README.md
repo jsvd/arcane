@@ -23,7 +23,7 @@ Changing the distance at which an enemy attacks should be easy to evaluate. Star
 - Register game state and actions for inspection through the CLI and MCP. Games that run on [`step`](docs/simulation.md) give agents their own actions. Other demos show what they measure, and agents press their keys.
 - Record inputs, check properties and sample frame data. Combine these measurements with visual checks for rendering changes.
 - Build a game as a web page from the same TypeScript, with buttons for phones. It needs WebGPU. Checks run in Chromium, and people have played on one iPhone and one Mac. See [Playing in a Browser](docs/browser.md).
-- Build a game as a program for people without Arcane, with `arcane build`. It is new: a folder without an icon or a signature. See [A game as a program](docs/desktop.md)
+- Build a game as a program for people without Arcane, with `arcane build`. It is new: a folder and no installer, and not signed. See [A game as a program](docs/desktop.md)
 - Build levels with stacked floors, stairs and bridges. The [gatehouse](demos/two-storey-encounter/README.md) is a small encounter on two floors that uses them.
 
 [Engine guarantees](docs/audits/engine-guarantees.md) lists what is tested and what is not. Graphics cards and sound have only been tried by one person, on one Mac and one iPhone. That games stay easy to change is the goal, and no result: in [the first measurement](scripts/trials/maintenance/README.md#the-pilot), with a small game, plain TypeScript needed fewer tokens and made no mistakes either. Two versions of a game can be [compared on the same seeds](docs/simulation.md#comparing-versions-of-a-game). It also works [in a running game](docs/agent-tooling.md#comparing-rules-in-a-running-game).

@@ -42,6 +42,8 @@ export {
   isMouseButtonPressed,
   getViewportSize,
   setMinViewport,
+  setFullscreen,
+  isFullscreen,
   setMaxPixelRatio,
   getScaleFactor,
   setBackgroundColor,

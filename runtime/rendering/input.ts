@@ -296,6 +296,27 @@ export function setMinViewport(width: number, height: number): void {
 }
 
 /**
+ * Fill the whole screen, or go back to a window. Players can also switch on their own, in a window with F11 or
+ * Alt+Enter, so ask {@link isFullscreen} and do not remember what you set. It takes a few frames, and the size of the
+ * viewport changes with it.
+ *
+ * Browsers only allow it right after a key, a click or a tap, and those of an iPhone not at all. Then nothing happens.
+ *
+ * @example
+ * if (isKeyPressed("f")) setFullscreen(!isFullscreen());
+ */
+export function setFullscreen(on: boolean): void {
+  _refuseDeviceInRule("setFullscreen");
+  draft.fullscreen = on;
+}
+
+/** Whether the game fills the whole screen now, whoever asked for it. */
+export function isFullscreen(): boolean {
+  _refuseDeviceInRule("isFullscreen");
+  return frameInput().fullscreen ?? false;
+}
+
+/**
  * Limit how many pixels of the screen one logical pixel gets along a side. A phone has 1.5 to 3, so it draws two to nine
  * times as many pixels as the game has, and light and effects cost that much more. With 1 the page draws the picture in the
  * size of the game and the browser makes it larger, with softer edges for text too. Screens that do not have more pixels

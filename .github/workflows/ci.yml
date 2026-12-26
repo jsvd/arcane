@@ -64,6 +64,8 @@ jobs:
       - name: Install system dependencies (ALSA + udev)
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
       - run: cargo test --workspace
+      - name: A built game comes with the licenses of what is in it
+        run: node scripts/licenses.mjs --check
 
   gpu-tests:
     name: GPU tests (software Vulkan)

@@ -24,7 +24,7 @@ export type PageParts = {
   fetchFile(path: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer>; blob(): Promise<unknown> }>;
   decodeImage(blob: unknown): Promise<{ width: number; height: number }>;
   /** Put these around the picture, and draw it so that this much fits. Said for every frame. */
-  arrange(layout: Pick<FrameOutput, "touchControls" | "minViewport" | "maxPixelRatio" | "background">): void;
+  arrange(layout: Pick<FrameOutput, "touchControls" | "minViewport" | "maxPixelRatio" | "background" | "fullscreen">): void;
   /** Called once for each thing that the game uses and this host cannot do. */
   unsupported(what: Unsupported): void;
   /** Something of the game is broken, such as a missing file. The game goes on. */
