@@ -6,7 +6,7 @@
 import {
   addBody, addJoint, addPin, applyImpulse, bodiesAt, createBox, createKind, createPhysics, getBody, removeBody, setBody, stepPhysics,
 } from "../../runtime/bodies/index.ts";
-import type { Kind, Physics } from "../../runtime/bodies/index.ts";
+import type { Force, Kind, Physics } from "../../runtime/bodies/index.ts";
 import { defineGame } from "../../runtime/sim/index.ts";
 import type { Rng } from "../../runtime/state/index.ts";
 
@@ -19,6 +19,8 @@ const GRAVITY = 400;
 /** How much of the floor is in the room. */
 const FLOOR = 20;
 const LIFT_SPEED = 60;
+/** How much of its speed something that hangs loses in a second, and how much of its spin everything round loses. */
+const AIR = 0.6, SPIN_LOSS = 1;
 const wall = (halfW: number, halfH: number) => createKind({ type: "box", halfW, halfH }, { type: "fixed", bounce: 0.2, friction: 0.8 });
 /** Half of how thick a wall is. What is pressed into one comes out on its nearest side, and that has to be the room. */
 const THICK = 200;
@@ -78,6 +80,21 @@ function hasRoom({ physics, width, height }: PlaygroundState): boolean {
     return sum + 4 * halfW * halfH;
   }, 0);
   return things.length < MOST_BODIES && taken < width * (height - FLOOR) * 2 / 3;
+}
+
+/**
+ * The solver knows no air. Without this a rope swings for minutes, and its last link turns for ever, so it never falls asleep.
+ * A ball would roll until it meets something.
+ */
+function slowing({ bodies }: Physics): Record<string, Force> {
+  const forces: Record<string, Force> = {};
+  for (const { id, kind: { type, shape, mass }, vx, vy, spin, asleep } of bodies) {
+    if (type !== "free" || asleep || shape.type !== "circle") continue;
+    const turn = -SPIN_LOSS * spin * mass * shape.radius * shape.radius / 2;
+    // What flies is left alone, or it would fall more slowly
+    forces[id] = id.startsWith("link") || id.startsWith("weight") ? { x: -AIR * mass * vx, y: -AIR * mass * vy, turn } : { turn };
+  }
+  return forces;
 }
 
 /** Add a body and name it after its kind. */
@@ -212,7 +229,7 @@ export const playground = defineGame({
   }, {
     id: "physics",
     run(s, ctx) {
-      const { physics, contacts } = stepPhysics(s.physics, 1 / 60);
+      const { physics, contacts } = stepPhysics(s.physics, 1 / 60, slowing(s.physics));
       const hits = contacts.filter(({ push }) => push > 150);
       for (const { at: [x, y], push } of hits) ctx.emit("hit", { x, y, push });
       return { ...s, physics, hits: hits.length };

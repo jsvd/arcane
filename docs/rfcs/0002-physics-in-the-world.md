@@ -333,12 +333,14 @@ On 26 December, revision `6cebd1ab`, a MacBook Pro with an M1 Max, macOS 15.3.2 
 
 - `node scripts/physics/study.mjs playground` does it again, and also counts the ticks above 4 ms. The Mac ran the same scene in a script from before this mode. It took CPU time from `process.threadCpuUsage()`, which did not show the steps there that it has on Linux.
 - **It is Node, and not the window.** With 100 bodies embedded V8 is as fast as Node in the table under [Time](#time). In a window the playground shows no time, because there is no clock. A build for the browser shows it.
-- **The room got a ceiling and thicker walls afterwards.** The maintainer found 34 bodies "awake" that nobody could see. They had flown over the walls while gravity was off, and fell for ever. The run above has no body outside, and never switches gravity. In the new room the cloud computer needs 2.3 to 2.4 ms for its median.
+- **The room got a ceiling and thicker walls afterwards.** The maintainer found 34 bodies "awake" that nobody could see. They had flown over the walls while gravity was off, and fell for ever. The run above has no body outside, and never switches gravity.
+- **Ropes and balls come to rest now.** The maintainer found that both demos seem to feel as good as before, but that a rope never stops swinging. The Rust physics does the same: neither has air, so a swing lasts for minutes, and the last link of a kicked rope turned for ever. The playground now slows what hangs and what rolls, with forces. A kicked rope sleeps after 12 seconds. That costs about 0.15 ms of a tick, so the cloud computer needs 2.4 to 2.6 ms for the median of the run above.
 - The game also draws right there: all 37 demos, and the [checks of the renderer](../audits/physics-guarantees.md#on-a-mac).
 
 ### What is not finished
 
 - New projects do not know the module, and `arcane` writes no declarations for it. Several of its names are also in `physics`, whose place it would take.
+- **A game has to bring its own air.** The solver has none, so each game with ropes has to give it as forces, as `slowing()` in the [playground](../../demos/physics-playground/playground.ts) does. A loss of speed that belongs to a kind would be shorter.
 - `physics` is still there, and no other demo has moved. Order of work, points 4 and 5, are untouched.
 
 ## If this is wrong

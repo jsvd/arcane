@@ -85,6 +85,21 @@ describe("the physics playground", () => {
     assert.equal(bodies(world).filter(({ asleep }) => !asleep).length, 0, "somebody is still awake");
   });
 
+  it("lets what swings or rolls come to rest after a kick", () => {
+    for (const thing of ["rope", "spring", "ball", "marbles", "seesaw"] as const) {
+      const hanging = play([spawn(thing, 400, 200)], 60);
+      const { x, y } = bodies(hanging)[bodies(hanging).length - 1];
+      const world = play([{ type: "kick", x: x + 25, y: y + 20 }], 1200, hanging);
+      assert.deepEqual(bodies(world).filter(({ asleep }) => !asleep).map(({ id }) => id), [], `Still moving 20 s after a kick, with a ${thing}`);
+    }
+  });
+
+  it("plays on in the same way after it was saved and loaded", () => {
+    const world = play([spawn("rope", 300, 100), spawn("spring", 600, 100), spawn("marbles", 400, 100)], 60);
+    const loaded = { ...world, state: JSON.parse(JSON.stringify(world.state)) as PlaygroundState };
+    assert.deepEqual(play([], 120, loaded).state, play([], 120, world).state);
+  });
+
   it("puts new things into the room, also at its edges and corners", () => {
     for (const thing of THINGS) {
       for (const x of [0, 5, 400, 795, 800]) {
