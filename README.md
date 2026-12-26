@@ -87,12 +87,12 @@ cd my-game
 arcane dev
 ```
 
-**The published version, 0.26.1, is older than this page, and cannot run a project on Windows.** What the [changelog](CHANGELOG.md) lists under *Unreleased* needs a build [from source](#development).
+What the [changelog](CHANGELOG.md) lists under *Unreleased* needs a build [from source](#development).
 
-| System | Tried with this source, not with the published version |
+| System | Tried |
 | --- | --- |
 | Linux x64 | Every change, on GitHub's computers |
-| macOS 26 on Apple silicon, Windows Server 2025 x64 | The tests, new projects, all demos in a window, reloads and browser builds, [once on GitHub's computers](docs/audits/engine-guarantees.md#runtime-matrix). Nobody has used it there and told us. An Intel Mac, Windows on ARM and Windows 11 were not tried |
+| macOS 26 on Apple silicon, Windows Server 2025 x64 | The tests, new projects, all demos in a window, reloads and browser builds, [once on GitHub's computers](docs/audits/engine-guarantees.md#runtime-matrix). On macOS 15 with an M1 Max, one person has built it and played. Nobody has told us about Windows. An Intel Mac, Windows on ARM and Windows 11 were not tried |
 
 If something fails on your computer, please [open an issue](https://github.com/jsvd/arcane/issues).
 
@@ -109,6 +109,8 @@ Save a change to reload the game. A game on `step` goes on at the same tick, and
 **Physics**: Rigid bodies, joints, rays and sleep, as part of the state of a game: with saves, replays, tests and browser builds
 
 **Audio**: Spatial audio, crossfade, bus mixing, pooling, pitch variation
+
+**Pictures and sounds from code**: Scripts sculpt figures from solids and make sounds from formulas, one file says how the game looks, and one page shows every asset. See [Assets](templates/default/docs/assets.md)
 
 **UI**: Buttons, sliders, checkboxes, text input, focus management, nine-slice panels
 
@@ -134,6 +136,7 @@ arcane check             # Types, and whether images and sounds exist
 npm run web              # In a project: build it for browsers into dist/web
 arcane call <entry.ts> list_actions observe   # Use the MCP tools without a window
 arcane explain player.hp --writers     # Which rules write a field. Also: arcane understand, arcane impact
+arcane studio                          # On trial: a page where you and an agent change a running game
 ```
 
 ## Demo Projects

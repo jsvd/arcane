@@ -2,9 +2,11 @@
 
 Say in a script how a sound goes, and get a file, its loudness in numbers, and a module that the game plays it from. "A deeper bell" is then a change of one number. The script needs Node 24, no packages and no network.
 
-**It is the right tool** for steps, knocks, hits, clicks, doors, coins, bells, wind, engines, growls, jingles of a few notes, and all sounds of an old computer game.
+**It is the right tool** for jingles of a few notes, clicks, coins, bells, animals, growls, wind, engines, steps in grass and on boards, and all sounds of an old computer game. A person who was not told what they were found jingles, a cricket and both kinds of steps right. The others nobody has judged yet.
 
-**It is the wrong tool** for speech that one understands, real instruments, crowds, rain that sounds like rain, and long music. Look for a pack: `/sound`, or [assets.md](assets.md).
+**Take a recording** for doors that creak, gates, steps on stone, gravel or earth, and tools on stone or metal. A person listened to these without being told what they were. Doors became balloons and coconuts, and two rounds of work did not change that. For music, crowds, rain and real instruments too. `/sound` opens packs that are free to use. The one called Impact Sounds has steps on five grounds, and blows on wood, metal and glass. None of them has a door that creaks: look for one elsewhere, and write down its license.
+
+**It is the wrong tool** for speech that one understands.
 
 **You cannot hear, so say so.** The numbers find what is broken, late, cut off or too loud. Whether a hammer sounds like a hammer, only a person can tell. Ask them to listen, and name the files.
 
@@ -12,40 +14,32 @@ Say in a script how a sound goes, and get a file, its loudness in numbers, and a
 
 ```typescript
 // tools/forge.ts. Run it with: node tools/forge.ts
-import { body, dull, hall, noise, notes, slide, sounds, strike, swell, tone } from "../runtime/assets/sound.ts";
+import { body, burst, hall, notes, sin, sounds, step, swell } from "../runtime/assets/sound.ts";
 
 await sounds(import.meta.url, {
   id: "forge",
   sounds: {
-    // A blow on metal: what rings, and a little hiss for the blow itself. No two of the three are the same
+    // A blow on metal: what rings, and a click of 2 ms for the blow itself. No two of the three are the same
     hammer: {
-      seconds: 0.9, versions: 3,
+      seconds: 1.4, loud: 0.8, versions: 3,
       make: (version) => {
-        const air = noise(version), ringing = body("metal", 620 + version * 35, 0.16);
-        return (t) => ringing(t) + 0.8 * strike(t, 0.008, 0.0005) * air();
+        const anvil = body("metal", 830, 0.32, version), head = body("metal", 1900, 0.03, version + 9);
+        const click = burst(2000, 9000, 0.002, version), stump = burst(80, 400, 0.02, version + 3);
+        return hall((t) => anvil(t) + 0.5 * head(t) + 0.9 * click(t) + 0.8 * stump(t), 0.15);
       },
     },
-    // A boot on boards: dull and short, the heel and then the sole
-    step: {
-      seconds: 0.25, loud: 0.5, versions: 4,
-      make: (version) => {
-        const air = noise(version), sole = dull(900), board = body("wood", 170 + version * 9, 0.03);
-        return (t) => {
-          const hush = sole(air());
-          return board(t) + 0.5 * board(t - 0.07) + 2 * hush * (strike(t, 0.02) + strike(t - 0.07, 0.03));
-        };
-      },
-    },
-    // An old door: a tone that climbs in jerks, and then the latch
-    door: {
-      seconds: 1.3, loud: 0.7,
+    // Boots on boards, in a small room
+    step: { seconds: 0.35, loud: 0.6, versions: 4, make: (version) => hall(step(version), 0.18) },
+    // A cricket: two chirps of three short pulses, high and nearly pure
+    cricket: {
+      seconds: 0.6, loud: 0.15,
       make: () => {
-        const hinge = tone(slide([[0, 210], [0.5, 330], [0.9, 260]]), "saw"), muffled = dull(1800), latch = body("wood", 240, 0.04);
-        return hall((t) => 0.4 * swell(t, 0.1, 0.9, 0.3) * muffled(hinge(t)) * (t % 0.05 < 0.03 ? 1 : 0.3) + latch(t - 1));
+        const chirp = (t: number) => (t < 0 || t > 0.1 ? 0 : swell(t % 0.034, 0.01, 0.022, 0.01) * sin(4100, t));
+        return (t) => chirp(t) + 0.7 * chirp(t - 0.39);
       },
     },
     // Three notes up: C, E, G
-    done: { seconds: 1.4, make: () => notes([[0, 523, 0.2], [0.12, 659, 0.2], [0.24, 784, 0.3]]) },
+    done: { seconds: 1.4, loud: 0.5, make: () => notes([[0, 523, 0.2], [0.12, 659, 0.2], [0.24, 784, 0.3]]) },
   },
 });
 ```
@@ -54,8 +48,8 @@ It writes `src/assets/sounds/`: the files, `forge.ts` for the game, and `forge.s
 
 ```
              seconds  loud dB  phone dB  late ms  bright Hz
-hammer-1.wav    0.90    -10.8     -14.0        0       1825
-step-1.wav      0.25    -16.9     -27.6        0       1378
+hammer-1.wav    1.40    -17.3     -19.7        0       3469
+step-1.wav      0.35    -19.1     -28.3        0        614
 ```
 
 | Number | Says |
@@ -89,13 +83,15 @@ A sound is a function of the time `t` in seconds that gives the air pressure. On
 | `strike(t, fall, rise)` | How strong a blow is: at once, and then less. `fall` is the time to a third: 0.02 a knock, 0.2 a pot, 1 a bell |
 | `swell(t, rise, long, fall)` | How strong something is that is blown, rubbed or said: up, and down in the last `fall` of `long` seconds |
 | `sin(pitch, t)` | A pure tone of one pitch in Hz |
-| `body(material, pitch, fall)(t)` | A thing of `"wood"`, `"metal"`, `"glass"`, `"stone"` or `"skin"` that is hit. Small things are high: a table 200, a pot 700, a coin 3000 |
+| `body(material, pitch, fall, spot)(t)` | A thing of `"wood"`, `"metal"`, `"glass"`, `"stone"` or `"skin"` that is hit. It rings in dozens of tones, and the high ones die first. Small things are high: a table 200, a pot 700, a coin 3000. `spot` is where it is hit: give it the version |
 | `notes([[at, pitch, fall], ...])(t)` | Notes of a soft music box, one after the other or together |
 | `slide([[at, value], ...])(t)` | From one value to the next, for the pitch of a `tone` |
 
 | These remember something | Make them in `make`, and call them **once for each `t`** |
 | --- | --- |
 | `noise(seed)()` | A hiss. Everything that rubs, breaks, breathes or splashes has some |
+| `burst(low, high, fall, seed)(t)` | A blow without a tone: a hiss between two pitches that is gone at once |
+| `step(version)(t)` | A boot on boards |
 | `tone(pitch, shape)(t)` | A tone whose pitch may change: a number or a `slide`. `"sine"`, `"reed"` (hollow), `"square"` (old game), `"saw"` (string, engine) |
 | `dull(pitch)(x)`, `thin(pitch)(x)` | Takes away what is above, or below, a pitch |
 | `ring(pitch, width)(x)` | Lets one pitch through. A hiss through `ring(900, 200)` is wind |
@@ -116,7 +112,8 @@ So `const wind = ring(900, 200)` stands before the `return`, and `wind(air())` a
 
 ## Make It Sound Good
 
-- **A blow is two sounds:** a click of 5 ms with much hiss, and what rings afterwards. Without the first it is a flute, without the second a tap on a microphone.
+- **A blow is two sounds:** a click of 2 to 5 ms, and what rings afterwards. More hiss than that is heard as static, and not as sand or splinters. Without the first it is a flute, without the second a tap on a microphone.
+- **Not too bright.** In recordings of steps and knocks, what lies above 2500 Hz is 20 to 30 dB weaker than the rest.
 - **What it is made of** is how long it rings and how high. Before you add a third part, change these two.
 - **Something above 500 Hz in every sound**, or phones are silent.
 - **A sound for an action of the player starts at once.** No `swell` with a slow start.

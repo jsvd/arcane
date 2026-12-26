@@ -4,7 +4,7 @@
  */
 import type { SoundBook } from "./soundbook.ts";
 
-export { body, dull, hall, noise, notes, RATE, ring, sin, slide, strike, swell, thin, tone, voice } from "./wave.ts";
+export { body, burst, dull, hall, noise, notes, RATE, ring, sin, slide, step, strike, swell, thin, tone, voice } from "./wave.ts";
 export type { Material, Mouth, Wave } from "./wave.ts";
 export type { Recipe, SoundBook } from "./soundbook.ts";
 
