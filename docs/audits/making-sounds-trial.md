@@ -8,7 +8,7 @@ An agent that had never seen the engine got the garden of the [trial for sculpti
 | --- | --- |
 | Time | 3 minutes 55 seconds |
 | Tokens | 143,000, with all that it read |
-| Made | 18 files of 7 sounds, from 150 lines of formulas |
+| Made | 17 files of 7 sounds, from 150 lines of formulas |
 | Changed after the numbers | Grass 4 times, stone 3 times |
 | Checks | `arcane check` and its 11 tests passed |
 
