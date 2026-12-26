@@ -3,12 +3,16 @@
 //   --play <entry.ts>   the game that is played to see what it loads. Default: src/visual.ts in the folder
 //   --out <file.html>   another name for the page
 //   --one-file          put pictures and sounds into the page, to send it to a phone
+//   --check             write no page, and fail if something is missing or does not fit style.json
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { styleFor } from "./build.mjs";
 import { galleryPage } from "./gallery-page.mjs";
+import { decodePng } from "./png.mjs";
+import { exceptionOf, lookOf, styleProblems } from "./style.ts";
 import { decodeWav, loudnessOf, toDb } from "./wav.ts";
 
 const PICTURES = [".png", ".jpg", ".jpeg", ".webp"], SOUNDS = [".wav", ".ogg", ".mp3"];
@@ -58,7 +62,7 @@ export async function collect(folder, entry) {
   const sources = all.filter((path) => path.endsWith(".ts") && !/\.(test|d)\.ts$/.test(path)).map((path) => ({ path, text: readFileSync(path, "utf8") }));
 
   /** What each file comes from, by its path. */
-  const origin = new Map(), animations = new Map(), inputs = new Set();
+  const origin = new Map(), animations = new Map(), inputs = new Set(), maps = new Set();
   for (const path of manifests) {
     const at = dirname(path), { id, sources: from } = json(path), module = join(at, "built", `${id}.ts`);
     for (const { file, fixes = [] } of Object.values(from)) for (const input of [file, ...fixes.map((fix) => fix.file)]) if (input) inputs.add(join(at, input));
@@ -71,6 +75,7 @@ export async function collect(folder, entry) {
       origin: [...new Set(Object.values(from).map(({ origin }) => origin))].join(". "),
     };
     for (const sheet of [def.primarySheet, ...Object.values(def.channels ?? {})]) origin.set(join(at, "built", sheet), about);
+    for (const map of Object.values(def.channels ?? {})) maps.add(join(at, "built", map));
     const frames = (sprite) => sprite.frames ?? [sprite];
     animations.set(join(at, "built", def.primarySheet), Object.entries(def.sprites).map(([name, sprite]) => ({ name, fps: sprite.fps ?? 0, frames: frames(sprite).map(({ x, y, w, h }) => [x, y, w, h]) })));
   }
@@ -86,11 +91,23 @@ export async function collect(folder, entry) {
     const module = origin.get(path)?.module, name = basename(module ?? path);
     return sources.some((source) => source.path !== module && source.text.includes(name)) ? "named" : "nowhere";
   };
+  /** What does not fit style.json. A normal or a glow map is no picture. */
+  const strangeIn = (path) => {
+    if (maps.has(path) || extname(path).toLowerCase() !== ".png") return [];
+    const found = styleFor(dirname(path));
+    if (!found || exceptionOf(found.style, named(path))) return [];
+    try {
+      return styleProblems(found.style, lookOf(decodePng(readFileSync(path))));
+    } catch (error) {
+      return [`it cannot be read: ${error.message}`];
+    }
+  };
   const assets = files.filter((path) => !inputs.has(path)).map((path) => {
     const about = origin.get(path), beside = about ? null : licenseBeside(path, root), sound = SOUNDS.includes(extname(path).toLowerCase());
     const wave = extname(path).toLowerCase() === ".wav" ? decodeWav(readFileSync(path)) : null;
     return {
       path: named(path), kind: sound ? "sound" : "picture", bytes: statSync(path).size, use: useOf(path),
+      ...(sound ? {} : { strange: strangeIn(path) }),
       made: about?.made ?? null, license: about?.license ?? beside?.license ?? null, origin: about?.origin || beside?.from || null,
       ...(animations.has(path) ? { animations: animations.get(path) } : {}),
       ...(wave ? { seconds: Math.round((wave.values.length / wave.rate) * 100) / 100, loud: Math.round(toDb(Math.max(...loudnessOf(wave.values, 0.05, wave.rate))) * 10) / 10 } : {}),
@@ -111,6 +128,7 @@ export function galleryText({ assets, missing, played }) {
   lines.push(`Largest: ${[...assets].sort((a, b) => b.bytes - a.bytes).slice(0, 3).map(({ path, bytes }) => `${path} ${size(bytes)}`).join(", ") || "none"}`);
   const say = (title, list) => { if (list.length) lines.push(`${title}:`, ...list.slice(0, 20).map((path) => `  ${path}`), ...(list.length > 20 ? [`  and ${list.length - 20} more`] : [])); };
   say("Missing, although the game asked for it", missing);
+  say("Does not fit style.json", assets.flatMap(({ path, strange = [] }) => strange.map((problem) => `${path}: ${problem}`)));
   say("Without a license", assets.filter(({ license }) => !license).map(({ path }) => path));
   say("Named nowhere in the source, and not loaded", assets.filter(({ use }) => use === "nowhere").map(({ path }) => path));
   if (played) say("Not loaded in what was played, but named in the source", assets.filter(({ use }) => use === "named").map(({ path }) => path));
@@ -120,11 +138,14 @@ export function galleryText({ assets, missing, played }) {
 const TYPES = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".wav": "audio/wav", ".ogg": "audio/ogg", ".mp3": "audio/mpeg" };
 
 async function main(args) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { play: { type: "string" }, out: { type: "string" }, "one-file": { type: "boolean" } } });
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { play: { type: "string" }, out: { type: "string" }, "one-file": { type: "boolean" }, check: { type: "boolean" } } });
   const folder = positionals[0] ?? ".";
   if (!existsSync(folder)) throw new Error(`There is no ${folder}`);
   if (values.play && !existsSync(values.play)) throw new Error(`There is no ${values.play}`);
   const usual = join(folder, "src/visual.ts"), found = await collect(folder, resolve(values.play ?? usual));
+  // For scripts: a missing file nobody can mean. A picture that does not fit only stops a check
+  if (found.missing.length || (values.check && found.assets.some(({ strange = [] }) => strange.length))) process.exitCode = 1;
+  if (values.check) return console.log(galleryText(found));
   const out = resolve(values.out ?? join(folder, ".arcane/assets.html"));
   const address = ({ path }) => values["one-file"]
     ? `data:${TYPES[extname(path).toLowerCase()]};base64,${readFileSync(join(found.root, path)).toString("base64")}`
@@ -132,8 +153,6 @@ async function main(args) {
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, galleryPage({ ...found, assets: found.assets.map((asset) => ({ ...asset, address: address(asset) })) }));
   console.log(`${galleryText(found)}\n${slashes(relative(".", out))}: open it in a browser`);
-  // For scripts: what nobody can mean
-  if (found.missing.length) process.exitCode = 1;
 }
 
 if (import.meta.main) {

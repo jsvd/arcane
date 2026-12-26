@@ -323,7 +323,7 @@ drawSprite({ ...heroSprite, inSpace: { ...body(hero), upright: true } }); // a f
 | A level drawn tile by tile, a sprite for each of `tileParts` | About 2 with 16 boxes and 4 lamps that reach 8 tiles, 3 with 64 boxes, 1 in the gatehouse | **4 lamps and 16 boxes on its whole screen: 3.4 ms.** With 64 boxes it is 5.0 ms, and 1 lamp fits. At 1280 × 720, 8 lamps and 64 boxes fit |
 
 - **Draw floors and walls in tiles** and give lamps a radius that ends. A sprite is one unit: a box that can shade a corner of it is tested for all of it.
-- **Let the player switch it off.** On phones, start with it only in a level that is drawn in tiles and stays within the table. One iPhone was timed, and one Mac with an M1 Max, which takes 8 lamps and 64 boxes in such a level in 3.0 ms, and 4 lamps and 16 boxes over ground as one sprite in the same time.
+- **Let the player switch it off.** On phones, start with it only in a level that is drawn in tiles and stays within the table. One iPhone was timed, and one Mac with an M1 Max, which takes 8 lamps and 64 boxes in such a level in 3.0 ms, and so do 4 lamps and 16 boxes over ground as one sprite. While it did other things on battery, both took 5 ms.
 - `setMaxPixelRatio(1)` lets a page draw 2 to 9 times fewer pixels on a phone, with softer edges. See [Phones](browser.md#phones).
 - The [audit](audits/lighting-elevation.md#the-second-run-on-the-same-iphone) has all numbers, and a page to time another device.
 

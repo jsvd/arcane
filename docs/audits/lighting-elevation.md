@@ -208,7 +208,7 @@ So what this page says about shadow rays still holds: walls stop light, the boun
 
 ## Timing a real graphics chip
 
-**One phone was timed twice, and one Mac.** The [benchmark](../../scripts/lighting/benchmark/index.ts) is a page with one button. It takes about a minute, shows a table and copies a text. It sends nothing.
+**One phone was timed twice, and one Mac three times.** The [benchmark](../../scripts/lighting/benchmark/index.ts) is a page with one button. It takes about a minute, shows a table and copies a text. It sends nothing.
 
 ```sh
 node runtime/browser/build.mjs scripts/lighting/benchmark/index.ts --out dist/light --title "Light benchmark"
@@ -229,6 +229,8 @@ Without a cable a phone needs an `https` address, as for [every build](../browse
 | The same | 1280 × 720 | Slope | 0.09 | **4.4** | 3.5 | 59.4 | 0.20 | 0.29 | **7.7** | The same |
 | [A Mac](lighting-elevation/devices/mac-2026-12-25.txt), M1 Max, macOS 15.3, the Claude app (Chrome 156). Version 2, after #200 | 1622 × 1594 | The chip's own clock | 0.04 | 3.0 | 2.3 | **41.6** | 0.12 | 0.19 | 1.1 | [Light in space with rays](#the-first-computer-a-mac) |
 | The same | 1280 × 720 | The same | 0.04 | 1.1 | 0.88 | **16.4** | 0.02 | 0.05 | 1.6 | The same |
+| [The same Mac, busy](lighting-elevation/devices/mac-2026-12-26.txt), one day later. Version 3 | 1622 × 1594 | The same | 0.05 | **4.1** | 3.1 | **56.8** | 0.17 | 0.28 | 1.1 | [Other work takes a part](#the-mac-while-it-does-other-things) |
+| [Busier, and on battery](lighting-elevation/devices/mac-2-2026-12-26.txt) | 1622 × 1594 | The same | 0.06 | **5.2** | **4.1** | **73.8** | 0.22 | 0.37 | 1.4 | The same |
 
 Milliseconds. **Bold** is more than a rule allows: 4, and 8 for 256 boxes on a computer.
 
@@ -326,6 +328,21 @@ By the [rules from before any result](#before-any-result):
 
 A test of one box costs 0.016 ns for a pixel, where the phone needs 0.053. This is one Mac in one browser. A native window, Windows, Linux and chips of other makers were not timed.
 
+### The Mac while it does other things
+
+Two runs of version 3 on 26 December, for [#243](https://github.com/jsvd/arcane/issues/243). The first had other pages open. The second ran on battery, with a few other sessions at work. The page gave no warning, because the work was as slow at the end as at the start. What light adds with 4 lamps to a level in tiles, on 1622 × 1594 pixels:
+
+| Boxes | Quiet, 25 December | Busy | Busier, on battery |
+| ---: | ---: | ---: | ---: |
+| 16 | 1.3 | 1.6 | 2.1 |
+| 64 | 1.8 | 2.3 | 2.8 |
+| **256** | not in version 2 | **4.8** | **5.6** |
+
+- **A busy Mac takes 1.3 and 1.7 times as long**, by the middle of the 31 rows that took 0.4 ms or more on the quiet one. The spread within a run grew from below 1 to 5 and 10 percent.
+- **A level with 256 boxes is above the 4 ms of the rule in both.** At 1280 × 720 it takes 2.1 and 2.4 ms.
+- **On a quiet Mac it would take 3.3 to 3.9 ms.** Both runs give this range, by the rows for 16 and 64 boxes and by all rows. It is a calculation, and no quiet run has confirmed it.
+- **For a game, the busy numbers count more.** Players have other things open. So plan with half of what a quiet computer allows.
+
 ### Skipping boxes that cannot matter
 
 For [#170](https://github.com/jsvd/arcane/issues/170), after this result. A box can only shade a sprite if it reaches into the space between the box of the sprite and the lamp. The shader now works that out for each sprite, see [ADR-037](../technical-decisions.md#adr-037-the-corners-of-a-sprite-find-its-boxes). A pixel that is cut out is no longer lit either.
@@ -362,7 +379,7 @@ Light is worked out for the middle of a pixel of the image, so all screen pixels
 
 ### Before the second run
 
-Written before version 2 ran on any real device. Its first 32 kinds draw the same frames as version 1, so old and new results can be compared. The new rows are a level: rooms with walls, balconies and crates that fill the picture, drawn tile by tile, with lamps that reach 8 tiles.
+Written before version 2 ran on any real device. Its first 32 kinds draw the same frames as version 1, so old and new results can be compared. The new rows are a level: rooms with walls, balconies and crates that fill the picture, drawn tile by tile, with lamps that reach 8 tiles. Version 3 has the same kinds and one level more, with 256 boxes, for [#243](https://github.com/jsvd/arcane/issues/243).
 
 | Question | Rule |
 | --- | --- |
@@ -395,7 +412,7 @@ A display shows 60 or 120 frames in a second, so a frame rate says nothing about
 - **Many pictures at once.** Each measurement prepares 1 to 64 copies of a picture, waits until the chip has nothing to do, starts the clock, sends all in one piece and waits for the end. Script and uploads are over by then and do not count.
 - **Method 1, timestamps** of the chip at the beginning of the first pass and the end of the last. Browsers can round them to 0.1 ms, so a measurement lasts about 15 ms.
 - **Method 2, the slope.** Where there are no timestamps, or where they are less than half or more than one and a half times the time that passes, it times *n* and *3n* copies with `onSubmittedWorkDone()`. Only the difference counts, so a constant delay does not. The page says which method it used and why.
-- **Order.** Three seconds of warm-up, then up to 20 rounds with all 40 kinds of light in two sizes, each round in another order. A cost is the difference to the picture without light in the same round. The table shows the median and half of the distance between the quartiles.
+- **Order.** Three seconds of warm-up, then up to 20 rounds with all 44 kinds of light in two sizes, each round in another order. A cost is the difference to the picture without light in the same round. The table shows the median and half of the distance between the quartiles.
 - **It checks itself.** Three times the copies must take three times as long. It compares the last third of the rounds with the first to notice heat, times again what was interrupted by a hidden page, and leaves out what would keep the chip busy for more than 500 ms at once.
 
 **The picture** is stone ground that covers every pixel once, as one sprite. All lamps reach all pixels, and the boxes are small plates that shade few of them, so nearly every pixel tests every box. This is the worst case for a level with so many boxes in reach. The *level* rows are the other end, with 330 to 490 sprites that cover the picture three to four times, empty corners included. What light adds there is the difference to the same level without light.

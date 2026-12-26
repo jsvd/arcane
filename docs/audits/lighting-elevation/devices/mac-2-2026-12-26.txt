@@ -1,0 +1,41 @@
+Arcane light benchmark, version 3
+Device: macOS 15.3.2
+Graphics: apple metal-3
+Browser: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/20.3155.1 Chrome/156.0.8078.159 Electron/45.8.2 Safari/537.36
+Method: Timed by the graphics chip itself.
+20 rounds in 52 s. Three times the pictures took 3.24 times as long. At the end the same work took 0.98 times as long as at first.
+Milliseconds for one frame, median ± half the middle half. Columns: 1, 4, 8 lamps. All but "none" are what the light adds to it.
+
+This screen: 1622x1594 pixels, the game sees 811x797
+none 0.06±0.01
+point lights: 0.05±0.01  0.22±0.02  0.42±0.07
+normal maps: 0.15±0.02  0.37±0.04  0.67±0.14
+global light with 4 lamps: 1.4±0.07
+floors 4 boxes: 0.80±0.14  1.6±0.36  3.3±0.50
+floors 16 boxes: 1.4±0.24  4.1±0.57  7.8±0.82
+floors 64 boxes: 3.5±0.59  13.0±1.4  27.7±1.7
+floors 256 boxes: 13.0±0.98  51.2±3.6  111±8.6
+rays 4 boxes: 0.86±0.10  1.8±0.20  3.4±0.51
+rays 16 boxes: 1.6±0.25  5.2±0.56  9.7±0.93
+rays 64 boxes: 4.7±0.67  18.7±1.7  37.4±3.6
+rays 256 boxes: 19.2±2.4  73.8±7.4  144±12.2
+level 16 boxes: 1.3±0.11  2.1±0.21  3.5±0.43
+level 64 boxes: 1.5±0.24  2.8±0.20  5.0±0.62
+level 256 boxes: 2.1±0.16  5.6±0.52  10.5±1.3
+
+1280 × 720: 1280x720 pixels, the game sees 1280x720
+none 0.04±0.00
+point lights: 0.00±0.00  0.06±0.02  0.14±0.02
+normal maps: 0.03±0.01  0.11±0.02  0.22±0.04
+global light with 4 lamps: 1.8±0.11
+floors 4 boxes: 0.27±0.02  0.57±0.06  1.1±0.10
+floors 16 boxes: 0.46±0.07  1.5±0.21  2.8±0.17
+floors 64 boxes: 1.3±0.15  4.9±0.55  9.4±2.2
+floors 256 boxes: 4.7±0.44  18.8±2.1  42.8±3.7
+rays 4 boxes: 0.30±0.04  0.70±0.10  1.4±0.23
+rays 16 boxes: 0.53±0.09  1.9±0.21  3.6±0.41
+rays 64 boxes: 1.6±0.19  6.7±0.81  13.5±1.0
+rays 256 boxes: 6.7±0.91  29.3±2.0  55.6±5.5
+level 16 boxes: 0.39±0.03  0.65±0.03  1.2±0.16
+level 64 boxes: 0.52±0.13  0.94±0.07  1.8±0.16
+level 256 boxes: 0.73±0.07  2.4±0.27  5.3±0.76

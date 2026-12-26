@@ -26,7 +26,7 @@ export type View = { width: number; height: number };
 
 export const LAMPS = [1, 4, 8];
 export const BOXES = [4, 16, 64, 256];
-export const LEVEL_BOXES = [16, 64];
+export const LEVEL_BOXES = [16, 64, 256];
 const plain = (kind: Light["kind"], lamps: number): Light => ({ kind, lamps, boxes: 0 });
 export const NO_LIGHT = plain("none", 0);
 /** About a real level: the gatehouse has 14 boxes and 2 lamps. */

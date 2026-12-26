@@ -80,6 +80,15 @@ describe("the page with all assets", () => {
     assert.equal(read(cat).find(({ path }) => path.endsWith("meow-1.wav")).made, "tools/sounds.ts");
   });
 
+  it("says which pictures do not fit style.json, and a check fails for them", () => {
+    const hard = { width: 24, height: 24, data: new Uint8ClampedArray(24 * 24 * 4).map((_, i) => { const x = (i >> 2) % 24, y = Math.floor(i / 96); return x > 3 && x < 20 && y > 3 && y < 20 ? 255 : 0; }) };
+    const { run, data } = project("style", { "package.json": "{}", "src/assets/style.json": '{ "edges": "smooth", "exceptions": { "old.png": "From the first version" } }', "src/assets/new.png": encodePng(hard), "src/assets/old.png": encodePng(hard) });
+    assert.match(run().output, /Does not fit style\.json:\n {2}src\/assets\/new\.png: its edges are hard, like those of pixel art\n/);
+    assert.deepEqual(data().assets.map(({ strange }) => strange.length), [1, 0]);
+    assert.equal(run().status, 0);
+    assert.equal(run("--check").status, 1);
+  });
+
   it("says when the game stops, and still shows the files", () => {
     const { run, data } = project("broken", { "package.json": '{ "type": "module" }', "src/visual.ts": 'throw new Error("no level");', "src/assets/a.png": picture });
     assert.match(run().output, /src\/visual\.ts stopped while it was played: no level/);

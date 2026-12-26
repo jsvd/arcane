@@ -293,10 +293,16 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     const right = { ...await middle("d"), id: 1 };
     const jump = { ...await middle("Space"), id: 2 };
     const start = await page.evaluate(player);
+    // Look in every frame. A computer that stands still for a second would show only the ground before and after the jump
+    await page.evaluate(`(() => {
+      globalThis.jumped = false;
+      const look = () => { const { x, y } = ${player}; jumped ||= x > ${start.x} + 5 && y < ${start.y} - 5; if (!jumped) requestAnimationFrame(look); };
+      look();
+    })()`);
     await page.touches("touchStart", [right]);
     await page.frames(3);
     await page.touches("touchStart", [right, jump]);
-    await page.until(`(({ x, y }) => x > ${start.x} + 5 && y < ${start.y} - 5)(${player})`, "a jump to the right", 10);
+    await page.until("jumped", "a jump to the right");
     // The game sees keys, and neither a finger nor a mouse. Only now, because this takes the presses of a frame away
     assert.deepEqual(await page.evaluate(frame), { keysDown: ["d", "Space"], touches: [], mouse: [] });
 

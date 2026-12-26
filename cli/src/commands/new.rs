@@ -170,12 +170,15 @@ fn copy_template_embedded(
     Ok(())
 }
 
-/// The `runtime/` of the engine's repository, if this program or the current directory is in it.
-/// A game has a `runtime/` too, which may be of another version. The templates tell them apart.
 fn find_runtime_dir() -> Option<PathBuf> {
+    find_repository().map(|root| root.join("runtime"))
+}
+
+/// The engine's repository, if this program or the current directory is in it.
+/// A game has a `runtime/` too, which may be of another version. The templates tell them apart.
+pub(crate) fn find_repository() -> Option<PathBuf> {
     [std::env::current_exe(), std::env::current_dir()].into_iter().flatten().find_map(|start| {
-        let root = start.ancestors().find(|d| d.join("runtime/state").exists() && d.join("templates/default").exists())?;
-        Some(root.join("runtime"))
+        start.ancestors().find(|d| d.join("runtime/state").exists() && d.join("templates/default").exists()).map(Path::to_path_buf)
     })
 }
 
@@ -204,7 +207,7 @@ fn copy_runtime_fs(src: &Path, dst: &Path) -> Result<()> {
 }
 
 /// Copy embedded directory to filesystem without template substitution.
-fn copy_embedded_raw(dir: &Dir<'_>, dst: &Path) -> Result<()> {
+pub(crate) fn copy_embedded_raw(dir: &Dir<'_>, dst: &Path) -> Result<()> {
     fs::create_dir_all(dst)?;
     for file in dir.files() {
         let dst_path = dst.join(file.path());

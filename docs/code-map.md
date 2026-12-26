@@ -167,6 +167,7 @@ arcane/
 │   │   │   ├── init.rs            — `arcane init` — the same in the current folder
 │   │   │   ├── mcp_bridge.rs      — `arcane mcp` — MCP over stdin and stdout
 │   │   │   ├── screenshot.rs      — `arcane screenshot` — a picture of the running game
+│   │   │   ├── studio.rs          — `arcane studio` — starts the shared page of scripts/studio in Node, from the repository or from the copy in the program
 │           └── catalog.rs         — `arcane catalog` — visual asset browser with persistent cart
 ├── runtime/
 │   ├── index.ts                   — Everything in one import
@@ -287,10 +288,11 @@ arcane/
 │   │   ├── painter.ts             — paint(): the three views, light, edges, outline, normal and glow maps
 │   │   ├── sculpture.ts, workshop.mjs — Frames and manifest of a sculpture, and its files and workers
 │   │   ├── sound.ts               — sounds(), and all that a script in tools/ needs to make sounds
-│   │   ├── wave.ts                — Building blocks: strike(), body(), noise(), tone(), filters, voice(), hall()
+│   │   ├── wave.ts                — Building blocks: strike(), body(), burst(), step(), noise(), tone(), filters, voice(), hall()
 │   │   ├── soundbook.ts, booth.mjs — Recipes into values, what is wrong with a sound, its module, and the files
 │   │   ├── wav.ts                 — Reads and writes WAV files, and measures them as ears would
 │   │   ├── listen.ts              — listen(): what a player hears while a game runs, as one file
+│   │   ├── style.ts               — style.json: edges, outline and palette of a game, and what does not fit
 │   │   └── gallery.mjs, gallery-page.mjs, gallery-play.mjs — One page with every asset of a game, its license and whether the game loads it
 │   ├── rendering/
 │   │   ├── types.ts               — TextureId, SpriteOptions, CameraState, TilemapId
@@ -480,10 +482,10 @@ arcane/
 │   ├── inbetween/                 — Rejected prototype for middle frames of sprites, and its test character: see docs/audits
 │   ├── kani/                      — Optional: claims about a ball against a polygon in narrowphase.rs, for Kani and for random numbers, and mistakes that break them: see docs/audits
 │   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits. Its scene also checks lightSpace(), check-skips.mjs shows that skipped boxes change no pixel, and benchmark/ times all lights on a graphics chip
-│   ├── papers/                    — Two demos of techniques from papers, outside the engine: mist that makes way for people, and stretch and lag for a rig: see its README and docs/audits
+│   ├── papers/                    — Demo of a technique from papers, outside the engine: mist that makes way for people: see its README and docs/audits
 │   ├── layers/                    — Rejected prototype that splits a picture into layers, meshes from alpha, and its test character: see docs/audits
 │   ├── physics/                   — Study of RFC 2: a game that uses runtime/bodies, times, and the comparison with Rust, as a native program and as WebAssembly
-│   ├── studio/                    — Prototype of RFC 3: a page to play, point, write notes and try changes, and the same as tools of an MCP server
+│   ├── studio/                    — RFC 3, on trial: a page to play, point, write notes and try changes, and the same as tools of an MCP server. any-game.ts is the adapter of every game of its own, and gatehouse.ts that of the demo
 │   ├── trials/                    — Trials with fresh agents: guide/ asks what the guide and the questions about rules are worth. maintenance/ has the plan, harness and results of ten changes in three arms
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
 │   ├── prove-transfer.mjs         — Optional: proves the rule in demos/verified-transfer with a pinned Z3

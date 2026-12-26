@@ -51,7 +51,7 @@ describe("the light benchmark", () => {
   it("draws a level tile by tile, with the same boxes and pictures in any light", () => {
     const draw = loadScene();
     for (const view of [VIEW, { width: 800, height: 1460 }, { width: 1280, height: 720 }]) {
-      for (const boxes of [16, 64]) {
+      for (const boxes of [16, 64, 256]) {
         const solids = levelOf(boxes, view);
         assert.equal(solids.length, boxes);
         const places = ({ sprites }: ReturnType<typeof recordFrame>) => sprites.map(({ x, y, w, h, depth, textureId }) => ({ x, y, w, h, depth, textureId }));
@@ -80,9 +80,9 @@ describe("the light benchmark", () => {
   it("has every kind of light in the table once, besides what they are compared with", () => {
     const shown = ROWS.flatMap(({ lights }) => lights);
     const dark = LIGHTS.filter((light) => sameLight(light, darkOf(light)));
-    assert.deepEqual(dark.map(nameOf), ["No light", "Level, 16 boxes", "Level, 64 boxes"]);
+    assert.deepEqual(dark.map(nameOf), ["No light", "Level, 16 boxes", "Level, 64 boxes", "Level, 256 boxes"]);
     assert.deepEqual([...dark, ...shown].map(nameOf).sort(), LIGHTS.map(nameOf).sort());
-    assert.equal(new Set(LIGHTS.map(nameOf)).size, 40);
+    assert.equal(new Set(LIGHTS.map(nameOf)).size, 44);
   });
 
   it("keeps the kinds of version 1, so that results can be compared", () => {
@@ -116,8 +116,8 @@ describe("the light benchmark", () => {
     const jobs = jobsOf(...LIGHTS);
     const { rounds } = await measure(jobs, meter, options);
     assert.ok(rounds.length >= MIN_ROUNDS && rounds.length <= MAX_ROUNDS);
-    const orders = rounds.map((_, r) => log.slice(log.length - (r + 1) * 40, log.length - r * 40));
-    for (const order of orders) assert.equal(new Set(order).size, 40);
+    const orders = rounds.map((_, r) => log.slice(log.length - (r + 1) * 44, log.length - r * 44));
+    for (const order of orders) assert.equal(new Set(order).size, 44);
     assert.equal(new Set(orders.map((order) => order.join())).size, rounds.length);
   });
 
@@ -176,7 +176,7 @@ describe("the light benchmark", () => {
     const text = reportText(run, { device: "Phone", gpu: "chip", browser: "Browser 1", method: "Timed.", stopped: false, interruptions: 0, sizes });
     assert.match(text, /This screen: 1080x2092 pixels, the game sees 800x1550\nnone 0\.50±0\.00\n/);
     assert.match(text, /\nrays 16 boxes: -  2\.1±0\.10  -\n/);
-    assert.match(text, /\nrays 256 boxes: -  -  -\nlevel 16 boxes: -  -  -\nlevel 64 boxes: -  -  -$/);
+    assert.match(text, /\nrays 256 boxes: -  -  -\nlevel 16 boxes: -  -  -\nlevel 64 boxes: -  -  -\nlevel 256 boxes: -  -  -$/);
     assert.match(text, /3 rounds in 55 s\. Three times the pictures took 2\.97 times as long/);
     assert.equal(sentence({ ...run, rounds: [[0.5, 30, NaN]] }, 0), "Rays with 16 boxes and 4 lamps cost 29.5 ms. That is more than the 16.7 ms that a frame has.");
     assert.match(sentence({ ...run, rounds: [[0.5, NaN, NaN]] }, 0), /were not timed/);
