@@ -1,7 +1,7 @@
 import { describe, it, assert } from "../testing/harness.ts";
 import { createRecorder, createWorld, defineGame, replay, step } from "../sim/index.ts";
 import type { StepResult, World } from "../sim/index.ts";
-import { _physicsWorld, _ruleScope } from "../sim/rule-scope.ts";
+import { _ruleScope } from "../sim/rule-scope.ts";
 import { registerAgent } from "./protocol.ts";
 import type { SimAgentConfig } from "./types.ts";
 
@@ -179,12 +179,5 @@ describe("a reload of a step game", () => {
     const variables = registerAgent({ name: "variables", probes: {} });
     assert.match(JSON.parse(variables.keepWorld()).error, /does not run on step/);
     assert.match(JSON.parse(variables.restoreWorld("{}")).error, /does not run on step/);
-    const game = played(1, fight());
-    _physicsWorld.exists = true;
-    try {
-      assert.match(JSON.parse(game.agent.keepWorld()).error, /physics/);
-    } finally {
-      _physicsWorld.exists = false;
-    }
   });
 });

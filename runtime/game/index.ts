@@ -2,7 +2,7 @@
  * Arcane Game Convenience Layer.
  *
  * Higher-level helpers that reduce boilerplate for common game patterns:
- * color sprites, HUD rendering, widget auto-wiring, collision events,
+ * color sprites, HUD rendering, widget auto-wiring,
  * entity handles, and game bootstrap.
  */
 
@@ -19,8 +19,6 @@ export type {
   PlatformerStateType,
   PlatformType,
   FrameInput,
-  CollisionCallback,
-  CollisionRegistry,
   EntitySprite,
   Entity,
   EntityOptions,
@@ -37,11 +35,8 @@ export { hud } from "./hud.ts";
 // Widget auto-wiring
 export { captureInput, autoUpdateButton, autoUpdateSlider, autoUpdateCheckbox, autoUpdateFocus } from "./widgets.ts";
 
-// Collision events
-export { createCollisionRegistry, onBodyCollision, onCollision, removeBodyCollisions, processCollisions } from "./collision.ts";
-
 // Entity handles
-export { createEntity, syncEntities, drawEntities, destroyEntity, findEntity, findEntities, drawBody } from "./entity.ts";
+export { createEntity, drawEntities, destroyEntity, findEntity, findEntities, drawBody } from "./entity.ts";
 
 // Sprite groups
 export type { SpriteGroup } from "./sprite-group.ts";

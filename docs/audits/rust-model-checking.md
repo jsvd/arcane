@@ -1,14 +1,16 @@
 # Model checking a collision test in Rust
 
+**The Rust physics that this is about is gone.** The links go to the last revision that had it.
+
 For [#19](https://github.com/jsvd/arcane/issues/19). 24 December 2026, with Kani 0.69.0.
 
-**Recommendation: defer.** Kani works here, and would have found the bug of [#155](https://github.com/jsvd/arcane/pull/155). Random tests find the same mistakes in under a millisecond if they draw the right numbers. Keep the [optional workflow](../../.github/workflows/kani.yml) for this one file. Do not write more claims, and do not require it. The [reasons](#recommendation) are below.
+**Recommendation: defer.** Kani works here, and would have found the bug of [#155](https://github.com/jsvd/arcane/pull/155). Random tests find the same mistakes in under a millisecond if they draw the right numbers. Keep the [optional workflow](https://github.com/jsvd/arcane/blob/f13ebe9d/.github/workflows/kani.yml) for this one file. Do not write more claims, and do not require it. The [reasons](#recommendation) are below.
 
 ## What was checked
 
-A ball against a polygon in [narrowphase.rs](../../core/src/physics/narrowphase.rs): `circle_vs_polygon_manifold` for an overlap, `circle_vs_polygon_speculative` for a near contact, and `closest_point_on_segment` below them. Before `24071c9a`, a ball whose center was on an edge divided 0 by 0 and left the world.
+A ball against a polygon in [narrowphase.rs](https://github.com/jsvd/arcane/blob/f13ebe9d/core/src/physics/narrowphase.rs): `circle_vs_polygon_manifold` for an overlap, `circle_vs_polygon_speculative` for a near contact, and `closest_point_on_segment` below them. Before `24071c9a`, a ball whose center was on an edge divided 0 by 0 and left the world.
 
-[scripts/kani](../../scripts/kani/src/lib.rs) compiles the engine's own file, not a copy, and calls these functions. A normal build never sees it.
+[scripts/kani](https://github.com/jsvd/arcane/blob/f13ebe9d/scripts/kani/src/lib.rs) compiles the engine's own file, not a copy, and calls these functions. A normal build never sees it.
 
 | Claim, for the current code | Numbers | Time |
 | --- | --- | ---: |
@@ -43,7 +45,7 @@ The times are from one run on a GitHub runner, with four checks at once. The who
 
 ## Four mistakes, two methods
 
-Each [mistake](../../scripts/kani/mistakes) is a patch. Kani has to break its claim, or [check.sh](../../scripts/kani/check.sh) fails. The [random tests](../../scripts/kani/src/narrowphase/random.rs) check the same claims with three ways to draw a number. Counts are the median of nine seeds, or of three for the even spread, in a release build on a shared machine with two cores. In the first row Kani and any bits use a triangle, the others the block.
+Each [mistake](https://github.com/jsvd/arcane/blob/f13ebe9d/scripts/kani/mistakes) is a patch. Kani has to break its claim, or [check.sh](https://github.com/jsvd/arcane/blob/f13ebe9d/scripts/kani/check.sh) fails. The [random tests](https://github.com/jsvd/arcane/blob/f13ebe9d/scripts/kani/src/narrowphase/random.rs) check the same claims with three ways to draw a number. Counts are the median of nine seeds, or of three for the even spread, in a release build on a shared machine with two cores. In the first row Kani and any bits use a triangle, the others the block.
 
 | Mistake | Kani | Even spread | Whole numbers | Any bits |
 | --- | --- | --- | --- | --- |
@@ -56,7 +58,7 @@ Each [mistake](../../scripts/kani/mistakes) is a patch. Kani has to break its cl
 - **What random tests cannot give** is the word "every". They would miss a mistake at a value that no way of drawing favors. None was found here.
 - **The last mistake needs corners 10⁻²³ apart.** No game has them. Many of Kani's examples are like that.
 
-Two of Kani's counterexamples are now an ordinary test, `a_ball_that_reaches_a_polygon_has_a_contact_with_real_numbers` in [physics_tests.rs](../../core/tests/physics_tests.rs), together with 103,000 balls on whole numbers. It fails for the first three mistakes, and needs no Kani.
+Two of Kani's counterexamples are now an ordinary test, `a_ball_that_reaches_a_polygon_has_a_contact_with_real_numbers` in [physics_tests.rs](https://github.com/jsvd/arcane/blob/f13ebe9d/core/tests/physics_tests.rs), together with 103,000 balls on whole numbers. It fails for the first three mistakes, and needs no Kani.
 
 ## Recommendation
 

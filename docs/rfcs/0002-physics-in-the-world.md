@@ -1,8 +1,8 @@
 # RFC 2: physics inside the world of a game
 
-For [#148](https://github.com/jsvd/arcane/issues/148). It builds on [RFC 1](0001-one-step.md): a game is data plus rules, and `step` applies them. The code behind every number is in [scripts/physics](../../scripts/physics/study.mjs).
+For [#148](https://github.com/jsvd/arcane/issues/148). It builds on [RFC 1](0001-one-step.md): a game is data plus rules, and `step` applies them. The code behind every number is in [scripts/physics](https://github.com/jsvd/arcane/blob/f13ebe9d/scripts/physics/study.mjs).
 
-**Status: Proposed, and tried on a branch.** The maintainer decides, and [these are the questions](#what-to-decide). The branch `feat/148-physics-in-the-world` has [what came of it](#the-experiment-on-a-branch).
+**Status: Proposed, and tried on a branch.** The maintainer decides, and [these are the questions](#what-to-decide). The branches `feat/148-physics-in-the-world` and `feat/148-only-typescript` have [what came of it](#the-experiment-on-a-branch).
 
 ## Proposal
 
@@ -184,7 +184,7 @@ One demo, the physics playground, uses rigid bodies. Breakout, the platformer an
 
 ## The experiment on a branch
 
-On 25 December 2026 the maintainer asked for a trial. The prototype became the module `runtime/bodies`, next to the physics in Rust, so that both can be compared. Two games use it:
+On 25 December 2026 the maintainer asked for a trial. On the first branch the prototype is the module `runtime/bodies`, next to the physics in Rust, so that both can be compared. Two games use it:
 
 - **[The playground](../../demos/physics-playground/playground.ts)** does all that it did on Rust, with a strip to go back in time.
 - **[Pinball](../../demos/pinball/pinball.ts)** is new: 240 lines of rules with flippers, bumpers, slings, targets and lanes. B or a button goes five seconds back.
@@ -193,10 +193,7 @@ Both run in Node, in `arcane` and in a browser, and their tests run without a wi
 
 A game never waits for the solver here. Median time of a whole tick in Node, on the shared machine of the study with a load of 10: 0.1 ms for pinball, and 2 ms for the playground with 102 bodies that are awake. On a normal computer it has not been measured, which is what the playground shows at its top.
 
-It is not finished:
-
-- New projects do not know the module, and `arcane` writes no declarations for it. Several of its names are also in `physics`, whose place it would take.
-- `physics` is still there, and no other demo has moved. Order of work, points 4 and 5, are untouched.
+**The whole move** is on a second branch, `feat/148-only-typescript`, so that its size can be seen. The module took the place of `runtime/physics`, and the Rust physics is gone with its operations, its tests, the comparison and the proofs about it, the collision registry, entities with a body, and every refusal in `seek`, `fork`, reloads and browser builds. The solver was compared with Rust bit by bit one last time before.
 
 ## If this is wrong
 

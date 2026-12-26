@@ -226,7 +226,7 @@ for (const level of ["hall", "attic"]) console.log(level, corpusText(playCorpus(
 node --import ./runtime/node.mjs tools/measure.ts
 ```
 
-Tests run there too: put `--test src/game.test.ts` in place of the script. Drawing calls do nothing there that anyone can see, and [physics](#physics) throws. `arcane check` [checks the types](assets.md#pictures-from-your-own-script) of `tools/`.
+Tests run there too: put `--test src/game.test.ts` in place of the script. Drawing calls do nothing there that anyone can see. `arcane check` [checks the types](assets.md#pictures-from-your-own-script) of `tools/`.
 
 ## Start at a Level
 
@@ -330,4 +330,4 @@ It needs Chromium or Chrome: in a usual place, or in `CHROME_PATH`. It says noth
 
 ## Physics
 
-[Rigid body physics](physics.md) runs in `arcane test`. Node does not have it, and every physics function throws there.
+[Rigid bodies](physics.md) are part of the state, so a test steps the game and looks at `getBody(world.state.physics, "ball")`. They run in every host.

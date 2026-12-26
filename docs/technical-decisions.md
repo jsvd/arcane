@@ -126,6 +126,8 @@ Phase 9.5 shipped an MCP server for asset discovery, requiring npm install + con
 
 ## ADR-015: Homebrew Rust Physics Engine (Not Rapier)
 
+**Superseded by [ADR-040](#adr-040-physics-is-part-of-the-state).**
+
 ### Context
 Phase 11 adds rigid body physics. The performance target is 500+ bodies at 60 FPS.
 
@@ -752,3 +754,24 @@ For the place in the frame: after the world, as global illumination, or as a dra
 One mist in a frame, in one area with one grid. A world that scrolls would need a grid that follows the camera and forgets what leaves it. Two floors with mist would need two grids and two pictures. Both can come without a change of the call.
 
 **This would change it:** a game that needs either of these, or a phone on which the gatehouse pays more than 2 ms for its mist.
+
+## ADR-040: Physics Is Part of the State
+
+**Proposed, on a branch.** The maintainer decides on [#148](https://github.com/jsvd/arcane/issues/148).
+
+### Context
+The physics of [ADR-015](#adr-015-homebrew-rust-physics-engine-not-rapier) kept its bodies in Rust. Saves, recordings, going back, forks, hot reloads, Node and browsers could not have them, and each of these had code and words to refuse. One demo used it.
+
+### Options
+[RFC 2](rfcs/0002-physics-in-the-world.md) compares four: refuse as before, snapshots of the Rust world, a solver in TypeScript, and the Rust solver as WebAssembly.
+
+### Decision
+A solver in TypeScript with the bodies as plain data in the state of a game. The Rust physics is removed in the same step.
+
+### Rationale
+- Everything that works for a state works for bodies, and nothing has to refuse them any more.
+- It takes 2 ms for 100 bodies in Node on a slow computer, against 1.3 in Rust. For 500 bodies it is 12.6 against 9.7.
+- The engine loses about 6,000 lines of code and tests, and two ways to run.
+
+### Limits
+Games with more than a few hundred moving bodies are out of reach. Then the same functions could call WebAssembly, because a state that goes in and comes out does not care what is in between.

@@ -145,7 +145,7 @@ game.onFrame(({ dt }) => {
 | A PRNG in the state: `rollDice(s.rng, "1d6")`, `randomInt(s.rng, 1, 4)` | `ctx.rng.roll("1d6")`, `ctx.rng.int(1, 4)`. The world keeps the cursor, so delete the field |
 | `speed * dt` | `speed / 60`. A tick always takes the same time |
 
-A rule must not read keys, frame time or physics bodies, and must not draw or play sounds. If it does, it throws and says what to do instead. [Games with `step`](../templates/default/docs/simulation.md) has the rest.
+A rule must not read keys or frame time, and must not draw or play sounds. If it does, it throws and says what to do instead. [Games with `step`](../templates/default/docs/simulation.md) has the rest.
 
 #### Saves
 
@@ -181,9 +181,28 @@ autoSave.update(1 / 60); // each frame, with dt
 | `startRecording`, `replay(recording, update, state)` and the snapshots of replays | `createRecorder` and `replay` in `@arcane/runtime/sim`, which record actions and not keys. Old recordings cannot be read |
 | `createTASSession(state, update)` with `findInput` | `createTASSession(rules, { seed: 1 })` with `findActions`. [What it returns](../templates/default/docs/testing.md) |
 | `captureWorldSnapshot`, `serializeSnapshot` | `encodeSnapshot(world)` and `decodeSnapshot(text)` in `@arcane/runtime/state` |
-| Physics in a test that runs in Node | `There is no physics in Node`. Run it with `arcane test`. It used to do nothing there, and the test passed |
 
 To put things in place for a test, change the state of a world: `{ ...world, state: { ...world.state, x: 299 } }`.
+
+#### Rigid bodies
+
+Bodies are part of the state now, and `stepPhysics` belongs into a system of a game made with `defineGame`. [Physics](../templates/default/docs/physics.md) has a whole game. Helpers such as `aabbOverlap()` are as they were.
+
+| Before | Now |
+| --- | --- |
+| `createPhysicsWorld`, `destroyPhysicsWorld` | `createPhysics({ gravity: { x: 0, y } })` in `setup`. Nothing to destroy |
+| `stepPhysics(dt)` in a frame | `stepPhysics(s.physics, 1 / 60)` in a system, which returns `{ physics, contacts }` |
+| `const id = createBody({ type: "dynamic", … })` | `addBody(physics, { id: "ball", kind: createKind(shape), x, y })`. `static` is `fixed`, and `kinematic` is `moved` |
+| `restitution`, `halfW` and `halfH` of an `aabb` | `bounce`, and a shape of the type `box` |
+| `getBodyState`, `destroyBody` | `getBody(physics, "ball")`, `removeBody(physics, "ball")` |
+| `setBodyVelocity`, `setBodyPosition`, `setBodyAngularVelocity` | `setBody(physics, "ball", { vx, vy })`, with `x`, `y`, `angle` and `spin` |
+| `applyForce` | `stepPhysics(physics, dt, { ball: { x, y } })` |
+| `createDistanceJoint`, `createRevoluteJoint`, and the soft ones | `addJoint` with `hold: { length }`, `addPin`, and a `spring` |
+| `raycast`, `queryAABB` | `castRay`, `bodiesIn`, `bodiesAt` |
+| `getContacts`, `onBodyCollision` and the collision registry | `contacts` of `stepPhysics`, and events of the game |
+| `createEntity(…, { body })`, `syncEntities`, `drawBody(id)` | Draw from the state, for example with `drawBody(body, { w, h, color })` |
+
+A pile falls a little differently than before, because places have 64 bits. Numbers that you tuned by hand need another look.
 
 ### 3. Look at the game
 
@@ -196,8 +215,6 @@ To put things in place for a test, change the state of a world: `{ ...world, sta
 | A sprite or a text is hidden by something on its layer | One layer is drawn in the order of the calls. It was sorted by texture, with text on top. Draw it later, or on a higher layer |
 | `A layer has to be a whole number` | It was rounded. To sort by the feet, use `depth: y` |
 | Something with `screenSpace: true` hides the world | It is now above everything in the world, whatever its layer. For a background behind the world, use `setBackgroundColor()` or a sprite with `parallax: 0` |
-| Things pushed with `applyForce()` fly away | A force acted for a quarter of the time. Divide yours by four |
-| Bodies bounce more, or settle a little differently | Bounces lost speed. Lower a `restitution` that you raised against it |
 | Sprites beside their scene node, images too dark, lights in the wrong place | `applyToSprite()`, `loadTexture(…, { filtering: "linear" })` and global illumination were wrong. Remove your corrections |
 | A spot light no longer glows in global illumination | It now lights its cone directly. For the old round glow, `addPointLight()` or `addEmissive()` |
 | An action that is bound to a stick goes the wrong way | `getActionValue()` was below 0 for `direction: -1`. It is now from 0 to 1. Subtract left from right |
@@ -207,7 +224,7 @@ To put things in place for a test, change the state of a world: `{ ...world, sta
 | A sprite with a shader shows the numbers of the frame before | `setShaderParam()` and `set()` of an effect count for what is drawn after them. Set them before you draw |
 | A sound of `playSoundAt()` is louder or quieter than before, and `pan` is heard in a window | It fell off in one way in a window and in another on a page, and `maxDistance` did nothing. Now it is silent from `maxDistance` on, which is 500 world units if you do not say it |
 | Up and down are swapped on a gamepad | `LeftStickY` was 1 for up. It is now -1, as documented. Remove your minus |
-| `stepPhysics() needs a physics world. Call createPhysicsWorld() first`, or an error for an unknown tilemap or render target | These calls did nothing, and now throw |
+| An error for an unknown tilemap or render target | These calls did nothing, and now throw |
 
 ### 4. Tools that you wrote yourself
 

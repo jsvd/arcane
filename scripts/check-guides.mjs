@@ -400,7 +400,7 @@ export function checkStatic(repo) {
     routes: repo.read("core/src/agent/inspector.rs"),
   };
 
-  const real = [...repo.files].map((file) => file.match(/^runtime\/([\w-]+)\/index\.ts$/)?.[1]).filter((name) => name && name !== "bodies"); // RFC 2: not decided
+  const real = [...repo.files].map((file) => file.match(/^runtime\/([\w-]+)\/index\.ts$/)?.[1]).filter(Boolean);
   for (const [file, list] of [[TYPES, () => [...known.modules.keys()]], ...MODULE_LISTS]) {
     const listed = list(file === TYPES ? "" : repo.read(file));
     for (const name of real) if (!listed.includes(name)) report(file, 1, `The module "${name}" is missing in the list of modules`, file === TYPES ? "Add it to scripts/generate-declarations.sh and run that" : "Add it");
@@ -574,7 +574,6 @@ function loadExamples(list, folder) {
   const result = stdout.match(/^RESULT(.*)$/m)?.[1];
   if (!result) return [{ file: "scripts/check-guides.mjs", line: 1, reason: `The complete examples could not be loaded: ${stderr.trim().split("\n").at(-1)}`, fix: "Run it again. If it stays, load them one by one" }];
   return JSON.parse(result)
-    .filter(([, text]) => !/no physics in Node/.test(text)) // Only the embedded V8 has it
     .map(([i, text]) => ({ file: list[i].file, line: list[i].line, reason: `The example throws: ${text.split("\n")[0]}`, fix: "Correct the example. It ran on its own, without a window" }));
 }
 

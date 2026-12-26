@@ -4,7 +4,6 @@
 
 import type { Color } from "../ui/types.ts";
 import type { TextureId } from "../rendering/types.ts";
-import type { BodyId, BodyDef, Contact } from "../physics/types.ts";
 
 // --- HUD ---
 
@@ -174,17 +173,6 @@ export type FrameInput = {
   readonly arrowDownPressed: boolean;
 };
 
-// --- Collision ---
-
-/** Callback invoked when a collision contact is detected. */
-export type CollisionCallback = (contact: Contact) => void;
-
-/** Collision event registry. Create with createCollisionRegistry(). */
-export type CollisionRegistry = {
-  /** For the engine only. */ _bodyCallbacks: Map<BodyId, CollisionCallback[]>;
-  /** For the engine only. */ _pairCallbacks: Map<string, CollisionCallback[]>;
-};
-
 // --- Entity ---
 
 /** Sprite configuration for an entity. */
@@ -211,21 +199,19 @@ export type EntitySprite = {
   blendMode?: "alpha" | "additive" | "multiply" | "screen";
 };
 
-/** A lightweight game entity binding position, sprite, and physics. */
+/** A lightweight game entity: a position with a sprite. */
 export type Entity = {
-  /** World X position. Auto-synced from physics body if present. */
+  /** World X position. */
   x: number;
-  /** World Y position. Auto-synced from physics body if present. */
+  /** World Y position. */
   y: number;
-  /** Rotation in radians. Auto-synced from physics body if present. */
+  /** Rotation in radians. */
   angle: number;
-  /** Bound physics body, or null. */
-  bodyId: BodyId | null;
   /** Sprite configuration for auto-drawing, or null. */
   sprite: EntitySprite | null;
-  /** User-defined tag for identification (collision filtering, etc.). */
+  /** User-defined tag for identification. */
   tag: string;
-  /** Whether entity is active. Inactive entities are skipped by sync/draw. */
+  /** Whether entity is active. Inactive entities are skipped by drawEntities(). */
   active: boolean;
 };
 
@@ -233,8 +219,6 @@ export type Entity = {
 export type EntityOptions = {
   /** Sprite configuration. */
   sprite?: EntitySprite;
-  /** Physics body definition (x,y are taken from entity position). */
-  body?: Omit<BodyDef, "x" | "y">;
   /** Tag for identification. Default: "". */
   tag?: string;
 };
@@ -263,7 +247,7 @@ export type GameConfig = {
   maxDeltaTime?: number;
 };
 
-/** Options for drawBody(). Draws a sprite centered on a physics body's position. */
+/** Options for drawBody(). Draws a sprite centered on a body. */
 export type DrawBodyOptions = {
   /** Sprite width in world units. */
   w: number;

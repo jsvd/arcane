@@ -5,8 +5,8 @@
  */
 import {
   addBody, addJoint, addPin, applyImpulse, bodiesAt, createBox, createKind, createPhysics, getBody, removeBody, setBody, stepPhysics,
-} from "../../runtime/bodies/index.ts";
-import type { Kind, Physics } from "../../runtime/bodies/index.ts";
+} from "../../runtime/physics/index.ts";
+import type { Kind, Physics } from "../../runtime/physics/index.ts";
 import { defineGame } from "../../runtime/sim/index.ts";
 import type { Rng } from "../../runtime/state/index.ts";
 

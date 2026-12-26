@@ -8,8 +8,8 @@
  * C the places where bodies touch, Left and Right (held) through time.
  */
 import { registerAgent } from "../../runtime/agent/index.ts";
-import { stepPhysics } from "../../runtime/bodies/index.ts";
-import type { Body } from "../../runtime/bodies/index.ts";
+import { stepPhysics } from "../../runtime/physics/index.ts";
+import type { Body } from "../../runtime/physics/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
 import { getMousePosition, getViewportSize, isKeyDown, isKeyPressed, isMouseButtonDown, isMouseButtonPressed, setMinViewport } from "../../runtime/rendering/index.ts";
 import { createTicker, createWorld, step } from "../../runtime/sim/index.ts";

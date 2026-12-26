@@ -157,9 +157,7 @@ describe("a browser build", () => {
     assert.deepEqual(unsupported.map(({ feature }) => feature), ['the effect "glitter"', 'the effect "dust"']);
   });
 
-  it("refuses physics, and an entry that shows nothing", () => {
-    const physics = game(drawing("", 'import { createPhysicsWorld } from "@arcane/runtime/physics";\ncreatePhysicsWorld();'));
-    assert.throws(() => buildBrowser({ entry: physics }), /There is no physics in Node and in a browser/);
+  it("refuses an entry that shows nothing", () => {
     assert.throws(() => buildBrowser({ entry: game("export {};") }), /does not call onFrame\(\)/);
   });
 

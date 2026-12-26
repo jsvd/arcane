@@ -749,6 +749,12 @@
         "runtime/spatial/trace.test.ts > sorts by distance, then by ID, for any order of the data"
       ]
     },
+    "bodies-pull-through": {
+      "breaks": "Bodies that touch are not pushed apart",
+      "caughtBy": [
+        "scripts/physics/yard.test.ts > moves: the rope falls, the stacks are hit and balls knock on the seesaw"
+      ]
+    },
     "bones-in-a-circle": {
       "breaks": "Bones that hang on each other in a circle are not reported",
       "caughtBy": [
@@ -1933,10 +1939,9 @@
       ]
     },
     "rules-read-devices": {
-      "breaks": "Rules can read the clock, input and native physics",
+      "breaks": "Rules can read the clock and input",
       "caughtBy": [
-        "runtime/sim/recording.test.ts > native physics is refused, with what to do instead",
-        "runtime/sim/recording.test.ts > so are the clock, input, camera, window size and GPU resources"
+        "runtime/sim/recording.test.ts > the clock, input, camera, window size and GPU resources"
       ]
     },
     "same-name-same-promise": {
@@ -2001,12 +2006,6 @@
       "breaks": "A search that runs inside another one writes into its arrays",
       "caughtBy": [
         "runtime/pathfinding/guarantees.test.ts > does not disturb a search that runs inside another"
-      ]
-    },
-    "seek-past-physics": {
-      "breaks": "A game beside native physics goes back while its bodies stay",
-      "caughtBy": [
-        "runtime/sim/seek-physics.test.ts > cannot seek or fork while a physics world exists, and nothing changes"
       ]
     },
     "shader-params-for-all": {
@@ -2107,18 +2106,6 @@
       "breaks": "Two reactions that write the same field without a declared order are not reported",
       "caughtBy": [
         "runtime/sim/manifest.test.ts > report two reactions to one event that use the same field without a declared order"
-      ]
-    },
-    "silent-physics": {
-      "breaks": "In Node, physics calls do nothing and return zeros, as before #81",
-      "caughtBy": [
-        "runtime/physics/simulation.test.ts > stepPhysics says that there is none"
-      ]
-    },
-    "silent-without-world": {
-      "breaks": "Physics calls before createPhysicsWorld() do nothing and return an ID that no body has",
-      "caughtBy": [
-        "runtime/physics/simulation.test.ts > needs a world in a host that has physics"
       ]
     },
     "single-reaction": {

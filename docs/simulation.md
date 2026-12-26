@@ -31,7 +31,7 @@
 
 **Freezing is always on.** There is no switch, so a rule that works in tests works in the game. A frozen object is not visited again, so the cost follows what a rule changed. One step that moves 1,000 entities takes about 0.16 ms, against 0.02 ms for the bare rule. For 10,000 it takes about 1.6 ms, against 0.2 ms. Medians of 200 steps with Node 24 on a shared two-core machine.
 
-**Rules cannot reach outside.** Sounds, particles, tweens, screen effects, saves, native physics, frame time, keys, the camera, the window size and texture loading throw when `setup`, `available` or a rule calls them, in every host. The message says what to do instead. See [what a recording cannot cover](#what-a-recording-cannot-cover).
+**Rules cannot reach outside.** Sounds, particles, tweens, screen effects, saves, frame time, keys, the camera, the window size and texture loading throw when `setup`, `available` or a rule calls them, in every host. The message says what to do instead. See [what a recording cannot cover](#what-a-recording-cannot-cover).
 
 **Not enforced.** TypeScript rejects an action name used twice in one `actions` object. If two objects are spread together, the later one wins without a word. [`combine`](#modules) refuses that. A rule can still call `Date.now()` or `Math.random()`, or read a module variable. Replaying a recording right after it was made finds these. A frozen object that holds an unfrozen one is taken as checked. The [snapshot codec](architecture.md#logical-snapshots) refuses what slips through when the world is saved.
 
@@ -158,7 +158,6 @@ To compare rules from a shared tick, see [Two sets of rules from one tick](#two-
 | Camera, lights, textures | No | Unchanged. Draw them from the world |
 | Ticker | No | Its queued presses and its fraction stay with the game that owns it. Give a branch its own |
 | Module variables and closures outside the state | No | Not seen. The hash shows it if a rule used one |
-| Native physics | No | Refused while a physics world exists. `replay` still works, for looking only |
 
 Everything is checked before a world is returned, and nothing is changed by an error:
 
@@ -167,7 +166,6 @@ Everything is checked before a world is returned, and nothing is changed by an e
 | Another game, revision or tick rate | `This recording is from "mine" revision 2, but the game is at revision 3` |
 | The same revision, but another result at that tick | `Cannot go to tick 6: these rules no longer play the recording the same. Tick 5: …` |
 | Outside the recording, or dropped | `Cannot go to tick 3. This recording covers ticks 4 to 7. Ticks 1 to 4 were dropped` |
-| Native physics | `Cannot go to tick 0: native physics is running` |
 
 A recording without hashes cannot show a changed result.
 
@@ -224,7 +222,6 @@ The difference comes from how V8 is built. The embedded build uses another libra
 
 | State | Why | What happens |
 | --- | --- | --- |
-| Native physics: bodies, joints, contacts | It lives in Rust, outside the world, and does not exist in Node or `arcane test` | A rule that calls it throws. Use `aabbOverlap` and `circleAABBResolve` on the state, as breakout does, and `traceSegment` instead of `raycast`. Or run physics outside the game and pass its results in as an action |
 | Camera, textures, lights, particles, sound | They belong to the screen and may differ between machines | Reading the camera, the window size or texture loading in a rule throws, and so does starting a sound, an effect or a save. Drawing should follow the world and the events |
 | Frame time, keys, mouse, gamepad, touch | Different on every run | Reading them in a rule throws. Turn them into actions before the step |
 
@@ -762,7 +759,7 @@ Three shapes were tried on armor and poison. They gave the same HP on every turn
 - **One save version covers the game and all modules.** The game's owner writes the migrations.
 - **A rule of the game that returns a new state without `...state` drops the parts of modules.** The next rule of the module says so, but not which rule did it. [`explainChange`](#why-a-field-changed) on `state.armor` does.
 - **An event is trusted.** A module can emit an event of the game that did not happen.
-- Drawing code, saves on disk and native physics are outside of all this, as for any game.
+- Drawing code and saves on disk are outside of all this, as for any game.
 
 ## Agents
 

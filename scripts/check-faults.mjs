@@ -859,13 +859,12 @@ const faults = [
   },
   {
     name: "rules-read-devices",
-    breaks: "Rules can read the clock, input and native physics",
+    breaks: "Rules can read the clock and input",
     file: "runtime/sim/rule-scope.ts",
     from: "if (_ruleScope.active)",
     to: "if (false)",
     caughtBy: [
-      [RECORDING, "native physics is refused, with what to do instead", /There is no physics in Node/],
-      [RECORDING, "so are the clock, input, camera, window size and GPU resources", /did not fail/],
+      [RECORDING, "the clock, input, camera, window size and GPU resources", /did not fail/],
     ],
   },
   {
@@ -1001,22 +1000,6 @@ const faults = [
     from: "if (input.soundsEnded) soundsEnded.push(...input.soundsEnded);",
     to: "",
     caughtBy: [["runtime/rendering/audio.test.ts", "make room in a pool for each sound that ended", /falsy value/]],
-  },
-  {
-    name: "silent-physics",
-    breaks: "In Node, physics calls do nothing and return zeros, as before #81",
-    file: "runtime/host/index.ts",
-    from: "  if (!host.physics) {",
-    to: "  if (!host.physics) return new Proxy({}, { get: () => () => 0 }) as Physics;\n  if (!host.physics) {",
-    caughtBy: [["runtime/physics/simulation.test.ts", "stepPhysics says that there is none", /Missing expected exception/]],
-  },
-  {
-    name: "silent-without-world",
-    breaks: "Physics calls before createPhysicsWorld() do nothing and return an ID that no body has",
-    file: "runtime/physics/world.ts",
-    from: "if (!_physicsWorld.exists) throw",
-    to: "if (false) throw",
-    caughtBy: [["runtime/physics/simulation.test.ts", "needs a world in a host that has physics", /stepPhysics/]],
   },
   {
     name: "layer-opacity-ignored",
@@ -1305,12 +1288,12 @@ const faults = [
     caughtBy: [[SEEK, "refuses other rules, also when nobody raised the revision", /./]],
   },
   {
-    name: "seek-past-physics",
-    breaks: "A game beside native physics goes back while its bodies stay",
-    file: "runtime/sim/seek.ts",
-    from: "if (_physicsWorld.exists) {",
-    to: "if (false) {",
-    caughtBy: [["runtime/sim/seek-physics.test.ts", "cannot seek or fork while a physics world exists, and nothing changes", /./]],
+    name: "bodies-pull-through",
+    breaks: "Bodies that touch are not pushed apart",
+    file: "runtime/physics/solve.ts",
+    from: "    const jn = Math.max(s.jn + -(vn - Math.min(s.depth, 0) / sub) / s.massN, 0);",
+    to: "    const jn = 0;",
+    caughtBy: [["scripts/physics/yard.test.ts", "moves: the rope falls, the stacks are hit and balls knock on the seesaw", /./]],
   },
   {
     name: "lost-lineage",

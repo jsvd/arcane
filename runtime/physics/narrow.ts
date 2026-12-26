@@ -1,4 +1,9 @@
-// Where two bodies touch. A port of core/src/physics/narrowphase.rs.
+/**
+ * Where two bodies touch.
+ *
+ * @internal Only `solve.ts` and `query.ts` use it.
+ */
+
 import type { Kind, Point } from "./types.ts";
 
 /** A body while a tick is worked out. Only `solve.ts` sees it. */
@@ -76,7 +81,7 @@ export function touch(a: Mover, b: Mover, margin: number): boolean {
     return boxes(a, b, shapeA.halfW, shapeA.halfH, shapeB.halfW, shapeB.halfH, margin);
   }
   if (shapeB.type === "box") {
-    // The box goes first, as in Rust, because the first one wins when two sides are equally good
+    // The box goes first, because the first one wins when two sides are equally good
     if (polygons(b, a, 0)) {
       hit.nx = -hit.nx;
       hit.ny = -hit.ny;
@@ -300,7 +305,7 @@ function circleOnPolygon(circle: Mover, polygon: Mover, radius: number, margin: 
       nearX = px;
       nearY = py;
     }
-    // Each side that a ray to the right crosses. The same sums as in Rust, which goes from b to a
+    // Each side that a ray to the right crosses.
     if (by > y !== ay > y && x < (ax - bx) * (y - by) / (ay - by) + bx) inside = !inside;
   }
   const distance = Math.sqrt(squared);

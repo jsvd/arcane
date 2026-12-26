@@ -23,7 +23,6 @@ arcane/
 ├── .gitattributes                 — The same line ends on every system
 ├── .github/workflows/ci.yml      — CI: Node tests, Rust tests, GPU tests, V8 tests
 ├── .github/workflows/platforms.yml — Builds, tests and plays on macOS and Windows
-├── .github/workflows/kani.yml    — Optional: runs scripts/kani when the file that it checks changes
 ├── .github/workflows/pages.yml   — Publishes the playable demos, only when a maintainer starts it
 ├── .github/ISSUE_TEMPLATE/       — Forms for new issues
 ├── .github/PULL_REQUEST_TEMPLATE.md — What a pull request reports
@@ -35,7 +34,7 @@ arcane/
 │   ├── code-map.md                — You are here
 │   ├── architecture.md            — Two-layer design (Rust + TypeScript)
 │   ├── rfcs/0001-one-step.md      — RFC 1: why rules run in one step, the migration and how to undo it
-│   ├── rfcs/0002-physics-in-the-world.md — RFC 2, proposed: rigid bodies as part of a game's state
+│   ├── rfcs/0002-physics-in-the-world.md — RFC 2: rigid bodies as part of a game's state
 │   ├── rfcs/0003-shared-page.md   — RFC 3, proposed: a page where a person and an agent work on the same running game
 │   ├── rfcs/0003-shared-page/     — Its picture
 │   ├── simulation.md              — defineGame() and step(): guarantees, order, limits
@@ -72,17 +71,6 @@ arcane/
 │   │   │   ├── frame_ops.rs       — #[op2] ops: frame input, camera, lights, passes of packed draws
 │   │   │   ├── render_ops.rs      — #[op2] ops: assets, audio, save files. The bridge to the renderer
 │   │   │   ├── save_files.rs    — Save files behind the op_*_file ops: key check, atomic write
-│   │   │   └── physics_ops.rs    — #[op2] ops: physics world, bodies, constraints, queries (NOT feature-gated)
-│   │   ├── physics/               — Homebrew rigid body physics (NOT feature-gated)
-│   │   │   ├── mod.rs             — Module declarations
-│   │   │   ├── types.rs           — RigidBody, Shape, Material, Contact, Constraint
-│   │   │   ├── integrate.rs       — Semi-implicit Euler integration
-│   │   │   ├── broadphase.rs      — Spatial hash grid
-│   │   │   ├── narrowphase.rs     — SAT collision detection (all shape pairs)
-│   │   │   ├── resolve.rs         — Sequential impulse solver
-│   │   │   ├── constraints.rs     — Distance + revolute joint solving
-│   │   │   ├── sleep.rs           — Sleep system (velocity threshold + timer)
-│   │   │   └── world.rs           — PhysicsWorld: fixed timestep, body storage, queries, raycast
 │   │   ├── renderer/              — [feature = "renderer"]
 │   │   │   ├── mod.rs             — Renderer: owns GPU, sprite pipeline, textures, lighting
 │   │   │   ├── gpu.rs             — GpuContext: wgpu device/surface/pipeline setup
@@ -178,9 +166,7 @@ arcane/
 │   │   ├── frame.ts               — The frame being built: drawPass(), draft, frameInput(), submitFrame()
 │   │   ├── layout.ts              — How sprites and shapes are packed
 │   │   ├── native.ts              — createNativeHost(): the interface on Rust ops
-│   │   ├── native-physics.ts      — Physics on Rust ops
 │   │   ├── headless.ts            — createHeadlessHost(): keeps IDs, saves and the last frame
-│   │   └── physics.ts             — Physics interface
 │   ├── browser/                   — The host of a web page: see docs/browser.md
 │   │   ├── start.ts               — start(): waits for the GPU, makes the host, loads the game, runs its frames
 │   │   ├── host.ts                — createPageHost(): the interface on the parts below
@@ -252,7 +238,7 @@ arcane/
 │   │   ├── compare.ts             — World hashes, first difference between two worlds
 │   │   ├── trace.ts               — createTracer(), explainChange(), staleRules(): which rule changed a field
 │   │   ├── trig.ts                — sin() and cos() that are the same in every host
-│   │   ├── rule-scope.ts          — Refuses device, physics and effect calls inside rules
+│   │   ├── rule-scope.ts          — Refuses device and effect calls inside rules
 │   │   └── index.ts               — Barrel export
 │   ├── state/
 │   │   ├── types.ts               — EntityId, Vec2, DeepReadonly
@@ -264,19 +250,12 @@ arcane/
 │   │   ├── query.ts               — query(), get(), has(), filter combinators
 │   │   └── index.ts               — Public API barrel export
 │   ├── physics/
-│   │   ├── aabb.ts                — AABB type, aabbOverlap(), circleAABBOverlap/Resolve()
-│   │   ├── types.ts               — BodyId, BodyDef, ShapeDef, MaterialDef, BodyState, Contact, RayHit
-│   │   ├── world.ts               — createPhysicsWorld(), stepPhysics(), destroyPhysicsWorld()
-│   │   ├── body.ts                — createBody(), destroyBody(), getBodyState(), setBodyVelocity(), applyForce/Impulse()
-│   │   ├── constraints.ts         — createDistanceJoint(), createRevoluteJoint(), removeConstraint()
-│   │   ├── query.ts               — queryAABB(), raycast(), getContacts()
-│   │   └── index.ts               — Barrel export (aabb helpers + physics engine API)
-│   ├── bodies/                    — Experiment of RFC 2: rigid bodies as a part of a game's state, in every host
-│   │   ├── types.ts               — Physics, Body, Kind, Shape, Joint, Contact, Force
+│   │   ├── types.ts               — Physics, Body, Kind, Shape, BodyJoint, Contact, Force
 │   │   ├── physics.ts             — createPhysics(), addBody(), setBody(), addJoint(), addPin(), stepPhysics()
 │   │   ├── narrow.ts              — Where two shapes touch
 │   │   ├── solve.ts               — Contacts and joints, solved in small steps
 │   │   ├── query.ts               — castRay(), bodiesAt(), bodiesIn()
+│   │   ├── aabb.ts                — AABB type, aabbOverlap(), circleAABBOverlap/Resolve(): boxes that never turn
 │   │   └── index.ts               — Barrel export
 │   ├── assets/                    — Build time only: *.assets.json into checked sheets and a module. Games never import it
 │   │   ├── build.ts, build.mjs    — buildAssets(), and the command with files: --check, --page, --generate
@@ -419,8 +398,7 @@ arcane/
 │       ├── types.ts               — Convenience layer type definitions
 │       ├── hud.ts                 — hud.text(), hud.bar(), hud.label() shortcuts
 │       ├── widgets.ts             — captureInput(), autoUpdate* widget helpers
-│       ├── collision.ts           — Collision event registry + callbacks
-│       ├── entity.ts              — Lightweight entity handles (sprite+physics)
+│       ├── entity.ts              — Lightweight entity handles, and drawBody()
 │       ├── game.ts                — createGame() bootstrap
 │       ├── start.ts               — startOptions(): a level or seed from `arcane dev --set level=3`
 │       ├── transform.ts           — Scene node hierarchy: createNode(), setNodeTransform(), getWorldTransform(), applyToSprite()
@@ -478,11 +456,10 @@ arcane/
 │   ├── replay-failure.mjs         — Play saved failures again, or change what they expect
 │   ├── far-states/                — Rejected prototype of random play that goes back to seldom seen worlds, and its study against checkRandomPlay(): see docs/audits
 │   ├── inbetween/                 — Rejected prototype for middle frames of sprites, and its test character: see docs/audits
-│   ├── kani/                      — Optional: claims about a ball against a polygon in narrowphase.rs, for Kani and for random numbers, and mistakes that break them: see docs/audits
 │   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits. Its scene also checks lightSpace(), check-skips.mjs shows that skipped boxes change no pixel, and benchmark/ times all lights on a graphics chip
 │   ├── papers/                    — Two demos of techniques from papers, outside the engine: mist that makes way for people, and stretch and lag for a rig: see its README and docs/audits
 │   ├── layers/                    — Rejected prototype that splits a picture into layers, meshes from alpha, and its test character: see docs/audits
-│   ├── physics/                   — Study of RFC 2: a game that uses runtime/bodies, times, and the comparison with Rust
+│   ├── physics/                   — A yard full of bodies, for tests and for the comparison of hosts
 │   ├── studio/                    — Prototype of RFC 3: a page to play, point, write notes and try changes, and the same as tools of an MCP server
 │   ├── trials/                    — Trials with fresh agents: guide/ asks what the guide and the questions about rules are worth. maintenance/ has the plan, harness and results of ten changes in three arms
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
