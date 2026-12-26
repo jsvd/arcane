@@ -82,22 +82,52 @@ export function ring(pitch: number | (() => number), width: number): (x: number)
   };
 }
 
-/** What a thing sings when it is hit: multiples of its pitch, how long each lasts compared with the first, and how loud. */
-const BODIES = {
-  wood: [[1, 1, 1], [2.57, 0.5, 0.5], [4.6, 0.25, 0.25]],
-  metal: [[1, 1, 1], [2.76, 0.8, 0.6], [5.4, 0.6, 0.45], [8.93, 0.4, 0.3]],
-  glass: [[1, 1, 1], [2.32, 0.8, 0.5], [4.25, 0.5, 0.35], [6.63, 0.3, 0.2]],
-  stone: [[1, 1, 0.5], [2.8, 0.7, 0.4], [4.1, 0.5, 0.3]],
-  skin: [[1, 1, 1], [1.59, 0.6, 0.5], [2.14, 0.4, 0.35], [2.65, 0.3, 0.25]],
-} as const satisfies Readonly<Record<string, readonly (readonly [number, number, number])[]>>;
-export type Material = keyof typeof BODIES;
+/**
+ * What a thing is made of. A plate has many tones, and they are no multiples of each other. `grain`: how much stiffer it is
+ * one way than the other. `loss`: how much sooner high tones die than the first. `edge`: above this pitch in Hz a blow
+ * wakes little, because the thing is soft. `twins`: each tone is two that are nearly the same, so that it shimmers.
+ */
+const MATTER = {
+  wood: { grain: 3.7, loss: 0.12, edge: 1500, twins: 0 },
+  metal: { grain: 1.45, loss: 0.02, edge: 6500, twins: 0.0025 },
+  glass: { grain: 1.3, loss: 0.05, edge: 9000, twins: 0 },
+  stone: { grain: 1.7, loss: 0.05, edge: 3500, twins: 0 },
+  skin: { grain: 1.2, loss: 0.5, edge: 500, twins: 0 },
+} as const;
+export type Material = keyof typeof MATTER;
 
 /**
- * A thing that is hit at the time 0. A small one has a high pitch, and `fall` is the time to a third: 0.02 is a knock on a
- * table, 0.8 a bell. Add a little hiss for the blow itself. For a second blow call it with `t - 0.1`.
+ * A thing that is hit at the time 0. A small one has a high pitch, and `fall` is the time to a third of its lowest tone:
+ * 0.02 is a knock on a table, 0.8 a bell. `spot` says where it is hit, and another one wakes other tones: take the version.
+ * Add a little hiss for the blow itself. For a second blow call it with `t - 0.1`.
  */
-export const body = (material: Material, pitch: number, fall: number) => (t: number): number =>
-  t < 0 ? 0 : BODIES[material].reduce((sum, [times, long, loud]) => sum + loud * strike(t, fall * long, 0.001) * sin(pitch * times, t), 0);
+export function body(material: Material, pitch: number, fall: number, spot = 1): (t: number) => number {
+  const { grain, loss, edge, twins } = MATTER[material], chance = noise(spot * 7919 + 13);
+  chance();
+  const x = 0.31 + 0.13 * chance(), y = 0.36 + 0.12 * chance();
+  const tones: { f: number; loud: number; fall: number }[] = [];
+  for (let m = 1; m <= 12; m++) {
+    for (let n = 1; n <= 12; n++) {
+      // Tones of a plate that is held at its edges. No board is perfect, so each is a little off
+      const times = (m * m + grain * n * n) / (1 + grain), f = pitch * times * (m + n > 2 ? 1 + 0.03 * chance() : 1);
+      if (f > 12000) continue;
+      const loud = Math.abs(Math.sin(m * Math.PI * x) * Math.sin(n * Math.PI * y)) / (1 + (f / edge) ** 2);
+      const last = fall / (1 + loss * (f / pitch - 1));
+      if (twins) tones.push({ f: f * (1 - twins), loud: loud * 0.55, fall: last }, { f: f * (1 + twins), loud: loud * 0.45, fall: last * 0.9 });
+      else tones.push({ f, loud, fall: last });
+    }
+  }
+  const most = tones.reduce((sum, tone) => sum + tone.loud, 0) / 3;
+  return (t) => t < 0 ? 0 : tones.reduce((sum, one) => (t > one.fall * 9 ? sum : sum + one.loud * Math.exp(-t / one.fall) * sin(one.f, t)), 0) / most;
+}
+
+/** A blow without a tone: a hiss from `low` to `high` Hz that is gone in `fall`. Several of them make a thud, a step or a crack. */
+export function burst(low: number, high: number, fall: number, seed: number): (t: number) => number {
+  const air = noise(seed), under = [dull(high), dull(high)], over = [thin(low), thin(low)];
+  // As loud as a hiss with all pitches, however narrow it is
+  const louder = Math.sqrt(RATE / 2 / Math.max(50, high - low));
+  return (t) => louder * over[1](over[0](under[1](under[0](air())))) * strike(t, fall, 0.0006);
+}
 
 /** Notes one after the other or together, as of a soft music box: when, which pitch, and the time to a third. */
 export const notes = (list: readonly (readonly [at: number, pitch: number, fall: number])[]) => (t: number): number =>
