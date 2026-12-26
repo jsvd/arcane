@@ -197,3 +197,19 @@ fn the_game_reads_the_input_of_its_frame() {
         )
     );
 }
+
+#[test]
+fn a_sound_from_numbers_can_be_decoded_and_is_apart_from_files() {
+    let bridge = Rc::new(RefCell::new(RenderBridgeState::new(PathBuf::from("/game"))));
+    let mut runtime = start_file(&bridge, "made-sound.ts");
+    runtime.execute_script_string("<frame>", "globalThis.__frameCallback()").unwrap();
+    let b = bridge.borrow();
+    // The file does not exist, so nothing is loaded for the second sound
+    let [AudioCommand::LoadSound { id: 1, data }, AudioCommand::PlaySound { sound_id: 1, .. }, AudioCommand::PlaySound { sound_id: 2, .. }] = &b.audio[..]
+        else { panic!("{} commands", b.audio.len()) };
+    use rodio::Source;
+    let sound = rodio::Decoder::new(std::io::Cursor::new(data.clone())).unwrap();
+    assert_eq!((sound.channels(), sound.sample_rate()), (2, 8000));
+    // Left and right take turns. 32767 is 1
+    assert_eq!(sound.collect::<Vec<i16>>(), [0, 32767, 16384, 0, -32767, 0]);
+}
