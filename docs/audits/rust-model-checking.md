@@ -2,6 +2,8 @@
 
 For [#19](https://github.com/jsvd/arcane/issues/19). 24 December 2026, with Kani 0.69.0.
 
+**Since 26 December 2026 physics is to move to TypeScript** ([ADR-040](../technical-decisions.md#adr-040-physics-is-part-of-the-state)), which Kani cannot read. The claims below hold as long as the Rust code is there. [What survives](physics-guarantees.md) goes through them one by one.
+
 **Recommendation: defer.** Kani works here, and would have found the bug of [#155](https://github.com/jsvd/arcane/pull/155). Random tests find the same mistakes in under a millisecond if they draw the right numbers. Keep the [optional workflow](../../.github/workflows/kani.yml) for this one file. Do not write more claims, and do not require it. The [reasons](#recommendation) are below.
 
 ## What was checked

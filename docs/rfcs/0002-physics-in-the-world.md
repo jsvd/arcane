@@ -2,7 +2,7 @@
 
 For [#148](https://github.com/jsvd/arcane/issues/148). It builds on [RFC 1](0001-one-step.md): a game is data plus rules, and `step` applies them. The code behind every number is in [scripts/physics](../../scripts/physics/study.mjs).
 
-**Status: Proposed, and tried on a branch.** The maintainer decides, and [these are the questions](#what-to-decide). The branch `feat/148-physics-in-the-world` has [what came of it](#the-experiment-on-a-branch).
+**Status: Option B is accepted as the direction, 26 December 2026**, in [ADR-040](../technical-decisions.md#adr-040-physics-is-part-of-the-state). [What was decided](#what-was-decided) has the maintainer's answers. The physics in Rust is still in the engine, and goes only after the [conditions of the audit](../audits/physics-guarantees.md#before-the-removal). The branch `feat/148-physics-in-the-world` has [the experiment](#the-experiment-on-a-branch).
 
 ## Proposal
 
@@ -56,15 +56,15 @@ Rules may not call the physics in Rust, because it is outside the world. Recordi
 
 | | A. Rust world, and its snapshot in every tick | B. Solver in TypeScript | C. The Rust solver as WebAssembly |
 | --- | --- | --- | --- |
-| Record, replay, seek, fork, reload | Yes, with a new snapshot | Yes, [shown](#the-prototype) | As A |
+| Record, replay, seek, fork, reload | Yes, with a new snapshot | Yes, [shown](#the-prototype) | As B, with plain numbers in and out |
 | Node tests | No. Physics throws there | Yes | Yes |
 | Browser builds | No | Yes, played in Chromium | Yes |
-| What a replay or an agent sees | One text. A replay says that it differs, but not where | Every field, such as `state.physics.bodies[3].vy` | As A |
-| The same bits | One host, so nothing to compare. The sine is that of the operating system | [Node, embedded V8 and Chromium](#the-same-bits) | Not tried |
+| What a replay or an agent sees | One text. A replay says that it differs, but not where | Every field, such as `state.physics.bodies[3].vy` | As B |
+| The same bits | One host, so nothing to compare. The sine is that of the operating system | [Node, embedded V8 and Chromium](#the-same-bits) | [In 64 bits those of B](#c-measured). In 32 bits not those of the engine |
 | New in the build | Nothing | Nothing | The `wasm32` toolchain, a binary in the package, glue |
-| Code | About 170 lines for the snapshot. All ops have to take one | 1,000 lines. 3,300 of Rust go, and 950 of ops and wrappers | As A, plus glue |
+| Code | About 170 lines for the snapshot. All ops have to take one | 1,000 lines. 3,300 of Rust go, and 950 of ops and wrappers | The 3,300 of Rust stay, and 150 come for the way in and out |
 
-**C was not measured.** Its standard library comes from `static.rust-lang.org`, which this machine may not reach, as for [ADR-030](../technical-decisions.md#adr-030-a-typescript-host-on-webgpu-for-browsers). A tiny WebAssembly module does run inside a test in Node and in embedded V8. C has to copy the snapshot in and out like A, so expect the time of A or more.
+C was measured last, on 26 December, and has [a section of its own](#c-measured).
 
 ### Time
 
@@ -117,6 +117,72 @@ The copy has four changes, which `rust/build.rs` makes and checks: 64 bits, `sin
 
 **Not compared:** ARM, Windows, macOS, Firefox and Safari. JavaScript defines `+ - * /` and `Math.sqrt` to the last bit, and the solver uses nothing that is looser, so no difference is expected.
 
+### C, measured
+
+The question was whether to try WebAssembly before Rust goes. The engine's own sources were compiled for `wasm32-unknown-unknown` and played the same yard. **It works, gives the same bits, and is not faster than `solve.ts`.** Milliseconds for one tick of the solver alone, so without the rest of `step` that the table under [Time](#time) has:
+
+| Bodies | Host | `solve.ts` | C, a world that stays inside | C, plain numbers in and out |
+| ---: | --- | ---: | ---: | ---: |
+| 10 | Node | 0.05 | 0.08 | 0.09 |
+| | Embedded V8 | 0.06 | 0.09 | 0.10 |
+| | Chromium | 0.05 | 0.08 | 0.10 |
+| 100 | Node | 1.1 | 1.7 | 1.7 |
+| | Embedded V8 | 1.1 | 1.7 | 1.9 |
+| | Chromium | 1.1 | 1.7 | 1.6 |
+| 500 | Node | 8.9 | 8.6 | 10.7 |
+| | Embedded V8 | 8.8 | 9.0 | 10.2 |
+| | Chromium | 6.5 | 8.8 | 9.7 |
+
+The same sources as a native program took 0.07, 1.2 and 7.7 ms in 64 bits, and 0.05, 0.8 and 5.4 ms in the 32 bits of the engine.
+
+- **Up to 100 bodies C takes about one and a half times as long.** With 500 a world that stays inside is level with `solve.ts` in Node and embedded V8, and slower in Chromium.
+- **`solve.ts` wins by its method.** It works out the sides of two polygons once, and Rust up to three times. The older `solve.ts`, which works like Rust, took 1.5 and 9.9 ms in Node: about as long as C. So the same change in Rust might bring C level or ahead. That was not tried.
+- **A state of plain data is no obstacle.** Nothing is kept inside, and writing the whole state in and reading it back costs 1 to 2 ms of the 10 with 500 bodies. With 100 it is lost in the noise.
+- **32 bits do not save it:** 1.4 to 1.6 ms for 100 bodies and 8.1 to 9.3 for 500 with a world that stays inside.
+- **Other flags did not help.** With SIMD, one codegen unit and link-time optimization, plain numbers took 1.9 and 10.7 ms in Node. After `wasm-opt -O4` they took 1.7 and 10.7.
+
+| Compared | Result |
+| --- | --- |
+| The module with the native program, both in 64 bits: the yard, five random mixes and slow lifts | 2.5 million numbers, no bit differs |
+| Plain numbers in and out with `solve.ts`. Each goes on from its own result: the yard with 10, 100 and 500 bodies, with new balls, kicks and a cut rope | 1.8 million numbers, no bit differs |
+| The module with the native program, both in the 32 bits of the engine | **Differs**, from tick 4 on in the worst scene. The sine comes from another library there |
+
+#### Do it again
+
+```sh
+rustup target add wasm32-unknown-unknown
+node scripts/physics/study.mjs wasm                  # bits, then times in Node, embedded V8 and Chromium
+node scripts/physics/study.mjs wasm Node             # times in one host only
+node scripts/physics/study.mjs wasm old/solve.ts     # and the solve() of another file
+```
+
+| Part | Here |
+| --- | --- |
+| Compiler | rustc 1.97.1 for the module and for the native program |
+| Flags | Cargo's release profile and nothing else: `opt-level=3`, 16 codegen units, no link-time optimization. For this target Rust turns on bulk memory and a few other features by itself, but not SIMD, and a panic aborts |
+| Module | 355 KB, or 114 KB with gzip. After `wasm-opt -O4` 276 and 106 KB. It has the solver twice, in 32 and in 64 bits |
+| Hosts | Node 24.24.0, the V8 of deno_core 0.385.0, Chromium 159 without a window |
+| Computer | Two shared cores of a Xeon at 2.3 GHz, Ubuntu 24.04, with nothing else running |
+| Time | CPU time of the thread, and in Chromium `performance.now()`. The first 200 ticks do not count. Then 3,000, 300 and 100 ticks, in ten parts, each with the fastest of five runs. Every run is a process of its own |
+
+Where `static.rust-lang.org` cannot be reached, as here, Ubuntu 24.04 has the same library in a package:
+
+```sh
+apt-get install rustc-1.97 libstd-rust-1.97-dev-wasm32 lld
+export RUSTC=rustc-1.97 CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER=wasm-ld
+# The two variants. wasm-opt comes from `npm install binaryen`
+CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128,+bulk-memory -C codegen-units=1 -C embed-bitcode=yes -C lto=fat" node scripts/physics/study.mjs wasm Node
+WASM_OPT=node_modules/.bin/wasm-opt node scripts/physics/study.mjs wasm Node
+```
+
+#### What this does not show
+
+- **One computer, and a noisy one.** In four series `solve.ts` took 7.4 to 8.9 ms for 500 bodies in Node. So a difference below a fifth means nothing, and with 500 bodies the order of the first two columns is open.
+- **No ARM, no phone, no Mac, no Windows, no Firefox and no Safari.** WebAssembly may do better or worse there.
+- **Not a solver made for WebAssembly.** It is the Rust of today, with its maps and lists that are made anew in each sub-step, and Rust's standard allocator. It does not use SIMD by hand, so the flag alone had little to work on.
+- **The module leaves out contacts and forces.** The game needs both, so the real thing would take a little longer.
+- **The first call.** Compiling the module is not in the times. In Chromium it could be compiled at once on the main thread, without waiting.
+
 ## The prototype
 
 [yard.ts](../../scripts/physics/yard.ts) is a game with stacks, a rope, a seesaw and balls. It uses `defineGame`, `createRecorder`, `seek`, `fork` and `registerAgent` as they are. None of them had to change.
@@ -153,9 +219,25 @@ arcane dev scripts/physics/yard-visual.ts            # Left goes back in time, F
 
 **Its weakest point is time.** With 100 awake bodies a tick takes 1.3 times as long as option A. With 500 it takes 9 to 10 ms, and a tick has 16.7 ms for everything. That is on the machine used here, where Rust needs 5 ms, so ADR-015 does not meet its target with much room either. Both spend their time in the same way, so a better method helps more than a faster language: looking for contacts once instead of three times after the bodies moved saved about a quarter in one trial. It changes the motion, so it is left for later.
 
-**It does not close the way to C.** The bodies would still be plain data, and Rust already gives the same bits. If a game needs more bodies later, a compiled solver can take the place of `solve.ts`, and old recordings would still play.
+**It does not close the way to C.** The bodies are still plain data, and [C gave the same bits from them](#c-measured). If a game needs more bodies later, a compiled solver can take the place of `solve.ts`, and old recordings would still play. [The door](#the-door-for-a-compiled-solver) says what has to stay as it is for that.
 
-**The ways not taken.** A is the smallest change and the fastest today, but rules with physics could then be neither tested in Node nor played in a browser. It would be enough for games that only need a reload in a window. C keeps one solver for all hosts, for the price of a second toolchain and a state that no tool can read.
+**The ways not taken.** A is the smallest change and the fastest today, but rules with physics could then be neither tested in Node nor played in a browser. It would be enough for games that only need a reload in a window. C also keeps one solver for all hosts, and with plain numbers in and out tools can read the state too. Its price is a second toolchain and a binary in the package, and it was to be paid for speed that [the measurement](#c-measured) did not find.
+
+### The door for a compiled solver
+
+`stepPhysics()` calls `solve(physics, dt, forces)`, and nothing else in the engine does. A compiled solver takes its place there and nowhere else. It has to keep this:
+
+| What | Why | Checked by |
+| --- | --- | --- |
+| Plain data in and out, and nothing kept between ticks | Saves, `seek`, `fork` and reloads | [physics.test.ts](../../runtime/bodies/physics.test.ts): a copy that is saved and loaded after every tick |
+| The bits of `solve.ts`, so 64 bits and the `sin` and `cos` of `runtime/sim` | Old recordings. With other bits a game needs a new `revision` | `study.mjs exact` and `wasm`, and [frozen motion](../audits/physics-guarantees.md#before-the-removal) after Rust is gone |
+| One module for all hosts, the window too | Two solvers would drift apart, as the 32 bits did here | [check-parity.mjs](../../scripts/check-parity.mjs) |
+| Contacts with `push`, and forces | Games use them | The tests in [runtime/bodies](../../runtime/bodies/physics.test.ts) |
+| A body that did not move stays the same object | Freezing and hashing skip it | The same |
+
+**Nothing may enter the state that only `solve.ts` could make:** no handle, no function, no cache that is not written down.
+
+**When to open it:** a real game misses its tick, and a better method in TypeScript did not help. The compiled solver then has to be clearly faster in the slowest host, by the same measurement. Up to now it is not.
 
 ## What breaks
 
@@ -176,11 +258,11 @@ One demo, the physics playground, uses rigid bodies. Breakout, the platformer an
 
 ## Order of work
 
-1. **The maintainer decides.** The decision becomes ADR-034 and supersedes ADR-015.
+1. **The maintainer decides.** Done: [ADR-040](../technical-decisions.md#adr-040-physics-is-part-of-the-state) supersedes ADR-015.
 2. **Move the solver** to `runtime/physics` beside the old functions, with rays, area queries and steady forces. The comparison with Rust runs in CI for as long as Rust has physics. The 150 Rust tests are read one by one: what they say about behavior is ported, what they say about internals is not.
 3. **Port the physics playground** to `defineGame`, and play it. This is the place to stop, see below.
-4. **Make it faster**, with the recorded motion as a guard, or with a new `revision` where a change of motion is wanted.
-5. **Remove** the Rust physics, its ops, `host.physics`, the collision registry, and the refusals in `seek`, `fork` and reloads, in a pull request of its own.
+4. **Make it faster**, with the recorded motion as a guard, or with a new `revision` where a change of motion is wanted. `study.mjs` goes on to report 10, 100 and 500 bodies.
+5. **Remove** the Rust physics, its ops, `host.physics`, the collision registry, and the refusals in `seek`, `fork` and reloads, in a pull request of its own. [Before the removal](../audits/physics-guarantees.md#before-the-removal) lists what has to be there first.
 
 ## The experiment on a branch
 
@@ -206,12 +288,16 @@ It is not finished:
 - it feels worse to play, and tuning does not help, or
 - its rules are harder to read than the frame code of today.
 
-Nothing is removed by then, and reverting two pull requests leaves the engine as it is now. The next thing to try would be C, on a machine that can get `wasm32`.
+Nothing is removed by then, and reverting two pull requests leaves the engine as it is now. The next thing to try is a better method in `solve.ts`, such as looking for contacts once. C as it is would be slower still with 100 bodies.
 
 **After step 5** the Rust physics can come back with one revert, until other code builds on the new one. For RFC 1 that took some hours. Recordings and saves of games with physics in their state would be lost.
 
-## What to decide
+## What was decided
 
-1. Is it right to give up the target of 500 moving bodies until a game needs it?
-2. B as recommended, or first a trial of C where `wasm32` can be had?
-3. May the old physics go in the same release that brings the new one, without a time with both?
+By the maintainer on 26 December 2026:
+
+| Question | Answer |
+| --- | --- |
+| Is it right to give up the target of 500 moving bodies until a game needs it? | **Yes.** It is no requirement any more, and stays as a benchmark |
+| B as recommended, or first a trial of C? | **B.** C was tried first, see [C, measured](#c-measured). A compiled solver must stay possible, see [the door](#the-door-for-a-compiled-solver) |
+| May the old physics go in the same release that brings the new one? | **Not in the same pull request.** Whether it is the same release is open. Before it goes, the [proofs are audited](../audits/physics-guarantees.md), and the playground needs at most 4 ms for a tick with 100 awake bodies on his computer |

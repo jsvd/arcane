@@ -126,6 +126,8 @@ Phase 9.5 shipped an MCP server for asset discovery, requiring npm install + con
 
 ## ADR-015: Homebrew Rust Physics Engine (Not Rapier)
 
+**Superseded by [ADR-040](#adr-040-physics-is-part-of-the-state), 26 December 2026.** That also ends the target of 500 bodies below. The Rust physics stays in the engine until its conditions are met.
+
 ### Context
 Phase 11 adds rigid body physics. The performance target is 500+ bodies at 60 FPS.
 
@@ -752,3 +754,35 @@ For the place in the frame: after the world, as global illumination, or as a dra
 One mist in a frame, in one area with one grid. A world that scrolls would need a grid that follows the camera and forgets what leaves it. Two floors with mist would need two grids and two pictures. Both can come without a change of the call.
 
 **This would change it:** a game that needs either of these, or a phone on which the gatehouse pays more than 2 ms for its mist.
+
+---
+
+## ADR-040: Physics Is Part of the State
+
+**Accepted, 26 December 2026,** by the maintainer, for [#148](https://github.com/jsvd/arcane/issues/148). He approved the direction. The Rust physics goes only after the [conditions](#conditions) below. ADR-034 was kept for this and is not used.
+
+### Context
+The physics of [ADR-015](#adr-015-homebrew-rust-physics-engine-not-rapier) keeps its bodies in Rust. Saves, recordings, going back, forks, reloads, tests in Node and browser builds cannot have them, and each of these has code to refuse.
+
+### Options
+[RFC 2](rfcs/0002-physics-in-the-world.md) compares them, with measurements of all three:
+
+1. **The Rust world, with its snapshot in every tick.** Neither Node nor a browser has it.
+2. **A solver in TypeScript**, with the bodies as plain data in the state.
+3. **The Rust solver as WebAssembly.** It runs in every host.
+
+### Decision
+- **The second.** The state holds plain data, and one function, `stepPhysics`, takes it and returns it a tick later.
+- **500 moving bodies in a tick are no requirement any more.** They stay a benchmark: `study.mjs` and what follows it report 10, 100 and 500 bodies.
+- **What has to hold is 4 ms for a tick with 100 awake bodies**, on the maintainer's computer.
+- **A compiled solver may come back behind the same function.** [What it has to keep](rfcs/0002-physics-in-the-world.md#the-door-for-a-compiled-solver) is written down, so nothing that would close this way may enter the state: no handles, no hidden caches, no numbers that only one host can make.
+
+### Conditions
+The Rust physics is removed in a pull request of its own, after everything in [Before the removal](audits/physics-guarantees.md#before-the-removal). The audit there says which guarantees survive. No proof does.
+
+### Rationale
+- Everything that works for a state works for bodies, and nothing has to refuse them any more.
+- WebAssembly was the argument for waiting. Measured in three hosts, the Rust solver of today took about one and a half times as long there as the one in TypeScript with 100 bodies, and was not faster with 500. Plain data in and out worked, and gave the same bits.
+- The cost is time with many bodies. In a window, 500 take about twice as long as in Rust.
+
+**This would change it:** the playground misses the 4 ms, or a real game needs more bodies than a better method in TypeScript can move.

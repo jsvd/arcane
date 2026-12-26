@@ -35,7 +35,7 @@ arcane/
 │   ├── code-map.md                — You are here
 │   ├── architecture.md            — Two-layer design (Rust + TypeScript)
 │   ├── rfcs/0001-one-step.md      — RFC 1: why rules run in one step, the migration and how to undo it
-│   ├── rfcs/0002-physics-in-the-world.md — RFC 2, proposed: rigid bodies as part of a game's state
+│   ├── rfcs/0002-physics-in-the-world.md — RFC 2, option B accepted: rigid bodies as part of a game's state
 │   ├── rfcs/0003-shared-page.md   — RFC 3, proposed: a page where a person and an agent work on the same running game
 │   ├── rfcs/0003-shared-page/     — Its picture
 │   ├── simulation.md              — defineGame() and step(): guarantees, order, limits
@@ -482,7 +482,7 @@ arcane/
 │   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits. Its scene also checks lightSpace(), check-skips.mjs shows that skipped boxes change no pixel, and benchmark/ times all lights on a graphics chip
 │   ├── papers/                    — Two demos of techniques from papers, outside the engine: mist that makes way for people, and stretch and lag for a rig: see its README and docs/audits
 │   ├── layers/                    — Rejected prototype that splits a picture into layers, meshes from alpha, and its test character: see docs/audits
-│   ├── physics/                   — Study of RFC 2: a game that uses runtime/bodies, times, and the comparison with Rust
+│   ├── physics/                   — Study of RFC 2: a game that uses runtime/bodies, times, and the comparison with Rust, as a native program and as WebAssembly
 │   ├── studio/                    — Prototype of RFC 3: a page to play, point, write notes and try changes, and the same as tools of an MCP server
 │   ├── trials/                    — Trials with fresh agents: guide/ asks what the guide and the questions about rules are worth. maintenance/ has the plan, harness and results of ten changes in three arms
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
