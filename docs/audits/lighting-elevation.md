@@ -362,7 +362,7 @@ Light is worked out for the middle of a pixel of the image, so all screen pixels
 
 ### Before the second run
 
-Written before version 2 ran on any real device. Its first 32 kinds draw the same frames as version 1, so old and new results can be compared. The new rows are a level: rooms with walls, balconies and crates that fill the picture, drawn tile by tile, with lamps that reach 8 tiles.
+Written before version 2 ran on any real device. Its first 32 kinds draw the same frames as version 1, so old and new results can be compared. The new rows are a level: rooms with walls, balconies and crates that fill the picture, drawn tile by tile, with lamps that reach 8 tiles. Version 3 has the same kinds and one level more, with 256 boxes, for [#243](https://github.com/jsvd/arcane/issues/243).
 
 | Question | Rule |
 | --- | --- |
@@ -395,7 +395,7 @@ A display shows 60 or 120 frames in a second, so a frame rate says nothing about
 - **Many pictures at once.** Each measurement prepares 1 to 64 copies of a picture, waits until the chip has nothing to do, starts the clock, sends all in one piece and waits for the end. Script and uploads are over by then and do not count.
 - **Method 1, timestamps** of the chip at the beginning of the first pass and the end of the last. Browsers can round them to 0.1 ms, so a measurement lasts about 15 ms.
 - **Method 2, the slope.** Where there are no timestamps, or where they are less than half or more than one and a half times the time that passes, it times *n* and *3n* copies with `onSubmittedWorkDone()`. Only the difference counts, so a constant delay does not. The page says which method it used and why.
-- **Order.** Three seconds of warm-up, then up to 20 rounds with all 40 kinds of light in two sizes, each round in another order. A cost is the difference to the picture without light in the same round. The table shows the median and half of the distance between the quartiles.
+- **Order.** Three seconds of warm-up, then up to 20 rounds with all 44 kinds of light in two sizes, each round in another order. A cost is the difference to the picture without light in the same round. The table shows the median and half of the distance between the quartiles.
 - **It checks itself.** Three times the copies must take three times as long. It compares the last third of the rounds with the first to notice heat, times again what was interrupted by a hidden page, and leaves out what would keep the chip busy for more than 500 ms at once.
 
 **The picture** is stone ground that covers every pixel once, as one sprite. All lamps reach all pixels, and the boxes are small plates that shade few of them, so nearly every pixel tests every box. This is the worst case for a level with so many boxes in reach. The *level* rows are the other end, with 330 to 490 sprites that cover the picture three to four times, empty corners included. What light adds there is the difference to the same level without light.
