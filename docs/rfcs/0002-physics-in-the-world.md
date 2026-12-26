@@ -72,16 +72,16 @@ One scene for all: stacks of boxes that can turn, ropes, a seesaw, bouncing ball
 
 | Bodies | Rust today, alone | A, in embedded V8 | B, in Node | B, in embedded V8 | B with a recorder |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 | 0.07 | 0.09 | 0.11 | 0.11 | 0.14 |
-| 100 | 1.3 | 1.5 | 2.2 | 2.3 | 2.4 |
-| 500 | 9.7 | 11.1 | 12.6 | 13.3 | 17.2 |
+| 10 | 0.05 | 0.07 | 0.06 | 0.07 | 0.09 |
+| 100 | 1.0 | 1.0 | 1.3 | 1.3 | 1.5 |
+| 500 | 5.4 | 6.3 | 8.6 | 10.2 | 9.6 |
 
 - A is one call that reads the snapshot, plays a tick and writes the next one as text, and one that reads the positions. A snapshot of 500 bodies takes 0.13 ms to write and 0.16 ms to read. Text is needed because a state only takes plain data.
 - B is a whole `step` of the game. Checking and freezing the new bodies is part of it.
 - Sleep helps most. A yard of 100 bodies takes 1 ms when 80 of them sleep, and one of 500 takes 4 ms when 400 do.
 - Going back to a tick between two checkpoints means playing. A checkpoint every 60 ticks gave 70 ms for 100 bodies and 430 ms for 500. One every 10 ticks gave 13 and 56 ms.
 
-`study.mjs times` and `state` on a shared two-core machine (Xeon, 2.1 GHz) with Node 24 and a load of 11, Rust as a release build. Each part of a run counts with the fastest of five runs, or of three for 500 bodies. Differences below a fifth are noise: for 500 bodies the solver alone once came out slower than the step that contains it. There is no measurement on a normal computer.
+Measured again on 26 December with nothing else running, on a shared two-core machine (Xeon, 2.1 GHz) with Node 24, Rust as a release build. Each part of a run counts with the fastest of five runs, or of three for 500 bodies. The first numbers came from the same machine under a load of 11. They were 1.3 against 2.2 for 100 bodies, and 9.7 against 12.6 for 500, which made the difference for many bodies look smaller than it is. Since then B also got about a fifth faster, by working out the sides of two polygons once and not up to three times. Every bit of its results stayed the same. There is no measurement on a normal computer.
 
 ### Recordings
 

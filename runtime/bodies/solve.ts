@@ -122,7 +122,7 @@ export function solve(physics: Physics, dt: number, forces: Readonly<Record<stri
       for (const spot of spots) {
         const { jn, jt, raX, raY, rbX, rbY } = spot;
         if (jn === 0 && jt === 0) continue;
-        const [px, py] = [jn * nx + jt * -ny, jn * ny + jt * nx];
+        const px = jn * nx + jt * -ny, py = jn * ny + jt * nx;
         if (a.free) {
           a.vx -= px * a.invMass;
           a.vy -= py * a.invMass;
@@ -250,45 +250,47 @@ export function edgesOf(m: Mover): { x0: number; y0: number; x1: number; y1: num
 
 /** Every pair that touches or is about to. Sorted along x, only neighbors are compared. */
 function findPairs(movers: readonly Mover[], sub: number): Pair[] {
-  const edges = movers.map((m) => {
+  const edges = movers.map((m, i) => {
     const { x0, y0, x1, y1 } = edgesOf(m);
-    const [wide, high] = [Math.abs(m.vx) * sub + MARGIN, Math.abs(m.vy) * sub + MARGIN];
-    return { x0: x0 - wide, y0: y0 - high, x1: x1 + wide, y1: y1 + high };
-  });
-  const order = movers.map((_, i) => i).sort((i, j) => edges[i].x0 - edges[j].x0);
+    const wide = Math.abs(m.vx) * sub + MARGIN, high = Math.abs(m.vy) * sub + MARGIN;
+    return { i, x0: x0 - wide, y0: y0 - high, x1: x1 + wide, y1: y1 + high };
+  }).sort((one, two) => one.x0 - two.x0);
   const keys: number[] = [];
-  for (let i = 0; i < order.length; i++) {
-    const one = edges[order[i]];
-    for (let j = i + 1; j < order.length && edges[order[j]].x0 <= one.x1; j++) {
-      const two = edges[order[j]];
-      if (two.y0 <= one.y1 && one.y0 <= two.y1) keys.push(Math.min(order[i], order[j]) * movers.length + Math.max(order[i], order[j]));
+  for (let k = 0; k < edges.length; k++) {
+    const { i, y0, x1, y1 } = edges[k];
+    for (let l = k + 1; l < edges.length; l++) {
+      const two = edges[l];
+      if (two.x0 > x1) break;
+      if (two.y0 <= y1 && y0 <= two.y1) keys.push(i < two.i ? i * movers.length + two.i : two.i * movers.length + i);
     }
   }
   const pairs: Pair[] = [];
   // The result depends on who is solved first, so it must not depend on where the bodies are
   for (const key of new Int32Array(keys).sort()) {
-    const [ia, ib] = [Math.floor(key / movers.length), key % movers.length];
-    const [a, b] = [movers[ia], movers[ib]];
+    const ia = Math.floor(key / movers.length), ib = key % movers.length;
+    const a = movers[ia], b = movers[ib];
     if (!(a.free || b.free) || (a.kind.layer & b.kind.mask) === 0 || (b.kind.layer & a.kind.mask) === 0) continue;
     if (a.asleep && b.asleep) continue;
     if (!touch(a, b, MARGIN + (Math.abs(a.vx) + Math.abs(a.vy) + Math.abs(b.vx) + Math.abs(b.vy)) * sub)) continue;
-    const spots = hit.spots.slice(0, hit.count).map(({ x, y, depth, corner }): Spot => {
-      const [ax, ay, bx, by] = [x - a.x, y - a.y, x - b.x, y - b.y];
-      return {
-        corner, depth,
-        ax: ax * a.cos + ay * a.sin, ay: -ax * a.sin + ay * a.cos, bx: bx * b.cos + by * b.sin, by: -bx * b.sin + by * b.cos,
-        raX: 0, raY: 0, rbX: 0, rbY: 0, raN: 0, rbN: 0, raT: 0, rbT: 0, massN: 0, massT: 0, jn: 0, jt: 0,
-      };
-    });
+    const spots = hit.count > 1 ? [spotOf(hit.spots[0], a, b), spotOf(hit.spots[1], a, b)] : [spotOf(hit.spots[0], a, b)];
     pairs.push({ key, a, b, ia, ib, spots, nx: hit.nx, ny: hit.ny, friction: Math.sqrt(a.kind.friction * b.kind.friction), bounce: 0, deep1: 0, deep2: 0, y: Math.max(a.y, b.y) });
   }
   return pairs;
 }
 
+function spotOf({ x, y, depth, corner }: (typeof hit.spots)[0], a: Mover, b: Mover): Spot {
+  const ax = x - a.x, ay = y - a.y, bx = x - b.x, by = y - b.y;
+  return {
+    corner, depth,
+    ax: ax * a.cos + ay * a.sin, ay: -ax * a.sin + ay * a.cos, bx: bx * b.cos + by * b.sin, by: -bx * b.sin + by * b.cos,
+    raX: 0, raY: 0, rbX: 0, rbY: 0, raN: 0, rbN: 0, raT: 0, rbT: 0, massN: 0, massT: 0, jn: 0, jt: 0,
+  };
+}
+
 /** Work out what does not change while the velocities do. */
 function prepare(pair: Pair, slow: number): void {
   const { a, b, nx, ny, spots } = pair;
-  const [tx, ty] = [-ny, nx];
+  const tx = -ny, ty = nx;
   let total = 0;
   for (const s of spots) {
     arms(s, a, b);
@@ -315,8 +317,9 @@ function arms(s: Spot, a: Mover, b: Mover): void {
 
 /** Bodies push each other apart, and rub. */
 function push({ a, b, nx, ny, friction, spots }: Pair, sub: number): void {
-  const [tx, ty] = [-ny, nx];
-  for (const s of spots) {
+  const tx = -ny, ty = nx;
+  for (let i = 0; i < spots.length; i++) {
+    const s = spots[i];
     if (s.massN === 0) continue;
     const vn = (b.vx + -b.spin * s.rbY - (a.vx + -a.spin * s.raY)) * nx + (b.vy + b.spin * s.rbX - (a.vy + a.spin * s.raX)) * ny;
     // Bodies that do not touch yet may come as close as touching
