@@ -27,7 +27,7 @@ fn redirect(file: File) -> std::io::Result<()> {
 fn redirect(file: File) -> std::io::Result<()> {
     use std::os::windows::io::IntoRawHandle;
     #[link(name = "kernel32")]
-    extern "system" {
+    unsafe extern "system" {
         fn SetStdHandle(which: u32, handle: *mut std::ffi::c_void) -> i32;
     }
     const OUTPUT_AND_ERROR: [u32; 2] = [-11i32 as u32, -12i32 as u32];
@@ -59,7 +59,7 @@ fn show(title: &str, message: &str) {
 #[cfg(windows)]
 fn show(title: &str, message: &str) {
     #[link(name = "user32")]
-    extern "system" {
+    unsafe extern "system" {
         fn MessageBoxW(window: *mut std::ffi::c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
     }
     const ERROR_IN_FRONT: u32 = 0x10 | 0x1_0000;
