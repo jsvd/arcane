@@ -2,6 +2,8 @@
 
 > **No assets?** For procedural graphics without image files (backgrounds, UI, effects, prototyping), see [sdf.md](sdf.md). SDF shapes are resolution-independent and defined entirely in code.
 
+> **Figures that turn and walk, and solid things?** A script can sculpt them and paint every frame, see [sculpting.md](sculpting.md).
+
 ## Finding Assets with Skills
 
 Use the built-in skills to browse and setup game assets:
@@ -13,13 +15,15 @@ Use the built-in skills to browse and setup game assets:
 
 The skills will:
 1. Launch `arcane catalog` which opens a visual browser UI
-2. Let you download packs, browse, and select sprites/sounds
+2. Let you get packs, browse, and select sprites/sounds
 3. Generate ready-to-use TypeScript code from your selections
 4. Copy assets from cache to your project's `src/assets/` directory
 
 ## Built-in Asset Catalog
 
-Arcane includes a built-in catalog of CC0 (public domain) game assets, primarily from **Kenney.nl**. Assets are downloaded to `~/.cache/arcane/packs/` and then copied to your project.
+Arcane includes a built-in catalog of CC0 (public domain) game assets, primarily from **Kenney.nl**. A pack is kept in `~/.cache/arcane/packs/` and what you choose is copied to your project.
+
+**An agent cannot get a new pack.** The site gives them to browsers only. The catalog shows a person the page of the pack and takes the zip file that they download there. That is needed once for each pack.
 
 All assets are CC0 — use freely in any project.
 
@@ -87,6 +91,7 @@ For a character with several animations, let the build make the sheet. It checks
 ```bash
 node runtime/assets/build.mjs            # every *.assets.json below this folder
 node runtime/assets/build.mjs --check    # write nothing, and fail if a build would
+node runtime/assets/build.mjs --page .arcane/look.png   # also draw all sprites on one page, to look at
 ```
 
 `src/assets/imp.assets.json` says where the pictures come from and what they mean. All positions are whole pixels from the top-left corner of a frame, with y down:
@@ -181,6 +186,7 @@ writeFileSync(new URL("../src/assets/pot.png", import.meta.url), encodePng({ wid
 - Commit the script and the picture. `arcane dev` does not run it, and shows a new picture after a restart.
 - `arcane check` checks the types in `tools/` too. What comes from Node may be anything there, until you run `npm install --save-dev @types/node`. `arcane test` and `arcane dev` leave the folder alone.
 - A script can import files of the game, such as `../src/level.ts`. If they need `@arcane/runtime`, start it with `node --import ./runtime/node.mjs tools/pot.ts`, because Node does not know that name.
+- Do not write a painter for figures or things: [there is one](sculpting.md).
 - For a sheet with several frames, write the frames and let [the build](#building-a-sheet-from-sources) put them together.
 
 ## Path Resolution

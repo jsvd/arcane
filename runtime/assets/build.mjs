@@ -1,15 +1,18 @@
 // Node 24. Build sprite sheets from *.assets.json files. Uses no network and no packages.
 // node runtime/assets/build.mjs [folder or manifest...]          build what changed. Default: the current folder
 // node runtime/assets/build.mjs --check [folder or manifest...]  write nothing, and fail if a build would
+// node runtime/assets/build.mjs --page <file.png> [folder or manifest...]
+//                                                                also draw everything on one page, to look at
 // node runtime/assets/build.mjs --generate <source> --adapter <file.mjs> <manifest>
 //                                                                run a tool outside the engine and keep its result
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { buildAssets, generateSource } from "./build.ts";
-import { AssetError } from "./manifest.ts";
+import { AssetError, parseManifest } from "./manifest.ts";
+import { pageOf, picturesOf } from "./page.ts";
 import { decodePng, encodePng } from "./png.mjs";
 
 /** The folder of a manifest, as the build sees it. */
@@ -63,10 +66,60 @@ function findManifests(path) {
   });
 }
 
+/** Imports of files. A name in a comment that is no file is left out, and one too many does no harm. */
+const IMPORTS = /(?:\bfrom|\bimport)\s*\(?\s*["'](\.[^"']+)["']/g;
+
+/** A hash of a script and of all files that it imports. */
+export function codeOf(script) {
+  const files = [script];
+  const hash = createHash("sha256");
+  for (const file of files) {
+    // Git may write other line ends on Windows
+    const text = readFileSync(file, "utf8").replaceAll("\r\n", "\n");
+    hash.update(text).update("\0");
+    for (const [, name] of text.matchAll(IMPORTS)) {
+      const other = resolve(file, "..", name);
+      if (existsSync(other) && !files.includes(other)) files.push(other);
+    }
+  }
+  return hash.digest("hex").slice(0, 12);
+}
+
+/** What a script in `tools/` paints is only made by the script. So say when it, or a file that it imports, has changed. */
+function scriptProblems(path) {
+  const { sources } = parseManifest(readFileSync(path, "utf8"));
+  const params = Object.values(sources).find(({ generator }) => generator === "sculpt")?.params;
+  if (!params) return [];
+  const script = resolve(dirname(path), params.script);
+  if (!existsSync(script)) return [`There is no ${params.script}, which painted it`];
+  return codeOf(script) === params.code ? [] : [`${params.script} has changed since. Run node ${relative(".", script)}`];
+}
+
+/** Build one manifest and say what was made. Returns its definition, or null if anything is wrong. */
+export function buildManifest(path, { check }) {
+  const files = openWorkspace(dirname(path));
+  const shown = relative(".", path);
+  try {
+    const { definition, made, kept, changed } = buildAssets(check ? dryRun(files) : files, basename(path));
+    if (check && changed.length) {
+      console.log(`${shown}: out of date. A build would change ${changed.join(", ")}`);
+      process.exitCode = 1;
+    } else {
+      console.log(`${shown}: ${made.length ? `made ${made.join(", ")}` : "up to date"}${made.length && kept.length ? `. Kept ${kept.join(", ")}` : ""}`);
+    }
+    return definition;
+  } catch (error) {
+    if (!(error instanceof AssetError)) throw error;
+    console.error(`${shown}: not built, and the last build was kept\n${error.problems.map((problem) => `  ${problem}`).join("\n")}`);
+    process.exitCode = 1;
+    return null;
+  }
+}
+
 async function main(args) {
   const { values, positionals } = parseArgs({
     args, allowPositionals: true,
-    options: { check: { type: "boolean" }, generate: { type: "string" }, adapter: { type: "string" } },
+    options: { check: { type: "boolean" }, page: { type: "string" }, generate: { type: "string" }, adapter: { type: "string" } },
   });
   const manifests = (positionals.length ? positionals : ["."]).flatMap(findManifests);
   if (manifests.length === 0) throw new AssetError(["No *.assets.json file found"]);
@@ -77,21 +130,20 @@ async function main(args) {
     console.log(`${manifests[0]}: ${values.generate} was generated. Look at it, then build`);
     return;
   }
+  const shown = [];
   for (const path of manifests) {
-    const files = openWorkspace(dirname(path));
-    try {
-      const { made, kept, changed } = buildAssets(values.check ? dryRun(files) : files, basename(path));
-      if (values.check && changed.length) {
-        console.log(`${path}: out of date. A build would change ${changed.join(", ")}`);
-        process.exitCode = 1;
-      } else {
-        console.log(`${path}: ${made.length ? `made ${made.join(", ")}` : "up to date"}${made.length && kept.length ? `. Kept ${kept.join(", ")}` : ""}`);
-      }
-    } catch (error) {
-      if (!(error instanceof AssetError)) throw error;
-      console.error(`${path}: not built, and the last build was kept\n${error.problems.map((problem) => `  ${problem}`).join("\n")}`);
+    const definition = buildManifest(path, { check: values.check });
+    if (!definition) continue;
+    for (const problem of scriptProblems(path)) {
+      console.error(`${relative(".", path)}: out of date. ${problem}`);
       process.exitCode = 1;
     }
+    if (values.page !== undefined) shown.push(...picturesOf(definition, (file) => openWorkspace(dirname(path)).image(`built/${file}`)));
+  }
+  if (values.page !== undefined) {
+    mkdirSync(dirname(resolve(values.page)), { recursive: true });
+    writeFileSync(values.page, encodePng(pageOf(shown)));
+    console.log(`${values.page}: ${shown.length} sprites. Look at it`);
   }
 }
 
