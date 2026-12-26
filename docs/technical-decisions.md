@@ -770,7 +770,7 @@ A solver in TypeScript with the bodies as plain data in the state of a game. The
 
 ### Rationale
 - Everything that works for a state works for bodies, and nothing has to refuse them any more.
-- It takes 2 ms for 100 bodies in Node on a slow computer, against 1.3 in Rust. For 500 bodies it is 12.6 against 9.7.
+- It takes 1.3 ms for 100 bodies in Node on a slow computer, against 1.0 in Rust. For 500 bodies it is 8.6 against 5.4.
 - The engine loses about 6,000 lines of code and tests, and two ways to run.
 
 ### Limits

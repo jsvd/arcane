@@ -105,6 +105,6 @@ bodiesIn(s.physics, { x: 0, y: 0, w: 200, h: 100 });                            
 ## Good to Know
 
 - **Fixed ticks.** Always step by the same time, `1 / tickRate`. A recording plays again exactly, in every host.
-- **Cost.** In Node on a slow shared computer, a tick took about 0.1 ms for a pinball table and 2 ms for 100 bodies that all move. Bodies that rest fall asleep and cost little. Beyond a few hundred, think again.
+- **Cost.** In Node on a slow shared computer, a tick took about 0.1 ms for a pinball table and 1.3 ms for 100 bodies that all move. Bodies that rest fall asleep and cost little. Beyond a few hundred, think again.
 - **Fast bodies stop at thin walls**, within limits. Not covered, and seen to fail in trials: polygons that spin, a long thin one from 1,000 units a second, a square at 6,000, and a resting body next to a wall that is hit by one at 6,000. Make walls thicker or limit the speed there, and test your fastest body.
 - The demos `pinball` and `physics-playground` of the engine are whole games on it.

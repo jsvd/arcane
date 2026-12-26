@@ -80,15 +80,20 @@ export function touch(a: Mover, b: Mover, margin: number): boolean {
   if (shapeA.type === "box" && shapeB.type === "box") {
     return boxes(a, b, shapeA.halfW, shapeA.halfH, shapeB.halfW, shapeB.halfH, margin);
   }
+  // Every way to touch needs these, so they are worked out once
+  farthestSide(placed(a), placed(b), sideA);
+  if (sideA.apart > margin) return false;
+  farthestSide(placed(b), placed(a), sideB);
+  if (sideB.apart > margin) return false;
   if (shapeB.type === "box") {
     // The box goes first, because the first one wins when two sides are equally good
-    if (polygons(b, a, 0)) {
+    if (polygons(b, a, sideB, sideA, 0)) {
       hit.nx = -hit.nx;
       hit.ny = -hit.ny;
       return true;
     }
-  } else if (polygons(a, b, 0)) return true;
-  return polygons(a, b, margin) || corner(a, b, margin);
+  } else if (polygons(a, b, sideA, sideB, 0)) return true;
+  return polygons(a, b, sideA, sideB, margin) || corner(a, b, margin);
 }
 
 function circles(a: Mover, b: Mover, radiusA: number, radiusB: number, margin: number): boolean {
@@ -149,27 +154,32 @@ function boxes(a: Mover, b: Mover, aW: number, aH: number, bW: number, bH: numbe
   return true;
 }
 
-/** The side of `a` that `b` is farthest in front of. `apart` is negative if they overlap. */
-const side = { apart: 0, index: 0 };
-function farthestSide(a: Float64Array, b: Float64Array): void {
-  side.apart = -Infinity;
-  side.index = 0;
+/** The side of a body that the other one is farthest in front of. `apart` is negative if they overlap. */
+type Side = { apart: number; index: number };
+/** The last answers of `farthestSide()` in `touch()`: of a, and of b. */
+const sideA: Side = { apart: 0, index: 0 }, sideB: Side = { apart: 0, index: 0 };
+function farthestSide(a: Float64Array, b: Float64Array, side: Side): void {
+  let apart = -Infinity;
+  let index = 0;
   for (let i = 0; i < a.length; i += 2) {
-    const next = (i + 2) % a.length;
-    const [ex, ey] = [a[next] - a[i], a[next + 1] - a[i + 1]];
+    const next = i + 2 < a.length ? i + 2 : 0;
+    const x = a[i], y = a[i + 1];
+    const ex = a[next] - x, ey = a[next + 1] - y;
     const length = Math.sqrt(ex * ex + ey * ey);
     if (length < 1e-8) continue;
-    const [nx, ny] = [ey / length, -ex / length];
+    const nx = ey / length, ny = -ex / length;
     let least = Infinity;
     for (let j = 0; j < b.length; j += 2) {
-      const d = (b[j] - a[i]) * nx + (b[j + 1] - a[i + 1]) * ny;
+      const d = (b[j] - x) * nx + (b[j + 1] - y) * ny;
       if (d < least) least = d;
     }
-    if (least > side.apart) {
-      side.apart = least;
-      side.index = i;
+    if (least > apart) {
+      apart = least;
+      index = i;
     }
   }
+  side.apart = apart;
+  side.index = index;
 }
 
 /** The side that faces against a direction most. */
@@ -177,8 +187,8 @@ function facingSide(corners: Float64Array, nx: number, ny: number): number {
   let best = 0;
   let least = Infinity;
   for (let i = 0; i < corners.length; i += 2) {
-    const next = (i + 2) % corners.length;
-    const [ex, ey] = [corners[next] - corners[i], corners[next + 1] - corners[i + 1]];
+    const next = i + 2 < corners.length ? i + 2 : 0;
+    const ex = corners[next] - corners[i], ey = corners[next + 1] - corners[i + 1];
     const length = Math.sqrt(ex * ex + ey * ey);
     if (length < 1e-8) continue;
     const dot = ey / length * nx + -ex / length * ny;
@@ -219,22 +229,17 @@ function clip(x0: number, y0: number, x1: number, y1: number, atX: number, atY: 
 }
 
 /** One side of each faces the other, and the shorter one is cut to where they lie in front of each other. */
-function polygons(a: Mover, b: Mover, margin: number): boolean {
-  const [cornersA, cornersB] = [placed(a), placed(b)];
-  farthestSide(cornersA, cornersB);
-  const { apart: apartA, index: sideA } = side;
-  farthestSide(cornersB, cornersA);
-  const { apart: apartB, index: sideB } = side;
-  if (apartA > margin || apartB > margin) return false;
+function polygons(a: Mover, b: Mover, ofA: Side, ofB: Side, margin: number): boolean {
+  if (ofA.apart > margin || ofB.apart > margin) return false;
 
-  const flip = !(apartA > apartB - 0.001);
-  const [main, other, from] = flip ? [cornersB, cornersA, sideB] : [cornersA, cornersB, sideA];
+  const flip = !(ofA.apart > ofB.apart - 0.001);
+  const main = placed(flip ? b : a), other = placed(flip ? a : b), from = flip ? ofB.index : ofA.index;
   const to = (from + 2) % main.length;
-  const [x0, y0, x1, y1] = [main[from], main[from + 1], main[to], main[to + 1]];
-  const [ex, ey] = [x1 - x0, y1 - y0];
+  const x0 = main[from], y0 = main[from + 1], x1 = main[to], y1 = main[to + 1];
+  const ex = x1 - x0, ey = y1 - y0;
   const length = Math.sqrt(ex * ex + ey * ey);
   if (length < 1e-8) return false;
-  const [nx, ny, tx, ty] = [ey / length, -ex / length, ex / length, ey / length];
+  const nx = ey / length, ny = -ex / length, tx = ex / length, ty = ey / length;
 
   const facing = facingSide(other, nx, ny);
   const end = (facing + 2) % other.length;
@@ -252,18 +257,13 @@ function polygons(a: Mover, b: Mover, margin: number): boolean {
   return hit.count > 0;
 }
 
-/** Two polygons that have no sides in front of each other: the corner that is nearest. */
+/** Two polygons that have no sides in front of each other: the corner that is nearest. Reads what `touch()` worked out. */
 function corner(a: Mover, b: Mover, margin: number): boolean {
-  const [cornersA, cornersB] = [placed(a), placed(b)];
-  farthestSide(cornersA, cornersB);
-  const { apart: apartA, index: sideA } = side;
-  farthestSide(cornersB, cornersA);
-  const { apart: apartB, index: sideB } = side;
-  const apart = Math.max(apartA, apartB);
+  const apart = Math.max(sideA.apart, sideB.apart);
   if (apart < 0 || apart > margin) return false;
 
-  const flip = !(apartA >= apartB);
-  const [main, other, from] = flip ? [cornersB, cornersA, sideB] : [cornersA, cornersB, sideA];
+  const flip = !(sideA.apart >= sideB.apart);
+  const main = placed(flip ? b : a), other = placed(flip ? a : b), from = flip ? sideB.index : sideA.index;
   const to = (from + 2) % main.length;
   const [ex, ey] = [main[to] - main[from], main[to + 1] - main[from + 1]];
   const length = Math.sqrt(ex * ex + ey * ey);
