@@ -1,0 +1,52 @@
+encounter: found in 20 seeds with 20000 steps, far
+  9  in the far corner from below, skeleton dead, sword drawn, Focus begun the turn before, 16 HP or more
+  9  in the far corner, skeleton dead, sword drawn, Focus begun the turn before, 16 HP or more
+  9  in the far corner, skeleton dead, sword drawn, Focus on, 16 HP or more
+ 19  in the far corner, skeleton dead, sword drawn, Focus on, 12 HP or more
+ 20  in the far corner, skeleton dead, sword drawn, Focus on
+ 20  in the far corner, skeleton dead, sword drawn
+ 20  in the far corner, skeleton dead
+ 20  anywhere at the top, skeleton dead
+
+battler: found in 20 seeds with 20000 steps, far
+  0  a reshuffle from turn 150 on loses a card
+  0  a reshuffle from turn 120 on loses a card
+  0  a reshuffle from turn 100 on loses a card
+  0  a reshuffle from turn 90 on loses a card
+  0  a reshuffle from turn 80 on loses a card
+  0  a reshuffle from turn 70 on loses a card
+  0  a reshuffle from turn 60 on loses a card
+  0  a reshuffle from turn 50 on loses a card
+  0  a reshuffle from turn 40 on loses a card
+  0  a reshuffle from turn 30 on loses a card
+ 20  a reshuffle from turn 20 on loses a card
+ 20  a reshuffle from turn 10 on loses a card
+
+generated: found in 20 seeds with 20000 steps, far
+  0  enemy_40, a skeleton 76 steps away, runs into the hero after it was hit
+  0  enemy_33, a skeleton 70 steps away, runs into the hero after it was hit
+  0  enemy_38, a goblin 70 steps away, runs into the hero after it was hit
+  0  enemy_34, a skeleton 66 steps away, runs into the hero after it was hit
+  0  enemy_29, a skeleton 60 steps away, runs into the hero after it was hit
+  0  enemy_31, a goblin 58 steps away, runs into the hero after it was hit
+  0  enemy_32, a goblin 57 steps away, runs into the hero after it was hit
+  0  enemy_24, a goblin 52 steps away, runs into the hero after it was hit
+  0  enemy_21, a goblin 49 steps away, runs into the hero after it was hit
+  0  enemy_22, a skeleton 46 steps away, runs into the hero after it was hit
+  0  enemy_27, a goblin 46 steps away, runs into the hero after it was hit
+  0  enemy_18, a skeleton 43 steps away, runs into the hero after it was hit
+  0  enemy_19, a skeleton 42 steps away, runs into the hero after it was hit
+  0  enemy_11, a goblin 41 steps away, runs into the hero after it was hit
+  2  enemy_20, a goblin 41 steps away, runs into the hero after it was hit
+  0  enemy_26, a skeleton 41 steps away, runs into the hero after it was hit
+  0  enemy_28, a goblin 41 steps away, runs into the hero after it was hit
+  3  enemy_15, a skeleton 37 steps away, runs into the hero after it was hit
+  8  enemy_16, a skeleton 35 steps away, runs into the hero after it was hit
+  3  enemy_9, a goblin 34 steps away, runs into the hero after it was hit
+  9  enemy_25, a goblin 33 steps away, runs into the hero after it was hit
+  9  enemy_8, a skeleton 31 steps away, runs into the hero after it was hit
+ 14  enemy_7, a skeleton 25 steps away, runs into the hero after it was hit
+ 14  enemy_5, a goblin 22 steps away, runs into the hero after it was hit
+ 20  enemy_2, a skeleton 13 steps away, runs into the hero after it was hit
+ 20  enemy_1, a skeleton 12 steps away, runs into the hero after it was hit
+ 20  enemy_3, a goblin 11 steps away, runs into the hero after it was hit
