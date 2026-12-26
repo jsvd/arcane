@@ -22,6 +22,10 @@ type SpriteState = {
   texture: number; repeat: boolean; shader: number; blend: number; phase: Phase; material: number; mesh: number;
   /** Where the vertices of a deformed mesh begin in the frame, or -1 for those of the mesh itself. */
   vertex: number;
+  /** The same for the colors of the vertices, or -1 for none. */
+  color: number;
+  /** How many triangles of the mesh to draw. 0 is all of them. */
+  triangles: number;
   /** Lit by the lights that have a height, because it says where it is in space. */
   inSpace: boolean;
 };
@@ -81,7 +85,7 @@ export class FrameNumbers {
   instances = new Floats();
   corners = new Floats();
   sdf = new Floats();
-  /** x and y of each vertex of the deformed meshes. */
+  /** x and y of each vertex of the deformed meshes, and the colors of vertices. */
   vertices = new Floats();
   places = new Floats();
 
@@ -256,13 +260,14 @@ function spriteState(data: Float32Array, ints: Int32Array, at: number, vertices:
   const flags = ints[at + 17];
   const shader = ints[at + 20];
   const blend = (flags >> BLEND_SHIFT) & 3;
-  const isMesh = (flags & HAS_MESH) !== 0;
+  const isMesh = (flags & HAS_MESH) !== 0, isColored = isMesh && ints[at + 8] > 0;
   const phase = !(flags & HAS_DEPTH) ? "flat"
-    : soft.has(ints[at]) || blend || shader || data[at + 13] * data[at + 18] < 1 ? "translucent" : "cutout";
+    : soft.has(ints[at]) || isColored || blend || shader || data[at + 13] * data[at + 18] < 1 ? "translucent" : "cutout";
   return {
     texture: ints[at], repeat: (flags & REPEAT) !== 0, shader, blend, phase,
     material: (flags & ~HAS_MESH) >>> MATERIAL_SHIFT, mesh: isMesh ? ints[at + 6] : 0,
-    vertex: isMesh && ints[at + 7] ? vertices + ints[at + 7] - 1 : -1, inSpace: false,
+    vertex: isMesh && ints[at + 7] ? vertices + ints[at + 7] - 1 : -1,
+    color: isColored ? vertices + ints[at + 8] - 1 : -1, triangles: isMesh ? ints[at + 9] : 0, inSpace: false,
   };
 }
 
@@ -277,7 +282,8 @@ function rankDepths(sprites: Item[]): void {
 
 const sameState = (a: SpriteState, b: SpriteState) =>
   a.texture === b.texture && a.repeat === b.repeat && a.shader === b.shader && a.blend === b.blend && a.phase === b.phase
-  && a.material === b.material && a.mesh === b.mesh && a.vertex === b.vertex && a.inSpace === b.inSpace;
+  && a.material === b.material && a.mesh === b.mesh && a.vertex === b.vertex && a.color === b.color
+  && a.triangles === b.triangles && a.inSpace === b.inSpace;
 
 /** Add an item to the last batch, or to a new one if that needs something else. */
 function addDraw(batches: Batch[], item: Item, place: Place, { instances, corners, sdf, places }: FrameNumbers, lightsSpace = false): void {

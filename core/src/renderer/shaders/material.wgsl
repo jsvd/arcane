@@ -42,6 +42,14 @@ fn vs_material(vertex: VertexInput, instance: InstanceInput) -> MaterialVertex {
     return material_vertex(vertex, instance);
 }
 
+// See vs_colored in sprite.wgsl
+@vertex
+fn vs_material_colored(vertex: VertexInput, instance: InstanceInput, @location(8) color: vec4<f32>) -> MaterialVertex {
+    var out = material_vertex(vertex, instance);
+    out.tint = out.tint * vec4<f32>(to_linear(color.rgb), color.a);
+    return out;
+}
+
 fn material_vertex(vertex: VertexInput, instance: InstanceInput) -> MaterialVertex {
     var out: MaterialVertex;
 

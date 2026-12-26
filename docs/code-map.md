@@ -288,14 +288,15 @@ arcane/
 │   │   ├── mist.ts                — drawMist(): mist on a floor that makes way for whoever walks
 │   │   ├── space-light.ts         — lightSpace(): lamps with a height for levels with several floors
 │   │   ├── material.ts            — createMaterial(): normal and emissive maps for sprites
-│   │   ├── mesh.ts                — drawMesh(): textured triangles, with vertices that may move
+│   │   ├── mesh.ts                — drawMesh(): textured triangles, with vertices that may move and have colors
 │   │   ├── loop.ts                — onFrame(), getDeltaTime()
 │   │   ├── text.ts                — drawText(), measureText(), loadFont(), getDefaultFont(), MSDF font support, wrapText(), drawTextWrapped(), drawTextAligned()
 │   │   ├── msdf-metrics.ts        — Glyph sizes of the built-in font, or read from the JSON of an atlas
 │   │   ├── typewriter.ts          — Text that appears letter by letter
 │   │   ├── floatingtext.ts        — Damage numbers and other text that rises and fades
 │   │   ├── animation.ts           — createAnimation(), updateAnimation(), drawAnimatedSprite()
-│   │   ├── audio.ts               — loadSound(), playSound(), playMusic(), stopInstance(), setVolume(), instance-based playback, spatial audio, bus mixing, crossfade, pooling
+│   │   ├── audio.ts               — loadSound(), uploadSound(), playSound(), playMusic(), stopInstance(), setVolume(), instance-based playback, spatial audio, bus mixing, crossfade, pooling
+│   │   ├── wav-file.ts            — The bytes of a WAV file, also for uploadSound()
 │   │   ├── shader.ts              — createShaderFromSource(), setShaderParam(), createShader(), setShaderUniform(), getShaderUniformNames()
 │   │   ├── effects.ts             — 8 effect presets: outline, flash, dissolve, pixelate, hologram, water, glow, grayscale
 │   │   ├── sdf.ts                 — sdfEntity(): shapes from distance functions

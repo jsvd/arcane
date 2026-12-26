@@ -207,9 +207,12 @@ The times are medians of 300 frames with an optimized engine on Mesa's software 
 | --- | --- | ---: |
 | Triangles, UVs and positions at rest | Once, with the first draw. They stay until a hot reload | 6 bytes per triangle, 16 per vertex |
 | Positions of a deformed mesh | Every frame, for each draw | 8 bytes per vertex |
+| Colors of its vertices, if it has any | Every frame, for each draw | 16 bytes per vertex |
 | A mesh at rest, or a stiff one in a hand | Never again | – |
 
 Meshes at rest that follow each other with the same texture and material share a draw call. A deformed mesh has one of its own.
+
+With `triangles`, only so many are drawn, and only their vertices are uploaded. Colors have a vertex function of their own, `vs_colored`, so meshes without them cost what they did.
 
 A normal map turns with every triangle. The directions of the texture come from screen derivatives, in shader functions that only meshes use.
 

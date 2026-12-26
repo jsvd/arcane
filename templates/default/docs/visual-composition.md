@@ -112,7 +112,7 @@ drawSprite({ textureId: catPicture, x: cat.x - 40, y: cat.y - 42, w: 80, h: 44, 
 drawSprite({ textureId: table, x: 300, y: 200, w: 64, h: 48, layer: 1, depth: 248 });
 ```
 
-- Draw at whole pixels, or the picture gets blurred.
+- Draw at whole pixels, or the picture gets blurred. For hard pixels at any size, make it with `createRenderTarget(320, 180, { filtering: "nearest" })`. So a whole game in pixel art can be drawn small and shown large.
 - One target for each pose, or draw into it again in every frame in which the pose changes. It is empty at each `beginRenderTarget`.
 - For a picture that you work out pixel by pixel, give RGBA bytes to `uploadRgbaTexture(name, width, height, pixels)` once. With `{ filtering: "linear" }` behind them, it stays smooth when it is drawn larger.
 - For figures with many frames, [sculpt them](sculpting.md). For other painted pictures, write PNG files with [a script of your own](assets.md#pictures-from-your-own-script).

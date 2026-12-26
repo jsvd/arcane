@@ -217,9 +217,11 @@ impl TextureStore {
         view: &wgpu::TextureView,
         width: u32,
         height: u32,
+        smooth: bool,
     ) {
         let label = format!("render_target_bg_{id}");
-        let bindings = Bindings::new(device, bind_group_layout, &label, view, wgpu::FilterMode::Linear);
+        let filter = if smooth { wgpu::FilterMode::Linear } else { wgpu::FilterMode::Nearest };
+        let bindings = Bindings::new(device, bind_group_layout, &label, view, filter);
         self.render_target_bgs.insert(id, (bindings, width, height));
     }
 

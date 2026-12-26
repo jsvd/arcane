@@ -282,7 +282,7 @@ describe("the headless host", () => {
     const image = (path: string, filtering: "nearest" | "linear") => h.load({ type: "image", path, filtering });
     assert.deepEqual([
       image("a.png", "nearest"), image("b.png", "nearest"), image("a.png", "nearest"), image("a.png", "linear"),
-      h.load({ type: "target", width: 1, height: 1 }), h.load({ type: "target", width: 1, height: 1 }),
+      h.load({ type: "target", width: 1, height: 1, filtering: "linear" }), h.load({ type: "target", width: 1, height: 1, filtering: "linear" }),
       h.load({ type: "msdf-atlas" }), h.load({ type: "msdf-atlas" }),
       h.load({ type: "image", path: "a.png", filtering: "linear", raw: true }),
     ], [1, 2, 1, 3, 4, 5, 6, 6, 7]);
@@ -290,7 +290,9 @@ describe("the headless host", () => {
       h.load({ type: "shader", name: "x", source: "" }), h.load({ type: "shader", name: "x", source: "" }),
       h.load({ type: "msdf-shader" }), h.load({ type: "effect", effect: "crt" }),
       h.load({ type: "sound", path: "a.ogg" }), h.load({ type: "sound", path: "a.ogg" }),
-    ], [1, 2, 3, 1, 1, 1]);
+      // A sound that was made does not take the place of a file with the same name
+      h.load({ type: "sound-bytes", name: "a.ogg", bytes: new Uint8Array(44) }),
+    ], [1, 2, 3, 1, 1, 1, 2]);
   });
 });
 

@@ -817,7 +817,7 @@ describe("the host of a page", () => {
         addImage: () => {},
         addMaterial: (id, { normal }) => { calls.push(["material", id, normal]); },
         addMesh: (id, { indices }) => { calls.push(["mesh", id, indices.length]); },
-        addTarget: (id, width, height) => { calls.push(["target", id, width, height]); },
+        addTarget: (id, width, height, filtering) => { calls.push(["target", id, width, height, filtering]); },
         removeTarget: (id) => { calls.push(["remove target", id]); },
         addEffect: (id, effect) => { calls.push(["effect", id, effect]); },
         removeEffect: (id) => { calls.push(["remove effect", id]); },
@@ -836,7 +836,8 @@ describe("the host of a page", () => {
     { type: "color", name: "red", r: 255, g: 0, b: 0, a: 255 }, { type: "image", path: "a.png", filtering: "nearest" },
     { type: "color", name: "red", r: 255, g: 0, b: 0, a: 255 }, { type: "bitmap-font" }, { type: "msdf-atlas" },
     { type: "shader", name: "s", source: "" }, { type: "msdf-shader" }, { type: "sound", path: "a.wav" },
-    { type: "material", normal: 1, emissive: 0, emissiveIntensity: 1 }, { type: "target", width: 2, height: 3 },
+    { type: "sound-bytes", name: "a.wav", bytes: new Uint8Array(44) }, { type: "sound-bytes", name: "a.wav", bytes: new Uint8Array(44) },
+    { type: "material", normal: 1, emissive: 0, emissiveIntensity: 1 }, { type: "target", width: 2, height: 3, filtering: "nearest" },
     { type: "mesh", positions: new Float32Array(6), uvs: new Float32Array(6), indices: new Uint16Array(3) }, { type: "effect", effect: "crt" },
   ];
 
@@ -844,14 +845,14 @@ describe("the host of a page", () => {
     const { host, calls } = createPage();
     const other = createHeadlessHost({});
     assert.deepEqual(assets.map((asset) => host.load(asset)), assets.map((asset) => other.load(asset)));
-    assert.deepEqual(calls, [["pixels", 1, 1, 1], ["pixels", 3, 128, 48], ["pixels", 4, 256, 96], ["shader", 1, "s"], ["shader", 2, "msdf"], ["material", 1, 1], ["target", 5, 2, 3], ["mesh", 1, 3], ["effect", 1, "crt"]]);
+    assert.deepEqual(calls, [["pixels", 1, 1, 1], ["pixels", 3, 128, 48], ["pixels", 4, 256, 96], ["shader", 1, "s"], ["shader", 2, "msdf"], ["material", 1, 1], ["target", 5, 2, 3, "nearest"], ["mesh", 1, 3], ["effect", 1, "crt"]]);
   });
 
   it("frees a render target and an effect", () => {
     const { host, calls } = createPage();
-    host.release("target", host.load({ type: "target", width: 8, height: 8 }));
+    host.release("target", host.load({ type: "target", width: 8, height: 8, filtering: "linear" }));
     host.release("effect", host.load({ type: "effect", effect: "blur" }));
-    assert.deepEqual(calls, [["target", 1, 8, 8], ["remove target", 1], ["effect", 1, "blur"], ["remove effect", 1]]);
+    assert.deepEqual(calls, [["target", 1, 8, 8, "linear"], ["remove target", 1], ["effect", 1, "blur"], ["remove effect", 1]]);
   });
 
   it("takes smooth images as colors, and only raw ones as values", async () => {

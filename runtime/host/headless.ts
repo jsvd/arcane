@@ -96,6 +96,7 @@ export function createHeadlessHost(native: {
           effects.set(++counts.effect, asset.effect);
           return counts.effect;
         case "sound": return once(`sound:${asset.path}`, () => sounds.push(asset.path));
+        case "sound-bytes": return once(`sound-bytes:${asset.name}`, () => sounds.push(asset.name));
       }
     },
     release(kind, id) {

@@ -5,7 +5,7 @@
 // TypeScript, so that no other window reloads and the repository stays as it is.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { binary, openWindow, root, shownTick, sleep } from "./agent/window.mjs";
@@ -72,7 +72,10 @@ async function checkManyEdits() {
   assert.deepEqual(start.view, { walked: 7, jumps: 1 });
   const times = [], memory = [window.memory()];
   for (let i = 1; i <= edits; i++) {
-    write(GAME, original.replace("const STEP = 1;", `const STEP = ${i + 1};`));
+    // In one step, as many editors save. The watcher can still look because of the edit before. A file that is just being
+    // written would be empty then: the engine refuses it and loads it a moment later, and the numbers here would be off by one
+    write(`${GAME}.new`, original.replace("const STEP = 1;", `const STEP = ${i + 1};`));
+    renameSync(join(copy, `${GAME}.new`), join(copy, GAME));
     if (i % 2) {
       const { revision, tick, state, ms } = await reload("reloaded", { revision: i });
       assert.deepEqual({ revision, tick, state }, { revision: i + 1, tick: start.tick, state: "kept" });

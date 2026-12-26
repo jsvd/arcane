@@ -191,7 +191,7 @@ declare module "@arcane/runtime/host" {
   export type Draws = {
       /** `SPRITE_STRIDE` four-byte values per sprite or mesh, in the order that `drawSprite` and `drawMesh` pack them. */
       sprites: Float32Array;
-      /** x and y of each vertex of the deformed meshes. Their sprites say where they begin. */
+      /** x and y of each vertex of the deformed meshes, and four numbers for each color of a vertex. Their sprites say where they begin. */
       vertices: Float32Array;
       /**
        * Where sprites are in space, `PLACE_STRIDE` four-byte values for each one that says so. Only `Lighting.space`
@@ -332,6 +332,7 @@ declare module "@arcane/runtime/host" {
       type: "target";
       width: number;
       height: number;
+      filtering: "nearest" | "linear";
   } | {
       type: "shader";
       name: string;
@@ -346,6 +347,12 @@ declare module "@arcane/runtime/host" {
   } | {
       type: "sound";
       path: string;
+  }
+  /** The bytes of a WAV file that the game made itself. */
+   | {
+      type: "sound-bytes";
+      name: string;
+      bytes: Uint8Array;
   };
   /** Channels are texture IDs, or 0 for none. The same material keeps its ID. */
   export type MaterialAsset = {

@@ -15,6 +15,7 @@ import {
   updateSpatialAudio,
   setPoolConfig,
   setInstanceVolume,
+  uploadSound,
 } from "./audio.ts";
 import { playFrame, recordFrame, soundPath } from "../testing/frames.ts";
 import { onFrame } from "./loop.ts";
@@ -26,6 +27,24 @@ describe("audio commands", () => {
     const id = loadSound("test.wav");
     assert.equal(loadSound("test.wav"), id);
     assert.notEqual(loadSound("other.wav"), id);
+  });
+
+  it("play what a game worked out, by its name", () => {
+    const wave = Float32Array.from([0, 0.5, -1, 2]);
+    const made = uploadSound("beep", wave), stereo = uploadSound("wide", [wave, wave], { rate: 8000 });
+    assert.equal(uploadSound("beep", Float32Array.from([1])), made);
+    assert.notEqual(stereo, made);
+    // Files have names of their own
+    assert.notEqual(loadSound("beep"), made);
+    assert.deepEqual(commands(() => { playSound(made); }).map((each) => each.type === "play" && soundPath(each.sound)), ["beep"]);
+  });
+
+  it("refuse samples that are no sound", () => {
+    const some = new Float32Array(4);
+    assert.throws(() => uploadSound("none", new Float32Array(0)), /uploadSound\("none"\): every channel needs the same number of samples, and at least one\. There are 0/);
+    assert.throws(() => uploadSound("two", [some, new Float32Array(3)]), /There are 4 and 3/);
+    assert.throws(() => uploadSound("gap", Float32Array.from([0, NaN])), /sample 1 is not a finite number/);
+    assert.throws(() => uploadSound("slow", some, { rate: 0.5 }), /rate is 0\.5/);
   });
 
   it("go to the host with the frame, once and in order", () => {

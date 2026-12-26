@@ -1454,7 +1454,7 @@ fn each_render_target_shows_its_own_area_and_takes_every_kind_of_draw() {
     // Copy each target into one that can be read, by drawing it as a sprite.
     for (id, size) in [(7, 64), (8, 16)] {
         textures.register_render_target(
-            &gpu.device, &pipeline.texture_bind_group_layout, id, targets.get_view(id).unwrap(), size, size,
+            &gpu.device, &pipeline.texture_bind_group_layout, id, targets.get_view(id).unwrap(), size, size, true,
         );
         let target = gpu.create_target(size, size);
         pipeline.prepare(

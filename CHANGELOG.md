@@ -10,6 +10,9 @@ All notable changes to Arcane are documented here.
 
 ### Added
 
+- **Colors for each vertex of a mesh** — `drawMesh(mesh, { colors })` takes red, green, blue and alpha of every vertex. They blend over the triangles and multiply the tint, with materials and shaders too. And `triangles: 40` draws only the first 40, so one mesh with room for a thousand sparks draws as many as there are. See [Animation](templates/default/docs/animation.md#many-small-shapes-in-one-draw)
+- **Crisp render targets** — `createRenderTarget(320, 180, { filtering: "nearest" })` keeps hard pixels when it is drawn larger, for a whole game in pixel art. They were always soft, and still are without the option
+- **`uploadSound(name, samples, { rate })`** — plays numbers that a game worked out itself, without a file. See [Audio](templates/default/docs/audio.md#a-sound-without-a-file)
 - **Pinball** — a new demo with flippers, bumpers and lanes. It goes five seconds back at any time, because the table is plain data
 - **The physics playground** — also goes back in time, and plays in a browser. Ropes and balls come to rest
 

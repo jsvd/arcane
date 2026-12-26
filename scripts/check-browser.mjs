@@ -60,6 +60,18 @@ for (const name of SCENES) builds[`/scenes/${name}/`] = build(`scripts/browser/s
 const server = await serve(builds);
 const browser = await launch([...SOFTWARE_GPU, "--autoplay-policy=document-user-activation-required"]);
 const agent = (question) => `__arcaneAgent.${question}`;
+/**
+ * Watch for something short, such as a jump, from now on and in every frame. Call what it returns to wait for it. Asking
+ * from here now and then is not enough: on a computer that stands still for a second, the jump is over by the next question.
+ */
+async function watch(page, condition) {
+  await page.evaluate(`(() => {
+    globalThis.seen = false;
+    const look = () => { seen ||= !!(${condition}); if (!seen) requestAnimationFrame(look); };
+    look();
+  })()`);
+  return (what) => page.until("seen", what);
+}
 const READY = "window.__arcanePage?.firstFrame > 0";
 
 /** Open a debug build and wait for its first frame. */
@@ -293,16 +305,11 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     const right = { ...await middle("d"), id: 1 };
     const jump = { ...await middle("Space"), id: 2 };
     const start = await page.evaluate(player);
-    // Look in every frame. A computer that stands still for a second would show only the ground before and after the jump
-    await page.evaluate(`(() => {
-      globalThis.jumped = false;
-      const look = () => { const { x, y } = ${player}; jumped ||= x > ${start.x} + 5 && y < ${start.y} - 5; if (!jumped) requestAnimationFrame(look); };
-      look();
-    })()`);
+    const flight = await watch(page, `(({ x, y }) => x > ${start.x} + 5 && y < ${start.y} - 5)(${player})`);
     await page.touches("touchStart", [right]);
     await page.frames(3);
     await page.touches("touchStart", [right, jump]);
-    await page.until("jumped", "a jump to the right");
+    await flight("a jump to the right");
     // The game sees keys, and neither a finger nor a mouse. Only now, because this takes the presses of a frame away
     assert.deepEqual(await page.evaluate(frame), { keysDown: ["d", "Space"], touches: [], mouse: [] });
 
@@ -504,9 +511,10 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     await page.until(`${player}.onGround`, "the player to land");
     const start = await page.evaluate(player);
     await page.evaluate("void (window.pad.axes[0] = -1)");
-    await page.until(`${player}.x < ${start.x} - 5`, "a step to the left", 10);
+    await page.until(`${player}.x < ${start.x} - 5`, "a step to the left");
+    const flight = await watch(page, `${player}.vy < 0 && ${player}.y < ${start.y} - 5`);
     await page.evaluate("void (window.pad.axes[0] = 0, window.pad.buttons[0] = { pressed: true, value: 1 })");
-    await page.until(`${player}.vy < 0 && ${player}.y < ${start.y} - 5`, "a jump", 10);
+    await flight("a jump");
     // A frame that must not read gamepads plays on without them
     await page.evaluate("void (navigator.getGamepads = () => { throw new Error('denied'); })");
     await page.frames(2);
@@ -525,8 +533,9 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     await page.key("ArrowLeft");
     await page.until("__arcanePage.audio.state === 'running'", "audio after a key");
     assert.equal(await page.evaluate("__arcanePage.audio.playing"), 0);
+    const sound = await watch(page, "__arcanePage.audio.playing === 1");
     await page.key(" ", { code: "Space" });
-    await page.until("__arcanePage.audio.playing === 1", "the jump sound to start");
+    await sound("the jump sound to start");
     await page.until("__arcanePage.audio.playing === 0", "the jump sound to end");
     await closeClean(page);
   },

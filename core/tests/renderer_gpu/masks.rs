@@ -85,10 +85,14 @@ impl Game {
     }
 
     pub fn target(&mut self, id: u32, size: u32) {
+        self.target_with(id, size, true);
+    }
+
+    pub fn target_with(&mut self, id: u32, size: u32, smooth: bool) {
         let Stage { gpu, sprites, textures, .. } = &mut self.stage;
         self.targets.create(&gpu.device, id, size, size, gpu.format);
         let view = self.targets.get_view(id).unwrap();
-        textures.register_render_target(&gpu.device, &sprites.texture_bind_group_layout, id, view, size, size);
+        textures.register_render_target(&gpu.device, &sprites.texture_bind_group_layout, id, view, size, size, smooth);
     }
 }
 

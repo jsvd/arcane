@@ -84,7 +84,9 @@ export type DrawnMesh = Omit<DrawnSprite, "w" | "h" | "uv" | "originX" | "origin
   deformed: boolean;
   /** Where each vertex is, in the units of `x` and `y`. */
   vertices: [number, number][];
-  /** Three vertices for each triangle. */
+  /** Red, green, blue and alpha of each vertex. Undefined without `colors`. */
+  colors?: [number, number, number, number][];
+  /** Three vertices for each triangle that is drawn. */
   triangles: [number, number, number][];
 };
 
@@ -256,9 +258,13 @@ function recordsOf({ sprites: floats }: Draws, meshes: boolean) {
 function decodeMeshes(host: HeadlessHost, draws: Draws, uses: DrawnShader[]): Omit<DrawnMesh, keyof DrawnIn>[] {
   const { ints, starts } = recordsOf(draws, true);
   return decodeRecords(host, draws, uses, true).map(({ w, h, uv, originX, originY, flipX, flipY, ...mesh }, n) => {
-    const [meshId, first] = ints.subarray(starts[n] + 6);
+    const [meshId, first, firstColor, count] = ints.subarray(starts[n] + 6);
     const { positions, indices } = host.mesh(meshId)!;
-    const local = first === 0 ? positions : draws.vertices.subarray((first - 1) * 2, (first - 1) * 2 + positions.length);
+    // With a number of triangles, there are only the vertices that these need
+    const corners = count ? indices.subarray(0, count * 3) : indices;
+    const used = count ? corners.reduce((most, corner) => Math.max(most, corner), 0) + 1 : positions.length / 2;
+    const local = (first === 0 ? positions : draws.vertices.subarray((first - 1) * 2)).subarray(0, used * 2);
+    const tones = draws.vertices.subarray((firstColor - 1) * 2);
     const [c, s] = [Math.cos(mesh.rotation), Math.sin(mesh.rotation)];
     return {
       ...mesh, meshId, scaleX: w, scaleY: h, deformed: first !== 0,
@@ -266,8 +272,11 @@ function decodeMeshes(host: HeadlessHost, draws: Draws, uses: DrawnShader[]): Om
         const [x, y] = [local[i * 2] * w, local[i * 2 + 1] * h];
         return [mesh.x + x * c - y * s, mesh.y + x * s + y * c];
       }),
-      triangles: Array.from({ length: indices.length / 3 }, (_, i): [number, number, number] =>
-        [indices[i * 3], indices[i * 3 + 1], indices[i * 3 + 2]]),
+      ...(firstColor > 0 && {
+        colors: Array.from({ length: used }, (_, i) => [...tones.subarray(i * 4, i * 4 + 4)] as [number, number, number, number]),
+      }),
+      triangles: Array.from({ length: corners.length / 3 }, (_, i): [number, number, number] =>
+        [corners[i * 3], corners[i * 3 + 1], corners[i * 3 + 2]]),
     };
   });
 }

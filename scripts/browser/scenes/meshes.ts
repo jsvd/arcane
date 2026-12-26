@@ -19,6 +19,8 @@ const arrow = { positions: new Float32Array([0, 0, 64, 32, 0, 64]), uvs: new Flo
 /** The strip as a wave. */
 const wave = (phase: number) => strip.positions.map((value, i) => i % 2 ? value + 25 * Math.sin(phase + strip.positions[i - 1] / 25) : value);
 
+const rainbow = new Float32Array(Array.from({ length: (COLUMNS + 1) * 2 }, (_, i) => [i % 3 === 0 ? 1 : 0.3, i % 3 === 1 ? 1 : 0.3, (i >> 1) / COLUMNS, i & 1 ? 0.5 : 1]).flat());
+
 const checks = uploadRgbaTexture("checks", 8, 8, new Uint8Array(Array.from({ length: 64 }, (_, i) =>
   (i + (i >> 3)) % 2 ? [240, 200, 90, 255] : [90, 60, 160, i < 8 ? 100 : 255]).flat()));
 const slope = { name: "slope", width: 1, height: 1, pixels: new Uint8Array([200, 160, 220, 255]) };
@@ -46,6 +48,12 @@ onFrame(() => {
   drawMesh(strip, { ...skin, x: 220, y: 100, vertices: wave(0), materialId: tilted, flipX: true });
   drawMesh(strip, { ...skin, x: 260, y: 80, vertices: wave(2), materialId: tilted, rotation: 0.7 });
   drawMesh(strip, { ...skin, x: 380, y: 100, scale: 0.7, vertices: wave(2), shaderId: flash });
+
+  // A color for each vertex, and only a part of the triangles
+  drawMesh(strip, { ...skin, x: 480, y: 220, colors: rainbow, vertices: wave(1) });
+  drawMesh(strip, { ...skin, x: 480, y: 280, colors: rainbow.subarray(0, 8 * 4), triangles: 6, materialId: tilted });
+  drawMesh(strip, { ...skin, x: 540, y: 280, colors: rainbow, shaderId: flash, triangles: 4 });
+  drawMesh(strip, { ...skin, x: 480, y: 160, scale: 0.8, vertices: wave(0).subarray(0, 6 * 2), triangles: 4, blendMode: "additive" });
 
   // Depth goes against the order of drawing, and mixes with sprites
   drawMesh(arrow, { ...skin, x: 0, y: 200, depth: 3 });

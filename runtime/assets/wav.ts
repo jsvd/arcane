@@ -1,22 +1,9 @@
 /** Reads and writes sound files without compression (WAV, 16 bits), and says about one what ears would. */
+import { FULL, wavFile } from "../rendering/wav-file.ts";
 import { RATE } from "./wave.ts";
 
-/** 1 is the most that a file can hold. */
-const FULL = 32767;
-
-export function encodeWav(channels: readonly Float64Array[]): Uint8Array {
-  const count = channels[0].length, block = channels.length * 2;
-  const bytes = new Uint8Array(44 + count * block), view = new DataView(bytes.buffer);
-  const text = (at: number, value: string) => { for (let i = 0; i < value.length; i++) bytes[at + i] = value.charCodeAt(i); };
-  text(0, "RIFF"); view.setUint32(4, 36 + count * block, true);
-  text(8, "WAVEfmt "); view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true); view.setUint16(22, channels.length, true);
-  view.setUint32(24, RATE, true); view.setUint32(28, RATE * block, true);
-  view.setUint16(32, block, true); view.setUint16(34, 16, true);
-  text(36, "data"); view.setUint32(40, count * block, true);
-  channels.forEach((values, c) => values.forEach((value, i) => view.setInt16(44 + i * block + c * 2, Math.max(-FULL, Math.min(FULL, Math.round(value * FULL))), true)));
-  return bytes;
-}
+/** One file with a list of values for each channel, from -1 to 1. */
+export const encodeWav = (channels: readonly Float64Array[]): Uint8Array => wavFile(channels, RATE);
 
 /** Any WAV file with 16 bits, or null for another kind of file. Several channels become one. */
 export function decodeWav(bytes: Uint8Array): { rate: number; values: Float64Array } | null {

@@ -23,7 +23,7 @@ const SOUND_COMMANDS: AudioCommand["type"][] = [
 export function unsupportedAsset(asset: Asset): Unsupported | null {
   switch (asset.type) {
     case "image": case "color": case "pixels": case "bitmap-font": case "msdf-atlas":
-    case "material": case "mesh": case "target": case "shader": case "msdf-shader": case "sound":
+    case "material": case "mesh": case "target": case "shader": case "msdf-shader": case "sound": case "sound-bytes":
       return null;
     case "effect": return isEffect(asset.effect) ? null : unknown(`the effect "${asset.effect}"`);
     default: return unknown(`assets of type "${(asset as { type: string }).type}"`);

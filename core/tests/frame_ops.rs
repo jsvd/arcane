@@ -113,7 +113,7 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
         if *rgba == [255, 0, 0, 128]));
     assert!(matches!(image, Request::Texture { id: 2, sampling: COLORS, source: TextureSource::File(path) }
         if Path::new(path) == Path::new("/game/hero.png")));
-    assert!(matches!(target, Request::Target { id: 3, width: 32, height: 16 }));
+    assert!(matches!(target, Request::Target { id: 3, width: 32, height: 16, smooth: true }));
     assert!(matches!(shader, Request::Shader { id: 1, source, .. } if source == "source"));
     assert!(matches!(effect, Request::Effect { id: 1, name } if name == "crt"));
     assert!(matches!(normal, Request::Texture { id: 4, sampling: VALUES, source: TextureSource::File(path) }
@@ -138,7 +138,7 @@ fn a_mesh_is_loaded_once_and_only_its_vertices_come_with_each_frame() {
         let b = bridge.borrow();
         let [pass] = &b.frame.passes[..] else { panic!("{:?}", b.frame.passes) };
         let [still, first, sprite, second, masked] = &pass.sprites[..] else { panic!("{:?}", pass.sprites) };
-        let mesh = |first_vertex| Some(MeshUse { id: 1, first_vertex });
+        let mesh = |first_vertex| Some(MeshUse { id: 1, first_vertex, first_color: None, triangles: 0 });
         assert_eq!([still.mesh, first.mesh, sprite.mesh, second.mesh], [mesh(None), mesh(Some(0)), None, mesh(Some(3))]);
         // Mirrored by a negative width, around the origin of the mesh
         assert_eq!([still.x, still.y, still.w, still.h, still.rotation], [5.0, 6.0, -2.0, 2.0, 0.5]);
@@ -196,4 +196,20 @@ fn the_game_reads_the_input_of_its_frame() {
             r#""touches":[{"id":1,"x":3,"y":4}],"touchDevice":true,"leaving":false,"soundsEnded":[7]},true]"#,
         )
     );
+}
+
+#[test]
+fn a_sound_from_numbers_can_be_decoded_and_is_apart_from_files() {
+    let bridge = Rc::new(RefCell::new(RenderBridgeState::new(PathBuf::from("/game"))));
+    let mut runtime = start_file(&bridge, "made-sound.ts");
+    runtime.execute_script_string("<frame>", "globalThis.__frameCallback()").unwrap();
+    let b = bridge.borrow();
+    // The file does not exist, so nothing is loaded for the second sound
+    let [AudioCommand::LoadSound { id: 1, data }, AudioCommand::PlaySound { sound_id: 1, .. }, AudioCommand::PlaySound { sound_id: 2, .. }] = &b.audio[..]
+        else { panic!("{} commands", b.audio.len()) };
+    use rodio::Source;
+    let sound = rodio::Decoder::new(std::io::Cursor::new(data.clone())).unwrap();
+    assert_eq!((sound.channels(), sound.sample_rate()), (2, 8000));
+    // Left and right take turns. 32767 is 1
+    assert_eq!(sound.collect::<Vec<i16>>(), [0, 32767, 16384, 0, -32767, 0]);
 }
