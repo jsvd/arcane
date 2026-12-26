@@ -1004,7 +1004,10 @@ declare module "@arcane/runtime/testing" {
   }>) & Readonly<{
       /** Games to play. Default: 100. */
       runs?: number;
-      /** Longest game, in steps. Default: 50. */
+      /**
+       * Longest game, in steps. Default: 200. What only happens late needs more, and a longer game finds it sooner than more
+       * games do. If the report has as many steps as `runs` times `steps`, no game came to its end.
+       */
       steps?: number;
       /**
        * Stop after this many milliseconds. Properties without a counterexample are then `"unknown"`.
