@@ -4,7 +4,9 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
-The largest change so far. **Rules, saves and tests are written in a new way, and the old one is gone.** [Upgrading a game](docs/upgrading.md) goes through it in the order in which you meet it, with the messages that you see.
+## [0.27.0] - 2026-12-26
+
+The largest change so far. **Rules, saves and tests are written in a new way, and the old one is gone.** [Upgrading a game](docs/upgrading.md) goes through it in the order in which you meet it, with the messages that you see. [Play the demos](https://jsvd.github.io/arcane/) in a browser, first of all [The Museum Cat](demos/museum-cat/README.md).
 
 | New | |
 | --- | --- |
@@ -14,7 +16,8 @@ The largest change so far. **Rules, saves and tests are written in a new way, an
 | [Agents](docs/agent-tooling.md) | They see which actions are legal, play frames and look at pictures. An edit keeps the running game |
 | [Stacked floors](docs/spatial.md) | Bridges, stairs, holes and roofs: drawing, clicking, paths, lines of sight and light |
 | [Drawing](docs/architecture.md#materials) | Normal maps and glow, masks, depth, meshes, characters with bones, and sheets built from sources |
-| [Browser builds](docs/browser.md) | The same TypeScript as a web page, with buttons for phones. Tried in Chrome and on an iPhone |
+| [Pictures and sounds from code](templates/default/docs/assets.md) | Scripts sculpt figures and make sounds, `style.json` says how a game looks, and one page shows all of it |
+| [Browser builds](docs/browser.md) | The same TypeScript as a web page, with buttons for phones. Checked in Chromium, and tried by hand on a Mac and an iPhone |
 
 | Breaks | What to do |
 | --- | --- |
@@ -81,6 +84,7 @@ The largest change so far. **Rules, saves and tests are written in a new way, an
 - **Modifiers** — a game declares a value as `modifiable`, a rule asks with `ctx.modify("damage", 4, { target })`, and `modifiers` change it before it is used. They are pure, named and ordered. The manifest reports pairs without an order, and `explain` shows each one with the value before and after. See [Simulation](docs/simulation.md#modifiers)
 - **Rule modules** — `defineModule()` writes a feature apart from a game, with its own part of the state, actions, events, rules and invariants. `combine(game, [armor, poison])` returns an ordinary game with inferred types, so recordings, seek, saves, invariants, agents and reloads work. A module reads only what it declares and writes only its own part. Names used twice are refused. See [Simulation](docs/simulation.md#modules) and [armor and poison](demos/roguelike/modules) in the encounter
 - **Structured template** — `arcane new <name> --structured` (also `arcane init`) starts from a small game with inventory, equipment, combat, an agent and tests. The default template still starts without `step`
+- **The Museum Cat** — [a complete game](demos/museum-cat/README.md) with five rooms, a menu, saves, 54 sounds and a waltz, for keys, gamepad and phone. Agents made all of it with the engine and its guide, pictures and sounds by code
 - **The gatehouse** — [a small game on two floors](demos/two-storey-encounter/README.md) with a locked gate, one key, a guard, a bat and a floor that breaks. It can be won with and without a fight. Its rules were changed three times, and the saves and recordings of each revision are kept and played by the tests. `node scripts/check-two-storey.mjs --window --browser` plays it in a native window and in Chromium
 
 ### Added: tests and checks of rules
