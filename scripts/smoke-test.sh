@@ -78,6 +78,12 @@ check || { echo "  FAIL: arcane check refuses a script in tools/ that is right";
 echo 'const wrong: string = picture.width;' >> "$PROJECT/tools/pot.ts"
 { check || true; } | grep "TS2322" > /dev/null || { echo "  FAIL: arcane check finds no mistake in tools/"; exit 1; }
 rm "$PROJECT/tools/pot.ts"
+# The script of the guide for sculpting has the types of the engine, and `arcane check` knows them
+node -e 'const [, script] = /```typescript\n(\/\/ tools\/mole[^]*?)```/.exec(require("fs").readFileSync(process.argv[1], "utf8")); process.stdout.write(script)' "$PROJECT/docs/sculpting.md" > "$PROJECT/tools/mole.ts"
+check || { echo "  FAIL: arcane check refuses the script of docs/sculpting.md"; exit 1; }
+sed -i.bak 's/directions: 8/directions: "all"/' "$PROJECT/tools/mole.ts"
+{ check || true; } | grep "TS2322" > /dev/null || { echo "  FAIL: arcane check finds no mistake in a sculpture"; exit 1; }
+rm "$PROJECT/tools/mole.ts" "$PROJECT/tools/mole.ts.bak"
 
 # 5. Run describe (headless agent protocol)
 echo "[5/7] Running arcane describe and building for browsers..."
