@@ -194,7 +194,7 @@ arcane call demos/roguelike/encounter-visual.ts \
 
 **One `get_state` at the end is enough.** Each `execute_action` already prints its events and what it changed. A whole state after every action costs several times as much to read.
 
-**Pictures.** `play_frames` with the name of a file as `capture` writes a picture of its last frame, 800 by 600 pixels. It needs no display, only a graphics device or a Vulkan driver for the CPU (Ubuntu: `mesa-vulkan-drivers`):
+**Pictures.** `play_frames` with the name of a file as `capture` writes a picture of its last frame, 800 by 600 pixels. `arcane call --size 390x844@2` plays on a screen of another size, here a phone with two pixels in each unit. It needs no display, only a graphics device or a Vulkan driver for the CPU (Ubuntu: `mesa-vulkan-drivers`):
 
 ```bash
 arcane call src/visual.ts \

@@ -93,7 +93,7 @@ fn a_smooth_color_is_as_bright_as_a_crisp_one() {
 #[test]
 #[ignore] // requires GPU
 fn a_missing_image_is_pink_and_a_missing_normal_map_changes_nothing() {
-    let mut renderer = Renderer::without_window(64, 64).unwrap();
+    let mut renderer = Renderer::without_window(64, 64, 1.0).unwrap();
     let missing = || TextureSource::File("no/such/hero.png".into());
     let white = TextureSource::Pixels { width: 1, height: 1, rgba: vec![255; 4] };
     renderer.handle(Request::Texture { id: 1, source: missing(), sampling: COLOR });

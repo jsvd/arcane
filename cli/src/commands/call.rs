@@ -17,12 +17,12 @@ use super::{load, load_headless};
 /// Run the `arcane call` command: load a game without a window and send it the requests of MCP tools,
 /// in order. Prints one line of JSON per request. Stops at the first one that fails, because the later
 /// ones were meant for a game where it worked.
-pub fn run(entry: String, options: &StartOptions, requests: Vec<String>) -> Result<()> {
+pub fn run(entry: String, options: &StartOptions, size: Option<Viewport>, requests: Vec<String>) -> Result<()> {
     let requests = parse(&requests)?;
     // Only pictures and the cost of drawing need a graphics device
     let draws = |(tool, arguments): &(&str, Value)| *tool == "get_frame_stats" || arguments["capture"].is_string();
-    let (mut runtime, mut camera) = if requests.iter().any(draws) {
-        let (runtime, camera) = Camera::open(&entry, options)?;
+    let (mut runtime, mut camera) = if size.is_some() || requests.iter().any(draws) {
+        let (runtime, camera) = Camera::open(&entry, options, size.unwrap_or(FrameInput::default().viewport))?;
         (runtime, Some(camera))
     } else {
         (load_headless(&entry, options)?, None)
@@ -107,12 +107,15 @@ struct Camera {
 
 impl Camera {
     /// Load a game that can be pictured.
-    fn open(entry: &str, options: &StartOptions) -> Result<(ArcaneRuntime, Self)> {
-        let Viewport { width, height, .. } = FrameInput::default().viewport;
-        let renderer = Renderer::without_window(width as u32, height as u32)?;
+    fn open(entry: &str, options: &StartOptions, viewport: Viewport) -> Result<(ArcaneRuntime, Self)> {
+        let pixels = |length: f32| (length * viewport.scale).round() as u32;
+        let renderer = Renderer::without_window(pixels(viewport.width), pixels(viewport.height), viewport.scale)?;
         let mut bridge = None;
         let runtime = load(entry, options, |import_map, folder| {
-            let bridge = bridge.insert(Rc::new(RefCell::new(RenderBridgeState::without_saves(folder))));
+            let mut state = RenderBridgeState::without_saves(folder);
+            // The game may ask for it while it loads
+            state.input.viewport = viewport;
+            let bridge = bridge.insert(Rc::new(RefCell::new(state)));
             ArcaneRuntime::new_with_render_bridge_and_import_map(bridge.clone(), import_map)
         })?;
         Ok((runtime, Self { renderer, script_ms: None, bridge: bridge.context("The game was not loaded")? }))
@@ -125,6 +128,18 @@ impl Camera {
             self.renderer.handle(request);
         }
         self.renderer.take_picture(&mut std::mem::take(&mut bridge.frame), options)
+    }
+}
+
+/// Read `WIDTHxHEIGHT`, or `WIDTHxHEIGHT@SCALE` for a screen with more pixels.
+pub fn parse_size(text: &str) -> Result<Viewport, String> {
+    let (size, scale) = text.split_once('@').unwrap_or((text, "1"));
+    let sides = size.split_once('x').and_then(|(width, height)| Some((width.parse::<u16>().ok()?, height.parse::<u16>().ok()?)));
+    match (sides, scale.parse::<f32>()) {
+        (Some((width, height)), Ok(scale)) if width > 0 && height > 0 && (1.0..=4.0).contains(&scale)
+            && f32::from(width.max(height)) * scale <= 8192.0 => // What every device can draw
+            Ok(Viewport { width: width.into(), height: height.into(), scale }),
+        _ => Err("write WIDTHxHEIGHT, such as 390x844, or 390x844@2 for two pixels in each unit. At most 8192 pixels and @4".into()),
     }
 }
 
@@ -155,7 +170,7 @@ fn parse(requests: &[String]) -> Result<Vec<(&str, Value)>> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse;
+    use super::{parse, parse_size};
     use serde_json::json;
 
     fn words(words: &[&str]) -> Vec<String> {
@@ -167,6 +182,16 @@ mod tests {
         let requests = words(&["list_actions", "execute_action", r#"{"name":"hit"}"#, "observe"]);
         let expected = vec![("list_actions", json!(null)), ("execute_action", json!({"name": "hit"})), ("observe", json!(null))];
         assert_eq!(parse(&requests).unwrap(), expected);
+    }
+
+    #[test]
+    fn a_size_has_two_sides_and_may_have_a_scale() {
+        let size = |text| parse_size(text).map(|size| (size.width, size.height, size.scale));
+        assert_eq!(size("390x844"), Ok((390.0, 844.0, 1.0)));
+        assert_eq!(size("390x844@2"), Ok((390.0, 844.0, 2.0)));
+        for bad in ["390", "390x", "0x10", "390x844@", "390x844@9", "9000x10", "5000x10@2", "-1x5", "390 x 844", "10x10@NaN"] {
+            assert!(size(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
