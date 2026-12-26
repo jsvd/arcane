@@ -3,7 +3,7 @@ import { mix, reportOf } from "./listen.ts";
 import { bookProblems, makeSounds, moduleOf, tableOf } from "./soundbook.ts";
 import type { MadeSound, Recipe } from "./soundbook.ts";
 import { decodeWav, encodeWav, loudnessOf, measure, toDb } from "./wav.ts";
-import { body, dull, hall, noise, notes, RATE, ring, sin, slide, strike, swell, thin, tone, voice } from "./wave.ts";
+import { body, burst, dull, hall, noise, notes, RATE, ring, sin, slide, step, strike, swell, thin, tone, voice } from "./wave.ts";
 import type { Wave } from "./wave.ts";
 
 const play = (wave: Wave, seconds = 0.5): Float64Array => Float64Array.from({ length: seconds * RATE }, (_, i) => wave(i / RATE, i));
@@ -46,6 +46,25 @@ describe("blocks of a sound", () => {
     assert.equal(swell(0.2, 0.1, 0.5, 0.1), 1);
     assert.equal(body("metal", 500, 0.2)(-0.01), 0);
     assert.ok(Math.abs(body("wood", 200, 0.02)(0.4)) < 1e-6);
+  });
+
+  it("a thing that is hit has its lowest tone, and high ones die first", () => {
+    const plate = play(body("wood", 200, 0.05)), early = plate.subarray(0, 0.05 * RATE), late = plate.subarray(0.1 * RATE, 0.15 * RATE);
+    assert.ok(strong(early, 200) > 3 * strong(early, 130));
+    assert.ok(measure(late).bright < measure(early).bright / 2);
+    // Hit at another spot, other tones are strong
+    assert.notDeepEqual(play(body("wood", 200, 0.05, 2)), plate);
+  });
+
+  it("a burst keeps to its pitches, and a boot lands twice with nothing shrill", () => {
+    const blow = play(burst(300, 600, 0.05, 1)), high = play(burst(3000, 6000, 0.05, 1));
+    assert.ok(measure(high).bright > 3 * measure(blow).bright);
+    for (const version of [1, 2, 3, 4]) {
+      const boot = play(step(version), 0.35), loud = loudnessOf(boot, 0.01);
+      assert.ok(measure(boot).bright < 1200, `version ${version} is too bright`);
+      // Louder again where the ball of the foot lands
+      assert.ok(Math.max(...loud.slice(9, 13)) > 1.3 * Math.min(...loud.slice(6, 10)), `version ${version} has one blow`);
+    }
   });
 
   it("the same seed gives the same hiss, and hall and voice stay finite", () => {

@@ -129,6 +129,24 @@ export function burst(low: number, high: number, fall: number, seed: number): (t
   return (t) => louder * over[1](over[0](under[1](under[0](air())))) * strike(t, fall, 0.0006);
 }
 
+/**
+ * A boot on boards: the heel, and a tenth of a second later the ball of the foot, softer. Every version is another step.
+ * Make the file 0.35 seconds long and put it into a `hall()` with 0.18. It was fitted to recordings, and a person who did
+ * not know what it was heard boots on boards. The same for stone, earth and gravel did not sound real.
+ */
+export function step(version: number): (t: number) => number {
+  const chance = noise(version * 104729 + 7);
+  chance();
+  const later = 0.105 * (1 + 0.12 * chance()), softer = 0.45 * (1 + 0.3 * chance()), high = 1 + 0.12 * chance();
+  const land = (seed: number, soft: number) => {
+    const low = burst(60 * high, 260 * high * soft, 0.032 / soft, seed), middle = burst(260 * high, 1100 * high * soft, 0.012 / soft, seed + 1);
+    const click = burst(1100 * high, 3200 * high * soft, 0.004 / soft, seed + 2), board = body("wood", 88 * high, 0.05, seed);
+    return (t: number): number => low(t) + 0.5 * middle(t) + 0.13 * click(t) + 0.9 * board(t);
+  };
+  const heel = land(version * 31, 1), ball = land(version * 31 + 11, 0.7);
+  return (t) => heel(t) + softer * ball(t - later);
+}
+
 /** Notes one after the other or together, as of a soft music box: when, which pitch, and the time to a third. */
 export const notes = (list: readonly (readonly [at: number, pitch: number, fall: number])[]) => (t: number): number =>
   list.reduce((sum, [at, f, fall]) => sum + (t < at ? 0 : strike(t - at, fall) * (sin(f, t - at) + 0.35 * sin(f * 2.76, t - at) * Math.exp(-(t - at) * 9) + 0.2 * sin(f * 2, t - at))), 0);

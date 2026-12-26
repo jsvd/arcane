@@ -12,7 +12,27 @@ An agent that had never seen the engine got the garden of the [trial for sculpti
 | Changed after the numbers | Grass 4 times, stone 3 times |
 | Checks | `arcane check` and its 11 tests passed |
 
-**Nobody has heard them yet.** The maintainer listens, and what he says will stand here. The agent trusts the creak of the gate least: "it may sound like a ratchet or woodpecker".
+The agent trusted the creak of the gate least: "it may sound like a ratchet or woodpecker".
+
+## What a person heard
+
+The maintainer listened twice on 26 December, and was not told what each sound was before he had thought of something. One person, so this is a hint and no statistic. The sounds of the guide were among them.
+
+| Sound | First | Made again |
+| --- | --- | --- |
+| Jingle, cricket, steps in grass | Right | |
+| Boots on boards | So-so | **Right** |
+| Steps on stone, a gate falls shut, a hammer on an anvil | Wrong | So-so |
+| An old door | Wrong | Wrong: "coconuts", and an odd click at the end |
+| A spade on a stone | So-so | Wrong: "a ton of static noise" |
+| A gate opens | So-so: "a balloon being stretched" | Not judged |
+| Steps on gravel, steps on earth | | Wrong. Earth was "a wooden board with a lot of echo" |
+
+**The second round** was fitted to 27 recordings of steps, knocks and creaking doors from [ESC-50](https://github.com/karolpiczak/ESC-50) (CC BY-NC). They were measured and are not in this repository. Wood, stone and metal got dozens of uneven tones in place of three to five, creaks became uneven clicks with pauses, and steps got a heel and a ball of the foot.
+
+**By the numbers, all steps and the door were then like the recordings:** how the energy spreads over six ranges of pitch, how fast it dies, and how many clicks there are. Two of them sounded right or nearly so, and three were wrong. So these numbers find what is certainly wrong, and do not tell that something is right.
+
+**What followed:** `body()` with many tones, `burst()` and the step on boards stayed. The blocks for creaks, gravel, earth and stone were thrown away. The guide sends you to recordings for these, and the rule for that was written before the second round.
 
 **What the guide or the tool did not do**, and does now:
 
