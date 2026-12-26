@@ -8,7 +8,7 @@
 import { createGame, startOptions } from "@arcane/runtime/game";
 import { registerAgent } from "@arcane/runtime/agent";
 import { createFileStorage } from "@arcane/runtime/persistence";
-import { isKeyPressed } from "@arcane/runtime/rendering";
+import { getViewportSize, isKeyPressed } from "@arcane/runtime/rendering";
 import { checked, createRecorder, step } from "@arcane/runtime/sim";
 import type { ActionOf, StepResult } from "@arcane/runtime/sim";
 import { game as rules } from "./game.ts";
@@ -39,10 +39,11 @@ function commit(result: StepResult<typeof game>): void {
   }
 }
 
-/** Agents call it too, to see which fields reach the screen. */
-function draw(state: State, vpW = 800, vpH = 600): void {
-  renderWorld(state, flash, vpW, vpH);
-  renderHud(state, log, vpW, vpH);
+/** Agents call it too, to see which fields reach the screen, and `arcane studio` to show an earlier turn. Those have no log. */
+function draw(state: State, lines: readonly string[] = []): void {
+  const { width, height } = getViewportSize();
+  renderWorld(state, flash, width, height);
+  renderHud(state, lines, width, height);
 }
 
 const act = (action: ActionOf<typeof game>): void => commit(step(game, recorder.world, [action]));
@@ -50,10 +51,13 @@ const act = (action: ActionOf<typeof game>): void => commit(step(game, recorder.
 registerAgent({
   game, world: () => recorder.world, commit, recording: () => recorder.recording(), draw, saves,
   // After an edit the game goes on where it was. The recording starts again from there.
-  restore: (world) => { recorder = createRecorder(game, { world }); },
+  restore: (world) => {
+    recorder = createRecorder(game, { world });
+    log = [];
+  },
 });
 
-app.onFrame(({ dt, vpW, vpH }) => {
+app.onFrame(({ dt }) => {
   if (isKeyPressed("Space")) act({ type: "attack" });
   recorder.world.state.inventory.forEach((item, i) => {
     if (isKeyPressed(`${i + 1}`)) act({ type: "equip", item });
@@ -74,5 +78,5 @@ app.onFrame(({ dt, vpW, vpH }) => {
   flash.hero -= dt;
   flash.enemy -= dt;
 
-  draw(recorder.world.state, vpW, vpH);
+  draw(recorder.world.state, log);
 });

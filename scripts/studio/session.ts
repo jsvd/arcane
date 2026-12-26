@@ -5,18 +5,20 @@
  * Every run of the game is a line. Going back and playing on starts a new line, and nothing is lost.
  */
 import { _hashWorld } from "../../runtime/sim/compare.ts";
-import { createRecorder, decodeRecording, encodeRecording, explainChange, legalActions, step } from "../../runtime/sim/index.ts";
+import { createRecorder, decodeRecording, encodeRecording, explainChange, step } from "../../runtime/sim/index.ts";
 import type { Recorder, Recording, StepResult, World } from "../../runtime/sim/index.ts";
 import type { AnyGame } from "../../runtime/sim/types.ts";
 import { compareBranches } from "../../runtime/testing/index.ts";
 import type { StudioGame, Thing } from "./game.ts";
-import { findMoment, momentOf } from "./notes.ts";
+import { findMoment, legalIn, momentOf } from "./notes.ts";
 import type { Answer, LastChange, Note, Who } from "./notes.ts";
 import { problemWith, TOOLS } from "./tools.ts";
 import type { ToolName } from "./tools.ts";
 
 /** One version of the rules. `rules` says where each rule is written. */
 export type Version = Readonly<{ id: string; rules: Readonly<Record<string, string | null>> }>;
+/** What a change can do on the page. `sameRules`: only the picture can differ. `unseen`: files that the page never loads. */
+export type Reach = Readonly<{ sameRules: boolean; unseen: readonly string[] }>;
 export type Offer = Readonly<{ words: string; diff?: string; branch?: string }>;
 
 /** The files behind a session: those of a project on this computer, or prepared ones. */
@@ -26,7 +28,7 @@ export type Project = Readonly<{
   notes: readonly Note[];
   /** Returns the name of the file, or null when notes stay in the page. */
   save(note: Note): Promise<string | null>;
-  offer(note: Note, offer: Offer): Promise<Readonly<{ version: Version; diff: string; files: readonly string[]; prepared?: true }>>;
+  offer(note: Note, offer: Offer): Promise<Readonly<{ version: Version; diff: string; files: readonly string[]; prepared?: true }> & Partial<Reach>>;
   /** Put a change into the code. `where`: what the person finds it with, or why there is nothing to find. */
   keep(answer: Answer): Promise<Readonly<{ version: Version; where: string }>>;
 }>;
@@ -111,6 +113,8 @@ export async function createSession(project: Project, { saved, hasPerson = false
   let openNote: number | null = null;
   let trial: Trial | null = null;
   let asked: Asked | null = null;
+  /** A change was dropped just now, and nobody has said why. */
+  let isAskedWhy = false;
   /** Of what the page shows, or of another version and state that nobody sees. */
   let takePicture: (asked?: Readonly<{ studio: StudioGame; state: any }>) => Promise<string | null> = async () => null;
 
@@ -213,8 +217,10 @@ export async function createSession(project: Project, { saved, hasPerson = false
     const tries = [movesFrom(lineOf(old), tick), movesFrom(lineOf(changed), tick)];
     const moves = tries[0].length >= tries[1].length ? tries[0] : tries[1];
     const [a, b] = [gameOf(lineOf(old)), gameOf(lineOf(changed))];
-    return moves.length === 0 ? null : compare(a, b, momentWorld(notes.get(trial.note)!, a), moves);
+    return moves.length === 0 ? null : compare(a, b, trialWorld(lineOf(old)), moves);
   }
+  /** Where both tries started. A line that was forked off since came from there. */
+  const trialWorld = (line: Line): World<any> => firstOf(line) > trial!.tick ? trialWorld(lineOf(line.parent!.line)) : worldAt(line, trial!.tick);
 
   /** Play the same moves from the same world in two versions. */
   function compare(a: StudioGame, b: StudioGame, world: World<any>, moves: readonly (readonly any[])[]): Difference {
@@ -254,9 +260,25 @@ export async function createSession(project: Project, { saved, hasPerson = false
     };
   }
 
-  /** The lines that go through the moment of a note. */
-  const linesThrough = ({ moment: { tick, hash } }: Note): Line[] =>
+  /** The lines that go through a moment. */
+  const linesAt = (tick: number, hash: string): Line[] =>
     [...lines.values()].filter((line) => tick >= firstOf(line) && tick <= lastOf(line) && _hashWorld(worldAt(line, tick)) === hash);
+  const linesThrough = ({ moment: { tick, hash } }: Note): Line[] => linesAt(tick, hash);
+
+  /**
+   * The turn before the moment of a note, and what was played in it. People stop when something has happened already, so a
+   * change of that is only seen one turn earlier. Null: there is none, or the rules of now do not lead there any more.
+   */
+  function lastTurn(note: Note): Readonly<{ world: World<any>; actions: readonly any[] }> | null {
+    const studio = games.get(now)!;
+    const found = findMoment(note, studio);
+    if (found.kind !== "played") return null;
+    const { start, ticks } = found.recorder.recording();
+    if (ticks.length === 0) return null;
+    const recorder = createRecorder<AnyGame>(studio.game, start);
+    for (const actions of ticks.slice(0, -1)) recorder.record(step(studio.game, recorder.world, actions));
+    return { world: recorder.world, actions: ticks.at(-1)! };
+  }
 
   /** What a person already did after this moment, on the line where they went furthest. */
   function movesAfter(note: Note): readonly (readonly any[])[] {
@@ -276,7 +298,7 @@ export async function createSession(project: Project, { saved, hasPerson = false
       turns++;
       const next: typeof row = [];
       for (const { world: from, moves } of row) {
-        for (const action of legalActions(a.game, from.state)) {
+        for (const action of legalIn(a.game, from.state)) {
           if (seen.size >= SEARCHED) return { moves: null, states: seen.size, turns };
           const [one, other] = [a, b].map(({ game }) => step(game, from, [action]));
           const hash = _hashWorld(one.world);
@@ -291,28 +313,35 @@ export async function createSession(project: Project, { saved, hasPerson = false
     return { moves: null, states: seen.size, turns };
   }
 
-  /** Before a person sees a change: does it make any difference from the moment of their note? In a sentence for the agent. */
-  function firstLook(note: Note, changed: StudioGame, files: readonly string[]): string {
+  /**
+   * Before a person sees a change: does it make any difference from the moment of their note? In a sentence for the agent.
+   * `from`: they have to start a turn earlier to see it.
+   */
+  function firstLook(note: Note, changed: StudioGame, { sameRules = false, unseen = [] }: Partial<Reach>): Readonly<{ words: string; from?: number }> {
     const old = games.get(now)!;
-    const names = files.map((file) => file.slice(file.lastIndexOf("/") + 1)).filter((file) => !/\.(test\.ts|md)$/.test(file));
-    const { drawing, elsewhere } = old.files;
-    const missing = names.filter((file) => elsewhere.includes(file)).map((file) => ` ${file} is not used by this page, so nobody can see what changed there.`).join("");
-    if (names.every((file) => drawing.includes(file) || elsewhere.includes(file))) {
-      return `The rules are the same, so nothing was played. Look at the picture with simulate_action.${missing}`;
+    const missing = unseen.map((file) => ` ${file.slice(file.lastIndexOf("/") + 1)} is not used by this page, so nobody can see what changed there.`).join("");
+    if (sameRules) {
+      return { words: `The rules are the same, so nothing was played. Look at the picture with simulate_action.${missing}` };
     }
     const world = momentWorld(note, old);
     const told = ({ first }: Difference): string | null => first && `They part in turn ${first.tick}. ` +
       `As it is: ${first.old.join(", ") || "that does not happen"}. Changed: ${first.new.join(", ") || "that does not happen"}`;
+    const before = lastTurn(note);
+    const again = before && told(compare(old, changed, before.world, [before.actions]));
+    if (again) {
+      const { tick } = before.world;
+      return { from: tick, words: `The last turn before the note goes another way now, so the person starts one turn earlier, at turn ${tick}, and plays it again. ${again}` };
+    }
     const moves = movesAfter(note);
     const theirs = moves.length === 0 ? null : told(compare(old, changed, world, moves));
     const tried = `the ${moves.length} moves that the person made after the note`;
-    if (theirs) return `Played ${tried} in both versions. ${theirs}`;
+    if (theirs) return { words: `Played ${tried} in both versions. ${theirs}` };
     const { moves: way, states, turns } = search(old, changed, world);
     const found = way && `After ${way.map(([action]) => `"${old.say.action(action)}"`).join(", ")}: ${told(compare(old, changed, world, way)) ?? "they part in something that has no words"}`;
     const same = moves.length === 0 ? "" : `From the moment of the note, old and new play the same for ${tried}. `;
-    return found ? `${same}Looked for other moves. ${found}`
+    return { words: found ? `${same}Looked for other moves. ${found}`
       : `${same}WARNING: no difference was found from the moment of the note, in ${states} states of up to ${turns} turns. Only these were tried. ` +
-        `Your change may not do what the person asked for from there.${missing}`;
+        `Your change may not do what the person asked for from there.${missing}` };
   }
 
   function momentWorld(note: Note, studio: StudioGame): World<any> {
@@ -346,7 +375,7 @@ export async function createSession(project: Project, { saved, hasPerson = false
   }
 
   /** Play some actions in a version from the moment of a note. Nothing of the page changes. */
-  async function simulate({ note: id, version = "new", actions = [], picture = false, branch, diff }: Args) {
+  async function simulate({ note: id, version = "new", actions = [], picture = false, earlier = false, branch, diff }: Args) {
     const note = noteOf(id);
     let code = now;
     if (branch !== undefined || diff !== undefined) code = (await project.offer(note, { words: "", branch, diff })).version.id;
@@ -355,7 +384,10 @@ export async function createSession(project: Project, { saved, hasPerson = false
       code = note.answer.version;
     }
     const studio = await load(code);
-    let world = momentWorld(note, studio);
+    const before = earlier ? lastTurn(note) : null;
+    if (earlier && !before) throw new Refusal("outside", "The turn before this note is not known with the rules of now");
+    let world = before?.world ?? momentWorld(note, studio);
+    const from = world.tick;
     const turns = [];
     for (const { name, args = {} } of actions) {
       if (!Object.hasOwn(studio.game.actions, name)) throw new Refusal("unknown-action", `There is no action "${name}"`);
@@ -366,7 +398,7 @@ export async function createSession(project: Project, { saved, hasPerson = false
     }
     const shot = picture ? await takePicture({ studio, state: world.state }) : null;
     return {
-      from: note.moment.tick, turns, state: studio.say.state(world.state),
+      from, turns, state: studio.say.state(world.state),
       things: Object.fromEntries(studio.things(world.state).map((one) => [one, studio.thing(world.state, one)!.words])),
       ...(shot ? { picture: shot } : picture ? { noPicture: "There is no picture without a page" } : {}),
     };
@@ -520,14 +552,16 @@ export async function createSession(project: Project, { saved, hasPerson = false
       const note = noteOf(id);
       if (note.answer?.decided?.kept === "new") throw new Refusal("decided", `The change for note ${id} was kept already. Write a new note`);
       if (trial?.note === id) throw new Refusal("busy", `Someone is trying the change for note ${id} now. wait_for_news says when they have decided`);
-      const { version, ...made } = await project.offer(note, offer as Offer);
+      const { version, sameRules, unseen, ...made } = await project.offer(note, offer as Offer);
       versions.set(version.id, version);
-      momentWorld(note, await load(version.id)); // Refuses rules that cannot go on from there
-      const look = firstLook(note, await load(version.id), made.files);
-      await change({ ...note, answer: { words: offer.words, ...made, version: version.id, base: now, decided: null } });
+      // Rules that cannot go on from there are nothing that a person could try
+      const { kind, words: lost } = findMoment(note, await load(version.id));
+      if (kind === "lost") throw new Refusal("lost", `${lost}. So nobody can try this change from there. Let it leave alone what is in the game already, or say with write_note that a new game is needed for it`);
+      const look = firstLook(note, await load(version.id), { sameRules, unseen });
+      await change({ ...note, answer: { words: offer.words, ...made, version: version.id, base: now, ...(look.from === undefined ? {} : { from: look.from }), decided: null } });
       // Who plays or looks at something goes on with it. The note says that it has an answer
       if (mode === "stopped" && pointed === null && !trial) openNote ??= id;
-      return { words: `Offer a change for note ${id}: “${offer.words}”`, reply: { files: made.files, firstLook: look } };
+      return { words: `Offer a change for note ${id}: “${offer.words}”`, reply: { files: made.files, firstLook: look.words } };
     },
     try_change: async ({ note: id, version = "new", blind = trial?.blind ?? false, again = false }) => {
       let note = noteOf(id);
@@ -536,17 +570,19 @@ export async function createSession(project: Project, { saved, hasPerson = false
       if (trial?.note !== note.id || trial.blind !== blind) {
         const { answer } = note;
         if (answer!.base !== now) { // Other changes were kept since, so make it again on top of them
-          const { version: fresh, ...made } = await project.offer(note, answer!);
+          const { version: fresh, sameRules: _, unseen: __, ...made } = await project.offer(note, answer!);
           versions.set(fresh.id, fresh);
           note = { ...note, answer: { ...answer!, ...made, version: fresh.id, base: now } };
           await change(note);
         }
-        const [parent] = linesThrough(note);
-        const { tick } = note.moment;
+        const earlier = note.answer!.from === undefined ? undefined : lastTurn(note)?.world;
         const start = async (code: string) => {
           const studio = await load(code);
-          return addLine(code, parent ? { line: parent.id, tick } : null, createRecorder<AnyGame>(studio.game, { world: momentWorld(note, studio) })).id;
+          const world = earlier ?? momentWorld(note, studio);
+          const [parent] = linesAt(world.tick, _hashWorld(world));
+          return addLine(code, parent ? { line: parent.id, tick: world.tick } : null, createRecorder<AnyGame>(studio.game, { world })).id;
         };
+        const tick = earlier?.tick ?? note.moment.tick;
         trial = { note: note.id, blind, tick, lines: { old: await start(now), new: await start(note.answer!.version) }, showing: "old" };
       }
       const tick = lineOf(trial.lines[trial.showing]).id === shown.line ? shown.tick : null;
@@ -554,7 +590,7 @@ export async function createSession(project: Project, { saved, hasPerson = false
       if (again) {
         const line = lineOf(trial.lines[choice]);
         const studio = gameOf(line);
-        addLine(line.version, line.parent && firstOf(line) === trial.tick ? line.parent : null, createRecorder<AnyGame>(studio.game, { world: momentWorld(note, studio) }), line.id);
+        addLine(line.version, line.parent && firstOf(line) === trial.tick ? line.parent : null, createRecorder<AnyGame>(studio.game, { world: trialWorld(line) }), line.id);
       }
       const line = lineOf(trial.lines[choice]);
       openNote = null;
@@ -579,17 +615,28 @@ export async function createSession(project: Project, { saved, hasPerson = false
         now = kept.version.id;
       }
       await change({ ...note, answer, ...(choice === "old" ? { dropped: [...note.dropped, answer.words] } : {}) });
-      tell(who, note, choice === "new" ? "your change was kept" : "your change was dropped", answer.words);
+      tell(who, note, choice === "new" ? "your change was kept" : "your change was dropped. The person is asked why, and wait_for_news tells you if they say it", answer.words);
       show(lineOf(trial.lines[choice]), Math.min(shown.tick, lastOf(lineOf(trial.lines[choice]))));
       trial = null;
       openNote = note.id;
       mode = "stopped";
+      isAskedWhy = choice === "old";
       const outcome = choice === "new" ? "Keep the change" : "Drop the change";
       if (blind) {
         const told = `It was ${choice === "new" ? "the change" : "the game as it is"}`;
         return { words: `Take ${words}. ${told}`, reply: { kept: choice, where: `You took ${words}. ${told}. ${where}` } };
       }
       return { words: outcome, reply: { kept: choice, where } };
+    },
+    say_why: async ({ words, note: id }, who) => {
+      const note = noteOf(id);
+      const { answer, dropped } = note;
+      if (answer?.decided?.kept !== "old") throw new Refusal("not-found", `No change was dropped for note ${note.id}`);
+      const why = `${answer.words} Dropped because: ${words}`;
+      await change({ ...note, answer: { ...answer, decided: { ...answer.decided, why: words } }, dropped: [...dropped.slice(0, -1), why] });
+      isAskedWhy = false;
+      tell(who, note, "why your change was dropped", words);
+      return { words: `Say why it was dropped: “${words}”` };
     },
   };
 
@@ -622,14 +669,21 @@ export async function createSession(project: Project, { saved, hasPerson = false
       things: Object.fromEntries(studio.things(state).map((id) => [id, studio.thing(state, id)!.words])),
       pointed: pointed === null ? null : describe(pointed),
       open: openNote, asked: asked && asked.words,
-      trial: trial && names && { note: trial.note, blind: trial.blind, from: trial.tick, showing: nameOf(trial.showing), difference: renamed(difference(), names) },
+      trial: trial && names && { note: trial.note, blind: trial.blind, from: trial.tick, again: againWords(), showing: nameOf(trial.showing), difference: renamed(difference(), names) },
       notes: [...notes.values()].map((note) => ({ note: note.id, name: note.about.name, tick: note.moment.tick, status: status(note) })),
       lines: [...lines.values()].map(({ id, version, parent, worlds }) => ({
         line: id, from: worlds[0].tick, to: worlds.at(-1)!.tick, parent, rules: version === now ? "as in the files" : [...notes.values()].some(({ answer }) => answer?.version === version) ? "with an offered change" : "of before a change was kept",
         ...(trial?.lines.old === id ? { name: nameOf("old") } : trial?.lines.new === id ? { name: nameOf("new") } : {}),
       })).map((entry) => trial?.blind && entry.name ? { ...entry, rules: "hidden" } : entry),
-      log: log.slice(-12),
+      asksWhy: isAskedWhy, log: log.slice(-12),
     };
+  }
+  /** What was played in the turn before the note, if a trial starts before it. */
+  function againWords(): string | null {
+    const note = notes.get(trial!.note)!;
+    if (trial!.tick === note.moment.tick) return null;
+    const { say } = games.get(now)!;
+    return decodeRecording<AnyGame>(note.moment.recording).ticks.at(-1)!.map((action: any) => say.action(action)).join(", ");
   }
   const renamed = (found: Difference | null, names: Record<Choice, string>) => {
     if (!found) return null;
@@ -646,7 +700,7 @@ export async function createSession(project: Project, { saved, hasPerson = false
   }
   async function restore(text: string): Promise<void> {
     const plain: Saved = JSON.parse(text);
-    if (plain.now !== now) return; // The code was edited meanwhile, so the lines may play differently
+    // If the code was edited meanwhile, the lines keep the rules that they were played with, and the next move uses the new ones
     for (const { id, version, parent, recording } of plain.lines) {
       const { game } = await load(version);
       const { start, ticks } = decodeRecording<AnyGame>(recording);
@@ -654,13 +708,15 @@ export async function createSession(project: Project, { saved, hasPerson = false
       for (const actions of ticks) recorder.record(step(game, recorder.world, actions));
       addLine(version, parent, recorder, id);
     }
-    ({ mode, shown, trial } = plain);
+    ({ mode, shown } = plain);
+    trial = plain.now === now ? plain.trial : null;
   }
   if (saved) await restore(saved).catch(() => lines.clear());
   if (!lines.has(shown.line)) {
     ({ mode, shown, trial } = { mode: "playing", shown: { line: 1, tick: 0 }, trial: null });
     lines.clear();
-    addLine(now, null, createRecorder<AnyGame>(games.get(now)!.game, { seed: 1 }), 1);
+    const { game, start = { seed: 1 } } = games.get(now)!;
+    addLine(now, null, createRecorder<AnyGame>(game, start), 1);
   }
 
   /** Tools that change what the page shows. */
@@ -687,12 +743,13 @@ export async function createSession(project: Project, { saved, hasPerson = false
       const problem = problemWith(name, args);
       if (problem) throw new Refusal("bad-request", problem);
       if (who === "agent" && hasPerson && name === "keep_version") throw new Refusal("not-yours", "The person decides what is kept. wait_for_news tells you");
-      if (who === "agent" && hasPerson && name === "answer_agent") throw new Refusal("not-yours", "Only the person can answer you");
+      if (who === "agent" && hasPerson && ["answer_agent", "say_why"].includes(name)) throw new Refusal("not-yours", "Only the person can answer that");
       const isAsking = who === "agent" && hasPerson && MOVING.includes(name);
       if (isAsking) asked = { name: name as ToolName, args, words: askingWords(name as ToolName, args) };
       const { words, reply: more, who: doer = who }: Done = isAsking
         ? { words: `Ask to show ${asked!.words}`, reply: { asked: true, hint: "The page belongs to the person, so they see a button. wait_for_news says whether they looked. simulate_action works at once, on your side only" } }
         : await tools[name as ToolName](args, who);
+      if (words && (who === "person" || !hasPerson) && !["keep_version", "say_why", "offer_change"].includes(name)) isAskedWhy = false;
       // A drag over the timeline is one thing that someone did
       if (name === "go_to" && log.at(-1)?.tool === "go_to" && log.at(-1)!.who === who) log.pop();
       if (words) log.push({ who: doer, tool: name as ToolName, words });
@@ -715,6 +772,18 @@ export async function createSession(project: Project, { saved, hasPerson = false
     },
     observe,
     save,
+    /** The files have changed, but not by a kept change. The next move uses them. Returns whether that is news. */
+    adopt(version: Version): Promise<boolean> {
+      const next = queue.then(async () => {
+        if (version.id === now) return false;
+        await load(version.id);
+        versions.set(version.id, version);
+        now = version.id;
+        return true;
+      });
+      queue = next.catch(() => {});
+      return next;
+    },
     onCall: (listener: (call: Call) => void): void => void listeners.add(listener),
     pictureWith(take: typeof takePicture): void {
       takePicture = take;
@@ -723,6 +792,8 @@ export async function createSession(project: Project, { saved, hasPerson = false
     get shown() {
       return { ...current(), pointed, mode };
     },
+    /** The world that the page began with. */
+    first: (): World<any> => lineOf(Math.min(...lines.keys())).worlds[0],
     note: (id: number): Note | undefined => notes.get(id),
     code: () => versions.get(now)!,
   };

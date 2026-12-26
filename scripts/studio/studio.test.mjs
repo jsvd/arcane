@@ -235,7 +235,7 @@ describe("an offered change", () => {
       const again = await two.session.call("offer_change", { note: 1, words: "Or this", diff: answers.bat.diff }, "agent");
       assert.deepEqual([again.code, two.session.observe().trial.note], ["busy", 1], "The person goes on trying");
       await person("keep_version", { version: "old" });
-      assert.deepEqual((await two.use("wait_for_news")).news, [{ note: 1, what: "your change was dropped", words: "Aim first" }]);
+      assert.deepEqual((await two.use("wait_for_news")).news, [{ note: 1, what: "your change was dropped. The person is asked why, and wait_for_news tells you if they say it", words: "Aim first" }]);
       assert.deepEqual((await two.use("wait_for_news", { seconds: 0 })).news, []);
       await person("write_note", { words: "And this" });
       await person("write_note", { words: "And that" });

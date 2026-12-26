@@ -14,7 +14,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path, hasher: &mut DefaultHasher) {
             copy_dir_recursive(&src_path, &dst_path, hasher);
         } else {
             let content = fs::read(&src_path).unwrap();
-            content.len().hash(hasher);
+            content.hash(hasher);
             src_path.to_string_lossy().hash(hasher);
             fs::copy(&src_path, &dst_path).unwrap();
         }
@@ -40,7 +40,7 @@ fn copy_dir_filtered(src: &Path, dst: &Path, hasher: &mut DefaultHasher) {
                 }
             }
             let content = fs::read(&src_path).unwrap();
-            content.len().hash(hasher);
+            content.hash(hasher);
             src_path.to_string_lossy().hash(hasher);
             fs::copy(&src_path, &dst_path).unwrap();
         }
@@ -72,6 +72,24 @@ fn find_dir(name: &str) -> PathBuf {
 
 /// `default` is a whole project. `structured` replaces its src/.
 const TEMPLATES: [&str; 2] = ["default", "structured"];
+
+/// The shared page, for `arcane studio`. Files of these names are only for the repository.
+const STUDIO: &str = "scripts/studio";
+const NOT_IN_STUDIO: [&str; 8] =
+    ["prepared", "studio.test.mjs", "check.mjs", "trial.mjs", "sandbox.mjs", "hands.mjs", "build.mjs", "gatehouse.ts"];
+
+fn copy_studio(src: &Path, dst: &Path, hasher: &mut DefaultHasher) {
+    clean_dir(dst);
+    copy_dir_recursive(src, dst, hasher);
+    for name in NOT_IN_STUDIO {
+        let path = dst.join(name);
+        if path.is_dir() {
+            fs::remove_dir_all(path).unwrap();
+        } else if path.exists() {
+            fs::remove_file(path).unwrap();
+        }
+    }
+}
 
 fn clean_dir(dir: &Path) {
     if dir.exists() {
@@ -109,6 +127,8 @@ fn auto_sync_data_dir(manifest_dir: &Path) {
     let mut filter_hasher = DefaultHasher::new();
     copy_dir_filtered(&runtime_src, &runtime_dst, &mut filter_hasher);
 
+    copy_studio(&repo_root.join(STUDIO), &data_dir.join(STUDIO), &mut dummy);
+
     // Sync catalog data
     let catalog_src = repo_root.join("catalog");
     if catalog_src.exists() {
@@ -141,6 +161,8 @@ fn main() {
     clean_dir(&runtime_dst);
     let runtime_src = find_dir("runtime");
     copy_dir_filtered(&runtime_src, &runtime_dst, &mut hasher);
+
+    copy_studio(&find_dir(STUDIO), &out_dir.join("studio"), &mut hasher);
 
     // Embed catalog data
     let catalog_dst = out_dir.join("catalog");

@@ -4,7 +4,8 @@ import { start } from "../../runtime/browser/start.ts";
 const { document, window } = globalThis as any;
 void start({
   load: () => import("./page.ts"),
-  files: document.baseURI, texts: [],
+  // The images, sounds and texts of the game, which only the local server has
+  files: `${document.baseURI.replace(/[^/]*$/, "")}files/`, texts: JSON.parse(document.body.dataset.texts ?? "[]"),
   layout: { touchControls: { buttons: [], directions: {}, diagonals: false, stick: null }, minViewport: { width: 0, height: 0 }, maxPixelRatio: null, background: { r: 0.1, g: 0.1, b: 0.16 } },
   debug: (page) => { window.__arcanePage = page; },
 });

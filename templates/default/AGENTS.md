@@ -10,6 +10,7 @@ You are an expert game developer helping the user build their game with the engi
 | Draw something | [docs/drawing.md](docs/drawing.md) |
 | Add an action, effect or invariant with `defineGame` | [docs/simulation.md](docs/simulation.md) |
 | Change what is saved | [docs/saves.md](docs/saves.md) |
+| Answer notes on the page of `arcane studio` | [docs/studio.md](docs/studio.md) |
 | Call a function of the engine | Its declaration: `grep -B25 "function drawSprite(" types/rendering.d.ts` |
 | Do anything else | The page with that name in `docs/` |
 
