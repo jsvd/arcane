@@ -242,7 +242,7 @@ export async function serveStudio({ port = 4330, project, work, page = true, rec
   const address = () => `http://127.0.0.1:${server.address().port}/`;
   const settings = join(files.work, "mcp.json");
   writeFileSync(settings, `${JSON.stringify({ mcpServers: { studio: { type: "http", url: `${address()}mcp` } } }, null, 2)}\n`);
-  const joinWith = { url: `${address()}mcp`, command: `cd ${quoted(files.folder)} && claude "${PROMPT}" --mcp-config ${quoted(relative(files.folder, settings))}` };
+  const joinWith = { url: `${address()}mcp`, command: `cd ${quoted(files.folder)} && claude "${PROMPT}" --mcp-config ${quoted(relative(files.folder, settings).replaceAll("\\", "/"))}` };
   return { url: address(), files, session: own, join: joinWith, async close() {
       clearTimeout(later);
       watcher?.close?.();

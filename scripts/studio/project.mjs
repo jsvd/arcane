@@ -235,4 +235,6 @@ export function openProject({ folder = ARCANE, work } = {}) {
 }
 
 /** For a shell: a path with spaces in quotes. */
-export const quoted = (path) => /^[\w./@:+-]+$/.test(path) ? path : `'${path.replaceAll("'", "'\\''")}'`;
+/** For a shell. The two of Windows read a backslash as it is, and only double quotes in both of them. */
+export const quoted = (path) => process.platform === "win32" ? (/^[\w.\\/@:+-]+$/.test(path) ? path : `"${path}"`)
+  : /^[\w./@:+-]+$/.test(path) ? path : `'${path.replaceAll("'", "'\\''")}'`;

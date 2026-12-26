@@ -211,7 +211,7 @@ describe("the server for a game", () => {
 
   it("has one command with which an agent joins, and tells it what to do", async () => {
     const { command, url } = server.join;
-    assert.match(command, /^cd '.*' && claude "[^"]+" --mcp-config \.arcane\/studio\/mcp\.json$/);
+    assert.match(command, /^cd ['"].*['"] && claude "[^"]+" --mcp-config \.arcane\/studio\/mcp\.json$/);
     assert.deepEqual(JSON.parse(readFileSync(join(box.game, ".arcane/studio/mcp.json"), "utf8")), { mcpServers: { studio: { type: "http", url } } });
     const answer = await fetch(url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name: "an agent" } } }) });
     const { instructions } = (await answer.json()).result;
