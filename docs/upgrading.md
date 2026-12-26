@@ -2,7 +2,7 @@
 
 ## From 0.27
 
-Only rigid bodies changed. A game without `createBody()` or `createPhysicsWorld()` only needs [the new engine files](#1-take-the-new-engine-files).
+Only rigid bodies changed. A game without them only needs [the new engine files](#1-take-the-new-engine-files).
 
 Bodies are part of the state now, and `stepPhysics` belongs into a system of a game made with `defineGame`. [Physics](../templates/default/docs/physics.md) has a whole game. Helpers such as `aabbOverlap()` are as they were.
 
