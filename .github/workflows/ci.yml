@@ -107,6 +107,8 @@ jobs:
         run: node scripts/check-session.mjs
       - name: The two-storey encounter plays the same in a window
         run: node scripts/check-two-storey.mjs --window
+      - name: A game that was built as a program plays without its project
+        run: node scripts/check-desktop.mjs
       - name: Upload demo logs and frames
         if: failure()
         uses: actions/upload-artifact@v4

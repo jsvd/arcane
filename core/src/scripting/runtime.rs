@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -21,7 +22,11 @@ pub struct ArcaneRuntime {
 struct AgentEvalResult(String);
 
 /// Paths in a script are relative to this folder: the one of its entry file.
-pub(super) struct BaseDir(pub PathBuf);
+pub(super) struct BaseDir {
+    path: PathBuf,
+    /// The texts that the game asked for, as it named them.
+    asked: BTreeSet<String>,
+}
 
 deno_core::extension!(
     arcane_ext,
@@ -38,7 +43,7 @@ pub(super) fn prepare(runtime: &mut JsRuntime, base_dir: PathBuf) {
     {
         let state = runtime.op_state();
         let mut state = state.borrow_mut();
-        state.put(BaseDir(base_dir));
+        state.put(BaseDir { path: base_dir, asked: BTreeSet::new() });
     }
     runtime
         .execute_script("<crypto_polyfill>", CRYPTO_POLYFILL)
@@ -49,7 +54,9 @@ pub(super) fn prepare(runtime: &mut JsRuntime, base_dir: PathBuf) {
 #[deno_core::op2]
 #[string]
 fn op_read_text(state: &mut OpState, #[string] path: &str) -> Result<String, JsErrorBox> {
-    let path = state.borrow::<BaseDir>().0.join(path);
+    let base = state.borrow_mut::<BaseDir>();
+    base.asked.insert(path.to_string());
+    let path = base.path.join(path);
     std::fs::read_to_string(&path)
         .map_err(|e| JsErrorBox::generic(format!("cannot read {}: {e}", path.display())))
 }
@@ -141,6 +148,18 @@ impl ArcaneRuntime {
     /// The files that the game was loaded from.
     pub fn sources(&self) -> Sources {
         self.sources.borrow().clone()
+    }
+
+    /// The files that the game asked for until now, as it named them: images, sounds and texts.
+    #[cfg(feature = "renderer")]
+    pub fn files(&mut self) -> BTreeSet<String> {
+        let state = self.runtime.op_state();
+        let state = state.borrow();
+        let mut files = state.borrow::<BaseDir>().asked.clone();
+        if let Some(bridge) = state.try_borrow::<Rc<RefCell<super::render_ops::RenderBridgeState>>>() {
+            files.extend(bridge.borrow().files.iter().cloned());
+        }
+        files
     }
 
     /// Stops scripts of this runtime from another thread.
