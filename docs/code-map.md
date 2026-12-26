@@ -462,6 +462,7 @@ arcane/
 │   ├── check-promises.mjs         — Compares promises, limits and faults with the reviewed copy in promises/
 │   ├── compare-policies.mjs       — Scripted players on two versions of the roguelike, on several workers
 │   ├── replay-failure.mjs         — Play saved failures again, or change what they expect
+│   ├── far-states/                — Rejected prototype of random play that goes back to seldom seen worlds, and its study against checkRandomPlay(): see docs/audits
 │   ├── inbetween/                 — Rejected prototype for middle frames of sprites, and its test character: see docs/audits
 │   ├── kani/                      — Optional: claims about a ball against a polygon in narrowphase.rs, for Kani and for random numbers, and mistakes that break them: see docs/audits
 │   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits. Its scene also checks lightSpace(), check-skips.mjs shows that skipped boxes change no pixel, and benchmark/ times all lights on a graphics chip
