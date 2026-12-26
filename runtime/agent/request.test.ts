@@ -215,6 +215,7 @@ describe("an action request", () => {
       ["play_frames", { steps: [{ frames: 0 }] }, /steps\[0\]\.frames/],
       ["play_frames", { steps: [{ frames: 1 }, { frames: 1, keys: "d" }] }, /steps\[1\]\.keys/],
       ["play_frames", { steps: [{ frames: 1, key: "d" }] }, /unknown field "key"/],
+      ["play_frames", { steps: [{ frames: 1, mouse: { x: 0, y: 0, down: true } }] }, /mouse has an unknown field "down"\. Expected x, y, buttons/],
       ["play_frames", { steps: [{ frames: 1, mouse: { x: 1 } }] }, /steps\[0\]\.mouse/],
       ["play_frames", { steps: [{ frames: 3000 }, { frames: 601 }] }, /3601 frames are too many. Play at most 3600 at once, and the rest in the next request/],
       ["list_actions", { all: true }, /Unknown field "all". There are none/],
