@@ -31,7 +31,7 @@ export type PageParts = {
   fail(message: string): void;
 };
 
-/** The host of a game in a web page. It has no physics, which throws. */
+/** The host of a game in a web page. */
 export function createPageHost(page: PageParts): Host {
   const { renderer, audio, fail } = page;
   /** It hands out IDs, in the order of the other hosts. */

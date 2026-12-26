@@ -2,7 +2,6 @@ mod module_loader;
 mod runtime;
 mod test_runner;
 mod watchdog;
-pub mod physics_ops;
 #[cfg(feature = "renderer")]
 mod save_files;
 

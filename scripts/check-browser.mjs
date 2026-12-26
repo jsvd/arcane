@@ -706,7 +706,6 @@ for (const entry of entries) demos[entry] = async () => {
   const publicBuild = build(entry);
   if (refused) assert.throws(() => publicBuild.get("index.html"), refused);
   else publicBuild.get("index.html");
-  if (/physics/.test(refused)) return "not built";
   const path = `/${entry}/`;
   builds[path] = build(entry, { debug: true });
   const page = await open(path);

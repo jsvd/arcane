@@ -5,7 +5,7 @@
  * Touch: the left and the right half of the table are the flippers, and either pulls the spring while a ball waits.
  */
 import { registerAgent } from "../../runtime/agent/index.ts";
-import type { Body } from "../../runtime/bodies/index.ts";
+import type { Body } from "../../runtime/physics/index.ts";
 import { createGame, hud } from "../../runtime/game/index.ts";
 import { getMousePosition, getTouches, isKeyDown, isKeyPressed, isMouseButtonDown, isMouseButtonPressed, setCamera, setMinViewport } from "../../runtime/rendering/index.ts";
 import { createTicker, createWorld, step } from "../../runtime/sim/index.ts";

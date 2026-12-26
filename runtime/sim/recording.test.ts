@@ -1,9 +1,5 @@
 import { describe, it, assert } from "../testing/harness.ts";
 import { registerAgent } from "../agent/protocol.ts";
-import { host } from "../host/index.ts";
-import {
-  createBody, createPhysicsWorld, destroyPhysicsWorld, getBodyState, raycast, stepPhysics,
-} from "../physics/index.ts";
 import { getCamera, getDeltaTime, getViewportSize, isKeyDown, isTextureLoaded } from "../rendering/index.ts";
 import { createRng } from "../state/rng.ts";
 import { decodeSnapshot, encodeSnapshot } from "../state/snapshot-codec.ts";
@@ -415,27 +411,7 @@ describe("rules cannot reach outside the world", () => {
     return failure(() => step(game, createWorld(game, { seed: 1 }), []));
   };
 
-  it("native physics is refused, with what to do instead", () => {
-    const calls: [string, () => unknown][] = [
-      ["createBody", () => createBody({ type: "dynamic", shape: { type: "circle", radius: 1 }, x: 0, y: 0 })],
-      ["stepPhysics", () => stepPhysics(1 / 60)],
-      ["getBodyState", () => getBodyState(0)],
-      ["raycast", () => raycast(0, 0, 1, 0)],
-    ];
-    for (const [name, call] of calls) {
-      assert.match(message(call), new RegExp(
-        `^System "peek" failed: ${name}\\(\\) cannot be used in a rule\\. Native physics keeps its bodies outside the world, ` +
-        "so saves and recordings miss them\\. Keep positions in the state and use aabbOverlap"));
-      // Outside the rules the host answers again, also after a step that threw.
-      if (host.physics) {
-        createPhysicsWorld();
-        call();
-        destroyPhysicsWorld();
-      } else assert.match(failure(call), /^There is no physics in Node/);
-    }
-  });
-
-  it("so are the clock, input, camera, window size and GPU resources", () => {
+  it("the clock, input, camera, window size and GPU resources", () => {
     const calls: [string, () => unknown][] = [
       ["getDeltaTime", getDeltaTime],
       ["isKeyDown", () => isKeyDown("a")],

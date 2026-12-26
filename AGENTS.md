@@ -58,8 +58,8 @@ Rules of this code that are easy to miss:
 - Imports name the file with its `.ts` extension. There is no bundler. Tests import `runtime/testing/harness.ts`, never `node:test` or `node:assert`, because they run in Node and in embedded V8.
 - Rules are pure. Only a random number handle and the resources of the host may change in place.
 - Engine code never touches `Deno.core.ops`. It goes through `runtime/host/`, and a test checks this.
-- Drawing works without a window, so any module can be imported in a test. Physics throws in Node and runs in `arcane test`.
-- The renderer is behind the Cargo feature `renderer`, on by default. Physics is not.
+- Drawing works without a window, so any module can be imported in a test.
+- The renderer is behind the Cargo feature `renderer`, on by default.
 
 ## 4. Check it
 

@@ -1,5 +1,4 @@
 // What a game observes from the same calls in each host. Read by scripts/audit-host.mjs.
-import { createBody, createPhysicsWorld, getBodyState, raycast, stepPhysics } from "../../runtime/physics/index.ts";
 import { createFileStorage } from "../../runtime/persistence/index.ts";
 import {
   createSolidTexture, createTilemap, getCamera, getTile, measureText, screenToWorld, setCamera, setTile,
@@ -15,18 +14,6 @@ onFrame(() => {
 function probe() {
   setCamera(100, 50, 2);
   const camera = getCamera();
-
-  let physics: unknown;
-  try {
-    createPhysicsWorld({ gravityY: 100 });
-    const shape = { type: "circle", radius: 1 } as const;
-    const bodies = [0, 50].map((x) => createBody({ type: "dynamic", shape, x, y: 10 }));
-    for (let i = 0; i < 60; i++) stepPhysics(1 / 60);
-    const [first, second] = bodies.map(getBodyState);
-    physics = { bodies, fell: second.y > 11, x: second.x, hit: raycast(-10, first.y, 1, 0)?.bodyId ?? null };
-  } catch (error) {
-    physics = (error as Error).message;
-  }
 
   const white = { r: 1, g: 1, b: 1, a: 1 };
   const textures = [createSolidTexture("probe-a", white), createSolidTexture("probe-b", white)];
@@ -47,7 +34,6 @@ function probe() {
 
   return {
     frames, dt: Number(dt.toFixed(4)), camera, corner: screenToWorld(0, 0),
-    physics,
     textures, tile: getTile(map, 1, 1), saves,
     text: measureText("Hello"),
     globals: ["performance", "setTimeout", "structuredClone", "TextEncoder", "URL", "fetch"]

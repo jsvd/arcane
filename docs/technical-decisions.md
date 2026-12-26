@@ -126,7 +126,7 @@ Phase 9.5 shipped an MCP server for asset discovery, requiring npm install + con
 
 ## ADR-015: Homebrew Rust Physics Engine (Not Rapier)
 
-**Superseded by [ADR-040](#adr-040-physics-is-part-of-the-state), 26 December 2026.** That also ends the target of 500 bodies below. The Rust physics stays in the engine until its conditions are met.
+**Superseded by [ADR-040](#adr-040-physics-is-part-of-the-state), 26 December 2026.** That also ends the target of 500 bodies below.
 
 ### Context
 Phase 11 adds rigid body physics. The performance target is 500+ bodies at 60 FPS.
@@ -759,10 +759,10 @@ One mist in a frame, in one area with one grid. A world that scrolls would need 
 
 ## ADR-040: Physics Is Part of the State
 
-**Accepted, 26 December 2026,** by the maintainer, for [#148](https://github.com/jsvd/arcane/issues/148). He approved the direction. The Rust physics goes only after the [conditions](#conditions) below. ADR-034 was kept for this and is not used.
+**Accepted, 26 December 2026,** by the maintainer, for [#148](https://github.com/jsvd/arcane/issues/148). He approved the direction, and the [conditions](#conditions) below were met before the Rust physics went. ADR-034 was kept for this and is not used.
 
 ### Context
-The physics of [ADR-015](#adr-015-homebrew-rust-physics-engine-not-rapier) keeps its bodies in Rust. Saves, recordings, going back, forks, reloads, tests in Node and browser builds cannot have them, and each of these has code to refuse.
+The physics of [ADR-015](#adr-015-homebrew-rust-physics-engine-not-rapier) kept its bodies in Rust. Saves, recordings, going back, forks, reloads, tests in Node and browser builds could not have them, and each of these had code to refuse.
 
 ### Options
 [RFC 2](rfcs/0002-physics-in-the-world.md) compares them, with measurements of all three:
@@ -773,12 +773,12 @@ The physics of [ADR-015](#adr-015-homebrew-rust-physics-engine-not-rapier) keeps
 
 ### Decision
 - **The second.** The state holds plain data, and one function, `stepPhysics`, takes it and returns it a tick later.
-- **500 moving bodies in a tick are no requirement any more.** They stay a benchmark: `study.mjs` and what follows it report 10, 100 and 500 bodies.
+- **500 moving bodies in a tick are no requirement any more.** They stay a benchmark: `node scripts/physics/study.mjs times` reports 10, 100 and 500 bodies.
 - **What has to hold is 4 ms for a tick with 100 awake bodies**, on the maintainer's computer.
 - **A compiled solver may come back behind the same function.** [What it has to keep](rfcs/0002-physics-in-the-world.md#the-door-for-a-compiled-solver) is written down, so nothing that would close this way may enter the state: no handles, no hidden caches, no numbers that only one host can make.
 
 ### Conditions
-The Rust physics is removed in a pull request of its own, after everything in [Before the removal](audits/physics-guarantees.md#before-the-removal). The audit there says which guarantees survive. No proof does.
+The Rust physics was removed in a pull request of its own, after everything in [Before the removal](audits/physics-guarantees.md#before-the-removal). The audit there says which guarantees survive. No proof does.
 
 ### Rationale
 - Everything that works for a state works for bodies, and nothing has to refuse them any more.

@@ -1,7 +1,7 @@
 // Change the physics of a game between ticks. Every function returns new physics and leaves the old one as it is.
 import { boxPoints } from "./narrow.ts";
 import { edgesOf, moverOf, solve } from "./solve.ts";
-import type { Body, Contact, Force, Joint, Kind, Physics, Point, Shape } from "./types.ts";
+import type { Body, Contact, Force, BodyJoint, Kind, Physics, Point, Shape } from "./types.ts";
 
 export function createPhysics({ gravity = { x: 0, y: 0 } }: { gravity?: Physics["gravity"] } = {}): Physics {
   return { gravity, bodies: [], joints: [], pushes: [] };
@@ -60,7 +60,7 @@ export function applyImpulse(physics: Physics, id: string, x: number, y: number)
   return type === "fixed" ? physics : setBody(physics, id, { vx: vx + x * (1 / mass), vy: vy + y * (1 / mass) });
 }
 
-export function addJoint(physics: Physics, joint: Joint): Physics {
+export function addJoint(physics: Physics, joint: BodyJoint): Physics {
   if (physics.joints.some(({ id }) => id === joint.id)) throw new Error(`There is already a joint "${joint.id}"`);
   getBody(physics, joint.a);
   getBody(physics, joint.b);

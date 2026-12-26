@@ -1,6 +1,6 @@
 import { assert, describe, it } from "../../runtime/testing/harness.ts";
 import { assertPassed, checkRandomPlay } from "../../runtime/testing/index.ts";
-import { getBody } from "../../runtime/bodies/index.ts";
+import { getBody } from "../../runtime/physics/index.ts";
 import { createWorld, step } from "../../runtime/sim/index.ts";
 import type { ActionOf, World } from "../../runtime/sim/index.ts";
 import { LANE_X, pinball, START } from "./pinball.ts";

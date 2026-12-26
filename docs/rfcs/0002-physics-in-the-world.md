@@ -1,15 +1,15 @@
 # RFC 2: physics inside the world of a game
 
-For [#148](https://github.com/jsvd/arcane/issues/148). It builds on [RFC 1](0001-one-step.md): a game is data plus rules, and `step` applies them. The code behind every number is in [scripts/physics](../../scripts/physics/study.mjs).
+For [#148](https://github.com/jsvd/arcane/issues/148). It builds on [RFC 1](0001-one-step.md): a game is data plus rules, and `step` applies them. The code behind every number is in [scripts/physics](https://github.com/jsvd/arcane/blob/022b1be6/scripts/physics/study.mjs).
 
-**Status: Option B is accepted as the direction, 26 December 2026**, in [ADR-040](../technical-decisions.md#adr-040-physics-is-part-of-the-state). [What was decided](#what-was-decided) has the maintainer's answers. The physics in Rust is still in the engine, and goes only after the [conditions of the audit](../audits/physics-guarantees.md#before-the-removal). The branch `feat/148-physics-in-the-world` has [the experiment](#the-experiment-on-a-branch).
+**Status: Option B is accepted and done, 26 December 2026**, in [ADR-040](../technical-decisions.md#adr-040-physics-is-part-of-the-state). [What was decided](#what-was-decided) has the maintainer's answers, and [Physics](../../templates/default/docs/physics.md) is the guide. The rest of this page is as it was written while the engine still had the physics in Rust. The commands `exact`, `wasm`, `state`, `window` and `browser` of `study.mjs` need [the last revision that has it](https://github.com/jsvd/arcane/tree/022b1be6/).
 
 ## Proposal
 
 The bodies of a game live in its state, as plain data. `stepPhysics` takes them and returns them one tick later. It is TypeScript and runs in every host. The physics in Rust goes away when the last game has moved.
 
 ```ts
-import { addBody, applyImpulse, createKind, createPhysics, stepPhysics } from "@arcane/runtime/physics"; // Proposed
+import { addBody, applyImpulse, createKind, createPhysics, stepPhysics } from "@arcane/runtime/physics";
 
 const ball = createKind({ type: "circle", radius: 9 }, { bounce: 0.6 });
 const bumper = createKind({ type: "circle", radius: 30 }, { type: "fixed", bounce: 1 });
@@ -273,10 +273,10 @@ arcane dev scripts/physics/yard-visual.ts            # Left goes back in time, F
 
 | What | Why | Checked by |
 | --- | --- | --- |
-| Plain data in and out, and nothing kept between ticks | Saves, `seek`, `fork` and reloads | [physics.test.ts](../../runtime/bodies/physics.test.ts): a copy that is saved and loaded after every tick |
-| The bits of `solve.ts`, so 64 bits and the `sin` and `cos` of `runtime/sim` | Old recordings. With other bits a game needs a new `revision` | `study.mjs exact` and `wasm`, and [frozen motion](../audits/physics-guarantees.md#before-the-removal) after Rust is gone |
+| Plain data in and out, and nothing kept between ticks | Saves, `seek`, `fork` and reloads | [physics.test.ts](../../runtime/physics/physics.test.ts): a copy that is saved and loaded after every tick |
+| The bits of `solve.ts`, so 64 bits and the `sin` and `cos` of `runtime/sim` | Old recordings. With other bits a game needs a new `revision` | [Frozen motion](../../scripts/physics/motion.test.ts) |
 | One module for all hosts, the window too | Two solvers would drift apart, as the 32 bits did here | [check-parity.mjs](../../scripts/check-parity.mjs) |
-| Contacts with `push`, and forces | Games use them | The tests in [runtime/bodies](../../runtime/bodies/physics.test.ts) |
+| Contacts with `push`, and forces | Games use them | The tests in [runtime/physics](../../runtime/physics/physics.test.ts) |
 | A body that did not move stays the same object | Freezing and hashing skip it | The same |
 
 **Nothing may enter the state that only `solve.ts` could make:** no handle, no function, no cache that is not written down.
@@ -310,7 +310,7 @@ One demo, the physics playground, uses rigid bodies. Breakout, the platformer an
 
 ## The experiment on a branch
 
-On 25 December 2026 the maintainer asked for a trial. The prototype became the module `runtime/bodies`, next to the physics in Rust, so that both can be compared. Two games use it:
+On 25 December 2026 the maintainer asked for a trial. On the first branch the prototype was the module `runtime/bodies`, next to the physics in Rust, so that both could be compared. Two games use it:
 
 - **[The playground](../../demos/physics-playground/playground.ts)** does all that it did on Rust, with a strip to go back in time.
 - **[Pinball](../../demos/pinball/pinball.ts)** is new: 240 lines of rules with flippers, bumpers, slings, targets and lanes. B or a button goes five seconds back.
@@ -337,11 +337,11 @@ On 26 December, revision `6cebd1ab`, a MacBook Pro with an M1 Max, macOS 15.3.2 
 - **Ropes and balls come to rest now.** The maintainer found that both demos seem to feel as good as before, but that a rope never stops swinging. The Rust physics does the same: neither has air, so a swing lasts for minutes, and the last link of a kicked rope turned for ever. The playground now slows what hangs and what rolls, with forces. A kicked rope sleeps after 12 seconds. That costs about 0.15 ms of a tick, so the cloud computer needs 2.4 to 2.6 ms for the median of the run above.
 - The game also draws right there: all 37 demos, and the [checks of the renderer](../audits/physics-guarantees.md#on-a-mac).
 
-### What is not finished
+### The whole move
 
-- New projects can import `@arcane/runtime/bodies`, but it has no page and no declarations in `types/`. Several of its names are also in `physics`, whose place it would take.
-- **A game has to bring its own air.** The solver has none, so each game with ropes has to give it as forces, as `slowing()` in the [playground](../../demos/physics-playground/playground.ts) does. A loss of speed that belongs to a kind would be shorter.
-- `physics` is still there, and no other demo has moved. Order of work, points 4 and 5, are untouched.
+`runtime/bodies` took the place of `runtime/physics`. The Rust physics went with its operations, its tests, the comparison, the proofs about it, the collision registry, entities with a body, and every refusal in `seek`, `fork`, reloads and browser builds. First came [everything that the audit asked for](../audits/physics-guarantees.md#before-the-removal). The solver did not change on the way: its motion has the same hashes.
+
+**A game has to bring its own air.** The solver has none, so each game with ropes has to give it as forces, as `slowing()` in the [playground](../../demos/physics-playground/playground.ts) does. A loss of speed that belongs to a kind would be shorter.
 
 ## If this is wrong
 

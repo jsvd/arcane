@@ -4,10 +4,14 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
-### New
+### Breaking
 
-- **Rigid bodies as a part of a game's state**, in `@arcane/runtime/bodies`: undo, saves, replays and branches hold them, and they also work in Node and in a browser. It is [in the making](docs/technical-decisions.md#adr-040-physics-is-part-of-the-state), and will take the place of `@arcane/runtime/physics` under that name.
-- The physics playground uses them, so it can go back in time and play in a browser. The [pinball table](demos/pinball) is a second game with them. (#148)
+- **Breaking: rigid bodies live in the state of a game** — `createPhysics()` makes them, `stepPhysics(physics, dt)` returns them one tick later with their contacts, and rules can use them. So saves, recordings, `seek()`, `fork()`, hot reloads, tests in Node and browser builds work with physics for the first time. The physics in Rust, `createPhysicsWorld()`, `createBody()`, `getContacts()`, the collision registry and entities with a body are gone. 100 bodies that move cost about 1.3 times what they did, and 500 up to twice. Bodies are placed with 64 bits, so a pile falls a little differently. [What to use instead](docs/upgrading.md#from-027)
+
+### Added
+
+- **Pinball** — a new demo with flippers, bumpers and lanes. It goes five seconds back at any time, because the table is plain data
+- **The physics playground** — also goes back in time, and plays in a browser. Ropes and balls come to rest
 
 ### Fixed
 
@@ -224,7 +228,7 @@ Sprites that use none of this look and cost the same as before, apart from the c
 
 **Physics**
 
-- **Fast bodies and thin walls** — from about 1,500 units per second, bodies could pass through a wall 2 units wide. They moved before anything looked for contacts, and a body that exactly touched a wall had no contact. Now contacts limit the speed first, and a box that comes flat at a wall no longer spins through it. [What is tested](templates/default/docs/physics.md#solver-architecture)
+- **Fast bodies and thin walls** — from about 1,500 units per second, bodies could pass through a wall 2 units wide. They moved before anything looked for contacts, and a body that exactly touched a wall had no contact. Now contacts limit the speed first, and a box that comes flat at a wall no longer spins through it. [What is tested](https://github.com/jsvd/arcane/blob/v0.27.0/templates/default/docs/physics.md#solver-architecture)
 - **Repeatable physics** — the same world stepped the same way now gives the same result, bit for bit, on one platform. Contacts used to be solved in a random order, so two identical worlds differed from the first step
 - **Bodies that hung in the air** — bodies asleep on something, or hanging from a joint, stayed where they were when it was removed, moved away, or let them through after `setCollisionLayers()`. They now wake and fall. A body slower than 8 pixels per second for half a second stopped, also while falling, so with the default gravity of 9.81 anything dropped from rest hung in the air. The limit now shrinks with weak gravity, and without gravity only a body that hardly moves sleeps. What stands on a slow platform stays awake while it moves. Bodies that a joint holds together fall asleep together
 - **Contacts that were not reported** — `getContacts()` left out a body that hit something and bounced off between two frames. It now covers every sub-step of `stepPhysics()`

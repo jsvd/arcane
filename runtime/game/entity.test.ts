@@ -1,5 +1,7 @@
+import { addBody, createBox, createKind, createPhysics, getBody } from "../physics/index.ts";
+import { recordFrame } from "../testing/frames.ts";
 import { describe, it, assert } from "../testing/harness.ts";
-import { createEntity, syncEntities, drawEntities, destroyEntity, findEntity, findEntities } from "./entity.ts";
+import { createEntity, drawBody, drawEntities, destroyEntity, findEntity, findEntities } from "./entity.ts";
 
 describe("entity", () => {
   it("should create entity with position", () => {
@@ -7,7 +9,6 @@ describe("entity", () => {
     assert.equal(ent.x, 100);
     assert.equal(ent.y, 200);
     assert.equal(ent.angle, 0);
-    assert.equal(ent.bodyId, null);
     assert.equal(ent.sprite, null);
     assert.equal(ent.tag, "");
     assert.equal(ent.active, true);
@@ -25,11 +26,11 @@ describe("entity", () => {
     assert.equal(ent.tag, "enemy");
   });
 
-  it("should skip inactive entities in syncEntities", () => {
-    const ent = createEntity(10, 20);
-    ent.active = false;
-    syncEntities([ent]);
-    assert.equal(ent.x, 10);
+  it("draws a sprite where a body is, turned as it is", () => {
+    const physics = addBody(createPhysics(), { id: "crate", kind: createKind(createBox(20, 10)), x: 100, y: 50, angle: 0.5 });
+    const { sprites: [sprite] } = recordFrame(() => drawBody(getBody(physics, "crate"), { color: { r: 1, g: 1, b: 1, a: 1 }, w: 40, h: 20 }));
+    assert.deepEqual([sprite.x, sprite.y, sprite.w, sprite.h, sprite.originX, sprite.originY], [80, 40, 40, 20, 0.5, 0.5]);
+    assert.ok(Math.abs(sprite.rotation - 0.5) < 1e-6);
   });
 
   it("should skip entities without sprites in drawEntities", () => {
@@ -42,7 +43,6 @@ describe("entity", () => {
     const ent = createEntity(10, 20, { tag: "test" });
     destroyEntity(ent);
     assert.equal(ent.active, false);
-    assert.equal(ent.bodyId, null);
   });
 
   it("should find entities by tag", () => {

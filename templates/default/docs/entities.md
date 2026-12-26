@@ -22,90 +22,31 @@ export function removeDeadEnemies(state: GameState): GameState {
 
 ## Entity Handles
 
-`createEntity()` binds a world position to an optional physics body and sprite. After `stepPhysics()`, call `syncEntities()` to pull positions from physics, then `drawEntities()` to render.
+`createEntity()` binds a world position to a sprite and a tag, and `drawEntities()` draws all of them. For small games without rules in `defineGame`.
 
 ```typescript
-import {
-  createEntity, syncEntities, drawEntities, destroyEntity,
-  findEntity, findEntities,
-} from "@arcane/runtime/game";
-import { createPhysicsWorld, stepPhysics } from "@arcane/runtime/physics";
+import { createEntity, destroyEntity, drawEntities, findEntities, findEntity } from "@arcane/runtime/game";
 import { rgb } from "@arcane/runtime/ui";
 
-createPhysicsWorld({ gravityX: 0, gravityY: 300 });
+const entities: Entity[] = [
+  createEntity(400, 100, { sprite: { color: rgb(255, 100, 50), w: 24, h: 24, layer: 1 }, tag: "ball" }),
+  createEntity(400, 550, { sprite: { color: rgb(100, 100, 100), w: 600, h: 20 }, tag: "floor" }),
+];
 
-const entities: Entity[] = [];
-
-// Ball with physics + colored sprite
-const ball = createEntity(400, 100, {
-  sprite: { color: rgb(255, 100, 50), w: 24, h: 24, layer: 1 },
-  body: { type: "dynamic", shape: { type: "circle", radius: 12 }, material: { restitution: 0.7 } },
-  tag: "ball",
-});
-entities.push(ball);
-
-// Static floor
-const floor = createEntity(400, 550, {
-  sprite: { color: rgb(100, 100, 100), w: 600, h: 20, layer: 0 },
-  body: { type: "static", shape: { type: "aabb", halfW: 300, halfH: 10 } },
-  tag: "floor",
-});
-entities.push(floor);
-
-// In game loop:
 game.onFrame((ctx) => {
-  stepPhysics(ctx.dt);
-  syncEntities(entities);
+  const ball = findEntity(entities, "ball");
+  if (ball) ball.x += 60 * ctx.dt;
   drawEntities(entities);
-
-  const b = findEntity(entities, "ball");
-  if (b) hud.text(`Ball Y: ${b.y | 0}`, 10, 10);
 });
 ```
 
-Use `destroyEntity(entity)` to remove the physics body and mark the entity inactive (skipped by sync/draw). Use `findEntities(entities, "coin")` to find all active entities with a given tag.
+`destroyEntity(entity)` marks one as inactive, and it is no longer drawn or found. `findEntities(entities, "coin")` finds all with a tag. Things that fall and bounce belong into the state, as [bodies](physics.md#rigid-bodies).
 
 ## Sprite Groups
 
 For multi-part characters, see [rendering.md](rendering.md#sprite-groups-composite-characters).
 
 **Flip multiplier for shape-based characters:** Use `const flip = facingRight ? 1 : -1` and multiply X offsets: `drawEllipse(x + flip * 5, ...)`. One set of draw calls handles both directions. See [visual-composition.md](visual-composition.md) for Cat/Unicorn examples.
-
-## Collision Events
-
-Event-driven collision system on top of the physics engine:
-
-```typescript
-import {
-  createCollisionRegistry, onBodyCollision, onCollision,
-  processCollisions, removeBodyCollisions,
-} from "@arcane/runtime/game";
-import { stepPhysics } from "@arcane/runtime/physics";
-
-const collisions = createCollisionRegistry();
-
-// Fire callback whenever the player body hits anything
-onBodyCollision(collisions, player.bodyId!, (contact) => {
-  const other = contact.bodyA === player.bodyId ? contact.bodyB : contact.bodyA;
-  console.log("Player hit body", other);
-});
-
-// Fire callback only when two specific bodies collide
-onCollision(collisions, bullet.bodyId!, enemy.bodyId!, (contact) => {
-  destroyEntity(bullet);
-  enemyHP -= 10;
-});
-
-// In game loop:
-game.onFrame((ctx) => {
-  stepPhysics(ctx.dt);
-  processCollisions(collisions);
-});
-
-// Clean up callbacks when removing a body:
-removeBodyCollisions(collisions, bullet.bodyId!);
-destroyEntity(bullet);
-```
 
 ## createGame() Bootstrap
 

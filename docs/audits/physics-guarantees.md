@@ -1,18 +1,20 @@
 # What survives when physics leaves Rust
 
-For [#148](https://github.com/jsvd/arcane/issues/148) and [ADR-040](../technical-decisions.md#adr-040-physics-is-part-of-the-state). 26 December 2026. It audits the proofs as they are on `2619f596`, against the solver in `runtime/bodies`.
+For [#148](https://github.com/jsvd/arcane/issues/148) and [ADR-040](../technical-decisions.md#adr-040-physics-is-part-of-the-state). 26 December 2026. It audits the proofs as they are on `2619f596`, against the solver that is now `runtime/physics`.
 
-**No proof survives.** Kani reads Rust, and nothing reads TypeScript in this way here. Of the nine claims that it proved, one is now checked for every number of the same range, five are tested on samples, and three no longer hold as they were written. [Below](#before-the-removal) is what has to be there before the Rust physics may go.
+**The Rust physics is gone.** [022b1be6](https://github.com/jsvd/arcane/tree/022b1be6/) is the last revision that has it, with its tests, the proofs and the comparison with TypeScript.
+
+**No proof survives.** Kani reads Rust, and nothing reads TypeScript in this way here. Of the nine claims that it proved, one is now checked for every number of the same range, five are tested on samples, and three no longer hold as they were written. [Below](#before-the-removal) is what had to be there before the Rust physics could go.
 
 The proof of the [bank transfer](verified-transfer.md) is the only other one in the repository. It does not touch physics, and stays as it is.
 
-## The proofs still hold today
+## The proofs held to the end
 
-[Model checking a collision test in Rust](rust-model-checking.md) describes them. Their [last run](https://github.com/jsvd/arcane/actions/runs/51685441221) was on `88b18d32`: 9 of 9 claims hold, each `cover` was reached, and each of the four planted mistakes broke its claim. `narrowphase.rs`, `types.rs` and `scripts/kani` have not changed since.
+[Model checking a collision test in Rust](rust-model-checking.md) describes them. Their [last run](https://github.com/jsvd/arcane/actions/runs/51685441221) was on `88b18d32`: 9 of 9 claims hold, each `cover` was reached, and each of the four planted mistakes broke its claim. `narrowphase.rs`, `types.rs` and `scripts/kani` did not change after that.
 
 **Not repeated for this audit.** Kani needs a compiler from `static.rust-lang.org`, which this machine may not reach.
 
-**What they never covered:** other pairs of shapes, the solver, joints, sleep, and anything in 64 bits. So they say nothing about the solver in TypeScript, also while both exist.
+**What they never covered:** other pairs of shapes, the solver, joints, sleep, and anything in 64 bits. So they never said anything about the solver in TypeScript.
 
 ## Claim by claim
 
@@ -25,7 +27,7 @@ The proof of the [bank transfer](verified-transfer.md) is the only other one in 
 | `octagon_contact_is_finite` | The same, any position and angle | **Tested** and argued. It rested on two replaced functions, and the test on none |
 | `no_corners_no_contact`, `one_corner_no_contact`, `two_corners_no_contact` | Any bits, `NaN` too | **Changed**, see [fewer than three corners](#fewer-than-three-corners) |
 
-The tests are in [narrow.test.ts](../../runtime/bodies/narrow.test.ts). Each sample is 20,000 cases for each of three ways to draw a number: spread evenly, whole numbers, and any bits. [Kani's study](rust-model-checking.md#four-mistakes-two-methods) found that each way misses mistakes which another finds.
+The tests are in [narrow.test.ts](../../runtime/physics/narrow.test.ts). Each sample is 20,000 cases for each of three ways to draw a number: spread evenly, whole numbers, and any bits. [Kani's study](rust-model-checking.md#four-mistakes-two-methods) found that each way misses mistakes which another finds.
 
 **The four mistakes of Kani are planted in the port too**, and a named test notices each one:
 
@@ -58,17 +60,17 @@ These are not proofs, but they cover many cases and [engine guarantees](engine-g
 
 | In Rust | Now |
 | --- | --- |
-| 103,212 balls on whole numbers have a contact if they reach the block | [narrow.test.ts](../../runtime/bodies/narrow.test.ts): the same balls. It is stricter: a contact exactly when the ball is near enough |
-| 1,920 flights of three shapes at walls 2 units wide | [fast.test.ts](../../runtime/bodies/fast.test.ts): the same flights, and none gets through |
+| 103,212 balls on whole numbers have a contact if they reach the block | [narrow.test.ts](../../runtime/physics/narrow.test.ts): the same balls. It is stricter: a contact exactly when the ball is near enough |
+| 1,920 flights of three shapes at walls 2 units wide | [fast.test.ts](../../runtime/physics/fast.test.ts): the same flights, and none gets through |
 | 480 bounces keep the speed that the material says, within 1% | The same bounces, within 0.01%, and each has a contact |
 | The same scene twice gives the same bits for 1,000 ticks | Stronger. A tick is a function of plain data, and [traces.ts](../../scripts/parity/traces.ts) compares hosts |
-| `study.mjs exact`: the port has the bits of Rust in 64 bits, over 2.5 million numbers | **Ends with the Rust physics**, and nothing takes its place yet |
+| `study.mjs exact`: the port has the bits of Rust in 64 bits, over 2.5 million numbers | [motion.test.ts](../../scripts/physics/motion.test.ts): the same numbers as hashes. The comparison itself ended with the Rust physics |
 
-The last row is the strongest evidence there is that the port behaves like the old solver. It is also what lets someone make the port faster without changing a game.
+The last row is the strongest evidence there is that the port behaves like the old solver. The hashes are also what lets someone make the port faster without changing a game.
 
 ## Behavior that only Rust tested
 
-From the names of all 161 tests in [physics_tests.rs](../../core/tests/physics_tests.rs), compared with the tests in TypeScript. **Each row has a test now**, in [behavior.test.ts](../../runtime/bodies/behavior.test.ts), with the scenes and limits of the Rust test:
+From the names of all 161 tests in [physics_tests.rs](https://github.com/jsvd/arcane/blob/022b1be6/core/tests/physics_tests.rs), compared with the tests in TypeScript. **Each row has a test now**, in [behavior.test.ts](../../runtime/physics/behavior.test.ts), with the scenes and limits of the Rust test:
 
 | What | Tested with |
 | --- | --- |
@@ -87,13 +89,13 @@ Tests of ops, recycled IDs, the grid that finds pairs, and frames of uneven leng
 
 ## Before the removal
 
+All five are done.
+
 1. **Time.** The playground takes at most 4 ms for a tick with 100 awake bodies on the maintainer's computer. If not, [RFC 2](../rfcs/0002-physics-in-the-world.md#if-this-is-wrong) says what then. **Measured on 26 December:** a median of 2.11 ms and 95% below 2.37 ms, with 115 awake bodies. [The slowest of 2,399 ticks](../rfcs/0002-physics-in-the-world.md#on-the-maintainers-computer) took 4.09 ms, so this holds for the usual tick and not for each one.
 2. **The tests of this audit move with the solver**: `narrow.test.ts`, `fast.test.ts` and the four faults. They pass in Node and in embedded V8.
-3. **The motion is frozen. Done:** [motion.test.ts](../../scripts/physics/motion.test.ts) compares the hashes of nine scenes, 2,510,400 numbers. `study.mjs exact` also asks for these hashes, right after it compared the same numbers with those of Rust. Later changes of the solver are compared with them.
+3. **The motion is frozen. Done:** [motion.test.ts](../../scripts/physics/motion.test.ts) compares the hashes of nine scenes, 2,510,400 numbers. At the last revision with Rust, `study.mjs exact` asks for these hashes right after it compared the same numbers with those of Rust. Later changes of the solver are compared with them.
 4. **The behavior in the table above has tests. Done.**
-5. **A pull request of its own** removes the Rust physics. With it go `scripts/kani`, its workflow, and its row in [What a check shows](../verification.md). It names the last revision with Rust, so that the proofs and the [study](../../scripts/physics/study.mjs) can still be run from there.
-
-**`feat/148-only-typescript` is not that pull request yet.** It brings the new physics and removes the old one at once. It deletes the proofs without these tests: the 103,212 balls are gone, and of the 1,920 flights two are left. Its copy of engine guarantees still speaks of the Rust test.
+5. **A pull request of its own** removed the Rust physics. With it went `scripts/kani`, its workflow, and its row in [What a check shows](../verification.md). It names the last revision with Rust, so that the proofs and the [study](https://github.com/jsvd/arcane/blob/022b1be6/scripts/physics/study.mjs) can still be run from there.
 
 ## If a compiled solver comes back
 
