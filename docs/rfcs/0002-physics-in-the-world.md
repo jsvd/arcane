@@ -151,7 +151,7 @@ arcane dev scripts/physics/yard-visual.ts            # Left goes back in time, F
 
 **B, the solver in TypeScript.** It is the only measured way in which the same rules run in a window, a test and a browser, and it needs nothing new in the build. Tools see bodies as fields and not as one text.
 
-**Its weakest point is time.** With 100 awake bodies a tick takes 1.5 times as long as option A. With 500 it takes 13 ms, or 17 ms with a recorder, and a tick has 16.7 ms for everything. That is on the machine used here, where Rust needs 10 ms, so ADR-015 does not meet its target with much room either. Both spend their time in the same way, so a better method helps more than a faster language: looking for contacts once instead of three times after the bodies moved saved about a quarter in one trial. It changes the motion, so it is left for later.
+**Its weakest point is time.** With 100 awake bodies a tick takes 1.3 times as long as option A. With 500 it takes 9 to 10 ms, and a tick has 16.7 ms for everything. That is on the machine used here, where Rust needs 5 ms, so ADR-015 does not meet its target with much room either. Both spend their time in the same way, so a better method helps more than a faster language: looking for contacts once instead of three times after the bodies moved saved about a quarter in one trial. It changes the motion, so it is left for later.
 
 **It does not close the way to C.** The bodies would still be plain data, and Rust already gives the same bits. If a game needs more bodies later, a compiled solver can take the place of `solve.ts`, and old recordings would still play.
 
