@@ -87,6 +87,7 @@ export function createHeadlessHost(native: {
         case "color": return texture(asset, `color:${asset.name}`);
         case "pixels": return texture(asset, `pixels:${asset.filtering}:${!!asset.raw}:${asset.name}`);
         case "material":
+          for (const path of [asset.normal, asset.emissive]) if (path) files.add(path);
           return once(`material:${asset.normal}:${asset.emissive}:${asset.emissiveIntensity}`, () => materials.push(asset));
         case "mesh": return meshes.push(asset);
         case "bitmap-font": return texture(asset, "bitmap-font");

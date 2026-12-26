@@ -283,7 +283,8 @@ arcane/
 │   │   ├── wave.ts                — Building blocks: strike(), body(), noise(), tone(), filters, voice(), hall()
 │   │   ├── soundbook.ts, booth.mjs — Recipes into values, what is wrong with a sound, its module, and the files
 │   │   ├── wav.ts                 — Reads and writes WAV files, and measures them as ears would
-│   │   └── listen.ts              — listen(): what a player hears while a game runs, as one file
+│   │   ├── listen.ts              — listen(): what a player hears while a game runs, as one file
+│   │   └── gallery.mjs, gallery-page.mjs, gallery-play.mjs — One page with every asset of a game, its license and whether the game loads it
 │   ├── rendering/
 │   │   ├── types.ts               — TextureId, SpriteOptions, CameraState, TilemapId
 │   │   ├── atlas.ts               — SpriteAtlas: loadAtlasFromDef(), UV normalization, tag queries
