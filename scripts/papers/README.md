@@ -1,14 +1,11 @@
-# Demos of techniques from papers
+# A demo of a technique from papers
 
-Two prototypes for [the study](../../docs/audits/2d-techniques.md) of [#178](https://github.com/jsvd/arcane/issues/178). They are outside the engine, and nothing in `runtime/` or `demos/` imports them.
+A prototype for [the study](../../docs/audits/2d-techniques.md) of [#178](https://github.com/jsvd/arcane/issues/178). It is outside the engine, and nothing in `runtime/` or `demos/` imports it.
 
 ```sh
 node runtime/browser/build.mjs scripts/papers/mist/index.ts --out dist/mist --title "Mist in the gatehouse"
-node runtime/browser/build.mjs scripts/papers/lag/index.ts --out dist/lag --title "Weight for a marionette"
 python3 -m http.server 8000 --directory dist/mist    # then open http://localhost:8000
 node scripts/papers/mist/check.mjs [folder]          # Linux only, about 7 minutes on two busy cores
-node scripts/papers/lag/check.mjs [folder]           # half a minute
-node --test scripts/papers/lag/lag.test.ts
 ```
 
 A phone needs an `https` address or a cable, as for [the light benchmark](../../docs/audits/lighting-elevation.md#timing-a-real-graphics-chip).
@@ -39,14 +36,8 @@ Drag or use the arrow keys to walk. The room, its figures and lights are drawn b
 
 ## Stretch and lag
 
-Arrow keys walk, Space jumps, H is a hit, A strikes and T switches. It uses only the public runtime, so it should run in a native window too. That was not tried.
-
-- **How.** The speed of each joint pushes a small swing that falls to a tenth in a third of a second. Joints further out follow later. The swings move the vertices after `deformMesh()`. The figure gets longer while it falls and shorter when it lands.
-- **Every formula is ours.** Of [Dynamic Skinning](https://arxiv.org/abs/2610.40976) we know what a search result said.
-- **An author sets** two numbers for each of eight bones, and two for the whole figure. They were chosen by eye.
-- **Cost.** A figure of 244 vertices took 0.15 ms of script in Node on a busy processor, and 0.28 ms with the lag. An earlier run gave 0.09 and 0.21.
-- **Exact.** It uses only [numbers that are the same everywhere](../../docs/simulation.md#numbers), except for the corners of the sword. No parity check has run on it. Hits have to use the bones and not the picture.
+**Dropped** by the maintainer on 25 December 2026, unless somebody has a better demo. A wooden puppet does not bend, and the one soft figure of this repository, the Museum Cat, is painted in frames and has no rig. [The code as it was](https://github.com/jsvd/arcane/tree/80c7a173/scripts/papers/lag) stays in Git.
 
 ## Limits
 
-One agent made both and looked at still pictures. Tried only in Chromium 159 with software rendering. The touches were simulated.
+One agent made it and looked at still pictures. Tried only in Chromium 159 with software rendering. The touches were simulated.

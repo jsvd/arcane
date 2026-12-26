@@ -76,7 +76,7 @@ export function warnings(run: Run, { stopped, interruptions }: Pick<About, "stop
 export function reportText(run: Run, about: About): string {
   const cell = ({ ms, spread }: Cost) => Number.isNaN(ms) ? "-" : `${formatMs(ms)}±${formatMs(spread)}`;
   return [
-    "Arcane light benchmark, version 2",
+    "Arcane light benchmark, version 3",
     `Device: ${about.device}`, `Graphics: ${about.gpu}`, `Browser: ${about.browser}`,
     `Method: ${about.method}`,
     `${count(run.rounds.length, "round")} in ${Math.round(run.seconds)} s. Three times the pictures took ${(run.growth * 3).toFixed(2)} times as long. ` +

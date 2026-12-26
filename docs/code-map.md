@@ -285,6 +285,7 @@ arcane/
 │   │   ├── soundbook.ts, booth.mjs — Recipes into values, what is wrong with a sound, its module, and the files
 │   │   ├── wav.ts                 — Reads and writes WAV files, and measures them as ears would
 │   │   ├── listen.ts              — listen(): what a player hears while a game runs, as one file
+│   │   ├── style.ts               — style.json: edges, outline and palette of a game, and what does not fit
 │   │   └── gallery.mjs, gallery-page.mjs, gallery-play.mjs — One page with every asset of a game, its license and whether the game loads it
 │   ├── rendering/
 │   │   ├── types.ts               — TextureId, SpriteOptions, CameraState, TilemapId
@@ -473,7 +474,7 @@ arcane/
 │   ├── inbetween/                 — Rejected prototype for middle frames of sprites, and its test character: see docs/audits
 │   ├── kani/                      — Optional: claims about a ball against a polygon in narrowphase.rs, for Kani and for random numbers, and mistakes that break them: see docs/audits
 │   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits. Its scene also checks lightSpace(), check-skips.mjs shows that skipped boxes change no pixel, and benchmark/ times all lights on a graphics chip
-│   ├── papers/                    — Two demos of techniques from papers, outside the engine: mist that makes way for people, and stretch and lag for a rig: see its README and docs/audits
+│   ├── papers/                    — Demo of a technique from papers, outside the engine: mist that makes way for people: see its README and docs/audits
 │   ├── layers/                    — Rejected prototype that splits a picture into layers, meshes from alpha, and its test character: see docs/audits
 │   ├── physics/                   — Prototype of RFC 2: rigid bodies in the state, a game that uses them, and the comparison with Rust
 │   ├── studio/                    — RFC 3, on trial: a page to play, point, write notes and try changes, and the same as tools of an MCP server. any-game.ts is the adapter of every game of its own, and gatehouse.ts that of the demo

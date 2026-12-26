@@ -4,9 +4,10 @@ import { availableParallelism } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
-import { buildManifest, codeOf, openWorkspace } from "./build.mjs";
+import { buildManifest, codeOf, openWorkspace, styleFor } from "./build.mjs";
 import { generateSource } from "./build.ts";
 import { AssetError } from "./manifest.ts";
+import { rgbOf } from "./style.ts";
 import { jobsOf, paintJob, sourcesOf } from "./sculpture.ts";
 
 /** Runs the script in workers, and each of them paints one frame after the other. */
@@ -50,7 +51,25 @@ function serve(sculpture) {
 
 const known = new Set();
 
-export async function makeSheet(script, sculpture) {
+/** What `style.json` says, unless the script says something else. `outline: undefined` is no outline. */
+function inStyle(sculpture, found) {
+  if (!found) return sculpture;
+  const { edges, outline } = found.style;
+  return { ...(edges && { edges }), ...(outline && { outline: { ...outline, color: rgbOf(outline.color) } }), ...sculpture };
+}
+
+export async function makeSheet(script, own) {
+  const place = resolve(fileURLToPath(script), "..", own.folder ?? "../src/assets");
+  let style = null, sculpture = own;
+  try {
+    style = styleFor(place);
+    sculpture = inStyle(own, style);
+  } catch (error) {
+    if (!(error instanceof AssetError) || !isMainThread) throw error;
+    console.error(`${own.id}: not painted\n${error.problems.map((problem) => `  ${problem}`).join("\n")}`);
+    process.exitCode = 1;
+    return;
+  }
   if (!isMainThread) return workerData?.sculpts === sculpture.id ? serve(sculpture) : undefined;
   const path = fileURLToPath(script);
   const folder = resolve(path, "..", sculpture.folder ?? "../src/assets");
@@ -59,7 +78,7 @@ export async function makeSheet(script, sculpture) {
     if (known.has(manifestPath)) throw new AssetError([`There are two sculptures with the id "${sculpture.id}"`]);
     known.add(manifestPath);
     const files = openWorkspace(folder);
-    const origin = { script: relative(folder, path).replaceAll("\\", "/"), code: codeOf(path) };
+    const origin = { script: relative(folder, path).replaceAll("\\", "/"), code: codeOf(path, style) };
     if (!isPainted(files, file, origin.code)) {
       const started = performance.now();
       const jobs = jobsOf(sculpture);

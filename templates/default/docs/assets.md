@@ -95,6 +95,25 @@ The page shows every picture, plays every animation of a built sheet and every s
 
 A license counts if it is in the `*.assets.json` of a sheet, if a script of the game made the sound, or if a file `LICENSE`, `License.txt` or `CREDITS` lies beside the file or in a folder above it. Files loaded only in a later level count as "named in the source, but not loaded".
 
+## Say Once How It Looks
+
+Pictures from several days drift apart: one has an outline and the next has none. So write it down in `src/assets/style.json`:
+
+```json
+{
+  "edges": "smooth",
+  "outline": { "color": "#22182c", "width": 2 },
+  "exceptions": { "shadow.png": "Soft on purpose", "built/ground.05a7c15c842a.png": "Floor tiles have no outline" }
+}
+```
+
+- **`sculpt()` takes edges and outline from it**, so that a new thing fits without being told. A script that says something else keeps that.
+- **`node runtime/assets/gallery.mjs --check`** names every picture that does not fit, and by what, and fails.
+- `"edges": "hard"` is for pixel art, and allows a `palette`: a list of all colors, `["#1c1a2b", "#c8323c"]`.
+- A picture that is different on purpose gets a line in `exceptions`, with the reason.
+
+It checks what can be measured without doubt. Whether two pictures have the same light, size or spirit, only a look at the page tells.
+
 ## Building a Sheet from Sources
 
 For a character with several animations, let the build make the sheet. It checks the art before the game sees it. It needs Node 24, no packages and no network:
