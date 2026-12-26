@@ -1,5 +1,6 @@
 // The time of one tick, in Node and in embedded V8. bench.mjs runs it in both.
-// CPU time, because the clock on the wall also counts what other programs do.
+// In embedded V8 that is CPU time, as in the native program. In Node it is the clock on the wall, which also counts what other
+// programs do: process.threadCpuUsage() moves in steps of 4 ms on Linux, and process.cpuUsage() counts other threads too.
 import { _hashWorld } from "../../runtime/sim/compare.ts";
 import { createRecorder, createWorld, encodeRecording, seek, step } from "../../runtime/sim/index.ts";
 import { _seal } from "../../runtime/sim/values.ts";
@@ -7,15 +8,13 @@ import { solve } from "../../runtime/bodies/solve.ts";
 import type { Physics } from "../../runtime/bodies/index.ts";
 import { played, yard } from "./yard.ts";
 
-declare const process: { threadCpuUsage(): { user: number; system: number }; memoryUsage(): { heapUsed: number } };
+declare const process: { memoryUsage(): { heapUsed: number } };
+declare const performance: { now(): number };
 declare const gc: undefined | (() => void);
 type Ops = Record<string, (...args: any[]) => any>;
 const ops: Ops | undefined = (globalThis as { Deno?: { core: { ops: Ops } } }).Deno?.core.ops;
 /** Microseconds. */
-const cpu = ops ? () => ops.op_study_cpu() as number : () => {
-  const { user, system } = process.threadCpuUsage();
-  return user + system;
-};
+const clock = ops ? () => ops.op_study_cpu() as number : () => performance.now() * 1000;
 
 /** Ticks before the measured ones. */
 const WARM = 200;
@@ -27,9 +26,9 @@ export function measure(bodies: number, ticks: number, script: string) {
   function time(run: (tick: number) => void): number[] {
     for (let tick = 1; tick <= WARM; tick++) run(tick);
     return Array.from({ length: PARTS }, (_, part) => {
-      const from = cpu();
+      const from = clock();
       for (let i = 1; i <= ticks / PARTS; i++) run(WARM + part * ticks / PARTS + i);
-      return (cpu() - from) / (ticks / PARTS);
+      return (clock() - from) / (ticks / PARTS);
     });
   }
   const start = { seed: 1, options: { bodies } };
@@ -90,9 +89,9 @@ export function measureState(bodies: number) {
   const start = { seed: 1, options: { bodies } };
   const result: Record<string, number> = { bodies };
   const mean = (count: number, run: (i: number) => void) => {
-    const from = cpu();
+    const from = clock();
     for (let i = 0; i < count; i++) run(i);
-    return Math.round((cpu() - from) / count / 10) / 100;
+    return Math.round((clock() - from) / count / 10) / 100;
   };
   let world = createWorld(yard, start);
   const states = Array.from({ length: 200 }, (_, i) => world = step(yard, world, played(i + 1, bodies)).world);

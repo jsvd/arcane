@@ -3,6 +3,7 @@
 //   node scripts/physics/study.mjs exact     the solver in TypeScript against the engine's, bit for bit
 //   node scripts/physics/study.mjs times     time of a tick, size of a snapshot and of a recording
 //   node scripts/physics/study.mjs wasm      the engine's solver as WebAssembly: bits, and times in Node, embedded V8 and Chromium
+//   node scripts/physics/study.mjs playground  time of a tick of the physics playground with 115 awake bodies
 //   node scripts/physics/study.mjs state     ways to keep bodies in a state, and the time to go back
 //   node scripts/physics/study.mjs window    edit the rules in a real window while the game runs
 //   node scripts/physics/study.mjs browser   play in Chromium, and compare with Node
@@ -23,6 +24,7 @@ import { buildBrowser } from "../../runtime/browser/build.mjs";
 import { openWindow, root, sleep } from "../agent/window.mjs";
 import { findChrome, launch, serve, SOFTWARE_GPU } from "../../runtime/browser/chrome.mjs";
 import { solve } from "../../runtime/bodies/solve.ts";
+import { playground as playgroundRules } from "../../demos/physics-playground/playground.ts";
 import { traces } from "../parity/traces.ts";
 import { createWorld, step } from "../../runtime/sim/index.ts";
 import { motionOf, playLifts, playMix, playYard } from "./script.ts";
@@ -106,7 +108,7 @@ const fastest = (runs) => runs[0].reduce((sum, _, i) => sum + Math.min(...runs.m
 
 function times() {
   const program = buildRust("--release", "--features", "v8");
-  console.log(`${cpus().length} × ${cpus()[0].model}, Node ${process.version}, load ${loadavg()[0].toFixed(1)}. Microseconds of CPU time per tick, from tick 201 on`);
+  console.log(`${cpus().length} × ${cpus()[0].model}, Node ${process.version}, load ${loadavg()[0].toFixed(1)}. Microseconds per tick, from tick 201 on`);
   const file = join(scratch, "bench.ts");
   const merge = (runs) => Object.fromEntries(Object.entries(runs[0]).map(([key, first]) =>
     [key, !Array.isArray(first) ? first : Math.round(fastest(runs.map((one) => one[key])) * 10) / 10]));
@@ -205,7 +207,7 @@ async function wasm() {
   const hosts = {
     Node(...what) {
       call(...what, '((path) => process.getBuiltinModule("fs").readFileSync(path, "utf8"))', 'process.getBuiltinModule("fs").readFileSync',
-        "() => { const { user, system } = process.threadCpuUsage(); return (user + system) / 1000; }", "console.log");
+        "() => performance.now()", "console.log");
       return JSON.parse(run(process.execPath, ["--no-warnings", file]));
     },
     V8(...what) {
@@ -260,10 +262,37 @@ async function wasm() {
   }
 }
 
+/** What has to stay below 4 ms on the maintainer's computer: a whole tick with at least 100 awake bodies. */
+function playground() {
+  const [width, height] = [1200, 800];
+  let world = createWorld(playgroundRules, { seed: 7, options: { width, height } });
+  const times = [], counts = [];
+  for (let tick = 0; tick < 3_000; tick++) {
+    const things = world.state.physics.bodies.filter(({ kind }) => kind.type === "free");
+    const awake = things.filter(({ asleep }) => !asleep).length;
+    const actions = [];
+    // Fill the room, and then kick at one spot after the other, so that nothing falls asleep
+    if (things.length < 115 && tick % 3 === 0) {
+      actions.push({ type: "spawn", thing: tick % 2 ? "box" : "ball", x: 60 + (tick * 97) % (width - 120), y: 60 + (tick * 31) % 200 });
+    } else if (tick % 8 === 0) actions.push({ type: "kick", x: 60 + (tick * 53) % (width - 120), y: height - 60 - (tick * 17) % 120 });
+    const from = performance.now();
+    world = step(playgroundRules, world, actions).world;
+    if (tick > 600 && awake >= 100) {
+      times.push(performance.now() - from);
+      counts.push(awake);
+    }
+  }
+  times.sort((a, b) => a - b);
+  const at = (part) => times[Math.floor((times.length - 1) * part)].toFixed(2);
+  console.log(`${cpus()[0].model}, Node ${process.version} for ${process.platform} ${process.arch}. ${times.length} ticks with ` +
+    `${Math.min(...counts)} to ${Math.max(...counts)} awake bodies: median ${at(0.5)} ms, 95% below ${at(0.95)} ms, slowest ${at(1)} ms, ` +
+    `${times.filter((time) => time > 4).length} above 4 ms`);
+}
+
 function state() {
   const file = join(scratch, "state.ts");
   writeFileSync(file, `import { measureState } from ${JSON.stringify(join(here, "bench.ts"))};\nconsole.log(JSON.stringify(measureState(Number(process.argv[2])), null, 1));`);
-  console.log("Milliseconds of CPU time, in Node");
+  console.log("Milliseconds, in Node");
   for (const bodies of [100, 500]) console.log(run(process.execPath, ["--no-warnings", file, String(bodies)]));
 }
 
@@ -323,7 +352,7 @@ async function browser() {
   }
 }
 
-const modes = { exact, times, wasm, state, window, browser };
+const modes = { exact, times, wasm, playground, state, window, browser };
 const mode = modes[process.argv[2]];
 if (!mode) {
   console.error(`Use one of ${Object.keys(modes).join(", ")}`);
