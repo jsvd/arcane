@@ -170,7 +170,7 @@ describe("a game that the page cannot play", () => {
   const visual = (from, to) => (game) => edited(join(game, "src/visual.ts"), from, to);
 
   it("hears why, and what to do", () => {
-    refused(() => {}, /has no commit yet\. Make one:\n\n {2}cd '.*'\n {2}git init && git add -A && git commit/, false);
+    refused(() => {}, /has no commit yet\. Make one:\n\n {2}cd ['"].*['"]\n {2}git init && git add -A && git commit/, false);
     refused((game) => edited(join(game, "src/game.ts"), "  turnBased: true,\n", ""), /src\/visual\.ts is a real-time game/);
     refused(visual("draw, saves,", "saves,"), /src\/visual\.ts gives no draw\(state\) to registerAgent\(\)/);
     refused((game) => edited(join(game, "src/studio.ts"), "export const goal", "export const gaol"), /src\/studio\.ts exports "gaol", and the page knows only things, goal, action, event/);
