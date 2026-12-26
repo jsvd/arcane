@@ -70,11 +70,12 @@ export function createPageHost(page: PageParts): Host {
         return loadImage(id, asset.path, distances);
       case "material": return renderer.addMaterial(id, asset);
       case "mesh": return renderer.addMesh(id, asset);
-      case "target": return renderer.addTarget(id, asset.width, asset.height);
+      case "target": return renderer.addTarget(id, asset.width, asset.height, asset.filtering);
       case "effect": return isEffect(asset.effect) ? renderer.addEffect(id, asset.effect) : undefined; // Reported above
       case "shader": return renderer.addShader(id, asset.name, asset.source);
       case "msdf-shader": return renderer.addShader(id, "msdf");
       case "sound": return audio.add(id, page.fetchFile(asset.path).then((file) => file.arrayBuffer()), asset.path);
+      case "sound-bytes": return audio.add(id, Promise.resolve(asset.bytes.slice().buffer), asset.name);
     }
   }
 

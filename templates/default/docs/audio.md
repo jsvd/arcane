@@ -15,6 +15,23 @@ setInstanceVolume(id, 0.5);
 stopInstance(id);
 ```
 
+## A Sound Without a File
+
+`uploadSound()` takes numbers from -1 to 1. Work them out once, at module scope, and not in every frame:
+
+```typescript
+import { playSound, uploadSound } from "@arcane/runtime/rendering";
+
+const rate = 44100;
+const seconds = 0.2;
+const beep = uploadSound("beep", Float32Array.from({ length: rate * seconds }, (_, i) =>
+  Math.sin((i / rate) * 880 * Math.PI * 2) * 0.4 * (1 - i / (rate * seconds))), { rate });
+
+playSound(beep);
+```
+
+For stereo, give a list with left and right. For sounds that you want to listen to, compare and keep, [make files](making-sounds.md) instead: a script says how loud and how bright each one is.
+
 ## Music
 
 ```typescript

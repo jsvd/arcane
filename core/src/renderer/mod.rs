@@ -385,7 +385,7 @@ impl Renderer {
     // ── Render target helpers ──────────────────────────────────────────────
 
     /// Allocate a new off-screen render target and register it as a samplable texture.
-    pub fn create_render_target(&mut self, id: u32, width: u32, height: u32) {
+    pub fn create_render_target(&mut self, id: u32, width: u32, height: u32, smooth: bool) {
         let surface_format = self.gpu.config.format;
         self.render_targets.create(&self.gpu.device, id, width, height, surface_format);
         if let Some(view) = self.render_targets.get_view(id) {
@@ -396,6 +396,7 @@ impl Renderer {
                 view,
                 width,
                 height,
+                smooth,
             );
         }
     }

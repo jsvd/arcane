@@ -123,3 +123,33 @@ weapons.draw(hero.weapon, { ...placeSocket(bones, "hand", at), layer: 1, depth: 
 - For a loop, end each list of keys with the value it begins with.
 - Use several rows of vertices around a joint, with weights that change step by step. The [marionette](https://github.com/jsvd/arcane/blob/main/demos/marionette/marionette.ts) has a function for that.
 - Draw the same mesh object every frame. A new object is a new upload that stays loaded.
+
+### Many small shapes in one draw
+
+Sparks, a trail or a ribbon change their number and their colors all the time. Make one mesh with room for the most that there can be, and say how much of it to draw:
+
+```typescript
+import { createSolidTexture, drawMesh } from "@arcane/runtime/rendering";
+
+const MOST = 500;
+const sparks = {
+  positions: new Float32Array(MOST * 6),
+  uvs: new Float32Array(MOST * 6),
+  indices: Uint16Array.from({ length: MOST * 3 }, (_, i) => i),
+};
+const white = createSolidTexture("white", { r: 1, g: 1, b: 1, a: 1 });
+const vertices = new Float32Array(MOST * 6); // x and y of three corners
+const colors = new Float32Array(MOST * 12); // red, green, blue and alpha of three corners
+
+function drawSparks(list: readonly { x: number; y: number; life: number }[]) {
+  const triangles = Math.min(MOST, list.length);
+  for (let i = 0; i < triangles; i++) {
+    const { x, y, life } = list[i];
+    vertices.set([x, y - 6, x + 2, y, x - 2, y], i * 6);
+    colors.set([1, 1, 0.6, life, 1, 0.3, 0, 0, 1, 0.3, 0, 0], i * 12); // Bright at the tip, gone at the end
+  }
+  drawMesh(sparks, { textureId: white, x: 0, y: 0, vertices, colors, triangles, blendMode: "additive" });
+}
+```
+
+`colors` multiply the `tint`. A mesh with colors and a `depth` is blended like a see-through sprite.

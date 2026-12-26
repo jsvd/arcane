@@ -20,11 +20,12 @@ export function createNativeHost(ops: Ops, physics: Physics): Host {
         case "bitmap-font": return ops.op_create_font_texture();
         case "msdf-atlas":
           return asset.path === undefined ? ops.op_create_msdf_builtin_atlas() : ops.op_load_msdf_atlas(asset.path);
-        case "target": return ops.op_create_render_target(asset.width, asset.height);
+        case "target": return ops.op_create_render_target(asset.width, asset.height, asset.filtering === "linear");
         case "shader": return ops.op_create_shader(asset.name, asset.source);
         case "msdf-shader": return ops.op_create_msdf_shader();
         case "effect": return ops.op_add_effect(asset.effect);
         case "sound": return ops.op_load_sound(asset.path);
+        case "sound-bytes": return ops.op_upload_sound(asset.name, asset.bytes);
       }
     },
     release(kind, id) {

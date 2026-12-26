@@ -92,6 +92,7 @@ const INSTANCES = { arrayStride: INSTANCE_FLOATS * 4, stepMode: "instance", attr
 const SPRITE_BUFFERS = [{ arrayStride: 8, attributes: [...attributes(0, 2), ...attributes(1, 2)] }, INSTANCES];
 /** The UVs of a mesh are apart, so that its positions can change alone. */
 const MESH_BUFFERS = [{ arrayStride: 8, attributes: attributes(0, 2) }, INSTANCES, { arrayStride: 8, attributes: attributes(1, 2) }];
+const COLORED_MESH_BUFFERS = [...MESH_BUFFERS, { arrayStride: 16, attributes: attributes(8, 4) }];
 /** The corners go from -1 to 1. Their UVs are not used. */
 const SDF_BUFFERS = [
   { arrayStride: 16, attributes: attributes(0, 2, 2) },
@@ -142,7 +143,7 @@ export interface Renderer {
   /** Its textures may still be on their way. */
   addMaterial(id: number, material: MaterialAsset): void;
   addMesh(id: number, mesh: MeshAsset): void;
-  addTarget(id: number, width: number, height: number): void;
+  addTarget(id: number, width: number, height: number, filtering: "nearest" | "linear"): void;
   removeTarget(id: number): void;
   /** Effects are applied in the order that they were added. */
   addEffect(id: number, effect: EffectName): void;
@@ -237,7 +238,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   const pipelineOf = (batch: Batch, hasMaterial = false) => {
     const { stencil } = batch;
     const key = batch.kind === "shapes" || batch.kind === "mist" ? `${batch.kind} ${stencil}` : batch.kind === "sdf" ? `sdf ${stencil} ${batch.key}`
-      : `${batch.inSpace ? "space" : hasMaterial || (batch.shader && uses[batch.shader - 1].shader)} ${batch.blend} ${batch.phase} ${stencil} ${batch.mesh > 0}`;
+      : `${batch.inSpace ? "space" : hasMaterial || (batch.shader && uses[batch.shader - 1].shader)} ${batch.blend} ${batch.phase} ${stencil} ${batch.mesh > 0} ${batch.color >= 0}`;
     let found = pipelines.get(key);
     if (!found) {
       found = batch.kind === "shapes" ? shapePipeline(stencil) : batch.kind === "mist" ? mistPipeline(stencil) : batch.kind === "sdf" ? sdfPipeline(batch) : spritePipeline(batch, hasMaterial);
@@ -253,17 +254,19 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     : createPipeline(layouts.layer, shapeModule, ["vs_layer", "fs_layer"], [], { stencil }, LAYER_BLEND);
   const layerPipeline = createPipeline(layouts.shape, shapeModule, ["vs_main", "fs_main"], SHAPE_BUFFERS, { stencil: "absent", samples: SAMPLES });
   const spritePipeline = (batch: Batch & { kind: "sprites" }, hasMaterial: boolean) => {
-    const buffers = batch.mesh ? MESH_BUFFERS : SPRITE_BUFFERS;
-    if (batch.shader) return createPipeline(layouts.custom, moduleOf(batch.shader), ["vs_main", "fs_main"], buffers, batch);
+    const isColored = batch.color >= 0;
+    const buffers = isColored ? COLORED_MESH_BUFFERS : batch.mesh ? MESH_BUFFERS : SPRITE_BUFFERS;
+    const vertex = isColored ? "vs_colored" : "vs_main";
+    if (batch.shader) return createPipeline(layouts.custom, moduleOf(batch.shader), [vertex, "fs_main"], buffers, batch);
     const isCutout = batch.phase === "cutout" || isArea(batch.stencil);
     if (batch.inSpace) {
       spaceModule ??= compile("space light", shaders.sprite + shaders.material + shaders.space_light);
       return createPipeline(layouts.space, spaceModule, ["vs_space", isCutout ? "fs_space_cutout" : "fs_space"], PLACE_BUFFERS, batch);
     }
-    if (!hasMaterial) return createPipeline(layouts.sprite, spriteModule, ["vs_main", isCutout ? "fs_cutout" : "fs_main"], buffers, batch);
+    if (!hasMaterial) return createPipeline(layouts.sprite, spriteModule, [vertex, isCutout ? "fs_cutout" : "fs_main"], buffers, batch);
     materialModule ??= compile("material", shaders.sprite + shaders.material);
     const fragment = `fs_material${batch.mesh ? "_mesh" : ""}${isCutout ? "_cutout" : ""}`;
-    return createPipeline(layouts.material, materialModule, ["vs_material", fragment], buffers, batch);
+    return createPipeline(layouts.material, materialModule, [isColored ? "vs_material_colored" : "vs_material", fragment], buffers, batch);
   };
 
   // --- Buffers ---
@@ -499,8 +502,9 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       if (batch.vertex < 0) pass.setVertexBuffer(0, mesh.positions);
       else pass.setVertexBuffer(0, vertices, batch.vertex * 8);
       pass.setVertexBuffer(2, mesh.uvs);
+      if (batch.color >= 0) pass.setVertexBuffer(3, vertices, batch.color * 8);
       pass.setIndexBuffer(mesh.indices, "uint16");
-      pass.drawIndexed(mesh.count, batch.count, 0, 0, batch.first);
+      pass.drawIndexed(batch.triangles ? batch.triangles * 3 : mesh.count, batch.count, 0, 0, batch.first);
     }
   };
 
@@ -571,8 +575,8 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
         indices: filled(INDEX_BUFFER, indices), count: indices.length,
       });
     },
-    addTarget(id, width, height) {
-      const texture = addTexture(id, width, height, format, "linear");
+    addTarget(id, width, height, filtering) {
+      const texture = addTexture(id, width, height, format, filtering);
       if (texture) soft.add(id);
       if (texture) targets.set(id, { texture, view: texture.createView(), width, height });
     },

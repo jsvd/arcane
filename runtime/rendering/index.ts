@@ -255,6 +255,7 @@ export {
 export type { SoundId, InstanceId, AudioBus, PlayOptions, SpatialOptions, PoolConfig, SoundSet, SoundSetDef } from "./audio.ts";
 export {
   loadSound,
+  uploadSound,
   loadSounds,
   playSound,
   playMusic,

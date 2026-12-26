@@ -894,6 +894,23 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function loadSound(path: string): SoundId;
   /**
+   * Make a sound from numbers, without a file. As with `uploadRgbaTexture()`, the name is what counts: the same one
+   * gives the sound that was made first. Work out the samples once and not in every frame.
+   *
+   * @param name - Any name that no other sound has.
+   * @param samples - From -1 to 1. For stereo, one list for the left and one for the right.
+   * @param options.rate - Samples per second. Default: 44100.
+   *
+   * @example
+   * const rate = 44100;
+   * const beep = uploadSound("beep", Float32Array.from({ length: rate / 5 }, (_, i) =>
+   *   Math.sin((i / rate) * 880 * Math.PI * 2) * 0.4 * (1 - i / (rate / 5))));
+   * playSound(beep);
+   */
+  export declare function uploadSound(name: string, samples: Float32Array | readonly [left: Float32Array, right: Float32Array], options?: {
+      rate?: number;
+  }): SoundId;
+  /**
    * Play a loaded sound effect and return an instance ID for later control.
    *
    * @param id - Sound handle from loadSound().
@@ -3087,6 +3104,13 @@ declare module "@arcane/runtime/rendering" {
       textureId: TextureId;
       /** Where the vertices are now, for example from `deformMesh()`. Default: at rest, which uploads nothing. */
       vertices?: Float32Array;
+      /**
+       * Draw only this many triangles, from the first. Then `vertices` and `colors` may end behind the last vertex that
+       * these need. So one mesh with room for a thousand sparks draws as many as there are. Default: all.
+       */
+      triangles?: number;
+      /** Red, green, blue and alpha of each vertex, from 0 to 1. They blend over a triangle and multiply `tint`. Default: white. */
+      colors?: Float32Array;
   };
   /**
    * Draw textured triangles this frame. They take part in layers, depth, masks, lights and materials like a sprite, and
@@ -3436,6 +3460,8 @@ declare module "@arcane/runtime/rendering" {
    *
    * @param width  Width in pixels
    * @param height Height in pixels
+   * @param options.filtering - How it looks when it is drawn at another size. `"linear"` (default) is soft. `"nearest"`
+   *   keeps pixels crisp: draw a small game into a small target, and the target four times as large into the window.
    * @returns Handle usable as both RenderTargetId and TextureId
    *
    * @example
@@ -3451,7 +3477,9 @@ declare module "@arcane/runtime/rendering" {
    *   drawSprite({ textureId: minimap, x: 10, y: 10, w: 128, h: 128 });
    * });
    */
-  export declare function createRenderTarget(width: number, height: number): RenderTargetId;
+  export declare function createRenderTarget(width: number, height: number, options?: {
+      filtering?: "nearest" | "linear";
+  }): RenderTargetId;
   /**
    * Draw into this render target from here until `endRenderTarget()`: sprites, tilemaps, text and shapes.
    *

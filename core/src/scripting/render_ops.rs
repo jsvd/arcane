@@ -283,10 +283,10 @@ fn op_remove_effect(state: &mut OpState, effect_id: u32) {
 
 /// Create an off-screen render target. Its ID is also a texture ID.
 #[deno_core::op2(fast)]
-fn op_create_render_target(state: &mut OpState, width: u32, height: u32) -> u32 {
+fn op_create_render_target(state: &mut OpState, width: u32, height: u32, smooth: bool) -> u32 {
     let mut b = bridge(state);
     let id = b.textures.add();
-    b.requests.push(Request::Target { id, width, height });
+    b.requests.push(Request::Target { id, width, height, smooth });
     id
 }
 
@@ -308,6 +308,18 @@ fn op_load_sound(state: &mut OpState, #[string] path: &str) -> u32 {
             Ok(data) => b.audio.push(AudioCommand::LoadSound { id, data }),
             Err(e) => eprintln!("[audio] Failed to read sound file {path}: {e}"),
         }
+    }
+    id
+}
+
+/// Take the bytes of a sound file that the game made. The same name is taken once.
+#[deno_core::op2(fast)]
+fn op_upload_sound(state: &mut OpState, #[string] name: &str, #[buffer] bytes: &[u8]) -> u32 {
+    let mut b = bridge(state);
+    // No path has a zero in it, so a file and a sound that was made can have the same name
+    let (id, new) = b.sounds.get(format!("\0{name}"));
+    if new {
+        b.audio.push(AudioCommand::LoadSound { id, data: bytes.to_vec() });
     }
     id
 }
@@ -460,6 +472,7 @@ deno_core::extension!(
         op_create_render_target,
         op_destroy_render_target,
         op_load_sound,
+        op_upload_sound,
         op_play_sound,
         op_place_sounds,
         op_stop_instance,

@@ -274,8 +274,8 @@ fn op_draw_mist(
 /// Layout: [texture_id, x, y, w, h, layer, uv_x, uv_y, uv_w, uv_h,
 ///          tint_r, tint_g, tint_b, tint_a, rotation, origin_x, origin_y,
 ///          flags, opacity, depth, shader_use]
-/// With a mesh, uv_x is its ID, uv_y says where its vertices begin, from 1, or is 0 for its own, and the
-/// other two are not used.
+/// With a mesh, uv_x is its ID, uv_y says where its vertices begin, from 1, or is 0 for its own, uv_w says the
+/// same of the colors of its vertices, and uv_h is the number of triangles to draw, or 0 for all.
 pub const SPRITE_STRIDE: usize = 21;
 
 /// Bits of the `flags` slot. Matches runtime/host/layout.ts.
@@ -293,9 +293,12 @@ const FLAG_MESH: u32 = 1 << 31;
 /// `vertices` is how many of them the pass had before those that came with this sprite.
 fn parse_sprite(s: &[f32], vertices: u32) -> SpriteCommand {
     let flags = s[17].to_bits();
+    let start = |slot: f32| slot.to_bits().checked_sub(1).map(|first| first + vertices);
     let mesh = (flags & FLAG_MESH != 0).then(|| MeshUse {
         id: s[6].to_bits(),
-        first_vertex: s[7].to_bits().checked_sub(1).map(|first| first + vertices),
+        first_vertex: start(s[7]),
+        first_color: start(s[8]),
+        triangles: s[9].to_bits(),
     });
     let uv = if mesh.is_some() { [0.0, 0.0, 1.0, 1.0] } else { [s[6], s[7], s[8], s[9]] };
     SpriteCommand {
@@ -334,7 +337,7 @@ fn parse_sprite(s: &[f32], vertices: u32) -> SpriteCommand {
 /// Values for each place: which sprite of the batch, 1 if it is upright, and its box. Matches runtime/host/layout.ts.
 const PLACE_STRIDE: usize = 8;
 
-/// `vertices` holds the positions of deformed meshes, two floats each. `places` says where some of the sprites are.
+/// `vertices` holds the positions of deformed meshes, two floats each, and the colors of vertices, four each. `places` says where some of the sprites are.
 #[deno_core::op2(fast)]
 fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8], #[buffer] vertices: &[u8], #[buffer] places: &[u8]) {
     with_pass(state, |pass| {
@@ -508,11 +511,13 @@ mod tests {
     fn parse_sprite_reads_a_mesh() {
         let mut slots: Vec<f32> = (0..SPRITE_STRIDE).map(|i| i as f32).collect();
         slots[6] = f32::from_bits(5);
+        slots[8] = f32::from_bits(21);
+        slots[9] = f32::from_bits(4);
         for (first, want) in [(0, None), (1, Some(100)), (8, Some(107))] {
             slots[7] = f32::from_bits(first);
             slots[17] = f32::from_bits((1 << 31) + 64 * ((1 << 25) - 1) + 16 + 4);
             let c = parse_sprite(&slots, 100);
-            assert_eq!(c.mesh, Some(MeshUse { id: 5, first_vertex: want }));
+            assert_eq!(c.mesh, Some(MeshUse { id: 5, first_vertex: want, first_color: Some(120), triangles: 4 }));
             assert_eq!([c.uv_x, c.uv_y, c.uv_w, c.uv_h], [0.0, 0.0, 1.0, 1.0]);
             assert_eq!((c.material_id, c.blend_mode, c.depth, c.flip_x), ((1 << 25) - 1, 1, Some(19.0), false));
         }

@@ -284,6 +284,7 @@ arcane/
 │   │   ├── wave.ts                — Building blocks: strike(), body(), noise(), tone(), filters, voice(), hall()
 │   │   ├── soundbook.ts, booth.mjs — Recipes into values, what is wrong with a sound, its module, and the files
 │   │   ├── wav.ts                 — Reads and writes WAV files, and measures them as ears would
+│   │   ├── wav-file.ts            — The bytes of a WAV file, also for uploadSound()
 │   │   ├── listen.ts              — listen(): what a player hears while a game runs, as one file
 │   │   ├── style.ts               — style.json: edges, outline and palette of a game, and what does not fit
 │   │   └── gallery.mjs, gallery-page.mjs, gallery-play.mjs — One page with every asset of a game, its license and whether the game loads it
@@ -302,14 +303,14 @@ arcane/
 │   │   ├── mist.ts                — drawMist(): mist on a floor that makes way for whoever walks
 │   │   ├── space-light.ts         — lightSpace(): lamps with a height for levels with several floors
 │   │   ├── material.ts            — createMaterial(): normal and emissive maps for sprites
-│   │   ├── mesh.ts                — drawMesh(): textured triangles, with vertices that may move
+│   │   ├── mesh.ts                — drawMesh(): textured triangles, with vertices that may move and have colors
 │   │   ├── loop.ts                — onFrame(), getDeltaTime()
 │   │   ├── text.ts                — drawText(), measureText(), loadFont(), getDefaultFont(), MSDF font support, wrapText(), drawTextWrapped(), drawTextAligned()
 │   │   ├── msdf-metrics.ts        — Glyph sizes of the built-in font, or read from the JSON of an atlas
 │   │   ├── typewriter.ts          — Text that appears letter by letter
 │   │   ├── floatingtext.ts        — Damage numbers and other text that rises and fades
 │   │   ├── animation.ts           — createAnimation(), updateAnimation(), drawAnimatedSprite()
-│   │   ├── audio.ts               — loadSound(), playSound(), playMusic(), stopInstance(), setVolume(), instance-based playback, spatial audio, bus mixing, crossfade, pooling
+│   │   ├── audio.ts               — loadSound(), uploadSound(), playSound(), playMusic(), stopInstance(), setVolume(), instance-based playback, spatial audio, bus mixing, crossfade, pooling
 │   │   ├── shader.ts              — createShaderFromSource(), setShaderParam(), createShader(), setShaderUniform(), getShaderUniformNames()
 │   │   ├── effects.ts             — 8 effect presets: outline, flash, dissolve, pixelate, hologram, water, glow, grayscale
 │   │   ├── sdf.ts                 — sdfEntity(): shapes from distance functions

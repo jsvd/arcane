@@ -25,6 +25,8 @@ export function _activeTargetSize(): { width: number; height: number } | null {
  *
  * @param width  Width in pixels
  * @param height Height in pixels
+ * @param options.filtering - How it looks when it is drawn at another size. `"linear"` (default) is soft. `"nearest"`
+ *   keeps pixels crisp: draw a small game into a small target, and the target four times as large into the window.
  * @returns Handle usable as both RenderTargetId and TextureId
  *
  * @example
@@ -40,9 +42,13 @@ export function _activeTargetSize(): { width: number; height: number } | null {
  *   drawSprite({ textureId: minimap, x: 10, y: 10, w: 128, h: 128 });
  * });
  */
-export function createRenderTarget(width: number, height: number): RenderTargetId {
+export function createRenderTarget(
+  width: number,
+  height: number,
+  options?: { filtering?: "nearest" | "linear" },
+): RenderTargetId {
   const size = { width: width | 0, height: height | 0 };
-  const id = host.load({ type: "target", ...size });
+  const id = host.load({ type: "target", ...size, filtering: options?.filtering ?? "linear" });
   sizes.set(id, size);
   return id;
 }

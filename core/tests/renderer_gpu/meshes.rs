@@ -44,7 +44,7 @@ fn game() -> Game {
 }
 
 fn as_mesh(id: u32, first_vertex: Option<u32>, sprite: SpriteCommand) -> SpriteCommand {
-    SpriteCommand { mesh: Some(MeshUse { id, first_vertex }), ..sprite }
+    SpriteCommand { mesh: Some(MeshUse { id, first_vertex, first_color: None, triangles: 0 }), ..sprite }
 }
 
 fn strip_at(x: f32, y: f32, first_vertex: Option<u32>, depth: Option<f32>) -> SpriteCommand {
@@ -252,6 +252,69 @@ fn a_mesh_without_all_its_vertices_is_left_out() {
     }]);
     shot.check("no mesh", 10, 10, [0, 0, 0, 255]);
     shot.check("the next sprite", 44, 44, RED_PX);
+}
+
+/// The corners of a square are red, green, blue and see-through white. Between them, the colors blend.
+#[test]
+#[ignore] // requires GPU
+fn vertices_have_colors_that_blend() {
+    let mut game = game();
+    game.stage.texture(NORMALS, [1, 1], &[FLAT], VALUES).unwrap();
+    game.stage.material(1, NORMALS, 0, 1.0);
+    let corners = [[0.8, 0.0, 0.0, 1.0], [0.0, 0.8, 0.0, 1.0], [0.0, 0.0, 0.8, 1.0], [1.0, 1.0, 1.0, 0.0f32]];
+    // As pairs, the way they come from TypeScript, behind a vertex of another mesh
+    let vertices: Vec<[f32; 2]> = std::iter::once([9.0, 9.0]).chain(corners.iter().flat_map(|c| [[c[0], c[1]], [c[2], c[3]]])).collect();
+    let square = SpriteCommand {
+        mesh: Some(MeshUse { id: QUAD, first_vertex: None, first_color: Some(1), triangles: 0 }),
+        ..rect(WHOLE, [1.0; 4], 0, None)
+    };
+    let mut draw = |sprite: SpriteCommand| game.draw(&[Pass { vertices: vertices.clone(), ..world(vec![sprite], vec![]) }]);
+    // Shares of the four corners: twice on the diagonal, which both triangles have, then near the second and the fourth
+    let places: [(u32, u32, [f32; 4]); 4] = [
+        (8, 8, [0.8672, 0.0, 0.1328, 0.0]), (32, 32, [0.4922, 0.0, 0.5078, 0.0]),
+        (56, 4, [0.1172, 0.8125, 0.0703, 0.0]), (4, 56, [0.1172, 0.0, 0.0703, 0.8125]),
+    ];
+    // 0.8 on a screen is this much light, by the sRGB standard
+    let light = |color: f32| if color == 0.8 { 0.6038 } else { color };
+    for (name, sprite, red) in [
+        ("plain", square.clone(), 1.0),
+        ("half of the red light", SpriteCommand { tint_r: color_of(0.5), ..square.clone() }, 0.5),
+        // It is see-through at a corner, so it has to be blended and is no cutout
+        ("with a depth", SpriteCommand { depth: Some(5.0), ..square.clone() }, 1.0),
+        ("with a material", SpriteCommand { material_id: 1, ..square.clone() }, 1.0),
+    ] {
+        let shot = draw(sprite);
+        for (x, y, shares) in places {
+            let mix = |channel: usize| -> f32 { (0..4).map(|i| shares[i] * light(corners[i][channel])).sum() };
+            let [r, g, b] = [mix(0) * red, mix(1), mix(2)].map(|light| (light * mix(3) * 255.0).round() as u8);
+            shot.check(name, x, y, [r, g, b, 255]);
+        }
+    }
+    // A shader of the game gets them as the tint
+    let shot = draw(SpriteCommand { shader_use: TINT_SHADER, ..square.clone() });
+    let pixel = |x, y| shot.target.get_pixel(&shot.pixels, x, y);
+    assert_ne!(pixel(4, 2), pixel(60, 8));
+}
+
+/// Only the first triangles are drawn, and only their vertices have to be there.
+#[test]
+#[ignore] // requires GPU
+fn a_part_of_a_mesh_needs_only_its_own_vertices() {
+    let mut game = game();
+    let part = |triangles, first_vertex| {
+        let red = SpriteCommand { texture_id: WHITE_TEX, tint_g: 0.0, tint_b: 0.0, ..strip_at(0.0, 0.0, None, None) };
+        SpriteCommand { mesh: Some(MeshUse { id: STRIP, first_vertex, first_color: None, triangles }), ..red }
+    };
+    // Two of eight columns have six vertices and end 12 to the right
+    let vertices = strip(8, [48.0, 24.0]).positions[..6].to_vec();
+    let mut look = |sprite: SpriteCommand| game.draw(&[Pass { vertices: vertices.clone(), ..world(vec![sprite], vec![]) }]);
+    let shot = look(part(4, Some(0)));
+    shot.check("in the part", 10, 10, RED_PX);
+    shot.check("after it", 14, 10, [0, 0, 0, 255]);
+    look(part(4, None)).check("at rest", 14, 10, [0, 0, 0, 255]);
+    for (name, triangles) in [("one column too many", 6), ("more than the mesh has", 17), ("far more", u32::MAX)] {
+        look(part(triangles, Some(0))).check(name, 10, 10, [0, 0, 0, 255]);
+    }
 }
 
 /// What 100 characters of 200 vertices take, at rest and moving, and 1,000 sprites next to them.

@@ -16,7 +16,7 @@ pub enum Request {
     Shader { id: u32, name: String, source: String },
     Effect { id: u32, name: String },
     RemoveEffect(u32),
-    Target { id: u32, width: u32, height: u32 },
+    Target { id: u32, width: u32, height: u32, smooth: bool },
     RemoveTarget(u32),
     /// The game has new code. Drop what the old code created, except the textures to `keep`.
     Reload { keep: HashSet<u32> },
@@ -78,7 +78,7 @@ impl Renderer {
                 }
             }
             Request::RemoveEffect(id) => self.postprocess.remove(id),
-            Request::Target { id, width, height } => self.create_render_target(id, width, height),
+            Request::Target { id, width, height, smooth } => self.create_render_target(id, width, height, smooth),
             Request::RemoveTarget(id) => self.destroy_render_target(id),
             Request::Reload { keep } => {
                 self.textures.retain(&keep);

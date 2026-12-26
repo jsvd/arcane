@@ -2,6 +2,7 @@ import { tween } from "../tweening/tween.ts";
 import { draft, takeSoundsEnded } from "../host/frame.ts";
 import { host } from "../host/index.ts";
 import { _refuseEffectInRule } from "../sim/rule-scope.ts";
+import { wavFile } from "../assets/wav-file.ts";
 
 /**
  * Opaque handle to a loaded sound. Returned by {@link loadSound}.
@@ -127,6 +128,39 @@ busVolumes.set("voice", 1.0);
  */
 export function loadSound(path: string): SoundId {
   return host.load({ type: "sound", path });
+}
+
+/**
+ * Make a sound from numbers, without a file. As with `uploadRgbaTexture()`, the name is what counts: the same one
+ * gives the sound that was made first. Work out the samples once and not in every frame.
+ *
+ * @param name - Any name that no other sound has.
+ * @param samples - From -1 to 1. For stereo, one list for the left and one for the right.
+ * @param options.rate - Samples per second. Default: 44100.
+ *
+ * @example
+ * const rate = 44100;
+ * const beep = uploadSound("beep", Float32Array.from({ length: rate / 5 }, (_, i) =>
+ *   Math.sin((i / rate) * 880 * Math.PI * 2) * 0.4 * (1 - i / (rate / 5))));
+ * playSound(beep);
+ */
+export function uploadSound(
+  name: string,
+  samples: Float32Array | readonly [left: Float32Array, right: Float32Array],
+  options?: { rate?: number },
+): SoundId {
+  const channels = samples instanceof Float32Array ? [samples] : samples;
+  const rate = options?.rate ?? 44100;
+  if (!Number.isInteger(rate) || rate < 1000 || rate > 192000) {
+    throw new Error(`uploadSound("${name}"): rate is ${rate}, and has to be a whole number from 1000 to 192000`);
+  }
+  const lengths = channels.map(({ length }) => length);
+  if (!lengths[0] || lengths.some((length) => length !== lengths[0])) {
+    throw new Error(`uploadSound("${name}"): every channel needs the same number of samples, and at least one. There are ${lengths.join(" and ")}`);
+  }
+  const wrong = channels.map((values) => values.findIndex((value) => !Number.isFinite(value))).find((at) => at >= 0);
+  if (wrong !== undefined) throw new Error(`uploadSound("${name}"): sample ${wrong} is not a finite number`);
+  return host.load({ type: "sound-bytes", name, bytes: wavFile(channels, rate) });
 }
 
 /**

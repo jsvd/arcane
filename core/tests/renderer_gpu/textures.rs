@@ -60,6 +60,24 @@ fn a_tiled_sprite_repeats_a_render_target() {
     }
 }
 
+/// Two halves, drawn eight times as large. Without smooth reading there is nothing between red and blue.
+#[test]
+#[ignore] // requires GPU
+fn a_render_target_can_be_crisp() {
+    for smooth in [true, false] {
+        let mut game = Game::new();
+        game.target_with(5, 8, smooth);
+        let halves = [([0.0, 0.0, 4.0, 8.0], RED), ([4.0, 0.0, 4.0, 8.0], BLUE)];
+        let paint = halves.map(|(at, color)| rect(at, color, 0, None)).to_vec();
+        let show = SpriteCommand { texture_id: 5, ..rect(WHOLE, [1.0; 4], 0, None) };
+        let shot = game.draw(&[Pass { target: Some(5), ..world(paint, vec![]) }, world(vec![show], vec![])]);
+        let row: Vec<_> = (0..64).map(|x| shot.target.get_pixel(&shot.pixels, x, 32)).collect();
+        assert_eq!([row[20], row[44]], [RED_PX, BLUE_PX], "smooth {smooth}");
+        let mixed = row.iter().filter(|pixel| ![RED_PX, BLUE_PX].contains(pixel)).count();
+        assert_eq!(mixed, if smooth { 8 } else { 0 }, "smooth {smooth}: {row:?}");
+    }
+}
+
 #[test]
 #[ignore] // requires GPU
 fn only_tiled_sprites_mix_opposite_edges() {

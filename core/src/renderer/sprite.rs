@@ -84,7 +84,7 @@ impl SpriteCommand {
         if self.depth.is_none() {
             Phase::Flat
         } else if self.soft || self.blend_mode != BLEND_ALPHA || self.shader_use != 0
-            || self.tint_a * self.opacity < 1.0
+            || self.tint_a * self.opacity < 1.0 || self.mesh.is_some_and(|mesh| mesh.first_color.is_some())
         {
             Phase::Translucent
         } else {
@@ -244,6 +244,15 @@ fn blend_state_for(mode: u8) -> wgpu::BlendState {
     }
 }
 
+/// What the vertices of a draw are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum Shape {
+    Quad,
+    Mesh,
+    /// With the colors of its vertices in slot 3.
+    ColoredMesh,
+}
+
 /// A fragment shader for instanced sprites with its pipelines.
 pub(super) struct SpriteShader {
     name: &'static str,
@@ -253,11 +262,13 @@ pub(super) struct SpriteShader {
     functions: [&'static str; 3],
     /// Fragment functions for meshes, in the same order.
     mesh_functions: [&'static str; 2],
+    /// Vertex function of meshes with colors.
+    colored_vertex: &'static str,
     format: wgpu::TextureFormat,
     /// Whether slot 2 has a [`PlaceInstance`] for every sprite. Meshes have their UVs there.
     places: bool,
-    /// By blend mode, phase, use of the stencil, and whether it is for meshes. Each is made when it is first needed.
-    pipelines: RefCell<HashMap<(u8, Phase, Stencil, bool), wgpu::RenderPipeline>>,
+    /// By blend mode, phase, use of the stencil, and shape. Each is made when it is first needed.
+    pipelines: RefCell<HashMap<(u8, Phase, Stencil, Shape), wgpu::RenderPipeline>>,
 }
 
 impl SpriteShader {
@@ -272,9 +283,10 @@ impl SpriteShader {
         format: wgpu::TextureFormat,
         blend_modes: std::ops::RangeInclusive<u8>,
     ) -> Self {
-        let shader = Self { name, layout, module, functions, mesh_functions, format, places: false, pipelines: RefCell::default() };
+        let colored_vertex = if functions[0] == "vs_material" { "vs_material_colored" } else { "vs_colored" };
+        let shader = Self { name, layout, module, functions, mesh_functions, colored_vertex, format, places: false, pipelines: RefCell::default() };
         for blend in blend_modes {
-            shader.pipeline(device, blend, Phase::Flat, Stencil::Absent, false);
+            shader.pipeline(device, blend, Phase::Flat, Stencil::Absent, Shape::Quad);
         }
         shader
     }
@@ -285,22 +297,23 @@ impl SpriteShader {
         format: wgpu::TextureFormat,
     ) -> Self {
         let mesh_functions = [functions[1], functions[2]];
-        Self { name, layout, module, functions, mesh_functions, format, places: true, pipelines: RefCell::default() }
+        Self { name, layout, module, functions, mesh_functions, colored_vertex: functions[0], format, places: true, pipelines: RefCell::default() }
     }
 
     pub fn pipeline(
-        &self, device: &wgpu::Device, blend: u8, phase: Phase, stencil: Stencil, mesh: bool,
+        &self, device: &wgpu::Device, blend: u8, phase: Phase, stencil: Stencil, shape: Shape,
     ) -> wgpu::RenderPipeline {
         let mut pipelines = self.pipelines.borrow_mut();
-        let create = || self.create(device, blend, phase, stencil, mesh);
-        pipelines.entry((blend, phase, stencil, mesh)).or_insert_with(create).clone()
+        let create = || self.create(device, blend, phase, stencil, shape);
+        pipelines.entry((blend, phase, stencil, shape)).or_insert_with(create).clone()
     }
 
     fn create(
-        &self, device: &wgpu::Device, blend: u8, phase: Phase, stencil: Stencil, mesh: bool,
+        &self, device: &wgpu::Device, blend: u8, phase: Phase, stencil: Stencil, shape: Shape,
     ) -> wgpu::RenderPipeline {
         let [vertex, plain, cutout] = self.functions;
-        let [plain, cutout] = if mesh { self.mesh_functions } else { [plain, cutout] };
+        let [plain, cutout] = if shape == Shape::Quad { [plain, cutout] } else { self.mesh_functions };
+        let vertex = if shape == Shape::ColoredMesh { self.colored_vertex } else { vertex };
         let fragment = if phase == Phase::Cutout || stencil.is_area() { cutout } else { plain };
         // Vertex buffer layouts
         let vertex_layout = wgpu::VertexBufferLayout {
@@ -368,12 +381,18 @@ impl SpriteShader {
             step_mode: wgpu::VertexStepMode::Instance,
             attributes: &wgpu::vertex_attr_array![8 => Float32x4, 9 => Float32x4],
         };
-        let (streams, positions, uvs);
-        let buffers: &[wgpu::VertexBufferLayout] = if mesh {
+        let (streams, positions, uvs, colors);
+        let buffers: &[wgpu::VertexBufferLayout] = if shape != Shape::Quad {
             positions = wgpu::vertex_attr_array![0 => Float32x2];
             uvs = wgpu::vertex_attr_array![1 => Float32x2];
-            streams = [mesh_stream(&positions), instance_layout, mesh_stream(&uvs)];
-            &streams
+            colors = wgpu::vertex_attr_array![8 => Float32x4];
+            let colors = wgpu::VertexBufferLayout {
+                array_stride: std::mem::size_of::<[f32; 4]>() as wgpu::BufferAddress,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &colors,
+            };
+            streams = [mesh_stream(&positions), instance_layout, mesh_stream(&uvs), colors];
+            &streams[..if shape == Shape::ColoredMesh { 4 } else { 3 }]
         } else if self.places {
             &[vertex_layout, instance_layout, places]
         } else {
@@ -381,7 +400,7 @@ impl SpriteShader {
         };
 
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(&format!("{}_pipeline_{blend}_{phase:?}_{stencil:?}_{}", self.name, if mesh { "mesh" } else { "quad" })),
+            label: Some(&format!("{}_pipeline_{blend}_{phase:?}_{stencil:?}_{shape:?}", self.name)),
             layout: Some(&self.layout),
             vertex: wgpu::VertexState {
                 module: &self.module,
@@ -801,7 +820,7 @@ impl SpritePipeline {
             let in_space = space_lights.is_some() && c.place.is_some() && c.shader_use == 0 && c.mesh.is_none();
             (c.shader_use, c.blend_mode.min(3), c.texture_id, c.repeat, c.material_id, c.phase(), c.mesh, in_space)
         };
-        let mut current: Option<(Shader, u8, Phase, bool)> = None;
+        let mut current: Option<(Shader, u8, Phase, Shape)> = None;
         let mut quad_is_set = true;
         // Group 2 of sprites with a material and of those in space, made for the first of them
         let mut material_lighting: Option<wgpu::BindGroup> = None;
@@ -818,7 +837,11 @@ impl SpritePipeline {
             let first = next;
             next += batch.len();
             let (shader, blend, tex_id, repeat, material_id, phase, mesh, in_space) = state(&batch[0]);
-            let has_mesh = mesh.is_some();
+            let shape = match mesh {
+                None => Shape::Quad,
+                Some(MeshUse { first_color: None, .. }) => Shape::Mesh,
+                Some(_) => Shape::ColoredMesh,
+            };
             let mesh = match mesh {
                 None => None,
                 Some(used) => match self.meshes.get(&used.id).and_then(|mesh| mesh.find(used, vertices)) {
@@ -834,10 +857,10 @@ impl SpritePipeline {
                 });
 
             let wanted = match (shader, material) {
-                (0, _) if in_space => (Shader::Space, blend, phase, has_mesh),
-                (0, None) => (Shader::Plain, blend, phase, has_mesh),
-                (0, Some(_)) => (Shader::Material, blend, phase, has_mesh),
-                _ => (Shader::Custom(shader), blend, phase, has_mesh),
+                (0, _) if in_space => (Shader::Space, blend, phase, shape),
+                (0, None) => (Shader::Plain, blend, phase, shape),
+                (0, Some(_)) => (Shader::Material, blend, phase, shape),
+                _ => (Shader::Custom(shader), blend, phase, shape),
             };
             if current != Some(wanted) {
                 let source = match wanted.0 {
@@ -849,7 +872,7 @@ impl SpritePipeline {
                         None => continue, // skip batch if shader not loaded
                     },
                 };
-                render_pass.set_pipeline(&source.pipeline(device, wanted.1, phase, stencil, has_mesh));
+                render_pass.set_pipeline(&source.pipeline(device, wanted.1, phase, stencil, shape));
                 stats.pipelines += 1;
 
                 // Group 2 has another layout for materials, and one more for sprites in space
@@ -902,17 +925,19 @@ impl SpritePipeline {
                 render_pass.set_vertex_buffer(2, buffer.slice(..));
             }
             let count = batch.len() as u32;
-            if let Some((mesh, positions)) = mesh {
-                let positions = positions.map(|moved| {
-                    let contents = bytemuck::cast_slice(moved);
+            if let Some(mesh) = mesh {
+                let mut upload = |label, pairs: Option<&[[f32; 2]]>| pairs.map(|pairs| {
+                    let contents = bytemuck::cast_slice(pairs);
                     stats.vertex_bytes += contents.len() as u64;
                     device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                        label: Some("mesh_position_buffer"),
+                        label: Some(label),
                         contents,
                         usage: wgpu::BufferUsages::VERTEX,
                     })
                 });
-                mesh.draw(render_pass, positions.as_ref(), count);
+                let positions = upload("mesh_position_buffer", mesh.positions);
+                let colors = upload("mesh_color_buffer", mesh.colors);
+                mesh.draw(render_pass, positions.as_ref(), colors.as_ref(), count);
                 quad_is_set = false;
             } else {
                 if !quad_is_set {

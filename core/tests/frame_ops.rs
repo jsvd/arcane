@@ -113,7 +113,7 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
         if *rgba == [255, 0, 0, 128]));
     assert!(matches!(image, Request::Texture { id: 2, sampling: COLORS, source: TextureSource::File(path) }
         if Path::new(path) == Path::new("/game/hero.png")));
-    assert!(matches!(target, Request::Target { id: 3, width: 32, height: 16 }));
+    assert!(matches!(target, Request::Target { id: 3, width: 32, height: 16, smooth: true }));
     assert!(matches!(shader, Request::Shader { id: 1, source, .. } if source == "source"));
     assert!(matches!(effect, Request::Effect { id: 1, name } if name == "crt"));
     assert!(matches!(normal, Request::Texture { id: 4, sampling: VALUES, source: TextureSource::File(path) }
@@ -138,7 +138,7 @@ fn a_mesh_is_loaded_once_and_only_its_vertices_come_with_each_frame() {
         let b = bridge.borrow();
         let [pass] = &b.frame.passes[..] else { panic!("{:?}", b.frame.passes) };
         let [still, first, sprite, second, masked] = &pass.sprites[..] else { panic!("{:?}", pass.sprites) };
-        let mesh = |first_vertex| Some(MeshUse { id: 1, first_vertex });
+        let mesh = |first_vertex| Some(MeshUse { id: 1, first_vertex, first_color: None, triangles: 0 });
         assert_eq!([still.mesh, first.mesh, sprite.mesh, second.mesh], [mesh(None), mesh(Some(0)), None, mesh(Some(3))]);
         // Mirrored by a negative width, around the origin of the mesh
         assert_eq!([still.x, still.y, still.w, still.h, still.rotation], [5.0, 6.0, -2.0, 2.0, 0.5]);

@@ -771,7 +771,9 @@ declare module "@arcane/runtime/testing" {
       deformed: boolean;
       /** Where each vertex is, in the units of `x` and `y`. */
       vertices: [number, number][];
-      /** Three vertices for each triangle. */
+      /** Red, green, blue and alpha of each vertex. Undefined without `colors`. */
+      colors?: [number, number, number, number][];
+      /** Three vertices for each triangle that is drawn. */
       triangles: [number, number, number][];
   };
   /** One triangle, or one line with a thickness. Circles and other shapes are made of these. */

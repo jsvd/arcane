@@ -56,6 +56,18 @@ struct VertexOutput {
 
 @vertex
 fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
+    return place_vertex(vertex, instance);
+}
+
+// A mesh with a color for each vertex.
+@vertex
+fn vs_colored(vertex: VertexInput, instance: InstanceInput, @location(8) color: vec4<f32>) -> VertexOutput {
+    var out = place_vertex(vertex, instance);
+    out.tint = out.tint * vec4<f32>(to_linear(color.rgb), color.a);
+    return out;
+}
+
+fn place_vertex(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
     var out: VertexOutput;
 
     let rotation = instance.rotation_origin.x;
