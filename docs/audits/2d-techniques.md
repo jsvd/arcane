@@ -5,7 +5,7 @@ For [#178](https://github.com/jsvd/arcane/issues/178), 25 December 2026. What wo
 **First impressions.** The maintainer tried both demos on his iPhone on 25 December:
 
 - **Mist:** "interesting may be worth keeping, it is very pixelated". It is smooth since then, with a button for the first look. Later that day: "Make way looks very clean and fluid in the smooth mist", and 0.10 ms to move the air and 0.16 ms to draw it on his phone. **It is in the engine now**, as [`drawMist()`](../spatial.md#mist).
-- **Stretch and lag:** "weird looking, not sure if it's the demo that doesn't help convey it". A wooden puppet does not bend, so the demo is a poor one for this. **The advice below to plan an issue for it is withdrawn** until somebody wants it for a figure that is soft.
+- **Stretch and lag:** "weird looking, not sure if it's the demo that doesn't help convey it". A wooden puppet does not bend, so the demo is a poor one for this. **The advice below to plan an issue for it is withdrawn**, and the demo is [no longer here](../../scripts/papers/README.md#stretch-and-lag).
 
 ## Recommendation
 
