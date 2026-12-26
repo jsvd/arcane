@@ -484,7 +484,7 @@ arcane/
 │   ├── lighting/                  — Study of light between stacked floors, with a rejected prototype of probes: see docs/audits. Its scene also checks lightSpace(), check-skips.mjs shows that skipped boxes change no pixel, and benchmark/ times all lights on a graphics chip
 │   ├── papers/                    — Demo of a technique from papers, outside the engine: mist that makes way for people: see its README and docs/audits
 │   ├── layers/                    — Rejected prototype that splits a picture into layers, meshes from alpha, and its test character: see docs/audits
-│   ├── physics/                   — Study of RFC 2: a game that uses runtime/bodies, times, and the comparison with Rust, as a native program and as WebAssembly
+│   ├── physics/                   — Study of RFC 2: a game that uses runtime/bodies, times, and the comparison with Rust, as a native program and as WebAssembly. motion.test.ts keeps its scenes the same to the last bit
 │   ├── studio/                    — RFC 3, on trial: a page to play, point, write notes and try changes, and the same as tools of an MCP server. any-game.ts is the adapter of every game of its own, and gatehouse.ts that of the demo
 │   ├── trials/                    — Trials with fresh agents: guide/ asks what the guide and the questions about rules are worth. maintenance/ has the plan, harness and results of ten changes in three arms
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)

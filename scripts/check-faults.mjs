@@ -79,6 +79,7 @@ const BRIDGE = "demos/two-storey-ruin/bridge.test.ts";
 const PULL_REQUEST = "scripts/promises/pull-request.test.ts";
 const BRANCHES = "runtime/testing/branches.test.ts";
 const BALLS = "runtime/bodies/narrow.test.ts";
+const BODIES = "runtime/bodies/behavior.test.ts";
 const ENCOUNTER_BRANCHES = "demos/roguelike/branches.test.ts";
 const BROWSER = "runtime/browser/browser.test.ts";
 const SOUND = "runtime/rendering/audio.test.ts";
@@ -1348,6 +1349,38 @@ const faults = [
     from: "const t = length < 1e-12 ? 0 :",
     to: "const t = ax === bx && ay === by ? 0 :",
     caughtBy: [[BALLS, "gives real numbers for any triangle, also without area", /any bits, case/]],
+  },
+  {
+    name: "solver-in-a-hurry",
+    breaks: "Bodies move a little differently than when the physics in Rust confirmed them, so old recordings go on differently",
+    file: "runtime/bodies/solve.ts",
+    from: "const ROUNDS = 10;",
+    to: "const ROUNDS = 9;",
+    caughtBy: [["scripts/physics/motion.test.ts", "is the same to the last bit as when the physics in Rust confirmed it: random mix 1", /24ad6a5a4f6bd139/]],
+  },
+  {
+    name: "asleep-in-the-air",
+    breaks: "With weak gravity a body stops in the air, because it is slow there",
+    file: "runtime/bodies/solve.ts",
+    from: "const scale = clamp(pull / 40, 0.001, 1);",
+    to: "const scale = 1;",
+    caughtBy: [[BODIES, "never comes to a body in the air, also when it is slow at the top of a throw", /gravity 1, thrown with 0/]],
+  },
+  {
+    name: "asleep-on-a-beam",
+    breaks: "A crate goes on sleeping in the air after the beam below it has turned away",
+    file: "runtime/bodies/solve.ts",
+    from: "vx !== 0 || vy !== 0 || spin !== 0;",
+    to: "vx !== 0 || vy !== 0;",
+    caughtBy: [[BODIES, "wakes and sinks with a beam that begins to turn, however slowly", /it is still at/]],
+  },
+  {
+    name: "heavy-to-turn",
+    breaks: "A disc turns as if all its mass were on its rim",
+    file: "runtime/bodies/solve.ts",
+    from: "return 0.5 * mass * shape.radius * shape.radius;",
+    to: "return mass * shape.radius * shape.radius;",
+    caughtBy: [[BODIES, "says how hard it is to turn: worked out by hand for a disc and a square, and a box that never turns", /is not within/]],
   },
   {
     name: "lost-lineage",

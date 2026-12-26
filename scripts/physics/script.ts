@@ -155,3 +155,10 @@ export function playLifts(ticks: number) {
   }
   return { script: `${script.lines.join("\n")}\n`, motion, physics };
 }
+
+/** Every kind of body and joint, as scripts for Rust and as motion of the solver in TypeScript. */
+export const scenes: Readonly<Record<string, () => { script: string; motion: number[][] }>> = {
+  ...Object.fromEntries([10, 100, 500].map((bodies) => [`yard with ${bodies} bodies`, () => playYard(bodies, bodies === 500 ? 300 : 600)])),
+  ...Object.fromEntries([1, 2, 3, 4, 5].map((seed) => [`random mix ${seed}`, () => playMix(seed, 400)])),
+  "slow lifts": () => playLifts(600),
+};

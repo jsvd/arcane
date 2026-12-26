@@ -66,18 +66,22 @@ These are not proofs, but they cover many cases and [engine guarantees](engine-g
 
 The last row is the strongest evidence there is that the port behaves like the old solver. It is also what lets someone make the port faster without changing a game.
 
-## Behavior that no TypeScript test names
+## Behavior that only Rust tested
 
-From the names of all 161 tests in [physics_tests.rs](../../core/tests/physics_tests.rs), compared with the tests here and with `behavior.test.ts` on `feat/148-only-typescript`. Only the code of the tests in this table was read. **All of these held** when a script tried them on the port. It is not kept, so they are examples of one day and no tests:
+From the names of all 161 tests in [physics_tests.rs](../../core/tests/physics_tests.rs), compared with the tests in TypeScript. **Each row has a test now**, in [behavior.test.ts](../../runtime/bodies/behavior.test.ts), with the scenes and limits of the Rust test:
 
-| What | Tried with |
+| What | Tested with |
 | --- | --- |
-| A stack falls asleep under weak and strong gravity | 5 to 980 units per second², three boxes |
+| A stack falls asleep under weak and strong gravity, and does not sink | 5 to 980 units per second², three boxes |
 | A body in the air never falls asleep | Gravity from 1 to 400, dropped and thrown up |
-| A fixed body with a speed takes along what lies on it, like a belt | 19.95 of 20 units in 4 seconds |
+| A fixed body with a speed takes along what lies on it, like a belt | 20 units in 4 seconds, to within 0.5 |
 | A box that sleeps on a beam goes down with it when the beam turns | 0.05, 0.3 and 10 radians per second |
-| Moments of inertia | A circle and a square, worked out by hand |
+| Moments of inertia | A disc and a square, worked out by hand, and a box that never turns |
 | Where a contact is | A box on the ground, on a box and on a polygon |
+
+**Where a contact is** has a weaker test than the one in Rust, on purpose. That one asked for the middle of the part that two boxes share, from a function that the engine did not use for a tick. A tick reports one of the two corners in both solvers. So the test asks for the right side, and a spot within the shared part.
+
+The file also has tests of friction, of crowds, of ropes and of a seesaw, from the same list.
 
 Tests of ops, recycled IDs, the grid that finds pairs, and frames of uneven length went with what they tested. Bodies have names, and a tick has one length.
 
@@ -85,8 +89,8 @@ Tests of ops, recycled IDs, the grid that finds pairs, and frames of uneven leng
 
 1. **Time.** The playground takes at most 4 ms for a tick with 100 awake bodies on the maintainer's computer. If not, [RFC 2](../rfcs/0002-physics-in-the-world.md#if-this-is-wrong) says what then. **Measured on 26 December:** a median of 2.11 ms and 95% below 2.37 ms, with 115 awake bodies. [The slowest of 2,399 ticks](../rfcs/0002-physics-in-the-world.md#on-the-maintainers-computer) took 4.09 ms, so this holds for the usual tick and not for each one.
 2. **The tests of this audit move with the solver**: `narrow.test.ts`, `fast.test.ts` and the four faults. They pass in Node and in embedded V8.
-3. **The motion is frozen.** While Rust is still there and `study.mjs exact` passes, a test gets the hashes of its scenes. Later changes of the solver are then compared with those.
-4. **The behavior in the table above has tests.**
+3. **The motion is frozen. Done:** [motion.test.ts](../../scripts/physics/motion.test.ts) compares the hashes of nine scenes, 2,510,400 numbers. `study.mjs exact` also asks for these hashes, right after it compared the same numbers with those of Rust. Later changes of the solver are compared with them.
+4. **The behavior in the table above has tests. Done.**
 5. **A pull request of its own** removes the Rust physics. With it go `scripts/kani`, its workflow, and its row in [What a check shows](../verification.md). It names the last revision with Rust, so that the proofs and the [study](../../scripts/physics/study.mjs) can still be run from there.
 
 **`feat/148-only-typescript` is not that pull request yet.** It brings the new physics and removes the old one at once. It deletes the proofs without these tests: the 103,212 balls are gone, and of the 1,920 flights two are left. Its copy of engine guarantees still speaks of the Rust test.
