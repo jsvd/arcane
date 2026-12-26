@@ -72,7 +72,7 @@ describe("the page with all assets", () => {
     assert.equal(run(join(root, "demos/knight"), "--play", join(root, "demos/knight/knight-visual.ts"), "--out", knight).status, 0);
     const [sheet, glow] = read(knight);
     assert.deepEqual(sheet.animations.map(({ name, fps, frames }) => [name, fps, frames.length]), [["idle", 2, 2], ["walk", 8, 4], ["attack", 10, 3]]);
-    assert.deepEqual([sheet.license, sheet.use, glow.use, read(knight).length], ["Apache-2.0", "loaded", "loaded", 2]);
+    assert.deepEqual([sheet.license, sheet.use, glow.use, read(knight).length], ["Apache-2.0", "loaded", "named", 2], "the demo draws without the glow");
     const museum = run(join(root, "demos/museum-cat"), "--out", cat);
     assert.equal(museum.status, 0);
     assert.match(museum.output, /Loaded in five seconds of src\/visual\.ts, and so downloaded by a browser build: 68 files/);
