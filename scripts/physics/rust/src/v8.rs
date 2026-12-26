@@ -28,6 +28,12 @@ fn op_study_read(#[string] path: &str) -> String {
     std::fs::read_to_string(path).unwrap()
 }
 
+#[deno_core::op2]
+#[buffer]
+fn op_study_read_bytes(#[string] path: &str) -> Vec<u8> {
+    std::fs::read(path).unwrap()
+}
+
 /// An empty world with gravity.
 #[deno_core::op2]
 #[buffer]
@@ -96,7 +102,7 @@ fn from_text(text: &str) -> Vec<u8> {
         .collect()
 }
 
-deno_core::extension!(study_ext, ops = [op_study_say, op_study_cpu, op_study_read, op_study_empty, op_study_step_bytes, op_study_step_text, op_study_text, op_study_motion]);
+deno_core::extension!(study_ext, ops = [op_study_say, op_study_cpu, op_study_read, op_study_read_bytes, op_study_empty, op_study_step_bytes, op_study_step_text, op_study_text, op_study_motion]);
 
 pub fn run(path: &str) {
     let mut runtime = JsRuntime::new(RuntimeOptions {
