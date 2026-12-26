@@ -84,6 +84,12 @@ check || { echo "  FAIL: arcane check refuses the script of docs/sculpting.md"; 
 sed -i.bak 's/directions: 8/directions: "all"/' "$PROJECT/tools/mole.ts"
 { check || true; } | grep "TS2322" > /dev/null || { echo "  FAIL: arcane check finds no mistake in a sculpture"; exit 1; }
 rm "$PROJECT/tools/mole.ts" "$PROJECT/tools/mole.ts.bak"
+# The same for the scripts of the guide for sounds
+for name in forge listen; do
+  NAME=$name node -e 'const [, script] = new RegExp("```typescript\\n(// tools/" + process.env.NAME + "[^]*?)```").exec(require("fs").readFileSync(process.argv[1], "utf8")); process.stdout.write(script)' "$PROJECT/docs/making-sounds.md" > "$PROJECT/tools/$name.ts"
+done
+check || { echo "  FAIL: arcane check refuses the scripts of docs/making-sounds.md"; exit 1; }
+rm "$PROJECT/tools/forge.ts" "$PROJECT/tools/listen.ts"
 
 # 5. Run describe (headless agent protocol)
 echo "[5/7] Running arcane describe and building for browsers..."

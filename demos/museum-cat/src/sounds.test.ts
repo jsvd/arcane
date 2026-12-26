@@ -2,6 +2,7 @@
  * What is heard, by its numbers: every event that matters has a sound, none is broken or late, louder means more, near is
  * louder than far. How it sounds, only ears can say: `tools/listen.ts` writes a room into a file for them.
  */
+import { museumCat } from "../assets/sounds/museum-cat.ts";
 import { assert, describe, it, recordFrame } from "../../../runtime/testing/index.ts";
 import { T } from "./config.ts";
 import { hearAt } from "./ears.ts";
@@ -14,9 +15,8 @@ import type { Mood } from "./music.ts";
 import { robTheShelves } from "./pilot.ts";
 import { playOn, withCat } from "./play.ts";
 import { SOUND } from "./progress.ts";
-import { SOUND_FACTS } from "./sound-facts.ts";
-import type { SoundName } from "./sound-facts.ts";
 import { createHearing, loadSounds, nameOfSound, setLoudness, soundsOf, uiSound } from "./sounds.ts";
+import type { SoundName } from "./sounds.ts";
 import { NOISES, startOf } from "./state.ts";
 import type { Guard, State } from "./state.ts";
 import { BAR, LENGTH, notesAt } from "./tune.ts";
@@ -32,7 +32,7 @@ const soundsWith = (events: object[], state: State = startOf(), before = state, 
   played(() => soundsOf(hearing, events.map((event) => ({ ...base, ...event })) as never, before, state, EARS));
 const noise = (what: string, at = EARS.cat): Play[] => soundsWith([{ type: "noise", what, ...at, reach: 1 }]);
 /** In dB, as it comes out. */
-const loudOf = ({ name, volume }: Play): number => SOUND_FACTS[name].loud + 20 * Math.log10(volume);
+const loudOf = ({ name, volume }: Play): number => museumCat.sounds[name].loud + 20 * Math.log10(volume);
 const guards = (state: State, change: Partial<Guard>): State => ({ ...state, guards: state.guards.map((guard) => ({ ...guard, ...change })) });
 
 describe("the files", () => {

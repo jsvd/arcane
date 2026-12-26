@@ -932,6 +932,38 @@ declare module "@arcane/runtime/rendering" {
    * @returns Unique instance ID for controlling this sound instance, or 0 if a full pool rejected it.
    */
   export declare function playSoundAt(id: SoundId, options: SpatialOptions): InstanceId;
+  /** Sounds by name, as `sounds()` of `runtime/assets/sound.ts` writes them. One name may have several files. */
+  export type SoundSetDef = Readonly<{
+      id: string;
+      sounds: Readonly<Record<string, Readonly<{
+          files: readonly string[];
+          seconds: number;
+      }>>>;
+  }>;
+  /** Loaded by {@link loadSounds}. */
+  export type SoundSet<Name extends string = string> = Readonly<{
+      /** Play a sound as {@link playSound} does. If it has several files, they take turns, so that steps do not repeat like a machine. */
+      play(name: Name, options?: PlayOptions): InstanceId;
+      /** The same at a place in the world, as {@link playSoundAt} does. */
+      playAt(name: Name, options: SpatialOptions): InstanceId;
+  }>;
+  /**
+   * Load all sounds of a module that `sounds()` made. A wrong name is a type error.
+   *
+   * @param def - From the module.
+   * @param options - `basePath` is the folder of the files, relative to the game entry file.
+   *
+   * @example
+   * const forgeSounds = loadSounds({
+   *   id: "forge",
+   *   sounds: { hammer: { files: ["hammer-1.wav", "hammer-2.wav"], seconds: 0.7 } },
+   * }, { basePath: "assets/sounds/" });
+   *
+   * forgeSounds.play("hammer", { volume: 0.6 });
+   */
+  export declare function loadSounds<Def extends SoundSetDef>(def: Def, options?: {
+      basePath?: string;
+  }): SoundSet<keyof Def["sounds"] & string>;
   /**
    * Crossfade from current music to a new track.
    * Tweens the old music volume down and new music volume up over the specified duration.

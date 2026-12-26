@@ -1,6 +1,6 @@
 # Audio
 
-> **Tip:** Use `/sound explosion laser` to find and download sound packs from Asset Palace. The skill generates ready-to-use code.
+> **Tip:** Use `/sound explosion laser` to find and download sound packs from Asset Palace. The skill generates ready-to-use code. Or [make your own](making-sounds.md) with a script.
 
 ## Loading & Playing Sounds
 
