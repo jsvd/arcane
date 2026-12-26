@@ -20,6 +20,6 @@ describe("the folder with the playable demos", () => {
     for (const link of links) assert.ok(existsSync(join(out, link, "index.html")), link);
     // It will lie at /arcane/
     assert.doesNotMatch(page, /(href|src)="\//);
-    assert.match(page, /tried only in Chromium/);
+    assert.match(page, /Firefox, Windows and Android were not tried/);
   });
 });
