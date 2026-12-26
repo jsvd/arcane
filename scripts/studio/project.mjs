@@ -102,8 +102,12 @@ export function openProject({ folder = ARCANE, work } = {}) {
       const next = `${target}.next`;
       rmSync(next, { recursive: true, force: true });
       mkdirSync(next, { recursive: true });
-      const tar = execFileSync("git", ["archive", tree, ...needs(tree)], { cwd: folder, maxBuffer: 1 << 28 });
-      execFileSync("tar", ["-xf", "-"], { cwd: next, input: tar }); // Not -C: some tars take C: for the name of a computer
+      // As a file, because the tar of macOS closes a pipe before it has read the zeros at the end, and Node then says EPIPE.
+      // And as a name without a folder, because some tars take C: for the name of a computer
+      const archive = join(next, "version.tar");
+      execFileSync("git", ["archive", "-o", archive, tree, ...needs(tree)], { cwd: folder });
+      execFileSync("tar", ["-xf", "version.tar"], { cwd: next });
+      rmSync(archive);
       if (isOwn) {
         writeFileSync(join(next, kind.adapter), adapter);
         symlinkSync(join(engine, "scripts"), join(next, "scripts"), "junction");

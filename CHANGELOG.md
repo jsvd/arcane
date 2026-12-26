@@ -13,6 +13,10 @@ All notable changes to Arcane are documented here.
 - **Pinball** — a new demo with flippers, bumpers and lanes. It goes five seconds back at any time, because the table is plain data
 - **The physics playground** — also goes back in time, and plays in a browser. Ropes and balls come to rest
 
+### Fixed
+
+- **`arcane studio` on a Mac** — it could fail to open with `spawnSync tar EPIPE`, now and then
+
 ## [0.27.0] - 2026-12-26
 
 The largest change so far. **Rules, saves and tests are written in a new way, and the old one is gone.** [Upgrading a game](docs/upgrading.md) goes through it in the order in which you meet it, with the messages that you see. [Play the demos](https://jsvd.github.io/arcane/) in a browser, first of all [The Museum Cat](demos/museum-cat/README.md).
