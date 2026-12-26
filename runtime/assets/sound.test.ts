@@ -135,7 +135,7 @@ describe("a WAV file", () => {
     new DataView(extra.buffer).setUint32(24, 44100, true);
     const read = decodeWav(extra)!;
     assert.deepEqual([read.rate, read.values.length], [44100, 3]);
-    assert.equal(decodeWav(new TextEncoder().encode("OggS is another kind of file, and longer than a header of WAV")), null);
+    assert.equal(decodeWav(new Uint8Array(60).fill(79)), null);
   });
 
   it("is measured as an ear would", () => {

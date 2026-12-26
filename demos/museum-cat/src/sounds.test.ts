@@ -36,19 +36,12 @@ const loudOf = ({ name, volume }: Play): number => museumCat.sounds[name].loud +
 const guards = (state: State, change: Partial<Guard>): State => ({ ...state, guards: state.guards.map((guard) => ({ ...guard, ...change })) });
 
 describe("the files", () => {
-  const facts = Object.entries(SOUND_FACTS);
-  it("are not cut off, do not click at their ends, and are no longer than they need to be", () => {
-    for (const [name, { peak, end, middle, seconds }] of facts) {
-      assert.ok(peak > 0.3 && peak < 0.95, `${name}: highest value ${peak}`);
-      assert.ok(end < 0.01 && middle < 0.002, `${name}: ends at ${end}, its middle is ${middle}`);
+  // What else can be wrong with one, such as a click or a late start, tools/sounds.ts says when it makes them
+  it("are as long and as loud as what they are for", () => {
+    for (const [name, { seconds, loud }] of Object.entries(museumCat.sounds)) {
       assert.ok(seconds <= (name === "hum" ? 3.5 : 2.5), `${name}: ${seconds} s`);
+      assert.ok(loud > -26 && loud < -3, `${name}: ${loud} dB`);
     }
-  });
-  it("answer a key at once", () => {
-    for (const [name, { late }] of facts) if (!["purr", "snore", "fall"].includes(name)) assert.ok(late <= 20, `${name}: ${late} ms`);
-  });
-  it("can be heard on a phone, which plays nothing deep", () => {
-    for (const [name, { phone }] of facts) assert.ok(phone > -34, `${name}: ${phone} dB`);
   });
 });
 
