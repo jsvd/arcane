@@ -68,20 +68,24 @@ C was measured last, on 26 December, and has [a section of its own](#c-measured)
 
 ### Time
 
-One scene for all: stacks of boxes that can turn, ropes, a seesaw, bouncing balls, a new ball for the oldest one every 20 ticks, kicks and a cut rope. Nearly all bodies are awake. Milliseconds of CPU time for one tick:
+One scene for all: stacks of boxes that can turn, ropes, a seesaw, bouncing balls, a new ball for the oldest one every 20 ticks, kicks and a cut rope. Nearly all bodies are awake. Milliseconds for one tick:
 
 | Bodies | Rust today, alone | A, in embedded V8 | B, in Node | B, in embedded V8 | B with a recorder |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 | 0.05 | 0.07 | 0.06 | 0.07 | 0.09 |
-| 100 | 1.0 | 1.0 | 1.3 | 1.3 | 1.5 |
-| 500 | 5.4 | 6.3 | 8.6 | 10.2 | 9.6 |
+| 10 | 0.06 | 0.08 | 0.07 | 0.08 | 0.09 |
+| 100 | 1.1 | 1.2 | 1.5 | 1.5 | 1.7 |
+| 500 | 7.4 | 8.2 | 9.5 | 9.5 | 10.8 |
 
-- A is one call that reads the snapshot, plays a tick and writes the next one as text, and one that reads the positions. A snapshot of 500 bodies takes 0.13 ms to write and 0.16 ms to read. Text is needed because a state only takes plain data.
+- A is one call that reads the snapshot, plays a tick and writes the next one as text, and one that reads the positions. A snapshot of 500 bodies takes 0.1 ms to write and 0.1 ms to read. Text is needed because a state only takes plain data.
 - B is a whole `step` of the game. Checking and freezing the new bodies is part of it.
-- Sleep helps most. A yard of 100 bodies takes 1 ms when 80 of them sleep, and one of 500 takes 4 ms when 400 do.
-- Going back to a tick between two checkpoints means playing. A checkpoint every 60 ticks gave 70 ms for 100 bodies and 430 ms for 500. One every 10 ticks gave 13 and 56 ms.
+- Sleep helps most. A yard of 100 bodies takes 0.4 ms when 80 of them sleep, and one of 500 takes 2.4 ms when 400 do.
+- Going back to a tick between two checkpoints means playing. A checkpoint every 60 ticks gave 35 ms for 100 bodies and 220 ms for 500. One every 10 ticks gave 6 and 47 ms.
 
-Measured again on 26 December with nothing else running, on a shared two-core machine (Xeon, 2.1 GHz) with Node 24, Rust as a release build. Each part of a run counts with the fastest of five runs, or of three for 500 bodies. The first numbers came from the same machine under a load of 11. They were 1.3 against 2.2 for 100 bodies, and 9.7 against 12.6 for 500, which made the difference for many bodies look smaller than it is. Since then B also got about a fifth faster, by working out the sides of two polygons once and not up to three times. Every bit of its results stayed the same. There is no measurement on a normal computer.
+Measured on 26 December with nothing else running, on two shared cores of a Xeon at 2.1 GHz with Node 24, Rust as a release build. Each part of a run counts with the fastest of five runs. Rust and embedded V8 are CPU time, and Node is `performance.now()`.
+
+**These numbers replace two earlier sets.** The first came from a machine under a load of 11. The second used `process.threadCpuUsage()` in Node, which on Linux moves in steps of 4 ms, so its column for Node was not reliable. Its other columns were sound, and came from another computer of the same kind. With 500 bodies they had 5.4 ms for Rust and 10.2 for B in embedded V8. So with 500 bodies B takes between 1.3 times and almost twice as long as Rust, depending on the computer. Between the first and the second set B also got about a fifth faster, by working out the sides of two polygons once and not up to three times, and every bit of its results stayed the same.
+
+On [the maintainer's computer](#on-the-maintainers-computer) only the playground was measured.
 
 ### Recordings
 
@@ -95,7 +99,7 @@ Ten seconds of the yard, as text:
 
 Without worlds a tick costs 30 bytes, whatever the number of bodies, because it plays again exactly. With a world in every tick, 500 bodies hold 184 KB of memory for each tick. The numbers of A have 32 bits.
 
-The pushes are one list and not one object for each pair, because objects took 4.2 ms instead of 2.0 ms to freeze and hash for 500 bodies. Keeping all motion as one list as well took 1.1 ms, but then a tool sees `motion[912]` instead of `bodies[3].vy`.
+The pushes are one list and not one object for each pair, because objects took 2.3 ms instead of 1.5 ms to freeze and hash for 500 bodies. Keeping all motion as one list as well took 0.6 ms, but then a tool sees `motion[912]` instead of `bodies[3].vy`.
 
 ### The same bits
 
@@ -119,7 +123,47 @@ The copy has four changes, which `rust/build.rs` makes and checks: 64 bits, `sin
 
 ### C, measured
 
-The question was whether to try WebAssembly before Rust goes. The engine's own sources were compiled for `wasm32-unknown-unknown` and played the same yard. **It works, gives the same bits, and is not faster than `solve.ts`.** Milliseconds for one tick of the solver alone, so without the rest of `step` that the table under [Time](#time) has:
+The question was whether to try WebAssembly before Rust goes. The engine's own sources were compiled for `wasm32-unknown-unknown` and played the same yard. **It works, gives the same bits, and is slower than `solve.ts`.** Milliseconds for one tick of the solver alone, so without the rest of `step` that the table under [Time](#time) has:
+
+| Bodies | Host | `solve.ts` | C, a world that stays inside | C, plain numbers in and out |
+| ---: | --- | ---: | ---: | ---: |
+| 10 | Node | 0.06 | 0.10 | 0.12 |
+| | Embedded V8 | 0.07 | 0.11 | 0.13 |
+| | Chromium | 0.06 | 0.10 | 0.12 |
+| 100 | Node | 1.4 | 1.9 | 2.1 |
+| | Embedded V8 | 1.4 | 2.1 | 2.2 |
+| | Chromium | 1.2 | 1.8 | 2.0 |
+| 500 | Node | 9.4 | 12.3 | 12.3 |
+| | Embedded V8 | 9.3 | 12.3 | 13.5 |
+| | Chromium | 8.0 | 11.0 | 12.4 |
+
+The same sources as a native program took 0.08, 1.6 and 10.1 ms in 64 bits, and 0.06, 1.1 and 7.2 ms in the 32 bits of the engine.
+
+- **C takes about one and a half times as long** with 100 bodies, up to twice with 10, and 1.3 to 1.5 times with 500. That is so in all three hosts.
+- **`solve.ts` wins mostly by its method.** It works out the sides of two polygons once, and Rust up to three times. The older `solve.ts`, which works like Rust, took 1.8 and 11.1 ms in Node, which is close to C. So the same change in Rust might bring C level or ahead. That was not tried.
+- **A state of plain data is no obstacle.** Nothing is kept inside. Writing the whole state in and reading it back costs about 1 ms of the 12 with 500 bodies, and 0.2 ms of the 2 with 100.
+- **32 bits do not save it:** 1.7 to 1.9 ms for 100 bodies and 10.1 to 11.6 for 500 with a world that stays inside.
+- **Other flags did not help.** With SIMD, one codegen unit and link-time optimization, plain numbers took 2.2 and 13.6 ms in Node. After `wasm-opt -O4` they took 2.3 and 13.8.
+
+| Compared | Result |
+| --- | --- |
+| TypeScript in Node with Rust in 64 bits. The yard with 10, 100 and 500 bodies, and five random mixes of all shapes and joints | 2.3 million numbers, no bit differs |
+| The yard in Node, embedded V8 and Chromium, 300 ticks with 19 actions | Every world is the same |
+| Rust in a debug and in a release build, the engine's own and the one in 64 bits, up to 100 bodies | The same |
+| The engine's own, thrown away and restored from its snapshot after every tick | The same as without |
+| The engine's own with and without the fused operations of newer processors | The same, with glibc 2.39 |
+
+The copy has four changes, which `rust/build.rs` makes and checks: 64 bits, `sin` and `cos` of `runtime/sim`, no ID is used twice, and a joint applies its impulse directly. The last one is a [defect](#found-on-the-way).
+
+**Controls.** One flipped bit in the last tick is reported. With `Math.sin` in place of `sin`, the parity check names tick 74 and `state.physics.pushes[23]`.
+
+**Option A has a risk here.** `f32::sin` comes from the operating system. In glibc, 1.3% of 8 million sines and cosines are not the nearest number. A library that rounds better, or in another way, gives other bits. Only Linux was tried.
+
+**Not compared:** ARM, Windows, macOS, Firefox and Safari. JavaScript defines `+ - * /` and `Math.sqrt` to the last bit, and the solver uses nothing that is looser, so no difference is expected.
+
+### C, measured
+
+The question was whether to try WebAssembly before Rust goes. The engine's own sources were compiled for `wasm32-unknown-unknown` and played the same yard. **It works, gives the same bits, and is slower than `solve.ts`.** Milliseconds for one tick of the solver alone, so without the rest of `step` that the table under [Time](#time) has:
 
 | Bodies | Host | `solve.ts` | C, a world that stays inside | C, plain numbers in and out |
 | ---: | --- | ---: | ---: | ---: |
@@ -162,8 +206,8 @@ node scripts/physics/study.mjs wasm old/solve.ts     # and the solve() of anothe
 | Flags | Cargo's release profile and nothing else: `opt-level=3`, 16 codegen units, no link-time optimization. For this target Rust turns on bulk memory and a few other features by itself, but not SIMD, and a panic aborts |
 | Module | 355 KB, or 114 KB with gzip. After `wasm-opt -O4` 276 and 106 KB. It has the solver twice, in 32 and in 64 bits |
 | Hosts | Node 24.24.0, the V8 of deno_core 0.385.0, Chromium 159 without a window |
-| Computer | Two shared cores of a Xeon at 2.3 GHz, Ubuntu 24.04, with nothing else running |
-| Time | CPU time of the thread, and in Chromium `performance.now()`. The first 200 ticks do not count. Then 3,000, 300 and 100 ticks, in ten parts, each with the fastest of five runs. Every run is a process of its own |
+| Computer | Two shared cores of a Xeon at 2.1 GHz, Ubuntu 24.04, with nothing else running |
+| Time | CPU time of the thread in the native program and in embedded V8, and `performance.now()` in Node and Chromium. The first 200 ticks do not count. Then 3,000, 300 and 100 ticks, in ten parts, each with the fastest of five runs. Every run is a process of its own |
 
 Where `static.rust-lang.org` cannot be reached, as here, Ubuntu 24.04 has the same library in a package:
 
@@ -177,7 +221,7 @@ WASM_OPT=node_modules/.bin/wasm-opt node scripts/physics/study.mjs wasm Node
 
 #### What this does not show
 
-- **One computer, and a noisy one.** In four series `solve.ts` took 7.4 to 8.9 ms for 500 bodies in Node. So a difference below a fifth means nothing, and with 500 bodies the order of the first two columns is open.
+- **It depends on the computer.** An earlier series, on another one of the same kind, had `solve.ts` and a world that stays inside level with 500 bodies in embedded V8, at 8.8 and 9.0 ms. With 100 bodies C took one and a half times as long there too. Between series on one computer the same thing differs by about a tenth.
 - **No ARM, no phone, no Mac, no Windows, no Firefox and no Safari.** WebAssembly may do better or worse there.
 - **Not a solver made for WebAssembly.** It is the Rust of today, with its maps and lists that are made anew in each sub-step, and Rust's standard allocator. It does not use SIMD by hand, so the flag alone had little to work on.
 - **The module leaves out contacts and forces.** The game needs both, so the real thing would take a little longer.
@@ -217,7 +261,7 @@ arcane dev scripts/physics/yard-visual.ts            # Left goes back in time, F
 
 **B, the solver in TypeScript.** It is the only measured way in which the same rules run in a window, a test and a browser, and it needs nothing new in the build. Tools see bodies as fields and not as one text.
 
-**Its weakest point is time.** With 100 awake bodies a tick takes 1.3 times as long as option A. With 500 it takes 9 to 10 ms, and a tick has 16.7 ms for everything. That is on the machine used here, where Rust needs 5 ms, so ADR-015 does not meet its target with much room either. Both spend their time in the same way, so a better method helps more than a faster language: looking for contacts once instead of three times after the bodies moved saved about a quarter in one trial. It changes the motion, so it is left for later.
+**Its weakest point is time.** With 100 awake bodies a tick takes 1.2 to 1.3 times as long as option A. With 500 it takes 9 to 10 ms, and a tick has 16.7 ms for everything. That is on the machines used here, where Rust needs 5 to 7 ms, so ADR-015 does not meet its target with much room either. Both spend their time in the same way, so a better method helps more than a faster language: looking for contacts once instead of three times after the bodies moved saved about a quarter in one trial. It changes the motion, so it is left for later.
 
 **It does not close the way to C.** The bodies are still plain data, and [C gave the same bits from them](#c-measured). If a game needs more bodies later, a compiled solver can take the place of `solve.ts`, and old recordings would still play. [The door](#the-door-for-a-compiled-solver) says what has to stay as it is for that.
 
@@ -273,10 +317,27 @@ On 25 December 2026 the maintainer asked for a trial. The prototype became the m
 
 Both run in Node, in `arcane` and in a browser, and their tests run without a window. What was missing in the prototype and came with them: rays and searches for bodies, forces such as wind, and pins with a motor.
 
-A game never waits for the solver here. Median time of a whole tick in Node, on the shared machine of the study with a load of 10: 0.1 ms for pinball, and 2 ms for the playground with 102 bodies that are awake. On a normal computer it has not been measured, which is what the playground shows at its top.
+A game never waits for the solver here. Median time of a whole tick in Node, on the shared machine of the study with a load of 10: 0.1 ms for pinball, and 2 ms for the playground with 102 bodies that are awake.
 
-It is not finished:
+### On the maintainer's computer
 
+On 26 December, revision `6cebd1ab`, a MacBook Pro with an M1 Max, macOS 15.3.2 and Node 24.6.0. It plays the playground with 115 bodies that never fall asleep, because they are kicked all the time:
+
+| | A whole tick, 2,399 of them |
+| --- | ---: |
+| Median | 2.11 ms |
+| 95% are below | 2.37 ms |
+| The slowest | 4.09 ms |
+
+**The usual tick stays far below the 4 ms.** The slowest one was just above. The cloud computer above needs 2.4 to 3.0 ms for the median of the same run.
+
+- `node scripts/physics/study.mjs playground` does it again, and also counts the ticks above 4 ms. The Mac ran the same scene in a script from before this mode. It took CPU time from `process.threadCpuUsage()`, which did not show the steps there that it has on Linux.
+- **It is Node, and not the window.** With 100 bodies embedded V8 is as fast as Node in the table under [Time](#time). In a window the playground shows no time, because there is no clock. A build for the browser shows it.
+- The game also draws right there: all 37 demos, and the [checks of the renderer](../audits/physics-guarantees.md#on-a-mac).
+
+### What is not finished
+
+- Pinball does not fit into a new window of 800 × 600, so the flippers are partly below its edge. `setMinViewport` only works in a browser.
 - New projects do not know the module, and `arcane` writes no declarations for it. Several of its names are also in `physics`, whose place it would take.
 - `physics` is still there, and no other demo has moved. Order of work, points 4 and 5, are untouched.
 

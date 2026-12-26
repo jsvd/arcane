@@ -782,7 +782,7 @@ The Rust physics is removed in a pull request of its own, after everything in [B
 
 ### Rationale
 - Everything that works for a state works for bodies, and nothing has to refuse them any more.
-- WebAssembly was the argument for waiting. Measured in three hosts, the Rust solver of today took about one and a half times as long there as the one in TypeScript with 100 bodies, and was not faster with 500. Plain data in and out worked, and gave the same bits.
-- The cost is time with many bodies. In a window, 500 take about twice as long as in Rust.
+- WebAssembly was the argument for waiting. Measured in three hosts, the Rust solver of today took about one and a half times as long there as the one in TypeScript with 100 bodies, and 1.3 to 1.5 times with 500. Plain data in and out worked, and gave the same bits.
+- The cost is time with many bodies. In a window, 500 take between 1.3 times and almost twice as long as in Rust, depending on the computer.
 
 **This would change it:** the playground misses the 4 ms, or a real game needs more bodies than a better method in TypeScript can move.

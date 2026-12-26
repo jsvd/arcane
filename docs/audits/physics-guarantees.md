@@ -83,7 +83,7 @@ Tests of ops, recycled IDs, the grid that finds pairs, and frames of uneven leng
 
 ## Before the removal
 
-1. **Time.** The playground takes at most 4 ms for a tick with 100 awake bodies on the maintainer's computer. If not, [RFC 2](../rfcs/0002-physics-in-the-world.md#if-this-is-wrong) says what then.
+1. **Time.** The playground takes at most 4 ms for a tick with 100 awake bodies on the maintainer's computer. If not, [RFC 2](../rfcs/0002-physics-in-the-world.md#if-this-is-wrong) says what then. **Measured on 26 December:** a median of 2.11 ms and 95% below 2.37 ms, with 115 awake bodies. [The slowest of 2,399 ticks](../rfcs/0002-physics-in-the-world.md#on-the-maintainers-computer) took 4.09 ms, so this holds for the usual tick and not for each one.
 2. **The tests of this audit move with the solver**: `narrow.test.ts`, `fast.test.ts` and the four faults. They pass in Node and in embedded V8.
 3. **The motion is frozen.** While Rust is still there and `study.mjs exact` passes, a test gets the hashes of its scenes. Later changes of the solver are then compared with those.
 4. **The behavior in the table above has tests.**
@@ -103,6 +103,21 @@ Checks:      verify.mjs types versions guides node declarations promises faults 
              study.mjs exact: 2,510,400 numbers, no bit differs
 Control:     four planted mistakes, each caught by the test that names it
 Assumptions: Kani's result of 24 December, read from its log. Nothing that it checked has changed since
-Skipped:     Kani, because its compiler cannot be had here. rust, headless, build, parity, browser, projects, gpu, windows
-             The playground on the maintainer's computer
+Skipped:     Kani, because its compiler cannot be had here. rust, headless, build, parity, projects
 ```
+
+`verify.mjs gpu windows` passed later the same day at `6cebd1ab`, on Linux with Mesa's software Vulkan.
+
+### On a Mac
+
+The maintainer ran the same two checks at `6cebd1ab` on an M1 Max with macOS 15.3.2, step by step, so that a failure did not hide the rest.
+
+| | Result |
+| --- | --- |
+| `gpu` | 136 tests passed, on Metal |
+| `smoke-demos`, `check-session`, `check-two-storey --window`, `check-browser --demos` | Passed. That is all 37 demos in a window |
+| `check-agent-window`, `check-camera-window`, `check-stacked-floors`, `check-character`, `check-colors`, `check-reload`, `check-branches`, `check-browser --native` | **Failed, because the display has a scale of 2.** They read pixels at a scale of 1, as [CONTRIBUTING](../../CONTRIBUTING.md) says |
+
+**Why the scale, and not Metal:** with `WINIT_X11_SCALE_FACTOR=2` all eight fail on Linux too. Six say exactly the same there. The other two, `check-agent-window` and `check-reload`, read the number of a tick from the picture. With each square twice as wide, tick 17 reads as 771 and tick 26 as 972, which is what the Mac reported.
+
+**Not shown:** each of the eight stops at its first wrong pixel, so what it checks after that did not run on this Mac. The macOS runner of GitHub, with a scale of 1, passed all of `windows` for 0.27.0 at `a6e0827f`. Since then nothing changed in `core/src`, `runtime/rendering` and `runtime/host`.
