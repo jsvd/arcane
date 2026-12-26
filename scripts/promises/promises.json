@@ -1552,6 +1552,12 @@
         "runtime/rendering/material.test.ts > is left out where a shader decides the look, and for the shadow"
       ]
     },
+    "mesh-part-without-its-end": {
+      "breaks": "A part of a mesh is accepted without the vertices that its last triangle needs",
+      "caughtBy": [
+        "runtime/rendering/mesh.test.ts > refuses more than the mesh has, and less than is drawn"
+      ]
+    },
     "mesh-uploaded-every-frame": {
       "breaks": "Every draw loads the triangles of a mesh again",
       "caughtBy": [
