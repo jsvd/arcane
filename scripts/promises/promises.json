@@ -706,6 +706,18 @@
         "runtime/ui/shapes.test.ts > have pieces that share their corners, so that nothing shows between them"
       ]
     },
+    "asleep-in-the-air": {
+      "breaks": "With weak gravity a body stops in the air, because it is slow there",
+      "caughtBy": [
+        "runtime/bodies/behavior.test.ts > never comes to a body in the air, also when it is slow at the top of a throw"
+      ]
+    },
+    "asleep-on-a-beam": {
+      "breaks": "A crate goes on sleeping in the air after the beam below it has turned away",
+      "caughtBy": [
+        "runtime/bodies/behavior.test.ts > wakes and sinks with a beam that begins to turn, however slowly"
+      ]
+    },
     "assumption-is-progress": {
       "breaks": "A new assumption is listed as something that was only added",
       "caughtBy": [
@@ -1332,6 +1344,12 @@
       "breaks": "Actors walk on the heads of other actors",
       "caughtBy": [
         "demos/two-storey-ruin/navigation.test.ts > notices blocked stairs, and says which step of an old path is affected"
+      ]
+    },
+    "heavy-to-turn": {
+      "breaks": "A disc turns as if all its mass were on its rim",
+      "caughtBy": [
+        "runtime/bodies/behavior.test.ts > says how hard it is to turn: worked out by hand for a disc and a square, and a box that never turns"
       ]
     },
     "height-out-of-order": {
@@ -2162,6 +2180,12 @@
       "breaks": "A page cuts the soft edges of a sprite with a depth",
       "caughtBy": [
         "runtime/browser/browser.test.ts > draw sprites with a depth over those without one, first those that are cut out"
+      ]
+    },
+    "solver-in-a-hurry": {
+      "breaks": "Bodies move a little differently than when the physics in Rust confirmed them, so old recordings go on differently",
+      "caughtBy": [
+        "scripts/physics/motion.test.ts > is the same to the last bit as when the physics in Rust confirmed it: random mix 1"
       ]
     },
     "sound-from-afar": {

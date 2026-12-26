@@ -339,7 +339,7 @@ On 26 December, revision `6cebd1ab`, a MacBook Pro with an M1 Max, macOS 15.3.2 
 
 ### What is not finished
 
-- New projects do not know the module, and `arcane` writes no declarations for it. Several of its names are also in `physics`, whose place it would take.
+- New projects can import `@arcane/runtime/bodies`, but it has no page and no declarations in `types/`. Several of its names are also in `physics`, whose place it would take.
 - **A game has to bring its own air.** The solver has none, so each game with ropes has to give it as forces, as `slowing()` in the [playground](../../demos/physics-playground/playground.ts) does. A loss of speed that belongs to a kind would be shorter.
 - `physics` is still there, and no other demo has moved. Order of work, points 4 and 5, are untouched.
 

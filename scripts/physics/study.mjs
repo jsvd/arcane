@@ -27,7 +27,8 @@ import { solve } from "../../runtime/bodies/solve.ts";
 import { playground as playgroundRules } from "../../demos/physics-playground/playground.ts";
 import { traces } from "../parity/traces.ts";
 import { createWorld, step } from "../../runtime/sim/index.ts";
-import { motionOf, playLifts, playMix, playYard } from "./script.ts";
+import { motionOf, playYard, scenes } from "./script.ts";
+import { FROZEN, hashOf } from "./motion.ts";
 import { WARM, openSolver, ways } from "./wasm.ts";
 import { played, yard } from "./yard.ts";
 
@@ -68,13 +69,6 @@ function firstDifference(mine, bytes) {
   return at === theirs.length ? null : `${at} numbers in TypeScript, ${theirs.length} in Rust`;
 }
 
-/** Every kind of body and joint, as scripts for Rust and as motion of the solver in TypeScript. */
-const scenes = {
-  ...Object.fromEntries([10, 100, 500].map((bodies) => [`yard with ${bodies} bodies`, () => playYard(bodies, bodies === 500 ? 300 : 600)])),
-  ...Object.fromEntries([1, 2, 3, 4, 5].map((seed) => [`random mix ${seed}`, () => playMix(seed, 400)])),
-  "slow lifts": () => playLifts(600),
-};
-
 function exact() {
   const [debug, release] = [buildRust(), buildRust("--release")];
   console.log(`Sines and cosines of this system that are not the nearest 32-bit number, and all that were tried: ${run(release, ["sine"]).trim()}`);
@@ -83,6 +77,8 @@ function exact() {
     const file = name.replaceAll(" ", "-");
     const { motion: bytes } = playRust(release, "exact", file, script);
     assert.equal(firstDifference(motion, bytes), null, name);
+    // So the hashes that motion.test.ts compares with are those of Rust too
+    assert.equal(hashOf(motion), FROZEN[name], `${name}: the frozen hash`);
     const notes = [];
     if (motion[0].length < 2_000) {
       const same = (variant, env) => {
@@ -97,7 +93,7 @@ function exact() {
     const spoiled = Buffer.from(bytes);
     spoiled[spoiled.length - 8 * 8] ^= 1;
     assert.match(firstDifference(motion, spoiled), new RegExp(`tick ${motion.length}, body \\d+, x: `));
-    console.log(`${name}: ${bytes.length / 8} numbers of ${motion.length} ticks are the same bits. ${notes.join(". ")}`);
+    console.log(`${name}: ${bytes.length / 8} numbers of ${motion.length} ticks are the same bits, and have the frozen hash. ${notes.join(". ")}`);
   }
 }
 
