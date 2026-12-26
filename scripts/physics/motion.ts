@@ -1,6 +1,6 @@
 /**
- * How bodies moved in nine scenes on 26 December 2026, as hashes of every number of every tick. `study.mjs exact` found the
- * same numbers in the physics in Rust, calculated with 64 bits.
+ * How bodies moved in nine scenes on 26 December 2026, as hashes of every number of every tick. The physics in Rust, calculated
+ * with 64 bits, had the same numbers: `study.mjs exact` at LASTRUST, the last revision that has it.
  *
  * Another hash means that old recordings and saves go on differently. Change it only on purpose, together with a line in the
  * changelog. A solver that only got faster has the same hashes.

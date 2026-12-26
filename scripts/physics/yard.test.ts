@@ -4,7 +4,7 @@ import {
 } from "../../runtime/sim/index.ts";
 import type { ActionOf, Recorder } from "../../runtime/sim/index.ts";
 import { assert, describe, it } from "../../runtime/testing/harness.ts";
-import { getBody } from "../../runtime/bodies/index.ts";
+import { getBody } from "../../runtime/physics/index.ts";
 import { played, yard } from "./yard.ts";
 
 type Yard = typeof yard;

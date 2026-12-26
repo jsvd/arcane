@@ -102,7 +102,6 @@ Names, the triggers' points of 0.75 and 0.65, and the first gamepad of several a
 
 | Feature | What the player gets | The build says |
 | --- | --- | --- |
-| `@arcane/runtime/physics` | Nothing: the game does not start. The [trial of physics in the state](rfcs/0002-physics-in-the-world.md) runs here | An error. `--allow` does not help |
 | Gamepads whose layout the browser does not know | Its name, and no input | Nothing. The console says so when one is connected |
 | Rumble | None, as in the native window | Nothing |
 | Text input on a phone | No keyboard opens | Nothing |

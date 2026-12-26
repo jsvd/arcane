@@ -1,5 +1,4 @@
 import type { StorageBackend } from "../persistence/types.ts";
-import type { Physics } from "./physics.ts";
 
 /**
  * A host is whatever runs a game's TypeScript and carries out what it asks for. The engine sees only
@@ -20,8 +19,6 @@ export interface Host {
   /** Read a text file of the game. */
   readText(path: string): string;
   readonly storage: StorageBackend;
-  /** Absent where nothing can simulate. Use {@link requirePhysics}, which says so. */
-  readonly physics?: Physics;
 }
 
 /** Everything a frame may read, fixed for the length of the frame. It can be saved as JSON. */

@@ -1,7 +1,6 @@
 import { _hashWorld } from "./compare.ts";
 import { _checkRules, _coverage, replay } from "./recording.ts";
 import type { Lineage, Recording } from "./recording.ts";
-import { _physicsWorld } from "./rule-scope.ts";
 import type { AnyGame, StateOf, World } from "./types.ts";
 
 /**
@@ -12,7 +11,7 @@ import type { AnyGame, StateOf, World } from "./types.ts";
  * To go on from there, `fork`. To see what the next step did, play `recording.ticks` from there with `step`.
  *
  * @throws Error if the recording is from other rules or does not play the same any more, if it does not
- *   have the tick, or if a native physics world exists, because its bodies would stay where they are.
+ *   have the tick.
  *
  * @example
  * const recording = recorder.recording();       // made with { checkpointEvery: 60 }
@@ -20,10 +19,6 @@ import type { AnyGame, StateOf, World } from "./types.ts";
  */
 export function seek<G extends AnyGame>(game: G, recording: Recording<G>, tick: number): World<StateOf<G>> {
   _checkRules(game, recording);
-  if (_physicsWorld.exists) {
-    throw new Error(`Cannot go to tick ${tick}: native physics is running, and its bodies are not in the world, ` +
-      "so they cannot be put back. Call destroyPhysicsWorld() first, or keep positions in the state");
-  }
   const { start, ticks, hashes, missing: _, checkpoints = [], ...rest } = recording;
   const first = "world" in start ? start.world.tick : 0;
   if (!(Number.isInteger(tick) && tick >= first && tick <= first + ticks.length)) {

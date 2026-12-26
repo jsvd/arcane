@@ -1,6 +1,6 @@
 import { assert, describe, it } from "../../runtime/testing/harness.ts";
 import { assertPassed, checkRandomPlay } from "../../runtime/testing/index.ts";
-import { getBody } from "../../runtime/bodies/index.ts";
+import { getBody } from "../../runtime/physics/index.ts";
 import { createRecorder, createWorld, decodeRecording, encodeRecording, replay, step } from "../../runtime/sim/index.ts";
 import type { ActionOf, World } from "../../runtime/sim/index.ts";
 import { MOST_BODIES, playground, THINGS } from "./playground.ts";

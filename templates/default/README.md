@@ -24,7 +24,7 @@ arcane test
 ├── types/
 │   ├── rendering.d.ts    # Sprites, camera, tilemap, lighting, audio, animation, text
 │   ├── game.d.ts         # createGame, entities, HUD, collision events
-│   ├── physics.d.ts      # Rigid bodies, constraints, queries
+│   ├── physics.d.ts      # Rigid bodies, joints, rays, boxes
 │   ├── ui.d.ts           # Buttons, sliders, toggles, text input, layout
 │   ├── input.d.ts        # Action mapping, gamepad, touch
 │   └── ...               # One .d.ts per module

@@ -373,7 +373,7 @@ function readsOf(observer: Observer, by: string, run: string, state: unknown): F
  * recording. The result is what a tracer said in the live game, and also what each writer looked at.
  *
  * @throws Error if the recording is from another game or revision, if these rules play it differently, if the
- *   path cannot be read, or if a native physics world exists.
+ *   path cannot be read.
  *
  * @example
  * const { writes } = explainChange(skirmish, decodeRecording(json), "state.goblin.hp", 12);

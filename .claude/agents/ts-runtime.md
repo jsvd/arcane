@@ -1,6 +1,6 @@
 ---
 name: ts-runtime
-description: TypeScript runtime specialist for runtime/, simulation rules, state, host boundary, rendering API, UI widgets, physics bindings, particles, tweening, scenes, persistence, procgen, pathfinding, and testing. Use for any TypeScript runtime work in the Arcane game engine.
+description: TypeScript runtime specialist for runtime/, simulation rules, state, host boundary, rendering API, UI widgets, physics, particles, tweening, scenes, persistence, procgen, pathfinding, and testing. Use for any TypeScript runtime work in the Arcane game engine.
 tools: Read, Edit, Write, Bash, Grep, Glob
 model: inherit
 ---
@@ -23,7 +23,7 @@ The others:
 - `runtime/ui/` — Primitives, shapes, buttons, sliders, toggles, text input, layout, focus
 - `runtime/input/` — Action maps for keyboard, gamepad and touch
 - `runtime/game/` — `createGame()`, HUD shortcuts, entities, collision events
-- `runtime/physics/` — Bodies, joints, queries, raycasts. The simulation is in Rust
+- `runtime/physics/` — Rigid bodies in the state of a game: the solver, joints, rays
 - `runtime/tweening/`, `runtime/particles/` — Tweens, easing, chains, emitters
 - `runtime/spatial/` — Height, stacked surfaces, movement and lines of sight. See `docs/spatial.md`
 - `runtime/rig/` — Characters with bones: skeletons, meshes, clips, poses and sockets

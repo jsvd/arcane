@@ -27,8 +27,8 @@ Needs Node 24. Run it from the repository root.
 | Check | What it can tell | What it cannot |
 |---|---|---|
 | `types` | Strict TypeScript errors, with a pinned `tsc` | Whether the code works |
-| `node` | Runtime and demo tests in Node | Types, which Node ignores. Physics, which throws there |
-| `v8` | The same tests in the engine's own V8, with physics | Types. Pictures |
+| `node` | Runtime and demo tests in Node | Types, which Node ignores |
+| `v8` | The same tests in the engine's own V8 | Types. Pictures |
 | `parity` | Whether whole games are the same in both, tick by tick | Games that it does not cover |
 | `rust` | Rust unit and integration tests | GPU tests, which are marked `#[ignore]` |
 | `headless` | `cargo check -p arcane-core --no-default-features`, and that wgpu, winit and rodio are not in it | Whether anything runs |

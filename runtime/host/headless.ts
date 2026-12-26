@@ -1,5 +1,4 @@
 import type { Asset, Draws, FrameInput, FrameOutput, Host, MaterialAsset, MeshAsset } from "./types.ts";
-import type { Physics } from "./physics.ts";
 import type { StorageBackend } from "../persistence/types.ts";
 import { createMemoryStorage } from "../persistence/storage.ts";
 
@@ -36,7 +35,6 @@ export const IDLE_INPUT: FrameInput = {
 };
 
 export function createHeadlessHost(native: {
-  physics?: Physics;
   readText?: (path: string) => string;
 }): HeadlessHost {
   // The native host counts in the same order, so that both give a game the same IDs.
@@ -106,7 +104,6 @@ export function createHeadlessHost(native: {
     },
     readText: native.readText ?? readTextInNode,
     storage: withFileKeys(createMemoryStorage()),
-    physics: native.physics,
   };
 }
 

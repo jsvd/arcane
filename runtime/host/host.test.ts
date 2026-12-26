@@ -3,7 +3,6 @@ import { playFrame, recordFrame } from "../testing/frames.ts";
 import { headless, host } from "./index.ts";
 import { createHeadlessHost } from "./headless.ts";
 import { createNativeHost } from "./native.ts";
-import type { Physics } from "./physics.ts";
 import * as R from "../rendering/index.ts";
 import { drawCircle, drawLine } from "../ui/shapes.ts";
 import { clearSdfEntities, flushSdfEntities, sdfCircle, sdfEntity } from "../rendering/sdf.ts";
@@ -21,7 +20,7 @@ describe("the host boundary", () => {
       assert.ok(files.length > 100);
       const offenders = files.filter((path) => /\bDeno\??\.|\bops\??\.op_/.test(fs.readFileSync(path, "utf8")));
       assert.deepEqual(offenders.sort(), [
-        "runtime/host/index.ts", "runtime/host/native-physics.ts", "runtime/host/native.ts",
+        "runtime/host/index.ts", "runtime/host/native.ts",
       ]);
     });
   }
@@ -305,7 +304,7 @@ describe("the native host", () => {
         return 0;
       },
     });
-    return { log, native: createNativeHost(ops, {} as Physics) };
+    return { log, native: createNativeHost(ops) };
   }
 
   it("passes on whether a texture is smooth and whether it has colors, in the order of the ops", () => {

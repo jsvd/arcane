@@ -1,6 +1,6 @@
 ---
 name: rust-engine
-description: Rust engine specialist for core/, physics, renderer, audio, platform, scripting ops, and Cargo configuration. Use for any Rust-side work in the Arcane game engine.
+description: Rust engine specialist for core/, renderer, audio, platform, scripting ops, and Cargo configuration. Use for any Rust-side work in the Arcane game engine.
 tools: Read, Edit, Write, Bash, Grep, Glob
 model: inherit
 ---
@@ -12,7 +12,6 @@ You are the Rust engine specialist for the Arcane game engine.
 Everything under `core/` and `cli/`, plus workspace `Cargo.toml` files:
 - `core/src/scripting/` — deno_core V8 runtime, #[op2] ops, module loader, watchdog, save files
 - `core/src/renderer/` — wgpu sprite pipeline, textures, camera, lighting, materials, masks and depth, shapes, SDF, MSDF, shaders, postprocess, radiance cascades. Tilemaps are drawn in TypeScript, as sprites
-- `core/src/physics/` — Rigid body physics (broadphase, narrowphase, solver, constraints, sleep)
 - `core/src/platform/` — winit window, keyboard, mouse, gamepad and touch
 - `core/src/audio/` — rodio audio thread, AudioCommand channel
 - `core/src/agent/` — MCP server, inspector HTTP server
@@ -44,7 +43,7 @@ Do not upgrade these without explicit approval:
 ## Architecture patterns
 
 - **Render bridge**: `runtime/host/native.ts` hands over a whole frame at its end -> ops write it to `RenderBridgeState` (in OpState) -> the frame callback gives it to the GPU. TypeScript never touches the GPU, and no other TypeScript calls an op.
-- **Feature gating**: Renderer behind `renderer` Cargo feature (default on). Physics is NOT feature-gated. Check the build without it with `cargo check -p arcane-core --no-default-features`. Without `-p arcane-core` the CLI turns the renderer back on, and the check says nothing
+- **Feature gating**: Renderer behind `renderer` Cargo feature (default on). Check the build without it with `cargo check -p arcane-core --no-default-features`. Without `-p arcane-core` the CLI turns the renderer back on, and the check says nothing
 - **Hot-reload**: new code is tried in a second isolate, and takes over only if it loads, accepts the world and plays a frame. See `cli/src/commands/reload.rs` and `docs/testing-hot-reload.md`
 - **Audio**: Separate thread via rodio. Commands sent over mpsc channel. Never block the main thread.
 - **MCP server**: tiny_http on background thread, JSON-RPC 2.0, communicates with main loop via channels

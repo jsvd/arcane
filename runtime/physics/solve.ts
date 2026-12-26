@@ -1,9 +1,13 @@
-// One tick of rigid bodies. A port of core/src/physics in 64-bit numbers, with sums in the same order,
-// so that scripts/physics/study.mjs can compare every bit with Rust. What it leaves out is listed in scripts/physics/rust/build.rs.
+/**
+ * One tick of rigid bodies. The order of the sums is part of a recording: another order gives other bits.
+ *
+ * @internal `stepPhysics()` runs it.
+ */
+
 import { cos, sin } from "../sim/trig.ts";
 import { clamp, cornersOf, hit, placed, touch } from "./narrow.ts";
 import type { Mover } from "./narrow.ts";
-import type { Body, Contact, Force, Joint, Kind, Physics } from "./types.ts";
+import type { Body, Contact, Force, BodyJoint, Kind, Physics } from "./types.ts";
 
 const SUB_STEPS = 4;
 const ROUNDS = 10;
@@ -407,7 +411,7 @@ function shift(a: Mover, b: Mover, ax: number, ay: number, bx: number, by: numbe
 const CENTER = [0, 0] as const;
 /** The spots that a joint holds, relative to each center, and the way from the one to the other. */
 const ends = { raX: 0, raY: 0, rbX: 0, rbY: 0, dx: 0, dy: 0 };
-function endsOf({ hold }: Joint, a: Mover, b: Mover): typeof ends {
+function endsOf({ hold }: BodyJoint, a: Mover, b: Mover): typeof ends {
   const [pinA, pinB] = "pinA" in hold ? [hold.pinA, hold.pinB] : [CENTER, CENTER];
   const ax = a.x + pinA[0] * a.cos - pinA[1] * a.sin;
   const ay = a.y + pinA[0] * a.sin + pinA[1] * a.cos;
@@ -423,7 +427,7 @@ function endsOf({ hold }: Joint, a: Mover, b: Mover): typeof ends {
 }
 
 /** Change velocities so that a joint holds. A spring between centers acts once in a sub-step. */
-function pullJoint(joint: Joint, a: Mover, b: Mover, sub: number, round: number): void {
+function pullJoint(joint: BodyJoint, a: Mover, b: Mover, sub: number, round: number): void {
   const { hold, spring } = joint;
   const { raX, raY, rbX, rbY, dx, dy } = endsOf(joint, a, b);
   const relX = b.vx - b.spin * rbY - (a.vx - a.spin * raY);
@@ -464,7 +468,7 @@ function pullJoint(joint: Joint, a: Mover, b: Mover, sub: number, round: number)
 }
 
 /** Move the bodies of a rigid joint a bit back to where it holds them. */
-function moveJoint(joint: Joint, a: Mover, b: Mover): void {
+function moveJoint(joint: BodyJoint, a: Mover, b: Mover): void {
   const { dx, dy } = endsOf(joint, a, b);
   const total = a.invMass + b.invMass;
   if (total === 0) return;

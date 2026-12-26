@@ -90,7 +90,7 @@ for entry in "${MODULES[@]}"; do
         continue
       fi
       # Games see the host only through types that other modules mention
-      if [ "$dir" = "host" ] && [ "$bn" != "physics.d.ts" ]; then
+      if [ "$dir" = "host" ]; then
         continue
       fi
       dts_files+=("$f")

@@ -3,8 +3,8 @@
  *
  * Everything that moves is a body in the state. Flippers are bodies of the kind `moved`: they go as the rules say, and hit the ball.
  */
-import { addBody, applyImpulse, createBox, createKind, createPhysics, getBody, removeBody, setBody, stepPhysics } from "../../runtime/bodies/index.ts";
-import type { Physics, Point } from "../../runtime/bodies/index.ts";
+import { addBody, applyImpulse, createBox, createKind, createPhysics, getBody, removeBody, setBody, stepPhysics } from "../../runtime/physics/index.ts";
+import type { Physics, Point } from "../../runtime/physics/index.ts";
 import { cos, defineGame, sin } from "../../runtime/sim/index.ts";
 
 export const WIDTH = 480, HEIGHT = 800;

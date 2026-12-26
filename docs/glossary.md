@@ -9,7 +9,7 @@ Using consistent terminology is critical when both humans and LLMs work on the s
 ## Architecture
 
 **Engine Core**
-The Rust layer. Handles rendering, physics, audio, and platform integration. Agents rarely modify this layer directly.
+The Rust layer. Handles rendering, audio, and platform integration. Agents rarely modify this layer directly.
 
 **Runtime**
 The TypeScript layer. Where game logic lives — state management, systems, entities, events, and rendering API calls. This is what agents write.
@@ -21,7 +21,7 @@ The interface between the TypeScript runtime and the Rust engine core. TypeScrip
 What runs a game and carries out what it asks for: the native host in a window, or the headless host in tests and tools. The same interface for both. See [Architecture](architecture.md#hosts-runtimehost).
 
 **Headless Mode**
-Running on the headless host: Node, `arcane test`, `arcane describe`, `arcane inspect` and `arcane call`. No window, no GPU, no audio. It keeps IDs, the camera, tiles and the last frame, so tests can read them. Physics needs the Rust engine and throws in Node.
+Running on the headless host: Node, `arcane test`, `arcane describe`, `arcane inspect` and `arcane call`. No window, no GPU, no audio. It keeps IDs, the camera, tiles and the last frame, so tests can read them.
 
 **Hosted Mode**
 Running on the native host inside `arcane dev`, with full rendering and platform access. `arcane call` uses it for pictures, without a window. The "real" game.
@@ -210,8 +210,6 @@ What a game consists of and which rules were seen to read and write each field, 
 **Checkpoint**
 A whole world kept in a recording, or a named world in a session.
 
-**Snapshot Testing**
-Capturing a physics world's full state (bodies, positions, velocities) at a point in time for comparison.
 
 ---
 

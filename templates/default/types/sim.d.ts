@@ -876,7 +876,7 @@ declare module "@arcane/runtime/sim" {
    * To go on from there, `fork`. To see what the next step did, play `recording.ticks` from there with `step`.
    *
    * @throws Error if the recording is from other rules or does not play the same any more, if it does not
-   *   have the tick, or if a native physics world exists, because its bodies would stay where they are.
+   *   have the tick.
    *
    * @example
    * const recording = recorder.recording();       // made with { checkpointEvery: 60 }
@@ -1120,7 +1120,7 @@ declare module "@arcane/runtime/sim" {
    * recording. The result is what a tracer said in the live game, and also what each writer looked at.
    *
    * @throws Error if the recording is from another game or revision, if these rules play it differently, if the
-   *   path cannot be read, or if a native physics world exists.
+   *   path cannot be read.
    *
    * @example
    * const { writes } = explainChange(skirmish, decodeRecording(json), "state.goblin.hp", 12);

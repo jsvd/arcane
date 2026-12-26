@@ -1,86 +1,74 @@
-/** Opaque body identifier returned by createBody(). */
-export type BodyId = number;
+// The physics of a game as plain data, which lives in its state. See docs/rfcs/0002-physics-in-the-world.md
+export type Point = readonly [x: number, y: number];
 
-/** Opaque constraint identifier returned by joint creation functions. */
-export type ConstraintId = number;
+/** A box never turns. Use `createBox()` for one that does. */
+export type Shape =
+  | Readonly<{ type: "circle"; radius: number }>
+  | Readonly<{ type: "box"; halfW: number; halfH: number }>
+  | Readonly<{ type: "polygon"; points: readonly Point[] }>;
 
-/** Body simulation type. */
-export type BodyType = "static" | "dynamic" | "kinematic";
+/** What a body is made of. It is shared between ticks, because it does not change when the body moves. */
+export type Kind = Readonly<{
+  /** `fixed` never moves, `moved` only by its velocity, and `free` by everything. */
+  type: "fixed" | "moved" | "free";
+  shape: Shape;
+  mass: number;
+  bounce: number;
+  friction: number;
+  /** Two bodies collide if each one's `layer` has a bit in common with the other one's `mask`. */
+  layer: number;
+  mask: number;
+}>;
 
-/** Shape definition (discriminated union). */
-export type ShapeDef =
-  | { type: "circle"; radius: number }
-  | { type: "aabb"; halfW: number; halfH: number }
-  | { type: "polygon"; vertices: [number, number][] };
-
-/** Physical material properties. */
-export type MaterialDef = {
-  restitution?: number;  // Default 0.3
-  friction?: number;     // Default 0.5
-};
-
-/** Body creation definition. */
-export type BodyDef = {
-  type: BodyType;
-  shape: ShapeDef;
+export type Body = Readonly<{
+  id: string;
+  kind: Kind;
   x: number;
   y: number;
-  mass?: number;          // Default 1.0 (ignored for static)
-  material?: MaterialDef;
-  layer?: number;         // Default 0x0001
-  mask?: number;          // Default 0xFFFF
-};
+  angle: number;
+  vx: number;
+  vy: number;
+  spin: number;
+  /** Seconds for which it has hardly moved. */
+  still: number;
+  asleep: boolean;
+}>;
 
-/** Readonly body state snapshot. */
-export type BodyState = {
-  readonly x: number;
-  readonly y: number;
-  readonly angle: number;
-  readonly vx: number;
-  readonly vy: number;
-  readonly angularVelocity: number;
-  readonly sleeping: boolean;
-};
+/** `length` keeps two centers apart. A pin keeps one spot of each body together, given from its center before it turns. */
+export type BodyJoint = Readonly<{
+  id: string;
+  a: string;
+  b: string;
+  hold: Readonly<{ length: number }> | Readonly<{ pinA: Point; pinB: Point }>;
+  /** Without this it is rigid. */
+  spring?: Readonly<{ frequency: number; damping: number }>;
+}>;
 
-/** Contact information from collision detection. */
-export type Contact = {
-  readonly bodyA: BodyId;
-  readonly bodyB: BodyId;
-  readonly normalX: number;
-  readonly normalY: number;
-  readonly penetration: number;
-  readonly contactX: number;
-  readonly contactY: number;
-};
+/** Two bodies that pushed each other, from a to b, and a spot where they met. */
+export type Contact = Readonly<{
+  a: string;
+  b: string;
+  nx: number;
+  ny: number;
+  at: Point;
+  /** How hard, over the whole tick, as mass times change of speed. Small for a body that rests. */
+  push: number;
+}>;
 
-/** A single point within a contact manifold (TGS Soft). */
-export type ManifoldPoint = {
-  readonly localAX: number;  // Body-local anchor on body A
-  readonly localAY: number;
-  readonly localBX: number;  // Body-local anchor on body B
-  readonly localBY: number;
-  readonly penetration: number;
-};
+/** Pulls or turns a body during a whole tick, whatever its mass. A push downwards is a `y` above 0. */
+export type Force = Readonly<{ x?: number; y?: number; turn?: number }>;
 
-/** Contact manifold with 1-2 contact points (TGS Soft). */
-export type ContactManifold = {
-  readonly bodyA: BodyId;
-  readonly bodyB: BodyId;
-  readonly normalX: number;
-  readonly normalY: number;
-  readonly points: ManifoldPoint[];
-};
+/** Where a line met a body, and the direction that its side faces there. */
+export type RayHit = Readonly<{ id: string; x: number; y: number; nx: number; ny: number; distance: number }>;
 
-/** Raycast hit result. */
-export type RayHit = {
-  readonly bodyId: BodyId;
-  readonly hitX: number;
-  readonly hitY: number;
-  readonly distance: number;
-};
-
-/** Options for createPhysicsWorld(). */
-export type PhysicsWorldOptions = {
-  gravityX?: number;  // Default 0
-  gravityY?: number;  // Default 9.81 (downward)
-};
+export type Physics = Readonly<{
+  gravity: Readonly<{ x: number; y: number }>;
+  /** Their order decides who is solved first, so it is part of the state. */
+  bodies: readonly Body[];
+  joints: readonly BodyJoint[];
+  /**
+   * How hard each pair pushed at the end of the last tick: `[a, b, corner, push, rub, …]`. `a` and `b` are places in `bodies`.
+   * The next tick begins with it, which keeps piles still.
+   */
+  pushes: readonly number[];
+}>;

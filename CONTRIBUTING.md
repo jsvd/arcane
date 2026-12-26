@@ -54,14 +54,14 @@ It runs every check, prints one line for each and exits with 1 if one failed. Do
 | `types` | `npx -y -p typescript@5.9.3 tsc -p tsconfig.json`, and `-p demos/museum-cat/tools` | Strict types. Node and embedded V8 run TypeScript without checking it |
 | `versions` | `node scripts/check-version.mjs` | The version is the same in both crates, `Cargo.lock`, the runtime and its declarations |
 | `guides` | `node scripts/check-guides.mjs` | Guides link to, name and import only what exists. Their commands and examples fit the engine, and the [code map](docs/code-map.md) fits the files |
-| `node` | `./scripts/run-tests.sh` | TypeScript tests in Node. No physics |
+| `node` | `./scripts/run-tests.sh` | TypeScript tests in Node |
 | `declarations` | `./scripts/generate-declarations.sh` | The API files that games get are up to date |
 | `promises`, `faults` | See below | The tests check what they claim |
 | `policies` | `node scripts/compare-policies.mjs --seeds 12 --workers 2 --check` | Scripted players give the same results in any split of the work |
 | `headless` | `cargo check -p arcane-core --no-default-features` | The core builds without the renderer. Without `-p` the CLI turns it back on |
 | `build` | `cargo check --workspace` | The normal build, with renderer and audio |
 | `rust` | `cargo test --workspace` | Rust tests that need no GPU |
-| `v8` | `cargo run -- test` | TypeScript tests in embedded V8, with physics |
+| `v8` | `cargo run -- test` | TypeScript tests in embedded V8 |
 | `parity` | `node scripts/check-parity.mjs` | Games are the same in Node and V8 |
 | `browser` | `node scripts/check-browser.mjs` and `check-two-storey.mjs --browser` | [Browser builds](docs/browser.md) play in a real Chromium, whole games are the same as in Node, and a new project builds. Without a Chromium it is skipped |
 | `projects` | `./scripts/smoke-test.sh` | New projects pass their types and tests |
@@ -88,7 +88,7 @@ Nothing may fail before you submit a pull request. Report what was skipped. A sk
 
 [platforms.yml](.github/workflows/platforms.yml) runs the checks on both systems on GitHub's computers, when a pull request changes Rust code and on request. If you change paths, processes or shaders in another way, start it on your branch with `gh workflow run platforms.yml --ref <branch>`.
 
-Not made for Windows: the coverage scripts, `bump-version.sh`, `prepublish.sh`, `bench-host.mjs` and experiments such as `scripts/kani`. No change to the engine needs them. Make a release on Linux or macOS.
+Not made for Windows: the coverage scripts, `bump-version.sh`, `prepublish.sh` and `bench-host.mjs`. No change to the engine needs them. Make a release on Linux or macOS.
 
 #### In CI
 

@@ -45,14 +45,5 @@ export function _refuseEffectInRule(call: string): void {
     "Emit an event, and do this when a step returns it");
 }
 
-// Native physics is outside the world, so a game that has some cannot go back to another tick.
-export const _physicsWorld: { exists: boolean } = { exists: false };
-
 // Set while a branch is the live game. Its saves would replace those of the game that waits.
 export const _branchScope: { live: string | null } = { live: null };
-
-export function _refusePhysicsInRule(call: string): void {
-  refuse(call, "Native physics keeps its bodies outside the world, so saves and recordings miss them. " +
-    "Keep positions in the state and use aabbOverlap or circleAABBResolve, " +
-    "or run physics outside the game and pass its results in as an action");
-}

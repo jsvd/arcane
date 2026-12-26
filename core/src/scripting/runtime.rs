@@ -28,9 +28,9 @@ deno_core::extension!(
     ops = [op_crypto_random_uuid, op_agent_store_eval_result, op_read_text],
 );
 
-/// The extensions that every runtime has, with or without a window: helpers and physics.
+/// The extensions that every runtime has, with or without a window.
 pub(super) fn base_extensions() -> Vec<deno_core::Extension> {
-    vec![arcane_ext::init(), super::physics_ops::physics_ext::init()]
+    vec![arcane_ext::init()]
 }
 
 /// Set up what [`base_extensions`] needs.
@@ -39,7 +39,6 @@ pub(super) fn prepare(runtime: &mut JsRuntime, base_dir: PathBuf) {
         let state = runtime.op_state();
         let mut state = state.borrow_mut();
         state.put(BaseDir(base_dir));
-        state.put(Rc::new(RefCell::new(super::physics_ops::PhysicsState(None))));
     }
     runtime
         .execute_script("<crypto_polyfill>", CRYPTO_POLYFILL)
