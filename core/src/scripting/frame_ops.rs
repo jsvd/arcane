@@ -337,7 +337,8 @@ fn parse_sprite(s: &[f32], vertices: u32) -> SpriteCommand {
 /// Values for each place: which sprite of the batch, 1 if it is upright, and its box. Matches runtime/host/layout.ts.
 const PLACE_STRIDE: usize = 8;
 
-/// `vertices` holds the positions of deformed meshes, two floats each, and the colors of vertices, four each. `places` says where some of the sprites are.
+/// `vertices` holds the positions of deformed meshes, two floats each, and the colors of vertices, four each.
+/// `places` says where some of the sprites are.
 #[deno_core::op2(fast)]
 fn op_submit_sprite_batch(state: &mut OpState, #[buffer] data: &[u8], #[buffer] vertices: &[u8], #[buffer] places: &[u8]) {
     with_pass(state, |pass| {

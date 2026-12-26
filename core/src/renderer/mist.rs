@@ -361,7 +361,7 @@ impl MistPipeline {
         });
         let instances: Vec<_> = found.iter().map(|c| SpriteInstance::new(c, false)).collect();
         let places: Vec<_> = found.iter().filter_map(|c| c.place).map(PlaceInstance::from).collect();
-        pass.set_pipeline(&self.reach.pipeline(device, BLEND_HIGHEST, Phase::Flat, Stencil::Absent, false));
+        pass.set_pipeline(&self.reach.pipeline(device, BLEND_HIGHEST, Phase::Flat, Stencil::Absent, super::sprite::Shape::Quad));
         pass.set_vertex_buffer(0, sprites.quad.0.slice(..));
         pass.set_index_buffer(sprites.quad.1.slice(..), wgpu::IndexFormat::Uint16);
         pass.set_vertex_buffer(1, buffer("mist_instance_buffer", bytemuck::cast_slice(&instances)).slice(..));
