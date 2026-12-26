@@ -66,7 +66,7 @@ describe("a script that sculpts", () => {
     write("tools/colors.ts", COLORS.replace("210", "40"));
     const check = run("runtime/assets/build.mjs", "--check", "src");
     assert.equal(check.status, 1);
-    assert.match(check.output, /src\/assets\/cup\.assets\.json: out of date\. \.\.\/\.\.\/tools\/cup\.ts has changed since\. Run node tools\/cup\.ts\n/);
+    assert.match(check.output, /src\/assets\/cup\.assets\.json: out of date\. \.\.\/\.\.\/tools\/cup\.ts or style\.json has changed since\. Run node tools\/cup\.ts\n/);
     assert.match(run("tools/cup.ts").output, /painted 1 frames/);
     assert.notDeepEqual(read("src/assets/built/cup.ts"), before);
 
@@ -74,6 +74,25 @@ describe("a script that sculpts", () => {
     write("tools/colors.ts", COLORS);
     run("tools/cup.ts");
     assert.deepEqual(read("src/assets/built/cup.ts"), before);
+  });
+
+  it("takes edges and outline from style.json, unless it says something else, and paints again when that changes", () => {
+    const { run, write, read } = project("style", { "cup.ts": CUP, "colors.ts": COLORS });
+    const alpha = (file) => { const { data } = decodePng(read(file)); let half = 0; for (let i = 3; i < data.length; i += 4) if (data[i] > 0 && data[i] < 255) half++; return half; };
+    const sheet = () => `src/assets/built/${/"(cup\.\w+\.png)"/.exec(read("src/assets/built/cup.ts").toString())[1]}`;
+    run("tools/cup.ts");
+    assert.ok(alpha(sheet()) > 10);
+    write("src/assets/style.json", '{ "edges": "hard", "outline": { "color": "#102030" } }');
+    assert.match(run("runtime/assets/build.mjs", "--check", "src").output, /cup\.ts or style\.json has changed since/);
+    assert.match(run("tools/cup.ts").output, /painted 1 frames/);
+    assert.equal(alpha(sheet()), 0);
+    const { data } = decodePng(read(sheet()));
+    assert.ok(Array.from({ length: data.length / 4 }, (_, i) => [...data.subarray(i * 4, i * 4 + 3)].join()).includes("16,32,48"));
+    assert.equal(run("runtime/assets/build.mjs", "--check", "src").status, 0);
+    write("src/assets/style.json", '{ "edges": "soft" }');
+    const { status, output } = run("tools/cup.ts");
+    assert.equal(status, 1);
+    assert.match(output, /cup: not painted\n {2}style\.json: edges must be "hard" or "smooth"/);
   });
 
   it("says what is wrong and keeps the last sheet", () => {

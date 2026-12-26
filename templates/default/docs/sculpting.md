@@ -132,7 +132,7 @@ Take `sin`, `cos` and `atan2` from `sculpt.ts`, and `x * x` in place of `x ** 2`
 | --- | --- |
 | `view` | `{ from: "side", tile: 32 }`, `{ from: "above", tile: 32 }`, or `{ from: "slanted", tileW, tileH, tileZ }` with the numbers of the game |
 | `edges` | `"smooth"`, or `"hard"` for pixel art: no pixel is half transparent, and there are few shades |
-| `outline` | `{ color, width }`. Without it a dark figure gets lost on a dark floor |
+| `outline` | `{ color, width }`, or [once for all scripts](assets.md#say-once-how-it-looks). Without it a dark figure gets lost on a dark floor |
 | `light` | `"studio"` paints a lamp at the upper left. `"plain"` has only the colors, for games that light their sprites |
 | `maps` | `true` also makes a normal map, and a glow map if something glows |
 | `folder` | Where the manifest goes, seen from the script. Default: `../src/assets` |

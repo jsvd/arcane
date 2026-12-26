@@ -14,6 +14,7 @@ import { buildAssets, generateSource } from "./build.ts";
 import { recordProblems } from "./booth.mjs";
 import { AssetError, parseManifest } from "./manifest.ts";
 import { pageOf, picturesOf } from "./page.ts";
+import { parseStyle } from "./style.ts";
 import { decodePng, encodePng } from "./png.mjs";
 
 /** The folder of a manifest, as the build sees it. */
@@ -74,10 +75,19 @@ const IMPORTS = /(?:\bfrom|\bimport)\s*\(?\s*["'](\.[^"']+)["']/g;
 /** The engine. A new version of it is no reason to make all pictures and sounds of a game again. */
 const ENGINE = realpathSync(join(import.meta.dirname, ".."));
 
+/** `style.json` in a folder or in one above it, up to the folder with the package.json. Null without one. */
+export function styleFor(folder) {
+  for (let at = resolve(folder); ; at = dirname(at)) {
+    const path = join(at, "style.json");
+    if (existsSync(path)) { const text = readFileSync(path, "utf8").replaceAll("\r\n", "\n"); return { path, text, style: parseStyle(text) }; }
+    if (existsSync(join(at, "package.json")) || dirname(at) === at) return null;
+  }
+}
+
 /** A hash of a script and of all files of the game that it imports. */
-export function codeOf(script) {
+export function codeOf(script, style = null) {
   const files = [script];
-  const hash = createHash("sha256");
+  const hash = createHash("sha256").update(style?.text ?? "");
   for (const file of files) {
     // Git may write other line ends on Windows
     const text = readFileSync(file, "utf8").replaceAll("\r\n", "\n");
@@ -97,7 +107,7 @@ function scriptProblems(path) {
   if (!params) return [];
   const script = resolve(dirname(path), params.script);
   if (!existsSync(script)) return [`There is no ${params.script}, which painted it`];
-  return codeOf(script) === params.code ? [] : [`${params.script} has changed since. Run node ${relative(".", script)}`];
+  return codeOf(script, styleFor(dirname(path))) === params.code ? [] : [`${params.script} or style.json has changed since. Run node ${relative(".", script)}`];
 }
 
 /** Build one manifest and say what was made. Returns its definition, or null if anything is wrong. */

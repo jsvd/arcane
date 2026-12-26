@@ -71,7 +71,7 @@ function choose(button, asset, sprite) {
   $("what").textContent = (sprite ? sprite.name + ", in " : "") + asset.path;
   $("facts").textContent = [
     sprite && sprite.frames.length + (sprite.frames.length === 1 ? " frame" : " frames") + " of " + sprite.frames[0].slice(2).join(" x ") + " pixels" + (sprite.fps ? ", " + sprite.fps + " a second" : ""),
-    asset.seconds && asset.seconds + " s, " + asset.loud + " dB", size(asset.bytes), asset.made && "made by " + asset.made, asset.license || "no license found", asset.origin, USE[asset.use],
+    asset.seconds && asset.seconds + " s, " + asset.loud + " dB", size(asset.bytes), asset.made && "made by " + asset.made, asset.license || "no license found", asset.origin, USE[asset.use], ...(asset.strange || []),
   ].filter(Boolean).join(" · ");
 }
 $("copy").onclick = async () => {
@@ -82,7 +82,7 @@ $("copy").onclick = async () => {
 };
 
 const problems = [
-  ["Missing, although the game asked for it", missing], ["Without a license", assets.filter(({ license }) => !license).map(({ path }) => path)],
+  ["Missing, although the game asked for it", missing], ["Do not fit style.json", assets.flatMap(({ path, strange = [] }) => strange.map((problem) => path + ": " + problem))], ["Without a license", assets.filter(({ license }) => !license).map(({ path }) => path)],
   ["Named nowhere in the source, and not loaded", assets.filter(({ use }) => use === "nowhere").map(({ path }) => path)],
 ].filter(([, list]) => list.length);
 if (problems.length) {
