@@ -2,7 +2,7 @@ import { tween } from "../tweening/tween.ts";
 import { draft, takeSoundsEnded } from "../host/frame.ts";
 import { host } from "../host/index.ts";
 import { _refuseEffectInRule } from "../sim/rule-scope.ts";
-import { wavFile } from "../assets/wav-file.ts";
+import { wavFile } from "./wav-file.ts";
 
 /**
  * Opaque handle to a loaded sound. Returned by {@link loadSound}.

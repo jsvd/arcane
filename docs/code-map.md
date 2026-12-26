@@ -284,7 +284,6 @@ arcane/
 │   │   ├── wave.ts                — Building blocks: strike(), body(), noise(), tone(), filters, voice(), hall()
 │   │   ├── soundbook.ts, booth.mjs — Recipes into values, what is wrong with a sound, its module, and the files
 │   │   ├── wav.ts                 — Reads and writes WAV files, and measures them as ears would
-│   │   ├── wav-file.ts            — The bytes of a WAV file, also for uploadSound()
 │   │   ├── listen.ts              — listen(): what a player hears while a game runs, as one file
 │   │   ├── style.ts               — style.json: edges, outline and palette of a game, and what does not fit
 │   │   └── gallery.mjs, gallery-page.mjs, gallery-play.mjs — One page with every asset of a game, its license and whether the game loads it
@@ -311,6 +310,7 @@ arcane/
 │   │   ├── floatingtext.ts        — Damage numbers and other text that rises and fades
 │   │   ├── animation.ts           — createAnimation(), updateAnimation(), drawAnimatedSprite()
 │   │   ├── audio.ts               — loadSound(), uploadSound(), playSound(), playMusic(), stopInstance(), setVolume(), instance-based playback, spatial audio, bus mixing, crossfade, pooling
+│   │   ├── wav-file.ts            — The bytes of a WAV file, also for uploadSound()
 │   │   ├── shader.ts              — createShaderFromSource(), setShaderParam(), createShader(), setShaderUniform(), getShaderUniformNames()
 │   │   ├── effects.ts             — 8 effect presets: outline, flash, dissolve, pixelate, hologram, water, glow, grayscale
 │   │   ├── sdf.ts                 — sdfEntity(): shapes from distance functions

@@ -1,5 +1,5 @@
 /** Reads and writes sound files without compression (WAV, 16 bits), and says about one what ears would. */
-import { FULL, wavFile } from "./wav-file.ts";
+import { FULL, wavFile } from "../rendering/wav-file.ts";
 import { RATE } from "./wave.ts";
 
 /** One file with a list of values for each channel, from -1 to 1. */

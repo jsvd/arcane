@@ -27,11 +27,6 @@ describe("render targets", () => {
     assert.notEqual(createRenderTarget(256, 128), id);
   });
 
-  it("are soft at another size, unless they are asked to be crisp", () => {
-    const looks = [undefined, {}, { filtering: "nearest" as const }].map((options) => createRenderTarget(8, 8, options));
-    assert.deepEqual(looks.map((id) => (headless!.texture(id) as { filtering?: string }).filtering), ["linear", "linear", "nearest"]);
-  });
-
   it("receive sprites, text and shapes between begin and end", () => {
     const id = createRenderTarget(64, 64);
     const frame = recordFrame(() => {
@@ -92,5 +87,10 @@ describe("render targets", () => {
     assert.deepEqual(passes(), [[null, "world", [2]]]);
     assert.equal(headless!.texture(id), undefined);
     assert.throws(() => beginRenderTarget(id), /There is no render target/);
+  });
+
+  it("are soft at another size, unless they are asked to be crisp", () => {
+    const looks = [undefined, {}, { filtering: "nearest" as const }].map((options) => createRenderTarget(8, 8, options));
+    assert.deepEqual(looks.map((id) => (headless!.texture(id) as { filtering?: string }).filtering), ["linear", "linear", "nearest"]);
   });
 });
