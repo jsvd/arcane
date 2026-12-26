@@ -1,16 +1,17 @@
 // Node 24. Build sprite sheets from *.assets.json files. Uses no network and no packages.
 // node runtime/assets/build.mjs [folder or manifest...]          build what changed. Default: the current folder
-// node runtime/assets/build.mjs --check [folder or manifest...]  write nothing, and fail if a build would
+// node runtime/assets/build.mjs --check [folder or manifest...]  write nothing, and fail if a build would, or if sounds are older than their script
 // node runtime/assets/build.mjs --page <file.png> [folder or manifest...]
 //                                                                also draw everything on one page, to look at
 // node runtime/assets/build.mjs --generate <source> --adapter <file.mjs> <manifest>
 //                                                                run a tool outside the engine and keep its result
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { buildAssets, generateSource } from "./build.ts";
+import { recordProblems } from "./booth.mjs";
 import { AssetError, parseManifest } from "./manifest.ts";
 import { pageOf, picturesOf } from "./page.ts";
 import { decodePng, encodePng } from "./png.mjs";
@@ -57,19 +58,23 @@ function dryRun(files) {
   };
 }
 
+/** Manifests of sheets, and records of the sounds that a script has made. */
 function findManifests(path) {
   if (!existsSync(path)) throw new AssetError([`There is no ${path}`]);
   if (!statSync(path).isDirectory()) return [path];
   return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {
     if (entry.isDirectory()) return /^\.|^(node_modules|target)$/.test(entry.name) ? [] : findManifests(join(path, entry.name));
-    return entry.name.endsWith(".assets.json") ? [join(path, entry.name)] : [];
+    return /\.(assets|sounds)\.json$/.test(entry.name) ? [join(path, entry.name)] : [];
   });
 }
 
 /** Imports of files. A name in a comment that is no file is left out, and one too many does no harm. */
 const IMPORTS = /(?:\bfrom|\bimport)\s*\(?\s*["'](\.[^"']+)["']/g;
 
-/** A hash of a script and of all files that it imports. */
+/** The engine. A new version of it is no reason to make all pictures and sounds of a game again. */
+const ENGINE = realpathSync(join(import.meta.dirname, ".."));
+
+/** A hash of a script and of all files of the game that it imports. */
 export function codeOf(script) {
   const files = [script];
   const hash = createHash("sha256");
@@ -79,7 +84,7 @@ export function codeOf(script) {
     hash.update(text).update("\0");
     for (const [, name] of text.matchAll(IMPORTS)) {
       const other = resolve(file, "..", name);
-      if (existsSync(other) && !files.includes(other)) files.push(other);
+      if (existsSync(other) && !files.includes(other) && !realpathSync(other).startsWith(ENGINE + sep)) files.push(other);
     }
   }
   return hash.digest("hex").slice(0, 12);
@@ -121,8 +126,9 @@ async function main(args) {
     args, allowPositionals: true,
     options: { check: { type: "boolean" }, page: { type: "string" }, generate: { type: "string" }, adapter: { type: "string" } },
   });
-  const manifests = (positionals.length ? positionals : ["."]).flatMap(findManifests);
-  if (manifests.length === 0) throw new AssetError(["No *.assets.json file found"]);
+  const found = (positionals.length ? positionals : ["."]).flatMap(findManifests);
+  if (found.length === 0) throw new AssetError(["No *.assets.json file found"]);
+  const records = found.filter((path) => path.endsWith(".sounds.json")), manifests = found.filter((path) => !records.includes(path));
   if (values.generate !== undefined) {
     if (!values.adapter || manifests.length !== 1) throw new AssetError(["--generate needs --adapter <file.mjs> and one manifest"]);
     const { default: adapter } = await import(pathToFileURL(resolve(values.adapter)).href);
@@ -139,6 +145,12 @@ async function main(args) {
       process.exitCode = 1;
     }
     if (values.page !== undefined) shown.push(...picturesOf(definition, (file) => openWorkspace(dirname(path)).image(`built/${file}`)));
+  }
+  for (const path of records) {
+    const problems = recordProblems(path);
+    if (problems.length) process.exitCode = 1;
+    for (const problem of problems) console.error(`${relative(".", path)}: out of date. ${problem}`);
+    if (!problems.length) console.log(`${relative(".", path)}: up to date`);
   }
   if (values.page !== undefined) {
     mkdirSync(dirname(resolve(values.page)), { recursive: true });

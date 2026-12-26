@@ -252,9 +252,10 @@ export {
 } from "./animation-fsm.ts";
 
 // Audio
-export type { SoundId, InstanceId, AudioBus, PlayOptions, SpatialOptions, PoolConfig } from "./audio.ts";
+export type { SoundId, InstanceId, AudioBus, PlayOptions, SpatialOptions, PoolConfig, SoundSet, SoundSetDef } from "./audio.ts";
 export {
   loadSound,
+  loadSounds,
   playSound,
   playMusic,
   stopAll,

@@ -106,7 +106,7 @@ const dx = down + right, dy = down - right; // on the floor. Divide by Math.hypo
 
 A shadow makes it stand on the floor. Draw one below the sprite: `drawEllipse(x, y, 13, 6, { color: { r: 0, g: 0, b: 0, a: 0.3 }, layer: 0 })`. What stands in front of what is the `depth` of the sprites, from [`drawOrder()`](grids.md).
 
-Commit the script, `mole.assets.json`, `generated/` and `built/`. They are [a sheet like every other](assets.md#building-a-sheet-from-sources), with its checks. The script writes the manifest, so change the script and not the manifest. It paints only if it, or a file that it imports, has changed. So give each figure a script of its own, and put what they share into a third file. `node runtime/assets/build.mjs --check` fails if someone forgot to run one.
+Commit the script, `mole.assets.json`, `generated/` and `built/`. They are [a sheet like every other](assets.md#building-a-sheet-from-sources), with its checks. The script writes the manifest, so change the script and not the manifest. It paints only if it, or a file of yours that it imports, has changed. So give each figure a script of its own, and put what they share into a third file. `node runtime/assets/build.mjs --check` fails if someone forgot to run one.
 
 ## What There Is
 

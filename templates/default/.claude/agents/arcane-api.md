@@ -144,6 +144,7 @@ For pattern questions, read the relevant guide from `docs/`:
 | Testing, headless, snapshots | `docs/testing.md` |
 | Assets, loading, atlases | `docs/assets.md` |
 | Making figures and things for a sheet | `docs/sculpting.md` |
+| Making sounds with formulas | `docs/making-sounds.md` |
 
 ## Response Style
 
