@@ -98,11 +98,13 @@ import { assertPassed, checkRandomPlay, describe, it } from "@arcane/runtime/tes
 import { game } from "./game.ts";
 
 describe("invariants", () => {
-  it("hold in 100 random games of up to 50 steps", () => {
-    assertPassed(checkRandomPlay(game, { seed: 1, runs: 100, steps: 50 }));
+  it("hold in 100 random games of up to 200 steps", () => {
+    assertPassed(checkRandomPlay(game, { seed: 1, runs: 100, steps: 200 }));
   });
 });
 ```
+
+These numbers are the default. 200 steps are three seconds of a game with 60 ticks a second, so give such a game more: `steps: 2000, runs: 10` costs the same. What breaks late is found by longer games, and not by more of them.
 
 **Start in the middle.** Random actions rarely reach the last room. With `world`, every game begins in that world:
 

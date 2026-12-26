@@ -9,15 +9,17 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { Worker, isMainThread, parentPort } from "node:worker_threads";
-import { T } from "../src/config.ts";
+import { T, VIEW } from "../src/config.ts";
 import { LEVEL_DATA } from "../src/levels/index.ts";
 import * as models from "./models.ts";
 import type { CatPose, GuardPose } from "./models.ts";
+import { cameraOf, paint } from "../../../runtime/assets/painter.ts";
+import type { Image } from "../../../runtime/assets/image.ts";
 import { encodePng } from "../../../runtime/assets/png.mjs";
-import { pngOf, sheetOf, trimmed } from "./sheet.ts";
+import { cos, sin } from "../../../runtime/assets/sculpt.ts";
+import type { Part } from "../../../runtime/assets/sculpt.ts";
+import { sheetOf, trimmed } from "./sheet.ts";
 import { roomPicture } from "./room.ts";
-import { paint } from "./sculpt.ts";
-import type { Part, Picture } from "./sculpt.ts";
 
 /** Painted pixels for each pixel at zoom 1. */
 const RES = 2.5;
@@ -25,36 +27,39 @@ const DIRECTIONS = 16;
 const STEPS = 8;
 const root = new URL("..", import.meta.url);
 
-type Job = Readonly<{ sheet: string; name: string; make: () => { picture: Picture; x0: number; y0: number } }>;
+type Job = Readonly<{ sheet: string; name: string; make: () => { picture: Image; x0: number; y0: number } }>;
 
-const CAT_FRAME = { x0: -52, y0: -48, x1: 52, y1: 26 };
-const DOG_FRAME = { x0: -62, y0: -62, x1: 62, y1: 34 };
-const TALL_FRAME = { x0: -90, y0: -104, x1: 90, y1: 50 };
+/** The view of the game, and in painted pixels where a figure can be, seen from its point on the floor. */
+const camera = cameraOf({ from: "slanted", tileW: VIEW.tileW * RES, tileH: VIEW.tileH * RES, tileZ: VIEW.tileZ * RES });
+const CAT_FRAME = { x: -130, y: -120, w: 260, h: 185 };
+const DOG_FRAME = { x: -155, y: -155, w: 310, h: 240 };
+const TALL_FRAME = { x: -225, y: -260, w: 450, h: 385 };
+const outline = { color: [38, 22, 34], width: 0.9 * camera.scale } as const;
 
-function figure(sheet: string, name: string, parts: () => Part[], yaw = 0): Job {
+function figure(sheet: string, name: string, parts: () => Part[], turn = 0): Job {
   const frame = sheet === "cat" ? CAT_FRAME : sheet === "dog" ? DOG_FRAME : TALL_FRAME;
   return {
     sheet, name,
-    make: () => ({ picture: paint({ parts: parts(), yaw, frame, res: RES, top: 118, outline: 0.9 }), x0: frame.x0, y0: frame.y0 }),
+    make: () => ({ picture: paint({ parts: parts(), camera, turn, frame, outline, top: 118 }).color, x0: frame.x / RES, y0: frame.y / RES }),
   };
 }
 
 const catStep = (k: number, long: number, high: number): CatPose["legs"] => {
   const a = (k / STEPS) * 2 * Math.PI;
-  const leg = (phase: number): [number, number] => [long * Math.sin(a + phase), high * Math.max(0, Math.cos(a + phase))];
+  const leg = (phase: number): [number, number] => [long * sin(a + phase), high * Math.max(0, cos(a + phase))];
   return [leg(0), leg(Math.PI), leg(Math.PI * 1.1), leg(0.1 * Math.PI)];
 };
 const guardStep = (k: number): GuardPose => {
   const a = (k / STEPS) * 2 * Math.PI;
-  return { legs: [11 * Math.sin(a), -11 * Math.sin(a)], bob: 1.6 * Math.abs(Math.cos(a)), swing: Math.sin(a) };
+  return { legs: [11 * sin(a), -11 * sin(a)], bob: 1.6 * Math.abs(cos(a)), swing: sin(a) };
 };
 
 function jobs(): Job[] {
   const list: Job[] = [];
   const cycle = Array.from({ length: STEPS }, (_, k) => k);
   for (let d = 0; d < DIRECTIONS; d++) {
-    const yaw = (d / DIRECTIONS) * 2 * Math.PI;
-    const cat = (name: string, parts: () => Part[]): void => { list.push(figure("cat", `cat.${name}.${d}`, parts, yaw)); };
+    const turn = (d / DIRECTIONS) * 2 * Math.PI;
+    const cat = (name: string, parts: () => Part[]): void => { list.push(figure("cat", `cat.${name}.${d}`, parts, turn)); };
     // The tail from one side to the other, and with closed eyes. TAILS in src/figures.ts.
     for (const k of [0, 1, 2, 3]) {
       cat(`stand.${k}`, () => models.cat({ tail: (k / 3) * 2 - 1 }));
@@ -67,11 +72,11 @@ function jobs(): Job[] {
     cat("jump.1", () => models.jumpingCat(false));
     cat("scared.0", () => models.cat({ eyes: "wide", crouch: 0.5 }));
     for (const k of cycle) {
-      const sway = Math.sin((k / STEPS) * 2 * Math.PI);
+      const sway = sin((k / STEPS) * 2 * Math.PI);
       cat(`walk.${k}`, () => models.cat({ legs: catStep(k, 7, 4.5), tail: sway, bob: Math.abs(sway) * 1.2 }));
       cat(`sneak.${k}`, () => models.cat({ legs: catStep(k, 5, 2.2), crouch: 1, tailUp: 0, tail: sway * 0.5 }));
     }
-    const guard = (name: string, parts: () => Part[]): void => { list.push(figure("guard", `guard.${name}.${d}`, parts, yaw)); };
+    const guard = (name: string, parts: () => Part[]): void => { list.push(figure("guard", `guard.${name}.${d}`, parts, turn)); };
     guard("stand.0", () => models.guard());
     guard("puzzled.0", () => models.guard({ puzzled: true, brows: 1.6 }));
     for (const k of cycle) {
@@ -80,9 +85,9 @@ function jobs(): Job[] {
     }
   }
   for (let d = 0; d < DIRECTIONS; d++) {
-    const yaw = (d / DIRECTIONS) * 2 * Math.PI;
-    const dog = (name: string, parts: () => Part[]): void => { list.push(figure("dog", `dog.${name}.${d}`, parts, yaw)); };
-    for (const k of cycle) dog(`walk.${k}`, () => models.dog({ legs: catStep(k, 11, 6), tail: Math.sin((k / STEPS) * 4 * Math.PI), bob: 1.6 * Math.abs(Math.cos((k / STEPS) * 2 * Math.PI)), mouth: true }));
+    const turn = (d / DIRECTIONS) * 2 * Math.PI;
+    const dog = (name: string, parts: () => Part[]): void => { list.push(figure("dog", `dog.${name}.${d}`, parts, turn)); };
+    for (const k of cycle) dog(`walk.${k}`, () => models.dog({ legs: catStep(k, 11, 6), tail: sin((k / STEPS) * 4 * Math.PI), bob: 1.6 * Math.abs(cos((k / STEPS) * 2 * Math.PI)), mouth: true }));
     // Glad: the tail goes from side to side, and the mouth opens for a bark.
     for (const k of [0, 1]) dog(`glad.${k}`, () => models.dog({ bow: 0.5, tail: k ? 1 : -1 }));
     dog("bark.0", () => models.dog({ headUp: 3, tail: 0.6, mouth: true, legs: [[2, 3], [2, 3], [0, 0], [0, 0]], bob: 1.4 }));
@@ -105,7 +110,7 @@ function jobs(): Job[] {
   return list;
 }
 
-type Made = Readonly<{ index: number; picture: Picture; left: number; top: number }>;
+type Made = Readonly<{ index: number; picture: Image; left: number; top: number }>;
 
 if (isMainThread) {
   const only = process.argv.slice(2);
@@ -135,16 +140,16 @@ if (isMainThread) {
     const here = wanted.filter(({ job }) => job.sheet === sheet);
     const pictures = here.map(({ index }) => made.get(index)!.picture);
     const single = pictures.length === 1;
-    const area = pictures.reduce((sum, { w, h }) => sum + (w + 2) * (h + 2), 0);
+    const area = pictures.reduce((sum, { width, height }) => sum + (width + 2) * (height + 2), 0);
     const packed = single ? { sheet: pictures[0], at: [[0, 0] as const] } : sheetOf(pictures, Math.max(256, Math.ceil(Math.sqrt(area * 1.06) / 64) * 64));
-    writeFileSync(new URL(`assets/${sheet}.png`, root), encodePng(pngOf(packed.sheet)));
-    known.sheets[sheet] = [packed.sheet.w, packed.sheet.h];
+    writeFileSync(new URL(`assets/${sheet}.png`, root), encodePng(packed.sheet));
+    known.sheets[sheet] = [packed.sheet.width, packed.sheet.height];
     for (const name of Object.keys(known.frames)) if (known.frames[name] && (known.frames[name] as unknown[])[0] === sheet) delete known.frames[name];
     here.forEach(({ job, index }, i) => {
       const { picture, left, top } = made.get(index)!;
-      known.frames[job.name] = [sheet, ...packed.at[i], picture.w, picture.h, round(left), round(top)];
+      known.frames[job.name] = [sheet, ...packed.at[i], picture.width, picture.height, round(left), round(top)];
     });
-    console.log(`assets/${sheet}.png  ${packed.sheet.w} x ${packed.sheet.h}, ${here.length} frames`);
+    console.log(`assets/${sheet}.png  ${packed.sheet.width} x ${packed.sheet.height}, ${here.length} frames`);
   }
 
   const lines = Object.entries(known.frames).sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, frame]) => `  ${JSON.stringify(name)}: ${JSON.stringify(frame)},`);

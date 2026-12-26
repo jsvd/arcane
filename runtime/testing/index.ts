@@ -71,6 +71,7 @@ export type {
 export {
   recordFrame,
   playFrame,
+  soundPath,
   assertSpriteDrawn,
   assertTextDrawn,
   assertNothingDrawnAt,

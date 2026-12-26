@@ -84,6 +84,10 @@ enum Commands {
         /// With what the game starts, such as level=3. For what it asks with `startOptions()`. Can be repeated
         #[arg(long, value_name = "NAME=VALUE", value_parser = commands::start::parse)]
         set: Vec<(String, String)>,
+        /// Size of the screen in units of the game, such as 390x844 for a phone, or 390x844@2 with two pixels in
+        /// each unit. Needs a graphics device, as pictures do. Default: 800x600
+        #[arg(long, value_name = "WIDTHxHEIGHT", value_parser = commands::call::parse_size)]
+        size: Option<arcane_core::scripting::frame_ops::Viewport>,
     },
     /// Outline a game: actions, systems, events, invariants and who uses each field, with source lines
     ///
@@ -193,7 +197,7 @@ fn main() -> anyhow::Result<()> {
         },
         Commands::Describe { entry, verbosity, set } => commands::describe::run(entry, &set, verbosity),
         Commands::Inspect { entry, path, set } => commands::inspect::run(entry, &set, path),
-        Commands::Call { entry, requests, set } => commands::call::run(entry, &set, requests),
+        Commands::Call { entry, requests, set, size } => commands::call::run(entry, &set, size, requests),
         Commands::Understand { options } => commands::ask::run("understand", json!({}), options),
         Commands::Explain { field, writers, run, tick, options } => {
             let writers = writers.then_some(true);

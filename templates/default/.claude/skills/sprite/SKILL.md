@@ -19,7 +19,7 @@ arcane catalog
 ```
 
 **Tell the user:**
-> Opening sprite catalog in your browser. Browse packs, click download buttons, select sprites, name them, then click "Copy & Close" when done. The cart persists across packs.
+> Opening sprite catalog in your browser. Browse packs and select sprites, name them, then click "Copy & Close" when done. The cart persists across packs. For a pack that you do not have yet, the page shows where to download it and takes the zip file.
 
 The command blocks until the user clicks "Copy & Close", then outputs JSON to stdout and exits.
 

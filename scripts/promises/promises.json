@@ -516,7 +516,7 @@
       "limits": {
         "seed": 1,
         "runs": 100,
-        "steps": 50
+        "steps": 200
       },
       "assumptions": [
         "Rules and invariants read only what they are given",
@@ -549,7 +549,7 @@
       "limits": {
         "seed": 1,
         "runs": 10,
-        "steps": 50
+        "steps": 200
       },
       "assumptions": [
         "Rules and invariants read only what they are given",
@@ -575,7 +575,7 @@
       "limits": {
         "seed": 1,
         "runs": 15,
-        "steps": 50
+        "steps": 200
       },
       "assumptions": [
         "Rules and invariants read only what they are given",

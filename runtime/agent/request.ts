@@ -89,6 +89,9 @@ function stepsProblem(steps: unknown): string | null {
       (mouse.buttons === undefined || isList(mouse.buttons, isCount)))) {
       return `steps[${i}].mouse must have x and y, and may have a list of buttons`;
     }
+    // A wrong name would play the step without the button, and nobody would notice
+    const strange = mouse && Object.keys(mouse).find((name) => !["x", "y", "buttons"].includes(name));
+    if (strange !== undefined) return `steps[${i}].mouse has an unknown field ${JSON.stringify(strange)}. Expected x, y, buttons`;
     total += frames;
   }
   return total > MAX_FRAMES ? `${total} frames are too many. Play at most ${MAX_FRAMES} at once, and the rest in the next request` : null;

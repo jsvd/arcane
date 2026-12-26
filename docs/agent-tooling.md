@@ -36,7 +36,7 @@ All engine operations are available as CLI commands:
 | `arcane call <entry.ts> <tool> [json] ...` | Send [MCP tools](#the-same-without-a-window) to a game without a window, in one process |
 | `--set <name>=<value>` | For `dev`, `call`, `describe` and `inspect`: with what the game starts, such as `--set level=3`. For what the game asks with [`startOptions()`](../templates/default/docs/testing.md#start-at-a-level) |
 | `arcane screenshot <file>` | A picture of the running window. `arcane call` takes one [at an exact moment](#the-same-without-a-window), also without a display |
-| `arcane catalog [pack-id]` | Browse and select CC0 sprites/sounds in a visual browser UI. Persistent cross-pack cart. `--sounds` for sound packs, `--browser <app>` to choose browser |
+| `arcane catalog [pack-id]` | Browse and select CC0 sprites/sounds in a visual browser UI. A person gets a new pack from its page and drops the zip file into the catalog. Persistent cross-pack cart. `--sounds` for sound packs, `--browser <app>` to choose browser |
 
 ## MCP Server
 
@@ -195,7 +195,7 @@ arcane call demos/roguelike/encounter-visual.ts \
 
 **One `get_state` at the end is enough.** Each `execute_action` already prints its events and what it changed. A whole state after every action costs several times as much to read.
 
-**Pictures.** `play_frames` with the name of a file as `capture` writes a picture of its last frame, 800 by 600 pixels. It needs no display, only a graphics device or a Vulkan driver for the CPU (Ubuntu: `mesa-vulkan-drivers`):
+**Pictures.** `play_frames` with the name of a file as `capture` writes a picture of its last frame, 800 by 600 pixels. `arcane call --size 390x844@2` plays on a screen of another size, here a phone with two pixels in each unit. It needs no display, only a graphics device or a Vulkan driver for the CPU (Ubuntu: `mesa-vulkan-drivers`):
 
 ```bash
 arcane call src/visual.ts \
