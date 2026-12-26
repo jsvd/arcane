@@ -167,6 +167,7 @@ arcane/
 │   │   │   ├── init.rs            — `arcane init` — the same in the current folder
 │   │   │   ├── mcp_bridge.rs      — `arcane mcp` — MCP over stdin and stdout
 │   │   │   ├── screenshot.rs      — `arcane screenshot` — a picture of the running game
+│   │   │   ├── studio.rs          — `arcane studio` — starts the shared page of scripts/studio in Node, from the repository or from the copy in the program
 │           └── catalog.rs         — `arcane catalog` — visual asset browser with persistent cart
 ├── runtime/
 │   ├── index.ts                   — Everything in one import
@@ -476,7 +477,7 @@ arcane/
 │   ├── papers/                    — Demo of a technique from papers, outside the engine: mist that makes way for people: see its README and docs/audits
 │   ├── layers/                    — Rejected prototype that splits a picture into layers, meshes from alpha, and its test character: see docs/audits
 │   ├── physics/                   — Prototype of RFC 2: rigid bodies in the state, a game that uses them, and the comparison with Rust
-│   ├── studio/                    — Prototype of RFC 3: a page to play, point, write notes and try changes, and the same as tools of an MCP server
+│   ├── studio/                    — RFC 3, on trial: a page to play, point, write notes and try changes, and the same as tools of an MCP server. any-game.ts is the adapter of every game of its own, and gatehouse.ts that of the demo
 │   ├── trials/                    — Trials with fresh agents: guide/ asks what the guide and the questions about rules are worth. maintenance/ has the plan, harness and results of ten changes in three arms
 │   ├── run-tests.sh               — Node TS test runner (all runtime + demo tests)
 │   ├── prove-transfer.mjs         — Optional: proves the rule in demos/verified-transfer with a pinned Z3

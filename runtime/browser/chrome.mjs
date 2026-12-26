@@ -125,7 +125,7 @@ export async function launch(flags = []) {
         async go(url) {
           log.length = 0;
           await call("Page.navigate", { url });
-          await until(`location.href === ${JSON.stringify(url)} && document.readyState === "complete"`, url);
+          await until(`location.href === ${JSON.stringify(url)} && document.readyState === "complete"`, url, 90);
         },
         frames: (count) => evaluate(`new Promise((done) => {
           let left = ${count}; const next = () => left-- ? requestAnimationFrame(next) : done(true); next(); })`),

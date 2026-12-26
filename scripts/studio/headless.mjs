@@ -1,5 +1,6 @@
 // A session without a page: the same session.ts, in Node. An agent can do everything there but take pictures.
 import { pathToFileURL } from "node:url";
+import "./hooks.mjs";
 import { createSession } from "./session.ts";
 
 /** What session.ts needs, on the files of a project. */

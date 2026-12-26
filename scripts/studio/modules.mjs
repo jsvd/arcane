@@ -5,7 +5,17 @@ import { stripTypeScriptTypes } from "node:module";
 import { dirname, join, normalize, relative, sep } from "node:path";
 
 const slashes = (path) => path.split(sep).join("/");
-const IMPORT = /^(?!\s*(?:\*|\/\/)).*?(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])(\.[^"']+\.ts)\1/gm;
+const IMPORT = /^(?!\s*(?:\*|\/\/)).*?(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])(\.[^"']+\.ts|@arcane(?:-engine)?\/runtime\/[^"']+)\1/gm;
+
+/**
+ * What a game means by "@arcane/runtime/sim", as a path in Arcane. The page takes the place of its agent tools: it wants
+ * what the game gives to `registerAgent`. Null: it is not a part of the engine.
+ */
+export function engineFile(specifier) {
+  const name = /^@arcane(?:-engine)?\/runtime\/(.+)$/.exec(specifier)?.[1];
+  if (!name) return null;
+  return name === "agent" ? "scripts/studio/registered.ts" : `runtime/${name.endsWith(".ts") ? name : `${name}/index.ts`}`;
+}
 
 /** The address of a file, from the place that holds `code/`. `version` is the folder of one version of the game. */
 export function addressOf(path, version) {
@@ -32,7 +42,7 @@ export function moduleAt(address, { project, versions }) {
   const imports = [];
   // Types become spaces, so lines stay the same as in the source
   const code = stripTypeScriptTypes(readFileSync(file, "utf8")).replace(IMPORT, (line, _, specifier) => {
-    const to = addressOf(slashes(join(dirname(path), specifier)), version);
+    const to = addressOf(engineFile(specifier) ?? slashes(join(dirname(path), specifier)), version);
     imports.push(to);
     const from = slashes(relative(dirname(address), to));
     return line.replace(specifier, from.startsWith(".") ? from : `./${from}`);

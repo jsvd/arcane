@@ -13,6 +13,7 @@ pub mod init;
 pub mod mcp_bridge;
 pub mod catalog;
 pub mod screenshot;
+pub mod studio;
 use std::path::{Path, PathBuf};
 use std::sync::Once;
 
