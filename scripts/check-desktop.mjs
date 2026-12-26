@@ -43,7 +43,7 @@ async function start(out, ready) {
   for (const stream of [game.stdout, game.stderr]) stream.on("data", (text) => { terminal += text; });
   try {
     for (let i = 0; i < 1200; i++) {
-      const found = ready();
+      const found = ready(game);
       if (found) return found;
       if (game.exitCode !== null) break;
       await sleep(100);
@@ -61,10 +61,10 @@ function run(out) {
   return start(out, () => existsSync(join(saves, "played.json")) && JSON.parse(readFileSync(join(saves, "played.json"), "utf8")));
 }
 
-/** Start a game that cannot go on. Returns its message for the player, or on Windows what the log has of it. */
+/** Start a game that cannot go on, and wait until it has ended by itself. Returns its message for the player. On Windows nobody closes the message, so there it is what the log has of it. */
 async function complaint(out) {
   rmSync(shown, { force: true });
-  return start(out, () => /\[stopped\]/.test(log()) && (WINDOWS ? log() : existsSync(shown) && readFileSync(shown, "utf8")));
+  return start(out, (game) => /\[stopped\]/.test(log()) && (WINDOWS ? log() : game.exitCode === 1 && readFileSync(shown, "utf8")));
 }
 
 try {
