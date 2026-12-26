@@ -695,7 +695,6 @@ native["the gatehouse in its light looks like in the native window"] = async () 
 
 /** Demos that players cannot get, and the reason that the build gives. docs/browser.md names them. */
 const NOT_BUILT = {
-  "demos/physics-playground/physics-playground.ts": /There is no physics in Node and in a browser/,
   "demos/roguelike/encounter-visual.ts": /--debug/,
 };
 const demos = {};

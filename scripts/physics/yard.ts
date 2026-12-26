@@ -1,7 +1,7 @@
 // A small game with everything that the study measures: stacks, a rope, a seesaw and balls that come and go.
 import { defineGame } from "../../runtime/sim/index.ts";
-import { addBody, addJoint, createBox, createPhysics, applyImpulse, createKind, addPin, removeBody, removeJoint, stepPhysics } from "./world.ts";
-import type { Physics } from "./types.ts";
+import { addBody, addJoint, createBox, createPhysics, applyImpulse, createKind, addPin, removeBody, removeJoint, stepPhysics } from "../../runtime/bodies/index.ts";
+import type { Physics } from "../../runtime/bodies/index.ts";
 
 export const crate = createKind(createBox(12, 12), { friction: 0.6, bounce: 0.1 });
 const wall = (halfW: number, halfH: number) => createKind({ type: "box", halfW, halfH }, { type: "fixed" });

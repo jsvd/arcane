@@ -4,6 +4,15 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+### New
+
+- **Rigid bodies as a part of a game's state**, in `@arcane/runtime/bodies`: undo, saves, replays and branches hold them, and they also work in Node and in a browser. It is [in the making](docs/technical-decisions.md#adr-040-physics-is-part-of-the-state), and will take the place of `@arcane/runtime/physics` under that name.
+- The physics playground uses them, so it can go back in time and play in a browser. The [pinball table](demos/pinball) is a second game with them. (#148)
+
+### Fixed
+
+- **`arcane studio` on a Mac** — it could fail to open with `spawnSync tar EPIPE`, now and then
+
 ## [0.27.0] - 2026-12-26
 
 The largest change so far. **Rules, saves and tests are written in a new way, and the old one is gone.** [Upgrading a game](docs/upgrading.md) goes through it in the order in which you meet it, with the messages that you see. [Play the demos](https://jsvd.github.io/arcane/) in a browser, first of all [The Museum Cat](demos/museum-cat/README.md).

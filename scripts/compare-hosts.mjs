@@ -17,9 +17,6 @@ const FRAMES = 120;
 const KEYS = "ArrowRight,Space,ArrowDown,Enter,ArrowLeft,ArrowUp";
 const EVERY = 5;
 
-/** Checked in embedded V8 only. Node has no physics. */
-const NOT_IN_NODE = { "physics-playground/physics-playground.ts": "needs physics" };
-
 const run = (file, args) => execFileSync(file, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 2 ** 28 });
 const lastJson = (text) => JSON.parse(text.trim().split("\n").at(-1));
 const inV8 = (entry, ...args) => lastJson(run(bench, ["headless", entry, "--frames", FRAMES, "--warmup", 0, "--keys", KEYS,
@@ -52,8 +49,7 @@ for (const entry of demos) {
 
     const native = inV8(entry, ...trace);
     const results = [same(native, inV8(entry, "--without-window", ...trace))];
-    results.push(NOT_IN_NODE[name] ? `not run: ${NOT_IN_NODE[name]}`
-      : same(native, lastJson(run(process.execPath, ["scripts/host/run-headless.mjs", entry, FRAMES, KEYS, EVERY])).digests));
+    results.push(same(native, lastJson(run(process.execPath, ["scripts/host/run-headless.mjs", entry, FRAMES, KEYS, EVERY])).digests));
     compared++;
     if (results.some((result) => result.startsWith("differs"))) failed++;
     console.log(`| ${name} | ${calls.toFixed(0)} | ${top} | ${results.join(" | ")} | ${new Set(native).size} |`);

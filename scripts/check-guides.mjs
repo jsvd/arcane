@@ -400,7 +400,7 @@ export function checkStatic(repo) {
     routes: repo.read("core/src/agent/inspector.rs"),
   };
 
-  const real = [...repo.files].map((file) => file.match(/^runtime\/([\w-]+)\/index\.ts$/)?.[1]).filter(Boolean);
+  const real = [...repo.files].map((file) => file.match(/^runtime\/([\w-]+)\/index\.ts$/)?.[1]).filter((name) => name && name !== "bodies"); // RFC 2: not decided
   for (const [file, list] of [[TYPES, () => [...known.modules.keys()]], ...MODULE_LISTS]) {
     const listed = list(file === TYPES ? "" : repo.read(file));
     for (const name of real) if (!listed.includes(name)) report(file, 1, `The module "${name}" is missing in the list of modules`, file === TYPES ? "Add it to scripts/generate-declarations.sh and run that" : "Add it");

@@ -1,5 +1,5 @@
 // Copies the engine's physics sources, so that they can be measured without changing them:
-//   engine  as they are, with a snapshot added
+//   engine  as they are, with two ways to keep a world outside added: a snapshot, and plain numbers
 //   exact   in 64 bits, with four changes, each of which must be found. TypeScript is compared with this one
 use std::{env, fs, path::Path};
 
@@ -10,13 +10,15 @@ fn main() {
     let here = env::var("CARGO_MANIFEST_DIR").unwrap();
     let from = format!("{here}/../../../core/src/physics");
     println!("cargo::rerun-if-changed={from}");
-    println!("cargo::rerun-if-changed=src/snapshot.rs");
-    let snapshot = fs::read_to_string("src/snapshot.rs").unwrap();
+    let added = ["snapshot", "plain"].map(|name| {
+        println!("cargo::rerun-if-changed=src/{name}.rs");
+        format!("\npub mod {name} {{\n{}\n}}\n", fs::read_to_string(format!("src/{name}.rs")).unwrap())
+    });
     for name in FILES.into_iter().chain(["world"]) {
         let mut source = fs::read_to_string(format!("{from}/{name}.rs")).unwrap();
-        // The snapshot reads private fields, so it has to be a child of the world
+        // They read private fields, so they have to be children of the world
         if name == "world" {
-            source += &format!("\npub mod snapshot {{\n{snapshot}\n}}\n");
+            source += &added.concat();
         }
         write(&out, "engine", name, &source);
 

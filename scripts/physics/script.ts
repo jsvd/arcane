@@ -1,8 +1,8 @@
 // Writes what a game does to its physics as lines of text, for the program in rust/. Bodies are numbered as they come.
 import { cos, createWorld, sin, step } from "../../runtime/sim/index.ts";
 import { createRng } from "../../runtime/state/index.ts";
-import type { Physics, Point, Shape } from "./types.ts";
-import { addBody, addJoint, applyImpulse, createBox, createPhysics, createKind, getBody, removeBody, removeJoint, stepPhysics } from "./world.ts";
+import type { Physics, Point, Shape } from "../../runtime/bodies/index.ts";
+import { addBody, addJoint, applyImpulse, createBox, createPhysics, createKind, getBody, removeBody, removeJoint, stepPhysics } from "../../runtime/bodies/index.ts";
 import { played, yard } from "./yard.ts";
 
 /** Follows the physics of a game from tick to tick. */
