@@ -70,6 +70,44 @@ describe("the physics playground", () => {
     assert.deepEqual({ checked, divergence }, { checked: 301, divergence: null });
   });
 
+  const outside = ({ state }: World<PlaygroundState>) => state.physics.bodies
+    .filter(({ kind, x, y }) => kind.type !== "fixed" && !(x > 0 && x < state.width && y > 0 && y < state.height)).map(({ id, x, y }) => `${id} at ${x}, ${y}`);
+
+  it("keeps everything in the room when gravity goes and comes back, and then all of it falls asleep", () => {
+    let world = createWorld(playground, room);
+    for (let i = 0; i < 15; i++) world = play([spawn("marbles", 60 + i * 197 % 680, 100), spawn("box", 60 + i * 311 % 680, 200)], 10, world);
+    world = play([{ type: "gravity" }], 30, world);
+    for (let i = 0; i < 8; i++) world = play([{ type: "kick", x: 80 + i * 90, y: 540 }], 30, world);
+    assert.deepEqual(outside(world), []);
+    // A late tumble wakes a part of the pile again, so it takes up to 20 seconds
+    world = play([{ type: "gravity" }], 1500, world);
+    assert.deepEqual(outside(world), []);
+    assert.equal(bodies(world).filter(({ asleep }) => !asleep).length, 0, "somebody is still awake");
+  });
+
+  it("puts new things into the room, also at its edges and corners", () => {
+    for (const thing of THINGS) {
+      for (const x of [0, 5, 400, 795, 800]) {
+        for (const y of [0, 5, 300, 595, 600]) {
+          const world = play([spawn(thing, x, y)], 1);
+          assert.deepEqual(outside(world), [], `${thing} at ${x}, ${y}`);
+          assert.deepEqual(outside(play([], 120, world)), [], `${thing} from ${x}, ${y}, two seconds later`);
+        }
+      }
+    }
+  });
+
+  it("takes no more boxes than fit, however fast they come, and lets none of them out", () => {
+    for (const seed of [1, 2, 3]) {
+      let world = createWorld(playground, { seed, options: { width: 480, height: 416 } });
+      for (let i = 0; i < MOST_BODIES; i++) world = play([spawn("box", i % 3 * 240, 300)], 2, world);
+      const { length } = bodies(world);
+      assert.ok(length > 40 && length < 100, `${length} boxes`);
+      assert.deepEqual(outside(world), []);
+      assert.deepEqual(outside(play([], 120, world)), []);
+    }
+  });
+
   it("keeps everything in the room, whatever somebody does", () => {
     assertPassed(checkRandomPlay(playground, { ...room, runs: 4, steps: 200 }));
   });

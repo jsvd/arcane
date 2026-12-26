@@ -333,11 +333,11 @@ On 26 December, revision `6cebd1ab`, a MacBook Pro with an M1 Max, macOS 15.3.2 
 
 - `node scripts/physics/study.mjs playground` does it again, and also counts the ticks above 4 ms. The Mac ran the same scene in a script from before this mode. It took CPU time from `process.threadCpuUsage()`, which did not show the steps there that it has on Linux.
 - **It is Node, and not the window.** With 100 bodies embedded V8 is as fast as Node in the table under [Time](#time). In a window the playground shows no time, because there is no clock. A build for the browser shows it.
+- **The room got a ceiling and thicker walls afterwards.** The maintainer found 34 bodies "awake" that nobody could see. They had flown over the walls while gravity was off, and fell for ever. The run above has no body outside, and never switches gravity. In the new room the cloud computer needs 2.3 to 2.4 ms for its median.
 - The game also draws right there: all 37 demos, and the [checks of the renderer](../audits/physics-guarantees.md#on-a-mac).
 
 ### What is not finished
 
-- Pinball does not fit into a new window of 800 × 600, so the flippers are partly below its edge. `setMinViewport` only works in a browser.
 - New projects do not know the module, and `arcane` writes no declarations for it. Several of its names are also in `physics`, whose place it would take.
 - `physics` is still there, and no other demo has moved. Order of work, points 4 and 5, are untouched.
 

@@ -131,11 +131,15 @@ function held(vpW: number): Action[] {
 }
 
 let seconds = 0;
-app.onFrame(({ dt, vpW, vpH }) => {
+app.onFrame(({ dt, vpW: windowW, vpH: windowH }) => {
   seconds += dt;
+  // A page makes room for setMinViewport() by itself, and a window does not. So all below is in units of the table
+  const zoom = Math.min(1, windowW / WIDTH, windowH / (HEIGHT + TOP));
+  const [vpW, vpH] = [windowW / zoom, windowH / zoom];
+  const write: typeof hud.text = (text, x, y, options) => hud.text(text, x * zoom, y * zoom, { ...options, scale: (options?.scale ?? 1) * zoom });
   const [offX, offY] = [(vpW - WIDTH) / 2, Math.max(TOP, (vpH - HEIGHT + TOP) / 2)];
   const back = { x: offX + WIDTH - 98, y: offY - 50, w: 86, h: 38 };
-  const mouse = getMousePosition();
+  const mouse = { x: getMousePosition().x / zoom, y: getMousePosition().y / zoom };
   const pressed = isMouseButtonPressed(0);
   const wantsBack = isKeyPressed("b") || (pressed && mouse.x >= back.x && mouse.x < back.x + back.w && mouse.y >= back.y && mouse.y < back.y + back.h);
   if (wantsBack && history.length > 30) {
@@ -148,11 +152,11 @@ app.onFrame(({ dt, vpW, vpH }) => {
     ticker.queue({ type: "restart" });
     armed = false;
   }
-  ticker.advance(dt, (once) => commit(step(pinball, world(), [...once, ...held(vpW)])));
+  ticker.advance(dt, (once) => commit(step(pinball, world(), [...once, ...held(windowW)])));
 
   for (const [id, age] of flashes) flashes.set(id, age + dt);
   shake = Math.max(0, shake - dt * 24);
-  setCamera(Math.sin(seconds * 90) * shake * 0.5 - offX, Math.cos(seconds * 70) * shake - offY);
+  setCamera(Math.sin(seconds * 90) * shake * 0.5 - offX, Math.cos(seconds * 70) * shake - offY, zoom);
 
   const { state } = world();
   const before = history[Math.max(0, history.length - 2)].state;
@@ -180,24 +184,24 @@ app.onFrame(({ dt, vpW, vpH }) => {
   sparks = sparks.filter((spark) => (spark.age += dt) < 0.6);
   for (const { x, y, age, color, text } of sparks) {
     if (age < 0.3) drawRing(x, y, 6 + age * 90, 9 + age * 90, { color: { ...color, a: 1 - age * 3.3 }, layer: 9 });
-    hud.text(text, offX + x, offY + y - 22 - age * 40, { scale: 1.5, tint: { ...color, a: 1 - age * 1.6 }, align: "center" });
+    write(text, offX + x, offY + y - 22 - age * 40, { scale: 1.5, tint: { ...color, a: 1 - age * 1.6 }, align: "center" });
   }
 
-  hud.text(state.score.toLocaleString("en"), offX + 14, offY - 46, { scale: 4, tint: PALE });
-  hud.text(`x${state.times}`, offX + 262, offY - 44, { scale: 2, tint: state.times > 1 ? MINT : DIM });
-  for (let i = 0; i < 3; i++) drawCircle(offX + 316 + i * 18, offY - 33, 6, { color: i < state.balls ? PALE : DIM, screenSpace: true, layer: 90 });
+  write(state.score.toLocaleString("en"), offX + 14, offY - 46, { scale: 4, tint: PALE });
+  write(`x${state.times}`, offX + 262, offY - 44, { scale: 2, tint: state.times > 1 ? MINT : DIM });
+  for (let i = 0; i < 3; i++) drawCircle((offX + 316 + i * 18) * zoom, (offY - 33) * zoom, 6 * zoom, { color: i < state.balls ? PALE : DIM, screenSpace: true, layer: 90 });
   if (history.length > 30 && state.phase !== "over") {
-    drawRectangle(back.x, back.y, back.w, back.h, { color: DEEP, screenSpace: true, layer: 90 });
-    hud.text("back 5 s", back.x + back.w / 2, back.y + 14, { scale: 1.25, tint: GOLD, align: "center" });
+    drawRectangle(back.x * zoom, back.y * zoom, back.w * zoom, back.h * zoom, { color: DEEP, screenSpace: true, layer: 90 });
+    write("back 5 s", back.x + back.w / 2, back.y + 14, { scale: 1.25, tint: GOLD, align: "center" });
   }
 
   message.age += dt;
   const center = offX + 224;
-  if (message.age < 1.8) hud.text(message.text, center, offY + 430, { scale: 2, tint: { ...GOLD, a: Math.min(1, 3.6 - message.age * 2) }, align: "center" });
-  if (state.phase === "ready" && message.age >= 1.8 && state.pull === 0) hud.text("Hold, and let go", center, offY + 430, { scale: 2, tint: PALE, align: "center" });
+  if (message.age < 1.8) write(message.text, center, offY + 430, { scale: 2, tint: { ...GOLD, a: Math.min(1, 3.6 - message.age * 2) }, align: "center" });
+  if (state.phase === "ready" && message.age >= 1.8 && state.pull === 0) write("Hold, and let go", center, offY + 430, { scale: 2, tint: PALE, align: "center" });
   if (state.phase === "over") {
-    hud.text("Game over", center, offY + 410, { scale: 4, tint: GOLD, align: "center" });
-    hud.text(best > state.score ? `Best ${best.toLocaleString("en")}` : "Your best so far", center, offY + 456, { scale: 2, tint: PALE, align: "center" });
-    hud.text("Tap or Space to play again", center, offY + 486, { scale: 1.5, tint: DIM, align: "center" });
+    write("Game over", center, offY + 410, { scale: 4, tint: GOLD, align: "center" });
+    write(best > state.score ? `Best ${best.toLocaleString("en")}` : "Your best so far", center, offY + 456, { scale: 2, tint: PALE, align: "center" });
+    write("Tap or Space to play again", center, offY + 486, { scale: 1.5, tint: DIM, align: "center" });
   }
 });

@@ -16,7 +16,7 @@ import { createTicker, createWorld, step } from "../../runtime/sim/index.ts";
 import type { ActionOf, StepResult, World } from "../../runtime/sim/index.ts";
 import { drawCircle, drawLine, drawPolygon, drawRect, drawRing, rgb } from "../../runtime/ui/index.ts";
 import type { Color } from "../../runtime/ui/index.ts";
-import { playground, THINGS } from "./playground.ts";
+import { playground, THINGS, WALLS } from "./playground.ts";
 import type { PlaygroundState } from "./playground.ts";
 
 type Action = ActionOf<typeof playground>;
@@ -79,10 +79,12 @@ function between(now: Body, before: Body | undefined, part: number): Body {
 
 function drawBody({ id, kind: { type, shape }, x, y, angle, asleep }: Body): void {
   const [name, number] = id.split("-");
-  if (name === "left" || name === "right") return;
+  if (WALLS.includes(name) && name !== "floor") return;
   if (shape.type === "box") return drawRect(x - shape.halfW, y - shape.halfH, shape.halfW * 2, shape.halfH * 2, { color: WALL, layer: 0 });
   const colors = PAINT[name];
-  const color = colors[Number(number) % colors.length];
+  const bright = colors[Number(number) % colors.length];
+  // What sleeps is dark, because the eyes of a marble are too small to tell
+  const color = type === "free" && asleep ? { r: bright.r * 0.5 + BACK.r * 0.5, g: bright.g * 0.5 + BACK.g * 0.5, b: bright.b * 0.5 + BACK.b * 0.5, a: 1 } : bright;
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
   const place = (px: number, py: number): [number, number] => [px * cos - py * sin + x, px * sin + py * cos + y];
   let size: number;
@@ -100,7 +102,7 @@ function drawBody({ id, kind: { type, shape }, x, y, angle, asleep }: Body): voi
   // Eyes, which are shut while the solver leaves the body alone
   for (const side of [-1, 1]) {
     const [ex, ey] = place(side * size * 0.34, -size * 0.12);
-    if (asleep) drawLine(...place(side * size * 0.34 - size * 0.16, -size * 0.12), ...place(side * size * 0.34 + size * 0.16, -size * 0.12), { color: INK, thickness: 2, layer: 4 });
+    if (asleep) drawLine(...place(side * size * 0.38 - size * 0.24, -size * 0.12), ...place(side * size * 0.38 + size * 0.24, -size * 0.12), { color: INK, thickness: Math.min(2, size * 0.16), layer: 4 });
     else drawCircle(ex, ey, Math.max(1.5, size * 0.13), { color: INK, layer: 4 });
   }
 }

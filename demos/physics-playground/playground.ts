@@ -16,8 +16,25 @@ export type Thing = (typeof THINGS)[number];
 export const MOST_BODIES = 160;
 
 const GRAVITY = 400;
+/** How much of the floor is in the room. */
+const FLOOR = 20;
 const LIFT_SPEED = 60;
 const wall = (halfW: number, halfH: number) => createKind({ type: "box", halfW, halfH }, { type: "fixed", bounce: 0.2, friction: 0.8 });
+/** Half of how thick a wall is. What is pressed into one comes out on its nearest side, and that has to be the room. */
+const THICK = 200;
+/** What nobody may take out. */
+export const WALLS: readonly string[] = ["floor", "ceiling", "left", "right"];
+/** How much room a thing needs to the left, to the right, above and below the spot where it is put. */
+const NEEDS: Readonly<Record<Thing, readonly [number, number, number, number]>> = {
+  box: [43, 43, 43, 43],
+  ball: [20, 20, 20, 20],
+  marbles: [29, 29, 9, 29],
+  seesaw: [81, 81, 6, 16],
+  rope: [5, 132, 5, 5],
+  lift: [130, 130, 8, 8],
+  spring: [12, 12, 5, 122],
+  tower: [104, 104, 40, 10],
+};
 const hook = createKind({ type: "circle", radius: 5 }, { type: "fixed" });
 const link = createKind({ type: "circle", radius: 4 }, { mass: 0.5, bounce: 0.1 });
 const plank = createKind(createBox(80, 6), { mass: 3, bounce: 0.2, friction: 0.7 });
@@ -39,15 +56,29 @@ export type PlaygroundState = Readonly<{
 
 function begin(width: number, height: number): PlaygroundState {
   let physics = createPhysics({ gravity: { x: 0, y: GRAVITY } });
-  physics = addBody(physics, { id: "floor", kind: wall(width / 2 + 40, 40), x: width / 2, y: height + 20 });
-  physics = addBody(physics, { id: "left", kind: wall(20, height), x: -20, y: height / 2 });
-  physics = addBody(physics, { id: "right", kind: wall(20, height), x: width + 20, y: height / 2 });
+  const across = wall(width / 2 + THICK * 2, THICK), upright = wall(THICK, height / 2 + THICK);
+  physics = addBody(physics, { id: "floor", kind: across, x: width / 2, y: height - FLOOR + THICK });
+  // Without gravity everything would leave through the top
+  physics = addBody(physics, { id: "ceiling", kind: across, x: width / 2, y: -THICK });
+  physics = addBody(physics, { id: "left", kind: upright, x: -THICK, y: height / 2 });
+  physics = addBody(physics, { id: "right", kind: upright, x: width + THICK, y: height / 2 });
   return { physics, width, height, made: 0, lifts: {}, hits: 0 };
 }
 
 /** What a finger can take out: everything but the walls. */
-const loose = (s: PlaygroundState, x: number, y: number) => bodiesAt(s.physics, x, y).find((id) => !["floor", "left", "right"].includes(id));
-const moving = ({ physics }: PlaygroundState): number => physics.bodies.filter(({ kind }) => kind.type !== "fixed").length;
+const loose = (s: PlaygroundState, x: number, y: number) => bodiesAt(s.physics, x, y).find((id) => !WALLS.includes(id));
+const FULL = "The room is full. Take something out";
+/** Things that do not fit any more would be pressed into the walls. Round and tilted ones leave gaps, so two thirds is full. */
+function hasRoom({ physics, width, height }: PlaygroundState): boolean {
+  const things = physics.bodies.filter(({ kind }) => kind.type !== "fixed");
+  const taken = things.reduce((sum, { kind: { shape } }) => {
+    if (shape.type === "circle") return sum + 3.14 * shape.radius * shape.radius;
+    // All others are boxes around their middle
+    const [halfW, halfH] = shape.type === "box" ? [shape.halfW, shape.halfH] : shape.points[0].map(Math.abs);
+    return sum + 4 * halfW * halfH;
+  }, 0);
+  return things.length < MOST_BODIES && taken < width * (height - FLOOR) * 2 / 3;
+}
 
 /** Add a body and name it after its kind. */
 function put(s: PlaygroundState, name: string, kind: Kind, x: number, y: number): PlaygroundState {
@@ -114,12 +145,15 @@ export const playground = defineGame({
       description: "Put a new thing into the room",
       args: { thing: THINGS, x: "number", y: "number" },
       choices: ({ width, height }) => THINGS.flatMap((thing) => [0.2, 0.5, 0.8].map((at) => ({ thing, x: width * at, y: height * 0.25 }))),
-      available: (s) => moving(s) < MOST_BODIES || "The room is full. Take something out",
-      run: (s, { thing, x, y }, { rng }) => spawn(s, thing, Math.max(20, Math.min(s.width - 20, x)), Math.min(s.height - 40, y), rng),
+      available: (s) => hasRoom(s) || FULL,
+      run(s, { thing, x, y }, { rng }) {
+        const [left, right, above, below] = NEEDS[thing];
+        return spawn(s, thing, Math.max(left, Math.min(s.width - right, x)), Math.max(above, Math.min(s.height - FLOOR - below, y)), rng);
+      },
     },
     launch: {
       description: "Shoot a fast ball up from the middle of the floor",
-      available: (s) => moving(s) < MOST_BODIES || "The room is full. Take something out",
+      available: (s) => hasRoom(s) || FULL,
       run(s, _args, { rng }) {
         const shot = ball(s, s.width / 2, s.height - 50, 10);
         return { ...shot, physics: setBody(shot.physics, last(shot), { vx: (rng.float() - 0.5) * 200, vy: -700 }) };
@@ -187,6 +221,6 @@ export const playground = defineGame({
   invariants: [{
     id: "nobody-leaves",
     description: "Every body stays in the room",
-    state: (s) => s.physics.bodies.every(({ kind, x, y }) => kind.type === "fixed" || (x > -20 && x < s.width + 20 && y < s.height + 20)) || "A body is outside",
+    state: (s) => s.physics.bodies.every(({ kind, x, y }) => kind.type === "fixed" || (x > -20 && x < s.width + 20 && y > -20 && y < s.height)) || "A body is outside",
   }],
 });
