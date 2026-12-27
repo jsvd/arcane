@@ -14,7 +14,7 @@ use arcane_core::scripting::ArcaneRuntime;
 use serde_json::{json, Value};
 
 use super::stage::{FrameErrors, Stage};
-use super::{map_imports_to, start, trouble};
+use super::{map_imports_to, package, start, trouble};
 
 /// In here lie the files of the game, in the places that they had in its project.
 pub const FOLDER: &str = "game";
@@ -65,12 +65,10 @@ impl Label {
     }
 }
 
-/// The folder of the game that lies beside this program, or `None` if this is `arcane` itself.
+/// The folder of the game that belongs to this program, or `None` if this is `arcane` itself.
 pub fn game_beside_program() -> Option<PathBuf> {
     // Where the program really is, also if it was started through a link
-    let program = super::without_prefix(std::env::current_exe().ok()?.canonicalize().ok()?);
-    let folder = program.parent()?.join(FOLDER);
-    is_game(&folder).then_some(folder)
+    package::game_of(&super::without_prefix(std::env::current_exe().ok()?.canonicalize().ok()?))
 }
 
 pub fn is_game(folder: &Path) -> bool {

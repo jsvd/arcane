@@ -1,4 +1,4 @@
-//! `arcane build`: a game as a folder with a program that plays it, for people who have no Arcane.
+//! `arcane build`: a game as an app or a program that plays it, for people who have no Arcane.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -10,6 +10,7 @@ use arcane_core::scripting::render_ops::RenderBridgeState;
 use arcane_core::scripting::{transpile_for_players, ArcaneRuntime};
 use serde_json::Value;
 
+use super::package::{self, Program};
 use super::play::{self, Label};
 
 /// How long the build plays, to see what the game loads: two seconds.
@@ -20,13 +21,11 @@ pub struct Options {
     pub out: PathBuf,
     pub name: Option<String>,
     pub version: Option<String>,
+    pub id: Option<String>,
     pub icon: Option<PathBuf>,
     pub fullscreen: bool,
     pub include: Vec<String>,
 }
-
-/// Lies beside the program.
-const LICENSES: &str = "licenses.txt";
 
 /// What goes into the build.
 enum Content {
@@ -35,7 +34,7 @@ enum Content {
     File,
 }
 
-pub fn run(Options { entry, out, name, version, icon, fullscreen, include }: Options) -> Result<()> {
+pub fn run(Options { entry, out, name, version, id, icon, fullscreen, include }: Options) -> Result<()> {
     let entry = super::entry_path(&entry)?;
     let folder = entry.parent().context("The entry has no folder")?;
     let runtime = super::find_runtime(folder).context("There is no runtime/ folder above the entry. `arcane new` makes a project that has one")?;
@@ -47,7 +46,10 @@ pub fn run(Options { entry, out, name, version, icon, fullscreen, include }: Opt
         .unwrap_or_else(|| project.file_name().unwrap_or_default().to_string_lossy().into_owned());
     let version = version.or_else(|| in_package(folder, project, "version")).unwrap_or_else(|| "1.0.0".into());
     let icon = icon.map(|path| read_icon(&path).with_context(|| format!("--icon {}", path.display()))).transpose()?;
-    let program = format!("{}{}", play::file_name(&name)?, std::env::consts::EXE_SUFFIX);
+    let id = id.unwrap_or_else(|| package::id_of(&name));
+    package::check_id(&id)?;
+    let file = play::file_name(&name)?;
+    let program = Program { name: &name, file: &file, version: &version, id: &id, icon: icon.as_deref() };
     check_free(&out)?;
     if !super::type_check::should_skip_type_check() {
         super::type_check::check_types(&[&entry])?;
@@ -76,24 +78,23 @@ pub fn run(Options { entry, out, name, version, icon, fullscreen, include }: Opt
     if next.exists() {
         std::fs::remove_dir_all(&next)?;
     }
-    let game = next.join(play::FOLDER);
+    let game = program.resources(&next).join(play::FOLDER);
     let mut bytes = 0;
     for (path, content) in &contents {
         bytes += write(project, &game, path, content).with_context(|| format!("Cannot build {}", path.display()))?;
     }
     let entry = place(project, &entry)?.components().map(|part| part.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
-    Label { name, entry, version, fullscreen }.write(&game)?;
-    if let Some(icon) = icon {
+    Label { name: name.clone(), entry, version: version.clone(), fullscreen }.write(&game)?;
+    if let Some(icon) = &icon {
         std::fs::write(game.join(play::ICON), icon)?;
     }
-    std::fs::write(next.join(LICENSES), include_str!("../../licenses.txt"))?;
-    bytes += std::fs::copy(std::env::current_exe()?, next.join(&program)).context("Cannot copy the engine")?;
+    bytes += program.finish(&next)?;
     if out.exists() {
         std::fs::remove_dir_all(&out)?;
     }
     std::fs::rename(&next, &out)?;
 
-    println!("{}: {} files, {:.0} MB. Start \"{program}\" in it", out.display(), contents.len() + 3, bytes as f64 / 1e6);
+    println!("{}: {} files, {:.0} MB. Start \"{}\" in it", out.display(), contents.len() + 3, bytes as f64 / 1e6, program.starts());
     println!("It is for {} on {}. A file that the game loads only later has to be named with --include", std::env::consts::OS, std::env::consts::ARCH);
     if cfg!(debug_assertions) {
         println!("This arcane is a debug build, so the game is large and slow. Build with a release of it for players");
@@ -116,12 +117,10 @@ fn read_icon(path: &Path) -> Result<Vec<u8>> {
     Ok(png)
 }
 
-/// An old build may be replaced: a game, its program and the licenses. A folder with anything else may not.
+/// An old build may be replaced. A folder with anything else may not.
 fn check_free(out: &Path) -> Result<()> {
-    let Ok(files) = std::fs::read_dir(out) else { return Ok(()) };
-    let others: Vec<_> = files.flatten().filter(|file| file.file_name() != play::FOLDER && file.file_name() != LICENSES).collect();
-    let is_build = play::is_game(&out.join(play::FOLDER)) && others.len() <= 1 && others.iter().all(|file| file.path().is_file());
-    if !is_build && (!others.is_empty() || out.join(play::FOLDER).exists()) {
+    let is_empty = || std::fs::read_dir(out).is_ok_and(|mut files| files.next().is_none());
+    if out.exists() && !package::is_build(out) && !is_empty() {
         bail!("{} has other files. Choose an empty folder, or one with nothing but an old build, with --out", out.display());
     }
     Ok(())
@@ -278,9 +277,21 @@ mod tests {
         std::fs::create_dir(out.join(play::FOLDER)).unwrap();
         Label { name: "a".into(), entry: "a.ts".into(), version: "1".into(), fullscreen: false }.write(&out.join(play::FOLDER)).unwrap();
         std::fs::write(out.join("small-game"), "").unwrap();
-        std::fs::write(out.join(LICENSES), "").unwrap();
+        std::fs::write(out.join(package::LICENSES), "").unwrap();
         check_free(out).unwrap();
         std::fs::write(out.join("thesis.txt"), "").unwrap();
         assert!(check_free(out).is_err());
+
+        // An app, as macOS has it
+        let desktop = tempfile::tempdir().unwrap();
+        let desktop = desktop.path();
+        let game = desktop.join("Cat.app/Contents/Resources").join(play::FOLDER);
+        std::fs::create_dir_all(&game).unwrap();
+        assert!(check_free(desktop).is_err(), "an app of somebody else");
+        Label { name: "a".into(), entry: "a.ts".into(), version: "1".into(), fullscreen: false }.write(&game).unwrap();
+        std::fs::write(desktop.join(".DS_Store"), "").unwrap();
+        check_free(desktop).unwrap();
+        std::fs::write(desktop.join("thesis.txt"), "").unwrap();
+        assert!(check_free(desktop).is_err());
     }
 }

@@ -1,0 +1,63 @@
+name: Built games
+
+# The Museum Cat as an app and as programs, to download from the page of a run under "Artifacts". Only people with an
+# account on GitHub can. See docs/desktop.md#built-on-github
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - cli/src/commands/build.rs
+      - cli/src/commands/package.rs
+      - cli/src/commands/play.rs
+      - cli/src/commands/trouble.rs
+      - scripts/desktop/package.mjs
+      - .github/workflows/games.yml
+
+concurrency:
+  group: games-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: The Museum Cat for ${{ matrix.system }}
+    runs-on: ${{ matrix.computer }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: macOS, computer: macos-latest }
+          - { system: Windows, computer: windows-latest }
+          # The older one, because a program runs with a newer system library and not with an older one
+          - { system: Linux, computer: ubuntu-22.04 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install system dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev mesa-vulkan-drivers libvulkan1 xvfb xauth libxkbcommon-x11-0
+      - run: npm install
+      - run: cargo build --release
+      - name: Build, pack, unpack and start it
+        run: node scripts/desktop/package.mjs dist/games
+        env:
+          ARCANE_BIN: ${{ github.workspace }}/target/release/arcane${{ runner.os == 'Windows' && '.exe' || '' }}
+      # One file as it is: a zip in a zip would only be in the way
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/games/The-Museum-Cat-*
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: seen-on-${{ matrix.system }}
+          path: |
+            dist/games/*.txt
+            dist/games/*.png

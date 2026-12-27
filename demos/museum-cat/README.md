@@ -73,6 +73,7 @@ node demos/museum-cat/tools/listen.ts robTheShelves shelves   # what one would h
 node demos/museum-cat/tools/bake.ts room-shelves   # one room, after a change of its level. Also: room, cat, dog, guard, things
 node demos/museum-cat/tools/page.ts .arcane/cat.png   # everything that is painted on one page, to look at
 node demos/museum-cat/tools/font.ts                # letters and discs
+node demos/museum-cat/tools/icon.ts                # the icon of the game as an app
 node demos/museum-cat/tools/sounds.ts              # sounds, from the formulas in tools/recipes.ts
 ```
 

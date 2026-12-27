@@ -13,6 +13,7 @@ pub mod check;
 pub mod new;
 pub mod init;
 pub mod mcp_bridge;
+mod package;
 pub mod play;
 pub mod catalog;
 pub mod screenshot;
@@ -164,7 +165,7 @@ mod tests {
         std::fs::create_dir_all(runtime.join("testing")).unwrap();
         assert!(other_version(&runtime).unwrap().contains("is from version 0.26.1 or older."));
 
-        let mut with = |version: &str| {
+        let with = |version: &str| {
             let text = format!("/** The version. */\nexport const ENGINE_VERSION = \"{version}\";\n");
             std::fs::write(runtime.join("testing/version.ts"), text).unwrap();
             other_version(&runtime)

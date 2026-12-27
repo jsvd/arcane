@@ -24,6 +24,7 @@ arcane/
 ├── .github/workflows/ci.yml      — CI: Node tests, Rust tests, GPU tests, V8 tests
 ├── .github/workflows/platforms.yml — Builds, tests and plays on macOS and Windows
 ├── .github/workflows/pages.yml   — Publishes the playable demos, only when a maintainer starts it
+├── .github/workflows/games.yml   — The Museum Cat as an app and as programs for three systems
 ├── .github/ISSUE_TEMPLATE/       — Forms for new issues
 ├── .github/PULL_REQUEST_TEMPLATE.md — What a pull request reports
 ├── .claude/                         — Optional helpers for Claude Code: agents/ and skills/. See docs/agent-tooling.md
@@ -134,6 +135,7 @@ arcane/
 │   ├── build.rs                  — Embeds runtime, templates and catalog in the binary
 │   ├── tests/ask.rs              — Tests of understand, explain and impact
 │   ├── licenses.txt              — What a built game consists of, with all licenses. Written by scripts/licenses.mjs
+│   ├── tests/icon.png            — The icon that the tests of package.rs turn into others
 │   ├── tests/other_version.rs    — What a project of an older version is told
 │   ├── tests/test_names.rs       — `arcane test --name` runs one test
 │   ├── tests/test_files.rs       — `arcane test` runs files side by side and prints them in order
@@ -157,6 +159,7 @@ arcane/
 │   │   │   ├── new.rs             — `arcane new` — a project from a template
 │   │   │   ├── init.rs            — `arcane init` — the same in the current folder
 │   │   │   ├── build.rs           — `arcane build` — a folder with a program that plays the game
+│   │   │   ├── package.rs         — What each system expects of a game: an app, an icon in an .exe, no console
 │   │   │   ├── play.rs            — What that program does: finds the game beside it and plays it. Also where its saves are
 │   │   │   ├── trouble.rs         — What a player sees when a game cannot go on, and its log
 │   │   │   ├── mcp_bridge.rs      — `arcane mcp` — MCP over stdin and stdout
@@ -495,7 +498,7 @@ arcane/
 │   ├── check-desktop.mjs          — Builds a game as a program, deletes the project, and plays it
 │   ├── licenses.mjs               — Writes the licenses of everything in a built game, to cli/licenses.txt
 │   ├── licenses/                  — License texts that crates do not bring along, and those of V8
-│   ├── desktop/                   — The game that it builds: pinball that plays itself
+│   ├── desktop/                   — The game that it builds: pinball that plays itself. package.mjs makes The Museum Cat as people get it, and starts it
 │   ├── browser/                   — Test pages and the scenes that are compared
 │   ├── check-encounter.mjs        — Prints the frames and forks of the reference encounter
 │   ├── check-two-storey.mjs       — Plays the two-storey encounter headless, in a window and in Chromium, and keeps its history
