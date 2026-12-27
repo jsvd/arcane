@@ -175,7 +175,7 @@ export function isTextureLoaded(path: string): boolean {
 }
 
 /**
- * How much of the last {@link preloadTextures} is done, from 0 to 1. A file that cannot be shown is done too, so that a
+ * How much of the last {@link preloadTextures} is done, from 0 to 1, with frame sheets that were asked for after it. A file that cannot be shown is done too, so that a
  * loading screen always ends. {@link getFailedTextures} names those. 1 if nothing was asked for.
  */
 export function getLoadingProgress(): number {
@@ -190,8 +190,20 @@ export function getFailedTextures(): string[] {
   return [...byPath.keys()].filter((path) => stateOf(path) === "failed");
 }
 
-function image(path: string, filtering: "nearest" | "linear" = "nearest", background = false): TextureId {
-  const id = host.load({ type: "image", path, filtering, ...(background && { background }) });
+/** @internal A page of a frame sheet, whose values are no colors. In the background, a loading screen counts it. */
+export function _loadPage(path: string, background: boolean): TextureId {
+  if (background && !wanted.includes(path)) wanted.push(path);
+  return image(path, "nearest", background, true);
+}
+
+/** @internal */
+export function _isLoading(id: TextureId): boolean {
+  _refuseDeviceInRule("isFrameSheetReady");
+  return !released.has(id) && host.textureState(id) === "loading";
+}
+
+function image(path: string, filtering: "nearest" | "linear" = "nearest", background = false, raw = false): TextureId {
+  const id = host.load({ type: "image", path, filtering, ...(background && { background }), ...(raw && { raw }) });
   const ids = byPath.get(path);
   if (ids) ids.add(id);
   else byPath.set(path, new Set([id]));

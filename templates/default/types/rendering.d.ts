@@ -1451,6 +1451,28 @@ declare module "@arcane/runtime/rendering" {
   export declare function isScreenSpaceActive(): boolean;
 
   /**
+   * Read a text file of the game, such as a level or a list of places in a picture. It is there at once, in a rule too, because
+   * the files of a game do not change while it runs.
+   *
+   * @param path - Relative to the folder of the entry file, as for {@link loadTexture}. A browser build takes files that end in
+   *   .json, .txt, .csv, .fnt, .wgsl or .md. One that the game reads after its first two seconds needs `--include`.
+   * @throws If there is no such file.
+   *
+   * @example
+   * const rows = loadText("assets/level-1.txt").trim().split("\n");
+   */
+  export declare function loadText(path: string): string;
+  /**
+   * Read a JSON file of the game. See {@link loadText}. Nothing checks that the file has the type `T`.
+   *
+   * @throws If there is no such file, or if it is not JSON. The message names the file.
+   *
+   * @example
+   * const { enemies } = loadJson<{ enemies: { x: number; y: number }[] }>("assets/level-1.json");
+   */
+  export declare function loadJson<T = unknown>(path: string): T;
+
+  /**
    * Effect presets: common 2D shader effects as one-liner factories.
    * Each factory returns a {@link ShaderEffect} with named uniforms and sensible defaults.
    *
@@ -1615,6 +1637,103 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Reset all state. For testing only.
    */
+
+  /**
+   * Frame sheets: large drawn figures with many frames, packed by `arcane frames`. Each frame is cut to what is drawn, in
+   * strips that lie wherever there is room, and a texture holds the numbers of 256 colors, three pictures in the place of one.
+   */
+  /** What `arcane frames` writes. */
+  export type FrameSheetFile = Readonly<{
+      format: "arcane.frames";
+      version: 1;
+      /** The pages hold numbers of colors, in red, green and blue. */
+      colors: 256;
+      /** Width of all pages in pixels. */
+      width: number;
+      /** The pages, in the folder of this file. */
+      pages: readonly Readonly<{
+          file: string;
+          height: number;
+      }>[];
+      /** Pixels of the pages for one pixel of the drawings. */
+      scale: number;
+      clips: Readonly<Record<string, FrameSheetClip>>;
+  }>;
+  export type FrameSheetClip = Readonly<{
+      /** Each frame is a list of strips with eight numbers: page, channel, x, y, w, h, and the place from the pivot. */
+      frames: readonly (readonly number[])[];
+      fps: number;
+      loop: boolean;
+      /** Named places for each frame, x and y from the pivot in pixels of the drawings. null where a frame does not have it. */
+      points?: Readonly<Record<string, readonly (readonly [number, number] | null)[]>>;
+  }>;
+  /** A figure that can be drawn. From {@link loadFrameSheet}. */
+  export type FrameSheet = Readonly<{
+      /** The path that it was loaded from. */
+      path: string;
+      clips: Readonly<Record<string, FrameSheetClip>>;
+  }>;
+  /** Where a frame is drawn. */
+  export type SheetFrameOptions = Pick<SpriteOptions, "layer" | "depth" | "tint" | "opacity" | "blendMode" | "screenSpace" | "parallax"> & {
+      /** Where the pivot of the drawings is, such as the ground between the feet. */
+      x: number;
+      y: number;
+      /** World units for one pixel of the drawings, as they were before `arcane frames --scale`. Default: 1. */
+      scale?: number;
+      /** Mirror it around the pivot. */
+      flipX?: boolean;
+      /** Turn it around the pivot, in radians. */
+      rotation?: number;
+  };
+  /**
+   * Load a figure that `arcane frames` packed. The same path gives the same figure again.
+   *
+   * @param path - The JSON file, such as "assets/hero/hero.json". Its pages lie next to it.
+   * @param options.background - Load the pages while the game goes on, as {@link preloadTextures} does. Until they are there,
+   *   nothing is drawn. {@link isFrameSheetReady} says when they are.
+   *
+   * @example
+   * const hero = loadFrameSheet("assets/hero/hero.json");
+   * game.onFrame(({ dt }) => {
+   *   time += dt;
+   *   drawSheetFrame(hero, "walk", sheetFrameAt(hero, "walk", time), { x: 400, y: 500 });
+   * });
+   */
+  export declare function loadFrameSheet(path: string, options?: {
+      background?: boolean;
+  }): FrameSheet;
+  /**
+   * Free the memory of a figure, for example between two levels. Whoever still draws it sees pink. To use it again, load it
+   * again. See {@link unloadTexture}.
+   */
+  export declare function unloadFrameSheet(sheet: FrameSheet): void;
+  /** Whether all pages have arrived. A page that cannot be shown counts too, and is pink. Always true without a window. */
+  export declare function isFrameSheetReady(sheet: FrameSheet): boolean;
+  /**
+   * Which frame a clip shows after some time. A clip that loops begins again, and any other stays on its last frame.
+   *
+   * @param seconds - Since the clip began.
+   */
+  export declare function sheetFrameAt(sheet: FrameSheet, clip: string, seconds: number): number;
+  /**
+   * Draw one frame, with the pivot of the drawings at (x, y).
+   *
+   * A strip is a sprite of its own, and a frame has about one for each 96 pixels of its height. They are drawn in one call if
+   * they lie on one page.
+   */
+  export declare function drawSheetFrame(sheet: FrameSheet, clip: string, frame: number, options: SheetFrameOptions): void;
+  /**
+   * Where a named point of a frame is in the world, such as the hand that holds something. Needs no window, so rules and tests
+   * can use it.
+   *
+   * @param options - Where the frame is drawn, as for {@link drawSheetFrame}.
+   * @returns null if this frame does not have the point.
+   * @throws If the clip has no point of this name.
+   */
+  export declare function placeSheetPoint(sheet: Pick<FrameSheet, "path" | "clips">, clip: string, frame: number, name: string, options: Pick<SheetFrameOptions, "x" | "y" | "scale" | "flipX" | "rotation">): {
+      x: number;
+      y: number;
+  } | null;
 
   /**
    * Hexagonal tilemap renderer.
@@ -4786,7 +4905,7 @@ declare module "@arcane/runtime/rendering" {
    */
   export declare function isTextureLoaded(path: string): boolean;
   /**
-   * How much of the last {@link preloadTextures} is done, from 0 to 1. A file that cannot be shown is done too, so that a
+   * How much of the last {@link preloadTextures} is done, from 0 to 1, with frame sheets that were asked for after it. A file that cannot be shown is done too, so that a
    * loading screen always ends. {@link getFailedTextures} names those. 1 if nothing was asked for.
    */
   export declare function getLoadingProgress(): number;

@@ -67,6 +67,42 @@ transitions: [
 ]
 ```
 
+## Large Drawn Figures
+
+`createAnimation()` wants cells of one size. That is right for pixel art. A figure that is 600 pixels tall and has 500 frames would take more than a gigabyte that way, most of it empty. Pack such drawings into a frame sheet:
+
+```bash
+arcane frames art/hero --out src/assets/hero/hero               # art/hero/walk-00.png, walk-01.png, jump-00.png ...
+arcane frames art/hero --out src/assets/hero/hero --scale 0.5   # a quarter of the memory
+```
+
+All drawings have one size, with the figure at its place on the canvas, and a transparent background. `frames.json` next to them can say more. Its places are pixels from the top left:
+
+```json
+{ "pivot": { "x": 700, "y": 820 }, "fps": 24,
+  "clips": { "jump": { "loop": false, "points": { "hand": [[760, 400], [770, 380], null] } } } }
+```
+
+The pivot is the point that lands where you draw the figure, such as the ground between the feet. Without it, that is the middle of the bottom edge.
+
+```typescript
+import { drawSheetFrame, loadFrameSheet, placeSheetPoint, sheetFrameAt } from "@arcane/runtime/rendering";
+
+const hero = loadFrameSheet("assets/hero/hero.json");
+
+// In onFrame, `time` is in seconds since the clip began:
+const frame = sheetFrameAt(hero, "jump", time);
+drawSheetFrame(hero, "jump", frame, { x, y, flipX: facingLeft, scale: 0.5, layer: 2 });
+const hand = placeSheetPoint(hero, "jump", frame, "hand", { x, y, flipX: facingLeft, scale: 0.5 });
+if (hand) drawSword(hand);
+```
+
+- **The sheet has 255 colors for all frames together.** Few colors stay exact, and large flat areas do too. The command says how far off the others are. A soft gradient over the whole figure can show steps. Look at it.
+- **No materials and no lighting.** A frame sheet has a shader of its own, so `materialId` does not work with it. `tint` and `opacity` do.
+- **Drawn smaller than a third of its size,** it begins to flicker. Pack it with `--scale` for that.
+- **Load the next level in the background** with `loadFrameSheet(path, { background: true })`, after `preloadTextures()`. `getLoadingProgress()` counts its pages. `unloadFrameSheet()` frees them.
+- **Later levels need `--include assets/hero`** in `arcane web` and `arcane build`, as other files that are not loaded in the first two seconds.
+
 ## Characters with Bones
 
 Frames are the right choice for pixel art and small characters. Bones pay off when a character has many motions, holds different things, or should go smoothly from one motion into another. Both can be in one scene.

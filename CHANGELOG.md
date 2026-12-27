@@ -4,6 +4,11 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **`arcane frames` and frame sheets** — for large drawn figures with hundreds of frames. The command cuts each frame to what is drawn, keeps what frames have in common once, and stores the numbers of 256 colors, three pictures in the place of one. 590 frames of 700 by 427 pixels take 26 MB of texture memory in place of 673. `loadFrameSheet()` and `drawSheetFrame()` play them. See [Animation](templates/default/docs/animation.md#large-drawn-figures)
+- **`loadText()` and `loadJson()`** — read a data file of the game. Before, only `readText()` of the host could, which the declarations did not have
+
 ### Fixed
 
 - **"Access is denied" on Windows** — when several commands started at once after an install, one of them could fail while they wrote the engine into the cache. Starting it again helped

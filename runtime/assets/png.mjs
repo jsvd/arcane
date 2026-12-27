@@ -11,6 +11,10 @@ function unfilter(data, rowBytes, height, size) {
   for (let y = 0; y < height; y++) {
     const filter = data[y * (rowBytes + 1)];
     if (filter > 4) throw new Error(`unknown filter ${filter}`);
+    if (filter === 0) {
+      data.copy(rows, y * rowBytes, y * (rowBytes + 1) + 1, (y + 1) * (rowBytes + 1));
+      continue;
+    }
     for (let x = 0; x < rowBytes; x++) {
       const at = y * rowBytes + x;
       const left = x >= size ? rows[at - size] : 0;
@@ -19,7 +23,8 @@ function unfilter(data, rowBytes, height, size) {
       const guess = left + up - corner;
       const [dLeft, dUp, dCorner] = [Math.abs(guess - left), Math.abs(guess - up), Math.abs(guess - corner)];
       const paeth = dLeft <= dUp && dLeft <= dCorner ? left : dUp <= dCorner ? up : corner;
-      rows[at] = data[y * (rowBytes + 1) + 1 + x] + [0, left, up, (left + up) >> 1, paeth][filter];
+      const add = filter === 1 ? left : filter === 2 ? up : filter === 3 ? (left + up) >> 1 : paeth;
+      rows[at] = data[y * (rowBytes + 1) + 1 + x] + add;
     }
   }
   return rows;
@@ -54,16 +59,16 @@ export function decodePng(bytes) {
   if (type === 3 && !palette) throw new Error("the palette is missing");
   // For gray and RGB, tRNS names one color that is transparent, with 16 bits per value.
   const isClear = (...values) => transparent !== undefined && values.every((value, i) => transparent.readUInt16BE(i * 2) === value);
+  if (type === 6) return { width, height, data: new Uint8Array(rows.buffer, rows.byteOffset, rows.length) };
   const data = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const at = y * rowBytes + x * VALUES[type];
-      const [a, b, c, d] = rows.subarray(at, at + VALUES[type]);
+      const [a, b, c] = rows.subarray(at, at + VALUES[type]);
       let rgba;
       if (type === 0) rgba = [a, a, a, isClear(a) ? 0 : 255];
       else if (type === 2) rgba = [a, b, c, isClear(a, b, c) ? 0 : 255];
       else if (type === 4) rgba = [a, a, a, b];
-      else if (type === 6) rgba = [a, b, c, d];
       else {
         const packed = rows[y * rowBytes + Math.floor((x * depth) / 8)];
         const index = (packed >> (8 - depth - ((x * depth) % 8))) & ((1 << depth) - 1);
