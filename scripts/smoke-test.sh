@@ -78,15 +78,18 @@ check || { echo "  FAIL: arcane check refuses a script in tools/ that is right";
 echo 'const wrong: string = picture.width;' >> "$PROJECT/tools/pot.ts"
 { check || true; } | grep "TS2322" > /dev/null || { echo "  FAIL: arcane check finds no mistake in tools/"; exit 1; }
 rm "$PROJECT/tools/pot.ts"
+# As files, because Node on Windows cannot open <(...)
+"$ARCANE" docs sculpting > "$TMPDIR/sculpting.md"
+"$ARCANE" docs making-sounds > "$TMPDIR/making-sounds.md"
 # The script of the guide for sculpting has the types of the engine, and `arcane check` knows them
-node -e 'const [, script] = /```typescript\n(\/\/ tools\/mole[^]*?)```/.exec(require("fs").readFileSync(process.argv[1], "utf8")); process.stdout.write(script)' <("$ARCANE" docs sculpting) > "$PROJECT/tools/mole.ts"
+node -e 'const [, script] = /```typescript\n(\/\/ tools\/mole[^]*?)```/.exec(require("fs").readFileSync(process.argv[1], "utf8")); process.stdout.write(script)' "$TMPDIR/sculpting.md" > "$PROJECT/tools/mole.ts"
 check || { echo "  FAIL: arcane check refuses the script of docs/sculpting.md"; exit 1; }
 sed -i.bak 's/directions: 8/directions: "all"/' "$PROJECT/tools/mole.ts"
 { check || true; } | grep "TS2322" > /dev/null || { echo "  FAIL: arcane check finds no mistake in a sculpture"; exit 1; }
 rm "$PROJECT/tools/mole.ts" "$PROJECT/tools/mole.ts.bak"
 # The same for the scripts of the guide for sounds
 for name in forge listen; do
-  NAME=$name node -e 'const [, script] = new RegExp("```typescript\\n(// tools/" + process.env.NAME + "[^]*?)```").exec(require("fs").readFileSync(process.argv[1], "utf8")); process.stdout.write(script)' <("$ARCANE" docs making-sounds) > "$PROJECT/tools/$name.ts"
+  NAME=$name node -e 'const [, script] = new RegExp("```typescript\\n(// tools/" + process.env.NAME + "[^]*?)```").exec(require("fs").readFileSync(process.argv[1], "utf8")); process.stdout.write(script)' "$TMPDIR/making-sounds.md" > "$PROJECT/tools/$name.ts"
 done
 check || { echo "  FAIL: arcane check refuses the scripts of docs/making-sounds.md"; exit 1; }
 rm "$PROJECT/tools/forge.ts" "$PROJECT/tools/listen.ts"
@@ -137,7 +140,7 @@ EOF
 (cd "$STRUCTURED" && "$ARCANE" run tools/play.ts) | grep "^tick 0$" > /dev/null \
   || { echo "  FAIL: a script in tools/ cannot import the game"; exit 1; }
 # The scripts of the engine, on a sheet that a script of the game paints
-"$ARCANE" docs sculpting | node -e 'const [, script] = /```typescript\n(\/\/ tools\/mole[^]*?)```/.exec(require("fs").readFileSync(0, "utf8")); process.stdout.write(script)' > "$STRUCTURED/tools/mole.ts"
+node -e 'const [, script] = /```typescript\n(\/\/ tools\/mole[^]*?)```/.exec(require("fs").readFileSync(process.argv[1], "utf8")); process.stdout.write(script)' "$TMPDIR/sculpting.md" > "$STRUCTURED/tools/mole.ts"
 (cd "$STRUCTURED" && "$ARCANE" run tools/mole.ts && "$ARCANE" assets --check && "$ARCANE" gallery --check) > /dev/null \
   || { echo "  FAIL: arcane run, assets or gallery"; exit 1; }
 # A project of 0.28 had the engine in it, and still runs on that. `arcane upgrade` takes it out
