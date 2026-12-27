@@ -21,7 +21,7 @@ fn an_old_project_is_told_why_it_does_not_run() {
 
     let (stdout, stderr) = (String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     assert!(!output.status.success());
-    assert!(stderr.contains("runtime is from version 0.26.1 or older. Both have to be the same."), "{stderr}");
+    assert!(stderr.contains("runtime is from version 0.26.1 or older. `arcane upgrade` moves the game to this one."), "{stderr}");
     assert!(stderr.contains("docs/upgrading.md"), "{stderr}");
     let stdout = stdout.replace('\\', "/"); // Windows
     assert!(stdout.contains("There is no module") && stdout.contains("runtime/systems"), "{stdout}");

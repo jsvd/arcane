@@ -128,8 +128,9 @@ fn version_problem(start: &Path) -> Option<String> {
 fn other_version(runtime: &Path) -> Option<String> {
     let ours = env!("CARGO_PKG_VERSION");
     let theirs = version_of(runtime);
+    let way = if is_newer(&theirs, ours) { "`cargo install arcane-engine --locked` gets the newest arcane" } else { "`arcane upgrade` moves the game to this one" };
     (theirs != ours).then(|| format!(
-        "This is arcane {ours}, but {} is from version {theirs}. Both have to be the same. \
+        "This is arcane {ours}, but {} is from version {theirs}. {way}. \
          See https://github.com/jsvd/arcane/blob/main/docs/upgrading.md",
         runtime.display()
     ))
@@ -241,6 +242,18 @@ mod tests {
         assert!(with("0.1.0").unwrap().contains("is from version 0.1.0."));
         assert_eq!(with(env!("CARGO_PKG_VERSION")), None);
         std::fs::remove_dir_all(&runtime).unwrap();
+    }
+
+    #[test]
+    fn a_game_of_a_newer_version_is_not_told_to_go_back() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::create_dir(folder.path().join("testing")).unwrap();
+        let of = |version: &str| {
+            std::fs::write(folder.path().join("testing/version.ts"), format!("export const ENGINE_VERSION = \"{version}\";")).unwrap();
+            other_version(folder.path()).unwrap()
+        };
+        assert!(of("0.28.0").contains("`arcane upgrade` moves"), "{}", of("0.28.0"));
+        assert!(of("99.0.0").contains("cargo install") && !of("99.0.0").contains("arcane upgrade"), "{}", of("99.0.0"));
     }
 
     #[test]
