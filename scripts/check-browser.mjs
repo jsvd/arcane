@@ -51,6 +51,7 @@ const builds = {
   "/tools/device/": build("scripts/browser/device.ts", { debug: true }),
   "/tools/roguelike/": build("demos/roguelike/roguelike-visual.ts", { debug: true }),
   "/tools/stick/": build("scripts/browser/stick.ts", { debug: true }),
+  "/tools/loading/": build("scripts/browser/loading.ts", { debug: true, include: ["scenes/picture.png", "scenes/lossless.webp", "scenes/opaque.webp"] }),
   "/tools/leaving/": build("scripts/browser/leaving.ts", { debug: true }),
   "/tools/replay/": build("scripts/browser/replay.ts", { debug: true }),
 };
@@ -192,6 +193,23 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     } finally {
       rmSync(folder, { recursive: true });
     }
+  },
+
+  async "a loading screen is told what is there, and which file is not"() {
+    const page = await open("/tools/loading/");
+    const told = JSON.parse(await page.until(`(() => { const told = ${agent("inspect('told')")}; return told.at(-1)?.progress === 1 && JSON.stringify(told); })()`, "the pictures"));
+    assert.deepEqual(told[0], { progress: 0, loaded: 0, failed: [] });
+    for (const { progress, loaded, failed } of told) assert.equal(progress * 4, loaded + failed.length);
+    assert.deepEqual(told.at(-1), { progress: 1, loaded: 3, failed: ["scenes/gone.webp"] });
+    await page.frames(3);
+    const { at } = picture(await page.screenshot());
+    assert.deepEqual([at(62, 6), at(332, 32)], [at(162, 6), [255, 0, 255]], "without loss, both formats look the same, and what is missing is pink");
+    assert.ok(at(62, 6)[0] > 200, `${at(62, 6)}`);
+    const problems = await page.evaluate("__arcanePage.problems");
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /gone\.webp/);
+    await page.close();
+    return `${told.length} frames, progress ${[...new Set(told.map(({ progress }) => progress))].join(", ")}`;
   },
 
   async "a field of the page gets its keys, and the game does not"() {

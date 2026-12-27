@@ -1,6 +1,7 @@
 import type { TextureId } from "./types.ts";
 import type { Color } from "../ui/types.ts";
 import { host } from "../host/index.ts";
+import type { TextureState } from "../host/types.ts";
 import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
 
 /**
@@ -29,7 +30,7 @@ export function loadTexture(
   path: string,
   options?: { filtering?: "nearest" | "linear" }
 ): TextureId {
-  return host.load({ type: "image", path, filtering: options?.filtering ?? "nearest" });
+  return image(path, options?.filtering);
 }
 
 /**
@@ -77,58 +78,73 @@ export function uploadRgbaTexture(
   return host.load({ type: "pixels", name, width: w, height: h, rgba: pixels, filtering: options?.filtering ?? "nearest" });
 }
 
-// --- Async preloading ---
+// --- Loading while the game goes on ---
 
-/** Set of paths that have been successfully loaded via loadTexture(). */
-const loadedPaths = new Set<string>();
-
-/** Loading progress (0.0-1.0) for the most recent preloadAssets call. */
-let loadingProgress = 1.0;
+/** The textures of each file that was asked for here. One for each filtering. */
+const byPath = new Map<string, Set<TextureId>>();
+/** What the last preloadTextures() asked for. */
+let wanted: string[] = [];
 
 /**
- * Preload multiple texture assets. Calls loadTexture() for each path and
- * tracks progress. The API is async for forward compatibility with a
- * truly async backend; the current implementation loads synchronously.
+ * Load textures while the game goes on. Returns at once. Ask {@link getLoadingProgress} in each frame, and draw a
+ * loading screen until it is 1.
  *
- * @param paths - Array of texture file paths to preload.
- * @returns Promise that resolves when all textures are loaded.
+ * {@link loadTexture} for one of them gives the texture afterwards. In the window, it waits for one that is not there
+ * yet. In a browser, everything loads while the game goes on, and what is not there yet is not drawn.
+ *
+ * @param paths - PNG or WebP files, as for loadTexture().
+ * @param options.filtering - Has to be the same as for loadTexture(), because each filtering is a texture of its own.
  *
  * @example
- * await preloadAssets(["assets/player.png", "assets/enemy.png", "assets/tileset.png"]);
- * // All textures are now cached and ready for drawSprite()
+ * preloadTextures(["assets/boss.webp", "assets/tower.webp"]);
+ * game.onFrame(() => {
+ *   const progress = getLoadingProgress();
+ *   if (progress < 1) return drawBar(100, 280, 600, 40, progress);
+ *   drawSprite({ textureId: loadTexture("assets/boss.webp"), x: 0, y: 0, w: 512, h: 512 });
+ * });
  */
-export async function preloadAssets(paths: string[]): Promise<void> {
-  if (paths.length === 0) {
-    loadingProgress = 1.0;
-    return;
-  }
-
-  loadingProgress = 0;
-  for (let i = 0; i < paths.length; i++) {
-    loadTexture(paths[i]);
-    loadedPaths.add(paths[i]);
-    loadingProgress = (i + 1) / paths.length;
-  }
+export function preloadTextures(paths: readonly string[], options?: { filtering?: "nearest" | "linear" }): void {
+  wanted = [...new Set(paths)];
+  for (const path of wanted) image(path, options?.filtering, true);
 }
 
 /**
- * Check if a texture at the given path has been loaded via loadTexture() or preloadAssets().
+ * Whether the texture of a file is there and can be drawn. False while it loads, if the file cannot be shown, and if
+ * nobody asked for it. Tests and commands without a window do not look at files, and say true for all that was asked for.
  *
- * @param path - File path to check.
- * @returns True if the texture has been loaded.
+ * @param path - A file that loadTexture() or preloadTextures() was asked for. With two filterings, both have to be there.
  */
 export function isTextureLoaded(path: string): boolean {
   _refuseDeviceInRule("isTextureLoaded");
-  return loadedPaths.has(path);
+  return byPath.has(path) && stateOf(path) === "loaded";
 }
 
 /**
- * Get the loading progress (0.0-1.0) of the most recent preloadAssets() call.
- * Returns 1.0 if no preload is in progress or the last preload has completed.
- *
- * @returns Progress ratio between 0.0 and 1.0.
+ * How much of the last {@link preloadTextures} is done, from 0 to 1. A file that cannot be shown is done too, so that a
+ * loading screen always ends. {@link getFailedTextures} names those. 1 if nothing was asked for.
  */
 export function getLoadingProgress(): number {
   _refuseDeviceInRule("getLoadingProgress");
-  return loadingProgress;
+  if (!wanted.length) return 1;
+  return wanted.filter((path) => stateOf(path) !== "loading").length / wanted.length;
+}
+
+/** Files that were asked for and cannot be shown. The terminal, or the console of a browser, says why. They are drawn in pink. */
+export function getFailedTextures(): string[] {
+  _refuseDeviceInRule("getFailedTextures");
+  return [...byPath.keys()].filter((path) => stateOf(path) === "failed");
+}
+
+function image(path: string, filtering: "nearest" | "linear" = "nearest", background = false): TextureId {
+  const id = host.load({ type: "image", path, filtering, ...(background && { background }) });
+  const ids = byPath.get(path);
+  if (ids) ids.add(id);
+  else byPath.set(path, new Set([id]));
+  return id;
+}
+
+/** Of all textures of a file together. */
+function stateOf(path: string): TextureState {
+  const states = [...byPath.get(path) ?? []].map((id) => host.textureState(id));
+  return states.find((state) => state !== "loaded") ?? "loaded";
 }

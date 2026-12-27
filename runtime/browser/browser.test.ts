@@ -814,7 +814,7 @@ describe("the host of a page", () => {
       readInput: () => IDLE_INPUT,
       renderer: {
         addPixels: (id, { width, height }) => { calls.push(["pixels", id, width, height]); },
-        addImage: () => {},
+        addImage: () => true,
         addMaterial: (id, { normal }) => { calls.push(["material", id, normal]); },
         addMesh: (id, { indices }) => { calls.push(["mesh", id, indices.length]); },
         addTarget: (id, width, height, filtering) => { calls.push(["target", id, width, height, filtering]); },
@@ -860,13 +860,39 @@ describe("the host of a page", () => {
     const { host } = createPage({
       fetchFile: async () => ({ arrayBuffer: async () => new ArrayBuffer(0), blob: async () => null }),
       decodeImage: async () => ({ width: 1, height: 1 }),
-      renderer: { ...createPage().page.renderer, addImage: (id, _, sampling) => { got[id - 1] = sampling; } },
+      renderer: { ...createPage().page.renderer, addImage: (id, _, sampling) => { got[id - 1] = sampling; return true; } },
     });
     host.load({ type: "image", path: "a.png", filtering: "nearest" });
     host.load({ type: "image", path: "a.png", filtering: "linear" });
     host.load({ type: "image", path: "a.png", filtering: "linear", raw: true });
     for (let i = 0; i < 10; i++) await null; // Until the files have arrived
     assert.deepEqual(got, [{ smooth: false, srgb: true }, { smooth: true, srgb: true }, { smooth: true, srgb: false }]);
+  });
+
+  it("says when an image is there, and spreads those from the background over frames", async () => {
+    const added: number[] = [];
+    const { host } = createPage({
+      fetchFile: async (path) => {
+        if (path === "gone.png") throw new Error("404");
+        return { arrayBuffer: async () => new ArrayBuffer(0), blob: async () => path };
+      },
+      decodeImage: async (path) => path === "small.png" ? { width: 8, height: 8 } : { width: 2048, height: 2048 },
+      renderer: { ...createPage().page.renderer, addImage: (id) => { added.push(id); return id !== 5; } },
+    });
+    const { frame } = plan(() => {});
+    const image = (path: string, background: boolean) => host.load({ type: "image", path, filtering: "nearest", background });
+    const ids = [image("a.png", true), image("b.png", true), image("now.png", false), image("gone.png", true), image("too-large.png", false), image("small.png", true)];
+    const states = () => ids.map((id) => host.textureState(id));
+    assert.deepEqual(states(), Array(6).fill("loading"));
+    for (let i = 0; i < 20; i++) await null; // Until the files have arrived
+    assert.deepEqual(states(), ["loading", "loading", "loaded", "failed", "failed", "loading"]);
+    host.submitFrame(frame);
+    assert.deepEqual(states(), ["loaded", "loading", "loaded", "failed", "failed", "loading"]);
+    host.submitFrame(frame);
+    assert.deepEqual(states(), ["loaded", "loaded", "loaded", "failed", "failed", "loading"]);
+    host.submitFrame(frame);
+    assert.deepEqual([states()[5], added], ["loaded", [3, 5, 1, 2, 6]]);
+    assert.equal(host.textureState(host.load({ type: "color", name: "red", r: 255, g: 0, b: 0, a: 255 })), "loaded");
   });
 
   it("takes smooth pixels from code, apart from crisp ones with the same name", () => {

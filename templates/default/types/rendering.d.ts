@@ -4740,32 +4740,40 @@ declare module "@arcane/runtime/rendering" {
       filtering?: "nearest" | "linear";
   }): TextureId;
   /**
-   * Preload multiple texture assets. Calls loadTexture() for each path and
-   * tracks progress. The API is async for forward compatibility with a
-   * truly async backend; the current implementation loads synchronously.
+   * Load textures while the game goes on. Returns at once. Ask {@link getLoadingProgress} in each frame, and draw a
+   * loading screen until it is 1.
    *
-   * @param paths - Array of texture file paths to preload.
-   * @returns Promise that resolves when all textures are loaded.
+   * {@link loadTexture} for one of them gives the texture afterwards. In the window, it waits for one that is not there
+   * yet. In a browser, everything loads while the game goes on, and what is not there yet is not drawn.
+   *
+   * @param paths - PNG or WebP files, as for loadTexture().
+   * @param options.filtering - Has to be the same as for loadTexture(), because each filtering is a texture of its own.
    *
    * @example
-   * await preloadAssets(["assets/player.png", "assets/enemy.png", "assets/tileset.png"]);
-   * // All textures are now cached and ready for drawSprite()
+   * preloadTextures(["assets/boss.webp", "assets/tower.webp"]);
+   * game.onFrame(() => {
+   *   const progress = getLoadingProgress();
+   *   if (progress < 1) return drawBar(100, 280, 600, 40, progress);
+   *   drawSprite({ textureId: loadTexture("assets/boss.webp"), x: 0, y: 0, w: 512, h: 512 });
+   * });
    */
-  export declare function preloadAssets(paths: string[]): Promise<void>;
+  export declare function preloadTextures(paths: readonly string[], options?: {
+      filtering?: "nearest" | "linear";
+  }): void;
   /**
-   * Check if a texture at the given path has been loaded via loadTexture() or preloadAssets().
+   * Whether the texture of a file is there and can be drawn. False while it loads, if the file cannot be shown, and if
+   * nobody asked for it. Tests and commands without a window do not look at files, and say true for all that was asked for.
    *
-   * @param path - File path to check.
-   * @returns True if the texture has been loaded.
+   * @param path - A file that loadTexture() or preloadTextures() was asked for. With two filterings, both have to be there.
    */
   export declare function isTextureLoaded(path: string): boolean;
   /**
-   * Get the loading progress (0.0-1.0) of the most recent preloadAssets() call.
-   * Returns 1.0 if no preload is in progress or the last preload has completed.
-   *
-   * @returns Progress ratio between 0.0 and 1.0.
+   * How much of the last {@link preloadTextures} is done, from 0 to 1. A file that cannot be shown is done too, so that a
+   * loading screen always ends. {@link getFailedTextures} names those. 1 if nothing was asked for.
    */
   export declare function getLoadingProgress(): number;
+  /** Files that were asked for and cannot be shown. The terminal, or the console of a browser, says why. They are drawn in pink. */
+  export declare function getFailedTextures(): string[];
 
   /** Definition for an animated tile: cycles through a sequence of tile IDs. */
   export type AnimatedTileDef = {

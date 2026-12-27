@@ -58,6 +58,12 @@ pub struct Sampling {
     pub srgb: bool,
 }
 
+/// Whether a sample of an image can be partly transparent. Runs until the first such pixel. Smooth sampling makes
+/// them between a pixel and a hole.
+pub fn has_soft_pixels(rgba: &[u8], smooth: bool) -> bool {
+    rgba.chunks_exact(4).any(|pixel| pixel[3] < 255 && (smooth || pixel[3] > 0))
+}
+
 /// Handle-based texture store.
 pub struct TextureStore {
     textures: HashMap<TextureId, TextureEntry>,
@@ -112,8 +118,24 @@ impl TextureStore {
         bind_group_layout: &wgpu::BindGroupLayout,
         id: TextureId,
         pixels: &[u8],
+        size: [u32; 2],
+        sampling: Sampling,
+    ) -> Result<(), String> {
+        let soft = has_soft_pixels(pixels, sampling.smooth);
+        self.upload_known(device, queue, bind_group_layout, id, pixels, size, sampling, soft)
+    }
+
+    /// The same for pixels of which somebody knows already whether they are [soft](has_soft_pixels).
+    pub fn upload_known(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        bind_group_layout: &wgpu::BindGroupLayout,
+        id: TextureId,
+        pixels: &[u8],
         [width, height]: [u32; 2],
         sampling: Sampling,
+        soft: bool,
     ) -> Result<(), String> {
         let max = device.limits().max_texture_dimension_2d;
         if !(1..=max).contains(&width) || !(1..=max).contains(&height) {
@@ -144,8 +166,6 @@ impl TextureStore {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let filter = if sampling.smooth { wgpu::FilterMode::Linear } else { wgpu::FilterMode::Nearest };
         let bindings = Bindings::new(device, bind_group_layout, &format!("texture_bind_group_{id}"), &view, filter);
-        // Runs until the first such pixel. Smooth sampling makes them between a pixel and a hole
-        let soft = pixels.chunks_exact(4).any(|pixel| pixel[3] < 255 && (sampling.smooth || pixel[3] > 0));
         self.textures.insert(id, TextureEntry { view, bindings, width, height, soft });
         Ok(())
     }

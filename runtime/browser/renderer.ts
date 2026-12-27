@@ -138,8 +138,8 @@ function readImage(image: { width: number; height: number }): Uint8ClampedArray 
 
 export interface Renderer {
   addPixels(id: number, pixels: Pixels, sampling: Sampling): void;
-  /** An ImageBitmap that was decoded without changing its colors. */
-  addImage(id: number, image: { width: number; height: number }, sampling: Sampling): void;
+  /** An ImageBitmap that was decoded without changing its colors. False if the GPU cannot hold it. */
+  addImage(id: number, image: { width: number; height: number }, sampling: Sampling): boolean;
   /** Its textures may still be on their way. */
   addMaterial(id: number, material: MaterialAsset): void;
   addMesh(id: number, mesh: MeshAsset): void;
@@ -565,6 +565,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       if (texture && hasSoftPixels(readImage(image), sampling.smooth)) soft.add(id);
       if (texture) device.queue.copyExternalImageToTexture({ source: image }, { texture }, [image.width, image.height]);
       else if (sampling.srgb) addPixels(id, MISSING, sampling);
+      return texture !== null;
     },
     addMaterial(id, material) {
       materials.set(id, { ...material });

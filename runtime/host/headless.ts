@@ -99,6 +99,7 @@ export function createHeadlessHost(native: {
         case "sound-bytes": return once(`sound-bytes:${asset.name}`, () => sounds.push(asset.name));
       }
     },
+    textureState: () => "loaded",
     release(kind, id) {
       if (kind === "effect") effects.delete(id);
       else delete textures[id - 1];

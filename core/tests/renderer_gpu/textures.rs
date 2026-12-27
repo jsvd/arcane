@@ -114,11 +114,11 @@ fn a_missing_image_is_pink_and_a_missing_normal_map_changes_nothing() {
     let mut renderer = Renderer::without_window(64, 64, 1.0).unwrap();
     let missing = || TextureSource::File("no/such/hero.png".into());
     let white = TextureSource::Pixels { width: 1, height: 1, rgba: vec![255; 4] };
-    renderer.handle(Request::Texture { id: 1, source: missing(), sampling: COLOR });
-    renderer.handle(Request::Texture { id: 2, source: white, sampling: COLOR });
-    renderer.handle(Request::Texture { id: 3, source: missing(), sampling: Sampling { smooth: true, srgb: false } });
+    renderer.handle(Request::Texture { id: 1, source: missing(), sampling: COLOR, background: false });
+    renderer.handle(Request::Texture { id: 2, source: white, sampling: COLOR, background: false });
+    renderer.handle(Request::Texture { id: 3, source: missing(), sampling: Sampling { smooth: true, srgb: false }, background: false });
     // Refused by the store, not by the disk
-    renderer.handle(Request::Texture { id: 4, source: TextureSource::Pixels { width: 0, height: 0, rgba: vec![] }, sampling: COLOR });
+    renderer.handle(Request::Texture { id: 4, source: TextureSource::Pixels { width: 0, height: 0, rgba: vec![] }, sampling: COLOR, background: false });
     renderer.handle(Request::Material { id: 1, material: Material { normal: 3, emissive: 0, emissive_intensity: 0.0 } });
     let sprite = |texture_id, x, material_id| SpriteCommand { texture_id, material_id, ..rect([x, 0.0, 16.0, 64.0], [1.0; 4], 0, None) };
     // A frame of an atlas is pink too, wherever it is in its sheet
@@ -131,4 +131,51 @@ fn a_missing_image_is_pink_and_a_missing_normal_map_changes_nothing() {
     let row: Vec<_> = [8, 24, 40, 56].map(|x| picture.get_pixel(x, 32).0).to_vec();
     assert_eq!(row[..3], [[255, 0, 255, 255], [255; 4], [255, 0, 255, 255]]);
     assert_ne!(row[3], [255, 0, 255, 255]);
+}
+
+#[test]
+#[ignore] // requires GPU
+fn images_from_the_background_arrive_later_or_when_they_are_needed() {
+    let mut renderer = Renderer::without_window(64, 64, 1.0).unwrap();
+    let file = |name: &str| TextureSource::File(format!("{}/../scripts/browser/scenes/{name}", env!("CARGO_MANIFEST_DIR")));
+    let ask = |id, name| Request::Texture { id, source: file(name), sampling: COLOR, background: true };
+    let middle = |renderer: &mut Renderer, texture_id| {
+        let sprite = SpriteCommand { texture_id, ..rect(WHOLE, [1.0; 4], 0, None) };
+        let mut frame = Frame { passes: vec![world(vec![sprite], vec![])], ..Default::default() };
+        let png = renderer.take_picture(&mut frame, Default::default()).unwrap();
+        image::load_from_memory(&png).unwrap().to_rgba8().get_pixel(60, 60).0
+    };
+    let nothing = middle(&mut renderer, 9);
+
+    // Nobody has taken it in, so it is not there, however long the thread has been done
+    renderer.handle(ask(1, "opaque.webp"));
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    assert_eq!(middle(&mut renderer, 1), nothing);
+    assert_eq!(renderer.take_arrived(), []);
+    let start = std::time::Instant::now();
+    let mut arrived = Vec::new();
+    while arrived.is_empty() && start.elapsed().as_secs() < 20 {
+        renderer.add_arrived();
+        arrived = renderer.take_arrived();
+    }
+    assert_eq!(arrived, [(1, true)]);
+    assert_ne!(middle(&mut renderer, 1), nothing);
+
+    // One that the next frame draws, and one that a material reads
+    for (id, name) in [(2, "gone.webp"), (3, "opaque.webp"), (4, "picture.png")] {
+        renderer.handle(ask(id, name));
+    }
+    renderer.handle(Request::NeedTexture(4));
+    assert_eq!(renderer.take_arrived(), [(4, true)]);
+    renderer.handle(Request::Material { id: 1, material: Material { normal: 0, emissive: 3, emissive_intensity: 1.0 } });
+    assert_eq!(renderer.take_arrived(), [(3, true)]);
+    renderer.handle(Request::NeedTexture(2));
+    assert_eq!(renderer.take_arrived(), [(2, false)]);
+    assert_eq!(middle(&mut renderer, 2), [255, 0, 255, 255]);
+
+    // New code that does not want the image
+    renderer.handle(ask(5, "opaque.webp"));
+    renderer.handle(Request::Reload { keep: Default::default() });
+    renderer.handle(Request::NeedTexture(5));
+    assert_eq!((renderer.take_arrived(), renderer.textures.count()), (vec![], 0));
 }

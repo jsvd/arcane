@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use super::depth_stencil::Attachment;
+use super::loader::Loaded;
 use super::postprocess::EffectType;
 use super::{Material, MeshData, Renderer, Sampling, ShaderStore};
 
@@ -8,7 +9,10 @@ use super::{Material, MeshData, Renderer, Sampling, ShaderStore};
 /// order, before the frame that follows them.
 #[derive(Clone, Debug)]
 pub enum Request {
-    Texture { id: u32, source: TextureSource, sampling: Sampling },
+    /// In the background, it arrives some frames later. See [`Renderer::add_arrived`].
+    Texture { id: u32, source: TextureSource, sampling: Sampling, background: bool },
+    /// The next frame draws with this texture. Wait for it if it is still loaded in the background.
+    NeedTexture(u32),
     /// Its textures were requested before.
     Material { id: u32, material: Material },
     Mesh { id: u32, mesh: MeshData },
@@ -33,7 +37,7 @@ pub enum TextureSource {
 const MISSING: [u8; 4] = [255, 0, 255, 255];
 
 impl TextureSource {
-    fn read(self) -> Result<(u32, u32, Vec<u8>), String> {
+    pub(super) fn read(self) -> Result<(u32, u32, Vec<u8>), String> {
         match self {
             TextureSource::Pixels { width, height, rgba } => Ok((width, height, rgba)),
             TextureSource::File(path) => {
@@ -83,21 +87,12 @@ impl Renderer {
     /// Carry out a request. An asset that cannot be loaded is reported. In place of an image, [`MISSING`] is shown.
     pub fn handle(&mut self, request: Request) {
         match request {
-            Request::Texture { id, source, sampling } => {
-                let layout = &self.sprites.texture_bind_group_layout;
-                let mut upload = |rgba: &[u8], size| {
-                    self.textures.upload(&self.gpu.device, &self.gpu.queue, layout, id, rgba, size, sampling)
-                };
-                let loaded = source.read().and_then(|(width, height, rgba)| upload(&rgba, [width, height]));
-                if let Err(message) = loaded {
-                    // Distances and normals have no color that would be loud
-                    eprintln!("{message}{}", if sampling.srgb { ". It is shown in pink" } else { "" });
-                    if sampling.srgb {
-                        upload(&MISSING, [1, 1]).expect("one pixel fits on every GPU");
-                    }
-                }
-            }
+            Request::Texture { id, source, sampling, background: true } => self.loader.start(id, source, sampling),
+            Request::Texture { id, source, sampling, background: false } => self.add_texture(Loaded::read(id, source, sampling)),
+            Request::NeedTexture(id) => self.wait_for_texture(id),
             Request::Material { id, material } => {
+                self.wait_for_texture(material.normal);
+                self.wait_for_texture(material.emissive);
                 self.sprites.create_material(&self.gpu.device, &self.gpu.queue, &self.textures, id, material);
             }
             Request::Mesh { id, mesh } => self.sprites.create_mesh(&self.gpu.device, id, &mesh),
@@ -113,6 +108,7 @@ impl Renderer {
             Request::Target { id, width, height, smooth } => self.create_render_target(id, width, height, smooth),
             Request::RemoveTarget(id) => self.destroy_render_target(id),
             Request::Reload { keep } => {
+                self.loader.retain(&keep);
                 self.textures.retain(&keep);
                 for id in self.render_targets.targets.keys().copied().collect::<Vec<_>>() {
                     self.destroy_render_target(id);
@@ -124,5 +120,45 @@ impl Renderer {
                 self.shaders = ShaderStore::new(&self.gpu);
             }
         }
+    }
+
+    /// Give the GPU some of the pictures that arrived from the background, so that no frame takes long. Once for
+    /// each frame.
+    pub fn add_arrived(&mut self) {
+        /// A picture with 2048 pixels on each side has 16 MB. A larger one goes alone.
+        const BYTES: usize = 16 << 20;
+        let mut bytes = 0;
+        while bytes < BYTES {
+            let Some(loaded) = self.loader.next() else { return };
+            bytes += loaded.picture.as_ref().map_or(0, |picture| picture.rgba.len());
+            self.add_texture(loaded);
+        }
+    }
+
+    /// The images that are there or failed since the last call, and whether they are there.
+    pub fn take_arrived(&mut self) -> Vec<(u32, bool)> {
+        std::mem::take(&mut self.arrived)
+    }
+
+    fn wait_for_texture(&mut self, id: u32) {
+        if let Some(loaded) = self.loader.wait_for(id) {
+            self.add_texture(loaded);
+        }
+    }
+
+    fn add_texture(&mut self, Loaded { id, sampling, picture }: Loaded) {
+        let layout = &self.sprites.texture_bind_group_layout;
+        let mut upload = |rgba: &[u8], size, soft| {
+            self.textures.upload_known(&self.gpu.device, &self.gpu.queue, layout, id, rgba, size, sampling, soft)
+        };
+        let added = picture.and_then(|picture| upload(&picture.rgba, picture.size, picture.soft));
+        if let Err(message) = &added {
+            // Distances and normals have no color that would be loud
+            eprintln!("{message}{}", if sampling.srgb { ". It is shown in pink" } else { "" });
+            if sampling.srgb {
+                upload(&MISSING, [1, 1], false).expect("one pixel fits on every GPU");
+            }
+        }
+        self.arrived.push((id, added.is_ok()));
     }
 }

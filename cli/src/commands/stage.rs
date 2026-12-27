@@ -84,6 +84,8 @@ impl Stage {
             for request in requests {
                 renderer.handle(request);
             }
+            renderer.add_arrived();
+            bridge.images_arrived(renderer.take_arrived());
         }
         for command in bridge.audio.drain(..) {
             let _ = self.audio.send(command);

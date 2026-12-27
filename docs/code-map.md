@@ -78,6 +78,7 @@ arcane/
 │   │   │   ├── gpu.rs             — GpuContext: wgpu device/surface/pipeline setup
 │   │   │   ├── frame.rs           — Frame, Pass: what one frame shows
 │   │   │   ├── requests.rs        — Request: textures, shaders, effects and targets to create or free
+│   │   │   ├── loader.rs          — Loader: reads and decodes pictures on other threads
 │   │   │   ├── scene.rs           — Scene: draws passes in order: targets, world, GI, then screen space
 │   │   │   ├── depth_stencil.rs   — Masks and depth: attachments of a surface, stencil states, ranks of depths
 │   │   │   ├── sprite.rs          — SpritePipeline: instanced quad rendering + lighting
@@ -293,7 +294,7 @@ arcane/
 │   │   ├── input.ts               — isKeyDown(), isKeyPressed(), getMousePosition()
 │   │   ├── tilemap.ts             — createTilemap(), setTile(), getTile(), drawTilemap()
 │   │   ├── lighting.ts            — setAmbientLight(), addPointLight(), clearLights()
-│   │   ├── texture.ts             — loadTexture(), createSolidTexture(), preloadAssets(), isTextureLoaded(), getLoadingProgress()
+│   │   ├── texture.ts             — loadTexture(), createSolidTexture(), preloadTextures(), isTextureLoaded(), getLoadingProgress(), getFailedTextures()
 │   │   ├── mist.ts                — drawMist(): mist on a floor that makes way for whoever walks
 │   │   ├── space-light.ts         — lightSpace(): lamps with a height for levels with several floors
 │   │   ├── material.ts            — createMaterial(): normal and emissive maps for sprites

@@ -127,6 +127,7 @@ impl Camera {
         for request in bridge.requests.drain(..) {
             self.renderer.handle(request);
         }
+        self.renderer.take_arrived(); // The bridge knew before
         self.renderer.take_picture(&mut std::mem::take(&mut bridge.frame), options)
     }
 }

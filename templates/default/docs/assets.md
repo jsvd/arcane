@@ -238,4 +238,30 @@ A picture that is not there is drawn in pink, and the terminal says where it was
 
 ## Caching & Preloading
 
-Both `loadTexture()` and `loadSound()` cache by path — calling multiple times returns the same handle. For loading screens, use `preloadAssets(paths)` and check `getLoadingProgress()` (0.0 to 1.0).
+`loadTexture()` and `loadSound()` keep what they loaded: the same path gives the same number again.
+
+`loadTexture()` has the picture there for the next frame. In the window, that frame waits for it, which nobody notices for a few small pictures. Large ones for a new level hold up the game, so load those while it goes on.
+
+### A Loading Screen
+
+```typescript
+import { createGame } from "@arcane/runtime/game";
+import { drawSprite, getLoadingProgress, loadTexture, preloadTextures } from "@arcane/runtime/rendering";
+import { drawBar } from "@arcane/runtime/ui";
+
+const HARBOR = ["assets/harbor.webp", "assets/crab.webp"];
+const game = createGame();
+
+preloadTextures(HARBOR); // When the player goes to the next level
+game.onFrame(() => {
+  const progress = getLoadingProgress();
+  if (progress < 1) return drawBar(100, 280, 600, 24, progress, { screenSpace: true });
+  drawSprite({ textureId: loadTexture("assets/harbor.webp"), x: 0, y: 0, w: 1024, h: 512 });
+});
+```
+
+- **The numbers are true.** A picture counts when it can be drawn. One that is missing counts too, so that the screen always ends. `getFailedTextures()` names those, and they are drawn in pink.
+- **Pass the same `filtering`** to both functions. Each filtering is a texture of its own.
+- **Do not let a rule wait for it.** `step` has no loading in it, and tests, `arcane call` and `arcane test` find every picture there at once.
+- **In a browser,** `loadTexture()` does not wait either, and a picture shows when it arrives.
+- **For players,** `arcane build` and `npm run web` pack what the game asks for in its first moments. Name the pictures of later levels with `--include assets/harbor.webp`.

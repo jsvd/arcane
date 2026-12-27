@@ -109,20 +109,20 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
     const COLORS: Sampling = Sampling { smooth: false, srgb: true };
     const VALUES: Sampling = Sampling { smooth: false, srgb: false };
     let [color, image, target, shader, effect, normal, emissive, material, smooth] = &b.requests[..] else { panic!("{:?}", b.requests) };
-    assert!(matches!(color, Request::Texture { id: 1, sampling: COLORS, source: TextureSource::Pixels { rgba, .. } }
+    assert!(matches!(color, Request::Texture { id: 1, sampling: COLORS, source: TextureSource::Pixels { rgba, .. }, background: false }
         if *rgba == [255, 0, 0, 128]));
-    assert!(matches!(image, Request::Texture { id: 2, sampling: COLORS, source: TextureSource::File(path) }
+    assert!(matches!(image, Request::Texture { id: 2, sampling: COLORS, source: TextureSource::File(path), background: false }
         if Path::new(path) == Path::new("/game/hero.png")));
     assert!(matches!(target, Request::Target { id: 3, width: 32, height: 16, smooth: true }));
     assert!(matches!(shader, Request::Shader { id: 1, source, .. } if source == "source"));
     assert!(matches!(effect, Request::Effect { id: 1, name } if name == "crt"));
-    assert!(matches!(normal, Request::Texture { id: 4, sampling: VALUES, source: TextureSource::File(path) }
+    assert!(matches!(normal, Request::Texture { id: 4, sampling: VALUES, source: TextureSource::File(path), background: false }
         if Path::new(path) == Path::new("/game/hero-normal.png")));
-    assert!(matches!(emissive, Request::Texture { id: 5, sampling: COLORS, source: TextureSource::Pixels { rgba, .. } }
+    assert!(matches!(emissive, Request::Texture { id: 5, sampling: COLORS, source: TextureSource::Pixels { rgba, .. }, background: false }
         if *rgba == [1, 2, 3, 4]));
     assert!(matches!(material, Request::Material { id: 1, material: Material { normal: 4, emissive: 5, emissive_intensity: 0.5 } }));
     // The same image again, with other filtering. Its colors are still colors.
-    assert!(matches!(smooth, Request::Texture { id: 6, sampling: Sampling { smooth: true, srgb: true }, source: TextureSource::File(path) }
+    assert!(matches!(smooth, Request::Texture { id: 6, sampling: Sampling { smooth: true, srgb: true }, source: TextureSource::File(path), background: false }
         if Path::new(path) == Path::new("/game/hero.png")), "{smooth:?}");
     // The sound file is missing, so only the command to play it is left.
     assert!(matches!(&b.audio[..], [AudioCommand::PlaySound { sound_id: 1, bus: AudioBus::Music, pan: -1.0, .. }]));

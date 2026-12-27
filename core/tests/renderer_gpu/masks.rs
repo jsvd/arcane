@@ -585,7 +585,7 @@ fn cutouts_keep_light_and_material() {
 fn a_renderer_says_what_a_frame_took() {
     let mut renderer = Renderer::without_window(64, 64, 1.0).unwrap();
     let white = TextureSource::Pixels { width: 1, height: 1, rgba: vec![255; 4] };
-    renderer.handle(Request::Texture { id: WHITE_TEX, source: white, sampling: COLOR });
+    renderer.handle(Request::Texture { id: WHITE_TEX, source: white, sampling: COLOR, background: false });
     let mut cost = |passes: Vec<Pass>, enabled| {
         let mut frame = Frame { passes, radiance: RadianceState { enabled, ..Default::default() }, ..Default::default() };
         renderer.take_picture(&mut frame, Default::default()).unwrap();

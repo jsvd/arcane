@@ -4,6 +4,10 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+### Breaking
+
+- **Breaking: `preloadTextures(paths)` takes the place of `preloadAssets(paths)`** — and really loads while the game goes on. The old one only asked for the pictures, and said at once that all of them were there, also those that do not exist. The new one returns nothing to wait for: ask `getLoadingProgress()` in each frame. It counts what has arrived, and `getFailedTextures()` names what cannot be shown. `isTextureLoaded()` was false after `loadTexture()`, and is right now. In the window, 112 MB of pictures held up one frame for over 600 ms, and now none for more than 40, on a computer with two cores. `loadTexture()` still has its picture there for the next frame. See [Assets](templates/default/docs/assets.md#a-loading-screen)
+
 ### Added
 
 - **WebP pictures in the native window** — with and without loss, and with transparent parts, as in a browser. Before, they were pink in a window and in a game made with `arcane build`. `arcane check` and `arcane build` name every JPEG, GIF, BMP and AVIF that the game asks for, because only browsers show those. See [Assets](templates/default/docs/assets.md#individual-textures)

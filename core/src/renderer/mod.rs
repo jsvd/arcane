@@ -11,6 +11,7 @@ mod gpu;
 mod material;
 mod mesh;
 mod mist;
+mod loader;
 mod requests;
 mod scene;
 mod space_light;
@@ -59,6 +60,10 @@ pub struct Renderer {
     pub shaders: ShaderStore,
     pub postprocess: PostProcessPipeline,
     pub textures: TextureStore,
+    /// Pictures that load in the background.
+    loader: loader::Loader,
+    /// See [`Self::take_arrived`].
+    arrived: Vec<(TextureId, bool)>,
     pub camera: Camera2D,
     pub radiance: RadiancePipeline,
     /// Off-screen render targets (owns the GPU textures; bind groups in TextureStore).
@@ -120,6 +125,8 @@ impl Renderer {
             postprocess,
             radiance: radiance_pipeline,
             textures,
+            loader: Default::default(),
+            arrived: Vec::new(),
             camera,
             render_targets: RenderTargetStore::new(),
             attachment: Attachment::default(),
