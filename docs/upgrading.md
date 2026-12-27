@@ -2,7 +2,7 @@
 
 ## From 0.27
 
-Only rigid bodies changed. A game without them only needs [the new engine files](#1-take-the-new-engine-files).
+Only rigid bodies changed. A game without them only needs [the new engine files](#1-take-the-new-engine-files). In a window, F11 and Alt+Enter now switch to the whole screen. If your game uses them for something else, choose another key.
 
 Bodies are part of the state now, and `stepPhysics` belongs into a system of a game made with `defineGame`. [Physics](../templates/default/docs/physics.md) has a whole game. Helpers such as `aabbOverlap()` are as they were.
 
@@ -15,8 +15,8 @@ Bodies are part of the state now, and `stepPhysics` belongs into a system of a g
 | `getBodyState`, `destroyBody` | `getBody(physics, "ball")`, `removeBody(physics, "ball")` |
 | `setBodyVelocity`, `setBodyPosition`, `setBodyAngularVelocity` | `setBody(physics, "ball", { vx, vy })`, with `x`, `y`, `angle` and `spin` |
 | `applyForce` | `stepPhysics(physics, dt, { ball: { x, y } })` |
-| `createDistanceJoint`, `createRevoluteJoint`, and the soft ones | `addJoint` with `hold: { length }`, `addPin`, and a `spring` |
-| `raycast`, `queryAABB` | `castRay`, `bodiesIn`, `bodiesAt` |
+| `createDistanceJoint`, `createRevoluteJoint`, and the soft ones | `addJoint(physics, { id: "rope", a, b, hold: { length } })`, `addPin`. Soft ones get a `spring` in `addJoint` |
+| `raycast`, `queryAABB` | `castRay(physics, …)` with the same numbers, `bodiesIn`, `bodiesAt` |
 | `getContacts`, `onBodyCollision` and the collision registry | `contacts` of `stepPhysics`, and events of the game |
 | `createEntity(…, { body })`, `syncEntities`, `drawBody(id)` | Draw from the state, for example with `drawBody(body, { w, h, color })` |
 

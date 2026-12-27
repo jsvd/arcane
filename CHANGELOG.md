@@ -4,6 +4,16 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-27
+
+**Games can be given to people who have no Arcane, and physics is a part of a game's state.** Only games with rigid bodies have to change, see [Upgrading a game](docs/upgrading.md#from-027). All others need nothing but the new engine files, unless they use F11 or Alt+Enter: these keys now switch to the whole screen, and no longer reach the game.
+
+| New | |
+| --- | --- |
+| [`arcane build`](docs/desktop.md) | An app for macOS, and programs for Windows and Linux |
+| [Physics](templates/default/docs/physics.md) | Bodies can be saved, recorded, taken back and tested, and work in browsers |
+| [The whole screen](templates/default/docs/input.md#the-whole-screen) | With a key or from the game |
+
 ### Breaking
 
 - **Breaking: rigid bodies live in the state of a game** — `createPhysics()` makes them, `stepPhysics(physics, dt)` returns them one tick later with their contacts, and rules can use them. So saves, recordings, `seek()`, `fork()`, hot reloads, tests in Node and browser builds work with physics for the first time. The physics in Rust, `createPhysicsWorld()`, `createBody()`, `getContacts()`, the collision registry and entities with a body are gone. 100 bodies that move cost about 1.3 times what they did, and 500 up to twice. Bodies are placed with 64 bits, so a pile falls a little differently. [What to use instead](docs/upgrading.md#from-027)
@@ -11,7 +21,7 @@ All notable changes to Arcane are documented here.
 ### Added
 
 - **`arcane build`** — makes a program that plays your game, for people who have no Arcane: an app on macOS, and a folder with a program on Windows and Linux. It has a name, a version, an icon, a message and a log for when something breaks, and the licenses of all that is in it. For the system that you build on, and not signed. See [A game as a program](docs/desktop.md)
-- **The whole screen** — players switch with F11 or Alt+Enter, and games with `setFullscreen()` and `isFullscreen()`, also in a browser. F11 no longer reaches the game. See [Input](templates/default/docs/input.md#the-whole-screen)
+- **The whole screen** — players switch with F11 or Alt+Enter, and games with `setFullscreen()` and `isFullscreen()`, also in a browser. **F11, and Enter while Alt is held, no longer reach the game** in a window. See [Input](templates/default/docs/input.md#the-whole-screen)
 - **Colors for each vertex of a mesh** — `drawMesh(mesh, { colors })` takes red, green, blue and alpha of every vertex. They blend over the triangles and multiply the tint, with materials and shaders too. And `triangles: 40` draws only the first 40, so one mesh with room for a thousand sparks draws as many as there are. See [Animation](templates/default/docs/animation.md#many-small-shapes-in-one-draw)
 - **Crisp render targets** — `createRenderTarget(320, 180, { filtering: "nearest" })` keeps hard pixels when it is drawn larger, for a whole game in pixel art. They were always soft, and still are without the option
 - **`uploadSound(name, samples, { rate })`** — plays numbers that a game worked out itself, without a file. See [Audio](templates/default/docs/audio.md#a-sound-without-a-file)
