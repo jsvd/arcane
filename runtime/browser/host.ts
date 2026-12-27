@@ -1,5 +1,5 @@
 import { createHeadlessHost, withFileKeys } from "../host/headless.ts";
-import type { Asset, FrameInput, FrameOutput, Host } from "../host/types.ts";
+import type { Asset, FrameInput, FrameOutput, Host, TextureState } from "../host/types.ts";
 import type { StorageBackend } from "../persistence/types.ts";
 import type { AudioPlayer } from "./audio.ts";
 import { isEffect } from "./effects.ts";
@@ -45,21 +45,47 @@ export function createPageHost(page: PageParts): Host {
   };
   let input = page.readInput();
 
-  const loadImage = (id: number, path: string, sampling: { smooth: boolean; srgb: boolean }) => {
-    page.fetchFile(path).then((file) => file.blob()).then(page.decodeImage)
-      .then((image) => renderer.addImage(id, image, sampling))
-      .catch((error: unknown) => {
-        fail(`The image "${path}" cannot be shown. ${error}`);
-        // Distances and normals have no color that would be loud
-        if (sampling.srgb) renderer.addPixels(id, MISSING, sampling);
-      });
+  /** The images from files, by the ID of their texture. */
+  const images = new Map<number, TextureState>();
+  /** Images from the background that wait for the GPU. */
+  const arrived: { pixels: number; add: () => void }[] = [];
+  const loadImage = (id: number, path: string, sampling: { smooth: boolean; srgb: boolean }, background = false) => {
+    const broken = (error: unknown) => {
+      if (!images.has(id)) return;
+      images.set(id, "failed");
+      fail(`The image "${path}" cannot be shown. ${error}`);
+      // Distances and normals have no color that would be loud
+      if (sampling.srgb) renderer.addPixels(id, MISSING, sampling);
+    };
+    images.set(id, "loading");
+    page.fetchFile(path).then((file) => file.blob()).then(page.decodeImage).then((image) => {
+      const add = () => {
+        if (!images.has(id)) return; // Given back meanwhile
+        try {
+          images.set(id, renderer.addImage(id, image, sampling) ? "loaded" : "failed");
+        } catch (error) {
+          broken(error);
+        }
+      };
+      if (background) arrived.push({ pixels: image.width * image.height, add });
+      else add();
+    }).catch(broken);
+  };
+  /** Give the GPU some of the images that arrived from the background, so that no frame takes long. As add_arrived in Rust. */
+  const addArrived = () => {
+    let pixels = 0;
+    while (arrived.length && pixels < 2048 * 2048) {
+      const next = arrived.shift()!;
+      pixels += next.pixels;
+      next.add();
+    }
   };
 
   function start(id: number, asset: Asset): void {
     const crisp = { smooth: false, srgb: true };
     const distances = { smooth: true, srgb: false };
     switch (asset.type) {
-      case "image": return loadImage(id, asset.path, { smooth: asset.filtering === "linear", srgb: !asset.raw });
+      case "image": return loadImage(id, asset.path, { smooth: asset.filtering === "linear", srgb: !asset.raw }, asset.background);
       case "color":
         return renderer.addPixels(id, { width: 1, height: 1, rgba: new Uint8Array([asset.r, asset.g, asset.b, asset.a]) }, crisp);
       case "pixels":
@@ -84,6 +110,7 @@ export function createPageHost(page: PageParts): Host {
     submitFrame(frame) {
       for (const what of unsupportedInFrame(frame)) report(what);
       page.arrange(frame);
+      addArrived();
       renderer.render(frame, input);
       audio.run(frame.audio);
     },
@@ -95,9 +122,13 @@ export function createPageHost(page: PageParts): Host {
       loaded.add(key);
       return id;
     },
+    textureState: (id) => images.get(id) ?? "loaded",
     release(kind, id) {
       ids.release(kind, id);
-      if (kind === "target") renderer.removeTarget(id);
+      if (kind === "texture") {
+        images.delete(id);
+        renderer.removeTexture(id);
+      } else if (kind === "target") renderer.removeTarget(id);
       else renderer.removeEffect(id);
     },
     readText(path) {

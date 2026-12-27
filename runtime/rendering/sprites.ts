@@ -1,6 +1,6 @@
 import type { SpriteOptions } from "./types.ts";
 import { getCamera } from "./camera.ts";
-import { createSolidTexture } from "./texture.ts";
+import { _pinkFor, createSolidTexture } from "./texture.ts";
 import { _warnColor } from "../ui/colors.ts";
 import { resolveScreenSpace } from "./context.ts";
 import { clearWindowSprites, checkLayer, drawPass, useShader } from "../host/frame.ts";
@@ -76,6 +76,9 @@ export function drawSprite(opts: SpriteOptions): void {
     }
     return;
   }
+
+  const pink = _pinkFor(resolvedTexId);
+  if (pink !== undefined) return drawSprite({ ...opts, textureId: pink, shaderId: undefined, materialId: undefined, tint: undefined });
 
   // --- Tiling: compute UV repeat if tileW/tileH set ---
   let resolvedUV = opts.uv;
@@ -184,6 +187,7 @@ export function _drawTile(
   uvX: number, uvY: number, uvW: number, uvH: number, opacity: number, materialId: number,
 ): void {
   checkLayer(layer);
+  textureId = _pinkFor(textureId) ?? textureId;
   const { sprites } = drawPass(false);
   const base = sprites.add();
   const { floats, ints } = sprites;

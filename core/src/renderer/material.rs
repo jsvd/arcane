@@ -27,6 +27,8 @@ pub(super) struct Materials {
     gi_sampler: wgpu::Sampler,
     /// 0 is a material without channels. Only sprites with a place in space use it.
     bind_groups: HashMap<u32, wgpu::BindGroup>,
+    /// What the others were made of.
+    made: HashMap<u32, Material>,
 }
 
 const UNIFORM: wgpu::BindingType = wgpu::BindingType::Buffer {
@@ -114,6 +116,7 @@ impl Materials {
                 ..Default::default()
             }),
             bind_groups: HashMap::new(),
+            made: HashMap::new(),
         }
     }
 
@@ -121,6 +124,18 @@ impl Materials {
         let channel = |id, absent| textures.get_view(id).unwrap_or(absent);
         let (normal, emissive) = (channel(material.normal, &self.flat), channel(material.emissive, &self.black));
         self.bind_groups.insert(id, self.bind(device, normal, emissive, material.emissive_intensity));
+        self.made.insert(id, material);
+    }
+
+    /// A texture is gone. The materials that read it held it in memory, so they are made again without it.
+    pub fn forget(&mut self, device: &wgpu::Device, textures: &TextureStore, texture: u32) {
+        let reading: Vec<_> = self.made.iter()
+            .filter(|(_, material)| [material.normal, material.emissive].contains(&texture))
+            .map(|(&id, &material)| (id, material))
+            .collect();
+        for (id, material) in reading {
+            self.create(device, textures, id, material);
+        }
     }
 
     /// The material of sprites without one, for a shader that always reads it.
