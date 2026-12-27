@@ -60,9 +60,15 @@ impl Program<'_> {
         if let Some(icon) = self.icon {
             std::fs::write(to.join(RESOURCES).join("icon.icns"), icns(icon)?)?;
         }
-        let bytes = std::fs::copy(engine, programs.join(self.file)).context("Cannot copy the engine")?;
+        let bytes = std::fs::copy(engine, programs.join(self.in_app())).context("Cannot copy the engine")?;
         seal(&to)?;
         Ok(bytes)
+    }
+
+    /// The program inside of an app, which players hardly ever see. macOS spells é in the name of a file in two ways, and
+    /// codesign then takes the program for a file that only lies there. So such a game has the end of its identifier.
+    fn in_app(&self) -> &str {
+        if self.file.is_ascii() { self.file } else { self.id.rsplit('.').next().unwrap_or(self.id) }
     }
 
     /// Info.plist: what macOS wants to know about an app.
@@ -73,7 +79,7 @@ impl Program<'_> {
         let icon = if self.icon.is_some() { "icon" } else { "" };
         let texts = [
             ("CFBundleDisplayName", self.name),
-            ("CFBundleExecutable", self.file),
+            ("CFBundleExecutable", self.in_app()),
             ("CFBundleIconFile", icon),
             ("CFBundleIdentifier", self.id),
             ("CFBundleInfoDictionaryVersion", "6.0"),
@@ -287,6 +293,9 @@ mod tests {
             assert!(info.contains(entry), "{info}");
         }
         assert!(!info.contains("CFBundleIconFile"));
+        assert!(info.contains("<key>CFBundleExecutable</key>\n  <string>Cat</string>"));
+        let other = Program { file: "Maré", id: "com.example.mare", ..program("Maré", "1") };
+        assert!(other.info().contains("<key>CFBundleExecutable</key>\n  <string>mare</string>"));
         assert!(program("Cat", "beta").info().contains("<key>CFBundleVersion</key>\n  <string>1</string>"));
     }
 

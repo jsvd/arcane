@@ -49,7 +49,7 @@ A file outside of the project, which is the folder with `runtime/` in it, cannot
 ## Good to know
 
 - **It is for the system that you build on**, and for the same kind of processor. For Windows, build on Windows, or [let GitHub do it](#built-on-github).
-- **Size.** Nearly all of it is the engine: about 120 MB for a release of Arcane on Linux, and 36 MB as a zip file. A debug build of Arcane makes a program five times as large, and says so.
+- **Size.** Nearly all of it is the engine: The Museum Cat has 88 MB on Windows, 101 MB on macOS and 117 MB on Linux, and about 40 MB as an archive. A debug build of Arcane makes a program five times as large, and says so.
 - **Saves** are in the folder that the system has for them, in one with the name of the game: `~/Library/Application Support` on macOS, `%APPDATA%` on Windows, and `~/.local/share` or `$XDG_DATA_HOME` on Linux. They stay when the program is moved or replaced. In `arcane dev` they are in `.arcane/saves` beside the entry, so the two do not mix.
 - **Linux** needs a Vulkan or OpenGL driver, `libasound` and `libudev`. Desktop systems have them.
 

@@ -31,7 +31,7 @@ const env = { ...process.env, ARCANE_SKIP_TYPE_CHECK: "1", HOME: home, APPDATA: 
 const data = join(home, MAC ? "Library/Application Support" : "", FILE);
 const saves = join(data, "saves");
 /** Where the program is, and what comes with it, as seen from the folder of a build. */
-const PROGRAM = MAC ? `${FILE}.app/Contents/MacOS/${FILE}` : FILE + (WINDOWS ? ".exe" : "");
+const PROGRAM = MAC ? `${FILE}.app/Contents/MacOS/table` : FILE + (WINDOWS ? ".exe" : "");
 const WITH_IT = MAC ? `${FILE}.app/Contents/Resources/` : "";
 const log = () => existsSync(join(data, "log.txt")) ? readFileSync(join(data, "log.txt"), "utf8") : "";
 const LATE = ["--include", "../browser/scenes/soft.png", "--version", "1.2.3", "--id", "com.example.table", "--icon", join(root, "scripts/browser/scenes/disk.png")];
@@ -75,9 +75,9 @@ async function complaint(out) {
 function checkPackage(out) {
   if (MAC) {
     const app = join(out, `${FILE}.app`);
-    execFileSync("codesign", ["--verify", "--deep", "--strict", app], { stdio: "inherit" });
+    execFileSync("codesign", ["--verify", "--deep", "--strict", "-vvv", app], { stdio: "inherit" });
     const info = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", join(app, "Contents/Info.plist")], { encoding: "utf8" }));
-    assert.deepEqual([info.CFBundleName, info.CFBundleExecutable, info.CFBundleIdentifier, info.CFBundleVersion, info.CFBundleIconFile], [NAME, FILE, "com.example.table", "1.2.3", "icon"]);
+    assert.deepEqual([info.CFBundleName, info.CFBundleExecutable, info.CFBundleIdentifier, info.CFBundleVersion, info.CFBundleIconFile], [NAME, "table", "com.example.table", "1.2.3", "icon"]);
     // Apple's own tool can read the icon
     execFileSync("iconutil", ["-c", "iconset", "-o", join(folder, "icon.iconset"), join(app, "Contents/Resources/icon.icns")], { stdio: "inherit" });
     console.log("ok: macOS takes the app, its signature and its icon");
