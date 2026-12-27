@@ -19,7 +19,7 @@ import { decodeRecording } from "../runtime/sim/index.ts";
 import { encodeSnapshot } from "../runtime/state/index.ts";
 import { playFrame } from "../runtime/testing/index.ts";
 import { decodePng } from "../runtime/assets/png.mjs";
-import { openWindow, root } from "./agent/window.mjs";
+import { binary, openWindow, root } from "./agent/window.mjs";
 import { findChrome, launch, serve, SOFTWARE_GPU } from "../runtime/browser/chrome.mjs";
 import { newProject } from "./browser/project.mjs";
 import { buildBrowser } from "../runtime/browser/build.mjs";
@@ -664,32 +664,34 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     await closeClean(page);
   },
 
-  async "whole games are the same as in Node, tick by tick"() {
-    const page = await open("/tools/replay/");
-    const replay = (name, text) => page.evaluate(`__replay(${JSON.stringify(name)}, ${JSON.stringify(text)})`);
-    let ticks = 0;
-    const notes = [];
-    for (const [name, trace] of Object.entries(traces)) {
-      const text = trace.record();
-      ticks += decodeRecording(text).ticks.length;
-      const difference = await replay(name, text);
-      if (name === LOOSE_NUMBERS) {
-        notes.push(difference ? `Expected: ${difference.split(". ")[0]}` : "The other functions of Math were the same too");
-        continue;
-      }
-      assert.equal(difference, null, `${name}: ${difference}. The recording is from Node ${process.version}`);
-    }
-    // A control: the smallest change of one number has to be noticed
-    const recording = decodeRecording(traces["number stress"].record());
-    const { ball } = recording.checkpoints[200].state;
-    recording.checkpoints[200].state.ball = { ...ball, x: ball.x + 2 ** (Math.floor(Math.log2(Math.abs(ball.x))) - 52) };
-    const difference = await replay("number stress", encodeSnapshot(recording));
-    assert.match(String(difference), /200.*state\.ball\.x/s);
-    await closeClean(page);
-    return [`${Object.keys(traces).length - 1} runs, ${ticks} ticks`, ...notes, `Control: ${difference}`].join("\n      ");
-  },
-
+  "whole games are the same as in Node, tick by tick": () => replayGames("/tools/replay/"),
 };
+
+/** Recordings of Node, on the page at this path. */
+async function replayGames(path) {
+  const page = await open(path);
+  const replay = (name, text) => page.evaluate(`__replay(${JSON.stringify(name)}, ${JSON.stringify(text)})`);
+  let ticks = 0;
+  const notes = [];
+  for (const [name, trace] of Object.entries(traces)) {
+    const text = trace.record();
+    ticks += decodeRecording(text).ticks.length;
+    const difference = await replay(name, text);
+    if (name === LOOSE_NUMBERS) {
+      notes.push(difference ? `Expected: ${difference.split(". ")[0]}` : "The other functions of Math were the same too");
+      continue;
+    }
+    assert.equal(difference, null, `${name}: ${difference}. The recording is from Node ${process.version}`);
+  }
+  // A control: the smallest change of one number has to be noticed
+  const recording = decodeRecording(traces["number stress"].record());
+  const { ball } = recording.checkpoints[200].state;
+  recording.checkpoints[200].state.ball = { ...ball, x: ball.x + 2 ** (Math.floor(Math.log2(Math.abs(ball.x))) - 52) };
+  const difference = await replay("number stress", encodeSnapshot(recording));
+  assert.match(String(difference), /200.*state\.ball\.x/s);
+  await closeClean(page);
+  return [`${Object.keys(traces).length - 1} runs, ${ticks} ticks`, ...notes, `Control: ${difference}`].join("\n      ");
+}
 
 /** Where to write the pictures that are compared, to look at them. */
 const pictures = process.env.ARCANE_PICTURES;
@@ -710,6 +712,19 @@ function compare(name, shot, expected, rows = [0, 600]) {
   assert.ok(far < all * 0.002, `${far} pixels differ by more than 8 of 255, the most by ${most}`);
   return `${far} of ${all} pixels differ by more than 8 of 255, the most by ${most}`;
 }
+native["whole games are the same as in Node from one script"] = async () => {
+  const out = mkdtempSync(join(tmpdir(), "one-script-"));
+  try {
+    const { status, stderr } = spawnSync(binary, ["web", "scripts/browser/replay.ts", "--one-script", "--debug", "--out", join(out, "web")], { cwd: root, encoding: "utf8" });
+    assert.equal(status, 0, stderr);
+    const files = new Map(globSync("**/*.*", { cwd: join(out, "web") }).map((path) => [slashes(path), readFileSync(join(out, "web", path))]));
+    assert.deepEqual([...files.keys()].sort(), ["index.html", "main.js", "manifest.json"]);
+    builds["/one/"] = files;
+    return await replayGames("/one/");
+  } finally {
+    rmSync(out, { recursive: true });
+  }
+};
 for (const name of SCENES) native[`${name} looks like in the native window`] = async () => {
   const page = await open(`/scenes/${name}/`);
   await page.frames(16); // Its images have to arrive, and mist moves for 12 frames

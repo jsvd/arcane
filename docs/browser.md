@@ -28,6 +28,7 @@ Leave none of them out. `--use-webgpu-adapter=swiftshader` in their place loses 
 | `--icon <file.png>` | A square picture for the [home screen](#on-the-home-screen) of a phone |
 | `--include <path>` | A file or folder that the game loads after its first two seconds, relative to the entry. Repeat it for more |
 | `--allow <feature>` | Build although a browser cannot show this feature |
+| `--one-script` | [Few files with fixed names](#a-host-that-takes-few-files) |
 | `--debug` | Keep the agent protocol, for tests, and take [start options](../templates/default/docs/testing.md#start-at-a-level) from the address, such as `?level=3`. Do not publish this: anyone can change the game with it |
 
 ## What it does
@@ -37,6 +38,21 @@ Leave none of them out. `--use-webgpu-adapter=swiftshader` in their place loses 
 3. It removes the types from each module, with Node's own `stripTypeScriptTypes`, and points the imports to the files of the build. There is no bundler and no minifier.
 
 The folder `build-<hash>` is named after its contents, so a browser never mixes two builds.
+
+### A host that takes few files
+
+A build has more than 100 small modules. Some hosts take only so many files, or want an update to send only what changed. For those:
+
+```sh
+arcane web --one-script                  # index.html, main.js, manifest.json and files/
+```
+
+All modules are joined in `main.js`, and every build has the same file names. The pictures and sounds in `files/` keep theirs too, so after a change of the code only `main.js` is new.
+
+- **The game runs in the same way.** Imports keep their current value, modules that import each other work, and each runs once. A function that was imported and uses `this` gets an object there, and not `undefined`.
+- **A browser may keep an old `main.js`**, if the host lets it. Without this option, the changing folder name prevents that, so use this only where you need it.
+- **It is not smaller.** Nothing is left out or shortened.
+- **Not with `import.meta`** in a module of the game. The build says so.
 
 **It cannot see what comes later.** A feature that is first used after two seconds, or after a key, is not found. The page then says in the console what it leaves out, and a file that is missing is an error there with the `--include` that adds it.
 
