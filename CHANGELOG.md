@@ -4,6 +4,10 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **"Access is denied" on Windows** — when several commands started at once after an install, one of them could fail while they wrote the engine into the cache. Starting it again helped
+
 ## [0.29.0] - 2026-12-27
 
 **The engine is in the `arcane` program, and no longer copied into every game.** `arcane upgrade` moves a game over, and an old game runs on its own copy until then, with a warning. In a game that calls `preloadAssets()`, that call has to change. See [Upgrading a game](docs/upgrading.md#from-028).
