@@ -120,6 +120,7 @@ fn frame_input(state: &RenderState, gamepads: Option<&mut GamepadManager>) -> Fr
         touches: state.touch.points().map(|TouchPoint { id, x, y }| Touch { id, x, y }).collect(),
         touch_device: state.touch.was_used(),
         leaving: state.closing,
+        fullscreen: state.fullscreen,
         sounds_ended: Vec::new(),
     }
 }

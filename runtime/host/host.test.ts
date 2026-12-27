@@ -110,6 +110,23 @@ describe("frame input", () => {
     assert.deepEqual(seen, [false, true]);
   });
 
+  it("asks for the whole screen once, and says what the host says", () => {
+    const wants = [undefined, true, undefined, false];
+    let frame = 0;
+    const seen: boolean[] = [];
+    R.onFrame(() => {
+      const wish = wants[frame++];
+      if (wish !== undefined) R.setFullscreen(wish);
+      seen.push(R.isFullscreen());
+    });
+    const asked = [{}, {}, { fullscreen: true }, {}].map((input) => {
+      playFrame(input);
+      return headless!.lastFrame!.fullscreen;
+    });
+    assert.deepEqual(asked, wants);
+    assert.deepEqual(seen, [false, false, true, false]);
+  });
+
   it("says in which frame the player leaves", () => {
     const seen: boolean[] = [];
     R.onFrame(() => { seen.push(R.isLeaving()); });

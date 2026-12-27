@@ -437,6 +437,15 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     await closeClean(laptop);
   },
 
+  async "a key of the game fills the whole screen, and the same key leaves it"() {
+    const page = await open("/tools/device/");
+    for (const whole of [true, false]) {
+      await page.key("f");
+      await page.until(`window.wholeScreen === ${whole} && !!document.fullscreenElement === ${whole}`, `the whole screen: ${whole}`);
+    }
+    await closeClean(page);
+  },
+
   async "a game gets one last frame when the page is hidden or closed, and can still save in it"() {
     const page = await open("/tools/leaving/");
     const saved = () => page.evaluate(`JSON.parse(localStorage.getItem("arcane:/tools/leaving/:left"))`);

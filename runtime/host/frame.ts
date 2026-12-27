@@ -326,6 +326,7 @@ export const draft: {
   touchControls: TouchControls;
   minViewport: { width: number; height: number };
   maxPixelRatio: number | null;
+  fullscreen?: boolean;
 } = {
   background: { r: 0.35, g: 0.35, b: 0.425 },
   lighting: {
@@ -419,6 +420,7 @@ export function submitFrame(camera: Camera): void {
     startShaders();
     draft.effectParams = [];
     draft.audio = [];
+    delete draft.fullscreen;
     startLighting();
   }
 }

@@ -22,6 +22,8 @@ pub struct Frame {
     pub effect_params: Vec<(u32, u32, [f32; 4])>,
     /// In drawing order. The passes of a render target follow each other.
     pub passes: Vec<Pass>,
+    /// The game asks for the whole screen, or to leave it.
+    pub fullscreen: Option<bool>,
 }
 
 impl Default for Frame {
@@ -36,6 +38,7 @@ impl Default for Frame {
             shader_uses: Vec::new(),
             effect_params: Vec::new(),
             passes: Vec::new(),
+            fullscreen: None,
         }
     }
 }

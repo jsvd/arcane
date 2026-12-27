@@ -60,7 +60,7 @@ It runs every check, prints one line for each and exits with 1 if one failed. Do
 | `policies` | `node scripts/compare-policies.mjs --seeds 12 --workers 2 --check` | Scripted players give the same results in any split of the work |
 | `headless` | `cargo check -p arcane-core --no-default-features` | The core builds without the renderer. Without `-p` the CLI turns it back on |
 | `build` | `cargo check --workspace` | The normal build, with renderer and audio |
-| `rust` | `cargo test --workspace` | Rust tests that need no GPU |
+| `rust` | `node scripts/licenses.mjs --check`, `cargo test --workspace` | Rust tests that need no GPU, and the licenses that come with a built game. After a change of `Cargo.lock`, write them with `node scripts/licenses.mjs` |
 | `v8` | `cargo run -- test` | TypeScript tests in embedded V8 |
 | `parity` | `node scripts/check-parity.mjs` | Games are the same in Node and V8 |
 | `browser` | `node scripts/check-browser.mjs` and `check-two-storey.mjs --browser` | [Browser builds](docs/browser.md) play in a real Chromium, whole games are the same as in Node, and a new project builds. Without a Chromium it is skipped |

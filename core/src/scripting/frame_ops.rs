@@ -35,6 +35,7 @@ pub struct FrameInput {
     pub touch_device: bool,
     /// The window closes after this frame.
     pub leaving: bool,
+    pub fullscreen: bool,
     /// Instances of sounds. Rarely any, so it is left out when empty.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sounds_ended: Vec<f64>,
@@ -91,6 +92,7 @@ impl Default for FrameInput {
             touches: Vec::new(),
             touch_device: false,
             leaving: false,
+            fullscreen: false,
             sounds_ended: Vec::new(),
         }
     }
@@ -116,6 +118,11 @@ fn op_set_camera(state: &mut OpState, x: f64, y: f64, zoom: f64) {
 #[deno_core::op2(fast)]
 fn op_set_background_color(state: &mut OpState, r: f64, g: f64, b: f64) {
     state.borrow::<Bridge>().borrow_mut().frame.clear_color = [r as f32, g as f32, b as f32, 1.0];
+}
+
+#[deno_core::op2(fast)]
+fn op_set_fullscreen(state: &mut OpState, on: bool) {
+    state.borrow::<Bridge>().borrow_mut().frame.fullscreen = Some(on);
 }
 
 #[deno_core::op2(fast)]
@@ -456,6 +463,7 @@ deno_core::extension!(
         op_read_frame,
         op_set_camera,
         op_set_background_color,
+        op_set_fullscreen,
         op_set_ambient_light,
         op_set_gi,
         op_add_point_light,

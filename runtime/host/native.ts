@@ -56,6 +56,8 @@ function submitFrame(ops: Ops, frame: FrameOutput): void {
   ops.op_set_camera(camera.x, camera.y, camera.zoom);
   ops.op_set_background_color(background.r, background.g, background.b);
 
+  if (frame.fullscreen !== undefined) ops.op_set_fullscreen(frame.fullscreen);
+
   const { ambient, gi, pointLights, directionalLights, spotLights, emissives, occluders, space } = frame.lighting;
   ops.op_set_ambient_light(ambient.r, ambient.g, ambient.b);
   ops.op_set_gi(gi.enabled, gi.intensity, gi.probeSpacing, gi.interval, gi.cascadeCount);

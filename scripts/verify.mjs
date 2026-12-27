@@ -50,7 +50,7 @@ export const checks = [
       if grep -E '^(wgpu|winit|rodio) ' <<< "$tree"; then echo "The build without the renderer still has these"; exit 1; fi`,
   },
   { name: "build", what: "The whole workspace builds, renderer and audio included", run: "cargo check --workspace" },
-  { name: "rust", what: "Rust tests, without those that need a GPU", run: "cargo test --workspace", detail: passed(/^test result: .*? (\d+) passed/gm) },
+  { name: "rust", what: "Rust tests, without those that need a GPU, and the licenses of a built game", run: "node scripts/licenses.mjs --check && cargo test --workspace", detail: passed(/^test result: .*? (\d+) passed/gm) },
   {
     name: "v8", what: "TypeScript tests in embedded V8",
     // `types` checks them once. This would start tsc for every file, or skip it without a tsc

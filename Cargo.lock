@@ -211,6 +211,7 @@ dependencies = [
  "clap",
  "image",
  "include_dir",
+ "libc",
  "notify",
  "reqwest",
  "serde",

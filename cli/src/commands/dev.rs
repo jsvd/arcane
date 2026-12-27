@@ -44,6 +44,8 @@ pub fn run(entry: String, options: Vec<(String, String)>, inspector_port: Option
         title,
         width: 800,
         height: 600,
+        fullscreen: false,
+        icon: None,
     };
 
     let mut session = Session::start(entry_path.clone(), options, !type_check::should_skip_type_check())?;
