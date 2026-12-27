@@ -18,6 +18,8 @@ pub struct ImportMap {
     pub imports: HashMap<String, String>,
     /// The modules are those of `arcane build`: an import that names `a.ts` means the JavaScript in `a.js`.
     pub built: bool,
+    /// The folder of the game as a URL with a slash at its end, if `runtime/` does not lie in it.
+    pub project: Option<String>,
 }
 
 impl ImportMap {

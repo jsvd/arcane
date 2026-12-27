@@ -128,6 +128,14 @@ gh release create vX.Y.Z --verify-tag --title "Arcane vX.Y.Z" --notes-file /tmp/
 
 The second `sed` makes the links absolute, because the page of a release has no `docs/` beside it. Read `/tmp/notes.md` before you use it. Then record the release in [#4](https://github.com/jsvd/arcane/issues/4), with links to the pull request, its CI run and the release.
 
+Then write down what this version puts into a project, so that the next `arcane upgrade` knows it. Name all versions that games may come from, and commit the file:
+
+```bash
+node scripts/released-files.mjs v0.26.1 v0.27.0 v0.28.0 vX.Y.Z
+```
+
+If you forget it, nothing breaks: `arcane upgrade` then takes the files for changed ones, leaves them and lists them.
+
 ## 9. Playable demos
 
 <a id="playable-demos"></a>
@@ -167,7 +175,7 @@ cargo package --workspace --no-verify --allow-dirty     # keeps the packages in 
 mkdir /tmp/packed && for crate in target/package/*-0.99.0.crate; do tar xzf "$crate" -C /tmp/packed; done
 cargo install --path /tmp/packed/arcane-engine-0.99.0 --root /tmp/packed \
   --config 'patch.crates-io.arcane-core.path="/tmp/packed/arcane-core-0.99.0"'
-/tmp/packed/bin/arcane new /tmp/packed/game && cd /tmp/packed/game && ../bin/arcane test && npm run web
+/tmp/packed/bin/arcane new /tmp/packed/game && cd /tmp/packed/game && ../bin/arcane test && ../bin/arcane web
 ```
 
 `cargo install` without `--locked` takes the latest versions of all dependencies and not those of `Cargo.lock`. This finds one that no longer compiles: in December 2026 nobody could install 0.26.1 that way. Bound such a version in `core/Cargo.toml`.

@@ -179,8 +179,7 @@ const played = {
       writeFileSync(join(project, "src/visual.ts"), `import { drawSprite, loadTexture } from "@arcane/runtime/rendering";
 const soft = loadTexture("assets/soft.png");
 ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft, x: 0, y: 0, w: 64, h: 64, layer: 1000, screenSpace: true });")}`);
-      const built = spawnSync("npm", ["run", "--silent", "web", "--", "--debug"],
-        { cwd: project, encoding: "utf8", shell: process.platform === "win32" }); // There npm is a batch file
+      const built = spawnSync(process.execPath, [join(root, "runtime/browser/build.mjs"), "src/visual.ts", "--out", "dist/web", "--debug"], { cwd: project, encoding: "utf8" });
       assert.equal(built.status, 0, built.stderr);
       const out = join(project, "dist/web");
       const paths = globSync("**/*", { cwd: out }).map(slashes).filter((path) => statSync(join(out, path)).isFile());

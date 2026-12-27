@@ -1,6 +1,36 @@
 # Upgrading a Game
 
+```bash
+cargo install arcane-engine --locked
+arcane upgrade     # in the folder of the game, after a commit
+arcane test
+```
+
+`arcane upgrade` writes the new version into `package.json` and brings `AGENTS.md`, the skills and the settings up to date. It replaces and removes only files that are as Arcane made them. Files that you changed stay, and it lists them. What games themselves have to change is below.
+
+To stay on a version, install that one: `cargo install arcane-engine --locked --version 0.28.0`. A game says which it is for, and `arcane` tells you when it is another.
+
 ## From 0.28
+
+### The engine is in the program
+
+The engine, its declarations and its guides are no longer copied into a game. They are in the `arcane` program, and `arcane docs` and `arcane api` print them. `arcane upgrade` removes `runtime/`, `types/` and `docs/`, but no file of yours in them. It stops without a change if you edited the engine in `runtime/`. Such a game can stay as it is: a `runtime/` in a project is still used.
+
+| Before | Now |
+| --- | --- |
+| `npm run web`, `node runtime/browser/build.mjs` | `arcane web` |
+| `node runtime/assets/build.mjs`, `gallery.mjs` | `arcane assets`, `arcane gallery` |
+| `node tools/pot.ts`, `node --import ./runtime/node.mjs tools/pot.ts` | `arcane run tools/pot.ts` |
+| `node runtime/browser/play.mjs dist/web` | `arcane run @arcane/runtime/browser/play.mjs dist/web` |
+| `import … from "../runtime/assets/sculpt.ts"` in `tools/` | `import … from "@arcane/runtime/assets/sculpt.ts"` |
+| `tsc -p .` | `arcane check`, also in CI |
+
+- **A script that paints or makes sounds** has to run once more after its imports changed. `arcane assets --check` names it.
+- **An editor such as VS Code** underlines `@arcane/runtime`, because it does not ask `arcane` where the engine is. `arcane check` is right.
+- **CI** has to install `arcane` to check types.
+- What tsc and Node need as files lies in the cache of your system, about 3 MB for each version. You can delete it at any time. `ARCANE_CACHE_DIR` names another folder.
+
+### Pictures
 
 | Before | Now |
 | --- | --- |
@@ -11,7 +41,7 @@ A JPEG, GIF, BMP or AVIF never showed in the window. `arcane check` and `arcane 
 
 ## From 0.27
 
-Only rigid bodies changed. A game without them only needs [the new engine files](#1-take-the-new-engine-files). In a window, F11 and Alt+Enter now switch to the whole screen. If your game uses them for something else, choose another key.
+Only rigid bodies changed. In a window, F11 and Alt+Enter now switch to the whole screen. If your game uses them for something else, choose another key.
 
 Bodies are part of the state now, and `stepPhysics` belongs into a system of a game made with `defineGame`. [Physics](../templates/default/docs/physics.md) has a whole game. Helpers such as `aabbOverlap()` are as they were.
 
@@ -44,26 +74,14 @@ How much work it is depends on what the game uses. It was tried on two projects 
 
 ### 1. Take the new engine files
 
-A project has a copy of the engine in `runtime/`, and a new `arcane` does not update it. Until you do, you see one of these:
+A game from then has a copy of the engine in `runtime/`. Until you upgrade, you see one of these:
 
 ```text
 [arcane] This is arcane 0.27.0, but /home/me/my-game/runtime is from version 0.26.1 or older. Both have to be the same.
 There is no module /home/me/my-game/runtime/systems.
 ```
 
-Commit your game first. Then take the files from a new project with the same name. Delete the old folders and do not copy over them: `systems.d.ts` would stay in `types/`, and the type check would accept a module that is gone.
-
-```bash
-cargo install arcane-engine --locked
-(cd /tmp && arcane new my-game)
-rm -r runtime types docs
-cp -r /tmp/my-game/runtime /tmp/my-game/types /tmp/my-game/docs .
-cp -r /tmp/my-game/AGENTS.md /tmp/my-game/CLAUDE.md /tmp/my-game/.claude .
-cp -n /tmp/my-game/HANDOFF.md .   # keeps yours, if there is one
-arcane check
-```
-
-If you changed `AGENTS.md`, `CLAUDE.md` or `.claude/` yourself, compare them instead of copying. `package.json` has one new line, for [browser builds](browser.md): `"web": "node runtime/browser/build.mjs src/visual.ts --out dist/web"`.
+Commit your game, then run `arcane upgrade` and `arcane check`. A game that is older than 0.26.1 has files that it does not know: delete `runtime/`, `types/` and `docs/` first, unless you wrote something in them.
 
 ### 2. Correct what the type check finds
 
@@ -283,11 +301,11 @@ A hit is a place to look at, and not a mistake. In a game of 9,600 lines it foun
 | Played runs in `evidence` for `arcane explain`, and lists of drawn fields | Random games and `draw: (state) => …` in `registerAgent()`. Keep runs for what the answers call unknown |
 | A `revision` that you raise with every rule, and no recording in a file | Leave it out |
 | A loop that plays many games with a scripted player | `playCorpus()` |
-| `registerHooks` so that Node finds `@arcane/runtime` | `node --import ./runtime/node.mjs tools/measure.ts` |
+| `registerHooks` so that Node finds `@arcane/runtime` | `arcane run tools/measure.ts` |
 | A hidden window and a client for the MCP server, to take pictures | `arcane call src/visual.ts play_frames '{"steps":[{"frames":60}],"capture":"walk.png"}'` |
 | Code that writes PNG files | [`runtime/assets/png.mjs`](../templates/default/docs/assets.md#pictures-from-your-own-script) |
-| A script that opens the page in a browser, with fingers and a notch | `node runtime/browser/play.mjs dist/web '["title"]'` |
+| A script that opens the page in a browser, with fingers and a notch | `arcane run @arcane/runtime/browser/play.mjs dist/web '["title"]'` |
 | `@types/node` only so that `tools/` is checked | `arcane check` looks at `tools/` without it too |
-| An icon or a manifest that you add to the page after the build | `--icon icon.png` of `runtime/browser/build.mjs` |
+| An icon or a manifest that you add to the page after the build | `arcane web --icon icon.png` |
 
 [Corrections of old mistakes](#3-look-at-the-game), such as images that you made darker or a minus for a gamepad, are in step 3, because they do harm now.

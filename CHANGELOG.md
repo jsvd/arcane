@@ -4,13 +4,23 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+**The engine is in the `arcane` program, and no longer copied into every game.** `arcane upgrade` moves a game over, and an old game runs as it is until then. See [Upgrading a game](docs/upgrading.md#from-028).
+
 ### Breaking
 
 - **Breaking: `preloadTextures(paths)` takes the place of `preloadAssets(paths)`** — and really loads while the game goes on. The old one only asked for the pictures, and said at once that all of them were there, also those that do not exist. The new one returns nothing to wait for: ask `getLoadingProgress()` in each frame. It counts what has arrived, and `getFailedTextures()` names what cannot be shown. `isTextureLoaded()` was false after `loadTexture()`, and is right now. In the window, 112 MB of pictures held up one frame for over 600 ms, and now none for more than 40, on a computer with two cores. `loadTexture()` still has its picture there for the next frame. See [Assets](templates/default/docs/assets.md#a-loading-screen)
 
+### Changed
+
+- **New projects have no `runtime/`, `types/` and `docs/`** — a project holds only what belongs to the game, and names its version of Arcane in `package.json`. The files that tsc and Node need lie once per version in the cache of the system. A project with a `runtime/` still uses that one, so it can hold a changed engine. Editors, and `tsc` without `arcane check`, do not find `@arcane/runtime` in a new project
+- **`npm run web` calls `arcane web`** in new projects
+
 ### Added
 
+- **`arcane upgrade`** — moves a game to the version of the program: the version in `package.json`, `AGENTS.md`, skills and settings. It replaces and removes only files that are as Arcane made them, and lists those that you changed. See [Upgrading a game](docs/upgrading.md)
+- **`arcane web`, `arcane assets`, `arcane gallery` and `arcane run`** — what were scripts in `runtime/`: the browser build, sprite sheets, the page with everything a game has, and scripts of your own that import the game or `@arcane/runtime`. They need Node 24. See [Agent tooling](docs/agent-tooling.md#cli-tools)
 - **`arcane docs` and `arcane api`** — the program prints its own guides, functions and types, so an agent reads those of the version that runs. `arcane docs saves#test-it` prints one section, `arcane docs hitstop` finds the sections that have a word, and `arcane api drawSprite SpriteOptions` prints declarations with their comments. The guide and the helpers of new projects use them. See [Agent tooling](docs/agent-tooling.md#cli-tools)
+- **The guide says that shapes are not lit** — `drawCircle()` and the others keep their full color in the dark, and always did. See [Lighting](templates/default/docs/rendering.md#lighting)
 - **`unloadTexture(id)`** — frees the memory of a picture that only one level needs. Until now, every picture stayed until the game ended. Four levels with 112 MB of pictures each took 750 MB in a window, and 300 with this. Who still draws the picture sees pink, and the terminal says which one it was. See [Assets](templates/default/docs/assets.md#giving-memory-back)
 - **WebP pictures in the native window** — with and without loss, and with transparent parts, as in a browser. Before, they were pink in a window and in a game made with `arcane build`. `arcane check` and `arcane build` name every JPEG, GIF, BMP and AVIF that the game asks for, because only browsers show those. See [Assets](templates/default/docs/assets.md#individual-textures)
 

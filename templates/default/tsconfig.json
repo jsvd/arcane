@@ -15,9 +15,7 @@
     "types": []
   },
   "include": [
-    "src/**/*.ts",
-    "types/**/*.d.ts",
-    "runtime/env.d.ts"
+    "src/**/*.ts"
   ],
   "exclude": [
     "node_modules"

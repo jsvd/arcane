@@ -97,7 +97,7 @@ What the [changelog](CHANGELOG.md) lists under *Unreleased* needs a build [from 
 
 If something fails on your computer, please [open an issue](https://github.com/jsvd/arcane/issues).
 
-Is your game from an older version? [Upgrading a game](docs/upgrading.md) says what breaks and what to write instead.
+Is your game from an older version? [Upgrading a game](docs/upgrading.md) says what breaks and what to write instead, and `arcane upgrade` brings the files of the engine up to date.
 
 Save a change to reload the game. A game on `step` goes on at the same tick, and other games start over. If the new code fails, the old code goes on. See [Hot Reload](docs/testing-hot-reload.md).
 
@@ -134,7 +134,7 @@ arcane new <name>        # Create project from template (--structured for a rule
 arcane dev [entry.ts]    # Run with hot-reload + MCP server
 arcane test              # Run all *.test.ts files
 arcane check             # Types, and whether images and sounds exist
-npm run web              # In a project: build it for browsers into dist/web
+arcane web               # In a project: build it for browsers into dist/web
 arcane build             # In a project: a program that plays the game, into dist/desktop
 arcane call <entry.ts> list_actions observe   # Use the MCP tools without a window
 arcane explain player.hp --writers     # Which rules write a field. Also: arcane understand, arcane impact
@@ -159,7 +159,9 @@ Use `tools/list` to discover the running [MCP server](docs/agent-tooling.md#avai
 
 Scaffolded projects include:
 - `AGENTS.md` — Full development guide with working code patterns
-- `types/*.d.ts` — Per-module API declarations with JSDoc
+- Skills and settings for the MCP server
+
+The engine, its guides and its declarations are in the `arcane` program and not in the project. `arcane docs` and `arcane api` print them, always those of the version that runs.
 
 ## Status
 

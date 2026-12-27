@@ -13,8 +13,8 @@ Say in a script how a sound goes, and get a file, its loudness in numbers, and a
 ## From Start to Finish
 
 ```typescript
-// tools/forge.ts. Run it with: node tools/forge.ts
-import { body, burst, hall, notes, sin, sounds, step, swell } from "../runtime/assets/sound.ts";
+// tools/forge.ts. Run it with: arcane run tools/forge.ts
+import { body, burst, hall, notes, sin, sounds, step, swell } from "@arcane/runtime/assets/sound.ts";
 
 await sounds(import.meta.url, {
   id: "forge",
@@ -72,7 +72,7 @@ sound.play("step", { volume: 0.6, pitchVariation: 0.05 });
 sound.playAt("hammer", { x: 400, y: 200 });
 ```
 
-Commit the script and the folder. The script makes the files only if it, or a file that it imports, has changed. `node runtime/assets/build.mjs --check` fails if someone forgot to run it.
+Commit the script and the folder. The script makes the files only if it, or a file that it imports, has changed. `arcane assets --check` fails if someone forgot to run it.
 
 ## What There Is
 
@@ -125,9 +125,9 @@ So `const wind = ring(900, 200)` stands before the `return`, and `wind(air())` a
 One sound alone says little. This plays ten seconds of the game and mixes what a player hears, left and right:
 
 ```typescript
-// tools/listen.ts. Run it with: node --import ./runtime/node.mjs tools/listen.ts
-import { listen } from "../runtime/assets/listen.ts";
-import { playFrame, soundPath } from "../runtime/testing/index.ts";
+// tools/listen.ts. Run it with: arcane run tools/listen.ts
+import { listen } from "@arcane/runtime/assets/listen.ts";
+import { playFrame, soundPath } from "@arcane/runtime/testing";
 
 await import("../src/visual.ts" as string);
 await listen(import.meta.url, {

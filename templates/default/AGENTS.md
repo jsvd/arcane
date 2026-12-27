@@ -18,7 +18,7 @@ You are an expert game developer helping the user build their game with the engi
 
 Numbers are in `src/config.ts` or `src/content.ts`, rules in `game.ts` and `rules.ts`, drawing in `render.ts`, keys in `visual.ts`, and what is saved in `saves.ts`. Each file begins with what it is for.
 
-1. **Look:** `git status` and `arcane test`. Leave edits that are not yours alone.
+1. **Look:** `git status` and `arcane test`. A new project has no history yet: `git init` starts one. Leave edits that are not yours alone.
 2. **Find who writes it:**
    ```bash
    grep -rnw --include='*.ts' --exclude='*.test.ts' weapon src   # every place that names it
@@ -45,9 +45,10 @@ arcane describe src/visual.ts     # The state as text, without a window
 arcane call src/visual.ts <tool>  # Play and look without a window. --help lists the tools
 arcane docs [name]                # Guides of the engine. A link in one works too: arcane docs saves.md#test-it
 arcane api [name]                 # Functions and types of the engine
+arcane run tools/measure.ts       # A script in Node 24. It can import the game and @arcane/runtime
 arcane understand                 # Outline a game made with defineGame: rules, events, invariants, fields
 ```
 
-`arcane` is a native program and needs no Node. **Never** use `npx arcane`, `node arcane` or `npm run arcane`.
+`arcane` is a native program. The engine is in it, so there is no copy of it in the game: use `arcane check` and never `tsc` alone, which does not find `@arcane/runtime`. **Never** use `npx arcane`, `node arcane` or `npm run arcane`.
 
 While `arcane dev` runs, a game with `registerAgent({ game, world, commit })` goes on after an edit, and any other starts over. `hot_reload` says `reloaded`, `unchanged` or `refused` with the reason, and `{"state":"reset"}` starts a new game. "Game window is not running" means `/start`.

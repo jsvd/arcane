@@ -1,4 +1,5 @@
 // Node 24. Build sprite sheets from *.assets.json files. Uses no network and no packages.
+// `arcane assets` runs this in a game.
 // node runtime/assets/build.mjs [folder or manifest...]          build what changed. Default: the current folder
 // node runtime/assets/build.mjs --check [folder or manifest...]  write nothing, and fail if a build would, or if sounds are older than their script
 // node runtime/assets/build.mjs --page <file.png> [folder or manifest...]
@@ -107,7 +108,7 @@ function scriptProblems(path) {
   if (!params) return [];
   const script = resolve(dirname(path), params.script);
   if (!existsSync(script)) return [`There is no ${params.script}, which painted it`];
-  return codeOf(script, styleFor(dirname(path))) === params.code ? [] : [`${params.script} or style.json has changed since. Run node ${relative(".", script)}`];
+  return codeOf(script, styleFor(dirname(path))) === params.code ? [] : [`${params.script} or style.json has changed since. Run arcane run ${relative(".", script)}`];
 }
 
 /** Build one manifest and say what was made. Returns its definition, or null if anything is wrong. */

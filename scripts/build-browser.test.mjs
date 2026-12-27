@@ -176,7 +176,7 @@ describe("a project of a user", () => {
   for (const template of ["default", "structured"]) {
     it(`builds from the ${template} template with nothing but its own files`, () => {
       const project = newProject(join(temporary, template), template);
-      const run = spawnSync(process.execPath, ["runtime/browser/build.mjs", "src/visual.ts", "--out", "dist"], { cwd: project, encoding: "utf8" });
+      const run = spawnSync(process.execPath, [join(root, "runtime/browser/build.mjs"), "src/visual.ts", "--out", "dist"], { cwd: project, encoding: "utf8" });
       assert.equal(run.status, 0, run.stderr);
       const [folder] = readdirSync(join(project, "dist")).filter((name) => name !== "index.html");
       assert.ok(existsSync(join(project, "dist", folder, "game/visual.js")));

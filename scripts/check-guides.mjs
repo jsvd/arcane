@@ -162,7 +162,7 @@ const kebab = (name) => name.replace(/_/g, "-").replace(/(?<=[a-z])(?=[A-Z])/g, 
 
 /** Arguments of a clap struct or enum variant. */
 function clapFields(lines, structs) {
-  const surface = { options: new Map([["help", {}]]), positionals: [] };
+  const surface = { options: new Map([["help", {}]]), positionals: [], passes: lines.some((line) => line.includes("trailing_var_arg")) };
   let attributes = "";
   for (const line of lines) {
     const field = line.match(/^\s*(\w+): (.+?),?$/);
@@ -293,6 +293,8 @@ function checkLink(repo, page, pages, target, fail) {
   if (/^[a-z]+:/.test(target) && !online) return; // Other sites are not visited
   const file = online ? online[1] : path ? posix.join(dirname(page), decodeURI(path)) : page;
   if (!repo.has(file)) return fail(`The link ${target} leads nowhere`, suggestFile(repo, file));
+  const stays = /^templates\/default\/(docs|types)\//; // `arcane docs` and `arcane api` print these, and a game has none of them
+  if (!online && page.startsWith(TEMPLATE) && !stays.test(page) && stays.test(file)) return fail(`The link ${target} leads to a guide, which a game does not have`, `Write \`arcane docs ${posix.basename(file, ".md")}\``);
   if (!online && page.startsWith(TEMPLATE) && !file.startsWith(TEMPLATE)) return fail(`The link ${target} leaves the project. A game does not have this file`, "Link to it on GitHub, or say it here");
   if (anchor && file.endsWith(".md")) {
     pages[file] ??= parse(repo.read(file));
@@ -328,7 +330,8 @@ function checkArcane(words, known, complete, fail) {
     const word = rest[i].replace(/^\[(.*)\]$/, "$1"); // [x] stands for something that can be left out
     if (/^\d?>/.test(word)) { i += /^\d?>+$/.test(word) ? 1 : 0; continue; }
     if (word === "..." || word === "…") continue;
-    if (!word.startsWith("--")) { given.push(word); continue; }
+    // `arcane run` hands on what follows
+    if (!word.startsWith("--") || command.passes) { given.push(word); continue; }
     const [option, inline] = word.slice(2).split("=");
     const real = command.options.get(option);
     if (!real) { fail(`arcane ${name} has no option --${option}`, suggest(option, command.options.keys(), `options of arcane ${name}`)); return; }
@@ -377,6 +380,9 @@ function checkCommand(words, known, complete, fail) {
   }
 }
 
+/** Files of the engine that scripts in tools/ import by name. They have no generated declarations. */
+const PARTS = /^@arcane\/runtime\/(assets|browser)\//m;
+
 /** Imports in an example: does the module exist, and does it export these names? */
 function checkImports(page, { line, lines }, known, fail) {
   const code = lines.join("\n");
@@ -386,6 +392,7 @@ function checkImports(page, { line, lines }, known, fail) {
     const inside = from.match(/^@arcane\/runtime\/(.+)$/)?.[1] ?? from.match(/^(?:\.\.?\/)+(?:runtime\/)?([\w-]+)\/(?:index|harness)\.ts$/)?.[1];
     if (from.startsWith("@arcane-engine/")) fail(at, `${from} is the old npm package`, `Write ${from.replace("@arcane-engine/", "@arcane/")}`);
     if (inside === undefined || (from.startsWith(".") && !known.modules.has(inside))) continue;
+    if (PARTS.test(from)) { if (!known.files.has(`runtime/${inside}`)) fail(at, `There is no ${from}`, `Look in runtime/${inside.split("/")[0]}/`); continue; }
     const names = known.modules.get(inside);
     if (!names) { fail(at, `There is no module ${from}`, suggest(inside, known.modules.keys(), "modules")); continue; }
     for (const { name } of what.startsWith("{") ? importedNames(what.slice(1, -1)) : []) {
@@ -405,6 +412,7 @@ export function checkStatic(repo) {
   const known = {
     surface: commandSurface(repo),
     modules: declaredModules(repo),
+    files: repo.files,
     guides: new Map([...repo.files].flatMap((file) => {
       const guide = file.match(/^templates\/default\/docs\/([\w-]+)\.md$/)?.[1];
       return guide ? [[guide, repo.read(file)]] : [];
@@ -529,7 +537,7 @@ export function checkExamples(repo, { log = () => {}, intended = INTENDED.filter
     const every = examples(repo);
     const list = every.filter(({ code }) => { try { return stripTypeScriptTypes(code); } catch { return false; } });
     const base = JSON.parse(repo.read(`${TEMPLATE}tsconfig.json`)).compilerOptions;
-    write("tsconfig.json", JSON.stringify({ compilerOptions: base, include: ["types", "default", "structured", "examples"] }));
+    write("tsconfig.json", JSON.stringify({ compilerOptions: { ...base, allowJs: true, checkJs: false, paths: { "@arcane/runtime/assets/*": [`${root}/runtime/assets/*`], "@arcane/runtime/browser/*": [`${root}/runtime/browser/*`] } }, files: [`${root}/runtime/env.d.ts`], include: ["types", "default", "structured", "examples"] }));
     list.forEach(({ code }, i) => write(`examples/${i}.ts`, `${code}\nexport {};\n`));
 
     const tsc = () => {
@@ -541,7 +549,8 @@ export function checkExamples(repo, { log = () => {}, intended = INTENDED.filter
     const example = (file) => file.startsWith("examples/") && Number(file.match(/\d+/)[0]);
     let errors = tsc();
     if (!errors) return { skipped: "tsc is not installed and could not be downloaded", problems };
-    const complete = list.map((_, i) => i).filter((i) => !errors.some(({ file }) => example(file) === i));
+    // Scripts of tools/ write files or open a browser, so they are only read
+    const complete = list.map((_, i) => i).filter((i) => !/"@arcane\/runtime\/(assets|browser)\//.test(list[i].code) && !errors.some(({ file }) => example(file) === i));
 
     // Give excerpts the imports that they leave out, so that their calls are checked too. At the end, to keep the lines
     const modules = declaredModules(repo);

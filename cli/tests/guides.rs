@@ -15,6 +15,7 @@ fn guides_and_declarations_go_to_stdout() {
     for (args, expected) in [
         (&["docs"][..], "saves — Saves & Migrations"),
         (&["docs", "saves#test-it"], "### Test it"),
+        (&["docs", "hitstop"], "\n  arcane docs juice#"),
         (&["api"], "\nphysics "),
         (&["api", "physics"], "\ncastRay() — "),
         (&["api", "drawSprite", "SpriteOptions"], "export type SpriteOptions"),
@@ -33,4 +34,12 @@ fn a_wrong_name_fails_and_names_similar_ones() {
         assert!(!output.status.success() && output.stdout.is_empty(), "{args:?}: {output:?}");
         assert!(String::from_utf8_lossy(&output.stderr).contains(expected), "{args:?}: {output:?}");
     }
+}
+
+#[test]
+fn a_wrong_name_does_not_hide_the_others() {
+    let output = arcane(&["api", "Vec2", "Nope", "drawSprit"]);
+    let (text, errors) = (String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    assert!(!output.status.success() && text.contains("type Vec2"), "{output:?}");
+    assert!(errors.contains("\"Nope\"") && errors.contains("drawSprite"), "{output:?}");
 }

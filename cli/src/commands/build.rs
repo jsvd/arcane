@@ -37,11 +37,16 @@ enum Content {
 pub fn run(Options { entry, out, name, version, id, icon, fullscreen, include }: Options) -> Result<()> {
     let entry = super::entry_path(&entry)?;
     let folder = entry.parent().context("The entry has no folder")?;
-    let runtime = super::find_runtime(folder).context("There is no runtime/ folder above the entry. `arcane new` makes a project that has one")?;
-    if let Some(problem) = super::other_version(&runtime) {
+    if let Some(problem) = super::version_problem(folder) {
         bail!(problem);
     }
-    let project = runtime.parent().context("runtime/ has no folder")?;
+    let runtime = super::runtime_for(folder)?;
+    let project = match super::own_runtime(folder) {
+        Some(own) => own.parent().context("runtime/ has no folder")?.to_path_buf(),
+        None => folder.ancestors().find(|folder| folder.join("package.json").exists()).unwrap_or(folder).to_path_buf(),
+    };
+    let project = project.as_path();
+    let places = Places { project, runtime: &runtime };
     let name = name.or_else(|| in_package(folder, project, "name"))
         .unwrap_or_else(|| project.file_name().unwrap_or_default().to_string_lossy().into_owned());
     let version = version.or_else(|| in_package(folder, project, "version")).unwrap_or_else(|| "1.0.0".into());
@@ -58,7 +63,7 @@ pub fn run(Options { entry, out, name, version, id, icon, fullscreen, include }:
     let (modules, mut assets) = play_once(&entry)?;
     let mut contents = BTreeMap::new();
     for module in modules {
-        contents.insert(place(project, &module)?, Content::Module);
+        add(&mut contents, places.of(&module)?, module, Content::Module)?;
     }
     for path in include {
         let found = files_of(folder, &path).with_context(|| format!("--include {path}: there is no such file or folder in {}", folder.display()))?;
@@ -71,7 +76,11 @@ pub fn run(Options { entry, out, name, version, id, icon, fullscreen, include }:
     }
     super::check::refuse_other_pictures(folder, &assets)?;
     for path in &assets {
-        contents.entry(place(project, &folder.join(path))?).or_insert(Content::File);
+        let from = folder.join(path);
+        let place = places.of(&from)?;
+        if !contents.contains_key(&place) {
+            add(&mut contents, place, from, Content::File)?;
+        }
     }
 
     // Beside the target, so that a build that fails leaves the old one as it is
@@ -81,10 +90,10 @@ pub fn run(Options { entry, out, name, version, id, icon, fullscreen, include }:
     }
     let game = program.resources(&next).join(play::FOLDER);
     let mut bytes = 0;
-    for (path, content) in &contents {
-        bytes += write(project, &game, path, content).with_context(|| format!("Cannot build {}", path.display()))?;
+    for (path, (from, content)) in &contents {
+        bytes += write(from, &game, path, content).with_context(|| format!("Cannot build {}", path.display()))?;
     }
-    let entry = place(project, &entry)?.components().map(|part| part.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
+    let entry = places.of(&entry)?.components().map(|part| part.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
     Label { name: name.clone(), entry, version: version.clone(), fullscreen }.write(&game)?;
     if let Some(icon) = &icon {
         std::fs::write(game.join(play::ICON), icon)?;
@@ -132,7 +141,7 @@ fn check_free(out: &Path) -> Result<()> {
 fn play_once(entry: &Path) -> Result<(Vec<PathBuf>, std::collections::BTreeSet<String>)> {
     let folder = entry.parent().unwrap_or(Path::new("."));
     let bridge = Rc::new(RefCell::new(RenderBridgeState::without_saves(folder.to_path_buf())));
-    let mut runtime = ArcaneRuntime::new_with_render_bridge_and_import_map(bridge.clone(), super::create_import_map(folder));
+    let mut runtime = ArcaneRuntime::new_with_render_bridge_and_import_map(bridge.clone(), super::create_import_map(folder)?);
     super::start::give(&mut runtime, &[])?;
     tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(runtime.execute_file(entry))?;
     if runtime.eval_to_string("typeof globalThis.__frameCallback")? != "function" {
@@ -161,7 +170,33 @@ fn files_of(folder: &Path, path: &str) -> Result<Vec<String>> {
     Ok(found)
 }
 
-/// Where a file goes in the build: where it is in the project. So imports and paths stay as they are.
+/// Where a file goes in the build: where it is in the project. So imports and paths stay as they are. The engine goes
+/// into `runtime/`, wherever it came from.
+struct Places<'a> {
+    project: &'a Path,
+    runtime: &'a Path,
+}
+
+impl Places<'_> {
+    fn of(&self, path: &Path) -> Result<PathBuf> {
+        match path.strip_prefix(self.runtime) {
+            Ok(inside) => Ok(Path::new("runtime").join(inside)),
+            Err(_) => place(self.project, path),
+        }
+    }
+}
+
+/// What goes into the build, by its place there, with the file that it comes from.
+type Contents = BTreeMap<PathBuf, (PathBuf, Content)>;
+
+fn add(contents: &mut Contents, place: PathBuf, from: PathBuf, content: Content) -> Result<()> {
+    if let Some((other, _)) = contents.get(&place).filter(|(other, _)| *other != from) {
+        bail!("{} and {} would be one file in the build. The folder runtime/ is for the engine, so give yours another name", other.display(), from.display());
+    }
+    contents.insert(place, (from, content));
+    Ok(())
+}
+
 fn place(project: &Path, path: &Path) -> Result<PathBuf> {
     let mut plain = PathBuf::new();
     for part in path.components() {
@@ -175,18 +210,18 @@ fn place(project: &Path, path: &Path) -> Result<PathBuf> {
     place.map_err(|_| anyhow::anyhow!("{} is outside {}, so it cannot come with the game", plain.display(), project.display()))
 }
 
-/// Write one file of the game. Returns its size.
-fn write(project: &Path, game: &Path, path: &Path, content: &Content) -> Result<u64> {
-    let (from, mut to) = (project.join(path), game.join(path));
+/// Write one file of the game to its place. Returns its size.
+fn write(from: &Path, game: &Path, path: &Path, content: &Content) -> Result<u64> {
+    let mut to = game.join(path);
     std::fs::create_dir_all(to.parent().unwrap_or(game))?;
     let extension = path.extension().and_then(|extension| extension.to_str()).unwrap_or_default();
     match (content, extension) {
         (Content::Module, "ts") => {
             to.set_extension("js");
-            if project.join(path).with_extension("js").exists() {
+            if from.with_extension("js").exists() {
                 bail!("there is also a file with the same name that ends in .js, and only one of them can be in the build");
             }
-            let code = transpile_for_players(&from)?;
+            let code = transpile_for_players(from)?;
             std::fs::write(&to, &code)?;
             Ok(code.len() as u64)
         }
@@ -229,10 +264,23 @@ mod tests {
     }
 
     #[test]
+    fn the_engine_goes_into_runtime_wherever_it_lies() {
+        let places = Places { project: Path::new("/home/ana/game"), runtime: Path::new("/home/ana/.cache/arcane/1/runtime") };
+        let engine = Path::new("/home/ana/.cache/arcane/1/runtime/sim/index.ts");
+        assert_eq!(places.of(engine).unwrap(), Path::new("runtime/sim/index.ts"));
+        assert_eq!(places.of(Path::new("/home/ana/game/src/a.ts")).unwrap(), Path::new("src/a.ts"));
+        let mut contents = Contents::new();
+        add(&mut contents, "runtime/sim/index.ts".into(), engine.into(), Content::Module).unwrap();
+        add(&mut contents, "runtime/sim/index.ts".into(), engine.into(), Content::Module).unwrap();
+        let error = add(&mut contents, "runtime/sim/index.ts".into(), "/home/ana/game/runtime/sim/index.ts".into(), Content::Module).unwrap_err();
+        assert!(error.to_string().contains("would be one file"), "{error}");
+    }
+
+    #[test]
     fn a_module_loses_its_types_and_comments_and_keeps_its_imports() {
         let code = "import { rule } from \"./rules.ts\"; // secret plan\nconst text: string = rule;\nconsole.log(text);";
         let (from, to) = (project(code), tempfile::tempdir().unwrap());
-        write(from.path(), to.path(), Path::new("src/visual.ts"), &Content::Module).unwrap();
+        write(&from.path().join("src/visual.ts"), to.path(), Path::new("src/visual.ts"), &Content::Module).unwrap();
         let built = std::fs::read_to_string(to.path().join("src/visual.js")).unwrap();
         assert!(built.contains("\"./rules.ts\"") && built.contains("const text = rule;"), "{built}");
         assert!(!built.contains("secret") && !built.contains("sourceMappingURL"), "{built}");
@@ -242,7 +290,7 @@ mod tests {
     fn two_modules_that_would_have_one_name_are_refused() {
         let (from, to) = (project(""), tempfile::tempdir().unwrap());
         std::fs::write(from.path().join("src/rules.js"), "").unwrap();
-        let error = write(from.path(), to.path(), Path::new("src/rules.ts"), &Content::Module).unwrap_err();
+        let error = write(&from.path().join("src/rules.ts"), to.path(), Path::new("src/rules.ts"), &Content::Module).unwrap_err();
         assert!(error.to_string().contains("ends in .js"), "{error}");
     }
 

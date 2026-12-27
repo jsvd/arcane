@@ -290,7 +290,7 @@ All shaders get auto-injected built-ins: `shader_params.time`, `.delta`, `.resol
 
 ## Lighting
 
-Ambient darkness with point light sources. Lights are [amounts of light](#colors), not colors on the screen. They must be re-added each frame. Lighting and GI only affect the world: HUD elements (`hud.*` and anything with `screenSpace: true`) keep their own colors in the dark.
+Ambient darkness with point light sources. Lights are [amounts of light](#colors), not colors on the screen. They must be re-added each frame. **Shapes are not lit:** `drawCircle()`, `drawRectangle()` and the others keep their full color in the dark. Use sprites for things in a dark room, such as `placeholder("coin", { shape: "circle", color: [1, 0.8, 0] })` while you have no art. Lighting and GI only affect the world: HUD elements (`hud.*` and anything with `screenSpace: true`) keep their own colors in the dark.
 
 ```typescript
 import { setAmbientLight, addDirectionalLight, addPointLight, addSpotLight } from "@arcane/runtime/rendering";

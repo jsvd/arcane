@@ -66,7 +66,7 @@ jobs:
           arcane test
           arcane check
           arcane describe src\visual.ts
-          npm run web
+          arcane web
           $PSNativeCommandUseErrorActionPreference = $false
           Add-Content src\game.ts "export const wrong: number = 'text';"
           arcane check

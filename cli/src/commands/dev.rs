@@ -399,14 +399,9 @@ fn start_file_watcher(
     // Watch the entry file's directory and the runtime directory
     let _ = watcher.watch(base_dir, RecursiveMode::Recursive);
 
-    // Also watch the runtime/ directory if it's not under base_dir
-    let runtime_dir = entry_path
-        .ancestors()
-        .find(|p| p.join("runtime").is_dir())
-        .map(|p| p.join("runtime"));
-
-    if let Some(ref rd) = runtime_dir {
-        let _ = watcher.watch(rd, RecursiveMode::Recursive);
+    // Somebody may work on an engine that lies beside the game. That of this program does not change
+    if let Some(runtime) = super::own_runtime(entry_path) {
+        let _ = watcher.watch(&runtime, RecursiveMode::Recursive);
     }
 
     Some(watcher)

@@ -1,4 +1,5 @@
 // Node 24. One page with every picture, animation and sound of a game, and what is wrong with them.
+// `arcane gallery` runs this in a game.
 // node runtime/assets/gallery.mjs [folder]                      default: the current folder. Writes .arcane/assets.html
 //   --play <entry.ts>   the game that is played to see what it loads. Default: src/visual.ts in the folder
 //   --out <file.html>   another name for the page

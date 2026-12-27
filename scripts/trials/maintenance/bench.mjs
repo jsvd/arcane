@@ -61,7 +61,7 @@ function prompt() {
   const done = linesOf(resultsFile);
   if (done.length !== step) throw new Error(`${run} has results of ${done.length} steps, so step ${step} is not next`);
   if (step >= 2 && done.slice(-2).every(({ broken }) => broken)) throw new Error(`${run} is stopped: two steps in a row left a game that does not load`);
-  const tool = arm === "arcane" ? "Where the guide says `arcane`, run bin/arcane from the project folder. `src/play.ts` may import `@arcane/runtime`: the check starts with `node --import ./runtime/node.mjs`." : "";
+  const tool = arm === "arcane" ? "Where the guide says `arcane`, run bin/arcane from the project folder. `src/play.ts` may import `@arcane/runtime`: the check starts with `arcane run`." : "";
   const text = readFileSync(join(here, "steps/common.md"), "utf8")
     .replaceAll("{FOLDER}", project).replace(" {TOOL}", tool && ` ${tool}`).replace("{MINUTES}", String(MINUTES(step)));
   writeFileSync(clockFile, JSON.stringify({ step, at: Date.now() }));
@@ -117,9 +117,9 @@ function checkStep() {
   keep(`step-${step}`);
   const old = existsSync(savesFile) ? JSON.parse(readFileSync(savesFile, "utf8")) : [];
   writeFileSync(savesFile, JSON.stringify(old));
-  // The engine tells Node where `@arcane/runtime` is, as the prompt of this arm says
-  const engine = arm === "arcane" ? ["--import", pathToFileURL(join(project, "runtime/node.mjs")).href] : [];
-  const child = spawnSync(process.execPath, ["--no-warnings", ...engine, join(here, "play.mjs"), project, String(step), savesFile], { encoding: "utf8", timeout: 120_000, maxBuffer: 1 << 28 });
+  // `arcane run` tells Node where `@arcane/runtime` is, as the prompt of this arm says
+  const [program, ...options] = arm === "arcane" ? [join(project, "bin/arcane"), "run"] : [process.execPath, "--no-warnings"];
+  const child = spawnSync(program, [...options, join(here, "play.mjs"), project, String(step), savesFile], { cwd: project, encoding: "utf8", timeout: 120_000, maxBuffer: 1 << 28 });
   let answer = { broken: child.error ? "The tests did not end within two minutes" : `The process ended early: ${child.stderr.slice(0, 200)}` };
   try { answer = JSON.parse(child.stdout.trim().split("\n").at(-1)); } catch { /* keep the reason above */ }
 

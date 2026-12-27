@@ -39,8 +39,8 @@ function framesOf(stack = ""): Frame[] {
 const OWN = framesOf(new Error().stack)[0]?.url;
 const TRACKER = OWN?.replace(/source\.ts$/, "observe.ts");
 const ENGINE = OWN?.replace(/sim\/[^/]*$/, "");
-/** The project is the folder that holds `runtime/`. */
-const PROJECT = ENGINE?.replace(/[^/]*\/$/, "");
+/** The folder of the game. `arcane` names it if the engine lies elsewhere. Otherwise it is the one that holds `runtime/`. */
+const PROJECT = (globalThis as { __arcaneProject?: string }).__arcaneProject ?? ENGINE?.replace(/[^/]*\/$/, "");
 
 // The place that called the function which calls this one.
 export function _callerFrame(): Frame | undefined {

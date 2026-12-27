@@ -202,7 +202,7 @@ The plan for [#232](https://github.com/jsvd/arcane/issues/232) was written befor
 **Different from the pilot,** so a change in the numbers has more than one possible cause:
 
 - The engine, its guide and the sample game of a new project.
-- **`src/play.ts` may import `@arcane/runtime`.** The harness starts the check with `node --import ./runtime/node.mjs`, and the prompt of `arcane` says so in half a line. Steps, hidden tests and what `guided` gets are the same.
+- **`src/play.ts` may import `@arcane/runtime`.** The harness starts the check with `arcane run`, and the prompt of `arcane` says so in half a line. Steps, hidden tests and what `guided` gets are the same.
 - The day, and with it the context that a session starts with.
 - The agents are not asked which documents they opened. That is only recorded if a log of the system shows it.
 
