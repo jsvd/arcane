@@ -69,6 +69,7 @@ pub fn run(Options { entry, out, name, version, id, icon, fullscreen, include }:
         let list = missing.iter().map(|path| super::check::describe_missing(folder, path)).collect::<Vec<_>>().join("\n");
         bail!("The game asks for files that do not exist. Paths start at {}.\n{list}", folder.display());
     }
+    super::check::refuse_other_pictures(folder, &assets)?;
     for path in &assets {
         contents.entry(place(project, &folder.join(path))?).or_insert(Content::File);
     }

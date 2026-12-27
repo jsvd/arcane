@@ -70,6 +70,8 @@ drawSprite({
 });
 ```
 
+**PNG or WebP.** Both work in the window, in browsers and in a game made with `arcane build`. WebP is smaller, and without loss it has the same pixels. Browsers also show JPEG, GIF and AVIF, but the window does not, so `arcane check` refuses those that the game asks for until its first frame.
+
 ### Sounds
 
 ```typescript

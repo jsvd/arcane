@@ -1,3 +1,4 @@
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
@@ -54,10 +55,33 @@ fn check_assets(entry: &Path) -> anyhow::Result<()> {
     if !missing.is_empty() {
         anyhow::bail!("The game asks for files that do not exist. Paths start at {}.\n{}", folder.display(), missing.join("\n"));
     }
+    refuse_other_pictures(folder, &asked)?;
     if !asked.is_empty() {
         eprintln!("[assets] ✅ Found all {} files that the game asks for until its first frame", asked.len());
     }
     Ok(())
+}
+
+/// Browsers show more formats of pictures than the native window. A game that uses one works in one of the two.
+pub(super) fn refuse_other_pictures<'a>(folder: &Path, paths: impl IntoIterator<Item = &'a String>) -> anyhow::Result<()> {
+    let other: Vec<String> = paths.into_iter().filter_map(|path| Some(format!("  {path} is {}", other_picture(&folder.join(path))?))).collect();
+    if !other.is_empty() {
+        anyhow::bail!("The native window shows PNG and WebP, and no other pictures. Save these as one of them:\n{}", other.join("\n"));
+    }
+    Ok(())
+}
+
+/// The format of a picture that the native window cannot show, by its first bytes. None for all other files.
+fn other_picture(file: &Path) -> Option<&'static str> {
+    let mut start = Vec::new();
+    std::fs::File::open(file).ok()?.take(12).read_to_end(&mut start).ok()?;
+    match start.as_slice() {
+        [0xFF, 0xD8, 0xFF, ..] => Some("a JPEG"),
+        [b'G', b'I', b'F', b'8', ..] => Some("a GIF"),
+        [b'B', b'M', ..] => Some("a BMP"),
+        [_, _, _, _, b'f', b't', b'y', b'p', b'a', b'v', b'i', b'f' | b's'] => Some("an AVIF"),
+        _ => None,
+    }
 }
 
 /// The path, and what is in its folder instead.
@@ -100,4 +124,31 @@ fn without_node_types(project: &Path, settings: &Path) -> anyhow::Result<PathBuf
     let own = json!({ "extends": base, "compilerOptions": { "types": [], "noImplicitAny": false }, "files": ["node.d.ts"] });
     std::fs::write(&file, own.to_string())?;
     Ok(file)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_the_pictures_that_only_a_browser_shows() {
+        let folder = tempfile::tempdir().unwrap();
+        let files: [(&str, &[u8]); 7] = [
+            ("photo.png", b"\xFF\xD8\xFF\xE0\0\x10JFIF\0\x01"), // The name says nothing
+            ("wave.gif", b"GIF89a\x01\0\x01\0\0\0"),
+            ("new.avif", b"\0\0\0\x20ftypavif"),
+            ("hero.png", b"\x89PNG\r\n\x1a\n\0\0\0\x0d"),
+            ("hero.webp", b"RIFF\x6c\0\0\0WEBP"),
+            ("step.wav", b"RIFF\x24\0\0\0WAVE"),
+            ("empty.txt", b""),
+        ];
+        for (name, bytes) in files {
+            std::fs::write(folder.path().join(name), bytes).unwrap();
+        }
+        let names = files.map(|(name, _)| name.to_string());
+        let error = refuse_other_pictures(folder.path(), &names).unwrap_err().to_string();
+        let listed: Vec<_> = error.lines().skip(1).collect();
+        assert_eq!(listed, ["  photo.png is a JPEG", "  wave.gif is a GIF", "  new.avif is an AVIF"]);
+        refuse_other_pictures(folder.path(), &names[3..]).unwrap();
+    }
 }

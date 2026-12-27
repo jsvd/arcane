@@ -39,11 +39,43 @@ impl TextureSource {
             TextureSource::File(path) => {
                 let data = std::fs::read(&path).map_err(|e| format!("Failed to read texture {path}: {e}. Paths start at the folder of the entry file"))?;
                 let image = image::load_from_memory(&data)
-                    .map_err(|e| format!("Failed to decode texture {path}: {e}"))?
+                    .map_err(|e| format!("Failed to decode texture {path}: {e}. Pictures are PNG or WebP"))?
                     .to_rgba8();
                 Ok((image.width(), image.height(), image.into_raw()))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(name: &str) -> Result<(u32, u32, Vec<u8>), String> {
+        TextureSource::File(format!("{}/../scripts/browser/scenes/{name}", env!("CARGO_MANIFEST_DIR"))).read()
+    }
+
+    #[test]
+    fn webp_without_loss_has_the_pixels_of_the_png() {
+        let png = read("picture.png").unwrap();
+        assert_eq!((png.0, png.1), (64, 64));
+        assert_eq!(read("lossless.webp").unwrap(), png);
+    }
+
+    #[test]
+    fn webp_with_loss_keeps_what_is_transparent() {
+        let (_, _, png) = read("picture.png").unwrap();
+        let alpha = |rgba: Vec<u8>| rgba.chunks_exact(4).map(|pixel| pixel[3]).collect::<Vec<_>>();
+        assert_eq!(alpha(read("lossy.webp").unwrap().2), alpha(png));
+        assert_eq!(alpha(read("opaque.webp").unwrap().2), vec![255; 64 * 64]);
+    }
+
+    #[test]
+    fn another_format_is_refused_with_those_that_work() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), [0xFF, 0xD8, 0xFF, 0xE0, 0, 16, b'J', b'F', b'I', b'F', 0, 1]).unwrap();
+        let error = TextureSource::File(file.path().display().to_string()).read().unwrap_err();
+        assert!(error.ends_with("Pictures are PNG or WebP"), "{error}");
     }
 }
 
