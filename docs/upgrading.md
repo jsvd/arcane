@@ -12,6 +12,8 @@ To stay on a version, install that one: `cargo install arcane-engine --locked --
 
 ## From 0.28
 
+### The engine is in the program
+
 The engine, its declarations and its guides are no longer copied into a game. They are in the `arcane` program, and `arcane docs` and `arcane api` print them. `arcane upgrade` removes `runtime/`, `types/` and `docs/`, but no file of yours in them. It stops without a change if you edited the engine in `runtime/`. Such a game can stay as it is: a `runtime/` in a project is still used.
 
 | Before | Now |
@@ -27,6 +29,15 @@ The engine, its declarations and its guides are no longer copied into a game. Th
 - **An editor such as VS Code** underlines `@arcane/runtime`, because it does not ask `arcane` where the engine is. `arcane check` is right.
 - **CI** has to install `arcane` to check types.
 - What tsc and Node need as files lies in the cache of your system, about 3 MB for each version. You can delete it at any time. `ARCANE_CACHE_DIR` names another folder.
+
+### Pictures
+
+| Before | Now |
+| --- | --- |
+| A page or a window that starts again to free pictures | `unloadTexture(id)`, see [Giving Memory Back](../templates/default/docs/assets.md#giving-memory-back) |
+| `await preloadAssets(paths)` | `preloadTextures(paths)`, and a loading screen while `getLoadingProgress() < 1`. A game without such a screen needs neither: `loadTexture()` is enough |
+
+A JPEG, GIF, BMP or AVIF never showed in the window. `arcane check` and `arcane build` refuse them now. Save them as PNG or WebP.
 
 ## From 0.27
 

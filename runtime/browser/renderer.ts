@@ -138,13 +138,15 @@ function readImage(image: { width: number; height: number }): Uint8ClampedArray 
 
 export interface Renderer {
   addPixels(id: number, pixels: Pixels, sampling: Sampling): void;
-  /** An ImageBitmap that was decoded without changing its colors. */
-  addImage(id: number, image: { width: number; height: number }, sampling: Sampling): void;
+  /** An ImageBitmap that was decoded without changing its colors. False if the GPU cannot hold it. */
+  addImage(id: number, image: { width: number; height: number }, sampling: Sampling): boolean;
   /** Its textures may still be on their way. */
   addMaterial(id: number, material: MaterialAsset): void;
   addMesh(id: number, mesh: MeshAsset): void;
   addTarget(id: number, width: number, height: number, filtering: "nearest" | "linear"): void;
   removeTarget(id: number): void;
+  /** Materials that read it go on without it. */
+  removeTexture(id: number): void;
   /** Effects are applied in the order that they were added. */
   addEffect(id: number, effect: EffectName): void;
   removeEffect(id: number): void;
@@ -298,7 +300,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   // --- What the game loaded ---
 
   /** Textures with a bind group that goes on with the pixels at the edge, and one that repeats the texture. */
-  const textures = new Map<number, { view: Gpu; clamped: Gpu; repeated: Gpu }>();
+  const textures = new Map<number, { texture: Gpu; view: Gpu; clamped: Gpu; repeated: Gpu }>();
   /** Textures that can be partly transparent. A render target can be anything. */
   const soft = new Set<number>();
   /** Each of them is a texture too. */
@@ -314,6 +316,10 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     return material.group = bind(materialLayout, channel(material.normal, flat), channel(material.emissive, black), { buffer: intensity });
   };
 
+  /** The materials that read this texture look for it again. */
+  const forgetIn = (id: number) => {
+    for (const material of materials.values()) if ([material.normal, material.emissive].includes(id)) material.group = undefined;
+  };
   const addTexture = (id: number, width: number, height: number, format: string, filter: "linear" | "nearest") => {
     const max = device.limits.maxTextureDimension2D;
     if (width < 1 || height < 1 || width > max || height > max) {
@@ -324,8 +330,8 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     const view = texture.createView();
     const bindTexture = (address: string) =>
       bind(textureLayout, view, device.createSampler({ magFilter: filter, minFilter: filter, addressModeU: address, addressModeV: address }));
-    textures.set(id, { view, clamped: bindTexture("clamp-to-edge"), repeated: bindTexture("repeat") });
-    for (const material of materials.values()) if ([material.normal, material.emissive].includes(id)) material.group = undefined;
+    textures.set(id, { texture, view, clamped: bindTexture("clamp-to-edge"), repeated: bindTexture("repeat") });
+    forgetIn(id);
     return texture;
   };
   const addColors = (id: number, { width, height }: { width: number; height: number }, { smooth, srgb }: Sampling) =>
@@ -565,6 +571,8 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       if (texture && hasSoftPixels(readImage(image), sampling.smooth)) soft.add(id);
       if (texture) device.queue.copyExternalImageToTexture({ source: image }, { texture }, [image.width, image.height]);
       else if (sampling.srgb) addPixels(id, MISSING, sampling);
+      (image as { close?(): void }).close?.(); // Its pixels take as much memory as the texture
+      return texture !== null;
     },
     addMaterial(id, material) {
       materials.set(id, { ...material });
@@ -588,6 +596,12 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       targets.delete(id);
       soft.delete(id);
       textures.delete(id);
+    },
+    removeTexture(id) {
+      textures.get(id)?.texture.destroy();
+      textures.delete(id);
+      soft.delete(id);
+      forgetIn(id);
     },
     addEffect: effects.add,
     removeEffect: effects.remove,

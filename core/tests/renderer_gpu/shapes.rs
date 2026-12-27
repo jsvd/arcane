@@ -180,7 +180,7 @@ fn the_cost_of_shapes() {
     use arcane_core::renderer::{Frame, Renderer, Request, TextureSource};
     let mut renderer = Renderer::without_window(800, 600, 1.0).unwrap();
     let white = TextureSource::Pixels { width: 1, height: 1, rgba: vec![255; 4] };
-    renderer.handle(Request::Texture { id: WHITE_TEX, source: white, sampling: COLOR });
+    renderer.handle(Request::Texture { id: WHITE_TEX, source: white, sampling: COLOR, background: false });
     let shapes = |layers: u32| -> Vec<GeoCommand> {
         (0..300u32).flat_map(|i| {
             let ([x, y], layer) = ([f64::from(i * 37 % 760) + 20.0, f64::from(i * 53 % 560) + 20.0], (i % layers) as i32 * 2);
