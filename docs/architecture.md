@@ -527,7 +527,7 @@ Drawing code is testable too. It runs on the headless [host](#hosts-runtimehost)
 | deno_core 0.385 | V8 embedding | Solved Rust↔V8 FFI, performant data bridge |
 | winit 0.30 | Windowing | Standard Rust windowing, cross-platform |
 | rodio 0.20 | Audio | Sound loading, mixing, playback |
-| image 0.25 | Texture loading | PNG/JPEG decoding |
+| image 0.25 | Texture loading | PNG and WebP decoding, all in Rust |
 | tiny_http 0.12 | Inspector/MCP | HTTP server for agent protocol |
 | notify 7 | Hot-reload | File watching for `arcane dev` |
 

@@ -4,10 +4,10 @@ import { host } from "../host/index.ts";
 import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
 
 /**
- * Load a texture from a PNG file path. Returns an opaque texture handle.
+ * Load a texture from a PNG or WebP file. Returns an opaque texture handle.
  * Caches by path and filtering -- loading the same one twice returns the same handle.
  *
- * @param path - A PNG file, relative to the folder of the entry file: from `src/visual.ts`, "assets/hero.png" is
+ * @param path - A PNG or WebP file, relative to the folder of the entry file: from `src/visual.ts`, "assets/hero.png" is
  *   `src/assets/hero.png`. If it cannot be read, the terminal says why and everything drawn with it is pink.
  * @param options - Optional texture loading options.
  * @param options.filtering - Texture filtering mode. Default: "nearest" (crisp pixels).

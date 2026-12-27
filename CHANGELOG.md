@@ -4,6 +4,10 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **WebP pictures in the native window** — with and without loss, and with transparent parts, as in a browser. Before, they were pink in a window and in a game made with `arcane build`. `arcane check` and `arcane build` name every JPEG, GIF, BMP and AVIF that the game asks for, because only browsers show those. See [Assets](templates/default/docs/assets.md#individual-textures)
+
 ## [0.28.0] - 2026-12-27
 
 **Games can be given to people who have no Arcane, and physics is a part of a game's state.** Only games with rigid bodies have to change, see [Upgrading a game](docs/upgrading.md#from-027). All others need nothing but the new engine files, unless they use F11 or Alt+Enter: these keys now switch to the whole screen, and no longer reach the game.
