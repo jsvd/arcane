@@ -32,6 +32,13 @@ pub struct RenderBridgeState {
     /// Saves that code on trial wrote or, for `None`, deleted. They reach the folder if the code is accepted.
     held_saves: Option<BTreeMap<String, Option<String>>>,
     textures: Ids,
+    /// The images from files, by the ID of their texture.
+    images: HashMap<u32, ImageState>,
+    /// Those that were asked for in the background and that no frame has needed yet.
+    not_needed: HashSet<u32>,
+    /// Images count as there as soon as they are asked for. For pictures of a game without a window, which plays many
+    /// frames before one is drawn, and always has to give the same.
+    images_at_once: bool,
     materials: Ids,
     sounds: Ids,
     /// Shaders are new every time.
@@ -44,6 +51,15 @@ pub struct RenderBridgeState {
     pub frame_interval_ms: f64,
     /// Milliseconds the last frame spent in the game's script.
     pub script_time_ms: f64,
+}
+
+/// The numbers are those that runtime/host/native.ts knows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ImageState {
+    Loading = 0,
+    Loaded = 1,
+    /// Shown in pink.
+    Failed = 2,
 }
 
 /// Hands out IDs from 1. An asset with a key keeps its ID.
@@ -85,6 +101,9 @@ impl RenderBridgeState {
             base_dir,
             files: BTreeSet::new(),
             textures: Ids::new(),
+            images: HashMap::new(),
+            not_needed: HashSet::new(),
+            images_at_once: false,
             materials: Ids::new(),
             sounds: Ids::new(),
             next_shader_id: 1,
@@ -101,6 +120,7 @@ impl RenderBridgeState {
         let mut bridge = Self::new(base_dir);
         bridge.save_dir.push("none"); // Has no files, because a key names no folder
         bridge.held_saves = Some(BTreeMap::new());
+        bridge.images_at_once = true;
         bridge
     }
 
@@ -113,7 +133,7 @@ impl RenderBridgeState {
         let keep: HashSet<u32> = textures.by_key.values().copied().collect();
         // The old code may have asked for a kept texture just now.
         let mut requests: Vec<Request> = self.requests.iter()
-            .filter(|request| matches!(request, Request::Texture { id, .. } if keep.contains(id)))
+            .filter(|request| matches!(request, Request::Texture { id, .. } | Request::NeedTexture(id) if keep.contains(id)))
             .cloned()
             .collect();
         requests.push(Request::Reload { keep });
@@ -124,6 +144,9 @@ impl RenderBridgeState {
             save_dir: self.save_dir.clone(),
             held_saves: Some(BTreeMap::new()),
             textures,
+            images: self.images.clone(),
+            not_needed: self.not_needed.clone(),
+            images_at_once: self.images_at_once,
             ..Self::new(self.base_dir.clone())
         }
     }
@@ -145,15 +168,50 @@ impl RenderBridgeState {
         let (id, new) = self.textures.get(key);
         if new {
             let source = source(self);
-            self.requests.push(Request::Texture { id, source, sampling });
+            self.requests.push(Request::Texture { id, source, sampling, background: false });
         }
         id
     }
 
-    fn texture_file(&mut self, path: &str, sampling: Sampling) -> u32 {
+    /// An image that is not in the background is there for the next frame, also if it was asked for in the background
+    /// before.
+    fn texture_file(&mut self, path: &str, sampling: Sampling, background: bool) -> u32 {
         self.files.insert(path.to_string());
-        let path = self.base_dir.join(path).to_string_lossy().into_owned();
-        self.texture(format!("file:{sampling:?}:{path}"), sampling, |_| TextureSource::File(path))
+        let path = self.base_dir.join(path);
+        let (id, new) = self.textures.get(format!("file:{sampling:?}:{}", path.display()));
+        if new {
+            self.images.insert(id, match self.images_at_once {
+                false => ImageState::Loading,
+                true if path.is_file() => ImageState::Loaded,
+                true => ImageState::Failed,
+            });
+            let source = TextureSource::File(path.to_string_lossy().into_owned());
+            let background = background && !self.images_at_once;
+            if background {
+                self.not_needed.insert(id);
+            }
+            self.requests.push(Request::Texture { id, source, sampling, background });
+        } else if !background && self.not_needed.remove(&id) {
+            self.requests.push(Request::NeedTexture(id));
+        }
+        id
+    }
+
+    /// Free a texture. Loading it again gives a new ID, so that nobody draws the new one with the old ID by chance.
+    fn unload_texture(&mut self, id: u32) {
+        self.textures.by_key.retain(|_, known| *known != id);
+        self.images.remove(&id);
+        self.not_needed.remove(&id);
+        self.requests.push(Request::RemoveTexture(id));
+    }
+
+    /// What the renderer says about images. The next frame reads it.
+    pub fn images_arrived(&mut self, arrived: Vec<(u32, bool)>) {
+        for (id, there) in arrived {
+            if let Some(state) = self.images.get_mut(&id) {
+                *state = if there { ImageState::Loaded } else { ImageState::Failed };
+            }
+        }
     }
 
     fn shader(&mut self, name: &str, source: &str) -> u32 {
@@ -173,19 +231,30 @@ fn bridge(state: &mut OpState) -> std::cell::RefMut<'_, RenderBridgeState> {
 const COLORS: Sampling = Sampling { smooth: false, srgb: true };
 const DISTANCES: Sampling = Sampling { smooth: true, srgb: false };
 
-// --- Assets. The ID comes back at once, and the data is loaded before the frame is drawn. ---
+// --- Assets. The ID comes back at once, and the data is loaded before the frame is drawn, except in the background. ---
 
 /// Load an image. `smooth` blends its pixels when it is scaled. `raw` takes its values as they are,
-/// not as sRGB colors.
+/// not as sRGB colors. In the `background`, it arrives some frames later.
 #[deno_core::op2(fast)]
-fn op_load_texture(state: &mut OpState, #[string] path: &str, smooth: bool, raw: bool) -> u32 {
-    bridge(state).texture_file(path, Sampling { smooth, srgb: !raw })
+fn op_load_texture(state: &mut OpState, #[string] path: &str, smooth: bool, raw: bool, background: bool) -> u32 {
+    bridge(state).texture_file(path, Sampling { smooth, srgb: !raw }, background)
+}
+
+#[deno_core::op2(fast)]
+fn op_unload_texture(state: &mut OpState, id: u32) {
+    bridge(state).unload_texture(id);
+}
+
+/// An [`ImageState`]. What is not an image from a file is always there.
+#[deno_core::op2(fast)]
+fn op_texture_state(state: &mut OpState, id: u32) -> u32 {
+    bridge(state).images.get(&id).copied().unwrap_or(ImageState::Loaded) as u32
 }
 
 /// Load the atlas of an MSDF font. Distances must not be converted from sRGB.
 #[deno_core::op2(fast)]
 fn op_load_msdf_atlas(state: &mut OpState, #[string] path: &str) -> u32 {
-    bridge(state).texture_file(path, DISTANCES)
+    bridge(state).texture_file(path, DISTANCES, false)
 }
 
 /// Create a texture of one color, with channels from 0 to 255.
@@ -463,6 +532,8 @@ deno_core::extension!(
     render_ext,
     ops = [
         op_load_texture,
+        op_texture_state,
+        op_unload_texture,
         op_load_msdf_atlas,
         op_create_solid_texture,
         op_upload_rgba_texture,
@@ -499,9 +570,9 @@ mod tests {
     #[test]
     fn a_reload_keeps_image_files_and_starts_everything_else_over() {
         let mut b = RenderBridgeState::new(PathBuf::from("/game"));
-        let image = b.texture_file("a.png", COLORS);
-        assert_eq!(b.texture_file("a.png", COLORS), image);
-        assert_ne!(b.texture_file("a.png", DISTANCES), image);
+        let image = b.texture_file("a.png", COLORS, false);
+        assert_eq!(b.texture_file("a.png", COLORS, false), image);
+        assert_ne!(b.texture_file("a.png", DISTANCES, false), image);
         let pixels = |_: &RenderBridgeState| TextureSource::Pixels { width: 1, height: 1, rgba: vec![0; 4] };
         let red = b.texture("color:red".into(), COLORS, pixels);
         assert_eq!(b.shader("glow", ""), 1);
@@ -516,11 +587,60 @@ mod tests {
         assert!(keep.contains(&image) && !keep.contains(&red));
         assert!(matches!(next.audio[..], [AudioCommand::Reset]));
         assert_eq!(next.frame.camera_zoom, 1.0);
-        assert_eq!(next.texture_file("a.png", COLORS), image);
+        assert_eq!(next.texture_file("a.png", COLORS, false), image);
         assert_ne!(next.texture("color:red".into(), COLORS, pixels), red);
         assert_eq!(next.shader("glow", ""), 1);
         // Trying has not touched the old code.
         assert_eq!(b.texture("color:red".into(), COLORS, pixels), red);
         assert_eq!(b.shader("glow", ""), 2);
+    }
+
+    #[test]
+    fn an_image_from_the_background_is_waited_for_once_somebody_needs_it() {
+        let mut b = RenderBridgeState::new(PathBuf::from("/game"));
+        let id = b.texture_file("a.png", COLORS, true);
+        assert_eq!(b.texture_file("a.png", COLORS, true), id);
+        assert!(matches!(b.requests[..], [Request::Texture { background: true, .. }]), "{:?}", b.requests);
+        assert_eq!(b.images[&id], ImageState::Loading);
+        assert_eq!(b.texture_file("a.png", COLORS, false), id);
+        assert!(matches!(b.requests[1..], [Request::NeedTexture(needed)] if needed == id));
+
+        // New code that takes over has to know what the old code asked for
+        let mut next = b.trial();
+        assert!(matches!(next.requests[..], [Request::Texture { .. }, Request::NeedTexture(_), Request::Reload { .. }]));
+        next.requests.clear();
+        next.texture_file("a.png", COLORS, false);
+        assert!(next.requests.is_empty(), "one request to wait is enough");
+        assert_eq!(next.images[&id], ImageState::Loading);
+        next.images_arrived(vec![(id, true), (99, true)]);
+        assert_eq!((next.images[&id], next.images.len()), (ImageState::Loaded, 1));
+        next.images_arrived(vec![(id, false)]);
+        assert_eq!(next.images[&id], ImageState::Failed);
+    }
+
+    #[test]
+    fn a_texture_that_was_given_back_gets_a_new_id() {
+        let mut b = RenderBridgeState::new(PathBuf::from("/game"));
+        let (id, other) = (b.texture_file("a.png", COLORS, true), b.texture_file("b.png", COLORS, false));
+        b.unload_texture(id);
+        assert!(matches!(b.requests.last(), Some(Request::RemoveTexture(gone)) if *gone == id));
+        b.images_arrived(vec![(id, true)]); // Was on its way
+        assert!(!b.images.contains_key(&id));
+        assert_eq!((b.texture_file("a.png", COLORS, false), b.texture_file("b.png", COLORS, false)), (other + 1, other));
+
+        // New code of the game keeps only what is still there
+        let next = b.trial();
+        let Some(Request::Reload { keep }) = next.requests.last() else { panic!("{:?}", next.requests) };
+        assert_eq!(*keep, HashSet::from([other, other + 1]));
+    }
+
+    #[test]
+    fn without_a_window_an_image_is_there_at_once_or_failed() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("a.png"), "").unwrap();
+        let mut b = RenderBridgeState::without_saves(folder.path().into());
+        let (there, gone) = (b.texture_file("a.png", COLORS, true), b.texture_file("gone.png", COLORS, true));
+        assert_eq!((b.images[&there], b.images[&gone]), (ImageState::Loaded, ImageState::Failed));
+        assert!(b.requests.iter().all(|request| matches!(request, Request::Texture { background: false, .. })));
     }
 }

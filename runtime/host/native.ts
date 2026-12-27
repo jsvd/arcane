@@ -1,4 +1,7 @@
-import type { AudioBusName, AudioCommand, Draws, FrameOutput, Host, Mist, SdfShape } from "./types.ts";
+import type { AudioBusName, AudioCommand, Draws, FrameOutput, Host, Mist, SdfShape, TextureState } from "./types.ts";
+
+/** In the order of `ImageState` in Rust. */
+const TEXTURE_STATES: TextureState[] = ["loading", "loaded", "failed"];
 
 /** The operations of core/src/scripting/render_ops.rs, by name. */
 type Ops = Record<string, (...args: any[]) => any>;
@@ -10,7 +13,7 @@ export function createNativeHost(ops: Ops): Host {
     submitFrame: (frame) => submitFrame(ops, frame),
     load(asset) {
       switch (asset.type) {
-        case "image": return ops.op_load_texture(asset.path, asset.filtering === "linear", !!asset.raw);
+        case "image": return ops.op_load_texture(asset.path, asset.filtering === "linear", !!asset.raw, !!asset.background);
         case "color": return ops.op_create_solid_texture(asset.name, asset.r, asset.g, asset.b, asset.a);
         case "pixels":
           return ops.op_upload_rgba_texture(asset.name, asset.width, asset.height, asset.rgba, asset.filtering === "linear", !!asset.raw);
@@ -27,8 +30,10 @@ export function createNativeHost(ops: Ops): Host {
         case "sound-bytes": return ops.op_upload_sound(asset.name, asset.bytes);
       }
     },
+    textureState: (id) => TEXTURE_STATES[ops.op_texture_state(id)],
     release(kind, id) {
-      if (kind === "target") ops.op_destroy_render_target(id);
+      if (kind === "texture") ops.op_unload_texture(id);
+      else if (kind === "target") ops.op_destroy_render_target(id);
       else ops.op_remove_effect(id);
     },
     readText: ops.op_read_text,

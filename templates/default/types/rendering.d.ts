@@ -4740,32 +4740,58 @@ declare module "@arcane/runtime/rendering" {
       filtering?: "nearest" | "linear";
   }): TextureId;
   /**
-   * Preload multiple texture assets. Calls loadTexture() for each path and
-   * tracks progress. The API is async for forward compatibility with a
-   * truly async backend; the current implementation loads synchronously.
+   * Free the memory of a texture. For pictures that only one part of a game needs, when that part ends. A picture of
+   * 2048 by 2048 pixels takes 16 MB, however small its file is.
    *
-   * @param paths - Array of texture file paths to preload.
-   * @returns Promise that resolves when all textures are loaded.
+   * **It is gone for everybody.** `loadTexture()` gives the same number to all who ask for a file, so give back only what
+   * nobody draws any more. Who still draws it sees pink, and the terminal says which texture it was. Giving it back twice
+   * does nothing.
+   *
+   * Loading the file again gives a new number, so ask `loadTexture()` again and do not keep the old one.
+   *
+   * @param id - From loadTexture(), createSolidTexture() or uploadRgbaTexture(). For a render target, there is destroyRenderTarget().
    *
    * @example
-   * await preloadAssets(["assets/player.png", "assets/enemy.png", "assets/tileset.png"]);
-   * // All textures are now cached and ready for drawSprite()
+   * // From one level to the next. What both use stays
+   * for (const path of HARBOR) if (!FOREST.includes(path)) unloadTexture(loadTexture(path));
+   * preloadTextures(FOREST);
    */
-  export declare function preloadAssets(paths: string[]): Promise<void>;
+  export declare function unloadTexture(id: TextureId): void;
   /**
-   * Check if a texture at the given path has been loaded via loadTexture() or preloadAssets().
+   * Load textures while the game goes on. Returns at once. Ask {@link getLoadingProgress} in each frame, and draw a
+   * loading screen until it is 1.
    *
-   * @param path - File path to check.
-   * @returns True if the texture has been loaded.
+   * {@link loadTexture} for one of them gives the texture afterwards. In the window, it waits for one that is not there
+   * yet. In a browser, everything loads while the game goes on, and what is not there yet is not drawn.
+   *
+   * @param paths - PNG or WebP files, as for loadTexture().
+   * @param options.filtering - Has to be the same as for loadTexture(), because each filtering is a texture of its own.
+   *
+   * @example
+   * preloadTextures(["assets/boss.webp", "assets/tower.webp"]);
+   * game.onFrame(() => {
+   *   const progress = getLoadingProgress();
+   *   if (progress < 1) return drawBar(100, 280, 600, 40, progress);
+   *   drawSprite({ textureId: loadTexture("assets/boss.webp"), x: 0, y: 0, w: 512, h: 512 });
+   * });
+   */
+  export declare function preloadTextures(paths: readonly string[], options?: {
+      filtering?: "nearest" | "linear";
+  }): void;
+  /**
+   * Whether the texture of a file is there and can be drawn. False while it loads, if the file cannot be shown, and if
+   * nobody asked for it. Tests and commands without a window do not look at files, and say true for all that was asked for.
+   *
+   * @param path - A file that loadTexture() or preloadTextures() was asked for. With two filterings, both have to be there.
    */
   export declare function isTextureLoaded(path: string): boolean;
   /**
-   * Get the loading progress (0.0-1.0) of the most recent preloadAssets() call.
-   * Returns 1.0 if no preload is in progress or the last preload has completed.
-   *
-   * @returns Progress ratio between 0.0 and 1.0.
+   * How much of the last {@link preloadTextures} is done, from 0 to 1. A file that cannot be shown is done too, so that a
+   * loading screen always ends. {@link getFailedTextures} names those. 1 if nothing was asked for.
    */
   export declare function getLoadingProgress(): number;
+  /** Files that were asked for and cannot be shown. The terminal, or the console of a browser, says why. They are drawn in pink. */
+  export declare function getFailedTextures(): string[];
 
   /** Definition for an animated tile: cycles through a sequence of tile IDs. */
   export type AnimatedTileDef = {

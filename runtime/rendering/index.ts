@@ -77,7 +77,7 @@ export { withScreenSpace, isScreenSpaceActive } from "./context.ts";
 export { withMask } from "./mask.ts";
 
 // Textures
-export { loadTexture, createSolidTexture, uploadRgbaTexture, preloadAssets, isTextureLoaded, getLoadingProgress } from "./texture.ts";
+export { loadTexture, createSolidTexture, uploadRgbaTexture, unloadTexture, preloadTextures, isTextureLoaded, getLoadingProgress, getFailedTextures } from "./texture.ts";
 
 // Materials
 export type { MaterialImage, MaterialOptions } from "./material.ts";

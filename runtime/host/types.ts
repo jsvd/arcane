@@ -14,12 +14,23 @@ export interface Host {
    * targets share one range of IDs, because both can be drawn. The same image or color keeps its ID.
    */
   load(asset: Asset): number;
-  /** Free a render target or stop an effect. */
-  release(kind: "target" | "effect", id: number): void;
+  /**
+   * Whether a texture or an atlas from a file is there. Stays the same during a frame. Hosts without a window say that
+   * everything is loaded, and so does every host about what comes from no file.
+   */
+  textureState(id: number): TextureState;
+  /**
+   * Free a texture or a render target, or stop an effect. A material goes on without a texture that was freed. Its
+   * image gets a new ID when it is loaded again.
+   */
+  release(kind: "texture" | "target" | "effect", id: number): void;
   /** Read a text file of the game. */
   readText(path: string): string;
   readonly storage: StorageBackend;
 }
+
+/** What failed is shown in pink. */
+export type TextureState = "loading" | "loaded" | "failed";
 
 /** Everything a frame may read, fixed for the length of the frame. It can be saved as JSON. */
 export type FrameInput = {
@@ -222,7 +233,8 @@ type Rect = { x: number; y: number; width: number; height: number };
 /** What {@link Host.load} can load. Paths are relative to the game's entry file. */
 export type Asset =
   /** `raw` values are data, such as normals. Without it they are sRGB colors. */
-  | { type: "image"; path: string; filtering: "nearest" | "linear"; raw?: boolean }
+  /** From the `background`, it may arrive some frames later. Any other is asked for because the next frame draws with it. */
+  | { type: "image"; path: string; filtering: "nearest" | "linear"; raw?: boolean; background?: boolean }
   /** Channels from 0 to 255. */
   | { type: "color"; name: string; r: number; g: number; b: number; a: number }
   | { type: "pixels"; name: string; width: number; height: number; rgba: Uint8Array; filtering: "nearest" | "linear"; raw?: boolean }

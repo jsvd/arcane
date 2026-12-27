@@ -1,5 +1,14 @@
 # Upgrading a Game
 
+## From 0.28
+
+| Before | Now |
+| --- | --- |
+| A page or a window that starts again to free pictures | `unloadTexture(id)`, see [Giving Memory Back](../templates/default/docs/assets.md#giving-memory-back) |
+| `await preloadAssets(paths)` | `preloadTextures(paths)`, and a loading screen while `getLoadingProgress() < 1`. A game without such a screen needs neither: `loadTexture()` is enough |
+
+A JPEG, GIF, BMP or AVIF never showed in the window. `arcane check` and `arcane build` refuse them now. Save them as PNG or WebP.
+
 ## From 0.27
 
 Only rigid bodies changed. A game without them only needs [the new engine files](#1-take-the-new-engine-files). In a window, F11 and Alt+Enter now switch to the whole screen. If your game uses them for something else, choose another key.
