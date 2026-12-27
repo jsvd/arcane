@@ -65,15 +65,27 @@ pub struct WindowConfig {
 /// The longest side of an icon in a window. Larger ones do not reach every window manager.
 const ICON_SIZE: u32 = 256;
 
-/// Read a square PNG as the icon of a window.
-pub fn read_icon(png: &[u8]) -> Result<Icon> {
+fn square_picture(png: &[u8]) -> Result<image::DynamicImage> {
     let image = image::load_from_memory_with_format(png, image::ImageFormat::Png).context("It is no PNG")?;
     if image.width() != image.height() {
         bail!("An icon is square, and this has {} by {} pixels", image.width(), image.height());
     }
+    Ok(image)
+}
+
+/// Read a square PNG as the icon of a window.
+pub fn read_icon(png: &[u8]) -> Result<Icon> {
+    let image = square_picture(png)?;
     let size = image.width().min(ICON_SIZE);
     let image = image.resize(size, size, image::imageops::FilterType::Triangle).into_rgba8();
     Ok(Icon::from_rgba(image.into_raw(), size, size)?)
+}
+
+/// A square PNG as one of another size, for icons in files.
+pub fn scaled_icon(png: &[u8], size: u32) -> Result<Vec<u8>> {
+    let mut scaled = std::io::Cursor::new(Vec::new());
+    square_picture(png)?.resize(size, size, image::imageops::FilterType::Lanczos3).into_rgba8().write_to(&mut scaled, image::ImageFormat::Png)?;
+    Ok(scaled.into_inner())
 }
 
 /// Whether a key switches between a window and the whole screen, as players know it: F11, Alt+Enter, and on macOS,
@@ -366,6 +378,9 @@ mod tests {
         for size in [16, 256, 1024] {
             read_icon(&png(size, size)).unwrap();
         }
+        let scaled = scaled_icon(&png(64, 64), 16).unwrap();
+        assert_eq!(image::load_from_memory(&scaled).unwrap().width(), 16);
+        assert!(scaled_icon(&png(64, 32), 16).is_err());
         assert!(read_icon(&png(64, 32)).unwrap_err().to_string().contains("64 by 32"));
         assert!(read_icon(b"GIF89a").is_err());
     }

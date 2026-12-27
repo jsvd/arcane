@@ -123,7 +123,7 @@ enum Commands {
         #[command(flatten)]
         options: commands::ask::AskOptions,
     },
-    /// Make a folder with a program that plays the game, for people without Arcane
+    /// Make an app or a program that plays the game, for people without Arcane
     Build {
         /// Path to the TypeScript entry file (defaults to src/visual.ts)
         entry: Option<String>,
@@ -136,6 +136,9 @@ enum Commands {
         /// The version of the game, for its log. Default: the version in package.json
         #[arg(long)]
         version: Option<String>,
+        /// How macOS tells apps apart, such as com.example.cat. Default: one made from the name
+        #[arg(long)]
+        id: Option<String>,
         /// A square PNG, best with 1024 by 1024 pixels
         #[arg(long)]
         icon: Option<std::path::PathBuf>,
@@ -231,9 +234,9 @@ fn main() -> anyhow::Result<()> {
             commands::ask::run("explain", json!({ "field": field, "writers": writers, "run": run, "tick": tick }), options)
         },
         Commands::Impact { target, options } => commands::ask::run("impact", json!({ "target": target }), options),
-        Commands::Build { entry, out, name, version, icon, fullscreen, include } => {
+        Commands::Build { entry, out, name, version, id, icon, fullscreen, include } => {
             let entry = entry.unwrap_or_else(|| "src/visual.ts".to_string());
-            commands::build::run(commands::build::Options { entry, out, name, version, icon, fullscreen, include })
+            commands::build::run(commands::build::Options { entry, out, name, version, id, icon, fullscreen, include })
         },
         Commands::Studio { port } => commands::studio::run(port),
         Commands::New { name, structured } => commands::new::run(&name, structured),

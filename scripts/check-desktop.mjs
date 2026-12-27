@@ -4,7 +4,7 @@
 // The project is a copy that is gone before the program starts, so a program that still needed it would fail. Needs a
 // GPU or a software driver, and xvfb-run on Linux, like smoke-demos.mjs.
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -15,6 +15,7 @@ import { binary, openWindow, root, SCREEN, sleep } from "./agent/window.mjs";
 import { LAST, play } from "./desktop/play.ts";
 
 const WINDOWS = process.platform === "win32";
+const MAC = process.platform === "darwin";
 const NAME = "Table: 50% Maré";
 const FILE = "Table 50% Maré";
 const folder = mkdtempSync(join(tmpdir(), "arcane-desktop-"));
@@ -27,17 +28,20 @@ const [bin, shown] = [join(folder, "bin"), join(folder, "shown.txt")];
 mkdirSync(bin);
 for (const name of ["zenity", "osascript"]) writeFileSync(join(bin, name), `#!/bin/sh\nprintf '%s\\n' "$@" > '${shown}'\n`, { mode: 0o755 });
 const env = { ...process.env, ARCANE_SKIP_TYPE_CHECK: "1", HOME: home, APPDATA: home, XDG_DATA_HOME: home, PATH: bin + delimiter + process.env.PATH };
-const data = join(home, process.platform === "darwin" ? "Library/Application Support" : "", FILE);
+const data = join(home, MAC ? "Library/Application Support" : "", FILE);
 const saves = join(data, "saves");
+/** Where the program is, and what comes with it, as seen from the folder of a build. */
+const PROGRAM = MAC ? `${FILE}.app/Contents/MacOS/table` : FILE + (WINDOWS ? ".exe" : "");
+const WITH_IT = MAC ? `${FILE}.app/Contents/Resources/` : "";
 const log = () => existsSync(join(data, "log.txt")) ? readFileSync(join(data, "log.txt"), "utf8") : "";
-const LATE = ["--include", "../browser/scenes/soft.png", "--version", "1.2.3", "--icon", join(root, "scripts/browser/scenes/disk.png")];
+const LATE = ["--include", "../browser/scenes/soft.png", "--version", "1.2.3", "--id", "com.example.table", "--icon", join(root, "scripts/browser/scenes/disk.png")];
 const build = (out, ...more) => spawnSync(binary, ["build", entry, "--out", out, "--name", NAME, ...more], { encoding: "utf8", env });
 
 /** Start a built game and wait for something. Returns what `ready` gives. */
 async function start(out, ready) {
   rmSync(join(data, "log.txt"), { force: true });
   // These would open a port, if they meant anything to a game
-  const [command, ...args] = [...SCREEN, join(out, FILE + (WINDOWS ? ".exe" : "")), "dev", entry, "--inspector", "0", "--mcp-port", "0"];
+  const [command, ...args] = [...SCREEN, join(out, PROGRAM), "dev", entry, "--inspector", "0", "--mcp-port", "0"];
   const game = spawn(command, args, { cwd: home, env, detached: !WINDOWS, stdio: ["ignore", "pipe", "pipe"] });
   let terminal = "";
   for (const stream of [game.stdout, game.stderr]) stream.on("data", (text) => { terminal += text; });
@@ -67,6 +71,29 @@ async function complaint(out) {
   return start(out, (game) => /\[stopped\]/.test(log()) && (WINDOWS ? log() : game.exitCode === 1 && readFileSync(shown, "utf8")));
 }
 
+/** What only one system asks of a program. */
+function checkPackage(out) {
+  if (MAC) {
+    const app = join(out, `${FILE}.app`);
+    execFileSync("codesign", ["--verify", "--deep", "--strict", "-vvv", app], { stdio: "inherit" });
+    const info = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", join(app, "Contents/Info.plist")], { encoding: "utf8" }));
+    assert.deepEqual([info.CFBundleName, info.CFBundleExecutable, info.CFBundleIdentifier, info.CFBundleVersion, info.CFBundleIconFile], [NAME, "table", "com.example.table", "1.2.3", "icon"]);
+    // Apple's own tool can read the icon
+    execFileSync("iconutil", ["-c", "iconset", "-o", join(folder, "icon.iconset"), join(app, "Contents/Resources/icon.icns")], { stdio: "inherit" });
+    console.log("ok: macOS takes the app, its signature and its icon");
+  }
+  if (WINDOWS) {
+    const [game, arcane] = [readFileSync(join(out, PROGRAM)), readFileSync(binary)];
+    // 3 is a program with a console, and 2 one with windows
+    const kind = (program) => program.readUInt16LE(program.readUInt32LE(0x3c) + 92);
+    assert.deepEqual([kind(arcane), kind(game)], [3, 2]);
+    // The start of a PNG of 48 by 48 pixels
+    const picture = Buffer.from("89504e470d0a1a0a0000000d494844520000003000000030", "hex");
+    assert.deepEqual([arcane.includes(picture), game.includes(picture)], [false, true]);
+    console.log("ok: Windows opens no console for the program, and finds an icon in it");
+  }
+}
+
 try {
   let world = createWorld(pinball, { seed: 1 });
   while (world.tick < LAST) world = step(pinball, world, play(world)).world;
@@ -85,9 +112,11 @@ try {
   const built = build(out, ...LATE);
   assert.equal(built.status, 0, built.stdout + built.stderr);
   const inside = globSync("**/*", { cwd: out }).map((path) => path.replaceAll("\\", "/"));
-  assert.ok(inside.includes("game/scripts/desktop/scene.js") && inside.includes("game/scripts/browser/scenes/soft.png"));
-  assert.ok(inside.includes("game/icon.png"));
-  assert.match(readFileSync(join(out, "licenses.txt"), "utf8"), /^v8|=== V8 /m);
+  for (const file of ["game/scripts/desktop/scene.js", "game/scripts/browser/scenes/soft.png", "game/icon.png", "licenses.txt"]) {
+    assert.ok(inside.includes(WITH_IT + file), file);
+  }
+  assert.match(readFileSync(join(out, WITH_IT, "licenses.txt"), "utf8"), /^=== V8 /m);
+  checkPackage(out);
   assert.deepEqual(inside.filter((path) => /\.ts$|\.test\.|\.arcane\//.test(path)), [], "no sources, tests or saves");
   console.log(`ok: a build of ${inside.length} files and folders, without sources`);
 
@@ -96,7 +125,7 @@ try {
   const failed = build(out, ...LATE);
   assert.notEqual(failed.status, 0);
   assert.match(failed.stderr, /disk\.png/);
-  assert.ok(existsSync(join(out, "game/scripts/browser/scenes/disk.png")));
+  assert.ok(existsSync(join(out, WITH_IT, "game/scripts/browser/scenes/disk.png")));
   console.log("ok: a picture that is missing is an error of the build, and the old build stays");
 
   rmSync(project, { recursive: true });
@@ -111,11 +140,11 @@ try {
   const moved = join(folder, "a #new & 20% place");
   mkdirSync(dirname(moved), { recursive: true });
   renameSync(out, moved);
-  assert.deepEqual([(await run(moved)).starts, existsSync(join(moved, "game/scripts/desktop/.arcane"))], [2, false]);
+  assert.deepEqual([(await run(moved)).starts, existsSync(join(moved, WITH_IT, "game/scripts/desktop/.arcane"))], [2, false]);
   console.log("ok: saves are outside of the program, and stay when it is moved");
 
   // What a player sees when a game is broken
-  const scene = join(moved, "game/scripts/desktop/scene.js");
+  const scene = join(moved, WITH_IT, "game/scripts/desktop/scene.js");
   const code = readFileSync(scene, "utf8");
   writeFileSync(scene, code.replace("const files =", "nobodyKnowsThis(); const files ="));
   const early = await complaint(moved);

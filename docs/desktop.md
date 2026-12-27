@@ -1,6 +1,12 @@
 # A Game as a Program
 
-`arcane build` makes a folder with a program that plays your game, for people who have no Arcane. **It is new.** It makes a folder and no app yet: no installer, no signature, and the icon shows only in the window. [What comes next](https://github.com/jsvd/arcane/issues/270) is on the roadmap.
+`arcane build` makes a program that plays your game, for people who have no Arcane. **It is new**, and makes no installer and no signature.
+
+| Built on | You get |
+| --- | --- |
+| macOS | An app, such as `The Museum Cat.app`. Everything is in it |
+| Windows | A folder with an `.exe`, which has your icon and opens no console, and the folder `game/` |
+| Linux | A folder with a program and the folder `game/` |
 
 ```sh
 arcane build                                    # in a project: src/visual.ts into dist/desktop
@@ -11,18 +17,30 @@ arcane build demos/museum-cat/src/visual.ts --out dist/cat --name "The Museum Ca
 | --- | --- |
 | `--out <folder>` | Where to put it. An old build there is replaced. A folder with other files is refused |
 | `--name <text>` | The title of the window, and the name of the program. Default: the name in `package.json`. **The saves are found by it, so keep it once people play** |
-| `--version <text>` | The version of your game, for its log. Default: the one in `package.json`, or 1.0.0 |
-| `--icon <file.png>` | A square picture, best with 1024 by 1024 pixels. The window shows it on Linux and Windows. macOS takes icons only from an app |
+| `--version <text>` | The version of your game, for its log and for macOS. Default: the one in `package.json`, or 1.0.0 |
+| `--icon <file.png>` | A square picture, best with 1024 by 1024 pixels. On macOS leave some space around it, as [that of The Museum Cat](../demos/museum-cat/assets/icon.png) does |
+| `--id <com.example.cat>` | How macOS tells your app from others. Default: one made from the name. Choose your own before you publish a game, and keep it |
 | `--fullscreen` | Start on the whole screen. Players can [switch](../templates/default/docs/input.md#the-whole-screen) either way |
 | `--include <path>` | A file or folder that the game loads after its first two seconds, relative to the entry. Repeat it for more |
 
-Give people the whole folder, for example as a zip file. They start the program in it. It needs the folder `game/` beside it, and nothing else of yours. `licenses.txt` [has to stay with it](#licenses).
+Give people the app, or the whole folder, as an archive. The program needs the folder `game/` beside it, and nothing else of yours. `licenses.txt` [has to stay with it](#licenses).
+
+**Pack an app on a Mac**, with Finder or `ditto -c -k --keepParent "My Game.app" my-game.zip`. Other programs may lose that it can be started.
+
+## What players see at first
+
+The program is not signed, so systems warn people who downloaded it:
+
+- **macOS** refuses to open the app. They open System Settings, then Privacy & Security, and choose Open Anyway near the end of the page. This is needed once
+- **Windows** says that it protected the PC. They choose More info, and then Run anyway
+
+Only a signature ends this. It needs an account with Apple, and a certificate for Windows, both in your name and both for money. Arcane does not help with it yet.
 
 ## What it does
 
 1. It checks the types and plays the first 120 frames without a window and without keys. This finds the modules, and the images, sounds and texts that the game asks for. A file that does not exist stops the build.
-2. It puts them into `game/`, in the places that they have in the project. The modules lose their types and comments. Players can still read the code, as on a web page.
-3. It copies itself beside that folder, under the name of the game. A copy that finds a game beside it only plays it. It has no commands, reads no arguments, reloads nothing and opens no port.
+2. It puts them into a folder `game`, in the places that they have in the project. The modules lose their types and comments. Players can still read the code, as on a web page.
+3. It copies itself beside that folder, under the name of the game. A copy that finds a game only plays it. It has no commands, reads no arguments, reloads nothing and opens no port.
 
 **It cannot see what comes later**, as in a [browser build](browser.md#what-it-does). A picture that is first loaded in the third level is missing unless `--include` names it. The program then prints which file it could not read.
 
@@ -30,12 +48,14 @@ A file outside of the project, which is the folder with `runtime/` in it, cannot
 
 ## Good to know
 
-- **It is for the system that you build on.** For Windows, build on Windows.
-- **Size.** Nearly all of it is the engine: about 120 MB for a release of Arcane on Linux, and 36 MB as a zip file. A debug build of Arcane makes a program five times as large, and says so.
+- **It is for the system that you build on**, and for the same kind of processor. For Windows, build on Windows, or [let GitHub do it](#built-on-github).
+- **Size.** Nearly all of it is the engine: The Museum Cat has 88 MB on Windows, 101 MB on macOS and 117 MB on Linux, and about 40 MB as an archive. A debug build of Arcane makes a program five times as large, and says so.
 - **Saves** are in the folder that the system has for them, in one with the name of the game: `~/Library/Application Support` on macOS, `%APPDATA%` on Windows, and `~/.local/share` or `$XDG_DATA_HOME` on Linux. They stay when the program is moved or replaced. In `arcane dev` they are in `.arcane/saves` beside the entry, so the two do not mix.
-- **Warnings.** The program is not signed, so macOS and Windows may warn people who downloaded it.
 - **Linux** needs a Vulkan or OpenGL driver, `libasound` and `libudev`. Desktop systems have them.
-- **A console** opens beside the game on Windows, and on a Mac a Terminal window. It stays empty.
+
+## Built on GitHub
+
+The workflow [Built games](../.github/workflows/games.yml) makes The Museum Cat for all three systems, and is a pattern for your own game. Start it on the page [Actions](https://github.com/jsvd/arcane/actions/workflows/games.yml), and find the archives below its run. Each computer unpacks its own archive in another place and starts the game as a person would, with `open` on macOS and `start` on Windows. The app is for Macs with an Apple processor.
 
 ## When something breaks
 
@@ -55,6 +75,6 @@ Two kinds ask for a little more than the text, and this is no legal advice. Some
 
 ## What is checked
 
-`node scripts/check-desktop.mjs` builds a game with physics that plays itself, deletes the project, and starts the program from another folder. After 600 ticks its table has the same hash as in Node and in `arcane dev`. It then moves the program to a folder with a strange name, and looks whether the saves are still there. Last it breaks the game in two ways and reads the message and the log. On Windows only the log is read, because nobody is there to close the message.
+`node scripts/check-desktop.mjs` builds a game with physics that plays itself, deletes the project, and starts the program from another folder. After 600 ticks its table has the same hash as in Node and in `arcane dev`. It then moves the program to a folder with a strange name, and looks whether the saves are still there. Last it breaks the game in two ways and reads the message and the log. On Windows only the log is read, because nobody is there to close the message. macOS also checks the app, its signature and its icon, and on Windows the check looks for the icon and for no console.
 
 **Tried by hand on Linux**, with a window manager: the whole screen, by the game and by both keys. And a computer without graphics, which gets a message too.
