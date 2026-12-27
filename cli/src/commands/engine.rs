@@ -83,13 +83,22 @@ pub(super) fn replace(path: &Path, contents: &[u8]) -> Result<()> {
         use std::os::unix::fs::PermissionsExt;
         next.as_file().set_permissions(fs::Permissions::from_mode(0o644))?;
     }
-    if let Err(error) = next.persist(path) {
-        // Windows replaces no file that is being read. Then another command has just written the same
-        if !fs::read(path).is_ok_and(|there| there == contents) {
-            return Err(error.error).with_context(|| format!("Cannot write {}", path.display()));
+    // Windows refuses for a moment while another command reads the file or puts its own there. Other systems never do
+    let mut tries = if cfg!(windows) { 100 } else { 1 };
+    loop {
+        // What another command has just put there stays, because somebody may be about to read it
+        let placed = if cfg!(windows) && !path.exists() { next.persist_noclobber(path) } else { next.persist(path) };
+        let Err(refused) = placed else { return Ok(()) };
+        if fs::read(path).is_ok_and(|there| there == contents) {
+            return Ok(());
         }
+        tries -= 1;
+        if tries == 0 {
+            return Err(refused.error).with_context(|| format!("Cannot write {}", path.display()));
+        }
+        next = refused.file;
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -121,16 +130,19 @@ mod tests {
 
     #[test]
     fn several_commands_at_once_each_find_a_whole_engine() {
-        let folder = tempfile::tempdir().unwrap();
-        let root = folder.path().join("engine");
-        std::thread::scope(|scope| for _ in 0..6 {
-            scope.spawn(|| {
-                let engine = unpack(&root).unwrap();
-                write_nothing_missing(&RUNTIME_DIR, &engine.runtime);
+        // Windows refused only now and then, in 0.29.0. So try it many times
+        for _ in 0..12 {
+            let folder = tempfile::tempdir().unwrap();
+            let root = folder.path().join("engine");
+            std::thread::scope(|scope| for _ in 0..6 {
+                scope.spawn(|| {
+                    let engine = unpack(&root).unwrap();
+                    write_nothing_missing(&RUNTIME_DIR, &engine.runtime);
+                });
             });
-        });
-        // Nothing is left of what was half written
-        assert!(fs::read_dir(root.join("runtime")).unwrap().all(|file| !file.unwrap().file_name().to_string_lossy().starts_with(".tmp")));
+            // Nothing is left of what was half written
+            assert!(fs::read_dir(root.join("runtime")).unwrap().all(|file| !file.unwrap().file_name().to_string_lossy().starts_with(".tmp")));
+        }
     }
 
     fn write_nothing_missing(files: &Dir<'_>, folder: &Path) {
