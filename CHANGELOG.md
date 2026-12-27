@@ -4,6 +4,10 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **`arcane web --one-script`** — joins the 100 and more modules of a build into one `main.js` and gives every build the same file names, for hosts that take only a few files or where an update should send only what changed. The 39 games that Arcane records in Node play the same from it, tick by tick. See [Playing in a browser](docs/browser.md#a-host-that-takes-few-files)
+
 ### Fixed
 
 - **"Access is denied" on Windows** — when several commands started at once after an install, one of them could fail while they wrote the engine into the cache. Starting it again helped

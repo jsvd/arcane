@@ -1,13 +1,14 @@
 // Node 24. Build a game as static files that a browser can play. `arcane web` runs this in a game.
 //
 //   node runtime/browser/build.mjs <entry.ts> --out <folder> [--title <text>] [--icon <file.png>]
-//                                  [--include <file or folder>]... [--allow <feature>]... [--debug]
+//                                  [--include <file or folder>]... [--allow <feature>]... [--debug] [--flat]
 //
 // It needs only the runtime folder that it lies in, so it is the same in a project and in the repository of the
 // engine. The entry is the file that `arcane dev` takes. The build plays its first two seconds without a window to
 // see which modules, images, sounds and engine features it uses. It stops if a browser cannot show one of
 // them: --allow says that this is fine. Files that the game loads later have to be named with --include,
-// relative to the entry. --debug keeps the agent protocol, for tests.
+// relative to the entry. --debug keeps the agent protocol, for tests. --flat puts the files next to the page, always
+// with the same names, for `arcane web --one-script`, which then joins the modules.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, globSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -84,7 +85,7 @@ function iconsFrom(path, background) {
 }
 
 /** Build a game. Returns the files with their contents, and what the player will not see. */
-export function buildBrowser({ entry, title = "Arcane", icon, include = [], allow = [], debug = false }) {
+export function buildBrowser({ entry, title = "Arcane", icon, include = [], allow = [], debug = false, flat = false }) {
   entry = resolve(entry);
   if (!existsSync(entry)) throw new Error(`${entry} does not exist`);
   const { layout, modules, assets, unsupported } = probe(entry, debug);
@@ -95,7 +96,7 @@ export function buildBrowser({ entry, title = "Arcane", icon, include = [], allo
       `To build it anyway, add ${refused.map(({ feature }) => `--allow ${JSON.stringify(feature)}`).join(" ")}`].join("\n"));
   }
 
-  const files = new Map();
+  let files = new Map();
   const places = placeModules(modules);
   for (const module of modules) files.set(places.get(module.path), buildModule(module, places));
 
@@ -134,26 +135,30 @@ start({
   for (const [size, png] of icons) files.set(`icon-${size}.png`, png);
   files.set("manifest.json", JSON.stringify({
     // This file lies in a folder that changes with each build, and the page above it
-    name: title, id: "../", start_url: "../", scope: "../", display: "fullscreen", background_color: color, theme_color: color,
+    name: title, ...(flat ? { id: "./", start_url: "./", scope: "./" } : { id: "../", start_url: "../", scope: "../" }), display: "fullscreen", background_color: color, theme_color: color,
     icons: [...icons.keys()].map((size) => ({ src: `icon-${size}.png`, sizes: `${size}x${size}`, type: "image/png" })),
   }));
 
+  /** All files with the page that starts them. `folder` is empty or ends in a slash. */
+  const withPage = (folder) => {
+    const built = new Map([...files].map(([path, content]) => [`${folder}${path}`, Buffer.from(content)]));
+    // Without the list, the browser would find the modules one import after the other
+    const preload = [...files.keys()].filter((path) => path.endsWith(".js") && !path.startsWith("files/"))
+      .map((path) => `<link rel="modulepreload" href="${folder}${path}">`).join("\n");
+    const links = [`<link rel="manifest" href="${folder}manifest.json">`,
+      icons.size ? `<link rel="icon" href="${folder}icon-192.png">\n<link rel="apple-touch-icon" href="${folder}icon-180.png">` : `<link rel="icon" href="data:,">`];
+    built.set("index.html", Buffer.from(readFileSync(join(here, "index.html"), "utf8")
+      .replace("{{background}}", color)
+      .replaceAll("{{title}}", () => escapeHtml(title)).replace("{{links}}", links.join("\n")).replace("{{preload}}", () => preload).replace("{{main}}", `${folder}main.js`)));
+    return { files: built, unsupported };
+  };
+  if (flat) return withPage("");
+
   // The folder is named after its contents, so that a browser never mixes the files of two builds
   const hash = createHash("sha256");
-  const sorted = [...files].sort(([a], [b]) => a < b ? -1 : 1);
-  for (const [path, content] of sorted) hash.update(`${path}\0`).update(content).update("\0");
-  const version = `build-${hash.digest("hex").slice(0, 12)}`;
-  const built = new Map(sorted.map(([path, content]) => [`${version}/${path}`, Buffer.from(content)]));
-  // Without the list, the browser would find the modules one import after the other
-  const preload = sorted.filter(([path]) => path.endsWith(".js") && !path.startsWith("files/"))
-    .map(([path]) => `<link rel="modulepreload" href="${version}/${path}">`).join("\n");
-  const links = [`<link rel="manifest" href="${version}/manifest.json">`,
-    icons.size ? `<link rel="icon" href="${version}/icon-192.png">\n<link rel="apple-touch-icon" href="${version}/icon-180.png">` : `<link rel="icon" href="data:,">`];
-  const page = readFileSync(join(here, "index.html"), "utf8")
-    .replace("{{background}}", color)
-    .replaceAll("{{title}}", () => escapeHtml(title)).replace("{{links}}", links.join("\n")).replace("{{preload}}", () => preload).replace("{{main}}", `${version}/main.js`);
-  built.set("index.html", Buffer.from(page));
-  return { files: built, unsupported };
+  files = new Map([...files].sort(([a], [b]) => a < b ? -1 : 1));
+  for (const [path, content] of files) hash.update(`${path}\0`).update(content).update("\0");
+  return withPage(`build-${hash.digest("hex").slice(0, 12)}/`);
 }
 
 /** Write a build. An old build in the folder is replaced. A folder with anything else is refused. */
@@ -178,7 +183,7 @@ if (import.meta.main) {
     const { values, positionals } = parseArgs({
       allowPositionals: true,
       options: {
-        out: { type: "string" }, title: { type: "string" }, icon: { type: "string" }, debug: { type: "boolean" },
+        out: { type: "string" }, title: { type: "string" }, icon: { type: "string" }, debug: { type: "boolean" }, flat: { type: "boolean" },
         include: { type: "string", multiple: true }, allow: { type: "string", multiple: true },
       },
     });
