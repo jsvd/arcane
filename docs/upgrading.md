@@ -77,7 +77,7 @@ How much work it is depends on what the game uses. It was tried on two projects 
 A game from then has a copy of the engine in `runtime/`. Until you upgrade, you see one of these:
 
 ```text
-[arcane] This is arcane 0.27.0, but /home/me/my-game/runtime is from version 0.26.1 or older. Both have to be the same.
+[arcane] This is arcane 0.29.0, but /home/me/my-game/runtime is from version 0.26.1 or older. `arcane upgrade` moves the game to this one.
 There is no module /home/me/my-game/runtime/systems.
 ```
 
