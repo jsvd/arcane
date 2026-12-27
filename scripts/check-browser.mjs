@@ -209,6 +209,8 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     assert.equal(problems.length, 1);
     assert.match(problems[0], /gone\.webp/);
     await page.close();
+    // The one file that this check wanted to be missing
+    assert.deepEqual(server.missing.splice(0).map((path) => path.split("/files/")[1]), ["scenes/gone.webp"]);
     return `${told.length} frames, progress ${[...new Set(told.map(({ progress }) => progress))].join(", ")}`;
   },
 
