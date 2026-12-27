@@ -4740,6 +4740,24 @@ declare module "@arcane/runtime/rendering" {
       filtering?: "nearest" | "linear";
   }): TextureId;
   /**
+   * Free the memory of a texture. For pictures that only one part of a game needs, when that part ends. A picture of
+   * 2048 by 2048 pixels takes 16 MB, however small its file is.
+   *
+   * **It is gone for everybody.** `loadTexture()` gives the same number to all who ask for a file, so give back only what
+   * nobody draws any more. Who still draws it sees pink, and the terminal says which texture it was. Giving it back twice
+   * does nothing.
+   *
+   * Loading the file again gives a new number, so ask `loadTexture()` again and do not keep the old one.
+   *
+   * @param id - From loadTexture(), createSolidTexture() or uploadRgbaTexture(). For a render target, there is destroyRenderTarget().
+   *
+   * @example
+   * // From one level to the next. What both use stays
+   * for (const path of HARBOR) if (!FOREST.includes(path)) unloadTexture(loadTexture(path));
+   * preloadTextures(FOREST);
+   */
+  export declare function unloadTexture(id: TextureId): void;
+  /**
    * Load textures while the game goes on. Returns at once. Ask {@link getLoadingProgress} in each frame, and draw a
    * loading screen until it is 1.
    *

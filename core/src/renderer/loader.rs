@@ -81,6 +81,12 @@ impl Loader {
         }
     }
 
+    /// Nobody wants this one any more.
+    pub fn forget(&mut self, id: TextureId) {
+        self.expected.remove(&id);
+        self.early.retain(|loaded| loaded.id != id);
+    }
+
     /// Nobody wants the others any more. What arrives of them is thrown away.
     pub fn retain(&mut self, keep: &HashSet<TextureId>) {
         self.expected.retain(|id| keep.contains(id));
@@ -142,7 +148,9 @@ mod tests {
         for id in 1..=3 {
             loader.start(id, pixel(0), CRISP);
         }
-        loader.retain(&HashSet::from([3]));
+        loader.retain(&HashSet::from([2, 3]));
+        loader.forget(2);
+        assert!(loader.wait_for(2).is_none());
         assert!(loader.wait_for(1).is_none());
         assert_eq!(loader.wait_for(3).unwrap().id, 3);
         assert!(loader.next().is_none());

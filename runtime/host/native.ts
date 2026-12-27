@@ -32,7 +32,8 @@ export function createNativeHost(ops: Ops): Host {
     },
     textureState: (id) => TEXTURE_STATES[ops.op_texture_state(id)],
     release(kind, id) {
-      if (kind === "target") ops.op_destroy_render_target(id);
+      if (kind === "texture") ops.op_unload_texture(id);
+      else if (kind === "target") ops.op_destroy_render_target(id);
       else ops.op_remove_effect(id);
     },
     readText: ops.op_read_text,

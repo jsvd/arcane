@@ -13,6 +13,8 @@ pub enum Request {
     Texture { id: u32, source: TextureSource, sampling: Sampling, background: bool },
     /// The next frame draws with this texture. Wait for it if it is still loaded in the background.
     NeedTexture(u32),
+    /// Free it, or do not load it any more. Materials that read it go on without it.
+    RemoveTexture(u32),
     /// Its textures were requested before.
     Material { id: u32, material: Material },
     Mesh { id: u32, mesh: MeshData },
@@ -90,6 +92,11 @@ impl Renderer {
             Request::Texture { id, source, sampling, background: true } => self.loader.start(id, source, sampling),
             Request::Texture { id, source, sampling, background: false } => self.add_texture(Loaded::read(id, source, sampling)),
             Request::NeedTexture(id) => self.wait_for_texture(id),
+            Request::RemoveTexture(id) => {
+                self.loader.forget(id);
+                self.textures.remove(id);
+                self.sprites.forget_in_materials(&self.gpu.device, &self.textures, id);
+            }
             Request::Material { id, material } => {
                 self.wait_for_texture(material.normal);
                 self.wait_for_texture(material.emissive);

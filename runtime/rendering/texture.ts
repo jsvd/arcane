@@ -53,7 +53,7 @@ export function createSolidTexture(
   const g = Math.round(color.g * 255);
   const b = Math.round(color.b * 255);
   const a = Math.round((color.a ?? 1) * 255);
-  return host.load({ type: "color", name, r, g, b, a });
+  return known(host.load({ type: "color", name, r, g, b, a }), `"${name}"`);
 }
 
 /**
@@ -75,7 +75,62 @@ export function uploadRgbaTexture(
   pixels: Uint8Array,
   options?: { filtering?: "nearest" | "linear" },
 ): TextureId {
-  return host.load({ type: "pixels", name, width: w, height: h, rgba: pixels, filtering: options?.filtering ?? "nearest" });
+  const id = host.load({ type: "pixels", name, width: w, height: h, rgba: pixels, filtering: options?.filtering ?? "nearest" });
+  return known(id, `"${name}"`);
+}
+
+// --- Giving textures back ---
+
+/** What {@link unloadTexture} takes, with a name for messages. */
+const names = new Map<TextureId, string>();
+/** Textures that were given back. The value says whether that was reported when somebody drew one. */
+const released = new Map<TextureId, { name: string; reported: boolean }>();
+
+function known(id: TextureId, name: string): TextureId {
+  names.set(id, name);
+  return id;
+}
+
+/**
+ * Free the memory of a texture. For pictures that only one part of a game needs, when that part ends. A picture of
+ * 2048 by 2048 pixels takes 16 MB, however small its file is.
+ *
+ * **It is gone for everybody.** `loadTexture()` gives the same number to all who ask for a file, so give back only what
+ * nobody draws any more. Who still draws it sees pink, and the terminal says which texture it was. Giving it back twice
+ * does nothing.
+ *
+ * Loading the file again gives a new number, so ask `loadTexture()` again and do not keep the old one.
+ *
+ * @param id - From loadTexture(), createSolidTexture() or uploadRgbaTexture(). For a render target, there is destroyRenderTarget().
+ *
+ * @example
+ * // From one level to the next. What both use stays
+ * for (const path of HARBOR) if (!FOREST.includes(path)) unloadTexture(loadTexture(path));
+ * preloadTextures(FOREST);
+ */
+export function unloadTexture(id: TextureId): void {
+  if (released.has(id)) return;
+  const name = names.get(id);
+  if (name === undefined) {
+    throw new Error(`unloadTexture(): ${id} is not from loadTexture(), createSolidTexture() or uploadRgbaTexture(). ` +
+      "destroyRenderTarget() frees a render target");
+  }
+  names.delete(id);
+  for (const [path, ids] of byPath) if (ids.delete(id) && !ids.size) byPath.delete(path);
+  released.set(id, { name, reported: false });
+  host.release("texture", id);
+}
+
+/** @internal What to draw in place of a texture that was given back. Undefined for all others. */
+export function _pinkFor(id: TextureId): TextureId | undefined {
+  const texture = released.get(id);
+  if (!texture) return undefined;
+  if (!texture.reported) {
+    texture.reported = true;
+    console.warn(`[arcane] Texture ${id}, ${texture.name}, is drawn after unloadTexture(). It is shown in pink. ` +
+      "Load it again, and use the number that this gives");
+  }
+  return createSolidTexture("__released", { r: 1, g: 0, b: 1, a: 1 });
 }
 
 // --- Loading while the game goes on ---
@@ -140,11 +195,12 @@ function image(path: string, filtering: "nearest" | "linear" = "nearest", backgr
   const ids = byPath.get(path);
   if (ids) ids.add(id);
   else byPath.set(path, new Set([id]));
-  return id;
+  return known(id, `"${path}"`);
 }
 
 /** Of all textures of a file together. */
 function stateOf(path: string): TextureState {
+  // Without any, it was given back meanwhile, and nobody has to wait for it
   const states = [...byPath.get(path) ?? []].map((id) => host.textureState(id));
   return states.find((state) => state !== "loaded") ?? "loaded";
 }

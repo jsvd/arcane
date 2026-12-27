@@ -650,6 +650,13 @@ impl SpritePipeline {
         })
     }
 
+    /// See [`Materials::forget`].
+    pub fn forget_in_materials(&mut self, device: &wgpu::Device, textures: &TextureStore, texture: u32) {
+        if let Some(materials) = &mut self.materials {
+            materials.forget(device, textures, texture);
+        }
+    }
+
     pub fn clear_materials(&mut self) {
         self.materials = None;
         self.space_lights = None;

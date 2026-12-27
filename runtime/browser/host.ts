@@ -51,6 +51,7 @@ export function createPageHost(page: PageParts): Host {
   const arrived: { pixels: number; add: () => void }[] = [];
   const loadImage = (id: number, path: string, sampling: { smooth: boolean; srgb: boolean }, background = false) => {
     const broken = (error: unknown) => {
+      if (!images.has(id)) return;
       images.set(id, "failed");
       fail(`The image "${path}" cannot be shown. ${error}`);
       // Distances and normals have no color that would be loud
@@ -59,6 +60,7 @@ export function createPageHost(page: PageParts): Host {
     images.set(id, "loading");
     page.fetchFile(path).then((file) => file.blob()).then(page.decodeImage).then((image) => {
       const add = () => {
+        if (!images.has(id)) return; // Given back meanwhile
         try {
           images.set(id, renderer.addImage(id, image, sampling) ? "loaded" : "failed");
         } catch (error) {
@@ -123,7 +125,10 @@ export function createPageHost(page: PageParts): Host {
     textureState: (id) => images.get(id) ?? "loaded",
     release(kind, id) {
       ids.release(kind, id);
-      if (kind === "target") renderer.removeTarget(id);
+      if (kind === "texture") {
+        images.delete(id);
+        renderer.removeTexture(id);
+      } else if (kind === "target") renderer.removeTarget(id);
       else renderer.removeEffect(id);
     },
     readText(path) {

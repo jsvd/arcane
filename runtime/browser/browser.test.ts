@@ -818,6 +818,7 @@ describe("the host of a page", () => {
         addMaterial: (id, { normal }) => { calls.push(["material", id, normal]); },
         addMesh: (id, { indices }) => { calls.push(["mesh", id, indices.length]); },
         addTarget: (id, width, height, filtering) => { calls.push(["target", id, width, height, filtering]); },
+        removeTexture: (id) => { calls.push(["remove texture", id]); },
         removeTarget: (id) => { calls.push(["remove target", id]); },
         addEffect: (id, effect) => { calls.push(["effect", id, effect]); },
         removeEffect: (id) => { calls.push(["remove effect", id]); },
@@ -853,6 +854,29 @@ describe("the host of a page", () => {
     host.release("target", host.load({ type: "target", width: 8, height: 8, filtering: "linear" }));
     host.release("effect", host.load({ type: "effect", effect: "blur" }));
     assert.deepEqual(calls, [["target", 1, 8, 8, "linear"], ["remove target", 1], ["effect", 1, "blur"], ["remove effect", 1]]);
+  });
+
+  it("frees a texture, also one that is still on its way", async () => {
+    let arrive = (_: string) => {};
+    const [added, removed]: number[][] = [[], []];
+    const { host } = createPage({
+      fetchFile: async () => ({ arrayBuffer: async () => new ArrayBuffer(0), blob: async () => null }),
+      decodeImage: () => new Promise((done) => { arrive = () => done({ width: 1, height: 1 }); }),
+      renderer: { ...createPage().page.renderer, addImage: (id) => { added.push(id); return true; }, removeTexture: (id) => { removed.push(id); } },
+    });
+    const image = { type: "image", path: "a.png", filtering: "nearest" } as const;
+    const id = host.load(image);
+    for (let i = 0; i < 10; i++) await null;
+    host.release("texture", id);
+    arrive("too late");
+    for (let i = 0; i < 10; i++) await null;
+    assert.deepEqual([added, host.load(image)], [[], id + 1]);
+    for (let i = 0; i < 10; i++) await null;
+    arrive("in time");
+    for (let i = 0; i < 10; i++) await null;
+    assert.deepEqual([added, host.textureState(id + 1)], [[id + 1], "loaded"]);
+    host.release("texture", host.load({ type: "color", name: "red", r: 255, g: 0, b: 0, a: 255 }));
+    assert.deepEqual(removed, [id, id + 2]);
   });
 
   it("takes smooth images as colors, and only raw ones as values", async () => {

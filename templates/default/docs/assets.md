@@ -265,3 +265,21 @@ game.onFrame(() => {
 - **Do not let a rule wait for it.** `step` has no loading in it, and tests, `arcane call` and `arcane test` find every picture there at once.
 - **In a browser,** `loadTexture()` does not wait either, and a picture shows when it arrives.
 - **For players,** `arcane build` and `npm run web` pack what the game asks for in its first moments. Name the pictures of later levels with `--include assets/harbor.webp`.
+
+### Giving Memory Back
+
+A picture stays in memory until the game ends, and takes four bytes for each pixel, however small its file is: 2048 by 2048 are 16 MB. `unloadTexture()` frees it. Do that between two levels, not in every frame.
+
+```typescript
+import { loadTexture, preloadTextures, unloadTexture } from "@arcane/runtime/rendering";
+
+function goTo(next: string[], last: string[]): void {
+  for (const path of last) if (!next.includes(path)) unloadTexture(loadTexture(path));
+  preloadTextures(next); // Then a loading screen
+}
+```
+
+- **It is gone for everybody**, because all who ask for a file get the same texture. Give back what no part of the game draws any more.
+- **Do not keep the old number.** Loading the file again gives a new one. Call `loadTexture(path)` where you draw. That is fast, and always right.
+- **Pink with a message in the terminal** means that something still draws with the old number, such as an atlas or a tilemap from the last level. Make those again.
+- **Render targets** have `destroyRenderTarget()`. What only `createMaterial()` loaded stays. A picture that `loadTexture()` gave too can be freed, and the material goes on without it.

@@ -197,6 +197,14 @@ impl RenderBridgeState {
         id
     }
 
+    /// Free a texture. Loading it again gives a new ID, so that nobody draws the new one with the old ID by chance.
+    fn unload_texture(&mut self, id: u32) {
+        self.textures.by_key.retain(|_, known| *known != id);
+        self.images.remove(&id);
+        self.not_needed.remove(&id);
+        self.requests.push(Request::RemoveTexture(id));
+    }
+
     /// What the renderer says about images. The next frame reads it.
     pub fn images_arrived(&mut self, arrived: Vec<(u32, bool)>) {
         for (id, there) in arrived {
@@ -230,6 +238,11 @@ const DISTANCES: Sampling = Sampling { smooth: true, srgb: false };
 #[deno_core::op2(fast)]
 fn op_load_texture(state: &mut OpState, #[string] path: &str, smooth: bool, raw: bool, background: bool) -> u32 {
     bridge(state).texture_file(path, Sampling { smooth, srgb: !raw }, background)
+}
+
+#[deno_core::op2(fast)]
+fn op_unload_texture(state: &mut OpState, id: u32) {
+    bridge(state).unload_texture(id);
 }
 
 /// An [`ImageState`]. What is not an image from a file is always there.
@@ -520,6 +533,7 @@ deno_core::extension!(
     ops = [
         op_load_texture,
         op_texture_state,
+        op_unload_texture,
         op_load_msdf_atlas,
         op_create_solid_texture,
         op_upload_rgba_texture,
@@ -602,6 +616,22 @@ mod tests {
         assert_eq!((next.images[&id], next.images.len()), (ImageState::Loaded, 1));
         next.images_arrived(vec![(id, false)]);
         assert_eq!(next.images[&id], ImageState::Failed);
+    }
+
+    #[test]
+    fn a_texture_that_was_given_back_gets_a_new_id() {
+        let mut b = RenderBridgeState::new(PathBuf::from("/game"));
+        let (id, other) = (b.texture_file("a.png", COLORS, true), b.texture_file("b.png", COLORS, false));
+        b.unload_texture(id);
+        assert!(matches!(b.requests.last(), Some(Request::RemoveTexture(gone)) if *gone == id));
+        b.images_arrived(vec![(id, true)]); // Was on its way
+        assert!(!b.images.contains_key(&id));
+        assert_eq!((b.texture_file("a.png", COLORS, false), b.texture_file("b.png", COLORS, false)), (other + 1, other));
+
+        // New code of the game keeps only what is still there
+        let next = b.trial();
+        let Some(Request::Reload { keep }) = next.requests.last() else { panic!("{:?}", next.requests) };
+        assert_eq!(*keep, HashSet::from([other, other + 1]));
     }
 
     #[test]

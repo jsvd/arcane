@@ -25,8 +25,11 @@ declare module "@arcane/runtime/host" {
        * everything is loaded, and so does every host about what comes from no file.
        */
       textureState(id: number): TextureState;
-      /** Free a render target or stop an effect. */
-      release(kind: "target" | "effect", id: number): void;
+      /**
+       * Free a texture or a render target, or stop an effect. A material goes on without a texture that was freed. Its
+       * image gets a new ID when it is loaded again.
+       */
+      release(kind: "texture" | "target" | "effect", id: number): void;
       /** Read a text file of the game. */
       readText(path: string): string;
       readonly storage: StorageBackend;

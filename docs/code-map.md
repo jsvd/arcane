@@ -294,7 +294,7 @@ arcane/
 │   │   ├── input.ts               — isKeyDown(), isKeyPressed(), getMousePosition()
 │   │   ├── tilemap.ts             — createTilemap(), setTile(), getTile(), drawTilemap()
 │   │   ├── lighting.ts            — setAmbientLight(), addPointLight(), clearLights()
-│   │   ├── texture.ts             — loadTexture(), createSolidTexture(), preloadTextures(), isTextureLoaded(), getLoadingProgress(), getFailedTextures()
+│   │   ├── texture.ts             — loadTexture(), createSolidTexture(), unloadTexture(), preloadTextures(), isTextureLoaded(), getLoadingProgress(), getFailedTextures()
 │   │   ├── mist.ts                — drawMist(): mist on a floor that makes way for whoever walks
 │   │   ├── space-light.ts         — lightSpace(): lamps with a height for levels with several floors
 │   │   ├── material.ts            — createMaterial(): normal and emissive maps for sprites

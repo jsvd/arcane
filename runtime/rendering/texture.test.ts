@@ -1,7 +1,11 @@
 import { describe, it, assert } from "../../runtime/testing/harness.ts";
 import { headless } from "../host/index.ts";
 import type { TextureState } from "../host/types.ts";
-import { getFailedTextures, getLoadingProgress, isTextureLoaded, loadTexture, preloadTextures } from "./texture.ts";
+import { recordFrame } from "../testing/frames.ts";
+import {
+  createRenderTarget, createShaderFromSource, createSolidTexture, createTilemap, drawSprite, drawTilemap, getFailedTextures,
+  getLoadingProgress, isTextureLoaded, loadTexture, preloadTextures, setTile, unloadTexture, uploadRgbaTexture,
+} from "./index.ts";
 
 /** Let the host say this about files while `run` runs. What is not in it is loading. */
 function withStates(states: Record<string, TextureState>, run: () => void): void {
@@ -73,5 +77,67 @@ describe("loading textures", () => {
     assert.equal(isTextureLoaded("twice.png"), false);
     headless!.textureState = real;
     assert.equal(isTextureLoaded("twice.png"), true);
+  });
+});
+
+describe("giving textures back", () => {
+  it("frees the picture and gives it a new number afterwards", () => {
+    const [a, b] = [loadTexture("level/a.png"), loadTexture("level/b.png")];
+    unloadTexture(a);
+    assert.equal(headless!.texture(a), undefined);
+    assert.equal(isTextureLoaded("level/a.png"), false);
+    const again = loadTexture("level/a.png");
+    assert.notEqual(again, a);
+    assert.deepEqual(headless!.texture(again), { type: "image", path: "level/a.png", filtering: "nearest" });
+    assert.deepEqual([loadTexture("level/a.png"), loadTexture("level/b.png")], [again, b]);
+  });
+
+  it("takes solid colors and pixels too, and does nothing the second time", () => {
+    const red = createSolidTexture("level red", { r: 1, g: 0, b: 0, a: 1 });
+    const dot = uploadRgbaTexture("level dot", 1, 1, new Uint8Array(4));
+    for (const id of [red, dot, red, dot]) unloadTexture(id);
+    assert.deepEqual([headless!.texture(red), headless!.texture(dot)], [undefined, undefined]);
+  });
+
+  it("refuses what it does not know, such as a render target", () => {
+    const target = createRenderTarget(8, 8);
+    assert.throws(() => unloadTexture(target), /destroyRenderTarget/);
+    assert.throws(() => unloadTexture(0), /is not from loadTexture/);
+    assert.equal(headless!.texture(target)?.type, "target");
+  });
+
+  it("is only about one filtering of a file", () => {
+    const [crisp, smooth] = [loadTexture("both.png"), loadTexture("both.png", { filtering: "linear" })];
+    unloadTexture(crisp);
+    assert.equal(isTextureLoaded("both.png"), true);
+    assert.equal(loadTexture("both.png", { filtering: "linear" }), smooth);
+  });
+
+  it("shows who still draws it in pink, without its shader, and says so once", () => {
+    const id = loadTexture("level/old.png");
+    const shader = createShaderFromSource("reads numbers", "@fragment fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> { return in.tint; }");
+    unloadTexture(id);
+    const said: string[] = [];
+    const real = console.warn;
+    console.warn = (message: string) => { said.push(message); };
+    try {
+      const { sprites } = recordFrame(() => {
+        drawSprite({ textureId: id, x: 1, y: 2, w: 3, h: 4, shaderId: shader, tint: { r: 0, g: 0, b: 0, a: 1 } });
+        drawSprite({ textureId: id, x: 5, y: 6, w: 7, h: 8 });
+        const map = createTilemap({ textureId: id, width: 1, height: 1, tileSize: 16, atlasColumns: 1, atlasRows: 1 });
+        setTile(map, 0, 0, 1);
+        drawTilemap(map, 0, 0);
+      });
+      assert.equal(sprites.length, 3);
+      for (const sprite of sprites) {
+        assert.deepEqual(headless!.texture(sprite.textureId), { type: "color", name: "__released", r: 255, g: 0, b: 255, a: 255 });
+        assert.deepEqual([sprite.shaderId, sprite.tint.r], [0, 1]);
+      }
+      assert.deepEqual([sprites[0].x, sprites[1].w], [1, 7]);
+    } finally {
+      console.warn = real;
+    }
+    assert.equal(said.length, 1);
+    assert.match(said[0], /"level\/old\.png", is drawn after unloadTexture/);
   });
 });

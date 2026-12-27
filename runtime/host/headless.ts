@@ -56,6 +56,9 @@ export function createHeadlessHost(native: {
   const texture = (asset: Asset, key?: string) =>
     key === undefined ? textures.push(asset) : once(key, () => textures.push(asset));
 
+  /** Other assets have numbers of their own, which can be the same. */
+  const isTexture = (key: string) => /^(image|color|pixels):/.test(key);
+
   let lastFrame: FrameOutput | null = null;
 
   return {
@@ -103,6 +106,7 @@ export function createHeadlessHost(native: {
     release(kind, id) {
       if (kind === "effect") effects.delete(id);
       else delete textures[id - 1];
+      if (kind === "texture") for (const [key, at] of cached) if (at === id && isTexture(key)) cached.delete(key);
     },
     readText: native.readText ?? readTextInNode,
     storage: withFileKeys(createMemoryStorage()),

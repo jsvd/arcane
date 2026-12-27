@@ -179,3 +179,41 @@ fn images_from_the_background_arrive_later_or_when_they_are_needed() {
     renderer.handle(Request::NeedTexture(5));
     assert_eq!((renderer.take_arrived(), renderer.textures.count()), (vec![], 0));
 }
+
+#[test]
+#[ignore] // requires GPU
+fn a_texture_that_is_given_back_is_gone_from_its_material_too() {
+    let mut renderer = Renderer::without_window(64, 64, 1.0).unwrap();
+    let solid = |id, rgba: [u8; 4]| Request::Texture {
+        id, source: TextureSource::Pixels { width: 1, height: 1, rgba: rgba.to_vec() }, sampling: COLOR, background: false,
+    };
+    let (black, glow, other_glow) = (1, 2, 3);
+    renderer.handle(solid(black, [0, 0, 0, 255]));
+    renderer.handle(solid(glow, [255, 0, 0, 255]));
+    renderer.handle(solid(other_glow, [0, 255, 0, 255]));
+    for (id, emissive) in [(1, glow), (2, other_glow)] {
+        renderer.handle(Request::Material { id, material: Material { normal: 0, emissive, emissive_intensity: 1.0 } });
+    }
+    let halves = |renderer: &mut Renderer| {
+        let half = |x, material_id| SpriteCommand { texture_id: black, material_id, ..rect([x, 0.0, 32.0, 64.0], [1.0; 4], 0, None) };
+        let mut frame = Frame { passes: vec![world(vec![half(0.0, 1), half(32.0, 2)], vec![])], ..Default::default() };
+        let png = renderer.take_picture(&mut frame, Default::default()).unwrap();
+        let picture = image::load_from_memory(&png).unwrap().to_rgba8();
+        [16, 48].map(|x| picture.get_pixel(x, 32).0)
+    };
+    assert_eq!(halves(&mut renderer), [[255, 0, 0, 255], [0, 255, 0, 255]]);
+    renderer.handle(Request::RemoveTexture(glow));
+    assert_eq!(halves(&mut renderer), [[0, 0, 0, 255], [0, 255, 0, 255]]);
+
+    // Many large pictures one after another leave nothing behind
+    let before = renderer.textures.count();
+    for id in 10..30 {
+        let source = TextureSource::Pixels { width: 1024, height: 1024, rgba: vec![255; 1024 * 1024 * 4] };
+        renderer.handle(Request::Texture { id, source, sampling: COLOR, background: id % 2 == 0 });
+        renderer.handle(Request::RemoveTexture(id));
+        renderer.add_arrived();
+    }
+    assert_eq!(renderer.textures.count(), before);
+    renderer.handle(Request::RemoveTexture(black));
+    assert_ne!(halves(&mut renderer)[0], [0, 0, 0, 0], "a frame that still draws it goes on");
+}

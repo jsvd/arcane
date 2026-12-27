@@ -10,6 +10,7 @@ All notable changes to Arcane are documented here.
 
 ### Added
 
+- **`unloadTexture(id)`** — frees the memory of a picture that only one level needs. Until now, every picture stayed until the game ended. Four levels with 112 MB of pictures each took 750 MB in a window, and 300 with this. Who still draws the picture sees pink, and the terminal says which one it was. See [Assets](templates/default/docs/assets.md#giving-memory-back)
 - **WebP pictures in the native window** — with and without loss, and with transparent parts, as in a browser. Before, they were pink in a window and in a game made with `arcane build`. `arcane check` and `arcane build` name every JPEG, GIF, BMP and AVIF that the game asks for, because only browsers show those. See [Assets](templates/default/docs/assets.md#individual-textures)
 
 ## [0.28.0] - 2026-12-27

@@ -52,6 +52,7 @@ const builds = {
   "/tools/roguelike/": build("demos/roguelike/roguelike-visual.ts", { debug: true }),
   "/tools/stick/": build("scripts/browser/stick.ts", { debug: true }),
   "/tools/loading/": build("scripts/browser/loading.ts", { debug: true, include: ["scenes/picture.png", "scenes/lossless.webp", "scenes/opaque.webp"] }),
+  "/tools/levels/": build("scripts/browser/levels.ts", { debug: true }),
   "/tools/leaving/": build("scripts/browser/leaving.ts", { debug: true }),
   "/tools/replay/": build("scripts/browser/replay.ts", { debug: true }),
 };
@@ -210,6 +211,30 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     assert.match(problems[0], /gone\.webp/);
     await page.close();
     return `${told.length} frames, progress ${[...new Set(told.map(({ progress }) => progress))].join(", ")}`;
+  },
+
+  async "twelve levels take no more memory than two"() {
+    const page = await browser.open();
+    // How many pictures of this size there are. Nothing else in the game has it
+    await page.call("Page.addScriptToEvaluateOnNewDocument", { source: `
+      window.pictures = { made: 0, there: 0 };
+      const create = GPUDevice.prototype.createTexture;
+      GPUDevice.prototype.createTexture = function (what) {
+        const texture = create.call(this, what);
+        if (what.size[0] === 64 && what.size[1] === 64) {
+          pictures.made++; pictures.there++;
+          const destroy = texture.destroy;
+          texture.destroy = () => { pictures.there--; destroy.call(texture); };
+        }
+        return texture;
+      };` });
+    builds["/tools/levels/"].get("index.html");
+    await page.go(`${server.url}/tools/levels/`);
+    await page.until(`window.__arcaneAgent && ${agent("inspect('level')")} === 12`, "the last level");
+    await page.frames(5);
+    // What both levels use stays, and the other picture is loaded again for each level
+    assert.deepEqual(await page.evaluate("pictures"), { made: 14, there: 2 });
+    await closeClean(page);
   },
 
   async "a field of the page gets its keys, and the game does not"() {

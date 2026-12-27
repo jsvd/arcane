@@ -190,6 +190,11 @@ impl TextureStore {
         self.textures.get(&id).map(|entry| &entry.view)
     }
 
+    /// Free one texture. Not for render targets.
+    pub fn remove(&mut self, id: TextureId) {
+        self.textures.remove(&id);
+    }
+
     /// Free every texture that is not in `keep`.
     pub fn retain(&mut self, keep: &std::collections::HashSet<TextureId>) {
         self.textures.retain(|id, _| keep.contains(id));
