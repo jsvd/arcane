@@ -101,7 +101,7 @@ describe("packing frames", () => {
   it("fills three pictures of a page, and needs more pages for more", () => {
     let seed = 1;
     const random = () => (seed = (seed * 48271) % 2147483647) % 200;
-    const drawings = Array.from({ length: 60 }, () => {
+    const drawings = Array.from({ length: 100 }, () => {
       const colors = Array.from({ length: 400 }, random);
       return { clip: "a", image: draw(400, 380, (x, y) => [colors[(x >> 5) * 13 + (y >> 5)], 10, 10, 255]) };
     });
@@ -110,8 +110,8 @@ describe("packing frames", () => {
     assert.deepEqual([...channels].sort(), [0, 1, 2]);
     assert.ok(result.pages.length > 1);
     const memory = result.pages.reduce((sum, { width, height }) => sum + width * height, 0);
-    assert.ok(memory < 60 * 400 * 380 / 2.5, `${memory}`);
-    for (const i of [0, 31, 59]) assert.deepEqual(unpack(result, "a", i, 400, 380, 200, 380).data, drawings[i].image.data);
+    assert.ok(memory < 100 * 400 * 380 / 2.5, `${memory}`);
+    for (const i of [0, 51, 99]) assert.deepEqual(unpack(result, "a", i, 400, 380, 200, 380).data, drawings[i].image.data);
   });
 
   it("names everything that is wrong at once", () => {
