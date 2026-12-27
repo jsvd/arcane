@@ -6,6 +6,7 @@ All notable changes to Arcane are documented here.
 
 ### Added
 
+- **`arcane docs` and `arcane api`** — the program prints its own guides, functions and types, so an agent reads those of the version that runs. `arcane docs saves#test-it` prints one section, `arcane docs hitstop` finds the sections that have a word, and `arcane api drawSprite SpriteOptions` prints declarations with their comments. The guide and the helpers of new projects use them. See [Agent tooling](docs/agent-tooling.md#cli-tools)
 - **WebP pictures in the native window** — with and without loss, and with transparent parts, as in a browser. Before, they were pink in a window and in a game made with `arcane build`. `arcane check` and `arcane build` name every JPEG, GIF, BMP and AVIF that the game asks for, because only browsers show those. See [Assets](templates/default/docs/assets.md#individual-textures)
 
 ## [0.28.0] - 2026-12-27

@@ -32,7 +32,7 @@ pub fn run(structured: bool) -> Result<()> {
     println!("AI tools will discover your game engine automatically.");
     println!();
     println!("Read AGENTS.md for LLM development guide.");
-    println!("API reference in types/*.d.ts (one file per module).");
+    println!("`arcane docs` lists the guides, and `arcane api` the functions.");
 
     Ok(())
 }

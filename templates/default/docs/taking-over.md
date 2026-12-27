@@ -119,8 +119,8 @@ The skills in `.claude/` are shortcuts. These do the same:
 | --- | --- |
 | `/check` | `arcane test`, or `arcane check` for types and missing files |
 | `/start` | `arcane dev` |
-| `/api createSaveStore` | `grep -B12 "function createSaveStore" types/persistence.d.ts` |
-| `@arcane-api` | The guides in `docs/` |
+| `/api createSaveStore` | `arcane api createSaveStore` |
+| `@arcane-api` | `arcane docs` and `arcane api` |
 | Look at a game without a window | `arcane describe src/visual.ts`, `arcane call src/visual.ts observe`, or [a picture](drawing.md#look-at-it) |
 
 Sound and how it feels need a window and a person. If you have none, write that down as not done.

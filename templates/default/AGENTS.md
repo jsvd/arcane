@@ -6,13 +6,13 @@ You are an expert game developer helping the user build their game with the engi
 
 | You want to | Read |
 | --- | --- |
-| Start a game, or add a large part | [docs/building.md](docs/building.md) |
-| Draw something | [docs/drawing.md](docs/drawing.md) |
-| Add an action, effect or invariant with `defineGame` | [docs/simulation.md](docs/simulation.md) |
-| Change what is saved | [docs/saves.md](docs/saves.md) |
-| Answer notes on the page of `arcane studio` | [docs/studio.md](docs/studio.md) |
-| Call a function of the engine | Its declaration: `grep -B25 "function drawSprite(" types/rendering.d.ts` |
-| Do anything else | The page with that name in `docs/` |
+| Start a game, or add a large part | `arcane docs building` |
+| Draw something | `arcane docs drawing` |
+| Add an action, effect or invariant with `defineGame` | `arcane docs simulation` |
+| Change what is saved | `arcane docs saves` |
+| Answer notes on the page of `arcane studio` | `arcane docs studio` |
+| Call a function of the engine | Its declaration: `arcane api drawSprite SpriteOptions`. `arcane api physics` outlines a module |
+| Do anything else | `arcane docs` lists all guides, and `arcane docs hitstop` finds the sections that have a word |
 
 ## Change a Game That Works
 
@@ -28,12 +28,12 @@ Numbers are in `src/config.ts` or `src/content.ts`, rules in `game.ts` and `rule
    ```bash
    arcane call src/visual.ts execute_action '{"name":"attack"}' execute_action '{"name":"attack"}' get_state
    ```
-   Each action prints its events and what it changed, so one `get_state` at the end is enough. [A game that reads keys](docs/taking-over.md#2-keep-a-baseline) is played with `play_frames`.
+   Each action prints its events and what it changed, so one `get_state` at the end is enough. A game that reads keys is played with `play_frames`, see `arcane docs taking-over#2-keep-a-baseline`.
 4. **Change one thing,** and leave a test behind. `arcane test` checks types and runs all tests. Explain every difference.
-5. **Did the state get another shape?** Raise the version in `src/saves.ts` and add one migration. The test with the old save shows whether it is right. Without `saves.ts`, see [docs/saves.md](docs/saves.md).
+5. **Did the state get another shape?** Raise the version in `src/saves.ts` and add one migration. The test with the old save shows whether it is right. Without `saves.ts`, see `arcane docs saves`.
 6. **Hand over:** commit, and correct `HANDOFF.md`: change or delete what is no longer true, and do not add a report above it. What you did and tested goes into the message of the commit, and what a rule must keep in mind into a comment next to the rule.
 
-[docs/taking-over.md](docs/taking-over.md) helps when something is odd: a game without notes, a failed edit, old recordings.
+`arcane docs taking-over` helps when something is odd: a game without notes, a failed edit, old recordings.
 
 ## Commands
 
@@ -43,6 +43,8 @@ arcane check                      # Types, and whether images and sounds exist
 arcane dev                        # Window with src/visual.ts. Loads saved files. --set level=3 starts elsewhere
 arcane describe src/visual.ts     # The state as text, without a window
 arcane call src/visual.ts <tool>  # Play and look without a window. --help lists the tools
+arcane docs [name]                # Guides of the engine. A link in one works too: arcane docs saves.md#test-it
+arcane api [name]                 # Functions and types of the engine
 arcane understand                 # Outline a game made with defineGame: rules, events, invariants, fields
 ```
 

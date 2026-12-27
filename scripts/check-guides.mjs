@@ -244,8 +244,7 @@ const all = (text, pattern) => [...text.matchAll(pattern)].map((match) => match[
 const MODULE_LISTS = [
   ["scripts/generate-declarations.sh", (text) => all(text, /^ {2}"(\w+):/gm)],
   [`${TEMPLATE}docs/building.md`, (text) => all(between(text, "Imports use `@arcane/runtime/{module}`:", "How the Game Changes"), /`(\w+)`/g)],
-  [`${TEMPLATE}.claude/skills/api/SKILL.md`, (text) => between(text, "## Available Modules\n\n", "\n").split(", ")],
-  [`${TEMPLATE}.claude/agents/arcane-api.md`, (text) => all(text, /^\| \w+ \| `types\/(\w+)/gm)],
+  ["cli/src/commands/api.rs", (text) => all(between(text, "const MODULES", "\n];"), /^ {4}\("(\w+)",/gm)],
   [".claude/agents/ts-runtime.md", (text) => all(between(text, "## Your domain", "## From an action"), /`runtime\/(\w+)\/`/g).filter((name) => name !== "assets")],
 ];
 
@@ -346,6 +345,17 @@ function checkArcane(words, known, complete, fail) {
     if (request.startsWith("{")) { try { JSON.parse(request); } catch (error) { fail(`These arguments are not JSON: ${request}`, error.message); } }
     else if (!PLACEHOLDER.test(request) && !/^json$/.test(request) && !known.tools.has(request)) fail(`There is no MCP tool "${request}"`, suggest(request, known.tools, "tools"));
   }
+  if (name === "docs" && given[0] && !PLACEHOLDER.test(given[0]) && given[0] !== "name") {
+    const [guide, section] = given[0].replace(/^docs\//, "").split("#");
+    const text = known.guides.get(guide.replace(/\.md$/, ""));
+    // A word that no guide has as its name is searched for
+    if (text === undefined) { if (section !== undefined || ![...known.guides.values()].some((other) => other.toLowerCase().includes(guide.toLowerCase()))) fail(`There is no guide "${guide}"`, suggest(guide, known.guides.keys(), "guides")); }
+    else if (section !== undefined && !parse(text).headings.has(section)) fail(`The guide ${guide} has no section #${section}`, suggest(section, parse(text).headings, "headings"));
+  }
+  if (name === "api") for (const word of given) {
+    const names = [...known.modules].flatMap(([module, exported]) => [module, ...exported]);
+    if (!PLACEHOLDER.test(word) && word !== "name" && !names.includes(word)) fail(`The engine has nothing called "${word}"`, suggest(word, names, "names"));
+  }
 }
 
 function checkCommand(words, known, complete, fail) {
@@ -395,6 +405,10 @@ export function checkStatic(repo) {
   const known = {
     surface: commandSurface(repo),
     modules: declaredModules(repo),
+    guides: new Map([...repo.files].flatMap((file) => {
+      const guide = file.match(/^templates\/default\/docs\/([\w-]+)\.md$/)?.[1];
+      return guide ? [[guide, repo.read(file)]] : [];
+    })),
     tools: new Set(all(repo.read("core/src/agent/mcp.rs"), /^\s+name: "(\w+)",/gm)),
     words: new Set(source.flatMap((file) => wordsOf(repo.read(file)))),
     routes: repo.read("core/src/agent/inspector.rs"),

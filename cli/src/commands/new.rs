@@ -3,7 +3,7 @@ use include_dir::{include_dir, Dir};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-static TEMPLATE_DIR: Dir<'static> =
+pub(crate) static TEMPLATE_DIR: Dir<'static> =
     include_dir!("$OUT_DIR/templates/default");
 
 /// Files that replace the src/ of the default template with `--structured`.
@@ -39,7 +39,7 @@ pub fn run(path: &str, structured: bool) -> Result<()> {
     println!("AI tools will discover your game engine automatically.");
     println!();
     println!("Read AGENTS.md for LLM development guide.");
-    println!("API reference in types/*.d.ts (one file per module).");
+    println!("`arcane docs` lists the guides, and `arcane api` the functions.");
     println!();
     println!("Happy game building! 🎮");
 
