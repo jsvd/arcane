@@ -67,6 +67,7 @@ arcane/
 │   │   ├── scripting/
 │   │   │   ├── mod.rs             — Public API: TsModuleLoader, ArcaneRuntime, run_test_file
 │   │   │   ├── module_loader.rs   — TsModuleLoader: TS transpilation via deno_ast
+│   │   │   ├── one_script.rs      — one_script(): joins the modules of a browser build
 │   │   │   ├── runtime.rs         — ArcaneRuntime: V8 + module loader + crypto polyfill
 │   │   │   ├── watchdog.rs        — Stops scripts that run too long
 │   │   │   ├── test_runner.rs     — Runs test files in V8, side by side, with #[op2] result reporting

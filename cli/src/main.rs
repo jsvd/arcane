@@ -171,6 +171,9 @@ enum Commands {
         /// Keep what agents and tests use
         #[arg(long)]
         debug: bool,
+        /// Join all modules into main.js, and give every build the same file names, for hosts that take few files
+        #[arg(long)]
+        one_script: bool,
     },
     /// Pack the drawings of a large figure, one PNG for each frame, into a frame sheet. Needs Node 24
     Frames {
@@ -340,9 +343,9 @@ fn main() -> anyhow::Result<()> {
             let entry = entry.unwrap_or_else(|| "src/visual.ts".to_string());
             commands::build::run(commands::build::Options { entry, out, name, version, id, icon, fullscreen, include })
         },
-        Commands::Web { entry, out, title, icon, include, allow, debug } => {
+        Commands::Web { entry, out, title, icon, include, allow, debug, one_script } => {
             let entry = entry.unwrap_or_else(|| "src/visual.ts".to_string());
-            commands::node::web(commands::node::Web { entry, out, title, icon, include, allow, debug })
+            commands::node::web(commands::node::Web { entry, out, title, icon, include, allow, debug, one_script })
         },
         Commands::Frames { folder, out, scale, check } => commands::node::frames(folder, out, scale, check),
         Commands::Assets { paths, check, page, generate, adapter } => commands::node::assets(paths, check, page, generate, adapter),
