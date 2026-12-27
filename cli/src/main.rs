@@ -174,6 +174,20 @@ enum Commands {
         /// Optional directory or entry file
         path: Option<String>,
     },
+    /// Print a guide, or list all guides. They are those of this version
+    ///
+    /// A link in a guide works too: arcane docs saves.md#test-it
+    Docs {
+        /// Name of the guide, with #section for a part of it. Any other word finds the sections that have it
+        page: Option<String>,
+    },
+    /// Print functions and types with their comments, outline a module, or list the modules
+    ///
+    /// Example: arcane api drawSprite SpriteOptions
+    Api {
+        /// Names of functions, types or modules. A module before a name looks only there
+        names: Vec<String>,
+    },
     /// Browse and select CC0 game assets (sprites & sounds)
     Catalog {
         /// Open a specific pack directly (e.g. "tiny-dungeon" or "digital-audio")
@@ -242,6 +256,8 @@ fn main() -> anyhow::Result<()> {
         Commands::New { name, structured } => commands::new::run(&name, structured),
         Commands::Init { structured } => commands::init::run(structured),
         Commands::Check { path } => commands::check::run(path),
+        Commands::Docs { page } => commands::docs::run(page),
+        Commands::Api { names } => commands::api::run(names),
         Commands::Catalog { pack_id, sounds, browser } => commands::catalog::run(pack_id, sounds, browser),
         Commands::Screenshot { output } => commands::screenshot::run(output),
     }

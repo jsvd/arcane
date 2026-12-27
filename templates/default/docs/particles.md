@@ -107,7 +107,7 @@ spawnEmitter({
 
 ## `burstParticles` / `streamParticles`
 
-For most effects, use these instead of `spawnEmitter()` directly. See `types/particles.d.ts` for full signatures.
+For most effects, use these instead of `spawnEmitter()` directly. `arcane api particles` lists them.
 
 ```typescript
 import { burstParticles, streamParticles, drawAllParticles } from "@arcane/runtime/particles";

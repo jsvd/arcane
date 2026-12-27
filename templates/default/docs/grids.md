@@ -294,7 +294,7 @@ const target = hex(3, -1);   // { q: 3, r: -1, s: -2 }
 
 ### Neighbors & Distance
 
-See `types/rendering.d.ts` for full hex utility functions: `hexNeighbors`, `hexDistance`, `hexRing`, `hexRange`, `hexLineDraw`.
+More for hexes: `arcane api hexNeighbors hexDistance hexRing hexRange hexLineDraw`.
 
 ### Hex Tilemap
 

@@ -41,6 +41,13 @@ describe("scripts/check-guides.mjs", () => {
     finds(ENGINE, "```bash\nnode scripts/verify.mjs headles\n```", /no check "headles"/, /Did you mean headless\?/, 1);
   });
 
+  it("finds names that arcane docs and arcane api cannot print", () => {
+    finds(GAME, "`arcane docs phisics`", /no guide "phisics"/, /Did you mean physics\?/);
+    finds(GAME, "`arcane docs saves.md#test-them`", /no section #test-them/, /Known headings: .*test-it/);
+    finds(ENGINE, "```bash\narcane api rendering drawSprit\n```", /nothing called "drawSprit"/, /drawSprite/, 1);
+    assert.deepEqual(added(GAME, "`arcane docs hitstop`, `arcane docs <name>`, `arcane docs saves#test-it`, `arcane api physics castRay`").problems, []);
+  });
+
   it("finds a headless build that has the renderer, also in the workflows", () => {
     finds("CONTRIBUTING.md", "```bash\ncargo check --no-default-features\n```", /renderer back on/, /cargo check -p arcane-core --no-default-features/, 1);
     finds(".github/workflows/ci.yml", "      - run: cargo test --workspace --no-default-features", /renderer back on/, /-p arcane-core/);

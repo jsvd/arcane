@@ -138,6 +138,7 @@ arcane/
 │   ├── licenses.txt              — What a built game consists of, with all licenses. Written by scripts/licenses.mjs
 │   ├── tests/icon.png            — The icon that the tests of package.rs turn into others
 │   ├── tests/other_version.rs    — What a project of an older version is told
+│   ├── tests/guides.rs           — `arcane docs` and `arcane api` need no project and no other program
 │   ├── tests/test_names.rs       — `arcane test --name` runs one test
 │   ├── tests/test_files.rs       — `arcane test` runs files side by side and prints them in order
 │   ├── tests/type_check.rs       — Which projects `arcane test` and `check` hand to tsc, and files that do not exist
@@ -166,6 +167,8 @@ arcane/
 │   │   │   ├── mcp_bridge.rs      — `arcane mcp` — MCP over stdin and stdout
 │   │   │   ├── screenshot.rs      — `arcane screenshot` — a picture of the running game
 │   │   │   ├── studio.rs          — `arcane studio` — starts the shared page of scripts/studio in Node, from the repository or from the copy in the program
+│   │   │   ├── docs.rs            — `arcane docs` — guides of the template, by name, section or word
+│   │   │   ├── api.rs             — `arcane api` — declarations of the template, by name or module. Also the list of modules
 │           └── catalog.rs         — `arcane catalog` — visual asset browser with persistent cart
 ├── runtime/
 │   ├── index.ts                   — Everything in one import

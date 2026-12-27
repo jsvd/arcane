@@ -127,7 +127,7 @@ const diffRadio = createRadioGroup(100, 140, ["Easy", "Normal", "Hard"], 1);
 
 ## Layout Helpers
 
-`verticalStack()`, `horizontalRow()`, and `anchorPosition()` compute widget positions for stacks, rows, and viewport anchoring. See `types/ui.d.ts` for signatures and options.
+`verticalStack()`, `horizontalRow()`, and `anchorPosition()` compute widget positions for stacks, rows, and viewport anchoring. `arcane api verticalStack horizontalRow anchorPosition` prints their options.
 
 ## Focus / Keyboard Navigation
 

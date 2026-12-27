@@ -26,6 +26,8 @@ All engine operations are available as CLI commands:
 | `arcane init` | Initialize an Arcane project in the current directory. Files that are there stay as they are, and it lists them. Also takes `--structured` |
 | `arcane dev [entry.ts]` | Run game with window, hot-reload. MCP on by default (auto-port), `--mcp-port <port>` to specify, `--no-mcp` to disable, `--inspector <port>` for HTTP inspector |
 | `arcane test [path]` | Discover and run `*.test.ts` files headless in V8. `--name <text>` runs only the tests with this in their name |
+| `arcane docs [name]` | Print a [guide](../templates/default/docs/building.md) of the engine, or list all. `saves#test-it` prints one section, and a word that is no guide finds the sections that have it |
+| `arcane api [name] ...` | Print functions and types with their comments, outline a module, or list the modules. Both work without a project, and are those of the program's version |
 | `arcane studio` | On trial: a page to play a turn-based game, point at things and try what an agent changes. Needs Node 24, and [its guide](../templates/default/docs/studio.md) has the rest. `--port <port>` |
 | `arcane mcp [entry.ts]` | Stdio MCP bridge (JSON-RPC over stdin/stdout). Auto-launches `arcane dev` if needed |
 | `arcane describe <entry.ts>` | Print text description of game state |

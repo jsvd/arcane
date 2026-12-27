@@ -78,4 +78,4 @@ if (flash) {
 
 ## Common Easing Functions
 
-See `types/tweening.d.ts` for all 30 easing functions.
+`arcane api tweening` lists all 30 easing functions.

@@ -176,7 +176,9 @@ fn main() {
     let stamp = format!("{}", hasher.finish());
     fs::write(out_dir.join("template_stamp.txt"), stamp).unwrap();
 
-    // Don't emit cargo:rerun-if-changed — let build.rs always re-run.
-    // This ensures the OUT_DIR is always clean and the template_stamp.txt
-    // is always fresh, preventing stale include_dir! data from being cached.
+    // All of these lie outside of this crate, where cargo looks for no changes by itself. It looks through whole folders.
+    println!("cargo:rerun-if-changed=build.rs");
+    for name in ["templates", "runtime", STUDIO, "catalog"] {
+        println!("cargo:rerun-if-changed={}", find_dir(name).display());
+    }
 }

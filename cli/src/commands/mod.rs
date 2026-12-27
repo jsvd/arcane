@@ -1,8 +1,10 @@
+pub mod api;
 pub mod ask;
 pub mod build;
 pub mod call;
 pub mod test;
 pub mod dev;
+pub mod docs;
 mod reload;
 mod stage;
 pub mod start;

@@ -266,7 +266,7 @@ clearEffects();
 
 ## Custom Shaders
 
-Three tiers of shader usage — from zero-WGSL to full control. See [docs/shaders.md](shaders.md) for the complete guide.
+Three tiers of shader usage — from zero-WGSL to full control. See [Shaders](shaders.md) for the complete guide.
 
 **Tier 1: Effect presets** (most common — no WGSL needed):
 ```typescript

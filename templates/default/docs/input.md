@@ -44,7 +44,7 @@ if (isGamepadConnected()) {
 }
 ```
 
-See `types/input.d.ts` for the full `GamepadButton` and `GamepadAxis` type definitions.
+`arcane api GamepadButton GamepadAxis` prints all of them.
 
 ## Touch
 

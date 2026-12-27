@@ -216,6 +216,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "strsim",
  "tempfile",
  "tiny_http",
  "tokio",
