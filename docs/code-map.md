@@ -268,6 +268,14 @@ arcane/
 │   │   ├── diff.ts                — Diff, computeDiff()
 │   │   ├── query.ts               — query(), get(), has(), filter combinators
 │   │   └── index.ts               — Public API barrel export
+│   ├── net/                      — Games for two over the internet, on trial
+│   │   ├── session.ts             — createSession(): play at once, guess the other player, go back when that was wrong
+│   │   ├── online.ts              — createOnline(): from the link over the lobby to the end of a game
+│   │   ├── panel.ts               — lobbyPanel(): the link, the code and what went wrong, as part of the page
+│   │   ├── key.ts                 — The secret in a link, the code, and closing messages with them
+│   │   ├── channel.ts             — How pages meet: a room on claude.ai, windows of one browser, or a meeting point
+│   │   ├── peer.ts                — A direct connection (WebRTC)
+│   │   └── index.ts               — Barrel export
 │   ├── physics/
 │   │   ├── types.ts               — Physics, Body, Kind, Shape, BodyJoint, Contact, Force
 │   │   ├── physics.ts             — createPhysics(), addBody(), setBody(), addJoint(), addPin(), stepPhysics()
@@ -459,6 +467,7 @@ arcane/
 │   ├── sokoban/                   — Phase 1 demo: grid puzzle + Phase 2a visual demo
 │   ├── sprite-demo/               — Phase 5.5 demo: asset loading validation with sprite sheet + sound
 │   ├── tilemap-showcase/          — Phase 14 demo: layers, auto-tiling, animated tiles
+│   ├── together/                  — Two heads and a ball, for two people with one link each
 │   ├── tower-defense/             — Phase 5 demo: enemy waves that walk around towers, with one distance field for all
 │   ├── two-storey-encounter/      — Acceptance game of the roadmap on two floors, with the saves and recordings of its old revisions
 │   ├── two-storey-ruin/           — Shared test level for height, navigation, sight, authoring and stacked rendering, and a small game on it
@@ -504,6 +513,8 @@ arcane/
 │   ├── check-parity.mjs           — Plays the same games in Node and in embedded V8
 │   ├── generate-native.mjs        — Copies the native shaders and font into runtime/browser/native.ts
 │   ├── check-browser.mjs          — Plays browser builds in Chromium and compares them with Node and the native window
+│   ├── check-online.mjs           — Two Chromium pages play one game with each other, from the link to the end
+│   ├── net/                       — meeting.mjs: where pages find each other before a direct connection
 │   ├── check-desktop.mjs          — Builds a game as a program, deletes the project, and plays it
 │   ├── licenses.mjs               — Writes the licenses of everything in a built game, to cli/licenses.txt
 │   ├── licenses/                  — License texts that crates do not bring along, and those of V8

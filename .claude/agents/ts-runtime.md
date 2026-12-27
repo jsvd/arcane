@@ -23,6 +23,7 @@ The others:
 - `runtime/ui/` — Primitives, shapes, buttons, sliders, toggles, text input, layout, focus
 - `runtime/input/` — Action maps for keyboard, gamepad and touch
 - `runtime/game/` — `createGame()`, HUD shortcuts, entities, collision events
+- `runtime/net/` — Games for two over the internet: lobby by link, rollback, channels, direct connections
 - `runtime/physics/` — Rigid bodies in the state of a game: the solver, joints, rays
 - `runtime/tweening/`, `runtime/particles/` — Tweens, easing, chains, emitters
 - `runtime/spatial/` — Height, stacked surfaces, movement and lines of sight. See `docs/spatial.md`

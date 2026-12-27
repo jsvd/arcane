@@ -48,6 +48,7 @@ MODULES=(
   "scenes:Scenes"
   "persistence:Persistence"
   "procgen:Procedural Generation"
+  "net:Multiplayer"
   "agent:Agent"
   "testing:Testing"
   "host:Host"

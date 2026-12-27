@@ -30,7 +30,7 @@ A project made with `arcane new --structured` has `content.ts` in place of `conf
 **One concept = one file.** Split by what the code does (`combat.ts`, `spawning.ts`, `levels.ts`), not by entity type. Files of your game import each other with the extension: `./config.ts`.
 
 Imports use `@arcane/runtime/{module}`:
-`rendering`, `game`, `input`, `ui`, `state`, `sim`, `physics`, `tweening`, `particles`, `spatial`, `rig`, `pathfinding`, `scenes`, `persistence`, `procgen`, `agent`, `testing`. A game does not need `host`, which talks to Rust.
+`rendering`, `game`, `input`, `ui`, `state`, `sim`, `physics`, `tweening`, `particles`, `spatial`, `rig`, `pathfinding`, `scenes`, `persistence`, `procgen`, `net`, `agent`, `testing`. A game does not need `host`, which talks to Rust.
 
 ### How the Game Changes
 

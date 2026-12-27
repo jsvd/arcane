@@ -1,0 +1,101 @@
+// Node 24. Two real Chromium pages play one game with each other: from the link to the end of the lobby, as tabs and over a
+// direct connection that the meeting point helps to find.
+//
+//   node scripts/check-online.mjs [--pictures <folder>]
+//
+// Everything stays on this computer, so it says nothing about two networks, phones or Safari.
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildBrowser } from "../runtime/browser/build.mjs";
+import { findChrome, launch, serve, SOFTWARE_GPU } from "../runtime/browser/chrome.mjs";
+import { meeting } from "./net/meeting.mjs";
+
+if (!findChrome()) {
+  console.error("There is no Chromium. Install one, or set CHROME_PATH");
+  process.exit(77);
+}
+const at = process.argv.indexOf("--pictures");
+const pictures = at > 0 ? process.argv[at + 1] : null;
+const { files } = buildBrowser({ entry: fileURLToPath(new URL("../demos/together/together-visual.ts", import.meta.url)), debug: true });
+const server = await serve({ "/": files });
+const point = meeting().listen(0);
+await new Promise((done) => point.on("listening", done));
+const meet = `?meet=${encodeURIComponent(`http://localhost:${point.address().port}`)}`;
+// Chromium hides the address of a computer from others behind a name that only works in a real network
+const browser = await launch([...SOFTWARE_GPU, "--disable-features=WebRtcHideLocalIpsWithMdns", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"]);
+
+const TEXT = "document.querySelector('.arcane-lobby')?.hidden === false ? document.querySelector('.arcane-lobby').textContent : ''";
+const press = (page, text) => page.evaluate(`[...document.querySelectorAll('.arcane-lobby button')].find((one) => one.textContent === ${JSON.stringify(text)}).click()`);
+const open = async (address) => {
+  const page = await browser.open({ width: 640, height: 360, newWindow: true });
+  await page.go(address);
+  await page.until("window.__arcanePage?.firstFrame > 0", `the first frame of ${address}`);
+  const key = (type) => (key) => page.call("Input.dispatchKeyEvent", { type, key, code: key });
+  return Object.assign(page, { keyDown: key("rawKeyDown"), keyUp: key("keyUp") });
+};
+
+/** @returns what went on between the host and the guest. */
+async function play(query, code) {
+  const host = await open(`${server.url}/${query}`);
+  if (code) await host.evaluate("document.querySelector('.arcane-lobby input').click()");
+  await press(host, "Play with a friend");
+  await host.until("document.querySelector('.arcane-lobby input[readonly]')", "the link");
+  const link = await host.evaluate("document.querySelector('.arcane-lobby input').value");
+  const picture = async (page, name) => { if (pictures) writeFileSync(join(pictures, name), await page.screenshot()); };
+  await picture(host, `lobby${code ? "-code" : ""}.png`);
+  const before = Date.now();
+  const guest = await open(link);
+  if (code) {
+    await guest.until(`(${TEXT}).includes("has a code for you")`, "the question for the code");
+    const told = await host.evaluate("document.querySelector('.arcane-lobby b').textContent");
+    const tell = async (text) => {
+      await guest.evaluate(`document.querySelector('.arcane-lobby form input').value = ${JSON.stringify(text)}`);
+      await press(guest, "Join");
+    };
+    await tell(told === "0000" ? "1111" : "0000");
+    await guest.until(`(${TEXT}).includes("4 left")`, "the answer to a wrong code");
+    await picture(guest, "wrong-code.png");
+    await tell(told);
+  }
+  const playing = "document.querySelector('.arcane-lobby').hidden";
+  await host.until(playing, "the game of the host");
+  await guest.until(playing, "the game of the guest");
+  const state = (page) => page.evaluate("(({ session, me, phase }) => ({ me, phase, tick: session.tick, settled: session.settled, stats: session.stats, state: session.state }))(__together)");
+  await host.until("__together.session.settled > 100", "a hundred ticks that both know");
+  const took = Date.now() - before;
+  // Each moves on its own page, and both see it
+  await host.keyDown("ArrowRight");
+  await guest.keyDown("ArrowLeft");
+  await host.until("__together.session.state.players[0].x > 300 && __together.session.state.players[1].x < 660", "both players on the page of the host");
+  await guest.until("__together.session.state.players[0].x > 300 && __together.session.state.players[1].x < 660", "both players on the page of the guest");
+  await picture(host, "host.png");
+  await picture(guest, "guest.png");
+  await host.keyUp("ArrowRight");
+  await guest.keyUp("ArrowLeft");
+  await host.until(`__together.session.settled > ${(await state(host)).tick + 200}`, "some more play");
+  const [a, b] = [await state(host), await state(guest)];
+  assert.deepEqual([a.me, b.me, a.stats.corrected, b.stats.corrected], [0, 1, 0, 0]);
+  for (const page of [host, guest]) assert.deepEqual(page.log.filter((line) => /^(error|exception)/.test(line)), []);
+  await guest.close();
+  await host.until(`(${TEXT}).includes("has left")`, "the end", 40_000);
+  await host.close();
+  return { took, a, b };
+}
+
+let failed = 0;
+for (const [name, query, code] of [["two tabs with the link alone", "", false], ["a direct connection, with a code", meet, true]]) {
+  try {
+    const { took, a, b } = await play(query, code);
+    console.log(`passed  ${name}: 100 ticks after ${(took / 1000).toFixed(1)} s, host ${JSON.stringify(a.stats)}, guest ${JSON.stringify(b.stats)}`);
+  } catch (error) {
+    failed++;
+    console.log(`failed  ${name}: ${error.stack}`);
+  }
+}
+await browser.close();
+server.close();
+point.closeAllConnections();
+point.close();
+process.exitCode = failed ? 1 : 0;

@@ -203,6 +203,7 @@ fn map_imports_to(runtime: &Path) -> ImportMap {
         "persistence",
         "procgen",
         "input",
+        "net",
         "game",
         "host",
     ];

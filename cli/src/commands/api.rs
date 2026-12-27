@@ -8,7 +8,7 @@ use super::docs::similar;
 use super::new::TEMPLATE_DIR;
 
 /// Every module of the engine and what is in it. The order is that of the list.
-const MODULES: [(&str, &str); 18] = [
+const MODULES: [(&str, &str); 19] = [
     ("rendering", "sprites, camera, tilemap, lighting, materials, masks, audio, animation, text, shaders, effects, parallax"),
     ("game", "createGame, entities, HUD, collision events, color sprites, widget helpers, transforms"),
     ("input", "action mapping, gamepad, touch"),
@@ -26,6 +26,7 @@ const MODULES: [(&str, &str); 18] = [
     ("procgen", "wave function collapse, constraints, validation"),
     ("agent", "registerAgent, agent protocol, MCP tools"),
     ("testing", "test harness, random play, replay, recorded frames"),
+    ("net", "games for two over the internet, by link: createOnline, lobbyPanel. On trial"),
     ("host", "how the engine talks to Rust. Games do not need it"),
 ];
 

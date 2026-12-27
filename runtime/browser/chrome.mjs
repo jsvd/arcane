@@ -88,9 +88,9 @@ export async function launch(flags = []) {
 
   return {
     version: (await send("Browser.getVersion")).product,
-    /** Open an empty tab. */
-    async open({ width = 800, height = 600, scale = 1, touch = false } = {}) {
-      const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+    /** Open an empty tab. Tabs behind it draw no more, except with `newWindow`. */
+    async open({ width = 800, height = 600, scale = 1, touch = false, newWindow = false } = {}) {
+      const { targetId } = await send("Target.createTarget", { url: "about:blank", newWindow });
       const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
       const call = (method, params) => send(method, params, sessionId);
       const log = [];
