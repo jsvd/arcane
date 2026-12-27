@@ -69,9 +69,9 @@ struct Accepted {
     reset: Option<String>,
 }
 
-fn create_runtime(entry: &Path, bridge: &Bridge) -> ArcaneRuntime {
+fn create_runtime(entry: &Path, bridge: &Bridge) -> Result<ArcaneRuntime> {
     let folder = entry.parent().unwrap_or(Path::new("."));
-    ArcaneRuntime::new_with_render_bridge_and_import_map(bridge.clone(), create_import_map(folder))
+    Ok(ArcaneRuntime::new_with_render_bridge_and_import_map(bridge.clone(), create_import_map(folder)?))
 }
 
 fn execute(runtime: &mut ArcaneRuntime, entry: &Path) -> Result<()> {
@@ -87,7 +87,7 @@ impl Session {
         }
         let folder = entry.parent().unwrap_or(Path::new(".")).to_path_buf();
         let bridge = Rc::new(RefCell::new(RenderBridgeState::new(folder)));
-        let mut runtime = create_runtime(&entry, &bridge);
+        let mut runtime = create_runtime(&entry, &bridge)?;
         start::give(&mut runtime, &options)?;
         execute(&mut runtime, &entry)?;
         start::check(&mut runtime, &options)?;
@@ -196,7 +196,7 @@ impl Session {
         let had_frames = has_frames(&mut self.runtime);
 
         let bridge: Bridge = Rc::new(RefCell::new(self.bridge.borrow().trial()));
-        let mut runtime = create_runtime(&self.entry, &bridge);
+        let mut runtime = create_runtime(&self.entry, &bridge).map_err(|error| (format!("{error:#}"), None))?;
         let (result, stopped) = self.watchdog.run(self.limits.load, &mut runtime, |runtime| {
             start::give(runtime, &self.options).map_err(|error| format!("{error:#}"))?;
             execute(runtime, &self.entry).map_err(|error| format!("{error:#}"))?;

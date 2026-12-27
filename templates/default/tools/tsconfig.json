@@ -5,7 +5,6 @@
     "types": ["node"]
   },
   "include": [
-    "**/*.ts",
-    "../types/**/*.d.ts"
+    "**/*.ts"
   ]
 }

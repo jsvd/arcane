@@ -1,35 +1,38 @@
 // The part of `sculpt()` that needs Node: the script of the guide, its files, workers, and what is painted again.
 // What the pictures show is tested in runtime/assets/sculpture.test.ts, in Node and in embedded V8.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { decodePng } from "../runtime/assets/png.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const temporary = mkdtempSync(join(tmpdir(), "arcane-sculpt-"));
 after(() => rmSync(temporary, { recursive: true, force: true }));
 
-/** A project with these scripts in tools/, and the engine as it is here. */
+// As `arcane run` starts Node
+const env = { ...process.env, NODE_OPTIONS: `--import=${pathToFileURL(join(root, "runtime/node.mjs"))}` };
+const engine = (script) => join(root, "runtime", script);
+
+/** A project with these scripts in tools/, and not the engine, as `arcane new` makes them. */
 function project(name, scripts) {
   const folder = join(temporary, name);
   mkdirSync(join(folder, "tools"), { recursive: true });
-  symlinkSync(join(root, "runtime"), join(folder, "runtime"), "junction");
   writeFileSync(join(folder, "package.json"), '{ "type": "module" }');
   const write = (file, text) => writeFileSync(join(folder, file), text);
   for (const [file, text] of Object.entries(scripts)) write(`tools/${file}`, text);
   const run = (...args) => {
-    const { status, stdout, stderr } = spawnSync(process.execPath, ["--no-warnings", ...args], { cwd: folder, encoding: "utf8" });
+    const { status, stdout, stderr } = spawnSync(process.execPath, ["--no-warnings", ...args], { cwd: folder, encoding: "utf8", env });
     return { status, output: (stdout + stderr).replaceAll("\\", "/").replace(/in [\d.]+ s/, "in 1 s") };
   };
   const files = (at) => (existsSync(join(folder, at)) ? readdirSync(join(folder, at)).sort() : []);
   return { folder, run, write, files, read: (file) => readFileSync(join(folder, file)) };
 }
 
-const CUP = `import { ball, lathe, part, sculpt, without } from "../runtime/assets/sculpt.ts";
+const CUP = `import { ball, lathe, part, sculpt, without } from "@arcane/runtime/assets/sculpt.ts";
 import { RED } from "./colors.ts";
 const cup = [part(without(lathe([0, 0, 0], [[0, 8], [16, 9]]), ball([0, 0, 17], 7)), RED)];
 await sculpt(import.meta.url, { id: "cup", view: { from: "side", tile: 32 }, sprites: { cup: { make: () => cup } } });
@@ -49,7 +52,7 @@ describe("a script that sculpts", () => {
     for (const name of ["stand.0", "stand.7", "walk.0", "walk.7", "pot"]) assert.ok(module.includes(`"${name}": {`), name);
     assert.equal(module.match(/"lantern"/g).length, 64, "a point in each frame of the walk");
     assert.equal(files("src/assets/built").length, 3);
-    assert.equal(run("runtime/assets/build.mjs", "--page", ".arcane/look.png", "src").output, "src/assets/mole.assets.json: up to date\n.arcane/look.png: 17 sprites. Look at it\n");
+    assert.equal(run(engine("assets/build.mjs"), "--page", ".arcane/look.png", "src").output, "src/assets/mole.assets.json: up to date\n.arcane/look.png: 17 sprites. Look at it\n");
     assert.ok(decodePng(read(".arcane/look.png")).height > 300);
   });
 
@@ -61,12 +64,12 @@ describe("a script that sculpts", () => {
     const before = read("src/assets/built/cup.ts");
     const upToDate = "src/assets/cup.assets.json: up to date\nart/cup-above.assets.json: up to date\n";
     assert.deepEqual(run("tools/cup.ts"), { status: 0, output: upToDate });
-    assert.equal(run("runtime/assets/build.mjs", "--check", "src").status, 0);
+    assert.equal(run(engine("assets/build.mjs"), "--check", "src").status, 0);
 
     write("tools/colors.ts", COLORS.replace("210", "40"));
-    const check = run("runtime/assets/build.mjs", "--check", "src");
+    const check = run(engine("assets/build.mjs"), "--check", "src");
     assert.equal(check.status, 1);
-    assert.match(check.output, /src\/assets\/cup\.assets\.json: out of date\. \.\.\/\.\.\/tools\/cup\.ts or style\.json has changed since\. Run node tools\/cup\.ts\n/);
+    assert.match(check.output, /src\/assets\/cup\.assets\.json: out of date\. \.\.\/\.\.\/tools\/cup\.ts or style\.json has changed since\. Run arcane run tools\/cup\.ts\n/);
     assert.match(run("tools/cup.ts").output, /painted 1 frames/);
     assert.notDeepEqual(read("src/assets/built/cup.ts"), before);
 
@@ -83,12 +86,12 @@ describe("a script that sculpts", () => {
     run("tools/cup.ts");
     assert.ok(alpha(sheet()) > 10);
     write("src/assets/style.json", '{ "edges": "hard", "outline": { "color": "#102030" } }');
-    assert.match(run("runtime/assets/build.mjs", "--check", "src").output, /cup\.ts or style\.json has changed since/);
+    assert.match(run(engine("assets/build.mjs"), "--check", "src").output, /cup\.ts or style\.json has changed since/);
     assert.match(run("tools/cup.ts").output, /painted 1 frames/);
     assert.equal(alpha(sheet()), 0);
     const { data } = decodePng(read(sheet()));
     assert.ok(Array.from({ length: data.length / 4 }, (_, i) => [...data.subarray(i * 4, i * 4 + 3)].join()).includes("16,32,48"));
-    assert.equal(run("runtime/assets/build.mjs", "--check", "src").status, 0);
+    assert.equal(run(engine("assets/build.mjs"), "--check", "src").status, 0);
     write("src/assets/style.json", '{ "edges": "soft" }');
     const { status, output } = run("tools/cup.ts");
     assert.equal(status, 1);

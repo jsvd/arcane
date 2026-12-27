@@ -24,7 +24,7 @@ pub fn run(path: Option<String>, name: Option<String>) -> anyhow::Result<()> {
     }
 
     // Create import map once for resolving @arcane/runtime imports
-    let import_map = create_import_map(&root);
+    let import_map = create_import_map(&root)?;
 
     let mut grand_total = TestSummary {
         total: 0,

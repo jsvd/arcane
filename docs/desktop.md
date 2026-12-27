@@ -44,7 +44,7 @@ Only a signature ends this. It needs an account with Apple, and a certificate fo
 
 **It cannot see what comes later**, as in a [browser build](browser.md#what-it-does). A picture that is first loaded in the third level is missing unless `--include` names it. The program then prints which file it could not read.
 
-A file outside of the project, which is the folder with `runtime/` in it, cannot come along.
+A file outside of the project, which is the folder with `package.json` in it, cannot come along.
 
 ## Good to know
 

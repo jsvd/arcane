@@ -31,7 +31,15 @@ const MODULES: [(&str, &str); 18] = [
 
 /// Print declarations, outline modules, or list the modules.
 pub fn run(names: Vec<String>) -> Result<()> {
-    print!("{}", if names.is_empty() { list() } else { look_up(&names)? });
+    if names.is_empty() {
+        print!("{}", list());
+        return Ok(());
+    }
+    let (text, unknown) = look_up(&names);
+    print!("{text}");
+    if !unknown.is_empty() {
+        bail!(unknown.join("\n"));
+    }
     Ok(())
 }
 
@@ -44,14 +52,15 @@ fn list() -> String {
             Guides: `arcane docs`\n"
 }
 
-fn look_up(names: &[String]) -> Result<String> {
+/// What there is of these names, and a sentence about each one that there is not.
+fn look_up(names: &[String]) -> (String, Vec<String>) {
     // As people write them: "@arcane/runtime/ui", "drawRect()"
     let names: Vec<_> = names.iter().map(|name| name.trim_start_matches("@arcane/runtime/").trim_end_matches("()")).collect();
     let module = |name: &str| modules().iter().find(|module| module.name == name);
 
     // `arcane api rendering drawSprite` looks only there
     let only = names.first().and_then(|name| module(name)).filter(|_| names.len() > 1 && module(names[1]).is_none());
-    let mut parts = Vec::new();
+    let (mut parts, mut wrong) = (Vec::new(), Vec::new());
     for name in &names[usize::from(only.is_some())..] {
         if let Some(module) = module(name) {
             parts.push(outline(module));
@@ -59,7 +68,8 @@ fn look_up(names: &[String]) -> Result<String> {
         }
         let homes = homes(name, only);
         if homes.is_empty() {
-            bail!(unknown(name, only));
+            wrong.push(unknown(name, only));
+            continue;
         }
         for (home, original) in homes {
             // Several of one name are ways to call one function
@@ -77,7 +87,7 @@ fn look_up(names: &[String]) -> Result<String> {
     if !more.is_empty() {
         write!(text, "\n// Types in it: arcane api {}\n", more.join(" ")).unwrap();
     }
-    Ok(text)
+    (text, wrong)
 }
 
 /// The modules that declare a name, and what it is called there.
@@ -331,7 +341,10 @@ mod tests {
     use super::*;
 
     fn api(names: &[&str]) -> Result<String> {
-        look_up(&names.iter().map(|name| name.to_string()).collect::<Vec<_>>())
+        match look_up(&names.iter().map(|name| name.to_string()).collect::<Vec<_>>()) {
+            (text, unknown) if unknown.is_empty() => Ok(text),
+            (_, unknown) => Err(anyhow::anyhow!(unknown.join("\n"))),
+        }
     }
 
     #[test]

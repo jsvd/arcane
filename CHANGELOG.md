@@ -4,9 +4,19 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+**The engine is in the `arcane` program, and no longer copied into every game.** `arcane upgrade` moves a game over, and an old game runs as it is until then. See [Upgrading a game](docs/upgrading.md#from-028).
+
+### Changed
+
+- **New projects have no `runtime/`, `types/` and `docs/`** — a project holds only what belongs to the game, and names its version of Arcane in `package.json`. The files that tsc and Node need lie once per version in the cache of the system. A project with a `runtime/` still uses that one, so it can hold a changed engine. Editors, and `tsc` without `arcane check`, do not find `@arcane/runtime` in a new project
+- **`npm run web` calls `arcane web`** in new projects
+
 ### Added
 
+- **`arcane upgrade`** — moves a game to the version of the program: the version in `package.json`, `AGENTS.md`, skills and settings. It replaces and removes only files that are as Arcane made them, and lists those that you changed. See [Upgrading a game](docs/upgrading.md)
+- **`arcane web`, `arcane assets`, `arcane gallery` and `arcane run`** — what were scripts in `runtime/`: the browser build, sprite sheets, the page with everything a game has, and scripts of your own that import the game or `@arcane/runtime`. They need Node 24. See [Agent tooling](docs/agent-tooling.md#cli-tools)
 - **`arcane docs` and `arcane api`** — the program prints its own guides, functions and types, so an agent reads those of the version that runs. `arcane docs saves#test-it` prints one section, `arcane docs hitstop` finds the sections that have a word, and `arcane api drawSprite SpriteOptions` prints declarations with their comments. The guide and the helpers of new projects use them. See [Agent tooling](docs/agent-tooling.md#cli-tools)
+- **The guide says that shapes are not lit** — `drawCircle()` and the others keep their full color in the dark, and always did. See [Lighting](templates/default/docs/rendering.md#lighting)
 - **WebP pictures in the native window** — with and without loss, and with transparent parts, as in a browser. Before, they were pink in a window and in a game made with `arcane build`. `arcane check` and `arcane build` name every JPEG, GIF, BMP and AVIF that the game asks for, because only browsers show those. See [Assets](templates/default/docs/assets.md#individual-textures)
 
 ## [0.28.0] - 2026-12-27

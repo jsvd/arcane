@@ -1,13 +1,11 @@
 # Playing in a Browser
 
-`node runtime/browser/build.mjs` turns a game into static files. The game's TypeScript stays the same. It needs Node 24 and the `runtime/` folder that it lies in, so it works in every project and in a checkout of the engine.
+`arcane web` turns a game into static files. The game's TypeScript stays the same. It needs Node 24. In a checkout of the engine, `node runtime/browser/build.mjs` does the same without `arcane`.
 
 ```sh
-npm run web                              # in a project made with arcane new: builds src/visual.ts into dist/web
+arcane web                               # in a project: builds src/visual.ts into dist/web
 node runtime/browser/build.mjs demos/two-storey-ruin/hunt-visual.ts --out dist/hunt --title "The Hunt"
 ```
-
-A project from before this has no `web` script and needs a newer `runtime/` folder: take both from a new project.
 
 `node scripts/build-pages.mjs` builds six demos and a page that lists them, for [GitHub Pages](publishing-guide.md#playable-demos).
 

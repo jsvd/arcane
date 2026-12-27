@@ -6,11 +6,10 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
 /** The files that `arcane new` writes, without the binary. scripts/smoke-test.sh tries the real one. */
 export function newProject(folder, template = "default") {
-  cpSync(join(root, "templates/default"), folder, { recursive: true });
+  cpSync(join(root, "templates/default"), folder, { recursive: true, filter: (path) => !/templates[\\/]default[\\/](docs|types)$/.test(path) });
   if (template !== "default") {
     rmSync(join(folder, "src"), { recursive: true });
     cpSync(join(root, "templates", template), folder, { recursive: true });
   }
-  cpSync(join(root, "runtime"), join(folder, "runtime"), { recursive: true, filter: (path) => !path.endsWith(".test.ts") });
   return folder;
 }

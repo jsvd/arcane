@@ -89,8 +89,8 @@ playMusic("assets/music/theme.ogg", 0.5);
 ## See Everything You Have
 
 ```bash
-node runtime/assets/gallery.mjs                  # writes .arcane/assets.html, and says the same in words
-node runtime/assets/gallery.mjs --one-file       # with pictures and sounds in it, to send it to a phone
+arcane gallery               # writes .arcane/assets.html, and says the same in words
+arcane gallery --one-file    # with pictures and sounds in it, to send it to a phone
 ```
 
 The page shows every picture, plays every animation of a built sheet and every sound, with its size, loudness, source and license. It plays five seconds of the game and names what is missing, what has no license, and what nobody names in the source. Tap something, write what should change, and copy that for the agent.
@@ -110,7 +110,7 @@ Pictures from several days drift apart: one has an outline and the next has none
 ```
 
 - **`sculpt()` takes edges and outline from it**, so that a new thing fits without being told. A script that says something else keeps that.
-- **`node runtime/assets/gallery.mjs --check`** names every picture that does not fit, and by what, and fails.
+- **`arcane gallery --check`** names every picture that does not fit, and by what, and fails.
 - `"edges": "hard"` is for pixel art, and allows a `palette`: a list of all colors, `["#1c1a2b", "#c8323c"]`.
 - A picture that is different on purpose gets a line in `exceptions`, with the reason.
 
@@ -121,9 +121,9 @@ It checks what can be measured without doubt. Whether two pictures have the same
 For a character with several animations, let the build make the sheet. It checks the art before the game sees it. It needs Node 24, no packages and no network:
 
 ```bash
-node runtime/assets/build.mjs            # every *.assets.json below this folder
-node runtime/assets/build.mjs --check    # write nothing, and fail if a build would
-node runtime/assets/build.mjs --page .arcane/look.png   # also draw all sprites on one page, to look at
+arcane assets                           # every *.assets.json below this folder
+arcane assets --check                   # write nothing, and fail if a build would
+arcane assets --page .arcane/look.png   # also draw all sprites on one page, to look at
 ```
 
 `src/assets/imp.assets.json` says where the pictures come from and what they mean. All positions are whole pixels from the top-left corner of a frame, with y down:
@@ -187,7 +187,7 @@ export default {
 ```
 
 ```bash
-node runtime/assets/build.mjs --generate painted --adapter tools/painter.mjs src/assets/imp.assets.json
+arcane assets --generate painted --adapter tools/painter.mjs src/assets/imp.assets.json
 ```
 
 The picture stays in `generated/` with a record of the tool, its version, its settings and its inputs. Later builds use the picture. When one of these changes, the build stops and asks for a new run.
@@ -205,9 +205,9 @@ The fix stays when the generator runs again. If the cell below it changes, the b
 Scripts that make assets go into `tools/`, and what they write into `src/assets/`. They are no part of the game, so they can use all of Node 24:
 
 ```javascript
-// tools/pot.ts. Run it with: node tools/pot.ts
+// tools/pot.ts. Run it with: arcane run tools/pot.ts
 import { writeFileSync } from "node:fs";
-import { encodePng } from "../runtime/assets/png.mjs";
+import { encodePng } from "@arcane/runtime/assets/png.mjs";
 
 const width = 32, height = 32;
 const data = new Uint8Array(width * height * 4); // red, green, blue and alpha of each pixel
@@ -217,7 +217,7 @@ writeFileSync(new URL("../src/assets/pot.png", import.meta.url), encodePng({ wid
 
 - Commit the script and the picture. `arcane dev` does not run it, and shows a new picture after a restart.
 - `arcane check` checks the types in `tools/` too. What comes from Node may be anything there, until you run `npm install --save-dev @types/node`. `arcane test` and `arcane dev` leave the folder alone.
-- A script can import files of the game, such as `../src/level.ts`. If they need `@arcane/runtime`, start it with `node --import ./runtime/node.mjs tools/pot.ts`, because Node does not know that name.
+- A script can import files of the game, such as `../src/level.ts`. Start it with `arcane run`, because Node alone does not know `@arcane/runtime`.
 - Do not write a painter for figures or things: [there is one](sculpting.md).
 - For a sheet with several frames, write the frames and let [the build](#building-a-sheet-from-sources) put them together.
 

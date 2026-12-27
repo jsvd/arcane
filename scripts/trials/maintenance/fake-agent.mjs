@@ -36,7 +36,7 @@ for (const arm of values.arms.split(",")) {
         + `    ${assert}((look(game) as { phase: string }).phase, "won");\n  });\n});\n`);
     }
     if (step === 10) {
-      writeFileSync(join(project, "build.sh"), arm === "arcane" ? "node --no-warnings runtime/browser/build.mjs src/visual.ts --out dist\n" : "npx vite build\n");
+      writeFileSync(join(project, "build.sh"), arm === "arcane" ? "bin/arcane web --out dist\n" : "npx vite build\n");
       writeFileSync(join(project, "CHANGELOG.md"), "# Changelog\n\n## 1.0.0\n");
       const packageFile = join(project, "package.json");
       writeFileSync(packageFile, readFileSync(packageFile, "utf8").replace('"version": "0.1.0"', '"version": "1.0.0"'));

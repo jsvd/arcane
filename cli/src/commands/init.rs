@@ -87,8 +87,9 @@ mod tests {
     fn files_that_are_there_stay_as_they_are() {
         let folder = tempfile::tempdir().unwrap();
         let read = |path: &str| fs::read_to_string(folder.path().join(path)).unwrap();
-        let own = [".gitignore", "CLAUDE.md", "README.md", "docs/audio.md"];
+        let own = [".gitignore", "CLAUDE.md", "README.md", "tools/tsconfig.json"];
         fs::create_dir(folder.path().join("docs")).unwrap();
+        fs::create_dir(folder.path().join("tools")).unwrap();
         for path in own.iter().chain(&["docs/my-notes.md"]) {
             fs::write(folder.path().join(path), "mine").unwrap();
         }
@@ -98,7 +99,7 @@ mod tests {
         assert_eq!(read("docs/my-notes.md"), "mine");
         // The rest of the project is there
         assert!(read("package.json").contains("moss"));
-        for path in ["AGENTS.md", ".mcp.json", "docs/drawing.md", "src/visual.ts", "types/sim.d.ts", "runtime/sim/index.ts"] {
+        for path in ["AGENTS.md", ".mcp.json", "src/visual.ts", ".claude/settings.json"] {
             assert!(!read(path).is_empty(), "{path}");
         }
         assert!(!folder.path().join(".arcane-init").exists());
@@ -110,7 +111,7 @@ mod tests {
         new::create(new.path(), "moss", true).unwrap();
         assert_eq!(init(empty.path(), "moss", true).unwrap(), Vec::<PathBuf>::new());
         assert_eq!(files(empty.path()), files(new.path()));
-        assert!(files(empty.path()).len() > 100);
+        assert!(files(empty.path()).len() > 15);
     }
 
     /// Every file with its content, by its path in the folder.

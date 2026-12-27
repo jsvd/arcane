@@ -18,9 +18,9 @@ Say in a script what a thing is made of, and get a sheet with every direction an
 A mole that walks with a lantern in eight directions, and a pot:
 
 ```typescript
-// tools/mole.ts. Run it with: node tools/mole.ts
-import { ball, clay, cos, lathe, limb, part, sculpt, sin, without } from "../runtime/assets/sculpt.ts";
-import type { Color, Part, Vec } from "../runtime/assets/sculpt.ts";
+// tools/mole.ts. Run it with: arcane run tools/mole.ts
+import { ball, clay, cos, lathe, limb, part, sculpt, sin, without } from "@arcane/runtime/assets/sculpt.ts";
+import type { Color, Part, Vec } from "@arcane/runtime/assets/sculpt.ts";
 
 const FUR: Color = [98, 88, 122], CREAM: Color = [244, 224, 196], PINK: Color = [240, 146, 150], DARK: Color = [30, 24, 40];
 const TIN: Color = [150, 160, 176], LIGHT: Color = [255, 226, 130], CLAY: Color = [206, 112, 72];
@@ -75,8 +75,8 @@ await sculpt(import.meta.url, {
 Run it, draw everything on one page, and **look at the page**:
 
 ```bash
-node tools/mole.ts                                                # 73 frames, a few seconds 
-node runtime/assets/build.mjs --page .arcane/look.png src/assets  # small sheets enlarged, and below in their own size
+arcane run tools/mole.ts                          # 73 frames, a few seconds 
+arcane assets --page .arcane/look.png src/assets  # small sheets enlarged, and below in their own size
 ```
 
 The game loads what was built, and draws the point (0, 0, 0) of the figure where it stands:
@@ -106,7 +106,7 @@ const dx = down + right, dy = down - right; // on the floor. Divide by Math.hypo
 
 A shadow makes it stand on the floor. Draw one below the sprite: `drawEllipse(x, y, 13, 6, { color: { r: 0, g: 0, b: 0, a: 0.3 }, layer: 0 })`. What stands in front of what is the `depth` of the sprites, from [`drawOrder()`](grids.md).
 
-Commit the script, `mole.assets.json`, `generated/` and `built/`. They are [a sheet like every other](assets.md#building-a-sheet-from-sources), with its checks. The script writes the manifest, so change the script and not the manifest. It paints only if it, or a file of yours that it imports, has changed. So give each figure a script of its own, and put what they share into a third file. `node runtime/assets/build.mjs --check` fails if someone forgot to run one.
+Commit the script, `mole.assets.json`, `generated/` and `built/`. They are [a sheet like every other](assets.md#building-a-sheet-from-sources), with its checks. The script writes the manifest, so change the script and not the manifest. It paints only if it, or a file of yours that it imports, has changed. So give each figure a script of its own, and put what they share into a third file. `arcane assets --check` fails if someone forgot to run one.
 
 ## What There Is
 

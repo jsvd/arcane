@@ -138,6 +138,7 @@ async fn run_test_file_async(
         results: Vec::new(),
     }));
 
+    let project = import_map.project.clone();
     // The same runtime as `arcane describe`, without a window.
     let mut extensions = base_extensions();
     extensions.push(test_runner_ext::init());
@@ -149,7 +150,7 @@ async fn run_test_file_async(
         extensions,
         ..Default::default()
     });
-    prepare(&mut runtime, path.parent().unwrap_or(Path::new(".")).to_path_buf());
+    prepare(&mut runtime, path.parent().unwrap_or(Path::new(".")).to_path_buf(), project);
 
     // Store our state in the op_state so ops can access it
     {

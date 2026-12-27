@@ -2,10 +2,11 @@
   "name": "{{PROJECT_NAME}}",
   "version": "0.1.0",
   "type": "module",
+  "engines": { "arcane": "{{ARCANE_VERSION}}" },
   "private": true,
   "scripts": {
     "dev": "arcane dev",
     "test": "arcane test",
-    "web": "node runtime/browser/build.mjs src/visual.ts --out dist/web"
+    "web": "arcane web"
   }
 }

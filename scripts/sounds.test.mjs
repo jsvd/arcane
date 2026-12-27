@@ -1,27 +1,30 @@
 // The part of `sounds()` and `listen()` that needs Node: the scripts of the guide, their files, and what is made again.
 // What the blocks sound like is tested in runtime/assets/sound.test.ts, in Node and in embedded V8.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const temporary = mkdtempSync(join(tmpdir(), "arcane-sounds-"));
 after(() => rmSync(temporary, { recursive: true, force: true }));
 
-/** A project with these files, and the engine as it is here. */
+// As `arcane run` starts Node
+const env = { ...process.env, NODE_OPTIONS: `--import=${pathToFileURL(join(root, "runtime/node.mjs"))}` };
+const engine = (script) => join(root, "runtime", script);
+
+/** A project with these files, and not the engine, as `arcane new` makes them. */
 function project(name, sources) {
   const folder = join(temporary, name);
   for (const at of ["tools", "src"]) mkdirSync(join(folder, at), { recursive: true });
-  symlinkSync(join(root, "runtime"), join(folder, "runtime"), "junction");
   writeFileSync(join(folder, "package.json"), '{ "type": "module" }');
   const write = (file, text) => writeFileSync(join(folder, file), text);
   for (const [file, text] of Object.entries(sources)) write(file, text);
   const run = (...args) => {
-    const { status, stdout, stderr } = spawnSync(process.execPath, ["--no-warnings", ...args], { cwd: folder, encoding: "utf8" });
+    const { status, stdout, stderr } = spawnSync(process.execPath, ["--no-warnings", ...args], { cwd: folder, encoding: "utf8", env });
     return { status, output: (stdout + stderr).replaceAll("\\", "/") };
   };
   const files = () => (existsSync(join(folder, "src/assets/sounds")) ? readdirSync(join(folder, "src/assets/sounds")).sort() : []);
@@ -30,7 +33,7 @@ function project(name, sources) {
 
 const guide = readFileSync(join(root, "templates/default/docs/making-sounds.md"), "utf8").replaceAll("\r\n", "\n");
 const ofGuide = (name) => new RegExp(`\`\`\`typescript\\n(// tools/${name}\\.ts.*?)\`\`\``, "s").exec(guide)[1];
-const PING = `import { sin, sounds, strike } from "../runtime/assets/sound.ts";
+const PING = `import { sin, sounds, strike } from "@arcane/runtime/assets/sound.ts";
 import { PITCH } from "./pitch.ts";
 await sounds(import.meta.url, { id: "ping", sounds: { ping: { seconds: 0.4, versions: 2, make: (version) => (t) => strike(t, 0.05) * sin(PITCH * version, t) } } });
 `;
@@ -51,7 +54,7 @@ onFrame(() => { if (isKeyDown("ArrowRight") && i % 20 === 0) sound.play("step");
     assert.doesNotMatch(made.output, /Look at:/);
     assert.match(made.output, /src\/assets\/sounds: 9 files, \d+ KB\n$/);
     assert.equal(files().length, 11);
-    const heard = run("--import", "./runtime/node.mjs", "tools/listen.ts");
+    const heard = run("tools/listen.ts");
     assert.match(heard.output, /^\.arcane\/game\.wav\n16 sounds\. The loudest moment is at 6\.\d s/);
     for (const [file, times] of [["step-1", 4], ["step-4", 3], ["hammer-1", 1]]) assert.match(heard.output, new RegExp(`assets/sounds/${file}\\.wav +${times} `));
     assert.equal(read(".arcane/game.wav").toString("latin1", 0, 4), "RIFF");
@@ -64,15 +67,15 @@ onFrame(() => { if (isKeyDown("ArrowRight") && i % 20 === 0) sound.play("step");
     const first = read("src/assets/sounds/ping-1.wav"), again = () => run("tools/ping.ts").output, upToDate = "src/assets/sounds/ping.sounds.json: up to date\n";
     assert.equal(again(), upToDate);
     write("tools/pitch.ts", "export const PITCH = 900;\n");
-    const check = run("runtime/assets/build.mjs", "--check", "src");
+    const check = run(engine("assets/build.mjs"), "--check", "src");
     assert.equal(check.status, 1);
-    assert.equal(check.output, "src/assets/sounds/ping.sounds.json: out of date. ../../../tools/ping.ts has changed since. Run node tools/ping.ts\n");
+    assert.equal(check.output, "src/assets/sounds/ping.sounds.json: out of date. ../../../tools/ping.ts has changed since. Run arcane run tools/ping.ts\n");
     assert.match(again(), /2 files/);
     assert.notDeepEqual(read("src/assets/sounds/ping-1.wav"), first);
     remove("src/assets/sounds/ping-2.wav");
-    assert.match(run("runtime/assets/build.mjs", "--check", "src").output, /ping-2\.wav is missing, or is not what \.\.\/\.\.\/\.\.\/tools\/ping\.ts made/);
+    assert.match(run(engine("assets/build.mjs"), "--check", "src").output, /ping-2\.wav is missing, or is not what \.\.\/\.\.\/\.\.\/tools\/ping\.ts made/);
     assert.match(again(), /2 files/);
-    assert.deepEqual(run("runtime/assets/build.mjs", "--check", "src"), { status: 0, output: upToDate });
+    assert.deepEqual(run(engine("assets/build.mjs"), "--check", "src"), { status: 0, output: upToDate });
   });
 
   it("takes away its own files when a sound is gone, and never one of somebody else", () => {

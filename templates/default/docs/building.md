@@ -6,7 +6,7 @@
 4. **Look at it:** `arcane dev`, or `/start`, which never opens a second window. Saved files load by themselves. [Pictures after certain keys](drawing.md#look-at-it) need no screen.
 5. **Commit,** and go on. Keep [HANDOFF.md](../AGENTS.md#change-a-game-that-works) true.
 
-Assets: `/sprite player spaceship` and `/sound explosion laser` find free packs and write the code. See [assets.md](assets.md). Figures and things of your own come [out of a script](sculpting.md), and so do [sounds](making-sounds.md). `node runtime/assets/gallery.mjs` shows [everything you have](assets.md#see-everything-you-have) on one page.
+Assets: `/sprite player spaceship` and `/sound explosion laser` find free packs and write the code. See [assets.md](assets.md). Figures and things of your own come [out of a script](sculpting.md), and so do [sounds](making-sounds.md). `arcane gallery` shows [everything you have](assets.md#see-everything-you-have) on one page.
 
 **Easy to miss:**
 
@@ -45,4 +45,4 @@ renderWorld(state, ctx.viewport.width, ctx.viewport.height);
 
 ## Scripts of Your Own
 
-Scripts that measure the game or make assets go into `tools/`. `node --import ./runtime/node.mjs tools/measure.ts` lets one import the game. See [Rules in Node](testing.md#rules-in-node).
+Scripts that measure the game or make assets go into `tools/`. `arcane run tools/measure.ts` lets one import the game. See [Rules in Node](testing.md#rules-in-node).

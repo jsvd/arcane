@@ -38,8 +38,8 @@ pub(super) fn base_extensions() -> Vec<deno_core::Extension> {
     vec![arcane_ext::init()]
 }
 
-/// Set up what [`base_extensions`] needs.
-pub(super) fn prepare(runtime: &mut JsRuntime, base_dir: PathBuf) {
+/// Set up what [`base_extensions`] needs, and say where the game is. See [`ImportMap::project`].
+pub(super) fn prepare(runtime: &mut JsRuntime, base_dir: PathBuf, project: Option<String>) {
     {
         let state = runtime.op_state();
         let mut state = state.borrow_mut();
@@ -48,6 +48,10 @@ pub(super) fn prepare(runtime: &mut JsRuntime, base_dir: PathBuf) {
     runtime
         .execute_script("<crypto_polyfill>", CRYPTO_POLYFILL)
         .expect("Failed to install crypto polyfill");
+    if let Some(project) = project {
+        let script = format!("globalThis.__arcaneProject = {};", deno_core::serde_json::Value::from(project));
+        runtime.execute_script("<project>", script).expect("A URL is a string");
+    }
 }
 
 /// Read a text file of the game, such as font metrics.
@@ -134,6 +138,7 @@ impl ArcaneRuntime {
     }
 
     fn create(import_map: ImportMap, base_dir: PathBuf, extensions: Vec<deno_core::Extension>) -> Self {
+        let project = import_map.project.clone();
         let loader = TsModuleLoader::with_import_map(import_map);
         let sources = loader.sources();
         let mut runtime = JsRuntime::new(RuntimeOptions {
@@ -141,7 +146,7 @@ impl ArcaneRuntime {
             extensions,
             ..Default::default()
         });
-        prepare(&mut runtime, base_dir);
+        prepare(&mut runtime, base_dir, project);
         Self { runtime, sources }
     }
 

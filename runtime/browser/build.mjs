@@ -1,4 +1,4 @@
-// Node 24. Build a game as static files that a browser can play.
+// Node 24. Build a game as static files that a browser can play. `arcane web` runs this in a game.
 //
 //   node runtime/browser/build.mjs <entry.ts> --out <folder> [--title <text>] [--icon <file.png>]
 //                                  [--include <file or folder>]... [--allow <feature>]... [--debug]

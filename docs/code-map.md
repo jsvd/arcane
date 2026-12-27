@@ -168,6 +168,10 @@ arcane/
 │   │   │   ├── studio.rs          — `arcane studio` — starts the shared page of scripts/studio in Node, from the repository or from the copy in the program
 │   │   │   ├── docs.rs            — `arcane docs` — guides of the template, by name, section or word
 │   │   │   ├── api.rs             — `arcane api` — declarations of the template, by name or module. Also the list of modules
+│   │   │   ├── engine.rs          — The engine files of this program, and the cache that tsc, Node and games read them from
+│   │   │   ├── node.rs            — `arcane web`, `assets`, `gallery` and `run` — what runs in Node
+│   │   │   ├── upgrade.rs         — `arcane upgrade` — moves a game to this version, and keeps what somebody changed
+│   │   │   ├── released.txt       — What released versions put into a project, for upgrade.rs. Written by scripts/released-files.mjs
 │           └── catalog.rs         — `arcane catalog` — visual asset browser with persistent cart
 ├── runtime/
 │   ├── index.ts                   — Everything in one import
@@ -508,6 +512,7 @@ arcane/
 │   ├── check-stacked-floors.mjs   — Compares stacked floors in a window with reference frames, and clicks on them
 │   ├── check-colors.mjs           — Draws one color with every call that takes one, and reads each back in a window and in Chromium
 │   ├── check-character.mjs        — Compares a lit character of bones behind a masked wall with painted references
+│   ├── released-files.mjs         — Writes down what releases put into a project, for `arcane upgrade`
 │   ├── smoke-test.sh              — Creates, tests and describes new projects from both templates
 │   ├── update-manifest.mjs        — Writes the manifest of the encounter again
 │   ├── prepublish.sh              — Copies what the CLI embeds, before publishing

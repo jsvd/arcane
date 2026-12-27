@@ -56,13 +56,15 @@ pub(crate) fn create(project_dir: &Path, name: &str, structured: bool) -> Result
     if structured {
         use_structured_src(project_dir, name)?;
     }
+    Ok(())
+}
 
-    // Copy runtime into project
-    let runtime_dst = project_dir.join("runtime");
-    match find_runtime_dir() {
-        Some(runtime_src) => copy_runtime_fs(&runtime_src, &runtime_dst),
-        None => copy_embedded_raw(&RUNTIME_DIR, &runtime_dst),
-    }
+/// Parts of the template that stay in this program: `arcane docs` and `arcane api` print them.
+const ONLY_HERE: [&str; 2] = ["docs", "types"];
+
+/// The text of a file of the template in a project with this name.
+pub(crate) fn fill_in(text: &str, project_name: &str) -> String {
+    text.replace("{{PROJECT_NAME}}", project_name).replace("{{ARCANE_VERSION}}", env!("CARGO_PKG_VERSION"))
 }
 
 /// Try to find the template directory on the filesystem (for dev-from-repo).
@@ -108,6 +110,9 @@ fn copy_template_fs(src: &Path, dst: &Path, project_name: &str) -> Result<()> {
         let entry = entry?;
         let src_path = entry.path();
         let file_name = entry.file_name();
+        if src_path.parent().is_some_and(|parent| parent.join("package.json").exists()) && ONLY_HERE.iter().any(|name| file_name == *name) {
+            continue;
+        }
         let dst_path = dst.join(&file_name);
 
         if src_path.is_dir() {
@@ -116,7 +121,7 @@ fn copy_template_fs(src: &Path, dst: &Path, project_name: &str) -> Result<()> {
             let content = fs::read_to_string(&src_path).with_context(|| {
                 format!("Failed to read template file: {}", src_path.display())
             })?;
-            let processed = content.replace("{{PROJECT_NAME}}", project_name);
+            let processed = fill_in(&content, project_name);
             fs::write(&dst_path, processed)?;
 
             #[cfg(unix)]
@@ -155,13 +160,13 @@ fn copy_template_embedded(
         let content = file
             .contents_utf8()
             .with_context(|| format!("Template file not valid UTF-8: {:?}", file_path))?;
-        let processed = content.replace("{{PROJECT_NAME}}", project_name);
+        let processed = fill_in(content, project_name);
         fs::write(&dst_path, processed)?;
     }
 
     for subdir in dir.dirs() {
         // Skip a stale "default" subdirectory (build cache artifact from include_dir)
-        if subdir.path() == Path::new("default") {
+        if subdir.path() == Path::new("default") || ONLY_HERE.iter().any(|name| subdir.path() == Path::new(name)) {
             continue;
         }
         copy_template_embedded(subdir, dst, project_name)?;
@@ -170,56 +175,14 @@ fn copy_template_embedded(
     Ok(())
 }
 
-fn find_runtime_dir() -> Option<PathBuf> {
-    find_repository().map(|root| root.join("runtime"))
-}
-
 /// The engine's repository, if this program or the current directory is in it.
 /// A game has a `runtime/` too, which may be of another version. The templates tell them apart.
 pub(crate) fn find_repository() -> Option<PathBuf> {
-    [std::env::current_exe(), std::env::current_dir()].into_iter().flatten().find_map(|start| {
-        start.ancestors().find(|d| d.join("runtime/state").exists() && d.join("templates/default").exists()).map(Path::to_path_buf)
-    })
+    [std::env::current_exe(), std::env::current_dir()].into_iter().flatten().find_map(|start| repository_above(&start))
 }
 
-/// Copy runtime from filesystem, skipping test files.
-fn copy_runtime_fs(src: &Path, dst: &Path) -> Result<()> {
-    fs::create_dir_all(dst)?;
-    for entry in fs::read_dir(src)? {
-        let entry = entry?;
-        let src_path = entry.path();
-        let file_name = entry.file_name();
-        let dst_path = dst.join(&file_name);
-
-        if src_path.is_dir() {
-            copy_runtime_fs(&src_path, &dst_path)?;
-        } else {
-            // Skip test files
-            if let Some(name) = file_name.to_str() {
-                if name.ends_with(".test.ts") {
-                    continue;
-                }
-            }
-            fs::copy(&src_path, &dst_path)?;
-        }
-    }
-    Ok(())
-}
-
-/// Copy embedded directory to filesystem without template substitution.
-pub(crate) fn copy_embedded_raw(dir: &Dir<'_>, dst: &Path) -> Result<()> {
-    fs::create_dir_all(dst)?;
-    for file in dir.files() {
-        let dst_path = dst.join(file.path());
-        if let Some(parent) = dst_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::write(&dst_path, file.contents())?;
-    }
-    for subdir in dir.dirs() {
-        copy_embedded_raw(subdir, dst)?;
-    }
-    Ok(())
+pub(crate) fn repository_above(start: &Path) -> Option<PathBuf> {
+    start.ancestors().find(|d| d.join("runtime/state").exists() && d.join("templates/default").exists()).map(Path::to_path_buf)
 }
 
 #[cfg(test)]
@@ -235,6 +198,11 @@ mod tests {
             let mcp = std::fs::read_to_string(project.join(".mcp.json")).unwrap();
             let mcp: serde_json::Value = serde_json::from_str(&mcp).unwrap();
             assert_eq!(mcp["mcpServers"][path]["command"], "arcane");
+            assert_eq!(serde_json::from_str::<serde_json::Value>(&package).unwrap()["engines"]["arcane"], env!("CARGO_PKG_VERSION"));
+            // The engine and its guides stay in the program
+            for folder in ["runtime", "types", "docs"] {
+                assert!(!project.join(folder).exists(), "{folder}");
+            }
         }
     }
 }

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 
-use anyhow::{anyhow, bail, Result};
+use anyhow::{bail, Result};
 
 use super::new::TEMPLATE_DIR;
 
@@ -42,7 +42,7 @@ fn read(page: &str) -> Result<String> {
     let name = name.trim_start_matches("./").trim_start_matches("docs/").trim_end_matches(".md");
     let guides = guides();
     let Some((_, guide)) = guides.iter().find(|(other, _)| *other == name) else {
-        return Err(unknown(name, &guides));
+        return search(name, &guides);
     };
     let Some(section) = section else { return Ok(guide.clone()) };
 
@@ -57,9 +57,9 @@ fn read(page: &str) -> Result<String> {
     Ok(lines.join("\n").trim_end().to_string() + "\n")
 }
 
-/// Whoever asks for a word that is not a guide often wants to know which guide has it.
-fn unknown(name: &str, guides: &[(&str, String)]) -> anyhow::Error {
-    let mut message = format!("There is no guide {name:?}.");
+/// The sections that have a word which is not the name of a guide. An error if there are none.
+fn search(name: &str, guides: &[(&str, String)]) -> Result<String> {
+    let mut message = format!("No guide is called {name:?}.");
     let similar = similar(name, guides.iter().map(|(name, _)| *name));
     if !similar.is_empty() {
         write!(message, " Similar: {}.", similar.join(", ")).unwrap();
@@ -80,17 +80,17 @@ fn unknown(name: &str, guides: &[(&str, String)]) -> anyhow::Error {
         }
     }
     if places.is_empty() {
-        return anyhow!("{message} `arcane docs` lists all");
+        bail!("{message} No guide has the word either. `arcane docs` lists all");
     }
     const MOST: usize = 12;
-    write!(message, "\nThese sections have the word:").unwrap();
+    message += " These sections have the word:\n";
     for place in places.iter().take(MOST) {
-        write!(message, "\n  arcane docs {place}").unwrap();
+        writeln!(message, "  arcane docs {place}").unwrap();
     }
     if places.len() > MOST {
-        write!(message, "\n  and {} more", places.len() - MOST).unwrap();
+        writeln!(message, "  and {} more", places.len() - MOST).unwrap();
     }
-    anyhow!(message)
+    Ok(message)
 }
 
 struct Heading<'a> {
@@ -202,7 +202,7 @@ mod tests {
     fn a_wrong_name_leads_to_the_right_page() {
         let error = |page: &str| read(page).unwrap_err().to_string();
         assert!(error("phisics").contains("Similar: physics"), "{}", error("phisics"));
-        assert!(error("hitstop").contains("arcane docs juice#"), "{}", error("hitstop"));
+        assert!(read("hitstop").unwrap().contains("\n  arcane docs juice#"), "a word is no mistake");
         assert!(error("saves#nothing").contains("test-it"), "{}", error("saves#nothing"));
         assert!(error("xyzzy").contains("`arcane docs` lists all"), "{}", error("xyzzy"));
     }

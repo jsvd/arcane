@@ -220,13 +220,13 @@ for (const level of ["hall", "attic"]) console.log(level, corpusText(playCorpus(
 
 ## Rules in Node
 
-`arcane test` gives a test no arguments, files or workers. For a script that needs them, such as the one above, use `tools/` and Node 24. `runtime/node.mjs` tells Node where `@arcane/runtime` is, also in the workers that the script starts:
+`arcane test` gives a test no arguments, files or workers. For a script that needs them, such as the one above, use `tools/` and Node 24. `arcane run` starts it and tells Node where `@arcane/runtime` is, also in the workers and programs that the script starts:
 
 ```bash
-node --import ./runtime/node.mjs tools/measure.ts
+arcane run tools/measure.ts
 ```
 
-Tests run there too: put `--test src/game.test.ts` in place of the script. Drawing calls do nothing there that anyone can see. `arcane check` [checks the types](assets.md#pictures-from-your-own-script) of `tools/`.
+Tests run there too: `arcane run --test src/game.test.ts`. Drawing calls do nothing there that anyone can see. `arcane check` [checks the types](assets.md#pictures-from-your-own-script) of `tools/`.
 
 ## Start at a Level
 
@@ -303,11 +303,11 @@ The camera, tilemaps and lights also answer in tests: `getCamera()` returns what
 
 ## Play the Page
 
-A phone gets the page of `npm run web`, which is another program than the window. This opens it in Chromium with the size, the notch and the fingers of a phone. No graphics card is needed:
+A phone gets the page of `arcane web`, which is another program than the window. This opens it in Chromium with the size, the notch and the fingers of a phone. No graphics card is needed:
 
 ```
-npm run web
-node runtime/browser/play.mjs dist/web '["title", {"tap":[195,500]}, {"wait":1}, {"hold":[[330,780]],"for":1,"picture":"jump"}]'
+arcane web
+arcane run @arcane/runtime/browser/play.mjs dist/web '["title", {"tap":[195,500]}, {"wait":1}, {"hold":[[330,780]],"for":1,"picture":"jump"}]'
 ```
 
 It writes `.arcane/page/title.png` and `jump.png`, prints what the page complains about, and ends with code 1 if there was an error. `--size sideways` turns the phone, and `desk` is a computer. The head of the file lists all steps: keys, waiting, reloading to see whether a save survives, and printing a value.
@@ -316,7 +316,7 @@ It writes `.arcane/page/title.png` and `jump.png`, prints what the page complain
 - **A whole game** needs a script, such as `tools/page.ts`. Play the game in Node with [`playFrame`](#testing-what-is-drawn), give the same fingers to the page, and compare the end:
 
 ```typescript
-import { openPage } from "../runtime/browser/play.mjs";
+import { openPage } from "@arcane/runtime/browser/play.mjs";
 
 const page = await openPage("dist/web");
 await page.stopClock();

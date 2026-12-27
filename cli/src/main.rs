@@ -149,6 +149,80 @@ enum Commands {
         #[arg(long)]
         include: Vec<String>,
     },
+    /// Make a page that plays the game in a browser. Needs Node 24
+    Web {
+        /// Path to the TypeScript entry file (defaults to src/visual.ts)
+        entry: Option<String>,
+        /// Where to put it. An old build there is replaced
+        #[arg(long, default_value = "dist/web")]
+        out: String,
+        /// The title of the page
+        #[arg(long)]
+        title: Option<String>,
+        /// A PNG for the home screen of a phone
+        #[arg(long)]
+        icon: Option<String>,
+        /// A file or folder that the game loads after its first two seconds, relative to the entry. Can be repeated
+        #[arg(long)]
+        include: Vec<String>,
+        /// Build although browsers cannot show this feature. The build names it. Can be repeated
+        #[arg(long)]
+        allow: Vec<String>,
+        /// Keep what agents and tests use
+        #[arg(long)]
+        debug: bool,
+    },
+    /// Build sprite sheets from *.assets.json files, and check that sheets and sounds are up to date. Needs Node 24
+    Assets {
+        /// Folders or files (defaults to the current directory)
+        paths: Vec<String>,
+        /// Write nothing, and fail if something is out of date
+        #[arg(long)]
+        check: bool,
+        /// Also draw all sprites into this PNG, to look at them
+        #[arg(long)]
+        page: Option<String>,
+        /// Make this source of one manifest again, with a program outside of the engine
+        #[arg(long, requires = "adapter")]
+        generate: Option<String>,
+        /// The script that runs that program
+        #[arg(long)]
+        adapter: Option<String>,
+    },
+    /// Make one page with every picture, animation and sound of a game, and say what is wrong with them. Needs Node 24
+    Gallery {
+        /// The folder of the game (defaults to the current directory)
+        folder: Option<String>,
+        /// The entry that is played to see what it loads (defaults to src/visual.ts)
+        #[arg(long)]
+        play: Option<String>,
+        /// Where to put the page. Default: .arcane/assets.html
+        #[arg(long)]
+        out: Option<String>,
+        /// Put pictures and sounds into the page, to send it to a phone
+        #[arg(long)]
+        one_file: bool,
+        /// Write no page, and fail if something is missing or does not fit style.json
+        #[arg(long)]
+        check: bool,
+    },
+    /// Run a script in Node that can import "@arcane/runtime/…" and the game. Needs Node 24
+    ///
+    /// Example: arcane run tools/measure.ts
+    ///
+    /// Scripts of the engine too: arcane run @arcane/runtime/browser/play.mjs dist/web '["title"]'
+    Run {
+        /// The script, or an option of Node such as --test
+        #[arg(allow_hyphen_values = true)]
+        script: String,
+        /// What the script gets
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Move the game in this folder to the version of this program
+    ///
+    /// Replaces and removes only files that are as Arcane made them, and lists the others.
+    Upgrade,
     /// On trial: a page to play a turn-based game, point at things and try what an agent changes. Needs Node 24
     Studio {
         /// Default: 4330, or the next one that is free
@@ -252,6 +326,14 @@ fn main() -> anyhow::Result<()> {
             let entry = entry.unwrap_or_else(|| "src/visual.ts".to_string());
             commands::build::run(commands::build::Options { entry, out, name, version, id, icon, fullscreen, include })
         },
+        Commands::Web { entry, out, title, icon, include, allow, debug } => {
+            let entry = entry.unwrap_or_else(|| "src/visual.ts".to_string());
+            commands::node::web(commands::node::Web { entry, out, title, icon, include, allow, debug })
+        },
+        Commands::Assets { paths, check, page, generate, adapter } => commands::node::assets(paths, check, page, generate, adapter),
+        Commands::Gallery { folder, play, out, one_file, check } => commands::node::gallery(folder, play, out, one_file, check),
+        Commands::Run { script, args } => commands::node::run(script, args),
+        Commands::Upgrade => commands::upgrade::run(),
         Commands::Studio { port } => commands::studio::run(port),
         Commands::New { name, structured } => commands::new::run(&name, structured),
         Commands::Init { structured } => commands::init::run(structured),

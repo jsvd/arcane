@@ -20,21 +20,13 @@ arcane test
 {{PROJECT_NAME}}/
 ├── AGENTS.md             # How to change the game, for agents and people
 ├── HANDOFF.md            # What the next one has to know
-├── docs/                 # Topic guides (coordinates, animation, physics, rendering)
-├── types/
-│   ├── rendering.d.ts    # Sprites, camera, tilemap, lighting, audio, animation, text
-│   ├── game.d.ts         # createGame, entities, HUD, collision events
-│   ├── physics.d.ts      # Rigid bodies, joints, rays, boxes
-│   ├── ui.d.ts           # Buttons, sliders, toggles, text input, layout
-│   ├── input.d.ts        # Action mapping, gamepad, touch
-│   └── ...               # One .d.ts per module
 ├── src/                  # The game. Each file begins with what it is for
 │   ├── game.ts           # Pure game logic (state in, state out)
 │   ├── game.test.ts      # Tests for game logic
 │   ├── visual.ts         # Rendering and input handling, the entry of `arcane dev`
 │   └── assets/           # Sprites and sounds — use /sprite and /sound
 ├── tools/                # Scripts that make assets or measure the game, run with Node
-├── package.json
+├── package.json          # Also names the version of Arcane that the game is for
 ├── tsconfig.json
 └── README.md
 ```
@@ -42,9 +34,10 @@ arcane test
 ## Development
 
 - `arcane dev` — Opens a window with your game. Hot-reloads on save.
-- `npm run web` — Writes the game as a page for browsers into `dist/web`. Needs Node 24. See [Playing in a browser](https://github.com/jsvd/arcane/blob/main/docs/browser.md).
+- `arcane web` — Writes the game as a page for browsers into `dist/web`. Needs Node 24. See [Playing in a browser](https://github.com/jsvd/arcane/blob/main/docs/browser.md).
 - `arcane build` — Makes a program that plays the game, for people without Arcane, into `dist/desktop`. See [A game as a program](https://github.com/jsvd/arcane/blob/main/docs/desktop.md)
 - `arcane docs` and `arcane api` — Print the guides, functions and types of the engine.
+- `arcane upgrade` — Moves the game to a newer Arcane, after `cargo install arcane-engine --locked`.
 - `arcane test` — Discovers and runs `*.test.ts` files headlessly.
 
 ## Game Assets

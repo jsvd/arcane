@@ -61,6 +61,6 @@ export function recordProblems(path) {
   if (script === null) return ["it cannot be read"];
   const from = resolve(folder, script);
   if (!existsSync(from)) return [`there is no ${script}, which made it`];
-  if (codeOf(from) !== code) return [`${script} has changed since. Run node ${shown(from)}`];
-  return changedFiles(folder, files).map((file) => `${file} is missing, or is not what ${script} made. Run node ${shown(from)}`);
+  if (codeOf(from) !== code) return [`${script} has changed since. Run arcane run ${shown(from)}`];
+  return changedFiles(folder, files).map((file) => `${file} is missing, or is not what ${script} made. Run arcane run ${shown(from)}`);
 }

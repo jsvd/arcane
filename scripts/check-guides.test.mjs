@@ -33,7 +33,7 @@ describe("scripts/check-guides.mjs", () => {
   it("finds commands that arcane does not have", () => {
     finds(ENGINE, "```bash\n# In a window\narcane dev game.ts --inspect 4321\n```", /arcane dev has no option --inspect$/, /Did you mean inspector\?/, 2);
     finds(ENGINE, "`arcane dev --inspector on`", /needs a number, not on/, /number/);
-    finds(ENGINE, "`arcane assets list`", /no command "assets"/, /Known commands: .*catalog/);
+    finds(ENGINE, "`arcane sprites list`", /no command "sprites"/, /Known commands: .*catalog/);
     finds(ENGINE, "```bash\narcane inspect game.ts\n```", /arcane inspect needs <path>/, /arcane help inspect/, 1);
     finds(ENGINE, "```bash\ncargo run -- describe game.ts --verbose\n```", /no option --verbose/, /Known options of arcane describe: help, set, verbosity/, 1);
     finds(ENGINE, "```bash\narcane call game.ts list_action\n```", /no MCP tool "list_action"/, /Did you mean list_actions\?/, 1);
@@ -62,6 +62,7 @@ describe("scripts/check-guides.mjs", () => {
     finds("README.md", "[Old](docs/recipes.md)", /docs\/recipes\.md leads nowhere/, /./);
     finds("README.md", "[Tests](CONTRIBUTING.md#run-tests)", /no heading for #run-tests/, /Known headings: .*running-tests/);
     finds(GAME, "[Simulation](../../docs/simulation.md)", /leaves the project/, /GitHub/);
+    finds(GAME, "[Saves](docs/saves.md)", /which a game does not have/, /arcane docs saves/);
     finds("docs/glossary.md", "Call `applyRuleSet(state)`.", /applyRuleSet\(\) is nowhere/, /./);
     finds("AGENTS.md", "Run `/verfy`.", /no skill \/verfy/, /Did you mean verify\?/);
   });
@@ -83,7 +84,7 @@ describe("scripts/check-guides.mjs", () => {
   });
 
   it("lets history name what is gone, but not link to nothing", () => {
-    const old = "`createStore()` in `runtime/systems/rule.ts`, `arcane assets list`, `@arcane/runtime/systems`";
+    const old = "`createStore()` in `runtime/systems/rule.ts`, `arcane sprites list`, `@arcane/runtime/systems`";
     for (const file of ["CHANGELOG.md", "docs/roadmap.md", "docs/technical-decisions.md", "docs/rfcs/0001-one-step.md", "docs/audits/state-ownership.md"]) {
       assert.deepEqual(added(file, old).problems, []);
     }
