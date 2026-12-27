@@ -34,21 +34,15 @@ type Element = {
   setAttribute(name: string, value: string): void; addEventListener(name: string, run: (event: { preventDefault(): void }) => void): void; focus(): void; select(): void;
 };
 type Browser = {
-  document: { createElement(name: string): Element; body: Element };
+  document: { createElement(name: string): Element; querySelector(what: string): Element | null; body: Element };
   location: { href: string; hash: string };
   navigator: { clipboard?: { writeText(text: string): Promise<void> }; share?: (what: { url: string }) => Promise<void>; canShare?: (what: { url: string }) => boolean };
 };
 
 const STYLE = `
-.arcane-lobby { position: fixed; inset: auto 0 max(24px, env(safe-area-inset-bottom)) 0; margin: auto; width: min(420px, calc(100vw - 32px)); box-sizing: border-box; z-index: 10;
+.arcane-lobby { position: absolute; inset: auto 0 12px 0; margin: auto; width: min(420px, 100% - 24px); max-height: calc(100% - 24px); overflow: auto; box-sizing: border-box; z-index: 10;
   padding: 18px; border-radius: 16px; background: var(--lobby-ground, #14161fee); color: var(--lobby-ink, #f4f1ea); font: 17px/1.4 system-ui, sans-serif; display: grid; gap: 12px; touch-action: manipulation; }
 .arcane-lobby[hidden] { display: none; }
-.arcane-lobby { max-height: calc(100dvh - 24px); overflow: auto; }
-@media (max-height: 440px) {
-  .arcane-lobby { inset-block-end: 12px; padding: 12px; gap: 8px; font-size: 16px; }
-  .arcane-lobby b { font-size: 28px; }
-  .arcane-lobby input:not([type=checkbox]), .arcane-lobby button { min-height: 44px; padding-block: 4px; }
-}
 .arcane-lobby p { margin: 0; text-align: center; }
 .arcane-lobby b { display: block; font-size: 40px; letter-spacing: .2em; text-indent: .2em; line-height: 1.2; }
 .arcane-lobby input:not([type=checkbox]) { font: inherit; width: 100%; box-sizing: border-box; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid #7a7f94; background: #0006; color: inherit; text-align: center; user-select: text; -webkit-user-select: text; }
@@ -57,7 +51,15 @@ const STYLE = `
 .arcane-lobby :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .arcane-lobby div { display: flex; gap: 10px; }
 .arcane-lobby label { display: flex; gap: 10px; align-items: center; justify-content: center; min-height: 44px; cursor: pointer; }
-.arcane-lobby label input { width: 22px; height: 22px; }`;
+.arcane-lobby label input { width: 22px; height: 22px; }
+/* While somebody plays alone, it leaves as much of the picture as it can */
+.arcane-lobby.off { inset: 12px 0 auto 0; width: fit-content; padding: 8px; display: flex; flex-wrap: wrap; justify-content: center; font-size: 16px; }
+.arcane-lobby.off label { padding-inline: 8px; }
+@media (max-height: 440px) {
+  .arcane-lobby { padding: 12px; gap: 8px; font-size: 16px; }
+  .arcane-lobby b { font-size: 28px; }
+  .arcane-lobby input:not([type=checkbox]), .arcane-lobby button { min-height: 44px; padding-block: 4px; }
+}`;
 
 /**
  * A panel over the game for everything before and after it: opening a lobby, sending the link, the code, and what went wrong.
@@ -87,7 +89,8 @@ export function lobbyPanel<S, I, Setup>(online: Online<S, I, Setup>, options: Re
   const panel = make("section", { className: "arcane-lobby" });
   panel.setAttribute("aria-live", "polite");
   const style = make("style", { textContent: STYLE });
-  document.body.append(style, panel);
+  // Beside the buttons of a phone, and not over them
+  (document.querySelector("main") ?? document.body).append(style, panel);
 
   let shown = "";
   let withCode = false;
@@ -148,6 +151,7 @@ export function lobbyPanel<S, I, Setup>(online: Online<S, I, Setup>, options: Re
       if (now === shown) return;
       shown = now;
       panel.hidden = phase === "playing";
+      panel.className = `arcane-lobby ${phase}`;
       panel.replaceChildren(...(phase === "playing" ? [] : views[phase]()));
     },
     remove() {

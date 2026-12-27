@@ -28,8 +28,35 @@ const browser = await launch([...SOFTWARE_GPU, "--disable-features=WebRtcHideLoc
 
 const TEXT = "document.querySelector('.arcane-lobby')?.hidden === false ? document.querySelector('.arcane-lobby').textContent : ''";
 const press = (page, text) => page.evaluate(`[...document.querySelectorAll('.arcane-lobby button')].find((one) => one.textContent === ${JSON.stringify(text)}).click()`);
+/** What a page on claude.ai has, as far as claudeRoom uses it: everybody hears all slots of everybody, 30 times a second. */
+const ROOM = `if (location.search.includes("room")) globalThis.claude = { async use() { return { async join(name) {
+  if (!/^[a-z0-9][a-z0-9_.-]{0,47}$/.test(name)) throw new Error("invalid_argument");
+  const channel = new BroadcastChannel("room " + name), peer = Math.random().toString(36), own = {}, all = new Map(), handlers = new Set();
+  let waits = false;
+  const tell = (type, one) => { for (const handler of handlers) handler({ joined: [], updated: [], left: [], [type]: [one] }); };
+  const send = () => { waits = false; channel.postMessage([peer, own]); };
+  channel.onmessage = ({ data: [from, presence] }) => {
+    const isNew = !all.has(from);
+    all.set(from, presence);
+    tell(isNew ? "joined" : "updated", { peer: from, sameTab: false, presence });
+    if (isNew) send();
+  };
+  send();
+  return {
+    async presence(patch) {
+      const next = Object.assign({}, own, patch);
+      if (JSON.stringify(next).length > 4096) throw new Error("invalid_argument");
+      Object.assign(own, patch);
+      tell("updated", { peer, sameTab: true, presence: own });
+      if (!waits) waits = !!setTimeout(send, 33);
+    },
+    onPeers(handler) { handlers.add(handler); return () => handlers.delete(handler); },
+    async leave() { channel.close(); },
+  };
+} }; } }`;
 const open = async (address) => {
   const page = await browser.open({ width: 640, height: 360, newWindow: true });
+  await page.call("Page.addScriptToEvaluateOnNewDocument", { source: ROOM });
   await page.go(address);
   await page.until("window.__arcanePage?.firstFrame > 0", `the first frame of ${address}`);
   const key = (type) => (key) => page.call("Input.dispatchKeyEvent", { type, key, code: key });
@@ -85,7 +112,7 @@ async function play(query, code) {
 }
 
 let failed = 0;
-for (const [name, query, code] of [["two tabs with the link alone", "", false], ["a direct connection, with a code", meet, true]]) {
+for (const [name, query, code] of [["two windows with the link alone", "", false], ["a room as on claude.ai, with a code", "?room=1", true], ["a direct connection, with a code", meet, true]]) {
   try {
     const { took, a, b } = await play(query, code);
     console.log(`passed  ${name}: 100 ticks after ${(took / 1000).toFixed(1)} s, host ${JSON.stringify(a.stats)}, guest ${JSON.stringify(b.stats)}`);

@@ -18,7 +18,7 @@ setTouchControls(createInputMap({ left: ["ArrowLeft"], right: ["ArrowRight"], ju
 
 /** How this page finds others: with `?meet=<address>` over a meeting point, in an artifact over its room, and else other windows. */
 const page = globalThis as unknown as { claude?: unknown; GAME_ADDRESS?: string };
-const { meet } = startOptions({ meet: "" });
+const { meet } = startOptions({ meet: "", room: 0 }); // For scripts/check-online.mjs
 const online = createOnline<Match, Press, null>({
   rules: { start: newMatch, step, idle: IDLE },
   ...(meet ? { through: meetingPoint(meet), direct: { iceServers: [] } } : { through: page.claude ? claudeRoom : tabs }),
