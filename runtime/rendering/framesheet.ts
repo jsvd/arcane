@@ -15,7 +15,7 @@ import type { SpriteOptions, TextureId } from "./types.ts";
 export type FrameSheetFile = Readonly<{
   format: "arcane.frames";
   version: 2;
-  /** The pages are gray pictures of numbers of colors. */
+  /** The pages are pictures of numbers of colors. */
   colors: 256;
   /** Width of all pages in pixels. */
   width: number;

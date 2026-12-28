@@ -119,7 +119,7 @@ fn a_texture_of_one_channel_keeps_its_values() {
     renderer.handle(Request::Texture {
         id: 1, source: TextureSource::Pixels { width: 3, height: 2, rgba }, sampling: numbers, background: false,
     });
-    // A gray picture and one with colors, in the background. Red of the second one is what counts
+    // One with a palette and one with colors, in the background
     let file = |name: &str| TextureSource::File(format!("{}/../scripts/browser/scenes/{name}", env!("CARGO_MANIFEST_DIR")));
     for (id, name) in [(2, "dancer-sheet/dancer-0.png"), (3, "opaque.webp")] {
         renderer.handle(Request::Texture { id, source: file(name), sampling: numbers, background: true });

@@ -1646,7 +1646,7 @@ declare module "@arcane/runtime/rendering" {
   export type FrameSheetFile = Readonly<{
       format: "arcane.frames";
       version: 2;
-      /** The pages are gray pictures of numbers of colors. */
+      /** The pages are pictures of numbers of colors. */
       colors: 256;
       /** Width of all pages in pixels. */
       width: number;
@@ -4814,9 +4814,10 @@ declare module "@arcane/runtime/rendering" {
    * @param options - Optional texture loading options.
    * @param options.filtering - Texture filtering mode. Default: "nearest" (crisp pixels).
    * @param options.format - `"r8"` is for values that a shader reads, such as numbers of colors, and not for colors. It keeps
-   *   only red, as it is in the file, in one byte for each pixel in place of four. Save the file as a gray picture: without
-   *   colors it is smaller too. In a shader, `textureLoad(t_diffuse, at, 0).r` is the value divided by 255, and without a
-   *   shader the picture is red. Default: "rgba8".
+   *   only red, as it is in the file, in one byte for each pixel in place of four. Do not save the file as a gray PNG: an
+   *   iPhone changes its values. A lossless WebP, a PNG with a palette and one with RGB keep them. In a shader,
+   *   `textureLoad(t_diffuse, at, 0).r` is the value divided by 255, and without a shader the picture is red.
+   *   Default: "rgba8".
    * @returns Texture handle for use with drawSprite(), createTilemap(), etc.
    *
    * **Filtering modes:**

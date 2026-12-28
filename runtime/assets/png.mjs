@@ -93,10 +93,14 @@ function chunk(type, content) {
 /** Write an image as an 8-bit RGBA PNG. */
 export const encodePng = (image) => encode(image, 6);
 
-/** Write an image with one byte for each pixel as a gray PNG. */
-export const encodeGrayPng = (image) => encode(image, 0);
+/**
+ * Write an image with one byte for each pixel, whose values are numbers and no colors. Its palette gives each number the
+ * gray with that value. A gray PNG would do, but WebKit converts those: on an iPhone, 27 became 25.
+ */
+export const encodeNumbersPng = (image) =>
+  encode(image, 3, chunk("PLTE", Buffer.from(Array.from({ length: 256 }, (_, number) => [number, number, number]).flat())));
 
-function encode({ width, height, data }, type) {
+function encode({ width, height, data }, type, palette = Buffer.alloc(0)) {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
@@ -104,5 +108,5 @@ function encode({ width, height, data }, type) {
   const rowBytes = width * VALUES[type];
   const rows = Buffer.alloc((rowBytes + 1) * height);
   for (let y = 0; y < height; y++) rows.set(data.subarray(y * rowBytes, (y + 1) * rowBytes), y * (rowBytes + 1) + 1);
-  return Buffer.concat([SIGNATURE, chunk("IHDR", header), chunk("IDAT", deflateSync(rows, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
+  return Buffer.concat([SIGNATURE, chunk("IHDR", header), palette, chunk("IDAT", deflateSync(rows, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
 }

@@ -50,7 +50,8 @@ impl TextureSource {
                     .map_err(|e| format!("Failed to decode texture {path}: {e}. Pictures are PNG or WebP"))?;
                 let size = (image.width(), image.height());
                 let pixels = match image {
-                    image::DynamicImage::ImageLuma8(gray) if red => gray.into_raw(),
+                    // Without four bytes for each pixel in between. A page of a frame sheet is one of these
+                    image::DynamicImage::ImageRgb8(rgb) if red => rgb.into_raw().into_iter().step_by(3).collect(),
                     image => every_fourth(image.into_rgba8().into_raw()),
                 };
                 Ok((size.0, size.1, pixels))
