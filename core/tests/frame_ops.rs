@@ -106,8 +106,8 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
     assert_eq!((screen.sprites[0].layer, screen.sprites[0].flip_y), (-5, true));
 
     // Requests, in the order in which the game made them.
-    const COLORS: Sampling = Sampling { smooth: false, srgb: true };
-    const VALUES: Sampling = Sampling { smooth: false, srgb: false };
+    const COLORS: Sampling = Sampling { smooth: false, srgb: true, red: false };
+    const VALUES: Sampling = Sampling { smooth: false, srgb: false, red: false };
     let [color, image, target, shader, effect, normal, emissive, material, smooth] = &b.requests[..] else { panic!("{:?}", b.requests) };
     assert!(matches!(color, Request::Texture { id: 1, sampling: COLORS, source: TextureSource::Pixels { rgba, .. }, background: false }
         if *rgba == [255, 0, 0, 128]));
@@ -122,7 +122,7 @@ fn a_frame_reaches_the_renderer_whole_and_in_order() {
         if *rgba == [1, 2, 3, 4]));
     assert!(matches!(material, Request::Material { id: 1, material: Material { normal: 4, emissive: 5, emissive_intensity: 0.5 } }));
     // The same image again, with other filtering. Its colors are still colors.
-    assert!(matches!(smooth, Request::Texture { id: 6, sampling: Sampling { smooth: true, srgb: true }, source: TextureSource::File(path), background: false }
+    assert!(matches!(smooth, Request::Texture { id: 6, sampling: Sampling { smooth: true, srgb: true, red: false }, source: TextureSource::File(path), background: false }
         if Path::new(path) == Path::new("/game/hero.png")), "{smooth:?}");
     // The sound file is missing, so only the command to play it is left.
     assert!(matches!(&b.audio[..], [AudioCommand::PlaySound { sound_id: 1, bus: AudioBus::Music, pan: -1.0, .. }]));

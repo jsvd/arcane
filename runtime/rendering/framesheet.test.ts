@@ -9,16 +9,17 @@ import {
 
 const FILES: Record<string, string> = {
   "assets/hero.json": JSON.stringify({
-    format: "arcane.frames", version: 1, colors: 256, width: 512, scale: 0.5,
+    format: "arcane.frames", version: 2, colors: 256, width: 512, scale: 0.5,
     pages: [{ file: "hero-0.png", height: 256 }, { file: "hero-1.png", height: 128 }],
     clips: {
-      walk: { fps: 10, loop: true, frames: [[0, 0, 128, 64, 40, 96, -20, -100, 1, 2, 0, 32, 30, 4, -10, -4], [0, 1, 2, 4, 8, 8, 0, 0]], points: { hand: [[30, -60], null] } },
+      walk: { fps: 10, loop: true, frames: [[0, 128, 64, 40, 96, -20, -100, 1, 0, 32, 30, 4, -10, -4], [0, 2, 4, 8, 8, 0, 0]], points: { hand: [[30, -60], null] } },
       hit: { fps: 10, loop: false, frames: [[], [], []] },
     },
   }),
   "level.txt": "a\nb",
   "broken.json": "{",
   "other.json": "{}",
+  "old.json": JSON.stringify({ format: "arcane.frames", version: 1 }),
 };
 
 /** Files that are only here. */
@@ -55,9 +56,9 @@ describe("frame sheets", () => {
     const seen = sprites.map(({ x, y, w, h, layer, uv }) => ({ x, y, w, h, layer, uv }));
     assert.deepEqual(seen, [
       { x: 260, y: 200, w: 80, h: 192, layer: 3, uv: { x: 0.25, y: 0.25, w: 0.078125, h: 0.375 } },
-      { x: 280, y: 392, w: 60, h: 8, layer: 3, uv: { x: 4, y: 0.25, w: 0.05859375, h: 0.03125 } }, // The third picture of page 1
+      { x: 280, y: 392, w: 60, h: 8, layer: 3, uv: { x: 0, y: 0.25, w: 0.05859375, h: 0.03125 } },
     ]);
-    assert.deepEqual(headless!.texture(sprites[1].textureId), { type: "image", path: "assets/hero-1.png", filtering: "nearest", raw: true });
+    assert.deepEqual(headless!.texture(sprites[1].textureId), { type: "image", path: "assets/hero-1.png", filtering: "nearest", red: true });
   });
 
   it("mirrors around the pivot", () => {
@@ -90,6 +91,7 @@ describe("frame sheets", () => {
     assert.throws(() => drawSheetFrame(hero, "walk", 2, { x: 0, y: 0 }), /has frames 0 to 1, and no 2/);
     assert.throws(() => placeSheetPoint(hero, "walk", 0, "foot", { x: 0, y: 0 }), /no point "foot"\. It has hand/);
     assert.throws(() => withFiles(() => loadFrameSheet("other.json")), /not a frame sheet/);
+    assert.throws(() => withFiles(() => loadFrameSheet("old.json")), /old\.json is not a frame sheet .* Pack the frames again/);
   });
 
   it("is loaded once, counts for a loading screen, and can be given back", () => {

@@ -311,12 +311,14 @@ declare module "@arcane/runtime/host" {
   /** What {@link Host.load} can load. Paths are relative to the game's entry file. */
   export type Asset = 
   /** `raw` values are data, such as normals. Without it they are sRGB colors. */
+  /** `red` keeps only that channel, `raw`, in one byte for each pixel. */
   /** From the `background`, it may arrive some frames later. Any other is asked for because the next frame draws with it. */
   {
       type: "image";
       path: string;
       filtering: "nearest" | "linear";
       raw?: boolean;
+      red?: boolean;
       background?: boolean;
   }
   /** Channels from 0 to 255. */

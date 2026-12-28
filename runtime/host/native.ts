@@ -13,7 +13,7 @@ export function createNativeHost(ops: Ops): Host {
     submitFrame: (frame) => submitFrame(ops, frame),
     load(asset) {
       switch (asset.type) {
-        case "image": return ops.op_load_texture(asset.path, asset.filtering === "linear", !!asset.raw, !!asset.background);
+        case "image": return ops.op_load_texture(asset.path, asset.filtering === "linear", !!asset.raw, !!asset.red, !!asset.background);
         case "color": return ops.op_create_solid_texture(asset.name, asset.r, asset.g, asset.b, asset.a);
         case "pixels":
           return ops.op_upload_rgba_texture(asset.name, asset.width, asset.height, asset.rgba, asset.filtering === "linear", !!asset.raw);

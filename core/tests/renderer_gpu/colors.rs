@@ -60,7 +60,7 @@ fn text_has_no_seam_between_letter_and_outline() {
     let mut stage = Stage::new();
     // The distance to the edge of a letter grows by one pixel for each pixel to the right, and is 0 in the middle
     let distances: Vec<[u8; 4]> = (0..64).map(|x| [x * 4, x * 4, x * 4, 255]).collect();
-    stage.texture(EDGE, [64, 1], &distances, Sampling { smooth: true, srgb: false }).unwrap();
+    stage.texture(EDGE, [64, 1], &distances, Sampling { smooth: true, srgb: false, red: false }).unwrap();
     let [r, g, b, a] = COLOR_PICKED;
     let look = |stage: &mut Stage, outline: f32, shadow: f32, tint| {
         let gpu = &stage.gpu;

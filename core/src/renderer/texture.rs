@@ -56,6 +56,15 @@ pub struct Sampling {
     pub smooth: bool,
     /// Convert colors from sRGB to linear light. False for data such as distances and normals.
     pub srgb: bool,
+    /// Keep only this channel, in one byte for each pixel. For values that are no colors, so never with `srgb`.
+    pub red: bool,
+}
+
+impl Sampling {
+    /// Bytes for each pixel of a texture.
+    fn bytes(self) -> u32 {
+        if self.red { 1 } else { 4 }
+    }
 }
 
 /// Whether a sample of an image can be partly transparent. Runs until the first such pixel. Smooth sampling makes
@@ -110,7 +119,7 @@ impl TextureStore {
         id
     }
 
-    /// Upload RGBA pixels under an ID. An image that the GPU cannot hold is refused.
+    /// Upload pixels under an ID, RGBA or only red. An image that the GPU cannot hold is refused.
     pub fn upload(
         &mut self,
         device: &wgpu::Device,
@@ -121,7 +130,7 @@ impl TextureStore {
         size: [u32; 2],
         sampling: Sampling,
     ) -> Result<(), String> {
-        let soft = has_soft_pixels(pixels, sampling.smooth);
+        let soft = !sampling.red && has_soft_pixels(pixels, sampling.smooth);
         self.upload_known(device, queue, bind_group_layout, id, pixels, size, sampling, soft)
     }
 
@@ -141,8 +150,9 @@ impl TextureStore {
         if !(1..=max).contains(&width) || !(1..=max).contains(&height) {
             return Err(format!("Texture {id} is {width}x{height}. Each side has to be from 1 to {max} pixels"));
         }
-        if pixels.len() as u64 != 4 * u64::from(width) * u64::from(height) {
-            return Err(format!("Texture {id} has {} bytes, not four per pixel for {width}x{height}", pixels.len()));
+        let bytes = sampling.bytes();
+        if pixels.len() as u64 != u64::from(bytes) * u64::from(width) * u64::from(height) {
+            return Err(format!("Texture {id} has {} bytes, not {bytes} per pixel for {width}x{height}", pixels.len()));
         }
         let texture = device.create_texture_with_data(
             queue,
@@ -152,7 +162,9 @@ impl TextureStore {
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format: if sampling.srgb {
+                format: if sampling.red {
+                    wgpu::TextureFormat::R8Unorm
+                } else if sampling.srgb {
                     wgpu::TextureFormat::Rgba8UnormSrgb
                 } else {
                     wgpu::TextureFormat::Rgba8Unorm
@@ -181,7 +193,7 @@ impl TextureStore {
         width: u32,
         height: u32,
     ) {
-        let sampling = Sampling { smooth: false, srgb: true };
+        let sampling = Sampling { smooth: false, srgb: true, red: false };
         self.upload(device, queue, bind_group_layout, id, pixels, [width, height], sampling).unwrap();
     }
 

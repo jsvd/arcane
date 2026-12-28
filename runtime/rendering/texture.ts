@@ -6,12 +6,16 @@ import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
 
 /**
  * Load a texture from a PNG or WebP file. Returns an opaque texture handle.
- * Caches by path and filtering -- loading the same one twice returns the same handle.
+ * Caches by path, filtering and format -- loading the same one twice returns the same handle.
  *
  * @param path - A PNG or WebP file, relative to the folder of the entry file: from `src/visual.ts`, "assets/hero.png" is
  *   `src/assets/hero.png`. If it cannot be read, the terminal says why and everything drawn with it is pink.
  * @param options - Optional texture loading options.
  * @param options.filtering - Texture filtering mode. Default: "nearest" (crisp pixels).
+ * @param options.format - `"r8"` is for values that a shader reads, such as numbers of colors, and not for colors. It keeps
+ *   only red, as it is in the file, in one byte for each pixel in place of four. Save the file as a gray picture: without
+ *   colors it is smaller too. In a shader, `textureLoad(t_diffuse, at, 0).r` is the value divided by 255, and without a
+ *   shader the picture is red. Default: "rgba8".
  * @returns Texture handle for use with drawSprite(), createTilemap(), etc.
  *
  * **Filtering modes:**
@@ -28,9 +32,9 @@ import { _refuseDeviceInRule } from "../sim/rule-scope.ts";
  */
 export function loadTexture(
   path: string,
-  options?: { filtering?: "nearest" | "linear" }
+  options?: { filtering?: "nearest" | "linear"; format?: "rgba8" | "r8" }
 ): TextureId {
-  return image(path, options?.filtering);
+  return image(path, options);
 }
 
 /**
@@ -135,7 +139,7 @@ export function _pinkFor(id: TextureId): TextureId | undefined {
 
 // --- Loading while the game goes on ---
 
-/** The textures of each file that was asked for here. One for each filtering. */
+/** The textures of each file that was asked for here. One for each filtering and format. */
 const byPath = new Map<string, Set<TextureId>>();
 /** What the last preloadTextures() asked for. */
 let wanted: string[] = [];
@@ -148,7 +152,7 @@ let wanted: string[] = [];
  * yet. In a browser, everything loads while the game goes on, and what is not there yet is not drawn.
  *
  * @param paths - PNG or WebP files, as for loadTexture().
- * @param options.filtering - Has to be the same as for loadTexture(), because each filtering is a texture of its own.
+ * @param options - Have to be the same as for loadTexture(), because each filtering and format is a texture of its own.
  *
  * @example
  * preloadTextures(["assets/boss.webp", "assets/tower.webp"]);
@@ -158,16 +162,19 @@ let wanted: string[] = [];
  *   drawSprite({ textureId: loadTexture("assets/boss.webp"), x: 0, y: 0, w: 512, h: 512 });
  * });
  */
-export function preloadTextures(paths: readonly string[], options?: { filtering?: "nearest" | "linear" }): void {
+export function preloadTextures(
+  paths: readonly string[],
+  options?: { filtering?: "nearest" | "linear"; format?: "rgba8" | "r8" },
+): void {
   wanted = [...new Set(paths)];
-  for (const path of wanted) image(path, options?.filtering, true);
+  for (const path of wanted) image(path, options, true);
 }
 
 /**
  * Whether the texture of a file is there and can be drawn. False while it loads, if the file cannot be shown, and if
  * nobody asked for it. Tests and commands without a window do not look at files, and say true for all that was asked for.
  *
- * @param path - A file that loadTexture() or preloadTextures() was asked for. With two filterings, both have to be there.
+ * @param path - A file that loadTexture() or preloadTextures() was asked for. If it was asked for in several ways, all have to be there.
  */
 export function isTextureLoaded(path: string): boolean {
   _refuseDeviceInRule("isTextureLoaded");
@@ -190,10 +197,10 @@ export function getFailedTextures(): string[] {
   return [...byPath.keys()].filter((path) => stateOf(path) === "failed");
 }
 
-/** @internal A page of a frame sheet, whose values are no colors. In the background, a loading screen counts it. */
+/** @internal A page of a frame sheet. In the background, a loading screen counts it. */
 export function _loadPage(path: string, background: boolean): TextureId {
   if (background && !wanted.includes(path)) wanted.push(path);
-  return image(path, "nearest", background, true);
+  return image(path, { format: "r8" }, background);
 }
 
 /** @internal */
@@ -202,8 +209,10 @@ export function _isLoading(id: TextureId): boolean {
   return !released.has(id) && host.textureState(id) === "loading";
 }
 
-function image(path: string, filtering: "nearest" | "linear" = "nearest", background = false, raw = false): TextureId {
-  const id = host.load({ type: "image", path, filtering, ...(background && { background }), ...(raw && { raw }) });
+function image(
+  path: string, { filtering = "nearest", format }: NonNullable<Parameters<typeof loadTexture>[1]> = {}, background = false,
+): TextureId {
+  const id = host.load({ type: "image", path, filtering, ...(background && { background }), ...(format === "r8" && { red: true }) });
   const ids = byPath.get(path);
   if (ids) ids.add(id);
   else byPath.set(path, new Set([id]));

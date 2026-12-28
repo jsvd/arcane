@@ -9,7 +9,8 @@ use super::{texture, Sampling, TextureId, TextureSource};
 /// Pixels that are ready for the GPU.
 pub struct Picture {
     pub size: [u32; 2],
-    pub rgba: Vec<u8>,
+    /// RGBA, or only red. See [`Sampling::red`].
+    pub pixels: Vec<u8>,
     /// See [`texture::has_soft_pixels`]. It looks at every pixel, so it is worked out here too.
     pub soft: bool,
 }
@@ -23,9 +24,9 @@ pub struct Loaded {
 
 impl Loaded {
     pub fn read(id: TextureId, source: TextureSource, sampling: Sampling) -> Self {
-        let picture = source.read().map(|(width, height, rgba)| {
-            let soft = texture::has_soft_pixels(&rgba, sampling.smooth);
-            Picture { size: [width, height], rgba, soft }
+        let picture = source.read(sampling.red).map(|(width, height, pixels)| {
+            let soft = !sampling.red && texture::has_soft_pixels(&pixels, sampling.smooth);
+            Picture { size: [width, height], pixels, soft }
         });
         Self { id, sampling, picture }
     }
@@ -121,7 +122,7 @@ fn spawn() -> (Sender<Job>, Receiver<Loaded>) {
 mod tests {
     use super::*;
 
-    const CRISP: Sampling = Sampling { smooth: false, srgb: true };
+    const CRISP: Sampling = Sampling { smooth: false, srgb: true, red: false };
 
     fn pixel(value: u8) -> TextureSource {
         TextureSource::Pixels { width: 1, height: 1, rgba: vec![value; 4] }
@@ -134,7 +135,7 @@ mod tests {
             loader.start(id, pixel(id as u8), CRISP);
         }
         let last = loader.wait_for(20).unwrap();
-        assert_eq!((last.id, last.picture.unwrap().rgba), (20, vec![20; 4]));
+        assert_eq!((last.id, last.picture.unwrap().pixels), (20, vec![20; 4]));
         assert!(loader.wait_for(20).is_none(), "it was handed out");
         let mut rest: Vec<_> = (1..=19).rev().map(|id| loader.wait_for(id).unwrap().id).collect();
         rest.sort();

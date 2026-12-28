@@ -1488,8 +1488,8 @@ const TOLERANCE: u8 = 3;
 const STONE: u32 = 50;
 const NORMALS: u32 = 51;
 const GLOW: u32 = 52;
-const COLOR: Sampling = Sampling { smooth: false, srgb: true };
-const VALUES: Sampling = Sampling { smooth: false, srgb: false };
+const COLOR: Sampling = Sampling { smooth: false, srgb: true, red: false };
+const VALUES: Sampling = Sampling { smooth: false, srgb: false, red: false };
 /// Straight at the viewer.
 const FLAT: [u8; 4] = [128, 128, 255, 255];
 /// Leaning by 3-4-5 triangles: 0.6 sideways and 0.8 towards the viewer.

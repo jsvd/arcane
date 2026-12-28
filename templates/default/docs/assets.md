@@ -261,7 +261,7 @@ game.onFrame(() => {
 ```
 
 - **The numbers are true.** A picture counts when it can be drawn. One that is missing counts too, so that the screen always ends. `getFailedTextures()` names those, and they are drawn in pink.
-- **Pass the same `filtering`** to both functions. Each filtering is a texture of its own.
+- **Pass the same options** to both functions. Each filtering and format is a texture of its own.
 - **Do not let a rule wait for it.** `step` has no loading in it, and tests, `arcane call` and `arcane test` find every picture there at once.
 - **In a browser,** `loadTexture()` does not wait either, and a picture shows when it arrives.
 - **For players,** `arcane build` and `npm run web` pack what the game asks for in its first moments. Name the pictures of later levels with `--include assets/harbor.webp`.
@@ -282,4 +282,5 @@ function goTo(next: string[], last: string[]): void {
 - **It is gone for everybody**, because all who ask for a file get the same texture. Give back what no part of the game draws any more.
 - **Do not keep the old number.** Loading the file again gives a new one. Call `loadTexture(path)` where you draw. That is fast, and always right.
 - **Pink with a message in the terminal** means that something still draws with the old number, such as an atlas or a tilemap from the last level. Make those again.
+- **One byte in place of four** is enough for a gray picture of values, such as heights or numbers of colors, that a shader of your own reads: `loadTexture(path, { format: "r8" })`. In the shader, `textureLoad(t_diffuse, at, 0).r` is the value in the file divided by 255. It holds no colors: without a shader it is red, and a missing file is not shown in pink. `getFailedTextures()` names it. `arcane frames` [makes such pictures](animation.md#large-drawn-figures) from drawings.
 - **Render targets** have `destroyRenderTarget()`. What only `createMaterial()` loaded stays. A picture that `loadTexture()` gave too can be freed, and the material goes on without it.

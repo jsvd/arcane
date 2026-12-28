@@ -1725,6 +1725,12 @@
         "runtime/sim/manifest.test.ts > refuses a recording that these rules do not play the same"
       ]
     },
+    "one-byte-becomes-four": {
+      "breaks": "A browser keeps four bytes for each pixel of a picture that was asked for with one",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > takes smooth images as colors, and only raw ones as values"
+      ]
+    },
     "one-image-two-meanings": {
       "breaks": "An image used for normals and for colors is loaded once, with whichever meaning came first",
       "caughtBy": [

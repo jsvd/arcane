@@ -98,6 +98,7 @@ if (hand) drawSword(hand);
 ```
 
 - **The sheet has 255 colors for all frames together.** Few colors stay exact, and large flat areas do too. The command says how far off the others are. A soft gradient over the whole figure can show steps. Look at it.
+- **A page is a gray PNG,** with one byte for each pixel on the GPU too. Its first four rows are the colors, and the rest are their numbers. It has up to 2048 by 4096 pixels, so 8 MB. The command says what all of them take. Do not let another tool make them smaller or convert them: each value counts.
 - **No materials and no lighting.** A frame sheet has a shader of its own, so `materialId` does not work with it. `tint` and `opacity` do.
 - **Drawn smaller than a third of its size,** it begins to flicker. Pack it with `--scale` for that.
 - **Load the next level in the background** with `loadFrameSheet(path, { background: true })`, after `preloadTextures()`. `getLoadingProgress()` counts its pages. `unloadFrameSheet()` frees them.
