@@ -331,11 +331,13 @@ describe("the native host", () => {
     const rgba = new Uint8Array(8);
     native.load({ type: "image", path: "a.png", filtering: "linear" });
     native.load({ type: "image", path: "b.png", filtering: "nearest", background: true });
+    native.load({ type: "image", path: "b.png", filtering: "nearest", red: true });
     native.load({ type: "pixels", name: "a", width: 2, height: 1, rgba, filtering: "linear" });
     native.load({ type: "pixels", name: "a", width: 2, height: 1, rgba, filtering: "nearest", raw: true });
     assert.deepEqual(log, [
-      ["op_load_texture", "a.png", true, false, false],
-      ["op_load_texture", "b.png", false, false, true],
+      ["op_load_texture", "a.png", true, false, false, false],
+      ["op_load_texture", "b.png", false, false, false, true],
+      ["op_load_texture", "b.png", false, false, true, false],
       ["op_upload_rgba_texture", "a", 2, 1, rgba, true, false],
       ["op_upload_rgba_texture", "a", 2, 1, rgba, false, true],
     ]);

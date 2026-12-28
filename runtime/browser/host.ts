@@ -5,7 +5,7 @@ import type { AudioPlayer } from "./audio.ts";
 import { isEffect } from "./effects.ts";
 import { bitmapFont, distanceFont } from "./font.ts";
 import { MISSING } from "./renderer.ts";
-import type { Renderer } from "./renderer.ts";
+import type { Renderer, Sampling } from "./renderer.ts";
 import { unsupportedAsset, unsupportedInFrame } from "./unsupported.ts";
 import type { Unsupported } from "./unsupported.ts";
 
@@ -49,7 +49,7 @@ export function createPageHost(page: PageParts): Host {
   const images = new Map<number, TextureState>();
   /** Images from the background that wait for the GPU. */
   const arrived: { pixels: number; add: () => void }[] = [];
-  const loadImage = (id: number, path: string, sampling: { smooth: boolean; srgb: boolean }, background = false) => {
+  const loadImage = (id: number, path: string, sampling: Sampling, background = false) => {
     const broken = (error: unknown) => {
       if (!images.has(id)) return;
       images.set(id, "failed");
@@ -85,7 +85,10 @@ export function createPageHost(page: PageParts): Host {
     const crisp = { smooth: false, srgb: true };
     const distances = { smooth: true, srgb: false };
     switch (asset.type) {
-      case "image": return loadImage(id, asset.path, { smooth: asset.filtering === "linear", srgb: !asset.raw }, asset.background);
+      case "image": {
+        const smooth = asset.filtering === "linear";
+        return loadImage(id, asset.path, asset.red ? { smooth, srgb: false, red: true } : { smooth, srgb: !asset.raw }, asset.background);
+      }
       case "color":
         return renderer.addPixels(id, { width: 1, height: 1, rgba: new Uint8Array([asset.r, asset.g, asset.b, asset.a]) }, crisp);
       case "pixels":

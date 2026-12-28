@@ -22,7 +22,8 @@ import { createRadiance } from "./radiance.ts";
 import { SDF_FLOATS, sdfShader } from "./sdf.ts";
 
 /** How a shader reads an image. */
-type Sampling = { smooth: boolean; srgb: boolean };
+/** With `red`, a texture has only that channel, in one byte for each pixel. Its values are no colors. */
+export type Sampling = { smooth: boolean; srgb: boolean; red?: boolean };
 
 /** What is drawn into, in device pixels. */
 type Surface = {
@@ -334,8 +335,8 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     forgetIn(id);
     return texture;
   };
-  const addColors = (id: number, { width, height }: { width: number; height: number }, { smooth, srgb }: Sampling) =>
-    addTexture(id, width, height, srgb ? "rgba8unorm-srgb" : "rgba8unorm", smooth ? "linear" : "nearest");
+  const addColors = (id: number, { width, height }: { width: number; height: number }, { smooth, srgb, red }: Sampling) =>
+    addTexture(id, width, height, red ? "r8unorm" : srgb ? "rgba8unorm-srgb" : "rgba8unorm", smooth ? "linear" : "nearest");
 
   const addPixels: Renderer["addPixels"] = (id, { width, height, rgba }, sampling) => {
     const fits = rgba.length === width * height * 4;
@@ -568,7 +569,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     addPixels,
     addImage(id, image, sampling) {
       const texture = addColors(id, image, sampling);
-      if (texture && hasSoftPixels(readImage(image), sampling.smooth)) soft.add(id);
+      if (texture && !sampling.red && hasSoftPixels(readImage(image), sampling.smooth)) soft.add(id);
       if (texture) device.queue.copyExternalImageToTexture({ source: image }, { texture }, [image.width, image.height]);
       else if (sampling.srgb) addPixels(id, MISSING, sampling);
       (image as { close?(): void }).close?.(); // Its pixels take as much memory as the texture

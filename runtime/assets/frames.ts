@@ -1,5 +1,4 @@
 import type { FrameSheetClip, FrameSheetFile } from "../rendering/framesheet.ts";
-import { createImage } from "./image.ts";
 import type { Image } from "./image.ts";
 import { AssetError } from "./manifest.ts";
 
@@ -23,9 +22,12 @@ export type FrameSettings = Readonly<{
 /** A drawing on a canvas that has the same size in all frames. */
 export type Drawing = Readonly<{ clip: string; image: Image }>;
 
+/** One byte for each pixel. The first four rows are the colors: red, green and blue times alpha, and alpha. The rest are their numbers. */
+export type FramePage = Readonly<{ width: number; height: number; data: Uint8Array }>;
+
 export type PackedFrames = Readonly<{
   file: FrameSheetFile;
-  pages: readonly Image[];
+  pages: readonly FramePage[];
   /** How far a color of the result is from that of the drawings, on average, from 0 to 255. 0 if there were at most 255 colors. */
   error: number;
 }>;
@@ -35,8 +37,9 @@ const STRIP = 96;
 /** Pixels around each strip that repeat its neighbours, for smooth edges when it is drawn at another size. */
 const BORDER = 2;
 /** The rows of a page that hold its colors. */
-const COLOR_ROWS = 2;
-const LARGEST = 2048;
+const COLOR_ROWS = 4;
+/** Every device takes this. A page is a file and a draw call of its own, so it may be twice as tall as it is wide. */
+const [WIDEST, TALLEST] = [2048, 4096];
 
 /** Light by sRGB value, and back in steps that are finer than one value. */
 const LIGHT = Float64Array.from({ length: 256 }, (_, i) => (i <= 10.31475 ? i / 3294.6 : ((i / 255 + 0.055) / 1.055) ** 2.4));
@@ -97,20 +100,14 @@ export function packFrames(name: string, drawings: readonly Drawing[], settings:
   const { width: pageWidth, heights } = place(strips);
 
   const pages = heights.map((height) => {
-    const page = createImage(pageWidth, height);
-    for (let i = 3; i < page.data.length; i += 4) page.data[i] = 255;
-    palette.forEach((color, number) => {
-      page.data.set([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255], number * 4);
-      page.data.fill(color & 255, (pageWidth + number) * 4, (pageWidth + number) * 4 + 3);
-    });
-    return page;
+    const data = new Uint8Array(pageWidth * height);
+    palette.forEach((color, number) => channels(color).forEach((value, row) => { data[row * pageWidth + number] = value; }));
+    return { width: pageWidth, height, data };
   });
-  for (const { page, channel, x, y, w, h, pixels } of strips) {
-    const { data } = pages[page];
+  for (const { page, x, y, w, h, pixels } of strips) {
+    const columns = w + 2 * BORDER;
     for (let row = 0; row < h + 2 * BORDER; row++) {
-      for (let column = 0; column < w + 2 * BORDER; column++) {
-        data[((y - BORDER + row) * pageWidth + x - BORDER + column) * 4 + channel] = pixels[row * (w + 2 * BORDER) + column];
-      }
+      pages[page].data.set(pixels.subarray(row * columns, (row + 1) * columns), (y - BORDER + row) * pageWidth + x - BORDER);
     }
   }
 
@@ -124,12 +121,12 @@ export function packFrames(name: string, drawings: readonly Drawing[], settings:
       fps: own.fps ?? settings.fps ?? 12, loop: own.loop ?? true,
       ...(points.length && { points: Object.fromEntries(points) }),
       frames: frames.filter((_, i) => drawings[i].clip === clip).map((parts) =>
-        parts.flatMap(({ strip: { page, channel, x, y, w, h }, dx, dy }) => [page, channel, x, y, w, h, round(dx), round(dy)])),
+        parts.flatMap(({ strip: { page, x, y, w, h }, dx, dy }) => [page, x, y, w, h, round(dx), round(dy)])),
     };
   }
   return {
     file: {
-      format: "arcane.frames", version: 1, colors: 256, width: pageWidth, scale,
+      format: "arcane.frames", version: 2, colors: 256, width: pageWidth, scale,
       pages: heights.map((height, i) => ({ file: `${name}-${i}.png`, height })), clips,
     },
     pages, error: exact ? 0 : Math.sqrt(sum / 4 / Math.max(count, 1)),
@@ -149,7 +146,7 @@ function settingsProblems(drawings: readonly Drawing[], { scale = 1, clips = {} 
     }
   }
   if (!(scale > 0 && scale <= 1)) problems.push(`scale must be more than 0 and at most 1, not ${scale}`);
-  if (width * scale > LARGEST - 2 * BORDER) problems.push(`A drawing is ${width} pixels wide. The most is ${LARGEST - 2 * BORDER}. Use a scale of ${Math.floor((LARGEST - 2 * BORDER) / width * 100) / 100}`);
+  if (width * scale > WIDEST - 2 * BORDER) problems.push(`A drawing is ${width} pixels wide. The most is ${WIDEST - 2 * BORDER}. Use a scale of ${Math.floor((WIDEST - 2 * BORDER) / width * 100) / 100}`);
   for (const [clip, { points = {} }] of Object.entries(clips)) {
     const count = counts.get(clip);
     if (count === undefined) problems.push(`clips.${clip}: there are no drawings of it. There are ${[...counts.keys()].join(", ")}`);
@@ -341,7 +338,7 @@ function createSearch(palette: readonly number[]) {
 
 type Numbered = Readonly<{ width: number; height: number; numbers: Uint8Array }>;
 /** `pixels` has a border around it. `x` and `y` are the first pixel inside of the border. */
-type Strip = { page: number; channel: number; x: number; y: number; w: number; h: number; pixels: Uint8Array; key: string };
+type Strip = { page: number; x: number; y: number; w: number; h: number; pixels: Uint8Array; key: string };
 
 /** The first and the last column that has something, between two rows. */
 function visibleColumns({ width, numbers }: Numbered, y: number, h: number): [number, number] {
@@ -369,7 +366,7 @@ function cutStrip({ width, height, numbers }: Numbered, x: number, y: number, w:
       if (value) hash = Math.imul(hash ^ (value + row * 7919 + column * 104729), 16777619);
     }
   }
-  return { page: 0, channel: 0, x: 0, y: 0, w, h, pixels, key: `${w} ${h} ${hash}` };
+  return { page: 0, x: 0, y: 0, w, h, pixels, key: `${w} ${h} ${hash}` };
 }
 
 /** Give each strip a place, in pages of the size that takes the least memory. */
@@ -377,12 +374,12 @@ function place(strips: Strip[]): { width: number; heights: number[] } {
   strips.sort((a, b) => b.h - a.h || b.w - a.w);
   const widest = Math.max(...strips.map(({ w }) => w), 256 - 2 * BORDER) + 2 * BORDER;
   let best = { width: 0, height: 0, cost: Infinity };
-  for (let width = 256; width <= LARGEST; width *= 2) {
+  for (let width = 256; width <= WIDEST; width *= 2) {
     if (width < widest) continue;
-    for (let height = 256; height <= LARGEST; height += 32) {
+    for (let height = 256; height <= TALLEST; height += 64) {
       const heights = shelve(strips, width, height);
       // Each page is a file and a draw call of its own, so another one has to save at least a quarter of a megabyte
-      const cost = heights.reduce((sum, h) => sum + h, 0) * width + heights.length * 65536;
+      const cost = heights.reduce((sum, h) => sum + h, 0) * width + heights.length * 0.25 * 2 ** 20;
       if (cost < best.cost) best = { width, height, cost };
     }
   }
@@ -391,25 +388,23 @@ function place(strips: Strip[]): { width: number; heights: number[] } {
 
 /** Put the strips on shelves, those of one height next to each other. Returns the heights of the pages. */
 function shelve(strips: readonly Strip[], width: number, height: number): number[] {
-  const planes: { used: number; shelves: { y: number; h: number; x: number }[] }[] = [];
+  const pages: { used: number; shelves: { y: number; h: number; x: number }[] }[] = [];
   for (const strip of strips) {
     const [w, h] = [strip.w + 2 * BORDER, strip.h + 2 * BORDER];
     let done = false;
     for (let i = 0; !done; i++) {
-      const plane = planes[i] ??= { used: COLOR_ROWS, shelves: [] };
-      let shelf = plane.shelves.find((one) => one.h >= h && one.x + w <= width);
-      if (!shelf && plane.used + h <= height) {
-        shelf = { y: plane.used, h, x: 0 };
-        plane.shelves.push(shelf);
-        plane.used += h;
+      const page = pages[i] ??= { used: COLOR_ROWS, shelves: [] };
+      let shelf = page.shelves.find((one) => one.h >= h && one.x + w <= width);
+      if (!shelf && page.used + h <= height) {
+        shelf = { y: page.used, h, x: 0 };
+        page.shelves.push(shelf);
+        page.used += h;
       }
       if (!shelf) continue;
-      Object.assign(strip, { page: Math.floor(i / 3), channel: i % 3, x: shelf.x + BORDER, y: shelf.y + BORDER });
+      Object.assign(strip, { page: i, x: shelf.x + BORDER, y: shelf.y + BORDER });
       shelf.x += w;
       done = true;
     }
   }
-  const heights: number[] = [];
-  planes.forEach(({ used }, i) => { heights[Math.floor(i / 3)] = Math.max(heights[Math.floor(i / 3)] ?? 0, used); });
-  return heights;
+  return pages.map(({ used }) => used);
 }

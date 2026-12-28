@@ -889,8 +889,11 @@ describe("the host of a page", () => {
     host.load({ type: "image", path: "a.png", filtering: "nearest" });
     host.load({ type: "image", path: "a.png", filtering: "linear" });
     host.load({ type: "image", path: "a.png", filtering: "linear", raw: true });
+    host.load({ type: "image", path: "a.png", filtering: "nearest", red: true });
     for (let i = 0; i < 10; i++) await null; // Until the files have arrived
-    assert.deepEqual(got, [{ smooth: false, srgb: true }, { smooth: true, srgb: true }, { smooth: true, srgb: false }]);
+    assert.deepEqual(got, [
+      { smooth: false, srgb: true }, { smooth: true, srgb: true }, { smooth: true, srgb: false }, { smooth: false, srgb: false, red: true },
+    ]);
   });
 
   it("says when an image is there, and spreads those from the background over frames", async () => {

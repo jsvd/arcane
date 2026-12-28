@@ -1,6 +1,6 @@
 /**
  * Frame sheets: large drawn figures with many frames, packed by `arcane frames`. Each frame is cut to what is drawn, in
- * strips that lie wherever there is room, and a texture holds the numbers of 256 colors, three pictures in the place of one.
+ * strips that lie wherever there is room, and a texture holds the numbers of 256 colors, in one byte for each pixel.
  */
 
 import { cos, sin } from "../sim/trig.ts";
@@ -14,8 +14,8 @@ import type { SpriteOptions, TextureId } from "./types.ts";
 /** What `arcane frames` writes. */
 export type FrameSheetFile = Readonly<{
   format: "arcane.frames";
-  version: 1;
-  /** The pages hold numbers of colors, in red, green and blue. */
+  version: 2;
+  /** The pages are pictures of numbers of colors. */
   colors: 256;
   /** Width of all pages in pixels. */
   width: number;
@@ -27,7 +27,7 @@ export type FrameSheetFile = Readonly<{
 }>;
 
 export type FrameSheetClip = Readonly<{
-  /** Each frame is a list of strips with eight numbers: page, channel, x, y, w, h, and the place from the pivot. */
+  /** Each frame is a list of strips with seven numbers: page, x, y, w, h, and the place from the pivot. */
   frames: readonly (readonly number[])[];
   fps: number;
   loop: boolean;
@@ -59,26 +59,25 @@ export type SheetFrameOptions = Pick<SpriteOptions, "layer" | "depth" | "tint" |
   rotation?: number;
 };
 
-// The number of a color is the same in all places of a pixel, so numbers cannot be blended. The colors around a place are.
-// Red, green and blue of a page are three pictures. The left edge of a strip says which: channel 1 begins at u 2, and 2 at 4.
+// Numbers cannot be blended, so the colors around a place are.
 const NUMBERS = /* wgsl */ `
-fn ink(at: vec2<i32>, channel: i32) -> vec4<f32> {
-  let number = i32(round(textureLoad(t_diffuse, at, 0)[channel] * 255.0));
-  // Rows 0 and 1 of a page are the colors, times their alpha, and the alpha
-  return vec4<f32>(to_linear(textureLoad(t_diffuse, vec2<i32>(number, 0), 0).rgb), textureLoad(t_diffuse, vec2<i32>(number, 1), 0).r);
+fn byte(x: i32, y: i32) -> f32 { return textureLoad(t_diffuse, vec2<i32>(x, y), 0).r; }
+fn ink(at: vec2<i32>) -> vec4<f32> {
+  let number = i32(round(byte(at.x, at.y) * 255.0));
+  // Rows 0 to 2 of a page are red, green and blue of the colors, times their alpha, and row 3 is the alpha
+  return vec4<f32>(to_linear(vec3<f32>(byte(number, 0), byte(number, 1), byte(number, 2))), byte(number, 3));
 }
-fn blended(place: vec2<f32>, channel: i32) -> vec4<f32> {
+fn blended(place: vec2<f32>) -> vec4<f32> {
   let p = place - 0.5;
   let part = fract(p);
   let at = vec2<i32>(floor(p));
-  let above = mix(ink(at, channel), ink(at + vec2<i32>(1, 0), channel), part.x);
-  let below = mix(ink(at + vec2<i32>(0, 1), channel), ink(at + vec2<i32>(1, 1), channel), part.x);
+  let above = mix(ink(at), ink(at + vec2<i32>(1, 0)), part.x);
+  let below = mix(ink(at + vec2<i32>(0, 1)), ink(at + vec2<i32>(1, 1)), part.x);
   return mix(above, below, part.y);
 }
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
-  let channel = i32(in.tex_coords.x * 0.5);
-  let place = (in.tex_coords - vec2<f32>(f32(channel) * 2.0, 0.0)) * vec2<f32>(textureDimensions(t_diffuse));
+  let place = in.tex_coords * vec2<f32>(textureDimensions(t_diffuse));
   // How many pixels of the page one of the screen covers. Look at that many places, in both directions
   let covers = max(length(dpdx(place)), length(dpdy(place)));
   let count = clamp(i32(ceil(covers - 0.1)), 1, 4);
@@ -90,7 +89,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     for (var column = 0; column < count; column++) {
       let away = right * (f32(column) - middle) + down * (f32(row) - middle);
       // Two pixels around each strip are those of its neighbours. Further out lies something else
-      color += blended(place + clamp(away, vec2<f32>(-1.4), vec2<f32>(1.4)), channel);
+      color += blended(place + clamp(away, vec2<f32>(-1.4), vec2<f32>(1.4)));
     }
   }
   color /= f32(count * count);
@@ -120,7 +119,7 @@ export function loadFrameSheet(path: string, options?: { background?: boolean })
     return known;
   }
   const file = loadJson<FrameSheetFile>(path);
-  if (file?.format !== "arcane.frames" || file.version !== 1) {
+  if (file?.format !== "arcane.frames" || file.version !== 2) {
     throw new Error(`${path} is not a frame sheet that this version of Arcane reads. Pack the frames again with arcane frames`);
   }
   const sheet: FrameSheet = { path, clips: file.clips, _file: file, _pages: loadPages(file, path, options?.background ?? false) };
@@ -172,18 +171,16 @@ export function drawSheetFrame(sheet: FrameSheet, clip: string, frame: number, o
   const size = scale / packed;
   const strips = frameOf(sheet, clip, frame);
   const shaderId = numbers ??= createShaderFromSource("arcane frame sheet", NUMBERS);
-  for (let at = 0; at < strips.length; at += 8) {
+  for (let at = 0; at < strips.length; at += 7) {
     const page = strips[at];
-    const w = strips[at + 4] * size;
-    const h = strips[at + 5] * size;
-    const left = flipX ? -strips[at + 6] * size - w : strips[at + 6] * size;
-    const top = strips[at + 7] * size;
+    const { height } = pages[page];
+    const w = strips[at + 3] * size;
+    const h = strips[at + 4] * size;
+    const left = flipX ? -strips[at + 5] * size - w : strips[at + 5] * size;
+    const top = strips[at + 6] * size;
     drawSprite({
       textureId: sheet._pages[page], shaderId, x: x + left, y: y + top, w, h, flipX,
-      uv: {
-        x: strips[at + 1] * 2 + strips[at + 2] / width, y: strips[at + 3] / pages[page].height,
-        w: strips[at + 4] / width, h: strips[at + 5] / pages[page].height,
-      },
+      uv: { x: strips[at + 1] / width, y: strips[at + 2] / height, w: strips[at + 3] / width, h: strips[at + 4] / height },
       ...(rotation && { rotation, originX: -left / w, originY: -top / h }),
       layer, depth, tint, opacity, blendMode, screenSpace, parallax,
     });

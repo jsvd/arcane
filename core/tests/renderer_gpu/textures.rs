@@ -83,7 +83,7 @@ fn a_render_target_can_be_crisp() {
 fn only_tiled_sprites_mix_opposite_edges() {
     let mut game = Game::new();
     // Black and white, 32 pixels each. The middle of the first pixel is 1/64 of a texel from the edge
-    game.stage.texture(FOUR, [2, 1], &[[0, 0, 0, 255], [255; 4]], Sampling { smooth: true, srgb: true }).unwrap();
+    game.stage.texture(FOUR, [2, 1], &[[0, 0, 0, 255], [255; 4]], Sampling { smooth: true, srgb: true, red: false }).unwrap();
     let sprite = |y: f32, repeat| SpriteCommand { texture_id: FOUR, repeat, ..rect([0.0, y, 64.0, 32.0], [1.0; 4], 0, None) };
     let mut sprites = vec![sprite(0.0, true), sprite(32.0, false)];
     sort_sprites(&mut sprites);
@@ -100,11 +100,48 @@ fn a_smooth_color_is_as_bright_as_a_crisp_one() {
     let mut game = Game::new();
     // sRGB 188 is half the light, and the target holds light: ((188 / 255 + 0.055) / 1.055) ^ 2.4 = 0.503
     for (id, smooth, srgb, want) in [(71, false, true, 128), (72, true, true, 128), (73, true, false, 188)] {
-        game.stage.texture(id, [1, 1], &[[188, 188, 188, 255]], Sampling { smooth, srgb }).unwrap();
+        game.stage.texture(id, [1, 1], &[[188, 188, 188, 255]], Sampling { smooth, srgb, red: false }).unwrap();
         let sprite = SpriteCommand { texture_id: id, ..rect(WHOLE, [1.0; 4], 0, None) };
         let shot = game.draw(&[world(vec![sprite], vec![])]);
         let got = shot.target.get_pixel(&shot.pixels, 32, 32)[0];
         assert!(got.abs_diff(want) <= 1, "smooth {smooth}, srgb {srgb}: {got}, want {want}");
+    }
+}
+
+/// One byte for each pixel: the same values as in the file, and without a shader they are red.
+#[test]
+#[ignore] // requires GPU
+fn a_texture_of_one_channel_keeps_its_values() {
+    let mut renderer = Renderer::without_window(64, 64, 1.0).unwrap();
+    let numbers = Sampling { smooth: false, srgb: false, red: true };
+    // Three wide, so a row of it is no multiple of four bytes. Green and blue are left out
+    let rgba = [0, 60, 188, 255, 7, 100].map(|red| [red, 9, 9, 255]).as_flattened().to_vec();
+    renderer.handle(Request::Texture {
+        id: 1, source: TextureSource::Pixels { width: 3, height: 2, rgba }, sampling: numbers, background: false,
+    });
+    // One with a palette and one with colors, in the background
+    let file = |name: &str| TextureSource::File(format!("{}/../scripts/browser/scenes/{name}", env!("CARGO_MANIFEST_DIR")));
+    for (id, name) in [(2, "dancer-sheet/dancer-0.png"), (3, "opaque.webp")] {
+        renderer.handle(Request::Texture { id, source: file(name), sampling: numbers, background: true });
+        renderer.handle(Request::NeedTexture(id));
+    }
+    assert_eq!(renderer.take_arrived(), [(1, true), (2, true), (3, true)]);
+    renderer.handle(Request::Shader { id: 1, name: "numbers".into(), source: "@fragment fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
+        let size = textureDimensions(t_diffuse);
+        let value = textureLoad(t_diffuse, vec2<i32>(in.tex_coords * vec2<f32>(size)), 0);
+        return vec4<f32>(value.r, value.g, value.b, 1.0);
+    }".into() });
+    let sprite = |shader_use| SpriteCommand { texture_id: 1, shader_use, ..rect([0.0, 0.0, 48.0, 32.0], [1.0; 4], 0, None) };
+    for shader_use in [0, 1] {
+        let mut frame = Frame {
+            passes: vec![world(vec![sprite(shader_use)], vec![])], shader_uses: vec![ShaderUse { shader: 1, values: Default::default() }],
+            ..Default::default()
+        };
+        let png = renderer.take_picture(&mut frame, Default::default()).unwrap();
+        let picture = image::load_from_memory(&png).unwrap().to_rgba8();
+        let seen: Vec<_> = [8, 24].iter().flat_map(|y| [8, 24, 40].map(|x| picture.get_pixel(x, *y).0)).collect();
+        // The picture is sRGB: 60 / 255 = 0.235 of the light is written as 1.055 * 0.235 ^ (1 / 2.4) - 0.055 = 133 / 255
+        assert_eq!(seen, [0, 133, 223, 255, 46, 168].map(|red| [red, 0, 0, 255]), "shader use {shader_use}");
     }
 }
 
@@ -116,7 +153,7 @@ fn a_missing_image_is_pink_and_a_missing_normal_map_changes_nothing() {
     let white = TextureSource::Pixels { width: 1, height: 1, rgba: vec![255; 4] };
     renderer.handle(Request::Texture { id: 1, source: missing(), sampling: COLOR, background: false });
     renderer.handle(Request::Texture { id: 2, source: white, sampling: COLOR, background: false });
-    renderer.handle(Request::Texture { id: 3, source: missing(), sampling: Sampling { smooth: true, srgb: false }, background: false });
+    renderer.handle(Request::Texture { id: 3, source: missing(), sampling: Sampling { smooth: true, srgb: false, red: false }, background: false });
     // Refused by the store, not by the disk
     renderer.handle(Request::Texture { id: 4, source: TextureSource::Pixels { width: 0, height: 0, rgba: vec![] }, sampling: COLOR, background: false });
     renderer.handle(Request::Material { id: 1, material: Material { normal: 3, emissive: 0, emissive_intensity: 0.0 } });

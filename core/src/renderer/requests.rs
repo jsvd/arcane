@@ -39,15 +39,22 @@ pub enum TextureSource {
 const MISSING: [u8; 4] = [255, 0, 255, 255];
 
 impl TextureSource {
-    pub(super) fn read(self) -> Result<(u32, u32, Vec<u8>), String> {
+    /// Width, height and pixels, as RGBA or only as red.
+    pub(super) fn read(self, red: bool) -> Result<(u32, u32, Vec<u8>), String> {
+        let every_fourth = |rgba: Vec<u8>| if red { rgba.into_iter().step_by(4).collect() } else { rgba };
         match self {
-            TextureSource::Pixels { width, height, rgba } => Ok((width, height, rgba)),
+            TextureSource::Pixels { width, height, rgba } => Ok((width, height, every_fourth(rgba))),
             TextureSource::File(path) => {
                 let data = std::fs::read(&path).map_err(|e| format!("Failed to read texture {path}: {e}. Paths start at the folder of the entry file"))?;
                 let image = image::load_from_memory(&data)
-                    .map_err(|e| format!("Failed to decode texture {path}: {e}. Pictures are PNG or WebP"))?
-                    .to_rgba8();
-                Ok((image.width(), image.height(), image.into_raw()))
+                    .map_err(|e| format!("Failed to decode texture {path}: {e}. Pictures are PNG or WebP"))?;
+                let size = (image.width(), image.height());
+                let pixels = match image {
+                    // Without four bytes for each pixel in between. A page of a frame sheet is one of these
+                    image::DynamicImage::ImageRgb8(rgb) if red => rgb.into_raw().into_iter().step_by(3).collect(),
+                    image => every_fourth(image.into_rgba8().into_raw()),
+                };
+                Ok((size.0, size.1, pixels))
             }
         }
     }
@@ -58,7 +65,7 @@ mod tests {
     use super::*;
 
     fn read(name: &str) -> Result<(u32, u32, Vec<u8>), String> {
-        TextureSource::File(format!("{}/../scripts/browser/scenes/{name}", env!("CARGO_MANIFEST_DIR"))).read()
+        TextureSource::File(format!("{}/../scripts/browser/scenes/{name}", env!("CARGO_MANIFEST_DIR"))).read(false)
     }
 
     #[test]
@@ -80,7 +87,7 @@ mod tests {
     fn another_format_is_refused_with_those_that_work() {
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), [0xFF, 0xD8, 0xFF, 0xE0, 0, 16, b'J', b'F', b'I', b'F', 0, 1]).unwrap();
-        let error = TextureSource::File(file.path().display().to_string()).read().unwrap_err();
+        let error = TextureSource::File(file.path().display().to_string()).read(false).unwrap_err();
         assert!(error.ends_with("Pictures are PNG or WebP"), "{error}");
     }
 }
@@ -137,7 +144,7 @@ impl Renderer {
         let mut bytes = 0;
         while bytes < BYTES {
             let Some(loaded) = self.loader.next() else { return };
-            bytes += loaded.picture.as_ref().map_or(0, |picture| picture.rgba.len());
+            bytes += loaded.picture.as_ref().map_or(0, |picture| picture.pixels.len());
             self.add_texture(loaded);
         }
     }
@@ -155,10 +162,10 @@ impl Renderer {
 
     fn add_texture(&mut self, Loaded { id, sampling, picture }: Loaded) {
         let layout = &self.sprites.texture_bind_group_layout;
-        let mut upload = |rgba: &[u8], size, soft| {
-            self.textures.upload_known(&self.gpu.device, &self.gpu.queue, layout, id, rgba, size, sampling, soft)
+        let mut upload = |pixels: &[u8], size, soft| {
+            self.textures.upload_known(&self.gpu.device, &self.gpu.queue, layout, id, pixels, size, sampling, soft)
         };
-        let added = picture.and_then(|picture| upload(&picture.rgba, picture.size, picture.soft));
+        let added = picture.and_then(|picture| upload(&picture.pixels, picture.size, picture.soft));
         if let Err(message) = &added {
             // Distances and normals have no color that would be loud
             eprintln!("{message}{}", if sampling.srgb { ". It is shown in pink" } else { "" });

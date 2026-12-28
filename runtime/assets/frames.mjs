@@ -10,7 +10,7 @@ import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { packFrames } from "./frames.ts";
 import { AssetError } from "./manifest.ts";
-import { decodePng, encodePng } from "./png.mjs";
+import { decodePng, encodeNumbersPng } from "./png.mjs";
 
 /** The drawings of a folder, in the order of clips and frames. */
 export function readDrawings(folder) {
@@ -61,14 +61,14 @@ export function buildFrames(folder, out, scale) {
   }
   const name = basename(out);
   const { file, pages, error } = packFrames(name, drawings, { ...settings, ...(scale !== undefined && { scale }) });
-  const files = new Map(pages.map((page, i) => [file.pages[i].file, encodePng(page)]));
+  const files = new Map(pages.map((page, i) => [file.pages[i].file, encodeNumbersPng(page)]));
   files.set(`${name}.json`, Buffer.from(`${JSON.stringify(file)}\n`));
   const { width, height } = drawings[0].image;
-  const megabytes = (pixels) => `${(pixels * 4 / 2 ** 20).toFixed(1)} MB`;
+  const megabytes = (bytes) => `${(bytes / 2 ** 20).toFixed(1)} MB`;
   return {
     files,
     summary: `${drawings.length} frames in ${Object.keys(file.clips).length} clips, ${pages.length} pages. Memory for textures: ` +
-      `${megabytes(pages.reduce((sum, page) => sum + page.width * page.height, 0))}, and ${megabytes(drawings.length * Math.ceil(width * file.scale) * Math.ceil(height * file.scale))} ` +
+      `${megabytes(pages.reduce((sum, page) => sum + page.width * page.height, 0))}, and ${megabytes(drawings.length * Math.ceil(width * file.scale) * Math.ceil(height * file.scale) * 4)} ` +
       `with cells of one size. ${error ? `A color is off by ${error.toFixed(1)} of 255 on average` : "All colors are exact"}`,
   };
 }
@@ -84,7 +84,13 @@ if (import.meta.main) {
     // Pages of an older and larger sheet
     const name = basename(values.out);
     const old = existsSync(folder) ? globSync(`${name}-*.png`, { cwd: folder }).filter((file) => /^\d+\.png$/.test(file.slice(name.length + 1)) && !files.has(file)) : [];
-    const changed = [...files].filter(([file, content]) => !existsSync(join(folder, file)) || !same(file, readFileSync(join(folder, file)), content));
+    const upToDate = (file, content) => {
+      if (!existsSync(join(folder, file))) return false;
+      const there = readFileSync(join(folder, file));
+      // The same pixels, but a tool that makes files smaller may have saved them as gray, which is 0 here, or 4 with alpha
+      return same(file, there, content) && !(file.endsWith(".png") && [0, 4].includes(there[25]));
+    };
+    const changed = [...files].filter(([file, content]) => !upToDate(file, content));
     if (values.check) {
       if (old.length || changed.length) throw new AssetError([`${values.out} is not made from these drawings: ${[...changed.map(([file]) => file), ...old].join(", ")}`]);
     } else {

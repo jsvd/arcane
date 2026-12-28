@@ -228,16 +228,16 @@ fn bridge(state: &mut OpState) -> std::cell::RefMut<'_, RenderBridgeState> {
     state.borrow::<Bridge>().borrow_mut()
 }
 
-const COLORS: Sampling = Sampling { smooth: false, srgb: true };
-const DISTANCES: Sampling = Sampling { smooth: true, srgb: false };
+const COLORS: Sampling = Sampling { smooth: false, srgb: true, red: false };
+const DISTANCES: Sampling = Sampling { smooth: true, srgb: false, red: false };
 
 // --- Assets. The ID comes back at once, and the data is loaded before the frame is drawn, except in the background. ---
 
 /// Load an image. `smooth` blends its pixels when it is scaled. `raw` takes its values as they are,
-/// not as sRGB colors. In the `background`, it arrives some frames later.
+/// not as sRGB colors. `red` does too, and keeps only that channel. In the `background`, it arrives some frames later.
 #[deno_core::op2(fast)]
-fn op_load_texture(state: &mut OpState, #[string] path: &str, smooth: bool, raw: bool, background: bool) -> u32 {
-    bridge(state).texture_file(path, Sampling { smooth, srgb: !raw }, background)
+fn op_load_texture(state: &mut OpState, #[string] path: &str, smooth: bool, raw: bool, red: bool, background: bool) -> u32 {
+    bridge(state).texture_file(path, Sampling { smooth, srgb: !raw && !red, red }, background)
 }
 
 #[deno_core::op2(fast)]
@@ -273,7 +273,7 @@ fn op_upload_rgba_texture(
     state: &mut OpState, #[string] name: &str, width: u32, height: u32, #[buffer] pixels: &[u8],
     smooth: bool, raw: bool,
 ) -> u32 {
-    let sampling = Sampling { smooth, srgb: !raw };
+    let sampling = Sampling { smooth, srgb: !raw, red: false };
     bridge(state).texture(format!("pixels:{smooth}:{raw}:{name}"), sampling, |_| TextureSource::Pixels {
         width,
         height,

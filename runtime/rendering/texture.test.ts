@@ -80,6 +80,18 @@ describe("loading textures", () => {
   });
 });
 
+describe("a texture with one byte for each pixel", () => {
+  it("is one of its own, and is counted and given back as others are", () => {
+    preloadTextures(["numbers.png"], { format: "r8" });
+    const id = loadTexture("numbers.png", { format: "r8" });
+    assert.deepEqual(headless!.texture(id), { type: "image", path: "numbers.png", filtering: "nearest", background: true, red: true });
+    assert.notEqual(loadTexture("numbers.png"), id);
+    assert.equal(loadTexture("numbers.png", { format: "rgba8" }), loadTexture("numbers.png"));
+    unloadTexture(id);
+    assert.notEqual(loadTexture("numbers.png", { format: "r8" }), id);
+  });
+});
+
 describe("giving textures back", () => {
   it("frees the picture and gives it a new number afterwards", () => {
     const [a, b] = [loadTexture("level/a.png"), loadTexture("level/b.png")];

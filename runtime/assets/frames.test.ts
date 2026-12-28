@@ -10,13 +10,13 @@ type Color = [number, number, number, number];
 function unpack({ file, pages }: PackedFrames, clip: string, frame: number, width: number, height: number, px: number, py: number): Image {
   const image = createImage(width, height);
   const strips = file.clips[clip].frames[frame];
-  for (let at = 0; at < strips.length; at += 8) {
-    const [page, channel, x, y, w, h, dx, dy] = strips.slice(at, at + 8);
+  for (let at = 0; at < strips.length; at += 7) {
+    const [page, x, y, w, h, dx, dy] = strips.slice(at, at + 7);
+    const byte = (x: number, y: number) => pages[page].data[y * pages[page].width + x];
     for (let row = 0; row < h; row++) {
       for (let column = 0; column < w; column++) {
-        const number = pixel(pages[page], x + column, y + row)[channel];
-        const [r, g, b] = pixel(pages[page], number, 0);
-        image.data.set([r, g, b, pixel(pages[page], number, 1)[0]], ((py + dy + row) * width + px + dx + column) * 4);
+        const number = byte(x + column, y + row);
+        image.data.set([0, 1, 2, 3].map((channel) => byte(number, channel)), ((py + dy + row) * width + px + dx + column) * 4);
       }
     }
   }
@@ -51,12 +51,12 @@ describe("packing frames", () => {
   });
 
   it("keeps what frames have in common once, and leaves out what is empty", () => {
-    const strips = packed.file.clips.walk.frames.map((strips) => strips.length / 8);
+    const strips = packed.file.clips.walk.frames.map((strips) => strips.length / 7);
     assert.deepEqual(strips, [2, 2, 2, 2]); // The one in the middle has nothing
-    const places = new Set(packed.file.clips.walk.frames.flatMap((strips) => [strips.slice(0, 6).join(), strips.slice(8, 14).join()]));
+    const places = new Set(packed.file.clips.walk.frames.flatMap((strips) => [strips.slice(0, 5).join(), strips.slice(7, 12).join()]));
     assert.equal(places.size, 2);
     assert.equal(packed.pages.length, 1);
-    assert.ok(packed.pages[0].width * packed.pages[0].height < 300 * 250, "less than one frame in the place of four");
+    assert.ok(packed.pages[0].width * packed.pages[0].height < 300 * 250 * 2, "two frames of 256 colors in the place of four");
   });
 
   it("says where points are from the pivot, and how a clip plays", () => {
@@ -92,13 +92,14 @@ describe("packing frames", () => {
   it("has two pixels of the neighbours around each strip", () => {
     const image = draw(40, 192, () => [9, 9, 9, 255]);
     const { file, pages } = packFrames("p", [{ clip: "a", image }]);
-    const [page, channel, x, y, , h] = file.clips.a.frames[0];
+    const [page, x, y, , h] = file.clips.a.frames[0];
     assert.equal(h, 96);
     // Below the upper strip the lower one begins, and next to it there is nothing
-    assert.deepEqual([pixel(pages[page], x, y + h + 1)[channel], pixel(pages[page], x + 41, y)[channel]], [1, 0]);
+    const { width, data } = pages[page];
+    assert.deepEqual([data[(y + h + 1) * width + x], data[y * width + x + 41]], [1, 0]);
   });
 
-  it("fills three pictures of a page, and needs more pages for more", () => {
+  it("fills its pages, and needs more pages for more", () => {
     let seed = 1;
     const random = () => (seed = (seed * 48271) % 2147483647) % 200;
     const drawings = Array.from({ length: 100 }, () => {
@@ -106,11 +107,9 @@ describe("packing frames", () => {
       return { clip: "a", image: draw(400, 380, (x, y) => [colors[(x >> 5) * 13 + (y >> 5)], 10, 10, 255]) };
     });
     const result = packFrames("p", drawings);
-    const channels = new Set(result.file.clips.a.frames.flatMap((strips) => strips.filter((_, i) => i % 8 === 1)));
-    assert.deepEqual([...channels].sort(), [0, 1, 2]);
     assert.ok(result.pages.length > 1);
     const memory = result.pages.reduce((sum, { width, height }) => sum + width * height, 0);
-    assert.ok(memory < 100 * 400 * 380 / 2.5, `${memory}`);
+    assert.ok(memory < 100 * 400 * 380 * 1.15, `${memory}`);
     for (const i of [0, 51, 99]) assert.deepEqual(unpack(result, "a", i, 400, 380, 200, 380).data, drawings[i].image.data);
   });
 
