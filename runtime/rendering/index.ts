@@ -79,6 +79,13 @@ export { withMask } from "./mask.ts";
 // Textures
 export { loadTexture, createSolidTexture, uploadRgbaTexture, unloadTexture, preloadTextures, isTextureLoaded, getLoadingProgress, getFailedTextures } from "./texture.ts";
 
+// Data files of the game
+export { loadText, loadJson } from "./data.ts";
+
+// Frame sheets, from arcane frames
+export type { FrameSheet, FrameSheetFile, FrameSheetClip, SheetFrameOptions } from "./framesheet.ts";
+export { loadFrameSheet, unloadFrameSheet, isFrameSheetReady, sheetFrameAt, drawSheetFrame, placeSheetPoint } from "./framesheet.ts";
+
 // Materials
 export type { MaterialImage, MaterialOptions } from "./material.ts";
 export { createMaterial } from "./material.ts";

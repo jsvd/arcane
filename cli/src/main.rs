@@ -175,6 +175,20 @@ enum Commands {
         #[arg(long)]
         one_script: bool,
     },
+    /// Pack the drawings of a large figure, one PNG for each frame, into a frame sheet. Needs Node 24
+    Frames {
+        /// The folder with drawings such as walk-00.png, and maybe frames.json
+        folder: String,
+        /// Folder and name of the sheet, such as src/assets/hero/hero
+        #[arg(long)]
+        out: String,
+        /// Make the frames smaller, such as 0.5
+        #[arg(long)]
+        scale: Option<String>,
+        /// Write nothing, and fail if the sheet is out of date
+        #[arg(long)]
+        check: bool,
+    },
     /// Build sprite sheets from *.assets.json files, and check that sheets and sounds are up to date. Needs Node 24
     Assets {
         /// Folders or files (defaults to the current directory)
@@ -333,6 +347,7 @@ fn main() -> anyhow::Result<()> {
             let entry = entry.unwrap_or_else(|| "src/visual.ts".to_string());
             commands::node::web(commands::node::Web { entry, out, title, icon, include, allow, debug, one_script })
         },
+        Commands::Frames { folder, out, scale, check } => commands::node::frames(folder, out, scale, check),
         Commands::Assets { paths, check, page, generate, adapter } => commands::node::assets(paths, check, page, generate, adapter),
         Commands::Gallery { folder, play, out, one_file, check } => commands::node::gallery(folder, play, out, one_file, check),
         Commands::Run { script, args } => commands::node::run(script, args),

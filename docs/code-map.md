@@ -285,6 +285,7 @@ arcane/
 │   │   ├── aabb.ts                — AABB type, aabbOverlap(), circleAABBOverlap/Resolve(): boxes that never turn
 │   │   └── index.ts               — Barrel export
 │   ├── assets/                    — Build time only: *.assets.json into checked sheets and a module. Games never import it
+│   │   ├── frames.ts, frames.mjs  — packFrames(): drawings of a large figure into a frame sheet, for `arcane frames`
 │   │   ├── build.ts, build.mjs    — buildAssets(), and the command with files: --check, --page, --generate
 │   │   ├── manifest.ts, sheet.ts, generators.ts, compare.ts, image.ts, png.mjs — Its parts
 │   │   ├── page.ts                — All sprites on one picture, to look at
@@ -311,6 +312,8 @@ arcane/
 │   │   ├── tilemap.ts             — createTilemap(), setTile(), getTile(), drawTilemap()
 │   │   ├── lighting.ts            — setAmbientLight(), addPointLight(), clearLights()
 │   │   ├── texture.ts             — loadTexture(), createSolidTexture(), unloadTexture(), preloadTextures(), isTextureLoaded(), getLoadingProgress(), getFailedTextures()
+│   │   ├── data.ts                — loadText(), loadJson(): data files of the game
+│   │   ├── framesheet.ts          — loadFrameSheet(), drawSheetFrame(), placeSheetPoint(): large figures from `arcane frames`
 │   │   ├── mist.ts                — drawMist(): mist on a floor that makes way for whoever walks
 │   │   ├── space-light.ts         — lightSpace(): lamps with a height for levels with several floors
 │   │   ├── material.ts            — createMaterial(): normal and emissive maps for sprites
