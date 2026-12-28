@@ -101,6 +101,14 @@ fn join_modules(site: &Path) -> Result<()> {
     Ok(())
 }
 
+pub fn frames(folder: String, out: String, scale: Option<String>, check: bool) -> Result<()> {
+    let mut args = Args(vec![folder]);
+    args.value("out", Some(out));
+    args.value("scale", scale);
+    args.flag("check", check);
+    of_engine("assets/frames.mjs", args)
+}
+
 pub fn assets(paths: Vec<String>, check: bool, page: Option<String>, generate: Option<String>, adapter: Option<String>) -> Result<()> {
     let mut args = Args(paths);
     args.flag("check", check);
