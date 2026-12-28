@@ -144,7 +144,7 @@ export function createOnline<S, I, Setup>(options: OnlineOptions<S, I, Setup>): 
     if (mine !== turn || typeof said !== "object" || !said) return;
     if (slot === "guest" && me === 0) await hearGuest(said as GuestSays, mine);
     else if (slot === "host" && me === 1) await hearHost(said as HostSays, mine);
-    else if (slot === `to-${id}`) hearGame(said);
+    else if (slot === `to-${id}` || slot === `fix-${id}`) hearGame(said);
     else if (slot === `find-${id}`) {
       quiet = 0;
       findOther()?.hear(said);
@@ -261,8 +261,10 @@ export function createOnline<S, I, Setup>(options: OnlineOptions<S, I, Setup>): 
       return;
     }
     const mine = turn;
-    // One message for both, because the next one can take its place
-    void inner!.close({ ...packet, ...(correction && { correction }) }).then((text) => { if (mine === turn) channel?.post(`to-${other}`, text); });
+    // Two messages, because a room can refuse one that is too long, and a large state must not hold up what is pressed
+    const post = (slot: string, value: unknown) => { void inner!.close(value).then((text) => { if (mine === turn) channel?.post(`${slot}-${other}`, text); }); };
+    post("to", packet);
+    if (correction) post("fix", { correction });
   }
 
   return {

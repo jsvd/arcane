@@ -11,7 +11,7 @@ type World = { x: number[]; seed: number };
 type Press = { right: number };
 
 /** A room in memory, where everything can be seen. A share of the messages is lost. */
-function createRooms(loses = 0) {
+function createRooms(loses = 0, longest = Infinity) {
   const rooms = new Map<string, Set<(slot: string, text: string) => void>>();
   const seen: string[] = [];
   let seed = 5;
@@ -22,7 +22,7 @@ function createRooms(loses = 0) {
       post(slot, text) {
         seen.push(`${slot} ${text}`);
         seed = (seed * 48271) % 2147483647;
-        if (seed / 2147483647 < loses) return;
+        if (seed / 2147483647 < loses || text.length > longest) return;
         for (const other of room) if (other !== heard) other(slot, text);
       },
       close: () => { room.delete(heard); },
@@ -136,6 +136,24 @@ describe("a lobby", () => {
     late.enter(host.secret!);
     await until([host, guest, late], () => late.phase === "ended");
     assert.deepEqual([late.why, guest.phase], ["full", "playing"]);
+  });
+
+  it("goes on when the two games differ and the state is too long to be sent", async () => {
+    if (!canClose) return;
+    for (const [longest, corrected] of [[Infinity, true], [4000, false]] as const) {
+      const { join } = createRooms(0, longest);
+      const [host, guest] = [0, 1].map((me) => createOnline<{ list: number[] }, Press, null>({
+        rules: { start: () => ({ list: new Array(3000).fill(0) }), step: (state) => { state.list[0] += 1 + me * 1e-9; }, idle: { right: 0 } },
+        through: join,
+      }));
+      host.open(null);
+      guest.enter(host.secret!);
+      const both = [host, guest] as unknown as Game[];
+      await until(both, () => guest.phase === "playing" && host.phase === "playing");
+      await pass(4, both);
+      assert.ok(host.session!.tick > 200 && guest.session!.tick > 200, `${host.session!.tick}, ${guest.session!.tick}`);
+      assert.equal(guest.session!.stats.corrected > 0, corrected);
+    }
   });
 
   it("says when nobody is there, when the other one is gone, and when a page can reach nobody", async () => {
