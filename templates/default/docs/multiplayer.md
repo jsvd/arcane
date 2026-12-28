@@ -1,22 +1,21 @@
 # Two Players on Two Computers
 
-**On trial.** For games in browsers. One player opens a lobby and sends a link. Whoever opens it is in the game. With a code too, the link alone is not enough.
+**On trial.** For games in browsers. One player opens a lobby and sends a link. Whoever opens it is in the game.
 
 Both computers play the whole game, and send each other only what is pressed. Nobody waits for the network: a computer guesses that the other player goes on pressing the same, and when that was wrong, it goes back and plays the last ticks again. So there is no game server.
 
 ```ts
-import { createOnline, lobbyPanel, claudeRoom } from "@arcane/runtime/net";
+import { createOnline, lobbyPanel } from "@arcane/runtime/net";
 import { newMatch, step } from "./rules.ts";
 import type { Match, Press } from "./rules.ts";
 
 const online = createOnline<Match, Press, { seed: number }>({
   rules: { start: ({ seed }) => newMatch(seed), step, idle: { right: 0, jump: false } },
-  through: claudeRoom,
 });
 const panel = lobbyPanel(online, { setup: () => ({ seed: Date.now() }) });
 
 app.onFrame(({ dt }) => {
-  panel.update();                 // "Play with a friend", the link, the code
+  panel.update();                 // "Play with a friend", and the link
   online.frame(dt, readKeys);     // asked once for each tick
   if (online.session) draw(online.session.state, online.me);
 });
@@ -37,17 +36,21 @@ If the two games still differ, the one of the guest takes over the state of the 
 
 ## How the Two Find Each Other
 
-| `through` | For | Needs |
-| --- | --- | --- |
-| `claudeRoom` | A page on claude.ai | The capability `room`. Both have to be signed in and may open the page |
-| `meetingPoint(address)` with `direct: {}` | A page anywhere else | [A small program on Cloudflare](https://github.com/jsvd/arcane/tree/main/templates/meeting), on a free account of your own |
-| `tabs` | Trying it alone, in two windows of one browser | Nothing |
+The game looks where its page is, and takes what fits:
 
-The meeting point only introduces the two. Then the game goes over its relay, `direct: {}`. So no player learns the internet address of the other one, and it works in networks that let nothing else through.
+| The page is | It uses | That needs |
+| --- | --- | --- |
+| On claude.ai | `claudeRoom` | The capability `room`. Both have to be signed in and may open the page |
+| On localhost | `tabs`: two windows of one browser, to try it alone | Nothing |
+| Anywhere else | `meetingPoint(address)` | [A small program on Cloudflare](https://github.com/jsvd/arcane/tree/main/templates/meeting), on a free account of your own |
+
+If the game lies on its meeting point, that is all. If it lies on another host, such as GitHub Pages, give the address: `through: anywhere("https://meeting.your-name.workers.dev")`. To choose yourself, give one of the three in the table.
+
+The meeting point only introduces the two. Then the game goes over its relay. So no player learns the internet address of the other one, and it works in networks that let nothing else through.
 
 `direct: { relay: false }` connects the two computers with each other instead. That saves the way over the relay, and each computer learns the address of the other. Some networks do not let it through.
 
-The link holds a secret after the `#`, which browsers send to nobody. All messages are closed with it, so the meeting point cannot read them. Five wrong codes close the lobby.
+The link holds a secret after the `#`, which browsers send to nobody. All messages are closed with it, so the meeting point cannot read them. If a link may get into the wrong hands, `lobbyPanel(online, { setup, code: true })` asks for four digits too, which the host tells in another way. Five wrong codes close the lobby.
 
 ## Limits
 

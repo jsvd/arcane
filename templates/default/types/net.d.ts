@@ -15,7 +15,7 @@ declare module "@arcane/runtime/net" {
       close(): void;
       /** Messages arrive, and whoever comes later hears the last one of each slot. So nothing has to be said again. */
       readonly steady?: true;
-      /** Servers for a direct connection, for players who have found each other. */
+      /** Servers for a connection of their own, for players who have found each other. A channel that has this only introduces them. */
       ice?(): Promise<readonly IceServer[]>;
   };
   /** As for `RTCPeerConnection`. */
@@ -36,11 +36,18 @@ declare module "@arcane/runtime/net" {
   export declare const claudeRoom: JoinRoom;
   /**
    * Over a meeting point on the internet: `templates/meeting` of the engine on an account of your own, or `scripts/net/meeting.mjs`
-   * on this computer. It is only for finding each other, so use it with `direct`.
+   * on this computer. It only introduces the two, and then the game goes over its relay.
    *
    * @param address - Such as `"https://meeting.my-name.workers.dev"`.
    */
   export declare function meetingPoint(address: string): JoinRoom;
+  /**
+   * Whatever fits the page: the room of an artifact on claude.ai, other windows of this browser on localhost, and everywhere else a
+   * meeting point.
+   *
+   * @param address - The meeting point. Default: the address of the page, for a game that lies on its meeting point.
+   */
+  export declare function anywhere(address?: string): JoinRoom;
 
   /** What a link of a lobby holds, and how messages are closed so that only those with the link and the code can read them. */
   /** A name for a lobby that nobody can guess: 26 letters out of 31, more than 128 bits. */
@@ -85,9 +92,12 @@ declare module "@arcane/runtime/net" {
           /** Ticks in a second. Default: 60. */
           tickRate?: number;
       }>;
-      /** How pages find each other: `claudeRoom`, `tabs`, or `meetingPoint(address)` with `direct`. */
-      through: JoinRoom;
-      /** Go on over a connection of their own when they have found each other. `{}` is right for a meeting point with a relay. */
+      /** How pages find each other. Default: `anywhere()`, which is right for a game that lies on its meeting point. */
+      through?: JoinRoom;
+      /**
+       * The connection of their own, on which the two go on after a meeting point. Default: over its relay. A room or windows of one
+       * browser carry the game themselves, and leave this out.
+       */
       direct?: Direct;
   }>;
   export type Online<S, I, Setup> = {
@@ -124,7 +134,6 @@ declare module "@arcane/runtime/net" {
   /** What the panel says. */
   export type PanelTexts = Readonly<{
       invite: string;
-      askForCode: string;
       sendLink: string;
       copy: string;
       copied: string;
@@ -144,16 +153,18 @@ declare module "@arcane/runtime/net" {
   /**
    * A panel over the game for everything before and after it: opening a lobby, sending the link, the code, and what went wrong.
    * It is made of real buttons and fields, because only those can copy a link or bring up the keyboard of a phone. If the page was
-   * opened with the link of a lobby, it goes there at once.
+   * opened with the link of a lobby, it goes there at once. On a phone, opening a lobby brings up the list of apps to send the link with.
    *
    * @param options.setup - Asked when somebody opens a lobby: what the game begins with, such as a level and a seed.
    * @param options.address - The address that friends open. Default: that of this page. A page inside of another one, as on claude.ai,
    *   does not know its own.
+   * @param options.code - The lobby asks for a code of four digits too, which the host tells in another way than the link. Default: false.
    * @returns `update`, to call in every frame, and `remove`.
    */
   export declare function lobbyPanel<S, I, Setup>(online: Online<S, I, Setup>, options: Readonly<{
       setup: () => Setup;
       address?: string;
+      code?: boolean;
       texts?: PanelTexts;
   }>): {
       update(): void;

@@ -24,7 +24,7 @@ const { files } = buildBrowser({ entry: fileURLToPath(new URL("../demos/together
 const server = await serve({ "/": files });
 const point = meeting().listen(0);
 await new Promise((done) => point.on("listening", done));
-const meet = (url, relay) => `?meet=${encodeURIComponent(url)}&relay=${relay}`;
+const meet = (url, relay) => `?meet=${encodeURIComponent(url)}&relay=${relay}&code=1`;
 // Chromium hides the address of a computer from others behind a name that only works in a real network
 const browser = await launch([...SOFTWARE_GPU, "--disable-features=WebRtcHideLocalIpsWithMdns", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"]);
 
@@ -58,6 +58,10 @@ const ROOM = `if (location.search.includes("room")) globalThis.claude = { async 
 } }; } }`;
 /** Keeps the connections of a page, to see which way they go. */
 const PEERS = `globalThis.__peers = []; globalThis.RTCPeerConnection = class extends RTCPeerConnection { constructor(...all) { super(...all); __peers.push(this); } };`;
+/** A browser that can share, on a phone or with a mouse. */
+const SHARE = (phone) => `globalThis.__shared = []; navigator.canShare = () => true; navigator.share = async ({ url }) => {
+  __shared.push(url);
+}; globalThis.matchMedia = () => ({ matches: ${phone} });`;
 /** The kinds of the two ends that a connection goes over, and the addresses that the other player was told. */
 const WAY = `(async () => {
   const [peer] = __peers, stats = [...(await peer.getStats()).values()];
@@ -66,9 +70,9 @@ const WAY = `(async () => {
   const { bytesSent, packetsSent } = pair;
   return { size: Math.round(bytesSent / packetsSent), ends: [kind(pair.localCandidateId), kind(pair.remoteCandidateId)], told: [...peer.remoteDescription.sdp.matchAll(/ typ (\\w+)(?: raddr (\\S+))?/g)].map(([, type, from]) => [type, from ?? ""].join(" ")) };
 })()`;
-const open = async (address) => {
+const open = async (address, phone = false) => {
   const page = await browser.open({ width: 640, height: 360, newWindow: true });
-  await page.call("Page.addScriptToEvaluateOnNewDocument", { source: `${ROOM};\n${PEERS}` });
+  await page.call("Page.addScriptToEvaluateOnNewDocument", { source: `${ROOM};\n${PEERS}\n${SHARE(phone)}` });
   await page.go(address);
   await page.until("window.__arcanePage?.firstFrame > 0", `the first frame of ${address}`);
   const key = (type) => (key) => page.call("Input.dispatchKeyEvent", { type, key, code: key });
@@ -76,12 +80,12 @@ const open = async (address) => {
 };
 
 /** @returns what went on between the host and the guest. */
-async function play(query, code, relay) {
-  const host = await open(`${server.url}/${query}`);
-  if (code) await host.evaluate("document.querySelector('.arcane-lobby input').click()");
+async function play(query, code, relay, phone) {
+  const host = await open(`${server.url}/${query}`, phone);
   await press(host, "Play with a friend");
   await host.until("document.querySelector('.arcane-lobby input[readonly]')", "the link");
   const link = await host.evaluate("document.querySelector('.arcane-lobby input').value");
+  assert.deepEqual(await host.evaluate("__shared"), phone ? [link] : [], "only a phone asks at once where to send the link");
   const picture = async (page, name) => { if (pictures) writeFileSync(join(pictures, name), await page.screenshot()); };
   await picture(host, `lobby${code ? "-code" : ""}.png`);
   const before = Date.now();
@@ -135,12 +139,12 @@ async function play(query, code, relay) {
 const inTime = (work) => Promise.race([work, new Promise((_, failed) => setTimeout(() => failed(new Error("Nothing came of it in 150 s")), 150_000).unref())]);
 let failed = 0;
 for (const [name, query, code] of [
-  ["two windows with the link alone", "", false], ["a room as on claude.ai, with a code", "?room=1", true],
+  ["two windows with the link alone", "", false], ["a room as on claude.ai, with a code", "?room=1&code=1", true],
   ["a direct connection, with a code", meet(`http://localhost:${point.address().port}`, 0), true],
   ...(online > 0 ? [["the relay of a meeting point", meet(process.argv[online + 1], 1), true]] : []),
 ]) {
   try {
-    const { took, a, b, way } = await inTime(play(query, code, query.endsWith("relay=1")));
+    const { took, a, b, way } = await inTime(play(query, code, query.includes("relay=1"), !code));
     console.log(`passed  ${name}: 100 ticks after ${(took / 1000).toFixed(1)} s${way}, host ${JSON.stringify(a.stats)}, guest ${JSON.stringify(b.stats)}`);
   } catch (error) {
     failed++;

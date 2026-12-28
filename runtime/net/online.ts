@@ -1,3 +1,4 @@
+import { anywhere } from "./channel.ts";
 import type { Channel, JoinRoom } from "./channel.ts";
 import { createSeal, makeCode, makeSecret, roomOf } from "./key.ts";
 import type { Seal } from "./key.ts";
@@ -31,9 +32,12 @@ export type OnlineOptions<S, I, Setup> = Readonly<{
     /** Ticks in a second. Default: 60. */
     tickRate?: number;
   }>;
-  /** How pages find each other: `claudeRoom`, `tabs`, or `meetingPoint(address)` with `direct`. */
-  through: JoinRoom;
-  /** Go on over a connection of their own when they have found each other. `{}` is right for a meeting point with a relay. */
+  /** How pages find each other. Default: `anywhere()`, which is right for a game that lies on its meeting point. */
+  through?: JoinRoom;
+  /**
+   * The connection of their own, on which the two go on after a meeting point. Default: over its relay. A room or windows of one
+   * browser carry the game themselves, and leave this out.
+   */
   direct?: Direct;
 }>;
 
@@ -76,7 +80,7 @@ const LOBBY_PATIENCE = 120;
 
 /** A game for two players on two computers, from the link to the end. Call `frame` in each frame. */
 export function createOnline<S, I, Setup>(options: OnlineOptions<S, I, Setup>): Online<S, I, Setup> {
-  const { rules, through, direct } = options;
+  const { rules, through = anywhere(), direct = {} } = options;
   const { start, tickRate = 60, ...rest } = rules;
   const now = { phase: "off" as OnlinePhase, why: null as OnlineEnd | null, error: null as string | null, secret: null as string | null, code: null as string | null, tries: TRIES };
   let session: Session<S, I> | null = null;
@@ -84,6 +88,8 @@ export function createOnline<S, I, Setup>(options: OnlineOptions<S, I, Setup>): 
   let setup: Setup;
   let channel: Channel | null = null;
   let peer: Peer | null = null;
+  /** The channel only introduces the two, and the game needs a connection of its own. */
+  let introduces = false;
   /** What the other one said for the connection, which can be before this page has the servers for it. */
   let found: unknown;
   /** For everybody with the link, and for those who know the code too. */
@@ -138,6 +144,7 @@ export function createOnline<S, I, Setup>(options: OnlineOptions<S, I, Setup>): 
       // A guest learns only later whether there is a code
       inner = seals[1] ?? seals[0];
       channel = joined;
+      introduces = !!(joined.ice || direct.iceServers);
     })().catch((error) => { if (mine === turn) end("failed", error); });
   }
 
@@ -230,10 +237,10 @@ export function createOnline<S, I, Setup>(options: OnlineOptions<S, I, Setup>): 
     due = sincePacket = 0;
     session = createSession({ ...rest, start: start(setup), players: 2, me });
     const mine = turn;
-    if (direct) findOther(direct, mine).catch((error) => { if (mine === turn) end("failed", error); });
+    if (introduces) findOther(mine).catch((error) => { if (mine === turn) end("failed", error); });
   }
 
-  async function findOther(direct: Direct, mine: number): Promise<void> {
+  async function findOther(mine: number): Promise<void> {
     const to = other;
     const iceServers = direct.iceServers ?? await channel?.ice?.();
     if (mine !== turn) return;
@@ -259,7 +266,7 @@ export function createOnline<S, I, Setup>(options: OnlineOptions<S, I, Setup>): 
   function tellGame(): void {
     const packet = { packet: session!.packet(1 - me) };
     const correction = session!.correction(1 - me);
-    if (direct) {
+    if (introduces) {
       if (!peer?.ready) return;
       peer.send(JSON.stringify(packet));
       if (correction) peer.sendWhole(JSON.stringify({ correction }));
@@ -323,12 +330,12 @@ export function createOnline<S, I, Setup>(options: OnlineOptions<S, I, Setup>): 
         sinceWord = 0;
         void speak(turn);
       }
-      if (!session || (direct && !peer?.ready)) return 0;
+      if (!session || (introduces && !peer?.ready)) return 0;
       due = Math.min(due + dt * tickRate, 5);
       let played = 0;
       for (; due >= 1; due--) if (session.advance(press())) played++;
       sincePacket += dt;
-      if (channel && sincePacket >= (direct ? 0 : 1 / 30)) {
+      if (channel && sincePacket >= (introduces ? 0 : 1 / 30)) {
         sincePacket = 0;
         tellGame();
       }

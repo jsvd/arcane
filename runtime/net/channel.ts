@@ -9,7 +9,7 @@ export type Channel = {
   close(): void;
   /** Messages arrive, and whoever comes later hears the last one of each slot. So nothing has to be said again. */
   readonly steady?: true;
-  /** Servers for a direct connection, for players who have found each other. */
+  /** Servers for a connection of their own, for players who have found each other. A channel that has this only introduces them. */
   ice?(): Promise<readonly IceServer[]>;
 };
 /** As for `RTCPeerConnection`. */
@@ -70,7 +70,7 @@ export const claudeRoom: JoinRoom = async (room, heard) => {
 
 /**
  * Over a meeting point on the internet: `templates/meeting` of the engine on an account of your own, or `scripts/net/meeting.mjs`
- * on this computer. It is only for finding each other, so use it with `direct`.
+ * on this computer. It only introduces the two, and then the game goes over its relay.
  *
  * @param address - Such as `"https://meeting.my-name.workers.dev"`.
  */
@@ -140,4 +140,20 @@ export function meetingPoint(address: string): JoinRoom {
     };
     connect();
   });
+}
+
+/**
+ * Whatever fits the page: the room of an artifact on claude.ai, other windows of this browser on localhost, and everywhere else a
+ * meeting point.
+ *
+ * @param address - The meeting point. Default: the address of the page, for a game that lies on its meeting point.
+ */
+export function anywhere(address?: string): JoinRoom {
+  return (room, heard) => {
+    const { claude, location } = globalThis as unknown as { claude?: { use?: unknown }; location: { hostname: string; origin: string } };
+    const join = claude?.use ? claudeRoom
+      : /^(localhost|.+\.localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? tabs
+      : meetingPoint(address ?? location.origin);
+    return join(room, heard);
+  };
 }

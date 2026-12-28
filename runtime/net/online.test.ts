@@ -156,6 +156,42 @@ describe("a lobby", () => {
     }
   });
 
+  it("goes over the relay by itself after a channel that only introduces, and else over the channel", async () => {
+    if (!canClose) return;
+    const world = globalThis as unknown as { RTCPeerConnection?: unknown };
+    const before = world.RTCPeerConnection;
+    const ways: unknown[] = [];
+    world.RTCPeerConnection = class {
+      connectionState = "new";
+      constructor(options: { iceTransportPolicy: string }) { ways.push(options.iceTransportPolicy); }
+      createDataChannel() { return { readyState: "connecting" }; }
+      createOffer() { return new Promise(() => {}); }
+      close() {}
+    };
+    try {
+      for (const [introduces, direct, expected] of [
+        [true, undefined, ["relay", "relay"]], [true, { relay: false }, ["all", "all"]], [false, undefined, []], [false, { relay: false }, []],
+      ] as const) {
+        ways.length = 0;
+        const { join, seen } = createRooms();
+        const through: JoinRoom = async (room, heard) => ({ ...await join(room, heard), ...(introduces && { ice: async () => [{ urls: "turn:t.example" }] }) });
+        const [host, guest] = [0, 1].map(() => createOnline<World, Press, { seed: number }>({
+          rules: { start: ({ seed }) => ({ x: [0, 0], seed }), step: () => {}, idle: { right: 0 } }, through, direct,
+        }));
+        host.open({ seed: 1 });
+        guest.enter(host.secret!);
+        await until([host, guest], () => host.phase === "playing" && guest.phase === "playing");
+        await pass(0.5, [host, guest]);
+        assert.deepEqual(ways, expected);
+        assert.equal(seen.some((text) => text.startsWith("to-")), !introduces, "the game goes over the channel");
+        host.leave();
+        guest.leave();
+      }
+    } finally {
+      world.RTCPeerConnection = before;
+    }
+  });
+
   it("says when nobody is there, when the other one is gone, and when a page can reach nobody", async () => {
     if (!canClose) return;
     const { join } = createRooms();

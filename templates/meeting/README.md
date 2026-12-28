@@ -20,24 +20,23 @@ npx wrangler secret put TURN_KEY_ID
 npx wrangler secret put TURN_KEY_API_TOKEN
 ```
 
-In the game:
-
-```ts
-through: meetingPoint("https://meeting.your-name.workers.dev"), direct: {},
-```
-
-The game can lie there too, at the same address. Build it for browsers, and give the folder to `deploy`, every time:
+## Put the game there too
 
 ```sh
-arcane web --out dist/web                                          # in the folder of the game
-npx wrangler deploy --assets ../my-game/dist/web                   # here
+node deploy.mjs ../my-game/src/visual.ts --title "My Game"
 ```
 
-Then `meetingPoint(location.origin)` is right for it, and it may always use the meeting point, whatever `PAGES` says.
+That builds the game and puts it at the same address. The game finds the meeting point there by itself, and may always use it, whatever `PAGES` says. Do the same after each change of the game. A plain `npx wrangler deploy` would take the game away again.
+
+A game on another host, such as GitHub Pages, needs the address:
+
+```ts
+through: anywhere("https://meeting.your-name.workers.dev"),
+```
 
 ## Keep it yours
 
-The address is in your game, so everybody can see it. Three limits in `wrangler.jsonc` keep others from using up what is free. Run `npx wrangler deploy` after a change.
+The address is in your game, so everybody can see it. Three limits in `wrangler.jsonc` keep others from using up what is free. Deploy again after a change, in the same way as before.
 
 | | |
 | --- | --- |

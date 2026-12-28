@@ -517,7 +517,6 @@ arcane/
 │   ├── check-parity.mjs           — Plays the same games in Node and in embedded V8
 │   ├── generate-native.mjs        — Copies the native shaders and font into runtime/browser/native.ts
 │   ├── check-browser.mjs          — Plays browser builds in Chromium and compares them with Node and the native window
-│   ├── build-together.mjs         — demos/together as a page that lies next to a meeting point
 │   ├── check-online.mjs           — Two Chromium pages play one game with each other, from the link to the end
 │   ├── net/                       — meeting.mjs: the same on this computer, without a relay
 │   ├── check-desktop.mjs          — Builds a game as a program, deletes the project, and plays it

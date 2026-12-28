@@ -3,10 +3,11 @@
  * draws. Before the friend comes, you play against a simple opponent.
  *
  *   arcane web demos/together/together-visual.ts
+ *   node templates/meeting/deploy.mjs demos/together/together-visual.ts --title "Two Heads and a Ball"
  */
 import { createGame, startOptions } from "../../runtime/game/index.ts";
 import { createInputMap, setTouchControls } from "../../runtime/input/index.ts";
-import { claudeRoom, createOnline, lobbyPanel, meetingPoint, tabs } from "../../runtime/net/index.ts";
+import { anywhere, createOnline, lobbyPanel, meetingPoint } from "../../runtime/net/index.ts";
 import { drawText, getDefaultMSDFFont, isKeyDown, setCamera } from "../../runtime/rendering/index.ts";
 import { Colors, drawCapsule, drawCircle, drawEllipse, drawRectangle, rgb } from "../../runtime/ui/index.ts";
 import type { Color } from "../../runtime/ui/index.ts";
@@ -16,16 +17,15 @@ import type { Match, Press } from "./rules.ts";
 setTouchControls(createInputMap({ left: ["ArrowLeft"], right: ["ArrowRight"], jump: ["ArrowUp"], kick: ["Space"] }),
   { directions: { left: "left", right: "right" }, buttons: { jump: "Jump", kick: "Kick" } });
 
-/** How this page finds others: with `?meet=<address>` over a meeting point, in an artifact over its room, and else other windows. */
-const page = globalThis as unknown as { claude?: unknown; GAME_ADDRESS?: string; GAME_MEETING?: string };
-const { meet, relay } = startOptions({ meet: page.GAME_MEETING ?? "", room: 0, relay: 1 }); // For scripts/check-online.mjs
+const page = globalThis as unknown as { GAME_ADDRESS?: string };
+const { meet, relay, code } = startOptions({ meet: "", relay: 1, code: 0, room: 0 }); // For scripts/check-online.mjs
 const online = createOnline<Match, Press, null>({
   rules: { start: newMatch, step, idle: IDLE },
-  ...(meet ? { through: meetingPoint(meet), direct: { relay: relay === 1 } } : { through: page.claude ? claudeRoom : tabs }),
+  through: meet ? meetingPoint(meet) : anywhere(), direct: { relay: relay === 1 },
 });
 // For scripts/check-online.mjs, and for a look in the console
 Object.assign(globalThis, { __together: online });
-const panel = "document" in globalThis ? lobbyPanel(online, { setup: () => null, address: page.GAME_ADDRESS }) : null;
+const panel = "document" in globalThis ? lobbyPanel(online, { setup: () => null, address: page.GAME_ADDRESS, code: code === 1 }) : null;
 
 const press = (): Press => ({
   right: (Number(isKeyDown("ArrowRight") || isKeyDown("d")) - Number(isKeyDown("ArrowLeft") || isKeyDown("a"))) as Press["right"],
