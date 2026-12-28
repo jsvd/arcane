@@ -86,6 +86,21 @@ playMusic("assets/music/theme.ogg", 0.5);
 
 `arcane check` starts the game without a window, plays one frame, and says which images and sounds do not exist among those that it asked for by then. So load what you can at the start. Then a wrong name shows at once, also one that your code puts together.
 
+### Data Files
+
+A level or a list of places can be a file of its own. It is there at once, in a rule too:
+
+```typescript
+import { loadJson, loadText } from "@arcane/runtime/rendering";
+
+function readLevel(n: number) {
+  const { enemies } = loadJson<{ enemies: { x: number; y: number }[] }>(`assets/level-${n}.json`);
+  return { enemies, rows: loadText(`assets/level-${n}.txt`).trim().split("\n") };
+}
+```
+
+Nothing checks that a JSON file has the type that you name. A browser build takes files that end in `.json`, `.txt`, `.csv`, `.fnt`, `.wgsl` or `.md`. One that the game reads after its first two seconds needs `--include`.
+
 ## See Everything You Have
 
 ```bash

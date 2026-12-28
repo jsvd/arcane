@@ -4,11 +4,22 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-28
+
+**Large drawn figures with hundreds of frames fit into the memory of a phone.** Nothing has to change in a game for 0.29.0. `arcane upgrade` moves it over.
+
+| New | |
+| --- | --- |
+| [`arcane frames`](templates/default/docs/animation.md#large-drawn-figures) | Packs the drawings of a figure. `drawSheetFrame()` draws them |
+| [One byte for each pixel](templates/default/docs/assets.md#giving-memory-back) | For pictures of values that a shader of your own reads |
+| [Data files](templates/default/docs/assets.md#data-files) | `loadText()` and `loadJson()` |
+| [`arcane web --one-script`](docs/browser.md#a-host-that-takes-few-files) | A page of a few files with fixed names |
+
 ### Added
 
 - **`arcane frames` and frame sheets** — for large drawn figures with hundreds of frames. The command cuts each frame to what is drawn, keeps what frames have in common once, and stores the numbers of 256 colors, in one byte for each pixel. 590 frames of 700 by 427 pixels take 19 MB of texture memory in place of 673. `loadFrameSheet()` and `drawSheetFrame()` play them. See [Animation](templates/default/docs/animation.md#large-drawn-figures)
 - **`loadTexture(path, { format: "r8" })`** — keeps one byte for each pixel in place of four, for a picture of values that a shader of your own reads. Not for a gray PNG, whose values an iPhone changes. `preloadTextures()` takes it too. See [Giving Memory Back](templates/default/docs/assets.md#giving-memory-back)
-- **`loadText()` and `loadJson()`** — read a data file of the game. Before, only `readText()` of the host could, which the declarations did not have
+- **`loadText()` and `loadJson()`** — read a data file of the game. Before, only `readText()` of the host could, which the declarations did not have. See [Assets](templates/default/docs/assets.md#data-files)
 - **`arcane web --one-script`** — joins the 100 and more modules of a build into one `main.js` and gives every build the same file names, for hosts that take only a few files or where an update should send only what changed. The 39 games that Arcane records in Node play the same from it, tick by tick. See [Playing in a browser](docs/browser.md#a-host-that-takes-few-files)
 
 ### Fixed
