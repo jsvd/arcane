@@ -26,6 +26,15 @@ In the game:
 through: meetingPoint("https://meeting.your-name.workers.dev"), direct: {},
 ```
 
+The game can lie there too, at the same address. Build it for browsers, and give the folder to `deploy`, every time:
+
+```sh
+arcane web --out dist/web                                          # in the folder of the game
+npx wrangler deploy --assets ../my-game/dist/web                   # here
+```
+
+Then `meetingPoint(location.origin)` is right for it, and it may always use the meeting point, whatever `PAGES` says.
+
 ## Keep it yours
 
 The address is in your game, so everybody can see it. Three limits in `wrangler.jsonc` keep others from using up what is free. Run `npx wrangler deploy` after a change.

@@ -12,12 +12,13 @@ const PASS = 6 * 3600;
 
 export default {
   async fetch(request, env) {
-    const name = /^\/([0-9a-f]{32})$/.exec(new URL(request.url).pathname)?.[1];
+    const { pathname, origin: own } = new URL(request.url);
+    const name = /^\/([0-9a-f]{32})$/.exec(pathname)?.[1];
     if (!name) return new Response("A meeting point for games. There is nothing to see here.\n", { status: 404 });
     if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return new Response("This needs a WebSocket.\n", { status: 426 });
-    // A browser always says which page asks. Without a list, every page may
+    // A browser always says which page asks. Without a list, every page may. A game that lies here with it always may
     const pages = (env.PAGES ?? "").split(/[\s,]+/).filter(Boolean);
-    if (pages.length && !pages.includes(request.headers.get("origin"))) return new Response("This page may not use this meeting point.\n", { status: 403 });
+    if (pages.length && ![own, ...pages].includes(request.headers.get("origin"))) return new Response("This page may not use this meeting point.\n", { status: 403 });
     const who = request.headers.get("cf-connecting-ip") ?? "";
     if (env.JOINS && !(await env.JOINS.limit({ key: who })).success) return new Response("Too many at once.\n", { status: 429 });
     return env.ROOMS.get(env.ROOMS.idFromName(name)).fetch(request);

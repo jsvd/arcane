@@ -116,7 +116,7 @@ else {
       const env = cloudflare({ PAGES: "https://a.example, https://b.example" });
       assert.equal((await ask(env)).status, 403);
       assert.equal((await ask(env, { origin: "https://c.example" })).status, 403);
-      assert.ok((await ask(env, { origin: "https://b.example" })).webSocket);
+      for (const origin of ["https://b.example", "https://m.example"]) assert.ok((await ask(env, { origin })).webSocket, origin);
       assert.equal((await ask(cloudflare(), { path: "/" })).status, 404);
       assert.equal((await ask(cloudflare(), { upgrade: "" })).status, 426);
       assert.equal((await ask(cloudflare({ JOINS: { limit: async ({ key }) => ({ success: key !== "192.0.2.1" }) } }), { "cf-connecting-ip": "192.0.2.1" })).status, 429);
