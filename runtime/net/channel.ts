@@ -7,7 +7,13 @@
 export type Channel = {
   post(slot: string, text: string): void;
   close(): void;
+  /** Messages arrive, and whoever comes later hears the last one of each slot. So nothing has to be said again. */
+  readonly steady?: true;
+  /** Servers for a direct connection, for players who have found each other. */
+  ice?(): Promise<readonly IceServer[]>;
 };
+/** As for `RTCPeerConnection`. */
+export type IceServer = Readonly<{ urls: string | readonly string[]; username?: string; credential?: string }>;
 export type Heard = (slot: string, text: string) => void;
 /** Join a room. Rejects if this page cannot. */
 export type JoinRoom = (room: string, heard: Heard) => Promise<Channel>;
@@ -63,36 +69,75 @@ export const claudeRoom: JoinRoom = async (room, heard) => {
 };
 
 /**
- * Over a meeting point of your own: `scripts/net/meeting.mjs`, or anything that answers as it does. It is slow, and only for
- * finding each other. See `direct` in peer.ts.
+ * Over a meeting point on the internet: `templates/meeting` of the engine on an account of your own, or `scripts/net/meeting.mjs`
+ * on this computer. It is only for finding each other, so use it with `direct`.
+ *
+ * @param address - Such as `"https://meeting.my-name.workers.dev"`.
  */
 export function meetingPoint(address: string): JoinRoom {
-  type Answer = { ok: boolean; status: number; json(): Promise<{ next: number; messages: [string, string, string][] }> };
-  const { fetch, setTimeout } = globalThis as unknown as {
-    fetch(url: string, options?: { method?: string; body?: string }): Promise<Answer>;
-    setTimeout(run: () => void, ms: number): void;
-  };
-  return async (room, heard) => {
-    const url = `${address.replace(/\/$/, "")}/${room}`;
-    const me = Math.random().toString(36).slice(2);
-    let open = true;
-    const first = await fetch(`${url}?after=now`);
-    if (!first.ok) throw new Error(`The meeting point answered ${first.status}`);
-    let { next } = await first.json();
-    void (async () => {
-      while (open) {
-        try {
-          const answer = await (await fetch(`${url}?after=${next}`)).json(); // Waits until there is something
-          next = answer.next;
-          for (const [from, slot, text] of answer.messages) if (open && from !== me) heard(slot, text);
-        } catch {
-          await new Promise<void>((done) => setTimeout(done, 1000));
-        }
-      }
-    })();
-    return {
-      post: (slot, text) => { fetch(url, { method: "POST", body: JSON.stringify([me, slot, text]) }).catch(() => {}); },
-      close: () => { open = false; },
+  type Socket = { readyState: number; send(text: string): void; close(): void; onopen: () => void; onclose: () => void; onmessage: (event: { data: unknown }) => void };
+  const { WebSocket, setTimeout } = globalThis as unknown as { WebSocket: new (url: string) => Socket; setTimeout(run: () => void, ms: number): void };
+  const url = address.replace(/\/$/, "").replace(/^http/, "ws");
+  return (room, heard) => new Promise((done, failed) => {
+    /** What is true now, for whoever comes later, and for when the connection was gone for a while. */
+    const slots = new Map<string, string>();
+    const asked = new Set<{ done(servers: readonly IceServer[]): void; failed(error: Error): void }>();
+    let socket: Socket;
+    let isOpen = true;
+    let [joined, wait] = [false, 500];
+    const send = (value: unknown) => { if (socket.readyState === 1) socket.send(JSON.stringify(value)); };
+    const sayAll = () => { for (const [slot, text] of slots) send([slot, text]); };
+
+    const channel: Channel = {
+      steady: true,
+      post(slot, text) {
+        slots.set(slot, text);
+        send([slot, text]);
+      },
+      ice: () => new Promise((done, failed) => {
+        asked.add({ done, failed });
+        send("ice");
+      }),
+      close() {
+        isOpen = false;
+        socket.close();
+      },
     };
-  };
+
+    const connect = () => {
+      socket = new WebSocket(`${url}/${room}`);
+      socket.onopen = () => {
+        wait = 500;
+        if (joined) {
+          sayAll();
+          if (asked.size) send("ice");
+        }
+        joined = true;
+        done(channel);
+      };
+      socket.onmessage = ({ data }) => {
+        if (!isOpen || typeof data !== "string") return;
+        let said: unknown;
+        try {
+          said = JSON.parse(data);
+        } catch {
+          return;
+        }
+        if (said === "joined") return sayAll();
+        if (Array.isArray(said) && typeof said[0] === "string" && typeof said[1] === "string") return heard(said[0], said[1]);
+        const { ice, error } = (said ?? {}) as { ice?: unknown; error?: unknown };
+        for (const one of asked) {
+          if (Array.isArray(ice)) one.done(ice as IceServer[]);
+          else if (typeof error === "string") one.failed(new Error(error));
+        }
+        asked.clear();
+      };
+      // A phone that slept, or another network. Before the first time, it is the wrong address or a page that may not
+      socket.onclose = () => {
+        if (!joined) return failed(new Error(`Nobody answers at ${address}`));
+        if (isOpen) setTimeout(() => { if (isOpen) connect(); }, wait = Math.min(wait * 2, 15_000));
+      };
+    };
+    connect();
+  });
 }

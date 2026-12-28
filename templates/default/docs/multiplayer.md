@@ -40,10 +40,12 @@ If the two games still differ, the one of the guest takes over the state of the 
 | `through` | For | Needs |
 | --- | --- | --- |
 | `claudeRoom` | A page on claude.ai | The capability `room`. Both have to be signed in and may open the page |
-| `meetingPoint(address)` with `direct` | A page anywhere else | A small program of your own on the internet: `scripts/net/meeting.mjs` of the engine |
+| `meetingPoint(address)` with `direct: {}` | A page anywhere else | [A small program on Cloudflare](https://github.com/jsvd/arcane/tree/main/templates/meeting), on a free account of your own |
 | `tabs` | Trying it alone, in two windows of one browser | Nothing |
 
-With `direct: { iceServers: [...] }`, the two connect to each other once they have met. That is the fastest way, and three things follow from it: each computer learns the internet address of the other one, a STUN server is needed between two homes, and in some networks nothing gets through without a relay (TURN), which costs money to run.
+The meeting point only introduces the two. Then the game goes over its relay, `direct: {}`. So no player learns the internet address of the other one, and it works in networks that let nothing else through.
+
+`direct: { relay: false }` connects the two computers with each other instead. That saves the way over the relay, and each computer learns the address of the other. Some networks do not let it through.
 
 The link holds a secret after the `#`, which browsers send to nobody. All messages are closed with it, so the meeting point cannot read them. Five wrong codes close the lobby.
 

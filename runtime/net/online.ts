@@ -31,9 +31,9 @@ export type OnlineOptions<S, I, Setup> = Readonly<{
     /** Ticks in a second. Default: 60. */
     tickRate?: number;
   }>;
-  /** How pages find each other: `claudeRoom`, `tabs` or `meetingPoint(address)`. */
+  /** How pages find each other: `claudeRoom`, `tabs`, or `meetingPoint(address)` with `direct`. */
   through: JoinRoom;
-  /** Go on over a direct connection when they have found each other. Faster, but each player's computer learns the address of the other one. */
+  /** Go on over a connection of their own when they have found each other. `{}` is right for a meeting point with a relay. */
   direct?: Direct;
 }>;
 
@@ -84,6 +84,8 @@ export function createOnline<S, I, Setup>(options: OnlineOptions<S, I, Setup>): 
   let setup: Setup;
   let channel: Channel | null = null;
   let peer: Peer | null = null;
+  /** What the other one said for the connection, which can be before this page has the servers for it. */
+  let found: unknown;
   /** For everybody with the link, and for those who know the code too. */
   let outer: Seal | null = null;
   let inner: Seal | null = null;
@@ -113,6 +115,7 @@ export function createOnline<S, I, Setup>(options: OnlineOptions<S, I, Setup>): 
     channel?.close();
     peer?.close();
     channel = peer = null;
+    found = undefined;
   }
 
   function begin(phase: OnlinePhase, secret: string, code: string | null): void {
@@ -147,7 +150,8 @@ export function createOnline<S, I, Setup>(options: OnlineOptions<S, I, Setup>): 
     else if (slot === `to-${id}` || slot === `fix-${id}`) hearGame(said);
     else if (slot === `find-${id}`) {
       quiet = 0;
-      findOther()?.hear(said);
+      found = said;
+      peer?.hear(said);
     }
   }
 
@@ -157,7 +161,10 @@ export function createOnline<S, I, Setup>(options: OnlineOptions<S, I, Setup>): 
     if (typeof guest !== "string") return;
     if (other) {
       if (guest === other) quiet = 0;
-      else refused[guest] = ["full", 0];
+      else if (!refused[guest]) {
+        refused[guest] = ["full", 0];
+        sinceWord = Infinity;
+      }
       return;
     }
     if (now.code !== null) {
@@ -183,7 +190,7 @@ export function createOnline<S, I, Setup>(options: OnlineOptions<S, I, Setup>): 
     hostSaid = said;
     quiet = 0;
     const [why, tries] = said.refused?.[id] ?? [];
-    if (why === "full") return end("full");
+    if (why === "full" || (said.guest && said.guest !== id)) return end("full");
     if (why === "code" && tries !== now.tries) {
       now.tries = tries!;
       now.code = null;
@@ -222,26 +229,24 @@ export function createOnline<S, I, Setup>(options: OnlineOptions<S, I, Setup>): 
     now.phase = "playing";
     due = sincePacket = 0;
     session = createSession({ ...rest, start: start(setup), players: 2, me });
-    findOther();
+    const mine = turn;
+    if (direct) findOther(direct, mine).catch((error) => { if (mine === turn) end("failed", error); });
   }
 
-  function findOther(): Peer | null {
-    if (!direct || peer || !other) return peer;
-    try {
-      const to = other;
-      peer = connect(direct, me === 0, (description) => {
-        const mine = turn;
-        void inner!.close(description).then((text) => { if (mine === turn) channel?.post(`find-${to}`, text); });
-      }, (text) => {
-        // Nobody else can send here, because the two found each other through closed messages
-        try {
-          hearGame(JSON.parse(text));
-        } catch { /* Not from this game */ }
-      });
-    } catch (error) {
-      end("failed", error);
-    }
-    return peer;
+  async function findOther(direct: Direct, mine: number): Promise<void> {
+    const to = other;
+    const iceServers = direct.iceServers ?? await channel?.ice?.();
+    if (mine !== turn) return;
+    peer = connect({ ...direct, iceServers }, me === 0, (description) => {
+      const mine = turn;
+      void inner!.close(description).then((text) => { if (mine === turn) channel?.post(`find-${to}`, text); });
+    }, (text) => {
+      // Nobody else can send here, because the two found each other through closed messages
+      try {
+        hearGame(JSON.parse(text));
+      } catch { /* Not from this game */ }
+    });
+    if (found) peer.hear(found);
   }
 
   function hearGame(said: { packet?: unknown; correction?: unknown }): void {
@@ -314,7 +319,7 @@ export function createOnline<S, I, Setup>(options: OnlineOptions<S, I, Setup>): 
       }
       // In a game, the host still tells others that it is full, and a guest that it is there until the game reaches it
       sinceWord += dt;
-      if (channel && sinceWord > (session ? 2 : 0.5)) {
+      if (channel && sinceWord > (channel.steady ? 60 : session ? 2 : 0.5)) {
         sinceWord = 0;
         void speak(turn);
       }

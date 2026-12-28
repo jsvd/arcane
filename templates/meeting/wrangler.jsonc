@@ -1,0 +1,21 @@
+{
+  "name": "meeting",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "vars": {
+    // The pages whose games may meet here, with spaces between them, such as "https://jsvd.github.io". Empty: every page
+    "PAGES": "",
+    // Each game takes two. When they are used up, no new game begins until midnight UTC
+    "PASSES_PER_DAY": "1000"
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" },
+      { "name": "DAYS", "class_name": "Day" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Day"] }],
+  // How often one address may join in a minute
+  "ratelimits": [{ "name": "JOINS", "namespace_id": "4217", "simple": { "limit": 30, "period": 60 } }],
+  "observability": { "enabled": true }
+}

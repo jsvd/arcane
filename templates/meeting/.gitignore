@@ -1,0 +1,4 @@
+# What wrangler keeps on this computer, and keys for trying it
+.wrangler/
+.dev.vars
+node_modules/

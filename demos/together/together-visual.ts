@@ -17,11 +17,11 @@ setTouchControls(createInputMap({ left: ["ArrowLeft"], right: ["ArrowRight"], ju
   { directions: { left: "left", right: "right" }, buttons: { jump: "Jump", kick: "Kick" } });
 
 /** How this page finds others: with `?meet=<address>` over a meeting point, in an artifact over its room, and else other windows. */
-const page = globalThis as unknown as { claude?: unknown; GAME_ADDRESS?: string };
-const { meet } = startOptions({ meet: "", room: 0 }); // For scripts/check-online.mjs
+const page = globalThis as unknown as { claude?: unknown; GAME_ADDRESS?: string; GAME_MEETING?: string };
+const { meet, relay } = startOptions({ meet: page.GAME_MEETING ?? "", room: 0, relay: 1 }); // For scripts/check-online.mjs
 const online = createOnline<Match, Press, null>({
   rules: { start: newMatch, step, idle: IDLE },
-  ...(meet ? { through: meetingPoint(meet), direct: { iceServers: [] } } : { through: page.claude ? claudeRoom : tabs }),
+  ...(meet ? { through: meetingPoint(meet), direct: { relay: relay === 1 } } : { through: page.claude ? claudeRoom : tabs }),
 });
 // For scripts/check-online.mjs, and for a look in the console
 Object.assign(globalThis, { __together: online });

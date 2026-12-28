@@ -1,8 +1,9 @@
 // Node 24. Two real Chromium pages play one game with each other: from the link to the end of the lobby, as tabs and over a
-// direct connection that the meeting point helps to find.
+// connection that the meeting point helps to find.
 //
-//   node scripts/check-online.mjs [--pictures <folder>]
+//   node scripts/check-online.mjs [--pictures <folder>] [--meeting <url>]
 //
+// With --meeting, two more play over that meeting point and its relay, such as one that "npx wrangler dev" runs.
 // Everything stays on this computer, so it says nothing about two networks, phones or Safari.
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -18,11 +19,12 @@ if (!findChrome()) {
 }
 const at = process.argv.indexOf("--pictures");
 const pictures = at > 0 ? process.argv[at + 1] : null;
+const online = process.argv.indexOf("--meeting");
 const { files } = buildBrowser({ entry: fileURLToPath(new URL("../demos/together/together-visual.ts", import.meta.url)), debug: true });
 const server = await serve({ "/": files });
 const point = meeting().listen(0);
 await new Promise((done) => point.on("listening", done));
-const meet = `?meet=${encodeURIComponent(`http://localhost:${point.address().port}`)}`;
+const meet = (url, relay) => `?meet=${encodeURIComponent(url)}&relay=${relay}`;
 // Chromium hides the address of a computer from others behind a name that only works in a real network
 const browser = await launch([...SOFTWARE_GPU, "--disable-features=WebRtcHideLocalIpsWithMdns", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"]);
 
@@ -54,9 +56,19 @@ const ROOM = `if (location.search.includes("room")) globalThis.claude = { async 
     async leave() { channel.close(); },
   };
 } }; } }`;
+/** Keeps the connections of a page, to see which way they go. */
+const PEERS = `globalThis.__peers = []; globalThis.RTCPeerConnection = class extends RTCPeerConnection { constructor(...all) { super(...all); __peers.push(this); } };`;
+/** The kinds of the two ends that a connection goes over, and the addresses that the other player was told. */
+const WAY = `(async () => {
+  const [peer] = __peers, stats = [...(await peer.getStats()).values()];
+  const pair = stats.find(({ type, nominated, state }) => type === "candidate-pair" && nominated && state === "succeeded");
+  const kind = (id) => stats.find((one) => one.id === id)?.candidateType;
+  const { bytesSent, packetsSent } = pair;
+  return { size: Math.round(bytesSent / packetsSent), ends: [kind(pair.localCandidateId), kind(pair.remoteCandidateId)], told: [...peer.remoteDescription.sdp.matchAll(/ typ (\\w+)(?: raddr (\\S+))?/g)].map(([, type, from]) => [type, from ?? ""].join(" ")) };
+})()`;
 const open = async (address) => {
   const page = await browser.open({ width: 640, height: 360, newWindow: true });
-  await page.call("Page.addScriptToEvaluateOnNewDocument", { source: ROOM });
+  await page.call("Page.addScriptToEvaluateOnNewDocument", { source: `${ROOM};\n${PEERS}` });
   await page.go(address);
   await page.until("window.__arcanePage?.firstFrame > 0", `the first frame of ${address}`);
   const key = (type) => (key) => page.call("Input.dispatchKeyEvent", { type, key, code: key });
@@ -64,7 +76,7 @@ const open = async (address) => {
 };
 
 /** @returns what went on between the host and the guest. */
-async function play(query, code) {
+async function play(query, code, relay) {
   const host = await open(`${server.url}/${query}`);
   if (code) await host.evaluate("document.querySelector('.arcane-lobby input').click()");
   await press(host, "Play with a friend");
@@ -97,6 +109,14 @@ async function play(query, code) {
   await guest.keyDown("ArrowLeft");
   await host.until("__together.session.state.players[0].x > 300 && __together.session.state.players[1].x < 660", "both players on the page of the host");
   await guest.until("__together.session.state.players[0].x > 300 && __together.session.state.players[1].x < 660", "both players on the page of the guest");
+  let way = "";
+  if (query.includes("meet=")) {
+    const { ends, told, size } = await host.evaluate(WAY);
+    assert.ok(told.length, "the host was told where the guest is");
+    if (relay) assert.deepEqual([ends, told.filter((one) => one !== "relay 0.0.0.0")], [["relay", "relay"], []]);
+    else assert.ok(!ends.includes("relay"));
+    way = `, over ${ends.join(" and ")} with ${size} bytes in a packet`;
+  }
   await picture(host, "host.png");
   await picture(guest, "guest.png");
   await host.keyUp("ArrowRight");
@@ -108,14 +128,20 @@ async function play(query, code) {
   await guest.close();
   await host.until(`(${TEXT}).includes("has left")`, "the end", 40_000);
   await host.close();
-  return { took, a, b };
+  return { took, a, b, way };
 }
 
+/** Chromium sometimes does not answer. Then this says so, and does not wait for good. */
+const inTime = (work) => Promise.race([work, new Promise((_, failed) => setTimeout(() => failed(new Error("Nothing came of it in 150 s")), 150_000).unref())]);
 let failed = 0;
-for (const [name, query, code] of [["two windows with the link alone", "", false], ["a room as on claude.ai, with a code", "?room=1", true], ["a direct connection, with a code", meet, true]]) {
+for (const [name, query, code] of [
+  ["two windows with the link alone", "", false], ["a room as on claude.ai, with a code", "?room=1", true],
+  ["a direct connection, with a code", meet(`http://localhost:${point.address().port}`, 0), true],
+  ...(online > 0 ? [["the relay of a meeting point", meet(process.argv[online + 1], 1), true]] : []),
+]) {
   try {
-    const { took, a, b } = await play(query, code);
-    console.log(`passed  ${name}: 100 ticks after ${(took / 1000).toFixed(1)} s, host ${JSON.stringify(a.stats)}, guest ${JSON.stringify(b.stats)}`);
+    const { took, a, b, way } = await inTime(play(query, code, query.endsWith("relay=1")));
+    console.log(`passed  ${name}: 100 ticks after ${(took / 1000).toFixed(1)} s${way}, host ${JSON.stringify(a.stats)}, guest ${JSON.stringify(b.stats)}`);
   } catch (error) {
     failed++;
     console.log(`failed  ${name}: ${error.stack}`);

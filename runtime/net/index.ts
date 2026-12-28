@@ -3,7 +3,7 @@ export { createOnline } from "./online.ts";
 export type { Online, OnlineEnd, OnlineOptions, OnlinePhase } from "./online.ts";
 export { linkTo, secretIn } from "./key.ts";
 export { claudeRoom, meetingPoint, tabs } from "./channel.ts";
-export type { Channel, Heard, JoinRoom } from "./channel.ts";
+export type { Channel, Heard, IceServer, JoinRoom } from "./channel.ts";
 export type { Direct } from "./peer.ts";
 export { ENGLISH, lobbyPanel, PORTUGUESE } from "./panel.ts";
 export type { PanelTexts } from "./panel.ts";

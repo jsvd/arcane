@@ -13,7 +13,17 @@ declare module "@arcane/runtime/net" {
   export type Channel = {
       post(slot: string, text: string): void;
       close(): void;
+      /** Messages arrive, and whoever comes later hears the last one of each slot. So nothing has to be said again. */
+      readonly steady?: true;
+      /** Servers for a direct connection, for players who have found each other. */
+      ice?(): Promise<readonly IceServer[]>;
   };
+  /** As for `RTCPeerConnection`. */
+  export type IceServer = Readonly<{
+      urls: string | readonly string[];
+      username?: string;
+      credential?: string;
+  }>;
   export type Heard = (slot: string, text: string) => void;
   /** Join a room. Rejects if this page cannot. */
   export type JoinRoom = (room: string, heard: Heard) => Promise<Channel>;
@@ -25,8 +35,10 @@ declare module "@arcane/runtime/net" {
    */
   export declare const claudeRoom: JoinRoom;
   /**
-   * Over a meeting point of your own: `scripts/net/meeting.mjs`, or anything that answers as it does. It is slow, and only for
-   * finding each other. See `direct` in peer.ts.
+   * Over a meeting point on the internet: `templates/meeting` of the engine on an account of your own, or `scripts/net/meeting.mjs`
+   * on this computer. It is only for finding each other, so use it with `direct`.
+   *
+   * @param address - Such as `"https://meeting.my-name.workers.dev"`.
    */
   export declare function meetingPoint(address: string): JoinRoom;
 
@@ -73,9 +85,9 @@ declare module "@arcane/runtime/net" {
           /** Ticks in a second. Default: 60. */
           tickRate?: number;
       }>;
-      /** How pages find each other: `claudeRoom`, `tabs` or `meetingPoint(address)`. */
+      /** How pages find each other: `claudeRoom`, `tabs`, or `meetingPoint(address)` with `direct`. */
       through: JoinRoom;
-      /** Go on over a direct connection when they have found each other. Faster, but each player's computer learns the address of the other one. */
+      /** Go on over a connection of their own when they have found each other. `{}` is right for a meeting point with a relay. */
       direct?: Direct;
   }>;
   export type Online<S, I, Setup> = {
@@ -148,14 +160,16 @@ declare module "@arcane/runtime/net" {
       remove(): void;
   };
 
-  /** A direct connection between two browsers, over WebRTC. It needs a channel to find the other one. */
-  /** `iceServers` as for `RTCPeerConnection`. Without any, only computers in one network find each other. */
+  /** A connection between two browsers, over WebRTC. It needs a channel to find the other one. */
   export type Direct = Readonly<{
-      iceServers: readonly Readonly<{
-          urls: string;
-          username?: string;
-          credential?: string;
-      }>[];
+      /**
+       * Everything goes over the relay of the meeting point, so that no player learns the internet address of the other one, and it
+       * works in networks that let nothing else through. False connects the two computers with each other where that is possible.
+       * It is a little faster, and each learns the address of the other. Default: true.
+       */
+      relay?: boolean;
+      /** Servers of your own, as for `RTCPeerConnection`. Default: those of the meeting point. */
+      iceServers?: readonly IceServer[];
   }>;
   export type Peer = {
       readonly ready: boolean;
@@ -172,7 +186,7 @@ declare module "@arcane/runtime/net" {
    * @param first - One of the two has to begin.
    * @param say - Called once with something for the other side.
    */
-  export declare function connect(direct: Direct, first: boolean, say: (description: unknown) => void, heard: (text: string) => void): Peer;
+  export declare function connect({ relay, iceServers }: Direct, first: boolean, say: (description: unknown) => void, heard: (text: string) => void): Peer;
 
   /**
    * One game on several computers. Each runs the same rules, and only what the players press goes over the wire.

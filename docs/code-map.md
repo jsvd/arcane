@@ -274,7 +274,7 @@ arcane/
 │   │   ├── panel.ts               — lobbyPanel(): the link, the code and what went wrong, as part of the page
 │   │   ├── key.ts                 — The secret in a link, the code, and closing messages with them
 │   │   ├── channel.ts             — How pages meet: a room on claude.ai, windows of one browser, or a meeting point
-│   │   ├── peer.ts                — A direct connection (WebRTC)
+│   │   ├── peer.ts                — A connection of their own (WebRTC), over a relay unless the game says otherwise
 │   │   └── index.ts               — Barrel export
 │   ├── physics/
 │   │   ├── types.ts               — Physics, Body, Kind, Shape, BodyJoint, Contact, Force
@@ -480,6 +480,7 @@ arcane/
 │   └── wfc-dungeon/               — Phase 18 demo: WFC procedural dungeon generation
 ├── templates/
 │   ├── default/                   — Scaffolded project template: AGENTS.md is all that a change of a game needs, HANDOFF.md the form for notes, and docs/ has the rest
+│   ├── meeting/                   — worker.js, wrangler.jsonc: where two players find each other on the internet, on Cloudflare. README.md says how to put it there
 │   └── structured/                — src/ of `arcane new --structured`: actions, rules, content, saves, tests
 ├── scripts/
 │   ├── evaluate-interpolation.mjs — Two plain in-betweening algorithms against hand-made frames
@@ -517,7 +518,7 @@ arcane/
 │   ├── generate-native.mjs        — Copies the native shaders and font into runtime/browser/native.ts
 │   ├── check-browser.mjs          — Plays browser builds in Chromium and compares them with Node and the native window
 │   ├── check-online.mjs           — Two Chromium pages play one game with each other, from the link to the end
-│   ├── net/                       — meeting.mjs: where pages find each other before a direct connection
+│   ├── net/                       — meeting.mjs: the same on this computer, without a relay
 │   ├── check-desktop.mjs          — Builds a game as a program, deletes the project, and plays it
 │   ├── licenses.mjs               — Writes the licenses of everything in a built game, to cli/licenses.txt
 │   ├── licenses/                  — License texts that crates do not bring along, and those of V8
