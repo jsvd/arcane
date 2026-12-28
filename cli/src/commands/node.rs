@@ -109,6 +109,14 @@ pub fn frames(folder: String, out: String, scale: Option<String>, check: bool) -
     of_engine("assets/frames.mjs", args)
 }
 
+pub fn cut(settings: String, out: Option<String>, look: Option<String>, check: bool) -> Result<()> {
+    let mut args = Args(vec![settings]);
+    args.value("out", out);
+    args.value("look", look);
+    args.flag("check", check);
+    of_engine("assets/cut.mjs", args)
+}
+
 pub fn assets(paths: Vec<String>, check: bool, page: Option<String>, generate: Option<String>, adapter: Option<String>) -> Result<()> {
     let mut args = Args(paths);
     args.flag("check", check);

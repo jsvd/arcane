@@ -103,6 +103,74 @@ if (hand) drawSword(hand);
 - **Load the next level in the background** with `loadFrameSheet(path, { background: true })`, after `preloadTextures()`. `getLoadingProgress()` counts its pages. `unloadFrameSheet()` frees them.
 - **Later levels need `--include assets/hero`** in `arcane web` and `arcane build`, as other files that are not loaded in the first two seconds.
 
+## One Painting That Moves
+
+A figure with many motions needs no drawing for each of them. `arcane cut` cuts one painting into layers, and bones bend these while the game runs. It moves in every frame, however fast the screen is, and takes 1 to 2 MB of texture. The [painted fox](https://github.com/jsvd/arcane/tree/main/demos/painted-fox) is a whole example.
+
+**Frames or a puppet?** A puppet keeps its side: it cannot turn around, and a cloth or a face does not get new folds. Large spins and hero attacks are better drawn, as a [frame sheet](#large-drawn-figures). Animals, monsters and everybody who walks, breathes and looks around are better as puppets.
+
+### Cut it
+
+Paint the figure from the side on a transparent background, or on one flat color. Paint a second picture without the legs, so that there is a body behind them. Then say where the bones are, in pixels of the painting:
+
+```json
+{
+  "pictures": { "front": "fox.png", "body": "fox-body.png" },
+  "origin": [530, 652], "scale": 0.4,
+  "bones": {
+    "root": { "at": [530, 380], "to": [560, 380] },
+    "head": { "parent": "root", "at": [776, 262], "to": [980, 262] },
+    "near-leg1": { "parent": "root", "at": [692, 366], "to": [674, 484] },
+    "near-leg2": { "parent": "near-leg1", "at": [674, 484], "to": [684, 612] },
+    "near-foot": { "parent": "near-leg2", "at": [684, 622], "to": [744, 642] }
+  },
+  "limbs": ["near-foot"],
+  "layers": [
+    { "id": "body", "picture": "body", "bones": ["root"] },
+    { "id": "near", "bones": ["near-leg1", "near-leg2", "near-foot"], "fade": 6,
+      "outline": [[634, 420], [690, 308], [752, 376], [716, 492], [756, 616], [764, 660], [650, 662], [648, 490]] },
+    { "id": "head", "bones": ["head"], "outline": [[728, 180], [728, 50], [1030, 230], [1030, 300], [756, 352], [706, 262]] }
+  ]
+}
+```
+
+```bash
+arcane cut art/fox.cut.json --look look.png           # bones and outlines over the painting. Look at it first
+arcane cut art/fox.cut.json --out src/assets/fox      # fox.json and fox.png
+```
+
+- `origin` is the point that lands where you draw the figure. `scale` is its size in the game.
+- Layers are drawn from the first to the last. `{ "id": "far", "copy": "near", "shift": [50, -8], "tint": [0.5, 0.5, 0.7] }` makes the leg on the far side out of the near one, with bones of its own.
+- `fade` softens an edge where the outline goes through the painting, such as at a shoulder. `stiff` is 2 for cloth and 8 for a leg that bends only at its joints. `grid` is the distance of the points that bend.
+- For a painting on a flat color, add `"background": "#ff00ff"`.
+
+### Move it
+
+A stance says how far each bone is from its rest. For the last bone of a limb, x and y are where the foot goes, and the leg follows. Write down only the goal, and `followStance()` gets there:
+
+```typescript
+import { drawPuppet, followStance, loadPuppet, placePuppet, REST, stepFoot } from "@arcane/runtime/rig";
+import type { Stance } from "@arcane/runtime/rig";
+
+const fox = loadPuppet("assets/fox.json");
+let motion = REST;
+
+function stanceOf(hero: { walked: number; crouches: boolean }, time: number): Stance {
+  if (hero.crouches) return { root: { y: 26 }, head: { rotation: -0.4 } }; // The feet stay where they are
+  return { root: { y: 2 * Math.sin(time * 6) }, "near-foot": stepFoot(hero.walked, { stride: 110, lift: 20 }) };
+}
+
+// In onFrame:
+motion = followStance(motion, stanceOf(hero, time), dt, { bones: { "near-foot": { time: 0.02 } } });
+drawPuppet(fox, placePuppet(fox, motion.stance), { x: hero.x, y: hero.y, flipX: hero.facesLeft, layer: 2 });
+```
+
+- **Feet do not slide** if `walked` is how far the character really came, and not the time.
+- `{ bounce: 0.6, time: 0.3 }` lets a tail, an ear or a hat swing after everything else.
+- `hangs: 1` lets a foot go with the body, for a jump.
+- `motion` is plain data. Keep it out of the rules all the same: it is only how things look.
+- `placePuppet()` works without a window, and `placeSocket()` takes what it returns.
+
 ## Characters with Bones
 
 Frames are the right choice for pixel art and small characters. Bones pay off when a character has many motions, holds different things, or should go smoothly from one motion into another. Both can be in one scene.

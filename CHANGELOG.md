@@ -6,6 +6,7 @@ All notable changes to Arcane are documented here.
 
 ### Added
 
+- **`arcane cut` and puppets** — one painting that walks, runs and jumps. The command cuts it into layers, and `loadPuppet()`, `placePuppet()` and `drawPuppet()` bend them with bones. Feet stay on the ground while the body moves (`reachPose()`, `stepFoot()`), and `followStance()` goes from any stance into any other on springs. See [the guide](templates/default/docs/animation.md#one-painting-that-moves)
 - **`arcane frames` and frame sheets** — for large drawn figures with hundreds of frames. The command cuts each frame to what is drawn, keeps what frames have in common once, and stores the numbers of 256 colors, three pictures in the place of one. 590 frames of 700 by 427 pixels take 26 MB of texture memory in place of 673. `loadFrameSheet()` and `drawSheetFrame()` play them. See [Animation](templates/default/docs/animation.md#large-drawn-figures)
 - **`loadText()` and `loadJson()`** — read a data file of the game. Before, only `readText()` of the host could, which the declarations did not have
 - **`arcane web --one-script`** — joins the 100 and more modules of a build into one `main.js` and gives every build the same file names, for hosts that take only a few files or where an update should send only what changed. The 39 games that Arcane records in Node play the same from it, tick by tick. See [Playing in a browser](docs/browser.md#a-host-that-takes-few-files)

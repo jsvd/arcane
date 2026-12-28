@@ -1,5 +1,5 @@
 import type { FrameSheetClip, FrameSheetFile } from "../rendering/framesheet.ts";
-import { createImage } from "./image.ts";
+import { createImage, encodeLight, LIGHT, shrinkLight } from "./image.ts";
 import type { Image } from "./image.ts";
 import { AssetError } from "./manifest.ts";
 
@@ -37,14 +37,6 @@ const BORDER = 2;
 /** The rows of a page that hold its colors. */
 const COLOR_ROWS = 2;
 const LARGEST = 2048;
-
-/** Light by sRGB value, and back in steps that are finer than one value. */
-const LIGHT = Float64Array.from({ length: 256 }, (_, i) => (i <= 10.31475 ? i / 3294.6 : ((i / 255 + 0.055) / 1.055) ** 2.4));
-const STEPS = 1 << 16;
-const VALUE = Uint8Array.from({ length: STEPS + 1 }, (_, i) => {
-  const light = i / STEPS;
-  return Math.round(255 * (light <= 0.0031308 ? light * 12.92 : 1.055 * light ** (1 / 2.4) - 0.055));
-});
 
 /**
  * Pack drawings into a frame sheet. The order of the drawings is that of the frames in each clip.
@@ -168,7 +160,6 @@ function premultiplied(image: Image, scale: number): Premultiplied {
 }
 
 const toNumber = (r: number, g: number, b: number, a: number) => ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
-const encode = (light: number) => VALUE[Math.round(Math.min(light, 1) * STEPS)];
 
 function premultiply({ width, height, data }: Image): Premultiplied {
   const colors = new Uint32Array(width * height);
@@ -179,58 +170,21 @@ function premultiply({ width, height, data }: Image): Premultiplied {
       colors[i] = toNumber(data[at], data[at + 1], data[at + 2], 255);
     } else if (alpha) {
       const part = alpha / 255;
-      colors[i] = toNumber(encode(LIGHT[data[at]] * part), encode(LIGHT[data[at + 1]] * part), encode(LIGHT[data[at + 2]] * part), alpha);
+      colors[i] = toNumber(encodeLight(LIGHT[data[at]] * part), encodeLight(LIGHT[data[at + 1]] * part), encodeLight(LIGHT[data[at + 2]] * part), alpha);
     }
   }
   return { width, height, colors };
 }
 
-/** Make a picture smaller. A pixel becomes the average of the light that falls on it. */
-function shrink({ width, height, data }: Image, scale: number): Premultiplied {
-  const [w, h] = [Math.max(1, Math.ceil(width * scale)), Math.max(1, Math.ceil(height * scale))];
-  // First each row, and then each column
-  const rows = new Float32Array(w * height * 4);
-  const covers = (size: number) => {
-    const parts: { from: number; weights: number[] }[] = [];
-    for (let i = 0; i < size; i++) {
-      const [start, end] = [i / scale, (i + 1) / scale];
-      const from = Math.floor(start);
-      const weights: number[] = [];
-      for (let k = from; k < end; k++) weights.push((Math.min(end, k + 1) - Math.max(start, k)) * scale);
-      parts.push({ from, weights });
-    }
-    return parts;
-  };
-  covers(w).forEach(({ from, weights }, x) => {
-    for (let y = 0; y < height; y++) {
-      const to = (y * w + x) * 4;
-      for (let k = 0; k < weights.length && from + k < width; k++) {
-        const at = (y * width + from + k) * 4;
-        const alpha = data[at + 3] / 255 * weights[k];
-        if (!alpha) continue;
-        rows[to] += LIGHT[data[at]] * alpha;
-        rows[to + 1] += LIGHT[data[at + 1]] * alpha;
-        rows[to + 2] += LIGHT[data[at + 2]] * alpha;
-        rows[to + 3] += alpha;
-      }
-    }
-  });
-  const colors = new Uint32Array(w * h);
-  covers(h).forEach(({ from, weights }, y) => {
-    for (let x = 0; x < w; x++) {
-      let [r, g, b, a] = [0, 0, 0, 0];
-      for (let k = 0; k < weights.length && from + k < height; k++) {
-        const at = ((from + k) * w + x) * 4;
-        r += rows[at] * weights[k];
-        g += rows[at + 1] * weights[k];
-        b += rows[at + 2] * weights[k];
-        a += rows[at + 3] * weights[k];
-      }
-      const alpha = Math.round(a * 255);
-      if (alpha) colors[y * w + x] = toNumber(encode(r), encode(g), encode(b), alpha);
-    }
-  });
-  return { width: w, height: h, colors };
+/** Make a picture smaller. */
+function shrink(image: Image, scale: number): Premultiplied {
+  const { width, height, light } = shrinkLight(image, scale);
+  const colors = new Uint32Array(width * height);
+  for (let i = 0; i < colors.length; i++) {
+    const alpha = Math.round(light[i * 4 + 3] * 255);
+    if (alpha) colors[i] = toNumber(encodeLight(light[i * 4]), encodeLight(light[i * 4 + 1]), encodeLight(light[i * 4 + 2]), alpha);
+  }
+  return { width, height, colors };
 }
 
 /** At most 256 colors for all pictures. The first is nothing. If the pictures have no more, they are exactly theirs. */

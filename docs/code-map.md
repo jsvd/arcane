@@ -277,6 +277,7 @@ arcane/
 │   │   ├── aabb.ts                — AABB type, aabbOverlap(), circleAABBOverlap/Resolve(): boxes that never turn
 │   │   └── index.ts               — Barrel export
 │   ├── assets/                    — Build time only: *.assets.json into checked sheets and a module. Games never import it
+│   │   ├── cutout.ts, cut.mjs     — cutPuppet(): a painting into layers that bones bend, for `arcane cut`
 │   │   ├── frames.ts, frames.mjs  — packFrames(): drawings of a large figure into a frame sheet, for `arcane frames`
 │   │   ├── build.ts, build.mjs    — buildAssets(), and the command with files: --check, --page, --generate
 │   │   ├── manifest.ts, sheet.ts, generators.ts, compare.ts, image.ts, png.mjs — Its parts
@@ -383,6 +384,9 @@ arcane/
 │   │   ├── types.ts               — Skeleton, Mesh, Clip, Pose, Placement and how they are written down
 │   │   ├── compile.ts             — compileSkeleton(), compileMesh(), compileClip(): refuse mistakes with their place
 │   │   ├── pose.ts                — samplePose(), blendPoses(), placeBones(), placeSocket(), deformMesh()
+│   │   ├── puppet.ts              — loadPuppet(), placePuppet(), drawPuppet(): paintings from `arcane cut`
+│   │   ├── reach.ts               — reachPose(): feet and hands that go somewhere, and the limb follows
+│   │   ├── motion.ts              — followStance(): springs from one stance to the next. stepFoot(): a walk without sliding
 │   │   └── index.ts               — Barrel export
 │   ├── pathfinding/
 │   │   ├── types.ts               — PathGrid, PathOptions, PathResult, SearchResult
@@ -448,6 +452,7 @@ arcane/
 │   ├── menu-flow/                 — Phase 10 demo: scene management, save/load, menu flow
 │   ├── msdf-text-showcase/        — MSDF text rendering: outlines, shadows, crisp scaling
 │   ├── museum-cat/                — A finished game: five rooms, menus, saves, sounds, a phone. src/ is the game, tools/ makes its pictures and sounds and plays it in Chromium, assets/ is what they made
+│   ├── painted-fox/               — One painting that walks, runs, jumps and sits: `arcane cut`, reaching feet and springs
 │   ├── parallax-scroller/         — Phase 13 demo: parallax scrolling + camera features
 │   ├── physics-playground/        — Shapes that fall, stack, swing and roll, with bodies in the state: go back in time, replay
 │   ├── pinball/                   — A table with flippers, bumpers, targets and lanes on the same bodies

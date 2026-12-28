@@ -1,0 +1,35 @@
+{
+  "pictures": { "front": "fox.png", "body": "fox-body.png", "tail": "fox-tail.png" },
+  "origin": [530, 652],
+  "scale": 0.4,
+  "detail": 0.8,
+  "bones": {
+    "root": { "at": [530, 380], "to": [560, 380] },
+    "chest": { "parent": "root", "at": [540, 380], "to": [690, 370] },
+    "hips": { "parent": "root", "at": [520, 380], "to": [370, 370] },
+    "neck": { "parent": "chest", "at": [690, 350], "to": [770, 270] },
+    "head": { "parent": "neck", "at": [776, 262], "to": [980, 262] },
+    "tail1": { "parent": "hips", "at": [330, 362], "to": [262, 350] },
+    "tail2": { "parent": "tail1", "at": [262, 350], "to": [186, 330] },
+    "tail3": { "parent": "tail2", "at": [186, 330], "to": [80, 290] },
+    "near-front1": { "parent": "chest", "at": [692, 366], "to": [674, 484] },
+    "near-front2": { "parent": "near-front1", "at": [674, 484], "to": [684, 612] },
+    "near-front-foot": { "parent": "near-front2", "at": [684, 622], "to": [744, 642] },
+    "near-hind1": { "parent": "hips", "at": [378, 376], "to": [326, 520] },
+    "near-hind2": { "parent": "near-hind1", "at": [326, 520], "to": [338, 614] },
+    "near-hind-foot": { "parent": "near-hind2", "at": [340, 624], "to": [404, 642] }
+  },
+  "limbs": ["near-front-foot", "near-hind-foot"],
+  "layers": [
+    { "id": "far-hind", "copy": "near-hind", "shift": [52, -4], "tint": [0.55, 0.5, 0.66] },
+    { "id": "far-front", "copy": "near-front", "shift": [50, -8], "tint": [0.55, 0.5, 0.66] },
+    { "id": "tail", "picture": "tail", "bones": ["tail1", "tail2", "tail3", "hips"], "stiff": 3 },
+    { "id": "body", "picture": "body", "bones": ["chest", "hips", "neck"], "stiff": 3 },
+    { "id": "near-hind", "bones": ["near-hind1", "near-hind2", "near-hind-foot"], "stiff": 6, "fade": 6, "grid": 24,
+      "outline": [[300, 420], [296, 360], [318, 322], [370, 308], [424, 322], [452, 376], [446, 430], [420, 470], [380, 510], [362, 545], [372, 602], [420, 620], [424, 656], [312, 662], [300, 560], [300, 500], [322, 470]] },
+    { "id": "near-front", "bones": ["near-front1", "near-front2", "near-front-foot"], "stiff": 6, "fade": 6, "grid": 24,
+      "outline": [[634, 420], [628, 360], [646, 322], [690, 308], [736, 322], [752, 376], [742, 440], [716, 492], [710, 598], [756, 616], [764, 660], [650, 662], [650, 560], [648, 490]] },
+    { "id": "head", "bones": ["head", "neck"], "stiff": 5, "fade": 4,
+      "outline": [[733, 182], [738, 50], [880, 50], [900, 180], [1030, 230], [1030, 300], [830, 322], [756, 348], [748, 338], [756, 317], [722, 310], [728, 296], [735, 281], [711, 260], [721, 205]] }
+  ]
+}

@@ -129,10 +129,12 @@ export function deformMesh({ id, skin }: Mesh, { skeleton, bones }: PlacedBones)
   const vertices = new Float32Array(skin.influences.length * 2);
   skin.influences.forEach((influences, vertex) => {
     let [x, y] = [0, 0];
-    for (const influence of influences) {
-      const point = pointOn(bones[influence.bone], influence.x, influence.y);
-      x += point.x * influence.weight;
-      y += point.y * influence.weight;
+    // Written out, because a figure has hundreds of points and an object for each took most of the time
+    for (let i = 0; i < influences.length; i++) {
+      const { bone, weight, x: px, y: py } = influences[i];
+      const { x: bx, y: by, xAxis, yAxis } = bones[bone];
+      x += (bx + (xAxis[0] * px + yAxis[0] * py)) * weight;
+      y += (by + (xAxis[1] * px + yAxis[1] * py)) * weight;
     }
     vertices[vertex * 2] = x;
     vertices[vertex * 2 + 1] = y;

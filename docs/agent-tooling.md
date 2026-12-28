@@ -29,6 +29,7 @@ All engine operations are available as CLI commands:
 | `arcane docs [name]` | Print a [guide](../templates/default/docs/building.md) of the engine, or list all. `saves#test-it` prints one section, and a word that is no guide finds the sections that have it |
 | `arcane api [name] ...` | Print functions and types with their comments, outline a module, or list the modules. Both work without a project, and are those of the program's version |
 | `arcane web [entry.ts]` | A page that plays the game, into `dist/web`. See [Playing in a browser](browser.md) |
+| `arcane cut <file.json> --out <name>` | Cut a painting into layers that [bones bend](../templates/default/docs/animation.md#one-painting-that-moves). `--look` draws the bones over it |
 | `arcane frames <folder> --out <name>` | Pack the drawings of a large figure into a [frame sheet](../templates/default/docs/animation.md#large-drawn-figures) |
 | `arcane assets`, `arcane gallery` | Build sheets, and show every picture and sound on one page. See [Assets](../templates/default/docs/assets.md) |
 | `arcane run <script>` | A script in Node that can import the game and `@arcane/runtime`. This and the two lines above need Node 24 |

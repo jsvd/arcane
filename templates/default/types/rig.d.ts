@@ -5,6 +5,7 @@
 // Import from: @arcane/runtime/rig
 
 declare module "@arcane/runtime/rig" {
+  import type { MeshOptions } from "@arcane/runtime/rendering";
   /**
    * Triangles with a place in a texture. The arrays never change after a mesh is made. An animation moves a copy of the
    * positions, so the rest is uploaded once. Any object with these arrays can be drawn with `drawMesh()`.
@@ -193,6 +194,61 @@ declare module "@arcane/runtime/rig" {
    */
   export declare function compileClip(source: ClipSource, skeleton: Skeleton, file?: string): Clip;
 
+  /** Where a puppet is on the way to a stance, and how fast each part moves. Plain data. Begin with `REST`. */
+  export type Motion = Readonly<{
+      stance: Stance;
+      speeds: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  }>;
+  export declare const REST: Motion;
+  /** How something follows. */
+  export type Follow = Readonly<{
+      /** Seconds until most of the way is done. 0 is there at once, such as a foot on the ground. Default: 0.12. */
+      time?: number;
+      /** 0 stops at its goal. 0.7 swings around it for a while, such as a tail or a hat. Default: 0. */
+      bounce?: number;
+  }>;
+  /**
+   * Go toward a stance. Every part is drawn to its goal like something on a spring, so a character goes over from anything
+   * into anything else, and nothing has to be blended by hand. The same steps give the same motion.
+   *
+   * @param motion - From the last call, or `REST`.
+   * @param goal - Where it should stand now. It can be another one in every frame.
+   * @param dt - Seconds since the last call.
+   * @param options - `bones` is for those that follow in another way.
+   *
+   * @example
+   * motion = followStance(motion, crouch, dt, { time: 0.1, bones: { tail: { bounce: 0.7, time: 0.3 } } });
+   */
+  export declare function followStance(motion: Motion, goal: Stance, dt: number, options?: Follow & Readonly<{
+      bones?: Readonly<Record<string, Follow>>;
+  }>): Motion;
+  /**
+   * Where a foot is in a walk, for the last bone of a limb in a {@link Stance}. While it stands, it goes back exactly as fast
+   * as the body goes forward, so it does not slide over the ground.
+   *
+   * @param way - How far the character has come, in units. Count what it really moved, not the time.
+   * @param step.stride - How far it comes until the same foot is where it was.
+   * @param step.begin - Which part of the stride this foot is ahead, from 0 to 1: 0 and 0.5 for two legs.
+   * @param step.lift - How high the foot goes.
+   * @param step.stands - Which part of the time it is on the ground. A walk has more than half, and a run less. Default: 0.6.
+   * @param step.faces - 1 for a painting that looks to the right, and -1 to the left. Default: 1.
+   *
+   * @example
+   * const step = { stride: 120, lift: 18 };
+   * const goal = { near: stepFoot(hero.walked, step), far: stepFoot(hero.walked, { ...step, begin: 0.5 }) };
+   */
+  export declare function stepFoot(way: number, step: Readonly<{
+      stride: number;
+      lift: number;
+      begin?: number;
+      stands?: number;
+      faces?: 1 | -1;
+  }>): {
+      x: number;
+      y: number;
+      rotation: number;
+  };
+
   /**
    * The pose of an animation at a time, the same in every host. A clip that does not loop holds its last pose.
    *
@@ -234,5 +290,89 @@ declare module "@arcane/runtime/rig" {
    * The mesh itself does not change.
    */
   export declare function deformMesh({ id, skin }: Mesh, { skeleton, bones }: PlacedBones): Float32Array;
+
+  /** What `arcane cut` writes. */
+  export type PuppetFile = Readonly<{
+      format: "arcane.puppet";
+      version: 1;
+      /** The texture, next to this file. */
+      picture: string;
+      skeleton: SkeletonSource;
+      /** The last bones of legs and arms. */
+      limbs: readonly string[];
+      /** From the back to the front. `weights` has one number for each of `bones`, point after point. */
+      layers: readonly Readonly<{
+          id: string;
+          bones: readonly string[];
+          positions: readonly number[];
+          uvs: readonly number[];
+          triangles: readonly number[];
+          weights: readonly number[];
+      }>[];
+  }>;
+  /** A painting that bends. */
+  export type Puppet = Readonly<{
+      id: string;
+      /** Path of the texture, for `preloadTextures()` and `unloadTexture()`. */
+      picture: string;
+      skeleton: Skeleton;
+      limbs: readonly string[];
+      /** From the back to the front. */
+      layers: readonly Mesh[];
+  }>;
+  /**
+   * How a puppet stands: for each bone that is not at rest, how far it is from there. Plain data, as a {@link Pose}.
+   *
+   * For the last bone of a limb, such as a foot, x and y are where it goes, from its place at rest: `{ x: 40, y: 0 }` is a
+   * step of 40 units, whatever the body does. The two bones above it follow.
+   */
+  export type Stance = Readonly<Record<string, BoneOffset & Readonly<{
+      /** For the last bone of a limb: 0 stays where it is, such as a foot on the ground, and 1 goes with the body, such as a paw in the air. Default: 0. */
+      hangs?: number;
+  }>>>;
+  /**
+   * Load a painting that `arcane cut` has cut. Do this once. The texture is loaded when it is first drawn, or before that
+   * with `preloadTextures([puppet.picture])`.
+   *
+   * @param path - The JSON file, relative to the entry file.
+   */
+  export declare function loadPuppet(path: string): Puppet;
+  /** Check a puppet that is not in a file. {@link loadPuppet} does this. `path` is where it would be, for its picture. */
+  export declare function compilePuppet({ picture, skeleton: source, limbs, layers }: PuppetFile, path?: string): Puppet;
+  /** Where all bones of a puppet are, for {@link drawPuppet}, and for `placeSocket()` or a hit in the rules. Needs no window. */
+  export declare function placePuppet({ skeleton, limbs }: Puppet, stance: Stance): PlacedBones;
+  /**
+   * Draw a puppet. Its layers cover each other in their order, all in one `layer` of the game.
+   *
+   * @param bones - From {@link placePuppet}.
+   * @param at - Where its origin goes, and the options of `drawMesh()`.
+   *
+   * @example
+   * motion = followStance(motion, walking(hero), dt);
+   * drawPuppet(fox, placePuppet(fox, motion.stance), { x: hero.x, y: hero.y, flipX: hero.facesRight, layer: 2 });
+   */
+  export declare function drawPuppet(puppet: Puppet, bones: PlacedBones, at: Omit<MeshOptions, "textureId" | "vertices" | "triangles" | "colors">): void;
+
+  /** Where the last bone of a limb goes, from its place at rest. */
+  export type ReachGoal = Readonly<{
+      x?: number;
+      y?: number;
+      /** How far it is turned, whatever the limb does. */
+      rotation?: number;
+      /** 0 stays where it is while the body moves, and 1 goes with the body. Default: 0. */
+      hangs?: number;
+  }>;
+  /**
+   * Put the ends of legs and arms somewhere, and let the two bones above follow, so that a foot stays on the ground while the
+   * body moves. A joint bends to the side to which it is bent at rest. A limb that is too short gets longer.
+   *
+   * @param pose - How everything else stands.
+   * @param goals - For the last bone of each limb, such as a foot. Its parent and the parent of that are turned.
+   * @returns The pose with these limbs in it.
+   *
+   * @example
+   * const pose = reachPose(skeleton, { body: { y: 12 } }, { foot: { x: 30 }, otherFoot: {} });
+   */
+  export declare function reachPose(skeleton: Skeleton, pose: Pose, goals: Readonly<Record<string, ReachGoal>>): Pose;
 
 }

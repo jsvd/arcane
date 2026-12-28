@@ -189,6 +189,20 @@ enum Commands {
         #[arg(long)]
         check: bool,
     },
+    /// Cut a painting into layers that bones bend, for a figure that moves in every frame. Needs Node 24
+    Cut {
+        /// The JSON file with bones and outlines, next to the painting
+        settings: String,
+        /// Folder and name of the result, such as src/assets/fox
+        #[arg(long)]
+        out: Option<String>,
+        /// Draw the bones and outlines over the painting into this PNG, to see whether they fit
+        #[arg(long)]
+        look: Option<String>,
+        /// Write nothing, and fail if the result is out of date
+        #[arg(long)]
+        check: bool,
+    },
     /// Build sprite sheets from *.assets.json files, and check that sheets and sounds are up to date. Needs Node 24
     Assets {
         /// Folders or files (defaults to the current directory)
@@ -348,6 +362,7 @@ fn main() -> anyhow::Result<()> {
             commands::node::web(commands::node::Web { entry, out, title, icon, include, allow, debug, one_script })
         },
         Commands::Frames { folder, out, scale, check } => commands::node::frames(folder, out, scale, check),
+        Commands::Cut { settings, out, look, check } => commands::node::cut(settings, out, look, check),
         Commands::Assets { paths, check, page, generate, adapter } => commands::node::assets(paths, check, page, generate, adapter),
         Commands::Gallery { folder, play, out, one_file, check } => commands::node::gallery(folder, play, out, one_file, check),
         Commands::Run { script, args } => commands::node::run(script, args),
