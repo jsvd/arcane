@@ -4,6 +4,10 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **A shader of your own on a frame sheet** — `drawSheetFrame(hero, "walk", 0, { x, y, shaderId })`. The shader gets the color of the figure from `sheet_color(in.tex_coords)`, so it can draw cracks, light or water exactly where the figure is. Every custom shader has this function, so one of yours cannot have the same name. `flipY` turns a figure upside down around its pivot, also in `placeSheetPoint()`. See [Animation](templates/default/docs/animation.md#a-shader-for-a-large-figure)
+
 ## [0.30.0] - 2026-12-28
 
 **Large drawn figures with hundreds of frames fit into the memory of a phone.** Nothing has to change in a game for 0.29.0. `arcane upgrade` moves it over.

@@ -103,8 +103,9 @@ const PLACE_BUFFERS = [...SPRITE_BUFFERS, { arrayStride: PLACE_FLOATS * 4, stepM
 const SHAPE_BUFFERS = [{ arrayStride: CORNER_FLOATS * 4, attributes: attributes(0, 2, 4) }];
 
 /** The WGSL around the fragment shader of a game, as `build_custom_wgsl` in shader.rs. */
-export function customShader(sprite: string, fragment: string): string {
-  return `${sprite.slice(0, sprite.indexOf("@fragment"))}
+export function customShader(fragment: string): string {
+  return `${shaders.sprite.slice(0, shaders.sprite.indexOf("@fragment"))}
+${shaders.sheet}
 struct ShaderParams {
     time: f32,
     delta: f32,
@@ -608,7 +609,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     removeEffect: effects.remove,
     addShader(id, name, source = shaders.msdf) {
       let module = modules.get(source);
-      if (!module) modules.set(source, module = compile(name, customShader(shaders.sprite, source)));
+      if (!module) modules.set(source, module = compile(name, customShader(source)));
       custom.set(id, module);
     },
 

@@ -63,6 +63,7 @@ const uniformRegistry = new Map<
  * - `VertexOutput` struct with `tex_coords`, `tint`, `world_position`
  * - `to_linear(color)`: a color of the API as light. Shaders work with light. Textures and `in.tint` are already converted,
  *   parameters are not
+ * - `sheet_color(in.tex_coords)`: the color of a frame sheet, for a shader that {@link drawSheetFrame} is given
  * - Standard vertex shader (`vs_main`)
  *
  * Built-in uniforms: `shader_params.time`, `.delta`, `.resolution`, `.mouse` (auto-injected).

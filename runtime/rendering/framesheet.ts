@@ -55,47 +55,24 @@ export type SheetFrameOptions = Pick<SpriteOptions, "layer" | "depth" | "tint" |
   scale?: number;
   /** Mirror it around the pivot. */
   flipX?: boolean;
+  /** Turn it upside down around the pivot, as on wet ground. */
+  flipY?: boolean;
   /** Turn it around the pivot, in radians. */
   rotation?: number;
+  /**
+   * A shader of your own, from {@link createShader}. It gets the color of the figure from `sheet_color(in.tex_coords)`,
+   * because a page holds numbers and no colors. So the effect presets, which read the texture themselves, do not work here.
+   */
+  shaderId?: ShaderId;
 };
 
-// Numbers cannot be blended, so the colors around a place are.
-const NUMBERS = /* wgsl */ `
-fn byte(x: i32, y: i32) -> f32 { return textureLoad(t_diffuse, vec2<i32>(x, y), 0).r; }
-fn ink(at: vec2<i32>) -> vec4<f32> {
-  let number = i32(round(byte(at.x, at.y) * 255.0));
-  // Rows 0 to 2 of a page are red, green and blue of the colors, times their alpha, and row 3 is the alpha
-  return vec4<f32>(to_linear(vec3<f32>(byte(number, 0), byte(number, 1), byte(number, 2))), byte(number, 3));
-}
-fn blended(place: vec2<f32>) -> vec4<f32> {
-  let p = place - 0.5;
-  let part = fract(p);
-  let at = vec2<i32>(floor(p));
-  let above = mix(ink(at), ink(at + vec2<i32>(1, 0)), part.x);
-  let below = mix(ink(at + vec2<i32>(0, 1)), ink(at + vec2<i32>(1, 1)), part.x);
-  return mix(above, below, part.y);
-}
+/** The figure as it is. `sheet_color()` is in core/src/renderer/shaders/sheet.wgsl. */
+const PLAIN = /* wgsl */ `
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
-  let place = in.tex_coords * vec2<f32>(textureDimensions(t_diffuse));
-  // How many pixels of the page one of the screen covers. Look at that many places, in both directions
-  let covers = max(length(dpdx(place)), length(dpdy(place)));
-  let count = clamp(i32(ceil(covers - 0.1)), 1, 4);
-  let right = dpdx(place) / f32(count);
-  let down = dpdy(place) / f32(count);
-  let middle = f32(count - 1) * 0.5;
-  var color = vec4<f32>(0.0);
-  for (var row = 0; row < count; row++) {
-    for (var column = 0; column < count; column++) {
-      let away = right * (f32(column) - middle) + down * (f32(row) - middle);
-      // Two pixels around each strip are those of its neighbours. Further out lies something else
-      color += blended(place + clamp(away, vec2<f32>(-1.4), vec2<f32>(1.4)));
-    }
-  }
-  color /= f32(count * count);
-  return vec4<f32>(color.rgb / max(color.a, 0.001) * in.tint.rgb, color.a * in.tint.a);
+  return sheet_color(in.tex_coords) * in.tint;
 }`;
-let numbers: ShaderId | undefined;
+let plain: ShaderId | undefined;
 
 /**
  * Load a figure that `arcane frames` packed. The same path gives the same figure again.
@@ -167,19 +144,19 @@ export function sheetFrameAt(sheet: FrameSheet, clip: string, seconds: number): 
  */
 export function drawSheetFrame(sheet: FrameSheet, clip: string, frame: number, options: SheetFrameOptions): void {
   const { width, pages, scale: packed } = sheet._file;
-  const { x, y, scale = 1, flipX = false, rotation = 0, layer, depth, tint, opacity, blendMode, screenSpace, parallax } = options;
+  const { x, y, scale = 1, flipX = false, flipY = false, rotation = 0, layer, depth, tint, opacity, blendMode, screenSpace, parallax } = options;
   const size = scale / packed;
   const strips = frameOf(sheet, clip, frame);
-  const shaderId = numbers ??= createShaderFromSource("arcane frame sheet", NUMBERS);
+  const shaderId = options.shaderId ?? (plain ??= createShaderFromSource("arcane frame sheet", PLAIN));
   for (let at = 0; at < strips.length; at += 7) {
     const page = strips[at];
     const { height } = pages[page];
     const w = strips[at + 3] * size;
     const h = strips[at + 4] * size;
     const left = flipX ? -strips[at + 5] * size - w : strips[at + 5] * size;
-    const top = strips[at + 6] * size;
+    const top = flipY ? -strips[at + 6] * size - h : strips[at + 6] * size;
     drawSprite({
-      textureId: sheet._pages[page], shaderId, x: x + left, y: y + top, w, h, flipX,
+      textureId: sheet._pages[page], shaderId, x: x + left, y: y + top, w, h, flipX, flipY,
       uv: { x: strips[at + 1] / width, y: strips[at + 2] / height, w: strips[at + 3] / width, h: strips[at + 4] / height },
       ...(rotation && { rotation, originX: -left / w, originY: -top / h }),
       layer, depth, tint, opacity, blendMode, screenSpace, parallax,
@@ -197,7 +174,7 @@ export function drawSheetFrame(sheet: FrameSheet, clip: string, frame: number, o
  */
 export function placeSheetPoint(
   sheet: Pick<FrameSheet, "path" | "clips">, clip: string, frame: number, name: string,
-  options: Pick<SheetFrameOptions, "x" | "y" | "scale" | "flipX" | "rotation">,
+  options: Pick<SheetFrameOptions, "x" | "y" | "scale" | "flipX" | "flipY" | "rotation">,
 ): { x: number; y: number } | null {
   const { points = {} } = clipOf(sheet, clip);
   if (!Object.hasOwn(points, name)) {
@@ -205,8 +182,8 @@ export function placeSheetPoint(
   }
   const point = points[name][frame];
   if (!point) return null;
-  const { x, y, scale = 1, flipX = false, rotation = 0 } = options;
-  const [px, py] = [point[0] * (flipX ? -scale : scale), point[1] * scale];
+  const { x, y, scale = 1, flipX = false, flipY = false, rotation = 0 } = options;
+  const [px, py] = [point[0] * (flipX ? -scale : scale), point[1] * (flipY ? -scale : scale)];
   if (!rotation) return { x: x + px, y: y + py };
   const [c, s] = [cos(rotation), sin(rotation)];
   return { x: x + px * c - py * s, y: y + px * s + py * c };
