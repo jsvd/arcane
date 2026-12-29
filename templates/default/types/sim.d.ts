@@ -569,6 +569,45 @@ declare module "@arcane/runtime/sim" {
   export declare function describeGame<G extends AnyGame>(game: G, options?: ManifestOptions<G>): GameManifest;
   export {};
 
+  type Id = string | number;
+  /** The names of the fields that hold a number. */
+  type NumberField<T> = {
+      [K in keyof T]-?: T[K] extends number ? K : never;
+  }[keyof T] & string;
+  /**
+   * Where things are between two ticks, for drawing them on a screen that shows more pictures than there are ticks.
+   *
+   * Returns what is there `now`, in the same order, with `x` and `y` on the way from `before`. Everything else
+   * comes from `now`: which drawing of an animation somebody shows cannot be mixed. Things that are new stand where
+   * they are, and things that are gone are not in the list. Neither list is changed.
+   *
+   * @param before - The same things one tick earlier, found by their `id`. If your rules change things in place,
+   *   copy the places at the start of each tick, or both lists are the same.
+   * @param now - The things after the last tick.
+   * @param fraction - How far to go, from 0 for `before` to 1 for `now`. Take `fraction` of the ticker.
+   * @param options.jump - Whoever moved further than this in one tick went to another place, and does not slide
+   *   there. Default: no limit.
+   * @param options.also - More fields with numbers to mix, such as `["z"]`. Not for angles, which would turn the
+   *   long way round at 360 degrees.
+   *
+   * @example
+   * let before: { id: number; x: number; y: number }[] = [];
+   * ticker.advance(dt, () => {
+   *   before = birds.map(({ id, x, y }) => ({ id, x, y }));
+   *   moveBirds(birds);
+   * });
+   * for (const bird of mixPlaces(before, birds, ticker.fraction, { jump: 100 })) drawBird(bird);
+   */
+  export declare function mixPlaces<T extends Readonly<{
+      id: Id;
+      x: number;
+      y: number;
+  }>, F extends NumberField<T> = never>(before: readonly Readonly<Pick<T, "id" | "x" | "y" | F>>[], now: readonly T[], fraction: number, options?: Readonly<{
+      jump?: number;
+      also?: readonly F[];
+  }>): T[];
+  export {};
+
   type Reads<S> = Readonly<Record<string, (state: S) => unknown>>;
   /** What the rules of a module get: its own part under its ID, and what it declared to read. */
   type View<Id extends string, P, R> = Readonly<Record<Id, P>> & {
@@ -951,16 +990,29 @@ declare module "@arcane/runtime/sim" {
   }>;
   export {};
 
+  /**
+   * What a ticker needs to know of a game whose rules are plain functions, without `defineGame`: how often
+   * they run, and the names of what the player does once, such as `["jump", "strike"]`.
+   */
+  export type TickRules = Readonly<{
+      tickRate: number;
+      actions?: readonly string[];
+  }>;
+  /** What waits for the next tick: an action of the game, or one of the names in `actions`. */
+  export type QueuedAction<G> = G extends AnyGame ? ActionOf<G> : G extends {
+      readonly actions: readonly (infer Name)[];
+  } ? Name : never;
   /** Turns measured frame time into whole ticks. */
-  export type Ticker<G extends AnyGame> = Readonly<{
+  export type Ticker<G extends AnyGame | TickRules> = Readonly<{
       /**
        * Add the time of one frame, in seconds, and call `tick` once for each whole tick that is due.
        * `once` holds the actions queued since the last tick. Put them into the step with the held keys.
-       * Returns the number of ticks that ran, which is often 0 on a fast screen.
+       * Returns the number of ticks that ran, which is often 0 on a fast screen. Then the picture shows no new
+       * tick, so do not start effects, or 120 pictures a second have twice as many of them as 60.
        */
-      advance(dt: number, tick: (once: ActionOf<G>[]) => void): number;
+      advance(dt: number, tick: (once: QueuedAction<G>[]) => void): number;
       /** Do something once, on the next tick. Use it for key presses, which last one frame. Ignored while paused. */
-      queue(action: ActionOf<G>): void;
+      queue(action: QueuedAction<G>): void;
       /** Stop time, also in the middle of a frame that has more ticks to run. */
       pause(): void;
       /** Continue. Time spent paused is not made up. */
@@ -968,7 +1020,7 @@ declare module "@arcane/runtime/sim" {
       paused: boolean;
       /**
        * How far the current time is past the last tick, from 0 up to 1. To move smoothly on a fast screen,
-       * draw at `previous + (current - previous) * fraction`.
+       * draw at `previous + (current - previous) * fraction`. {@link mixPlaces} does so for a list.
        */
       fraction: number;
   }>;
@@ -979,6 +1031,8 @@ declare module "@arcane/runtime/sim" {
    * If frames take too long, at most `maxCatchUp` ticks run per frame and the rest of the time is
    * dropped. The game then slows down instead of falling further behind.
    *
+   * @param game - A game with a `tickRate`. If your rules are plain functions, only the rate and the names of
+   *   what the player does once.
    * @param options.maxCatchUp - Most ticks in one frame. Default: 5.
    *
    * @example
@@ -991,8 +1045,16 @@ declare module "@arcane/runtime/sim" {
    *   });
    *   draw(previous, world, ticker.fraction);
    * });
+   *
+   * @example
+   * // Rules in plain functions, without defineGame
+   * const ticker = createTicker({ tickRate: 60, actions: ["jump"] });
+   * app.onFrame(({ dt }) => {
+   *   if (isKeyPressed("Space")) ticker.queue("jump");
+   *   ticker.advance(dt, (once) => tick(state, { right: isKeyDown("ArrowRight"), once }));
+   * });
    */
-  export declare function createTicker<G extends AnyGame>(game: G, options?: Readonly<{
+  export declare function createTicker<const G extends AnyGame | TickRules>(game: G, options?: Readonly<{
       maxCatchUp?: number;
   }>): Ticker<G>;
 

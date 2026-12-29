@@ -9,14 +9,19 @@
  * - Smooth zoom (Z/X keys)
  * - HUD showing camera state, deadzone indicator
  *
+ * It also shows a real-time game without `defineGame`. The rules in `rules.ts` run 60 times a second on every
+ * screen. The player, the birds and the camera are drawn between the last two ticks, and dust comes from ticks,
+ * so that a screen with 120 pictures a second does not show twice as much.
+ *
  * Controls:
  * - Left/Right: Move player
  * - Up: Jump
  * - Z: Zoom in (smooth)
  * - X: Zoom out (smooth)
- * - D: Toggle deadzone
+ * - F: Toggle deadzone
  * - B: Toggle bounds
  * - S: Toggle smooth follow (instant vs smooth)
+ * - R: Start again
  */
 
 import { registerAgent } from "../../runtime/agent/index.ts";
@@ -27,6 +32,7 @@ import {
   isKeyPressed,
   createSolidTexture,
   drawText,
+  setCamera,
   setCameraBounds,
   getCameraBounds,
   setCameraDeadzone,
@@ -35,28 +41,15 @@ import {
   followTargetSmooth,
   zoomTo,
 } from "../../runtime/rendering/index.ts";
-import { updateTweens, easeOutCubic } from "../../runtime/tweening/index.ts";
-import {
-  createGame,
-  createPlatformerState, platformerMove, platformerJump, platformerStep,
-} from "../../runtime/game/index.ts";
-import type { PlatformerState, Platform as PlatPlatform } from "../../runtime/game/index.ts";
+import { easeOutCubic } from "../../runtime/tweening/index.ts";
+import { createGame } from "../../runtime/game/index.ts";
+import { burstParticles, clearEmitters, drawAllParticles } from "../../runtime/particles/index.ts";
+import { createTicker, mixPlaces } from "../../runtime/sim/index.ts";
 import { rgb } from "../../runtime/ui/types.ts";
-
-// --- Map constants ---
-const MAP_WIDTH = 3200;
-const MAP_HEIGHT = 800;
-const GROUND_Y = MAP_HEIGHT - 64;
-const PLAYER_W = 24;
-const PLAYER_H = 32;
-
-const PLAT_CONFIG = {
-  gravity: 1200,
-  jumpForce: -500,
-  walkSpeed: 300,
-  playerWidth: PLAYER_W,
-  playerHeight: PLAYER_H,
-};
+import {
+  createState, GROUND_Y, JUMP, MAP_HEIGHT, MAP_WIDTH, placesOf, PLATFORMS, PLAYER_H, PLAYER_W, tick, TICK_RATE,
+} from "./rules.ts";
+import type { Happened } from "./rules.ts";
 
 // --- Textures (solid colors for prototyping) ---
 // Textures used by drawSprite with parallax (require real textureId)
@@ -70,39 +63,23 @@ const COL_GROUND = rgb(80, 60, 40);
 const COL_PLATFORM = rgb(100, 80, 60);
 const COL_PLAYER = rgb(80, 180, 255);
 const COL_COIN = rgb(255, 220, 50);
+const COL_BIRD = rgb(210, 215, 235);
+const COL_DUST = rgb(150, 125, 100);
 
 // --- State ---
-let pState: PlatformerState = createPlatformerState(200, GROUND_Y - PLAYER_H);
-let playerCoins = 0;
+let state = createState();
+const newTicker = () => createTicker({ tickRate: TICK_RATE, actions: ["jump"] });
+let ticker = newTicker();
+/** Where everybody was one tick earlier. */
+let before = placesOf(state);
+/** Bursts of particles so far. */
+let bursts = 0;
 
 // Toggle states
 let useSmoothFollow = true;
 let useDeadzone = true;
 let useBounds = true;
 let currentZoom = 1.0;
-
-// Platforms (including ground as a platform for the controller)
-const groundPlat: PlatPlatform = { x: 0, y: GROUND_Y, w: MAP_WIDTH, h: MAP_HEIGHT - GROUND_Y };
-const floatingPlats: PlatPlatform[] = [
-  { x: 400, y: GROUND_Y - 100, w: 128, h: 16 },
-  { x: 700, y: GROUND_Y - 160, w: 96, h: 16 },
-  { x: 1000, y: GROUND_Y - 120, w: 160, h: 16 },
-  { x: 1350, y: GROUND_Y - 200, w: 128, h: 16 },
-  { x: 1700, y: GROUND_Y - 140, w: 96, h: 16 },
-  { x: 2000, y: GROUND_Y - 180, w: 160, h: 16 },
-  { x: 2350, y: GROUND_Y - 100, w: 128, h: 16 },
-  { x: 2700, y: GROUND_Y - 160, w: 96, h: 16 },
-];
-const allPlatforms: PlatPlatform[] = [groundPlat, ...floatingPlats];
-
-// Coins (placed above floating platforms)
-const coins = floatingPlats.map((p) => ({
-  x: p.x + p.w / 2 - 8,
-  y: p.y - 24,
-  w: 16,
-  h: 16,
-  collected: false,
-}));
 
 // Stars (decorative, scattered across far background)
 const stars: Array<{ x: number; y: number; size: number; brightness: number }> = [];
@@ -144,41 +121,37 @@ setCameraBounds({ minX: 0, minY: 0, maxX: MAP_WIDTH, maxY: MAP_HEIGHT });
 setCameraDeadzone({ width: 200, height: 100 });
 
 // --- Game logic ---
-function updatePlayer(dt: number): void {
-  // Horizontal movement
-  let dir: -1 | 0 | 1 = 0;
-  if (isKeyDown("ArrowLeft") || isKeyDown("a")) dir = -1;
-  if (isKeyDown("ArrowRight") || isKeyDown("d")) dir = 1;
-  pState = platformerMove(pState, dir, false, PLAT_CONFIG);
-
-  // Jump
-  if (isKeyPressed("ArrowUp") || isKeyPressed("w") || isKeyPressed(" ")) {
-    pState = platformerJump(pState, PLAT_CONFIG);
-  }
-
-  // Physics + collision (ground is included in allPlatforms)
-  pState = platformerStep(pState, dt, allPlatforms, PLAT_CONFIG);
-
-  // Clamp to map
-  if (pState.x < 0) pState = { ...pState, x: 0, vx: 0 };
-  if (pState.x + PLAYER_W > MAP_WIDTH) pState = { ...pState, x: MAP_WIDTH - PLAYER_W, vx: 0 };
-
-  // Collect coins
-  for (const coin of coins) {
-    if (coin.collected) continue;
-    if (
-      pState.x + PLAYER_W > coin.x &&
-      pState.x < coin.x + coin.w &&
-      pState.y + PLAYER_H > coin.y &&
-      pState.y < coin.y + coin.h
-    ) {
-      coin.collected = true;
-      playerCoins++;
-    }
+/** Show what happened in a tick. Called from ticks only, so there is as much of it on every screen. */
+function show(happened: readonly Happened[]): void {
+  for (const { type, x, y } of happened) {
+    bursts++;
+    if (type === "coin") burstParticles(x, y, { color: COL_COIN, count: 14 });
+    else burstParticles(x, y, { preset: "dust", color: COL_DUST, count: 3 });
   }
 }
 
+function runTicks(dt: number): void {
+  if (isKeyPressed("ArrowUp") || isKeyPressed("w") || isKeyPressed("Space")) ticker.queue("jump");
+  ticker.advance(dt, (once) => {
+    const left = isKeyDown("ArrowLeft") || isKeyDown("a");
+    const right = isKeyDown("ArrowRight") || isKeyDown("d");
+    before = placesOf(state);
+    show(tick(state, { direction: right ? 1 : left ? -1 : 0, once }));
+  });
+}
+
+function startAgain(): void {
+  state = createState();
+  ticker = newTicker();
+  before = placesOf(state);
+  bursts = 0;
+  clearEmitters();
+  setCamera(0, 0, getCamera().zoom);
+}
+
 function handleInput(): void {
+  if (isKeyPressed("r")) startAgain();
+
   // Zoom controls
   if (isKeyPressed("z")) {
     currentZoom = Math.min(currentZoom * 1.5, 4.0);
@@ -209,28 +182,30 @@ function handleInput(): void {
   }
 }
 
-function updateCamera(): void {
+/** Follow the place where the player is drawn. The smooth one uses the time of the frame, so it is as quick on every screen. */
+function updateCamera(player: { x: number; y: number }): void {
   const cam = getCamera();
   const targetZoom = cam.zoom; // zoom is managed by zoomTo tween
 
   if (useSmoothFollow) {
     followTargetSmooth(
-      pState.x + PLAYER_W / 2,
-      pState.y + PLAYER_H / 2,
+      player.x + PLAYER_W / 2,
+      player.y + PLAYER_H / 2,
       targetZoom,
       0.05,
+      { disableRounding: true },
     );
   } else {
     followTarget(
-      pState.x + PLAYER_W / 2,
-      pState.y + PLAYER_H / 2,
+      player.x + PLAYER_W / 2,
+      player.y + PLAYER_H / 2,
       targetZoom,
     );
   }
 }
 
 // --- Rendering ---
-function render(vpW: number, vpH: number): void {
+function render(vpW: number, vpH: number, [player, ...birds]: ReturnType<typeof placesOf>): void {
   const cam = getCamera();
 
   // Layer 0: Far sky (fixed)
@@ -295,7 +270,7 @@ function render(vpW: number, vpH: number): void {
   });
 
   // Layer 5: Platforms
-  for (const p of floatingPlats) {
+  for (const p of PLATFORMS) {
     drawSprite({
       color: COL_PLATFORM,
       x: p.x,
@@ -308,7 +283,7 @@ function render(vpW: number, vpH: number): void {
 
   // Layer 6: Coins
   const time = Date.now() / 1000;
-  for (const coin of coins) {
+  for (const coin of state.coins) {
     if (coin.collected) continue;
     const bobY = Math.sin(time * 3 + coin.x * 0.1) * 4;
     drawSprite({
@@ -321,15 +296,22 @@ function render(vpW: number, vpH: number): void {
     });
   }
 
+  // Layer 6: Birds
+  for (const bird of birds) {
+    drawSprite({ color: COL_BIRD, x: bird.x, y: bird.y, w: 22, h: 6, layer: 6 });
+  }
+
   // Layer 7: Player
   drawSprite({
     color: COL_PLAYER,
-    x: pState.x,
-    y: pState.y,
+    x: player.x,
+    y: player.y,
     w: PLAYER_W,
     h: PLAYER_H,
     layer: 7,
   });
+
+  drawAllParticles({ radius: 2, layer: 8 });
 
   // --- HUD (layer 100+, screen space) ---
   // Use screenSpace: true to avoid sub-pixel jitter from camera interpolation
@@ -346,7 +328,7 @@ function render(vpW: number, vpH: number): void {
     tint: { r: 0, g: 0, b: 0, a: 0.6 },
   });
 
-  drawText(`Coins: ${playerCoins}/${coins.length}`, 10, 10, {
+  drawText(`Coins: ${state.coins.filter((coin) => coin.collected).length}/${state.coins.length}`, 10, 10, {
     scale: 1,
     layer: 101,
     screenSpace: true,
@@ -363,7 +345,7 @@ function render(vpW: number, vpH: number): void {
     38,
     { scale: 1, layer: 101, screenSpace: true },
   );
-  drawText("Arrows=Move  Z/X=Zoom  S=Smooth  F=Deadzone  B=Bounds", 10, 52, {
+  drawText("Arrows=Move  Z/X=Zoom  S=Smooth  F=Deadzone  B=Bounds  R=Again", 10, 52, {
     scale: 0.9,
     layer: 101,
     screenSpace: true,
@@ -398,17 +380,18 @@ const app = createGame();
 // --- Frame loop ---
 app.onFrame((ctx) => {
   const { vpW, vpH } = ctx;
-  updateTweens(ctx.dt);
   handleInput();
-  updatePlayer(ctx.dt);
-  updateCamera();
-  render(vpW, vpH);
+  runTicks(ctx.dt);
+  const places = mixPlaces(before, placesOf(state), ticker.fraction, { jump: JUMP });
+  updateCamera(places[0]);
+  render(vpW, vpH, places);
 });
 
 registerAgent({
   name: "parallax-scroller",
   probes: {
-    player: () => ({ x: pState.x, y: pState.y, coins: playerCoins }),
+    player: () => ({ x: state.player.x, y: state.player.y, coins: state.coins.filter((coin) => coin.collected).length }),
+    bursts: () => bursts,
     camera: getCamera,
     bounds: getCameraBounds,
     deadzone: getCameraDeadzone,

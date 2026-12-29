@@ -31,7 +31,8 @@ export { step } from "./step.ts";
 export { legalActions } from "./candidates.ts";
 export { assertState, checked } from "./invariants.ts";
 export { createTicker } from "./ticker.ts";
-export type { Ticker } from "./ticker.ts";
+export type { QueuedAction, Ticker, TickRules } from "./ticker.ts";
+export { mixPlaces } from "./mix.ts";
 export { createRecorder, decodeRecording, encodeRecording, replay } from "./recording.ts";
 export type {
   Divergence, Lineage, Recorder, RecorderOptions, Recording, ReplayResult, StartOf,
