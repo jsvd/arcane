@@ -289,6 +289,7 @@ A hit is a place to look at, and not a mistake. In a game of 9,600 lines it foun
 | A second font for bold text | An outline in the color of the letters has no seam. It does not move the letters apart |
 | Layers that only keep sprites in order | Sprites of one layer are drawn in the order of the calls |
 | A texture written to a file only to smooth it | `uploadRgbaTexture(…, { filtering: "linear" })` |
+| A packer and a shader of your own for figures with hundreds of frames | `arcane frames` and `drawSheetFrame()`. A shader for cracks or light gets the colors from `sheet_color()` |
 | Copies of a shader because all sprites shared its numbers | `setShaderParam()` counts for the sprites that are drawn after it |
 | **Sound** | |
 | Timers or a long file for notes that follow each other | `playSound(note, { delay: 400 })`, in milliseconds |

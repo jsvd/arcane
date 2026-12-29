@@ -60,6 +60,41 @@ fn a_tiled_sprite_repeats_a_render_target() {
     }
 }
 
+/// A page of a frame sheet: rows 0 to 3 are the colors, the rest their numbers. Color 1 is red and 2 is blue.
+#[test]
+#[ignore] // requires GPU
+fn a_custom_shader_reads_the_colors_of_a_frame_sheet() {
+    let mut game = Game::new();
+    let mut page = vec![0u8; 256 * 12];
+    for (number, color) in [(1, [255, 0, 0, 255]), (2, [0, 0, 255, 255])] {
+        for (row, value) in color.into_iter().enumerate() {
+            page[row * 256 + number] = value;
+        }
+    }
+    for (i, number) in page[4 * 256..].iter_mut().enumerate() {
+        *number = match i % 256 { 0..4 => 1, 4..8 => 2, _ => 0 };
+    }
+    let Stage { gpu, sprites, textures, shaders } = &mut game.stage;
+    let numbers = Sampling { smooth: false, srgb: false, red: true };
+    textures.upload(&gpu.device, &gpu.queue, &sprites.texture_bind_group_layout, 5, &page, [256, 12], numbers).unwrap();
+    for (id, swizzle) in [(1, "rgba"), (2, "bgra")] {
+        shaders.create(&gpu.device, id, "sheet", &format!(
+            "@fragment fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {{ return sheet_color(in.tex_coords).{swizzle} * in.tint; }}",
+        ));
+    }
+    use_shaders(gpu, shaders, &[&[], &[]]);
+    // 12 by 8 numbers, and the last 4 columns are of color 0, which nothing is seen of
+    let sheet = |shader_use| SpriteCommand {
+        texture_id: 5, shader_use, uv_y: 4.0 / 12.0, uv_w: 12.0 / 256.0, uv_h: 8.0 / 12.0, ..rect([0.0, 0.0, 48.0, 32.0], [1.0; 4], 0, None)
+    };
+    for (shader_use, want) in [(1, [RED_PX, BLUE_PX]), (2, [BLUE_PX, RED_PX])] {
+        let shot = game.draw(&[world(vec![sheet(shader_use)], vec![])]);
+        let at = |x| shot.target.get_pixel(&shot.pixels, x, 16);
+        assert_eq!([at(6), at(24)], want, "shader {shader_use}");
+        assert_eq!(at(42), at(60), "shader {shader_use}: color 0 is not there");
+    }
+}
+
 /// Two halves, drawn eight times as large. Without smooth reading there is nothing between red and blue.
 #[test]
 #[ignore] // requires GPU

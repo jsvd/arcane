@@ -3,8 +3,8 @@ import { headless } from "../host/index.ts";
 import { recordFrame } from "../testing/frames.ts";
 import { _asRule } from "../sim/rule-scope.ts";
 import {
-  drawSheetFrame, getLoadingProgress, isFrameSheetReady, loadFrameSheet, loadJson, loadText, placeSheetPoint, preloadTextures,
-  sheetFrameAt, unloadFrameSheet,
+  createShaderFromSource, drawSheetFrame, getLoadingProgress, isFrameSheetReady, loadFrameSheet, loadJson, loadText, placeSheetPoint, preloadTextures,
+  setShaderParam, sheetFrameAt, unloadFrameSheet,
 } from "./index.ts";
 
 const FILES: Record<string, string> = {
@@ -66,11 +66,31 @@ describe("frame sheets", () => {
     assert.deepEqual(sprites.map(({ x, w, flipX }) => [x, w, flipX]), [[280, 40, true], [280, 30, true]]);
   });
 
-  it("turns all strips around the same point", () => {
-    const { sprites } = recordFrame(() => drawSheetFrame(hero, "walk", 0, { x: 300, y: 400, rotation: 1 }));
-    for (const { x, y, w, h, originX, originY, rotation } of sprites) {
-      assert.deepEqual([Math.round((x + originX * w) * 1e3) / 1e3, Math.round((y + originY * h) * 1e3) / 1e3, rotation], [300, 400, 1]); // 32 bits
+  it("turns upside down around the pivot", () => {
+    const { sprites } = recordFrame(() => drawSheetFrame(hero, "walk", 0, { x: 300, y: 400, flipY: true }));
+    // The first strip was 200 to 8 above the pivot, and the second one 8 to 0
+    assert.deepEqual(sprites.map(({ x, y, h, flipX, flipY }) => [x, y, h, flipX, flipY]), [[260, 408, 192, false, true], [280, 400, 8, false, true]]);
+  });
+
+  it("turns all strips around the same point, mirrored or not", () => {
+    for (const flipY of [false, true]) {
+      const { sprites } = recordFrame(() => drawSheetFrame(hero, "walk", 0, { x: 300, y: 400, rotation: 1, flipY }));
+      for (const { x, y, w, h, originX, originY, rotation } of sprites) {
+        assert.deepEqual([Math.round((x + originX * w) * 1e3) / 1e3, Math.round((y + originY * h) * 1e3) / 1e3, rotation], [300, 400, 1]); // 32 bits
+      }
     }
+  });
+
+  it("is drawn with a shader of the game, and with its numbers", () => {
+    const cracks = createShaderFromSource("cracks", "");
+    const { sprites } = recordFrame(() => {
+      setShaderParam(cracks, 0, 7);
+      drawSheetFrame(hero, "walk", 0, { x: 0, y: 0, shaderId: cracks });
+      drawSheetFrame(hero, "walk", 0, { x: 0, y: 0 });
+    });
+    assert.deepEqual(sprites.map(({ shaderId }) => shaderId === cracks), [true, true, false, false]);
+    assert.deepEqual(sprites.slice(0, 2).map(({ shaderParams }) => shaderParams?.[0]), [[7, 0, 0, 0], [7, 0, 0, 0]]);
+    assert.ok(sprites[2].shaderId, "without one it has that of the engine");
   });
 
   it("says which frame it is time for", () => {
@@ -80,7 +100,7 @@ describe("frame sheets", () => {
 
   it("finds points in the world, in a rule too", () => {
     const at = (options: object) => _asRule(() => placeSheetPoint(hero, "walk", 0, "hand", { x: 100, y: 200, ...options }));
-    assert.deepEqual([at({}), at({ flipX: true, scale: 0.5 })], [{ x: 130, y: 140 }, { x: 85, y: 170 }]);
+    assert.deepEqual([at({}), at({ flipX: true, scale: 0.5 }), at({ flipY: true })], [{ x: 130, y: 140 }, { x: 85, y: 170 }, { x: 130, y: 260 }]);
     const turned = at({ rotation: Math.PI / 2 })!;
     assert.ok(Math.abs(turned.x - 160) < 1e-9 && Math.abs(turned.y - 230) < 1e-9);
     assert.equal(placeSheetPoint(hero, "walk", 1, "hand", { x: 0, y: 0 }), null);
