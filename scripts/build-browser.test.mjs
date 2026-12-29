@@ -11,6 +11,7 @@ import { bitmapFont, distanceFont } from "../runtime/browser/font.ts";
 import { glyphs as builtInGlyphs } from "../runtime/browser/native.ts";
 import { buildBrowser, writeBuild } from "../runtime/browser/build.mjs";
 import { makeIcons } from "../runtime/browser/icon.mjs";
+import { ENGLISH } from "../runtime/browser/words.ts";
 import { newProject } from "./browser/project.mjs";
 import { generate } from "./generate-native.mjs";
 
@@ -82,6 +83,22 @@ describe("a browser build", () => {
     assert.throws(() => build("wide.png"), /--icon .*wide\.png: An icon has to be square, and this one is 2 × 1/);
     assert.throws(() => build("main.ts"), /--icon .*main\.ts: /);
     assert.throws(() => build("none.png"), /--icon: .*none\.png does not exist/);
+  });
+
+  it("says what the page itself has to say in the languages of a file", () => {
+    const pt = Object.fromEntries(Object.keys(ENGLISH).map((key) => [key, `${key} <em> português`]));
+    const texts = { "words.json": JSON.stringify({ pt }), "short.json": JSON.stringify({ pt: { ...pt, stopped: "" } }), "broken.json": "{" };
+    const entry = game(drawing(""), texts);
+    const build = (words) => buildBrowser({ entry, words: words && join(dirname(entry), words) }).files;
+    const read = (files, name) => [...files].find(([path]) => path.replace(/^build-[0-9a-f]{12}\//, "") === name)[1].toString();
+    assert.match(read(build("words.json"), "main.js"), /words: \{"en":\{"noScript":.*"pt":\{"noScript":"noScript <em> português"/);
+    // Without a script nobody can choose, so all of them are there
+    assert.match(read(build("words.json"), "index.html"), /<span lang="en">This game needs JavaScript\.<\/span><br><span lang="pt">noScript &#60;em&#62; português<\/span>/);
+    assert.doesNotMatch(read(build(), "main.js"), /words:/);
+    assert.match(read(build(), "index.html"), /<noscript><p class="message"><span lang="en">This game needs JavaScript\.<\/span><\/p>/);
+    assert.throws(() => build("short.json"), /--words .*short\.json: "pt" has no text for stopped\. In English: The game stopped\./);
+    assert.throws(() => build("broken.json"), /--words .*broken\.json: /);
+    assert.throws(() => build("none.json"), /--words: .*none\.json does not exist/);
   });
 
   it("makes a large icon smaller without losing thin lines", () => {

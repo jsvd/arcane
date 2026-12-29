@@ -204,6 +204,7 @@ arcane/
 │   │   ├── gamepad.ts             — PageGamepads: gamepads into FrameInput
 │   │   ├── audio.ts               — Sound commands with Web Audio
 │   │   ├── storage.ts             — Saves in localStorage
+│   │   ├── words.ts               — What the page itself says, in the languages of --words
 │   │   ├── unsupported.ts         — What a browser cannot show, and what the player gets instead
 │   │   ├── no-agent.ts            — Takes the place of agent/ in public builds
 │   │   ├── build.mjs              — Builds a game as static files, in a project too
@@ -513,7 +514,7 @@ arcane/
 │   ├── licenses.mjs               — Writes the licenses of everything in a built game, to cli/licenses.txt
 │   ├── licenses/                  — License texts that crates do not bring along, and those of V8
 │   ├── desktop/                   — The game that it builds: pinball that plays itself. package.mjs makes The Museum Cat as people get it, and starts it
-│   ├── browser/                   — Test pages and the scenes that are compared
+│   ├── browser/                   — Test pages, words in Portuguese, and the scenes that are compared
 │   ├── check-encounter.mjs        — Prints the frames and forks of the reference encounter
 │   ├── check-two-storey.mjs       — Plays the two-storey encounter headless, in a window and in Chromium, and keeps its history
 │   ├── check-stacked-floors.mjs   — Compares stacked floors in a window with reference frames, and clicks on them

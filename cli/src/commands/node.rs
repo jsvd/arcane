@@ -15,13 +15,14 @@ pub struct Web {
     pub out: String,
     pub title: Option<String>,
     pub icon: Option<String>,
+    pub words: Option<String>,
     pub include: Vec<String>,
     pub allow: Vec<String>,
     pub debug: bool,
     pub one_script: bool,
 }
 
-pub fn web(Web { entry, out, title, icon, include, allow, debug, one_script }: Web) -> Result<()> {
+pub fn web(Web { entry, out, title, icon, words, include, allow, debug, one_script }: Web) -> Result<()> {
     let mut args = Args(vec![entry]);
     let parts = one_script.then(tempfile::tempdir).transpose()?;
     args.value("out", Some(match &parts {
@@ -30,6 +31,7 @@ pub fn web(Web { entry, out, title, icon, include, allow, debug, one_script }: W
     }));
     args.value("title", title);
     args.value("icon", icon);
+    args.value("words", words);
     include.into_iter().for_each(|path| args.value("include", Some(path)));
     allow.into_iter().for_each(|feature| args.value("allow", Some(feature)));
     args.flag("debug", debug);

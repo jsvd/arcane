@@ -11,6 +11,8 @@ All notable changes to Arcane are documented here.
 - **A ticker for rules without `defineGame`** — `createTicker({ tickRate: 60, actions: ["jump"] })`. Before, only a game made with `defineGame` had one, and others wrote their own loop. See [Rules in plain functions](templates/default/docs/simulation.md#rules-in-plain-functions)
 - **`mixPlaces()`** — where the things of a list are between two ticks, found by their `id`, for screens with more than 60 pictures a second. Who is new or went to another place does not slide. The guide says now [what belongs to a tick](templates/default/docs/simulation.md#what-belongs-to-a-tick) and what to a picture, so that a camera is not twice as quick at 120
 
+- **`arcane web --words words.json`** — what the page itself says in other languages, such as that the browser has no WebGPU or that the game stopped. The page takes the language of the browser, and follows the game if that sets the language of the page. See [In other languages](docs/browser.md#in-other-languages)
+
 ### Changed
 
 - **`arcane frames` makes smaller sheets** — it cuts each drawing where its shape says, and not every 96 pixels. A figure of 590 frames of 1400 by 854 pixels takes 49.5 MB of texture memory in place of 62.6, with as many draws. The command also needs less memory itself, for that figure 0.8 GB in place of 5. Pack your figures again to have it. Sheets that you have still work, and `arcane frames --check` says that they are old

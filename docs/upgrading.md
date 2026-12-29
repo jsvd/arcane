@@ -309,6 +309,7 @@ A hit is a place to look at, and not a mistake. In a game of 9,600 lines it foun
 | Code that writes PNG files | [`runtime/assets/png.mjs`](../templates/default/docs/assets.md#pictures-from-your-own-script) |
 | A script that opens the page in a browser, with fingers and a notch | `arcane run @arcane/runtime/browser/play.mjs dist/web '["title"]'` |
 | `@types/node` only so that `tools/` is checked | `arcane check` looks at `tools/` without it too |
+| A script that translates what the page says, or replaces it after the build | `arcane web --words words.json` |
 | An icon or a manifest that you add to the page after the build | `arcane web --icon icon.png` |
 
 [Corrections of old mistakes](#3-look-at-the-game), such as images that you made darker or a minus for a gamepad, are in step 3, because they do harm now.
