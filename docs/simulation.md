@@ -54,6 +54,7 @@ A real-time game declares `tickRate`. [`createTicker`](../runtime/sim/ticker.ts)
 | --- | --- |
 | Frames shorter than a tick | Some frames run no tick. `fraction` says how far to draw between the last two worlds |
 | A slow frame | Several ticks run, 5 at most by default. The rest of the time is dropped, so the game slows down |
+| Rules without `defineGame` | `createTicker({ tickRate: 60, actions: ["jump"] })`. [`mixPlaces`](../runtime/sim/mix.ts) says where the things of a list are between two ticks. The [parallax scroller](../demos/parallax-scroller/parallax-scroller.ts) uses both |
 | A key press | `queue` gives it to exactly one tick, also when the frame runs none or several. Held keys are read again for each tick |
 | `pause()` | No tick runs, not even the remaining ones of the same frame. `resume()` does not make up the time |
 

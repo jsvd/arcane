@@ -41,6 +41,8 @@ state = tick(state, ctx.dt); // what the player pressed goes into a third argume
 renderWorld(state, ctx.viewport.width, ctx.viewport.height);
 ```
 
+With `ctx.dt` a jump is not quite as high on a screen with 120 pictures a second as on one with 60. If that matters, run `tick` [at a fixed rate](simulation.md#rules-in-plain-functions).
+
 **Actions and `step`**, for turns, items, cards, undo, replays, or agents that play. A key and an agent send the same action, and `defineGame()` in `game.ts` lists actions, systems and reactions. `rules.ts` has the functions. A rule returns a new state, draws random numbers from `ctx.rng` and emits events. It never draws or plays a sound. Read [simulation.md](simulation.md) before you add an action, an effect or an invariant.
 
 ## Scripts of Your Own

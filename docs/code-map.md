@@ -253,6 +253,7 @@ arcane/
 │   │   ├── observe.ts             — Which fields a rule reads and writes while it runs
 │   │   ├── source.ts              — Lines of rules, from error stacks
 │   │   ├── ticker.ts              — createTicker(): frame time into fixed ticks
+│   │   ├── mix.ts                 — mixPlaces(): where things are between two ticks
 │   │   ├── recording.ts           — createRecorder(), replay(), encodeRecording(), decodeRecording()
 │   │   ├── seek.ts                — seek(), fork(): any tick of a recording, branches with a lineage
 │   │   ├── compare.ts             — World hashes, first difference between two worlds
@@ -449,7 +450,7 @@ arcane/
 │   ├── menu-flow/                 — Phase 10 demo: scene management, save/load, menu flow
 │   ├── msdf-text-showcase/        — MSDF text rendering: outlines, shadows, crisp scaling
 │   ├── museum-cat/                — A finished game: five rooms, menus, saves, sounds, a phone. src/ is the game, tools/ makes its pictures and sounds and plays it in Chromium, assets/ is what they made
-│   ├── parallax-scroller/         — Phase 13 demo: parallax scrolling + camera features
+│   ├── parallax-scroller/         — Phase 13 demo: parallax scrolling + camera features, on ticks without defineGame
 │   ├── physics-playground/        — Shapes that fall, stack, swing and roll, with bodies in the state: go back in time, replay
 │   ├── pinball/                   — A table with flippers, bumpers, targets and lanes on the same bodies
 │   ├── platformer/                — Phase 4 demo: gravity, platforms, coins, text HUD, UI bars

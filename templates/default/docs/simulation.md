@@ -213,6 +213,47 @@ app.onFrame(({ dt }) => {
 - **Never pass `dt` to a rule.** One tick is always `1 / tickRate` seconds.
 - After a long stall at most 5 ticks run and the rest is dropped. Change it with `createTicker(game, { maxCatchUp })`.
 
+### What belongs to a tick
+
+A screen shows 60, 120 or more pictures a second, and the rules run 60 times. Whatever goes on by a fixed amount belongs to a tick. In a picture it would be twice as quick, or twice as much, at 120. On a screen with 60 one does not see the mistake.
+
+| | Where | Why |
+| --- | --- | --- |
+| Rules, timers counted in ticks, chance | Tick | The same game on every screen |
+| Smoke, sparks, sounds, shaking | Start them in the tick, from what happened | Started in a picture, there are twice as many at 120 |
+| A camera that goes a part of the way each time, such as `x += (goal - x) * 0.1` | Tick, and draw it between the last two | In a picture it is twice as quick at 120 |
+| `followTargetSmooth()`, `updateTweens(dt)`, `updateParticles(dt)` | Picture | They use the time of the frame. `createGame()` calls the last two |
+| Places of figures and things | Picture, between the last two ticks | Or they stand still in every second picture at 120 |
+| Which drawing of an animation somebody shows | From the last tick, never mixed | There is no drawing between two |
+
+`advance()` returns how many ticks ran. If it is 0, the picture shows no new tick, so start no effects there.
+
+### Rules in plain functions
+
+A ticker also works without `defineGame`. Give it the rate, and the names of what the player does once. `mixPlaces()` finds things by their `id` in two lists and says where they are between two ticks.
+
+```typescript
+import { createTicker, mixPlaces } from "@arcane/runtime/sim";
+
+const ticker = createTicker({ tickRate: 60, actions: ["jump"] });
+let before: { id: number; x: number; y: number }[] = [];
+
+app.onFrame(({ dt }) => {
+  if (isKeyPressed("Space")) ticker.queue("jump");
+  ticker.advance(dt, (once) => {
+    before = state.figures.map(({ id, x, y }) => ({ id, x, y }));   // a copy, if tick() changes the state in place
+    tick(state, { right: isKeyDown("ArrowRight"), jump: once.includes("jump") });
+  });
+  for (const figure of mixPlaces(before, state.figures, ticker.fraction, { jump: 100 })) drawFigure(figure);
+});
+```
+
+- `jump` is how far somebody can go in one tick. Whoever went further is at another place now, and does not slide there.
+- Who is new stands where he is, and who is gone is not drawn.
+- `also: ["z"]` mixes more fields. Angles need care: from 350 to 10 degrees it would go the long way round.
+
+Test it with frames of different length. `playFrame({ dt: 1 / 120 })` plays one picture of a fast screen. The same presses in the same ticks have to give the same state and as many effects. Without `defineGame` there are no recordings, no `seek()` and no invariants.
+
 ## Say what must always hold
 
 An invariant is a promise about the game. Declare it once, beside the rules. Tests then try to break it with random actions, and `checked` looks at it after every live step.
