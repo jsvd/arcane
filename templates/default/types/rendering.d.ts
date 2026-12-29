@@ -1682,8 +1682,15 @@ declare module "@arcane/runtime/rendering" {
       scale?: number;
       /** Mirror it around the pivot. */
       flipX?: boolean;
+      /** Turn it upside down around the pivot, as on wet ground. */
+      flipY?: boolean;
       /** Turn it around the pivot, in radians. */
       rotation?: number;
+      /**
+       * A shader of your own, from {@link createShader}. It gets the color of the figure from `sheet_color(in.tex_coords)`,
+       * because a page holds numbers and no colors. So the effect presets, which read the texture themselves, do not work here.
+       */
+      shaderId?: ShaderId;
   };
   /**
    * Load a figure that `arcane frames` packed. The same path gives the same figure again.
@@ -1730,7 +1737,7 @@ declare module "@arcane/runtime/rendering" {
    * @returns null if this frame does not have the point.
    * @throws If the clip has no point of this name.
    */
-  export declare function placeSheetPoint(sheet: Pick<FrameSheet, "path" | "clips">, clip: string, frame: number, name: string, options: Pick<SheetFrameOptions, "x" | "y" | "scale" | "flipX" | "rotation">): {
+  export declare function placeSheetPoint(sheet: Pick<FrameSheet, "path" | "clips">, clip: string, frame: number, name: string, options: Pick<SheetFrameOptions, "x" | "y" | "scale" | "flipX" | "flipY" | "rotation">): {
       x: number;
       y: number;
   } | null;
@@ -4392,6 +4399,7 @@ declare module "@arcane/runtime/rendering" {
    * - `VertexOutput` struct with `tex_coords`, `tint`, `world_position`
    * - `to_linear(color)`: a color of the API as light. Shaders work with light. Textures and `in.tint` are already converted,
    *   parameters are not
+   * - `sheet_color(in.tex_coords)`: the color of a frame sheet, for a shader that {@link drawSheetFrame} is given
    * - Standard vertex shader (`vs_main`)
    *
    * Built-in uniforms: `shader_params.time`, `.delta`, `.resolution`, `.mouse` (auto-injected).

@@ -99,10 +99,36 @@ if (hand) drawSword(hand);
 
 - **The sheet has 255 colors for all frames together.** Few colors stay exact, and large flat areas do too. The command says how far off the others are. A soft gradient over the whole figure can show steps. Look at it.
 - **A page is a PNG with one byte for each pixel,** on the GPU too. Its first four rows are the colors, and the rest are their numbers. It has up to 2048 by 4096 pixels, so 8 MB. The command says what all of them take. Each value counts, so do not let another tool save them again. As a gray PNG, which some tools make of them, the figure gets specks on an iPhone.
-- **No materials and no lighting.** A frame sheet has a shader of its own, so `materialId` does not work with it. `tint` and `opacity` do.
+- **No materials and no lighting.** A frame sheet has a shader of its own, so `materialId` does not work with it. `tint` and `opacity` do, and [a shader of yours](#a-shader-for-a-large-figure) can ask for the lights.
+- **`flipY` turns it upside down** around the pivot, for a mirror image on wet ground.
 - **Drawn smaller than a third of its size,** it begins to flicker. Pack it with `--scale` for that.
 - **Load the next level in the background** with `loadFrameSheet(path, { background: true })`, after `preloadTextures()`. `getLoadingProgress()` counts its pages. `unloadFrameSheet()` frees them.
 - **Later levels need `--include assets/hero`** in `arcane web` and `arcane build`, as other files that are not loaded in the first two seconds.
+
+### A Shader for a Large Figure
+
+A page holds numbers of colors, so a shader cannot read it with `textureSample()`. `sheet_color(in.tex_coords)` gives the color of the figure, as light and without the tint. This one lets gold shine through cracks, and never outside of the figure:
+
+```typescript
+import { createShader, drawSheetFrame, setShaderUniform } from "@arcane/runtime/rendering";
+
+const cracked = createShader("cracked", `
+@fragment
+fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
+  let color = sheet_color(in.tex_coords);
+  let place = in.world_position - shader_params.values[0].xy;
+  let crack = 1.0 - smoothstep(1.0, 3.0, abs(place.x + 12.0 * sin(place.y / 15.0)));
+  let gold = to_linear(vec3<f32>(0.94, 0.67, 0.15));
+  return vec4<f32>(mix(color.rgb * light_at(in.world_position), gold, crack) * in.tint.rgb, color.a * in.tint.a);
+}`, { feet: "vec2" });
+
+setShaderUniform(cracked, "feet", x, y);
+drawSheetFrame(hero, "jump", frame, { x, y, shaderId: cracked });
+```
+
+- **Find places on the figure with `in.world_position`,** as above. A frame is made of strips that lie anywhere on a page, so `in.tex_coords` jumps from one to the next.
+- **Call it once, and at the top.** It looks at four to 64 pixels of the page, and must not be inside an `if`.
+- **The effect presets,** such as `outlineEffect()`, read the texture themselves and do not work with a frame sheet.
 
 ## Characters with Bones
 

@@ -160,6 +160,9 @@ fn to_linear(color: vec3<f32>) -> vec3<f32>
 // Ambient light and all lights of the frame at a place. Multiply a color by light_at(in.world_position)
 fn light_at(position: vec2<f32>) -> vec3<f32>
 
+// Only for drawSheetFrame(): the color of the figure as light, and its alpha. Give it in.tex_coords
+fn sheet_color(tex_coords: vec2<f32>) -> vec4<f32>
+
 // Shader params (group 3)
 @group(3) @binding(0) var<uniform> shader_params: ShaderParams;
 ```
