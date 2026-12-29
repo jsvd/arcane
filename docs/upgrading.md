@@ -10,6 +10,16 @@ arcane test
 
 To stay on a version, install that one: `cargo install arcane-engine --locked --version 0.28.0`. A game says which it is for, and `arcane` tells you when it is another.
 
+## From 0.30
+
+Every custom shader has new functions now. If one of yours has the same name, the window stops with ``redefinition of `random_at` ``. `arcane test` does not notice it. Give yours another name: `random_at`, `sheet_color`, `sheet_byte`, `sheet_pixel`, `sheet_blended`. This finds them:
+
+```bash
+grep -rnE "fn (random_at|sheet_(color|byte|pixel|blended))\b" src
+```
+
+Pack your frame sheets again with `arcane frames`, and they take less memory. The old ones still work.
+
 ## From 0.28
 
 ### The engine is in the program
@@ -77,7 +87,7 @@ How much work it is depends on what the game uses. It was tried on two projects 
 A game from then has a copy of the engine in `runtime/`. Until you upgrade, you see one of these:
 
 ```text
-[arcane] This is arcane 0.30.0, but /home/me/my-game/runtime is from version 0.26.1 or older. `arcane upgrade` moves the game to this one.
+[arcane] This is arcane 0.31.0, but /home/me/my-game/runtime is from version 0.26.1 or older. `arcane upgrade` moves the game to this one.
 There is no module /home/me/my-game/runtime/systems.
 ```
 

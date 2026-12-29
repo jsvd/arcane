@@ -4,19 +4,29 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-30
+
+**Games whose rules are plain functions run the same on every screen, and shaders have chance that is the same on every graphics card.** In a game for 0.30.0 nothing has to change, unless a shader of yours has a function with one of [these names](docs/upgrading.md#from-030). `arcane upgrade` moves it over.
+
+| New | |
+| --- | --- |
+| [A ticker for plain functions](templates/default/docs/simulation.md#rules-in-plain-functions) | Rules at a fixed rate, drawn smoothly at 120 pictures a second |
+| [`random_at()` in shaders](templates/default/docs/shaders.md#chance-in-a-shader) | Chance that is the same on every graphics card |
+| [A shader on a frame sheet](templates/default/docs/animation.md#a-shader-for-a-large-figure) | Cracks, light or water on a large drawn figure |
+| [`arcane web --words`](docs/browser.md#in-other-languages) | What the page itself says, in other languages |
+
 ### Added
 
 - **A shader of your own on a frame sheet** — `drawSheetFrame(hero, "walk", 0, { x, y, shaderId })`. The shader gets the color of the figure from `sheet_color(in.tex_coords)`, so it can draw cracks, light or water exactly where the figure is. Every custom shader has this function, so one of yours cannot have the same name. `flipY` turns a figure upside down around its pivot, also in `placeSheetPoint()`. See [Animation](templates/default/docs/animation.md#a-shader-for-a-large-figure)
-
 - **A ticker for rules without `defineGame`** — `createTicker({ tickRate: 60, actions: ["jump"] })`. Before, only a game made with `defineGame` had one, and others wrote their own loop. See [Rules in plain functions](templates/default/docs/simulation.md#rules-in-plain-functions)
 - **`mixPlaces()`** — where the things of a list are between two ticks, found by their `id`, for screens with more than 60 pictures a second. Who is new or went to another place does not slide. The guide says now [what belongs to a tick](templates/default/docs/simulation.md#what-belongs-to-a-tick) and what to a picture, so that a camera is not twice as quick at 120
-
 - **`random_at(cell)` in every custom shader** — two numbers from 0 up to 1, for mist, cracks, lit windows or glitter. They are the same on every graphics card, which `fract(sin(…) * 43758.5453)` from many examples is not. A shader of yours cannot have a function with the same name. See [Shaders](templates/default/docs/shaders.md#chance-in-a-shader)
 - **`arcane web --words words.json`** — what the page itself says in other languages, such as that the browser has no WebGPU or that the game stopped. The page takes the language of the browser, and follows the game if that sets the language of the page. See [In other languages](docs/browser.md#in-other-languages)
 
 ### Changed
 
 - **`arcane frames` makes smaller sheets** — it cuts each drawing where its shape says, and not every 96 pixels. A figure of 590 frames of 1400 by 854 pixels takes 49.5 MB of texture memory in place of 62.6, with as many draws. The command also needs less memory itself, for that figure 0.8 GB in place of 5. Pack your figures again to have it. Sheets that you have still work, and `arcane frames --check` says that they are old
+- **The audio guide** says why short sounds come late as MP3 on an iPhone, and [what to do](templates/default/docs/audio.md#loading--playing-sounds)
 
 ## [0.30.0] - 2026-12-28
 
