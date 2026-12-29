@@ -103,6 +103,7 @@ arcane/
 │   │   │   └── shaders/
 │   │   │       ├── color.wgsl     — to_linear(): the one place that turns a color into light
 │   │   │       ├── sprite.wgsl    — Instanced sprite shader with lighting (3 bind groups)
+│   │   │       ├── random.wgsl    — random_at(): chance that is the same on every graphics card, for every custom shader
 │   │   │       ├── sheet.wgsl     — sheet_color(): the colors of a frame sheet, for every custom shader
 │   │   │       ├── material.wgsl  — The same with normal maps and emission (4 bind groups)
 │   │   │       ├── mist.wgsl      — Where lines of sight end, the mist before that, and its picture over the world

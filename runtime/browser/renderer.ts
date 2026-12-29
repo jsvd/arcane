@@ -106,6 +106,7 @@ const SHAPE_BUFFERS = [{ arrayStride: CORNER_FLOATS * 4, attributes: attributes(
 export function customShader(fragment: string): string {
   return `${shaders.sprite.slice(0, shaders.sprite.indexOf("@fragment"))}
 ${shaders.sheet}
+${shaders.random}
 struct ShaderParams {
     time: f32,
     delta: f32,

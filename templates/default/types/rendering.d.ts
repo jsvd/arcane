@@ -4400,6 +4400,7 @@ declare module "@arcane/runtime/rendering" {
    * - `to_linear(color)`: a color of the API as light. Shaders work with light. Textures and `in.tint` are already converted,
    *   parameters are not
    * - `sheet_color(in.tex_coords)`: the color of a frame sheet, for a shader that {@link drawSheetFrame} is given
+   * - `random_at(cell)`: two numbers from 0 up to 1 that belong to a cell, the same on every graphics card. Unlike `fract(sin(…))`
    * - Standard vertex shader (`vs_main`)
    *
    * Built-in uniforms: `shader_params.time`, `.delta`, `.resolution`, `.mouse` (auto-injected).
