@@ -15,6 +15,8 @@ setInstanceVolume(id, 0.5);
 stopInstance(id);
 ```
 
+**Short sounds are not on time as an ordinary MP3.** An encoder puts a little silence in front, 576 samples in the files that were measured. Safari plays it and Chrome cuts it off, so on an iPhone every blow of a game came 18 ms late. WAV has no such silence. If the files get too large, take the silence out of the MP3 and listen on an iPhone.
+
 ## A Sound Without a File
 
 `uploadSound()` takes numbers from -1 to 1. Work them out once, at module scope, and not in every frame:
