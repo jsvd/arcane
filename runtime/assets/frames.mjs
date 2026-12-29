@@ -29,13 +29,17 @@ export function readDrawings(folder) {
     else if (last.number !== number - 1) problems.push(`${clip} has no frame between ${last.file} and ${file}`);
   });
   if (problems.length) throw new AssetError(problems);
-  return files.map(({ file, clip }) => {
-    try {
-      return { clip, image: decodePng(readFileSync(join(folder, file))) };
-    } catch (error) {
-      throw new AssetError([`${file}: ${error.message}`]);
-    }
-  });
+  // Decoded when the packer asks for it, and not kept
+  return files.map(({ file, clip }) => ({
+    clip,
+    get image() {
+      try {
+        return decodePng(readFileSync(join(folder, file)));
+      } catch (error) {
+        throw new AssetError([`${file}: ${error.message}`]);
+      }
+    },
+  }));
 }
 
 /** Pictures are compared by their pixels, because another computer can compress them in another way. */
@@ -60,10 +64,9 @@ export function buildFrames(folder, out, scale) {
     throw new AssetError([`${path} is not valid JSON. ${error.message}`]);
   }
   const name = basename(out);
-  const { file, pages, error } = packFrames(name, drawings, { ...settings, ...(scale !== undefined && { scale }) });
+  const { file, canvas: { width, height }, pages, error } = packFrames(name, drawings, { ...settings, ...(scale !== undefined && { scale }) });
   const files = new Map(pages.map((page, i) => [file.pages[i].file, encodeNumbersPng(page)]));
   files.set(`${name}.json`, Buffer.from(`${JSON.stringify(file)}\n`));
-  const { width, height } = drawings[0].image;
   const megabytes = (bytes) => `${(bytes / 2 ** 20).toFixed(1)} MB`;
   return {
     files,
