@@ -162,6 +162,9 @@ enum Commands {
         /// A PNG for the home screen of a phone
         #[arg(long)]
         icon: Option<String>,
+        /// A JSON file with what the page itself says in other languages, such as that the browser has no WebGPU
+        #[arg(long)]
+        words: Option<String>,
         /// A file or folder that the game loads after its first two seconds, relative to the entry. Can be repeated
         #[arg(long)]
         include: Vec<String>,
@@ -343,9 +346,9 @@ fn main() -> anyhow::Result<()> {
             let entry = entry.unwrap_or_else(|| "src/visual.ts".to_string());
             commands::build::run(commands::build::Options { entry, out, name, version, id, icon, fullscreen, include })
         },
-        Commands::Web { entry, out, title, icon, include, allow, debug, one_script } => {
+        Commands::Web { entry, out, title, icon, words, include, allow, debug, one_script } => {
             let entry = entry.unwrap_or_else(|| "src/visual.ts".to_string());
-            commands::node::web(commands::node::Web { entry, out, title, icon, include, allow, debug, one_script })
+            commands::node::web(commands::node::Web { entry, out, title, icon, words, include, allow, debug, one_script })
         },
         Commands::Frames { folder, out, scale, check } => commands::node::frames(folder, out, scale, check),
         Commands::Assets { paths, check, page, generate, adapter } => commands::node::assets(paths, check, page, generate, adapter),

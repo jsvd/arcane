@@ -12,6 +12,7 @@ All notable changes to Arcane are documented here.
 - **`mixPlaces()`** — where the things of a list are between two ticks, found by their `id`, for screens with more than 60 pictures a second. Who is new or went to another place does not slide. The guide says now [what belongs to a tick](templates/default/docs/simulation.md#what-belongs-to-a-tick) and what to a picture, so that a camera is not twice as quick at 120
 
 - **`random_at(cell)` in every custom shader** — two numbers from 0 up to 1, for mist, cracks, lit windows or glitter. They are the same on every graphics card, which `fract(sin(…) * 43758.5453)` from many examples is not. A shader of yours cannot have a function with the same name. See [Shaders](templates/default/docs/shaders.md#chance-in-a-shader)
+- **`arcane web --words words.json`** — what the page itself says in other languages, such as that the browser has no WebGPU or that the game stopped. The page takes the language of the browser, and follows the game if that sets the language of the page. See [In other languages](docs/browser.md#in-other-languages)
 
 ### Changed
 

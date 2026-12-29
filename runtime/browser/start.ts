@@ -15,6 +15,8 @@ import { createRenderer } from "./renderer.ts";
 import { createWebStorage } from "./storage.ts";
 import { STRANGE_GAMEPAD } from "./unsupported.ts";
 import type { Unsupported } from "./unsupported.ts";
+import { chooseLanguage, ENGLISH } from "./words.ts";
+import type { AllWords } from "./words.ts";
 
 type Layout = Pick<FrameOutput, "touchControls" | "minViewport" | "maxPixelRatio" | "background" | "fullscreen">;
 
@@ -27,6 +29,8 @@ export type Game = {
   texts: readonly string[];
   /** What surrounds the picture in the first frame, so that nothing moves when it is drawn. */
   layout: Layout;
+  /** What the page itself says, by language. English if left out. */
+  words?: AllWords;
   /** Only in debug builds: gets everything that a tool may want to look at. */
   debug?: (page: DebugPage) => void;
 };
@@ -47,13 +51,21 @@ const PATIENCE = 5000;
 /** Longest time that one frame may take for the game, as in the native window. */
 const MAX_FRAME = 0.25;
 
-export async function start({ load, files, texts, layout, debug }: Game): Promise<void> {
+export async function start({ load, files, texts, layout, words, debug }: Game): Promise<void> {
   const { document, navigator, window, performance, fetch, AudioContext, createImageBitmap, URL } = globalThis as any;
   const canvas = document.querySelector("canvas");
   const message = document.querySelector("#message");
   const problems: string[] = [];
   const unsupported: Unsupported[] = [];
   let stopped = false;
+
+  const root = document.documentElement;
+  // Without words of its own, a page may have set its language itself
+  if (words) root.lang = chooseLanguage(words, navigator.languages ?? []);
+  const spoken = words ?? { en: ENGLISH };
+  // A game that lets the player choose sets the language of the page, so ask for it each time
+  const say = () => spoken[chooseLanguage(spoken, [root.lang])];
+  if (words) document.querySelector("nav").setAttribute("aria-label", say().controls);
 
   /** For the player: the game cannot go on. */
   const stop = (text: string) => {
@@ -75,22 +87,22 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
   window.addEventListener("gamepadconnected", ({ gamepad }: any) => {
     if (gamepad.mapping !== "standard" && !unsupported.includes(STRANGE_GAMEPAD)) report(STRANGE_GAMEPAD);
   });
-  window.addEventListener("error", ({ message: text }: any) => stop(`The game stopped. ${text}`));
-  window.addEventListener("unhandledrejection", ({ reason }: any) => stop(`The game stopped. ${reason}`));
+  window.addEventListener("error", ({ message: text }: any) => stop(`${say().stopped} ${text}`));
+  window.addEventListener("unhandledrejection", ({ reason }: any) => stop(`${say().stopped} ${reason}`));
 
-  if (!window.isSecureContext) return stop("This game needs WebGPU, which browsers only offer on https pages.");
-  if (!navigator.gpu) return stop("This game needs WebGPU, which this browser does not have. Chrome and Edge have it, and Safari from macOS 26 and iOS 26.");
+  if (!window.isSecureContext) return stop(say().notSecure);
+  if (!navigator.gpu) return stop(say().noWebGPU);
   const slow = window.setTimeout(() => {
     if (stopped) return;
-    message.textContent = "This browser has not said yet whether it has a graphics device, which this game needs. It may have none.";
+    message.textContent = say().noAnswer;
     message.hidden = false;
   }, PATIENCE);
   const adapter = await navigator.gpu.requestAdapter();
   const device = await adapter?.requestDevice();
   window.clearTimeout(slow);
   message.hidden = !stopped;
-  if (!device) return stop("This game needs WebGPU, and this browser found no graphics device for it.");
-  device.lost.then(({ message: text }: any) => stop(`The graphics device was lost. Reload the page to go on. ${text}`));
+  if (!device) return stop(say().noDevice);
+  device.lost.then(({ message: text }: any) => stop(`${say().deviceLost} ${text}`));
   device.addEventListener("uncapturederror", ({ error }: any) => fail(error.message));
 
   const fetchFile = async (path: string) => {
@@ -187,7 +199,7 @@ export async function start({ load, files, texts, layout, debug }: Game): Promis
       window.__frameCallback?.();
     } catch (error) {
       console.error(error);
-      stop(`The game stopped. ${error}`);
+      stop(`${say().stopped} ${error}`);
     }
   };
   // Browsers say the one, the other, or both. A hidden page gets no frames, so this one runs at once

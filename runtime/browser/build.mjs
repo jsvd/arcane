@@ -1,7 +1,7 @@
 // Node 24. Build a game as static files that a browser can play. `arcane web` runs this in a game.
 //
 //   node runtime/browser/build.mjs <entry.ts> --out <folder> [--title <text>] [--icon <file.png>]
-//                                  [--include <file or folder>]... [--allow <feature>]... [--debug] [--flat]
+//                                  [--words <file.json>] [--include <file or folder>]... [--allow <feature>]... [--debug] [--flat]
 //
 // It needs only the runtime folder that it lies in, so it is the same in a project and in the repository of the
 // engine. The entry is the file that `arcane dev` takes. The build plays its first two seconds without a window to
@@ -17,6 +17,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { makeIcons } from "./icon.mjs";
+import { ENGLISH, parseWords } from "./words.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const runtime = join(here, "..");
@@ -84,10 +85,21 @@ function iconsFrom(path, background) {
   }
 }
 
+/** What the page itself says, by language. */
+function wordsFrom(path) {
+  if (!existsSync(path)) throw new Error(`--words: ${path} does not exist`);
+  try {
+    return parseWords(JSON.parse(readFileSync(path, "utf8")));
+  } catch (error) {
+    throw new Error(`--words ${path}: ${error.message}`);
+  }
+}
+
 /** Build a game. Returns the files with their contents, and what the player will not see. */
-export function buildBrowser({ entry, title = "Arcane", icon, include = [], allow = [], debug = false, flat = false }) {
+export function buildBrowser({ entry, title = "Arcane", icon, words: wordsFile, include = [], allow = [], debug = false, flat = false }) {
   entry = resolve(entry);
   if (!existsSync(entry)) throw new Error(`${entry} does not exist`);
+  const words = wordsFile === undefined ? { en: ENGLISH } : wordsFrom(resolve(wordsFile));
   const { layout, modules, assets, unsupported } = probe(entry, debug);
   const refused = unsupported.filter(({ feature }) => !allow.includes(feature));
   if (refused.length) {
@@ -124,7 +136,7 @@ export function buildBrowser({ entry, title = "Arcane", icon, include = [], allo
 start({
   load: () => import("./${places.get(entry)}"), files: new URL("${place(base)}/", import.meta.url).href,
   texts: ${JSON.stringify([...paths].filter((path) => TEXT.test(path)).sort())},
-  layout: ${JSON.stringify(layout)},${debug ? "\n  debug: (page) => { window.__arcanePage = page; }," : ""}
+  layout: ${JSON.stringify(layout)},${wordsFile === undefined ? "" : `\n  words: ${JSON.stringify(words)},`}${debug ? "\n  debug: (page) => { window.__arcanePage = page; }," : ""}
 });
 `);
 
@@ -147,9 +159,11 @@ start({
       .map((path) => `<link rel="modulepreload" href="${folder}${path}">`).join("\n");
     const links = [`<link rel="manifest" href="${folder}manifest.json">`,
       icons.size ? `<link rel="icon" href="${folder}icon-192.png">\n<link rel="apple-touch-icon" href="${folder}icon-180.png">` : `<link rel="icon" href="data:,">`];
+    // Without a script the page cannot ask for the language, so it says it in all of them
+    const noScript = Object.entries(words).map(([language, { noScript }]) => `<span lang="${language}">${escapeHtml(noScript)}</span>`).join("<br>");
     built.set("index.html", Buffer.from(readFileSync(join(here, "index.html"), "utf8")
       .replace("{{background}}", color)
-      .replaceAll("{{title}}", () => escapeHtml(title)).replace("{{links}}", links.join("\n")).replace("{{preload}}", () => preload).replace("{{main}}", `${folder}main.js`)));
+      .replaceAll("{{title}}", () => escapeHtml(title)).replace("{{links}}", links.join("\n")).replace("{{noScript}}", () => noScript).replace("{{preload}}", () => preload).replace("{{main}}", `${folder}main.js`)));
     return { files: built, unsupported };
   };
   if (flat) return withPage("");
@@ -183,7 +197,7 @@ if (import.meta.main) {
     const { values, positionals } = parseArgs({
       allowPositionals: true,
       options: {
-        out: { type: "string" }, title: { type: "string" }, icon: { type: "string" }, debug: { type: "boolean" }, flat: { type: "boolean" },
+        out: { type: "string" }, title: { type: "string" }, icon: { type: "string" }, words: { type: "string" }, debug: { type: "boolean" }, flat: { type: "boolean" },
         include: { type: "string", multiple: true }, allow: { type: "string", multiple: true },
       },
     });
