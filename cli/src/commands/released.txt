@@ -1,4 +1,4 @@
-# Written by scripts/released-files.mjs for v0.26.1 v0.27.0 v0.28.0 v0.29.0
+# Written by scripts/released-files.mjs for v0.26.1 v0.27.0 v0.28.0 v0.29.0 v0.30.0
 2964e8563b16087f .claude/agents/arcane-api.md
 9b7a32622a3c8b25 .claude/agents/arcane-api.md
 fd834c8ffffdb9b5 .claude/agents/arcane-api.md
@@ -29,10 +29,12 @@ eca9d54db9f5e50c README.md
 cbf29ce484222325 assets/.gitkeep
 331eabbc9ca24405 docs/animation.md
 837993411a1961b9 docs/animation.md
+d51272d2ce295da5 docs/animation.md
 f2bb734e375d0a83 docs/animation.md
 516f1072d08cff1a docs/assets.md
 55bac84fe33b714c docs/assets.md
 64f22a2c94156662 docs/assets.md
+90dcd4db7c42703e docs/assets.md
 2affa5aac096a8bf docs/audio.md
 9703de46816d51c0 docs/audio.md
 df9f230c721d8448 docs/audio.md
@@ -127,6 +129,8 @@ b69f322ef890db9f runtime/agent/types.ts
 95851d757a7e3c41 runtime/assets/build.mjs
 d8b3b6d3aea6c2b2 runtime/assets/build.ts
 ab9d2b3505034816 runtime/assets/compare.ts
+20f5334e0fc91a10 runtime/assets/frames.mjs
+dc7c4fad876f2a60 runtime/assets/frames.ts
 b74827936cfa9dc9 runtime/assets/gallery-page.mjs
 adfe4df979f3587e runtime/assets/gallery-play.mjs
 1dcc4c4b7b748259 runtime/assets/gallery.mjs
@@ -137,6 +141,7 @@ c960df8ca562ec8f runtime/assets/listen.ts
 4a9d83a7f20d98dc runtime/assets/manifest.ts
 9e5f6b33227db7a9 runtime/assets/page.ts
 3761d782769377dd runtime/assets/painter.ts
+cfd451ab3f72f0bd runtime/assets/png.mjs
 f5e670e2fbe80c17 runtime/assets/png.mjs
 d27698979833c856 runtime/assets/sculpt.ts
 354dd4562127dc0a runtime/assets/sculpture.ts
@@ -151,6 +156,7 @@ e5eb4805e8d12742 runtime/assets/wav.ts
 17e3e3de6e7688c4 runtime/assets/workshop.mjs
 def8e71b499ec387 runtime/browser/audio.ts
 2d251dbe7cbb5a1c runtime/browser/build.mjs
+762674c009697f35 runtime/browser/build.mjs
 76a474f4168d440e runtime/browser/build.mjs
 1a8dc92ee8579d9a runtime/browser/chrome.mjs
 88f69b32cfa0e045 runtime/browser/controls.ts
@@ -159,6 +165,7 @@ def8e71b499ec387 runtime/browser/audio.ts
 9aad815e102d929d runtime/browser/gamepad.ts
 cd92c4ec8733294d runtime/browser/gpu.ts
 347195e6f85376d7 runtime/browser/host.ts
+4e6f136ee77b576e runtime/browser/host.ts
 65169487dcc3d794 runtime/browser/host.ts
 70868e9e69b4beab runtime/browser/host.ts
 516b329961b8cdc1 runtime/browser/icon.mjs
@@ -173,6 +180,7 @@ fef5ecd84840a041 runtime/browser/plan.ts
 41759d06873eb5a9 runtime/browser/play.mjs
 c88c673e40a92c86 runtime/browser/probe.mjs
 11e39f4959b6a415 runtime/browser/radiance.ts
+39732bbb0faa36eb runtime/browser/renderer.ts
 540cb056553470bf runtime/browser/renderer.ts
 8a3cf3fca868db87 runtime/browser/renderer.ts
 aca73e9c90200b02 runtime/browser/renderer.ts
@@ -209,14 +217,17 @@ fe0f40f17ab20338 runtime/game/widgets.ts
 0708bf435dbc5877 runtime/host/headless.ts
 10ffed55b2b43424 runtime/host/headless.ts
 930330469fc859e8 runtime/host/headless.ts
+e7858c9a917afbf1 runtime/host/headless.ts
 668bd284ac0ba5e8 runtime/host/index.ts
 acaec609be91faec runtime/host/index.ts
 accc7cd84593837e runtime/host/layout.ts
 772613f2aed6dad1 runtime/host/native-physics.ts
+0851fee2887644fa runtime/host/native.ts
 d57c216d4eb9194b runtime/host/native.ts
 f6be93ad935325e7 runtime/host/native.ts
 f7ac29312f940d4f runtime/host/native.ts
 a9541abdd4622abb runtime/host/physics.ts
+72446d5e17e9330d runtime/host/types.ts
 a213abec9deb74e8 runtime/host/types.ts
 aa79aabfeab66dbe runtime/host/types.ts
 fb6921dd20723a0f runtime/host/types.ts
@@ -304,10 +315,12 @@ e2167b098aa0003f runtime/rendering/autotile.ts
 a252b4d1f8f28215 runtime/rendering/camera.ts
 72fb39f108f157df runtime/rendering/context.ts
 9490cdb05f859c39 runtime/rendering/context.ts
+d030f4259b190bbe runtime/rendering/data.ts
 9de6001058dc7bd9 runtime/rendering/effects.ts
 aaab348d3a448bd6 runtime/rendering/effects.ts
 486b290bd0164064 runtime/rendering/floatingtext.ts
 b5f99d6fef2b96da runtime/rendering/floatingtext.ts
+e71918cd8f6a98b0 runtime/rendering/framesheet.ts
 001837ef23c15f86 runtime/rendering/hex-tilemap.ts
 f2f585f08faf0f07 runtime/rendering/hex-tilemap.ts
 62a58bac2b8d50f4 runtime/rendering/hex.ts
@@ -315,6 +328,7 @@ f2f585f08faf0f07 runtime/rendering/hex-tilemap.ts
 3870d87de3e9589c runtime/rendering/index.ts
 d87f6861015a7ebe runtime/rendering/index.ts
 e3be8955cc40c1aa runtime/rendering/index.ts
+f39c4ecc463b2809 runtime/rendering/index.ts
 27dc39fcef32242b runtime/rendering/input.ts
 a2826501c4930111 runtime/rendering/input.ts
 a85c18f58b1d800a runtime/rendering/input.ts
@@ -354,6 +368,7 @@ d77539dc98aab4b8 runtime/rendering/text.ts
 16762b6d09a75fce runtime/rendering/texture.ts
 5c44ddcc42316376 runtime/rendering/texture.ts
 89d82830d7abe3c9 runtime/rendering/texture.ts
+e80e5d29e39e57e3 runtime/rendering/texture.ts
 6087b93219d02d97 runtime/rendering/tilemap.ts
 6b4a08be75964794 runtime/rendering/tilemap.ts
 4a14162306d177c0 runtime/rendering/trail.ts
@@ -453,6 +468,7 @@ cb68311465e1225e runtime/testing/tas.ts
 59554b37755cb5ec runtime/testing/version.ts
 8dc3a598db42fd81 runtime/testing/version.ts
 a955c32b54b4bce7 runtime/testing/version.ts
+e5e2aee6d4d8a297 runtime/testing/version.ts
 77f4204f21ea7c2d runtime/testing/visual.ts
 ec84439bfdfeebf3 runtime/tweening/chain.ts
 e860de1d72adab10 runtime/tweening/easing.ts
@@ -496,6 +512,7 @@ a6d6ebfe8ea97897 types/agent.d.ts
 dc3b95abbdc2a49f types/game.d.ts
 2ddae7322fe675b3 types/host.d.ts
 52ad7e0d0ac6eeac types/host.d.ts
+e5383b5f7471f06f types/host.d.ts
 ef3f22563a3e80a8 types/host.d.ts
 7df7e840c824ba78 types/input.d.ts
 c1ac4566a6e46417 types/input.d.ts
@@ -511,6 +528,7 @@ ca6c1064d472e355 types/physics.d.ts
 816791e6045b511e types/procgen.d.ts
 ad9f7925f4138d7d types/procgen.d.ts
 0d412cb5f0ac40cd types/rendering.d.ts
+4dab2f20888dcc88 types/rendering.d.ts
 56d7b9792b94a8ab types/rendering.d.ts
 b3b04d76d80745e3 types/rendering.d.ts
 fd1b6b25affb2038 types/rendering.d.ts
@@ -525,6 +543,7 @@ bb0dac2839fe296c types/systems.d.ts
 5887573a6b01bab4 types/testing.d.ts
 614b3521b07542b9 types/testing.d.ts
 c4e9c8211908a912 types/testing.d.ts
+c5edc7b0f78674c3 types/testing.d.ts
 da28c149c225390f types/testing.d.ts
 7194cc86991f8cf9 types/tweening.d.ts
 94e6508b05b7bd55 types/tweening.d.ts
