@@ -90,13 +90,48 @@ describe("packing frames", () => {
   });
 
   it("has two pixels of the neighbours around each strip", () => {
-    const image = draw(40, 192, () => [9, 9, 9, 255]);
+    // Taller than a strip can be, so it is cut somewhere
+    const image = draw(40, 300, () => [9, 9, 9, 255]);
     const { file, pages } = packFrames("p", [{ clip: "a", image }]);
-    const [page, x, y, , h] = file.clips.a.frames[0];
-    assert.equal(h, 96);
+    const [page, x, y, , h, , , ...lower] = file.clips.a.frames[0];
+    assert.deepEqual([lower.length, h + lower[4]], [7, 300]);
     // Below the upper strip the lower one begins, and next to it there is nothing
     const { width, data } = pages[page];
     assert.deepEqual([data[(y + h + 1) * width + x], data[y * width + x + 41]], [1, 0]);
+  });
+
+  it("cuts along the shape: legs apart, and an arm without the space above it", () => {
+    const parts = [{ x: 40, y: 0, w: 60, h: 200 }, { x: 100, y: 100, w: 150, h: 16 }, { x: 40, y: 200, w: 20, h: 90 }, { x: 80, y: 200, w: 20, h: 90 }];
+    const image = draw(300, 300, (px, py) => (parts.some(({ x, y, w, h }) => px >= x && px < x + w && py >= y && py < y + h) ? [px % 7 + 1, py % 11, 5, 255] : NOTHING));
+    const packed = packFrames("p", [{ clip: "a", image }]);
+    const strips = packed.file.clips.a.frames[0];
+    const area = Array.from({ length: strips.length / 7 }, (_, i) => strips[i * 7 + 3] * strips[i * 7 + 4]).reduce((sum, one) => sum + one, 0);
+    const seen = 60 * 200 + 150 * 16 + 2 * 20 * 90;
+    // Strips of 96 rows would hold 31,680 pixels, and one box around all of it 60,900
+    assert.ok(area < seen * 1.2 && strips.length / 7 <= 5, `${area} pixels in ${strips.length / 7} strips for ${seen} that are seen`);
+    assert.deepEqual(unpack(packed, "a", 0, 300, 300, 150, 300).data, image.data);
+  });
+
+  it("gives back shapes of any kind, and frames with nothing", () => {
+    let seed = 7;
+    const random = (most: number) => (seed = (seed * 48271) % 2147483647) % most;
+    for (let round = 0; round < 40; round++) {
+      const [width, height] = [1 + random(90), 1 + random(600)];
+      const spots = Array.from({ length: random(6) }, () => ({ x: random(width), y: random(height), w: 1 + random(40), h: 1 + random(300), color: 1 + random(200) }));
+      const image = draw(width, height, (px, py) => {
+        const spot = spots.find(({ x, y, w, h }) => px >= x && px < x + w && py >= y && py < y + h);
+        return spot ? [spot.color, 0, 0, 255] : NOTHING;
+      });
+      const packed = packFrames("p", [{ clip: "a", image }], { pivot: { x: 0, y: 0 } });
+      assert.deepEqual(unpack(packed, "a", 0, width, height, 0, 0).data, image.data, `round ${round}`);
+    }
+  });
+
+  it("asks for each drawing once, so that not all of them have to be in memory", () => {
+    let asked = 0;
+    const drawings = walk.map(({ clip, image }) => ({ clip, get image() { asked++; return image; } }));
+    assert.deepEqual(packFrames("hero", drawings).canvas, { width: 300, height: 250 });
+    assert.equal(asked, 4);
   });
 
   it("fills its pages, and needs more pages for more", () => {

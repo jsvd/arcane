@@ -1718,8 +1718,8 @@ declare module "@arcane/runtime/rendering" {
   /**
    * Draw one frame, with the pivot of the drawings at (x, y).
    *
-   * A strip is a sprite of its own, and a frame has about one for each 96 pixels of its height. They are drawn in one call if
-   * they lie on one page.
+   * A strip is a sprite of its own. A figure of 700 pixels has about seven of them in each frame. They are drawn in one call
+   * if they lie on one page.
    */
   export declare function drawSheetFrame(sheet: FrameSheet, clip: string, frame: number, options: SheetFrameOptions): void;
   /**

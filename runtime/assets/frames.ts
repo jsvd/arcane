@@ -19,21 +19,32 @@ export type FrameSettings = Readonly<{
   }>>>;
 }>;
 
-/** A drawing on a canvas that has the same size in all frames. */
+/**
+ * A drawing on a canvas that has the same size in all frames. `image` is read once, so a getter can decode it then: large
+ * drawings with their empty canvas take gigabytes together.
+ */
 export type Drawing = Readonly<{ clip: string; image: Image }>;
+
+type Size = Readonly<{ width: number; height: number }>;
 
 /** One byte for each pixel. The first four rows are the colors: red, green and blue times alpha, and alpha. The rest are their numbers. */
 export type FramePage = Readonly<{ width: number; height: number; data: Uint8Array }>;
 
 export type PackedFrames = Readonly<{
   file: FrameSheetFile;
+  /** The size of the drawings. */
+  canvas: Size;
   pages: readonly FramePage[];
   /** How far a color of the result is from that of the drawings, on average, from 0 to 255. 0 if there were at most 255 colors. */
   error: number;
 }>;
 
-/** Height of a strip. Lower ones leave out more empty space, and need more draws. */
-const STRIP = 96;
+/** Empty space in pixels that one more strip has to save. Less makes smaller sheets, and more draws for each frame. */
+const STRIP_COST = 2000;
+/** A drawing is cut between rows at multiples of this, and a strip is no taller than that. */
+const [STEP, TALLEST_STRIP] = [8, 256];
+/** Parts next to each other, such as two legs, are strips of their own if so many columns between them are empty. */
+const GAP = 16;
 /** Pixels around each strip that repeat its neighbours, for smooth edges when it is drawn at another size. */
 const BORDER = 2;
 /** The rows of a page that hold its colors. */
@@ -54,16 +65,21 @@ const VALUE = Uint8Array.from({ length: STEPS + 1 }, (_, i) => {
  * Throws an `AssetError` that names everything that is wrong.
  */
 export function packFrames(name: string, drawings: readonly Drawing[], settings: FrameSettings = {}): PackedFrames {
-  const problems = settingsProblems(drawings, settings);
+  const { scale = 1 } = settings;
+  const canvases: Size[] = [];
+  const pictures = drawings.map(({ image }) => {
+    canvases.push({ width: image.width, height: image.height });
+    return cropped(premultiplied(image, scale > 0 && scale <= 1 ? scale : 1));
+  });
+  const problems = settingsProblems(drawings, canvases, settings);
   if (problems.length) throw new AssetError(problems);
-  const { width, height } = drawings[0].image;
-  const { scale = 1, pivot = { x: width / 2, y: height } } = settings;
+  const [canvas] = canvases;
+  const { pivot = { x: canvas.width / 2, y: canvas.height } } = settings;
 
-  const pictures = drawings.map(({ image }) => premultiplied(image, scale));
   const { palette, exact } = choosePalette(pictures);
   let [sum, count] = [0, 0];
   const nearest = createSearch(palette);
-  const numbered = pictures.map(({ width, height, colors }) => {
+  const numbered = pictures.map(({ left, top, width, height, colors }) => {
     const numbers = new Uint8Array(width * height);
     for (let i = 0; i < colors.length; i++) {
       if (!colors[i]) continue;
@@ -72,18 +88,15 @@ export function packFrames(name: string, drawings: readonly Drawing[], settings:
       sum += found.distance;
       count++;
     }
-    return { width, height, numbers };
+    return { left, top, width, height, numbers };
   });
 
   const strips: Strip[] = [];
   const known = new Map<string, Strip[]>();
   const frames = numbered.map((picture) => {
     const own: { strip: Strip; dx: number; dy: number }[] = [];
-    for (let y = 0; y < picture.height; y += STRIP) {
-      const h = Math.min(STRIP, picture.height - y);
-      const [from, to] = visibleColumns(picture, y, h);
-      if (to < from) continue;
-      const cut = cutStrip(picture, from, y, to - from + 1, h);
+    for (const { x, y, w, h } of findStrips(picture)) {
+      const cut = cutStrip(picture, x, y, w, h);
       // A pose that is held, or legs that stand still, are in the sheet once
       const alike = known.get(cut.key) ?? [];
       known.set(cut.key, alike);
@@ -93,7 +106,7 @@ export function packFrames(name: string, drawings: readonly Drawing[], settings:
         alike.push(cut);
         strips.push(cut);
       }
-      own.push({ strip, dx: from - pivot.x * scale, dy: y - pivot.y * scale });
+      own.push({ strip, dx: picture.left + x - pivot.x * scale, dy: picture.top + y - pivot.y * scale });
     }
     return own;
   });
@@ -129,16 +142,17 @@ export function packFrames(name: string, drawings: readonly Drawing[], settings:
       format: "arcane.frames", version: 2, colors: 256, width: pageWidth, scale,
       pages: heights.map((height, i) => ({ file: `${name}-${i}.png`, height })), clips,
     },
-    pages, error: exact ? 0 : Math.sqrt(sum / 4 / Math.max(count, 1)),
+    canvas, pages, error: exact ? 0 : Math.sqrt(sum / 4 / Math.max(count, 1)),
   };
 }
 
-function settingsProblems(drawings: readonly Drawing[], { scale = 1, clips = {} }: FrameSettings): string[] {
+function settingsProblems(drawings: readonly Drawing[], canvases: readonly Size[], { scale = 1, clips = {} }: FrameSettings): string[] {
   if (!drawings.length) return ["There are no drawings"];
   const problems: string[] = [];
-  const { width, height } = drawings[0].image;
+  const { width, height } = canvases[0];
   const counts = new Map<string, number>();
-  for (const { clip, image } of drawings) {
+  for (const [i, { clip }] of drawings.entries()) {
+    const image = canvases[i];
     const number = counts.get(clip) ?? 0;
     counts.set(clip, number + 1);
     if (image.width !== width || image.height !== height) {
@@ -162,6 +176,29 @@ type Premultiplied = Readonly<{ width: number; height: number; colors: Uint32Arr
 
 function premultiplied(image: Image, scale: number): Premultiplied {
   return scale === 1 ? premultiply(image) : shrink(image, scale);
+}
+
+/** What is seen of a picture, and how far it is from the edges of the canvas. */
+type Cropped = Premultiplied & Readonly<{ left: number; top: number }>;
+
+function cropped({ width, height, colors }: Premultiplied): Cropped {
+  let [left, top, right, bottom] = [width, height, 0, 0];
+  for (let y = 0; y < height; y++) {
+    const start = y * width;
+    let x = 0;
+    while (x < width && !colors[start + x]) x++;
+    if (x === width) continue;
+    left = Math.min(left, x);
+    for (x = width; !colors[start + x - 1];) x--;
+    right = Math.max(right, x);
+    top = Math.min(top, y);
+    bottom = y + 1;
+  }
+  if (!bottom) return { left: 0, top: 0, width: 0, height: 0, colors: new Uint32Array(0) };
+  const [w, h] = [right - left, bottom - top];
+  const seen = new Uint32Array(w * h);
+  for (let y = 0; y < h; y++) seen.set(colors.subarray((top + y) * width + left, (top + y) * width + right), y * w);
+  return { left, top, width: w, height: h, colors: seen };
 }
 
 const toNumber = (r: number, g: number, b: number, a: number) => ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
@@ -336,19 +373,60 @@ function createSearch(palette: readonly number[]) {
   };
 }
 
-type Numbered = Readonly<{ width: number; height: number; numbers: Uint8Array }>;
+type Numbered = Readonly<{ left: number; top: number; width: number; height: number; numbers: Uint8Array }>;
+type Rect = Readonly<{ x: number; y: number; w: number; h: number }>;
 /** `pixels` has a border around it. `x` and `y` are the first pixel inside of the border. */
 type Strip = { page: number; x: number; y: number; w: number; h: number; pixels: Uint8Array; key: string };
 
-/** The first and the last column that has something, between two rows. */
-function visibleColumns({ width, numbers }: Numbered, y: number, h: number): [number, number] {
-  let [from, to] = [width, -1];
-  for (let row = y; row < y + h; row++) {
-    const start = row * width;
-    for (let x = 0; x < from; x++) if (numbers[start + x]) from = x;
-    for (let x = width - 1; x > to; x--) if (numbers[start + x]) to = x;
+/**
+ * Where to cut a drawing, so that its strips hold little that is empty. Of all ways to cut it between rows it takes the
+ * one with the least area and strips. What an arm needs is not what a leg needs, so strips of one height waste a lot.
+ */
+function findStrips({ width, height, numbers }: Numbered): Rect[] {
+  const seen = (from: number, to: number) => {
+    const columns = new Uint8Array(width);
+    for (let at = from * width; at < Math.min(to, height) * width; at++) if (numbers[at]) columns[at % width] = 1;
+    return columns;
+  };
+  const count = Math.ceil(height / STEP);
+  const rows = Array.from({ length: count }, (_, i) => seen(i * STEP, (i + 1) * STEP));
+  // The least cost of everything above each cut, and where the strips that end there begin
+  const best = Array.from({ length: count + 1 }, (_, i) => ({ cost: i ? Infinity : 0, from: 0 }));
+  for (let from = 0; from < count; from++) {
+    const columns = new Uint8Array(width);
+    for (let to = from + 1; to <= Math.min(count, from + TALLEST_STRIP / STEP); to++) {
+      rows[to - 1].forEach((value, x) => { if (value) columns[x] = 1; });
+      const tall = Math.min(height, to * STEP) - from * STEP + 2 * BORDER;
+      const cost = partsOf(columns).reduce((sum, [left, right]) => sum + (right - left + 2 * BORDER) * tall + STRIP_COST, best[from].cost);
+      if (cost < best[to].cost) best[to] = { cost, from };
+    }
   }
-  return [from, to];
+  const strips: Rect[] = [];
+  for (let to = count; to > 0; to = best[to].from) {
+    const [from, end] = [best[to].from * STEP, Math.min(height, to * STEP)];
+    for (const [left, right] of partsOf(seen(from, end))) {
+      const isEmpty = (y: number) => numbers.subarray(y * width + left, y * width + right).every((value) => !value);
+      let [y, below] = [from, end];
+      while (isEmpty(y)) y++;
+      while (isEmpty(below - 1)) below--;
+      strips.push({ x: left, y, w: right - left, h: below - y });
+    }
+  }
+  return strips.reverse();
+}
+
+/** From and to of the columns that have something. Small gaps between them are left in. */
+function partsOf(columns: Uint8Array): [number, number][] {
+  const parts: [number, number][] = [];
+  for (let x = columns.indexOf(1); x >= 0;) {
+    const gap = columns.indexOf(0, x);
+    const end = gap < 0 ? columns.length : gap;
+    const last = parts.at(-1);
+    if (last && x - last[1] < GAP) last[1] = end;
+    else parts.push([x, end]);
+    x = columns.indexOf(1, end);
+  }
+  return parts;
 }
 
 function cutStrip({ width, height, numbers }: Numbered, x: number, y: number, w: number, h: number): Strip {
@@ -373,10 +451,12 @@ function cutStrip({ width, height, numbers }: Numbered, x: number, y: number, w:
 function place(strips: Strip[]): { width: number; heights: number[] } {
   strips.sort((a, b) => b.h - a.h || b.w - a.w);
   const widest = Math.max(...strips.map(({ w }) => w), 256 - 2 * BORDER) + 2 * BORDER;
+  const tallest = COLOR_ROWS + Math.max(...strips.map(({ h }) => h), 0) + 2 * BORDER;
   let best = { width: 0, height: 0, cost: Infinity };
   for (let width = 256; width <= WIDEST; width *= 2) {
     if (width < widest) continue;
     for (let height = 256; height <= TALLEST; height += 64) {
+      if (height < tallest) continue;
       const heights = shelve(strips, width, height);
       // Each page is a file and a draw call of its own, so another one has to save at least a quarter of a megabyte
       const cost = heights.reduce((sum, h) => sum + h, 0) * width + heights.length * 0.25 * 2 ** 20;

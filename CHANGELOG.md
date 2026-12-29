@@ -4,6 +4,10 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **`arcane frames` makes smaller sheets** — it cuts each drawing where its shape says, and not every 96 pixels. A figure of 590 frames of 1400 by 854 pixels takes 49.5 MB of texture memory in place of 62.6, with as many draws. The command also needs less memory itself, for that figure 0.8 GB in place of 5. Pack your figures again to have it. Sheets that you have still work, and `arcane frames --check` says that they are old
+
 ## [0.30.0] - 2026-12-28
 
 **Large drawn figures with hundreds of frames fit into the memory of a phone.** Nothing has to change in a game for 0.29.0. `arcane upgrade` moves it over.
