@@ -6,7 +6,7 @@ All notable changes to Arcane are documented here.
 
 ## [0.31.0] - 2026-12-30
 
-**A browser needs less than half the time for each picture of a large game, and games whose rules are plain functions run the same on every screen.** In a game for 0.30.0 nothing has to change, except in two rare cases: a shader that has a function with a name of the engine, and a test that looks at the colors of drawn sprites. [Both are explained](docs/upgrading.md#from-030). `arcane upgrade` moves a game over.
+**Large games take less work in a browser, less than half the script time for each picture in the one that was measured. Games whose rules are plain functions run the same on every screen.** In a game for 0.30.0 nothing has to change, except in two rare cases: a shader that has a function with a name of the engine, and a test that looks at the colors of drawn sprites. [Both are explained](docs/upgrading.md#from-030). `arcane upgrade` moves a game over.
 
 | New | |
 | --- | --- |
