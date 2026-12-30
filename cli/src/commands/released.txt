@@ -1,4 +1,4 @@
-# Written by scripts/released-files.mjs for v0.26.1 v0.27.0 v0.28.0 v0.29.0 v0.30.0
+# Written by scripts/released-files.mjs for v0.26.1 v0.27.0 v0.28.0 v0.29.0 v0.30.0 v0.31.0
 2964e8563b16087f .claude/agents/arcane-api.md
 9b7a32622a3c8b25 .claude/agents/arcane-api.md
 fd834c8ffffdb9b5 .claude/agents/arcane-api.md
@@ -28,6 +28,7 @@ c903495a2a7ab6c5 README.md
 eca9d54db9f5e50c README.md
 cbf29ce484222325 assets/.gitkeep
 331eabbc9ca24405 docs/animation.md
+5132cf1212e10cdf docs/animation.md
 837993411a1961b9 docs/animation.md
 d51272d2ce295da5 docs/animation.md
 f2bb734e375d0a83 docs/animation.md
@@ -37,7 +38,9 @@ f2bb734e375d0a83 docs/animation.md
 90dcd4db7c42703e docs/assets.md
 2affa5aac096a8bf docs/audio.md
 9703de46816d51c0 docs/audio.md
+9fd3a5e4b2040a89 docs/audio.md
 df9f230c721d8448 docs/audio.md
+62c7f9a54c39f6d1 docs/building.md
 aaebb6fc9997aafe docs/building.md
 b43db5223323e2c1 docs/building.md
 1caa70b693c6a336 docs/coordinates.md
@@ -80,10 +83,12 @@ f9d3f868917e8fcb docs/rendering.md
 fead2ce9c91a6301 docs/sculpting.md
 de6a02758e4ee31c docs/sdf.md
 ffe613d6a28212d4 docs/sdf.md
+00ce718d79190f94 docs/shaders.md
 84e2bec9e187d23b docs/shaders.md
 ef9fa74953613e2c docs/shaders.md
 ad92d53ff69a1430 docs/simulation.md
 e316cf024546dd4f docs/simulation.md
+ed7fcbdef2ec9b86 docs/simulation.md
 33dee52658aa85f0 docs/studio.md
 3b8d70ed934d067c docs/taking-over.md
 8b7aa63cb0227c69 docs/taking-over.md
@@ -130,6 +135,8 @@ b69f322ef890db9f runtime/agent/types.ts
 d8b3b6d3aea6c2b2 runtime/assets/build.ts
 ab9d2b3505034816 runtime/assets/compare.ts
 20f5334e0fc91a10 runtime/assets/frames.mjs
+fc8cd0c0f6cf2c6a runtime/assets/frames.mjs
+71804ae44118f805 runtime/assets/frames.ts
 dc7c4fad876f2a60 runtime/assets/frames.ts
 b74827936cfa9dc9 runtime/assets/gallery-page.mjs
 adfe4df979f3587e runtime/assets/gallery-play.mjs
@@ -155,6 +162,7 @@ e5eb4805e8d12742 runtime/assets/wav.ts
 077796c130a93a26 runtime/assets/wave.ts
 17e3e3de6e7688c4 runtime/assets/workshop.mjs
 def8e71b499ec387 runtime/browser/audio.ts
+03b15539738c7393 runtime/browser/build.mjs
 2d251dbe7cbb5a1c runtime/browser/build.mjs
 762674c009697f35 runtime/browser/build.mjs
 76a474f4168d440e runtime/browser/build.mjs
@@ -170,11 +178,14 @@ cd92c4ec8733294d runtime/browser/gpu.ts
 70868e9e69b4beab runtime/browser/host.ts
 516b329961b8cdc1 runtime/browser/icon.mjs
 453d2af15fe0b265 runtime/browser/index.html
+cb848e99ee0dcd65 runtime/browser/index.html
 03fb3fc02b1e9601 runtime/browser/input.ts
 9dca364bd8a3205f runtime/browser/mist.ts
 2ee481f07674a444 runtime/browser/native.ts
 680a7b71a05fe2e0 runtime/browser/native.ts
+dbb9e79b79cb37d5 runtime/browser/native.ts
 007e3420f4424a38 runtime/browser/no-agent.ts
+1a0f07acc76591f2 runtime/browser/plan.ts
 6e5c365c45f857c3 runtime/browser/plan.ts
 fef5ecd84840a041 runtime/browser/plan.ts
 41759d06873eb5a9 runtime/browser/play.mjs
@@ -182,14 +193,17 @@ c88c673e40a92c86 runtime/browser/probe.mjs
 11e39f4959b6a415 runtime/browser/radiance.ts
 39732bbb0faa36eb runtime/browser/renderer.ts
 540cb056553470bf runtime/browser/renderer.ts
+637d8caa3c56b424 runtime/browser/renderer.ts
 8a3cf3fca868db87 runtime/browser/renderer.ts
 aca73e9c90200b02 runtime/browser/renderer.ts
 0774eabba11944dc runtime/browser/sdf.ts
 0c96cbf5270299c4 runtime/browser/start.ts
+14956d36a3969975 runtime/browser/start.ts
 b14fec84d9ac0806 runtime/browser/start.ts
 bdc86f75b0af90dd runtime/browser/storage.ts
 954a05aa88bcabac runtime/browser/unsupported.ts
 e684e60458486aa8 runtime/browser/unsupported.ts
+591ae8acfc9559a7 runtime/browser/words.ts
 205f8a7e82864ca6 runtime/env.d.ts
 ff8da27dc9949e43 runtime/env.d.ts
 cdc7126baefe4095 runtime/game/collision.ts
@@ -321,6 +335,7 @@ aaab348d3a448bd6 runtime/rendering/effects.ts
 486b290bd0164064 runtime/rendering/floatingtext.ts
 b5f99d6fef2b96da runtime/rendering/floatingtext.ts
 e71918cd8f6a98b0 runtime/rendering/framesheet.ts
+f54452629d36a536 runtime/rendering/framesheet.ts
 001837ef23c15f86 runtime/rendering/hex-tilemap.ts
 f2f585f08faf0f07 runtime/rendering/hex-tilemap.ts
 62a58bac2b8d50f4 runtime/rendering/hex.ts
@@ -359,8 +374,10 @@ b50dce5999e3269b runtime/rendering/rendertarget.ts
 fe5e6f80b2072d45 runtime/rendering/sdf.ts
 122608c1b2b783ca runtime/rendering/shader.ts
 5381b1bab847f299 runtime/rendering/shader.ts
+79a9c8ee03bb7cda runtime/rendering/shader.ts
 89c80a3b4133d172 runtime/rendering/space-light.ts
 540c91637a1d4ee0 runtime/rendering/sprites.ts
+8a382ca235498db1 runtime/rendering/sprites.ts
 a9c7661f7f66e858 runtime/rendering/sprites.ts
 ec9da3f6a89d7ebe runtime/rendering/sprites.ts
 7cd11b1de7aa065b runtime/rendering/text.ts
@@ -368,15 +385,18 @@ d77539dc98aab4b8 runtime/rendering/text.ts
 16762b6d09a75fce runtime/rendering/texture.ts
 5c44ddcc42316376 runtime/rendering/texture.ts
 89d82830d7abe3c9 runtime/rendering/texture.ts
+8ae241dcd79bc503 runtime/rendering/texture.ts
 e80e5d29e39e57e3 runtime/rendering/texture.ts
 6087b93219d02d97 runtime/rendering/tilemap.ts
 6b4a08be75964794 runtime/rendering/tilemap.ts
 4a14162306d177c0 runtime/rendering/trail.ts
 8960b58bb5abba2f runtime/rendering/trail.ts
 569b6d4bfd6320c0 runtime/rendering/transition.ts
+b98251e05aa6bf21 runtime/rendering/transition.ts
 e022dbcd6cab787a runtime/rendering/transition.ts
 4a74cba71c803f16 runtime/rendering/types.ts
 6f964004309a39fc runtime/rendering/types.ts
+c947d556fe3e3e1c runtime/rendering/types.ts
 6e22d8ca73c4027f runtime/rendering/typewriter.ts
 a81046bb4334cae1 runtime/rendering/typewriter.ts
 992c05cbbb92dd65 runtime/rendering/wav-file.ts
@@ -390,11 +410,13 @@ fa6653b9c056e1d2 runtime/rig/index.ts
 d9989155b4b1676b runtime/sim/candidates.ts
 81bed47c9dbcc792 runtime/sim/compare.ts
 ba6670c5821c5075 runtime/sim/game.ts
+7a3cc37dc0e02a2f runtime/sim/index.ts
 a86549b65f168503 runtime/sim/index.ts
 c7e8e571329e1329 runtime/sim/invariants.ts
 76d25459854a693f runtime/sim/manifest-problems.ts
 1843493bc9f4ccf5 runtime/sim/manifest-schema.ts
 fa44ad8930f1ae2a runtime/sim/manifest.ts
+3a227c4d900fc271 runtime/sim/mix.ts
 e07d11fd349ef9b0 runtime/sim/modules.ts
 47eff82c1c002769 runtime/sim/observe.ts
 9e9994574a47360d runtime/sim/recording.ts
@@ -406,6 +428,7 @@ a7cb3507ca40ca9b runtime/sim/rule-scope.ts
 86376b3f3ed81010 runtime/sim/source.ts
 8df97735fd381ab1 runtime/sim/step.ts
 4c23535d9b470911 runtime/sim/ticker.ts
+7f91bf0e4419e24b runtime/sim/ticker.ts
 9ad910d3788993ec runtime/sim/trace.ts
 abeda31f47fe12d3 runtime/sim/trace.ts
 8d9226d61cd4ac40 runtime/sim/trig.ts
@@ -449,6 +472,7 @@ ed410e07aac9fc18 runtime/testing/corpus.ts
 d825787e56e75dbe runtime/testing/estimate.ts
 d0649ea4d7b4de65 runtime/testing/explore.ts
 2717aa44318b8317 runtime/testing/failure.ts
+0c66a3552ee15bcd runtime/testing/frames.ts
 7258275e98a5f162 runtime/testing/frames.ts
 852b3bfd982e66a7 runtime/testing/frames.ts
 293cdcb4821211b7 runtime/testing/harness.ts
@@ -465,6 +489,7 @@ b25a30d1615a3cfb runtime/testing/search.ts
 90f98ddff2caac22 runtime/testing/snapshot.ts
 b88ce6c8602bd912 runtime/testing/tas.ts
 cb68311465e1225e runtime/testing/tas.ts
+019f88ca2a0130b2 runtime/testing/version.ts
 59554b37755cb5ec runtime/testing/version.ts
 8dc3a598db42fd81 runtime/testing/version.ts
 a955c32b54b4bce7 runtime/testing/version.ts
@@ -490,6 +515,7 @@ ef89d7f2deb0fe8c runtime/ui/layout.ts
 578e30720387dfd4 runtime/ui/palette.ts
 300fcd3a36ed8556 runtime/ui/primitives.ts
 8d9b4250915e7a56 runtime/ui/primitives.ts
+eb6f51d27295408b runtime/ui/primitives.ts
 27a846cc41c66e91 runtime/ui/shapes.ts
 66671aff567efcf4 runtime/ui/shapes.ts
 8d72e471b7463716 runtime/ui/slider.ts
@@ -530,10 +556,12 @@ ad9f7925f4138d7d types/procgen.d.ts
 0d412cb5f0ac40cd types/rendering.d.ts
 4dab2f20888dcc88 types/rendering.d.ts
 56d7b9792b94a8ab types/rendering.d.ts
+8c574f6e20a96551 types/rendering.d.ts
 b3b04d76d80745e3 types/rendering.d.ts
 fd1b6b25affb2038 types/rendering.d.ts
 3064f232c82b1afc types/rig.d.ts
 9d37ad7b7eedfc80 types/scenes.d.ts
+26ea4d8433d51bdd types/sim.d.ts
 90f629d1c25f85ac types/sim.d.ts
 d27674835560cb4f types/sim.d.ts
 8b58661efd6ae70d types/spatial.d.ts
@@ -545,6 +573,7 @@ bb0dac2839fe296c types/systems.d.ts
 c4e9c8211908a912 types/testing.d.ts
 c5edc7b0f78674c3 types/testing.d.ts
 da28c149c225390f types/testing.d.ts
+ea3def61462fedf9 types/testing.d.ts
 7194cc86991f8cf9 types/tweening.d.ts
 94e6508b05b7bd55 types/tweening.d.ts
 734a92588cfe10c7 types/ui.d.ts
