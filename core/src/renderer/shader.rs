@@ -34,11 +34,13 @@ fn shader_preamble() -> &'static str {
 /// Build complete WGSL for a custom shader by combining:
 /// 1. Standard preamble (camera, texture, lighting, vertex shader)
 /// 2. `sheet_color()`, the colors of a frame sheet
-/// 3. Custom uniform params declaration (group 3)
-/// 4. User's fragment shader code
+/// 3. `random_at()`, chance that is the same on every graphics card
+/// 4. Custom uniform params declaration (group 3)
+/// 5. User's fragment shader code
 fn build_custom_wgsl(user_fragment: &str) -> String {
     format!(
         r#"{}
+{}
 {}
 // Custom shader params: 2 built-in vec4s + 14 user vec4 slots = 256 bytes
 struct ShaderParams {{
@@ -57,6 +59,7 @@ var<uniform> shader_params: ShaderParams;
 "#,
         shader_preamble(),
         include_str!("shaders/sheet.wgsl"),
+        include_str!("shaders/random.wgsl"),
         user_fragment,
     )
 }

@@ -163,9 +163,24 @@ fn light_at(position: vec2<f32>) -> vec3<f32>
 // Only for drawSheetFrame(): the color of the figure as light, and its alpha. Give it in.tex_coords
 fn sheet_color(tex_coords: vec2<f32>) -> vec4<f32>
 
+// Two numbers from 0 up to 1 for a cell, the same on every graphics card
+fn random_at(cell: vec2<f32>) -> vec2<f32>
+
 // Shader params (group 3)
 @group(3) @binding(0) var<uniform> shader_params: ShaderParams;
 ```
+
+### Chance in a Shader
+
+`random_at(cell)` gives two numbers from 0 up to 1 for a cell, always the same ones. A cell is a place without its fraction, so multiply first by how many cells there are.
+
+```wgsl
+// Windows of a house that go on one after the other: 20 columns, 12 rows
+let chance = random_at(in.tex_coords * vec2<f32>(20.0, 12.0));
+let lit = step(chance.x, fract(shader_params.time * 0.01 + chance.y));
+```
+
+**Do not use `fract(sin(…) * 43758.5453)`**, which many examples have. `sin()` of a large number is another on each graphics card, so the picture is another too. In a game the same fog lay in other places on two drivers, and nearly a third of its pixels differed. With whole numbers, as in `random_at()`, it was the same.
 
 ### Combining with Post-Processing
 

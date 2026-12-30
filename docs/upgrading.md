@@ -10,6 +10,18 @@ arcane test
 
 To stay on a version, install that one: `cargo install arcane-engine --locked --version 0.28.0`. A game says which it is for, and `arcane` tells you when it is another.
 
+## From 0.30
+
+Every custom shader has new functions now. If one of yours has the same name, the window stops with ``redefinition of `random_at` ``. `arcane test` does not notice it. Give yours another name: `random_at`, `sheet_color`, `sheet_byte`, `sheet_pixel`, `sheet_blended`. This finds them:
+
+```bash
+grep -rnE "fn (random_at|sheet_(color|byte|pixel|blended))\b" src
+```
+
+**A test that looks at recorded sprites** may have to expect something else for `drawSprite({ color })`. The sprite now has as its `color` the color times the `tint`, and a white `tint`. All plain colors have the same `textureId`. The picture is the same.
+
+Pack your frame sheets again with `arcane frames`, and they take less memory. The old ones still work.
+
 ## From 0.28
 
 ### The engine is in the program
@@ -77,7 +89,7 @@ How much work it is depends on what the game uses. It was tried on two projects 
 A game from then has a copy of the engine in `runtime/`. Until you upgrade, you see one of these:
 
 ```text
-[arcane] This is arcane 0.30.0, but /home/me/my-game/runtime is from version 0.26.1 or older. `arcane upgrade` moves the game to this one.
+[arcane] This is arcane 0.31.0, but /home/me/my-game/runtime is from version 0.26.1 or older. `arcane upgrade` moves the game to this one.
 There is no module /home/me/my-game/runtime/systems.
 ```
 
@@ -309,6 +321,7 @@ A hit is a place to look at, and not a mistake. In a game of 9,600 lines it foun
 | Code that writes PNG files | [`runtime/assets/png.mjs`](../templates/default/docs/assets.md#pictures-from-your-own-script) |
 | A script that opens the page in a browser, with fingers and a notch | `arcane run @arcane/runtime/browser/play.mjs dist/web '["title"]'` |
 | `@types/node` only so that `tools/` is checked | `arcane check` looks at `tools/` without it too |
+| A script that translates what the page says, or replaces it after the build | `arcane web --words words.json` |
 | An icon or a manifest that you add to the page after the build | `arcane web --icon icon.png` |
 
 [Corrections of old mistakes](#3-look-at-the-game), such as images that you made darker or a minus for a gamepad, are in step 3, because they do harm now.

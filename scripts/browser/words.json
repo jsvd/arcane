@@ -1,0 +1,12 @@
+{
+  "pt": {
+    "noScript": "Este jogo precisa de JavaScript.",
+    "notSecure": "Este jogo precisa de WebGPU, que os browsers só oferecem em páginas https.",
+    "noWebGPU": "Este jogo precisa de WebGPU, que este browser não tem. O Chrome e o Edge têm, e o Safari também, a partir do macOS 26 e do iOS 26.",
+    "noAnswer": "O browser ainda não disse se tem uma placa gráfica, de que este jogo precisa. Pode não ter nenhuma.",
+    "noDevice": "Este jogo precisa de WebGPU, e este browser não encontrou nenhuma placa gráfica para ele.",
+    "deviceLost": "Perdeu-se a ligação à placa gráfica. Recarrega a página para continuar.",
+    "stopped": "O jogo parou.",
+    "controls": "Comandos"
+  }
+}
