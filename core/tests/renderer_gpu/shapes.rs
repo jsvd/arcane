@@ -119,16 +119,23 @@ fn an_ellipse_among_other_shapes_has_a_smooth_edge_and_no_seam() {
     let shot = draw(vec![ellipse([32.0, 32.0], [25.0, 18.0], WHITE, 0), dot]);
     check_coverage("ellipse", &shot, |[x, y]| ((x - 32.0) / 25.0).hypot((y - 32.0) / 18.0) < 1.0 || (x > 1.0 && y > 1.0 && x + y < 4.0));
 
-    let ring = |i: u32| {
-        let at = |i: u32, radius: f64| {
-            let angle = f64::from(i) / 128.0 * std::f64::consts::TAU;
-            [32.0 + angle.cos() * radius, 32.0 + angle.sin() * radius]
-        };
-        [triangle([at(i, 28.0), at(i + 1, 28.0), at(i, 20.0)], WHITE, 0), triangle([at(i, 20.0), at(i + 1, 28.0), at(i + 1, 20.0)], WHITE, 0)]
-    };
-    let shot = draw([ellipse([32.0, 32.0], [20.0, 20.0], WHITE, 0)].into_iter().chain((0..128).flat_map(ring)).collect());
-    for [x, y] in all().filter(|[x, y]| (f64::from(*x) - 31.5).hypot(f64::from(*y) - 31.5) < 26.0) {
-        assert_eq!(shot.red([x, y]), 255, "at {x}, {y}");
+    // As drawRing() makes it, with 64 sides. Half-transparent, a sample that both have would be lighter
+    for (opacity, want) in [(1.0, 255), (0.5, HALF)] {
+        for middle in [32.0, 32.3, 31.62] {
+            let color = [1.0, 1.0, 1.0, opacity];
+            let ring = |i: u32| {
+                let at = |i: u32, radius: f64| {
+                    let angle = f64::from(i) / 64.0 * std::f64::consts::TAU;
+                    [middle + angle.cos() * radius, middle + angle.sin() * radius]
+                };
+                [triangle([at(i, 28.0), at(i + 1, 28.0), at(i, 20.0)], color, 0), triangle([at(i, 20.0), at(i + 1, 28.0), at(i + 1, 20.0)], color, 0)]
+            };
+            let disc = ellipse([middle as f32; 2], [20.0, 20.0], color, 0);
+            let shot = draw([disc].into_iter().chain((0..64).flat_map(ring)).collect());
+            for [x, y] in all().filter(|[x, y]| (f64::from(*x) + 0.5 - middle).hypot(f64::from(*y) + 0.5 - middle) < 26.0) {
+                assert!(shot.red([x, y]).abs_diff(want) <= 1, "{} at {x}, {y} around {middle}, want {want}", shot.red([x, y]));
+            }
+        }
     }
 }
 

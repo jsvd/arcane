@@ -811,7 +811,7 @@ A real game was measured in a browser. It draws foam, shadows and glows with `dr
 **Option 4.** An ellipse is one record in the frame and one rectangle on the graphics card.
 
 - **A run of nothing but ellipses is drawn straight into the surface.** Two ellipses never share a side, so there is no seam to avoid.
-- **In a run with other shapes, an ellipse has the same four samples** as they do. The shader says for each sample whether it is inside, so a ring around a disc closes as before.
+- **In a run with other shapes, an ellipse has the same four samples** as they do. The shader says for each sample whether it is inside, so a ring around a disc closes as before. It takes the straight sides that a ring has, not the true curve: with the curve, a half-transparent disc and its ring both had some samples, which showed as lighter dots.
 - **Coverage is worked out in four slices of the pixel**, across the way that the edge goes. In each, an ellipse covers what lies between two heights. That is off by 0.02 of a pixel for ordinary sizes and by 0.15 at most for one thinner than half a pixel. Four samples are off by up to 0.3.
 - **What is thinner than a pixel becomes a pixel wide and lighter.** Dots of a fifth of a pixel were there or not, depending on their place.
 
