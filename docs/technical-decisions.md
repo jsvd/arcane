@@ -821,8 +821,11 @@ That game in Chrome, with the drawing itself left out, on average for each pictu
 
 | | Script | Sent to the graphics card | Render passes |
 | --- | ---: | ---: | ---: |
-| Before | 6.5 to 6.9 ms | 720 to 940 KB | 6.5 to 9.1 |
-| After | 2.9 to 3.1 ms | 68 to 127 KB | 2.4 to 4.2 |
+| Foam shares its layer with other shapes | 3.8 → 3.0 ms | 937 → 1,003 KB | 6.4 → 4.1 |
+| Some of it does | 4.1 → 2.8 ms | 723 → 534 KB | 9.1 → 4.1 |
+| Nearly none does | 4.0 → 1.8 ms | 909 → 152 KB | 7.6 → 2.3 |
+
+On the iPhone of the maintainer, a scene with 198 ellipses in four runs, one of them with a polygon, at 2796 by 1290: 2.1 → 0.9 ms for a whole picture, 1.0 → 0.5 ms of it script. Edges were off by 0.06 of a pixel at most, before by 0.27, and next to other shapes no pixel was different.
 
 ### Limits
 - Rings, arcs and capsules are still triangles, and take a layer. So do ellipses that are drawn with them. Give foam and shadows a layer of their own, with a sprite between.

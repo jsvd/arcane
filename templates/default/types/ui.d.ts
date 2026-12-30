@@ -790,8 +790,9 @@ declare module "@arcane/runtime/ui" {
    * Every shape becomes triangles, thick lines or ellipses in the frame. Windows and pages draw them with smooth edges, and
    * the parts of one shape, or two shapes of a layer with the same corners, meet without a seam.
    *
-   * Circles and ellipses are the quickest: one rectangle each, however large. Other shapes in the same layer, or in the
-   * next one without a sprite between them, take a second picture of the whole screen with four samples per pixel.
+   * Circles and ellipses are the quickest: one rectangle each, however large. Other shapes take a second picture of the
+   * whole screen with four samples per pixel, and so do circles in the same layer, or in the next one without a sprite
+   * between them. So give foam, shadows and glows a layer of their own.
    *
    * @example
    * ```ts
