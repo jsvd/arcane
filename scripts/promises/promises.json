@@ -847,6 +847,12 @@
         "runtime/browser/browser.test.ts > does not leave a key down when Shift changes in between"
       ]
     },
+    "browser-layer-for-ellipses": {
+      "breaks": "Foam and shadows take a layer with four samples again, which is two passes over the whole screen",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > take ellipses as one rectangle each, and without a layer unless other shapes are drawn with them"
+      ]
+    },
     "browser-mask-too-late": {
       "breaks": "A mask limits nothing in a browser, because it is drawn after what it should limit",
       "caughtBy": [
@@ -917,6 +923,12 @@
       "breaks": "An SDF expression with a dollar sign is replaced by something else",
       "caughtBy": [
         "runtime/browser/browser.test.ts > has the expression as it is, and numbers as Rust writes them"
+      ]
+    },
+    "browser-seam-around-ellipses": {
+      "breaks": "A line on the next layer leaves a disc without samples, so what touches it shows a seam",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > take ellipses as one rectangle each, and without a layer unless other shapes are drawn with them"
       ]
     },
     "browser-shaders-old": {

@@ -393,16 +393,17 @@ fn op_add_mask(
 }
 
 /// Number of floats per shape: kind, layer, r, g, b, a, then the corners of a triangle (kind 0),
-/// or the two ends of a line, its thickness and a 0 (kind 1). Matches runtime/ui/shapes.ts.
+/// the two ends of a line, its thickness and a 0 (kind 1), or the middle of an ellipse, its two radii and two
+/// zeros (kind 2). Matches runtime/host/layout.ts.
 const SHAPE_STRIDE: usize = 12;
 
 fn parse_shape(s: &[f32], mask: u32) -> GeoCommand {
     let (layer, r, g, b, a) = (s[1] as i32, s[2], s[3], s[4], s[5]);
     let (x1, y1, x2, y2) = (s[6], s[7], s[8], s[9]);
-    if s[0] == 0.0 {
-        GeoCommand::Triangle { x1, y1, x2, y2, x3: s[10], y3: s[11], r, g, b, a, layer, mask }
-    } else {
-        GeoCommand::LineSeg { x1, y1, x2, y2, thickness: s[10], r, g, b, a, layer, mask }
+    match s[0] as u32 {
+        0 => GeoCommand::Triangle { x1, y1, x2, y2, x3: s[10], y3: s[11], r, g, b, a, layer, mask },
+        1 => GeoCommand::LineSeg { x1, y1, x2, y2, thickness: s[10], r, g, b, a, layer, mask },
+        _ => GeoCommand::Ellipse { x: x1, y: y1, rx: x2, ry: y2, r, g, b, a, layer, mask },
     }
 }
 
@@ -533,7 +534,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_shape_reads_triangles_and_lines() {
+    fn parse_shape_reads_triangles_lines_and_ellipses() {
         let mut slots: Vec<f32> = (0..SHAPE_STRIDE).map(|i| i as f32).collect();
         slots[0] = 0.0;
         slots[1] = -4.0;
@@ -549,6 +550,11 @@ mod tests {
             GeoCommand::LineSeg {
                 x1: 6.0, y1: 7.0, x2: 8.0, y2: 9.0, thickness: 10.0, r: 2.0, g: 3.0, b: 4.0, a: 5.0, layer: -4, mask: 2,
             }
+        );
+        slots[0] = 2.0;
+        assert_eq!(
+            parse_shape(&slots, 2),
+            GeoCommand::Ellipse { x: 6.0, y: 7.0, rx: 8.0, ry: 9.0, r: 2.0, g: 3.0, b: 4.0, a: 5.0, layer: -4, mask: 2 }
         );
     }
 

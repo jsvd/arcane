@@ -363,7 +363,7 @@ describe("the native host", () => {
     assert.deepEqual(draws.map(([name, a, b]) =>
       [name, a instanceof Uint8Array ? a.length / 4 : a, b instanceof Uint8Array ? b.length / 4 : b]), [
       ["op_begin_pass", target, false],
-      ["op_submit_shapes", 64 * 12, undefined],
+      ["op_submit_shapes", 12, undefined],
       ["op_begin_pass", 0, false],
       ["op_submit_sprite_batch", 2 * 21, 0],
       ["op_submit_sdf", draws.find(([name]) => name === "op_submit_sdf")![1], 30],

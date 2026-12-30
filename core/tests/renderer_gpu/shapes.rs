@@ -27,6 +27,10 @@ fn sector(radius: f64, from: f64, to: f64, color: [f32; 4]) -> Vec<GeoCommand> {
     (0..128).map(|i| triangle([[32.0, 32.0], at(i), at(i + 1)], color, 0)).collect()
 }
 
+fn ellipse([x, y]: [f32; 2], [rx, ry]: [f32; 2], [r, g, b, a]: [f32; 4], layer: i32) -> GeoCommand {
+    GeoCommand::Ellipse { x, y, rx, ry, r, g, b, a, layer, mask: 0 }
+}
+
 /// Shapes on the screen, where units are pixels.
 fn draw(shapes: Vec<GeoCommand>) -> Shot {
     shoot(vec![pass(true, vec![], shapes, vec![])], &LightingState::default(), None)
@@ -78,6 +82,108 @@ fn the_edge_of_a_shape_covers_pixels_in_part() {
         let ([along, across], length) = ([(x - 2.0) * 4.0 + (y - 20.0), (y - 20.0) * 4.0 - (x - 2.0)], 17f64.sqrt());
         along > 0.0 && along < 255.0 && (across / length).abs() < 0.4
     });
+}
+
+/// Alone, their edges are worked out, which is much closer than four samples: thin ones and dots do not flicker.
+#[test]
+#[ignore] // requires GPU
+fn ellipses_alone_cover_what_they_should_at_any_size() {
+    for (radii, worst, off) in [
+        ([25.0, 25.0], 0.03, 0.01), ([28.0, 4.0], 0.04, 0.01), ([4.0, 28.0], 0.04, 0.01), ([20.0, 0.5], 0.05, 0.02), ([20.0, 0.2], 0.15, 0.05),
+        ([3.0, 3.0], 0.03, 0.01), ([0.5, 0.5], 0.06, 0.1), ([0.2, 0.2], 0.1, 0.25),
+    ] {
+        for [dx, dy] in [[0.0, 0.0], [0.5, 0.25], [0.3, 0.8]] {
+            let ([rx, ry], [x, y]) = (radii, [32.0 + dx, 32.0 + dy]);
+            let shot = draw(vec![ellipse([x as f32, y as f32], [-rx as f32, ry as f32], WHITE, 0)]);
+            let (mut got_all, mut want_all) = (0.0, 0.0);
+            for at in all() {
+                let want = covered(|[px, py]| ((px - x) / rx).powi(2) + ((py - y) / ry).powi(2) < 1.0, at);
+                let got = f64::from(shot.red(at)) / 255.0;
+                assert!((got - want).abs() <= worst, "{radii:?} around {x}, {y}: {at:?} is covered by {want:.2} and shows {got:.2}");
+                got_all += got;
+                want_all += std::f64::consts::PI * rx * ry / (64.0 * 64.0);
+            }
+            assert!((got_all / want_all - 1.0).abs() < off, "{radii:?} around {x}, {y}: {got_all:.2} pixels, want {want_all:.2}");
+        }
+    }
+    // Without a height there is nothing
+    let shot = draw(vec![ellipse([32.0, 32.0], [20.0, 0.0], WHITE, 0), ellipse([32.0, 32.0], [0.0, 0.0], WHITE, 0)]);
+    assert!(all().all(|at| shot.red(at) == 0));
+}
+
+/// Among other shapes, an ellipse has the same samples as they do, so a ring around it leaves nothing open.
+#[test]
+#[ignore] // requires GPU
+fn an_ellipse_among_other_shapes_has_a_smooth_edge_and_no_seam() {
+    let dot = triangle([[1.0, 1.0], [3.0, 1.0], [1.0, 3.0]], WHITE, 0);
+    let shot = draw(vec![ellipse([32.0, 32.0], [25.0, 18.0], WHITE, 0), dot]);
+    check_coverage("ellipse", &shot, |[x, y]| ((x - 32.0) / 25.0).hypot((y - 32.0) / 18.0) < 1.0 || (x > 1.0 && y > 1.0 && x + y < 4.0));
+
+    // As drawRing() makes it, with 64 sides. Half-transparent, a sample that both have would be lighter
+    for (opacity, want) in [(1.0, 255), (0.5, HALF)] {
+        for middle in [32.0, 32.3, 31.62] {
+            let color = [1.0, 1.0, 1.0, opacity];
+            let ring = |i: u32| {
+                let at = |i: u32, radius: f64| {
+                    let angle = f64::from(i) / 64.0 * std::f64::consts::TAU;
+                    [middle + angle.cos() * radius, middle + angle.sin() * radius]
+                };
+                [triangle([at(i, 28.0), at(i + 1, 28.0), at(i, 20.0)], color, 0), triangle([at(i, 20.0), at(i + 1, 28.0), at(i + 1, 20.0)], color, 0)]
+            };
+            let disc = ellipse([middle as f32; 2], [20.0, 20.0], color, 0);
+            let shot = draw([disc].into_iter().chain((0..64).flat_map(ring)).collect());
+            for [x, y] in all().filter(|[x, y]| (f64::from(*x) + 0.5 - middle).hypot(f64::from(*y) + 0.5 - middle) < 26.0) {
+                assert!(shot.red([x, y]).abs_diff(want) <= 1, "{} at {x}, {y} around {middle}, want {want}", shot.red([x, y]));
+            }
+        }
+    }
+}
+
+/// The edge is one pixel of the surface wide, not one unit: with a zoom, on a dense screen, and in a render target.
+#[test]
+#[ignore] // requires GPU
+fn the_edge_of_an_ellipse_is_a_pixel_of_its_surface() {
+    const TARGET: u32 = 700;
+    let disc = |screen| pass(screen, vec![], vec![ellipse([15.0, 14.0], [10.0, 12.0], WHITE, 0)], vec![]);
+    let check = |name: &str, shot: &Shot, scale: f64| {
+        for at in all() {
+            let want = covered(|[x, y]| ((x / scale - 15.0) / 10.0).hypot((y / scale - 14.0) / 12.0) < 1.0, at);
+            let got = f64::from(shot.red(at)) / 255.0;
+            assert!((got - want).abs() < 0.05, "{name}: {at:?} is covered by {want:.2} and shows {got:.2}");
+        }
+    };
+    let mut game = Game::new();
+    for (zoom, density) in [(1.0, 1.0), (2.0, 1.0), (0.5, 1.0), (0.7, 3.0)] {
+        (game.zoom, game.density) = (zoom, density);
+        check(&format!("the world, zoom {zoom}, density {density}"), &game.draw(&[disc(false)]), f64::from(zoom * density));
+        check(&format!("the screen, zoom {zoom}, density {density}"), &game.draw(&[disc(true)]), f64::from(density));
+    }
+    // A target has its own size, whatever the window has
+    (game.zoom, game.density) = (1.0, 2.0);
+    game.target(TARGET, 64);
+    let shown = SpriteCommand { texture_id: TARGET, ..masks::rect([0.0, 0.0, 32.0, 32.0], WHITE, 0, None) };
+    // On black, because a target that is clear multiplies light by its opacity again when it is shown
+    let black = masks::rect([0.0, 0.0, 64.0, 64.0], [0.0, 0.0, 0.0, 1.0], 0, None);
+    let drawn = Pass { target: Some(TARGET), sprites: vec![black], ..disc(true) };
+    let shot = game.frame([64, 128], &[drawn, pass(true, vec![shown], vec![], vec![])], None);
+    check("a target", &shot, 1.0);
+}
+
+/// Foam, shadows and glows between sprites: no render pass more than for sprites alone.
+#[test]
+#[ignore] // requires GPU
+fn ellipses_need_no_layer() {
+    use arcane_core::renderer::{Frame, Renderer};
+    let mut renderer = Renderer::without_window(64, 64, 1.0).unwrap();
+    let mut passes = |shapes: Vec<GeoCommand>| {
+        let mut frame = Frame { passes: vec![pass(true, vec![], shapes, vec![])], ..Default::default() };
+        renderer.render_frame(&mut frame).unwrap();
+        (renderer.cost.render_passes, renderer.cost.draws)
+    };
+    let (none, _) = passes(vec![]);
+    let disc = |layer| ellipse([32.0, 32.0], [9.0, 9.0], WHITE, layer);
+    assert_eq!(passes(vec![disc(0), disc(1), disc(2)]), (none + 1, 1));
+    assert_eq!(passes(vec![disc(0), line([0.0, 0.0, 9.0, 9.0], 1.0, WHITE)]), (none + 2, 2));
 }
 
 #[test]

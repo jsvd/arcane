@@ -2,8 +2,12 @@
  * Shape drawing primitives: circle, ellipse, ring, line, triangle, arc,
  * sector, capsule, and polygon.
  *
- * Every shape becomes triangles or thick lines in the frame. Windows and pages draw them with smooth edges, and
- * the parts of one shape, or two shapes with the same corners, meet without a seam.
+ * Every shape becomes triangles, thick lines or ellipses in the frame. Windows and pages draw them with smooth edges, and
+ * the parts of one shape, or two shapes of a layer with the same corners, meet without a seam.
+ *
+ * Circles and ellipses are the quickest: one rectangle each, however large. Other shapes take a second picture of the
+ * whole screen with four samples per pixel, and so do circles in the same layer, or in the next one without a sprite
+ * between them. So give foam, shadows and glows a layer of their own.
  *
  * @example
  * ```ts
@@ -19,24 +23,13 @@ import type { Color, ShapeOptions, LineOptions, ArcOptions, SectorOptions, Ellip
 import { _warnColor } from "./colors.ts";
 import { resolveScreenSpace } from "../rendering/context.ts";
 import { checkLayer, drawPass } from "../host/frame.ts";
+import { CIRCLE_SEGMENTS, circleSegments, ELLIPSE, LINE, TRIANGLE } from "../host/layout.ts";
 
 const WHITE: Color = { r: 1, g: 1, b: 1, a: 1 };
-
-/** Straight pieces of a whole turn, at least. */
-const CIRCLE_SEGMENTS = 64;
-
-/** Straight pieces of a circle. They stay within an eighth of a unit of the round edge, up to a radius of 26,000. */
-const circleSegments = (radius: number): number =>
-  Math.min(1024, Math.max(CIRCLE_SEGMENTS, Math.ceil(Math.PI * 2 * Math.sqrt(Math.abs(radius)))));
 
 /** Straight pieces of a part of a circle: as many as a small circle has there, or one for two units. */
 const arcSegments = (radius: number, sweep: number): number =>
   Math.max(8, Math.ceil(Math.abs(sweep) * Math.max(radius * 0.5, CIRCLE_SEGMENTS / (Math.PI * 2))));
-
-// Layout of a shape, which op_submit_shapes in geometry_ops.rs reads:
-// kind, layer, r, g, b, a, then the corners of a triangle or the ends and thickness of a line.
-const TRIANGLE = 0;
-const LINE = 1;
 
 function pushTriangle(
   x1: number, y1: number, x2: number, y2: number, x3: number, y3: number,
@@ -75,7 +68,7 @@ function pushShape(
 }
 
 /**
- * Draw a filled circle as a triangle fan via the geometry pipeline.
+ * Draw a filled circle.
  *
  * @param cx - Center X position.
  * @param cy - Center Y position.
@@ -97,28 +90,11 @@ export function drawCircle(
   _warnColor(options?.color, "drawCircle");
 
   const color = options?.color ?? WHITE;
-  const r = color.r;
-  const g = color.g;
-  const b = color.b;
-  const a = color.a ?? 1;
-  const segments = circleSegments(radius);
-  const step = (Math.PI * 2) / segments;
-
-  for (let i = 0; i < segments; i++) {
-    const a0 = step * i;
-    const a1 = step * (i + 1);
-    pushTriangle(
-      cx, cy,
-      cx + Math.cos(a0) * radius, cy + Math.sin(a0) * radius,
-      cx + Math.cos(a1) * radius, cy + Math.sin(a1) * radius,
-      r, g, b, a,
-      layer, ss,
-    );
-  }
+  pushShape(ELLIPSE, cx, cy, radius, radius, 0, 0, color.r, color.g, color.b, color.a ?? 1, layer, ss);
 }
 
 /**
- * Draw a filled ellipse as a triangle fan via the geometry pipeline.
+ * Draw a filled ellipse.
  *
  * @param cx - Center X position.
  * @param cy - Center Y position.
@@ -139,26 +115,8 @@ export function drawEllipse(
   const layer = options?.layer ?? 0;
   const ss = resolveScreenSpace(options?.screenSpace);
 
-
   const color = options?.color ?? WHITE;
-  const r = color.r;
-  const g = color.g;
-  const b = color.b;
-  const a = color.a ?? 1;
-  const segments = circleSegments(Math.max(Math.abs(rx), Math.abs(ry)));
-  const step = (Math.PI * 2) / segments;
-
-  for (let i = 0; i < segments; i++) {
-    const a0 = step * i;
-    const a1 = step * (i + 1);
-    pushTriangle(
-      cx, cy,
-      cx + Math.cos(a0) * rx, cy + Math.sin(a0) * ry,
-      cx + Math.cos(a1) * rx, cy + Math.sin(a1) * ry,
-      r, g, b, a,
-      layer, ss,
-    );
-  }
+  pushShape(ELLIPSE, cx, cy, rx, ry, 0, 0, color.r, color.g, color.b, color.a ?? 1, layer, ss);
 }
 
 /** Fill the area between two arcs. Pieces that are next to each other have the same corners, so they neither overlap nor part. */
@@ -199,7 +157,6 @@ export function drawRing(
 ): void {
   const layer = options?.layer ?? 0;
   const ss = resolveScreenSpace(options?.screenSpace);
-
 
   const color = options?.color ?? WHITE;
   const r = color.r;
@@ -351,7 +308,6 @@ export function drawSector(
   const layer = options?.layer ?? 0;
   const ss = resolveScreenSpace(options?.screenSpace);
 
-
   const color = options?.color ?? WHITE;
   const r = color.r;
   const g = color.g;
@@ -399,7 +355,6 @@ export function drawCapsule(
 ): void {
   const layer = options?.layer ?? 0;
   const ss = resolveScreenSpace(options?.screenSpace);
-
 
   const color = options?.color ?? WHITE;
   const r = color.r;

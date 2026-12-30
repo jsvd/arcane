@@ -4,6 +4,11 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Circles and ellipses take a rectangle each**, in place of 64 triangles or more, and no picture of the screen with four samples. On an iPhone, a scene with 200 of them takes 0.9 ms in place of 2.1. Their edges are smoother, and dots smaller than a pixel no longer flicker. This holds for those that are drawn without other shapes in between: a line or polygon in the same layer keeps them as they were. See [ADR-041](docs/technical-decisions.md#adr-041-ellipses-alone-need-no-layer)
+- **What a test sees of a circle** — `drawCircle()` and `drawEllipse()` are one shape of a recorded frame, with the `type` `"ellipse"`, its middle in `points` and its `radii`. Before, they were 64 or more of the type `"triangle"`
+
 ## [0.31.0] - 2026-12-30
 
 **Large games take less work in a browser, less than half the script time for each picture in the one that was measured. Games whose rules are plain functions run the same on every screen.** In a game for 0.30.0 nothing has to change, except in two rare cases: a shader that has a function with a name of the engine, and a test that looks at the colors of drawn sprites. [Both are explained](docs/upgrading.md#from-030). `arcane upgrade` moves a game over.

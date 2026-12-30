@@ -1,7 +1,7 @@
 use super::camera::Camera2D;
 use super::depth_stencil::{rank_depths, Attachment, Stencil, STENCIL_START};
 use super::frame::{GeoCommand, Mask, Pass};
-use super::geometry::GeometryBatch;
+use super::geometry::{needs_layer, GeometryBatch};
 use super::lighting::LightingUniform;
 use super::radiance::RadiancePipeline;
 use super::rendertarget::RenderTargetStore;
@@ -49,8 +49,10 @@ impl std::ops::AddAssign for Cost {
 impl Scene<'_> {
     /// Point the camera and set the lights for the next [`render`](Self::render). This writes to
     /// buffers that all pending work shares, so submit the encoder of the last one first.
-    pub fn prepare(&self, camera: &Camera2D, lighting: &LightingUniform) {
+    /// `size` is that of the surface, in device pixels.
+    pub fn prepare(&self, camera: &Camera2D, size: [u32; 2], lighting: &LightingUniform) {
         self.sprites.prepare(self.device, self.queue, camera, lighting);
+        self.sprites.set_surface(self.queue, size);
         self.sdf.prepare(self.queue, camera, 0.0);
     }
 
@@ -62,7 +64,7 @@ impl Scene<'_> {
             let Some(id) = passes[0].target else { continue };
             let Some(target) = targets.targets.get_mut(&id) else { continue };
             let (width, height) = (target.width, target.height);
-            self.prepare(&Camera2D::for_target(width, height), lighting);
+            self.prepare(&Camera2D::for_target(width, height), [width, height], lighting);
             let mut encoder = self.device.create_command_encoder(
                 &wgpu::CommandEncoderDescriptor { label: Some("render_target_encoder") },
             );
@@ -154,7 +156,8 @@ impl Scene<'_> {
                     Cost { render_passes: 1, draws }
                 }
                 RenderOp::Geometry { start, end } => {
-                    let mut cost = self.draw_shape_layer(pass, start..end, encoder, surface);
+                    let shapes = &pass.shapes[start..end];
+                    let mut cost = if needs_layer(shapes) { self.draw_shape_layer(pass.screen_space, shapes, encoder, surface) } else { Cost::default() };
                     let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some("shapes_render_pass"),
                         color_attachments: &[Some(color_attachment(surface.color, clear))],
@@ -162,8 +165,9 @@ impl Scene<'_> {
                         timestamp_writes: None,
                         occlusion_query_set: None,
                     });
-                    let draws = self.geometry.compose(
-                        self.device, &mut render_pass, &surface.attachment.shapes, Stencil::Absent,
+                    let camera = self.sprites.camera_bind_group(pass.screen_space);
+                    let draws = self.geometry.draw_shapes(
+                        self.device, &mut render_pass, camera, shapes, &surface.attachment.shapes, Stencil::Absent,
                     );
                     cost += Cost { render_passes: 1, draws };
                     cost
@@ -186,13 +190,13 @@ impl Scene<'_> {
         cost
     }
 
-    /// Draw some shapes of a pass into the layer of the surface, for a render pass that comes next.
+    /// Draw shapes into the layer of the surface, for a render pass that comes next.
     fn draw_shape_layer(
-        &mut self, pass: &Pass, shapes: std::ops::Range<usize>, encoder: &mut wgpu::CommandEncoder, surface: &mut Surface<'_>,
+        &mut self, screen_space: bool, shapes: &[GeoCommand], encoder: &mut wgpu::CommandEncoder, surface: &mut Surface<'_>,
     ) -> Cost {
         self.geometry.draw_layer(
-            self.device, encoder, self.sprites.camera_bind_group(pass.screen_space), &pass.shapes[shapes],
-            surface.size, &mut surface.attachment.shapes,
+            self.device, encoder, self.sprites.camera_bind_group(screen_space), shapes, surface.size,
+            &mut surface.attachment.shapes,
         )
     }
 
@@ -214,10 +218,10 @@ impl Scene<'_> {
         }
         let steps = split_by_mask(schedule, pass);
         let mut depth = wgpu::LoadOp::Clear(0.0);
-        for (mask, steps) in group_steps(&steps) {
+        for (mask, steps) in group_steps(&steps, &pass.shapes) {
             for (_, op) in steps {
-                if let RenderOp::Geometry { start, end } = *op {
-                    cost += self.draw_shape_layer(pass, start..end, encoder, surface);
+                if let Some(shapes) = layer_of(op, &pass.shapes) {
+                    cost += self.draw_shape_layer(pass.screen_space, shapes, encoder, surface);
                 }
             }
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -246,8 +250,11 @@ impl Scene<'_> {
                         );
                         stats.draws
                     }
-                    RenderOp::Geometry { .. } => {
-                        self.geometry.compose(self.device, &mut render_pass, &surface.attachment.shapes, stencil)
+                    RenderOp::Geometry { start, end } => {
+                        let camera = self.sprites.camera_bind_group(pass.screen_space);
+                        self.geometry.draw_shapes(
+                            self.device, &mut render_pass, camera, &pass.shapes[start..end], &surface.attachment.shapes, stencil,
+                        )
                     }
                     RenderOp::Sdf { start, end } => {
                         self.sdf.draw(self.device, &mut render_pass, &pass.sdf[start..end], stencil)
@@ -333,19 +340,27 @@ fn color_attachment(view: &wgpu::TextureView, clear: Option<wgpu::Color>) -> wgp
     }
 }
 
+/// The shapes of a step that go into a layer first, if any do.
+fn layer_of<'a>(op: &RenderOp, shapes: &'a [GeoCommand]) -> Option<&'a [GeoCommand]> {
+    match *op {
+        RenderOp::Geometry { start, end } => Some(&shapes[start..end]).filter(|shapes| needs_layer(shapes)),
+        _ => None,
+    }
+}
+
 /// Group steps so that each group needs at most one mask, which comes first, and one layer of shapes. Always at
 /// least one group.
-fn group_steps(mut steps: &[(u32, RenderOp)]) -> Vec<(u32, &[(u32, RenderOp)])> {
+fn group_steps<'a>(mut steps: &'a [(u32, RenderOp)], shapes: &[GeoCommand]) -> Vec<(u32, &'a [(u32, RenderOp)])> {
     let mut groups = Vec::new();
     while groups.is_empty() || !steps.is_empty() {
-        let (mut mask, mut has_shapes) = (0, false);
+        let (mut mask, mut has_layer) = (0, false);
         let mut fits = |(other, op): &(u32, RenderOp)| {
-            let is_shapes = matches!(op, RenderOp::Geometry { .. });
-            if (*other != 0 && mask != 0 && *other != mask) || (is_shapes && has_shapes) {
+            let is_layer = layer_of(op, shapes).is_some();
+            if (*other != 0 && mask != 0 && *other != mask) || (is_layer && has_layer) {
                 return false;
             }
             mask = mask.max(*other);
-            has_shapes |= is_shapes;
+            has_layer |= is_layer;
             true
         };
         let end = steps.iter().take_while(|step| fits(step)).count();
@@ -589,7 +604,7 @@ mod tests {
         let sprites = |start| RenderOp::Sprites { start, end: start + 1 };
         let steps = |masks: &[u32]| masks.iter().enumerate().map(|(i, m)| (*m, sprites(i))).collect::<Vec<_>>();
         let groups = |masks: &[u32]| {
-            group_steps(&steps(masks)).iter().map(|(mask, steps)| (*mask, steps.len())).collect::<Vec<_>>()
+            group_steps(&steps(masks), &[]).iter().map(|(mask, steps)| (*mask, steps.len())).collect::<Vec<_>>()
         };
         assert_eq!(groups(&[]), [(0, 0)]);
         assert_eq!(groups(&[0, 0]), [(0, 2)]);
@@ -601,11 +616,15 @@ mod tests {
     fn a_group_has_one_layer_of_shapes_and_only_the_mask_that_it_uses() {
         let sprites = |mask| (mask, RenderOp::Sprites { start: 0, end: 1 });
         let shapes = |mask| (mask, RenderOp::Geometry { start: 0, end: 1 });
+        let ellipses = |mask| (mask, RenderOp::Geometry { start: 1, end: 2 });
+        let ellipse = GeoCommand::Ellipse { x: 0.0, y: 0.0, rx: 1.0, ry: 1.0, r: 1.0, g: 1.0, b: 1.0, a: 1.0, layer: 0, mask: 0 };
+        let all = [geo(0), ellipse];
         let groups = |steps: &[(u32, RenderOp)]| {
-            group_steps(steps).iter().map(|(mask, steps)| (*mask, steps.len())).collect::<Vec<_>>()
+            group_steps(steps, &all).iter().map(|(mask, steps)| (*mask, steps.len())).collect::<Vec<_>>()
         };
         assert_eq!(groups(&[sprites(1), shapes(0), sprites(1)]), [(1, 3)]);
         assert_eq!(groups(&[shapes(0), shapes(1), sprites(0)]), [(0, 1), (1, 2)]);
         assert_eq!(groups(&[shapes(1), sprites(1), shapes(1)]), [(1, 2), (1, 1)]);
+        assert_eq!(groups(&[ellipses(1), sprites(1), shapes(1), sprites(0), ellipses(0)]), [(1, 5)]);
     }
 }

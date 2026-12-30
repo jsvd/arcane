@@ -183,6 +183,16 @@ impl SpriteInstance {
 #[derive(Copy, Clone, Pod, Zeroable)]
 struct CameraUniform {
     view_proj: [f32; 16],
+    /// Size of the surface in pixels, for the edges of ellipses in geom.wgsl. Sprites do not read it.
+    surface: [f32; 2],
+    _pad: [f32; 2],
+}
+
+impl CameraUniform {
+    /// For a surface with one pixel for each unit of the viewport. [`SpritePipeline::set_surface`] knows better.
+    fn new(camera: &Camera2D) -> Self {
+        Self { view_proj: camera.view_proj(), surface: camera.viewport_size, _pad: [0.0; 2] }
+    }
 }
 
 // Unit quad: two triangles forming a 1x1 square at origin
@@ -585,7 +595,7 @@ impl SpritePipeline {
 
         // Default lighting is full white. Screen space never changes it.
         let default_lighting = super::lighting::LightingState::default().to_uniform();
-        let default_camera = CameraUniform { view_proj: Camera2D::default().view_proj() };
+        let default_camera = CameraUniform::new(&Camera2D::default());
         let space_bindings = || {
             let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("camera_uniform_buffer"),
@@ -730,6 +740,15 @@ impl SpritePipeline {
         if screen_space { &self.screen } else { &self.world }
     }
 
+    /// Say how many pixels the surface has that comes next, for shapes that are drawn with the same camera. After
+    /// [`prepare`](Self::prepare).
+    pub(super) fn set_surface(&self, queue: &wgpu::Queue, size: [u32; 2]) {
+        let offset = std::mem::offset_of!(CameraUniform, surface) as wgpu::BufferAddress;
+        for space in [&self.world, &self.screen] {
+            queue.write_buffer(&space.camera_buffer, offset, bytemuck::cast_slice(&size.map(|n| n as f32)));
+        }
+    }
+
     /// Write camera and lighting uniforms to GPU buffers. Call once per frame
     /// before any `render()` calls to avoid redundant buffer writes.
     pub fn prepare(
@@ -742,8 +761,7 @@ impl SpritePipeline {
         let _ = device; // device not needed for buffer writes, but kept for consistency
         let screen_camera = Camera2D { viewport_size: camera.viewport_size, ..Default::default() };
         for (space, camera) in [(&self.world, camera), (&self.screen, &screen_camera)] {
-            let uniform = CameraUniform { view_proj: camera.view_proj() };
-            queue.write_buffer(&space.camera_buffer, 0, bytemuck::cast_slice(&[uniform]));
+            queue.write_buffer(&space.camera_buffer, 0, bytemuck::cast_slice(&[CameraUniform::new(camera)]));
         }
         queue.write_buffer(&self.world.lighting_buffer, 0, bytemuck::cast_slice(&[*lighting]));
     }

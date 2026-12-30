@@ -39,7 +39,7 @@ describe("render targets", () => {
     });
     assert.deepEqual(frame.sprites.map((s) => s.target), [id, null]);
     assert.deepEqual(frame.texts.map((t) => t.target), [id]);
-    assert.deepEqual(frame.shapes.map((s) => s.target), [...Array(64).fill(id), ...Array(64).fill(null)]);
+    assert.deepEqual(frame.shapes.map((s) => s.target), [id, null]);
   });
 
   it("are drawn before the window, in the order they were begun", () => {

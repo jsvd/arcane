@@ -97,7 +97,7 @@ arcane/
 │   │   │   ├── rendertarget.rs      — Textures that a game draws into and then uses as sprites
 │   │   │   ├── sdf.rs               — SDF shapes: expressions compiled to shaders, drawn as instanced quads
 │   │   │   ├── postprocess.rs       — PostProcessPipeline: offscreen targets, bloom/blur/vignette/CRT
-│   │   │   ├── geometry.rs          — GeometryBatch: triangles and lines, drawn into a layer with smooth edges
+│   │   │   ├── geometry.rs          — GeometryBatch: triangles, lines and ellipses with smooth edges, and the layer for them
 │   │   │   ├── font.rs            — CP437 8×8 bitmap font data, generate_builtin_font()
 │   │   │   ├── test_harness.rs    — A GPU without a window, for tests that read pixels
 │   │   │   └── shaders/
@@ -110,7 +110,7 @@ arcane/
 │   │   │       ├── mist_air.wgsl  — A grid of air that is pushed, flows around walls and takes mist along
 │   │   │       ├── space_light.wgsl — Which boxes can shade a sprite, the place of a pixel in space, and lines from it to lamps
 │   │   │       ├── radiance.wgsl    — GI compute shader (3-pass)
-│   │   │       ├── geom.wgsl        — Colored triangles, and the layer of shapes over a surface
+│   │   │       ├── geom.wgsl        — Colored triangles and ellipses, and the layer of shapes over a surface
 │   │   │   │   ├── sdf_primitives.wgsl — Distance functions of the basic shapes
 │   │   │   │   ├── sdf_ops.wgsl        — Combining and changing distance fields
 │   │   │       └── msdf.wgsl        — MSDF distance field text fragment shader

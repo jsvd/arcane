@@ -3,7 +3,8 @@
  * shaders read. See scene.rs, sprite.rs and depth_stencil.rs. Nothing here needs a GPU.
  */
 import {
-  BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, MAX_LIGHTS, PLACE_STRIDE, REPEAT, SHAPE_STRIDE, SPRITE_STRIDE,
+  BLEND_SHIFT, circleSegments, ELLIPSE, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, MAX_LIGHTS, PLACE_STRIDE, REPEAT, SHAPE_STRIDE, SPRITE_STRIDE,
+  TRIANGLE,
 } from "../host/layout.ts";
 import type { Draws, Lighting, Pass, SdfShape } from "../host/types.ts";
 import { SDF_FLOATS, sdfInstance, sdfKey } from "./sdf.ts";
@@ -37,13 +38,15 @@ type Place = { space: Pass["space"]; stencil: Stencil; reference: number };
 export type Batch = Place & { first: number; count: number }
   /** `mist` is that of the pass, whose picture is ready. */
   /** `place` is where the places of sprites in space begin. The others have none. */
-  & ({ kind: "sprites"; place: number } & SpriteState | { kind: "shapes" } | { kind: "mist" }
+  & ({ kind: "sprites"; place: number } & SpriteState | { kind: "mist" }
+    /** `needsLayer`: they go through a layer with four samples per pixel. Ellipses alone do not. */
+    | { kind: "shapes"; needsLayer: boolean }
     /** `shape` is the first of them. The others have the same key, which means the same shader. */
     | { kind: "sdf"; key: string; shape: SdfShape });
 
 /**
  * Draws that share a depth-stencil attachment, if they have one. The stencil holds one mask at most, and one batch at
- * most shows shapes, because they are drawn into a layer before the step begins.
+ * most needs a layer of shapes, because that is drawn before the step begins.
  */
 export type Step = {
   attached: boolean;
@@ -56,8 +59,8 @@ export type Step = {
 export const INSTANCE_FLOATS = 16;
 /** Floats per place: the low corner of its box, 1 if the sprite is upright, the high corner and an unused one. */
 export const PLACE_FLOATS = 8;
-/** Floats per corner of a shape: position and color. */
-export const CORNER_FLOATS = 6;
+/** Floats per corner of a shape: position, color, and the way from the middle of an ellipse to it, 0 for others. */
+export const CORNER_FLOATS = 8;
 
 /** Numbers for the GPU, in one array that grows and is used again. */
 export class Floats {
@@ -121,23 +124,42 @@ export function planPass(pass: Pass, numbers: FrameNumbers, soft: ReadonlySet<nu
     places.push({ space, stencil: "inside", reference });
   }
 
-  const steps: (Step & { mask: number; hasShapes: boolean })[] = [];
+  markLayers(items);
+  const steps: (Step & { mask: number; hasLayer: boolean })[] = [];
   let before: Item | undefined;
   for (const item of items) {
     let step = steps.at(-1);
-    const isShape = item.kind === "shapes";
-    const isNextShape = isShape && before?.kind === "shapes" && before.mask === item.mask;
+    const isNewLayer = item.needsLayer && !(before && areTogether(before, item));
     // A step has room for one mask, wherever in it the mask is first used, and for one layer of shapes
-    if (!step || (item.mask && step.mask && item.mask !== step.mask) || (isShape && step.hasShapes && !isNextShape)) {
-      steps.push(step = { attached, fresh: !step, batches: [], mask: 0, hasShapes: false });
+    if (!step || (item.mask && step.mask && item.mask !== step.mask) || (isNewLayer && step.hasLayer)) {
+      steps.push(step = { attached, fresh: !step, batches: [], mask: 0, hasLayer: false });
     }
     step.mask ||= item.mask;
-    step.hasShapes ||= isShape;
+    step.hasLayer ||= item.needsLayer === true;
     before = item;
     addDraw(step.batches, item, places[item.mask], numbers, lightsSpace);
   }
   for (const step of steps) step.batches.unshift(...planMask(masks, step.mask, places, numbers));
   return steps;
+}
+
+/** Shapes that follow each other, and that one mask or none limits, are drawn at once. */
+const areTogether = (a: Item, b: Item) => a.kind === "shapes" && b.kind === "shapes" && a.mask === b.mask;
+
+/** Say which shapes need a layer: all that are drawn at once, if one of them is no ellipse. As `needs_layer` in geometry.rs. */
+function markLayers(items: readonly Item[]): void {
+  for (let first = 0; first < items.length;) {
+    let end = first, needsLayer = false;
+    for (; end < items.length && (end === first || areTogether(items[first], items[end])); end++) {
+      needsLayer ||= items[end].kind === "shapes" && hasCorners(items[end]);
+    }
+    for (; first < end; first++) items[first].needsLayer = needsLayer;
+  }
+}
+
+function hasCorners({ data, at, end }: Item): boolean {
+  for (let i = at; i < end!; i += SHAPE_STRIDE) if (data[i] !== ELLIPSE) return true;
+  return false;
 }
 
 /** Where the draws of a layer end in a sorted list. */
@@ -193,6 +215,8 @@ type Item = {
   kind: Batch["kind"]; data: Float32Array; ints: Int32Array; at: number; layer: number;
   /** Where the last of its shapes ends. */
   end?: number;
+  /** As in a batch. It is the same for all shapes that follow each other, so that those that touch show no seam. */
+  needsLayer?: boolean;
   /** Its mask counted from 1, or 0. */
   mask: number;
   /** For the depth buffer: greater is nearer. 0 without a depth. */
@@ -306,10 +330,10 @@ function addDraw(batches: Batch[], item: Item, place: Place, { instances, corner
   }
   if (item.kind === "shapes") {
     const first = corners.length / CORNER_FLOATS;
-    for (let at = item.at; at < item.end!; at += SHAPE_STRIDE) addShape(item.data, at, corners);
+    for (let at = item.at; at < item.end!; at += SHAPE_STRIDE) addShape(item.data, at, corners, item.needsLayer === true);
     const count = corners.length / CORNER_FLOATS - first;
     if (follows) last.count += count;
-    else if (count) batches.push({ kind: "shapes", ...place, first, count });
+    else if (count) batches.push({ kind: "shapes", ...place, first, count, needsLayer: item.needsLayer ?? false });
     return;
   }
   if (item.sdf) {
@@ -364,39 +388,65 @@ function addPlace(place: Float32Array, places: Floats): void {
   places.append([x0, y0, bottom, upright, x1, y1, top, 0]);
 }
 
-const LINE = 1;
-
-function addShape(s: Float32Array, at: number, corners: Floats): void {
+/** `needsCorners`: an ellipse becomes triangles, as in geometry.rs. */
+function addShape(s: Float32Array, at: number, corners: Floats, needsCorners: boolean): void {
   const x1 = s[at + 6], y1 = s[at + 7], x2 = s[at + 8], y2 = s[at + 9], p4 = s[at + 10], p5 = s[at + 11];
-  if (s[at] !== LINE) {
+  if (s[at] === TRIANGLE) {
     const i = corners.add(3 * CORNER_FLOATS);
-    setCorner(corners.data, i, x1, y1, s, at);
-    setCorner(corners.data, i + CORNER_FLOATS, x2, y2, s, at);
-    setCorner(corners.data, i + 2 * CORNER_FLOATS, p4, p5, s, at);
+    setCorner(corners.data, i, x1, y1, 0, 0, s, at);
+    setCorner(corners.data, i + CORNER_FLOATS, x2, y2, 0, 0, s, at);
+    setCorner(corners.data, i + 2 * CORNER_FLOATS, p4, p5, 0, 0, s, at);
     return;
   }
-  // A line is a quad, half the thickness to each side
+  if (s[at] === ELLIPSE && needsCorners) {
+    // Those of `band` in ui/shapes.ts, which makes rings. A GPU rounds corners, so only the same ones leave no seam
+    const sides = circleSegments(Math.max(Math.abs(x2), Math.abs(y2)));
+    let i = corners.add(sides * 3 * CORNER_FLOATS);
+    for (let side = 0; side < sides; side++) {
+      const from = Math.PI * 2 / sides * side, to = Math.PI * 2 / sides * (side + 1);
+      setCorner(corners.data, i, x1, y1, 0, 0, s, at);
+      setCorner(corners.data, i + CORNER_FLOATS, x1 + Math.cos(from) * x2, y1 + Math.sin(from) * y2, 0, 0, s, at);
+      setCorner(corners.data, i + 2 * CORNER_FLOATS, x1 + Math.cos(to) * x2, y1 + Math.sin(to) * y2, 0, 0, s, at);
+      i += 3 * CORNER_FLOATS;
+    }
+    return;
+  }
+  // The others are two triangles
+  if (s[at] === ELLIPSE) {
+    const rx = Math.abs(x2), ry = Math.abs(y2);
+    const i = corners.add(6 * CORNER_FLOATS);
+    setCorner(corners.data, i, x1, y1, -rx, -ry, s, at);
+    setCorner(corners.data, i + CORNER_FLOATS, x1, y1, rx, -ry, s, at);
+    setCorner(corners.data, i + 2 * CORNER_FLOATS, x1, y1, rx, ry, s, at);
+    setCorner(corners.data, i + 3 * CORNER_FLOATS, x1, y1, -rx, -ry, s, at);
+    setCorner(corners.data, i + 4 * CORNER_FLOATS, x1, y1, rx, ry, s, at);
+    setCorner(corners.data, i + 5 * CORNER_FLOATS, x1, y1, -rx, ry, s, at);
+    return;
+  }
+  // A line has half the thickness on each side
   const length = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
   if (length < 1e-8) return;
   const nx = -(y2 - y1) / length * p4 / 2;
   const ny = (x2 - x1) / length * p4 / 2;
   const i = corners.add(6 * CORNER_FLOATS);
-  setCorner(corners.data, i, x1 + nx, y1 + ny, s, at);
-  setCorner(corners.data, i + CORNER_FLOATS, x1 - nx, y1 - ny, s, at);
-  setCorner(corners.data, i + 2 * CORNER_FLOATS, x2 - nx, y2 - ny, s, at);
-  setCorner(corners.data, i + 3 * CORNER_FLOATS, x1 + nx, y1 + ny, s, at);
-  setCorner(corners.data, i + 4 * CORNER_FLOATS, x2 - nx, y2 - ny, s, at);
-  setCorner(corners.data, i + 5 * CORNER_FLOATS, x2 + nx, y2 + ny, s, at);
+  setCorner(corners.data, i, x1 + nx, y1 + ny, 0, 0, s, at);
+  setCorner(corners.data, i + CORNER_FLOATS, x1 - nx, y1 - ny, 0, 0, s, at);
+  setCorner(corners.data, i + 2 * CORNER_FLOATS, x2 - nx, y2 - ny, 0, 0, s, at);
+  setCorner(corners.data, i + 3 * CORNER_FLOATS, x1 + nx, y1 + ny, 0, 0, s, at);
+  setCorner(corners.data, i + 4 * CORNER_FLOATS, x2 - nx, y2 - ny, 0, 0, s, at);
+  setCorner(corners.data, i + 5 * CORNER_FLOATS, x2 + nx, y2 + ny, 0, 0, s, at);
 }
 
-/** Write a corner of the shape at `at`, with its color. */
-function setCorner(data: Float32Array, i: number, x: number, y: number, s: Float32Array, at: number): void {
+/** Write a corner of the shape at `at`, with its color. `rx` and `ry` lead to it from the middle of an ellipse. */
+function setCorner(data: Float32Array, i: number, x: number, y: number, rx: number, ry: number, s: Float32Array, at: number): void {
   data[i] = x;
   data[i + 1] = y;
   data[i + 2] = s[at + 2];
   data[i + 3] = s[at + 3];
   data[i + 4] = s[at + 4];
   data[i + 5] = s[at + 5];
+  data[i + 6] = rx;
+  data[i + 7] = ry;
 }
 
 /** Column-major matrix from world units or viewport pixels to the screen, as `view_proj` in camera.rs makes it. */

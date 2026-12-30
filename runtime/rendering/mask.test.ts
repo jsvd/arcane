@@ -23,13 +23,13 @@ describe("withMask", () => {
     const masked = (items: { mask?: unknown }[]) => items.map((item) => item.mask !== undefined);
     assert.deepEqual(frame.sprites.slice(0, 4).map((s) => [s.textureId, s.mask !== undefined]),
       [[1, false], [4, false], [2, true], [3, true]]);
-    assert.deepEqual(masked(frame.shapes), Array(64).fill(true));
+    assert.deepEqual(masked(frame.shapes), [true]);
     assert.deepEqual(masked(frame.texts), [true]);
     // The area is not among the draws. World and screen have the same one.
     const { inverted, sprites, shapes, within } = frame.sprites[2].mask!;
-    assert.deepEqual([inverted, within, shapes.length], [true, undefined, 64]);
+    assert.deepEqual([inverted, within, shapes.length], [true, undefined, 1]);
     assert.deepEqual(sprites.map((s) => [s.textureId, s.screenSpace]), [[9, true]]);
-    assert.equal(frame.sprites[3].mask!.shapes.length, 64);
+    assert.equal(frame.sprites[3].mask!.shapes.length, 1);
   });
 
   it("nests, and goes back to the mask around it", () => {
@@ -79,7 +79,7 @@ describe("withMask", () => {
       endRenderTarget();
     });
     assert.deepEqual(sprites.map((s) => [s.textureId, s.target, s.mask && [s.mask.shapes.length, s.mask.sprites.length]]), [
-      [1, target, undefined], [4, target, undefined], [2, target, [0, 1]], [3, null, [64, 0]],
+      [1, target, undefined], [4, target, undefined], [2, target, [0, 1]], [3, null, [1, 0]],
     ]);
   });
 

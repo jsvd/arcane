@@ -22,22 +22,16 @@ function area(shapes: DrawnShape[]): number {
     sum + Math.abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2, 0);
 }
 
-/** Circles are 64-sided polygons, which are 0.2% smaller. */
+/** Rings and other round shapes have at least 64 sides for a whole turn, which makes them 0.2% smaller. */
 function closeTo(actual: number, expected: number): void {
   assert.ok(Math.abs(actual - expected) < expected * 0.005, `${actual} is not close to ${expected}`);
 }
 
 describe("shapes", () => {
-  it("drawCircle covers the disc", () => {
-    const shapes = shapesOf(() => drawCircle(100, 200, 30));
-    assert.deepEqual(bounds(shapes), [70, 170, 130, 230]);
-    closeTo(area(shapes), Math.PI * 30 * 30);
-  });
-
-  it("drawEllipse covers the ellipse", () => {
-    const shapes = shapesOf(() => drawEllipse(100, 200, 60, 30));
-    assert.deepEqual(bounds(shapes), [40, 170, 160, 230]);
-    closeTo(area(shapes), Math.PI * 60 * 30);
+  it("drawCircle and drawEllipse submit one ellipse, at any size", () => {
+    const drawn = (draw: () => void) => shapesOf(draw).map(({ type, points, radii, thickness }) => [type, points, radii, thickness]);
+    assert.deepEqual(drawn(() => drawCircle(100, 200, 30)), [["ellipse", [[100, 200]], [30, 30], 0]]);
+    assert.deepEqual(drawn(() => drawEllipse(100, 200, 60, 5000)), [["ellipse", [[100, 200]], [60, 5000], 0]]);
   });
 
   it("drawRing leaves the middle open", () => {
@@ -84,7 +78,6 @@ describe("shapes", () => {
       return [...sides].filter(([, count]) => count === 1).length;
     };
     const turn = Math.PI * 2;
-    assert.equal(edge(shapesOf(() => drawCircle(10, 20, 30))), 64);
     assert.equal(edge(shapesOf(() => drawRing(10, 20, 30, 40))), 2 * 64);
     assert.equal(edge(shapesOf(() => drawCapsule(10, 20, 50, 37, 15))), 64 + 2);
     assert.equal(edge(shapesOf(() => drawArc(10, 20, 15, 0.1, 0.1 + turn / 4, { thickness: 4 }))), 2 * 16 + 2);
@@ -96,10 +89,9 @@ describe("shapes", () => {
     const flat = (radius: number, shapes: DrawnShape[]) => Math.max(...shapes.map(({ points: [, [ax, ay], [bx, by]] }) =>
       radius - Math.hypot((ax + bx) / 2, (ay + by) / 2)));
     for (const radius of [3, 100, 700, 5000]) {
-      assert.ok(flat(radius, shapesOf(() => drawCircle(0, 0, radius))) < 0.13, `circle ${radius}`);
       assert.ok(flat(radius, shapesOf(() => drawSector(0, 0, radius, 1, 2))) < 0.13, `sector ${radius}`);
     }
-    assert.equal(shapesOf(() => drawCircle(0, 0, Infinity)).length, 1024);
+    assert.equal(shapesOf(() => drawRing(0, 0, 1, Infinity)).length, 2 * 1024);
   });
 
   it("drawSector covers the slice", () => {
