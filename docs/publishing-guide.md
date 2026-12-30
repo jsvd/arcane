@@ -71,7 +71,7 @@ cargo publish --workspace --dry-run --allow-dirty   # packs both crates and buil
 
 Nothing may fail. `types` must not be skipped. If `gpu` or `windows` is skipped here, the same jobs must pass in CI. See [Running Tests](../CONTRIBUTING.md#running-tests).
 
-People install the CLI on macOS and Windows too. The pull request of step 5 runs these checks on both, because it changes `core/` and `cli/`. That takes about half an hour. Wait for it. If GitHub had no macOS computer for 15 minutes, it cancels that job, and you have to run it again.
+People install the CLI on macOS and Windows too. The pull request of step 5 runs these checks on both, because it changes `core/` and `cli/`. That takes about half an hour. Wait for it. If GitHub had no macOS computer for 15 minutes, it cancels that job, and you have to run it again: *Re-run failed jobs* on the page of the run.
 
 **Stop at any problem.** Fix it, commit, and run the preflight again. CI runs `check-version.mjs` without a version, so it also finds a place that was forgotten.
 
@@ -91,7 +91,7 @@ Put the revision, the results by name and the skipped checks into the pull reque
 Tag the merged commit, not the branch:
 
 ```bash
-git fetch origin && git switch --detach origin/main
+git fetch origin && git switch --detach <merged commit>   # origin/main may have moved on
 node scripts/check-version.mjs X.Y.Z
 git tag vX.Y.Z && git push origin vX.Y.Z
 ```
@@ -128,10 +128,10 @@ gh release create vX.Y.Z --verify-tag --title "Arcane vX.Y.Z" --notes-file /tmp/
 
 The second `sed` makes the links absolute, because the page of a release has no `docs/` beside it. Read `/tmp/notes.md` before you use it. Then record the release in [#4](https://github.com/jsvd/arcane/issues/4), with links to the pull request, its CI run and the release.
 
-Then write down what this version puts into a project, so that the next `arcane upgrade` knows it. Name all versions that games may come from, and commit the file:
+Then write down what this version puts into a project, so that the next `arcane upgrade` knows it. Name all versions that games may come from. The first line of `cli/src/commands/released.txt` has those of the last time, and this adds the new one. Then commit the file:
 
 ```bash
-node scripts/released-files.mjs v0.26.1 v0.27.0 v0.28.0 vX.Y.Z
+node scripts/released-files.mjs $(head -1 cli/src/commands/released.txt | grep -oE "v[0-9.]+") vX.Y.Z
 ```
 
 If you forget it, nothing breaks: `arcane upgrade` then takes the files for changed ones, leaves them and lists them.
