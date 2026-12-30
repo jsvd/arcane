@@ -23,6 +23,19 @@ const TYPES = "templates/default/types/*.d.ts";
 const sum = (log, pattern) => [...log.matchAll(pattern)].reduce((total, [, count]) => total + Number(count), 0);
 const passed = (pattern) => (log) => `${sum(log, pattern)} tests passed`;
 
+/**
+ * Run commands one after the other, also after a failure, and name at the end those that failed or could not run. One
+ * fault must not hide the next, and a check of windows takes minutes.
+ */
+export const each = (commands) => `failed=; skipped=
+  run() { echo "== $1"; bash -o pipefail -c "$1"; case $? in 0) ;; 77) skipped="$skipped\n  $1";; *) failed="$failed\n  $1";; esac; }
+  ${commands.map((command) => `run '${command}'`).join("\n  ")}
+  [ -z "$skipped" ] || echo -e "Could not run:$skipped"
+  [ -z "$failed" ] || { echo -e "Failed:$failed"; exit 1; }
+  [ -z "$skipped" ] || { echo "a part could not run, see the log"; exit 77; }`;
+/** Pictures and input on a screen with two pixels for each unit, as a Retina screen has. Only Linux can pretend to have one. */
+const RETINA = ["agent-window", "camera-window", "stacked-floors", "character", "colors", "branches"].map((name) => `WINIT_X11_SCALE_FACTOR=2 node scripts/check-${name}.mjs`);
+
 export const checks = [
   {
     name: "types", what: "Strict types of the runtime, demos and structured template",
@@ -66,12 +79,14 @@ export const checks = [
   {
     name: "windows", what: "Demos, pictures, camera and reloads in real windows", gpu: true,
     run: `[ "$(uname)" != Linux ] || command -v xvfb-run > /dev/null || { echo "xvfb-run is not installed"; exit 77; }
-      ${build}node scripts/smoke-demos.mjs && node scripts/check-agent-window.mjs &&
-      node scripts/check-camera-window.mjs && node scripts/check-stacked-floors.mjs && node scripts/check-character.mjs && node scripts/check-colors.mjs &&
-      node scripts/check-reload.mjs && node scripts/check-branches.mjs && node scripts/check-session.mjs &&
-      node scripts/check-two-storey.mjs --window &&
-      node scripts/check-desktop.mjs &&
-      node scripts/check-browser.mjs --native && node scripts/check-browser.mjs --demos`,
+      ${build}true || exit 1
+      ${each([
+        "node scripts/smoke-demos.mjs", "node scripts/check-agent-window.mjs", "node scripts/check-camera-window.mjs", "node scripts/check-stacked-floors.mjs",
+        "node scripts/check-character.mjs", "node scripts/check-colors.mjs", "node scripts/check-reload.mjs", "node scripts/check-branches.mjs",
+        "node scripts/check-session.mjs", "node scripts/check-two-storey.mjs --window", "node scripts/check-desktop.mjs",
+        "node scripts/check-browser.mjs --native", "node scripts/check-browser.mjs --demos",
+        ...(process.platform === "linux" ? RETINA : []),
+      ])}`,
   },
 ];
 

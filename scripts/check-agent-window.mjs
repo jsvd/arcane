@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { binary, decodePng, openWindow, root, shownTick, sleep } from "./agent/window.mjs";
+import { binary, decodePng, decodeWindow, openWindow, root, shownTick, sleep } from "./agent/window.mjs";
 
 {
   // Without a window and without a display
@@ -66,10 +66,12 @@ try {
   }
   console.log("ok    also right after an action");
 
-  const strip = await call("capture_frame", { scale: 2, region: { x: 0, y: 0, w: 320, h: 20 } });
+  // A region is in pixels of the picture
+  const { scale } = decodeWindow((await call("capture_frame")).image);
+  const strip = await call("capture_frame", { scale: 2, region: { x: 0, y: 0, w: 320 * scale, h: 20 * scale } });
   const { width, height, at } = decodePng(strip.image);
-  assert.deepEqual([width, height], [640, 40]);
-  const bits = Array.from({ length: 16 }, (_, bit) => (at(bit * 40 + 20, 20)[0] > 127 ? 1 << bit : 0));
+  assert.deepEqual([width, height], [640 * scale, 40 * scale]);
+  const bits = Array.from({ length: 16 }, (_, bit) => (at((bit * 40 + 20) * scale, 20 * scale)[0] > 127 ? 1 << bit : 0));
   assert.equal(bits.reduce((a, b) => a + b), strip.body.tick);
   console.log("ok    a part of the window, twice as large");
 

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { decodePng, openWindow, root } from "./agent/window.mjs";
+import { decodePng, decodeWindow, openWindow, root } from "./agent/window.mjs";
 
 const out = process.argv[2];
 if (out) mkdirSync(out, { recursive: true });
@@ -15,7 +15,7 @@ const AMBIENT = 0.2;
 const LAMP = { y: 260, radius: 420, color: [1, 0.8, 0.6], intensity: 0.7 };
 /** The normal of the character where nothing is turned: right, up and to the viewer. */
 const LEAN = [204, 166, 217].map((channel) => (channel - 128) / 127);
-/** Pixels this close to an edge may go either way. */
+/** Pixels this close, in units of the game, to an edge may go either way. */
 const EDGE = 1.5;
 const TOLERANCE = 3;
 
@@ -69,12 +69,13 @@ try {
     assert.equal(body.probes?.time, time, JSON.stringify(body));
     if (out) writeFileSync(join(out, `character-${i + 1}.png`), Buffer.from(image, "base64"));
     const { width, height, at } = decodePng(image);
-    assert.deepEqual([width, height], [800, 600]);
+    const { scale } = decodeWindow(image);
+    assert.deepEqual([width, height], [800 * scale, 600 * scale]);
     const counts = { background: 0, wall: 0, arm: 0, body: 0, edge: 0 };
     let most = 0;
     for (let row = 0; row < height; row++) {
       for (let column = 0; column < width; column++) {
-        const [x, y] = [column + 0.5, row + 0.5];
+        const [x, y] = [(column + 0.5) / scale, (row + 0.5) / scale];
         const thing = seen(x, y, time);
         counts[thing?.name ?? "edge"]++;
         if (!thing) continue;

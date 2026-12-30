@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openWindow, root, sleep } from "./agent/window.mjs";
+import { decodeWindow, openWindow, root, sleep } from "./agent/window.mjs";
 import { decodeRecording } from "../runtime/sim/index.ts";
 
 const out = process.argv[2];
@@ -34,8 +34,12 @@ async function call(name, args) {
 const press = (...keys) => call("play_frames", { steps: keys.flatMap((key) => [{ keys: [key], frames: 1 }, { frames: 1 }]), probes: [], paths: ["game.turn"] });
 const units = ["game.player.hp", "game.player.pos.x", "game.entities.enemy_0.hp", "game.entities.enemy_0.pos.x"];
 const look = async () => Object.values((await call("observe", { paths: units })).view);
-/** The map without the text around it, in the window of 800 by 600. */
-const MAP = { region: { x: 30, y: 115, w: 450, h: 260 } };
+/** The map without the text around it, in a picture of the window. A region is in its pixels. */
+const map = (image) => {
+  const { scale } = decodeWindow(image);
+  const [x, y, w, h] = [30, 115, 450, 260].map((size) => Math.round(size * scale));
+  return { region: { x, y, w, h } };
+};
 
 try {
   window = await openWindow(VIEWER);
@@ -70,7 +74,7 @@ try {
       const { image, ...seen } = await call("capture_frame");
       assert.deepEqual([seen.tick, seen.world], [tick, decodeRecording(JSON.stringify(recording)).hashes[tick - 2]], "the picture is from another world");
       if (out) writeFileSync(join(out, `turn-${tick}-${name}.png`), Buffer.from(image, "base64"));
-      pictures.push((await call("capture_frame", MAP)).image);
+      pictures.push((await call("capture_frame", map(image))).image);
     }
     assert.equal(pictures[0] === pictures[1], tick < first.tick, `the maps of turn ${tick}`);
   }

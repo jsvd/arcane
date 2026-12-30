@@ -32,15 +32,26 @@ export function decodePng(base64) {
   return { width, height, data, at: (x, y) => [...data.subarray(y * line + 1 + x * 4, y * line + 4 + x * 4)] };
 }
 
+/**
+ * A picture of a whole window with `at` in the units of the game. The window is 800 of them wide, and the picture has
+ * `scale` pixels for each: 2 on a Retina screen.
+ */
+export function decodeWindow(base64) {
+  const { width, height, at } = decodePng(base64);
+  const scale = width / 800;
+  return { scale, width: width / scale, height: height / scale, at: (x, y) => at(Math.floor(x * scale), Math.floor(y * scale)) };
+}
+
 /** The tick that clock.ts and games like it draw, as 16 blocks. */
 export function shownTick(base64) {
-  const { at } = decodePng(base64);
+  const { at } = decodeWindow(base64);
   return Array.from({ length: 16 }, (_, bit) => (at(bit * 20 + 10, 10)[0] > 127 ? 1 << bit : 0)).reduce((a, b) => a + b);
 }
 
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-export const SCREEN = process.platform === "linux" ? ["xvfb-run", "-a", "-s", "-screen 0 1280x800x24"] : [];
+// Large enough for a window of 800 by 600 with WINIT_X11_SCALE_FACTOR=2, which is a Retina screen for Linux
+export const SCREEN = process.platform === "linux" ? ["xvfb-run", "-a", "-s", "-screen 0 2560x1600x24"] : [];
 const WINDOWS = process.platform === "win32";
 
 /** Start `arcane dev`. The caller has to `close()` it. */

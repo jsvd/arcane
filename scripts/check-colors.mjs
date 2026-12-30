@@ -32,18 +32,19 @@ const OTHERS = {
 /** The color that fills most of each cell, apart from its black backdrop. Edges of shapes and letters are others. */
 function shown(png) {
   const { width, data } = decodePng(png);
-  const at = (x, y) => [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 3)];
+  const scale = width / 800; // More than 1 for a window on a Retina screen
+  const at = (x, y) => { const i = (Math.floor(y) * width + Math.floor(x)) * 4; return [...data.subarray(i, i + 3)]; };
   const cells = Object.keys(CALLS).map((name, i) => {
     const { x, y } = cellAt(i);
     const counts = new Map();
-    for (let dy = 0; dy < CELL; dy++) for (let dx = 0; dx < CELL; dx++) {
-      const color = at(x + dx, y + dy).join();
+    for (let dy = 0; dy < CELL * scale; dy++) for (let dx = 0; dx < CELL * scale; dx++) {
+      const color = at(x * scale + dx, y * scale + dy).join();
       if (color !== "0,0,0") counts.set(color, (counts.get(color) ?? 0) + 1);
     }
     const [most] = [...counts].sort((a, b) => b[1] - a[1]);
     return [name, most ? most[0].split(",").map(Number) : [0, 0, 0]];
   });
-  return Object.fromEntries([["setBackgroundColor()", at(5, 5)], ...cells]);
+  return Object.fromEntries([["setBackgroundColor()", at(5 * scale, 5 * scale)], ...cells]);
 }
 
 const hosts = {

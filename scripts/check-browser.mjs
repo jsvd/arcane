@@ -717,19 +717,22 @@ async function replayGames(path) {
 /** Where to write the pictures that are compared, to look at them. */
 const pictures = process.env.ARCANE_PICTURES;
 const native = {};
-/** Two drivers may cover pixels on the edges of shapes differently. `rows` are those to compare, from and to. */
+/** Pixels of a picture of a window for each unit of the game: 2 on a Retina screen. The page is opened with the same. */
+const scaleOf = (png) => decodePng(png).width / 800;
+/** Two drivers may cover pixels on the edges of shapes differently. `rows` are those to compare, from and to, in units of the game. */
 function compare(name, shot, expected, rows = [0, 600]) {
   if (pictures) for (const [host, png] of [["browser", shot], ["native", expected]]) writeFileSync(join(pictures, `${name}-${host}.png`), png);
-  const [mine, theirs] = [picture(shot), picture(expected)];
-  assert.deepEqual([mine.width, mine.height, theirs.width, theirs.height], [800, 600, 800, 600]);
+  const [mine, theirs, scale] = [picture(shot), picture(expected), scaleOf(expected)];
+  assert.deepEqual([mine.width, mine.height, theirs.width, theirs.height], [800, 600, 800, 600].map((size) => size * scale));
+  const [from, to] = rows.map((row) => row * scale);
   let [far, most] = [0, 0];
-  for (let y = rows[0]; y < rows[1]; y++) for (let x = 0; x < theirs.width; x++) {
+  for (let y = from; y < to; y++) for (let x = 0; x < theirs.width; x++) {
     const [a, b] = [mine.at(x, y), theirs.at(x, y)];
     const apart = Math.max(...a.map((value, i) => Math.abs(value - b[i])));
     most = Math.max(most, apart);
     if (apart > 8) far++;
   }
-  const all = theirs.width * (rows[1] - rows[0]);
+  const all = theirs.width * (to - from);
   assert.ok(far < all * 0.002, `${far} pixels differ by more than 8 of 255, the most by ${most}`);
   return `${far} of ${all} pixels differ by more than 8 of 255, the most by ${most}`;
 }
@@ -747,47 +750,48 @@ native["whole games are the same as in Node from one script"] = async () => {
   }
 };
 for (const name of SCENES) native[`${name} looks like in the native window`] = async () => {
-  const page = await open(`/scenes/${name}/`);
-  await page.frames(16); // Its images have to arrive, and mist moves for 12 frames
-  const shot = await page.screenshot();
-  await closeClean(page);
   const window = await openWindow(join(root, `scripts/browser/scenes/${name}.ts`));
+  let image = "", before;
   try {
-    // Until nothing changes any more, for the same reasons
-    let image = "", before;
+    // Until nothing changes any more: its images have to arrive, and mist moves for 12 frames
     do [before, image] = [image, (await window.call("capture_frame")).image];
     while (image !== before);
-    return compare(name, shot, Buffer.from(image, "base64"));
   } finally {
     window.close();
   }
+  const expected = Buffer.from(image, "base64");
+  const page = await open(`/scenes/${name}/`, { scale: scaleOf(expected) });
+  await page.frames(16); // For the same reasons
+  const shot = await page.screenshot();
+  await closeClean(page);
+  return compare(name, shot, expected);
 };
 native["the gatehouse in its light looks like in the native window"] = async () => {
   const LIGHTS = ["off", "rays", "floors"];
   const keysFor = (light) => light === "off" ? [] : ["t"];
   /** Without the texts, whose edges alone would be more than the tolerance. */
   const building = [125, 485];
-  // One after the other: both draw on the CPU, and the window did not get enough of it beside this page.
+  // One after the other: both draw on the CPU, and a window did not get enough of it beside a page.
   // The mouse is in a corner in both, because the way to it is drawn
-  const page = await open("/tools/gatehouse/");
-  await page.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-  const shots = {};
-  for (const light of LIGHTS) {
-    for (const key of keysFor(light)) await page.key(key);
-    await page.frames(3);
-    shots[light] = await page.screenshot();
-  }
-  await closeClean(page);
   const window = await openWindow(join(root, GATEHOUSE));
-  const notes = [];
+  const expected = {};
   try {
     for (const light of LIGHTS) {
       const { image } = await window.call("play_frames", { steps: [{ keys: keysFor(light), frames: 1, mouse: { x: 1, y: 1 } }, { frames: 1 }], capture: true });
-      notes.push(`${light}: ${compare(`gatehouse-${light}`, shots[light], Buffer.from(image, "base64"), building)}`);
+      expected[light] = Buffer.from(image, "base64");
     }
   } finally {
     window.close();
   }
+  const page = await open("/tools/gatehouse/", { scale: scaleOf(expected.off) });
+  await page.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+  const notes = [];
+  for (const light of LIGHTS) {
+    for (const key of keysFor(light)) await page.key(key);
+    await page.frames(3);
+    notes.push(`${light}: ${compare(`gatehouse-${light}`, await page.screenshot(), expected[light], building)}`);
+  }
+  await closeClean(page);
   return notes.join("\n      ");
 };
 
