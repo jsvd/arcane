@@ -212,7 +212,7 @@ declare module "@arcane/runtime/host" {
        * reads them. They are apart from the sprites, so that the others do not get larger.
        */
       places: Float32Array;
-      /** `SHAPE_STRIDE` floats per triangle or line, in the order that `ui/shapes.ts` packs them. */
+      /** `SHAPE_STRIDE` floats per triangle, line or ellipse, in the order that `layout.ts` says. */
       shapes: Float32Array;
       sdf: readonly SdfShape[];
       /** What the glyph sprites say. For tests and tools: a host does not need it to draw. */

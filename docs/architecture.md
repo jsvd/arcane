@@ -291,9 +291,11 @@ A frame is an ordered list of passes. A pass has a target (a render target or th
 
 `runtime/host/frame.ts` builds the list and `core/src/renderer/scene.rs` draws it. Today a game fills at most one world and one screen pass per target. The renderer takes any number.
 
-The geometry pipeline (`core/src/renderer/geometry.rs`, `shaders/geom.wgsl`) draws all shape primitives (circles, lines, triangles, arcs, sectors, ellipses, rings, capsules, polygons) as colored triangles via a dedicated `TriangleList` render pipeline. It shares the sprite pipeline's camera bind group. Lines are expanded into quads (2 triangles) on the CPU side.
+The geometry pipeline (`core/src/renderer/geometry.rs`, `shaders/geom.wgsl`) draws all shape primitives (circles, lines, triangles, arcs, sectors, ellipses, rings, capsules, polygons) as colored triangles via a dedicated `TriangleList` render pipeline. It shares the sprite pipeline's camera bind group. Lines and ellipses are expanded into quads (2 triangles) on the CPU side.
 
-**Smooth edges.** Shapes that follow each other are drawn together into a layer with four samples per pixel. The layer goes over the surface in one more draw call. A sprite or another mask in between begins a new layer, which costs two render passes in a window. A surface has one layer, made when a shape is first drawn there. It takes 20 bytes per pixel: 16 for the samples and 4 for their mean. Everything else is drawn as without shapes. The area of a mask goes straight into the stencil, which has one sample, so masks keep hard edges. Why, see [ADR-038](technical-decisions.md#adr-038-shapes-have-a-layer-with-four-samples).
+**Circles and ellipses alone are drawn straight into the surface**, in the render pass of the sprites around them on a page. The shader works out how much of a pixel each covers (`fs_round`). A game may have hundreds: foam, shadows, glows. Why, see [ADR-041](technical-decisions.md#adr-041-ellipses-alone-need-no-layer).
+
+**Smooth edges of all other shapes.** Shapes that follow each other are drawn together, ellipses among them too, into a layer with four samples per pixel. The layer goes over the surface in one more draw call. A sprite or another mask in between begins a new layer, which costs two render passes in a window. A surface has one layer, made when a shape is first drawn there. It takes 20 bytes per pixel: 16 for the samples and 4 for their mean. Everything else is drawn as without shapes. The area of a mask goes straight into the stencil, which has one sample, so masks keep hard edges. Why, see [ADR-038](technical-decisions.md#adr-038-shapes-have-a-layer-with-four-samples).
 
 ### Physics (`runtime/physics/`)
 - Rigid bodies as plain data in the state of a game, in TypeScript, so that every host has them. [RFC 2](rfcs/0002-physics-in-the-world.md) has the reasons and measurements
@@ -406,7 +408,8 @@ drawSprite({...})           →      21 values in the pass's sprite buffer
 drawMesh(mesh, {...})       →      The same 21 values, and the vertices if it is deformed
 drawTilemap(id)             →      One sprite per visible tile, in order with other sprites
 drawText(str, x, y, opts)   →      One sprite per glyph, and the text for tests
-drawCircle(x, y, r, opts)   →      Triangles in the pass's shape buffer
+drawCircle(x, y, r, opts)   →      One ellipse in the pass's shape buffer
+drawPolygon(points, opts)   →      Triangles in the same buffer
 setCamera(x, y, zoom)       →      frame.camera
 addPointLight(x, y, ...)    →      frame.lighting.pointLights
 ```

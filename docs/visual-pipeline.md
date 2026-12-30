@@ -28,7 +28,7 @@ Arcane has three rendering pipelines that share a single camera and merge-sort b
 |----------|---------------------|-----------|
 | Sprite | Textured quads: images, color rects, text glyphs, UI, animations | Texture detail, blend modes, custom shaders |
 | SDF | Per-pixel distance field shapes: procedural geometry | Resolution-independent, anti-aliased, composable, no image files |
-| Geometry | Colored triangle fans and thick lines: circles, polygons, arcs | Fast, flat-colored shapes, debug visualization |
+| Geometry | Colored triangles, thick lines and ellipses: circles, polygons, arcs | Fast, flat-colored shapes, debug visualization |
 
 ## SDF Rendering Pipeline
 

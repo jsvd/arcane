@@ -1,10 +1,13 @@
-/// Shapes: colored triangles and thick lines without textures.
+/// Shapes: colored triangles, thick lines and ellipses without textures.
 ///
 /// They are drawn into a layer of their own with four samples per pixel, and the layer goes over the surface. So
 /// edges are smooth, shapes that touch leave no seam, and sprites stay as they are. The area of a mask is drawn
 /// straight into the stencil, which has one sample.
 ///
-/// Lines are expanded into quads (2 triangles) on the CPU side.
+/// A layer costs two render passes over the whole surface. Ellipses alone need none: their shader works out how much
+/// of a pixel they cover. Foam, shadows and glows are such shapes, and a game has many of them.
+///
+/// Lines and ellipses are expanded into quads (2 triangles) on the CPU side.
 
 use std::collections::HashMap;
 
@@ -17,12 +20,19 @@ use super::gpu::GpuContext;
 use super::scene::Cost;
 use super::sprite::Phase;
 
-/// Per-vertex data for the geometry pipeline: position + RGBA color.
+/// Per-vertex data for the geometry pipeline: position + RGBA color, and the way from the middle of an ellipse to this
+/// corner of its rectangle, which is 0 for other shapes.
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
 pub struct GeoVertex {
     pub position: [f32; 2],
     pub color: [f32; 4],
+    pub reach: [f32; 2],
+}
+
+/// Whether shapes that follow each other need a layer with four samples per pixel.
+pub(super) fn needs_layer(shapes: &[GeoCommand]) -> bool {
+    !shapes.iter().all(|shape| matches!(shape, GeoCommand::Ellipse { .. }))
 }
 
 /// Samples per pixel of a layer. WebGPU has four on every device, and no other number.
@@ -47,14 +57,25 @@ pub struct GeometryBatch {
     format: wgpu::TextureFormat,
     /// Draws shapes into a layer.
     shapes: wgpu::RenderPipeline,
-    /// Draw the area of a mask, or put a layer over the surface. Made when they are first needed.
-    pipelines: HashMap<Stencil, wgpu::RenderPipeline>,
+    /// Draw straight into a surface. Made when they are first needed.
+    pipelines: HashMap<(Direct, Stencil), wgpu::RenderPipeline>,
+}
+
+/// What is drawn into a surface without four samples.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Direct {
+    /// The area of a mask.
+    Area,
+    /// A layer that has the shapes.
+    Layer,
+    /// Ellipses.
+    Round,
 }
 
 const VERTEX_LAYOUT: wgpu::VertexBufferLayout = wgpu::VertexBufferLayout {
     array_stride: std::mem::size_of::<GeoVertex>() as wgpu::BufferAddress,
     step_mode: wgpu::VertexStepMode::Vertex,
-    attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4],
+    attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x2],
 };
 
 /// How a pipeline of this module differs from the others.
@@ -106,18 +127,19 @@ impl GeometryBatch {
         Self { camera_layout, layer_layout, shader, format, shapes, pipelines: HashMap::new() }
     }
 
-    fn pipeline(&mut self, device: &wgpu::Device, stencil: Stencil) -> &wgpu::RenderPipeline {
-        self.pipelines.entry(stencil).or_insert_with(|| {
-            let look = if stencil.is_area() {
-                Look {
-                    layout: &self.camera_layout, entry_points: ["vs_main", "fs_area"], buffers: &[VERTEX_LAYOUT],
-                    blend: wgpu::BlendState::ALPHA_BLENDING, stencil, samples: 1,
-                }
-            } else {
-                Look {
+    fn pipeline(&mut self, device: &wgpu::Device, what: Direct, stencil: Stencil) -> &wgpu::RenderPipeline {
+        self.pipelines.entry((what, stencil)).or_insert_with(|| {
+            let shapes = |entry_points| Look {
+                layout: &self.camera_layout, entry_points, buffers: &[VERTEX_LAYOUT],
+                blend: wgpu::BlendState::ALPHA_BLENDING, stencil, samples: 1,
+            };
+            let look = match what {
+                Direct::Area => shapes(["vs_main", "fs_area"]),
+                Direct::Round => shapes(["vs_round", "fs_round"]),
+                Direct::Layer => Look {
                     layout: &self.layer_layout, entry_points: ["vs_layer", "fs_layer"], buffers: &[],
                     blend: wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING, stencil, samples: 1,
-                }
+                },
             };
             create_pipeline(device, &self.shader, self.format, look)
         })
@@ -178,16 +200,22 @@ impl GeometryBatch {
         Layer { size, samples, mean, group }
     }
 
-    /// Put a layer over the surface of a render pass, whose attachment is used as `stencil` says. Returns the draw calls.
-    pub(super) fn compose(
+    /// Draw shapes in a render pass, whose attachment is used as `stencil` says. If they need a layer, it must have
+    /// them already, and goes over the surface. Returns the draw calls.
+    pub(super) fn draw_shapes(
         &mut self,
         device: &wgpu::Device,
         pass: &mut wgpu::RenderPass<'_>,
+        camera_bind_group: &wgpu::BindGroup,
+        commands: &[GeoCommand],
         layer: &ShapeLayer,
         stencil: Stencil,
     ) -> u32 {
+        if !needs_layer(commands) {
+            return draw(device, pass, self.pipeline(device, Direct::Round, stencil), camera_bind_group, commands);
+        }
         let Some(Layer { group, .. }) = &layer.0 else { return 0 };
-        pass.set_pipeline(self.pipeline(device, stencil));
+        pass.set_pipeline(self.pipeline(device, Direct::Layer, stencil));
         pass.set_bind_group(0, group, &[]);
         pass.draw(0..3, 0..1);
         1
@@ -202,7 +230,7 @@ impl GeometryBatch {
         commands: &[GeoCommand],
         stencil: Stencil,
     ) -> u32 {
-        draw(device, pass, self.pipeline(device, stencil), camera_bind_group, commands)
+        draw(device, pass, self.pipeline(device, Direct::Area, stencil), camera_bind_group, commands)
     }
 }
 
@@ -262,18 +290,12 @@ fn draw(
 fn to_vertices(commands: &[GeoCommand]) -> Vec<GeoVertex> {
     let mut verts: Vec<GeoVertex> = Vec::new();
     for cmd in commands {
-        match cmd {
-            GeoCommand::Triangle {
-                x1, y1, x2, y2, x3, y3, r, g, b, a, ..
-            } => {
-                let color = [*r, *g, *b, *a];
-                verts.push(GeoVertex { position: [*x1, *y1], color });
-                verts.push(GeoVertex { position: [*x2, *y2], color });
-                verts.push(GeoVertex { position: [*x3, *y3], color });
+        match *cmd {
+            GeoCommand::Triangle { x1, y1, x2, y2, x3, y3, r, g, b, a, .. } => {
+                let color = [r, g, b, a];
+                verts.extend([[x1, y1], [x2, y2], [x3, y3]].map(|position| GeoVertex { position, color, reach: [0.0; 2] }));
             }
-            GeoCommand::LineSeg {
-                x1, y1, x2, y2, thickness, r, g, b, a, ..
-            } => {
+            GeoCommand::LineSeg { x1, y1, x2, y2, thickness, r, g, b, a, .. } => {
                 let dx = x2 - x1;
                 let dy = y2 - y1;
                 let len = (dx * dx + dy * dy).sqrt();
@@ -283,31 +305,46 @@ fn to_vertices(commands: &[GeoCommand]) -> Vec<GeoVertex> {
                 let half = thickness * 0.5;
                 let nx = -dy / len * half;
                 let ny = dx / len * half;
-                let color = [*r, *g, *b, *a];
-                let a0 = GeoVertex { position: [x1 + nx, y1 + ny], color };
-                let b0 = GeoVertex { position: [x1 - nx, y1 - ny], color };
-                let c0 = GeoVertex { position: [x2 - nx, y2 - ny], color };
-                let d0 = GeoVertex { position: [x2 + nx, y2 + ny], color };
-                verts.push(a0);
-                verts.push(b0);
-                verts.push(c0);
-                verts.push(a0);
-                verts.push(c0);
-                verts.push(d0);
+                let color = [r, g, b, a];
+                let corners = [[x1 + nx, y1 + ny], [x1 - nx, y1 - ny], [x2 - nx, y2 - ny], [x2 + nx, y2 + ny]];
+                verts.extend(QUAD.map(|i| GeoVertex { position: corners[i], color, reach: [0.0; 2] }));
+            }
+            GeoCommand::Ellipse { x, y, rx, ry, r, g, b, a, .. } => {
+                let (rx, ry) = (rx.abs(), ry.abs());
+                let corners = [[-rx, -ry], [rx, -ry], [rx, ry], [-rx, ry]];
+                verts.extend(QUAD.map(|i| GeoVertex { position: [x, y], color: [r, g, b, a], reach: corners[i] }));
             }
         }
     }
     verts
 }
 
+/// The corners of the two triangles of a rectangle.
+const QUAD: [usize; 6] = [0, 1, 2, 0, 2, 3];
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn geo_vertex_is_24_bytes() {
-        // position (2 * f32 = 8) + color (4 * f32 = 16) = 24 bytes
-        assert_eq!(std::mem::size_of::<GeoVertex>(), 24);
+    fn geo_vertex_is_32_bytes() {
+        // position (2 * f32 = 8) + color (4 * f32 = 16) + reach (2 * f32 = 8) = 32 bytes
+        assert_eq!(std::mem::size_of::<GeoVertex>(), 32);
+    }
+
+    #[test]
+    fn only_ellipses_alone_need_no_layer() {
+        let ellipse = GeoCommand::Ellipse { x: 5.0, y: 6.0, rx: -2.0, ry: 1.0, r: 1.0, g: 1.0, b: 1.0, a: 1.0, layer: 0, mask: 0 };
+        let line = GeoCommand::LineSeg {
+            x1: 0.0, y1: 0.0, x2: 9.0, y2: 0.0, thickness: 1.0, r: 1.0, g: 1.0, b: 1.0, a: 1.0, layer: 0, mask: 0,
+        };
+        assert!(!needs_layer(&[ellipse.clone(), ellipse.clone()]));
+        assert!(needs_layer(&[ellipse.clone(), line.clone()]));
+        let corners: Vec<_> = to_vertices(&[ellipse, line]).iter().map(|v| (v.position, v.reach)).collect();
+        assert_eq!(corners.len(), 12);
+        assert_eq!(corners[0], ([5.0, 6.0], [-2.0, -1.0]));
+        assert_eq!(corners[2], ([5.0, 6.0], [2.0, 1.0]));
+        assert_eq!(corners[6], ([0.0, 0.5], [0.0, 0.0]));
     }
 
     #[test]

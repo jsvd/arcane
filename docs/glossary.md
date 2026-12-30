@@ -134,7 +134,7 @@ Loading changed TypeScript into the running game. The new code is tried in a sec
 ## Rendering
 
 **Geometry Pipeline**
-GPU pipeline for colored shapes (triangles, lines, polygons) interleaved with sprites by layer. Used by `drawCircle()`, `drawTriangle()`, `drawPolygon()`, etc. See `core/src/renderer/geometry.rs`.
+GPU pipeline for colored shapes (triangles, lines, ellipses) interleaved with sprites by layer. Used by `drawCircle()`, `drawTriangle()`, `drawPolygon()`, etc. See `core/src/renderer/geometry.rs`.
 
 **Screen Space**
 Coordinates in screen pixels (for HUD elements) rather than world units. Controlled via `screenSpace: true` in sprite options. Screen-space items ignore the camera, lighting and GI, and draw on top of the whole world. See [Rendering Philosophy](rendering-philosophy.md#screen-space-vs-world-space).

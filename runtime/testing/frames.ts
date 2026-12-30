@@ -14,7 +14,7 @@ import { headless } from "../host/index.ts";
 import type { HeadlessHost } from "../host/headless.ts";
 import { IDLE_INPUT } from "../host/headless.ts";
 import {
-  BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, PLACE_STRIDE, SHAPE_STRIDE, SPRITE_STRIDE,
+  BLEND_SHIFT, ELLIPSE, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, PLACE_STRIDE, SHAPE_STRIDE, SPRITE_STRIDE, TRIANGLE,
 } from "../host/layout.ts";
 import type { AudioCommand, Draws, FrameInput, FrameOutput, Lighting, Mist, Pass, SdfShape } from "../host/types.ts";
 import { _finishFrame } from "../rendering/loop.ts";
@@ -91,12 +91,14 @@ export type DrawnMesh = Omit<DrawnSprite, "w" | "h" | "uv" | "originX" | "origin
   triangles: [number, number, number][];
 };
 
-/** One triangle, or one line with a thickness. Circles and other shapes are made of these. */
+/** One triangle, one line with a thickness, or one ellipse. A circle is an ellipse too, and other shapes are made of triangles. */
 export type DrawnShape = DrawnIn & {
-  type: "triangle" | "line";
-  /** Three corners or two ends. */
+  type: "triangle" | "line" | "ellipse";
+  /** Three corners, two ends, or the middle of an ellipse. */
   points: [number, number][];
-  /** 0 for a triangle. */
+  /** Of an ellipse, to the side and up. Undefined for others. */
+  radii?: [number, number];
+  /** 0 for all but lines. */
   thickness: number;
   color: { r: number; g: number; b: number; a: number };
   layer: number;
@@ -338,8 +340,10 @@ function decodeShapes(floats: Float32Array): Omit<DrawnShape, keyof DrawnIn>[] {
     const [kind, layer, r, g, b, a, x1, y1, x2, y2, p, q] = floats.subarray(index * SHAPE_STRIDE);
     const ends: [number, number][] = [[x1, y1], [x2, y2]];
     return {
-      ...(kind === 0
+      ...(kind === TRIANGLE
         ? { type: "triangle" as const, points: [...ends, [p, q] as [number, number]], thickness: 0 }
+        : kind === ELLIPSE
+        ? { type: "ellipse" as const, points: [[x1, y1] as [number, number]], radii: [x2, y2] as [number, number], thickness: 0 }
         : { type: "line" as const, points: ends, thickness: p }),
       color: { r, g, b, a }, layer,
     };

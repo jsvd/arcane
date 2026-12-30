@@ -8,7 +8,7 @@ Arcane has two GPU rendering pipelines that run each frame:
 
 1. **Sprite pipeline** — Instanced textured quads. Every image, colored rectangle, text glyph, and UI widget goes through this path. Commands are `SpriteCommand` structs with texture ID, position, UV, tint, layer, blend mode, and shader ID.
 
-2. **Geometry pipeline** — Colored triangles and thick lines with no textures. Every shape primitive (circle, polygon, arc, etc.) goes through this path. Commands are `GeoCommand` enums with vertex positions, color, and layer.
+2. **Geometry pipeline** — Colored triangles, thick lines and ellipses with no textures. Every shape primitive (circle, polygon, arc, etc.) goes through this path. Commands are `GeoCommand` enums with vertex positions, color, and layer.
 
 Both pipelines share the same camera uniform (view-projection matrix). Within each [space](#screen-space-vs-world-space) they are **interleaved by layer** — a geometry circle at layer 1 renders before a sprite at layer 5. 
 
@@ -21,7 +21,7 @@ Both pipelines draw into [passes](architecture.md#rendering-pipeline--pass-order
 | Sprite | drawSprite, drawRect, drawPanel, drawBar, drawLabel, drawText, drawAnimatedSprite, drawNineSlice, drawTilemap, drawTrail, drawFloatingTexts, drawTypewriter | Everything texture-based |
 | Geometry | drawCircle, drawEllipse, drawRing, drawLine, drawTriangle, drawArc, drawSector, drawCapsule, drawPolygon | Everything shape-based |
 
-**Key consequence:** Shapes look different from sprites. They are flat-colored triangles with no texture support, no tint, no blend modes, no shaders. A circle drawn with `drawCircle()` is a 64-triangle fan — visually clean but limited. There is no way to apply a texture or gradient to a shape.
+**Key consequence:** Shapes look different from sprites. They have one color, no texture, no tint, no blend modes and no shaders. There is no way to apply a texture or gradient to a shape.
 
 ## The Coordinate System
 
@@ -293,7 +293,7 @@ TypeScript Game Code
   ├── drawSprite()  → 21 values in the pass's sprite buffer
   ├── drawTilemap() → one sprite per visible tile
   ├── drawText()    → one sprite per glyph
-  ├── drawCircle()  → 64 triangles in the pass's shape buffer
+  ├── drawCircle()  → one ellipse in the pass's shape buffer
   └── hud.*()       → drawText/drawRect/etc. with screenSpace: true
 
 At the end of the frame, passes in order:

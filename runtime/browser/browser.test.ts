@@ -6,7 +6,7 @@ import { host } from "../host/index.ts";
 import type { Asset, AudioCommand, FrameOutput, Pass, SdfShape, TouchControls } from "../host/types.ts";
 import { createMemoryStorage } from "../persistence/storage.ts";
 import * as R from "../rendering/index.ts";
-import { drawCircle, drawLine, drawTriangle } from "../ui/shapes.ts";
+import { drawCircle, drawEllipse, drawLine, drawTriangle } from "../ui/shapes.ts";
 import { createAudioPlayer } from "./audio.ts";
 import { createPageHost } from "./host.ts";
 import type { PageParts } from "./host.ts";
@@ -66,7 +66,7 @@ describe("the draw calls of a browser", () => {
     assert.deepEqual(order(planned), [2, 3, 4, 5, 1]);
     // Neighbours with the same texture share a draw call
     assert.deepEqual(planned.batches.map(({ kind, first, count }) => [kind, first, count]), [
-      ["sprites", 0, 1], ["sprites", 1, 2], ["sprites", 3, 1], ["shapes", 0, 64 * 3], ["sprites", 4, 1],
+      ["sprites", 0, 1], ["sprites", 1, 2], ["sprites", 3, 1], ["shapes", 0, 6], ["sprites", 4, 1],
     ]);
   });
 
@@ -79,7 +79,31 @@ describe("the draw calls of a browser", () => {
     });
     assert.deepEqual(planned.batches.map(({ kind, count }) => [kind, count]), [["sprites", 5], ["shapes", 12]]);
     const corner = (i: number) => [...planned.corners.data.subarray(i * CORNER_FLOATS, (i + 1) * CORNER_FLOATS)];
-    assert.deepEqual([corner(0), corner(3), corner(6)], [[5, 0, 1, 1, 1, 1], [0, 0, 0.5, 0.25, 1, 0.5], [0, 1, 1, 1, 1, 1]]);
+    assert.deepEqual([corner(0), corner(3), corner(6)], [[5, 0, 1, 1, 1, 1, 0, 0], [0, 0, 0.5, 0.25, 1, 0.5, 0, 0], [0, 1, 1, 1, 1, 1, 0, 0]]);
+  });
+
+  it("take ellipses as one rectangle each, and without a layer unless other shapes are drawn with them", () => {
+    const ellipses = plan(() => {
+      drawEllipse(10, 20, 4, -3, { color: { r: 0, g: 0, b: 1, a: 0.5 } });
+      drawCircle(5, 5, 2, { layer: 1 });
+    });
+    assert.deepEqual(ellipses.batches.map((batch) => batch.kind === "shapes" && [batch.count, batch.needsLayer]), [[12, false]]);
+    const reach = (i: number) => [...ellipses.corners.data.subarray(i * CORNER_FLOATS, (i + 1) * CORNER_FLOATS)];
+    assert.deepEqual([0, 1, 2, 5].map(reach), [[-4, -3], [4, -3], [4, 3], [-4, 3]].map((to) => [10, 20, 0, 0, 1, 0.5, ...to]));
+
+    const disc = (layer: number) => drawCircle(0, 0, 5, { layer });
+    const line = (layer: number) => drawLine(0, 0, 4, 0, { layer });
+    const layered = (draw: () => void) => {
+      const { steps } = plan(draw);
+      return steps.map(({ batches }) => batches.filter(({ kind }) => kind === "shapes").map((batch) => batch.kind === "shapes" && batch.needsLayer));
+    };
+    // The line touches both discs, and a sprite between them parts them
+    assert.deepEqual(layered(() => { disc(0); line(1); disc(2); }), [[true]]);
+    assert.deepEqual(layered(() => { disc(0); at(1, { layer: 1 }); line(1); at(2, { layer: 2 }); disc(3); }), [[false, true, false]]);
+    // Only a second layer takes another step
+    assert.deepEqual(layered(() => { line(0); at(1, { layer: 1 }); disc(1); at(2, { layer: 2 }); line(2); }), [[true, false], [true]]);
+    // A mask parts them too, and its own area never needs a layer
+    assert.deepEqual(layered(() => { line(0); R.withMask(() => line(0), () => disc(0)); }), [[false, true, false]]);
   });
 
   it("draw sprites with a depth over those without one, first those that are cut out", () => {

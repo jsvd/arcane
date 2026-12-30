@@ -7,6 +7,8 @@ All notable changes to Arcane are documented here.
 ### Changed
 
 - **A browser takes less time for each picture** — sprites and shapes reach the graphics card without a small array for each corner. A real game with much foam and many shadows takes 5 to 6 ms of script for a picture in place of 13 to 15, on the same computer
+- **Circles and ellipses take a rectangle each**, in place of 64 triangles or more, and no picture of the screen with four samples. With hundreds of them in a picture, that real game takes 3 ms of script in place of 6 to 7 and 2 to 4 render passes in place of 6 to 9. Their edges are smoother, and dots smaller than a pixel no longer flicker. See [ADR-041](docs/technical-decisions.md#adr-041-ellipses-alone-need-no-layer)
+- **What a test sees of a circle** — `drawCircle()` and `drawEllipse()` are one shape of a recorded frame, with the `type` `"ellipse"`, its middle in `points` and its `radii`. Before, they were 64 or more of the type `"triangle"`
 - **What a test sees of a plain color** — a sprite of a recorded frame has as its `color` what `drawSprite()` got as `color` times its `tint`, and then a white `tint`. Before, both were apart. They have the same `textureId` now, whatever their color
 
 ### Fixed

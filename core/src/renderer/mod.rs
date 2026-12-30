@@ -203,7 +203,7 @@ impl Renderer {
         let mut encoder = self.gpu.device.create_command_encoder(
             &wgpu::CommandEncoderDescriptor { label: Some("frame_encoder") },
         );
-        scene.prepare(&self.camera, &lighting_uniform);
+        scene.prepare(&self.camera, [self.gpu.config.width, self.gpu.config.height], &lighting_uniform);
 
         // Run radiance cascade GI compute pass (if enabled)
         let gi_active = self.radiance.compute(

@@ -100,7 +100,7 @@ const SDF_BUFFERS = [
   { arrayStride: SDF_FLOATS * 4, stepMode: "instance", attributes: attributes(2, 2, 1, 1, 1, 1, 2, 4) },
 ];
 const PLACE_BUFFERS = [...SPRITE_BUFFERS, { arrayStride: PLACE_FLOATS * 4, stepMode: "instance", attributes: attributes(8, 4, 4) }];
-const SHAPE_BUFFERS = [{ arrayStride: CORNER_FLOATS * 4, attributes: attributes(0, 2, 4) }];
+const SHAPE_BUFFERS = [{ arrayStride: CORNER_FLOATS * 4, attributes: attributes(0, 2, 4, 2) }];
 
 /** The WGSL around the fragment shader of a game, as `build_custom_wgsl` in shader.rs. */
 export function customShader(fragment: string): string {
@@ -214,7 +214,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   });
   const space = () => {
     const lighting = uniform(LIGHTS_FLOATS, lightingLayout);
-    return { camera: uniform(16, cameraLayout), lighting, materials: materialLights(lighting.buffer, black) };
+    return { camera: uniform(20, cameraLayout), lighting, materials: materialLights(lighting.buffer, black) };
   };
   const spaces = { world: space(), screen: space() };
 
@@ -241,20 +241,20 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   const pipelines = new Map<string, Gpu>();
   const pipelineOf = (batch: Batch, hasMaterial = false) => {
     const { stencil } = batch;
-    const key = batch.kind === "shapes" || batch.kind === "mist" ? `${batch.kind} ${stencil}` : batch.kind === "sdf" ? `sdf ${stencil} ${batch.key}`
+    const key = batch.kind === "shapes" ? `shapes ${stencil} ${batch.needsLayer}` : batch.kind === "mist" ? `mist ${stencil}` : batch.kind === "sdf" ? `sdf ${stencil} ${batch.key}`
       : `${batch.inSpace ? "space" : hasMaterial || (batch.shader && uses[batch.shader - 1].shader)} ${batch.blend} ${batch.phase} ${stencil} ${batch.mesh > 0} ${batch.color >= 0}`;
     let found = pipelines.get(key);
     if (!found) {
-      found = batch.kind === "shapes" ? shapePipeline(stencil) : batch.kind === "mist" ? mistPipeline(stencil) : batch.kind === "sdf" ? sdfPipeline(batch) : spritePipeline(batch, hasMaterial);
+      found = batch.kind === "shapes" ? shapePipeline(batch) : batch.kind === "mist" ? mistPipeline(stencil) : batch.kind === "sdf" ? sdfPipeline(batch) : spritePipeline(batch, hasMaterial);
       pipelines.set(key, found);
     }
     return found;
   };
   const sdfPipeline = ({ shape, stencil }: Batch & { kind: "sdf" }) =>
     createPipeline(layouts.sdf, compile(`SDF ${shape.expr}`, sdfShader(shape)), ["vs_main", "fs_main"], SDF_BUFFERS, { stencil });
-  /** Draws the area of a mask, or puts a layer over the surface. */
-  const shapePipeline = (stencil: Stencil) => isArea(stencil)
-    ? createPipeline(layouts.shape, shapeModule, ["vs_main", "fs_area"], SHAPE_BUFFERS, { stencil })
+  /** Draws the area of a mask or ellipses, or puts a layer over the surface. */
+  const shapePipeline = ({ stencil, needsLayer }: Batch & { kind: "shapes" }) => isArea(stencil) || !needsLayer
+    ? createPipeline(layouts.shape, shapeModule, isArea(stencil) ? ["vs_main", "fs_area"] : ["vs_round", "fs_round"], SHAPE_BUFFERS, { stencil })
     : createPipeline(layouts.layer, shapeModule, ["vs_layer", "fs_layer"], [], { stencil }, LAYER_BLEND);
   const layerPipeline = createPipeline(layouts.shape, shapeModule, ["vs_main", "fs_main"], SHAPE_BUFFERS, { stencil: "absent", samples: SAMPLES });
   const spritePipeline = (batch: Batch & { kind: "sprites" }, hasMaterial: boolean) => {
@@ -429,13 +429,13 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
 
   /**
    * Draw into a surface, which is cleared before if there is a color. Steps without masks and depth share a render pass
-   * until shapes come, whose layer is drawn in between.
+   * until shapes come that need a layer, which is drawn in between.
    */
   const drawSteps = (encoder: Gpu, surface: Surface, clearValue: Gpu | undefined, steps: Step[], buffers: Buffers) => {
     let pass: Gpu;
     let hasAttachment = false;
     for (const step of steps.length ? steps : [NOTHING]) {
-      const shapes = step.batches.find(({ kind, stencil }) => kind === "shapes" && !isArea(stencil));
+      const shapes = step.batches.find((batch) => batch.kind === "shapes" && batch.needsLayer);
       if (!pass || hasAttachment || step.attached || shapes) {
         const loadOp = pass || !clearValue ? "load" : "clear";
         pass?.end();
@@ -461,7 +461,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       pass.setBindGroup(0, camera.group);
       if (batch.kind === "shapes") {
         pass.setPipeline(pipelineOf(batch));
-        if (!isArea(batch.stencil)) {
+        if (batch.needsLayer) {
           pass.setBindGroup(0, layer!.group);
           pass.draw(3);
           continue;
@@ -648,8 +648,11 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
         // A target shows its whole area from the corner, whatever the camera does, and starts out transparent
         const [view, size, clear] = target === null ? [camera, input.viewport, { ...toLinear(background), a: 1 }]
           : [corner, surface, { r: 0, g: 0, b: 0, a: 0 }];
-        device.queue.writeBuffer(spaces.world.camera.buffer, 0, viewMatrix(view, size));
-        device.queue.writeBuffer(spaces.screen.camera.buffer, 0, viewMatrix(corner, size));
+        const pixels = new Float32Array([surface.width, surface.height]);
+        for (const [{ camera: { buffer } }, from] of [[spaces.world, view], [spaces.screen, corner]] as const) {
+          device.queue.writeBuffer(buffer, 0, viewMatrix(from, size));
+          device.queue.writeBuffer(buffer, 64, pixels);
+        }
         const encoder = device.createCommandEncoder();
         if (target === null && lighting.gi.enabled) {
           radiance ??= createRadiance(tools, format);

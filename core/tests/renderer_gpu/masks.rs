@@ -22,6 +22,9 @@ pub(super) struct Game {
     pub depth_stencil: bool,
     /// Where the world is seen from.
     x: f32,
+    pub zoom: f32,
+    /// Pixels of the window for each of its units.
+    pub density: f32,
 }
 
 impl Game {
@@ -44,6 +47,8 @@ impl Game {
             attachment: Attachment::default(),
             depth_stencil: true,
             x: 0.0,
+            zoom: 1.0,
+            density: 1.0,
             stage,
         }
     }
@@ -53,7 +58,8 @@ impl Game {
         let mut passes = passes.to_vec();
         let Stage { gpu, sprites, textures, shaders } = &self.stage;
         let lighting = LightingState::default();
-        let camera = Camera2D { x: self.x, ..gpu.create_camera(size[0] as f32, size[1] as f32) };
+        let [width, height] = size.map(|n| n as f32 / self.density);
+        let camera = Camera2D { x: self.x, zoom: self.zoom, ..gpu.create_camera(width, height) };
         let window = gpu.create_target(size[0], size[1]);
         let mut scene = Scene {
             device: &gpu.device, queue: &gpu.queue, textures, shaders, sprites,
@@ -62,7 +68,7 @@ impl Game {
         let split = passes.partition_point(|pass| pass.target.is_some());
         let (target_passes, window_passes) = passes.split_at_mut(split);
         scene.render_targets(&mut self.targets, target_passes, &lighting.to_uniform());
-        scene.prepare(&camera, &lighting.to_uniform());
+        scene.prepare(&camera, size, &lighting.to_uniform());
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         if let Some(state) = gi {
             assert!(self.radiance.compute(&gpu.device, &gpu.queue, &mut encoder, state, &lighting, &camera));
@@ -219,12 +225,14 @@ fn an_area_is_what_is_covered_by_half_or_more() {
     let triangle = |x: f32, a| GeoCommand::Triangle {
         x1: x, y1: 0.0, x2: x + 16.0, y2: 0.0, x3: x + 16.0, y3: 64.0, r: 0.0, g: 0.0, b: 0.0, a, layer: 0, mask: 0,
     };
-    area.world.shapes = vec![triangle(32.0, 0.45)];
+    let ellipse = GeoCommand::Ellipse { x: 40.0, y: 48.0, rx: 5.0, ry: 8.0, r: 0.0, g: 0.0, b: 0.0, a: 1.0, layer: 0, mask: 0 };
+    area.world.shapes = vec![triangle(32.0, 0.45), ellipse];
     area.screen.shapes = vec![triangle(48.0, 0.55)];
     let blue = within(1, rect([0.0, 0.0, 64.0, 64.0], BLUE, 0, None));
     let points = [
         ("bar", 4, 8, true), ("hole", 12, 8, false), ("faint sprite", 8, 24, false), ("half sprite", 24, 24, true),
         ("faint shape", 46, 24, false), ("half shape on the screen", 62, 24, true), ("nothing", 8, 48, false),
+        ("ellipse", 40, 48, true), ("beside the ellipse", 35, 41, false),
     ];
     let limited = |sprites| [world(sprites, vec![area.clone()])];
     let shot = game.draw(&limited(vec![blue.clone()]));
@@ -236,7 +244,8 @@ fn an_area_is_what_is_covered_by_half_or_more() {
     let shot = game.draw(&limited(vec![SpriteCommand { w: 80.0, ..blue }]));
     for (name, x, y, inside) in points {
         // The one of 0.55 is now over the point of the faint one, and has left its own
-        let inside = if name.ends_with("screen") || name == "faint shape" || name == "nothing" { inside } else { !inside };
+        let same = name.ends_with("screen") || ["faint shape", "nothing", "beside the ellipse"].contains(&name);
+        let inside = if same { inside } else { !inside };
         shot.check(&format!("{name}, camera moved"), x, y, if inside { BLUE_PX } else { [0, 0, 0, 255] });
     }
 }

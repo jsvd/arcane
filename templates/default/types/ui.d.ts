@@ -787,8 +787,11 @@ declare module "@arcane/runtime/ui" {
    * Shape drawing primitives: circle, ellipse, ring, line, triangle, arc,
    * sector, capsule, and polygon.
    *
-   * Every shape becomes triangles or thick lines in the frame. Windows and pages draw them with smooth edges, and
-   * the parts of one shape, or two shapes with the same corners, meet without a seam.
+   * Every shape becomes triangles, thick lines or ellipses in the frame. Windows and pages draw them with smooth edges, and
+   * the parts of one shape, or two shapes of a layer with the same corners, meet without a seam.
+   *
+   * Circles and ellipses are the quickest: one rectangle each, however large. Other shapes in the same layer, or in the
+   * next one without a sprite between them, take a second picture of the whole screen with four samples per pixel.
    *
    * @example
    * ```ts
@@ -800,7 +803,7 @@ declare module "@arcane/runtime/ui" {
    * ```
    */
   /**
-   * Draw a filled circle as a triangle fan via the geometry pipeline.
+   * Draw a filled circle.
    *
    * @param cx - Center X position.
    * @param cy - Center Y position.
@@ -812,7 +815,7 @@ declare module "@arcane/runtime/ui" {
    */
   export declare function drawCircle(cx: number, cy: number, radius: number, options?: ShapeOptions): void;
   /**
-   * Draw a filled ellipse as a triangle fan via the geometry pipeline.
+   * Draw a filled ellipse.
    *
    * @param cx - Center X position.
    * @param cy - Center Y position.

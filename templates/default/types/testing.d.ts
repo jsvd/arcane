@@ -776,12 +776,14 @@ declare module "@arcane/runtime/testing" {
       /** Three vertices for each triangle that is drawn. */
       triangles: [number, number, number][];
   };
-  /** One triangle, or one line with a thickness. Circles and other shapes are made of these. */
+  /** One triangle, one line with a thickness, or one ellipse. A circle is an ellipse too, and other shapes are made of triangles. */
   export type DrawnShape = DrawnIn & {
-      type: "triangle" | "line";
-      /** Three corners or two ends. */
+      type: "triangle" | "line" | "ellipse";
+      /** Three corners, two ends, or the middle of an ellipse. */
       points: [number, number][];
-      /** 0 for a triangle. */
+      /** Of an ellipse, to the side and up. Undefined for others. */
+      radii?: [number, number];
+      /** 0 for all but lines. */
       thickness: number;
       color: {
           r: number;

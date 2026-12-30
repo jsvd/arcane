@@ -3,6 +3,13 @@
 /** Four-byte values per sprite and floats per shape. Rust reads the same layouts in render_ops.rs. */
 export const SPRITE_STRIDE = 21;
 export const SHAPE_STRIDE = 12;
+/**
+ * Kinds of shapes. A shape is its kind, layer, r, g, b and a, then six numbers: the corners of a triangle, the ends and
+ * thickness of a line, or the middle and radii of an ellipse. Rust reads them in frame_ops.rs.
+ */
+export const TRIANGLE = 0;
+export const LINE = 1;
+export const ELLIPSE = 2;
 /** Values per place of a sprite: its position among the sprites, 1 if it is upright, then x0, y0, bottom, x1, y1, top. */
 export const PLACE_STRIDE = 8;
 

@@ -657,6 +657,8 @@ Every pixel tested every box for every lamp. On an iPhone that cost 11.8 ms for 
 
 ## ADR-038: Shapes Have a Layer with Four Samples
 
+**Changed on 30 December 2026** by [ADR-041](#adr-041-ellipses-alone-need-no-layer): ellipses that are drawn without other shapes need no layer.
+
 For [#197](https://github.com/jsvd/arcane/issues/197).
 
 ### Context
@@ -786,3 +788,43 @@ The Rust physics was removed in a pull request of its own, after everything in [
 - The cost is time with many bodies. In a window, 500 take between 1.3 times and almost twice as long as in Rust, depending on the computer.
 
 **This would change it:** the playground misses the 4 ms, or a real game needs more bodies than a better method in TypeScript can move.
+
+---
+
+## ADR-041: Ellipses Alone Need No Layer
+
+For [#307](https://github.com/jsvd/arcane/issues/307). It changes a part of [ADR-038](#adr-038-shapes-have-a-layer-with-four-samples), which stays for all other shapes.
+
+### Context
+A real game was measured in a browser. It draws foam, shadows and glows with `drawEllipse()`, between sprites on several layers. Each of them was at least 64 triangles, 13,000 in a picture, and each run of shapes was a layer with four samples and two more render passes over the whole screen: 6 to 9 passes in a usual fight.
+
+### Options
+
+| | Costs | Fails at |
+| --- | --- | --- |
+| 1. **Fewer triangles** for small ellipses | Nothing | The layers stay, and with them the passes |
+| 2. **A picture of a disc** that sprites draw | A texture | Its edge is as soft as the picture is small. It goes under other shapes of its layer, whatever the game drew first |
+| 3. **Coverage in the shader for every ellipse** | A rectangle | Shapes that touch. A ring around a disc shows the background between them, as option 2 of ADR-038 |
+| 4. **Coverage in the shader for runs that are only ellipses**, and samples in all others | A rectangle, and a second pair of shaders | An ellipse has a slightly other edge when a line joins its run |
+
+### Decision
+**Option 4.** An ellipse is one record in the frame and one rectangle on the graphics card.
+
+- **A run of nothing but ellipses is drawn straight into the surface.** Two ellipses never share a side, so there is no seam to avoid.
+- **In a run with other shapes, an ellipse has the same four samples** as they do. The shader says for each sample whether it is inside, so a ring around a disc closes as before.
+- **Coverage is worked out in four slices of the pixel**, across the way that the edge goes. In each, an ellipse covers what lies between two heights. That is off by 0.02 of a pixel for ordinary sizes and by 0.15 at most for one thinner than half a pixel. Four samples are off by up to 0.3.
+- **What is thinner than a pixel becomes a pixel wide and lighter.** Dots of a fifth of a pixel were there or not, depending on their place.
+
+### What it gives
+That game in Chrome, with the drawing itself left out, on average for each picture in three stages. Before is with one texture for all colors:
+
+| | Script | Sent to the graphics card | Render passes |
+| --- | ---: | ---: | ---: |
+| Before | 6.5 to 6.9 ms | 720 to 940 KB | 6.5 to 9.1 |
+| After | 2.9 to 3.1 ms | 68 to 127 KB | 2.4 to 4.2 |
+
+### Limits
+- Rings, arcs and capsules are still triangles, and take a layer.
+- An ellipse that touches a shape of another run has a seam there, as any two shapes did.
+
+**This would change it:** a game whose rings or lines cost as much as its ellipses did. A ring is an ellipse with a hole, so the same shader could draw it.

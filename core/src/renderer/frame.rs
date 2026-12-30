@@ -103,7 +103,7 @@ impl Pass {
     }
 }
 
-/// A colored triangle or a thick line.
+/// A colored triangle, a thick line, or an ellipse.
 #[derive(Clone, Debug, PartialEq)]
 pub enum GeoCommand {
     Triangle {
@@ -124,19 +124,27 @@ pub enum GeoCommand {
         /// Index into the masks of the pass, from 1. 0 for none.
         mask: u32,
     },
+    /// Around (x, y).
+    Ellipse {
+        x: f32, y: f32,
+        rx: f32, ry: f32,
+        r: f32, g: f32, b: f32, a: f32,
+        layer: i32,
+        /// Index into the masks of the pass, from 1. 0 for none.
+        mask: u32,
+    },
 }
 
 impl GeoCommand {
     pub fn layer(&self) -> i32 {
         match self {
-            GeoCommand::Triangle { layer, .. } => *layer,
-            GeoCommand::LineSeg { layer, .. } => *layer,
+            GeoCommand::Triangle { layer, .. } | GeoCommand::LineSeg { layer, .. } | GeoCommand::Ellipse { layer, .. } => *layer,
         }
     }
 
     pub fn mask(&self) -> u32 {
         match self {
-            GeoCommand::Triangle { mask, .. } | GeoCommand::LineSeg { mask, .. } => *mask,
+            GeoCommand::Triangle { mask, .. } | GeoCommand::LineSeg { mask, .. } | GeoCommand::Ellipse { mask, .. } => *mask,
         }
     }
 }
