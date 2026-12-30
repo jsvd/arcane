@@ -22,16 +22,9 @@ import type { Color, ShapeOptions, LineOptions, ArcOptions, SectorOptions, Ellip
 import { _warnColor } from "./colors.ts";
 import { resolveScreenSpace } from "../rendering/context.ts";
 import { checkLayer, drawPass } from "../host/frame.ts";
-import { ELLIPSE, LINE, TRIANGLE } from "../host/layout.ts";
+import { CIRCLE_SEGMENTS, circleSegments, ELLIPSE, LINE, TRIANGLE } from "../host/layout.ts";
 
 const WHITE: Color = { r: 1, g: 1, b: 1, a: 1 };
-
-/** Straight pieces of a whole turn, at least. */
-const CIRCLE_SEGMENTS = 64;
-
-/** Straight pieces of a circle. They stay within an eighth of a unit of the round edge, up to a radius of 26,000. */
-const circleSegments = (radius: number): number =>
-  Math.min(1024, Math.max(CIRCLE_SEGMENTS, Math.ceil(Math.PI * 2 * Math.sqrt(Math.abs(radius)))));
 
 /** Straight pieces of a part of a circle: as many as a small circle has there, or one for two units. */
 const arcSegments = (radius: number, sweep: number): number =>

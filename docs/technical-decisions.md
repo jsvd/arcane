@@ -805,13 +805,14 @@ A real game was measured in a browser. It draws foam, shadows and glows with `dr
 | 1. **Fewer triangles** for small ellipses | Nothing | The layers stay, and with them the passes |
 | 2. **A picture of a disc** that sprites draw | A texture | Its edge is as soft as the picture is small. It goes under other shapes of its layer, whatever the game drew first |
 | 3. **Coverage in the shader for every ellipse** | A rectangle | Shapes that touch. A ring around a disc shows the background between them, as option 2 of ADR-038 |
-| 4. **Coverage in the shader for runs that are only ellipses**, and samples in all others | A rectangle, and a second pair of shaders | An ellipse has a slightly other edge when a line joins its run |
+| 4. **Coverage in the shader for runs that are only ellipses**, and samples in all others | A second pair of shaders, and triangles where other shapes are near | An ellipse has a slightly other edge when a line joins its run |
 
 ### Decision
-**Option 4.** An ellipse is one record in the frame and one rectangle on the graphics card.
+**Option 4.** An ellipse is one record in the frame.
 
-- **A run of nothing but ellipses is drawn straight into the surface.** Two ellipses never share a side, so there is no seam to avoid.
-- **In a run with other shapes, an ellipse has the same four samples** as they do. The shader says for each sample whether it is inside, so a ring around a disc closes as before. It takes the straight sides that a ring has, not the true curve: with the curve, a half-transparent disc and its ring both had some samples, which showed as lighter dots.
+- **A run of nothing but ellipses is drawn straight into the surface**, each as one rectangle. Two ellipses never share a side, so there is no seam to avoid.
+- **In a run with other shapes, an ellipse is triangles as before**, made by the host from the same record, with the corners that a ring has. So a ring around a disc closes, and these pictures do not change.
+- **The shader cannot do that.** Two versions asked for each of the four samples whether it is inside, first of the true curve and then of the same straight sides. A half-transparent disc and its ring still had some samples both, which showed as lighter dots. A graphics chip rounds corners to a part of a pixel, and a formula does not know how.
 - **Coverage is worked out in four slices of the pixel**, across the way that the edge goes. In each, an ellipse covers what lies between two heights. That is off by 0.02 of a pixel for ordinary sizes and by 0.15 at most for one thinner than half a pixel. Four samples are off by up to 0.3.
 - **What is thinner than a pixel becomes a pixel wide and lighter.** Dots of a fifth of a pixel were there or not, depending on their place.
 
@@ -824,7 +825,7 @@ That game in Chrome, with the drawing itself left out, on average for each pictu
 | After | 2.9 to 3.1 ms | 68 to 127 KB | 2.4 to 4.2 |
 
 ### Limits
-- Rings, arcs and capsules are still triangles, and take a layer.
+- Rings, arcs and capsules are still triangles, and take a layer. So do ellipses that are drawn with them. Give foam and shadows a layer of their own, with a sprite between.
 - An ellipse that touches a shape of another run has a seam there, as any two shapes did.
 
 **This would change it:** a game whose rings or lines cost as much as its ellipses did. A ring is an ellipse with a hole, so the same shader could draw it.

@@ -6,7 +6,7 @@ import { host } from "../host/index.ts";
 import type { Asset, AudioCommand, FrameOutput, Pass, SdfShape, TouchControls } from "../host/types.ts";
 import { createMemoryStorage } from "../persistence/storage.ts";
 import * as R from "../rendering/index.ts";
-import { drawCircle, drawEllipse, drawLine, drawTriangle } from "../ui/shapes.ts";
+import { drawCircle, drawEllipse, drawLine, drawRing, drawTriangle } from "../ui/shapes.ts";
 import { createAudioPlayer } from "./audio.ts";
 import { createPageHost } from "./host.ts";
 import type { PageParts } from "./host.ts";
@@ -90,6 +90,17 @@ describe("the draw calls of a browser", () => {
     assert.deepEqual(ellipses.batches.map((batch) => batch.kind === "shapes" && [batch.count, batch.needsLayer]), [[12, false]]);
     const reach = (i: number) => [...ellipses.corners.data.subarray(i * CORNER_FLOATS, (i + 1) * CORNER_FLOATS)];
     assert.deepEqual([0, 1, 2, 5].map(reach), [[-4, -3], [4, -3], [4, 3], [-4, 3]].map((to) => [10, 20, 0, 0, 1, 0.5, ...to]));
+
+    // Next to a ring or a line it has the corners of a ring, because a GPU rounds corners and a formula does not
+    const mixed = plan(() => { drawEllipse(10, 20, 4, 3); drawRing(10, 20, 4, 6); });
+    assert.deepEqual(mixed.batches.map(({ count }) => count), [64 * 3 + 64 * 6]);
+    const place = (i: number) => [...mixed.corners.data.subarray(i * CORNER_FLOATS, i * CORNER_FLOATS + 2)];
+    const round = plan(() => { drawCircle(10, 20, 4); drawRing(10, 20, 4, 6); });
+    const places = (from: number, to: number) => new Set(Array.from({ length: to - from }, (_, i) =>
+      [...round.corners.data.subarray((from + i) * CORNER_FLOATS, (from + i) * CORNER_FLOATS + 2)].join()));
+    const ring = places(64 * 3, 64 * 9);
+    assert.deepEqual([place(0), place(1)], [[10, 20], [14, 20]]);
+    assert.deepEqual([...places(0, 64 * 3)].filter((at) => !ring.has(at)), ["10,20"]);
 
     const disc = (layer: number) => drawCircle(0, 0, 5, { layer });
     const line = (layer: number) => drawLine(0, 0, 4, 0, { layer });

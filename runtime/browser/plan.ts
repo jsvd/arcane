@@ -3,7 +3,7 @@
  * shaders read. See scene.rs, sprite.rs and depth_stencil.rs. Nothing here needs a GPU.
  */
 import {
-  BLEND_SHIFT, ELLIPSE, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, MAX_LIGHTS, PLACE_STRIDE, REPEAT, SHAPE_STRIDE, SPRITE_STRIDE,
+  BLEND_SHIFT, circleSegments, ELLIPSE, FLIP_X, FLIP_Y, HAS_DEPTH, HAS_MESH, MATERIAL_SHIFT, MAX_LIGHTS, PLACE_STRIDE, REPEAT, SHAPE_STRIDE, SPRITE_STRIDE,
   TRIANGLE,
 } from "../host/layout.ts";
 import type { Draws, Lighting, Pass, SdfShape } from "../host/types.ts";
@@ -330,7 +330,7 @@ function addDraw(batches: Batch[], item: Item, place: Place, { instances, corner
   }
   if (item.kind === "shapes") {
     const first = corners.length / CORNER_FLOATS;
-    for (let at = item.at; at < item.end!; at += SHAPE_STRIDE) addShape(item.data, at, corners);
+    for (let at = item.at; at < item.end!; at += SHAPE_STRIDE) addShape(item.data, at, corners, item.needsLayer === true);
     const count = corners.length / CORNER_FLOATS - first;
     if (follows) last.count += count;
     else if (count) batches.push({ kind: "shapes", ...place, first, count, needsLayer: item.needsLayer ?? false });
@@ -388,13 +388,27 @@ function addPlace(place: Float32Array, places: Floats): void {
   places.append([x0, y0, bottom, upright, x1, y1, top, 0]);
 }
 
-function addShape(s: Float32Array, at: number, corners: Floats): void {
+/** `needsCorners`: an ellipse becomes triangles, as in geometry.rs. */
+function addShape(s: Float32Array, at: number, corners: Floats, needsCorners: boolean): void {
   const x1 = s[at + 6], y1 = s[at + 7], x2 = s[at + 8], y2 = s[at + 9], p4 = s[at + 10], p5 = s[at + 11];
   if (s[at] === TRIANGLE) {
     const i = corners.add(3 * CORNER_FLOATS);
     setCorner(corners.data, i, x1, y1, 0, 0, s, at);
     setCorner(corners.data, i + CORNER_FLOATS, x2, y2, 0, 0, s, at);
     setCorner(corners.data, i + 2 * CORNER_FLOATS, p4, p5, 0, 0, s, at);
+    return;
+  }
+  if (s[at] === ELLIPSE && needsCorners) {
+    // Those of `band` in ui/shapes.ts, which makes rings. A GPU rounds corners, so only the same ones leave no seam
+    const sides = circleSegments(Math.max(Math.abs(x2), Math.abs(y2)));
+    let i = corners.add(sides * 3 * CORNER_FLOATS);
+    for (let side = 0; side < sides; side++) {
+      const from = Math.PI * 2 / sides * side, to = Math.PI * 2 / sides * (side + 1);
+      setCorner(corners.data, i, x1, y1, 0, 0, s, at);
+      setCorner(corners.data, i + CORNER_FLOATS, x1 + Math.cos(from) * x2, y1 + Math.sin(from) * y2, 0, 0, s, at);
+      setCorner(corners.data, i + 2 * CORNER_FLOATS, x1 + Math.cos(to) * x2, y1 + Math.sin(to) * y2, 0, 0, s, at);
+      i += 3 * CORNER_FLOATS;
+    }
     return;
   }
   // The others are two triangles

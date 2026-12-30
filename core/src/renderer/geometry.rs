@@ -7,7 +7,8 @@
 /// A layer costs two render passes over the whole surface. Ellipses alone need none: their shader works out how much
 /// of a pixel they cover. Foam, shadows and glows are such shapes, and a game has many of them.
 ///
-/// Lines and ellipses are expanded into quads (2 triangles) on the CPU side.
+/// Lines and ellipses are expanded into quads (2 triangles) on the CPU side. In a layer, an ellipse is triangles with the
+/// corners that a ring has. Only then do the two agree about every sample, because a GPU rounds corners.
 
 use std::collections::HashMap;
 
@@ -173,7 +174,7 @@ impl GeometryBatch {
             timestamp_writes: None,
             occlusion_query_set: None,
         });
-        Cost { render_passes: 1, draws: draw(device, &mut pass, &self.shapes, camera_bind_group, commands) }
+        Cost { render_passes: 1, draws: draw(device, &mut pass, &self.shapes, camera_bind_group, commands, true) }
     }
 
     fn create_layer(&self, device: &wgpu::Device, size: [u32; 2]) -> Layer {
@@ -212,7 +213,7 @@ impl GeometryBatch {
         stencil: Stencil,
     ) -> u32 {
         if !needs_layer(commands) {
-            return draw(device, pass, self.pipeline(device, Direct::Round, stencil), camera_bind_group, commands);
+            return draw(device, pass, self.pipeline(device, Direct::Round, stencil), camera_bind_group, commands, false);
         }
         let Some(Layer { group, .. }) = &layer.0 else { return 0 };
         pass.set_pipeline(self.pipeline(device, Direct::Layer, stencil));
@@ -230,7 +231,7 @@ impl GeometryBatch {
         commands: &[GeoCommand],
         stencil: Stencil,
     ) -> u32 {
-        draw(device, pass, self.pipeline(device, Direct::Area, stencil), camera_bind_group, commands)
+        draw(device, pass, self.pipeline(device, Direct::Area, stencil), camera_bind_group, commands, false)
     }
 }
 
@@ -269,9 +270,9 @@ fn create_pipeline(
 /// Draw commands as triangles. Returns the draw calls.
 fn draw(
     device: &wgpu::Device, pass: &mut wgpu::RenderPass<'_>, pipeline: &wgpu::RenderPipeline,
-    camera_bind_group: &wgpu::BindGroup, commands: &[GeoCommand],
+    camera_bind_group: &wgpu::BindGroup, commands: &[GeoCommand], needs_corners: bool,
 ) -> u32 {
-    let vertices = to_vertices(commands);
+    let vertices = to_vertices(commands, needs_corners);
     if vertices.is_empty() {
         return 0;
     }
@@ -287,7 +288,8 @@ fn draw(
     1
 }
 
-fn to_vertices(commands: &[GeoCommand]) -> Vec<GeoVertex> {
+/// `needs_corners`: ellipses become triangles.
+fn to_vertices(commands: &[GeoCommand], needs_corners: bool) -> Vec<GeoVertex> {
     let mut verts: Vec<GeoVertex> = Vec::new();
     for cmd in commands {
         match *cmd {
@@ -308,6 +310,17 @@ fn to_vertices(commands: &[GeoCommand]) -> Vec<GeoVertex> {
                 let color = [r, g, b, a];
                 let corners = [[x1 + nx, y1 + ny], [x1 - nx, y1 - ny], [x2 - nx, y2 - ny], [x2 + nx, y2 + ny]];
                 verts.extend(QUAD.map(|i| GeoVertex { position: corners[i], color, reach: [0.0; 2] }));
+            }
+            GeoCommand::Ellipse { x, y, rx, ry, r, g, b, a, .. } if needs_corners => {
+                // The corners of `band` in runtime/ui/shapes.ts, which makes rings
+                let sides = (std::f64::consts::TAU * f64::from(rx.abs().max(ry.abs())).sqrt()).ceil().clamp(64.0, 1024.0) as u32;
+                let color = [r, g, b, a];
+                let at = |i: u32| {
+                    let (sin, cos) = (std::f64::consts::TAU / f64::from(sides) * f64::from(i)).sin_cos();
+                    let place = |middle, way, radius| (f64::from(middle) + way * f64::from(radius)) as f32;
+                    [place(x, cos, rx), place(y, sin, ry)]
+                };
+                verts.extend((0..sides).flat_map(|i| [[x, y], at(i), at(i + 1)]).map(|position| GeoVertex { position, color, reach: [0.0; 2] }));
             }
             GeoCommand::Ellipse { x, y, rx, ry, r, g, b, a, .. } => {
                 let (rx, ry) = (rx.abs(), ry.abs());
@@ -340,11 +353,16 @@ mod tests {
         };
         assert!(!needs_layer(&[ellipse.clone(), ellipse.clone()]));
         assert!(needs_layer(&[ellipse.clone(), line.clone()]));
-        let corners: Vec<_> = to_vertices(&[ellipse, line]).iter().map(|v| (v.position, v.reach)).collect();
+        let corners: Vec<_> = to_vertices(&[ellipse.clone(), line], false).iter().map(|v| (v.position, v.reach)).collect();
         assert_eq!(corners.len(), 12);
         assert_eq!(corners[0], ([5.0, 6.0], [-2.0, -1.0]));
         assert_eq!(corners[2], ([5.0, 6.0], [2.0, 1.0]));
         assert_eq!(corners[6], ([0.0, 0.5], [0.0, 0.0]));
+        // Among other shapes, triangles
+        let corners = to_vertices(&[ellipse], true);
+        assert_eq!(corners.len(), 64 * 3);
+        assert!(corners.iter().all(|v| v.reach == [0.0; 2]));
+        assert_eq!((corners[1].position, corners[0].position), ([3.0, 6.0], [5.0, 6.0]));
     }
 
     #[test]
