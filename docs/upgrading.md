@@ -10,6 +10,12 @@ arcane test
 
 To stay on a version, install that one: `cargo install arcane-engine --locked --version 0.28.0`. A game says which it is for, and `arcane` tells you when it is another.
 
+## From 0.31
+
+**A test that looks at recorded circles** has to expect something else. `drawCircle()` and `drawEllipse()` are now one shape of a recorded frame, with the `type` `"ellipse"`, its middle in `points` and its `radii`. Before, they were 64 or more shapes of the type `"triangle"`. A test that counts triangles finds fewer, and one that looks for a circle can ask for it directly.
+
+The picture is nearly the same: edges are smoother, and dots smaller than a pixel are lighter in place of flickering.
+
 ## From 0.30
 
 Every custom shader has new functions now. If one of yours has the same name, the window stops with ``redefinition of `random_at` ``. `arcane test` does not notice it. Give yours another name: `random_at`, `sheet_color`, `sheet_byte`, `sheet_pixel`, `sheet_blended`. This finds them:

@@ -4,6 +4,10 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-30
+
+**Circles and ellipses take much less work to draw, on phones above all.** Nothing has to change in a game for 0.31.0, unless one of its tests looks at the triangles of a circle. [That is explained](docs/upgrading.md#from-031). `arcane upgrade` moves a game over.
+
 ### Changed
 
 - **Circles and ellipses take a rectangle each**, in place of 64 triangles or more, and no picture of the screen with four samples. On an iPhone, a scene with 200 of them takes 0.9 ms in place of 2.1. Their edges are smoother, and dots smaller than a pixel no longer flicker. This holds for those that are drawn without other shapes in between: a line or polygon in the same layer keeps them as they were. See [ADR-041](docs/technical-decisions.md#adr-041-ellipses-alone-need-no-layer)
