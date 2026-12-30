@@ -4,6 +4,11 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Circles and ellipses take a rectangle each**, in place of 64 triangles or more, and no picture of the screen with four samples. With hundreds of them in a picture, that real game takes 3 ms of script in place of 6 to 7 and 2 to 4 render passes in place of 6 to 9. Their edges are smoother, and dots smaller than a pixel no longer flicker. See [ADR-041](docs/technical-decisions.md#adr-041-ellipses-alone-need-no-layer)
+- **What a test sees of a circle** — `drawCircle()` and `drawEllipse()` are one shape of a recorded frame, with the `type` `"ellipse"`, its middle in `points` and its `radii`. Before, they were 64 or more of the type `"triangle"`
+
 ## [0.31.0] - 2026-12-30
 
 **Large games take less work in a browser, less than half the script time for each picture in the one that was measured. Games whose rules are plain functions run the same on every screen.** In a game for 0.30.0 nothing has to change, except in two rare cases: a shader that has a function with a name of the engine, and a test that looks at the colors of drawn sprites. [Both are explained](docs/upgrading.md#from-030). `arcane upgrade` moves a game over.
@@ -28,8 +33,6 @@ All notable changes to Arcane are documented here.
 
 - **`arcane frames` makes smaller sheets** — it cuts each drawing where its shape says, and not every 96 pixels. A figure of 590 frames of 1400 by 854 pixels takes 49.5 MB of texture memory in place of 62.6, with as many draws. The command also needs less memory itself, for that figure 0.8 GB in place of 5. Pack your figures again to have it. Sheets that you have still work, and `arcane frames --check` says that they are old
 - **A browser takes less time for each picture** — sprites and shapes reach the graphics card without a small array for each corner. A real game with much foam and many shadows takes 5 to 6 ms of script for a picture in place of 13 to 15, on the same computer
-- **Circles and ellipses take a rectangle each**, in place of 64 triangles or more, and no picture of the screen with four samples. With hundreds of them in a picture, that real game takes 3 ms of script in place of 6 to 7 and 2 to 4 render passes in place of 6 to 9. Their edges are smoother, and dots smaller than a pixel no longer flicker. See [ADR-041](docs/technical-decisions.md#adr-041-ellipses-alone-need-no-layer)
-- **What a test sees of a circle** — `drawCircle()` and `drawEllipse()` are one shape of a recorded frame, with the `type` `"ellipse"`, its middle in `points` and its `radii`. Before, they were 64 or more of the type `"triangle"`
 - **What a test sees of a plain color** — a sprite of a recorded frame has as its `color` what `drawSprite()` got as `color` times its `tint`, and then a white `tint`. Before, both were apart. They have the same `textureId` now, whatever their color
 - **The audio guide** says why short sounds come late as MP3 on an iPhone, and [what to do](templates/default/docs/audio.md#loading--playing-sounds)
 
