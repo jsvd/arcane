@@ -41,7 +41,8 @@ declare module "@arcane/runtime/rendering" {
       /** Height in world units (pixels at zoom 1). */
       h: number;
       /**
-       * Inline color — auto-creates and caches a 1×1 solid texture.
+       * Plain color in place of a texture. Changing it in every frame costs nothing. With a `shaderId`, each color makes
+       * a 1×1 texture that stays, so give a color that changes to such a shader as a parameter.
        * Ignored if `textureId` is also set (textureId takes priority).
        * Safe to combine with `tileW`/`tileH` (tiling a solid color is a no-op visually).
        */

@@ -64,19 +64,24 @@ export class Floats {
   data = new Float32Array(1024);
   length = 0;
 
-  push(...values: number[]): void {
-    this.append(values);
+  /**
+   * Make room, and return where it starts. Read `data` after this. Sprites and corners are written there one by one,
+   * because they are thousands in each frame, and an array for each of them took most of its time.
+   */
+  add(count: number): number {
+    const start = this.length;
+    this.length += count;
+    if (this.length > this.data.length) {
+      const old = this.data;
+      this.data = new Float32Array(Math.max(old.length * 2, this.length));
+      this.data.set(old);
+    }
+    return start;
   }
 
   append(values: ArrayLike<number>): void {
-    const length = this.length + values.length;
-    if (length > this.data.length) {
-      const old = this.data;
-      this.data = new Float32Array(Math.max(old.length * 2, length));
-      this.data.set(old);
-    }
-    this.data.set(values, this.length);
-    this.length = length;
+    const start = this.add(values.length);
+    this.data.set(values, start);
   }
 }
 
@@ -183,9 +188,11 @@ function planMask(masks: Pass["masks"], id: number, places: Place[], numbers: Fr
   return batches;
 }
 
-/** A sprite or shape of a pass: where it is in its buffer, and what orders it. */
+/** A sprite of a pass, or shapes that follow each other in one layer: where it is in its buffer, and what orders it. */
 type Item = {
   kind: Batch["kind"]; data: Float32Array; ints: Int32Array; at: number; layer: number;
+  /** Where the last of its shapes ends. */
+  end?: number;
   /** Its mask counted from 1, or 0. */
   mask: number;
   /** For the depth buffer: greater is nearer. 0 without a depth. */
@@ -218,8 +225,11 @@ function sortDraws(all: readonly Draws[], numbers: FrameNumbers, soft: ReadonlyS
     const places = new Int32Array(draws.places.buffer, draws.places.byteOffset, draws.places.length);
     for (let at = 0; at < places.length; at += PLACE_STRIDE) sprites[before + places[at]].place = draws.places.subarray(at, at + PLACE_STRIDE);
     if (draws.vertices.length) numbers.vertices.append(draws.vertices);
-    for (let at = 0; at < draws.shapes.length; at += SHAPE_STRIDE) {
-      shapes.push({ kind: "shapes", data: draws.shapes, ints, at, layer: draws.shapes[at + 1], mask, depth: 0 });
+    for (let at = 0; at < draws.shapes.length;) {
+      const first = at;
+      const layer = draws.shapes[at + 1];
+      while (at < draws.shapes.length && draws.shapes[at + 1] === layer) at += SHAPE_STRIDE;
+      shapes.push({ kind: "shapes", data: draws.shapes, ints, at: first, end: at, layer, mask, depth: 0 });
     }
     for (const shape of draws.sdf) sdf.push({ kind: "sdf", ...NO_DATA, layer: shape.layer, mask, depth: 0, sdf: shape });
   });
@@ -296,7 +306,7 @@ function addDraw(batches: Batch[], item: Item, place: Place, { instances, corner
   }
   if (item.kind === "shapes") {
     const first = corners.length / CORNER_FLOATS;
-    addShape(item.data, item.at, corners);
+    for (let at = item.at; at < item.end!; at += SHAPE_STRIDE) addShape(item.data, at, corners);
     const count = corners.length / CORNER_FLOATS - first;
     if (follows) last.count += count;
     else if (count) batches.push({ kind: "shapes", ...place, first, count });
@@ -323,33 +333,46 @@ function addDraw(batches: Batch[], item: Item, place: Place, { instances, corner
 function addSprite({ data: s, ints, at, state }: Item, depth: number, instances: Floats): void {
   const flags = ints[at + 17];
   // The slots of the UVs say which mesh it is
-  const [u, v, w, h] = state!.mesh ? [0, 0, 1, 1] : [s[at + 6], s[at + 7], s[at + 8], s[at + 9]];
+  const isMesh = state!.mesh > 0;
+  const u = isMesh ? 0 : s[at + 6], v = isMesh ? 0 : s[at + 7], w = isMesh ? 1 : s[at + 8], h = isMesh ? 1 : s[at + 9];
   const flipX = flags & FLIP_X;
   const flipY = flags & FLIP_Y;
-  instances.push(
-    s[at + 1], s[at + 2], s[at + 3], s[at + 4],
-    flipX ? u + w : u, flipY ? v + h : v, flipX ? -w : w, flipY ? -h : h,
-    s[at + 10], s[at + 11], s[at + 12], s[at + 13] * s[at + 18],
-    s[at + 14], s[at + 15], s[at + 16], depth,
-  );
+  const i = instances.add(INSTANCE_FLOATS);
+  const { data } = instances;
+  data[i] = s[at + 1]; // x, y, width and height
+  data[i + 1] = s[at + 2];
+  data[i + 2] = s[at + 3];
+  data[i + 3] = s[at + 4];
+  data[i + 4] = flipX ? u + w : u;
+  data[i + 5] = flipY ? v + h : v;
+  data[i + 6] = flipX ? -w : w;
+  data[i + 7] = flipY ? -h : h;
+  data[i + 8] = s[at + 10]; // Tint
+  data[i + 9] = s[at + 11];
+  data[i + 10] = s[at + 12];
+  data[i + 11] = s[at + 13] * s[at + 18];
+  data[i + 12] = s[at + 14]; // Rotation and origin
+  data[i + 13] = s[at + 15];
+  data[i + 14] = s[at + 16];
+  data[i + 15] = depth;
 }
 
 function addPlace(place: Float32Array, places: Floats): void {
   const [x0, y0, bottom, x1, y1, top] = place.subarray(2);
   // An integer among the floats
   const upright = new Int32Array(place.buffer, place.byteOffset + 4, 1)[0];
-  places.push(x0, y0, bottom, upright, x1, y1, top, 0);
+  places.append([x0, y0, bottom, upright, x1, y1, top, 0]);
 }
 
 const LINE = 1;
 
 function addShape(s: Float32Array, at: number, corners: Floats): void {
-  const [r, g, b, a, x1, y1, x2, y2, p4, p5] = s.subarray(at + 2, at + SHAPE_STRIDE);
-  const corner = (x: number, y: number) => corners.push(x, y, r, g, b, a);
+  const x1 = s[at + 6], y1 = s[at + 7], x2 = s[at + 8], y2 = s[at + 9], p4 = s[at + 10], p5 = s[at + 11];
   if (s[at] !== LINE) {
-    corner(x1, y1);
-    corner(x2, y2);
-    corner(p4, p5);
+    const i = corners.add(3 * CORNER_FLOATS);
+    setCorner(corners.data, i, x1, y1, s, at);
+    setCorner(corners.data, i + CORNER_FLOATS, x2, y2, s, at);
+    setCorner(corners.data, i + 2 * CORNER_FLOATS, p4, p5, s, at);
     return;
   }
   // A line is a quad, half the thickness to each side
@@ -357,12 +380,23 @@ function addShape(s: Float32Array, at: number, corners: Floats): void {
   if (length < 1e-8) return;
   const nx = -(y2 - y1) / length * p4 / 2;
   const ny = (x2 - x1) / length * p4 / 2;
-  corner(x1 + nx, y1 + ny);
-  corner(x1 - nx, y1 - ny);
-  corner(x2 - nx, y2 - ny);
-  corner(x1 + nx, y1 + ny);
-  corner(x2 - nx, y2 - ny);
-  corner(x2 + nx, y2 + ny);
+  const i = corners.add(6 * CORNER_FLOATS);
+  setCorner(corners.data, i, x1 + nx, y1 + ny, s, at);
+  setCorner(corners.data, i + CORNER_FLOATS, x1 - nx, y1 - ny, s, at);
+  setCorner(corners.data, i + 2 * CORNER_FLOATS, x2 - nx, y2 - ny, s, at);
+  setCorner(corners.data, i + 3 * CORNER_FLOATS, x1 + nx, y1 + ny, s, at);
+  setCorner(corners.data, i + 4 * CORNER_FLOATS, x2 - nx, y2 - ny, s, at);
+  setCorner(corners.data, i + 5 * CORNER_FLOATS, x2 + nx, y2 + ny, s, at);
+}
+
+/** Write a corner of the shape at `at`, with its color. */
+function setCorner(data: Float32Array, i: number, x: number, y: number, s: Float32Array, at: number): void {
+  data[i] = x;
+  data[i + 1] = y;
+  data[i + 2] = s[at + 2];
+  data[i + 3] = s[at + 3];
+  data[i + 4] = s[at + 4];
+  data[i + 5] = s[at + 5];
 }
 
 /** Column-major matrix from world units or viewport pixels to the screen, as `view_proj` in camera.rs makes it. */

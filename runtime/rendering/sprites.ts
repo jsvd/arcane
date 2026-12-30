@@ -1,17 +1,42 @@
 import type { SpriteOptions } from "./types.ts";
 import { getCamera } from "./camera.ts";
-import { _pinkFor, createSolidTexture } from "./texture.ts";
+import { _pinkFor, createSolidTexture, PLAIN } from "./texture.ts";
 import { _warnColor } from "../ui/colors.ts";
 import { resolveScreenSpace } from "./context.ts";
 import { clearWindowSprites, checkLayer, drawPass, useShader } from "../host/frame.ts";
 import { BLEND_SHIFT, FLIP_X, FLIP_Y, HAS_DEPTH, MATERIAL_SHIFT, REPEAT, SPRITE_STRIDE } from "../host/layout.ts";
 
-// --- Color texture cache (moved from game/color-sprite.ts) ---
-/** @internal Color texture cache. Keyed by "r_g_b_a" string. */
+type Rgba = { r: number; g: number; b: number; a: number };
+const WHITE: Rgba = { r: 1, g: 1, b: 1, a: 1 };
+
+// --- Plain colors ---
+
+/** Texture of all plain colors. */
+let whitePixel: number | undefined;
+
+/** A channel as one of the 256 values of a texture. */
+const channel = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 255) / 255;
+/** Both ways between a color and the light that shaders calculate with, as `to_linear` in color.wgsl. */
+const toLight = (c: number) => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+const toColor = (l: number) => l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055;
+
+/**
+ * @internal A color as a sprite shows it: one white pixel with a tint. A texture for each color would stay for good,
+ * and a color that fades is a new one in every frame. It would also keep neighbors out of one draw call.
+ */
+export function _plain(color: Omit<Rgba, "a"> & { a?: number }, tint: Rgba = WHITE): { textureId: number; tint: Rgba } {
+  whitePixel ??= createSolidTexture(PLAIN, WHITE);
+  const [r, g, b, a] = [channel(color.r), channel(color.g), channel(color.b), channel(color.a ?? 1)];
+  if (tint.r === 1 && tint.g === 1 && tint.b === 1) return { textureId: whitePixel, tint: { r, g, b, a: a * tint.a } };
+  // A shader multiplies light, not colors
+  const both = (c: number, t: number) => toColor(toLight(c) * toLight(t));
+  return { textureId: whitePixel, tint: { r: both(r, tint.r), g: both(g, tint.g), b: both(b, tint.b), a: a * tint.a } };
+}
+
+/** Colors for custom shaders, which read the texture and may ignore the tint. Keyed by "r_g_b_a" string. */
 const _colorTexCache = new Map<string, number>();
 
-/** @internal Get or create a cached solid texture for a color. */
-function getColorTex(color: { r: number; g: number; b: number; a: number }): number {
+function getColorTex(color: Rgba): number {
   const key = `${color.r}_${color.g}_${color.b}_${color.a ?? 1}`;
   let tex = _colorTexCache.get(key);
   if (tex !== undefined) return tex;
@@ -63,9 +88,11 @@ const blendModeMap: Record<string, number> = {
 export function drawSprite(opts: SpriteOptions): void {
   // --- Resolve texture from color if needed ---
   let resolvedTexId = opts.textureId;
+  let tint = opts.tint ?? WHITE;
   if (resolvedTexId === undefined && opts.color) {
     _warnColor(opts.color, "drawSprite");
-    resolvedTexId = getColorTex(opts.color);
+    if (opts.shaderId) resolvedTexId = getColorTex(opts.color);
+    else ({ textureId: resolvedTexId, tint } = _plain(opts.color, tint));
   }
   if (resolvedTexId === undefined) {
     // No texture and no color — no-op with a one-time warning
@@ -104,7 +131,7 @@ export function drawSprite(opts: SpriteOptions): void {
 
     // Recursively call drawSprite without shadow to avoid infinite loop
     drawSprite({
-      textureId: resolvedTexId,
+      textureId: opts.textureId,
       color: opts.color,
       x: opts.x + shadowOffsetX,
       y: shadowY,
@@ -130,7 +157,6 @@ export function drawSprite(opts: SpriteOptions): void {
   const ss = resolveScreenSpace(opts.screenSpace);
 
   const uv = resolvedUV ?? { x: 0, y: 0, w: 1, h: 1 };
-  const tint = opts.tint ?? { r: 1, g: 1, b: 1, a: 1 };
 
   let x = opts.x;
   let y = opts.y;

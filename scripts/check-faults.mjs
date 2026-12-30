@@ -60,6 +60,7 @@ const RUIN_LEVEL = "demos/two-storey-ruin/level.test.ts";
 const TRANSFER = "demos/verified-transfer/verified-transfer.test.ts";
 const ASSETS = "runtime/assets/build.test.ts";
 const COMPARE = "runtime/assets/compare.test.ts";
+const SPRITE_COLOR = "runtime/rendering/sprites-color.test.ts";
 const ATLAS = "runtime/rendering/atlas.test.ts";
 const MASK = "runtime/rendering/mask.test.ts";
 const SHAPES = "runtime/ui/shapes.test.ts";
@@ -2332,11 +2333,19 @@ const faults = [
     caughtBy: [[BROWSER, "draw shapes into one layer at a time, so a step has one batch of them", /./]],
   },
   {
+    name: "texture-for-each-color",
+    breaks: "Every color of a plain sprite makes a texture that stays, so a color that fades fills the memory",
+    file: "runtime/rendering/sprites.ts",
+    from: "if (opts.shaderId) resolvedTexId",
+    to: "if (true) resolvedTexId",
+    caughtBy: [[SPRITE_COLOR, "uses one texture for all colors, also in widgets, so that a color that fades makes no new ones", /./]],
+  },
+  {
     name: "browser-mesh-garbled",
     breaks: "A mesh is drawn with its ID as a texture coordinate",
     file: "runtime/browser/plan.ts",
-    from: "state!.mesh ? [0, 0, 1, 1]",
-    to: "false ? [0, 0, 1, 1]",
+    from: "const isMesh = state!.mesh > 0;",
+    to: "const isMesh = false;",
     caughtBy: [[BROWSER, "know which mesh to draw, and where its vertices are", /./]],
   },
   {

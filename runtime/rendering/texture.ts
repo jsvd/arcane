@@ -38,6 +38,9 @@ export function loadTexture(
   return image(path, options);
 }
 
+/** @internal Name of the white texture that shows its tint as a plain color. Recorded frames know it by this. */
+export const PLAIN = "__plain";
+
 /**
  * Create a 1x1 solid-color texture. Useful for rectangles, placeholder sprites,
  * and UI elements. Cached by name -- creating the same name twice returns the same handle.
