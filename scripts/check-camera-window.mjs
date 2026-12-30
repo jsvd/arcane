@@ -5,7 +5,7 @@
 // Needs a GPU or a software driver, and xvfb-run on Linux, like smoke-demos.mjs.
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { decodePng, openWindow, root } from "./agent/window.mjs";
+import { decodeWindow, openWindow, root } from "./agent/window.mjs";
 
 const window = await openWindow(join(root, "scripts/agent/camera.ts"));
 try {
@@ -19,7 +19,7 @@ try {
   ];
   for (const [name, key, corners] of views) {
     const { image } = await window.call("play_frames", { steps: [{ frames: 1, keys: [key] }], capture: true });
-    const { at } = decodePng(image);
+    const { at } = decodeWindow(image);
     // The middle of each 10 by 10 cell, so that edges do not matter
     const lit = [];
     for (let y = 5; y < height; y += 10) for (let x = 5; x < width; x += 10) if (at(x, y)[0] > 127) lit.push(`${x},${y}`);

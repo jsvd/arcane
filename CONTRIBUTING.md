@@ -84,7 +84,7 @@ Nothing may fail before you submit a pull request. Report what was skipped. A sk
 
 #### On macOS and Windows
 
-`node scripts/verify.mjs` works there too. `gpu` and `windows` use the graphics of the computer and open their windows on its screen. `windows` compares pixels at scale 1, so it fails on a Retina display. **On Windows run it in Git Bash**, which comes with [Git](https://git-scm.com). The checks are shell commands, and in PowerShell `bash` may be the one of WSL. Making and playing a game needs no Git Bash.
+`node scripts/verify.mjs` works there too. `gpu` and `windows` use the graphics of the computer and open their windows on its screen. `windows` takes the scale of the screen from its pictures, so it also passes on a Retina display. On Linux, `WINIT_X11_SCALE_FACTOR=2` in front of one of its commands opens a window like one there, and `windows` runs six of them that way too. **On Windows run it in Git Bash**, which comes with [Git](https://git-scm.com). The checks are shell commands, and in PowerShell `bash` may be the one of WSL. Making and playing a game needs no Git Bash.
 
 [platforms.yml](.github/workflows/platforms.yml) runs the checks on both systems on GitHub's computers, when a pull request changes Rust code and on request. If you change paths, processes or shaders in another way, start it on your branch with `gh workflow run platforms.yml --ref <branch>`.
 

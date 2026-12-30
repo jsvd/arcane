@@ -9,7 +9,7 @@ import { FRAMES } from "../demos/two-storey-ruin/bridge-frames.ts";
 import { frameText, namedColor } from "../demos/two-storey-ruin/bridge.ts";
 import { RUIN_VIEW } from "../demos/two-storey-ruin/ruin.ts";
 import { spaceToPixels } from "../runtime/spatial/index.ts";
-import { decodePng, openWindow, root } from "./agent/window.mjs";
+import { decodePng, decodeWindow, openWindow, root } from "./agent/window.mjs";
 
 const FAILED = /\[frame\] Error|panicked|\[watchdog\]|Render error/;
 
@@ -30,14 +30,14 @@ await withWindow("scripts/agent/bridge-window.ts", async (window) => {
   const picture = async (...keys) => {
     const { body, image } = await window.call("play_frames", { steps: [{ keys, frames: 2 }], capture: true });
     assert.equal(body.ok, true, JSON.stringify(body));
-    return { ...decodePng(image), camera: body.probes.camera };
+    return { ...decodePng(image), scale: decodeWindow(image).scale, camera: body.probes.camera };
   };
 
   for (const [i, frame] of FRAMES.entries()) {
     for (const key of ["a", "b", "c"]) {
-      const { at, width, height, camera } = await picture(String(i + 1), key);
+      const { at, width, height, scale, camera } = await picture(String(i + 1), key);
       const text = frameText((x, y) => {
-        const [sx, sy] = [Math.floor((x - camera.x) * camera.zoom), Math.floor((y - camera.y) * camera.zoom)];
+        const [sx, sy] = [x - camera.x, y - camera.y].map((along) => Math.floor(along * camera.zoom * scale));
         assert.ok(sx >= 0 && sy >= 0 && sx < width && sy < height, `(${x}, ${y}) is not in view of camera ${key}`);
         return namedColor(...at(sx, sy));
       });
@@ -51,7 +51,8 @@ await withWindow("scripts/agent/bridge-window.ts", async (window) => {
   for (let y = 0; y < hud.height; y++) {
     for (let x = 0; x < hud.width; x++) {
       const [now, before] = [hud.at(x, y), plain.at(x, y)];
-      const inside = x >= 300 && x < 360 && y >= 200 && y < 240;
+      const [left, top] = [x / hud.scale, y / hud.scale];
+      const inside = left >= 300 && left < 360 && top >= 200 && top < 240;
       if (inside && before.some((channel) => channel > 0)) covered++;
       if (now.some((channel, i) => channel !== (inside ? 255 : before[i]))) assert.fail(`${now} at ${x}, ${y} with the HUD, ${before} without`);
     }

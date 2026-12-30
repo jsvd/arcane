@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "../runtime/testing/harness.ts";
+import { each } from "./verify.mjs";
 
 const module = new URL("./verify.mjs", import.meta.url);
 const script = fileURLToPath(module);
@@ -30,6 +31,16 @@ describe("scripts/verify.mjs", () => {
     assert.match(stdout, /the reason/);
     assert.match(stdout, /^passed +good /m);
     assert.match(stdout, /^1 passed: good\n1 failed: bad\n\nFAILED\n$/m);
+  });
+
+  it("runs every command of a check after one that failed, and names those that failed or could not run", () => {
+    const of = (...commands) => verify([{ name: "windows", what: "Many", run: each(commands) }]);
+    const { status, stdout } = of("echo one", "echo two; exit 3", "echo three; exit 77", "false | cat", "echo four");
+    assert.equal(status, 1);
+    assert.match(stdout, /one\n.*\n +two\n.*\n +three\n.*\n.*\n +four\n/);
+    assert.match(stdout, /Could not run:\n +echo three; exit 77\n +Failed:\n +echo two; exit 3\n +false \| cat\n/);
+    assert.match(of("echo one", "exit 77").stdout, /^skipped +windows .*a part could not run/m);
+    assert.equal(of("echo one", "echo two").status, 0);
   });
 
   it("fails if the first command of a pipe fails", () => {
