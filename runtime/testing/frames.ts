@@ -18,6 +18,7 @@ import {
 } from "../host/layout.ts";
 import type { AudioCommand, Draws, FrameInput, FrameOutput, Lighting, Mist, Pass, SdfShape } from "../host/types.ts";
 import { _finishFrame } from "../rendering/loop.ts";
+import { PLAIN } from "../rendering/texture.ts";
 import type { Box } from "../spatial/types.ts";
 
 /** Where something was drawn. */
@@ -44,7 +45,7 @@ export type DrawnMask = {
 /** One textured quad: a sprite, a glyph, a tile or a part of a UI widget. */
 export type DrawnSprite = DrawnIn & {
   textureId: number;
-  /** The color of a solid texture, 0.0-1.0. Undefined for images. */
+  /** What `drawSprite()` or a widget got as its color, times its tint, or the color of a solid texture. 0.0-1.0. Undefined for images. */
   color?: { r: number; g: number; b: number; a: number };
   x: number;
   y: number;
@@ -285,13 +286,18 @@ function decodeSprites(host: HeadlessHost, draws: Draws, uses: DrawnShader[]): O
   return decodeRecords(host, draws, uses, false);
 }
 
+/** A channel without the error of four bytes, so that 0.2 is 0.2. */
+const byte = (value: number) => Math.round(value * 255) / 255;
+
 function decodeRecords(host: HeadlessHost, draws: Draws, uses: DrawnShader[], meshes: boolean): Omit<DrawnSprite, keyof DrawnIn>[] {
   const { floats, ints, starts } = recordsOf(draws, meshes);
   const places = decodePlaces(draws.places);
   return starts.map((i) => {
     const asset = host.texture(ints[i]);
-    const color = asset?.type === "color"
-      ? { r: asset.r / 255, g: asset.g / 255, b: asset.b / 255, a: asset.a / 255 }
+    const isPlain = asset?.type === "color" && asset.name === PLAIN;
+    const tint = { r: floats[i + 10], g: floats[i + 11], b: floats[i + 12], a: floats[i + 13] };
+    const color = isPlain ? { r: byte(tint.r), g: byte(tint.g), b: byte(tint.b), a: byte(tint.a) }
+      : asset?.type === "color" ? { r: asset.r / 255, g: asset.g / 255, b: asset.b / 255, a: asset.a / 255 }
       : undefined;
     const flags = ints[i + 17];
     const materialId = (flags & ~HAS_MESH) >>> MATERIAL_SHIFT;
@@ -302,7 +308,7 @@ function decodeRecords(host: HeadlessHost, draws: Draws, uses: DrawnShader[], me
       x: floats[i + 1], y: floats[i + 2], w: floats[i + 3], h: floats[i + 4],
       layer: ints[i + 5] | 0,
       uv: { x: floats[i + 6], y: floats[i + 7], w: floats[i + 8], h: floats[i + 9] },
-      tint: { r: floats[i + 10], g: floats[i + 11], b: floats[i + 12], a: floats[i + 13] },
+      tint: isPlain ? { r: 1, g: 1, b: 1, a: 1 } : tint,
       rotation: floats[i + 14], originX: floats[i + 15], originY: floats[i + 16],
       flipX: (flags & FLIP_X) !== 0, flipY: (flags & FLIP_Y) !== 0,
       ...(flags & HAS_DEPTH && { depth: floats[i + 19] }),

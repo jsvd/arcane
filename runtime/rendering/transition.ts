@@ -26,8 +26,7 @@
  * ```
  */
 
-import { drawSprite } from "./sprites.ts";
-import { createSolidTexture } from "./texture.ts";
+import { _plain, drawSprite } from "./sprites.ts";
 import { getViewportSize } from "./input.ts";
 import { _refuseEffectInRule } from "../sim/rule-scope.ts";
 
@@ -68,17 +67,6 @@ let color = { r: 0, g: 0, b: 0 };
 let layer = 250;
 let midpointAction: (() => void) | null = null;
 let onCompleteAction: (() => void) | null = null;
-
-/** Solid color texture cache for the overlay. */
-const texCache = new Map<string, number>();
-function getColorTex(r: number, g: number, b: number): number {
-  const key = `trans_${r}_${g}_${b}`;
-  let t = texCache.get(key);
-  if (t !== undefined) return t;
-  t = createSolidTexture(key, { r, g, b, a: 1 });
-  texCache.set(key, t);
-  return t;
-}
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -221,10 +209,10 @@ export function _resetScreenTransition(): void {
 // ---------------------------------------------------------------------------
 
 function drawFade(progress: number): void {
-  const tex = getColorTex(color.r, color.g, color.b);
+  const plain = _plain(color);
   const { width: vpW, height: vpH } = getViewportSize();
   drawSprite({
-    textureId: tex,
+    ...plain,
     x: 0,
     y: 0,
     w: vpW,
@@ -236,11 +224,11 @@ function drawFade(progress: number): void {
 }
 
 function drawWipe(progress: number): void {
-  const tex = getColorTex(color.r, color.g, color.b);
+  const plain = _plain(color);
   const { width: vpW, height: vpH } = getViewportSize();
   const wipeW = vpW * progress;
   drawSprite({
-    textureId: tex,
+    ...plain,
     x: 0,
     y: 0,
     w: wipeW,
@@ -254,7 +242,7 @@ function drawCircleIris(progress: number): void {
   // Approximate a circle iris with overlapping rects forming a frame.
   // At progress=1, the entire screen is covered. At progress=0, nothing.
   // We draw 4 rects leaving a circular hole approximated by border insets.
-  const tex = getColorTex(color.r, color.g, color.b);
+  const plain = _plain(color);
   const { width: vpW, height: vpH } = getViewportSize();
   const maxRadius = Math.sqrt((vpW / 2) ** 2 + (vpH / 2) ** 2);
   const radius = maxRadius * (1 - progress);
@@ -263,32 +251,32 @@ function drawCircleIris(progress: number): void {
   // Top
   const topH = Math.max(0, vpH / 2 - radius);
   if (topH > 0) {
-    drawSprite({ textureId: tex, x: 0, y: 0, w: vpW, h: topH, layer, screenSpace: true });
+    drawSprite({ ...plain, x: 0, y: 0, w: vpW, h: topH, layer, screenSpace: true });
   }
   // Bottom
   const botY = vpH / 2 + radius;
   const botH = Math.max(0, vpH - botY);
   if (botH > 0) {
-    drawSprite({ textureId: tex, x: 0, y: botY, w: vpW, h: botH, layer, screenSpace: true });
+    drawSprite({ ...plain, x: 0, y: botY, w: vpW, h: botH, layer, screenSpace: true });
   }
   // Left
   const leftW = Math.max(0, vpW / 2 - radius);
   const midTop = topH;
   const midH = vpH - topH - botH;
   if (leftW > 0 && midH > 0) {
-    drawSprite({ textureId: tex, x: 0, y: midTop, w: leftW, h: midH, layer, screenSpace: true });
+    drawSprite({ ...plain, x: 0, y: midTop, w: leftW, h: midH, layer, screenSpace: true });
   }
   // Right
   const rightX = vpW / 2 + radius;
   const rightW = Math.max(0, vpW - rightX);
   if (rightW > 0 && midH > 0) {
-    drawSprite({ textureId: tex, x: rightX, y: midTop, w: rightW, h: midH, layer, screenSpace: true });
+    drawSprite({ ...plain, x: rightX, y: midTop, w: rightW, h: midH, layer, screenSpace: true });
   }
 }
 
 function drawDiamond(progress: number): void {
   // Similar to circleIris but with diamond shape — approximate with 4 triangular rects
-  const tex = getColorTex(color.r, color.g, color.b);
+  const plain = _plain(color);
   const { width: vpW, height: vpH } = getViewportSize();
   const maxSize = Math.max(vpW, vpH);
   const holeSize = maxSize * (1 - progress);
@@ -302,26 +290,26 @@ function drawDiamond(progress: number): void {
   // Top region
   const topH = Math.max(0, cy - halfH);
   if (topH > 0) {
-    drawSprite({ textureId: tex, x: 0, y: 0, w: vpW, h: topH, layer, screenSpace: true });
+    drawSprite({ ...plain, x: 0, y: 0, w: vpW, h: topH, layer, screenSpace: true });
   }
   // Bottom region
   const botY = cy + halfH;
   const botH = Math.max(0, vpH - botY);
   if (botH > 0) {
-    drawSprite({ textureId: tex, x: 0, y: botY, w: vpW, h: botH, layer, screenSpace: true });
+    drawSprite({ ...plain, x: 0, y: botY, w: vpW, h: botH, layer, screenSpace: true });
   }
   // Left region (middle strip)
   const leftW = Math.max(0, cx - halfW);
   const midTop = topH;
   const midH = vpH - topH - botH;
   if (leftW > 0 && midH > 0) {
-    drawSprite({ textureId: tex, x: 0, y: midTop, w: leftW, h: midH, layer, screenSpace: true });
+    drawSprite({ ...plain, x: 0, y: midTop, w: leftW, h: midH, layer, screenSpace: true });
   }
   // Right region (middle strip)
   const rightX = cx + halfW;
   const rightW = Math.max(0, vpW - rightX);
   if (rightW > 0 && midH > 0) {
-    drawSprite({ textureId: tex, x: rightX, y: midTop, w: rightW, h: midH, layer, screenSpace: true });
+    drawSprite({ ...plain, x: rightX, y: midTop, w: rightW, h: midH, layer, screenSpace: true });
   }
 }
 
@@ -330,7 +318,7 @@ function drawPixelate(progress: number): void {
   // At progress=1, rects are huge = solid color. At progress=0, invisible.
   if (progress <= 0) return;
 
-  const tex = getColorTex(color.r, color.g, color.b);
+  const plain = _plain(color);
   const { width: vpW, height: vpH } = getViewportSize();
 
   // Grid size ranges from 2x2 (almost invisible) to screen-filling
@@ -341,7 +329,7 @@ function drawPixelate(progress: number): void {
   // For large block sizes, just draw a single rect
   if (blockSize >= Math.min(vpW, vpH) / 2) {
     drawSprite({
-      textureId: tex,
+      ...plain,
       x: 0,
       y: 0,
       w: vpW,
@@ -364,7 +352,7 @@ function drawPixelate(progress: number): void {
       const sw = Math.min(blockSize, vpW - sx);
       const sh = Math.min(blockSize, vpH - sy);
       drawSprite({
-        textureId: tex,
+        ...plain,
         x: sx,
         y: sy,
         w: sw,

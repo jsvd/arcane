@@ -70,6 +70,18 @@ describe("the draw calls of a browser", () => {
     ]);
   });
 
+  it("are one for plain colors that follow each other, and one for shapes that do", () => {
+    const planned = plan(() => {
+      for (let i = 0; i < 5; i++) R.drawSprite({ color: { r: i / 5, g: 0, b: 1, a: 1 }, x: i, y: 0, w: 1, h: 1 });
+      drawTriangle(0, 0, 1, 0, 0, 1, { layer: 2, color: { r: 0.5, g: 0.25, b: 1, a: 0.5 } });
+      drawTriangle(5, 0, 1, 0, 0, 1, { layer: 1 });
+      drawLine(0, 0, 4, 0, { layer: 2, thickness: 2 });
+    });
+    assert.deepEqual(planned.batches.map(({ kind, count }) => [kind, count]), [["sprites", 5], ["shapes", 12]]);
+    const corner = (i: number) => [...planned.corners.data.subarray(i * CORNER_FLOATS, (i + 1) * CORNER_FLOATS)];
+    assert.deepEqual([corner(0), corner(3), corner(6)], [[5, 0, 1, 1, 1, 1], [0, 0, 0.5, 0.25, 1, 0.5], [0, 1, 1, 1, 1, 1]]);
+  });
+
   it("draw sprites with a depth over those without one, first those that are cut out", () => {
     const glass = R.createSolidTexture("plan glass", { r: 0, g: 0, b: 1, a: 0.5 });
     const planned = plan(() => {

@@ -2331,6 +2331,12 @@
         "runtime/agent/ask.test.ts > still warns about tests when it knows none"
       ]
     },
+    "texture-for-each-color": {
+      "breaks": "Every color of a plain sprite makes a texture that stays, so a color that fades fills the memory",
+      "caughtBy": [
+        "runtime/rendering/sprites-color.test.ts > uses one texture for all colors, also in widgets, so that a color that fades makes no new ones"
+      ]
+    },
     "through-the-ceiling": {
       "breaks": "Going up looks only at the room at the top, so a floor in between does not stop it",
       "caughtBy": [

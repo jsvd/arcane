@@ -711,7 +711,7 @@ declare module "@arcane/runtime/testing" {
   /** One textured quad: a sprite, a glyph, a tile or a part of a UI widget. */
   export type DrawnSprite = DrawnIn & {
       textureId: number;
-      /** The color of a solid texture, 0.0-1.0. Undefined for images. */
+      /** What `drawSprite()` or a widget got as its color, times its tint, or the color of a solid texture. 0.0-1.0. Undefined for images. */
       color?: {
           r: number;
           g: number;

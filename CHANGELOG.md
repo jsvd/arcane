@@ -4,6 +4,16 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **A browser takes less time for each picture** — sprites and shapes reach the graphics card without a small array for each corner. A real game with much foam and many shadows takes 5 to 6 ms of script for a picture in place of 13 to 15, on the same computer
+- **What a test sees of a plain color** — a sprite of a recorded frame has as its `color` what `drawSprite()` got as `color` times its `tint`, and then a white `tint`. Before, both were apart. They have the same `textureId` now, whatever their color
+
+### Fixed
+
+- **Colors that fade no longer fill the memory** — `drawSprite({ color })`, `drawRect()`, `drawPanel()`, `drawBar()`, `drawLabel()` and screen transitions made a texture for every new color, which stayed until the game ended. All colors are one texture now, so boxes that follow each other also share a draw call: a map with many boxes takes 46 in place of 391. Only a sprite with a color and a `shaderId` still makes one for each color, because the shader reads it
+- **A color above 1.0 in a browser** — it stays the brightest one, as in a window. Before, it came out dark
+
 ### Added
 
 - **A shader of your own on a frame sheet** — `drawSheetFrame(hero, "walk", 0, { x, y, shaderId })`. The shader gets the color of the figure from `sheet_color(in.tex_coords)`, so it can draw cracks, light or water exactly where the figure is. Every custom shader has this function, so one of yours cannot have the same name. `flipY` turns a figure upside down around its pivot, also in `placeSheetPoint()`. See [Animation](templates/default/docs/animation.md#a-shader-for-a-large-figure)

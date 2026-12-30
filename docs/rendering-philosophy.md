@@ -126,7 +126,7 @@ drawRectangle(100, 100, 50, 50, { color: rgb(255, 0, 0), layer: 5 });
 ```ts
 drawSprite({ color: rgb(255, 0, 0), x: 100, y: 100, w: 50, h: 50, layer: 5 });
 ```
-- Pass `color` instead of `textureId`; a 1x1 solid texture is auto-cached per color
+- Pass `color` instead of `textureId`. All colors share one texture and one draw call, and a color may change in every frame
 - Default layer: 0
 - Supports screenSpace, rotation, flip, opacity, blend mode
 
@@ -134,7 +134,7 @@ drawSprite({ color: rgb(255, 0, 0), x: 100, y: 100, w: 50, h: 50, layer: 5 });
 ```ts
 drawRect(100, 100, 50, 50, { color: rgb(255, 0, 0), layer: 90, screenSpace: true });
 ```
-- Also creates/caches a solid texture internally
+- Uses the same texture
 - Default layer: **90** (designed for UI)
 - Supports screenSpace
 - No rotation/flip/blend mode
@@ -201,7 +201,7 @@ MSDF is significantly higher quality. Use it for anything player-facing that sho
 
 Games built by agents often look like simple colored polygons because:
 
-1. **No textures loaded** — Agent defaults to `drawSprite({ color })` which creates 1x1 solid textures. Everything is flat rectangles.
+1. **No textures loaded** — Agent defaults to `drawSprite({ color })` without textures. Everything is flat rectangles.
 
 2. **Bitmap text** — The bitmap font is 8x8 pixels. At scale 1 it's tiny. At scale 4 it's blocky. The default MSDF font stays crisp.
 
