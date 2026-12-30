@@ -1,21 +1,8 @@
 import type { Color, RectOptions, PanelOptions, BarOptions, LabelOptions } from "./types.ts";
-import { drawSprite } from "../rendering/sprites.ts";
-import { createSolidTexture } from "../rendering/texture.ts";
+import { _plain, drawSprite } from "../rendering/sprites.ts";
 import { drawText, measureText } from "../rendering/text.ts";
 import { _warnColor } from "./colors.ts";
 import { resolveScreenSpace } from "../rendering/context.ts";
-
-/** Cache solid textures by color key to avoid re-creating them every frame. */
-const textureCache = new Map<string, number>();
-
-function getColorTexture(color: Color): number {
-  const key = `${color.r}_${color.g}_${color.b}_${color.a}`;
-  let tex = textureCache.get(key);
-  if (tex !== undefined) return tex;
-  tex = createSolidTexture(key, color);
-  textureCache.set(key, tex);
-  return tex;
-}
 
 /** Default colors. */
 const WHITE: Color = { r: 1, g: 1, b: 1, a: 1 };
@@ -51,8 +38,7 @@ export function drawRect(
   _warnColor(options?.color, "drawRect");
   const color = options?.color ?? WHITE;
   const layer = options?.layer ?? 90;
-  const tex = getColorTexture(color);
-  drawSprite({ textureId: tex, x, y, w, h, layer, screenSpace: ss });
+  drawSprite({ ..._plain(color), x, y, w, h, layer, screenSpace: ss });
 }
 
 /**
@@ -88,23 +74,23 @@ export function drawPanel(
   const bw = options?.borderWidth ?? 2;
   const layer = options?.layer ?? 90;
 
-  const fillTex = getColorTexture(fillColor);
-  const borderTex = getColorTexture(borderColor);
+  const fill = _plain(fillColor);
+  const border = _plain(borderColor);
 
   // Fill (inset by border width)
-  drawSprite({ textureId: fillTex, x: x + bw, y: y + bw, w: w - 2 * bw, h: h - 2 * bw, layer, screenSpace: ss });
+  drawSprite({ ...fill, x: x + bw, y: y + bw, w: w - 2 * bw, h: h - 2 * bw, layer, screenSpace: ss });
 
   // Top border
-  drawSprite({ textureId: borderTex, x, y, w, h: bw, layer: layer + 1, screenSpace: ss });
+  drawSprite({ ...border, x, y, w, h: bw, layer: layer + 1, screenSpace: ss });
 
   // Bottom border
-  drawSprite({ textureId: borderTex, x, y: y + h - bw, w, h: bw, layer: layer + 1, screenSpace: ss });
+  drawSprite({ ...border, x, y: y + h - bw, w, h: bw, layer: layer + 1, screenSpace: ss });
 
   // Left border
-  drawSprite({ textureId: borderTex, x, y: y + bw, w: bw, h: h - 2 * bw, layer: layer + 1, screenSpace: ss });
+  drawSprite({ ...border, x, y: y + bw, w: bw, h: h - 2 * bw, layer: layer + 1, screenSpace: ss });
 
   // Right border
-  drawSprite({ textureId: borderTex, x: x + w - bw, y: y + bw, w: bw, h: h - 2 * bw, layer: layer + 1, screenSpace: ss });
+  drawSprite({ ...border, x: x + w - bw, y: y + bw, w: bw, h: h - 2 * bw, layer: layer + 1, screenSpace: ss });
 }
 
 /**
@@ -136,24 +122,24 @@ export function drawBar(
   const layer = options?.layer ?? 90;
 
   // Background
-  const bgTex = getColorTexture(bgColor);
-  drawSprite({ textureId: bgTex, x, y, w, h, layer, screenSpace: ss });
+  const bg = _plain(bgColor);
+  drawSprite({ ...bg, x, y, w, h, layer, screenSpace: ss });
 
   // Fill (inset by border if present)
   const inset = bw;
   const fillW = (w - 2 * inset) * ratio;
   if (fillW > 0) {
-    const fillTex = getColorTexture(fillColor);
-    drawSprite({ textureId: fillTex, x: x + inset, y: y + inset, w: fillW, h: h - 2 * inset, layer: layer + 1, screenSpace: ss });
+    const fill = _plain(fillColor);
+    drawSprite({ ...fill, x: x + inset, y: y + inset, w: fillW, h: h - 2 * inset, layer: layer + 1, screenSpace: ss });
   }
 
   // Optional border
   if (borderColor && bw > 0) {
-    const borderTex = getColorTexture(borderColor);
-    drawSprite({ textureId: borderTex, x, y, w, h: bw, layer: layer + 2, screenSpace: ss });
-    drawSprite({ textureId: borderTex, x, y: y + h - bw, w, h: bw, layer: layer + 2, screenSpace: ss });
-    drawSprite({ textureId: borderTex, x, y: y + bw, w: bw, h: h - 2 * bw, layer: layer + 2, screenSpace: ss });
-    drawSprite({ textureId: borderTex, x: x + w - bw, y: y + bw, w: bw, h: h - 2 * bw, layer: layer + 2, screenSpace: ss });
+    const border = _plain(borderColor);
+    drawSprite({ ...border, x, y, w, h: bw, layer: layer + 2, screenSpace: ss });
+    drawSprite({ ...border, x, y: y + h - bw, w, h: bw, layer: layer + 2, screenSpace: ss });
+    drawSprite({ ...border, x, y: y + bw, w: bw, h: h - 2 * bw, layer: layer + 2, screenSpace: ss });
+    drawSprite({ ...border, x: x + w - bw, y: y + bw, w: bw, h: h - 2 * bw, layer: layer + 2, screenSpace: ss });
   }
 }
 

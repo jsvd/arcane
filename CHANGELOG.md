@@ -6,7 +6,7 @@ All notable changes to Arcane are documented here.
 
 ## [0.31.0] - 2026-12-30
 
-**Games whose rules are plain functions run the same on every screen, and shaders have chance that is the same on every graphics card.** In a game for 0.30.0 nothing has to change, unless a shader of yours has a function with one of [these names](docs/upgrading.md#from-030). `arcane upgrade` moves it over.
+**A browser needs less than half the time for each picture of a large game, and games whose rules are plain functions run the same on every screen.** In a game for 0.30.0 nothing has to change, except in two rare cases: a shader that has a function with a name of the engine, and a test that looks at the colors of drawn sprites. [Both are explained](docs/upgrading.md#from-030). `arcane upgrade` moves a game over.
 
 | New | |
 | --- | --- |
@@ -14,6 +14,7 @@ All notable changes to Arcane are documented here.
 | [`random_at()` in shaders](templates/default/docs/shaders.md#chance-in-a-shader) | Chance that is the same on every graphics card |
 | [A shader on a frame sheet](templates/default/docs/animation.md#a-shader-for-a-large-figure) | Cracks, light or water on a large drawn figure |
 | [`arcane web --words`](docs/browser.md#in-other-languages) | What the page itself says, in other languages |
+| Plain colors share one texture | Colors that fade no longer fill the memory, and boxes share a draw call |
 
 ### Added
 
@@ -26,7 +27,14 @@ All notable changes to Arcane are documented here.
 ### Changed
 
 - **`arcane frames` makes smaller sheets** — it cuts each drawing where its shape says, and not every 96 pixels. A figure of 590 frames of 1400 by 854 pixels takes 49.5 MB of texture memory in place of 62.6, with as many draws. The command also needs less memory itself, for that figure 0.8 GB in place of 5. Pack your figures again to have it. Sheets that you have still work, and `arcane frames --check` says that they are old
+- **A browser takes less time for each picture** — sprites and shapes reach the graphics card without a small array for each corner. A real game with much foam and many shadows takes 5 to 6 ms of script for a picture in place of 13 to 15, on the same computer
+- **What a test sees of a plain color** — a sprite of a recorded frame has as its `color` what `drawSprite()` got as `color` times its `tint`, and then a white `tint`. Before, both were apart. They have the same `textureId` now, whatever their color
 - **The audio guide** says why short sounds come late as MP3 on an iPhone, and [what to do](templates/default/docs/audio.md#loading--playing-sounds)
+
+### Fixed
+
+- **Colors that fade no longer fill the memory** — `drawSprite({ color })`, `drawRect()`, `drawPanel()`, `drawBar()`, `drawLabel()` and screen transitions made a texture for every new color, which stayed until the game ended. All colors are one texture now, so boxes that follow each other also share a draw call: a map with many boxes takes 46 in place of 391. Only a sprite with a color and a `shaderId` still makes one for each color, because the shader reads it
+- **A color above 1.0 in a browser** — it stays the brightest one, as in a window. Before, it came out dark
 
 ## [0.30.0] - 2026-12-28
 

@@ -18,6 +18,8 @@ Every custom shader has new functions now. If one of yours has the same name, th
 grep -rnE "fn (random_at|sheet_(color|byte|pixel|blended))\b" src
 ```
 
+**A test that looks at recorded sprites** may have to expect something else for `drawSprite({ color })`. The sprite now has as its `color` the color times the `tint`, and a white `tint`. All plain colors have the same `textureId`. The picture is the same.
+
 Pack your frame sheets again with `arcane frames`, and they take less memory. The old ones still work.
 
 ## From 0.28
