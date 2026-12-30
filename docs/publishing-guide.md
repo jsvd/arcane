@@ -128,10 +128,11 @@ gh release create vX.Y.Z --verify-tag --title "Arcane vX.Y.Z" --notes-file /tmp/
 
 The second `sed` makes the links absolute, because the page of a release has no `docs/` beside it. Read `/tmp/notes.md` before you use it. Then record the release in [#4](https://github.com/jsvd/arcane/issues/4), with links to the pull request, its CI run and the release.
 
-Then write down what this version puts into a project, so that the next `arcane upgrade` knows it. Name all versions that games may come from. The first line of `cli/src/commands/released.txt` has those of the last time, and this adds the new one. Then commit the file:
+Then write down what this version puts into a project, so that the next `arcane upgrade` knows it. That is only what `arcane new` writes, such as `AGENTS.md` and the skills. The engine and its guides are in the program since 0.29. Name all versions that games may come from. The first line of `cli/src/commands/released.txt` has those of the last time, and this adds the new one:
 
 ```bash
 node scripts/released-files.mjs $(head -1 cli/src/commands/released.txt | grep -oE "v[0-9.]+") vX.Y.Z
+git diff --stat      # one line changed: no file is new, so there is nothing to commit
 ```
 
 If you forget it, nothing breaks: `arcane upgrade` then takes the files for changed ones, leaves them and lists them.
