@@ -26,6 +26,7 @@ Leave none of them out. `--use-webgpu-adapter=swiftshader` in their place loses 
 | `--out <folder>` | Where to put it. An old build there is replaced. A folder with other files is refused |
 | `--title <text>` | The title of the page |
 | `--icon <file.png>` | A square picture for the [home screen](#on-the-home-screen) of a phone |
+| `--words <file.json>` | What the page itself says, [in other languages](#in-other-languages) |
 | `--include <path>` | A file or folder that the game loads after its first two seconds, relative to the entry. Repeat it for more |
 | `--allow <feature>` | Build although a browser cannot show this feature |
 | `--one-script` | [Few files with fixed names](#a-host-that-takes-few-files) |
@@ -97,6 +98,37 @@ setMaxPixelRatio(1);        // optional, for games that are too slow otherwise
 - The page keeps out of the notch and the corners, and follows the address bar when it comes and goes. What is left around the picture has the color of `setBackgroundColor()`.
 
 A game that is played with taps, or not on phones, needs none of this.
+
+### In other languages
+
+The page says a few things by itself, such as that the browser has no WebGPU. They are in English. `--words words.json` adds other languages, here Portuguese:
+
+```json
+{
+  "pt": {
+    "noScript": "Este jogo precisa de JavaScript.",
+    "notSecure": "Este jogo precisa de WebGPU, que os browsers só oferecem em páginas https.",
+    "noWebGPU": "Este jogo precisa de WebGPU, que este browser não tem. O Chrome e o Edge têm, e o Safari também, a partir do macOS 26 e do iOS 26.",
+    "noAnswer": "O browser ainda não disse se tem uma placa gráfica, de que este jogo precisa. Pode não ter nenhuma.",
+    "noDevice": "Este jogo precisa de WebGPU, e este browser não encontrou nenhuma placa gráfica para ele.",
+    "deviceLost": "Perdeu-se a ligação à placa gráfica. Recarrega a página para continuar.",
+    "stopped": "O jogo parou.",
+    "controls": "Comandos"
+  }
+}
+```
+
+- **Which language:** the first one that the browser asks for and that there are words for. `pt-BR` takes `pt`, if that is all there is. Otherwise English.
+- **When the player chooses in the game**, set the language of the page too, and later messages follow. After a reload the page asks the browser again, until the game has set it. A native window has no page:
+
+  ```ts
+  const page = (globalThis as { document?: { documentElement: { lang: string } } }).document;
+  if (page) page.documentElement.lang = "pt";
+  ```
+- **`noScript`** is shown in all languages, one below the other, because only a script could choose.
+- **All texts have to be there.** The build stops and names those that are missing. An entry for `en` takes the place of the English texts.
+- `controls` is what a screen reader calls the buttons on the screen.
+- `deviceLost` and `stopped` are followed by what the browser or the engine said about the cause, which stays in English.
 
 ### On the home screen
 

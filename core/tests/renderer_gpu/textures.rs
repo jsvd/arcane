@@ -95,6 +95,25 @@ fn a_custom_shader_reads_the_colors_of_a_frame_sheet() {
     }
 }
 
+/// The numbers were worked out in Python, with whole numbers of 32 bits. The shader compares, because a pixel holds only 8 bits.
+#[test]
+#[ignore] // requires GPU
+fn random_at_gives_a_cell_the_same_numbers_on_every_graphics_card() {
+    let mut game = Game::new();
+    let Stage { gpu, shaders, .. } = &mut game.stage;
+    shaders.create(&gpu.device, 1, "chance", r#"
+        fn same(cell: vec2<f32>, x: u32, y: u32) -> bool { return all(vec2<u32>(random_at(cell) * 16777216.0) == vec2<u32>(x, y)); }
+        @fragment fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
+            // Any place in a cell is the cell, also below zero
+            let inside = same(vec2<f32>(0.9, 0.2), 1631281u, 351732u) && same(vec2<f32>(-2.5, 7.99), 16213488u, 14217246u);
+            let good = inside && same(vec2<f32>(1.0, 0.0), 10341361u, 8747801u) && same(vec2<f32>(4000.0, 250.0), 9439373u, 5808741u);
+            return select(vec4<f32>(1.0, 0.0, 0.0, 1.0), vec4<f32>(0.0, 0.0, 1.0, 1.0), good);
+        }"#);
+    use_shaders(gpu, shaders, &[&[]]);
+    let shot = game.draw(&[world(vec![SpriteCommand { shader_use: 1, ..rect(WHOLE, [1.0; 4], 0, None) }], vec![])]);
+    assert_eq!(shot.target.get_pixel(&shot.pixels, 32, 32), BLUE_PX, "red: other numbers than those worked out");
+}
+
 /// Two halves, drawn eight times as large. Without smooth reading there is nothing between red and blue.
 #[test]
 #[ignore] // requires GPU

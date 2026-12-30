@@ -24,6 +24,10 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
   return vec4<f32>(in.tint.rgb * on, 1.0);
 }`);
 
+const patches = createShaderFromSource("patches", `
+@fragment
+fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> { return vec4<f32>(random_at(in.tex_coords * vec2<f32>(10.0, 5.0)), 0.2, 1.0); }`);
+
 onFrame(() => {
   setBackgroundColor(rgb(40, 50, 70));
   setAmbientLight(0.6, 0.6, 0.7);
@@ -57,6 +61,8 @@ onFrame(() => {
   // The same shader with other numbers, one of them on the grey floor
   setShaderParam(stripes, 1, 0, 7);
   drawSprite({ color: rgb(255, 255, 255), x: 160, y: 260, w: 120, h: 40, shaderId: stripes, tint: { r: 0.9, g: 0.2, b: 0.4, a: 1 } });
+  // Its cells end between two pixels, and not in the middle of one
+  drawSprite({ color: rgb(255, 255, 255), x: 300, y: 262, w: 120, h: 40, shaderId: patches });
   setShaderParam(stripes, 1, 0, 2);
   drawSprite({ color: rgb(255, 255, 255), x: 340, y: 180, w: 30, h: 50, shaderId: stripes, blendMode: "additive", tint: { r: 0.3, g: 0.3, b: 0.9, a: 1 } });
 

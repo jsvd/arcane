@@ -54,6 +54,7 @@ const builds = {
   "/tools/loading/": build("scripts/browser/loading.ts", { debug: true, include: ["scenes/picture.png", "scenes/lossless.webp", "scenes/opaque.webp"] }),
   "/tools/levels/": build("scripts/browser/levels.ts", { debug: true }),
   "/tools/leaving/": build("scripts/browser/leaving.ts", { debug: true }),
+  "/tools/words/": build(HUNT, { debug: true, words: join(root, "scripts/browser/words.json") }),
   "/tools/replay/": build("scripts/browser/replay.ts", { debug: true }),
 };
 /** Still pictures. Each is compared with the native window. */
@@ -646,6 +647,26 @@ ${source.replace("game.onFrame((ctx) => {", "$&\n  drawSprite({ textureId: soft,
     } finally {
       await bare.close();
     }
+  },
+
+  async "the page says why it cannot start in the language of the player, or of the game"() {
+    const noDevice = "GPU.prototype.requestAdapter = async () => null;";
+    const reads = (...languages) => `Object.defineProperty(navigator, "languages", { get: () => ${JSON.stringify(languages)} });`;
+    const told = async (source) => {
+      const page = await browser.open();
+      await page.call("Page.addScriptToEvaluateOnNewDocument", { source });
+      await page.go(`${server.url}/tools/words/`);
+      const text = await page.until("!document.querySelector('#message').hidden && document.querySelector('#message').innerText", "the message");
+      const said = [await page.evaluate("document.documentElement.lang"), text, await page.evaluate("document.querySelector('nav').getAttribute('aria-label')")];
+      await page.close();
+      return said;
+    };
+    const portuguese = "Este jogo precisa de WebGPU, e este browser não encontrou nenhuma placa gráfica para ele.";
+    assert.deepEqual(await told(noDevice + reads("pt-PT", "en")), ["pt", portuguese, "Comandos"]);
+    assert.deepEqual(await told(noDevice + reads("de", "en")), ["en", "This game needs WebGPU, and this browser found no graphics device for it.", "Controls"]);
+    // The game chooses while the page waits, as one does whose player changes the language
+    const later = "GPU.prototype.requestAdapter = async () => { document.documentElement.lang = 'pt-PT'; return null; };";
+    assert.equal((await told(later + reads("en")))[1], portuguese);
   },
 
   async "a browser that does not answer whether it has a graphics device leaves no blank page"() {
