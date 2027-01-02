@@ -15,7 +15,7 @@ import { PageGamepads } from "./gamepad.ts";
 import type { PagePad } from "./gamepad.ts";
 import { fitViewport, keyNames, NO_GAMEPAD, PageInput, takesText } from "./input.ts";
 import * as noAgent from "./no-agent.ts";
-import { CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, lightNumbers, PLACE_FLOATS, planPass, planReach, viewMatrix } from "./plan.ts";
+import { boxOf, CORNER_FLOATS, Floats, FrameNumbers, INSTANCE_FLOATS, LayerSize, lightNumbers, PLACE_FLOATS, planPass, planReach, viewMatrix } from "./plan.ts";
 import type { Batch, Step } from "./plan.ts";
 import { cascadeSize, fillScene } from "./radiance.ts";
 import { SDF_FLOATS, sdfInstance, sdfKey, sdfShader } from "./sdf.ts";
@@ -66,7 +66,7 @@ describe("the draw calls of a browser", () => {
     assert.deepEqual(order(planned), [2, 3, 4, 5, 1]);
     // Neighbours with the same texture share a draw call
     assert.deepEqual(planned.batches.map(({ kind, first, count }) => [kind, first, count]), [
-      ["sprites", 0, 1], ["sprites", 1, 2], ["sprites", 3, 1], ["shapes", 0, 6], ["sprites", 4, 1],
+      ["sprites", 0, 1], ["sprites", 1, 2], ["sprites", 3, 1], ["shapes", 0, 1], ["sprites", 4, 1],
     ]);
   });
 
@@ -82,16 +82,20 @@ describe("the draw calls of a browser", () => {
     assert.deepEqual([corner(0), corner(3), corner(6)], [[5, 0, 1, 1, 1, 1, 0, 0], [0, 0, 0.5, 0.25, 1, 0.5, 0, 0], [0, 1, 1, 1, 1, 1, 0, 0]]);
   });
 
-  it("take ellipses as one rectangle each, and without a layer unless other shapes are drawn with them", () => {
-    const ellipses = plan(() => {
-      drawEllipse(10, 20, 4, -3, { color: { r: 0, g: 0, b: 1, a: 0.5 } });
-      drawCircle(5, 5, 2, { layer: 1 });
-    });
-    assert.deepEqual(ellipses.batches.map((batch) => batch.kind === "shapes" && [batch.count, batch.needsLayer]), [[12, false]]);
-    const reach = (i: number) => [...ellipses.corners.data.subarray(i * CORNER_FLOATS, (i + 1) * CORNER_FLOATS)];
-    assert.deepEqual([0, 1, 2, 5].map(reach), [[-4, -3], [4, -3], [4, 3], [-4, 3]].map((to) => [10, 20, 0, 0, 1, 0.5, ...to]));
+  /** For each step, whether its batches of shapes need a layer. */
+  const layered = (draw: () => void) => plan(draw).steps.map(({ batches }) =>
+    batches.filter(({ kind }) => kind === "shapes").map((batch) => batch.kind === "shapes" && batch.needsLayer));
 
-    // Next to a ring or a line it has the corners of a ring, because a GPU rounds corners and a formula does not
+  it("take lines and ellipses as the game packed them, and without a layer unless a triangle is drawn with them", () => {
+    const { batches, shapes, corners } = plan(() => {
+      drawEllipse(10, 20, 4, -3, { color: { r: 0, g: 0, b: 1, a: 0.5 } });
+      drawLine(5, 6, 7, 8, { layer: 1, thickness: 3 });
+    });
+    assert.deepEqual(batches.map((batch) => batch.kind === "shapes" && [batch.first, batch.count, batch.needsLayer]), [[0, 2, false]]);
+    assert.deepEqual([...shapes.data.subarray(0, shapes.length)], [2, 0, 0, 0, 1, 0.5, 10, 20, 4, -3, 0, 0, 1, 1, 1, 1, 1, 1, 5, 6, 7, 8, 3, 0]);
+    assert.equal(corners.length, 0);
+
+    // Next to a ring it has the corners of a ring, because a GPU rounds corners and a formula does not
     const mixed = plan(() => { drawEllipse(10, 20, 4, 3); drawRing(10, 20, 4, 6); });
     assert.deepEqual(mixed.batches.map(({ count }) => count), [64 * 3 + 64 * 6]);
     const place = (i: number) => [...mixed.corners.data.subarray(i * CORNER_FLOATS, i * CORNER_FLOATS + 2)];
@@ -103,18 +107,75 @@ describe("the draw calls of a browser", () => {
     assert.deepEqual([...places(0, 64 * 3)].filter((at) => !ring.has(at)), ["10,20"]);
 
     const disc = (layer: number) => drawCircle(0, 0, 5, { layer });
-    const line = (layer: number) => drawLine(0, 0, 4, 0, { layer });
-    const layered = (draw: () => void) => {
-      const { steps } = plan(draw);
-      return steps.map(({ batches }) => batches.filter(({ kind }) => kind === "shapes").map((batch) => batch.kind === "shapes" && batch.needsLayer));
-    };
-    // The line touches both discs, and a sprite between them parts them
-    assert.deepEqual(layered(() => { disc(0); line(1); disc(2); }), [[true]]);
-    assert.deepEqual(layered(() => { disc(0); at(1, { layer: 1 }); line(1); at(2, { layer: 2 }); disc(3); }), [[false, true, false]]);
+    const corner = (layer: number) => drawTriangle(0, 0, 4, 0, 0, 4, { layer });
+    // The triangle touches both discs, and a sprite between them parts them
+    assert.deepEqual(layered(() => { disc(0); corner(1); disc(2); }), [[true]]);
+    assert.deepEqual(layered(() => { disc(0); at(1, { layer: 1 }); corner(1); at(2, { layer: 2 }); disc(3); }), [[false, true, false]]);
     // Only a second layer takes another step
-    assert.deepEqual(layered(() => { line(0); at(1, { layer: 1 }); disc(1); at(2, { layer: 2 }); line(2); }), [[true, false], [true]]);
+    assert.deepEqual(layered(() => { corner(0); at(1, { layer: 1 }); disc(1); at(2, { layer: 2 }); corner(2); }), [[true, false], [true]]);
     // A mask parts them too, and its own area never needs a layer
-    assert.deepEqual(layered(() => { line(0); R.withMask(() => line(0), () => disc(0)); }), [[false, true, false]]);
+    assert.deepEqual(layered(() => { corner(0); R.withMask(() => corner(0), () => disc(0)); }), [[false, true, false]]);
+  });
+
+  it("put lines into a layer only when two of them touch, as the list in geometry.rs", () => {
+    const first = [0, 0, 100, 0];
+    const list: [name: string, other: number[], thickness: number, touch: boolean][] = [
+      ["crosses", [50, -20, 50, 20], 4, false],
+      ["lies on it", first, 4, false],
+      ["a part of its side", [20, 4, 40, 4], 4, true],
+      ["its side, the other way round", [100, -3, 0, -3], 2, true],
+      ["beside it with a gap", [0, 5, 100, 5], 4, false],
+      ["only a corner", [100, 4, 200, 4], 4, false],
+      ["goes on", [100, 0, 150, 0], 4, true],
+      ["goes on, drawn backwards", [-50, 0, 0, 0], 9, true],
+      ["goes on with a bend", [100, 0, 150, 20], 4, true],
+      ["goes back sharply", [100, 0, 20, 30], 4, false],
+      ["a right corner", [100, 0, 100, 50], 4, false],
+      ["ends at its side", [50, 2, 50, 40], 4, true],
+      ["ends in its middle", [50, 0, 50, 40], 4, false],
+    ];
+    const line = ([x1, y1, x2, y2]: number[], thickness: number, layer = 0) => drawLine(x1, y1, x2, y2, { thickness, layer });
+    for (const [name, other, thickness, touch] of list) {
+      assert.deepEqual(layered(() => { line(first, 4); line(other, thickness); }), [[touch]], name);
+      assert.deepEqual(layered(() => { line(other, thickness); line(first, 4); }), [[touch]], name);
+    }
+    // Also on two layers, if nothing comes between them
+    assert.deepEqual(layered(() => { line(first, 4); line([0, 4, 100, 4], 4, 1); }), [[true]]);
+    assert.deepEqual(layered(() => { line(first, 4); at(1, { layer: 1 }); line([0, 4, 100, 4], 4, 1); }), [[false, false]]);
+    const rain = (count: number) => () => { for (let i = 0; i < count; i++) line([i * 9, 0, i * 9 + 3, 20], 1); };
+    assert.deepEqual([layered(rain(128)), layered(rain(129))], [[[false]], [[true]]]); // Too many to compare
+  });
+
+  it("have a layer only where shapes are", () => {
+    const corners = new Floats();
+    const box = (...places: number[]) => {
+      corners.length = 0;
+      for (let i = 0; i < places.length; i += 2) corners.append([places[i], places[i + 1], 1, 1, 1, 1, 0, 0]);
+      const size = { width: 300, height: 150 };
+      const found = boxOf(corners, 0, places.length / 2, viewMatrix({ x: 10, y: 20, zoom: 1.5 }, size), size);
+      return found && [found.x, found.y, found.width, found.height];
+    };
+    // Two units of the world are three pixels, and it begins at (10, 20)
+    assert.deepEqual(box(30.5, 40.2, 50.5, 42.2), [29, 29, 33, 6]);
+    assert.deepEqual(box(0, 20.2, 500, 22.2), [0, 0, 300, 5]);
+    assert.deepEqual([box(0, 0, 5, 0), box(300, 41, 400, 41), box()], [null, null, null]);
+  });
+
+  it("have a layer that grows at once and shrinks after a while, as in geometry.rs", () => {
+    const layer = new LayerSize();
+    const play = (frames: number, [w, h]: number[], [width, height] = [1000, 600]) => {
+      for (let i = 0; i < frames; i++) layer.fit({ width: w, height: h }, { width, height });
+      return [layer.width, layer.height];
+    };
+    assert.deepEqual(play(1, [20, 130]), [128, 256]);
+    assert.deepEqual(play(1, [900, 50]), [1000, 256]);
+    assert.deepEqual(play(297, [20, 20]), [1000, 256]);
+    assert.deepEqual(play(301, [20, 20]), [128, 128]);
+    // Less than twice as large is not worth a new one
+    assert.deepEqual(play(1, [256, 128]), [256, 128]);
+    assert.deepEqual(play(700, [200, 100]), [256, 128]);
+    assert.deepEqual(play(1, [200, 100], [180, 90]), [180, 90]);
+    assert.deepEqual(play(600, [0, 0], [180, 90]), [0, 0]);
   });
 
   it("draw sprites with a depth over those without one, first those that are cut out", () => {
@@ -223,9 +284,10 @@ describe("the draw calls of a browser", () => {
     assert.deepEqual([...corners.data.subarray(2, 6)], [1, 0, 0, 1]);
   });
 
-  /** What each batch does, as text such as "inside 2 at 7,8": its x values, and shapes as their corners. */
+  /** What each batch does, as text such as "inside 2 at 7,8": its x values, and the number of shapes or of their corners. */
   const story = ({ steps, instances }: ReturnType<typeof plan>) => steps.map(({ batches }) => batches.map((batch) => {
-    const what = batch.kind === "shapes" ? `${batch.count} corners`
+    const isArea = batch.stencil === "add" || batch.stencil === "remove";
+    const what = batch.kind === "shapes" ? `${batch.count} ${batch.needsLayer || isArea ? "corners" : "shapes"}`
       : `at ${Array.from({ length: batch.count }, (_, i) => instances.data[(batch.first + i) * INSTANCE_FLOATS])}`;
     return `${batch.stencil} ${batch.reference} ${what}`;
   }));
@@ -235,7 +297,7 @@ describe("the draw calls of a browser", () => {
       R.withMask(() => at(9), () => { at(1); drawLine(0, 0, 9, 0); });
       at(2, { textureId: black });
     });
-    assert.deepEqual(story(planned), [["add 1 at 9", "ignore 1 at 2", "inside 2 at 1", "inside 2 6 corners"]]);
+    assert.deepEqual(story(planned), [["add 1 at 9", "ignore 1 at 2", "inside 2 at 1", "inside 2 1 shapes"]]);
     assert.equal(planned.steps[0].attached, true);
     assert.equal(plan(() => at(1)).steps[0].attached, false);
   });
@@ -266,16 +328,16 @@ describe("the draw calls of a browser", () => {
   });
 
   it("draw shapes into one layer at a time, so a step has one batch of them", () => {
-    const line = (layer: number) => drawLine(0, 0, 9, 0, { layer });
-    const plain = plan(() => { line(0); line(1); at(1, { layer: 2 }); line(3); at(4, { layer: 4 }); });
-    assert.deepEqual(story(plain), [["absent 1 12 corners", "absent 1 at 1"], ["absent 1 6 corners", "absent 1 at 4"]]);
+    const shape = (layer: number) => drawTriangle(0, 0, 9, 0, 0, 9, { layer });
+    const plain = plan(() => { shape(0); shape(1); at(1, { layer: 2 }); shape(3); at(4, { layer: 4 }); });
+    assert.deepEqual(story(plain), [["absent 1 6 corners", "absent 1 at 1"], ["absent 1 3 corners", "absent 1 at 4"]]);
     // A new step has forgotten the mask, and the area of a mask is no layer
-    const masked = plan(() => R.withMask(() => line(0), () => { at(1); line(0); at(2, { layer: 1 }); line(1); }));
+    const masked = plan(() => R.withMask(() => shape(0), () => { at(1); shape(0); at(2, { layer: 1 }); shape(1); }));
     assert.deepEqual(story(masked), [
-      ["add 1 6 corners", "inside 2 at 1", "inside 2 6 corners", "inside 2 at 2"], ["add 1 6 corners", "inside 2 6 corners"],
+      ["add 1 3 corners", "inside 2 at 1", "inside 2 3 corners", "inside 2 at 2"], ["add 1 3 corners", "inside 2 3 corners"],
     ]);
-    const beside = plan(() => { line(0); R.withMask(() => at(9), () => line(0)); });
-    assert.deepEqual(story(beside), [["ignore 1 6 corners"], ["add 1 at 9", "inside 2 6 corners"]]);
+    const beside = plan(() => { shape(0); R.withMask(() => at(9), () => shape(0)); });
+    assert.deepEqual(story(beside), [["ignore 1 3 corners"], ["add 1 at 9", "inside 2 3 corners"]]);
   });
 
   it("know which mesh to draw, and where its vertices are", () => {

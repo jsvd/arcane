@@ -169,10 +169,61 @@ fn the_edge_of_an_ellipse_is_a_pixel_of_its_surface() {
     check("a target", &shot, 1.0);
 }
 
-/// Foam, shadows and glows between sprites: no render pass more than for sprites alone.
+/// Alone, the edges of a line are worked out too. At an angle, its ends and sides cross pixels in every way.
 #[test]
 #[ignore] // requires GPU
-fn ellipses_need_no_layer() {
+fn lines_alone_cover_what_they_should_at_any_thickness() {
+    for (thickness, worst, off) in [(14.0, 0.13, 0.01), (3.0, 0.13, 0.01), (1.0, 0.13, 0.01), (0.5, 0.17, 0.01), (0.2, 0.08, 0.01)] {
+        for turn in [0.0, 0.1, 0.4, 0.7853981633974483, 1.2, 1.5707963267948966, 2.5] {
+            let (sin, cos) = f64::sin_cos(turn);
+            let [x, y] = [32.3, 31.6];
+            let shot = draw(vec![line([x - cos * 20.0, y - sin * 20.0, x + cos * 20.0, y + sin * 20.0].map(|n| n as f32), thickness, WHITE)]);
+            let inside = |[px, py]: Point| {
+                let (along, across) = ((px - x) * cos + (py - y) * sin, (py - y) * cos - (px - x) * sin);
+                along.abs() < 20.0 && across.abs() < f64::from(thickness) / 2.0
+            };
+            let mut got_all = 0.0;
+            for at in all() {
+                let (want, got) = (covered(inside, at), f64::from(shot.red(at)) / 255.0);
+                // 16 by 16 points miss a part of a thin line
+                let allowed = worst + if thickness < 1.0 { 0.06 } else { 0.0 };
+                assert!((got - want).abs() <= allowed, "{thickness} thick, turned by {turn}: {at:?} is covered by {want:.2} and shows {got:.2}");
+                got_all += got;
+            }
+            let want_all = 40.0 * f64::from(thickness);
+            assert!((got_all / want_all - 1.0).abs() < off + 0.02 / f64::from(thickness), "{thickness} thick, turned by {turn}: {got_all:.2} pixels, want {want_all:.2}");
+        }
+    }
+    // Without a length or a thickness there is nothing
+    let shot = draw(vec![line([32.0, 32.0, 32.0, 32.0], 9.0, WHITE), line([4.0, 9.0, 60.0, 30.0], 0.0, WHITE)]);
+    assert!(all().all(|at| shot.red(at) == 0));
+}
+
+/// With a zoom and on a dense screen, a line has the thickness of its units, and edges of one pixel.
+#[test]
+#[ignore] // requires GPU
+fn the_edge_of_a_line_is_a_pixel_of_its_surface() {
+    let mut game = Game::new();
+    for (zoom, density) in [(1.0, 1.0), (2.0, 1.0), (0.5, 1.0), (0.7, 3.0)] {
+        (game.zoom, game.density) = (zoom, density);
+        let scale = f64::from(zoom * density);
+        let shot = game.draw(&[pass(false, vec![], vec![line([4.0, 6.0, 24.0, 21.0], 5.0, WHITE)], vec![])]);
+        for at in all() {
+            // Along (4, 3) from (4, 6), 25 long
+            let inside = |[x, y]: Point| {
+                let [x, y] = [x / scale - 4.0, y / scale - 6.0];
+                (0.0..25.0).contains(&((x * 4.0 + y * 3.0) / 5.0)) && ((y * 4.0 - x * 3.0) / 5.0).abs() < 2.5
+            };
+            let (want, got) = (covered(inside, at), f64::from(shot.red(at)) / 255.0);
+            assert!((got - want).abs() < 0.13, "zoom {zoom}, density {density}: {at:?} is covered by {want:.2} and shows {got:.2}");
+        }
+    }
+}
+
+/// Foam, shadows, glows, sparks and ropes between sprites: no render pass more than for sprites alone.
+#[test]
+#[ignore] // requires GPU
+fn lines_and_ellipses_that_do_not_touch_need_no_layer() {
     use arcane_core::renderer::{Frame, Renderer};
     let mut renderer = Renderer::without_window(64, 64, 1.0).unwrap();
     let mut passes = |shapes: Vec<GeoCommand>| {
@@ -182,8 +233,89 @@ fn ellipses_need_no_layer() {
     };
     let (none, _) = passes(vec![]);
     let disc = |layer| ellipse([32.0, 32.0], [9.0, 9.0], WHITE, layer);
+    let rope = |y| line([0.0, y, 60.0, y + 9.0], 3.0, WHITE);
     assert_eq!(passes(vec![disc(0), disc(1), disc(2)]), (none + 1, 1));
-    assert_eq!(passes(vec![disc(0), line([0.0, 0.0, 9.0, 9.0], 1.0, WHITE)]), (none + 2, 2));
+    assert_eq!(passes(vec![disc(0), rope(0.0), rope(20.0)]), (none + 1, 1));
+    assert_eq!(passes(vec![disc(0), line([0.0, 5.0, 60.0, 5.0], 4.0, WHITE), line([0.0, 9.0, 60.0, 9.0], 4.0, WHITE)]), (none + 2, 2));
+    // What cannot be seen is not drawn
+    assert_eq!(passes(vec![triangle([[70.0, 0.0], [90.0, 0.0], [70.0, 20.0]], WHITE, 0)]), (none + 1, 0));
+}
+
+/// Side by side, and where a line goes on with another one.
+#[test]
+#[ignore] // requires GPU
+fn lines_that_touch_show_no_seam() {
+    // Two along (4, 3), 10 thick, with their common side through (32, 32)
+    for (opacity, want) in [(1.0, 255), (0.5, HALF)] {
+        let beside = |side: f32| line([8.0 - 3.0 * side, 14.0 + 4.0 * side, 56.0 - 3.0 * side, 50.0 + 4.0 * side], 10.0, [1.0, 1.0, 1.0, opacity]);
+        let shot = draw(vec![beside(1.0), beside(-1.0)]);
+        let mut count = 0;
+        for at in all() {
+            let [x, y] = at.map(|n| f64::from(n) + 0.5 - 32.0);
+            if ((x * 4.0 + y * 3.0) / 5.0).abs() > 28.0 || ((y * 4.0 - x * 3.0) / 5.0).abs() > 8.5 { continue; }
+            assert!(shot.red(at).abs_diff(want) <= 1, "{} at {at:?} with opacity {opacity}, want {want}", shot.red(at));
+            count += 1;
+        }
+        assert!(count > 800, "looked at {count} pixels");
+    }
+    // 12 thick, and it goes on with a bend of 0.02. The bend opens by 0.36 of a pixel. Two soft ends would lose 1.5 more
+    let (sin, cos) = f32::sin_cos(0.4);
+    let (sin2, cos2) = f32::sin_cos(0.42);
+    let middle = [32.3, 31.6];
+    let way = |sin: f32, cos: f32, far: f32| [middle[0], middle[1], middle[0] + cos * far, middle[1] + sin * far];
+    let shot = draw(vec![line(way(sin, cos, -90.0), 12.0, WHITE), line(way(sin2, cos2, 90.0), 12.0, WHITE)]);
+    let lost: f64 = all().filter(|[x, y]| {
+        let [x, y] = [*x as f32 + 0.5 - middle[0], *y as f32 + 0.5 - middle[1]];
+        (x * cos + y * sin).abs() < 3.0 && (y * cos - x * sin).abs() < 5.0
+    }).map(|at| 1.0 - f64::from(shot.red(at)) / 255.0).sum();
+    assert!(lost < 0.8, "{lost:.2} pixels are open at the bend");
+}
+
+/// The layer is as large as the shapes in it. That changes no pixel: here it is once small, and once as large as the
+/// surface because of a shape that nobody sees.
+#[test]
+#[ignore] // requires GPU
+fn a_layer_covers_only_its_shapes_and_shows_the_same() {
+    let mut game = Game::new();
+    let clear = triangle([[0.0, 0.0], [4000.0, 0.0], [0.0, 4000.0]], [0.0; 4], 0);
+    for (zoom, density, screen) in [(1.0, 1.0, true), (1.7, 1.0, false), (0.9, 2.0, false)] {
+        (game.zoom, game.density) = (zoom, density);
+        let shapes = || vec![
+            triangle([[30.3, 21.7], [75.1, 28.2], [41.9, 60.6]], [1.0, 0.5, 0.2, 0.7], 0), ellipse([70.0, 50.0], [9.5, 6.25], WHITE, 0),
+            line([25.0, 64.0, 80.0, 70.0], 2.5, [0.2, 0.9, 0.4, 1.0]),
+        ];
+        let mut shoot = |shapes| {
+            game.attachment = Default::default();
+            let Shot { pixels, .. } = game.frame([400, 300], &[pass(screen, vec![], shapes, vec![])], None);
+            (pixels, game.attachment.layer_size())
+        };
+        let (small, size) = shoot(shapes());
+        let (large, all) = shoot(shapes().into_iter().chain([clear.clone()]).collect());
+        assert!(size[0] <= 256 && size[1] <= 256, "the layer is {size:?}");
+        assert_eq!(all, [400, 300]);
+        assert!(small == large, "zoom {zoom}, density {density}");
+    }
+}
+
+/// A wipe over the whole screen needs a large layer for a moment, and a game without shapes needs none.
+#[test]
+#[ignore] // requires GPU
+fn a_layer_that_is_not_needed_is_given_back() {
+    use arcane_core::renderer::{Frame, Renderer};
+    let mut renderer = Renderer::without_window(640, 480, 1.0).unwrap();
+    let mut play = |frames: u32, shapes: Vec<GeoCommand>| {
+        for _ in 0..frames {
+            renderer.render_frame(&mut Frame { passes: vec![pass(true, vec![], shapes.clone(), vec![])], ..Default::default() }).unwrap();
+        }
+        renderer.layer_size()
+    };
+    let small = || vec![triangle([[9.0, 9.0], [90.0, 9.0], [9.0, 90.0]], WHITE, 0)];
+    assert_eq!(play(1, small()), [128, 128]);
+    assert_eq!(play(1, vec![triangle([[0.0, 0.0], [1300.0, 0.0], [0.0, 1000.0]], WHITE, 0)]), [640, 480]);
+    assert_eq!(play(1, small()), [640, 480], "not at once, or it would be made again all the time");
+    assert_eq!(play(600, small()), [128, 128]);
+    assert_eq!(play(600, vec![]), [0, 0]);
+    assert_eq!(play(1, small()), [128, 128]);
 }
 
 #[test]

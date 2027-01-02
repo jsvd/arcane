@@ -110,7 +110,7 @@ arcane/
 │   │   │       ├── mist_air.wgsl  — A grid of air that is pushed, flows around walls and takes mist along
 │   │   │       ├── space_light.wgsl — Which boxes can shade a sprite, the place of a pixel in space, and lines from it to lamps
 │   │   │       ├── radiance.wgsl    — GI compute shader (3-pass)
-│   │   │       ├── geom.wgsl        — Colored triangles and ellipses, and the layer of shapes over a surface
+│   │   │       ├── geom.wgsl        — Colored triangles, lines and ellipses, and the layer of shapes over a surface
 │   │   │   │   ├── sdf_primitives.wgsl — Distance functions of the basic shapes
 │   │   │   │   ├── sdf_ops.wgsl        — Combining and changing distance fields
 │   │   │       └── msdf.wgsl        — MSDF distance field text fragment shader

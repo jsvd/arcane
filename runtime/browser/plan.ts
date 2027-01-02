@@ -34,12 +34,15 @@ type SpriteState = {
 /** Where a draw shows. A pixel inside of its mask has the `reference` in the stencil. */
 type Place = { space: Pass["space"]; stencil: Stencil; reference: number };
 
-/** Draws that need no other pipeline or binding in between. `first` counts sprites, corners or SDF shapes of the frame. */
+/**
+ * Draws that need no other pipeline or binding in between. `first` counts sprites, shapes or SDF shapes of the frame. Of
+ * shapes that go into a layer or into a mask, it counts corners.
+ */
 export type Batch = Place & { first: number; count: number }
   /** `mist` is that of the pass, whose picture is ready. */
   /** `place` is where the places of sprites in space begin. The others have none. */
   & ({ kind: "sprites"; place: number } & SpriteState | { kind: "mist" }
-    /** `needsLayer`: they go through a layer with four samples per pixel. Ellipses alone do not. */
+    /** `needsLayer`: they go through a layer with four samples per pixel. Lines and ellipses alone do not. */
     | { kind: "shapes"; needsLayer: boolean }
     /** `shape` is the first of them. The others have the same key, which means the same shader. */
     | { kind: "sdf"; key: string; shape: SdfShape });
@@ -91,14 +94,17 @@ export class Floats {
 /** What the shaders of a frame read. */
 export class FrameNumbers {
   instances = new Floats();
+  /** Of shapes that go into a layer or into a mask. */
   corners = new Floats();
+  /** Shapes that are drawn without a layer, as the game packed them. The GPU makes rectangles of them. */
+  shapes = new Floats();
   sdf = new Floats();
   /** x and y of each vertex of the deformed meshes, and the colors of vertices. */
   vertices = new Floats();
   places = new Floats();
 
   clear(): void {
-    for (const floats of [this.instances, this.corners, this.sdf, this.vertices, this.places]) floats.length = 0;
+    for (const floats of [this.instances, this.corners, this.shapes, this.sdf, this.vertices, this.places]) floats.length = 0;
   }
 }
 
@@ -146,20 +152,116 @@ export function planPass(pass: Pass, numbers: FrameNumbers, soft: ReadonlySet<nu
 /** Shapes that follow each other, and that one mask or none limits, are drawn at once. */
 const areTogether = (a: Item, b: Item) => a.kind === "shapes" && b.kind === "shapes" && a.mask === b.mask;
 
-/** Say which shapes need a layer: all that are drawn at once, if one of them is no ellipse. As `needs_layer` in geometry.rs. */
+/** Say which shapes need a layer. It is the same for all that are drawn at once, so that those that touch show no seam. */
 function markLayers(items: readonly Item[]): void {
   for (let first = 0; first < items.length;) {
-    let end = first, needsLayer = false;
-    for (; end < items.length && (end === first || areTogether(items[first], items[end])); end++) {
-      needsLayer ||= items[end].kind === "shapes" && hasCorners(items[end]);
-    }
+    let end = first + 1;
+    while (end < items.length && areTogether(items[first], items[end])) end++;
+    const needsLayer = items[first].kind === "shapes" && needLayer(items.slice(first, end));
     for (; first < end; first++) items[first].needsLayer = needsLayer;
   }
 }
 
-function hasCorners({ data, at, end }: Item): boolean {
-  for (let i = at; i < end!; i += SHAPE_STRIDE) if (data[i] !== ELLIPSE) return true;
-  return false;
+/** Lines that are compared in pairs. With more of them, all go into a layer. */
+const MOST_LINES = 128;
+
+/**
+ * Whether shapes that are drawn at once need a layer: if one of them is a triangle, or if two lines touch. The shader
+ * works out how much of a pixel each of the others covers. As `needs_layer` in geometry.rs.
+ */
+function needLayer(run: readonly Item[]): boolean {
+  const lines: Line[] = [];
+  for (const { data, at, end } of run) {
+    for (let i = at; i < end!; i += SHAPE_STRIDE) {
+      if (data[i] === TRIANGLE) return true;
+      if (data[i] !== ELLIPSE) lines.push(lineAt(data, i + 6));
+    }
+  }
+  return lines.length > MOST_LINES || lines.some((a, i) => lines.slice(0, i).some((b) => doTouch(a, b)));
+}
+
+/** Its middle, the way along it with a length of 1, and half of its length and thickness. */
+type Line = { x: number; y: number; dx: number; dy: number; length: number; thickness: number };
+
+function lineAt(data: Float32Array, i: number): Line {
+  const wx = (data[i + 2] - data[i]) / 2, wy = (data[i + 3] - data[i + 1]) / 2;
+  const length = Math.sqrt(wx * wx + wy * wy);
+  return { x: data[i] + wx, y: data[i + 1] + wy, dx: length && wx / length, dy: length && wy / length, length, thickness: Math.abs(data[i + 4]) / 2 };
+}
+
+/** Units between two sides that still count as one. */
+const GAP = 0.05;
+/** A line that goes on with a bend of less than 45 degrees has an open seam at the bend. */
+const BEND = Math.SQRT1_2;
+
+/**
+ * Whether two lines touch without covering each other: with their sides, with an end at a side, or where one goes on as
+ * the other ends. Two soft edges in one place would let what is behind them through.
+ */
+function doTouch(a: Line, b: Line): boolean {
+  const x = b.x - a.x, y = b.y - a.y;
+  const turn = a.dx * b.dx + a.dy * b.dy, lean = a.dx * b.dy - a.dy * b.dx;
+  if (Math.abs(turn) > BEND) {
+    // The end of a that is nearer to b, and the end of b that is nearer to a
+    const s = a.dx * x + a.dy * y < 0 ? -a.length : a.length, t = b.dx * x + b.dy * y < 0 ? b.length : -b.length;
+    const goesOn = s * t * turn < 0;
+    if (goesOn && Math.abs(x + b.dx * t - a.dx * s) < GAP && Math.abs(y + b.dy * t - a.dy * s) < GAP) return true;
+  }
+  const isAlong = Math.abs(lean) < 1e-3;
+  if (!isAlong && Math.abs(turn) > 1e-3) return false;
+  // How far apart their middles are along a and across it, and how far they are when the lines touch
+  const along = Math.abs(a.dx * x + a.dy * y), across = Math.abs(a.dx * y - a.dy * x);
+  const mostAlong = a.length + (isAlong ? b.length : b.thickness), mostAcross = a.thickness + (isAlong ? b.thickness : b.length);
+  return (Math.abs(across - mostAcross) < GAP && along < mostAlong - GAP) || (Math.abs(along - mostAlong) < GAP && across < mostAcross - GAP);
+}
+
+/** A part of a surface, in device pixels. */
+export type Box = { x: number; y: number; width: number; height: number };
+
+/**
+ * The pixels that corners can touch, or null if they are all outside. `view` is the matrix of their space. As `part_of`
+ * in geometry.rs.
+ */
+export function boxOf({ data }: Floats, first: number, count: number, view: Float32Array, { width, height }: { width: number; height: number }): Box | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = first * CORNER_FLOATS, end = i + count * CORNER_FLOATS; i < end; i += CORNER_FLOATS) {
+    const x = data[i], y = data[i + 1];
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  const across = (x: number) => (x * view[0] + view[12] + 1) / 2 * width, down = (y: number) => (1 - y * view[5] - view[13]) / 2 * height;
+  // A pixel more on each side, because a GPU rounds corners
+  const left = Math.max(0, Math.floor(across(x0)) - 1), top = Math.max(0, Math.floor(down(y0)) - 1);
+  const right = Math.min(width, Math.ceil(across(x1)) + 1), bottom = Math.min(height, Math.ceil(down(y1)) + 1);
+  return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : null;
+}
+
+/** Sides of a layer grow in steps of so many pixels, so that one that moves does not get a new texture in every frame. */
+const LAYER_STEP = 128;
+/** After so many frames, a layer that was twice as large as needed in all of them shrinks. */
+const LAYER_FRAMES = 300;
+
+/** How large the texture of a layer is. As in geometry.rs. */
+export class LayerSize {
+  width = 0;
+  height = 0;
+  #frames = 0;
+  #most = { width: 0, height: 0 };
+
+  /** Call once in each frame, with the largest sides that its boxes have, or 0 without any. */
+  fit(needed: { width: number; height: number }, surface: { width: number; height: number }): void {
+    const most = this.#most;
+    for (const side of ["width", "height"] as const) {
+      const steps = Math.min(surface[side], Math.ceil(needed[side] / LAYER_STEP) * LAYER_STEP);
+      most[side] = Math.max(most[side], steps);
+      this[side] = Math.min(surface[side], Math.max(this[side], steps));
+    }
+    if (++this.#frames < LAYER_FRAMES) return;
+    if (most.width * most.height * 2 <= this.width * this.height) ({ width: this.width, height: this.height } = most);
+    this.#frames = most.width = most.height = 0;
+  }
 }
 
 /** Where the draws of a layer end in a sorted list. */
@@ -215,7 +317,7 @@ type Item = {
   kind: Batch["kind"]; data: Float32Array; ints: Int32Array; at: number; layer: number;
   /** Where the last of its shapes ends. */
   end?: number;
-  /** As in a batch. It is the same for all shapes that follow each other, so that those that touch show no seam. */
+  /** As in a batch. */
   needsLayer?: boolean;
   /** Its mask counted from 1, or 0. */
   mask: number;
@@ -320,7 +422,7 @@ const sameState = (a: SpriteState, b: SpriteState) =>
   && a.triangles === b.triangles && a.inSpace === b.inSpace;
 
 /** Add an item to the last batch, or to a new one if that needs something else. */
-function addDraw(batches: Batch[], item: Item, place: Place, { instances, corners, sdf, places }: FrameNumbers, lightsSpace = false): void {
+function addDraw(batches: Batch[], item: Item, place: Place, { instances, corners, shapes, sdf, places }: FrameNumbers, lightsSpace = false): void {
   const { space, stencil, reference } = place;
   const last = batches.at(-1);
   const follows = last?.kind === item.kind && last.space === space && last.stencil === stencil && last.reference === reference;
@@ -329,11 +431,14 @@ function addDraw(batches: Batch[], item: Item, place: Place, { instances, corner
     return;
   }
   if (item.kind === "shapes") {
-    const first = corners.length / CORNER_FLOATS;
-    for (let at = item.at; at < item.end!; at += SHAPE_STRIDE) addShape(item.data, at, corners, item.needsLayer === true);
-    const count = corners.length / CORNER_FLOATS - first;
+    const needsLayer = item.needsLayer ?? false;
+    const [numbers, size] = needsLayer || stencil === "add" || stencil === "remove" ? [corners, CORNER_FLOATS] : [shapes, SHAPE_STRIDE];
+    const before = numbers.length;
+    if (numbers === shapes) shapes.append(item.data.subarray(item.at, item.end));
+    else for (let at = item.at; at < item.end!; at += SHAPE_STRIDE) addShape(item.data, at, corners, needsLayer);
+    const count = (numbers.length - before) / size;
     if (follows) last.count += count;
-    else if (count) batches.push({ kind: "shapes", ...place, first, count, needsLayer: item.needsLayer ?? false });
+    else if (count) batches.push({ kind: "shapes", ...place, first: before / size, count, needsLayer });
     return;
   }
   if (item.sdf) {

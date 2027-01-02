@@ -1,7 +1,7 @@
 /**
  * Draws frames with WebGPU and the WGSL of the native renderer. The order of draws comes from plan.ts.
  */
-import { MAX_SPACE_BOXES, MAX_SPACE_LIGHTS } from "../host/layout.ts";
+import { MAX_SPACE_BOXES, MAX_SPACE_LIGHTS, SHAPE_STRIDE } from "../host/layout.ts";
 import type { FrameInput, FrameOutput, MaterialAsset, MeshAsset, Mist, SpaceLighting } from "../host/types.ts";
 import { toLinear } from "../ui/colors.ts";
 import { createEffects } from "./effects.ts";
@@ -15,9 +15,10 @@ import { createMist, REACH_FORMAT } from "./mist.ts";
 import type { MistRenderer } from "./mist.ts";
 import { shaders } from "./native.ts";
 import {
-  CORNER_FLOATS, FrameNumbers, INSTANCE_FLOATS, lightNumbers, LIGHTS_FLOATS, PLACE_FLOATS, planPass, planReach, STENCIL_START, viewMatrix,
+  boxOf, CORNER_FLOATS, Floats, FrameNumbers, INSTANCE_FLOATS, LayerSize, lightNumbers, LIGHTS_FLOATS, PLACE_FLOATS, planPass, planReach, STENCIL_START,
+  viewMatrix,
 } from "./plan.ts";
-import type { Batch, Floats, Lights, Phase, ReachBatch, Stencil, Step } from "./plan.ts";
+import type { Batch, Box, Lights, Phase, ReachBatch, Stencil, Step } from "./plan.ts";
 import { createRadiance } from "./radiance.ts";
 import { SDF_FLOATS, sdfShader } from "./sdf.ts";
 
@@ -30,11 +31,14 @@ type Surface = {
   view: Gpu; width: number; height: number;
   /** For masks and depth. Made when they are first drawn, and again when the size changes. */
   depths?: Gpu;
-  /** For shapes, likewise: four samples per pixel, their mean, and a bind group to read that. */
+  /** For shapes, as large as `size` says: four samples per pixel, their mean, and a bind group to read that. */
   layer?: { samples: Gpu; mean: Gpu; group: Gpu };
+  size: LayerSize;
 };
+/** Where the layer of each batch that needs one goes, with its number among the parts of the frame. */
+type Layers = ReadonlyMap<Batch, Box & { part: number }>;
 type Buffers = {
-  instances: Gpu; corners: Gpu; sdf: Gpu; vertices: Gpu; places: Gpu;
+  instances: Gpu; corners: Gpu; shapes: Gpu; parts: Gpu; sdf: Gpu; vertices: Gpu; places: Gpu;
   /** For the world, if GI is about to shine on it. */
   gi?: MaterialLights;
 };
@@ -101,6 +105,11 @@ const SDF_BUFFERS = [
 ];
 const PLACE_BUFFERS = [...SPRITE_BUFFERS, { arrayStride: PLACE_FLOATS * 4, stepMode: "instance", attributes: attributes(8, 4, 4) }];
 const SHAPE_BUFFERS = [{ arrayStride: CORNER_FLOATS * 4, attributes: attributes(0, 2, 4, 2) }];
+/** Shapes that need no layer, as the game packed them. */
+const COVER_BUFFERS = [{ arrayStride: SHAPE_STRIDE * 4, stepMode: "instance", attributes: attributes(0, 4, 4, 4) }];
+/** Floats per part of a surface that a layer covers: its box, and the size of the surface. */
+const PART_FLOATS = 6;
+const PART_BUFFER = { arrayStride: PART_FLOATS * 4, stepMode: "instance", attributes: attributes(3, 4, 2) };
 
 /** The WGSL around the fragment shader of a game, as `build_custom_wgsl` in shader.rs. */
 export function customShader(fragment: string): string {
@@ -253,11 +262,13 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   };
   const sdfPipeline = ({ shape, stencil }: Batch & { kind: "sdf" }) =>
     createPipeline(layouts.sdf, compile(`SDF ${shape.expr}`, sdfShader(shape)), ["vs_main", "fs_main"], SDF_BUFFERS, { stencil });
-  /** Draws the area of a mask or ellipses, or puts a layer over the surface. */
-  const shapePipeline = ({ stencil, needsLayer }: Batch & { kind: "shapes" }) => isArea(stencil) || !needsLayer
-    ? createPipeline(layouts.shape, shapeModule, isArea(stencil) ? ["vs_main", "fs_area"] : ["vs_round", "fs_round"], SHAPE_BUFFERS, { stencil })
-    : createPipeline(layouts.layer, shapeModule, ["vs_layer", "fs_layer"], [], { stencil }, LAYER_BLEND);
-  const layerPipeline = createPipeline(layouts.shape, shapeModule, ["vs_main", "fs_main"], SHAPE_BUFFERS, { stencil: "absent", samples: SAMPLES });
+  /** Draws the area of a mask, puts a layer over the surface, or draws shapes that need none. */
+  const shapePipeline = ({ stencil, needsLayer }: Batch & { kind: "shapes" }) =>
+    isArea(stencil) ? createPipeline(layouts.shape, shapeModule, ["vs_main", "fs_area"], SHAPE_BUFFERS, { stencil })
+    : needsLayer ? createPipeline(layouts.layer, shapeModule, ["vs_layer", "fs_layer"], [PART_BUFFER], { stencil }, LAYER_BLEND)
+    : createPipeline(layouts.shape, shapeModule, ["vs_cover", "fs_cover"], COVER_BUFFERS, { stencil });
+  const layerPipeline = createPipeline(
+    layouts.shape, shapeModule, ["vs_part", "fs_main"], [...SHAPE_BUFFERS, PART_BUFFER], { stencil: "absent", samples: SAMPLES });
   const spritePipeline = (batch: Batch & { kind: "sprites" }, hasMaterial: boolean) => {
     const isColored = batch.color >= 0;
     const buffers = isColored ? COLORED_MESH_BUFFERS : batch.mesh ? MESH_BUFFERS : SPRITE_BUFFERS;
@@ -295,10 +306,13 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
   };
   const uploadInstances = vertexBuffer();
   const uploadCorners = vertexBuffer();
+  const uploadShapes = vertexBuffer();
+  const uploadParts = vertexBuffer();
   const uploadSdf = vertexBuffer();
   const uploadVertices = vertexBuffer();
   const uploadPlaces = vertexBuffer();
   const numbers = new FrameNumbers();
+  const parts = new Floats();
 
   // --- What the game loaded ---
 
@@ -406,25 +420,43 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     layer?.samples.destroy();
     layer?.mean.destroy();
   };
-  const layerOf = (surface: Surface) => {
-    const { width, height, layer } = surface;
-    if (layer?.mean.width === width && layer.mean.height === height) return layer;
+  /** Find the parts of a surface that layers cover in this frame, and make its layer large enough for each of them. */
+  const placeLayers = (surface: Surface, steps: Step[], views: Record<Batch["space"], Float32Array>, layers: Map<Batch, Box & { part: number }>) => {
+    const needed = { width: 0, height: 0 };
+    for (const { batches } of steps) for (const batch of batches) {
+      const box = batch.kind === "shapes" && batch.needsLayer && boxOf(numbers.corners, batch.first, batch.count, views[batch.space], surface);
+      if (!box) continue;
+      layers.set(batch, { ...box, part: parts.length / PART_FLOATS });
+      parts.append([box.x, box.y, box.width, box.height, surface.width, surface.height]);
+      needed.width = Math.max(needed.width, box.width);
+      needed.height = Math.max(needed.height, box.height);
+    }
+    const { size, layer } = surface;
+    size.fit(needed, surface);
+    const { width, height } = size;
+    if (layer && layer.mean.width === width && layer.mean.height === height) return;
     freeLayer(surface);
+    surface.layer = undefined;
+    if (!width) return;
     const texture = (sampleCount: number, usage: number) =>
       device.createTexture({ size: [width, height], format, sampleCount, usage: RENDER_ATTACHMENT | usage });
     const mean = texture(1, TEXTURE_BINDING);
-    return surface.layer = { samples: texture(SAMPLES, 0), mean, group: bind(layerLayout, mean.createView()) };
+    surface.layer = { samples: texture(SAMPLES, 0), mean, group: bind(layerLayout, mean.createView()) };
   };
   /** Draw shapes with four samples per pixel, so that their edges are smooth. As `draw_layer` in geometry.rs. */
-  const drawLayer = (encoder: Gpu, surface: Surface, { space, count, first }: Batch, corners: Gpu) => {
-    const { samples, mean } = layerOf(surface);
+  const drawLayer = (
+    encoder: Gpu, { layer }: Surface, { space, count, first }: Batch, { width, height, part }: Box & { part: number }, { corners, parts }: Buffers,
+  ) => {
+    const { samples, mean } = layer!;
     const pass = encoder.beginRenderPass({
       colorAttachments: [{ view: samples.createView(), resolveTarget: mean.createView(), clearValue: [0, 0, 0, 0], loadOp: "clear", storeOp: "discard" }],
     });
     pass.setPipeline(layerPipeline);
     pass.setBindGroup(0, spaces[space].camera.group);
+    pass.setViewport(0, 0, width, height, 0, 1);
     pass.setVertexBuffer(0, corners);
-    pass.draw(count, 1, first);
+    pass.setVertexBuffer(1, parts);
+    pass.draw(count, 1, first, part);
     pass.end();
   };
 
@@ -432,15 +464,15 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
    * Draw into a surface, which is cleared before if there is a color. Steps without masks and depth share a render pass
    * until shapes come that need a layer, which is drawn in between.
    */
-  const drawSteps = (encoder: Gpu, surface: Surface, clearValue: Gpu | undefined, steps: Step[], buffers: Buffers) => {
+  const drawSteps = (encoder: Gpu, surface: Surface, clearValue: Gpu | undefined, steps: Step[], layers: Layers, buffers: Buffers) => {
     let pass: Gpu;
     let hasAttachment = false;
     for (const step of steps.length ? steps : [NOTHING]) {
-      const shapes = step.batches.find((batch) => batch.kind === "shapes" && batch.needsLayer);
+      const shapes = step.batches.find((batch) => layers.has(batch));
       if (!pass || hasAttachment || step.attached || shapes) {
         const loadOp = pass || !clearValue ? "load" : "clear";
         pass?.end();
-        if (shapes) drawLayer(encoder, surface, shapes, buffers.corners);
+        if (shapes) drawLayer(encoder, surface, shapes, layers.get(shapes)!, buffers);
         hasAttachment = step.attached;
         pass = encoder.beginRenderPass({
           colorAttachments: [{ view: surface.view, clearValue, loadOp, storeOp: "store" }],
@@ -450,25 +482,33 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
           } : undefined,
         });
       }
-      drawStep(pass, step, surface, buffers);
+      drawStep(pass, step, surface, layers, buffers);
     }
     pass.end();
   };
 
-  const drawStep = (pass: Gpu, { attached, batches }: Step, { layer }: Surface, { instances, corners, sdf, vertices, places, gi }: Buffers) => {
+  const drawStep = (
+    pass: Gpu, { attached, batches }: Step, { layer }: Surface, layers: Layers, { instances, corners, shapes, parts, sdf, vertices, places, gi }: Buffers,
+  ) => {
     for (const batch of batches) {
       const { camera, lighting, materials: ownLights } = spaces[batch.space];
       if (attached) pass.setStencilReference(batch.reference);
       pass.setBindGroup(0, camera.group);
       if (batch.kind === "shapes") {
+        const placed = layers.get(batch);
+        if (batch.needsLayer && !placed) continue; // Outside of the surface
         pass.setPipeline(pipelineOf(batch));
-        if (batch.needsLayer) {
+        if (placed) {
           pass.setBindGroup(0, layer!.group);
-          pass.draw(3);
-          continue;
+          pass.setVertexBuffer(0, parts);
+          pass.draw(6, 1, 0, placed.part);
+        } else if (isArea(batch.stencil)) {
+          pass.setVertexBuffer(0, corners);
+          pass.draw(batch.count, 1, batch.first);
+        } else {
+          pass.setVertexBuffer(0, shapes);
+          pass.draw(6, batch.count, 0, batch.first);
         }
-        pass.setVertexBuffer(0, corners);
-        pass.draw(batch.count, 1, batch.first);
         continue;
       }
       if (batch.kind === "mist") {
@@ -562,7 +602,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     device.queue.submit([encoder.finish()]);
   };
 
-  const window: Surface = { view: null, width: 0, height: 0 };
+  const window: Surface = { view: null, width: 0, height: 0, size: new LayerSize() };
   const effects = createEffects(tools, format);
   /** Made when a game first turns GI on. */
   let radiance: ReturnType<typeof createRadiance> | undefined;
@@ -589,7 +629,7 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
     addTarget(id, width, height, filtering) {
       const texture = addTexture(id, width, height, format, filtering);
       if (texture) soft.add(id);
-      if (texture) targets.set(id, { texture, view: texture.createView(), width, height });
+      if (texture) targets.set(id, { texture, view: texture.createView(), width, height, size: new LayerSize() });
     },
     removeTarget(id) {
       const target = targets.get(id);
@@ -626,8 +666,25 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       if (surfaces.at(-1)?.target !== null) add(null);
       const misty = passes.find((pass) => pass.mist);
       const reach = misty ? planReach(misty, numbers) : [];
+
+      const { width, height } = canvas;
+      const shown = context.getCurrentTexture().createView({ format });
+      Object.assign(window, { view: effects.any ? effects.input(width, height) : shown, width, height });
+      const corner = { x: 0, y: 0, zoom: 1 };
+      parts.length = 0;
+      const layers = new Map<Batch, Box & { part: number }>();
+      const shownOn = surfaces.flatMap(({ target, world, screen }) => {
+        const surface = target === null ? window : targets.get(target);
+        if (!surface) return [];
+        // A target shows its whole area from the corner, whatever the camera does
+        const [view, size] = target === null ? [camera, input.viewport] : [corner, surface];
+        const views = { world: viewMatrix(view, size), screen: viewMatrix(corner, size) };
+        placeLayers(surface, [...world, ...screen], views, layers);
+        return [{ target, world, screen, surface, views }];
+      });
       const buffers = {
-        instances: uploadInstances(numbers.instances), corners: uploadCorners(numbers.corners),
+        instances: uploadInstances(numbers.instances), corners: uploadCorners(numbers.corners), shapes: uploadShapes(numbers.shapes),
+        parts: uploadParts(parts),
         sdf: uploadSdf(numbers.sdf), vertices: uploadVertices(numbers.vertices), places: uploadPlaces(numbers.places),
       };
       setLights(spaces.world.lighting.buffer, lighting);
@@ -639,30 +696,24 @@ export function createRenderer(gpu: Gpu, device: Gpu, canvas: Gpu, fail: (messag
       setUses(shaderUses, input);
       effects.setParams(effectParams);
 
-      const { width, height } = canvas;
-      const shown = context.getCurrentTexture().createView({ format });
-      Object.assign(window, { view: effects.any ? effects.input(width, height) : shown, width, height });
-      const corner = { x: 0, y: 0, zoom: 1 };
-      for (const { target, world, screen } of surfaces) {
-        const surface = target === null ? window : targets.get(target);
-        if (!surface) continue;
-        // A target shows its whole area from the corner, whatever the camera does, and starts out transparent
-        const [view, size, clear] = target === null ? [camera, input.viewport, { ...toLinear(background), a: 1 }]
-          : [corner, surface, { r: 0, g: 0, b: 0, a: 0 }];
+      for (const { target, world, screen, surface, views } of shownOn) {
         const pixels = new Float32Array([surface.width, surface.height]);
-        for (const [{ camera: { buffer } }, from] of [[spaces.world, view], [spaces.screen, corner]] as const) {
-          device.queue.writeBuffer(buffer, 0, viewMatrix(from, size));
+        for (const space of ["world", "screen"] as const) {
+          const { buffer } = spaces[space].camera;
+          device.queue.writeBuffer(buffer, 0, views[space]);
           device.queue.writeBuffer(buffer, 64, pixels);
         }
+        // A target starts out transparent
+        const clear = target === null ? { ...toLinear(background), a: 1 } : { r: 0, g: 0, b: 0, a: 0 };
         const encoder = device.createCommandEncoder();
         if (target === null && lighting.gi.enabled) {
           radiance ??= createRadiance(tools, format);
           const light = radiance.compute(encoder, lighting, camera, input.viewport);
-          drawSteps(encoder, surface, clear, world, { ...buffers, gi: materialLights(spaces.world.lighting.buffer, light) });
+          drawSteps(encoder, surface, clear, world, layers, { ...buffers, gi: materialLights(spaces.world.lighting.buffer, light) });
           radiance.compose(encoder, surface.view); // It never reaches the screen space
-          if (screen.length) drawSteps(encoder, surface, undefined, screen, buffers);
+          if (screen.length) drawSteps(encoder, surface, undefined, screen, layers, buffers);
         } else {
-          drawSteps(encoder, surface, clear, [...world, ...screen], buffers);
+          drawSteps(encoder, surface, clear, [...world, ...screen], layers, buffers);
         }
         if (target === null && effects.any) effects.apply(encoder, shown);
         // The next surface has another camera in the same buffer
