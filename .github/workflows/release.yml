@@ -1,0 +1,162 @@
+name: Release
+
+# Publishes a version: the tag, both crates and the release on GitHub. Only a maintainer starts it, on main, after the
+# pull request of the release is merged. It waits for an approval before anything is public, because a published version
+# can never be replaced. crates.io knows this file by its name, and trusts it without a stored token.
+# What to set up once, and what to do when a job fails: docs/publishing-guide.md#6-to-8-with-the-workflow
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version in core/Cargo.toml, such as 0.33.0"
+        required: true
+        type: string
+  # Tries the packing when the workflow itself changes. The other jobs do not run then
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/check-release.mjs
+      - scripts/prepublish.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event_name }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  check:
+    name: Check and pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read # For the runs of CI, and how the environment is protected
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # With the tags
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: This is main, with the version, its notes and no tag
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "Start it on main, not on $GITHUB_REF"; exit 1; }
+          node scripts/check-version.mjs "$VERSION"
+      - name: CI passed, macOS and Windows too, and somebody is asked before it is public
+        if: github.event_name == 'workflow_dispatch'
+        run: node scripts/check-release.mjs "$VERSION"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Install system dependencies (ALSA + udev)
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Pack both crates, and build them from the packages
+        run: |
+          ./scripts/prepublish.sh
+          git diff --exit-code
+          cargo publish --workspace --dry-run --allow-dirty
+      - name: What would be published
+        run: |
+          version=${VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' core/Cargo.toml | head -1)}
+          { echo "# Arcane $version"; echo; echo "Commit \`$(git rev-parse HEAD)\`"; echo
+            node scripts/check-release.mjs "$version" --notes; } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Tag, and publish to crates.io
+    needs: check
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Its required reviewer is who approves. crates.io also looks for this name
+    environment:
+      name: release
+      url: https://crates.io/crates/arcane-engine/${{ inputs.version }}
+    permissions:
+      contents: write # For the tag
+      id-token: write # To get a token from crates.io
+    steps:
+      # By commit and not by tag, because these run where publishing is possible
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+      - name: Install system dependencies (ALSA + udev)
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Copy what the program brings along
+        run: |
+          ./scripts/prepublish.sh
+          git diff --exit-code
+      # Before the tag: if crates.io does not trust this workflow, nothing is public yet. The token lasts 30 minutes
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: crates
+      - name: Tag this commit
+        run: |
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA" --silent; then
+            # Run again after a failure: the tag may be there, but only on this commit
+            tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)
+            [ "$tagged" = "$GITHUB_SHA" ] || { echo "v$VERSION is on $tagged, and not on $GITHUB_SHA"; exit 1; }
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # Nothing is built here, because the job before did that with the same commit. So no code of a dependency sees the token
+      - name: Publish the core, and then the program that needs it
+        run: |
+          for crate in arcane-core arcane-engine; do
+            curl -fsS --retry 5 --retry-all-errors "https://index.crates.io/ar/ca/$crate" > "$RUNNER_TEMP/versions.txt"
+            if grep -qF "\"vers\":\"$VERSION\"" "$RUNNER_TEMP/versions.txt"; then
+              echo "$crate $VERSION is there already, from a run that failed later"
+            else
+              cargo publish -p "$crate" --no-verify --allow-dirty
+            fi
+          done
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates.outputs.token }}
+
+  install:
+    name: Install it as a person does
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install system dependencies (ALSA + udev)
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      # Without --locked, as many people type it
+      - run: cargo install arcane-engine --version "$VERSION"
+      - name: Make a game, and run its tests
+        run: |
+          npm install -g typescript@5.9.3
+          arcane new "$RUNNER_TEMP/try-arcane"
+          cd "$RUNNER_TEMP/try-arcane"
+          arcane test
+          arcane check
+          arcane web
+
+  announce:
+    name: Release on GitHub
+    needs: install
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: |
+          node scripts/check-release.mjs "$VERSION" --notes > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" --verify-tag --title "Arcane v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+        env:
+          GH_TOKEN: ${{ github.token }}

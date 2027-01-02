@@ -8,7 +8,7 @@ Steps 1 to 5 only change a branch. **Steps 6 to 9 are public. A published versio
 
 - Node 24 and stable Rust
 - `gh auth status` is signed in
-- For step 7, a crates.io token that the person who publishes has set up with `cargo login`. Keep it out of files, chats and logs
+- For steps 6 to 8, what is set up once for [the workflow](#6-to-8-with-the-workflow). Only who publishes by hand needs a crates.io token, set up with `cargo login`. Keep it out of files, chats and logs
 
 ## 1. Choose the version
 
@@ -86,6 +86,39 @@ gh pr create --title "Release X.Y.Z"
 
 Put the revision, the results by name and the skipped checks into the pull request. Test totals belong there, with their revision, and not into guides. Merge it when CI passes.
 
+## 6 to 8 with the workflow
+
+**Actions > Release > Run workflow** on `main`, with the version, or `gh workflow run release.yml -f version=X.Y.Z`. It releases the commit that `main` is on when it starts, and it takes no other branch.
+
+| Job | What it does |
+| --- | --- |
+| *Check and pack* | Looks whether the changelog is ready, whether CI passed for this commit, whether macOS and Windows passed with the same engine, and whether the version is free. Packs both crates and builds them from the packages. Its summary shows the commit and the notes |
+| *Tag, and publish to crates.io* | **Waits for an approval.** Read the summary first. Then it tags the commit and publishes the core and the program. This cannot be undone |
+| *Install it as a person does* | Installs the version from crates.io, makes a game with it and runs its tests |
+| *Release on GitHub* | Writes the release, with the notes of the changelog |
+
+Record the release in [#4](https://github.com/jsvd/arcane/issues/4) afterwards, and go on with the files for `arcane upgrade` in [step 8](#8-create-the-github-release).
+
+**When a job fails:** nothing is public before the approval, so fix it with a pull request and start again. After the approval, use *Re-run failed jobs*. It goes on with the same commit, and leaves out what is done. If *Install it as a person does* fails, people cannot use the version: read [Rolling Back](#rolling-back).
+
+### What to set up once
+
+The workflow holds no password or token. crates.io trusts this one file of this one repository, and GitHub asks a person. Without step 1, the first job stops.
+
+1. On GitHub, **Settings > Environments > New environment**, with the name `release`. Turn on **Required reviewers** and add who may approve. Under **Deployment branches and tags**, allow only `main`.
+2. On crates.io, for `arcane-core` **and** for `arcane-engine`: **Settings > Trusted Publishing > Add**, with GitHub and these values. Only an owner of the crate can do that.
+
+| Field | Value |
+| --- | --- |
+| Repository owner | `jsvd` |
+| Repository name | `arcane` |
+| Workflow filename | `release.yml` |
+| Environment name | `release` |
+
+Who renames the workflow or the environment has to change them on crates.io too.
+
+Steps 6 to 8 below are the same by hand, for when the workflow does not work.
+
 ## 6. Tag
 
 Tag the merged commit, not the branch:
@@ -121,12 +154,11 @@ arcane new /tmp/try-arcane && cd /tmp/try-arcane && arcane test
 ## 8. Create the GitHub release
 
 ```bash
-sed -n '/^## \[X.Y.Z\]/,/^## \[/{ /^## \[/d; p; }' CHANGELOG.md |
-  sed -E 's#\]\((docs|demos|templates)/#](https://github.com/jsvd/arcane/blob/vX.Y.Z/\1/#g' > /tmp/notes.md
+node scripts/check-release.mjs X.Y.Z --notes > /tmp/notes.md
 gh release create vX.Y.Z --verify-tag --title "Arcane vX.Y.Z" --notes-file /tmp/notes.md
 ```
 
-The second `sed` makes the links absolute, because the page of a release has no `docs/` beside it. Read `/tmp/notes.md` before you use it. Then record the release in [#4](https://github.com/jsvd/arcane/issues/4), with links to the pull request, its CI run and the release.
+The links in it are absolute, because the page of a release has no `docs/` beside it. Read `/tmp/notes.md` before you use it. Then record the release in [#4](https://github.com/jsvd/arcane/issues/4), with links to the pull request, its CI run and the release.
 
 Then write down what this version puts into a project, so that the next `arcane upgrade` knows it. That is only what `arcane new` writes, such as `AGENTS.md` and the skills. The engine and its guides are in the program since 0.29. Name all versions that games may come from. The first line of `cli/src/commands/released.txt` has those of the last time, and this adds the new one:
 
