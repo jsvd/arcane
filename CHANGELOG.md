@@ -4,6 +4,10 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+## [0.33.0] - 2027-01-02
+
+**Less memory and less work for each picture, above all in a browser.** Nothing has to change in a game for 0.32.0. Lines look a little smoother, so a test that compares pictures may see that. `arcane upgrade` moves a game over.
+
 ### Added
 
 - **Give sounds back** — `unloadSound(id)` frees a sound and stops what plays of it, and `unloadSounds(set)` all sounds of a set from `loadSounds()`. Before, every sound stayed until the game ended, and a browser keeps sounds decoded: a minute of stereo takes 23 MB, however small its file is. A game with music for each region can free that of the last one. See [Audio](templates/default/docs/audio.md#giving-memory-back)
