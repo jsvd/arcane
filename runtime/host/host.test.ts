@@ -326,6 +326,12 @@ describe("the native host", () => {
     return { log, native: createNativeHost(ops) };
   }
 
+  it("frees each kind of thing with its own op", () => {
+    const { log, native } = recorder();
+    for (const kind of ["texture", "target", "effect", "sound"] as const) native.release(kind, 3);
+    assert.deepEqual(log, [["op_unload_texture", 3], ["op_destroy_render_target", 3], ["op_remove_effect", 3], ["op_unload_sound", 3]]);
+  });
+
   it("passes on whether a texture is smooth and whether it has colors, in the order of the ops", () => {
     const { log, native } = recorder();
     const rgba = new Uint8Array(8);

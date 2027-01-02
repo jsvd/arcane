@@ -45,6 +45,29 @@ playMusic("forest-theme.ogg", 0.8);  // path, volume (0.0-1.0)
 crossfadeMusic("dungeon-theme.ogg", 2000, 0.8);  // 2s fade, 80% volume
 ```
 
+## Giving Memory Back
+
+A browser keeps every sound decoded, at 4 bytes for each sample: a minute takes 11.5 MB, and 23 MB in stereo, however small its file is. A window keeps the files as they are. `unloadSound()` frees a sound that only one part of a game needs, and `unloadSounds()` all of a set. Do that when the part ends, not in every frame.
+
+```typescript
+import { loadSound, loadSounds, playSound, unloadSound, unloadSounds } from "@arcane/runtime/rendering";
+
+const harbor = { id: "harbor", sounds: { bell: { files: ["bell-1.mp3", "bell-2.mp3"], seconds: 2 } } };
+const sounds = loadSounds(harbor, { basePath: "assets/harbor/" });
+playSound(loadSound("assets/harbor/theme.mp3"), { loop: true, bus: "music" });
+sounds.play("bell");
+
+function leaveHarbor(): void {
+  unloadSounds(sounds);
+  unloadSound(loadSound("assets/harbor/theme.mp3")); // Stops the music too
+}
+```
+
+- **It is gone for everybody**, because all who ask for a file get the same sound. What plays of it stops at once. To let music fade away, free it after the fade.
+- **Do not keep the old number.** Loading the file again gives a new one. `playMusic()` and `crossfadeMusic()` take a path, so they are always right.
+- **Silence with a message in the terminal** means that something still plays with the old number. `playSound()` returns 0 then.
+- **Before you ask for a sound again, think of its file.** In a browser it is fetched and decoded anew, and a short sound that is played before it is there is not heard.
+
 ## Echo, and Sounds That Start Later
 
 ```typescript

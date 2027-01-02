@@ -16,8 +16,11 @@ import {
   setPoolConfig,
   setInstanceVolume,
   uploadSound,
+  unloadSound,
+  unloadSounds,
 } from "./audio.ts";
 import { playFrame, recordFrame, soundPath } from "../testing/frames.ts";
+import { headless } from "../host/index.ts";
 import { onFrame } from "./loop.ts";
 
 const commands = (run: () => void) => recordFrame(run).audio;
@@ -364,5 +367,74 @@ describe("loadSounds", () => {
 
   it("names what there is when a name is wrong", () => {
     assert.throws(() => loadSounds(FORGE).play("anvil" as "bell"), /"forge" has no sound "anvil"\. It has hammer, bell/);
+  });
+});
+
+describe("giving sounds back", () => {
+  /** What is said in the terminal while `run` runs. */
+  function warnings(run: () => void): string[] {
+    const said: string[] = [], real = console.warn;
+    console.warn = (message: string) => { said.push(message); };
+    try { run(); } finally { console.warn = real; }
+    return said;
+  }
+
+  it("frees the sound and gives it a new number afterwards", () => {
+    const [a, b] = [loadSound("harbor/a.mp3"), loadSound("harbor/b.mp3")];
+    unloadSound(a);
+    assert.equal(headless!.soundPath(a), undefined);
+    const again = loadSound("harbor/a.mp3");
+    assert.notEqual(again, a);
+    assert.equal(soundPath(again), "harbor/a.mp3");
+    assert.deepEqual([loadSound("harbor/a.mp3"), loadSound("harbor/b.mp3")], [again, b]);
+    assert.equal(commands(() => { playSound(again); }).length, 1);
+  });
+
+  it("takes sounds without a file too, and does nothing the second time", () => {
+    const wave = new Float32Array(4), made = uploadSound("harbor bell", wave);
+    unloadSound(made);
+    unloadSound(made);
+    assert.equal(headless!.soundPath(made), undefined);
+    assert.notEqual(uploadSound("harbor bell", wave), made);
+  });
+
+  it("refuses what it does not know", () => {
+    assert.throws(() => unloadSound(0), /0 is not from loadSound\(\) or uploadSound\(\)/);
+    assert.throws(() => unloadSounds({ play: () => 0, playAt: () => 0 }), /not from loadSounds/);
+  });
+
+  it("plays nothing any more, and says so once", () => {
+    const id = loadSound("harbor/old.mp3");
+    unloadSound(id);
+    const played: number[] = [];
+    let sent: readonly unknown[] = [];
+    const said = warnings(() => { sent = commands(() => played.push(playSound(id), playSoundAt(id, { x: 0, y: 0 }))); });
+    assert.deepEqual([played, sent], [[0, 0], []]);
+    assert.equal(said.length, 1);
+    assert.match(said[0], /"harbor\/old\.mp3", is played after unloadSound/);
+  });
+
+  it("does not start what was played in the same frame, and leaves the sounds of others", () => {
+    const [ours, other] = [loadSound("harbor/gulls.mp3"), loadSound("harbor/steps.mp3")];
+    const sent = commands(() => { playSound(ours, { loop: true }); playSound(other); unloadSound(ours); });
+    assert.deepEqual(sent.map((each) => each.type === "play" && each.sound), [other]);
+  });
+
+  it("forgets where its sounds were", () => {
+    const id = loadSound("harbor/torch.mp3");
+    recordFrame(() => { playSoundAt(id, { x: 1, y: 0, loop: true }); });
+    unloadSound(id);
+    const places = commands(updateSpatialAudio).flatMap((each) => each.type === "place" ? each.sounds : []);
+    const last = commands(() => { playSoundAt(loadSound("harbor/other.mp3"), { x: 1, y: 0, loop: true }); updateSpatialAudio(); });
+    assert.equal(last.flatMap((each) => each.type === "place" ? each.sounds : []).length, places.length + 1);
+  });
+
+  it("takes all files of a set", () => {
+    const def = { id: "harbor", sounds: { horn: { files: ["horn-1.wav", "horn-2.wav"], seconds: 1 }, bell: { files: ["harbor-bell.wav"], seconds: 1 } } };
+    const old = loadSounds(def), ids = ["horn-1.wav", "horn-2.wav", "harbor-bell.wav"].map(loadSound);
+    unloadSounds(old);
+    assert.deepEqual(ids.map(headless!.soundPath), [undefined, undefined, undefined]);
+    assert.equal(warnings(() => assert.deepEqual(commands(() => { old.play("horn"); }), [])).length, 1);
+    assert.equal(commands(() => { loadSounds(def).play("horn"); }).length, 1);
   });
 });
