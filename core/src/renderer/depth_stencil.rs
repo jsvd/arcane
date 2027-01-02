@@ -50,6 +50,11 @@ impl Attachment {
         view
     }
 
+    /// The size of the layer of shapes, which is 0 by 0 while there is none.
+    pub fn layer_size(&self) -> [u32; 2] {
+        self.shapes.size()
+    }
+
     /// The size of the depth-stencil attachment, if there is one.
     pub fn size(&self) -> Option<[u32; 2]> {
         self.depth_stencil.as_ref().map(|(size, _)| *size)

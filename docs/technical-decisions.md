@@ -657,7 +657,7 @@ Every pixel tested every box for every lamp. On an iPhone that cost 11.8 ms for 
 
 ## ADR-038: Shapes Have a Layer with Four Samples
 
-**Changed on 30 December 2026** by [ADR-041](#adr-041-ellipses-alone-need-no-layer): ellipses that are drawn without other shapes need no layer.
+**Changed on 30 December 2026** by [ADR-041](#adr-041-ellipses-alone-need-no-layer): ellipses that are drawn without other shapes need no layer. **And on 2 January 2027** by [ADR-042](#adr-042-lines-need-no-layer-unless-they-touch): lines do not either, and a layer is only as large as its shapes.
 
 For [#197](https://github.com/jsvd/arcane/issues/197).
 
@@ -793,6 +793,8 @@ The Rust physics was removed in a pull request of its own, after everything in [
 
 ## ADR-041: Ellipses Alone Need No Layer
 
+**Extended on 2 January 2027** by [ADR-042](#adr-042-lines-need-no-layer-unless-they-touch), to lines.
+
 For [#307](https://github.com/jsvd/arcane/issues/307). It changes a part of [ADR-038](#adr-038-shapes-have-a-layer-with-four-samples), which stays for all other shapes.
 
 ### Context
@@ -832,3 +834,50 @@ On the iPhone of the maintainer, a scene with 198 ellipses in four runs, one of 
 - An ellipse that touches a shape of another run has a seam there, as any two shapes did.
 
 **This would change it:** a game whose rings or lines cost as much as its ellipses did. A ring is an ellipse with a hole, so the same shader could draw it.
+
+---
+
+## ADR-042: Lines Need No Layer Unless They Touch
+
+For [#318](https://github.com/jsvd/arcane/issues/318). It goes on from [ADR-041](#adr-041-ellipses-alone-need-no-layer), which said what would be a reason: a game whose lines cost as much as its ellipses did.
+
+### Context
+A real game was measured with 0.32.0. Up to 2.4 runs of shapes in each picture had a layer. In three of four stages that were counted, 40 to 70 % of these runs had nothing but lines and ellipses, and half of all runs covered 1 % of the screen or less. Each paid two render passes over all of it. The layer took 59 MB on a screen of 2532 by 1170, next to 110 MB of artwork, and was never given back.
+
+### Options
+
+| | Costs | Fails at |
+| --- | --- | --- |
+| 1. **Coverage in the shader for every line** | A rectangle | Lines that touch. Two soft edges in one place cover three quarters, so a curve of short lines has a lighter dot at each bend |
+| 2. **The same, and the game says which lines touch** | An option of `drawLine()` | Games that exist, and whoever forgets it |
+| 3. **The same, and the host finds out** | Pairs of lines are compared | More than a few hundred lines |
+| 4. **Samples that stay on the chip** (transient attachments) | No memory | Safari has none yet. The passes stay |
+
+### Decision
+**Option 3**, and a layer that is only as large as its shapes.
+
+- **Two lines touch** if they share a side, if one ends at the side of the other, or if one goes on where the other ends with a bend of less than 45 degrees. All within 0.05 units. Then the whole run goes into a layer, as before. Lines that cross, or that end inside of each other, do not need one: there, one of the two covers the whole pixel.
+- **A run with more than 128 lines goes into a layer without a look.** That is at most 8,128 pairs.
+- **A pixel is taken as if it were turned like the line.** For lines at least a pixel thick that is off by 0.13 at most, where four samples are off by 0.32. A line thinner than a pixel becomes a pixel wide and lighter, as an ellipse does.
+- **The shader reads the numbers that the game packed**, 48 bytes for each line or ellipse in place of 192.
+- **A layer covers the box around its corners**, with a pixel more on each side. The corners go through the same camera and are then moved into the box, and no pixel was different in the tests. The texture grows at once, in steps of 128 pixels. It shrinks when twice the area was not needed for 300 frames, so that a wipe does not keep 59 MB, and a game that wipes often does not make a new texture each time.
+
+### What it gives
+That game in Chrome, at 2532 by 1170, with the GPU work left out. Passes and bytes are for each picture, over 20 seconds. The layer was looked at once in each second of a minute, and its mean is given:
+
+| | Render passes | Sent to the graphics card | Memory of the layer |
+| --- | ---: | ---: | ---: |
+| Stage A | 4.7 → 2.0 | 85 → 56 KB | 59 → 39 MB |
+| Stage B | 4.7 → 2.2 | 133 → 94 KB | 59 → 48 MB |
+| Stage C | 4.0 → 2.5 | 82 → 80 KB | not looked at |
+| Stage D, large polygons | 3.8 → 3.6 | 431 → 420 KB | 59 → 59 MB |
+
+Its script time is as before, 1.3 to 2.5 ms.
+
+### Limits
+- Triangles, and so rings, arcs, capsules and polygons, still take a layer, with all lines and ellipses of their run.
+- A line that touches an ellipse from outside, or a line of another run, has a seam there.
+- A game with a wipe or a large polygon every few seconds keeps the large layer.
+- No phone and no graphics card was measured when this was decided.
+
+**This would change it:** a phone on which a picture takes longer than before, or a game whose many lines touch and still cost too much. For those, the end that two lines share could be drawn hard.

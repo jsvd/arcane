@@ -40,6 +40,14 @@ onFrame(() => {
   drawSprite({ color: rgb(60, 160, 170), x: 110, y: 82, w: 20, h: 20, layer: 2 });
   withMask(() => drawRectangle(100, 72, 20, 40), () => drawCircle(120, 92, 12, { color: white, layer: 3 }));
 
+  // Lines alone, which need no layer, and then a curve of lines that touch. Nothing else is drawn with either of them
+  drawSprite({ color: rgb(40, 40, 80), x: 10, y: 115, w: 180, h: 30, layer: 4 });
+  for (let i = 0; i < 12; i++) drawLine(14 + i * 7, 118, 22 + i * 5, 142, { color: i % 2 ? half : white, thickness: 0.1 + i * 0.15, layer: 5 });
+  drawCircle(100, 130, 6, { color: { ...red, a: 0.6 }, layer: 5 });
+  drawSprite({ color: rgb(60, 70, 160), x: 110, y: 117, w: 78, h: 26, layer: 6 });
+  const curve = (i: number) => [115 + i * 3, 130 + Math.sin(i / 3) * 9] as const;
+  for (let i = 0; i < 23; i++) drawLine(...curve(i), ...curve(i + 1), { color: half, thickness: 4, layer: 7 });
+
   beginRenderTarget(target);
   drawCircle(50, 50, 45, { color: { ...green, a: 0.7 } });
   drawTriangle(50, 10, 85, 80, 15, 70, { color: red });

@@ -1227,15 +1227,12 @@ fn shoot_with(
 
     let [x, y, zoom] = CAMERA;
     let camera = Camera2D { x, y, zoom, viewport_size: [64.0, 64.0], ..Default::default() };
-    pipeline.prepare(&gpu.device, &gpu.queue, &camera, &lighting.to_uniform());
-    sdf_pipeline.prepare(&gpu.queue, &camera, 0.0);
-
     let target = gpu.create_target(64, 64);
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
     if let Some(state) = gi {
         assert!(radiance.compute(&gpu.device, &gpu.queue, &mut encoder, state, lighting, &camera));
     }
-    Scene {
+    let mut scene = Scene {
         device: &gpu.device,
         queue: &gpu.queue,
         textures: &textures,
@@ -1244,8 +1241,9 @@ fn shoot_with(
         geometry: &mut geometry,
         sdf: &mut sdf_pipeline,
         depth_stencil,
-    }
-    .render(
+    };
+    scene.prepare(&camera, [64, 64], &lighting.to_uniform());
+    scene.render(
         &mut passes, &mut encoder,
         Surface { color: &target.view, size: [64, 64], attachment: &mut Attachment::default() },
         wgpu::Color::BLACK, gi.map(|_| &radiance),

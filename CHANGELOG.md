@@ -4,6 +4,11 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Lines take much less work to draw** — a rectangle each, and no layer with four samples per pixel, as circles since 0.32.0. A stage of a real game takes 2 render passes for a picture in place of 4.7. Edges of lines are smoother, and lines thinner than a pixel no longer flicker. Lines that touch, such as the pieces of a curve, and lines among triangles are drawn as before, so that no seam shows. See [ADR-042](docs/technical-decisions.md#adr-042-lines-need-no-layer-unless-they-touch)
+- **The layer of shapes takes less memory** — it is only as large as the shapes need, and gets smaller again when they no longer do. Before, one triangle took 59 MB on a phone until the game ended
+
 ## [0.32.0] - 2026-12-30
 
 **Circles and ellipses take much less work to draw, on phones above all.** Nothing has to change in a game for 0.31.0, unless one of its tests looks at the triangles of a circle. [That is explained](docs/upgrading.md#from-031). `arcane upgrade` moves a game over.

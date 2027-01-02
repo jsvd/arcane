@@ -157,6 +157,11 @@ impl Renderer {
         self.capture_result.take().context("The picture could not be read from the GPU")
     }
 
+    /// The size of the layer of shapes of the window, which is 0 by 0 while there is none.
+    pub fn layer_size(&self) -> [u32; 2] {
+        self.attachment.layer_size()
+    }
+
     /// Draw a frame (see [`Scene`]), apply post-processing and present it. The frame is only sorted, so it
     /// can be drawn again.
     pub fn render_frame(&mut self, frame: &mut Frame) -> Result<()> {

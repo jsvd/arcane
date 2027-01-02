@@ -18,7 +18,7 @@ pub(super) struct Game {
     radiance: RadiancePipeline,
     effects: PostProcessPipeline,
     targets: RenderTargetStore,
-    attachment: Attachment,
+    pub attachment: Attachment,
     pub depth_stencil: bool,
     /// Where the world is seen from.
     x: f32,
@@ -600,19 +600,19 @@ fn a_renderer_says_what_a_frame_took() {
         renderer.take_picture(&mut frame, Default::default()).unwrap();
         (renderer.cost.render_passes, renderer.cost.draws)
     };
-    let line = |layer, mask| GeoCommand::LineSeg {
-        x1: 0.0, y1: 8.0, x2: 64.0, y2: 8.0, thickness: 4.0, r: 1.0, g: 1.0, b: 1.0, a: 1.0, layer, mask,
+    let shape = |layer, mask| GeoCommand::Triangle {
+        x1: 0.0, y1: 8.0, x2: 64.0, y2: 8.0, x3: 0.0, y3: 16.0, r: 1.0, g: 1.0, b: 1.0, a: 1.0, layer, mask,
     };
     let area = |within| Mask {
-        within, inverted: false, world: Area { shapes: vec![line(0, 0)], ..Default::default() }, screen: Area::default(),
+        within, inverted: false, world: Area { shapes: vec![shape(0, 0)], ..Default::default() }, screen: Area::default(),
     };
-    let plain = |lines: &[i32]| pass(false, vec![], lines.iter().map(|layer| line(*layer, 0)).collect(), vec![]);
+    let plain = |layers: &[i32]| pass(false, vec![], layers.iter().map(|layer| shape(*layer, 0)).collect(), vec![]);
     let sprite = rect([0.0, 0.0, 8.0, 8.0], RED, 1, None);
     assert_eq!(cost(vec![], false), (1, 0), "the background");
-    assert_eq!(cost(vec![plain(&[0, 1, 2]), pass(true, vec![], vec![line(0, 0)], vec![])], false), (4, 4), "the world and the HUD");
-    assert_eq!(cost(vec![Pass { sprites: vec![sprite], ..plain(&[0, 2]) }], false), (5, 5), "a sprite between two lines");
+    assert_eq!(cost(vec![plain(&[0, 1, 2]), pass(true, vec![], vec![shape(0, 0)], vec![])], false), (4, 4), "the world and the HUD");
+    assert_eq!(cost(vec![Pass { sprites: vec![sprite], ..plain(&[0, 2]) }], false), (5, 5), "a sprite between two shapes");
     // Mask 1, 2, 1 and 3, which lies in 1. Each time, the areas of the mask are drawn before the layer goes over
-    let masked = [(0, 1), (1, 2), (2, 1), (3, 3)].map(|(layer, mask)| line(layer, mask)).to_vec();
+    let masked = [(0, 1), (1, 2), (2, 1), (3, 3)].map(|(layer, mask)| shape(layer, mask)).to_vec();
     let masks = vec![area(0), area(0), area(1)];
     assert_eq!(cost(vec![Pass { masks, ..pass(false, vec![], masked, vec![]) }], false), (2 * 4, 2 * 4 + 3 + 2), "masks");
     assert_eq!(cost(vec![plain(&[0])], true), (3, 3), "GI is put over the world");

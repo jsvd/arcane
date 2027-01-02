@@ -50,7 +50,8 @@ impl Scene<'_> {
     /// Point the camera and set the lights for the next [`render`](Self::render). This writes to
     /// buffers that all pending work shares, so submit the encoder of the last one first.
     /// `size` is that of the surface, in device pixels.
-    pub fn prepare(&self, camera: &Camera2D, size: [u32; 2], lighting: &LightingUniform) {
+    pub fn prepare(&mut self, camera: &Camera2D, size: [u32; 2], lighting: &LightingUniform) {
+        self.geometry.set_views(camera);
         self.sprites.prepare(self.device, self.queue, camera, lighting);
         self.sprites.set_surface(self.queue, size);
         self.sdf.prepare(self.queue, camera, 0.0);
@@ -85,6 +86,7 @@ impl Scene<'_> {
         clear_color: wgpu::Color,
         mut gi: Option<&RadiancePipeline>,
     ) -> Cost {
+        surface.attachment.shapes.next_frame();
         // What GI is composed with is one draw in a pass of its own
         let mut cost = if gi.is_some() { Cost { render_passes: 1, draws: 1 } } else { Cost::default() };
         let mut clear_color = Some(clear_color);
@@ -195,7 +197,7 @@ impl Scene<'_> {
         &mut self, screen_space: bool, shapes: &[GeoCommand], encoder: &mut wgpu::CommandEncoder, surface: &mut Surface<'_>,
     ) -> Cost {
         self.geometry.draw_layer(
-            self.device, encoder, self.sprites.camera_bind_group(screen_space), shapes, surface.size,
+            self.device, encoder, self.sprites.camera_bind_group(screen_space), screen_space, shapes, surface.size,
             &mut surface.attachment.shapes,
         )
     }
