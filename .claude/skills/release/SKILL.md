@@ -28,11 +28,13 @@ Tags, crates.io and GitHub releases are public, and a published version cannot b
 
 Wait for a clear yes to **this** version and commit. A request to "prepare a release" is not one.
 
-**Who runs steps 6 and 7?** Where there is no crates.io login (`~/.cargo/credentials.toml`), or a tag may not be pushed, as in a cloud session, the person does it on their own computer. Give them the commands of the guide in blocks, with the full hash of the merged commit, and say which ones cannot be undone. Never ask for the token, and do not look for another way to push the tag.
+**Who runs steps 6 to 8?** The workflow *Release*, as "6 to 8 with the workflow" in the guide says. Start it after the yes, or ask the person to. **The approval in the workflow is theirs:** never approve it, and never change the environment `release`. If the workflow does not work, the person does the steps on their own computer. Give them the commands of the guide in blocks, with the full hash of the merged commit, and say which ones cannot be undone. Never ask for a token, and do not look for another way to push the tag.
 
 ## 3. Publish: steps 6 to 8 of the guide
 
-If the person published, first look at what is public: the tag points to the approved commit, and crates.io has both crates. Then install the version as in step 7, make a game with it and run its tests. The GitHub release comes after that, and needs a yes too.
+The workflow does all of this. Look at each of its jobs, and at what is public afterwards.
+
+If the person published by hand, first look at what is public: the tag points to the approved commit, and crates.io has both crates. Then install the version as in step 7, make a game with it and run its tests. The GitHub release comes after that, and needs a yes too.
 
 If you publish, run the commands one at a time and look at each result. If one fails, do not guess: find out what is already public with the troubleshooting section, and say so.
 

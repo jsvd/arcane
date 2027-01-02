@@ -24,6 +24,7 @@ arcane/
 ├── .github/workflows/ci.yml      — CI: Node tests, Rust tests, GPU tests, V8 tests
 ├── .github/workflows/platforms.yml — Builds, tests and plays on macOS and Windows
 ├── .github/workflows/pages.yml   — Publishes the playable demos, only when a maintainer starts it
+├── .github/workflows/release.yml — Publishes a version after an approval: tag, crates.io, release on GitHub
 ├── .github/workflows/games.yml   — The Museum Cat as an app and as programs for three systems
 ├── .github/ISSUE_TEMPLATE/       — Forms for new issues
 ├── .github/PULL_REQUEST_TEMPLATE.md — What a pull request reports
@@ -498,6 +499,7 @@ arcane/
 │   ├── bump-version.sh            — Changes the engine version in the working tree, everywhere
 │   ├── build-pages.mjs            — A folder with playable demos and a page that lists them, for GitHub Pages
 │   ├── check-version.mjs          — Checks that all copies of the version agree, and before a release its notes and tag
+│   ├── check-release.mjs          — Says whether a commit may be released, and writes the notes of the release
 │   ├── check-camera-window.mjs    — Checks in a real window where the camera puts the world
 │   ├── check-branches.mjs         — Compares rules in a window, takes pictures of both, plays on in one and goes back
 │   ├── check-session.mjs          — One session with a running encounter: pause, go back, fork, reload, compare, restore
