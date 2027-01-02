@@ -127,7 +127,7 @@ busVolumes.set("voice", 1.0);
  * @returns Sound handle for use with playSound().
  */
 export function loadSound(path: string): SoundId {
-  return host.load({ type: "sound", path });
+  return known(host.load({ type: "sound", path }), path);
 }
 
 /**
@@ -160,7 +160,64 @@ export function uploadSound(
   }
   const wrong = channels.map((values) => values.findIndex((value) => !Number.isFinite(value))).find((at) => at >= 0);
   if (wrong !== undefined) throw new Error(`uploadSound("${name}"): sample ${wrong} is not a finite number`);
-  return host.load({ type: "sound-bytes", name, bytes: wavFile(channels, rate) });
+  return known(host.load({ type: "sound-bytes", name, bytes: wavFile(channels, rate) }), name);
+}
+
+// --- Giving sounds back ---
+
+/** What {@link unloadSound} takes, with a name for messages. */
+const names = new Map<SoundId, string>();
+/** Sounds that were given back. The value says whether that was reported when somebody played one. */
+const released = new Map<SoundId, { name: string; reported: boolean }>();
+
+function known(id: SoundId, name: string): SoundId {
+  names.set(id, name);
+  return id;
+}
+
+/**
+ * Free the memory of a sound, and stop what plays of it. For music and sounds that only one part of a game needs, when
+ * that part ends. A browser keeps sounds decoded: a minute of stereo takes 23 MB, however small its file is.
+ *
+ * **It is gone for everybody.** `loadSound()` gives the same number to all who ask for a file. Who still plays it hears
+ * nothing and gets 0, and the terminal says which sound it was. Giving it back twice does nothing.
+ *
+ * Loading the file again gives a new number, so ask `loadSound()` again and do not keep the old one. `playMusic()` and
+ * `crossfadeMusic()` do that themselves. Limits of {@link setPoolConfig} are for the old number.
+ *
+ * @param id - From loadSound() or uploadSound(). For all of loadSounds(), there is {@link unloadSounds}.
+ *
+ * @example
+ * // The music of the harbor is heard only there
+ * stopInstance(music);
+ * unloadSound(loadSound("assets/harbor.mp3"));
+ */
+export function unloadSound(id: SoundId): void {
+  if (released.has(id)) return;
+  const name = names.get(id);
+  if (name === undefined) throw new Error(`unloadSound(): ${id} is not from loadSound() or uploadSound()`);
+  names.delete(id);
+  released.set(id, { name, reported: false });
+  poolConfigs.delete(id);
+  for (const [instance, { soundId }] of activeInstances) {
+    if (soundId !== id) continue;
+    activeInstances.delete(instance);
+    spatialInstances.delete(instance);
+  }
+  // The host frees it at once, and hears only at the end of the frame what was played in it
+  draft.audio = draft.audio.filter((command) => command.type !== "play" || command.sound !== id);
+  host.release("sound", id);
+}
+
+/** Whether a sound was given back. The first time, the terminal says so. */
+function isGone(id: SoundId): boolean {
+  const sound = released.get(id);
+  if (sound && !sound.reported) {
+    sound.reported = true;
+    console.warn(`[arcane] Sound ${id}, "${sound.name}", is played after unloadSound(), so nothing is heard. ` +
+      "Load it again, and use the number that this gives");
+  }
+  return !!sound;
 }
 
 /**
@@ -168,10 +225,11 @@ export function uploadSound(
  *
  * @param id - Sound handle from loadSound().
  * @param options - Volume, loop, bus, pan, pitch, effects settings.
- * @returns Unique instance ID for controlling this sound instance, or 0 if a full pool rejected it.
+ * @returns Unique instance ID for controlling this sound instance, or 0 if a full pool rejected it or {@link unloadSound} freed it.
  */
 export function playSound(id: SoundId, options?: PlayOptions): InstanceId {
   _refuseEffectInRule("playSound");
+  if (isGone(id)) return 0;
   forgetEnded();
   const instanceId = nextInstanceId++;
   const bus = options?.bus ?? "sfx";
@@ -313,10 +371,29 @@ export function loadSounds<Def extends SoundSetDef>(def: Def, options: { basePat
     if (!sound) throw new Error(`"${def.id}" has no sound "${name}". It has ${[...loaded.keys()].join(", ")}`);
     return sound.ids[sound.turn++ % sound.ids.length];
   };
-  return {
+  const set: SoundSet<keyof Def["sounds"] & string> = {
     play: (name, how) => playSound(next(name), how),
     playAt: (name, how) => playSoundAt(next(name), how),
   };
+  idsOf.set(set, [...loaded.values()].flatMap(({ ids }) => ids));
+  return set;
+}
+
+const idsOf = new WeakMap<SoundSet, readonly SoundId[]>();
+
+/**
+ * Free the memory of all sounds of a set, for example between two levels, and stop what plays of them. To use them
+ * again, call {@link loadSounds} again. A file that another set has too is gone there as well. See {@link unloadSound}.
+ *
+ * @example
+ * const harbor = loadSounds(harborSounds, { basePath: "assets/harbor/" });
+ * // When the harbor is left
+ * unloadSounds(harbor);
+ */
+export function unloadSounds(set: SoundSet): void {
+  const ids = idsOf.get(set);
+  if (!ids) throw new Error("unloadSounds(): this set is not from loadSounds()");
+  ids.forEach(unloadSound);
 }
 
 /**

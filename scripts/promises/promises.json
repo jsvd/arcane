@@ -967,6 +967,12 @@
         "runtime/browser/browser.test.ts > counts in the units of the game where the picture is made smaller"
       ]
     },
+    "browser-sound-kept": {
+      "breaks": "A sound that was given back before its file was there is decoded and stays until the game ends",
+      "caughtBy": [
+        "runtime/browser/browser.test.ts > stop when they are given back, and never start afterwards"
+      ]
+    },
     "browser-tap-lost": {
       "breaks": "A tap that ends before the next frame does nothing in a browser",
       "caughtBy": [

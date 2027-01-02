@@ -205,6 +205,11 @@ impl RenderBridgeState {
         self.requests.push(Request::RemoveTexture(id));
     }
 
+    fn unload_sound(&mut self, id: u32) {
+        self.sounds.by_key.retain(|_, known| *known != id);
+        self.audio.push(AudioCommand::UnloadSound { id });
+    }
+
     /// What the renderer says about images. The next frame reads it.
     pub fn images_arrived(&mut self, arrived: Vec<(u32, bool)>) {
         for (id, there) in arrived {
@@ -398,6 +403,11 @@ fn op_upload_sound(state: &mut OpState, #[string] name: &str, #[buffer] bytes: &
     id
 }
 
+#[deno_core::op2(fast)]
+fn op_unload_sound(state: &mut OpState, id: u32) {
+    bridge(state).unload_sound(id);
+}
+
 /// The number of a bus comes from runtime/host/native.ts.
 fn audio_bus(bus: u32) -> AudioBus {
     AudioBus::from_u32(bus).unwrap_or(AudioBus::Sfx)
@@ -549,6 +559,7 @@ deno_core::extension!(
         op_destroy_render_target,
         op_load_sound,
         op_upload_sound,
+        op_unload_sound,
         op_play_sound,
         op_place_sounds,
         op_stop_instance,
@@ -632,6 +643,15 @@ mod tests {
         let next = b.trial();
         let Some(Request::Reload { keep }) = next.requests.last() else { panic!("{:?}", next.requests) };
         assert_eq!(*keep, HashSet::from([other, other + 1]));
+    }
+
+    #[test]
+    fn a_sound_that_was_given_back_gets_a_new_id() {
+        let mut b = RenderBridgeState::new(PathBuf::from("/game"));
+        let (id, other) = (b.sounds.get("a.ogg".into()).0, b.sounds.get("b.ogg".into()).0);
+        b.unload_sound(id);
+        assert!(matches!(b.audio[..], [AudioCommand::UnloadSound { id: gone }] if gone == id));
+        assert_eq!((b.sounds.get("a.ogg".into()), b.sounds.get("b.ogg".into())), ((other + 1, true), (other, false)));
     }
 
     #[test]

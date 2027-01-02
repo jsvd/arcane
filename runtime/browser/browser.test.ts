@@ -913,6 +913,20 @@ describe("sounds in a page", () => {
     assert.deepEqual([volume.gain.value, volume.to[0].pan.value], [0.1, -0.25]);
     assert.deepEqual([other.gain.value, other.to[0].pan.value], [0.5, 0]);
   });
+
+  it("stop when they are given back, and never start afterwards", async () => {
+    const { player, sources } = await createPlayer();
+    player.add(2, Promise.resolve(new ArrayBuffer(0)), "b.wav");
+    player.run([play(1, { loop: true }), play(2)]);
+    player.run([play(3, { sound: 2, loop: true })]); // Waits for its file
+    player.remove(1);
+    player.remove(2);
+    for (let i = 0; i < 10; i++) await null; // The file of 2 arrives
+    assert.deepEqual(sources().map(({ stopped }) => stopped), [true, true]);
+    assert.equal(player.playing, 0);
+    player.run([play(4), play(5, { sound: 2 })]);
+    assert.deepEqual([sources().length, player.takeEnded()], [2, [4, 5]]);
+  });
 });
 
 describe("the host of a page", () => {
@@ -934,7 +948,7 @@ describe("the host of a page", () => {
         addShader: (id, name) => { calls.push(["shader", id, name]); },
         render: () => { calls.push(["render"]); },
       },
-      audio: { add: () => {}, run: (commands) => { calls.push(["audio", commands.length]); }, takeEnded: () => [7] },
+      audio: { add: () => {}, remove: (id) => { calls.push(["remove sound", id]); }, run: (commands) => { calls.push(["audio", commands.length]); }, takeEnded: () => [7] },
       storage: createMemoryStorage(), glyphs: new Uint8Array(768), texts: new Map([["level.txt", "#.#"]]),
       fetchFile: () => new Promise(() => {}), decodeImage: () => new Promise(() => {}),
       arrange: ({ minViewport }) => { calls.push(["arrange", minViewport.width]); },
@@ -986,6 +1000,15 @@ describe("the host of a page", () => {
     assert.deepEqual([added, host.textureState(id + 1)], [[id + 1], "loaded"]);
     host.release("texture", host.load({ type: "color", name: "red", r: 255, g: 0, b: 0, a: 255 }));
     assert.deepEqual(removed, [id, id + 2]);
+  });
+
+  it("frees a sound, and decodes its file again when it is asked for again", () => {
+    const { host, calls } = createPage();
+    const sound = { type: "sound", path: "a.wav" } as const, id = host.load(sound);
+    host.load({ type: "sound", path: "b.wav" });
+    host.release("sound", id);
+    assert.deepEqual(calls, [["remove sound", id]]);
+    assert.equal(host.load(sound), id + 2);
   });
 
   it("takes smooth images as colors, and only raw ones as values", async () => {

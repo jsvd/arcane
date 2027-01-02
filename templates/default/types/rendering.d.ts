@@ -912,11 +912,29 @@ declare module "@arcane/runtime/rendering" {
       rate?: number;
   }): SoundId;
   /**
+   * Free the memory of a sound, and stop what plays of it. For music and sounds that only one part of a game needs, when
+   * that part ends. A browser keeps sounds decoded: a minute of stereo takes 23 MB, however small its file is.
+   *
+   * **It is gone for everybody.** `loadSound()` gives the same number to all who ask for a file. Who still plays it hears
+   * nothing and gets 0, and the terminal says which sound it was. Giving it back twice does nothing.
+   *
+   * Loading the file again gives a new number, so ask `loadSound()` again and do not keep the old one. `playMusic()` and
+   * `crossfadeMusic()` do that themselves. Limits of {@link setPoolConfig} are for the old number.
+   *
+   * @param id - From loadSound() or uploadSound(). For all of loadSounds(), there is {@link unloadSounds}.
+   *
+   * @example
+   * // The music of the harbor is heard only there
+   * stopInstance(music);
+   * unloadSound(loadSound("assets/harbor.mp3"));
+   */
+  export declare function unloadSound(id: SoundId): void;
+  /**
    * Play a loaded sound effect and return an instance ID for later control.
    *
    * @param id - Sound handle from loadSound().
    * @param options - Volume, loop, bus, pan, pitch, effects settings.
-   * @returns Unique instance ID for controlling this sound instance, or 0 if a full pool rejected it.
+   * @returns Unique instance ID for controlling this sound instance, or 0 if a full pool rejected it or {@link unloadSound} freed it.
    */
   export declare function playSound(id: SoundId, options?: PlayOptions): InstanceId;
   /**
@@ -982,6 +1000,16 @@ declare module "@arcane/runtime/rendering" {
   export declare function loadSounds<Def extends SoundSetDef>(def: Def, options?: {
       basePath?: string;
   }): SoundSet<keyof Def["sounds"] & string>;
+  /**
+   * Free the memory of all sounds of a set, for example between two levels, and stop what plays of them. To use them
+   * again, call {@link loadSounds} again. A file that another set has too is gone there as well. See {@link unloadSound}.
+   *
+   * @example
+   * const harbor = loadSounds(harborSounds, { basePath: "assets/harbor/" });
+   * // When the harbor is left
+   * unloadSounds(harbor);
+   */
+  export declare function unloadSounds(set: SoundSet): void;
   /**
    * Crossfade from current music to a new track.
    * Tweens the old music volume down and new music volume up over the specified duration.

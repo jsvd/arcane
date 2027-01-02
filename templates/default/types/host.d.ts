@@ -26,10 +26,10 @@ declare module "@arcane/runtime/host" {
        */
       textureState(id: number): TextureState;
       /**
-       * Free a texture or a render target, or stop an effect. A material goes on without a texture that was freed. Its
-       * image gets a new ID when it is loaded again.
+       * Free a texture, a render target or a sound, or stop an effect. A material goes on without a texture that was freed,
+       * and what plays of a sound stops. Their files get a new ID when they are loaded again.
        */
-      release(kind: "texture" | "target" | "effect", id: number): void;
+      release(kind: "texture" | "target" | "effect" | "sound", id: number): void;
       /** Read a text file of the game. */
       readText(path: string): string;
       readonly storage: StorageBackend;

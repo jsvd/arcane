@@ -265,7 +265,7 @@ export type { SoundId, InstanceId, AudioBus, PlayOptions, SpatialOptions, PoolCo
 export {
   loadSound,
   uploadSound,
-  loadSounds,
+  loadSounds, unloadSound, unloadSounds,
   playSound,
   playMusic,
   stopAll,

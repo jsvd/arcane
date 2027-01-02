@@ -34,6 +34,7 @@ export function createNativeHost(ops: Ops): Host {
     release(kind, id) {
       if (kind === "texture") ops.op_unload_texture(id);
       else if (kind === "target") ops.op_destroy_render_target(id);
+      else if (kind === "sound") ops.op_unload_sound(id);
       else ops.op_remove_effect(id);
     },
     readText: ops.op_read_text,

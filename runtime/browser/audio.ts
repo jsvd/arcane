@@ -1,11 +1,13 @@
 /** Plays the sound commands of a frame with Web Audio, as core/src/audio/voice.rs does it for a window. */
 import type { AudioBusName, AudioCommand } from "../host/types.ts";
 
-type Sound = { volume: number; bus: AudioBusName; gain: any; source: any; panner: any };
+type Sound = { sound: number; volume: number; bus: AudioBusName; gain: any; source: any; panner: any };
 
 export type AudioPlayer = {
   /** Decode the bytes of a sound file. */
   add(sound: number, bytes: Promise<ArrayBuffer>, path: string): void;
+  /** Forget a sound, and stop what plays of it. */
+  remove(sound: number): void;
   run(commands: readonly AudioCommand[]): void;
   /** Call in a handler of a click, a touch or a key. Browsers play nothing before one. */
   unlock(): void;
@@ -17,6 +19,7 @@ export type AudioPlayer = {
 };
 
 export function createAudioPlayer(context: any, fail: (message: string) => void): AudioPlayer {
+  /** Decoded sounds, with 4 bytes for each sample. Undefined until the file is there. */
   const buffers = new Map<number, any>();
   const sounds = new Map<number, Sound>();
   let ended: number[] = [];
@@ -44,7 +47,7 @@ export function createAudioPlayer(context: any, fail: (message: string) => void)
     const gain = context.createGain();
     const panner = context.createStereoPanner();
     panner.pan.value = c.pan;
-    const sound: Sound = { volume: c.volume, bus: c.bus, gain, source, panner };
+    const sound: Sound = { sound: c.sound, volume: c.volume, bus: c.bus, gain, source, panner };
     let out = source;
     if (c.lowPassFreq > 0) {
       const filter = context.createBiquadFilter();
@@ -75,7 +78,9 @@ export function createAudioPlayer(context: any, fail: (message: string) => void)
 
   return {
     add(sound, bytes, path) {
+      buffers.set(sound, undefined);
       bytes.then((data) => context.decodeAudioData(data)).then((buffer) => {
+        if (!buffers.has(sound)) return; // The game gave it back in the meantime
         buffers.set(sound, buffer);
         for (const [instance, command] of waiting) {
           if (command.sound !== sound) continue;
@@ -84,12 +89,17 @@ export function createAudioPlayer(context: any, fail: (message: string) => void)
         }
       }).catch((error: unknown) => fail(`The sound "${path}" cannot be played. ${error}`));
     },
+    remove(sound) {
+      buffers.delete(sound);
+      for (const [instance, command] of waiting) if (command.sound === sound) waiting.delete(instance);
+      for (const [instance, playing] of sounds) if (playing.sound === sound) stop(instance);
+    },
     run(commands) {
       const now = context.currentTime; // The same for all, so that they keep time with each other
       for (const c of commands) {
         switch (c.type) {
           case "play":
-            if (buffers.has(c.sound)) start(c, now);
+            if (buffers.get(c.sound)) start(c, now);
             else if (c.loop) waiting.set(c.instance, c);
             else ended.push(c.instance);
             break;
