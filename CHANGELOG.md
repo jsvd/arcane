@@ -4,6 +4,10 @@ All notable changes to Arcane are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Give sounds back** — `unloadSound(id)` frees a sound and stops what plays of it, and `unloadSounds(set)` all sounds of a set from `loadSounds()`. Before, every sound stayed until the game ended, and a browser keeps sounds decoded: a minute of stereo takes 23 MB, however small its file is. A game with music for each region can free that of the last one. See [Audio](templates/default/docs/audio.md#giving-memory-back)
+
 ## [0.32.0] - 2026-12-30
 
 **Circles and ellipses take much less work to draw, on phones above all.** Nothing has to change in a game for 0.31.0, unless one of its tests looks at the triangles of a circle. [That is explained](docs/upgrading.md#from-031). `arcane upgrade` moves a game over.

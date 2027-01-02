@@ -14,7 +14,7 @@ export type PageParts = {
   /** The input of the frame that starts now. */
   readInput(): FrameInput;
   renderer: Renderer;
-  audio: Pick<AudioPlayer, "add" | "run" | "takeEnded">;
+  audio: Pick<AudioPlayer, "add" | "remove" | "run" | "takeEnded">;
   storage: StorageBackend;
   /** The glyphs of the built-in font, 8 bytes each. */
   glyphs: Uint8Array;
@@ -132,6 +132,7 @@ export function createPageHost(page: PageParts): Host {
         images.delete(id);
         renderer.removeTexture(id);
       } else if (kind === "target") renderer.removeTarget(id);
+      else if (kind === "sound") audio.remove(id);
       else renderer.removeEffect(id);
     },
     readText(path) {

@@ -2357,6 +2357,14 @@ const faults = [
     caughtBy: [[SPRITE_COLOR, "uses one texture for all colors, also in widgets, so that a color that fades makes no new ones", /./]],
   },
   {
+    name: "browser-sound-kept",
+    breaks: "A sound that was given back before its file was there is decoded and stays until the game ends",
+    file: "runtime/browser/audio.ts",
+    from: "if (!buffers.has(sound)) return;",
+    to: "",
+    caughtBy: [[BROWSER, "stop when they are given back, and never start afterwards", /./]],
+  },
+  {
     name: "browser-mesh-garbled",
     breaks: "A mesh is drawn with its ID as a texture coordinate",
     file: "runtime/browser/plan.ts",
@@ -2632,7 +2640,7 @@ const faults = [
     name: "notes-out-of-time",
     breaks: "Each sound of a frame counts its delay from another moment",
     file: "runtime/browser/audio.ts",
-    from: "if (buffers.has(c.sound)) start(c, now);",
+    from: "if (buffers.get(c.sound)) start(c, now);",
     to: "if (buffers.has(c.sound)) start(c, context.currentTime);",
     caughtBy: [[BROWSER, "start when they should, counted from the same moment for a whole frame", /./]],
   },

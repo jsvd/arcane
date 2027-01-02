@@ -58,6 +58,7 @@ export function createHeadlessHost(native: {
 
   /** Other assets have numbers of their own, which can be the same. */
   const isTexture = (key: string) => /^(image|color|pixels):/.test(key);
+  const isSound = (key: string) => /^sound(-bytes)?:/.test(key);
 
   let lastFrame: FrameOutput | null = null;
 
@@ -105,8 +106,9 @@ export function createHeadlessHost(native: {
     textureState: () => "loaded",
     release(kind, id) {
       if (kind === "effect") effects.delete(id);
-      else delete textures[id - 1];
-      if (kind === "texture") for (const [key, at] of cached) if (at === id && isTexture(key)) cached.delete(key);
+      else delete (kind === "sound" ? sounds : textures)[id - 1];
+      const has = kind === "texture" ? isTexture : kind === "sound" ? isSound : undefined;
+      if (has) for (const [key, at] of cached) if (at === id && has(key)) cached.delete(key);
     },
     readText: native.readText ?? readTextInNode,
     storage: withFileKeys(createMemoryStorage()),

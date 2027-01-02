@@ -320,7 +320,7 @@ arcane/
 │   │   ├── typewriter.ts          — Text that appears letter by letter
 │   │   ├── floatingtext.ts        — Damage numbers and other text that rises and fades
 │   │   ├── animation.ts           — createAnimation(), updateAnimation(), drawAnimatedSprite()
-│   │   ├── audio.ts               — loadSound(), uploadSound(), playSound(), playMusic(), stopInstance(), setVolume(), instance-based playback, spatial audio, bus mixing, crossfade, pooling
+│   │   ├── audio.ts               — loadSound(), uploadSound(), unloadSound(), playSound(), playMusic(), stopInstance(), setVolume(), instance-based playback, spatial audio, bus mixing, crossfade, pooling
 │   │   ├── wav-file.ts            — The bytes of a WAV file, also for uploadSound()
 │   │   ├── shader.ts              — createShaderFromSource(), setShaderParam(), createShader(), setShaderUniform(), getShaderUniformNames()
 │   │   ├── effects.ts             — 8 effect presets: outline, flash, dissolve, pixelate, hologram, water, glow, grayscale
